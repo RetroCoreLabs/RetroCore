@@ -161,8 +161,12 @@ namespace RetroCore.Chips.Intel.Floppy
         /// <param name="baseAddress">
         /// Address of the MSR / DSR register; the FIFO is at +1.
         /// </param>
-        public Intel82072(uint baseAddress)
-            : base(baseAddress, 2, "Intel 82072")
+        /// <param name="windowBytes">
+        /// How many addresses the board's chip select covers. The chip has one address pin, A0, so in a
+        /// longer window the two registers repeat.
+        /// </param>
+        public Intel82072(uint baseAddress, uint windowBytes = 2)
+            : base(baseAddress, windowBytes, "Intel 82072")
         {
             Name = "Intel 82072 FDC";
             Reset();
@@ -216,9 +220,12 @@ namespace RetroCore.Chips.Intel.Floppy
         /// </returns>
         private byte ReadImpl(uint address, bool peek)
         {
-            if (address == StartAddress) return MainStatus();
+            if (IsStatusAddress(address)) return MainStatus();
             return ReadFifo(consume: !peek);
         }
+
+        // A0 = 0: MSR / DSR; A0 = 1: the FIFO.
+        private bool IsStatusAddress(uint address) => ((address - StartAddress) & 1) == 0;
 
         /// <summary>
         /// A CPU write: the DSR at +0, a command or parameter byte at +1.
@@ -233,7 +240,7 @@ namespace RetroCore.Chips.Intel.Floppy
         {
             // Time up to the write first: the core sleeps between its timer events.
             CatchUp();
-            if (address == StartAddress)
+            if (IsStatusAddress(address))
             {
                 WriteDataRateSelect(value);
                 return;

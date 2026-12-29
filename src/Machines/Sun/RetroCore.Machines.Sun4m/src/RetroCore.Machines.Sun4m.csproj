@@ -2,9 +2,9 @@
   <PropertyGroup>
     <PackageId>RetroCore.Machines.Sun4m</PackageId>
     <RootNamespace>RetroCore.Machines.Sun4m</RootNamespace>
-    <Description>Sun-4m family workstation emulator (WORK IN PROGRESS — does not boot yet). SPARC v8 (SuperSPARC / microSPARC) on the SPARC Reference MMU v8 (SRMMU, 3-level page walk) with IOMMU and SLAVIO chipset. Single [Machine] class covers six variants by configId: SS5, SS4, SS10, SS20, LX, Classic. Currently scaffolds the bus + CPU + RAM + PROM + Z8530 console + NVRAM + LANCE Ethernet + ESP SCSI from existing NuGet chips; SRMMU / Sun4mIommu / SlavioIntCtl / SlavioTimer / SlavioMisc / TCX framebuffer / MK48T08 NVRAM variant are pending — see the package TODO.md. Reference: QEMU hw/sparc/sun4m.c and friends.</Description>
+    <Description>Sun-4m workstations: SPARCstation 4, 5, 10, 20 and LX from their own Sun boot PROMs, each starting SunOS 4.1.4 from disk to a login; the SPARCclassic, not tested yet, no boot ROM found; and a board for the free OpenBIOS PROM. SPARC v8 (microSPARC, microSPARC-II, SuperSPARC) with the SPARC Reference MMU, IOMMU, SLAVIO, SCSI, Ethernet, serial ports, Sun keyboard and mouse. The SPARCstation 10 and 20 have no screen yet and use the serial terminal.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageTags>emulation;machine;sun;sun-4m;sparc;sparcstation;ss5;ss10;ss20;lx;classic;workstation;retro;wip</PackageTags>
+    <PackageTags>emulation;machine;sun;sun-4m;sparc;sparcstation;ss5;ss10;ss20;lx;classic;workstation;retro</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

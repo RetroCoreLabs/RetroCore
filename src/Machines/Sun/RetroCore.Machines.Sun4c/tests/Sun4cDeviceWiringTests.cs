@@ -152,6 +152,22 @@ namespace RetroCore.Machines.Sun4c.Tests
             CheckVideoInterrupt(m);
         }
 
+        // The GX drives SBIRQ5* (Single Chip GX/TGX Theory of Operations, July 1993), and level 7 is
+        // "Video, Sbus IRQ5" (SPARCstation 1 Programmer's Model, section 5, page 19).
+        [Test]
+        public void Display_GxInterrupt_IsLevel7()
+        {
+            Sun4cMachine m = new Sun4cMachine("ipx");
+            SunCgSix gx = (SunCgSix)m.DisplayChip!;
+            uint hcmiscLow = gx.StartAddress + 0x10181B;
+            m.InterruptRegister.Write(Sun4cInterruptRegister.IR_ENA_INT);
+            gx.WriteByte(hcmiscLow, 0xA4);
+            gx.Tick();
+            Assert.That(m.InterruptRegister.HighestIpl, Is.EqualTo(7));
+            gx.WriteByte(hcmiscLow, 0xB4);
+            Assert.That(m.InterruptRegister.HighestIpl, Is.Zero, "a one in bit 4 clears it");
+        }
+
         private static void CheckVideoInterrupt(Sun4cMachine m)
         {
             SunCgThree cg3 = (SunCgThree)m.DisplayChip!;
@@ -180,6 +196,21 @@ namespace RetroCore.Machines.Sun4c.Tests
             Assert.That(m.DeviceScheduler.CurrentTick - before, Is.EqualTo(1 + (4 * 7)));
             Assert.That(m.AudioChip, Is.Not.Null);
             Assert.That(Phys(m).IsAddressMapped(0xF720_1000, (int)Sun4cMemorySpace.OBIO), Is.True);
+        }
+
+        // The "audio" node in each boot PROM: 8 bytes at 0xF7201000, level 13 (ss2-29.rom 0x28D64,
+        // ipx-29.rom 0x2D7CC). The SunOS kernel stops with a time-out when nothing answers there.
+        [TestCase("ss2")]
+        [TestCase("ipx")]
+        public void SoundChip_IsWhereThePromNamesIt(string configId)
+        {
+            Sun4cMachine m = new Sun4cMachine(configId);
+
+            Assert.That(m.AudioChip, Is.Not.Null);
+            for (uint register = 0; register < 8; register++)
+            {
+                Assert.That(Phys(m).IsAddressMapped(0xF720_1000 + register, (int)Sun4cMemorySpace.OBIO), Is.True, $"register {register}");
+            }
         }
 
         // The addresses are those the bwtwo driver in the IPC's boot PROM maps (register 0x400000,
@@ -285,6 +316,8 @@ namespace RetroCore.Machines.Sun4c.Tests
             Sun4cMachine m = new Sun4cMachine("ss1+");
             Assert.That(Phys(m).IsAddressMapped(0xF720_0000, (int)Sun4cMemorySpace.OBIO), Is.True, "MSR / DSR");
             Assert.That(Phys(m).IsAddressMapped(0xF720_0001, (int)Sun4cMemorySpace.OBIO), Is.True, "FIFO");
+            Assert.That(Phys(m).ReadPhysical(0xF720_0002, (int)Sun4cMemorySpace.OBIO),
+                Is.EqualTo(Phys(m).ReadPhysical(0xF720_0000, (int)Sun4cMemorySpace.OBIO)), "SunOS reads there: MSR again");
             Assert.That(Phys(m).ReadPhysical(0xF720_0000, (int)Sun4cMemorySpace.OBIO) & 0x80, Is.EqualTo(0x80),
                 "MSR RQM after reset");
         }

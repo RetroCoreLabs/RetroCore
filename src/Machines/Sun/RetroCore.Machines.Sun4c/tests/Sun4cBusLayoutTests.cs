@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using RetroCore.Abstractions.Cpu;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Sun;
 using RetroCore.CPU.SPARC;
@@ -344,6 +345,35 @@ namespace RetroCore.Machines.Sun4c.Tests
             Assert.That(value, Is.EqualTo((byte)0x77));
             Assert.That(m.EspBoard.DmaWrite!(TestVa + 1, 0x33), Is.True);
             Assert.That(Phys(m).ReadPhysical(0x3001, (int)Sun4cMemorySpace.OBMEM), Is.EqualTo((byte)0x33));
+        }
+
+        // "Hardware Cache Consistency-- Removed" (S4-Cache 7/18/88, page 31): software flushes.
+        [Test]
+        public void Dvma_DoesNotTouchTheCache_SoTheCpuReadsTheOldWordUntilAFlush()
+        {
+            const int controlSpace = 2;
+            const int flushPage = 0xD;
+            Sun4cMachine m = new Sun4cMachine("ss2");
+            m.Reset();
+            Map(m, TestVa, PteValid | PteWrite | PteSystem | (0u << PteTypeShift) | (0x3000u >> 12));
+            Phys(m).WritePhysical32(0x3000, (int)Sun4cMemorySpace.OBMEM, 0x1111_1111);
+            for (uint line = 0; line < 0x1_0000; line += 32) m.Sparc.State.AsiWrite!(0x8000_0000u + line, controlSpace, 4, 0);
+            m.Sparc.State.AsiWrite!(0x4000_0000u, controlSpace, 1, Sun4cSystemEnable.ENA_NOTBOOT | Sun4cSystemEnable.ENA_CACHE | Sun4cSystemEnable.ENA_SDVMA);
+            Assert.That(CpuRead(m, TestVa), Is.EqualTo(0x1111_1111u), "the line is filled");
+
+            Assert.That(m.EspBoard!.DmaWrite!(TestVa, 0x99), Is.True);
+
+            Assert.That(Phys(m).ReadPhysical(0x3000, (int)Sun4cMemorySpace.OBMEM), Is.EqualTo(0x99), "memory has the byte");
+            Assert.That(CpuRead(m, TestVa), Is.EqualTo(0x1111_1111u), "the cache has not");
+            m.Sparc.State.AsiWrite!(TestVa, flushPage, 4, 0);
+            Assert.That(CpuRead(m, TestVa), Is.EqualTo(0x9911_1111u));
+        }
+
+        private static uint CpuRead(Sun4cMachine machine, uint virtualAddress)
+        {
+            const int supervisorData = 0xB;
+            Assert.That(((ISparcMemoryPath)machine).Read(virtualAddress, AccessKind.Read, supervisorData, 4, out uint value, out _), Is.True);
+            return value;
         }
 
         [Test]

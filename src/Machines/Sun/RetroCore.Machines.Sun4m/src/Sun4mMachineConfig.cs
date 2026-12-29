@@ -27,7 +27,7 @@ namespace RetroCore.Machines.Sun4m
     //  Memory map (per SunOS sys/sun4m/):
     //    0x00000000+    RAM (up to 256 MiB on SS10/SS20, 32–64 MiB on others)
     //    0x10000000     IOMMU registers          — Sun4mIommu (TODO)
-    //    0x50000000     TCX framebuffer          — SunTcx (TODO; cgthree fallback today)
+    //    0x50000000     TCX framebuffer          — SunTcx on the SPARCstation 4
     //    0x70000000     SLAVIO misc / system ctl — SlavioMisc (TODO)
     //    0x71000000     SCC keyboard / mouse     — Z8530 (have)
     //    0x71100000     SCC serial (ttya / ttyb) — Z8530 (have)
@@ -43,7 +43,7 @@ namespace RetroCore.Machines.Sun4m
     //    0xFFD00000     OpenBIOS PROM (1 MiB)    — placeholder bytes
     //
     //  IDPROM machine-type bytes (per SunOS sys/machine/idprom.h):
-    //    0x80 = SS5, LX  0x82 = SS4      0x72 = SS10
+    //    0x80 = SS5, SS4, LX              0x72 = SS10
     //    0x72 = SS20 too (real SS20 IDPROM, kernel.org prtconfs)     0x73 = Classic
     //    (LX: real banners print Host ID 80bcb0bf, the machine type byte then the serial number)
     //
@@ -81,12 +81,12 @@ namespace RetroCore.Machines.Sun4m
     }
 
     /// <summary>
-    /// The frame buffer a Sun-4m model has on its board, as its own boot PROM names it. The TCX and
-    /// the cgfourteen are not built.
+    /// The frame buffer a Sun-4m model has on its board, as its own boot PROM names it. The
+    /// cgfourteen is not built.
     /// </summary>
     public enum Sun4mDisplayType
     {
-        /// <summary>TCX: 8-bit or 24-bit colour. The SPARCstation 4's PROM names it. Not built.</summary>
+        /// <summary>TCX: 8-bit or 24-bit colour. The SPARCstation 4's PROM names it. The 8-bit one is built.</summary>
         Tcx,
 
         /// <summary>
@@ -123,13 +123,31 @@ namespace RetroCore.Machines.Sun4m
         public uint CpuClockHz { get; init; }
 
         /// <summary>
-        /// The SBus clock in hertz on the SPARCstation 10 and 20; 0 on the others, which have their own rule.
+        /// The SBus clock in hertz on the SPARCstation 4, 5, 10 and 20; 0 on the others, which have their own rule.
         /// </summary>
         /// <remarks>
+        /// SPARCstation 4 and 5: the CPU clock divided by <see cref="SbusClockDivisor"/>.
+        /// SPARCstation 10 and 20:
         /// The clock-frequency of the sbus node in the prtconf of a real machine: 0x01312D00 on an
         /// SS10 with a 40 MHz MBus, 0x017D7840 on an SS20 with a 50 MHz MBus.
         /// </remarks>
         public uint SbusClockHz { get; init; }
+
+        /// <summary>
+        /// The board's divide control jumpers on a microSPARC-II: CPU clocks to an SBus clock.
+        /// </summary>
+        /// <remarks>
+        /// The prtconf of real machines: sbus clock-frequency 0x014FB180 (22 MHz) on a 110 MHz SS4,
+        /// so 5; 0x016409D5 (23.3 MHz) on a 70 MHz SS5, so 3. The 85 MHz SS5 has 4: 85 MHz / 3 would
+        /// be above the SBus's 25 MHz, and its jumper table gives 21.25 MHz.
+        /// </remarks>
+        public int SbusClockDivisor { get; init; }
+
+        /// <summary>
+        /// The board's memory speed jumpers on a microSPARC-II, as TRCR MEMSP shows them: 0 to 3 for
+        /// 70, 85, 100 and 125 MHz. A 110 MHz board is set to 100 MHz.
+        /// </summary>
+        public int MemorySpeedSelect { get; init; }
 
         /// <summary>Default RAM size in bytes when the host doesn't override.</summary>
         public uint RamSizeBytes { get; init; }
@@ -224,6 +242,9 @@ namespace RetroCore.Machines.Sun4m
                     ConfigId = "ss5",
                     DisplayName = "Sun SPARCstation 5",
                     CpuClockHz = 85_000_000,
+                    SbusClockHz = 21_250_000,
+                    SbusClockDivisor = 4,
+                    MemorySpeedSelect = 1,
                     RamSizeBytes = 32u * 1024u * 1024u,
                     DefaultDisplay = Sun4mDisplayType.Tcx,
                     IdpromMachineType = 0x80,
@@ -236,9 +257,13 @@ namespace RetroCore.Machines.Sun4m
                     ConfigId = "ss4",
                     DisplayName = "Sun SPARCstation 4",
                     CpuClockHz = 110_000_000,
+                    SbusClockHz = 22_000_000,
+                    SbusClockDivisor = 5,
+                    MemorySpeedSelect = 2,
                     RamSizeBytes = 32u * 1024u * 1024u,
                     DefaultDisplay = Sun4mDisplayType.Tcx,
-                    IdpromMachineType = 0x82,
+                    // The idprom of a real SS4 (prtconf): 01 80 08 00 20 ...
+                    IdpromMachineType = 0x80,
                     // Its own Sun PROM (Sun4mSS4Machine); the dump in hand says "SPARCstation 4".
                     PromFileNames = new[] { "ss4.bin" },
                 },

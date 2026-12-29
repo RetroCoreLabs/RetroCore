@@ -5,6 +5,8 @@ All notable changes to `RetroCore.Machines.Sun4c`.
 ## [Unreleased]
 
 ### Added
+- A CD-ROM on the SCSI bus: mount an `.iso` on target 6, where the PROM's `boot cdrom` looks for it. The
+  drive reads 512-byte blocks, as the drives Sun sold did.
 - The IPC has its network chip, the LANCE at slot 0 + 0xC00000 on level 5. Before, its PROM stopped
   with "Level 15 Interrupt" when it started from the network; now it asks for its address until L1-A.
 - The SS1, SS1+ and SS2 draw their banner on their own cgthree card, with its PROM
@@ -15,6 +17,18 @@ All notable changes to `RetroCore.Machines.Sun4c`.
   registers and the pages the current context maps, on every model. Looking changes nothing.
 
 ### Fixed
+- `reset` at the ok prompt starts the machine again, and so does a trap while traps are off (the watchdog
+  reset). Before, the machine stood still.
+- SunOS finds its disks: the SCSI DMA uses its byte counter only when told to. SunOS never tells it to, and
+  the DMA stopped.
+- The SPARCstation 2 and the IPX have their sound chip, which their PROMs name. Before, the full SunOS
+  kernel stopped with "Asynchronous memory error" when it looked for it.
+- SunOS finds the floppy controller: it answers over its whole page, not on two addresses only.
+- A store that the MMU refuses, and a disk or network transfer into memory that the cache also holds, no
+  longer stop the machine. The cache does not see such a transfer; SunOS clears it by itself.
+- Every model remembers its settings: the NVRAM is kept in a file for each model, so `setenv` lasts over a
+  power off, as on a real machine. The file is written about a second after a change, while
+  the machine runs, so a crash of the program does not lose it.
 - **The IPC passes the self-tests of its PROM.** It said "The SCSI bus is hung": its reads of the boot PROM
   cost no time, so the PROM stopped waiting for a missing disk before the SCSI chip had reported it. The
   bus clock, 25 MHz, is in the device tree of that PROM. The sound chip is fitted at 0xF7201000, where the

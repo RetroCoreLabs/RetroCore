@@ -99,9 +99,11 @@ namespace RetroCore.Machines.Sun4m
           - LX: the GX interrupt, and the 4 MB of video memory the GX FCode may ask for (SunCgSix holds 1 MB).
           - LANCE DMA beyond what the E-cache rules say: the LANCE's holds, half-word reads and
             writes go through the DMA2 Ethernet channel (E_CSR, the E-cache, the interrupt gate,
-            e_reset). A DMA2 error (E_ERR_PEND) or a failed line fill throws.
-          - The NVRAM settings: the NVRAM starts blank apart from the IDPROM, so the PROM writes its
-            defaults ("Incorrect configuration checksum") and the console is the keyboard and the GX.
+            e_reset). After a DMA2 error (E_ERR_PEND) the LANCE times out (MERR) at once, not
+            after its 25.6 us.
+          - Factory settings in a new NVRAM: it starts blank apart from the IDPROM, so at the first
+            power-on the PROM writes its defaults ("Incorrect configuration checksum") and the console
+            is the keyboard and the GX. From then on the NVRAM keeps what is in it.
     */
 
     /// <summary>
@@ -478,6 +480,13 @@ namespace RetroCore.Machines.Sun4m
             // Each SBus card at its own rate.
             _sbus.Schedule(this);
 
+            // The MK48T08 is battery backed: what the PROM keeps in it (its settings, such as
+            // boot-device and diag-switch?) is still there at the next power-on. One file per
+            // model, as the models share the Sun4m folder.
+            _nvram.NvramId = config.ConfigId + "-mk48t08";
+            RegisterNonVolatileMemory(_nvram);
+            LoadNonVolatileMemory();
+
             Reset();
         }
 
@@ -721,8 +730,7 @@ namespace RetroCore.Machines.Sun4m
         // ── IPointerInputMachine ─────────────────────────────────────────
 
         /// <summary>
-        /// Host mouse movement and buttons into the Sun mouse on SCC0 channel B. The host gives
-        /// two buttons; they are the Sun mouse's left and right, and the middle one stays up.
+        /// Host mouse movement and buttons into the Sun mouse on SCC0 channel B.
         /// </summary>
         /// <param name="deltaX">
         /// Horizontal movement in host pixels; positive is right.
@@ -737,9 +745,18 @@ namespace RetroCore.Machines.Sun4m
         /// <param name="button2">
         /// Right button held.
         /// </param>
+        /// <param name="button3">
+        /// Middle button held.
+        /// </param>
+        public void MoveThreeButtonPointer(int deltaX, int deltaY, bool button1, bool button2, bool button3)
+        {
+            _slavio.MoveThreeButtonPointer(deltaX, deltaY, button1, button2, button3);
+        }
+
+        /// <inheritdoc/>
         public void MovePointer(int deltaX, int deltaY, bool button1, bool button2)
         {
-            _slavio.MovePointer(deltaX, deltaY, button1, button2);
+            MoveThreeButtonPointer(deltaX, deltaY, button1, button2, false);
         }
 
         /// <summary>
@@ -755,7 +772,10 @@ namespace RetroCore.Machines.Sun4m
         {
             // A listener may have been put on the bus since the last run: it must hear every fetch.
             _mmu.FetchWindow.Close();
-            return RunScheduled(new BoardStep(this), maxInstructions);
+            long executed = RunScheduled(new BoardStep(this), maxInstructions);
+            // Writes the battery memory to its file a while after software changed it.
+            ServiceNonVolatileMemory(executed);
+            return executed;
         }
 
         /// <summary>

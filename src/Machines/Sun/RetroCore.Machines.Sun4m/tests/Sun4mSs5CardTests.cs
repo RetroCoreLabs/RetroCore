@@ -35,6 +35,30 @@ namespace RetroCore.Machines.Sun4m.Tests
             Assert.That(Bus(machine).ReadPhysical32(Slot + 0x30_0000u, 0) >> 24, Is.EqualTo(0x61u), "FHC FBID");
         }
 
+        // The addresses are those of a real SPARCstation 4's device tree: SUNW,tcx in slot 2.
+        [Test]
+        public void TheSs4sTcx_AnswersInSlot2()
+        {
+            Sun4mSS4Machine machine = new Sun4mSS4Machine(new byte[0x1000]);
+            const uint Tcx = 0x5000_0000;
+
+            Bus(machine).WritePhysical32(Tcx + 0x80_0000u, 0, 0x1122_3344u);
+
+            Assert.That(Bus(machine).ReadPhysical32(Tcx + 0x80_0000u, 0), Is.EqualTo(0x1122_3344u), "picture memory");
+            Assert.That(((SunTcx)machine.Display).VideoMemory.ReadByte(Tcx + 0x80_0001u), Is.EqualTo((byte)0x22), "the screen shows that memory");
+        }
+
+        [Test]
+        public void TheBoardsSound_AnswersInSlot3()
+        {
+            Sun4mSs5Machine machine = new Sun4mSs5Machine(new byte[0x1000]);
+            const uint Sound = 0x6C00_0000;
+
+            Assert.That(Bus(machine).ReadPhysical(Sound, 0), Is.EqualTo(0x80), "the codec calibrates after power-on");
+            Bus(machine).WritePhysical32(Sound + 0x30, 0, 0x1234_5678u);
+            Assert.That(Bus(machine).ReadPhysical32(Sound + 0x30, 0), Is.EqualTo(0x1234_5678u), "playback address");
+        }
+
         [Test]
         public void CardProm_FromTheMediaFolder_AnswersAtCardOffset0()
         {
@@ -134,7 +158,7 @@ namespace RetroCore.Machines.Sun4m.Tests
             }
         }
 
-        private static RetroCore.SystemBus.SystemBus Bus(Sun4mSs5Machine machine) => (RetroCore.SystemBus.SystemBus)machine.Bus;
+        private static RetroCore.SystemBus.SystemBus Bus(Sun4mMicroSparc2Machine machine) => (RetroCore.SystemBus.SystemBus)machine.Bus;
 
         private static Sun4mMediaFolder MadeUpMedia(int cardPromSize)
         {

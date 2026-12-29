@@ -147,6 +147,8 @@ itself is read, not when ASER is.
 - Reset sources: power-on, watchdog (IU error mode, for example a trap with traps disabled), and
   software (ENA_RESET). SE_WATCHDOG = 1 after a watchdog reset, 0 otherwise (CS p27-28).
 - SB_RESET_ lasts at least 512 clocks (S4-Cache).
+- The cache does not see DVMA: "Hardware Cache Consistency-- Removed" (S4-Cache 7/18/88, page 31,
+  change history of 2/1/88). Software flushes.
 
 ## 5. Physical address map
 

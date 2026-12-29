@@ -161,6 +161,32 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(_mmu.ReadRegister(0x300) & 0x83Eu, Is.EqualTo(0x836u));
         }
 
+        // Pages 94 and 95: with NF set a load or store whose page is not there completes without a
+        // trap, and the MFSR and MFAR tell of it. A fetch and ASI 9 trap all the same. SunOS fills
+        // the user's register windows this way, with traps off.
+        [Test]
+        public void APageThatIsNotThere_WithNoFault_IsRecordedAndDoesNotTrap()
+        {
+            _memory.Words[0] = 0;               // context 0 has no table
+            Mcntl(En | Nf);
+
+            Assert.That(_path.Read(0xEFFF_FEA0u, AccessKind.Read, AsiSupervisorData, 4, out _, out TranslationFault fault), Is.True);
+            Assert.That(fault, Is.EqualTo(TranslationFault.None));
+            Assert.That(_mmu.ReadRegister(0x400), Is.EqualTo(0xEFFF_FEA0u));
+            Assert.That(_mmu.ReadRegister(0x300) & 0x1Cu, Is.EqualTo(0x04u), "FT 1, invalid address");
+
+            Assert.That(_path.Write(0xEFFF_FEA0u, AsiSupervisorData, 4, 1, out fault), Is.True);
+            Assert.That(fault, Is.EqualTo(TranslationFault.None));
+            Assert.That(_memory.Writes, Is.EqualTo(0), "a store changes nothing");
+
+            Assert.That(_path.Read(0xEFFF_FEA0u, AccessKind.Read, AsiSupervisorInstruction, 4, out _, out _), Is.False, "ASI 9");
+            Assert.That(_path.Read(0xEFFF_FEA0u, AccessKind.InstructionFetch, AsiSupervisorInstruction, 4, out _, out _), Is.False, "a fetch");
+
+            Mcntl(En);
+            Assert.That(_path.Read(0xEFFF_FEA0u, AccessKind.Read, AsiSupervisorData, 4, out _, out _), Is.False, "NF off");
+            Assert.That(_path.Write(0xEFFF_FEA0u, AsiSupervisorData, 4, 1, out _), Is.False, "NF off");
+        }
+
         // Page 198: "the internal cache will not be validated": a line whose transfer times out is not
         // kept, and the next load reads memory again.
         [Test]
@@ -494,17 +520,52 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(_memory.Words[0x3000 >> 2], Is.EqualTo(0x99u));
         }
 
-        // DVMA that meets a cached line while SE = 1 stops the run: the bridge's MBus transaction
-        // is not documented. With SE = 0, or an uncached line, it passes.
+        // Table 4-8, CR on a line the data cache owns: the cache supplies the data and sets the
+        // Shared bit; memory is not written. A clean line gets the bit too, and memory answers.
         [Test]
-        public void Dvma_OnACachedLine_Throws()
+        public void DvmaRead_GetsTheDataTheCacheOwns()
         {
             Mcntl(De | Ac | Se);
-            Store(0x3000, 1);
-            Assert.Throws<NotSupportedException>(() => _path.CheckDvma(0x3010, 0, isWrite: true));
-            Assert.DoesNotThrow(() => _path.CheckDvma(0x9000, 0, isWrite: true));
+            Store(0x3004, 0x1234_5678u);
+            uint before = _memory.Words[0x3004 >> 2];
+            Assert.That(_path.TrySnoopDvmaRead(0x3006, 0, out uint word), Is.True);
+            Assert.That(word, Is.EqualTo(0x1234_5678u));
+            Assert.That(_memory.Words[0x3004 >> 2], Is.EqualTo(before), "memory is not written");
+            Assert.That(DataPtagHigh(3, 0x3000), Is.EqualTo(0x0101_0100u), "valid, dirty, shared");
+
+            Assert.That(_path.TryReadPhysical(0x5000, 0, 4, out _), Is.True);
+            Assert.That(_path.TrySnoopDvmaRead(0x5000, 0, out _), Is.False, "a clean line");
+            Assert.That(_path.TrySnoopDvmaRead(0x9000, 0, out _), Is.False, "a line in no cache");
+        }
+
+        // A write by a device: the owned line goes to memory first, so the bytes the device leaves
+        // alone keep the processor's data, and the cache gives the line up (Table 4-8, CRI).
+        [Test]
+        public void DvmaWrite_TakesTheLineOutOfTheCache()
+        {
+            Mcntl(De | Ac | Se);
+            Store(0x3000, 0x1111_1111u);
+            Store(0x3004, 0x2222_2222u);
+            _path.SnoopDvmaWrite(0x3000, 0);
+            Assert.That(_memory.Words[0x3000 >> 2], Is.EqualTo(0x1111_1111u));
+            Assert.That(_memory.Words[0x3004 >> 2], Is.EqualTo(0x2222_2222u));
+            _memory.Words[0x3000 >> 2] = 0x3333_3333u;
+            Assert.That(_path.TryReadPhysical(0x3000, 0, 4, out uint read), Is.True);
+            Assert.That(read, Is.EqualTo(0x3333_3333u), "the processor reads what the device wrote");
+        }
+
+        // With SE = 0 nothing snoops (4.7.5): memory answers and the cache keeps its line.
+        [Test]
+        public void Dvma_WithSnoopingOff_LeavesTheCacheAlone()
+        {
+            Mcntl(De | Ac | Se);
+            Store(0x3000, 0x4444_4444u);
             Mcntl(De | Ac);
-            Assert.DoesNotThrow(() => _path.CheckDvma(0x3010, 0, isWrite: true));
+            Assert.That(_path.TrySnoopDvmaRead(0x3000, 0, out _), Is.False);
+            _path.SnoopDvmaWrite(0x3000, 0);
+            _memory.Words[0x3000 >> 2] = 0x5555_5555u;
+            Assert.That(_path.TryReadPhysical(0x3000, 0, 4, out uint read), Is.True);
+            Assert.That(read, Is.EqualTo(0x4444_4444u));
         }
 
         // Pages 68 and 74: at power-on the tags are undefined. A lookup before a flash clear

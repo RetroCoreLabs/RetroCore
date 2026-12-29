@@ -23,8 +23,7 @@ namespace RetroCore.Machines.Sun4m
     /// SBus slot 1. The PROM finds it by the card's own FCode PROM. Without that image the PROM
     /// prints "Nothing there" for the slot and "screen not found", and the console is ttya.
     /// <para><b>A choice, not a fact</b></para>
-    /// The card is fitted because its FCode PROM is known and the SS5's boot PROM draws on it. The
-    /// TCX is not built.
+    /// The card is fitted because its FCode PROM is known and the SS5's boot PROM draws on it.
     /// </remarks>
     [Machine(
         // The Sun abort key, shown in a host's window title (text kept beside the key mapping).
@@ -33,13 +32,13 @@ namespace RetroCore.Machines.Sun4m
         ClaimedHostKeys = new[] { RetroCore.Abstractions.Input.HostKey.F11 },
         CpuClockHz = 85_000_000,
         FolderName = "Sun4m",
-        WindowTitle = "SPARCstation 5 Emulator (WIP)",
-        Description = "Sun SPARCstation 5, Sun-4m: 85 MHz microSPARC-II with its own MMU and IOMMU, run from the real Sun boot PROM (ss5.bin). WORK IN PROGRESS: the PROM runs past its banner and memory test to a network boot but not to the ok prompt by itself (Stop-A gives it). The screen is a TurboGX+ card, which needs its own ROM (sunw,501-2253.bin); without it the console is ttya. See TODO.md.",
+        WindowTitle = "SPARCstation 5 Emulator",
+        Description = "Sun SPARCstation 5, Sun-4m: 85 MHz microSPARC-II with its own MMU and IOMMU, run from the real Sun boot PROM (ss5.bin). SunOS 4.1.4 starts from its disk to a login. The first start with empty settings tries the network: press Stop-A and type setenv diag-switch? false once. No sound yet. The screen is a TurboGX+ card, which needs its own ROM (sunw,501-2253.bin); without it the console is ttya. See TODO.md.",
         Id = "sun4m-ss5",
-        DisplayName = "Sun SPARCstation 5 (WIP)",
+        DisplayName = "Sun SPARCstation 5",
         Family = "SPARC",
         Vendor = "Sun Microsystems",
-        Tags = new[] { "sun", "sun-4m", "sparc", "v8", "microsparc", "workstation", "sparcstation", "ss5", "wip" },
+        Tags = new[] { "sun", "sun-4m", "sparc", "v8", "microsparc", "workstation", "sparcstation", "ss5" },
         // Mouse Systems 5-byte serial mouse on SCC0 channel B (Sun4mSlavio).
         Mouse = MouseType.SunMouseSystems)]
     [MachineRom("prom", Required = true,
@@ -53,6 +52,8 @@ namespace RetroCore.Machines.Sun4m
         // Sun4mSbus slot 0 (0x30000000) is the PROM's sbus slot 1: its slot 0 is the local graphics
         // space at 0x20000000, and its slots 4 and 5 are the board's own at 0x60000000 and 0x70000000.
         private const int CardSlot = 0;
+        // The PROM's slot 4: the board's own sound.
+        private const int SoundSlot = 3;
 
         // 1 MB, enough for one 1152x900 picture of 8 bits. Sun's manual of the GX cards (800-5114-10,
         // section 6.1) lists cards with 1, 2 and 4 MB. ASSUMPTION: which of them the 501-2253 is, was
@@ -109,6 +110,7 @@ namespace RetroCore.Machines.Sun4m
         private static void PlugCards(Sun4mSbus sbus)
         {
             sbus.Slot(CardSlot).Plug(new Sun4mGxCard(Sun4mSbus.SlotBase(CardSlot), CardVramBytes, "TurboGX+ card", SunSbusFramebuffer.TurboGxPlusPromSize));
+            sbus.Slot(SoundSlot).Plug(new Sun4mApcAudioCard(Sun4mSbus.SlotBase(SoundSlot), "Sound (on board)"));
         }
     }
 }

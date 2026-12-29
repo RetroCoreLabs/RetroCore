@@ -100,7 +100,8 @@ namespace RetroCore.Chips.Sun
           - NF = 1: the FSR and FAR are updated, but the fault still traps,
             because IAddressTranslator has no "fault, but do not trap"
             result. The spec says no fault reaches the processor for an ASI
-            other than 9. Tracked in the Sun-4m TODO.
+            other than 9. The SuperSPARC boards do it by
+            the rule: SuperSparcCachePath asks SuperSparcMmu.FaultTraps.
           - IMPL and VER are not read-only, and Reset clears every register;
             the spec says reset clears only E and PSO.
     */

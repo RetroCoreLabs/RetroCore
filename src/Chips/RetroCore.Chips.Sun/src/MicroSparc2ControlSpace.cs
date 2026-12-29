@@ -32,6 +32,10 @@ namespace RetroCore.Chips.Sun
     ///    address flush (into <see cref="MicroSparc2Mmu.FlushIoEntry"/>).
     ///  - DVMA translation with the IOCR and IBAR as written (<see cref="TranslateDvma"/>, into
     ///    <see cref="MicroSparc2Mmu.TranslateIo"/>).
+    ///  - SSCR4 has only its BA8 bit. Its BY reads 0 (DERIVED, page 96): the devices that share it
+    ///    "must be NON-BYPASS SBus device since the BY bits are hard-wired", and BY set would mean
+    ///    bypass. ASSUMPTION: SA30, "not used", reads 0 too; its value is not given. The SunOS
+    ///    4.1.4 kernel reads the register on the SS5 and throws the value away.
     ///  - The five slot configuration registers, MID, and the local graphics queue level and status.
     ///  - Trigger A / B, assertion control, MMU breakpoint control, the counters and the VA compare
     ///    register as stored values, while every trigger and breakpoint is off.
@@ -82,7 +86,6 @@ namespace RetroCore.Chips.Sun
     ///  - A read of the VA mask register with no mask ID set: its bits 31:24 are the chip's mask
     ///    ID (Table 38, page 111), which depends on the part fitted, so the machine says which
     ///    part it has (<see cref="MaskId"/>).
-    ///  - A read of SSCR4's BY and SA30 bits: "hard-wired", value not given (page 96).
     ///  - Any address not in Table 30: what it does is not stated.
     /// </remarks>
     [Chip(0,
@@ -149,7 +152,8 @@ namespace RetroCore.Chips.Sun
 
         // SSCR (Figure 5.21, page 96): SA30 16, BA8 1, BY 0; bit 2 reserved.
         private const uint SscrWritable = 0x0001_0003u;
-        // SSCR4: "BY and SA30 bits are not used"; only BA8 is the slaves' setting.
+        // SSCR4: "BY and SA30 bits are not used"; only BA8 is the slaves' setting, the others
+        // read 0 (see the class remarks).
         private const uint Sscr4Ba8 = 0x2u;
 
         // MFSR (Figure 5.22, page 97) and MFAR (Table 33, page 98).
@@ -414,7 +418,7 @@ namespace RetroCore.Chips.Sun
                     // local graphics bus, so none is ever queued.
                     return 0;
                 case OffSscr4:
-                    throw Unstated(offset, "read of SSCR4, whose BY and SA30 bits are hard-wired to a value the manual does not give (page 96)");
+                    return _sscr[4];
                 case OffVaMask:
                     if (!_maskIdSet)
                     {

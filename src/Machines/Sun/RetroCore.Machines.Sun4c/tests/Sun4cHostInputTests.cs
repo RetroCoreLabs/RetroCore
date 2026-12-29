@@ -6,10 +6,13 @@
 //
 
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Machines.Console;
+using RetroCore.Abstractions.Storage;
+using RetroCore.Devices.SCSI;
 using RetroCore.Machines.Base;
 using NUnit.Framework;
 
@@ -38,6 +41,24 @@ namespace RetroCore.Machines.Sun4c.Tests
             new object[] { typeof(Sun4cIPCMachine), "ipc", "sun4c-ipc", "ipc.bin" },
             new object[] { typeof(Sun4cIPXMachine), "ipx", "sun4c-ipx", "ipx-29.rom" },
         };
+
+        // SunOS's "format" shows this drive as "SUN2.1G cyl 2733 alt 2 hd 19 sec 80".
+        [TestCase("ss1")]
+        [TestCase("ss1+")]
+        [TestCase("ss2")]
+        [TestCase("ipc")]
+        [TestCase("ipx")]
+        public void NewDisk_IsADriveSunOsKnows_AndNotOfferedForTheCdRom(string config)
+        {
+            MachineBase machine = new Sun4cMachine(config);
+
+            IReadOnlyList<StorageImageSize> sizes = machine.GetImageSizes("scsi0", 3);
+
+            Assert.That(sizes, Has.Count.EqualTo(1));
+            Assert.That(sizes[0].Id, Is.EqualTo("SUN2.1G"));
+            Assert.That(sizes[0].Bytes, Is.EqualTo((2733L + 2) * 19 * 80 * 512));
+            Assert.That(machine.GetImageSizes("scsi0", 6), Is.Empty, "target 6 is the CD-ROM's");
+        }
 
         [TestCaseSource(nameof(s_catalogue))]
         public void EachModel_IsItsOwnCatalogueEntry_WithItsOwnProm(Type type, string configId, string id, string promFile)
@@ -111,6 +132,27 @@ namespace RetroCore.Machines.Sun4c.Tests
 
             Assert.That(machine.Storage.Unmount("scsi0", 0), Is.True);
             Assert.That(machine.EspBoard.GetSCSIDevice(0), Is.Null, "the unmount takes the target away");
+        }
+
+        // The SS2's PROM boots a CD from target 6 and a disk from target 3 (its devalias).
+        [Test]
+        public void ScsiSlot_MountsAnIsoAsACdRom_WithTheBlocksSunOsReads()
+        {
+            string iso = Path.Combine(Path.GetTempPath(), "sun4c-cd-" + Guid.NewGuid().ToString("N") + ".iso");
+            File.WriteAllBytes(iso, new byte[2048 * 16]);
+            Sun4cMachine machine = new Sun4cMachine();
+            try
+            {
+                Assert.That(((IStorageMountable)machine).MountFile("scsi0", 6, iso, readOnly: true), Is.True);
+
+                SCSICDROM drive = (SCSICDROM)machine.EspBoard!.GetSCSIDevice(6)!;
+                Assert.That(drive.Config.SectorBytes, Is.EqualTo(512));
+            }
+            finally
+            {
+                machine.Storage.Unmount("scsi0", 6);
+                File.Delete(iso);
+            }
         }
 
         [Test]
@@ -219,7 +261,12 @@ namespace RetroCore.Machines.Sun4c.Tests
         [Test]
         public void MovePointer_IsSentOnScc0ChannelB_ByTheScheduler()
         {
-            Sun4cMachine machine = new Sun4cMachine();
+            // The CPU needs a program that runs on: with nothing in the PROM the watchdog resets
+            // the machine, SCC included, over and over.
+            byte[] prom = new byte[128 * 1024];
+            BinaryPrimitives.WriteUInt32BigEndian(prom, 0x1080_0000u);                  // ba .
+            BinaryPrimitives.WriteUInt32BigEndian(prom.AsSpan(sizeof(uint)), 0x0100_0000u); // nop
+            Sun4cMachine machine = new Sun4cMachine("ss2", prom);
             machine.Reset();
             machine.MovePointer(5, 3, button1: true, button2: false);
             Assert.That(machine.Mouse.HasPendingState, Is.True);
@@ -230,6 +277,11 @@ namespace RetroCore.Machines.Sun4c.Tests
             // Mouse Systems header: 0x80 plus the three button bits, a pressed button is 0.
             Assert.That(machine.Mouse.LastButtonByte, Is.EqualTo((byte)0x83));
             Assert.That(machine.SccKeyboard.ReadByte(Scc0ChannelBData), Is.EqualTo((byte)0x83));
+
+            // The middle button is bit 1 of the header. SunView moves windows with it.
+            machine.MoveThreeButtonPointer(0, 0, button1: false, button2: false, button3: true);
+            for (int i = 0; i < 64 && machine.Mouse.HasPendingState; i++) machine.Run(65536);
+            Assert.That(machine.Mouse.LastButtonByte, Is.EqualTo((byte)0x85));
         }
     }
 }

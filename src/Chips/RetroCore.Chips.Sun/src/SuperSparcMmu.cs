@@ -607,6 +607,24 @@ namespace RetroCore.Chips.Sun
         public bool RecordAccessError(uint virtualAddr, AccessKind kind, int asi, uint errorBit)
         {
             _walker.RecordBusError(virtualAddr, kind, asi, errorBit);
+            return FaultTraps(kind, asi);
+        }
+
+        /// <summary>
+        /// Whether the processor traps for an access that failed (No-Fault Operation, pages 94 and 95).
+        /// </summary>
+        /// <param name="kind">
+        /// The access.
+        /// </param>
+        /// <param name="asi">
+        /// Its ASI.
+        /// </param>
+        /// <returns>
+        /// <c>false</c> with MCNTL.NF set, except for an instruction fetch and for ASI 9. The access
+        /// then completes: a load gives "indeterminate" data, a store changes nothing.
+        /// </returns>
+        public bool FaultTraps(AccessKind kind, int asi)
+        {
             return !_walker.NoFault || kind == AccessKind.InstructionFetch || asi == AsiSupervisorInstruction;
         }
 

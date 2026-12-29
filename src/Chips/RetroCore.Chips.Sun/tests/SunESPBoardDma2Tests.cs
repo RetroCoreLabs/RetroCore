@@ -132,6 +132,87 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(_dmaWrites, Is.EqualTo(0));
         }
 
+        // "This register is only used when EN_CNT is on" (SPARCstation-1 Programmer's Model, Draft
+        // 8.4, page 17). SunOS never loads it, and may find any value in it.
+        [TestCase(0u)]
+        [TestCase(2u)]
+        public void S4Dma_WithoutEnCnt_TheByteCounterPlaysNoPart(uint leftOver)
+        {
+            Build(SunESPBoard.DmaRevisionS4);
+            _board.WriteDmaRegister(Address, 0xFF001000u);
+            _board.WriteDmaRegister(ByteCount, leftOver);
+            _board.WriteDmaRegister(Csr, (uint)SunESPDmaCSRFlags.EnableDMA);
+            Select();
+
+            Assert.That(_dmaReads, Is.EqualTo(6));
+            Assert.That(_board.ReadDmaRegister(ByteCount), Is.EqualTo(leftOver));
+            Assert.That(_board.ReadDmaRegister(Csr) & (uint)SunESPDmaCSRFlags.TerminalCount, Is.EqualTo(0u));
+        }
+
+        // S4-DMA 5.3 note ** and "Use of Internal Byte Counter".
+        [Test]
+        public void S4Dma_EnCnt_StopsAtTheCount_AndInterruptsUntilTheCsrIsRead()
+        {
+            Build(SunESPBoard.DmaRevisionS4);
+            _board.WriteDmaRegister(Address, 0xFF001000u);
+            _board.WriteDmaRegister(ByteCount, 2u);
+            _board.WriteDmaRegister(Csr, (uint)(SunESPDmaCSRFlags.EnableDMA | SunESPDmaCSRFlags.EnableCount
+                | SunESPDmaCSRFlags.IntEnable));
+            Select();
+
+            Assert.That(_dmaReads, Is.EqualTo(2), "the counter is locked until it is written again");
+            Assert.That(_irq, Is.True);
+            uint pendingAndCount = (uint)(SunESPDmaCSRFlags.TerminalCount | SunESPDmaCSRFlags.IntPending);
+            Assert.That(_board.PeekDmaRegister(Csr) & pendingAndCount, Is.EqualTo(pendingAndCount), "a look changes nothing");
+            Assert.That(_board.ReadDmaRegister(Csr) & pendingAndCount, Is.EqualTo(pendingAndCount));
+            Assert.That(_board.ReadDmaRegister(Csr) & pendingAndCount, Is.EqualTo((uint)SunESPDmaCSRFlags.TerminalCount),
+                "the read took back INT_PEND, TC stays");
+            Assert.That(_irq, Is.False);
+
+            _board.WriteDmaRegister(Csr, (uint)(SunESPDmaCSRFlags.EnableDMA | SunESPDmaCSRFlags.EnableCount
+                | SunESPDmaCSRFlags.Flush));
+            Assert.That(_board.ReadDmaRegister(Csr) & (uint)(SunESPDmaCSRFlags.TerminalCount | SunESPDmaCSRFlags.Flush), Is.EqualTo(0u));
+            Assert.That(_dmaReads, Is.EqualTo(2));
+            _board.WriteDmaRegister(ByteCount, 4u);
+            Assert.That(_dmaReads, Is.EqualTo(6), "writing the counter lets the transfer go on");
+        }
+
+        [Test]
+        public void S4Dma_TerminalCountIsReadOnly()
+        {
+            Build(SunESPBoard.DmaRevisionS4);
+            _board.WriteDmaRegister(Csr, (uint)SunESPDmaCSRFlags.TerminalCount);
+            Assert.That(_board.ReadDmaRegister(Csr) & (uint)SunESPDmaCSRFlags.TerminalCount, Is.EqualTo(0u));
+        }
+
+        // Programmer's Model page 16: "RESET remains at 1, and must be set back to 0 by software".
+        [Test]
+        public void S4Dma_Reset_ClearsTheRestStopsDmaAndStaysSet()
+        {
+            Build(SunESPBoard.DmaRevisionS4);
+            uint reset = (uint)SunESPDmaCSRFlags.Reset;
+            uint all = (uint)(SunESPDmaCSRFlags.Write | SunESPDmaCSRFlags.EnableDMA | SunESPDmaCSRFlags.EnableCount
+                | SunESPDmaCSRFlags.IntEnable);
+            Assert.That(_board.ReadDmaRegister(Csr) & (all | reset), Is.EqualTo(reset), "as after power-on");
+            _board.WriteDmaRegister(Csr, all);
+            Assert.That(_board.ReadDmaRegister(Csr) & (all | reset), Is.EqualTo(all));
+
+            _board.WriteDmaRegister(Csr, all | reset);
+
+            Assert.That(_board.ReadDmaRegister(Csr) & (all | reset), Is.EqualTo(reset));
+        }
+
+        // "Rollover is only through the low-order 24 bits" (Programmer's Model page 17).
+        [Test]
+        public void S4Dma_TheAddressRollsOverIn24Bits()
+        {
+            Build(SunESPBoard.DmaRevisionS4);
+            _board.WriteDmaRegister(Address, 0xFEFF_FFFEu);
+            _board.WriteDmaRegister(Csr, (uint)SunESPDmaCSRFlags.EnableDMA);
+            Select();
+            Assert.That(_board.ReadDmaRegister(Address), Is.EqualTo(0xFE00_0004u));
+        }
+
         [Test]
         public void Dma2_DmaOn_NeedsTheAddressLoadedAndEnDma()
         {

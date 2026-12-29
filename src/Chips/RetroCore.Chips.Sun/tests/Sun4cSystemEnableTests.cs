@@ -21,7 +21,7 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(ena.NotBoot, Is.False, "Cold boot: NOTBOOT=0 → boot mode");
             Assert.That(ena.SystemDvma, Is.False);
             Assert.That(ena.CacheEnabled, Is.False);
-            Assert.That(ena.SoftwareResetAllowed, Is.False);
+            Assert.That(ena.SoftwareResetRequested, Is.False);
         }
 
         [Test]
@@ -58,7 +58,7 @@ namespace RetroCore.Chips.Sun.Tests
 
             Assert.That(ena.SystemDvma, Is.True);
             Assert.That(ena.CacheEnabled, Is.True);
-            Assert.That(ena.SoftwareResetAllowed, Is.True);
+            Assert.That(ena.SoftwareResetRequested, Is.True);
             Assert.That(ena.NotBoot, Is.False);
         }
 

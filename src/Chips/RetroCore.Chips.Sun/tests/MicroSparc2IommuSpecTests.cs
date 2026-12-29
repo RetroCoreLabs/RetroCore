@@ -125,14 +125,22 @@ namespace RetroCore.Chips.Sun.Tests
         }
 
         [Test]
+        public void ABoardDeviceDoesNotBypass_AddressZeroIsOutOfRange()
+        {
+            // Section 5.8 and page 96: the board's devices share SSCR4, which is non-bypass.
+            MicroSparc2Mmu mmu = NewMmu();
+            Assert.That(mmu.TranslateIo(0x0000_1000u, isWrite: false, IocrEnable, IbarTable, out _),
+                Is.EqualTo(MicroSparc2Mmu.IoTranslation.OutOfRange));
+        }
+
+        [Test]
         public void WhatTheManualDoesNotGive_Throws()
         {
             MicroSparc2Mmu mmu = NewMmu();
             _memory[0x0100_0000u + 0xFFFu * 4] = (0x0040_0000u >> 4) | IoPteValid;
 
-            // ME clear, and the bypass (VA[31:30] = 0, SSCR4 BY not given).
+            // ME clear.
             Assert.Throws<NotSupportedException>(() => mmu.TranslateIo(0xFFFF_F000u, false, 0u, IbarTable, out _));
-            Assert.Throws<NotSupportedException>(() => mmu.TranslateIo(0x0000_1000u, false, IocrEnable, IbarTable, out _));
 
             // TRCR IL: which of entries 48 to 63 takes the IOPTE (page 65).
             mmu.WriteRegister(0x1000u, TrcrSlot5 | (1u << 13));

@@ -104,13 +104,13 @@ namespace RetroCore.Machines.Sun4c.Tests
             int executed = 0;
             for (; executed < Limit; executed++)
             {
-                if (machine.Sparc.State.HaltedFlag != 0) break;
+                if (machine.WatchdogResets != 0) break;
                 if ((machine.SystemEnable.Register & Chips.Sun.Sun4cSystemEnable.ENA_NOTBOOT) != 0) break;
                 machine.Step();
             }
             TestContext.Out.WriteLine($"[M1.1 marker] NOTBOOT after {executed:N0} instructions, PC 0x{machine.Sparc.State.PC:X8}");
 
-            Assert.That(machine.Sparc.State.HaltedFlag, Is.EqualTo(0), "the CPU entered error mode before leaving boot state");
+            Assert.That(machine.WatchdogResets, Is.EqualTo(0), "the CPU entered error mode before leaving boot state");
             Assert.That(machine.SystemEnable.Register & Chips.Sun.Sun4cSystemEnable.ENA_NOTBOOT, Is.Not.EqualTo(0),
                 "the PROM's system enable write never set ENA_NOTBOOT: the ASI 2 path to the chip has regressed");
             Assert.That(machine.MmuChip.BootState, Is.False, "ENA_NOTBOOT takes the MMU out of boot state");
@@ -179,7 +179,7 @@ namespace RetroCore.Machines.Sun4c.Tests
             int stuckCount = 0;
             for (; executed < MaxInstructions; executed++)
             {
-                if (machine.Sparc.State.HaltedFlag != 0) break;
+                if (machine.WatchdogResets != 0) break;
                 uint preExecPc = machine.Sparc.State.PC;
                 machine.Step();
                 // Loose stuck-loop detector: if PC stays at the same
@@ -219,7 +219,7 @@ namespace RetroCore.Machines.Sun4c.Tests
             dump.AppendLine($"Final nPC:                  0x{machine.Sparc.State.NPC:X8}");
             dump.AppendLine($"Final PSR:                  0x{machine.Sparc.State.PSR:X8} (ET={(machine.Sparc.State.PSR & CpuState.PSR_ET) != 0}, S={(machine.Sparc.State.PSR & CpuState.PSR_S) != 0})");
             dump.AppendLine($"TBR:                        0x{machine.Sparc.State.TBR:X8} (TT={(machine.Sparc.State.TBR >> 4) & 0xFF:X2})");
-            dump.AppendLine($"HaltedFlag:                 {machine.Sparc.State.HaltedFlag}");
+            dump.AppendLine($"WatchdogResets:             {machine.WatchdogResets}");
             dump.AppendLine($"Stuck at PC:                {(stuckCount > 10_000 ? $"0x{stuckPc:X8} (>{stuckCount} iterations)" : "(no stuck detected)")}");
             dump.AppendLine($"Bus accesses recorded:      {recentAccessTotal:N0}");
             dump.AppendLine();
@@ -268,7 +268,7 @@ namespace RetroCore.Machines.Sun4c.Tests
 
             TestContext.Out.WriteLine($"[Sun-4c boot trace] {retired:N0} instr retired, "
                 + $"PC: 0x{startPc:X8} → 0x{machine.Sparc.State.PC:X8}, "
-                + $"halted={machine.Sparc.State.HaltedFlag != 0}, "
+                + $"halted={machine.WatchdogResets != 0}, "
                 + $"trace lines={linesEmitted:N0}");
             TestContext.Out.WriteLine($"[Sun-4c boot trace] artifact: {outPath}");
 
@@ -280,8 +280,8 @@ namespace RetroCore.Machines.Sun4c.Tests
             Assert.That(retired, Is.GreaterThan(0),
                 "PROM must have retired at least one instruction. Zero means a wiring bug "
                 + "in the fetch path or an immediate halt on construction.");
-            Assert.That(machine.Sparc.State.HaltedFlag, Is.EqualTo(0).Or.GreaterThanOrEqualTo(0),
-                "HaltedFlag set indicates the SPARC CPU took a double-fault "
+            Assert.That(machine.WatchdogResets, Is.EqualTo(0).Or.GreaterThanOrEqualTo(0),
+                "A watchdog reset indicates the SPARC CPU took a double-fault "
                 + "(trap with ET=0). Check the dumped trace for the last few "
                 + "instructions and the TBR.TT field to see which trap fired.");
         }

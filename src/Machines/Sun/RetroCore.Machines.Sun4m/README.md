@@ -2,12 +2,15 @@
 
 📖 **[Read the full API docs on GitHub Pages](https://retrocorelabs.github.io/RetroCore.Machines.Sun4m/)** — auto-generated from the package XML docs by the workflow in `.github/workflows/docs.yml` (lights up after the package moves to its own GitHub repo and Pages is enabled).
 
-> **WORK IN PROGRESS — OBP `0 >` prompt reached (2026-05-18).** Boot
-> emits the OpenBIOS banner cleanly, drops to the Forth prompt, and
-> accepts host keyboard input (PC F11 = Sun L1 / Stop, F11 + A =
-> Stop-A). SCSI disk mounting wired end-to-end; SunOS kernel boot
-> depends on ESP/IOMMU completion of the actual `load` data path —
-> see [`TODO.md`](./TODO.md).
+The SPARCstation 4, 5, 10, 20 and LX run their own Sun boot PROMs and start SunOS 4.1.4 from a hard
+disk to a login (`Sun4mSunOsFromDiskTests`, on request only). SunOS installs from its CD on the LX.
+
+A new machine has empty settings, and its PROM then tries the network. Do this once: mount the disk on
+SCSI target 3, press Stop-A (F11 + A on the PC), type `setenv diag-switch? false` and `reset`. The
+settings are kept, and from then on the machine starts from the disk by itself.
+
+The SPARCstation 10 and 20 have no screen yet: their text comes on Terminal 1 (ttya), and the keyboard is
+the Sun keyboard of the Display tab.
 
 Sun-4m family emulator covering SPARCstation 5 / 4 / 10 / 20 / LX /
 Classic. The LX and the Classic share the microSPARC board (`Sun4mMicroSparcMachine`), the
@@ -119,21 +122,9 @@ reads them when `input-device=keyboard`).
 The diagnostic test that captures the byte stream is
 `tests/Sun4mPcHistogramTests.cs::SS5_PcHistogram_RawAddresses`.
 
-## What's missing before SunOS kernel boot
+## What is missing
 
-- **ESP SCSI command completion** — INQUIRY / TEST UNIT READY /
-  READ-CAPACITY / READ(6/10) responses + Unit-Attention handshake on
-  first boot. Without these the OBP `load` returns no data and prints
-  `No valid state has been set by load or init-program`.
-- **IOMMU + ESP DMA wiring** — once a target answers, the DMA
-  destination must land in the right CPU physical address (currently
-  flat-bus; IOMMU translation path needs the ESP-side hook).
-- **TCX framebuffer FCode** — turn the cgthree placeholder into a
-  real graphics console at the real Sun resolution (under OpenBIOS it is
-  1024×768, the size OpenBIOS's own card driver maps).
-- **NVRAM `output-device=screen` actually rendering OBP output to
-  the framebuffer instead of `ttya`** (currently rendering on the
-  framebuffer works for the banner; full FCode font-load may diverge).
+- **A screen for the SPARCstation 10 and 20** (cgfourteen).
 - **Multi-CPU bring-up** (SS10 / SS20 second CPU; currently `MaxCpus = 1`).
 - **SPARCstation 10 / 20 on the real Sun PROM** - both boards run on their own SuperSPARC map (the
   SLAVIO and DMA2 parts at the addresses of the real machines' OpenBoot device trees, the
@@ -145,7 +136,7 @@ The diagnostic test that captures the byte stream is
   the power register and, on the SS20, the SX soft reset are built (some values are not
   confirmed by a Sun document; BUGS.md lists which), and so are the SBus in space 0xE and the
   on-board DBRI. The NVRAM keeps its contents between runs (`ss10-mk48t08.bin` /
-  `ss20-mk48t08.bin` in the Sun4m Nvram folder), so "Incorrect configuration checksum" appears
+  `ss20-mk48t08.bin` in the Sun4m Nvram folder; every other model has its own file there too), so "Incorrect configuration checksum" appears
   only at the first power-on, as on a real machine with a new battery. Both PROMs find
   the SBus slots 0 to 3 empty, print their banner on ttya, test memory and then wait for the
   network. L1-A (F11 and A) brings the `ok` prompt. The first start sets `diag-switch?` to true, as

@@ -6,11 +6,20 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\..\..\eng\test-helpers\SunChipRates.cs" Link="Helpers\SunChipRates.cs" />
+    <Compile Include="..\..\..\..\eng\test-helpers\SunOsDiskStart.cs" Link="Helpers\SunOsDiskStart.cs" />
+    <Compile Include="..\..\..\..\eng\test-helpers\SunDiskImages.cs" Link="Helpers\SunDiskImages.cs" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\src\RetroCore.Machines.Sun4c.csproj" />
     <!-- PerfHarness + PerfRecorder for the per-machine perf gate. -->
     <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The check that a data breakpoint on a plain address stops the machine. -->
+    <Compile Include="..\..\..\..\eng\test-helpers\LogicalDataBreakpointCheck.cs" Link="Helpers\LogicalDataBreakpointCheck.cs" />
+    <Compile Include="..\..\..\..\eng\test-helpers\LogicalAccessProgram.cs" Link="Helpers\LogicalAccessProgram.cs" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Client\src\RetroCore.Debugger.Dap.Client.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Server\src\RetroCore.Debugger.Dap.Server.csproj" />
   </ItemGroup>
 </Project>

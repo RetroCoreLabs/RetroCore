@@ -54,6 +54,10 @@ namespace RetroCore.Chips.Sun
     /// writes in the data RAM, and the write also goes to memory (S4-Cache, "Cache Write Hits").
     /// "The hardware automatically invalidates a cache line when a cache miss occurs on a write
     /// operation" (Programmer's Model 7.4).
+    /// <para><b>DVMA</b></para>
+    /// The cache does not see DVMA: "Hardware Cache Consistency-- Removed" (S4-Cache 7/18/88, page
+    /// 31, change history of 2/1/88). A line whose memory a DVMA write changes keeps the old data
+    /// until software flushes it.
     /// <para><b>Inferred, not stated</b></para>
     ///  - The hit, fill and write-miss rules are applied only while the cache enable bit is set.
     ///    The S4-Cache hit conditions do not list the bit; it is read from the bit's name
@@ -89,12 +93,6 @@ namespace RetroCore.Chips.Sun
         private readonly uint[] _data = new uint[DataWords];
         // Which bytes of each data word are known: bit 3 is the byte at offset 0 (bits 31:24).
         private readonly byte[] _dataKnown = new byte[DataWords];
-
-        // Where each valid filled line came from, so a DVMA write can be checked against it.
-        private readonly uint[] _linePhysical;
-        private readonly bool[] _lineHasPhysical;
-        private readonly Dictionary<uint, int> _heldPhysicalLines = new Dictionary<uint, int>();
-        private int _validLinesWithoutPhysical;
 
         private readonly int _lineShift;
         private readonly uint _lineMask;
@@ -176,8 +174,6 @@ namespace RetroCore.Chips.Sun
             _lineMask = (uint)lines - 1;
             _tags = new uint[lines];
             _lineState = new byte[lines];
-            _linePhysical = new uint[lines];
-            _lineHasPhysical = new bool[lines];
         }
 
         /// <summary>
@@ -210,9 +206,6 @@ namespace RetroCore.Chips.Sun
             Array.Clear(_lineState);
             Array.Clear(_data);
             Array.Clear(_dataKnown);
-            Array.Clear(_lineHasPhysical);
-            _heldPhysicalLines.Clear();
-            _validLinesWithoutPhysical = 0;
             _cacheOn = false;
         }
 
@@ -329,17 +322,10 @@ namespace RetroCore.Chips.Sun
         /// <param name="lineWords">
         /// The line's words, first word of the line first.
         /// </param>
-        /// <param name="physicalLine">
-        /// Physical address of the line's first byte.
-        /// </param>
-        /// <param name="physicalSpace">
-        /// Bus space of that address.
-        /// </param>
         public void Fill(uint virtualAddress, int context, bool writable, bool supervisorOnly,
-            ReadOnlySpan<uint> lineWords, uint physicalLine, int physicalSpace)
+            ReadOnlySpan<uint> lineWords)
         {
             int line = (int)((virtualAddress >> _lineShift) & _lineMask);
-            Release(line);
             int firstWord = (int)((virtualAddress >> 2) & (DataWords - 1)) & ~((_lineBytes >> 2) - 1);
             for (int i = 0; i < lineWords.Length; i++)
             {
@@ -351,52 +337,30 @@ namespace RetroCore.Chips.Sun
             if (supervisorOnly) tag |= TagSupervisor;
             _tags[line] = tag & _tagBits;
             _lineState[line] = LineKnown;
-            uint key = PhysicalKey(physicalLine, physicalSpace);
-            _linePhysical[line] = key;
-            _lineHasPhysical[line] = true;
-            _heldPhysicalLines.TryGetValue(key, out int count);
-            _heldPhysicalLines[key] = count + 1;
         }
 
         /// <summary>
-        /// Makes a line unknown, for an access whose effect on the cache the documents do not give.
+        /// Drops the line of a store that the MMU refused.
         /// </summary>
         /// <param name="virtualAddress">
-        /// An address in the line.
+        /// The address the store went to.
         /// </param>
-        public void MarkUnknown(uint virtualAddress)
+        /// <remarks>
+        /// "The hardware automatically invalidates a cache line when a cache miss occurs on a write
+        /// operation" (Programmer's Model 7.4), with no exception for a write that faults. What a
+        /// faulting write does to a line it hits is not stated; the line is dropped then too. That
+        /// is inferred, and it can cost a read from memory but never give wrong data: the cache is
+        /// write-through, so the line holds nothing that memory does not. A line not written since
+        /// reset stays unknown.
+        /// </remarks>
+        public void DropRefusedWrite(uint virtualAddress)
         {
             int line = (int)((virtualAddress >> _lineShift) & _lineMask);
-            Release(line);
-            _lineState[line] = LineUnknown;
+            if (_lineState[line] == LineKnown)
+            {
+                Invalidate(line);
+            }
         }
-
-        /// <summary>
-        /// <c>true</c> when a valid line may hold data from the line at <paramref name="physicalAddress"/>:
-        /// a valid line filled from it, or any valid line whose tag software wrote (its data's
-        /// physical address is not known).
-        /// </summary>
-        /// <remarks>
-        /// An unknown line is not counted: any lookup of it throws, so stale data in it can never
-        /// be used.
-        /// </remarks>
-        /// <param name="physicalAddress">
-        /// A physical address.
-        /// </param>
-        /// <param name="physicalSpace">
-        /// Its bus space.
-        /// </param>
-        /// <returns>
-        /// Whether a DMA write there could leave a line out of step with memory.
-        /// </returns>
-        public bool MayHold(uint physicalAddress, int physicalSpace)
-        {
-            if (_validLinesWithoutPhysical != 0) return true;
-            if (_heldPhysicalLines.Count == 0) return false;
-            return _heldPhysicalLines.ContainsKey(PhysicalKey(physicalAddress & ~(uint)(_lineBytes - 1), physicalSpace));
-        }
-
-        // ── Control space ───────────────────────────────────────────────
 
         /// <summary>
         /// Control-space load from the tag RAM (A31:28 = 0x8).
@@ -444,11 +408,9 @@ namespace RetroCore.Chips.Sun
         {
             CheckWord("tag", address, sizeBytes);
             int line = (int)((address >> _lineShift) & _lineMask);
-            Release(line);
             uint tag = value & _tagBits;
             _tags[line] = tag;
             _lineState[line] = LineKnown;
-            if ((tag & TagValid) != 0) _validLinesWithoutPhysical++;
         }
 
         /// <summary>
@@ -641,39 +603,14 @@ namespace RetroCore.Chips.Sun
         // Clears V. The line's tag must be known: both callers have just compared it.
         private void Invalidate(int line)
         {
-            Release(line);
             _tags[line] &= ~TagValid;
         }
-
-        // Drops what the line held from the bookkeeping, before its state changes.
-        private void Release(int line)
-        {
-            byte state = _lineState[line];
-            if (state == LineKnown && (_tags[line] & TagValid) != 0)
-            {
-                if (_lineHasPhysical[line])
-                {
-                    uint key = _linePhysical[line];
-                    int count = _heldPhysicalLines[key] - 1;
-                    if (count == 0) _heldPhysicalLines.Remove(key);
-                    else _heldPhysicalLines[key] = count;
-                }
-                else
-                {
-                    _validLinesWithoutPhysical--;
-                }
-            }
-            _lineHasPhysical[line] = false;
-        }
-
-        // One key per physical line: the line address with the bus space in the low bits it does not use.
-        private static uint PhysicalKey(uint physicalLine, int space) => physicalLine | ((uint)space & 0xF);
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void ThrowUnknownLine(int line, uint virtualAddress)
         {
             throw new InvalidOperationException(
-                $"Sun-4c cache: an access to VA 0x{virtualAddress:X8} looks up line {line}, whose tag is not known (not written since reset, or touched by an access the documents do not describe), so hit or miss cannot be told");
+                $"Sun-4c cache: an access to VA 0x{virtualAddress:X8} looks up line {line}, whose tag is not known (not written since reset), so hit or miss cannot be told");
         }
 
         // Byte-lane mask of an aligned access: bit 3 is the byte at offset 0.

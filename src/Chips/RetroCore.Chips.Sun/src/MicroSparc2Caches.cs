@@ -55,6 +55,10 @@ namespace RetroCore.Chips.Sun
         private const uint TagValid = 1u;
         private const int TagContextShift = 4;
         private const uint TagContextMask = 0xFFu;
+        private const int TagAccessShift = 1;
+        private const uint TagAccessMask = 7u;
+        // ACC 6 and 7 are supervisor pages (SPARC Architecture Manual V8, page 250).
+        private const uint FirstSupervisorAccess = 6u;
         // The VA tag fields.
         private const uint DataTagVa = 0xFFFF_E000u;
         private const uint InstructionTagVa = 0xFFFF_C000u;
@@ -202,6 +206,13 @@ namespace RetroCore.Chips.Sun
         /// A word store to ASI 0x10 to 0x14: checks one data cache line (VA 12:4) and one
         /// instruction cache line (VA 13:5) and clears the V bit of each that meets Table 55.
         /// </summary>
+        /// <remarks>
+        /// Table 55 calls "S" only "the supervisor bit". Chapters 6.9 and 7.8 say the flushes are
+        /// those the SPARC Reference MMU document suggests, and that names it: "the supervisor tag
+        /// bit" (SPARC Architecture Manual V8, Table I-2, page 266). The tag here holds the page's
+        /// ACC, and "a Page Table Entry with an ACC field value of 6 or 7 represents a supervisor
+        /// page" (page 250), so S is ACC 6 or 7 (DERIVED). The processor's mode plays no part.
+        /// </remarks>
         /// <param name="type">
         /// The flush type, ASI bits 2:0.
         /// </param>
@@ -212,9 +223,7 @@ namespace RetroCore.Chips.Sun
         /// The MMU context register, compared with the tag's CONTEXT field (CNTXT).
         /// </param>
         /// <exception cref="NotSupportedException">
-        /// The outcome for a valid line depends on "S" or "U", which Table 55 defines only as
-        /// "the supervisor bit"; a cache tag holds no such bit, and the manual does not say
-        /// whether it comes from the tag's ACC field or from the processor's mode.
+        /// The type is reserved in Table 55 and the addressed line is valid.
         /// </exception>
         public void FlushLine(LineFlushType type, uint virtualAddr, uint contextRegister)
         {
@@ -242,6 +251,7 @@ namespace RetroCore.Chips.Sun
                 return false;
             }
             bool contextMatch = ((tag >> TagContextShift) & TagContextMask) == (contextRegister & TagContextMask);
+            bool supervisor = ((tag >> TagAccessShift) & TagAccessMask) >= FirstSupervisorAccess;
             switch (type)
             {
                 case LineFlushType.Page:
@@ -252,34 +262,15 @@ namespace RetroCore.Chips.Sun
                                  : type == LineFlushType.Segment ? 0xFFFC_0000u
                                  : 0xFF00_0000u;
                     compare &= tagVaMask;
-                    if (((tag ^ va) & compare) != 0)
-                    {
-                        return false;
-                    }
-                    if (contextMatch)
-                    {
-                        return true;
-                    }
-                    throw UnknownSupervisorBit(type, va);
+                    return (supervisor || contextMatch) && ((tag ^ va) & compare) == 0;
                 }
                 case LineFlushType.Context:
-                    if (!contextMatch)
-                    {
-                        return false;
-                    }
-                    throw UnknownSupervisorBit(type, va);
+                    return !supervisor && contextMatch;
                 case LineFlushType.User:
-                    throw UnknownSupervisorBit(type, va);
+                    return !supervisor;
                 default:
                     throw new NotSupportedException($"microSPARC-II cache line flush type {(int)type} is reserved (Table 55).");
             }
-        }
-
-        private static NotSupportedException UnknownSupervisorBit(LineFlushType type, uint va)
-        {
-            return new NotSupportedException(
-                $"microSPARC-II cache line flush ({type}) at 0x{va:X8} meets a valid line whose outcome depends on Table 55's \"S\" / \"U\", " +
-                "which the manual defines only as \"the supervisor bit\" (page 205); a cache tag holds no S bit.");
         }
     }
 }

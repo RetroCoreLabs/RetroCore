@@ -424,6 +424,27 @@ namespace RetroCore.Chips.Sun
         }
 
         /// <summary>
+        /// The last request recorded, whether or not the manual settles that the chip made it last.
+        /// </summary>
+        /// <returns>
+        /// The request, or an empty one (all zero) when none is recorded since reset.
+        /// </returns>
+        /// <remarks>
+        /// ASSUMPTION: for a machine that has to give software a value where
+        /// <see cref="LastRequest"/> refuses. The address is the one asked for, C is 0 without a
+        /// PTE, and a request of an SBus master shows S = 0 and CP = 0.
+        /// </remarks>
+        public Sun4mIommu.MemoryRequest LastRecorded()
+        {
+            if (_recorded == 0)
+            {
+                return default;
+            }
+            ref Request last = ref _ring[(_recorded - 1) % RingSize];
+            return new Sun4mIommu.MemoryRequest(last.Type, last.Supervisor, fromCpu: last.Kind != Kind.Dvma, last.BootMode, last.Cacheable, last.PhysicalAddress);
+        }
+
+        /// <summary>
         /// Adds the last few requests to a list for the debugger, newest first.
         /// </summary>
         /// <param name="lines">

@@ -50,8 +50,8 @@ namespace RetroCore.Chips.Sun
           - a table whose base is not aligned to the table's size (whether the index is added
             to the base or replaces its low bits, as Table 4.19 of the microSPARC guide says for
             that chip's IOMMU, is not known for this one);
-          - an IOPTE with C = 1 is translated the same way; no cache is built on these
-            machines, so cacheability changes nothing here.
+          - an IOPTE with C = 1 is translated the same way; what the caches do with DVMA is
+            in SuperSparcCachePath.
         Every translation reads the table; the IOMMU TLB is only seen through its diagnostic
         registers (MbusSbusBridge.Errors.cs).
 

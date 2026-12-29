@@ -124,8 +124,10 @@ namespace RetroCore.Machines.Sun4m.Tests
             Assert.That(machine.Sparc.State.PC, Is.EqualTo(0x7000_0050u), "at the MFSR read");
             Assert.That(machine.Mmu.BootMode, Is.False);
 
-            NotSupportedException? e = Assert.Throws<NotSupportedException>(() => machine.Step());
-            Assert.That(e!.Message, Does.Contain("since reset"), "the path ended at the delay slot");
+            string log = Sun4mSs20SuperSparcBoardTests.LogOf(() => machine.Step());
+            Assert.That(log, Does.Contain("since reset"), "the path ended at the delay slot");
+            Assert.That(machine.Sparc.State.PC, Is.EqualTo(0x7000_0054u), "the read ends and the machine goes on");
+            Assert.That(machine.Sparc.Registers.G4, Is.Zero, "nothing is recorded yet");
         }
 
         /// <summary>
@@ -292,8 +294,8 @@ namespace RetroCore.Machines.Sun4m.Tests
         }
 
         // An instruction fetched from the boot PROM is four byte cycles on the 89C105's 8-bit EBus
-        // (NCR89C105 SBus section), each 11 SBus clocks (Figure 6-27). TRCR SBSP is 0 after reset,
-        // two CPU clocks to an SBus clock (User's Manual Table 29), so 88 clocks plus the nop's 1.
+        // (NCR89C105 SBus section), each 11 SBus clocks (Figure 6-27). The board divides the
+        // CPU clock by 4 for the SBus (User's Manual Table 29), so 176 clocks plus the nop's 1.
         // The PROM's processor counter interrupt test waits about 2.1 s in a loop it runs from the
         // PROM (offset 0x6988); without this wait the loop ended long before the interrupt.
         [Test]
@@ -306,7 +308,7 @@ namespace RetroCore.Machines.Sun4m.Tests
 
             machine.Step();
 
-            Assert.That(machine.DeviceScheduler.CurrentTick - before, Is.EqualTo(89L));
+            Assert.That(machine.DeviceScheduler.CurrentTick - before, Is.EqualTo(177L));
         }
 
         // The PROM's limit-bit test (ss5.bin offset 0x67A4): with the user timer running, write

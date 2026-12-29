@@ -61,8 +61,17 @@ namespace RetroCore.Chips.Sun.Tests
             // Figure 5.21 (page 96): SA30 16, BA8 1, BY 0; bit 2 is reserved.
             Assert.That(Read(cs, 0x1010), Is.EqualTo(0x0001_0003u));
             Assert.That(Read(cs, 0x101C), Is.EqualTo(0x0000_0002u));
-            // 0x1020 is SSCR4 here (the microSPARC-I's MFSR address): a write is accepted.
-            Assert.DoesNotThrow(() => Write(cs, 0x1020, 0x2u));
+        }
+
+        [Test]
+        public void SlotConfiguration4_HoldsOnlyBa8()
+        {
+            // 0x1020 is SSCR4 here (the microSPARC-I's MFSR address). Page 96: its devices are
+            // non-bypass, as BY is hard-wired; SA30 is not used. The SunOS kernel reads it.
+            MicroSparc2ControlSpace cs = new MicroSparc2ControlSpace(new MicroSparc2Mmu(), Base);
+            Assert.That(Read(cs, 0x1020), Is.EqualTo(0u), "after reset");
+            Write(cs, 0x1020, 0xFFFF_FFFFu);
+            Assert.That(Read(cs, 0x1020), Is.EqualTo(0x2u));
         }
 
         [Test]

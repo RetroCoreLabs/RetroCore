@@ -85,8 +85,9 @@ namespace RetroCore.Chips.Sun
 
         ── Not modelled. Each one fails loudly when software reaches it; none is approximated ──
           - Software table walk (PCR ST) and the watch point trap (PCR WP): a store setting either throws.
-          - NF: page 81 says faults on every ASI but 8 and 9 are recorded but not signalled; what
-            such a load returns is not stated, so a fault NF would suppress throws.
+          - NF through Translate, which has no way to give the data of an access without a page:
+            a fault NF suppresses throws there. The CPU's accesses go through
+            MicroSparc2CachePath, which follows page 81 (see FaultIsSuppressed).
           - The replacement rules the manual leaves open: when the counter turns over at WP, what
             WP holds after reset, how a slot in 48-63 is picked under IL, and which of entries 3-5
             a PTE goes to under PL. A replacement that needs one of them throws. The counter is
@@ -156,8 +157,7 @@ namespace RetroCore.Chips.Sun
         /// Number of PCR stores that set NF (bit 1).
         /// </summary>
         /// <remarks>
-        /// Counted, as in <see cref="Srmmu"/>, to find out whether a PROM or a system ever runs
-        /// with NF set: what a load that faults then returns is not documented.
+        /// SunOS sets it around the saving and loading of a register window on a user's stack.
         /// </remarks>
         public long NoFaultWrites;
 
@@ -271,8 +271,9 @@ namespace RetroCore.Chips.Sun
         private const uint TrcrPtpLockMask = 7u << 14;     // PL, 16:14
         private const uint TrcrVirtualPtp2 = 1u << 20;     // VP
         private const uint VirtualPtp2VaMask = 0xFFFC_0000u; // VA index 1 and index 2 (page 114)
-        private const uint TrcrFieldsMask = 0x01F1_FF80u;  // SBSP, MEMSP, VP, PL, IL, WP
+        private const uint TrcrFieldsMask = 0x0011_FF80u;  // VP, PL, IL, WP; SBSP and MEMSP are pins
         private const int TrcrSbspShift = 23;              // SBSP, bits 24:23 (Figure 5.15)
+        private const int TrcrMemspShift = 21;             // MEMSP, bits 22:21
 
         // Figure 5.35 upper tag.
         private const uint UpperVaMask = 0xFFFF_F000u;
@@ -439,10 +440,22 @@ namespace RetroCore.Chips.Sun
         public bool ParityCheckEnabled => (ProcessorControl & PcrParityEnable) != 0;
 
         /// <summary>
-        /// The number the CPU clock is divided by to make the SBus clock: TRCR SBSP (bits 24:23)
-        /// 0, 1, 2, 3 give 2, 3, 4, 5 (Table 29, page 88).
+        /// The number the CPU clock is divided by to make the SBus clock, 2 to 5: the board's
+        /// DIV_CTL pins, read in TRCR SBSP (bits 24:23) as 0 to 3 (Table 29, page 88).
         /// </summary>
-        public int SbusClockDivisor => 2 + (int)((_trcrFields >> TrcrSbspShift) & 3u);
+        /// <remarks>
+        /// The microSPARC-II manual says only that the bits "indicate" the divider. The
+        /// microSPARC-IIep manual (802-7100, page 70) says of the same bits that they are "defined
+        /// by a hard-wired input pins (DIV_CTL)". So a write does not change them: the SS5 PROM
+        /// writes 0 to the whole register and then reads the divider from it.
+        /// </remarks>
+        public int SbusClockDivisor { get; init; } = 2;
+
+        /// <summary>
+        /// The board's sp_sel pins, 0 to 3: the speed the DRAM interface is set for, 70, 85, 100 or
+        /// 125 MHz, read in TRCR MEMSP (bits 22:21, Table 30, page 89).
+        /// </summary>
+        public int MemorySpeedSelect { get; init; }
 
         /// <summary>
         /// PC (PCR bit 17): parity is generated and checked odd; even when clear (Table 21).
@@ -467,13 +480,20 @@ namespace RetroCore.Chips.Sun
                 }
                 long elapsed = ClockRead() - _trcClockBase;
                 uint wrapPoint = (_trcrFields & TrcrWrapPointMask) >> TrcrWrapPointShift;
-                if (!_wrapPointWritten || wrapPoint == 63)
+                if (!_wrapPointWritten || wrapPoint == 63 || wrapPoint == NoWrapPoint)
                 {
                     return (uint)((_trcBase + elapsed) & TrcrCounterMask);
                 }
                 return CounterUnderWrapPoint(_trcBase, elapsed, wrapPoint);
             }
         }
+
+        // ASSUMPTION (BUGS.md): WP 0 sets no wrap point, so all 64 entries are replaced in turn. Read
+        // to the letter, a roll-over at 0 would leave one entry of the 64 in use; but the SS5 PROM
+        // writes 0 to the TRCR, and SunOS 4.1.4 sets only VP and runs with WP still 0 (measured).
+        private const uint NoWrapPoint = 0;
+
+        private uint SpeedPins => ((uint)(SbusClockDivisor - 2) & 3u) << TrcrSbspShift | ((uint)MemorySpeedSelect & 3u) << TrcrMemspShift;
 
         // ── Public methods ───────────────────────────────────────────────
 
@@ -588,7 +608,7 @@ namespace RetroCore.Chips.Sun
             _lastAsi = sideChannel;
             bool ok = TranslateCore(virtualAddr, kind, sideChannel, (int)ContextNumber, live: true,
                 out physicalAddr, out space, out _, out fault);
-            if (!ok && NoFault && sideChannel != AsiUserInstruction && sideChannel != AsiSupervisorInstruction)
+            if (!ok && FaultIsSuppressed(sideChannel))
             {
                 throw new NotSupportedException(
                     $"microSPARC-II MMU: NF is set and an access with ASI 0x{sideChannel:X2} to VA 0x{virtualAddr:X8} faulted. " +
@@ -697,15 +717,23 @@ namespace RetroCore.Chips.Sun
             _lastVa = virtualAddr;
             _lastKind = kind;
             _lastAsi = sideChannel;
-            bool ok = TranslateCore(virtualAddr, kind, sideChannel, (int)ContextNumber, live: true,
+            return TranslateCore(virtualAddr, kind, sideChannel, (int)ContextNumber, live: true,
                 out physicalAddr, out space, out pte, out fault);
-            if (!ok && NoFault && sideChannel != AsiUserInstruction && sideChannel != AsiSupervisorInstruction)
-            {
-                throw new NotSupportedException(
-                    $"microSPARC-II MMU: NF is set and an access with ASI 0x{sideChannel:X2} to VA 0x{virtualAddr:X8} faulted. " +
-                    "Page 81 says the fault is recorded but not signalled; what the access then returns is not stated.");
-            }
-            return ok;
+        }
+
+        /// <summary>
+        /// Whether the processor is not told about a fault: NF is set and the address space is not
+        /// 8 or 9 (page 81). The SFSR and SFAR hold the fault all the same.
+        /// </summary>
+        /// <param name="sideChannel">
+        /// The address space identifier of the access that faulted.
+        /// </param>
+        /// <returns>
+        /// True when no trap follows.
+        /// </returns>
+        public bool FaultIsSuppressed(int sideChannel)
+        {
+            return NoFault && sideChannel != AsiUserInstruction && sideChannel != AsiSupervisorInstruction;
         }
 
         /// <inheritdoc/>
@@ -876,10 +904,12 @@ namespace RetroCore.Chips.Sun
         /// replacement counter names (page 65) with Lvl 111, its PPN and W, bit 5 = 0 for an IOPTE
         /// (Figure 5.8). With TRCR IL set "the TLB will place all IO PTEs in entries 48-63"
         /// (page 65); which of them is not given, so that throws.
+        /// The bypass of section 5.8 (VA[31:30] = 0) needs the BY bit of the master's slot. The only
+        /// masters here are the board's own, on SSCR4, whose BY is hard-wired to non-bypass (page
+        /// 96), so such an address is translated like any other and is out of range.
+        /// NOT BUILT: a bypassing master in slot 0 to 3; this method is not told the slot.
         /// <para><b>Not given, failing loudly</b></para>
         ///  - ME clear: Figure 5.16 names the bit but no page says what a DVMA transfer does then.
-        ///  - VA[31:30] = 0: the bypass of section 5.8 applies when the slot's SSCR BY is set, and
-        ///    SSCR4's BY (the on-board slot) is hard-wired to a value not given (page 96).
         /// The walk's read is an IO request to memory; it is not reported to
         /// <see cref="TableWalkReadMade"/>, which is the CPU's own memory requests.
         /// </remarks>
@@ -893,11 +923,6 @@ namespace RetroCore.Chips.Sun
             {
                 throw new NotSupportedException(
                     $"microSPARC-II IOMMU: DVMA {(isWrite ? "write" : "read")} of 0x{va:X8} with IOCR ME clear; what the transfer does then is not given (Figure 5.16).");
-            }
-            if ((va >> 30) == 0)
-            {
-                throw new NotSupportedException(
-                    $"microSPARC-II IOMMU: DVMA address 0x{va:X8} has VA[31:30] = 0, the bypass of section 5.8, which depends on SSCR4's hard-wired BY bit; its value is not given (page 96).");
             }
             int range = (int)((ioControl >> IocrRangeShift) & 7u);
             int top = 23 + range;
@@ -1032,7 +1057,7 @@ namespace RetroCore.Chips.Sun
                     return sfar;
                 }
                 case 0x10:
-                    return _trcrFields | (ReplacementCounterDisabled ? TrcrCounterDisable : 0u) | ReplacementCounter;
+                    return _trcrFields | SpeedPins | (ReplacementCounterDisabled ? TrcrCounterDisable : 0u) | ReplacementCounter;
                 case 0x13:
                     return FaultStatus;
                 case 0x14:
@@ -1705,7 +1730,7 @@ namespace RetroCore.Chips.Sun
         /// CPU clocks since the write.
         /// </param>
         /// <param name="wrapPoint">
-        /// WP, 0 to 62.
+        /// WP, 1 to 62.
         /// </param>
         /// <returns>
         /// The counter value.
@@ -1886,10 +1911,12 @@ namespace RetroCore.Chips.Sun
         /// <remarks>
         /// A PTE matches when its context tag equals <paramref name="context"/> or its ACC is 6 or 7,
         /// and (when <paramref name="compareVa"/>) its tag equals the address in the bits of
-        /// <paramref name="vaMask"/>. When the PTE maps more than the flush compares (a region PTE
-        /// under a page flush, for example) the manual does not say whether it matches, and the
-        /// flush throws. The manual does not say what these flush types do to an IOPTE either; a
-        /// valid IOPTE entry makes them throw.
+        /// <paramref name="vaMask"/>.
+        /// ASSUMPTION: a PTE that maps more than the flush compares (a region PTE under a page
+        /// flush, for example) is removed when it maps the flushed address; Table 17 does not say.
+        /// Removing it is safe: the next access reads it from the page tables again.
+        /// An IOPTE stays: these flushes remove "the PTEs and PTPs" (page 76), and IOPTEs have a
+        /// flush of their own (5.7.4, page 94).
         /// </remarks>
         private void FlushMatching(uint va, uint vaMask, uint context, bool compareVa, bool removePtps)
         {
@@ -1911,8 +1938,7 @@ namespace RetroCore.Chips.Sun
                 }
                 if ((e.Lower & LowerIo) != 0)
                 {
-                    throw new NotSupportedException(
-                        $"microSPARC-II MMU: flush type 0 to 3 with an IOPTE in TLB entry {i}. Table 17 does not say whether these flushes remove IOPTEs.");
+                    continue;
                 }
                 bool contextOk = (e.Upper & UpperContextMask) == ctxTag || ((e.Data >> PteAccessShift) & 7u) >= 6;
                 if (!contextOk)
@@ -1925,12 +1951,6 @@ namespace RetroCore.Chips.Sun
                     if (((e.Upper ^ va) & vaMask & entryMask) != 0)
                     {
                         continue;
-                    }
-                    if ((entryMask & vaMask) != vaMask)
-                    {
-                        throw new NotSupportedException(
-                            $"microSPARC-II MMU: flush compares VA bits 0x{vaMask:X8} against TLB entry {i}, which maps the larger area 0x{entryMask:X8}. " +
-                            "Table 17 does not say whether such an entry matches.");
                     }
                 }
                 e = default;

@@ -101,6 +101,29 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(_reads, Is.EqualTo(expected));
         }
 
+        // Table 46, page 142: a line comes in 64-bit read cycles; the machine is told which reads
+        // belong to one. A read past the cache is a cycle of its own size.
+        [Test]
+        public void OnlyTheReadsOfALineFill_AreLongwordCycles()
+        {
+            int fillReads = 0;
+            _path = new MicroSparc2CachePath(_mmu, _caches, ReadPhysical, WritePhysical,
+                (pa, size) => { fillReads++; return ReadPhysical(pa, size); });
+            MapAndEnable(cacheable: true, acc: 3);
+
+            Load(Va, 4);
+            Assert.That(fillReads, Is.EqualTo(4), "16 bytes of the data cache");
+            Assert.That(_path.Read(Va, AccessKind.InstructionFetch, AsiSupervisorInstruction, 4, out _, out _), Is.True);
+            Assert.That(fillReads, Is.EqualTo(12), "32 bytes of the instruction cache");
+
+            MapAndEnable(cacheable: false, acc: 3);
+            _reads.Clear();
+            _mmu.Flush(0x400u);   // the whole TLB
+            Load(Va + 0x100u, 4);
+            Assert.That(_reads.Count, Is.EqualTo(1));
+            Assert.That(fillReads, Is.EqualTo(12));
+        }
+
         [Test]
         public void StoreHit_WritesThroughAndUpdatesTheLine()
         {
@@ -180,13 +203,73 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(_caches.ReadDataTag(Va) & 1u, Is.EqualTo(0u), "6.11: no access is cached in boot mode");
         }
 
+        // A user page's line belongs to its context; a supervisor page's line to all (the TLB's rule,
+        // page 75, and the flush criteria of Table 55). The line holds another value than memory.
+        [TestCase(3u, 0x1000_0010u, Description = "user page: a miss, filled from memory")]
+        [TestCase(5u, 0x1000_0010u, Description = "user page, read only")]
+        [TestCase(6u, 0xAAAA_AAAAu, Description = "supervisor page: a hit")]
+        [TestCase(7u, 0xAAAA_AAAAu, Description = "supervisor page: a hit")]
+        public void ALineOfAnotherContext_HitsOnlyForASupervisorPage(uint acc, uint expected)
+        {
+            MapAndEnable(cacheable: true, acc: acc);
+            _caches.WriteDataTag(Va, (Va & 0xFFFF_E000u) | (7u << 4) | (acc << 1) | 1u);
+            _caches.WriteDataWord(Va, 0xAAAA_AAAAu);
+
+            Assert.That(Load(Va, 4), Is.EqualTo(expected));
+        }
+
+        // 6.10: the tag's ACC is checked on a hit; page 75: a user reference to a supervisor page
+        // is an exception. The emulator used to stop here.
         [Test]
-        public void HitOnALineOfAnotherContext_Throws()
+        public void AUserLoad_ThatHitsASupervisorLine_IsRefused()
+        {
+            MapAndEnable(cacheable: true, acc: 7);
+            Assert.That(Load(Va, 4), Is.EqualTo(0x1000_0010u), "the kernel fills the line");
+
+            Assert.That(_path.Read(Va, AccessKind.Read, AsiUserData, 4, out uint value, out TranslationFault fault), Is.False);
+            Assert.That(fault, Is.Not.EqualTo(TranslationFault.None));
+            Assert.That(value, Is.EqualTo(0u));
+            Assert.That(_caches.ReadDataTag(Va) & 1u, Is.EqualTo(1u), "only a store invalidates the line");
+        }
+
+        // 6.10 for a protection violation; the same for a page that is gone, DERIVED in the class.
+        [TestCase(5u, 0x2u, Description = "ACC 5: a user may only read")]
+        [TestCase(3u, 0x0u, Description = "the PTE is invalid now")]
+        public void AStoreThatFaults_InvalidatesItsLine_AndWritesNothing(uint acc, uint entryType)
+        {
+            MapAndEnable(cacheable: true, acc: acc);
+            Load(Va, 4);
+            uint pte = Level3Table + (((Va >> 12) & 0x3Fu) << 2);
+            _mem[pte] = (_mem[pte] & ~3u) | entryType;
+            _mmu.Flush(0x400u);   // the entire TLB (Table 17)
+
+            Assert.That(_path.Write(Va, AsiUserData, 4, 0xCAFE_F00Du, out TranslationFault fault), Is.False);
+
+            Assert.That(fault, Is.Not.EqualTo(TranslationFault.None));
+            Assert.That(_caches.ReadDataTag(Va) & 1u, Is.EqualTo(0u));
+            Assert.That(_mem[Pa], Is.EqualTo(0x1000_0010u));
+        }
+
+        // Page 81: with NF set the fault is in the SFSR and SFAR and the processor is not told,
+        // but for ASI 8 and 9. SunOS saves a user's register window this way.
+        [TestCase(AsiSupervisorData, 1u << 8, true)]
+        [TestCase(AsiUserData, 1u << 8, true)]
+        [TestCase(AsiSupervisorData, 0u, true, Description = "data cache off")]
+        [TestCase(0x09, 1u << 8, false)]
+        public void WithNoFaultSet_AFaultIsRecordedAndNotSignalled(int asi, uint dataCacheEnable, bool suppressed)
         {
             MapAndEnable(cacheable: true, acc: 3);
-            _caches.WriteDataTag(Va, (Va & 0xFFFF_E000u) | (7u << 4) | (3u << 1) | 1u);
+            const uint Unmapped = Va + 0x1000u;
+            _mmu.WriteRegister(0x000u, dataCacheEnable | 2u | 1u);
 
-            Assert.Throws<NotSupportedException>(() => Load(Va, 4), "whether the context takes part in a hit is not given");
+            Assert.That(_path.Read(Unmapped, AccessKind.Read, asi, 4, out uint value, out TranslationFault fault), Is.EqualTo(suppressed));
+            Assert.That(fault == TranslationFault.None, Is.EqualTo(suppressed));
+            Assert.That(value, Is.EqualTo(0u));
+            Assert.That(_mmu.FaultAddress, Is.EqualTo(Unmapped));
+
+            Dictionary<uint, uint> before = new Dictionary<uint, uint>(_mem);
+            Assert.That(_path.Write(Unmapped, asi, 4, 0xCAFE_F00Du, out fault), Is.EqualTo(suppressed));
+            Assert.That(_mem, Is.EqualTo(before), "the store goes nowhere");
         }
 
         [Test]
