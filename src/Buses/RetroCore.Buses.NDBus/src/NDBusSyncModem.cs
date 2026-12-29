@@ -40,8 +40,8 @@ namespace RetroCore.Buses.NDBus
     /// - 6 OSR read: output status
     /// - 7 OCW write: output control
     ///
-    /// Not modelled (each throws or is logged, and is listed in BUGS.md): register 4, the timeout
-    /// counter (ICW bit 7), sync search with parity.
+    /// Not modelled (each throws or is logged, and is listed in BUGS.md): register 4, sync search
+    /// with parity.
     ///
     /// <para><b>Checked against the SINTRAN driver (NPL source, 2026-11-23)</b></para>
     /// The SINTRAN modem driver (NDInsight SINTRAN/NPL-SOURCE/NPL/MP-P2-HASP-ETC.NPL MODIN/MODUT,
@@ -122,7 +122,14 @@ namespace RetroCore.Buses.NDBus
 
         // Levels whose request is on its way to the CPU (see UpdateInterrupts).
         private QueuedRequests _queuedRequests;
-        private bool _timeoutWarningGiven;
+
+        // CDSTL (7474 15C): data terminal ready. The same input control bit as IACTIVE, but a latch of
+        // its own: a timeout clears it and leaves IACTIVE on.
+        private bool _dataSetConnected;
+
+        // The timeout: one-shot 17D (74221) and counter 19C (7497), see RunTimeoutCounter.
+        private long _timeoutPulseTicksLeft;      // 0 = no pulse, OSC is high
+        private int _timeoutCount;                // 0-63
 
         // Line made from a TCP modem by the ConnectionManager (IStreamDevice.AttachModem).
         private SyncModemStreamLine? _streamLine;
@@ -132,6 +139,18 @@ namespace RetroCore.Buses.NDBus
         #endregion Fields
 
         #region Constants
+
+        /// <summary>
+        /// Card ticks in one pulse of the timeout one-shot 17D: 0.693 x 47 kOhm x 10 microfarad =
+        /// 326 ms (drawing 2A50; pulse width formula of the 74221 in TI's TTL Data Book).
+        /// </summary>
+        private const long TimeoutPulseTicks = BitClockTicksPerSecond * 326 / 1000;
+
+        /// <summary>
+        /// Counter state in which the 7497 (19C) gives its pulse. Only rate input A is high on the
+        /// drawing, which is the gate for "the five low bits on, the high bit off".
+        /// </summary>
+        private const int TimeoutCounterState = 31;
 
         /// <summary>
         /// CPU ticks (one per instruction) for one step of the card's bit clocks.
@@ -212,7 +231,8 @@ namespace RetroCore.Buses.NDBus
         /// <summary>
         /// Ident codes (octal) of modems 1-16, from the device table in the NDInsight document
         /// HOW-SINTRAN-TALKED-TO-IBM.md section 2.1b. Modems 1-8 are confirmed by ND-06.015.02;
-        /// 9-16 are not confirmed by any manual. Modem 16's 75 cannot be set on this card (switches
+        /// 9-16 by the device tables of ND-30.053.1 (page 38) and of the service handbook ND-NDSH02-03.
+        /// Those tables also give modem 16 the code 75, which cannot be set on this card (switches
         /// 1E reach bits 2-5 only, bits 0-1 are strapped to 0), so that modem is refused.
         /// </summary>
         private static readonly string[] IdentCodes =
@@ -326,7 +346,7 @@ namespace RetroCore.Buses.NDBus
         /// </summary>
         private bool TestMode => (_inputControl & InputControlBits.TestMode) != 0;
         private bool HalfDuplex => (_inputControl & InputControlBits.HalfDuplex) != 0;
-        private bool ConnectDataSetToLine => (_inputControl & InputControlBits.ConnectDataSetToLine) != 0;
+        private bool ConnectDataSetToLine => _dataSetConnected;
         private bool TimeoutEnabled => (_inputControl & InputControlBits.TimeoutDisable) == 0; // TIMEOUTEN_0 is active low
         private bool RequestToSend => !TestMode && (_outputControl & OutputControlBits.ProgramRequestToSend) != 0 && !(Carrier && HalfDuplex);
 
@@ -461,6 +481,8 @@ namespace RetroCore.Buses.NDBus
                 }
             }
 
+            RunTimeoutCounter();
+
             base.Clock();
         }
 
@@ -552,6 +574,53 @@ namespace RetroCore.Buses.NDBus
 
         #region Private methods
 
+        /// <summary>
+        /// The timeout, one tick: no carrier for about ten seconds after "connect data set to line"
+        /// takes data terminal ready away.
+        /// </summary>
+        /// <remarks>
+        /// Drawing 2A50 (netlist of the ND-Schematics repository, read 2026-12-30):
+        ///  - 17D second half (74221) makes the clock OSC. Its inverted output goes back to its own B
+        ///    input through 220 ohm and 10 microfarad, so the next pulse starts by itself. Its A input
+        ///    is the modem's transmitter timing: with no modem clock it does not start (INFERRED for a
+        ///    clock line that stands still, as for the chip itself, see ClearCard). The few milliseconds
+        ///    between two pulses (recharging the 10 microfarad, waiting for the modem clock) are not
+        ///    counted; the parts' tolerance is larger.
+        ///  - 19C (7497) counts the rising edges of OSC. CLEAR = NOT (CDSTL AND no carrier), 17C pin 11;
+        ///    ENABLE INPUT = program request to send, active low, so it stands still while sending.
+        ///  - STROBE = ICW bit 7: 1 keeps the output quiet, but the counter goes on (TI's TTL Data
+        ///    Book, page 7-103).
+        ///  - Its output TIMEOUT, low while OSC is low in state 31, clears CDSTL through 17C.
+        /// It makes no interrupt; the program sees bit 12 of both status words.
+        /// </remarks>
+        private void RunTimeoutCounter()
+        {
+            bool heldAtZero = !_dataSetConnected || Carrier;
+            if (_timeoutPulseTicksLeft > 0)
+            {
+                _timeoutPulseTicksLeft--;
+                if (_timeoutPulseTicksLeft == 0 && (_outputControl & OutputControlBits.ProgramRequestToSend) == 0)
+                    _timeoutCount = (_timeoutCount + 1) & 63; // OSC rises
+            }
+            else if (_line != null && _line.BitRate > 0)
+                _timeoutPulseTicksLeft = TimeoutPulseTicks;   // OSC falls
+
+            if (heldAtZero)
+            {
+                _timeoutCount = 0;
+                return;
+            }
+
+            if (_timeoutCount == TimeoutCounterState && _timeoutPulseTicksLeft > 0 && TimeoutEnabled)
+            {
+                _dataSetConnected = false;
+                _timeoutCount = 0;
+                DriveModemOutputs();
+                UpdateStatus();
+                UpdateInterrupts();
+            }
+        }
+
         private void RunOneBitTime()
         {
             int transmitted = _usrt.TransmitClock();
@@ -592,11 +661,12 @@ namespace RetroCore.Buses.NDBus
         private bool WriteInputControl(ushort value)
         {
             InputControlBits control = (InputControlBits)value;
-            // Bit 2 is latched twice, as CDSTL (15C) and IACTIVE (11B); one flag holds both.
+            // Bit 2 is latched twice, as CDSTL (15C) and IACTIVE (11B). A timeout clears only CDSTL.
             // 11B 4Q latches BD7 as TIMEOUTEN_0, an active-low enable on the 7497 19C: ICW bit 7 = 1
             // DISABLES the timeout, bit 7 = 0 enables it (READ from the 2A50 netlist, reported by the
             // schematics session 2026-11-23).
             _inputControl = control & InputControlBits.Latched;
+            _dataSetConnected = (control & InputControlBits.ConnectDataSetToLine) != 0;
 
             // CS (chip pin 39) is strobed by every ICW write. Bits 11, 12, 14 reach the chip as
             // the active-low bus lines without an inverter, bit 13 through one (9B), so:
@@ -623,13 +693,6 @@ namespace RetroCore.Buses.NDBus
             }
             else if ((control & InputControlBits.ReceiverReset) != 0)
                 _usrt.ReceiverReset(); // 9E -> one-shot 17D -> RR (pin 15): search for sync
-
-            if (TimeoutEnabled && !_timeoutWarningGiven)
-            {
-                _timeoutWarningGiven = true;
-                Log("ICW bit 7 = 0 (timeout enabled) - the timeout counter (7497 19C) is NOT modelled; it will never " +
-                    "drop data terminal ready (BUGS.md \"Sync modem timeout counter\").");
-            }
 
             return cleared;
         }
@@ -662,6 +725,7 @@ namespace RetroCore.Buses.NDBus
         {
             // 11B cleared: TIMEOUTEN_0 low = timeout enabled (active low, see WriteInputControl).
             _inputControl = 0;
+            _dataSetConnected = false;
             _outputControl = 0;
             _usrt.ReceiverReset();
             DriveModemOutputs();
