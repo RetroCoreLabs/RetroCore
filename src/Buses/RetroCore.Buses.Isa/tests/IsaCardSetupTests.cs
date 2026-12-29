@@ -448,6 +448,81 @@ namespace RetroCore.Buses.Isa.Tests
             Assert.That(machine.Applied, Is.EqualTo(1), "the older settings were turned into cards once");
         }
 
+        // A network card has network settings of its own; the lines, the saved list and a move to
+        // another slot keep them, and no other card takes them.
+        [Test]
+        public void ANetworkCard_HasItsOwnNetworkSettings()
+        {
+            IsaCardCatalogue catalogue = Catalogue();
+            IsaCardSetup setup = new IsaCardSetup(Board);
+            string[] lines =
+            {
+                "--isa1=testnet", "--isa1.net=nat", "--isa1.net-forward=tcp:2323:23", "--isa1.net-forward=udp:69:69",
+                "--isa2=testnet", "--isa2.net=pcap", "--isa2.net-device=KM-TEST adapter",
+            };
+            for (int i = 0; i < lines.Length; i++)
+            {
+                Assert.That(setup.TryApplyArg(lines[i], catalogue, out string error), Is.True, error);
+            }
+            Assert.That(setup.NetworkSetting(1, "net-forward"), Is.EqualTo("tcp:2323:23;udp:69:69"));
+
+            string[] written = setup.ToArgs(catalogue);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                Assert.That(written[i], Is.EqualTo(lines[i]));
+            }
+
+            List<string> problems = new List<string>();
+            IsaCardSetup read = IsaCardSetup.FromEntries(Board, setup.ToEntries(catalogue), catalogue, problems);
+            Assert.That(problems, Is.Empty);
+            Assert.That(read.ToArgs(catalogue), Is.EqualTo(written));
+
+            read.ClearSlot(1);
+            read.SetCard(3, "testnet");
+            Assert.That(read.NetworkSetting(3, "net"), Is.EqualTo("nat"), "a card moved to another slot takes its network along");
+            Assert.That(read.Clone().NetworkSetting(3, "net-forward"), Is.EqualTo("tcp:2323:23;udp:69:69"));
+
+            Assert.That(setup.TryApplyArg("--isa1=testnet", catalogue, out _), Is.True);
+            Assert.That(setup.HasNetworkSettings(1), Is.False, "a card line sets the whole slot");
+            Assert.That(setup.TryApplyArg("--isa3.net=nat", catalogue, out string empty), Is.False);
+            Assert.That(empty, Does.Contain("empty"));
+            Assert.That(setup.TryApplyArg("--isa3=test8", catalogue, out _), Is.True);
+            Assert.That(setup.TryApplyArg("--isa3.net=nat", catalogue, out string other), Is.False);
+            Assert.That(other, Does.Contain("not a network card"));
+        }
+
+        // Settings saved before each card had its own go to the cards, also into a saved list.
+        [TestCase("nat", "", "nat", "nat", "tcp:2323:23", null)]
+        [TestCase("nat", "2", null, "nat", null, "tcp:2323:23")]
+        [TestCase("listen:3094", "", "listen:3094", null, "tcp:2323:23", null)]
+        public void TheMachinesOneNetwork_GoesToItsNetworkCards(string net, string card, string? first, string? second, string? firstForward, string? secondForward)
+        {
+            IsaCardCatalogue catalogue = Catalogue();
+            Dictionary<string, string> old = new Dictionary<string, string> { ["net"] = net, ["net-card"] = card, ["net-forward"] = "tcp:2323:23" };
+            IsaCardSetup setup = new IsaCardSetup(Board);
+            setup.SetCard(1, "testnet");
+            setup.SetCard(3, "testnet");
+            List<string> left = new List<string>();
+            setup.TakeMachineNetwork(old, catalogue, left);
+            Assert.That(left, Is.Empty);
+            Assert.That(setup.NetworkSetting(1, "net"), Is.EqualTo(first));
+            Assert.That(setup.NetworkSetting(3, "net"), Is.EqualTo(second));
+            Assert.That(setup.NetworkSetting(1, "net-forward"), Is.EqualTo(firstForward));
+            Assert.That(setup.NetworkSetting(3, "net-forward"), Is.EqualTo(secondForward));
+
+            List<IsaSlotEntry> saved = new List<IsaSlotEntry> { new IsaSlotEntry { Slot = 1, Card = "testnet" }, new IsaSlotEntry { Slot = 3, Card = "testnet" } };
+            OldSettingsMachine machine = new OldSettingsMachine();
+            Assert.That(IsaCardSetup.TakeOldSettings(machine, old, saved, left), Is.Null);
+            Assert.That(old, Is.Empty, "read once");
+            Assert.That(saved[0].Network?["net"], Is.EqualTo(first));
+            Assert.That(saved[1].Network?["net"], Is.EqualTo(second));
+
+            IsaCardSetup none = new IsaCardSetup(Board);
+            none.TakeMachineNetwork(new Dictionary<string, string> { ["net"] = "nat" }, catalogue, left);
+            Assert.That(left.Count, Is.EqualTo(1));
+            Assert.That(left[0], Does.Contain("no slot has a network card"));
+        }
+
         // The three test cards.
         private static IsaCardCatalogue Catalogue()
         {
@@ -478,7 +553,7 @@ namespace RetroCore.Buses.Isa.Tests
 
             public IsaCardCatalogue CardCatalogue => _catalogue;
 
-            public IReadOnlyList<string> OptionsCoveredByCards => new[] { "cards" };
+            public IReadOnlyList<string> OptionsCoveredByCards => new[] { "cards", "net", "net-device", "net-card", "net-forward" };
 
             public string SerialConnectionOptionName => "tty0";
 
@@ -517,6 +592,35 @@ namespace RetroCore.Buses.Isa.Tests
             public IReadOnlyList<string> CardSetupProblems() => Array.Empty<string>();
 
             public string CardDetails(IsaCardSetup setup, int slot) => string.Empty;
+        }
+    }
+
+    /// <summary>
+    /// A test network card: it is only planned, never fitted.
+    /// </summary>
+    [IsaCard(Id = "testnet", Name = "Test network card", Width = IsaSlotWidth.Bits8, IsNetworkCard = true)]
+    public sealed class TestNetworkCard : IIsaCard
+    {
+        /// <inheritdoc/>
+        public IsaResources GetResources(IsaJumperSettings settings) => new IsaResources();
+
+        /// <inheritdoc/>
+        public IReadOnlyList<IsaSerialPort> GetSerialPorts(IsaJumperSettings settings) => Array.Empty<IsaSerialPort>();
+
+        /// <inheritdoc/>
+        public void Install(IIsaSlot slot, IsaJumperSettings settings, IsaCardRoms roms)
+        {
+            throw new NotSupportedException("The test network card is only planned, never fitted.");
+        }
+
+        /// <inheritdoc/>
+        public void Uninstall()
+        {
+        }
+
+        /// <inheritdoc/>
+        public void Reset()
+        {
         }
     }
 

@@ -104,14 +104,29 @@ namespace RetroCore.Buses.Isa
             "--isaN=empty empties slot N. " +
             "--isaN.portM=CONNECTION says what serial port M of the card in slot N is connected to " +
             "(terminal, tcp-server:PORT, tcp-client:HOST:PORT, modem:PORT, isp, isp-slip, mouse or none). " +
-            "A --isaN= line sets the whole slot, so its port lines come after it. " +
-            "A card moved with --isaN=empty and --isaM=CARD takes its serial port settings to slot M. " +
+            "On a network card, --isaN.net=nat (or pcap, udp, listen:PORT, hub:PORT, tcp:HOST:PORT, none) says what its network is, " +
+            "--isaN.net-device=NAME the adapter for pcap, and --isaN.net-forward=RULE a port forwarded with nat (again for more rules). " +
+            "A --isaN= line sets the whole slot, so its port and network lines come after it. " +
+            "A card moved with --isaN=empty and --isaM=CARD takes its serial port and network settings to slot M. " +
             "--isa-list=4 (written first in every saved list) says the list is kept exactly as written: without it, a whole list " +
             "that names none of the cards that were once on the board (the disk cards, the video card) gets them back; --isa-list=2 gets only the video card back. " +
             "In an .ini script: machine.start ID --args \"--isa-list=4 --isa1=serial,port=COM1 --isa1.port1=tcp-server:2323\". " +
             "The slots are the only place that says which cards are fitted: a machine's older settings that put cards in or out " +
             "(on the PC/AT serial-ports, adlib, ne2000, ne2000-io, ne2000-irq) are still read from old .ini lines and old saved settings " +
             "and become cards in free slots; what does not fit is left out with a message naming it.";
+
+        // The setting that names one network card of the machine; only read from older settings.
+        private const string NetCardSetting = "net-card";
+
+        // The value of net for no network.
+        private const string NoNetwork = "none";
+
+        // A network card's own settings, and the places of two of them in the list. The same
+        // names as the machines' network options (HostNetworkOptions), which this package does
+        // not know.
+        private static readonly string[] s_networkSettingNames = { "net", "net-device", "net-forward" };
+        private const int NetIndex = 0;
+        private const int ForwardIndex = 2;
 
         /// <summary>
         /// Builds an empty card list for a board.
@@ -285,6 +300,20 @@ namespace RetroCore.Buses.Isa
                             continue;
                         }
                         setup.SetPortConnection(entry.Slot, port, value);
+                    }
+                }
+                if (entry.Network != null)
+                {
+                    Dictionary<string, string>.Enumerator network = entry.Network.GetEnumerator();
+                    while (network.MoveNext())
+                    {
+                        string name = network.Current.Key;
+                        if (!info.Identity.IsNetworkCard || FindNetworkSetting(name) < 0)
+                        {
+                            problems.Add("Slot " + entry.Slot + " (" + CardName(info) + "): '" + name + "' is not a setting of this card, so it is left out.");
+                            continue;
+                        }
+                        setup.SetNetworkSetting(entry.Slot, name, network.Current.Value);
                     }
                 }
             }
@@ -559,8 +588,15 @@ namespace RetroCore.Buses.Isa
                     }
                 }
             }
-            if (old.Count == 0 || savedList != null)
+            if (old.Count == 0)
             {
+                return null;
+            }
+            if (savedList != null)
+            {
+                // The network settings are not about which cards are fitted: the saved list does
+                // not say them, so the network cards in it take them.
+                TakeSavedNetwork(machine, old, savedList, problems);
                 return null;
             }
             IsaCardSetup setup = machine.DefaultCardSetup();
@@ -795,6 +831,152 @@ namespace RetroCore.Buses.Isa
         /// The port numbers, lowest first.
         /// </returns>
         public int[] PortsSet(int slot) => _slots[Index(slot)].PortNumbers.ToArray();
+
+        /// <summary>
+        /// Gets the names of a network card's own settings, as a card line and a saved list write
+        /// them: what its network is, the adapter for pcap, and the ports forwarded with nat.
+        /// </summary>
+        public static IReadOnlyList<string> NetworkSettingNames => s_networkSettingNames;
+
+        /// <summary>
+        /// Gets one network setting of the card in a slot.
+        /// </summary>
+        /// <param name="slot">
+        /// The slot's number, from 1.
+        /// </param>
+        /// <param name="name">
+        /// The setting's name, one of <see cref="NetworkSettingNames"/>.
+        /// </param>
+        /// <returns>
+        /// The setting as given, or null when the card has none of its own: it then follows the
+        /// machine's own network setting.
+        /// </returns>
+        public string? NetworkSetting(int slot, string name) => _slots[Index(slot)].Network[NetworkIndex(name)];
+
+        /// <summary>
+        /// Gets whether the card in a slot has any network setting of its own.
+        /// </summary>
+        /// <param name="slot">
+        /// The slot's number, from 1.
+        /// </param>
+        /// <returns>
+        /// True when at least one is set.
+        /// </returns>
+        public bool HasNetworkSettings(int slot) => _slots[Index(slot)].HasNetwork;
+
+        /// <summary>
+        /// Sets one network setting of the card in a slot. The value is kept as given; the machine
+        /// checks it when it fits the cards.
+        /// </summary>
+        /// <param name="slot">
+        /// The slot's number, from 1.
+        /// </param>
+        /// <param name="name">
+        /// The setting's name, one of <see cref="NetworkSettingNames"/>.
+        /// </param>
+        /// <param name="value">
+        /// The value, for example <c>nat</c>; several port forwards are joined by <c>;</c> or are
+        /// one on each line. Null or empty for no setting of its own.
+        /// </param>
+        public void SetNetworkSetting(int slot, string name, string? value)
+        {
+            SlotChoice choice = _slots[Index(slot)];
+            int at = NetworkIndex(name);
+            string text = (value ?? string.Empty).Replace("\r", string.Empty, StringComparison.Ordinal).Replace('\n', ';').Trim(' ', ';');
+            string? wanted = text.Length == 0 ? null : text;
+            if (wanted != null && _waitingSlot == slot)
+            {
+                // Set by hand on the card waiting for a move: it has its own settings now.
+                _waitingSlot = 0;
+            }
+            choice.Network[at] = wanted;
+        }
+
+        /// <summary>
+        /// Gives a machine's one set of network settings, from before each network card had its
+        /// own, to the network cards of this list.
+        /// </summary>
+        /// <remarks>
+        /// <para>A setting with a card named (<c>net-card</c>) goes to that card. With none named,
+        /// what the network is and its adapter go to every network card, as the machine did; a
+        /// network that only one card can have (one that waits on a port, or a TAP adapter) and the
+        /// port forwards go to the first one. A card that has settings of its own keeps them.</para>
+        /// </remarks>
+        /// <param name="settings">
+        /// The machine's settings by name: <c>net</c>, <c>net-device</c>, <c>net-forward</c> and
+        /// <c>net-card</c>; others are not looked at.
+        /// </param>
+        /// <param name="catalogue">
+        /// The cards the machine can build, for which of them are network cards.
+        /// </param>
+        /// <param name="left">
+        /// Gets, in plain words, what fits no card.
+        /// </param>
+        public void TakeMachineNetwork(IReadOnlyDictionary<string, string> settings, IsaCardCatalogue catalogue, List<string> left)
+        {
+            if (settings == null) throw new ArgumentNullException(nameof(settings));
+            if (catalogue == null) throw new ArgumentNullException(nameof(catalogue));
+            if (left == null) throw new ArgumentNullException(nameof(left));
+            string[] values = new string[s_networkSettingNames.Length];
+            bool any = false;
+            for (int i = 0; i < values.Length; i++)
+            {
+                values[i] = settings.TryGetValue(s_networkSettingNames[i], out string? value) && value != null ? value.Trim() : string.Empty;
+                any |= values[i].Length > 0 && !(i == NetIndex && string.Equals(values[i], NoNetwork, StringComparison.OrdinalIgnoreCase));
+            }
+            if (!any)
+            {
+                return;
+            }
+
+            // The network cards, in slot order: the order the machine numbers them in.
+            List<int> slots = new List<int>();
+            for (int slot = 1; slot <= SlotCount; slot++)
+            {
+                IsaCardInfo? info = IsEmpty(slot) ? null : catalogue.Find(CardIn(slot));
+                if (info != null && info.Identity.IsNetworkCard)
+                {
+                    slots.Add(slot);
+                }
+            }
+            string card = settings.TryGetValue(NetCardSetting, out string? named) && named != null ? named.Trim() : string.Empty;
+            string what = "The older network setting net=" + (values[NetIndex].Length == 0 ? NoNetwork : values[NetIndex]);
+            if (slots.Count == 0)
+            {
+                left.Add(what + " was left out: no slot has a network card.");
+                return;
+            }
+            if (card.Length > 0)
+            {
+                int only = FindNetworkCard(slots, card);
+                if (only == 0)
+                {
+                    left.Add(what + " was left out: there is no network card '" + card + "'.");
+                    return;
+                }
+                slots.Clear();
+                slots.Add(only);
+            }
+            bool oneCardOnly = OnlyOneCardCanHave(values[NetIndex]);
+            for (int i = 0; i < slots.Count; i++)
+            {
+                if (HasNetworkSettings(slots[i]))
+                {
+                    continue;
+                }
+                if (i > 0 && oneCardOnly)
+                {
+                    break;
+                }
+                for (int n = 0; n < values.Length; n++)
+                {
+                    if (i == 0 || n != ForwardIndex)
+                    {
+                        SetNetworkSetting(slots[i], s_networkSettingNames[n], values[n]);
+                    }
+                }
+            }
+        }
 
         /// <summary>
         /// Puts a card in a slot, or empties it. The same card as before keeps what it had. A card
@@ -1065,7 +1247,29 @@ namespace RetroCore.Buses.Isa
                 SetPortConnection(slot, port, connection);
                 return true;
             }
-            error = name + ": write --" + name + "=CARD[,JUMPER=VALUE...], --" + name + "=empty or --" + name + ".portM=CONNECTION.";
+            for (int n = 0; n < s_networkSettingNames.Length; n++)
+            {
+                string setting = s_networkSettingNames[n];
+                if (at + 1 + setting.Length >= arg.Length || arg[at] != '.' || arg[at + 1 + setting.Length] != '='
+                    || string.Compare(arg, at + 1, setting, 0, setting.Length, StringComparison.OrdinalIgnoreCase) != 0)
+                {
+                    continue;
+                }
+                IsaCardInfo? card = IsEmpty(slot) ? null : catalogue.Find(CardIn(slot));
+                if (card == null || !card.Identity.IsNetworkCard)
+                {
+                    error = name + "." + setting + ": " + (card == null ? "slot " + slot + " is empty. Put a network card in it first (--" + name + "=CARD)."
+                        : "the " + CardName(card) + " in slot " + slot + " is not a network card.");
+                    return false;
+                }
+                string value = arg.Substring(at + setting.Length + 2).Trim();
+                string? before = NetworkSetting(slot, setting);
+                // Each port forward line adds a rule; an empty one takes them all out.
+                SetNetworkSetting(slot, setting, n == ForwardIndex && value.Length > 0 && before != null ? before + ";" + value : value);
+                return true;
+            }
+            error = name + ": write --" + name + "=CARD[,JUMPER=VALUE...], --" + name + "=empty, --" + name + ".portM=CONNECTION, or on a network card --"
+                + name + ".net=NETWORK, --" + name + ".net-device=ADAPTER or --" + name + ".net-forward=RULE.";
             return false;
         }
 
@@ -1113,6 +1317,19 @@ namespace RetroCore.Buses.Isa
                 for (int p = 0; p < choice.PortNumbers.Count; p++)
                 {
                     args.Add(prefix + ".port" + choice.PortNumbers[p].ToString(CultureInfo.InvariantCulture) + "=" + choice.PortValues[p]);
+                }
+                for (int n = 0; n < choice.Network.Length; n++)
+                {
+                    if (choice.Network[n] == null)
+                    {
+                        continue;
+                    }
+                    // One line for each port forward, as they are written by hand.
+                    string[] values = n == ForwardIndex ? choice.Network[n]!.Split(';') : new[] { choice.Network[n]! };
+                    for (int v = 0; v < values.Length; v++)
+                    {
+                        if (values[v].Trim().Length > 0) args.Add(prefix + "." + s_networkSettingNames[n] + "=" + values[v].Trim());
+                    }
                 }
             }
             return args.ToArray();
@@ -1192,6 +1409,7 @@ namespace RetroCore.Buses.Isa
                     entry.Ports ??= new Dictionary<string, string>();
                     entry.Ports[choice.PortNumbers[p].ToString(CultureInfo.InvariantCulture)] = choice.PortValues[p];
                 }
+                entry.Network = NetworkOf(choice);
                 entries.Add(entry);
             }
             return entries;
@@ -1569,7 +1787,7 @@ namespace RetroCore.Buses.Isa
             SlotChoice choice = _slots[Index(slot)];
             int waitingSlot = _waitingSlot;
             _waitingSlot = 0;
-            if (choice.CardId.Length != 0 && (choice.JumperNames.Count > 0 || choice.PortNumbers.Count > 0))
+            if (choice.CardId.Length != 0 && (choice.JumperNames.Count > 0 || choice.PortNumbers.Count > 0 || choice.HasNetwork))
             {
                 SlotChoice? waiting = waitingSlot == 0 || waitingSlot == slot ? null : _slots[waitingSlot - 1];
                 if (waiting != null && string.Equals(waiting.CardId, choice.CardId, StringComparison.Ordinal))
@@ -1721,6 +1939,79 @@ namespace RetroCore.Buses.Isa
             return slot - 1;
         }
 
+        // The network settings a card has, as entries of the saved list; null when it has none.
+        private static Dictionary<string, string>? NetworkOf(SlotChoice choice)
+        {
+            Dictionary<string, string>? network = null;
+            for (int n = 0; n < choice.Network.Length; n++)
+            {
+                if (choice.Network[n] == null) continue;
+                network ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                network[s_networkSettingNames[n]] = choice.Network[n]!;
+            }
+            return network;
+        }
+
+        // Gives the machine's one set of network settings to the network cards of a saved list,
+        // in the saved entries themselves.
+        private static void TakeSavedNetwork(IIsaCardMachine machine, Dictionary<string, string> old, IReadOnlyList<IsaSlotEntry> savedList, List<string> problems)
+        {
+            // What is wrong with the list itself is said when the machine is given the list.
+            IsaCardSetup setup = FromEntries(machine.DefaultCardSetup()._widths, savedList, machine.CardCatalogue, new List<string>());
+            setup.TakeMachineNetwork(old, machine.CardCatalogue, problems);
+            for (int e = 0; e < savedList.Count; e++)
+            {
+                IsaSlotEntry? entry = savedList[e];
+                if (entry != null && entry.Slot >= 1 && entry.Slot <= setup.SlotCount && setup.HasNetworkSettings(entry.Slot))
+                {
+                    entry.Network = NetworkOf(setup._slots[entry.Slot - 1]);
+                }
+            }
+        }
+
+        // The slot of the network card a net-card setting names: its number among the network
+        // cards (1 is the first), or its card id when only one has it; 0 for none.
+        private int FindNetworkCard(List<int> slots, string card)
+        {
+            if (int.TryParse(card, NumberStyles.None, CultureInfo.InvariantCulture, out int number) && number >= 1 && number <= slots.Count)
+            {
+                return slots[number - 1];
+            }
+            int found = 0;
+            for (int i = 0; i < slots.Count; i++)
+            {
+                if (!string.Equals(CardIn(slots[i]), card, StringComparison.OrdinalIgnoreCase)) continue;
+                if (found != 0) return 0;
+                found = slots[i];
+            }
+            return found;
+        }
+
+        // True for a network that two cards of one machine cannot both have: waiting on a port,
+        // or a TAP adapter.
+        private static bool OnlyOneCardCanHave(string net)
+        {
+            return net.StartsWith("listen", StringComparison.OrdinalIgnoreCase) || net.StartsWith("tcp-listen", StringComparison.OrdinalIgnoreCase)
+                || net.StartsWith("hub", StringComparison.OrdinalIgnoreCase) || net.StartsWith("tap:", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // The place of a network setting's name in the list of names, or -1.
+        private static int FindNetworkSetting(string name)
+        {
+            for (int i = 0; i < s_networkSettingNames.Length; i++)
+            {
+                if (string.Equals(s_networkSettingNames[i], name, StringComparison.OrdinalIgnoreCase)) return i;
+            }
+            return -1;
+        }
+
+        private static int NetworkIndex(string name)
+        {
+            int at = FindNetworkSetting(name);
+            if (at < 0) throw new ArgumentException("'" + name + "' is not a network setting of a card.", nameof(name));
+            return at;
+        }
+
         // What the list holds for one slot. Parallel lists instead of dictionaries, so they are
         // walked with plain loops and keep their order.
         private sealed class SlotChoice
@@ -1735,10 +2026,26 @@ namespace RetroCore.Buses.Isa
 
             public List<string> PortValues { get; } = new List<string>();
 
+            // The network settings in the order of s_networkSettingNames; null = not set.
+            public string?[] Network { get; } = new string?[s_networkSettingNames.Length];
+
+            public bool HasNetwork
+            {
+                get
+                {
+                    for (int i = 0; i < Network.Length; i++)
+                    {
+                        if (Network[i] != null) return true;
+                    }
+                    return false;
+                }
+            }
+
             public void Clear()
             {
                 CardId = string.Empty;
                 ClearJumpers();
+                Array.Clear(Network);
                 PortNumbers.Clear();
                 PortValues.Clear();
             }
@@ -1762,6 +2069,7 @@ namespace RetroCore.Buses.Isa
                 PortValues.Clear();
                 PortNumbers.AddRange(from.PortNumbers);
                 PortValues.AddRange(from.PortValues);
+                from.Network.CopyTo(Network, 0);
             }
 
             public void CopyFrom(SlotChoice other)
@@ -1772,6 +2080,7 @@ namespace RetroCore.Buses.Isa
                 JumperValues.AddRange(other.JumperValues);
                 PortNumbers.AddRange(other.PortNumbers);
                 PortValues.AddRange(other.PortValues);
+                other.Network.CopyTo(Network, 0);
             }
 
             public int FindJumper(string name)

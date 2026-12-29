@@ -1875,7 +1875,9 @@ namespace RetroCore.Machines.PCXT
         // display chips were cards (2026-11-20).
         private const string OldVideoSetting = "video";
 
-        private static readonly string[] s_optionsCoveredByCards = { OldVideoSetting };
+        // The network settings are each network card's own now; the machine's one set of them is
+        // still read, and given to the cards, from older saved settings.
+        private static readonly string[] s_optionsCoveredByCards = { OldVideoSetting, "net", "net-device", "net-card", "net-forward" };
 
         /// <inheritdoc/>
         public override System.Collections.Generic.IReadOnlyList<string> OptionsCoveredByCards => s_optionsCoveredByCards;
@@ -1892,6 +1894,7 @@ namespace RetroCore.Machines.PCXT
             if (setup == null) throw new ArgumentNullException(nameof(setup));
             if (settings == null) throw new ArgumentNullException(nameof(settings));
             System.Collections.Generic.List<string> left = new System.Collections.Generic.List<string>();
+            setup.TakeMachineNetwork(settings, CardCatalogue, left);
             if (!settings.TryGetValue(OldVideoSetting, out string? value) || value == null) return left;
             string wanted;
             string other;

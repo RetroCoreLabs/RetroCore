@@ -40,6 +40,7 @@ namespace RetroCore.Desktop
     /// <item><description>Cards: the card list of a machine with ISA slots
     /// (<see cref="IsaCardsPanel"/>);</description></item>
     /// <item><description>Ports: the serial ports of those cards (<see cref="IsaSerialPortsPanel"/>),
+    /// the network cards among them (<see cref="IsaNetworkPanel"/>),
     /// the options about connections, and the machine's shared serial server
     /// (<see cref="SharedSerialServerPanel"/>, kept in the startup script), and the Sound section: the
     /// host MIDI device and host recording device behind the machine's MIDI port and sound input
@@ -380,9 +381,10 @@ namespace RetroCore.Desktop
             if (cards != null)
             {
                 _serialOption = FindOption(allOptions, cards.SerialConnectionOptionName);
-                _cards = new IsaCardsPanel(cards, savedCards, savedCardsVersion, _machineId, _serialOption);
+                _cards = new IsaCardsPanel(cards, savedCards, savedCardsVersion, _machineId, _serialOption, allOptions);
                 PageFor(Page.Cards).Body.Children.Add(_cards);
                 PageFor(Page.Ports).Body.Children.Add(_cards.SerialPorts);
+                PageFor(Page.Ports).Body.Children.Add(_cards.Network);
             }
 
             // Every option on the page it names.
@@ -689,9 +691,10 @@ namespace RetroCore.Desktop
 
             if (_cards != null && _cardMachine != null)
             {
-                IsaCardsPanel fresh = new IsaCardsPanel(_cardMachine, cards, cardsVersion, _machineId, _serialOption);
+                IsaCardsPanel fresh = new IsaCardsPanel(_cardMachine, cards, cardsVersion, _machineId, _serialOption, MachineOptionParser.GetOptions(_machineType));
                 ReplaceIn(Page.Cards, _cards, fresh);
                 ReplaceIn(Page.Ports, _cards.SerialPorts, fresh.SerialPorts);
+                ReplaceIn(Page.Ports, _cards.Network, fresh.Network);
                 _cards = fresh;
             }
             if (_printers != null && _printerMachine != null)
@@ -1005,7 +1008,7 @@ namespace RetroCore.Desktop
             if (_cards != null)
             {
                 _cards.SerialPorts.Capture();
-                string? portError = _cards.SerialPorts.FindError(_machineType);
+                string? portError = _cards.SerialPorts.FindError(_machineType) ?? _cards.Network.FindError();
                 if (portError != null)
                 {
                     _status.Foreground = Themes.ThemeBrushes.Error;

@@ -72,6 +72,88 @@ namespace RetroCore.Desktop.Tests.Avalonia
         }
 
         /// <summary>
+        /// Every network card in the list, and no other card, is asked what its network is
+        /// (Ronny, 2026-12-29); what is picked is in that card's lines of the startup script.
+        /// </summary>
+        [AvaloniaTest]
+        public void OnlyNetworkCardsAreAskedAboutTheNetwork_EachForItself()
+        {
+            RetroIO.Network.Ethernet.EthernetLinks.RegisterFactories();
+            using PcAt386Machine machine = new PcAt386Machine();
+            machine.ConfigureFromArgs(new[] { "--isa7=ne1000,io=320,irq=3", "--isa7.net=tcp:10.0.0.9:3094" });
+            string first = NetworkCard(machine);
+            MachineConfigWindow window = OpenPcAt(machine);
+            try
+            {
+                List<Control> found = Controls(window);
+                int titles = 0;
+                for (int i = 0; i < found.Count; i++)
+                {
+                    string name = found[i].Name ?? "";
+                    if (name.EndsWith("-net-title", StringComparison.Ordinal)) titles++;
+                    Assert.That(name, Does.Not.StartWith("option-net"), "no network setting for the whole machine");
+                }
+                Assert.That(titles, Is.EqualTo(2), "the NE2000 and the NE1000");
+                Assert.That(OptionChoiceCombo.ReadValue(Find<ComboBox>(found, "isa-slot7-net")), Is.EqualTo("tcp:10.0.0.9:3094"), "a link is kept");
+
+                Assert.That(RowShown(Find<Control>(found, first + "net-device")), Is.False, "no network: nothing more to ask");
+                Select(Find<ComboBox>(found, first + "net"), "nat");
+                Assert.That(RowShown(Find<Control>(found, first + "net-device")), Is.False, "the adapter is for pcap");
+                Button add = Find<Button>(found, first + "net-forward-add");
+                add.RaiseEvent(new global::Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                found = Controls(window);
+                Find<NumericUpDown>(found, first + "net-forward-row0-host-port").Value = 2323;
+                Find<NumericUpDown>(found, first + "net-forward-row0-guest-port").Value = 23;
+
+                string ini = IniText(window, found);
+                string slot = "--" + first.Replace("isa-slot", "isa", StringComparison.Ordinal).TrimEnd('-');
+                Assert.That(ini, Does.Contain(slot + ".net=nat"));
+                Assert.That(ini, Does.Contain(slot + ".net-forward=tcp:0.0.0.0:2323:23"));
+                Assert.That(ini, Does.Contain("--isa7.net=tcp:10.0.0.9:3094"));
+
+                // Another network: the port forwards of nat go with it.
+                Select(Find<ComboBox>(found, first + "net"), "pcap");
+                Assert.That(RowShown(Find<Control>(found, first + "net-device")), Is.True);
+                Assert.That(IniText(window, found), Does.Not.Contain("net-forward"));
+
+                // The card comes out: nothing is asked about it any more.
+                Select(Find<ComboBox>(found, "isa-slot7-card"), "");
+                found = Controls(window);
+                for (int i = 0; i < found.Count; i++)
+                {
+                    Assert.That(found[i].Name ?? "", Does.Not.StartWith("isa-slot7-net"));
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
+        // A setting's row is hidden as a whole.
+        private static bool RowShown(Control control)
+        {
+            for (Control? c = control; c != null && c is not TabItem; c = c.Parent as Control)
+            {
+                if (!c.IsVisible) return false;
+            }
+            return true;
+        }
+
+        // What the names of the first network card's settings start with.
+        private static string NetworkCard(PcAt386Machine machine)
+        {
+            for (int slot = 1; slot <= machine.Isa.SlotCount; slot++)
+            {
+                if (machine.Isa.CardIn(slot) is RetroCore.Devices.Isa.NovellEthernetCard)
+                {
+                    return "isa-slot" + slot + "-";
+                }
+            }
+            throw new InvalidOperationException("the PC/AT has no network card");
+        }
+
+        /// <summary>
         /// The PC/AT's options are on their pages (Ronny's list, 2026-11-18): the network and its
         /// host adapter on Ports, the mouse on Controllers, the CD-ROM drive on Media and the
         /// network card's address on Cards. The address is one field with a "New random address"
@@ -87,8 +169,9 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 window = OpenPcAt(machine);
                 List<Control> found = Controls(window);
 
-                Assert.That(PageOf(Find<Control>(found, "option-net")), Is.EqualTo("tab-ports"));
-                Assert.That(PageOf(Find<Control>(found, "option-net-device")), Is.EqualTo("tab-ports"));
+                string card = NetworkCard(machine);
+                Assert.That(PageOf(Find<Control>(found, card + "net")), Is.EqualTo("tab-ports"));
+                Assert.That(PageOf(Find<Control>(found, card + "net-device")), Is.EqualTo("tab-ports"));
                 Assert.That(PageOf(Find<Control>(found, "option-mouse")), Is.EqualTo("tab-controllers"));
                 Assert.That(PageOf(Find<Control>(found, "option-cdrom")), Is.EqualTo("tab-media"));
                 Assert.That(PageOf(Find<Control>(found, "option-ne2000-mac")), Is.EqualTo("tab-cards"));

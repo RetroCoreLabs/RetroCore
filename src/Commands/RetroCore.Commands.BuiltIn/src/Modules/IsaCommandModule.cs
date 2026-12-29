@@ -136,6 +136,23 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 ctx.Output.WriteTable(table);
             }
 
+            // The network cards that have network settings of their own (the others follow the
+            // machine's net setting, and net.status shows what every card is on now).
+            for (int slot = 1; slot <= setup.SlotCount; slot++)
+            {
+                if (setup.IsEmpty(slot) || !setup.HasNetworkSettings(slot))
+                {
+                    continue;
+                }
+                StringBuilder network = new StringBuilder("Slot ").Append(Number(slot)).Append(" network:");
+                for (int n = 0; n < IsaCardSetup.NetworkSettingNames.Count; n++)
+                {
+                    string? value = setup.NetworkSetting(slot, IsaCardSetup.NetworkSettingNames[n]);
+                    if (value != null) network.Append(' ').Append(IsaCardSetup.NetworkSettingNames[n]).Append('=').Append(value);
+                }
+                ctx.Output.WriteLine(network.ToString());
+            }
+
             List<IsaSetupWarning> warnings = setup.FindWarnings(catalogue, resolver);
             IReadOnlyList<string> problems = machine.CardSetupProblems();
             if (warnings.Count > 0 || problems.Count > 0)

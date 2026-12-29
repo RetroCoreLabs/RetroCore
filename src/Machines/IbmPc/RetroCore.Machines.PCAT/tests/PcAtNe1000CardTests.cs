@@ -172,6 +172,67 @@ namespace RetroCore.Machines.PCAT.Tests
             named.Dispose();
         }
 
+        // Each network card has the network its own slot gives it; the machine's net setting is
+        // for the cards that have none of their own.
+        [Test]
+        public void EachNetworkCard_HasItsOwnNetwork()
+        {
+            RetroIO.Network.Nat.NatEthernetBackend.RegisterFactory();
+            RetroIO.Network.Ethernet.EthernetLinks.RegisterFactories();
+            using PcAt286Machine machine = new PcAt286Machine();
+            int ne2000 = 0;
+            for (int slot = 1; slot <= machine.Isa.SlotCount; slot++)
+            {
+                if (machine.Isa.CardIn(slot) is Ne2000Card) ne2000 = slot;
+            }
+            Assert.That(ne2000, Is.GreaterThan(0), "the machine's own card");
+            string own = "--isa" + ne2000;
+            machine.ConfigureFromArgs(new[] { "--isa7=ne1000,io=320,irq=3", own + ".net=nat", "--net=udp" });
+            Assert.That(machine.Ethernet.Cards[0].Spec, Is.EqualTo("nat"), "the slot's setting wins");
+            Assert.That(machine.Ethernet.Cards[1].Spec, Is.EqualTo("udp"), "the other card follows the machine");
+            Assert.That(machine.CurrentCardSetup().NetworkSetting(ne2000, "net"), Is.EqualTo("nat"));
+            Assert.That(machine.CurrentCardSetup().HasNetworkSettings(7), Is.False);
+
+            // The same list again leaves the card's connection open; a change of another slot too.
+            IEthernetBackend before = machine.Ethernet.Cards[0].Backend!;
+            machine.ConfigureFromArgs(new[] { "--isa7.net=none" });
+            Assert.That(machine.Ethernet.Cards[0].Backend, Is.SameAs(before));
+            Assert.That(machine.Ethernet.Cards[1].Backend, Is.Null, "none is a setting too: this card has no network");
+
+            // The network was closed since: the same settings open it again.
+            machine.Ethernet.CloseAll();
+            machine.ConfigureFromArgs(new[] { own + ".net=nat" });
+            Assert.That(machine.Ethernet.Cards[0].Backend?.IsRunning, Is.True);
+
+            // A card line with nothing after it takes the card's own settings away.
+            machine.ConfigureFromArgs(new[] { "--isa7=ne1000,io=320,irq=3" });
+            Assert.That(machine.Ethernet.Cards[1].Spec, Is.EqualTo("udp"), "back to the machine's setting");
+
+            Assert.That(() => machine.ConfigureFromArgs(new[] { "--isa7.net=cable" }), Throws.ArgumentException.With.Message.Contains("isa7.net"));
+            Assert.That(() => machine.ConfigureFromArgs(new[] { "--isa7.net=udp", "--isa7.net-forward=tcp:2323:23" }), Throws.ArgumentException.With.Message.Contains("net=nat"));
+            Assert.That(machine.Ethernet.Cards[1].Spec, Is.EqualTo("udp"), "a wrong setting changes nothing");
+            machine.Ethernet.CloseAll();
+        }
+
+        // The card list knows which cards are network cards and what their settings are called;
+        // it must agree with the cards and with the machines' options.
+        [Test]
+        public void TheCardList_AgreesWithTheCardsAndTheOptions()
+        {
+            using PcAt286Machine machine = new PcAt286Machine();
+            for (int i = 0; i < machine.CardCatalogue.Count; i++)
+            {
+                RetroCore.Buses.Isa.IsaCardInfo info = machine.CardCatalogue[i];
+                Assert.That(info.Identity.IsNetworkCard, Is.EqualTo(typeof(NovellEthernetCard).IsAssignableFrom(info.CardType)), info.Identity.Id);
+            }
+            Assert.That(RetroCore.Buses.Isa.IsaCardSetup.NetworkSettingNames, Is.EqualTo(new[]
+            {
+                RetroCore.Machines.Base.Network.HostNetworkOptions.Net,
+                RetroCore.Machines.Base.Network.HostNetworkOptions.NetDevice,
+                RetroCore.Machines.Base.Network.HostNetworkOptions.NetForward,
+            }));
+        }
+
         // ── Helpers ──
 
         private static PcAt286Machine Fitted()

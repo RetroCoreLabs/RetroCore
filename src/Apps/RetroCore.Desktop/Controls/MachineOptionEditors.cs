@@ -73,11 +73,36 @@ namespace RetroCore.Desktop.Controls
         public static Control Build(MachineOptionDescriptor desc, string current, out ValueReader reader)
         {
             if (desc == null) throw new ArgumentNullException(nameof(desc));
+            return Build(desc, current, "option-" + desc.Name, out reader);
+        }
+
+        /// <summary>
+        /// Builds the editor of an option under a name of its own, for an option that is shown
+        /// more than once (the network settings of each network card).
+        /// </summary>
+        /// <param name="desc">
+        /// The option.
+        /// </param>
+        /// <param name="current">
+        /// The value to show.
+        /// </param>
+        /// <param name="name">
+        /// The control's name; the names of the fields of a table start with it.
+        /// </param>
+        /// <param name="reader">
+        /// Gets the reader of the editor's value.
+        /// </param>
+        /// <returns>
+        /// The editor.
+        /// </returns>
+        public static Control Build(MachineOptionDescriptor desc, string current, string name, out ValueReader reader)
+        {
+            if (desc == null) throw new ArgumentNullException(nameof(desc));
             if (desc.Kind == MachineOptionKind.PortForwards)
             {
                 // The NAT's port forwards: a table of rows, never the multi-line box a repeatable
                 // option otherwise gets.
-                PortForwardTableEditor table = new PortForwardTableEditor(desc, current);
+                PortForwardTableEditor table = new PortForwardTableEditor(desc, current, name);
                 reader = table.ReadValue;
                 return table;
             }
@@ -89,8 +114,8 @@ namespace RetroCore.Desktop.Controls
                 return book;
             }
             return desc.Repeatable
-                ? BuildRepeatable(desc, current, out reader)
-                : BuildScalar(desc, current, out reader);
+                ? BuildRepeatable(desc, current, name, out reader)
+                : BuildScalar(desc, current, name, out reader);
         }
 
         /// <summary>
@@ -331,10 +356,8 @@ namespace RetroCore.Desktop.Controls
         /// <summary>
         /// Builds the editor for a non-repeatable option.
         /// </summary>
-        private static Control BuildScalar(MachineOptionDescriptor desc, string current, out ValueReader reader)
+        private static Control BuildScalar(MachineOptionDescriptor desc, string current, string name, out ValueReader reader)
         {
-            string name = "option-" + desc.Name;
-
             // Suggestion options (a list the host fills at run time, like the real network
             // adapters) render as a plain dropdown of that list - not a box to type into, which
             // Ronny rejected 2026-10-29 ("use dropdown when there is limited choices"). Two extra
@@ -461,11 +484,11 @@ namespace RetroCore.Desktop.Controls
         /// <summary>
         /// Builds a multi-line editor (one value per line) for a repeatable option.
         /// </summary>
-        private static Control BuildRepeatable(MachineOptionDescriptor desc, string current, out ValueReader reader)
+        private static Control BuildRepeatable(MachineOptionDescriptor desc, string current, string name, out ValueReader reader)
         {
             TextBox box = new TextBox
             {
-                Name = "option-" + desc.Name,
+                Name = name,
                 Text = current,
                 AcceptsReturn = true,
                 MinWidth = 380,

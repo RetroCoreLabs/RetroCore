@@ -15,6 +15,7 @@ using RetroCore.Abstractions.Paths;
 using RetroCore.Common;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Console;
+using RetroCore.Machines.Base.Network;
 using RetroCore.Buses.Isa;
 using RetroCore.Buses.Isa.GamePort;
 using RetroCore.Chips.Creative;
@@ -263,6 +264,13 @@ namespace RetroCore.Machines.PcFamily
                     {
                         setup.SetJumper(slot, jumper.Name, settings.Get(jumper.Name));
                     }
+                }
+                CardNetworkSettings? network = card is NovellEthernetCard ethernet ? Ethernet.Register(ethernet.Controller).OwnSettings : null;
+                if (network != null)
+                {
+                    setup.SetNetworkSetting(slot, HostNetworkOptions.Net, network.Net);
+                    setup.SetNetworkSetting(slot, HostNetworkOptions.NetDevice, network.Device);
+                    setup.SetNetworkSetting(slot, HostNetworkOptions.NetForward, network.Forwards);
                 }
                 int portCount = card.GetSerialPorts(settings).Count;
                 for (int port = 1; port <= portCount; port++)
@@ -598,6 +606,15 @@ namespace RetroCore.Machines.PcFamily
                     }
                 }
             }
+            // So is every network setting of a network card.
+            for (int slot = 1; slot <= wanted.SlotCount; slot++)
+            {
+                CardNetworkSettings? network = NetworkSettingsIn(wanted, slot);
+                if (network != null && !network.Check(out string networkError))
+                {
+                    throw new ArgumentException("isa" + slot + "." + networkError, "args");
+                }
+            }
             bool changed = ApplyCardSetup(wanted);
             for (int i = 0; i < oldLeft.Count; i++)
             {
@@ -788,7 +805,34 @@ namespace RetroCore.Machines.PcFamily
                 ControllerPorts.Changed();
             }
             ApplyCardPortConnections(wanted);
+            ApplyCardNetworks(wanted);
             return changed;
+        }
+
+        // Gives each network card in a slot its own network settings; a card with none follows the
+        // machine's net, net-device and net-forward.
+        private void ApplyCardNetworks(IsaCardSetup wanted)
+        {
+            List<EthernetConnection> cards = new List<EthernetConnection>();
+            List<CardNetworkSettings?> settings = new List<CardNetworkSettings?>();
+            for (int slot = 1; slot <= _isa.SlotCount; slot++)
+            {
+                if (_isa.CardIn(slot) is NovellEthernetCard card)
+                {
+                    cards.Add(Ethernet.Register(card.Controller));
+                    settings.Add(NetworkSettingsIn(wanted, slot));
+                }
+            }
+            Ethernet.ApplyCardSettings(cards, settings);
+        }
+
+        // The network settings a card list gives the card in a slot, or null for none of its own.
+        private static CardNetworkSettings? NetworkSettingsIn(IsaCardSetup setup, int slot)
+        {
+            return setup.IsEmpty(slot) || !setup.HasNetworkSettings(slot) ? null : new CardNetworkSettings(
+                setup.NetworkSetting(slot, HostNetworkOptions.Net),
+                setup.NetworkSetting(slot, HostNetworkOptions.NetDevice),
+                setup.NetworkSetting(slot, HostNetworkOptions.NetForward));
         }
 
         // The slot of a fitted card of the kind a machine takes only one of that this card is

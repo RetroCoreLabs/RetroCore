@@ -61,6 +61,16 @@ namespace RetroCore.Machines.Base.Network
         /// </summary>
         private RetroCore.Machines.Base.Console.IDialUpService? _dialUp;
 
+        /// <summary>
+        /// The machine's one set of network settings as last given; null when never given.
+        /// </summary>
+        private string? _machineNet;
+
+        /// <summary>
+        /// The adapter that goes with <see cref="_machineNet"/>.
+        /// </summary>
+        private string? _machineDevice;
+
         // ── Properties ──
 
         /// <summary>
@@ -342,7 +352,14 @@ namespace RetroCore.Machines.Base.Network
         /// </exception>
         public void ApplyHostNetworking(string? mode, string? device)
         {
-            IReadOnlyList<EthernetConnection> cards = Cards;
+            _machineNet = mode;
+            _machineDevice = device;
+            IReadOnlyList<EthernetConnection> cards = CardsOfTheMachine();
+            if (cards.Count == 0 && Cards.Count > 0)
+            {
+                // Every card has its own settings.
+                return;
+            }
             if (SettingsCard.Length == 0 && cards.Count > 1 && !HostNetworkOptions.IsForOneCard(HostNetworkOptions.Normalise(mode)))
             {
                 for (int i = 0; i < cards.Count; i++)
@@ -351,7 +368,69 @@ namespace RetroCore.Machines.Base.Network
                 }
                 return;
             }
-            CardOfSettings(HostNetworkOptions.Net).ApplyHostNetworking(mode, device);
+            EthernetConnection card = CardOfSettings(HostNetworkOptions.Net);
+            if (card.OwnSettings == null)
+            {
+                card.ApplyHostNetworking(mode, device);
+            }
+        }
+
+        /// <summary>
+        /// Gives the cards their own network settings, each to its own connection. A card with its
+        /// own settings no longer follows the machine's one set of them; a card that had some and
+        /// has none now goes back to it.
+        /// </summary>
+        /// <param name="cards">
+        /// The cards' connections.
+        /// </param>
+        /// <param name="wanted">
+        /// The settings of each, at the same place; null for none of its own.
+        /// </param>
+        /// <exception cref="ArgumentException">
+        /// Thrown, in plain words, when a setting cannot be used.
+        /// </exception>
+        /// <remarks>
+        /// A card whose settings are the ones it has already is left alone, so its connections to
+        /// the outside stay open.
+        /// </remarks>
+        public void ApplyCardSettings(IReadOnlyList<EthernetConnection> cards, IReadOnlyList<CardNetworkSettings?> wanted)
+        {
+            ArgumentNullException.ThrowIfNull(cards);
+            ArgumentNullException.ThrowIfNull(wanted);
+            if (cards.Count != wanted.Count) throw new ArgumentException("Each card needs one place in the list of settings.", nameof(wanted));
+
+            // First let go of what changes, also on a connection whose card is gone, so a port one
+            // card waited on is free for another.
+            List<EthernetConnection> released = new List<EthernetConnection>();
+            for (int i = 0; i < _connections.Count; i++)
+            {
+                EthernetConnection connection = _connections[i];
+                if (connection.OwnSettings == null
+                    || (connection.OwnSettings.Equals(WantedOf(connection, cards, wanted)) && connection.Spec == connection.OwnSpec))
+                {
+                    continue;
+                }
+                connection.OwnSettings = null;
+                connection.ApplyHostNetworking(HostNetworkOptions.None, null);
+                released.Add(connection);
+            }
+
+            for (int i = 0; i < cards.Count; i++)
+            {
+                CardNetworkSettings? settings = wanted[i];
+                EthernetConnection connection = cards[i];
+                if (settings != null && connection.OwnSettings == null)
+                {
+                    connection.ApplyHostNetworking(settings.Net, settings.Device);
+                    connection.OwnSettings = settings;
+                    connection.OwnSpec = connection.Spec;
+                    PortForwardOptions.ApplyTo(connection, settings.Forwards);
+                }
+                else if (settings == null && released.Contains(connection) && _machineNet != null && FollowsTheMachine(connection))
+                {
+                    connection.ApplyHostNetworking(_machineNet, _machineDevice);
+                }
+            }
         }
 
         /// <summary>
@@ -362,6 +441,15 @@ namespace RetroCore.Machines.Base.Network
         /// <exception cref="ArgumentException">There is no such card, or there are several and none is named.</exception>
         public EthernetConnection CardOfSettings(string option)
         {
+            if (SettingsCard.Length == 0)
+            {
+                // The only card without settings of its own needs no name.
+                IReadOnlyList<EthernetConnection> cards = CardsOfTheMachine();
+                if (cards.Count == 1)
+                {
+                    return cards[0];
+                }
+            }
             if (!TryFind(SettingsCard, out EthernetConnection connection, out string problem))
             {
                 throw new ArgumentException(option + ": " + problem.Replace("--card=", HostNetworkOptions.NetCard + "="));
@@ -420,6 +508,41 @@ namespace RetroCore.Machines.Base.Network
         }
 
         // ── Private methods ──
+
+        // The cards that follow the machine's one set of network settings.
+        private IReadOnlyList<EthernetConnection> CardsOfTheMachine()
+        {
+            List<EthernetConnection> cards = new List<EthernetConnection>(_connections.Count);
+            for (int i = 0; i < _connections.Count; i++)
+            {
+                if (_connections[i].Controller != null && _connections[i].OwnSettings == null)
+                {
+                    cards.Add(_connections[i]);
+                }
+            }
+            return cards;
+        }
+
+        // What a connection's card is to have; null when it is not among the cards.
+        private static CardNetworkSettings? WantedOf(EthernetConnection connection, IReadOnlyList<EthernetConnection> cards, IReadOnlyList<CardNetworkSettings?> wanted)
+        {
+            for (int i = 0; i < cards.Count; i++)
+            {
+                if (ReferenceEquals(cards[i], connection)) return wanted[i];
+            }
+            return null;
+        }
+
+        // Whether the machine's network settings are for this card: it is the one they name, or
+        // they name none and every card can have that network.
+        private bool FollowsTheMachine(EthernetConnection connection)
+        {
+            if (SettingsCard.Length == 0)
+            {
+                return CardsOfTheMachine().Count == 1 || !HostNetworkOptions.IsForOneCard(HostNetworkOptions.Normalise(_machineNet));
+            }
+            return TryFind(SettingsCard, out EthernetConnection named, out _) && ReferenceEquals(named, connection);
+        }
 
         /// <summary>The cards as "1 le, 2 ne2000".</summary>
         private static string Describe(IReadOnlyList<EthernetConnection> cards)

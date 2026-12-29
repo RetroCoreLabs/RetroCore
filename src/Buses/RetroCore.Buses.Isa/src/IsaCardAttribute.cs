@@ -94,5 +94,12 @@ namespace RetroCore.Buses.Isa
         /// a Cirrus card put in place of the VGA card replaces it.</para>
         /// </remarks>
         public string OnlyOneKind { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the card is a network card: it has network
+        /// settings of its own in the card list (<see cref="IsaCardSetup.NetworkSetting"/>), and
+        /// only such a card is asked about them.
+        /// </summary>
+        public bool IsNetworkCard { get; set; }
     }
 }

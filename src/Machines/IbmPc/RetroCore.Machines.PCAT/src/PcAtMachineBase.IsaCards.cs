@@ -52,6 +52,7 @@ namespace RetroCore.Machines.PCAT
         private static readonly string[] s_optionsCoveredByCards =
         {
             "serial-ports", "tty0", "tty1", "tty2", "tty3", "ne2000", "ne2000-io", "ne2000-irq", "adlib",
+            "net", "net-device", "net-card", "net-forward",
         };
 
         // The older settings among those that put cards in or out; the machine no longer declares
@@ -105,6 +106,7 @@ namespace RetroCore.Machines.PCAT
                 ApplyOldAdLib(setup, string.Equals(adlib, "true", StringComparison.Ordinal), catalogue, left);
             }
             FillSerialConnections(setup, settings, catalogue, left);
+            setup.TakeMachineNetwork(settings, catalogue, left);
             setup.ForgetMoves();
             return left;
         }

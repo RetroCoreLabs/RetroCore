@@ -46,5 +46,13 @@ namespace RetroCore.Buses.Isa
         /// on the card written as text, or null when every port has the machine's default.
         /// </summary>
         public Dictionary<string, string>? Ports { get; set; }
+
+        /// <summary>
+        /// Gets or sets the network settings of a network card, by the setting's name
+        /// (<see cref="IsaCardSetup.NetworkSettingNames"/>: <c>net</c>, <c>net-device</c>,
+        /// <c>net-forward</c>); null when the card has none of its own.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public Dictionary<string, string>? Network { get; set; }
     }
 }

@@ -556,6 +556,13 @@ to the card, on every machine). With one card nothing changes and no card is nam
   named, `nat`, `pcap`, `tcp:` and `udp` give every card a connection of its own; `listen`, `hub`,
   `tap:` and port forwards can only be for one card, so they stop with the list of cards.
 - What is chosen before there is a card waits for the first card put in.
+- On a machine with a card list (the PC/XT and PC/AT) each network card has settings of its own, in
+  the lines of its slot: `--isa3.net=nat`, `--isa3.net-device=NAME`, `--isa3.net-forward=tcp:2323:23`
+  (again for more rules). They win over `net`, `net-device` and `net-forward`, which are for the
+  cards that have none. The settings window asks each network card on the Ports page, and no other
+  card; a card moved to another slot takes them along. Settings saved before 2026-12-29 are given to
+  the cards when they are read: to the card `net-card` names, else as described above, a network that
+  only one card can have and the port forwards to the first card.
 - A machine that is put away closes its connections, so the port or adapter is free for the next.
 
 `net.status` shows: the backend, guest MACs and addresses seen, DHCP leases, open connections

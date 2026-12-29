@@ -174,13 +174,59 @@ namespace RetroCore.Machines.Base.Network
                 return;
             }
 
+            bool machineCard = false;
+            for (int i = 0; i < ethernet.Cards.Count; i++)
+            {
+                machineCard |= ethernet.Cards[i].OwnSettings == null;
+            }
+            if (ethernet.Cards.Count > 0 && !machineCard)
+            {
+                // Every card has its own network settings, its port forwards with them.
+                return;
+            }
+
             if (wanted.Count == 0 && ethernet.SettingsCard.Length == 0 && ethernet.Cards.Count > 1)
             {
                 // Several cards and none named: no card can have a rule from here, so none to take out.
                 return;
             }
 
-            IEthernetPortForwarding? forwards = ethernet.CardOfSettings(HostNetworkOptions.NetForward).Backend as IEthernetPortForwarding;
+            EthernetConnection card = ethernet.CardOfSettings(HostNetworkOptions.NetForward);
+            if (card.OwnSettings == null)
+            {
+                ApplyTo(card, wanted, nameof(args));
+            }
+        }
+
+        /// <summary>
+        /// Makes the port forwards on one card's connection the ones of a list.
+        /// </summary>
+        /// <param name="connection">
+        /// The card's connection.
+        /// </param>
+        /// <param name="list">
+        /// The rules, joined by <c>;</c> or one on each line; empty for none.
+        /// </param>
+        /// <exception cref="ArgumentException">
+        /// Thrown when a rule does not read, its port cannot be opened, or the card is not on the
+        /// built-in NAT.
+        /// </exception>
+        public static void ApplyTo(EthernetConnection connection, string list)
+        {
+            if (connection == null) throw new ArgumentNullException(nameof(connection));
+            if (!TryParseList(list, out List<NatPortForward> wanted, out string error))
+            {
+                throw new ArgumentException(HostNetworkOptions.NetForward + ": " + error, nameof(list));
+            }
+            ApplyTo(connection, wanted, nameof(list));
+        }
+
+        // ── Private methods ──
+
+        // Makes the port forwards on a connection's backend the ones wanted.
+        private static void ApplyTo(EthernetConnection connection, List<NatPortForward> wanted, string argument)
+        {
+            IEthernetPortForwarding? forwards = connection.Backend as IEthernetPortForwarding;
             if (forwards == null)
             {
                 if (wanted.Count > 0)
@@ -188,7 +234,7 @@ namespace RetroCore.Machines.Base.Network
                     throw new ArgumentException(
                         HostNetworkOptions.NetForward + ": port forwards need the built-in NAT (net=nat); this machine's network cannot forward ports. First rule: "
                         + wanted[0] + ".",
-                        nameof(args));
+                        argument);
                 }
                 return;
             }
@@ -206,7 +252,7 @@ namespace RetroCore.Machines.Base.Network
             {
                 if (IndexOf(wanted, presentText[i]) < 0 && !forwards.RemoveForward(present[i], out string message))
                 {
-                    throw new ArgumentException(HostNetworkOptions.NetForward + ": could not remove " + present[i] + ": " + message, nameof(args));
+                    throw new ArgumentException(HostNetworkOptions.NetForward + ": could not remove " + present[i] + ": " + message, argument);
                 }
             }
             for (int i = 0; i < wanted.Count; i++)
@@ -218,12 +264,10 @@ namespace RetroCore.Machines.Base.Network
                 }
                 if (!forwards.AddForward(text, out string message))
                 {
-                    throw new ArgumentException(HostNetworkOptions.NetForward + ": " + text + ": " + message, nameof(args));
+                    throw new ArgumentException(HostNetworkOptions.NetForward + ": " + text + ": " + message, argument);
                 }
             }
         }
-
-        // ── Private methods ──
 
         private static int IndexOf(List<NatPortForward> rules, string text)
         {

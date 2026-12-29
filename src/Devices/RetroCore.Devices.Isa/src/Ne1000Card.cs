@@ -34,7 +34,8 @@ namespace RetroCore.Devices.Isa
     /// </remarks>
     [IsaCard(Id = ControllerName, Name = "NE1000 network card (DP8390)", Maker = "Novell",
         Model = "NE1000", Year = 0, Width = IsaSlotWidth.Bits8,
-        Description = "8-bit Ethernet card: a National DP8390, 8 KB of buffer RAM and a station address PROM behind 32 I/O ports.")]
+        Description = "8-bit Ethernet card: a National DP8390, 8 KB of buffer RAM and a station address PROM behind 32 I/O ports.",
+        IsNetworkCard = true)]
     [IsaJumper(IoJumper, "I/O base", Choices = "300|320|340|360", Default = "300", Hex = true,
         Labels = "300=300h-31Fh (factory setting)|320=320h-33Fh|340=340h-35Fh|360=360h-37Fh")]
     [IsaJumper(IrqJumper, "Interrupt", Choices = "2|3|4|5", Default = "3",

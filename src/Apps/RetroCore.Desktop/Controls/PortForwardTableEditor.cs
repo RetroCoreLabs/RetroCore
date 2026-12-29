@@ -65,10 +65,13 @@ namespace RetroCore.Desktop.Controls
         /// </summary>
         /// <param name="desc">The option.</param>
         /// <param name="current">The saved value: one rule per line (or separated by <c>;</c>).</param>
-        public PortForwardTableEditor(MachineOptionDescriptor desc, string current)
+        /// <param name="name">
+        /// What the names of the table's controls start with; null for the option's own name.
+        /// </param>
+        public PortForwardTableEditor(MachineOptionDescriptor desc, string current, string? name = null)
         {
             if (desc == null) throw new ArgumentNullException(nameof(desc));
-            _prefix = "option-" + desc.Name;
+            _prefix = name ?? "option-" + desc.Name;
             _listenChoices = PortForwardChoices.ListenAddresses();
             Spacing = 6;
 

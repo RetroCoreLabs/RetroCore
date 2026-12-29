@@ -206,6 +206,19 @@ namespace RetroCore.Machines.Base.Network
             _backend?.Poll();
         }
 
+        /// <summary>
+        /// Gets the card's own network settings, or null when it follows the machine's one set of
+        /// them (<c>net</c>, <c>net-device</c>, <c>net-forward</c>).
+        /// </summary>
+        public CardNetworkSettings? OwnSettings { get; internal set; }
+
+        /// <summary>
+        /// Gets or sets what <see cref="Spec"/> was when <see cref="OwnSettings"/> were put to
+        /// use: another value now means the backend was changed since (a <c>net.*</c> command, or
+        /// the machine closed its network).
+        /// </summary>
+        internal string OwnSpec { get; set; } = string.Empty;
+
         // ── Internal methods ──
 
         /// <summary>Puts a card on this connection; its frames go to the backend from here on.</summary>

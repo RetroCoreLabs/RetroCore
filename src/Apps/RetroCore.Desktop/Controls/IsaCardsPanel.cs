@@ -84,17 +84,23 @@ namespace RetroCore.Desktop.Controls
         /// The machine's serial connection setting, which every serial port of a card offers; null
         /// when the machine has none.
         /// </param>
+        /// <param name="options">
+        /// All the machine's settings, for the network settings a network card offers.
+        /// </param>
         public IsaCardsPanel(
             IIsaCardMachine cardMachine,
             IReadOnlyList<IsaSlotEntry>? savedCards,
             int savedCardsVersion,
             string machineId,
-            MachineOptionDescriptor? connectionOption)
+            MachineOptionDescriptor? connectionOption,
+            IReadOnlyList<MachineOptionDescriptor> options)
         {
             _cardMachine = cardMachine ?? throw new ArgumentNullException(nameof(cardMachine));
             _machineId = machineId ?? throw new ArgumentNullException(nameof(machineId));
             SerialPorts = new IsaSerialPortsPanel(cardMachine, connectionOption);
             SerialPorts.PortsChanged += UpdateIniLine;
+            Network = new IsaNetworkPanel(cardMachine, options);
+            Network.NetworkChanged += UpdateIniLine;
             Spacing = 12;
 
             List<string> problems = new List<string>();
@@ -147,6 +153,11 @@ namespace RetroCore.Desktop.Controls
         /// </summary>
         public IsaSerialPortsPanel SerialPorts { get; }
 
+        /// <summary>
+        /// Gets the network cards in the list with their settings, for the Ports page.
+        /// </summary>
+        public IsaNetworkPanel Network { get; }
+
         // ── Public methods ──
 
         /// <summary>
@@ -158,6 +169,7 @@ namespace RetroCore.Desktop.Controls
         public List<IsaSlotEntry> ToEntries()
         {
             SerialPorts.Capture();
+            Network.Capture();
             return _setup.ToEntries(_cardMachine.CardCatalogue);
         }
 
@@ -171,6 +183,7 @@ namespace RetroCore.Desktop.Controls
         public List<string> ToArgs()
         {
             SerialPorts.Capture();
+            Network.Capture();
             string[] cards = _setup.ToArgs(_cardMachine.CardCatalogue);
             List<string> args = new List<string>(cards.Length + 1) { IsaCardSetup.ListVersionArg() };
             args.AddRange(cards);
@@ -191,6 +204,7 @@ namespace RetroCore.Desktop.Controls
             if (keepPorts)
             {
                 SerialPorts.Capture();
+                Network.Capture();
             }
             IsaCardCatalogue catalogue = _cardMachine.CardCatalogue;
             List<IsaSetupWarning> warnings = _setup.FindWarnings(catalogue, _cardMachine.GetCardForPlanning);
@@ -202,6 +216,7 @@ namespace RetroCore.Desktop.Controls
             }
 
             SerialPorts.Rebuild(_setup);
+            Network.Rebuild(_setup);
             UpdateIniLine();
         }
 
@@ -249,6 +264,7 @@ namespace RetroCore.Desktop.Controls
                 // along (decision D5). Reading them after would write the old card's ports into
                 // the slot's new card.
                 SerialPorts.Capture();
+                Network.Capture();
                 if (id.Length == 0)
                 {
                     setup.ClearSlot(slot);
