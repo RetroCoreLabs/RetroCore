@@ -22,6 +22,7 @@ namespace RetroCore.Buses.NDBus.Telnet
     {
         private ConnectionManager? connectionManager;
         private NetworkIOThread? networkIO;
+        private Socket? clientSocket;       // the connection networkIO works on; closed by this class
         private volatile bool isDisposed;
 
         // Connection state events
@@ -147,9 +148,11 @@ namespace RetroCore.Buses.NDBus.Telnet
                     networkIO.Dispose();
                     networkIO = null;
                 }
+                CloseClientSocket();
 
                 // Create dedicated I/O thread for this client
                 networkIO = new NetworkIOThread(clientSocket);
+                this.clientSocket = clientSocket;
                 networkIO.OnDataReceived += HandleDataReceived;
                 networkIO.OnConnectionLost += HandleConnectionLost;
 
@@ -196,6 +199,7 @@ namespace RetroCore.Buses.NDBus.Telnet
                 networkIO.Dispose();
                 networkIO = null;
             }
+            CloseClientSocket();
 
             // Fire disconnection event
             Task.Run(() =>
@@ -223,6 +227,7 @@ namespace RetroCore.Buses.NDBus.Telnet
 
                 networkIO?.Dispose();
                 networkIO = null;
+                CloseClientSocket();
 
                 Logger.Dbg("TelnetServerV2: Stopped listening");
             }
@@ -230,6 +235,14 @@ namespace RetroCore.Buses.NDBus.Telnet
             {
                 Logger.Log($"TelnetServerV2.StopListening exception: {ex.Message}", Logger.LogLevel.Error);
             }
+        }
+
+        // Closes the connection of the client that was last accepted. NetworkIOThread only stops its
+        // loops: the socket belongs to the one that made it, and until 2026-12-29 nobody closed it,
+        // so the other side never saw the line go down.
+        private void CloseClientSocket()
+        {
+            System.Threading.Interlocked.Exchange(ref clientSocket, null)?.Dispose();
         }
 
         // Override TelnetBase abstract method

@@ -199,15 +199,13 @@ namespace RetroCore.Buses.NDBus.Telnet
                 if (!sendWriter.TryWrite(data))
                 {
                     // Channel full - try async
-                    _ = Task.Run(async () =>
+                    // The caller waits here for room. (A task of its own for each call, as before,
+                    // let bytes given later go out first.)
+                    try
                     {
-                        try
-                        {
-                            await sendWriter.WriteAsync(data, cancellationTokenSource.Token);
-                        }
-                        catch (OperationCanceledException) { }
-                        catch (InvalidOperationException) { }
-                    });
+                        sendWriter.WriteAsync(data, cancellationTokenSource.Token).AsTask().GetAwaiter().GetResult();
+                    }
+                    catch (OperationCanceledException) { }
                 }
             }
             catch (InvalidOperationException)
@@ -232,15 +230,13 @@ namespace RetroCore.Buses.NDBus.Telnet
                 if (!sendWriter.TryWrite(dataCopy))
                 {
                     // Channel full - try async
-                    _ = Task.Run(async () =>
+                    // The caller waits here for room. (A task of its own for each call, as before,
+                    // let bytes given later go out first.)
+                    try
                     {
-                        try
-                        {
-                            await sendWriter.WriteAsync(dataCopy, cancellationTokenSource.Token);
-                        }
-                        catch (OperationCanceledException) { }
-                        catch (InvalidOperationException) { }
-                    });
+                        sendWriter.WriteAsync(dataCopy, cancellationTokenSource.Token).AsTask().GetAwaiter().GetResult();
+                    }
+                    catch (OperationCanceledException) { }
                 }
             }
             catch (InvalidOperationException)
