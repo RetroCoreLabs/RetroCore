@@ -49,8 +49,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 	public class TestMON_SegmentMappedFiles
 	{
 		private CpuND500 _cpu;
-		private SystemBusAdapter _systemBus;
-		private GenericMachineMemory _mem;
+		private RetroCore.SystemBus.SystemBus _systemBus;
+		private RetroCore.SystemBus.SystemBus _mem;
 		private string _tempRoot;
 
 		private const uint CODE_START = 0x1000;
@@ -96,8 +96,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[SetUp]
 		public void Setup()
 		{
-			_mem = new GenericMachineMemory(16 * 1024 * 1024);
-			_systemBus = new SystemBusAdapter(_mem);
+			_mem = TestMemory.Create(16 * 1024 * 1024);
+			_systemBus = _mem;
 			_mem.SetEndian(Endian.BigEndian);
 
 			_cpu = new CpuND500(new Registers(), _systemBus);
@@ -166,8 +166,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			ushort dc0_direct = 0x8000 | 2;
 			_cpu.SetDataCapability(0, 0, dc0_direct);
 
-			_mem.WriteMemoryL(PST_BASE + 1 * 4, (0u << 30) | (CODE_START >> 11));
-			_mem.WriteMemoryL(PST_BASE + 2 * 4, (0u << 30) | (DATA_START >> 11));
+			_mem.WriteMemory32(PST_BASE + 1 * 4, (0u << 30) | (CODE_START >> 11));
+			_mem.WriteMemory32(PST_BASE + 2 * 4, (0u << 30) | (DATA_START >> 11));
 		}
 
 		/// <summary>
@@ -211,8 +211,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		/// <summary>Write an ASCII string and a {length, pointer} descriptor pointing at it.</summary>
 		private void WriteDescriptor(uint descAddress, uint textAddress, string text)
 		{
-			_mem.WriteMemoryL(descAddress, (uint)text.Length);
-			_mem.WriteMemoryL(descAddress + 4, textAddress);
+			_mem.WriteMemory32(descAddress, (uint)text.Length);
+			_mem.WriteMemory32(descAddress + 4, textAddress);
 			for (int i = 0; i < text.Length; i++)
 			{
 				_mem.WriteMemory(textAddress + (uint)i, (byte)text[i]);
@@ -236,16 +236,16 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			int cycles = 0;
 			const int maxCycles = 2000;
 			while (_cpu.regs.PC < endAddress
-				&& (_cpu.CpuRegisters.stopMode & (StopMode.CRASHED | StopMode.HALT)) == 0
+				&& (_cpu.StopMode & (StopMode.CRASHED | StopMode.HALT)) == 0
 				&& cycles < maxCycles)
 			{
-				_cpu.ExecuteOneClockCycle(false);
+				_cpu.ExecuteOne();
 				cycles++;
 			}
 
 			Assert.That(cycles, Is.LessThan(maxCycles),
 				$"Calls did not complete after {maxCycles} cycles. PC=0x{_cpu.regs.PC:X8}");
-			Assert.That((_cpu.CpuRegisters.stopMode & StopMode.CRASHED), Is.EqualTo((StopMode)0),
+			Assert.That((_cpu.StopMode & StopMode.CRASHED), Is.EqualTo((StopMode)0),
 				"CPU crashed - a MON handler threw or trapped instead of returning a result");
 		}
 
@@ -262,8 +262,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			WriteDescriptor(NAME_DESC, NAME_TEXT, "SEGTEST");
 			WriteDescriptor(TYPE_DESC, TYPE_TEXT, "DATA");
 
-			_mem.WriteMemoryL(PARAM_0, 0);   // FileNo 0 = allocate one for me
-			_mem.WriteMemoryL(PARAM_1, ACCESS_RANDOM_READ_WRITE);
+			_mem.WriteMemory32(PARAM_0, 0);   // FileNo 0 = allocate one for me
+			_mem.WriteMemory32(PARAM_1, ACCESS_RANDOM_READ_WRITE);
 
 			RunCalls(AssembleCallg(MON_OPEN, PARAM_0, PARAM_1, NAME_DESC, TYPE_DESC));
 
@@ -272,15 +272,15 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			Assert.That(_cpu.regs.ST.K, Is.False,
 				$"Setup failed: could not open the scratch file (SINTRAN error {_cpu.regs.I1} decimal), so nothing below would mean anything");
 
-			return _mem.ReadMemoryL(PARAM_0);
+			return _mem.ReadMemory32(PARAM_0);
 		}
 
 		/// <summary>Connect an open file as a segment, asserting the connect actually worked.</summary>
 		private void ConnectAsSegment(uint fileNo)
 		{
-			_mem.WriteMemoryL(PARAM_2, fileNo);
-			_mem.WriteMemoryL(PARAM_3, LOG_SEGMENT);
-			_mem.WriteMemoryL(PARAM_4, ACCESS_TYPE_HAS_DATA);
+			_mem.WriteMemory32(PARAM_2, fileNo);
+			_mem.WriteMemory32(PARAM_3, LOG_SEGMENT);
+			_mem.WriteMemory32(PARAM_4, ACCESS_TYPE_HAS_DATA);
 
 			RunCalls(AssembleCallg(MON_FSCNT, PARAM_2, PARAM_3, PARAM_4));
 
@@ -303,9 +303,9 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		{
 			uint fileNo = OpenScratchFile();
 
-			_mem.WriteMemoryL(PARAM_2, fileNo);
-			_mem.WriteMemoryL(PARAM_3, 40);   // 40 > 31 -> out of range (a domain has segments 0..31)
-			_mem.WriteMemoryL(PARAM_4, ACCESS_TYPE_HAS_DATA);
+			_mem.WriteMemory32(PARAM_2, fileNo);
+			_mem.WriteMemory32(PARAM_3, 40);   // 40 > 31 -> out of range (a domain has segments 0..31)
+			_mem.WriteMemory32(PARAM_4, ACCESS_TYPE_HAS_DATA);
 
 			RunCalls(AssembleCallg(MON_FSCNT, PARAM_2, PARAM_3, PARAM_4));
 
@@ -333,11 +333,11 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			uint fileNo = OpenScratchFile();
 			ConnectAsSegment(fileNo);
 
-			_mem.WriteMemoryL(PARAM_0, fileNo);
-			_mem.WriteMemoryL(PARAM_1, 0);          // block number
-			_mem.WriteMemoryL(PARAM_2, IO_BUFFER);  // buffer
-			_mem.WriteMemoryL(PARAM_3, 4);          // count
-			_mem.WriteMemoryL(PARAM_4, 0);          // status / spare
+			_mem.WriteMemory32(PARAM_0, fileNo);
+			_mem.WriteMemory32(PARAM_1, 0);          // block number
+			_mem.WriteMemory32(PARAM_2, IO_BUFFER);  // buffer
+			_mem.WriteMemory32(PARAM_3, 4);          // count
+			_mem.WriteMemory32(PARAM_4, 0);          // status / spare
 
 			RunCalls(AssembleCallg(MON_WFILE, PARAM_0, PARAM_1, PARAM_2, PARAM_3, PARAM_4));
 
@@ -360,11 +360,11 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			uint fileNo = OpenScratchFile();
 			ConnectAsSegment(fileNo);
 
-			_mem.WriteMemoryL(PARAM_0, fileNo);
-			_mem.WriteMemoryL(PARAM_1, 0);
-			_mem.WriteMemoryL(PARAM_2, IO_BUFFER);
-			_mem.WriteMemoryL(PARAM_3, 4);
-			_mem.WriteMemoryL(PARAM_4, 0);
+			_mem.WriteMemory32(PARAM_0, fileNo);
+			_mem.WriteMemory32(PARAM_1, 0);
+			_mem.WriteMemory32(PARAM_2, IO_BUFFER);
+			_mem.WriteMemory32(PARAM_3, 4);
+			_mem.WriteMemory32(PARAM_4, 0);
 
 			RunCalls(AssembleCallg(MON_RFILE, PARAM_0, PARAM_1, PARAM_2, PARAM_3, PARAM_4));
 
@@ -388,16 +388,16 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			ConnectAsSegment(fileNo);
 
 			// Disconnect
-			_mem.WriteMemoryL(PARAM_2, fileNo);
+			_mem.WriteMemory32(PARAM_2, fileNo);
 			RunCalls(AssembleCallg(MON_FSCDNT, PARAM_2));
 
 			Assert.That(_cpu.regs.ST.K, Is.False, "MON 413B FSCDNT must succeed on a mapped file");
 
-			_mem.WriteMemoryL(PARAM_0, fileNo);
-			_mem.WriteMemoryL(PARAM_1, 0);
-			_mem.WriteMemoryL(PARAM_2, IO_BUFFER);
-			_mem.WriteMemoryL(PARAM_3, 4);
-			_mem.WriteMemoryL(PARAM_4, 0);
+			_mem.WriteMemory32(PARAM_0, fileNo);
+			_mem.WriteMemory32(PARAM_1, 0);
+			_mem.WriteMemory32(PARAM_2, IO_BUFFER);
+			_mem.WriteMemory32(PARAM_3, 4);
+			_mem.WriteMemory32(PARAM_4, 0);
 
 			RunCalls(AssembleCallg(MON_WFILE, PARAM_0, PARAM_1, PARAM_2, PARAM_3, PARAM_4));
 
@@ -421,7 +421,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		{
 			uint fileNo = OpenScratchFile();
 
-			_mem.WriteMemoryL(PARAM_2, fileNo);
+			_mem.WriteMemory32(PARAM_2, fileNo);
 			RunCalls(AssembleCallg(MON_FSCDNT, PARAM_2));
 
 			Assert.That(_cpu.regs.ST.K, Is.True,
@@ -443,9 +443,9 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			uint fileNo = OpenScratchFile();
 			ConnectAsSegment(fileNo);
 
-			_mem.WriteMemoryL(PARAM_2, fileNo);
-			_mem.WriteMemoryL(PARAM_3, LOG_SEGMENT + 1);
-			_mem.WriteMemoryL(PARAM_4, ACCESS_TYPE_HAS_DATA);
+			_mem.WriteMemory32(PARAM_2, fileNo);
+			_mem.WriteMemory32(PARAM_3, LOG_SEGMENT + 1);
+			_mem.WriteMemory32(PARAM_4, ACCESS_TYPE_HAS_DATA);
 
 			RunCalls(AssembleCallg(MON_FSCNT, PARAM_2, PARAM_3, PARAM_4));
 

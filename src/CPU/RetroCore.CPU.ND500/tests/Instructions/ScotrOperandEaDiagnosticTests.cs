@@ -30,8 +30,8 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         [Test]
         public void Scotr_Functional_OperandEa_And_I1()
         {
-            var mem = new GenericMachineMemory(16 * 1024 * 1024);
-            var systemBus = new SystemBusAdapter(mem);
+            var mem = TestMemory.Create(16 * 1024 * 1024);
+            var systemBus = mem;
             var cpu = new CpuND500(new Registers(), systemBus);
             var regs = cpu.regs;
 
@@ -65,8 +65,8 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
             for (uint k = 0; k < 10; k++) mem.WriteMemory(0x5000 + k, (byte)k);
 
             long guard = 0;
-            do { cpu.ExecuteOneClockCycle(false); guard++; }
-            while (regs.Cycles > 0 && guard < 10000);
+            do { cpu.ExecuteOne(); guard++; }
+            while (false && guard < 10000);
 
             uint ea0 = regs.fetchedInstruction?.Operands != null && regs.fetchedInstruction.Operands.Length > 0
                 ? regs.fetchedInstruction.Operands[0].EffectiveAddress : 0xFFFFFFFF;
@@ -89,7 +89,7 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
             });
         }
 
-        private static void WriteDescriptor(GenericMachineMemory mem, uint addr, uint count, uint baseAddr)
+        private static void WriteDescriptor(RetroCore.SystemBus.SystemBus mem, uint addr, uint count, uint baseAddr)
         {
             mem.WriteMemory(addr + 0, (byte)((count >> 24) & 0xFF));
             mem.WriteMemory(addr + 1, (byte)((count >> 16) & 0xFF));

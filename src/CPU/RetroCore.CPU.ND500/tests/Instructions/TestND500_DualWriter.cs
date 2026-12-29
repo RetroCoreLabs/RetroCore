@@ -9,7 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using RetroCore.CPU.ND500.Tests.Models;
-
+using global::Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
 namespace RetroCore.CPU.ND500.Tests.Instructions
@@ -447,13 +447,9 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         /// </summary>
         private static string ResolveSourceComprehensiveDir()
         {
-            DirectoryInfo d = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
-            while (d != null && !Directory.Exists(Path.Combine(d.FullName, "RetroCore.CPU.ND500.Tests", "TestData", "JsonTests", "Comprehensive")))
-            {
-                d = d.Parent;
-            }
-            if (d == null) return null;
-            return Path.Combine(d.FullName, "RetroCore.CPU.ND500.Tests", "TestData", "JsonTests", "Comprehensive");
+            // Here the cases are not in the code repository but in the test data folder.
+            string cases = TestDataFiles.Folder("Nd500Comprehensive");
+            return Directory.Exists(cases) ? cases : null;
         }
     }
 }

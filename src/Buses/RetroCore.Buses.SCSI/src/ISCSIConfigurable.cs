@@ -5,34 +5,25 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.Abstractions.Configuration;
+
 namespace RetroCore.Buses.SCSI
 {
     /// <summary>
     /// Implemented by SCSI device classes that expose their configuration
     /// for runtime inspection and modification by console commands and Avalonia UI.
     /// </summary>
-    public interface ISCSIConfigurable
+    /// <remarks>
+    /// GetConfigKeys, GetConfigValue and SetConfigValue come from <see cref="IDeviceConfigurable"/>, which
+    /// the ND-500 processor and the Octobus station also have. Whatever lists or sets the settings of one
+    /// of them can do it for all.
+    /// </remarks>
+    public interface ISCSIConfigurable : IDeviceConfigurable
     {
         /// <summary>
         /// The device's current configuration.
         /// </summary>
         SCSIDeviceConfig Config { get; }
-
-        /// <summary>
-        /// Get all configurable property names.
-        /// </summary>
-        string[] GetConfigKeys();
-
-        /// <summary>
-        /// Get the current value of a config property by name.
-        /// </summary>
-        string GetConfigValue(string key);
-
-        /// <summary>
-        /// Set a config property by name and string value.
-        /// Returns true if the key was recognized and value parsed successfully.
-        /// </summary>
-        bool SetConfigValue(string key, string value);
     }
 
     /// <summary>

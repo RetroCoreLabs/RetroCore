@@ -19,15 +19,15 @@ namespace RetroCore.CPU.ND500.Tests
     public class TestND500_Simple
     {
         private CpuND500 cpu;
-        private SystemBusAdapter systemBus;
-        private GenericMachineMemory mem;
+        private RetroCore.SystemBus.SystemBus systemBus;
+        private RetroCore.SystemBus.SystemBus mem;
 
         [SetUp]
         public void Setup()
         {
             // Create memory and system bus (following existing test pattern)
-            mem = new GenericMachineMemory(64 * 1024); // 64KB
-            systemBus = new SystemBusAdapter(mem);
+            mem = TestMemory.Create(64 * 1024); // 64KB
+            systemBus = mem;
 
             // Create CPU
             cpu = new CpuND500(new Registers(), systemBus);

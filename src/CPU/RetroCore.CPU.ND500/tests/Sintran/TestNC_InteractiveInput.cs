@@ -38,8 +38,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		}
 
 		private CpuND500 _cpu;
-		private SystemBusAdapter _systemBus;
-		private GenericMachineMemory _mem;
+		private RetroCore.SystemBus.SystemBus _systemBus;
+		private RetroCore.SystemBus.SystemBus _mem;
 		private BlockingConsoleIO _console;
 		private StringBuilder _output;
 		private volatile bool _cpuRunning;
@@ -49,8 +49,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		public void Setup()
 		{
 			// Initialize memory (16MB for ND-500)
-			_mem = new GenericMachineMemory(16 * 1024 * 1024);
-			_systemBus = new SystemBusAdapter(_mem);
+			_mem = TestMemory.Create(16 * 1024 * 1024);
+			_systemBus = _mem;
 			_mem.SetEndian(RetroCore.Abstractions.Memory.Endian.BigEndian);
 
 			// Initialize CPU with SINTRAN emulation
@@ -108,11 +108,11 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			_cpuRunning = true;
 			_cpuThread = new Thread(() =>
 			{
-				while (_cpuRunning && (_cpu.CpuRegisters.stopMode & (StopMode.CRASHED | StopMode.HALT)) == 0)
+				while (_cpuRunning && (_cpu.StopMode & (StopMode.CRASHED | StopMode.HALT)) == 0)
 				{
 					try
 					{
-						_cpu.ExecuteOneClockCycle(false);
+						_cpu.ExecuteOne();
 					}
 					catch (Exception ex)
 					{

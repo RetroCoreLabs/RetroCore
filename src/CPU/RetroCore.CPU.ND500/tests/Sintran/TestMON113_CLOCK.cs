@@ -36,8 +36,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 	public class TestMON113_CLOCK
 	{
 		private CpuND500 _cpu;
-		private SystemBusAdapter _systemBus;
-		private GenericMachineMemory _mem;
+		private RetroCore.SystemBus.SystemBus _systemBus;
+		private RetroCore.SystemBus.SystemBus _mem;
 
 		// Memory layout for test
 		private const uint CODE_START = 0x1000;          // Where program code starts
@@ -56,8 +56,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		public void Setup()
 		{
 			// Initialize memory (16MB)
-			_mem = new GenericMachineMemory(16 * 1024 * 1024);
-			_systemBus = new SystemBusAdapter(_mem);
+			_mem = TestMemory.Create(16 * 1024 * 1024);
+			_systemBus = _mem;
 
 			// ND-500 uses big-endian byte ordering
 			_mem.SetEndian(RetroCore.Abstractions.Memory.Endian.BigEndian);
@@ -103,11 +103,11 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			// Set up PST entries
 			uint pstEntry1Addr = PST_BASE + 1 * 4;
 			uint pstEntry1 = (0 << 30) | (CODE_START >> 11);
-			_mem.WriteMemoryL(pstEntry1Addr, pstEntry1);
+			_mem.WriteMemory32(pstEntry1Addr, pstEntry1);
 
 			uint pstEntry2Addr = PST_BASE + 2 * 4;
 			uint pstEntry2 = (0 << 30) | (DATA_START >> 11);
-			_mem.WriteMemoryL(pstEntry2Addr, pstEntry2);
+			_mem.WriteMemory32(pstEntry2Addr, pstEntry2);
 		}
 
 		/// <summary>
@@ -172,9 +172,9 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		private void RunUntilHalt(int maxCycles = 100000)
 		{
 			int cycles = 0;
-			while ((_cpu.CpuRegisters.stopMode & (StopMode.CRASHED | StopMode.HALT)) == 0 && cycles < maxCycles)
+			while ((_cpu.StopMode & (StopMode.CRASHED | StopMode.HALT)) == 0 && cycles < maxCycles)
 			{
-				_cpu.ExecuteOneClockCycle(false);
+				_cpu.ExecuteOne();
 				cycles++;
 			}
 
@@ -210,16 +210,16 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			RunUntilHalt();
 
 			// Assert
-			Assert.That((_cpu.CpuRegisters.stopMode & StopMode.HALT) != 0, Is.True, "CPU should have halted via MON 0 LEAVE");
+			Assert.That((_cpu.StopMode & StopMode.HALT) != 0, Is.True, "CPU should have halted via MON 0 LEAVE");
 
 			// Read time values from buffer (each word is 4 bytes, big-endian)
-			uint basicUnits = _mem.ReadMemoryL(TIME_BUFFER + 0);
-			uint seconds = _mem.ReadMemoryL(TIME_BUFFER + 4);
-			uint minutes = _mem.ReadMemoryL(TIME_BUFFER + 8);
-			uint hours = _mem.ReadMemoryL(TIME_BUFFER + 12);
-			uint day = _mem.ReadMemoryL(TIME_BUFFER + 16);
-			uint month = _mem.ReadMemoryL(TIME_BUFFER + 20);
-			uint year = _mem.ReadMemoryL(TIME_BUFFER + 24);
+			uint basicUnits = _mem.ReadMemory32(TIME_BUFFER + 0);
+			uint seconds = _mem.ReadMemory32(TIME_BUFFER + 4);
+			uint minutes = _mem.ReadMemory32(TIME_BUFFER + 8);
+			uint hours = _mem.ReadMemory32(TIME_BUFFER + 12);
+			uint day = _mem.ReadMemory32(TIME_BUFFER + 16);
+			uint month = _mem.ReadMemory32(TIME_BUFFER + 20);
+			uint year = _mem.ReadMemory32(TIME_BUFFER + 24);
 
 			TestContext.WriteLine($"Time from MON 113B CLOCK:");
 			TestContext.WriteLine($"  Basic units: {basicUnits}");
@@ -268,12 +268,12 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			DateTime after = DateTime.Now;
 
 			// Read results
-			uint hours = _mem.ReadMemoryL(TIME_BUFFER + 12);
-			uint minutes = _mem.ReadMemoryL(TIME_BUFFER + 8);
-			uint seconds = _mem.ReadMemoryL(TIME_BUFFER + 4);
-			uint day = _mem.ReadMemoryL(TIME_BUFFER + 16);
-			uint month = _mem.ReadMemoryL(TIME_BUFFER + 20);
-			uint year = _mem.ReadMemoryL(TIME_BUFFER + 24);
+			uint hours = _mem.ReadMemory32(TIME_BUFFER + 12);
+			uint minutes = _mem.ReadMemory32(TIME_BUFFER + 8);
+			uint seconds = _mem.ReadMemory32(TIME_BUFFER + 4);
+			uint day = _mem.ReadMemory32(TIME_BUFFER + 16);
+			uint month = _mem.ReadMemory32(TIME_BUFFER + 20);
+			uint year = _mem.ReadMemory32(TIME_BUFFER + 24);
 
 			TestContext.WriteLine($"System time before: {before:HH:mm:ss} on {before:dd/MM/yy}");
 			TestContext.WriteLine($"MON 113B returned: {hours:D2}:{minutes:D2}:{seconds:D2} on {day:D2}/{month:D2}/{year:D2}");

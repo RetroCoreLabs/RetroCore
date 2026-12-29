@@ -45,15 +45,15 @@ namespace RetroCore.CPU.ND500.Tests
         private const uint MPM_BASE = 0x00420000;
         private const uint MPM_SIZE = 0x10000; // 64KB window for the unit tests
 
-        private GenericMachineMemory mem;
-        private SystemBusAdapter systemBus;
+        private RetroCore.SystemBus.SystemBus mem;
+        private RetroCore.SystemBus.SystemBus systemBus;
         private CpuND500 cpu;
 
         [SetUp]
         public void Setup()
         {
-            mem = new GenericMachineMemory(MEMSIZE);
-            systemBus = new SystemBusAdapter(mem);
+            mem = TestMemory.Create(MEMSIZE);
+            systemBus = mem;
             cpu = new CpuND500(new Registers(), systemBus);
         }
 
@@ -252,7 +252,7 @@ namespace RetroCore.CPU.ND500.Tests
         {
             cpu.regs.PC = 0x1234;
             cpu.regs.I1 = 0xDEAD;
-            cpu.regs.stopMode = StopMode.CRASHED;
+            cpu.SetStopMode(StopMode.CRASHED);
 
             cpu.Reset();
 
@@ -262,7 +262,7 @@ namespace RetroCore.CPU.ND500.Tests
             // CPU re-parks (StopMode.WAIT), it does NOT begin executing at PC=0.
             // Leaving stopMode=NONE spins the run thread at PC=0 in garbage
             // (Bug A, 2026-07-18). AttachRealCpu parks the same way on attach.
-            Assert.That(cpu.regs.stopMode, Is.EqualTo(StopMode.WAIT), "re-parked to microcode IDLE, not left running at PC=0");
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.WAIT), "re-parked to microcode IDLE, not left running at PC=0");
         }
 
         [Test]
@@ -280,7 +280,7 @@ namespace RetroCore.CPU.ND500.Tests
             Assert.That(ok, Is.True);
             var live = (Registers)cpu2.CpuRegisters;
             Assert.That(live.PC, Is.EqualTo(0x00123456), "P lands in the LIVE register object");
-            Assert.That(cpu2.regs.stopMode, Is.EqualTo(StopMode.NONE), "CPU armed");
+            Assert.That(cpu2.StopMode, Is.EqualTo(StopMode.NONE), "CPU armed");
             Assert.That(cpu2.PendingRegisterImage, Is.SameAs(image), "raw image kept for the unpinned mappings");
             if (!ReferenceEquals(deadRegs, cpu2.CpuRegisters))
             {
@@ -315,11 +315,11 @@ namespace RetroCore.CPU.ND500.Tests
         [Test]
         public void StartProcess_ReArmsACrashedCpu()
         {
-            cpu.regs.stopMode = StopMode.CRASHED;
+            cpu.SetStopMode(StopMode.CRASHED);
 
             cpu.StartProcessFromRegisterImage(0, new ushort[] { 0x0000, 0x1000 });
 
-            Assert.That(cpu.regs.stopMode, Is.EqualTo(StopMode.NONE),
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.NONE),
                 "StartProcess must clear the stop state - the CPU is being (re)started");
         }
 
@@ -360,14 +360,14 @@ namespace RetroCore.CPU.ND500.Tests
             var nd500IF = new NDBusND500IF(thumbwheel: 0);
             nd500IF.AttachCpu(cpu);
             cpu.regs.PC = 0xABCD;
-            cpu.regs.stopMode = StopMode.CRASHED;
+            cpu.SetStopMode(StopMode.CRASHED);
 
             nd500IF.Write(6, 0); // MCLR5 master-clear strobe
 
             Assert.That(cpu.regs.PC, Is.EqualTo(0), "master clear through the 3022 resets the real CPU");
             // Master clear re-parks to the microcode IDLE state (StopMode.WAIT),
             // not NONE - otherwise the run thread spins at PC=0 (Bug A, 2026-07-18).
-            Assert.That(cpu.regs.stopMode, Is.EqualTo(StopMode.WAIT));
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.WAIT));
         }
 
         [Test]
@@ -443,7 +443,7 @@ namespace RetroCore.CPU.ND500.Tests
         [Test]
         public void RunUntilStop_AlreadyStopped_ExecutesNothing()
         {
-            cpu.regs.stopMode = StopMode.HALT;
+            cpu.SetStopMode(StopMode.HALT);
 
             Assert.That(cpu.RunUntilStop(100), Is.EqualTo(0),
                 "a stopped CPU must not execute - the run loop honors the park state");
@@ -462,7 +462,7 @@ namespace RetroCore.CPU.ND500.Tests
         [Test]
         public void RunThread_StartsParked_StopsCooperatively()
         {
-            cpu.regs.stopMode = StopMode.HALT; // parked from the start
+            cpu.SetStopMode(StopMode.HALT); // parked from the start
 
             cpu.StartRunThread("test-cpu");
             Assert.That(cpu.RunThreadActive, Is.True, "thread alive");
@@ -474,7 +474,7 @@ namespace RetroCore.CPU.ND500.Tests
         [Test]
         public void RunThread_Parked_DoesNotExecute()
         {
-            cpu.regs.stopMode = StopMode.HALT;
+            cpu.SetStopMode(StopMode.HALT);
             cpu.regs.PC = 0x1234;
 
             cpu.StartRunThread("test-cpu");
@@ -496,7 +496,7 @@ namespace RetroCore.CPU.ND500.Tests
             // record CRASHED (TickCpu) and PARK - the thread must survive the
             // exception and end up parked, not dead.
             cpu.regs.PC = 0x100;
-            cpu.regs.stopMode = StopMode.NONE;
+            cpu.SetStopMode(StopMode.NONE);
 
             cpu.StartRunThread("test-cpu");
             try
@@ -506,7 +506,7 @@ namespace RetroCore.CPU.ND500.Tests
                 for (int i = 0; i < 200 && !stopped; i++)
                 {
                     System.Threading.Thread.Sleep(10);
-                    stopped = cpu.regs.stopMode != StopMode.NONE;
+                    stopped = cpu.StopMode != StopMode.NONE;
                 }
                 Assert.That(stopped, Is.True, "the run thread executed and parked on the stop bit");
                 Assert.That(cpu.RunThreadActive, Is.True, "the thread survives the crash - it parks, it does not die");
@@ -521,7 +521,7 @@ namespace RetroCore.CPU.ND500.Tests
         public void RunThread_ParkHook_RunsOnParks()
         {
             int parks = 0;
-            cpu.regs.stopMode = StopMode.HALT;
+            cpu.SetStopMode(StopMode.HALT);
             cpu.OnRunThreadPark = () => System.Threading.Interlocked.Increment(ref parks);
 
             cpu.StartRunThread("test-cpu");
@@ -559,11 +559,11 @@ namespace RetroCore.CPU.ND500.Tests
         public void ParkOnIdle_FromRunning_ParksToWait()
         {
             // A freshly-running CPU (NONE) is the only state ParkOnIdle acts on.
-            cpu.regs.stopMode = StopMode.NONE;
+            cpu.SetStopMode(StopMode.NONE);
 
             cpu.ParkOnIdle();
 
-            Assert.That(cpu.regs.stopMode, Is.EqualTo(StopMode.WAIT),
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.WAIT),
                 "a running CPU parks into the microcode's IDLE shape (WAIT)");
         }
 
@@ -572,11 +572,11 @@ namespace RetroCore.CPU.ND500.Tests
         {
             // The guard that matters most: an undefined-opcode crash must not be
             // masked as a benign idle by a subsequent park.
-            cpu.regs.stopMode = StopMode.CRASHED;
+            cpu.SetStopMode(StopMode.CRASHED);
 
             cpu.ParkOnIdle();
 
-            Assert.That(cpu.regs.stopMode, Is.EqualTo(StopMode.CRASHED),
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.CRASHED),
                 "ParkOnIdle must not clobber a crash with WAIT");
         }
 
@@ -585,11 +585,11 @@ namespace RetroCore.CPU.ND500.Tests
         {
             // Program exit (HALT) is likewise sticky - park leaves it alone so the
             // host still sees the exit rather than a re-idled CPU.
-            cpu.regs.stopMode = StopMode.HALT;
+            cpu.SetStopMode(StopMode.HALT);
 
             cpu.ParkOnIdle();
 
-            Assert.That(cpu.regs.stopMode, Is.EqualTo(StopMode.HALT),
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.HALT),
                 "ParkOnIdle must not clobber a HALT (program exit) with WAIT");
         }
 
@@ -597,11 +597,11 @@ namespace RetroCore.CPU.ND500.Tests
         public void ParkOnIdle_AlreadyWaiting_StaysWait_Idempotent()
         {
             // Re-parking an already-idle CPU is a no-op (WAIT != NONE).
-            cpu.regs.stopMode = StopMode.WAIT;
+            cpu.SetStopMode(StopMode.WAIT);
 
             cpu.ParkOnIdle();
 
-            Assert.That(cpu.regs.stopMode, Is.EqualTo(StopMode.WAIT),
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.WAIT),
                 "parking an already-parked CPU is idempotent");
         }
 
@@ -614,14 +614,14 @@ namespace RetroCore.CPU.ND500.Tests
             // future CpuND5000Adapter can be substituted behind the same call.
             INd500ProcessCpu proc = cpu;
 
-            cpu.regs.stopMode = StopMode.NONE;
+            cpu.SetStopMode(StopMode.NONE);
             proc.ParkOnIdle();
-            Assert.That(cpu.regs.stopMode, Is.EqualTo(StopMode.WAIT),
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.WAIT),
                 "interface dispatch parks a running CPU");
 
-            cpu.regs.stopMode = StopMode.CRASHED;
+            cpu.SetStopMode(StopMode.CRASHED);
             proc.ParkOnIdle();
-            Assert.That(cpu.regs.stopMode, Is.EqualTo(StopMode.CRASHED),
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.CRASHED),
                 "interface dispatch preserves a stopped CPU");
         }
 
@@ -640,7 +640,7 @@ namespace RetroCore.CPU.ND500.Tests
             Assert.That(steps, Is.LessThanOrEqualTo(50), "cap honored");
             if (steps < 50)
             {
-                Assert.That(cpu.regs.stopMode, Is.Not.EqualTo(StopMode.NONE),
+                Assert.That(cpu.StopMode, Is.Not.EqualTo(StopMode.NONE),
                     "an early exit must be explained by a stop bit");
             }
         }

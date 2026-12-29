@@ -79,8 +79,8 @@ namespace RetroCore.CPU.ND500.Tests
         public void Setup()
         {
             nd500IF = new NDBusND500IF(thumbwheel: 0);
-            var mem = new GenericMachineMemory(MEMSIZE);
-            cpu = new CpuND500(new Registers(), new SystemBusAdapter(mem));
+            var mem = TestMemory.Create(MEMSIZE);
+            cpu = new CpuND500(new Registers(), mem);
             // Deterministic mode: no run thread - the test drives the "CPU
             // side" itself after each activate returns.
             bridge = nd500IF.AttachRealCpu(cpu, startRunThread: false);
@@ -198,7 +198,7 @@ namespace RetroCore.CPU.ND500.Tests
             uint resume = InvokeMon377(0x00004388);
 
             Assert.That(resume, Is.EqualTo(0x00004388), "resume point = CALLG return address (P := L)");
-            Assert.That((StopMode)(cpu.regs.stopMode & StopMode.WAIT), Is.EqualTo(StopMode.WAIT), "CPU parked awaiting 3MONCO");
+            Assert.That((StopMode)(cpu.StopMode & StopMode.WAIT), Is.EqualTo(StopMode.WAIT), "CPU parked awaiting 3MONCO");
             Assert.That(Status(), Is.EqualTo((ushort)0x29),
                 "$29 again: the ASYNC stop answer set finished with the lock still held");
             Assert.That((ushort)(nd500IF.InterruptBits & LEVEL12), Is.EqualTo(LEVEL12),
@@ -285,7 +285,7 @@ namespace RetroCore.CPU.ND500.Tests
             nd500IF.InterruptBits = 0;
             cpu.RaiseTrap(CpuND500.TrapCondition.PGF, trapAddress: 0x00005678, dataAddress: 0x00123456);
 
-            Assert.That((StopMode)(cpu.regs.stopMode & StopMode.WAIT), Is.EqualTo(StopMode.WAIT), "parked at the trap stop");
+            Assert.That((StopMode)(cpu.StopMode & StopMode.WAIT), Is.EqualTo(StopMode.WAIT), "parked at the trap stop");
             Assert.That(ReadMsg(MSG23_OFF, N5MessageOffsets.STOPR), Is.EqualTo(2), "STOPR = TRAPCODE(2)");
             Assert.That(ReadMsg(MSG23_OFF, N5MessageOffsets.TRAPN), Is.EqualTo(38), "TRAPN = 46B page fault (ST bit 38)");
             Assert.That((ushort)(Status() & ST_FINISHED), Is.EqualTo(ST_FINISHED), "async trap answer completed the op");
@@ -299,7 +299,7 @@ namespace RetroCore.CPU.ND500.Tests
             Act50(MSG25_OFF, 0x0005);
 
             // R2-6 through the REAL register interface: resume, not restart.
-            Assert.That((StopMode)(cpu.regs.stopMode & StopMode.WAIT), Is.EqualTo(StopMode.NONE), "un-parked by 25B");
+            Assert.That((StopMode)(cpu.StopMode & StopMode.WAIT), Is.EqualTo(StopMode.NONE), "un-parked by 25B");
             Assert.That(cpu.regs.PC, Is.EqualTo(0x00005678),
                 "R2-6: P preserved across trap -> 25B (NOT rewound to the 21B entry point 0x5000)");
             Assert.That(ReadMsg(MSG25_OFF, N5MessageOffsets.N5STA) & 0x1FFF,
@@ -388,8 +388,8 @@ namespace RetroCore.CPU.ND500.Tests
         {
             hostMem = new FakeHost();
             servicer = new Nd500MicrocodeServicer(hostMem, Nd500Generation.ND500);
-            var mem = new GenericMachineMemory(MEMSIZE);
-            cpu = new CpuND500(new Registers(), new SystemBusAdapter(mem));
+            var mem = TestMemory.Create(MEMSIZE);
+            cpu = new CpuND500(new Registers(), mem);
             bridge = new Nd500CpuProcessBridge(cpu, servicer);
         }
 
@@ -423,7 +423,7 @@ namespace RetroCore.CPU.ND500.Tests
             cpu.PendingCallArgCount = 0;
             cpu.PendingCallReturnAddress = 0x00001042;
             cpu.HandleIndirectSegmentCall(SEG31_CAPABILITY, 0x41);
-            Assert.That((StopMode)(cpu.regs.stopMode & StopMode.WAIT), Is.EqualTo(StopMode.WAIT),
+            Assert.That((StopMode)(cpu.StopMode & StopMode.WAIT), Is.EqualTo(StopMode.WAIT),
                 "precondition: parked at a MON stop");
         }
 
@@ -477,7 +477,7 @@ namespace RetroCore.CPU.ND500.Tests
             // Bytes 4,5,6 copied; byte 7 must still be the pre-seeded 0xEE.
             Assert.That(cpu.ReadVirtualMemory32(DEST + 4), Is.EqualTo(0xE5F677EEu),
                 "odd tail: exactly 7 bytes copied - byte 7 untouched (word loop + byte tail [V])");
-            Assert.That((StopMode)(cpu.regs.stopMode & StopMode.WAIT), Is.EqualTo(StopMode.NONE), "resumed");
+            Assert.That((StopMode)(cpu.StopMode & StopMode.WAIT), Is.EqualTo(StopMode.NONE), "resumed");
             Assert.That(cpu.regs.I1, Is.EqualTo(0x00000042), "FUNCV -> X1/I1");
             Assert.That(MsgStatus(MSG26), Is.EqualTo((ushort)N5MessageStatus.Waiting),
                 "26B message becomes the new answer-in-place target");
@@ -510,7 +510,7 @@ namespace RetroCore.CPU.ND500.Tests
 
             Assert.That(answered, Is.False, "taken");
             Assert.That(cpu.ReadVirtualMemory32(DEST), Is.EqualTo(0xCAFEBABE), "count 0: nothing copied");
-            Assert.That((StopMode)(cpu.regs.stopMode & StopMode.WAIT), Is.EqualTo(StopMode.NONE), "resumed");
+            Assert.That((StopMode)(cpu.StopMode & StopMode.WAIT), Is.EqualTo(StopMode.NONE), "resumed");
         }
 
         [Test]
@@ -538,7 +538,7 @@ namespace RetroCore.CPU.ND500.Tests
             Assert.That(MsgStatus(MSG26), Is.EqualTo((ushort)N5MessageStatus.Waiting),
                 "message still parked as the answer-in-place target (NOT 5ERANSWER(4), NOT Answer(3))");
             Assert.That(cpu.ReadVirtualMemory32(DEST), Is.EqualTo(0xCAFEBABE), "copy skipped");
-            Assert.That((StopMode)(cpu.regs.stopMode & StopMode.WAIT), Is.EqualTo(StopMode.NONE), "process RESUMED anyway");
+            Assert.That((StopMode)(cpu.StopMode & StopMode.WAIT), Is.EqualTo(StopMode.NONE), "process RESUMED anyway");
             Assert.That(cpu.regs.I1, Is.EqualTo(0x0000007C), "X1 = 0o174 (the in-band error result)");
             Assert.That(cpu.regs.ST.K, Is.True, "K flag set");
             Assert.That(cpu.ReadVirtualMemory32(0x700), Is.EqualTo(0xDEADBEEF),

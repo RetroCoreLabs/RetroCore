@@ -52,8 +52,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 	public class TestMON_UnimplementedHandler
 	{
 		private CpuND500 _cpu;
-		private SystemBusAdapter _systemBus;
-		private GenericMachineMemory _mem;
+		private RetroCore.SystemBus.SystemBus _systemBus;
+		private RetroCore.SystemBus.SystemBus _mem;
 
 		// Memory layout mirrors TestMON_PortedTerminalDeviceCalls so the MMU setup stays comparable.
 		private const uint CODE_START = 0x1000;
@@ -82,8 +82,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[SetUp]
 		public void Setup()
 		{
-			_mem = new GenericMachineMemory(16 * 1024 * 1024);
-			_systemBus = new SystemBusAdapter(_mem);
+			_mem = TestMemory.Create(16 * 1024 * 1024);
+			_systemBus = _mem;
 			_mem.SetEndian(Endian.BigEndian);
 
 			_cpu = new CpuND500(new Registers(), _systemBus);
@@ -126,8 +126,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			ushort dc0_direct = 0x8000 | 2;                   // Write permitted, PST entry 2
 			_cpu.SetDataCapability(0, 0, dc0_direct);
 
-			_mem.WriteMemoryL(PST_BASE + 1 * 4, (0u << 30) | (CODE_START >> 11));
-			_mem.WriteMemoryL(PST_BASE + 2 * 4, (0u << 30) | (DATA_START >> 11));
+			_mem.WriteMemory32(PST_BASE + 1 * 4, (0u << 30) | (CODE_START >> 11));
+			_mem.WriteMemory32(PST_BASE + 2 * 4, (0u << 30) | (DATA_START >> 11));
 		}
 
 		/// <summary>
@@ -195,10 +195,10 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			int cycles = 0;
 			const int maxCycles = 1000;
 			while (_cpu.regs.PC < endAddress
-				&& (_cpu.CpuRegisters.stopMode & (StopMode.CRASHED | StopMode.HALT)) == 0
+				&& (_cpu.StopMode & (StopMode.CRASHED | StopMode.HALT)) == 0
 				&& cycles < maxCycles)
 			{
-				_cpu.ExecuteOneClockCycle(false);
+				_cpu.ExecuteOne();
 				cycles++;
 			}
 
@@ -234,11 +234,11 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		{
 			SintranEmulation.UnimplBehavior = MonUnimplBehavior.Continue;
 
-			_mem.WriteMemoryL(PARAM_0, 1);   // BlockNumber - value is irrelevant, the call is a stub
+			_mem.WriteMemory32(PARAM_0, 1);   // BlockNumber - value is irrelevant, the call is a stub
 
 			RunCalls(AssembleCallg(MON_RDISK, PARAM_0));
 
-			Assert.That((_cpu.CpuRegisters.stopMode & (StopMode.CRASHED | StopMode.HALT)), Is.EqualTo((StopMode)0),
+			Assert.That((_cpu.StopMode & (StopMode.CRASHED | StopMode.HALT)), Is.EqualTo((StopMode)0),
 				"Continue must NOT stop the machine - that was the whole point of the setting");
 			Assert.That(_cpu.regs.ST.K, Is.True,
 				"An unimplemented MON call must set K - claiming success would be the silent-success bug all over again");
@@ -258,8 +258,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		{
 			SintranEmulation.UnimplBehavior = MonUnimplBehavior.Continue;
 
-			_mem.WriteMemoryL(PARAM_0, 1);
-			_mem.WriteMemoryL(PARAM_1, 2);
+			_mem.WriteMemory32(PARAM_0, 1);
+			_mem.WriteMemory32(PARAM_1, 2);
 
 			RunCalls(
 				AssembleCallg(MON_RDISK, PARAM_0),
@@ -281,7 +281,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		{
 			SintranEmulation.UnimplBehavior = MonUnimplBehavior.Continue;
 
-			_mem.WriteMemoryL(PARAM_0, 1);
+			_mem.WriteMemory32(PARAM_0, 1);
 
 			RunCalls(
 				AssembleCallg(MON_RDISK, PARAM_0),
@@ -319,11 +319,11 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		{
 			SintranEmulation.UnimplBehavior = MonUnimplBehavior.Halt;
 
-			_mem.WriteMemoryL(PARAM_0, 1);
+			_mem.WriteMemory32(PARAM_0, 1);
 
 			RunCalls(AssembleCallg(MON_RDISK, PARAM_0));
 
-			Assert.That((_cpu.CpuRegisters.stopMode & StopMode.HALT), Is.EqualTo(StopMode.HALT),
+			Assert.That((_cpu.StopMode & StopMode.HALT), Is.EqualTo(StopMode.HALT),
 				"Halt must stop the machine at the unimplemented call - that is what makes it useful for finding the next gap");
 		}
 
@@ -335,7 +335,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		{
 			SintranEmulation.UnimplBehavior = MonUnimplBehavior.Halt;
 
-			_mem.WriteMemoryL(PARAM_0, 1);
+			_mem.WriteMemory32(PARAM_0, 1);
 
 			RunCalls(AssembleCallg(MON_RDISK, PARAM_0));
 

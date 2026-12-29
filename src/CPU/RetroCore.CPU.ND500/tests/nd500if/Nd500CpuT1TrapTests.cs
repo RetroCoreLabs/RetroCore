@@ -78,8 +78,8 @@ namespace RetroCore.CPU.ND500.Tests
             hostMem = new FakeHost();
             servicer = new Nd500MicrocodeServicer(hostMem, Nd500Generation.ND500);
 
-            var mem = new GenericMachineMemory(MEMSIZE);
-            cpu = new CpuND500(new Registers(), new SystemBusAdapter(mem));
+            var mem = TestMemory.Create(MEMSIZE);
+            cpu = new CpuND500(new Registers(), mem);
             cpu.SetMpmMemory(new RAM(MPM_BASE, MPM_SIZE, "t1-mpm"), MPM_SIZE);
 
             bridge = new Nd500CpuProcessBridge(cpu, servicer);
@@ -131,7 +131,7 @@ namespace RetroCore.CPU.ND500.Tests
             // (THA = 0) -> the sink takes it instead of the legacy throw.
             cpu.RaiseTrap(CpuND500.TrapCondition.PGF, trapAddress: 0x00001010, dataAddress: 0x00345678);
 
-            Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT),
+            Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT),
                 "CPU parks awaiting a 3TRACO continue");
 
             // The trap stop record [V §3.9/§3.10]:
@@ -185,7 +185,7 @@ namespace RetroCore.CPU.ND500.Tests
 
             Assert.That(MsgStatus(MSG23), Is.EqualTo((ushort)N5MessageStatus.Waiting),
                 "ignorable trap: message untouched, process still running");
-            Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo(StopMode.NONE), "not parked");
+            Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo(StopMode.NONE), "not parked");
         }
 
         [Test]
@@ -196,7 +196,7 @@ namespace RetroCore.CPU.ND500.Tests
             // becomes the new answer-in-place target.
             TakeStart();
             cpu.RaiseTrap(CpuND500.TrapCondition.PGF, trapAddress: 0x00001010, dataAddress: 0x00345678);
-            Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT), "precondition: parked");
+            Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT), "precondition: parked");
             hostMem.AnswerWrittenCalls.Clear();
 
             // Mark the parked (trapped) P: the continue must RESUME here, not
@@ -210,7 +210,7 @@ namespace RetroCore.CPU.ND500.Tests
             Assert.That(answered, Is.False, "taken continue answers nothing until the next stop");
             Assert.That(MsgStatus(MSG25), Is.EqualTo((ushort)N5MessageStatus.Waiting));
             Assert.That(servicer.ActiveProcessMessageAddress, Is.EqualTo(MSG25));
-            Assert.That(cpu.regs.stopMode, Is.EqualTo(StopMode.NONE), "CPU re-armed");
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.NONE), "CPU re-armed");
             Assert.That(cpu.regs.PC, Is.EqualTo(0x00002222),
                 "3TRACO on a parked process RESUMES IN PLACE - P not rewound to the image entry point (R2-6)");
         }

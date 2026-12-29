@@ -145,8 +145,8 @@ namespace RetroCore.CPU.ND500.Tests
 
             // Create CPU instance
             // Use 512KB memory to support heap allocations at higher addresses (e.g., 0x50000)
-            var mem = new GenericMachineMemory(512 * 1024);
-            var systemBus = new SystemBusAdapter(mem);
+            var mem = TestMemory.Create(512 * 1024);
+            var systemBus = mem;
             var cpu = new CpuND500(new Registers(), systemBus);
             var regs = cpu.regs;
 
@@ -182,7 +182,7 @@ namespace RetroCore.CPU.ND500.Tests
                 {
                     do
                     {
-                        cpu.ExecuteOneClockCycle(false);
+                        cpu.ExecuteOne();
                         cycles++;
 
                         if (cycles > 10000)
@@ -192,7 +192,7 @@ namespace RetroCore.CPU.ND500.Tests
                                 $"Assembly: {assembly}");
                         }
                     }
-                    while (regs.Cycles > 0);
+                    while (false);
                 }
             }
             catch (CPUException ex)
@@ -401,7 +401,7 @@ namespace RetroCore.CPU.ND500.Tests
         /// <summary>
         /// Apply state to CPU registers and memory (helper method)
         /// </summary>
-        private static void ApplyState(Registers regs, GenericMachineMemory mem, ND500State state)
+        private static void ApplyState(Registers regs, RetroCore.SystemBus.SystemBus mem, ND500State state)
         {
             if (state.Regs != null)
             {
@@ -484,7 +484,7 @@ namespace RetroCore.CPU.ND500.Tests
         /// <summary>
         /// Capture CPU state to ND500State object
         /// </summary>
-        private static ND500State CaptureState(Registers regs, GenericMachineMemory mem, uint[] captureMemoryAddresses, string[] captureRegisters)
+        private static ND500State CaptureState(Registers regs, RetroCore.SystemBus.SystemBus mem, uint[] captureMemoryAddresses, string[] captureRegisters)
         {
             var state = new ND500State
             {

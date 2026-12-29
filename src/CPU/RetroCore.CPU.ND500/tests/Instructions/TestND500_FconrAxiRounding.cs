@@ -110,7 +110,7 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
             return ((uint)(e + 256) << 22) | (uint)(kept & 0x3FFFFF);
         }
 
-        private static void Write32(GenericMachineMemory mem, uint addr, uint v)
+        private static void Write32(RetroCore.SystemBus.SystemBus mem, uint addr, uint v)
         {
             mem.WriteMemory(addr, (byte)(v >> 24));
             mem.WriteMemory(addr + 1, (byte)(v >> 16));
@@ -118,21 +118,21 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
             mem.WriteMemory(addr + 3, (byte)v);
         }
 
-        private static uint Read32(GenericMachineMemory mem, uint addr)
+        private static uint Read32(RetroCore.SystemBus.SystemBus mem, uint addr)
         {
             return ((uint)mem.ReadMemory(addr) << 24) | ((uint)mem.ReadMemory(addr + 1) << 16)
                 | ((uint)mem.ReadMemory(addr + 2) << 8) | mem.ReadMemory(addr + 3);
         }
 
-        private static CpuND500 NewCpu(out GenericMachineMemory mem)
+        private static CpuND500 NewCpu(out RetroCore.SystemBus.SystemBus mem)
         {
-            mem = new GenericMachineMemory(512 * 1024);
-            var cpu = new CpuND500(new Registers(), new SystemBusAdapter(mem));
+            mem = TestMemory.Create(512 * 1024);
+            var cpu = new CpuND500(new Registers(), mem);
             cpu.regs.ST1 = 0;
             return cpu;
         }
 
-        private static void Run(CpuND500 cpu, GenericMachineMemory mem, byte[] code)
+        private static void Run(CpuND500 cpu, RetroCore.SystemBus.SystemBus mem, byte[] code)
         {
             for (int i = 0; i < code.Length; i++)
             {
@@ -143,11 +143,11 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
             int guard = 0;
             do
             {
-                cpu.ExecuteOneClockCycle(false);
+                cpu.ExecuteOne();
                 guard++;
                 Assert.That(guard, Is.LessThan(10000), "instruction did not finish");
             }
-            while (cpu.regs.Cycles > 0);
+            while (false);
 
             Assert.That(cpu.regs.PC, Is.EqualTo(CodeAddr + (uint)code.Length), "the instruction did not complete");
         }
@@ -155,7 +155,7 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         /// <summary>D FCONR $SRC,$DST: FE 84, then two absolute operands (C4 + 32-bit address).</summary>
         private static uint DoFconr(ulong d, out uint st1)
         {
-            CpuND500 cpu = NewCpu(out GenericMachineMemory mem);
+            CpuND500 cpu = NewCpu(out RetroCore.SystemBus.SystemBus mem);
             Write32(mem, SrcAddr, (uint)(d >> 32));          // high word first
             Write32(mem, SrcAddr + 4, (uint)d);
             Write32(mem, DstAddr, 0xDEADBEEF);
@@ -173,7 +173,7 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         /// <summary>F1 AXI $SRC,$INT: FC C0, a single in memory, n a word in memory; result in F1.</summary>
         private static uint DoFAxi(uint a, int n, out uint st1, out Registers regs)
         {
-            CpuND500 cpu = NewCpu(out GenericMachineMemory mem);
+            CpuND500 cpu = NewCpu(out RetroCore.SystemBus.SystemBus mem);
             Write32(mem, SrcAddr, a);
             Write32(mem, IntAddr, (uint)n);
             cpu.regs.A1 = 0xDEADBEEF;
@@ -224,7 +224,7 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
             for (int i = 0; i < FconrRows.Length; i++)
             {
                 ulong d = (ulong)((object[])FconrRows[i])[0];
-                CpuND500 cpu = NewCpu(out GenericMachineMemory mem);
+                CpuND500 cpu = NewCpu(out RetroCore.SystemBus.SystemBus mem);
                 Write32(mem, SrcAddr, (uint)(d >> 32));
                 Write32(mem, SrcAddr + 4, (uint)d);
                 byte[] code =
@@ -252,7 +252,7 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         public void DFconr_exponent_zero_gives_zero_and_Z()
         {
             // Exponent field 0 is exactly zero, whatever the sign and mantissa (7.2.6).
-            CpuND500 cpu = NewCpu(out GenericMachineMemory mem);
+            CpuND500 cpu = NewCpu(out RetroCore.SystemBus.SystemBus mem);
             ulong d = D(1, 0, 0x123456789ABCDUL);
             Write32(mem, SrcAddr, (uint)(d >> 32));
             Write32(mem, SrcAddr + 4, (uint)d);
@@ -274,7 +274,7 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         {
             // Exponent 511, all mantissa ones and G=1: the round carries out of the format, so the
             // result is the largest value with the sign and FO (6.5.1).
-            CpuND500 cpu = NewCpu(out GenericMachineMemory mem);
+            CpuND500 cpu = NewCpu(out RetroCore.SystemBus.SystemBus mem);
             ulong d = D(sign, 511, 0x3FFFFF80000000UL);
             Write32(mem, SrcAddr, (uint)(d >> 32));
             Write32(mem, SrcAddr + 4, (uint)d);

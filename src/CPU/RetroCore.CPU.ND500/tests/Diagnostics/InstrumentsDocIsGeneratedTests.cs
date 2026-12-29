@@ -155,7 +155,7 @@ namespace RetroCore.CPU.ND500.Tests.Diagnostics
         private static string RepoRoot()
         {
             DirectoryInfo? d = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
-            while (d != null && !Directory.Exists(Path.Combine(d.FullName, "Emulated.HW")))
+            while (d != null && !Directory.Exists(Path.Combine(d.FullName, "CPU", "RetroCore.CPU.ND500")))
             {
                 d = d.Parent;
             }

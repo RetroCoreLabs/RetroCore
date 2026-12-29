@@ -187,7 +187,7 @@ namespace RetroCore.CPU.ND500.Tests
             string dir = AppDomain.CurrentDomain.BaseDirectory;
             while (!string.IsNullOrEmpty(dir) && p == null)
             {
-                string c = Path.Combine(dir, "TestData", "JsonTests", "Comprehensive", "SYSTEM_int.json");
+                string c = Path.Combine(TestDataFiles.Folder("Nd500Comprehensive"), "SYSTEM_int.json");
                 if (File.Exists(c))
                 {
                     p = c;

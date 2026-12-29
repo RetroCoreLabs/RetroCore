@@ -34,7 +34,7 @@ namespace RetroCore.CPU.ND500.Tests.Diagnostics
     [TestFixture]
     public sealed class LaneBannerMatchesAttachTests
     {
-        private const string HarnessFile = "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs";
+        private const string HarnessFile = "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs";
 
         [Test]
         public void Lane_banner_uses_the_same_emptiness_test_as_the_microword_attach()
@@ -73,7 +73,7 @@ namespace RetroCore.CPU.ND500.Tests.Diagnostics
         private static string RepoRoot()
         {
             var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
-            while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "Emulated.Tests")))
+            while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "CPU", "RetroCore.CPU.ND500")))
             {
                 dir = dir.Parent;
             }

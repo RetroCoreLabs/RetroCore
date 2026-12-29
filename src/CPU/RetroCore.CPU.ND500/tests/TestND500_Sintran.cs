@@ -27,8 +27,8 @@ namespace RetroCore.CPU.ND500.Tests
 	public class TestND500_Sintran
 	{
 		private CpuND500 cpu;
-		private SystemBusAdapter systemBus;
-		private GenericMachineMemory mem;
+		private RetroCore.SystemBus.SystemBus systemBus;
+		private RetroCore.SystemBus.SystemBus mem;
 		private Registers regs;
 
 		// Memory layout constants
@@ -44,8 +44,8 @@ namespace RetroCore.CPU.ND500.Tests
 		[SetUp]
 		public void Setup()
 		{
-			mem = new GenericMachineMemory(MEMSIZE);
-			systemBus = new SystemBusAdapter(mem);
+			mem = TestMemory.Create(MEMSIZE);
+			systemBus = mem;
 			cpu = new CpuND500(new Registers(), systemBus);
 			regs = cpu.regs;
 

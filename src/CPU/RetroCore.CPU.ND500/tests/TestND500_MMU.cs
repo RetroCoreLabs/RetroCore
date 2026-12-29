@@ -23,8 +23,8 @@ namespace RetroCore.CPU.ND500.Tests
     public class TestND500_MMU
     {
         private CpuND500 cpu;
-        private SystemBusAdapter systemBus;
-        private GenericMachineMemory mem;
+        private RetroCore.SystemBus.SystemBus systemBus;
+        private RetroCore.SystemBus.SystemBus mem;
 
         // MMU Constants from specification
         private const int NBPG = 2048;        // Bytes per page
@@ -40,8 +40,8 @@ namespace RetroCore.CPU.ND500.Tests
         public void Setup()
         {
             // Create large memory for MMU testing (16MB)
-            mem = new GenericMachineMemory(16 * 1024 * 1024);
-            systemBus = new SystemBusAdapter(mem);
+            mem = TestMemory.Create(16 * 1024 * 1024);
+            systemBus = mem;
             cpu = new CpuND500(new Registers(), systemBus);
         }
 

@@ -61,8 +61,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		}
 
 		private CpuND500 _cpu;
-		private SystemBusAdapter _systemBus;
-		private GenericMachineMemory _mem;
+		private RetroCore.SystemBus.SystemBus _systemBus;
+		private RetroCore.SystemBus.SystemBus _mem;
 		private StringBuilder _consoleOutput;
 		private List<string> _monCalls;
 		private string _scratchRoot;
@@ -134,8 +134,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[SetUp]
 		public void Setup()
 		{
-			_mem = new GenericMachineMemory(64 * 1024 * 1024);
-			_systemBus = new SystemBusAdapter(_mem);
+			_mem = TestMemory.Create(64 * 1024 * 1024);
+			_systemBus = _mem;
 			_mem.SetEndian(Endian.BigEndian);
 
 			_cpu = new CpuND500(new Registers(), _systemBus);
@@ -148,6 +148,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			// program limp on with an error it may not check.
 			_savedBehavior = SintranEmulation.UnimplBehavior;
 			SintranEmulation.UnimplBehavior = MonUnimplBehavior.Halt;
+			// The current user is one for the whole program, and the shell tests log in as SYSTEM.
+			SintranPath.CurrentUser = "GUEST";
 			SintranEmulation.ResetUnimplementedMonReport();
 
 			// Programs WRITE. HELLO-P2 creates RESULT:DATA, and a test must never do that to the
@@ -303,7 +305,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			if (crash != null) TestContext.WriteLine($"[emulation-lane] RUN THREW: {crash}");
 
 			DumpMonCalls();
-			TestContext.WriteLine($"[emulation-lane] cycles={cycles} stopMode={_cpu.CpuRegisters.stopMode}");
+			TestContext.WriteLine($"[emulation-lane] cycles={cycles} stopMode={_cpu.StopMode}");
 			TestContext.WriteLine($"[emulation-lane] Output: \"{Escape(_consoleOutput.ToString())}\"");
 			TestContext.WriteLine(SintranEmulation.GetUnimplementedMonReport());
 
@@ -442,7 +444,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 				System.Text.StringBuilder mc = new System.Text.StringBuilder();
 				for (int i = 0; i < _monCalls.Count; i++) mc.Append($"  {i}: {_monCalls[i]}\r\n");
 				File.WriteAllText(resultFile,
-					$"crash={crash}\r\ncrashDetail={crashDetail}\r\ncycles={cycles}\r\nstopMode={_cpu.CpuRegisters.stopMode}\r\n"
+					$"crash={crash}\r\ncrashDetail={crashDetail}\r\ncycles={cycles}\r\nstopMode={_cpu.StopMode}\r\n"
 					+ $"sawFinished={sawFinished} sawMon0B={sawMon0B}\r\n"
 					+ $"outPath={outPath}\r\noutBytes={outLen} goldenBytes={goldenLen} lenGot={lenGot} firstDiff={firstDiff}\r\n"
 					+ $"monCalls={_monCalls.Count} (last 20):\r\n{mc}"
@@ -450,7 +452,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			}
 			catch { /* best effort */ }
 
-			TestContext.WriteLine($"[led-align] crash={crash} cycles={cycles} stopMode={_cpu.CpuRegisters.stopMode} Finished={sawFinished} MON0B={sawMon0B}");
+			TestContext.WriteLine($"[led-align] crash={crash} cycles={cycles} stopMode={_cpu.StopMode} Finished={sawFinished} MON0B={sawMon0B}");
 			TestContext.WriteLine($"[led-align] outPath={outPath} outBytes={outLen} goldenBytes={goldenLen} firstDiff={firstDiff}");
 			TestContext.WriteLine($"[led-align] result written to {resultFile}");
 			TestContext.WriteLine($"[led-align] Output: \"{Escape(console)}\"");
@@ -467,10 +469,10 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		private int RunUntilHalt(int maxCycles)
 		{
 			int cycles = 0;
-			while ((_cpu.CpuRegisters.stopMode & (StopMode.CRASHED | StopMode.HALT)) == 0
+			while ((_cpu.StopMode & (StopMode.CRASHED | StopMode.HALT)) == 0
 				&& cycles < maxCycles)
 			{
-				_cpu.ExecuteOneClockCycle(false);
+				_cpu.ExecuteOne();
 				cycles++;
 			}
 			return cycles;
@@ -536,7 +538,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			_cpu.LoadDOMFile(path, targetDomain: 1, autoStart: true);
 			RunUntilHalt(maxCycles: 2000000);
 
-			stop = _cpu.CpuRegisters.stopMode;
+			stop = _cpu.StopMode;
 			monCallCount = _monCalls.Count;
 			return _consoleOutput.ToString();
 		}
@@ -689,7 +691,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			int cycles = RunUntilHalt(maxCycles: 5000000);
 
 			string output = _consoleOutput.ToString();
-			StopMode stop = _cpu.CpuRegisters.stopMode;
+			StopMode stop = _cpu.StopMode;
 
 			TestContext.WriteLine($"{domName}: {_monCalls.Count} MON calls, {cycles} cycles, stopMode={stop}");
 			TestContext.WriteLine($"Output ({output.Length} chars): \"{Escape(output)}\"");
@@ -800,7 +802,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 
 			Assert.That(SintranEmulation.GetUnimplementedMonReport(), Does.Contain("No unimplemented"),
 				"The linker must not need a monitor call we have not implemented");
-			Assert.That((_cpu.CpuRegisters.stopMode & StopMode.CRASHED), Is.EqualTo((StopMode)0),
+			Assert.That((_cpu.StopMode & StopMode.CRASHED), Is.EqualTo((StopMode)0),
 				"The linker must not crash during startup");
 			Assert.That(opensFailed, Is.EqualTo(0),
 				"Every open must succeed - 73 failures here is the abbreviation and SYSTEM lookup being wrong again");
@@ -906,7 +908,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 
 			Assert.That(SintranEmulation.GetUnimplementedMonReport(), Does.Contain("No unimplemented"),
 				"PLANC must not need a monitor call we have not implemented");
-			Assert.That((_cpu.CpuRegisters.stopMode & StopMode.CRASHED), Is.EqualTo((StopMode)0),
+			Assert.That((_cpu.StopMode & StopMode.CRASHED), Is.EqualTo((StopMode)0),
 				"PLANC must not crash during startup");
 			Assert.That(output, Does.Contain("PLANC COMPILER"),
 				"PLANC must print its banner");
@@ -983,9 +985,9 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 
 			DumpMonCalls();
 
-			TestContext.WriteLine($"Stopped after {cycles} cycles, stopMode={_cpu.CpuRegisters.stopMode}");
+			TestContext.WriteLine($"Stopped after {cycles} cycles, stopMode={_cpu.StopMode}");
 
-			Assert.That((_cpu.CpuRegisters.stopMode & StopMode.CRASHED), Is.EqualTo((StopMode)0),
+			Assert.That((_cpu.StopMode & StopMode.CRASHED), Is.EqualTo((StopMode)0),
 				"The program must not crash - a crash here means a MON call or the CPU mishandled something a real program does");
 
 			// What the program actually prints. HELLO.DOM is FORTRAN-500, and the FORTRAN runtime

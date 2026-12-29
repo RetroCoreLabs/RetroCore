@@ -78,7 +78,7 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
                 // RaiseTrap parks the CPU (StopMode.WAIT) before calling us; a real THA handler
                 // dispatch does NOT park (it just installs the handler PC and continues), so clear
                 // WAIT here to model that path and let the single-instruction test loop terminate.
-                _cpu.regs.stopMode &= ~RetroCore.CPU.Base.StopMode.WAIT;
+                _cpu.SetStopMode(_cpu.StopMode & ~RetroCore.CPU.Base.StopMode.WAIT);
                 return true;
             }
         }

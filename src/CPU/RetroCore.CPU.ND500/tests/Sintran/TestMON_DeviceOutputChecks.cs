@@ -52,8 +52,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 	public class TestMON_DeviceOutputChecks
 	{
 		private CpuND500 _cpu;
-		private SystemBusAdapter _systemBus;
-		private GenericMachineMemory _mem;
+		private RetroCore.SystemBus.SystemBus _systemBus;
+		private RetroCore.SystemBus.SystemBus _mem;
 		private QueuedConsoleIO _testConsole;
 		private string _tempRoot;
 
@@ -102,8 +102,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[SetUp]
 		public void Setup()
 		{
-			_mem = new GenericMachineMemory(16 * 1024 * 1024);
-			_systemBus = new SystemBusAdapter(_mem);
+			_mem = TestMemory.Create(16 * 1024 * 1024);
+			_systemBus = _mem;
 			_mem.SetEndian(Endian.BigEndian);
 
 			_cpu = new CpuND500(new Registers(), _systemBus);
@@ -173,8 +173,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			ushort dc0_direct = 0x8000 | 2;
 			_cpu.SetDataCapability(0, 0, dc0_direct);
 
-			_mem.WriteMemoryL(PST_BASE + 1 * 4, (0u << 30) | (CODE_START >> 11));
-			_mem.WriteMemoryL(PST_BASE + 2 * 4, (0u << 30) | (DATA_START >> 11));
+			_mem.WriteMemory32(PST_BASE + 1 * 4, (0u << 30) | (CODE_START >> 11));
+			_mem.WriteMemory32(PST_BASE + 2 * 4, (0u << 30) | (DATA_START >> 11));
 		}
 
 		/// <summary>
@@ -218,8 +218,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		/// <summary>Write an ASCII string and a {length, pointer} descriptor pointing at it.</summary>
 		private void WriteDescriptor(uint descAddress, uint textAddress, string text)
 		{
-			_mem.WriteMemoryL(descAddress, (uint)text.Length);
-			_mem.WriteMemoryL(descAddress + 4, textAddress);
+			_mem.WriteMemory32(descAddress, (uint)text.Length);
+			_mem.WriteMemory32(descAddress + 4, textAddress);
 			for (int i = 0; i < text.Length; i++)
 			{
 				_mem.WriteMemory(textAddress + (uint)i, (byte)text[i]);
@@ -243,16 +243,16 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			int cycles = 0;
 			const int maxCycles = 2000;
 			while (_cpu.regs.PC < endAddress
-				&& (_cpu.CpuRegisters.stopMode & (StopMode.CRASHED | StopMode.HALT)) == 0
+				&& (_cpu.StopMode & (StopMode.CRASHED | StopMode.HALT)) == 0
 				&& cycles < maxCycles)
 			{
-				_cpu.ExecuteOneClockCycle(false);
+				_cpu.ExecuteOne();
 				cycles++;
 			}
 
 			Assert.That(cycles, Is.LessThan(maxCycles),
 				$"Calls did not complete after {maxCycles} cycles. PC=0x{_cpu.regs.PC:X8}");
-			Assert.That((_cpu.CpuRegisters.stopMode & StopMode.CRASHED), Is.EqualTo((StopMode)0),
+			Assert.That((_cpu.StopMode & StopMode.CRASHED), Is.EqualTo((StopMode)0),
 				"CPU crashed - a MON handler threw or trapped instead of returning a result");
 		}
 
@@ -262,15 +262,15 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			WriteDescriptor(NAME_DESC, NAME_TEXT, "OUTTEST");
 			WriteDescriptor(TYPE_DESC, TYPE_TEXT, "DATA");
 
-			_mem.WriteMemoryL(PARAM_0, 0);   // FileNo 0 = allocate one for me
-			_mem.WriteMemoryL(PARAM_1, ACCESS_SEQUENTIAL_READ);
+			_mem.WriteMemory32(PARAM_0, 0);   // FileNo 0 = allocate one for me
+			_mem.WriteMemory32(PARAM_1, ACCESS_SEQUENTIAL_READ);
 
 			RunCalls(AssembleCallg(MON_OPEN, PARAM_0, PARAM_1, NAME_DESC, TYPE_DESC));
 
 			Assert.That(_cpu.regs.ST.K, Is.False,
 				$"Setup failed: could not open the file read-only (SINTRAN error {_cpu.regs.I1} decimal)");
 
-			return _mem.ReadMemoryL(PARAM_0);
+			return _mem.ReadMemory32(PARAM_0);
 		}
 
 		// ─────────────────────────────────────────────────────────────
@@ -318,8 +318,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[Test]
 		public void M8OUT_DeviceInNoClass_IsRefused()
 		{
-			_mem.WriteMemoryL(PARAM_0, DEVICE_IN_NO_CLASS);
-			_mem.WriteMemoryL(PARAM_1, DATA_BUFFER);
+			_mem.WriteMemory32(PARAM_0, DEVICE_IN_NO_CLASS);
+			_mem.WriteMemory32(PARAM_1, DATA_BUFFER);
 			WriteBytes(DATA_BUFFER, new byte[] { (byte)'H', (byte)'I', 0, 0, 0, 0, 0, 0 });
 
 			RunCalls(AssembleCallg(MON_M8OUT, PARAM_0, PARAM_1));
@@ -340,8 +340,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[Test]
 		public void M8OUT_FileNumber_IsRefusedAsIllegalParameter()
 		{
-			_mem.WriteMemoryL(PARAM_0, 70);   // inside the mass-storage range 64-127
-			_mem.WriteMemoryL(PARAM_1, DATA_BUFFER);
+			_mem.WriteMemory32(PARAM_0, 70);   // inside the mass-storage range 64-127
+			_mem.WriteMemory32(PARAM_1, DATA_BUFFER);
 
 			RunCalls(AssembleCallg(MON_M8OUT, PARAM_0, PARAM_1));
 
@@ -356,9 +356,9 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[Test]
 		public void DVOUTS_DeviceInNoClass_IsRefused()
 		{
-			_mem.WriteMemoryL(PARAM_0, DEVICE_IN_NO_CLASS);
-			_mem.WriteMemoryL(PARAM_1, 2);
-			_mem.WriteMemoryL(PARAM_2, DATA_BUFFER);
+			_mem.WriteMemory32(PARAM_0, DEVICE_IN_NO_CLASS);
+			_mem.WriteMemory32(PARAM_1, 2);
+			_mem.WriteMemory32(PARAM_2, DATA_BUFFER);
 			WriteBytes(DATA_BUFFER, new byte[] { (byte)'H', (byte)'I' });
 
 			RunCalls(AssembleCallg(MON_DVOUTS, PARAM_0, PARAM_1, PARAM_2));
@@ -407,9 +407,9 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		{
 			uint fileNo = OpenFileReadOnly();
 
-			_mem.WriteMemoryL(PARAM_0, fileNo);
-			_mem.WriteMemoryL(PARAM_1, 2);
-			_mem.WriteMemoryL(PARAM_2, DATA_BUFFER);
+			_mem.WriteMemory32(PARAM_0, fileNo);
+			_mem.WriteMemory32(PARAM_1, 2);
+			_mem.WriteMemory32(PARAM_2, DATA_BUFFER);
 			WriteBytes(DATA_BUFFER, new byte[] { (byte)'H', (byte)'I' });
 
 			RunCalls(AssembleCallg(MON_DVOUTS, PARAM_0, PARAM_1, PARAM_2));
@@ -428,8 +428,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		{
 			uint fileNo = OpenFileReadOnly();
 
-			_mem.WriteMemoryL(PARAM_0, fileNo);
-			_mem.WriteMemoryL(PARAM_1, DATA_BUFFER);
+			_mem.WriteMemory32(PARAM_0, fileNo);
+			_mem.WriteMemory32(PARAM_1, DATA_BUFFER);
 			WriteBytes(DATA_BUFFER, new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 });
 
 			RunCalls(AssembleCallg(MON_B8OUT, PARAM_0, PARAM_1));
@@ -458,9 +458,9 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		{
 			const uint callerPointer = 0x0801CA58;   // the shape of value NC actually keeps in I1
 
-			_mem.WriteMemoryL(PARAM_0, DEVICE_CONSOLE);
-			_mem.WriteMemoryL(PARAM_1, 2);
-			_mem.WriteMemoryL(PARAM_2, DATA_BUFFER);
+			_mem.WriteMemory32(PARAM_0, DEVICE_CONSOLE);
+			_mem.WriteMemory32(PARAM_1, 2);
+			_mem.WriteMemory32(PARAM_2, DATA_BUFFER);
 			WriteBytes(DATA_BUFFER, new byte[] { (byte)'H', (byte)'I' });
 
 			byte[] call = AssembleCallg(MON_DVOUTS, PARAM_0, PARAM_1, PARAM_2);
@@ -475,10 +475,10 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			uint endAddress = CODE_START + (uint)call.Length;
 			int cycles = 0;
 			while (_cpu.regs.PC < endAddress
-				&& (_cpu.CpuRegisters.stopMode & (StopMode.CRASHED | StopMode.HALT)) == 0
+				&& (_cpu.StopMode & (StopMode.CRASHED | StopMode.HALT)) == 0
 				&& cycles < 2000)
 			{
-				_cpu.ExecuteOneClockCycle(false);
+				_cpu.ExecuteOne();
 				cycles++;
 			}
 

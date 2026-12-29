@@ -28,8 +28,8 @@ namespace RetroCore.CPU.ND500.Tests
 	public class TestND500_NestedRunState
 	{
 		private CpuND500 _cpu;
-		private SystemBusAdapter _systemBus;
-		private GenericMachineMemory _mem;
+		private RetroCore.SystemBus.SystemBus _systemBus;
+		private RetroCore.SystemBus.SystemBus _mem;
 
 		private const uint PST_BASE = 0x110000;
 		private const uint DITBASE = 0x100000;
@@ -37,8 +37,8 @@ namespace RetroCore.CPU.ND500.Tests
 		[SetUp]
 		public void Setup()
 		{
-			_mem = new GenericMachineMemory(16 * 1024 * 1024);
-			_systemBus = new SystemBusAdapter(_mem);
+			_mem = TestMemory.Create(16 * 1024 * 1024);
+			_systemBus = _mem;
 			_mem.SetEndian(Endian.BigEndian);
 			_cpu = new CpuND500(new Registers(), _systemBus);
 

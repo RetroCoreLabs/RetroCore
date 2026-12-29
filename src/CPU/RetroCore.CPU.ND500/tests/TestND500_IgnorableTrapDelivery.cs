@@ -123,13 +123,13 @@ namespace RetroCore.CPU.ND500.Tests
 
             TestContext.Out.WriteLine(
                 $"  OTE1 bit9={(enableOverflowTrap ? "SET" : "clear")}  ->  O flag={regs.ST.O}  "
-                + $"threw={trapped}  stopMode={regs.stopMode}  lastTrap={cpu.LastTrapReason}");
+                + $"threw={trapped}  stopMode={cpu.StopMode}  lastTrap={cpu.LastTrapReason}");
 
             // "Delivered" means the machine LEFT the instruction stream: it jumped to the
             // handler, stopped, or threw. Comparing PC against the handler address is what
             // distinguishes a real dispatch from an ordinary retire.
             bool jumpedToHandler = regs.PC == 0x3000;
-            return trapped || regs.stopMode != 0 || jumpedToHandler;
+            return trapped || cpu.StopMode != 0 || jumpedToHandler;
         }
 
         /// <summary>

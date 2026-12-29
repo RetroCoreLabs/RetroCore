@@ -58,8 +58,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
         private const long MAX_INSTRUCTIONS = 4_000_000;
 
         private CpuND500 _cpu;
-        private SystemBusAdapter _systemBus;
-        private GenericMachineMemory _mem;
+        private RetroCore.SystemBus.SystemBus _systemBus;
+        private RetroCore.SystemBus.SystemBus _mem;
         private QueuedConsoleIO _console;
         private string _scratchBase;
 
@@ -105,8 +105,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
             global::RetroCore.CPU.ND500.Sintran.SintranEmulation.DeterministicClock =
                 new DateTime(1990, 1, 1, 12, 0, 0, DateTimeKind.Utc);
 
-            _mem = new GenericMachineMemory(16 * 1024 * 1024);
-            _systemBus = new SystemBusAdapter(_mem);
+            _mem = TestMemory.Create(16 * 1024 * 1024);
+            _systemBus = _mem;
             _mem.SetEndian(Endian.BigEndian);
 
             _cpu = new CpuND500(new Registers(), _systemBus);
@@ -163,12 +163,12 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
             uint crashPc = 0;
 
             while (instr < MAX_INSTRUCTIONS &&
-                   (_cpu.CpuRegisters.stopMode & (StopMode.CRASHED | StopMode.HALT)) == 0)
+                   (_cpu.StopMode & (StopMode.CRASHED | StopMode.HALT)) == 0)
             {
                 uint pcBefore = _cpu.Registers.PC;
                 try
                 {
-                    _cpu.ExecuteOneClockCycle(false);
+                    _cpu.ExecuteOne();
                 }
                 catch (Exception ex)
                 {
@@ -187,7 +187,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
             TestContext.WriteLine("  NC OBJECT-OUTPUT PATH — RESULT");
             TestContext.WriteLine("═══════════════════════════════════════════════════════");
             TestContext.WriteLine($"Instructions executed: {instr:N0}");
-            TestContext.WriteLine($"Final PC: 0x{_cpu.Registers.PC:X8}, StopMode: {_cpu.CpuRegisters.stopMode}");
+            TestContext.WriteLine($"Final PC: 0x{_cpu.Registers.PC:X8}, StopMode: {_cpu.StopMode}");
             if (crash != null)
                 TestContext.WriteLine($"Stopped by exception at PC 0x{crashPc:X8}: {crash.GetType().Name}: {crash.Message}");
 

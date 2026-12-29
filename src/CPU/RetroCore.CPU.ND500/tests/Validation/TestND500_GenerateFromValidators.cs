@@ -171,7 +171,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation
 
             // Navigate from bin/Debug/net10.0 up to project root, then to Validation
             var projectRoot = Path.GetFullPath(Path.Combine(binDir, "..", "..", ".."));
-            return Path.Combine(projectRoot, "Validation");
+            return TestContext.CurrentContext.WorkDirectory; // not the source folder: a test leaves nothing there
         }
 
         /// <summary>

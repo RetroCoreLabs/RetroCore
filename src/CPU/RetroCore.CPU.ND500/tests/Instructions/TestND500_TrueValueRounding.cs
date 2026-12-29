@@ -151,8 +151,8 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         private static void Run(ushort opcode, bool twoOperands, ulong a1, ulong a2, bool isDouble,
             out ulong result, out ulong dest, out bool z, out bool s)
         {
-            var mem = new GenericMachineMemory(512 * 1024);
-            var cpu = new CpuND500(new Registers(), new SystemBusAdapter(mem));
+            var mem = TestMemory.Create(512 * 1024);
+            var cpu = new CpuND500(new Registers(), mem);
             uint p = CodeAddress;
             mem.WriteMemory(p++, (byte)(opcode >> 8));
             mem.WriteMemory(p++, (byte)opcode);
@@ -168,13 +168,13 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
             long cycles = 0;
             do
             {
-                cpu.ExecuteOneClockCycle(false);
+                cpu.ExecuteOne();
                 if (++cycles > 100000)
                 {
                     Assert.Fail($"instruction did not finish, PC=0x{cpu.regs.PC:X8}");
                 }
             }
-            while (cpu.regs.Cycles > 0);
+            while (false);
 
             result = isDouble ? ((ulong)cpu.regs.A1 << 32) | cpu.regs.E1 : cpu.regs.A1;
             dest = 0;
@@ -186,7 +186,7 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
             s = cpu.regs.ST.S;
         }
 
-        private static uint WriteAbsolute(GenericMachineMemory mem, uint p, uint address)
+        private static uint WriteAbsolute(RetroCore.SystemBus.SystemBus mem, uint p, uint address)
         {
             mem.WriteMemory(p++, 0xC4);
             for (int i = 3; i >= 0; i--)
@@ -196,7 +196,7 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
             return p;
         }
 
-        private static void WriteValue(GenericMachineMemory mem, uint address, ulong v, int bytes)
+        private static void WriteValue(RetroCore.SystemBus.SystemBus mem, uint address, ulong v, int bytes)
         {
             for (int i = 0; i < bytes; i++)
             {

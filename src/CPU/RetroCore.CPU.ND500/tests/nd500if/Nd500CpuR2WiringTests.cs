@@ -35,7 +35,7 @@ namespace RetroCore.CPU.ND500.Tests
         {
             var nd500IF = new NDBusND500IF(thumbwheel: 0);
             var cpu = new CpuND500(new Registers(),
-                new SystemBusAdapter(new GenericMachineMemory(1024 * 1024)));
+                TestMemory.Create(1024 * 1024));
 
             var bridge = nd500IF.AttachRealCpu(cpu);
             try
@@ -44,7 +44,7 @@ namespace RetroCore.CPU.ND500.Tests
                 Assert.That(cpu.MonitorCallSink, Is.SameAs(bridge), "MON sink wired (emulated MON layer disabled)");
                 Assert.That(cpu.TrapSink, Is.SameAs(bridge), "trap sink wired");
                 Assert.That(cpu.RunThreadActive, Is.True, "run thread started");
-                Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT),
+                Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT),
                     "thread starts PARKED (WAIT = the microcode IDLE state)");
             }
             finally
@@ -59,7 +59,7 @@ namespace RetroCore.CPU.ND500.Tests
         {
             var nd500IF = new NDBusND500IF(thumbwheel: 0);
             var cpu = new CpuND500(new Registers(),
-                new SystemBusAdapter(new GenericMachineMemory(1024 * 1024)));
+                TestMemory.Create(1024 * 1024));
 
             var bridge = nd500IF.AttachRealCpu(cpu, startRunThread: false);
             try
@@ -84,7 +84,7 @@ namespace RetroCore.CPU.ND500.Tests
             // completion) and FINISHED must appear.
             var nd500IF = new NDBusND500IF(thumbwheel: 0);
             var cpu = new CpuND500(new Registers(),
-                new SystemBusAdapter(new GenericMachineMemory(1024 * 1024)));
+                TestMemory.Create(1024 * 1024));
 
             var bridge = nd500IF.AttachRealCpu(cpu);
             try
@@ -131,7 +131,7 @@ namespace RetroCore.CPU.ND500.Tests
                 for (int i = 0; i < 500 && !ranAndStopped; i++)
                 {
                     System.Threading.Thread.Sleep(10);
-                    ranAndStopped = cpu.regs.stopMode != StopMode.NONE;
+                    ranAndStopped = cpu.StopMode != StopMode.NONE;
                 }
                 Assert.That(ranAndStopped, Is.True, "woken CPU ran and stopped");
 

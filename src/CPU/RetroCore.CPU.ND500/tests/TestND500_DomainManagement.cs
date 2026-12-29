@@ -38,16 +38,16 @@ namespace RetroCore.CPU.ND500.Tests
         // Same real-world sample the existing DOM loading tests use
         private const string TEST_DOM_FILE = @"D:\ND\500\FraTor\nc\nc-a06.dom";
 
-        private GenericMachineMemory mem;
-        private SystemBusAdapter systemBus;
+        private RetroCore.SystemBus.SystemBus mem;
+        private RetroCore.SystemBus.SystemBus systemBus;
         private CpuND500 cpu;
         private Registers regs;
 
         [SetUp]
         public void Setup()
         {
-            mem = new GenericMachineMemory(16 * 1024 * 1024);
-            systemBus = new SystemBusAdapter(mem);
+            mem = TestMemory.Create(16 * 1024 * 1024);
+            systemBus = mem;
             cpu = new CpuND500(new Registers(), systemBus);
             // NOTE: CpuND500's constructor ignores the Registers argument and creates
             // its own instance - the live registers are cpu.CpuRegisters.

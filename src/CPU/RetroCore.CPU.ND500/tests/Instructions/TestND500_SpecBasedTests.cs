@@ -1802,8 +1802,8 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         public void ENTT_InTrapContext_PerSpec()
         {
             // Create CPU with memory
-            var mem = new GenericMachineMemory(16 * 1024 * 1024);
-            var systemBus = new SystemBusAdapter(mem);
+            var mem = TestMemory.Create(16 * 1024 * 1024);
+            var systemBus = mem;
             var cpu = new CpuND500(new Registers(), systemBus);
             var regs = cpu.regs;
 
@@ -1847,9 +1847,9 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
             // Execute instruction
             do
             {
-                cpu.ExecuteOneClockCycle(false);
+                cpu.ExecuteOne();
             }
-            while (regs.Cycles > 0);
+            while (false);
 
             // Verify results per ND-500 Reference Manual Section 13.10
             uint expectedB = trapHandlerAddress + 256;  // B := THA + 256
@@ -1896,7 +1896,7 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         /// <summary>
         /// Helper to read a 32-bit big-endian word from memory
         /// </summary>
-        private static uint ReadWord(GenericMachineMemory mem, uint address)
+        private static uint ReadWord(RetroCore.SystemBus.SystemBus mem, uint address)
         {
             return ((uint)mem.ReadMemory(address) << 24) |
                    ((uint)mem.ReadMemory(address + 1) << 16) |

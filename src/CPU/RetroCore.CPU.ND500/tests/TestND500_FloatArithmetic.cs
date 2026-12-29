@@ -36,15 +36,15 @@ namespace RetroCore.CPU.ND500.Tests
     public class TestND500_FloatArithmetic
     {
         private CpuND500 _cpu;
-        private GenericMachineMemory _mem;
+        private RetroCore.SystemBus.SystemBus _mem;
         private Registers _regs;
 
         [SetUp]
         public void Setup()
         {
             // 512KB memory for heap allocations
-            _mem = new GenericMachineMemory(512 * 1024);
-            var systemBus = new SystemBusAdapter(_mem);
+            _mem = TestMemory.Create(512 * 1024);
+            var systemBus = _mem;
             _regs = new Registers();
             _cpu = new CpuND500(_regs, systemBus);
         }

@@ -63,7 +63,7 @@ namespace RetroCore.CPU.ND500.Tests.Diagnostics
 
             // Every capped log in the emulator, by its <Name> part.
             var capped = new SortedSet<string>(StringComparer.Ordinal);
-            foreach (string file in CsFiles(Path.Combine(root, "Emulated.HW")))
+            foreach (string file in CsFiles(root))
             {
                 foreach (Match m in CapField.Matches(File.ReadAllText(file)))
                 {
@@ -76,7 +76,7 @@ namespace RetroCore.CPU.ND500.Tests.Diagnostics
             // Diag<Name>Log cannot be the one dumping it.
             var announcing = new List<string>();
             var silent = new List<string>();
-            string[] searchDirs = { "Emulated.HW", "Emulated.Tests", "RetroCore.CPU.ND500.Tests" };
+            string[] searchDirs = { "CPU/RetroCore.CPU.ND100", "CPU/RetroCore.CPU.ND500", "Buses/RetroCore.Buses.NDBus", "Machines/NorskData" };
 
             foreach (string name in capped)
             {
@@ -149,7 +149,7 @@ namespace RetroCore.CPU.ND500.Tests.Diagnostics
         private static string RepoRoot()
         {
             DirectoryInfo? d = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
-            while (d != null && !Directory.Exists(Path.Combine(d.FullName, "Emulated.HW")))
+            while (d != null && !Directory.Exists(Path.Combine(d.FullName, "CPU", "RetroCore.CPU.ND500")))
             {
                 d = d.Parent;
             }

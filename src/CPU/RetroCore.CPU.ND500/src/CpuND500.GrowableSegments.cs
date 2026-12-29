@@ -7,7 +7,7 @@
 
 using System;
 using System.IO;
-using RetroCore.Buses.NDBus.Configuration;
+using RetroCore.Abstractions.Configuration; using RetroCore.Buses.NDBus.Configuration;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
 namespace RetroCore.CPU.ND500

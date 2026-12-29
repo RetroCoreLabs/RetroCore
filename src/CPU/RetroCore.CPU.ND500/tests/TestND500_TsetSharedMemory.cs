@@ -46,15 +46,15 @@ namespace RetroCore.CPU.ND500.Tests
             int cycles = 0;
             do
             {
-                cpu.ExecuteOneClockCycle(false);
+                cpu.ExecuteOne();
                 Assert.That(++cycles, Is.LessThan(10000), "the instruction did not finish");
             }
-            while (cpu.regs.Cycles > 0);
+            while (false);
         }
 
         private static CpuND500 NewCpuOn(RAM pool)
         {
-            var cpu = new CpuND500(new Registers(), new SystemBusAdapter(new GenericMachineMemory(1024 * 1024)));
+            var cpu = new CpuND500(new Registers(), TestMemory.Create(1024 * 1024));
             cpu.SetMpmMemory(pool, POOL_BYTES);
             return cpu;
         }

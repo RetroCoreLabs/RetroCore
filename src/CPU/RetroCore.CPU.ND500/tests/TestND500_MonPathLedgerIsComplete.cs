@@ -45,10 +45,10 @@ namespace RetroCore.CPU.ND500.Tests
     public class TestND500_MonPathLedgerIsComplete
     {
         private const string LedgerRelativePath =
-            @"Emulated.HW\ND\CPU\ND500\Servicer\MON-PATH-LEDGER.md";
+            "CPU/RetroCore.CPU.ND500/src/Servicer/MON-PATH-LEDGER.md";
 
         private const string ServicerRelativePath =
-            @"Emulated.HW\ND\CPU\ND500\Servicer\Nd500MicrocodeServicer.cs";
+            "CPU/RetroCore.CPU.ND500/src/Servicer/Nd500MicrocodeServicer.cs";
 
         /// <summary>
         /// Walks up from the test assembly to the directory holding RetroCore.sln.
@@ -65,13 +65,13 @@ namespace RetroCore.CPU.ND500.Tests
             DirectoryInfo dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
             while (dir != null)
             {
-                if (File.Exists(Path.Combine(dir.FullName, "RetroCore.sln")))
+                if (File.Exists(Path.Combine(dir.FullName, "RetroCore.slnx")))
                     return dir.FullName;
                 dir = dir.Parent;
             }
 
             Assert.Fail(
-                "FAILING, NOT SKIPPING: could not find RetroCore.sln walking up from "
+                "FAILING, NOT SKIPPING: could not find RetroCore.slnx walking up from "
                 + $"'{TestContext.CurrentContext.TestDirectory}'. This test guards the MON path "
                 + "ledger, and a guard that quietly disappears when it cannot find its inputs is "
                 + "worse than no guard - a skipped run still prints \"Test Run Successful\".");

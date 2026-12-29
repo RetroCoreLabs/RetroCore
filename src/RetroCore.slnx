@@ -142,6 +142,7 @@
     <Project Path="CPU/RetroCore.CPU.MCS51/tests/RetroCore.CPU.MCS51.Tests.csproj" />
     <Project Path="CPU/RetroCore.CPU.MOS6502/src/RetroCore.CPU.MOS6502.csproj" />
     <Project Path="CPU/RetroCore.CPU.MOS6502/tests/RetroCore.CPU.MOS6502.Tests.csproj" />
+    <Project Path="CPU/RetroCore.CPU.ND500/tests/RetroCore.CPU.ND500.Tests.csproj" />
     <Project Path="CPU/RetroCore.CPU.ND500.Common/src/RetroCore.CPU.ND500.Common.csproj" />
     <Project Path="CPU/RetroCore.CPU.ND500.Common/tests/RetroCore.CPU.ND500.Common.Tests.csproj" />
     <Project Path="CPU/RetroCore.CPU.Microcode.ND5000UC/src/RetroCore.CPU.Microcode.ND5000UC.csproj" />

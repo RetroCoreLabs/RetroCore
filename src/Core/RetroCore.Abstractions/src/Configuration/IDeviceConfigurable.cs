@@ -5,7 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-namespace RetroCore.Buses.NDBus.Configuration
+namespace RetroCore.Abstractions.Configuration
 {
     /// <summary>
     /// Implemented by a component (CPU, controller, device) that exposes named settings for

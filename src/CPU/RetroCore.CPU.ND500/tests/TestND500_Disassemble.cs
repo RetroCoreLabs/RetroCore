@@ -27,8 +27,8 @@ namespace RetroCore.CPU.ND500.Tests
         // Test file path
         private const string TEST_DOM_FILE = @"D:\ND\500\FraTor\nc\nc-a06.dom";
 
-        private GenericMachineMemory mem;
-        private SystemBusAdapter systemBus;
+        private RetroCore.SystemBus.SystemBus mem;
+        private RetroCore.SystemBus.SystemBus systemBus;
         private CpuND500 cpu;
         private Registers regs;
 
@@ -36,8 +36,8 @@ namespace RetroCore.CPU.ND500.Tests
         public void Setup()
         {
             // Create 16MB physical memory for ND-500
-            mem = new GenericMachineMemory(16 * 1024 * 1024);
-            systemBus = new SystemBusAdapter(mem);
+            mem = TestMemory.Create(16 * 1024 * 1024);
+            systemBus = mem;
 
             // Create registers
             regs = new Registers();

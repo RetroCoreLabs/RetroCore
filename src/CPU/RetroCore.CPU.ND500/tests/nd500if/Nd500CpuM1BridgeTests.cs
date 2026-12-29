@@ -92,8 +92,8 @@ namespace RetroCore.CPU.ND500.Tests
             hostMem = new FakeHost();
             servicer = new Nd500MicrocodeServicer(hostMem, Nd500Generation.ND500);
 
-            var mem = new GenericMachineMemory(MEMSIZE);
-            cpu = new CpuND500(new Registers(), new SystemBusAdapter(mem));
+            var mem = TestMemory.Create(MEMSIZE);
+            cpu = new CpuND500(new Registers(), mem);
             // MPM window so CPU virtual reads (MMU off: VA = PA) have a real store
             cpu.SetMpmMemory(new RAM(MPM_BASE, MPM_SIZE, "m1-mpm"), MPM_SIZE);
 
@@ -180,7 +180,7 @@ namespace RetroCore.CPU.ND500.Tests
                 "activation message stays WAITING while the process runs");
             Assert.That(servicer.ActiveProcessMessageAddress, Is.EqualTo(MSG23));
             Assert.That(cpu.regs.PC, Is.EqualTo(0x00001234), "P loaded from the 21B image (register 0 = P [D])");
-            Assert.That(cpu.regs.stopMode, Is.EqualTo(StopMode.NONE), "CPU armed for execution");
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.NONE), "CPU armed for execution");
         }
 
         // ═══════════════════════════════════════════════════════
@@ -215,7 +215,7 @@ namespace RetroCore.CPU.ND500.Tests
             uint resume = cpu.HandleIndirectSegmentCall(SEG31_CAPABILITY, 0xFF);
 
             Assert.That(resume, Is.EqualTo(0x00001042), "resume point = CALLG return address");
-            Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT),
+            Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT),
                 "CPU parks awaiting the 3MONCO restart");
 
             // The MOCALL stop record landed in the ACTIVATION message [V §3.10]:
@@ -283,7 +283,7 @@ namespace RetroCore.CPU.ND500.Tests
 
             cpu.HandleIndirectSegmentCall(SEG31_CAPABILITY, 0x01);
 
-            Assert.That(cpu.regs.stopMode & StopMode.HALT, Is.EqualTo(StopMode.HALT),
+            Assert.That(cpu.StopMode & StopMode.HALT, Is.EqualTo(StopMode.HALT),
                 "honest halt when the sink cannot take the call");
             Assert.That(hostMem.AnswerWrittenCalls, Is.Empty, "nothing was answered");
         }
@@ -318,7 +318,7 @@ namespace RetroCore.CPU.ND500.Tests
             // and wake the thread. With PC pointing at zeroed MPM the CPU will
             // quickly stop again (illegal instruction) - the assertion is only
             // that the taken start WOKE it (it left the parked state).
-            cpu.regs.stopMode = StopMode.WAIT;
+            cpu.SetStopMode(StopMode.WAIT);
             cpu.StartRunThread("m1-test-cpu");
             try
             {
@@ -337,7 +337,7 @@ namespace RetroCore.CPU.ND500.Tests
                 bool ranAndStopped = false;
                 for (int i = 0; i < 500; i++)
                 {
-                    if (cpu.regs.stopMode != StopMode.NONE)
+                    if (cpu.StopMode != StopMode.NONE)
                     {
                         ranAndStopped = true;
                         break;

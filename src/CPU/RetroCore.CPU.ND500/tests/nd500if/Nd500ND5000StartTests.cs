@@ -73,7 +73,7 @@ namespace RetroCore.CPU.ND500.Tests
         {
             hostMem = new FakeHost();
             servicer = new Nd500MicrocodeServicer(hostMem, Nd500Generation.ND5000);
-            cpu = new CpuND500(new Registers(), new SystemBusAdapter(new GenericMachineMemory(1024 * 1024)));
+            cpu = new CpuND500(new Registers(), TestMemory.Create(1024 * 1024));
             mpm = new RAM(MPM_BASE, MPM_SIZE, "samson-mpm");
             cpu.SetMpmMemory(mpm, MPM_SIZE);
             bridge = new Nd500CpuProcessBridge(cpu, servicer);
@@ -132,7 +132,7 @@ namespace RetroCore.CPU.ND500.Tests
             Assert.That(cpu.regs.E1, Is.EqualTo(0xEEEE0001), "E1 @0x30 [V]");
             Assert.That(cpu.regs.CED, Is.EqualTo(2), "CED @0x5C [V]");
             Assert.That(cpu.regs.CAD, Is.EqualTo(3), "CAD @0x60 [V]");
-            Assert.That(cpu.regs.stopMode, Is.EqualTo(StopMode.NONE), "CPU armed - EXECUTE at loaded P");
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.NONE), "CPU armed - EXECUTE at loaded P");
         }
 
         [Test]
@@ -181,7 +181,7 @@ namespace RetroCore.CPU.ND500.Tests
 
             Assert.That(MsgStatus(), Is.EqualTo((ushort)N5MessageStatus.Answer), "stop answered in place");
             Assert.That(hostMem.ReadNd100Word(MSG23 + (uint)(N5MessageOffsets.MCNO * 2)), Is.EqualTo(0x41));
-            Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT), "parked");
+            Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT), "parked");
         }
 
         [Test]
@@ -200,7 +200,7 @@ namespace RetroCore.CPU.ND500.Tests
             cpu.PendingCallArgCount = 0;
             cpu.PendingCallReturnAddress = 0x00001240;
             cpu.HandleIndirectSegmentCall(0x801F, 0x41);
-            Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT), "precondition: parked");
+            Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT), "precondition: parked");
             cpu.regs.PC = 0x00003333; // the live (post-stop) P
 
             const uint MSG25 = 0x2600;
@@ -211,7 +211,7 @@ namespace RetroCore.CPU.ND500.Tests
             hostMem.WriteNd100Word(MSG25 + (uint)(N5MessageOffsets.MICFU * 2), (ushort)N5MicroFunction.TrapContinue);
             servicer.ProcessChain(MSG25);
 
-            Assert.That(cpu.regs.stopMode, Is.EqualTo(StopMode.NONE), "resumed");
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.NONE), "resumed");
             Assert.That(cpu.regs.PC, Is.EqualTo(0x00003333),
                 "live P preserved - NOT rewound to the stale block's 0x1234 (R2-6/R2-5)");
         }
@@ -233,7 +233,7 @@ namespace RetroCore.CPU.ND500.Tests
             cpu.PendingCallArgCount = 0;
             cpu.PendingCallReturnAddress = 0x00001240;
             cpu.HandleIndirectSegmentCall(0x801F, 0x41);
-            Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT), "precondition: parked");
+            Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT), "precondition: parked");
 
             const uint MSG26 = 0x2600;
             hostMem.WriteNd100Word(MSG26 + 0, 0xFFFF);
@@ -243,7 +243,7 @@ namespace RetroCore.CPU.ND500.Tests
             hostMem.WriteNd100Word(MSG26 + (uint)(N5MessageOffsets.MICFU * 2), (ushort)N5MicroFunction.WaitMonitorCall);
             servicer.ProcessChain(MSG26);
 
-            Assert.That(cpu.regs.stopMode, Is.EqualTo(StopMode.NONE), "resumed");
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.NONE), "resumed");
             Assert.That(cpu.regs.PC, Is.EqualTo(0x00005678),
                 "the process NAMED by the 26B message runs, not the one that happened to be loaded");
         }

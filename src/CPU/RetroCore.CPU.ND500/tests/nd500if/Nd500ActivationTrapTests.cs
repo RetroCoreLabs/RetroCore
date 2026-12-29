@@ -109,7 +109,7 @@ namespace RetroCore.CPU.ND500.Tests
         {
             hostMem = new FakeHost();
             servicer = new Nd500MicrocodeServicer(hostMem, Nd500Generation.ND5000);
-            cpu = new CpuND500(new Registers(), new SystemBusAdapter(new GenericMachineMemory(1024 * 1024)));
+            cpu = new CpuND500(new Registers(), TestMemory.Create(1024 * 1024));
             mpm = new RAM(MPM_BASE, MPM_SIZE, "activation-trap-mpm");
             cpu.SetMpmMemory(mpm, MPM_SIZE);
             _ = new Nd500CpuProcessBridge(cpu, servicer);
@@ -173,7 +173,7 @@ namespace RetroCore.CPU.ND500.Tests
             servicer.ProcessChain(MSG23);
 
             Assert.That(servicer.ActiveProcessMessageAddress, Is.EqualTo(MSG23), "precondition: start taken");
-            Assert.That(cpu.regs.stopMode, Is.EqualTo(StopMode.NONE), "precondition: armed");
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.NONE), "precondition: armed");
             Assert.That(cpu.regs.PC, Is.EqualTo(INSTR), "precondition: P from the block");
             Assert.That(cpu.regs.ST1 & PRT_BIT, Is.EqualTo(st1InBlock & PRT_BIT),
                 "precondition: status bit 29 as the block gave it");
@@ -242,7 +242,7 @@ namespace RetroCore.CPU.ND500.Tests
             // The process parks on a page fault before it has run anything, the way the measured
             // LINKER-B01 read does.
             cpu.RaiseTrap(CpuND500.TrapCondition.PGF, trapAddress: INSTR, dataAddress: 0x00345678);
-            Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT), "precondition: parked");
+            Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT), "precondition: parked");
             Assert.That(cpu.regs.PC, Is.EqualTo(INSTR), "precondition: parked on the instruction at P");
             Assert.That(cpu.regs.I1, Is.EqualTo(1u), "precondition: nothing has run");
 
@@ -253,7 +253,7 @@ namespace RetroCore.CPU.ND500.Tests
 
             BuildMessage(MSG25, N5MicroFunction.TrapContinue);
             servicer.ProcessChain(MSG25);
-            Assert.That(cpu.regs.stopMode, Is.EqualTo(StopMode.NONE), "precondition: resumed");
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.NONE), "precondition: resumed");
             Assert.That(cpu.regs.PC, Is.EqualTo(INSTR), "precondition: resumed in place");
 
             int steps = cpu.RunUntilStop(1);
@@ -291,12 +291,12 @@ namespace RetroCore.CPU.ND500.Tests
             var pcb = cpu.GetPCB((byte)cpu.regs.CAD);
             TestContext.Out.WriteLine(
                 $"  after {steps} step(s): P=0x{cpu.regs.PC:X8} I1={cpu.regs.I1} ST1=0x{cpu.regs.ST1:X8} "
-                + $"OTE1=0x{cpu.regs.OTE1:X8} stop={cpu.regs.stopMode} insideHandler={pcb.InsideTrapHandler}");
+                + $"OTE1=0x{cpu.regs.OTE1:X8} stop={cpu.StopMode} insideHandler={pcb.InsideTrapHandler}");
             TestContext.Out.WriteLine($"  last page fault: {cpu.LastPageFault ?? "(none)"}");
 
             Assert.Multiple(() =>
             {
-                Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT),
+                Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT),
                     "parked on the page fault, for SINTRAN to bring the page in");
                 Assert.That(cpu.LastPageFault, Does.Contain($"0x{HANDLER_ABSENT:X8}"),
                     "the page fault names the handler address");

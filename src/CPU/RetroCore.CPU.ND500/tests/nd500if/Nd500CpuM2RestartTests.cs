@@ -79,8 +79,8 @@ namespace RetroCore.CPU.ND500.Tests
             hostMem = new FakeHost();
             servicer = new Nd500MicrocodeServicer(hostMem, Nd500Generation.ND500);
 
-            var mem = new GenericMachineMemory(MEMSIZE);
-            cpu = new CpuND500(new Registers(), new SystemBusAdapter(mem));
+            var mem = TestMemory.Create(MEMSIZE);
+            cpu = new CpuND500(new Registers(), mem);
             cpu.SetMpmMemory(new RAM(MPM_BASE, MPM_SIZE, "m2-mpm"), MPM_SIZE);
 
             bridge = new Nd500CpuProcessBridge(cpu, servicer);
@@ -118,7 +118,7 @@ namespace RetroCore.CPU.ND500.Tests
             cpu.PendingCallArgAddresses[0] = 0x600;
             cpu.PendingCallReturnAddress = 0x00001042;
             cpu.HandleIndirectSegmentCall(SEG31_CAPABILITY, 0x41); // MON 101B
-            Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT), "precondition: parked at MON stop");
+            Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT), "precondition: parked at MON stop");
             Assert.That(MsgStatus(MSG23), Is.EqualTo((ushort)N5MessageStatus.Answer), "precondition: stop answered");
             hostMem.AnswerWrittenCalls.Clear();
         }
@@ -160,7 +160,7 @@ namespace RetroCore.CPU.ND500.Tests
             Assert.That(answered, Is.False, "a taken restart ANSWERS nothing (answer at the NEXT stop)");
             Assert.That(cpu.regs.I1, Is.EqualTo(0xDEADBEEF), "FUNCV -> X1/I1 [V 015721 D,X1]");
             Assert.That(cpu.regs.ST.K, Is.True, "KFLIP != 0 -> K set (error convention)");
-            Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo(StopMode.NONE), "un-parked");
+            Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo(StopMode.NONE), "un-parked");
             Assert.That(servicer.ActiveProcessMessageAddress, Is.EqualTo(MSG24),
                 "the restart message is the NEW answer-in-place target");
             Assert.That(MsgStatus(MSG24), Is.EqualTo((ushort)N5MessageStatus.Waiting),
@@ -299,7 +299,7 @@ namespace RetroCore.CPU.ND500.Tests
                 "answer data copied into process memory BEFORE the resume");
             Assert.That(cpu.ReadVirtualMemory16(0x704), Is.EqualTo(0x5566), "byte tail copied");
             Assert.That(cpu.regs.I1, Is.EqualTo(0xCAFE0000), "FUNCV delivered like 24B");
-            Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo(StopMode.NONE), "un-parked");
+            Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo(StopMode.NONE), "un-parked");
             Assert.That(servicer.ActiveProcessMessageAddress, Is.EqualTo(MSG26),
                 "3WMONCO message is the new answer-in-place target");
             Assert.That(hostMem.ReadNd100Word(MSG26 + (uint)(N5MessageOffsets.MICFU * 2)), Is.EqualTo(0x13),
@@ -319,7 +319,7 @@ namespace RetroCore.CPU.ND500.Tests
             Assert.That(cpu.ReadVirtualMemory32(0x700), Is.EqualTo(0x99999999), "copy skipped");
             Assert.That(cpu.regs.I1, Is.EqualTo(0x7C), "X1 := 0o174 (forced error result) [V]");
             Assert.That(cpu.regs.ST.K, Is.True, "K := 1 [V]");
-            Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo(StopMode.NONE),
+            Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo(StopMode.NONE),
                 "process still RESUMES - oversize is an in-band error, not a stop");
         }
 
@@ -416,7 +416,7 @@ namespace RetroCore.CPU.ND500.Tests
             Assert.That(hostMem.ReadNd100Word(MSG26 + (uint)(N5MessageOffsets.MCNO * 2)), Is.EqualTo((ushort)(parkedP & 0xFFFF)),
                 "restart P in the record = P after the CALLG; the MON call must not run again");
             Assert.That(cpu.regs.PC, Is.EqualTo(parkedP), "live P not moved");
-            Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT),
+            Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT),
                 "the process stays parked until SINTRAN has paged in and resent");
             Assert.That(hostMem.AnswerWrittenCalls, Is.EqualTo(new[] { MSG26 }), "host signalled once");
 
@@ -435,7 +435,7 @@ namespace RetroCore.CPU.ND500.Tests
                 "all the answer bytes are in process memory");
             Assert.That(hostMem.ReadNd100Word(MSG26 + (uint)(N5MessageOffsets.MICFU * 2)), Is.EqualTo(0x13),
                 "the completed copy reaches MSG_CON10: MICFU := 23B");
-            Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo(StopMode.NONE), "un-parked");
+            Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo(StopMode.NONE), "un-parked");
             Assert.That(cpu.regs.PC, Is.EqualTo(parkedP), "resumes after the CALLG");
             Assert.That(servicer.ActiveProcessMessageAddress, Is.EqualTo(MSG26));
         }

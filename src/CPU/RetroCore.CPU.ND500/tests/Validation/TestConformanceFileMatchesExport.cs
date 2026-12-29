@@ -9,7 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
-
+using global::Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
 namespace RetroCore.CPU.ND500.Tests.Validation

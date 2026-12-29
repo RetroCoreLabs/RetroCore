@@ -84,7 +84,7 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         private static string GetJsonPath(string filename)
         {
             var testDir = TestContext.CurrentContext.TestDirectory;
-            return Path.Combine(testDir, "Instructions", "JsonTests", filename);
+            return TestDataFiles.Require("Nd500Recorded", filename);
         }
     }
 }

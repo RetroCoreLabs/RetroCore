@@ -35,8 +35,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 	public class TestMON_PortedTerminalDeviceCalls
 	{
 		private CpuND500 _cpu;
-		private SystemBusAdapter _systemBus;
-		private GenericMachineMemory _mem;
+		private RetroCore.SystemBus.SystemBus _systemBus;
+		private RetroCore.SystemBus.SystemBus _mem;
 		private QueuedConsoleIO _testConsole;
 
 		// Memory layout (mirrors TestMON503_DVINST so the MMU setup below stays comparable)
@@ -75,8 +75,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[SetUp]
 		public void Setup()
 		{
-			_mem = new GenericMachineMemory(16 * 1024 * 1024);
-			_systemBus = new SystemBusAdapter(_mem);
+			_mem = TestMemory.Create(16 * 1024 * 1024);
+			_systemBus = _mem;
 			_mem.SetEndian(Endian.BigEndian);
 
 			_cpu = new CpuND500(new Registers(), _systemBus);
@@ -118,8 +118,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			ushort dc0_direct = 0x8000 | 2;                   // Write permitted, PST entry 2
 			_cpu.SetDataCapability(0, 0, dc0_direct);
 
-			_mem.WriteMemoryL(PST_BASE + 1 * 4, (0u << 30) | (CODE_START >> 11));
-			_mem.WriteMemoryL(PST_BASE + 2 * 4, (0u << 30) | (DATA_START >> 11));
+			_mem.WriteMemory32(PST_BASE + 1 * 4, (0u << 30) | (CODE_START >> 11));
+			_mem.WriteMemory32(PST_BASE + 2 * 4, (0u << 30) | (DATA_START >> 11));
 		}
 
 		/// <summary>
@@ -190,16 +190,16 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			int cycles = 0;
 			const int maxCycles = 1000;
 			while (_cpu.regs.PC < endAddress
-				&& (_cpu.CpuRegisters.stopMode & (StopMode.CRASHED | StopMode.HALT)) == 0
+				&& (_cpu.StopMode & (StopMode.CRASHED | StopMode.HALT)) == 0
 				&& cycles < maxCycles)
 			{
-				_cpu.ExecuteOneClockCycle(false);
+				_cpu.ExecuteOne();
 				cycles++;
 			}
 
 			Assert.That(cycles, Is.LessThan(maxCycles),
 				$"Calls did not complete after {maxCycles} cycles. PC=0x{_cpu.regs.PC:X8}");
-			Assert.That((_cpu.CpuRegisters.stopMode & StopMode.CRASHED), Is.EqualTo((StopMode)0),
+			Assert.That((_cpu.StopMode & StopMode.CRASHED), Is.EqualTo((StopMode)0),
 				"CPU crashed - a MON handler threw or trapped instead of returning a result");
 		}
 
@@ -218,16 +218,16 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[Test]
 		public void MSTTY_ThenMGTTY_RoundTripsTerminalType()
 		{
-			_mem.WriteMemoryL(PARAM_0, 1);      // DeviceNumber = 1 (own terminal)
-			_mem.WriteMemoryL(PARAM_1, 131);    // TerminalType = 131 (a real DDBTABLES-G06 type)
-			_mem.WriteMemoryL(PARAM_2, 1);      // DeviceNumber for the read-back
-			_mem.WriteMemoryL(PARAM_3, STALE);  // TerminalType OUT
+			_mem.WriteMemory32(PARAM_0, 1);      // DeviceNumber = 1 (own terminal)
+			_mem.WriteMemory32(PARAM_1, 131);    // TerminalType = 131 (a real DDBTABLES-G06 type)
+			_mem.WriteMemory32(PARAM_2, 1);      // DeviceNumber for the read-back
+			_mem.WriteMemory32(PARAM_3, STALE);  // TerminalType OUT
 
 			RunCalls(
 				AssembleCallg(MON_MSTTY, PARAM_0, PARAM_1),
 				AssembleCallg(MON_MGTTY, PARAM_2, PARAM_3));
 
-			Assert.That(_mem.ReadMemoryL(PARAM_3), Is.EqualTo(131u),
+			Assert.That(_mem.ReadMemory32(PARAM_3), Is.EqualTo(131u),
 				"MGTTY must return the type MSTTY set - not the startup default, and not the stale value");
 		}
 
@@ -246,12 +246,12 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			string env = Environment.GetEnvironmentVariable("ND500X_TERMINAL_TYPE");
 			uint expected = (!string.IsNullOrEmpty(env) && int.TryParse(env, out int parsed)) ? (uint)parsed : 6u;
 
-			_mem.WriteMemoryL(PARAM_0, 5);      // A device nothing has configured
-			_mem.WriteMemoryL(PARAM_1, STALE);
+			_mem.WriteMemory32(PARAM_0, 5);      // A device nothing has configured
+			_mem.WriteMemory32(PARAM_1, STALE);
 
 			RunCalls(AssembleCallg(MON_MGTTY, PARAM_0, PARAM_1));
 
-			Assert.That(_mem.ReadMemoryL(PARAM_1), Is.EqualTo(expected),
+			Assert.That(_mem.ReadMemory32(PARAM_1), Is.EqualTo(expected),
 				"First MGTTY on a device must report the startup default terminal type");
 		}
 
@@ -266,8 +266,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[Test]
 		public void TERMO_StoresModeAndSucceeds()
 		{
-			_mem.WriteMemoryL(PARAM_0, 1);      // DeviceNumber = own terminal
-			_mem.WriteMemoryL(PARAM_1, 0);      // Mode = 0, exactly what LED passes
+			_mem.WriteMemory32(PARAM_0, 1);      // DeviceNumber = own terminal
+			_mem.WriteMemory32(PARAM_1, 0);      // Mode = 0, exactly what LED passes
 
 			RunCalls(AssembleCallg(MON_TERMO, PARAM_0, PARAM_1));
 
@@ -286,8 +286,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[Test]
 		public void DESCF_And_EESCF_BothSucceed()
 		{
-			_mem.WriteMemoryL(PARAM_0, 1);      // DeviceNumber
-			_mem.WriteMemoryL(PARAM_1, 1);      // DeviceNumber
+			_mem.WriteMemory32(PARAM_0, 1);      // DeviceNumber
+			_mem.WriteMemory32(PARAM_1, 1);      // DeviceNumber
 
 			RunCalls(
 				AssembleCallg(MON_DESCF, PARAM_0),
@@ -314,15 +314,15 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		public void USTRK_SwitchOnWithHandler_ThenOff_BothSucceed()
 		{
 			// ON: flag = 1, handler address = 0x00012340 (a plausible program address).
-			_mem.WriteMemoryL(PARAM_0, 1);
-			_mem.WriteMemoryL(PARAM_1, 0x00012340);
+			_mem.WriteMemory32(PARAM_0, 1);
+			_mem.WriteMemory32(PARAM_1, 0x00012340);
 
 			RunCalls(AssembleCallg(MON_USTRK, PARAM_0, PARAM_1));
 			Assert.That(_cpu.regs.ST.K, Is.False, "USTRK(on, addr) must return success (K clear)");
 
 			// OFF: flag = 0, address ignored.
-			_mem.WriteMemoryL(PARAM_2, 0);
-			_mem.WriteMemoryL(PARAM_3, 0);
+			_mem.WriteMemory32(PARAM_2, 0);
+			_mem.WriteMemory32(PARAM_3, 0);
 
 			RunCalls(AssembleCallg(MON_USTRK, PARAM_2, PARAM_3));
 			Assert.That(_cpu.regs.ST.K, Is.False, "USTRK(off) must return success (K clear)");
@@ -341,7 +341,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		public void CIBUF_Succeeds_AndDoesNotDiscardQueuedInput()
 		{
 			_testConsole.QueueInput("HELP\r");
-			_mem.WriteMemoryL(PARAM_0, 1);      // DeviceNumber
+			_mem.WriteMemory32(PARAM_0, 1);      // DeviceNumber
 
 			RunCalls(AssembleCallg(MON_CIBUF, PARAM_0));
 
@@ -368,14 +368,14 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		{
 			_testConsole.QueueInput("ABC\r");
 
-			_mem.WriteMemoryL(PARAM_0, 1);      // DeviceNumber
-			_mem.WriteMemoryL(PARAM_1, STALE);  // NoInBuffer OUT
-			_mem.WriteMemoryL(PARAM_2, STALE);  // NoUntilBreak OUT
+			_mem.WriteMemory32(PARAM_0, 1);      // DeviceNumber
+			_mem.WriteMemory32(PARAM_1, STALE);  // NoInBuffer OUT
+			_mem.WriteMemory32(PARAM_2, STALE);  // NoUntilBreak OUT
 
 			RunCalls(AssembleCallg(MON_IBRISZ, PARAM_0, PARAM_1, PARAM_2));
 
-			Assert.That(_mem.ReadMemoryL(PARAM_1), Is.EqualTo(4u), "NoInBuffer must be the queued byte count");
-			Assert.That(_mem.ReadMemoryL(PARAM_2), Is.EqualTo(3u), "NoUntilBreak must count only the bytes before CR");
+			Assert.That(_mem.ReadMemory32(PARAM_1), Is.EqualTo(4u), "NoInBuffer must be the queued byte count");
+			Assert.That(_mem.ReadMemory32(PARAM_2), Is.EqualTo(3u), "NoUntilBreak must count only the bytes before CR");
 			Assert.That(_cpu.regs.I1, Is.EqualTo(4u), "W1 must carry the buffer count - the linker reads its command length from it");
 		}
 
@@ -387,14 +387,14 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		{
 			_testConsole.QueueInput("ABC");
 
-			_mem.WriteMemoryL(PARAM_0, 1);
-			_mem.WriteMemoryL(PARAM_1, STALE);
-			_mem.WriteMemoryL(PARAM_2, STALE);
+			_mem.WriteMemory32(PARAM_0, 1);
+			_mem.WriteMemory32(PARAM_1, STALE);
+			_mem.WriteMemory32(PARAM_2, STALE);
 
 			RunCalls(AssembleCallg(MON_IBRISZ, PARAM_0, PARAM_1, PARAM_2));
 
-			Assert.That(_mem.ReadMemoryL(PARAM_1), Is.EqualTo(3u), "NoInBuffer must still be the queued byte count");
-			Assert.That(_mem.ReadMemoryL(PARAM_2), Is.EqualTo(0u), "A buffer with no break character must report NoUntilBreak = 0");
+			Assert.That(_mem.ReadMemory32(PARAM_1), Is.EqualTo(3u), "NoInBuffer must still be the queued byte count");
+			Assert.That(_mem.ReadMemory32(PARAM_2), Is.EqualTo(0u), "A buffer with no break character must report NoUntilBreak = 0");
 		}
 
 		// ─────────────────────────────────────────────────────────────
@@ -408,16 +408,16 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[Test]
 		public void GDEVT_Console_ReportsTerminalTypeAndAttributes()
 		{
-			_mem.WriteMemoryL(PARAM_0, 1);      // DeviceNo = console
-			_mem.WriteMemoryL(PARAM_1, 0);      // IOFlag = input part
-			_mem.WriteMemoryL(PARAM_2, STALE);  // DevType OUT
-			_mem.WriteMemoryL(PARAM_3, STALE);  // DevAttr OUT (INTEGER4)
+			_mem.WriteMemory32(PARAM_0, 1);      // DeviceNo = console
+			_mem.WriteMemory32(PARAM_1, 0);      // IOFlag = input part
+			_mem.WriteMemory32(PARAM_2, STALE);  // DevType OUT
+			_mem.WriteMemory32(PARAM_3, STALE);  // DevAttr OUT (INTEGER4)
 
 			RunCalls(AssembleCallg(MON_GDEVT, PARAM_0, PARAM_1, PARAM_2, PARAM_3));
 
-			Assert.That(_mem.ReadMemoryL(PARAM_2), Is.EqualTo(1u), "Console must report DevType 1 (Terminal)");
+			Assert.That(_mem.ReadMemory32(PARAM_2), Is.EqualTo(1u), "Console must report DevType 1 (Terminal)");
 			// bit 0 InByte/OutByte allowed | bit 5 reservation not needed
-			Assert.That(_mem.ReadMemoryL(PARAM_3), Is.EqualTo(0x21u), "Terminal attributes must be bits 0 and 5");
+			Assert.That(_mem.ReadMemory32(PARAM_3), Is.EqualTo(0x21u), "Terminal attributes must be bits 0 and 5");
 		}
 
 		/// <summary>
@@ -427,15 +427,15 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[Test]
 		public void GDEVT_UnmodelledDevice_ReportsUnspecified()
 		{
-			_mem.WriteMemoryL(PARAM_0, 500);    // Not a terminal, not a mass-storage file number
-			_mem.WriteMemoryL(PARAM_1, 0);
-			_mem.WriteMemoryL(PARAM_2, STALE);
-			_mem.WriteMemoryL(PARAM_3, STALE);
+			_mem.WriteMemory32(PARAM_0, 500);    // Not a terminal, not a mass-storage file number
+			_mem.WriteMemory32(PARAM_1, 0);
+			_mem.WriteMemory32(PARAM_2, STALE);
+			_mem.WriteMemory32(PARAM_3, STALE);
 
 			RunCalls(AssembleCallg(MON_GDEVT, PARAM_0, PARAM_1, PARAM_2, PARAM_3));
 
-			Assert.That(_mem.ReadMemoryL(PARAM_2), Is.EqualTo(0u), "Unmodelled device must report DevType 0 (Unspecified)");
-			Assert.That(_mem.ReadMemoryL(PARAM_3), Is.EqualTo(0u), "Unmodelled device must report no attribute bits");
+			Assert.That(_mem.ReadMemory32(PARAM_2), Is.EqualTo(0u), "Unmodelled device must report DevType 0 (Unspecified)");
+			Assert.That(_mem.ReadMemory32(PARAM_3), Is.EqualTo(0u), "Unmodelled device must report no attribute bits");
 		}
 
 		// ─────────────────────────────────────────────────────────────
@@ -453,16 +453,16 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[Test]
 		public void IOMTY_Function12B_Set8BitUnmodified_WritesStatus()
 		{
-			_mem.WriteMemoryL(PARAM_0, 10);     // FunctionCode 12B == 10 decimal
-			_mem.WriteMemoryL(PARAM_1, 2);      // ArrayLength
-			_mem.WriteMemoryL(ARRAY_BASE, 1);       // word 1: logical device number
-			_mem.WriteMemoryL(ARRAY_BASE + 4, 0);   // word 2: 0 = SET 8-bit unmodified
-			_mem.WriteMemoryL(PARAM_3, STALE);  // Status2 OUT
+			_mem.WriteMemory32(PARAM_0, 10);     // FunctionCode 12B == 10 decimal
+			_mem.WriteMemory32(PARAM_1, 2);      // ArrayLength
+			_mem.WriteMemory32(ARRAY_BASE, 1);       // word 1: logical device number
+			_mem.WriteMemory32(ARRAY_BASE + 4, 0);   // word 2: 0 = SET 8-bit unmodified
+			_mem.WriteMemory32(PARAM_3, STALE);  // Status2 OUT
 
 			RunCalls(AssembleCallg(MON_IOMTY, PARAM_0, PARAM_1, ARRAY_BASE, PARAM_3));
 
 			Assert.That(_cpu.regs.ST.K, Is.False, "Function 12B must succeed (K clear)");
-			Assert.That(_mem.ReadMemoryL(PARAM_3), Is.EqualTo(0u), "Status2 must be written 0 on success, not left stale");
+			Assert.That(_mem.ReadMemory32(PARAM_3), Is.EqualTo(0u), "Status2 must be written 0 on success, not left stale");
 			Assert.That(_cpu.regs.I1, Is.EqualTo(0u), "W1 (Status1) must be written 0 on success");
 		}
 
@@ -473,16 +473,16 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[Test]
 		public void IOMTY_Function12B_ArrayTooShort_IsIllegalParameter()
 		{
-			_mem.WriteMemoryL(PARAM_0, 10);     // Function 12B
-			_mem.WriteMemoryL(PARAM_1, 1);      // ArrayLength 1 - below the minimum of 2
-			_mem.WriteMemoryL(ARRAY_BASE, 1);
-			_mem.WriteMemoryL(PARAM_3, STALE);
+			_mem.WriteMemory32(PARAM_0, 10);     // Function 12B
+			_mem.WriteMemory32(PARAM_1, 1);      // ArrayLength 1 - below the minimum of 2
+			_mem.WriteMemory32(ARRAY_BASE, 1);
+			_mem.WriteMemory32(PARAM_3, STALE);
 
 			RunCalls(AssembleCallg(MON_IOMTY, PARAM_0, PARAM_1, ARRAY_BASE, PARAM_3));
 
 			Assert.That(_cpu.regs.ST.K, Is.True, "Too-short array must set K");
 			Assert.That(_cpu.regs.I1, Is.EqualTo(124u), "Error must be 124 decimal (174B Illegal parameter)");
-			Assert.That(_mem.ReadMemoryL(PARAM_3), Is.EqualTo(1u), "Status2 must be written non-zero on failure");
+			Assert.That(_mem.ReadMemory32(PARAM_3), Is.EqualTo(1u), "Status2 must be written non-zero on failure");
 		}
 
 		/// <summary>
@@ -492,11 +492,11 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[Test]
 		public void IOMTY_UnimplementedFunction_ReturnsError()
 		{
-			_mem.WriteMemoryL(PARAM_0, 0x41);   // 101B Set terminal type - not modelled here
-			_mem.WriteMemoryL(PARAM_1, 2);
-			_mem.WriteMemoryL(ARRAY_BASE, 1);
-			_mem.WriteMemoryL(ARRAY_BASE + 4, 0);
-			_mem.WriteMemoryL(PARAM_3, STALE);
+			_mem.WriteMemory32(PARAM_0, 0x41);   // 101B Set terminal type - not modelled here
+			_mem.WriteMemory32(PARAM_1, 2);
+			_mem.WriteMemory32(ARRAY_BASE, 1);
+			_mem.WriteMemory32(ARRAY_BASE + 4, 0);
+			_mem.WriteMemory32(PARAM_3, STALE);
 
 			RunCalls(AssembleCallg(MON_IOMTY, PARAM_0, PARAM_1, ARRAY_BASE, PARAM_3));
 
@@ -515,8 +515,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[Test]
 		public void SETBT_FileNotOpen_ReturnsFileNotOpenError()
 		{
-			_mem.WriteMemoryL(PARAM_0, 70);     // A mass-storage file number in range but not open
-			_mem.WriteMemoryL(PARAM_1, 0);      // BytePointer
+			_mem.WriteMemory32(PARAM_0, 70);     // A mass-storage file number in range but not open
+			_mem.WriteMemory32(PARAM_1, 0);      // BytePointer
 
 			RunCalls(AssembleCallg(MON_SETBT, PARAM_0, PARAM_1));
 
@@ -531,8 +531,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[Test]
 		public void SETBT_FileNumberOutOfRange_ReturnsRangeError()
 		{
-			_mem.WriteMemoryL(PARAM_0, 1);      // Device 1 is a terminal, not a file number
-			_mem.WriteMemoryL(PARAM_1, 0);
+			_mem.WriteMemory32(PARAM_0, 1);      // Device 1 is a terminal, not a file number
+			_mem.WriteMemory32(PARAM_1, 0);
 
 			RunCalls(AssembleCallg(MON_SETBT, PARAM_0, PARAM_1));
 
@@ -563,7 +563,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		public void EUSEL_ThenDUSEL_BothSucceed()
 		{
 			// 300B takes ONE parameter: the handler address.
-			_mem.WriteMemoryL(PARAM_0, 0x00012340);
+			_mem.WriteMemory32(PARAM_0, 0x00012340);
 
 			RunCalls(AssembleCallg(MON_EUSEL, PARAM_0));
 			Assert.That(_cpu.regs.ST.K, Is.False, "EUSEL(addr) must return success (K clear), not error 201B");
@@ -586,7 +586,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[Test]
 		public void DUSEL_KeepsTheStoredHandlerAddress_SoASubsequentOnReusesIt()
 		{
-			_mem.WriteMemoryL(PARAM_0, 0x0009ABC0);
+			_mem.WriteMemory32(PARAM_0, 0x0009ABC0);
 			RunCalls(AssembleCallg(MON_EUSEL, PARAM_0));
 			Assert.That(_cpu.regs.ST.K, Is.False, "EUSEL must succeed");
 
@@ -595,8 +595,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 
 			// Switch back on through the ND-500 form with a ZERO address: if the stored address
 			// survived, this is "resume the handler I already installed".
-			_mem.WriteMemoryL(PARAM_1, 1);
-			_mem.WriteMemoryL(PARAM_2, 0);
+			_mem.WriteMemory32(PARAM_1, 1);
+			_mem.WriteMemory32(PARAM_2, 0);
 			RunCalls(AssembleCallg(MON_USTRK, PARAM_1, PARAM_2));
 			Assert.That(_cpu.regs.ST.K, Is.False, "USTRK(on) with no fresh address must still succeed");
 		}

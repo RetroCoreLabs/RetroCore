@@ -101,7 +101,7 @@ namespace RetroCore.CPU.ND500.Tests
 				"Section 15.7: the K flag is set when the chain terminates on a zero link");
 			Assert.That(regs.I1, Is.EqualTo(chainStart),
 				"Wn must hold the LAST element in the link (the one pointing at the zero location)");
-			Assert.That((regs.stopMode & RetroCore.CPU.Base.StopMode.CRASHED), Is.EqualTo((RetroCore.CPU.Base.StopMode)0),
+			Assert.That((cpu.StopMode & RetroCore.CPU.Base.StopMode.CRASHED), Is.EqualTo((RetroCore.CPU.Base.StopMode)0),
 				"An ignorable trap with no handler must not stop the CPU");
 		}
 
@@ -123,7 +123,7 @@ namespace RetroCore.CPU.ND500.Tests
 
 			Assert.That((st & ST_BIT_IOV), Is.EqualTo(ST_BIT_IOV), "A negative level count must raise IOV (bit 16)");
 			Assert.That((st & ST_BIT_IOS), Is.EqualTo(0UL), "A negative level count must NOT raise IOS (bit 34)");
-			Assert.That((regs.stopMode & RetroCore.CPU.Base.StopMode.CRASHED), Is.EqualTo((RetroCore.CPU.Base.StopMode)0),
+			Assert.That((cpu.StopMode & RetroCore.CPU.Base.StopMode.CRASHED), Is.EqualTo((RetroCore.CPU.Base.StopMode)0),
 				"An ignorable trap with no handler must not stop the CPU");
 		}
 

@@ -36,16 +36,16 @@ namespace RetroCore.CPU.ND500.Tests
         private const uint READBACK_OFFSET = 0x5000; // 13B destination buffer
         private const uint ND500_DEST = 0x8000;      // ND-500 byte address for the image
 
-        private GenericMachineMemory mem;
-        private SystemBusAdapter systemBus;
+        private RetroCore.SystemBus.SystemBus mem;
+        private RetroCore.SystemBus.SystemBus systemBus;
         private CpuND500 cpu;
         private NDBusND500IF nd500IF;
 
         [SetUp]
         public void Setup()
         {
-            mem = new GenericMachineMemory(MEMSIZE);
-            systemBus = new SystemBusAdapter(mem);
+            mem = TestMemory.Create(MEMSIZE);
+            systemBus = mem;
             cpu = new CpuND500(new Registers(), systemBus);
             nd500IF = new NDBusND500IF(thumbwheel: 0);
             nd500IF.AttachCpu(cpu); // one backing store: window = CPU memory (R1)

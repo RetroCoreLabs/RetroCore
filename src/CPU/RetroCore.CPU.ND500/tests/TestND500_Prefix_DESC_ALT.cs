@@ -24,14 +24,14 @@ namespace RetroCore.CPU.ND500.Tests
     public class TestND500_Prefix_DESC_ALT
     {
         private CpuND500 cpu;
-        private SystemBusAdapter systemBus;
-        private GenericMachineMemory mem;
+        private RetroCore.SystemBus.SystemBus systemBus;
+        private RetroCore.SystemBus.SystemBus mem;
 
         [SetUp]
         public void Setup()
         {
-            mem = new GenericMachineMemory(64 * 1024);
-            systemBus = new SystemBusAdapter(mem);
+            mem = TestMemory.Create(64 * 1024);
+            systemBus = mem;
             cpu = new CpuND500(new Registers(), systemBus);
         }
 

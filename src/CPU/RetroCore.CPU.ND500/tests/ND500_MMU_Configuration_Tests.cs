@@ -46,14 +46,14 @@ namespace RetroCore.CPU.ND500.Tests
         private ISystemBus systemBus;
         private CpuND500 cpu;
         private string testDataPath;
-        private GenericMachineMemory _testMem;
+        private RetroCore.SystemBus.SystemBus _testMem;
         private MemoryMapper _memoryMapper;
 
         [SetUp]
         public void Setup()
         {
             // Create ND-500 memory (16MB for 24-bit physical addressing)
-            _testMem = new GenericMachineMemory(16 * 1024 * 1024);
+            _testMem = TestMemory.Create(16 * 1024 * 1024);
 
             // Fill memory with known pattern: each byte equals its address low byte
             // Address 0x0000 = 0x00, 0x0001 = 0x01, ... 0x00FF = 0xFF, 0x0100 = 0x00, etc.
@@ -67,7 +67,7 @@ namespace RetroCore.CPU.ND500.Tests
             }
 
             // Setup SystemBus using the adapter pattern (like other tests)
-            systemBus = new SystemBusAdapter(_testMem);
+            systemBus = _testMem;
 
             // Create CPU instance
             var registers = new Registers();

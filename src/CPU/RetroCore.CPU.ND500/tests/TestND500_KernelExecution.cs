@@ -169,14 +169,14 @@ namespace RetroCore.CPU.ND500.Tests
     [Category("MMU")]
     public class TestND500_KernelExecution
     {
-        private SystemBusAdapter systemBus;
+        private RetroCore.SystemBus.SystemBus systemBus;
         private CpuND500 cpu;
         private Registers regs;
-        private GenericMachineMemory mem;
+        private RetroCore.SystemBus.SystemBus mem;
         private RAM testRam;
         private MemoryMapper memoryMapper;
         private AOUT500 aoutLoader;
-        private DisAssembler disassembler;
+        private KernelDisassembler disassembler;
 
         // Extracted kernel files
         private string kernelExtractPath;
@@ -215,8 +215,8 @@ namespace RetroCore.CPU.ND500.Tests
             memoryMapper = new MemoryMapper();
             memoryMapper.InstallDevice(testRam, "ND-500 RAM");
 
-            mem = new GenericMachineMemory(RAM_SIZE);
-            systemBus = new SystemBusAdapter(mem);
+            mem = TestMemory.Create(RAM_SIZE);
+            systemBus = mem;
             systemBus.SetEndian(Endian.BigEndian);  // ND-500 is big-endian
 
             // Initialize CPU
@@ -230,13 +230,7 @@ namespace RetroCore.CPU.ND500.Tests
             LoadKernelAout();
 
             // Initialize disassembler
-            var cpuContext = new CpuContext
-            {
-                Cpu = cpu,
-                Registers = regs,
-                SystemBus = systemBus
-            };
-            disassembler = new DisAssembler(cpuContext);
+            disassembler = new KernelDisassembler(cpu);
 
             TestContext.WriteLine("\nSetup complete - kernel ready for execution");
             TestContext.WriteLine("=".PadRight(80, '='));
@@ -261,7 +255,7 @@ namespace RetroCore.CPU.ND500.Tests
         /// </summary>
         private void ExtractKernelZip()
         {
-            string zipPath = Path.Combine(TestContext.CurrentContext.TestDirectory, "TestData", "kernel.zip");
+            string zipPath = TestDataFiles.Require("Nd500Kernel", "kernel.zip");
 
             if (!File.Exists(zipPath))
             {
@@ -594,10 +588,10 @@ namespace RetroCore.CPU.ND500.Tests
                 // Execute one instruction
                 try
                 {
-                    cpu.ExecuteOneClockCycle(false);
+                    cpu.ExecuteOne();
 
                     // Check if instruction completed (Cycles == 0)
-                    if (regs.Cycles == 0)
+                    if (true) // one call above is one whole instruction
                     {
                         stepCount++;
 

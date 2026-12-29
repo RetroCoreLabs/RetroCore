@@ -50,8 +50,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
         }
 
         private CpuND500 _cpu;
-		private SystemBusAdapter _systemBus;
-		private GenericMachineMemory _mem;
+		private RetroCore.SystemBus.SystemBus _systemBus;
+		private RetroCore.SystemBus.SystemBus _mem;
 
 		// MON call tracking
 		private List<MonCallRecord> _monCallsExecuted;
@@ -106,8 +106,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 
             Logger.EnableLogger(Logger.LogLevel.CPU, Logger.LogDestination.Console);
             // Initialize memory (16MB for ND-500)
-            _mem = new GenericMachineMemory(16 * 1024 * 1024);
-			_systemBus = new SystemBusAdapter(_mem);
+            _mem = TestMemory.Create(16 * 1024 * 1024);
+			_systemBus = _mem;
 
 			// ND-500 uses big-endian byte ordering
 			_mem.SetEndian(RetroCore.Abstractions.Memory.Endian.BigEndian);
@@ -177,7 +177,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 
 			uint lastTracedPC = 0xFFFFFFFF; // Track to avoid duplicate entries for multi-cycle instructions
 
-			while ((_cpu.CpuRegisters.stopMode & (StopMode.CRASHED | StopMode.HALT)) == 0 && cycles < maxCycles)
+			while ((_cpu.StopMode & (StopMode.CRASHED | StopMode.HALT)) == 0 && cycles < maxCycles)
 			{
 				uint beforePC = _cpu.regs.PC;
 
@@ -215,7 +215,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 
 				try
 				{
-					_cpu.ExecuteOneClockCycle(false);
+					_cpu.ExecuteOne();
 				}
 				catch (Exception ex)
 				{
@@ -398,7 +398,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 				instructionCount = RunUntilHalt(maxCycles: 300000);
 
 				// Check if we hit the instruction limit without halting
-				if ((_cpu.CpuRegisters.stopMode & (StopMode.CRASHED | StopMode.HALT)) == 0)
+				if ((_cpu.StopMode & (StopMode.CRASHED | StopMode.HALT)) == 0)
 				{
 					TestContext.WriteLine("\n═══════════════════════════════════════════════════════");
 					TestContext.WriteLine("  INSTRUCTION LIMIT REACHED (300,000)");
@@ -449,10 +449,10 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 
 			TestContext.WriteLine($"\nInstructions executed: {instructionCount}");
 			TestContext.WriteLine($"Final PC: 0x{_cpu.Registers.PC:X8}");
-			TestContext.WriteLine($"StopMode: {_cpu.CpuRegisters.stopMode}");
-			if ((_cpu.CpuRegisters.stopMode & (StopMode.CRASHED | StopMode.HALT)) != 0)
+			TestContext.WriteLine($"StopMode: {_cpu.StopMode}");
+			if ((_cpu.StopMode & (StopMode.CRASHED | StopMode.HALT)) != 0)
 			{
-				TestContext.WriteLine($"Halt reason: {_cpu.CpuRegisters.LastStopReason}");
+				TestContext.WriteLine($"Halt reason: {_cpu.LastStopReason}");
 			}
 
 			// Report MON calls that were executed
@@ -573,8 +573,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			Assert.That(_cpu.Registers.PC, Is.GreaterThan((uint)0), "Program should have started executing");
 
 			// Check 4: StopMode must not indicate an unimplemented MON call
-			bool isHalted = (_cpu.CpuRegisters.stopMode & (StopMode.CRASHED | StopMode.HALT)) != 0;
-			string haltReason = _cpu.CpuRegisters.LastStopReason ?? "";
+			bool isHalted = (_cpu.StopMode & (StopMode.CRASHED | StopMode.HALT)) != 0;
+			string haltReason = _cpu.LastStopReason ?? "";
 			if (isHalted && !string.IsNullOrEmpty(haltReason))
 			{
 				// Check if halt reason indicates unimplemented or undefined MON call
@@ -806,9 +806,9 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			int traceIndex = 0;
 
 			// Enable file tracing (overwrite mode for fresh trace each run)
-			_cpu.EnableTraceFile(@"d:\nd-trace-rc-dom.txt");
+			_cpu.EnableTraceFile(Path.Combine(TestContext.CurrentContext.WorkDirectory, "nd-trace-rc-dom.txt"));
 
-			while (tickCount < maxTicks && (_cpu.CpuRegisters.stopMode & (StopMode.CRASHED | StopMode.HALT)) == 0)
+			while (tickCount < maxTicks && (_cpu.StopMode & (StopMode.CRASHED | StopMode.HALT)) == 0)
 			{
 				uint beforePC = _cpu.Registers.PC;
 				uint beforeL = _cpu.Registers.L;
@@ -829,7 +829,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 				// Execute one instruction
 				try
 				{
-					_cpu.ExecuteOneClockCycle(false);
+					_cpu.ExecuteOne();
 				}
 				catch (CPUException ex)
 				{
@@ -915,9 +915,9 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			_cpu.DisableTraceFile();
 
 			TestContext.WriteLine($"\nExecution summary: {tickCount:N0} ticks, final PC=0x{_cpu.Registers.PC:X8}");
-			if ((_cpu.CpuRegisters.stopMode & (StopMode.CRASHED | StopMode.HALT)) != 0)
+			if ((_cpu.StopMode & (StopMode.CRASHED | StopMode.HALT)) != 0)
 			{
-				TestContext.WriteLine($"StopMode: {_cpu.CpuRegisters.stopMode} - {_cpu.CpuRegisters.LastStopReason}");
+				TestContext.WriteLine($"StopMode: {_cpu.StopMode} - {_cpu.LastStopReason}");
 			}
 			if (tickCount >= maxTicks)
 			{
@@ -1030,8 +1030,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			}
 
 			// Check 2: StopMode must not indicate an unimplemented MON call
-			bool isHalted = (_cpu.CpuRegisters.stopMode & (StopMode.CRASHED | StopMode.HALT)) != 0;
-			string stopReason = _cpu.CpuRegisters.LastStopReason ?? "";
+			bool isHalted = (_cpu.StopMode & (StopMode.CRASHED | StopMode.HALT)) != 0;
+			string stopReason = _cpu.LastStopReason ?? "";
 			if (isHalted && !string.IsNullOrEmpty(stopReason))
 			{
 				// Check if halt reason indicates unimplemented or undefined MON call
@@ -1130,11 +1130,11 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			int maxTicks = 500000;
 			Exception executionException = null;
 
-			while (tickCount < maxTicks && (_cpu.CpuRegisters.stopMode & (StopMode.CRASHED | StopMode.HALT)) == 0)
+			while (tickCount < maxTicks && (_cpu.StopMode & (StopMode.CRASHED | StopMode.HALT)) == 0)
 			{
 				try
 				{
-					_cpu.ExecuteOneClockCycle(false);
+					_cpu.ExecuteOne();
 				}
 				catch (CPUException ex)
 				{
@@ -1296,11 +1296,11 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			int maxTicks = 500000;
 			Exception executionException = null;
 
-			while (tickCount < maxTicks && (_cpu.CpuRegisters.stopMode & (StopMode.CRASHED | StopMode.HALT)) == 0)
+			while (tickCount < maxTicks && (_cpu.StopMode & (StopMode.CRASHED | StopMode.HALT)) == 0)
 			{
 				try
 				{
-					_cpu.ExecuteOneClockCycle(false);
+					_cpu.ExecuteOne();
 				}
 				catch (CPUException ex)
 				{
@@ -1325,8 +1325,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			}
 
 			TestContext.WriteLine($"\nExecution completed: {tickCount:N0} ticks");
-			TestContext.WriteLine($"StopMode: {_cpu.CpuRegisters.stopMode}");
-			TestContext.WriteLine($"Halt reason: {_cpu.CpuRegisters.LastStopReason}");
+			TestContext.WriteLine($"StopMode: {_cpu.StopMode}");
+			TestContext.WriteLine($"Halt reason: {_cpu.LastStopReason}");
 
 			// Report MON calls that involve output
 			TestContext.WriteLine("\n===================================================================");
@@ -1391,7 +1391,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			}
 
 			// Basic validation - we should halt via MON 0
-			Assert.That(mon0Called || (_cpu.CpuRegisters.stopMode & StopMode.HALT) != 0,
+			Assert.That(mon0Called || (_cpu.StopMode & StopMode.HALT) != 0,
 				"NC should have exited via MON 0 LEAVE or halt");
 		}
 

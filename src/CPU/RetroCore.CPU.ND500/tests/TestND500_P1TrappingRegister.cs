@@ -59,7 +59,7 @@ namespace RetroCore.CPU.ND500.Tests
             // A fatal trap signals by throwing CPUException out of RaiseTrap. P1 is latched at the
             // TOP of RaiseTrap, before that throw, which is exactly the property under test - the
             // register must be usable from a post-mortem, not only from a clean return.
-            Assert.Catch<CPUException>(() => cpu.ExecuteOneClockCycle(false),
+            Assert.Catch<CPUException>(() => cpu.ExecuteOne(),
                 "An illegal opcode should raise a fatal trap.");
 
             Assert.That(regs.P1, Is.EqualTo(instructionAddress),
@@ -82,13 +82,13 @@ namespace RetroCore.CPU.ND500.Tests
             WriteInstruction(secondAddress, new byte[] { 0xFF, 0xFF, 0xFF, 0xFF });
 
             regs.PC = firstAddress;
-            Assert.Catch<CPUException>(() => cpu.ExecuteOneClockCycle(false));
+            Assert.Catch<CPUException>(() => cpu.ExecuteOne());
             uint p1AfterFirst = regs.P1;
 
             // Clear the crash/stop state so the CPU will step again, then fault somewhere else.
-            regs.stopMode = StopMode.NONE;
+            cpu.SetStopMode(StopMode.NONE);
             regs.PC = secondAddress;
-            Assert.Catch<CPUException>(() => cpu.ExecuteOneClockCycle(false));
+            Assert.Catch<CPUException>(() => cpu.ExecuteOne());
 
             Assert.That(p1AfterFirst, Is.EqualTo(firstAddress),
                 "P1 after the first trap must name the first instruction.");
@@ -177,7 +177,7 @@ namespace RetroCore.CPU.ND500.Tests
             // A fatal trap signals by throwing out of RaiseTrap; the latch happens at the TOP of
             // RaiseTrap, before the throw, which is the state this test needs. Same call shape as
             // RaiseTrap_LatchesP1_ToTheInstructionThatFaulted above.
-            Assert.Catch<CPUException>(() => cpu.ExecuteOneClockCycle(false),
+            Assert.Catch<CPUException>(() => cpu.ExecuteOne(),
                 "An illegal opcode should raise a fatal trap.");
 
             Assert.That(regs.P1, Is.EqualTo(firstProcessInstruction),

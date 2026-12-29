@@ -50,7 +50,7 @@ namespace RetroCore.CPU.ND500.Tests.Diagnostics
         private const string Guard = "if (_nd500cpu != null)";
 
         /// <summary>The harness that owns the per-lane dump blocks.</summary>
-        private const string HarnessFile = "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs";
+        private const string HarnessFile = "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs";
 
         [Test]
         public void No_nd100_side_dump_sits_inside_the_functional_lane_guard()
@@ -169,7 +169,7 @@ namespace RetroCore.CPU.ND500.Tests.Diagnostics
         private static string RepoRoot()
         {
             DirectoryInfo? d = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
-            while (d != null && !Directory.Exists(Path.Combine(d.FullName, "Emulated.HW")))
+            while (d != null && !Directory.Exists(Path.Combine(d.FullName, "CPU", "RetroCore.CPU.ND500")))
             {
                 d = d.Parent;
             }

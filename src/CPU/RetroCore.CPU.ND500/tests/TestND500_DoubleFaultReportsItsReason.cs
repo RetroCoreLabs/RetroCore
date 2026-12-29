@@ -120,8 +120,8 @@ namespace RetroCore.CPU.ND500.Tests
                 + "so no double fault can occur and every assertion below would be vacuous. Pick an "
                 + "address outside whatever the config maps.");
 
-            cpu.Registers.LastStopReason = null;      // poison: a missing write must be visible
-            cpu.Registers.LastFaultingPC = PoisonPc;
+            StopRecord.ClearReason(cpu);      // poison: a missing write must be visible
+            StopRecord.SetFaultingPC(cpu, PoisonPc);
 
             const uint faultingPc = TEST_CODE_ADDRESS;
 
@@ -170,7 +170,7 @@ namespace RetroCore.CPU.ND500.Tests
             // block instead of collecting - so on a broken build the substring assertion killed
             // the run before the LastFaultingPC discriminator was ever evaluated, which is the
             // exact untested-by-omission this block exists to prevent. Measured on the red run.
-            string reason = cpu.Registers.LastStopReason;
+            string reason = cpu.LastStopReason;
 
             Assert.Multiple(() =>
             {
@@ -181,7 +181,7 @@ namespace RetroCore.CPU.ND500.Tests
                 Assert.That(reason ?? string.Empty, Does.Contain("DOUBLE FAULT"),
                     "the recorded stop reason must be the double-fault account, not a generic string");
 
-                Assert.That(cpu.Registers.LastFaultingPC, Is.Not.EqualTo(PoisonPc),
+                Assert.That(cpu.LastFaultingPC, Is.Not.EqualTo(PoisonPc),
                     $"LastFaultingPC still holds the poison 0x{PoisonPc:X8}, so this path recorded NO "
                     + "location at all. See the note above for why the value itself is 0 here and why "
                     + "that is correct rather than a second defect.");
@@ -213,7 +213,7 @@ namespace RetroCore.CPU.ND500.Tests
 
                 // Checked last and deliberately not relied on: the flag is sticky, so it is weak
                 // evidence alone. The reason string is what could only come from this event.
-                Assert.That(regs.stopMode.HasFlag(StopMode.CRASHED), Is.True,
+                Assert.That(cpu.StopMode.HasFlag(StopMode.CRASHED), Is.True,
                     "a double fault must still stop the CPU - the fix must not have changed that");
             });
         }

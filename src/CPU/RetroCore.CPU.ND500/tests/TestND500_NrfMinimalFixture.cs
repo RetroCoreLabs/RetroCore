@@ -32,8 +32,8 @@ namespace RetroCore.CPU.ND500.Tests
     [Category("Disassembly")]
     public class TestND500_NrfMinimalFixture
     {
-        private GenericMachineMemory mem;
-        private SystemBusAdapter systemBus;
+        private RetroCore.SystemBus.SystemBus mem;
+        private RetroCore.SystemBus.SystemBus systemBus;
         private CpuND500 cpu;
         private Registers regs;
 
@@ -48,8 +48,8 @@ namespace RetroCore.CPU.ND500.Tests
         [SetUp]
         public void Setup()
         {
-            mem = new GenericMachineMemory(16 * 1024 * 1024);
-            systemBus = new SystemBusAdapter(mem);
+            mem = TestMemory.Create(16 * 1024 * 1024);
+            systemBus = mem;
             regs = new Registers();
             cpu = new CpuND500(regs, systemBus);
         }

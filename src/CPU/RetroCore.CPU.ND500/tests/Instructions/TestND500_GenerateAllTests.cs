@@ -11,7 +11,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using RetroCore.CPU.ND500.Tests.Models;
 using Newtonsoft.Json;
-
+using global::Newtonsoft.Json.Linq;
 
 namespace RetroCore.CPU.ND500.Tests.Instructions
 {
@@ -26,7 +26,7 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
     public class TestND500_GenerateAllTests
     {
         private const string OUTPUT_DIR = "Instructions/JsonTests";
-        private const string INSTRUCTIONS_JSON = "E:\\Dev\\Repos\\Ronny\\RetroCore\\Emulated.HW\\ND\\CPU\\ND500\\Instructions\\instructions.json";
+        private static readonly string INSTRUCTIONS_JSON = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "instructions.json");
 
         [Test]
         public void Generate_All_Instruction_Tests()

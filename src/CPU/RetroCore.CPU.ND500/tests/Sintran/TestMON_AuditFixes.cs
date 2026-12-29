@@ -39,8 +39,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 	public class TestMON_AuditFixes
 	{
 		private CpuND500 _cpu;
-		private SystemBusAdapter _systemBus;
-		private GenericMachineMemory _mem;
+		private RetroCore.SystemBus.SystemBus _systemBus;
+		private RetroCore.SystemBus.SystemBus _mem;
 
 		// Memory layout mirrors TestMON_PortedTerminalDeviceCalls so the MMU setup stays comparable.
 		private const uint CODE_START = 0x1000;
@@ -89,8 +89,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[SetUp]
 		public void Setup()
 		{
-			_mem = new GenericMachineMemory(16 * 1024 * 1024);
-			_systemBus = new SystemBusAdapter(_mem);
+			_mem = TestMemory.Create(16 * 1024 * 1024);
+			_systemBus = _mem;
 			_mem.SetEndian(Endian.BigEndian);
 
 			_cpu = new CpuND500(new Registers(), _systemBus);
@@ -133,8 +133,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			ushort dc0_direct = 0x8000 | 2;                   // Write permitted, PST entry 2
 			_cpu.SetDataCapability(0, 0, dc0_direct);
 
-			_mem.WriteMemoryL(PST_BASE + 1 * 4, (0u << 30) | (CODE_START >> 11));
-			_mem.WriteMemoryL(PST_BASE + 2 * 4, (0u << 30) | (DATA_START >> 11));
+			_mem.WriteMemory32(PST_BASE + 1 * 4, (0u << 30) | (CODE_START >> 11));
+			_mem.WriteMemory32(PST_BASE + 2 * 4, (0u << 30) | (DATA_START >> 11));
 		}
 
 		/// <summary>
@@ -203,16 +203,16 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			int cycles = 0;
 			const int maxCycles = 1000;
 			while (_cpu.regs.PC < endAddress
-				&& (_cpu.CpuRegisters.stopMode & (StopMode.CRASHED | StopMode.HALT)) == 0
+				&& (_cpu.StopMode & (StopMode.CRASHED | StopMode.HALT)) == 0
 				&& cycles < maxCycles)
 			{
-				_cpu.ExecuteOneClockCycle(false);
+				_cpu.ExecuteOne();
 				cycles++;
 			}
 
 			Assert.That(cycles, Is.LessThan(maxCycles),
 				$"Calls did not complete after {maxCycles} cycles. PC=0x{_cpu.regs.PC:X8}");
-			Assert.That((_cpu.CpuRegisters.stopMode & StopMode.CRASHED), Is.EqualTo((StopMode)0),
+			Assert.That((_cpu.StopMode & StopMode.CRASHED), Is.EqualTo((StopMode)0),
 				"CPU crashed - a MON handler threw or trapped instead of returning a result");
 		}
 
@@ -260,18 +260,18 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[Test]
 		public void RSIO_ReportsTerminalAsCommandInputDevice()
 		{
-			_mem.WriteMemoryL(PARAM_0, STALE);
-			_mem.WriteMemoryL(PARAM_1, STALE);
-			_mem.WriteMemoryL(PARAM_2, STALE);
-			_mem.WriteMemoryL(PARAM_3, STALE);
+			_mem.WriteMemory32(PARAM_0, STALE);
+			_mem.WriteMemory32(PARAM_1, STALE);
+			_mem.WriteMemory32(PARAM_2, STALE);
+			_mem.WriteMemory32(PARAM_3, STALE);
 
 			RunCalls(AssembleCallg(MON_RSIO, PARAM_0, PARAM_1, PARAM_2, PARAM_3));
 
-			Assert.That(_mem.ReadMemoryL(PARAM_0), Is.EqualTo(0u),
+			Assert.That(_mem.ReadMemory32(PARAM_0), Is.EqualTo(0u),
 				"ExecutionMode must be 0 (interactive)");
-			Assert.That(_mem.ReadMemoryL(PARAM_1), Is.EqualTo(1u),
+			Assert.That(_mem.ReadMemory32(PARAM_1), Is.EqualTo(1u),
 				"InputDev must be 1 (the terminal) - 0 was read out of a stale comment, not out of the C");
-			Assert.That(_mem.ReadMemoryL(PARAM_2), Is.EqualTo(1u),
+			Assert.That(_mem.ReadMemory32(PARAM_2), Is.EqualTo(1u),
 				"OutputDev must be 1 (the terminal)");
 		}
 
@@ -290,7 +290,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[Test]
 		public void MOINF_WithOnlyTheMonNumber_IsAccepted()
 		{
-			_mem.WriteMemoryL(PARAM_0, 202);   // ask about MOINF itself (312B)
+			_mem.WriteMemory32(PARAM_0, 202);   // ask about MOINF itself (312B)
 
 			RunCalls(AssembleCallg(MON_MOINF, PARAM_0));
 
@@ -310,14 +310,14 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[Test]
 		public void MOINF_ReturnsTheCarvedMctabEntry()
 		{
-			_mem.WriteMemoryL(PARAM_0, 202);     // 312B MOINF
-			_mem.WriteMemoryL(PARAM_1, STALE);
+			_mem.WriteMemory32(PARAM_0, 202);     // 312B MOINF
+			_mem.WriteMemory32(PARAM_1, STALE);
 
 			RunCalls(AssembleCallg(MON_MOINF, PARAM_0, PARAM_1));
 
 			Assert.That(_cpu.regs.ST.K, Is.False, "MOINF must succeed");
 			// MctabL07[202] = 0x3580 = 032600B, the MOINF dispatch entry named in the L07 symbol table.
-			Assert.That(_mem.ReadMemoryL(PARAM_1), Is.EqualTo(0x3580u),
+			Assert.That(_mem.ReadMemory32(PARAM_1), Is.EqualTo(0x3580u),
 				"MCTAB[312B] must be the carved L07 entry 032600B (0x3580), not a fabricated sentinel");
 		}
 
@@ -331,12 +331,12 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[Test]
 		public void MOINF_UngeneratedCall_ReportsZero()
 		{
-			_mem.WriteMemoryL(PARAM_0, 31);      // 37B - an empty MCTAB slot
-			_mem.WriteMemoryL(PARAM_1, STALE);
+			_mem.WriteMemory32(PARAM_0, 31);      // 37B - an empty MCTAB slot
+			_mem.WriteMemory32(PARAM_1, STALE);
 
 			RunCalls(AssembleCallg(MON_MOINF, PARAM_0, PARAM_1));
 
-			Assert.That(_mem.ReadMemoryL(PARAM_1), Is.EqualTo(0u),
+			Assert.That(_mem.ReadMemory32(PARAM_1), Is.EqualTo(0u),
 				"An ungenerated MON call must report entry 0, and the stale value must be overwritten");
 		}
 
@@ -356,7 +356,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[Test]
 		public void ERMSG_WithErrorCodeZero_StillSucceeds()
 		{
-			_mem.WriteMemoryL(PARAM_0, 0);
+			_mem.WriteMemory32(PARAM_0, 0);
 
 			RunCalls(AssembleCallg(MON_ERMSG, PARAM_0));
 
@@ -379,9 +379,9 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[TestCase(8u, TestName = "UEADM_Selector8_Succeeds")]
 		public void UEADM_SelectorInRange_Succeeds(uint selector)
 		{
-			_mem.WriteMemoryL(PARAM_0, selector);
-			_mem.WriteMemoryL(PARAM_1, 0);
-			_mem.WriteMemoryL(PARAM_2, 0x30);
+			_mem.WriteMemory32(PARAM_0, selector);
+			_mem.WriteMemory32(PARAM_1, 0);
+			_mem.WriteMemory32(PARAM_2, 0x30);
 
 			RunCalls(AssembleCallg(MON_UEADM, PARAM_0, PARAM_1, PARAM_2));
 
@@ -401,16 +401,16 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[TestCase(9u, TestName = "UEADM_Selector9_Fails")]
 		public void UEADM_SelectorOutOfRange_FailsAndWritesTheCodeBack(uint selector)
 		{
-			_mem.WriteMemoryL(PARAM_0, selector);
-			_mem.WriteMemoryL(PARAM_1, 0);
-			_mem.WriteMemoryL(PARAM_2, 0x30);
+			_mem.WriteMemory32(PARAM_0, selector);
+			_mem.WriteMemory32(PARAM_1, 0);
+			_mem.WriteMemory32(PARAM_2, 0x30);
 
 			RunCalls(AssembleCallg(MON_UEADM, PARAM_0, PARAM_1, PARAM_2));
 
 			Assert.That(_cpu.regs.ST.K, Is.True, $"Selector {selector} is out of range [1..8] and must set K");
 			Assert.That(_cpu.regs.I1, Is.EqualTo(ERR_ILLEGAL_PARAMETER),
 				"W1 must carry 124 decimal (174B Illegal parameter)");
-			Assert.That(_mem.ReadMemoryL(PARAM_0), Is.EqualTo(ERR_ILLEGAL_PARAMETER),
+			Assert.That(_mem.ReadMemory32(PARAM_0), Is.EqualTo(ERR_ILLEGAL_PARAMETER),
 				"The worker stores 124B into the SELECTOR SLOT on the error path - the caller reads it back from there");
 		}
 
@@ -431,8 +431,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		public void SETCM_FollowsAStringDescriptor()
 		{
 			// Descriptor at PARAM_0: {length, pointer}
-			_mem.WriteMemoryL(PARAM_0, 5);
-			_mem.WriteMemoryL(PARAM_0 + 4, TEXT_BASE);
+			_mem.WriteMemory32(PARAM_0, 5);
+			_mem.WriteMemory32(PARAM_0 + 4, TEXT_BASE);
 
 			WriteBytes(TEXT_BASE, new byte[] { (byte)'H', (byte)'E', (byte)'L', (byte)'L', (byte)'O' });
 
@@ -491,8 +491,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[Test]
 		public void OUTBT_UnknownDeviceClass_ReportsNoSuchDevice()
 		{
-			_mem.WriteMemoryL(PARAM_0, 200);   // outside characters (0-63), files (64-127), terminals (1024+)
-			_mem.WriteMemoryL(PARAM_1, (uint)'X');
+			_mem.WriteMemory32(PARAM_0, 200);   // outside characters (0-63), files (64-127), terminals (1024+)
+			_mem.WriteMemory32(PARAM_1, (uint)'X');
 
 			RunCalls(AssembleCallg(MON_OUTBT, PARAM_0, PARAM_1));
 
@@ -513,10 +513,10 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[Test]
 		public void OPEN_InvalidAccessCode_ReportsNoSuchAccessCode()
 		{
-			_mem.WriteMemoryL(PARAM_0, 0);     // FileNo 0 = allocate
-			_mem.WriteMemoryL(PARAM_1, 10);    // access codes run 0..9, so 10 is out of range
-			_mem.WriteMemoryL(PARAM_2, 0);     // FileName descriptor - never reached
-			_mem.WriteMemoryL(PARAM_3, 0);     // FileType descriptor - never reached
+			_mem.WriteMemory32(PARAM_0, 0);     // FileNo 0 = allocate
+			_mem.WriteMemory32(PARAM_1, 10);    // access codes run 0..9, so 10 is out of range
+			_mem.WriteMemory32(PARAM_2, 0);     // FileName descriptor - never reached
+			_mem.WriteMemory32(PARAM_3, 0);     // FileType descriptor - never reached
 
 			RunCalls(AssembleCallg(MON_OPEN, PARAM_0, PARAM_1, PARAM_2, PARAM_3));
 

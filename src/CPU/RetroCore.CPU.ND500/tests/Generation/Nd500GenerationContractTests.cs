@@ -65,15 +65,15 @@ namespace RetroCore.CPU.ND500.Tests.Generation
 
         private const ushort DcWritePermitted = 0x8000;
 
-        private GenericMachineMemory _mem;
-        private SystemBusAdapter _bus;
+        private RetroCore.SystemBus.SystemBus _mem;
+        private RetroCore.SystemBus.SystemBus _bus;
         private CpuND500 _cpu;
 
         [SetUp]
         public void Setup()
         {
-            _mem = new GenericMachineMemory(16 * 1024 * 1024);
-            _bus = new SystemBusAdapter(_mem);
+            _mem = TestMemory.Create(16 * 1024 * 1024);
+            _bus = _mem;
             _cpu = new CpuND500(new Registers(), _bus);
         }
 

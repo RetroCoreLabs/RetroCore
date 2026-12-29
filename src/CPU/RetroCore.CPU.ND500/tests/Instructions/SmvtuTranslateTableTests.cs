@@ -31,8 +31,8 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         [Test]
         public void Smvtu_UsesOperandEffectiveAddress_AsTranslateTableBase()
         {
-            var mem = new GenericMachineMemory(16 * 1024 * 1024);
-            var systemBus = new SystemBusAdapter(mem);
+            var mem = TestMemory.Create(16 * 1024 * 1024);
+            var systemBus = mem;
             var cpu = new CpuND500(new Registers(), systemBus);
             var regs = cpu.regs;
 
@@ -64,8 +64,8 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
             for (uint k = 0; k < 10; k++) mem.WriteMemory(dstData + k, 0);
 
             long guard = 0;
-            do { cpu.ExecuteOneClockCycle(false); guard++; }
-            while (regs.Cycles > 0 && guard < 10000);
+            do { cpu.ExecuteOne(); guard++; }
+            while (false && guard < 10000);
 
             Assert.Multiple(() =>
             {
@@ -78,7 +78,7 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
             });
         }
 
-        private static void WriteDescriptor(GenericMachineMemory mem, uint addr, uint count, uint baseAddr)
+        private static void WriteDescriptor(RetroCore.SystemBus.SystemBus mem, uint addr, uint count, uint baseAddr)
         {
             mem.WriteMemory(addr + 0, (byte)((count >> 24) & 0xFF));
             mem.WriteMemory(addr + 1, (byte)((count >> 16) & 0xFF));

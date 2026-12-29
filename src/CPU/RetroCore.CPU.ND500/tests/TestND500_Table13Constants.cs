@@ -48,7 +48,7 @@ namespace RetroCore.CPU.ND500.Tests
 
         private static string DataPath()
         {
-            return Path.Combine(AppContext.BaseDirectory, "TestData", "JsonTests", "Table13", DATA_FILE);
+            return TestDataFiles.Require("Nd500Table13", DATA_FILE);
         }
 
         /// <summary>Build one single-instruction case from bytes and registers.</summary>
@@ -268,25 +268,9 @@ namespace RetroCore.CPU.ND500.Tests
         /// </summary>
         private static string FindCorpusDirectory(string folder)
         {
-            var dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir != null)
-            {
-                string candidate = Path.Combine(dir.FullName, "TestData", "JsonTests", folder);
-                if (Directory.Exists(candidate) && dir.Name == "RetroCore.CPU.ND500.Tests")
-                {
-                    return candidate;
-                }
-
-                string below = Path.Combine(dir.FullName, "RetroCore.CPU.ND500.Tests", "TestData", "JsonTests", folder);
-                if (Directory.Exists(below))
-                {
-                    return below;
-                }
-
-                dir = dir.Parent;
-            }
-
-            return null;
+            // Here the cases are not in the code repository but in the test data folder.
+            string cases = TestDataFiles.Folder("Nd500" + folder);
+            return Directory.Exists(cases) ? cases : null;
         }
 
         /// <summary>
@@ -296,11 +280,16 @@ namespace RetroCore.CPU.ND500.Tests
         /// runs can be compared line by line, each followed by what differed. It fails on any
         /// failing case and on any file that does not load.
         /// </summary>
-        [Test]
+        // In four parts, each taking every fourth file, so they can run side by side: each case gets a
+        // new processor and a new memory, and in one test all of them take four minutes.
+        [TestCase(0)]
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
         [Category("CorpusRun")]
-        public void Comprehensive_Corpus_Failure_List()
+        public void Comprehensive_Corpus_Failure_List(int part)
         {
-            RunCorpusFolder("Comprehensive", "corpus-failures.txt");
+            RunCorpusFolder("Comprehensive", "corpus-failures-" + part + ".txt", part, 4);
         }
 
         /// <summary>
@@ -321,7 +310,7 @@ namespace RetroCore.CPU.ND500.Tests
         /// writes each failing case, followed by what differed, to the file named by
         /// ND500_CORPUS_REPORT (default: defaultReportName in the output directory).
         /// </summary>
-        private static void RunCorpusFolder(string folder, string defaultReportName)
+        private static void RunCorpusFolder(string folder, string defaultReportName, int part = 0, int parts = 1)
         {
             string dir = FindCorpusDirectory(folder);
             Assert.That(dir, Is.Not.Null, folder + " corpus directory not found");
@@ -330,6 +319,10 @@ namespace RetroCore.CPU.ND500.Tests
             if (string.IsNullOrEmpty(reportPath))
             {
                 reportPath = Path.Combine(AppContext.BaseDirectory, defaultReportName);
+            }
+            else if (parts > 1)
+            {
+                reportPath += "." + part;
             }
 
             string[] files = Directory.GetFiles(dir, "*.json");
@@ -340,7 +333,7 @@ namespace RetroCore.CPU.ND500.Tests
             int skipped = 0;
             int unloadable = 0;
             var lines = new List<string>();
-            for (int f = 0; f < files.Length; f++)
+            for (int f = part; f < files.Length; f += parts)
             {
                 string fileName = Path.GetFileName(files[f]);
                 ND500Test[] tests;

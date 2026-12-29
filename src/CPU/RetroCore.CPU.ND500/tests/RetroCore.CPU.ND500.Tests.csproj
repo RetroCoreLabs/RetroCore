@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The tests of the ND-500 macro processor (the one that runs instruction by instruction, also as an
+    ND-5000), copied from the old repository's ND-500 test project by the move tool
+    (docs/ND-LEGACY-TO-NUGET-PORT-PLAN.md). The processor itself is compiled into the Norsk Data
+    package.
+  -->
+  <PropertyGroup>
+    <RootNamespace>RetroCore.CPU.ND500.Tests</RootNamespace>
+
+    <!-- The settings the old test project compiled these files with: implicit `using` lines on, and
+         warnings left as warnings. -->
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <DefineConstants>$(DefineConstants);SINTRAN_EMULATION</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="NUnit.Framework" />
+    <PackageReference Include="Newtonsoft.Json" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Machines\NorskData\RetroCore.Machines.ND100\src\RetroCore.Machines.ND100.csproj" />
+    <!-- The ND-500 assembler the tests write their ND-500 test programs with. -->
+    <ProjectReference Include="..\..\RetroCore.CPU.ND500.Assembler\src\RetroCore.CPU.ND500.Assembler.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="RetroCore.Testing" />
+    <!-- The processor's own instruction list, not the assembler's older one of the same name. -->
+    <None Include="..\src\Instructions\instructions.json" Link="instructions.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- Not in the build: the tests of the processor that runs the ND-500's real microcode (out of scope for now, plan
+       decision 79). -->
+  <ItemGroup>
+    <Compile Remove="nd500if\Nd500UC*.cs" />
+    <Compile Remove="nd500if\DispatchMapStaticTests.cs" />
+  </ItemGroup>
+</Project>

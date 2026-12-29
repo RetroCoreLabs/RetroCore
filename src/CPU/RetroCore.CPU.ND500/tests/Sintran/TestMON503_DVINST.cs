@@ -36,8 +36,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 	public class TestMON503_DVINST
 	{
 		private CpuND500 _cpu;
-		private SystemBusAdapter _systemBus;
-		private GenericMachineMemory _mem;
+		private RetroCore.SystemBus.SystemBus _systemBus;
+		private RetroCore.SystemBus.SystemBus _mem;
 		private QueuedConsoleIO _testConsole;
 
 		// Memory layout for test
@@ -69,8 +69,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		public void Setup()
 		{
 			// Initialize memory (16MB)
-			_mem = new GenericMachineMemory(16 * 1024 * 1024);
-			_systemBus = new SystemBusAdapter(_mem);
+			_mem = TestMemory.Create(16 * 1024 * 1024);
+			_systemBus = _mem;
 
 			// ND-500 uses big-endian byte ordering
 			_mem.SetEndian(RetroCore.Abstractions.Memory.Endian.BigEndian);
@@ -124,11 +124,11 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			// Set up PST entries
 			uint pstEntry1Addr = PST_BASE + 1 * 4;
 			uint pstEntry1 = (0 << 30) | (CODE_START >> 11);
-			_mem.WriteMemoryL(pstEntry1Addr, pstEntry1);
+			_mem.WriteMemory32(pstEntry1Addr, pstEntry1);
 
 			uint pstEntry2Addr = PST_BASE + 2 * 4;
 			uint pstEntry2 = (0 << 30) | (DATA_START >> 11);
-			_mem.WriteMemoryL(pstEntry2Addr, pstEntry2);
+			_mem.WriteMemory32(pstEntry2Addr, pstEntry2);
 		}
 
 		/// <summary>
@@ -209,9 +209,9 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		private void RunUntilHalt(int maxCycles = 100000)
 		{
 			int cycles = 0;
-			while ((_cpu.CpuRegisters.stopMode & (StopMode.CRASHED | StopMode.HALT)) == 0 && cycles < maxCycles)
+			while ((_cpu.StopMode & (StopMode.CRASHED | StopMode.HALT)) == 0 && cycles < maxCycles)
 			{
-				_cpu.ExecuteOneClockCycle(false);
+				_cpu.ExecuteOne();
 				cycles++;
 			}
 
@@ -237,11 +237,11 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			_testConsole.QueueInput("HELP\r\n");
 
 			// Set up parameters in memory
-			_mem.WriteMemoryL(PARAM_DEV_NO, 0);            // Device 0 (console)
-			_mem.WriteMemoryL(PARAM_MAX_NO, 100);          // Max 100 bytes
-			_mem.WriteMemoryL(PARAM_RET_COUNT, 0xDEADBEEF); // Pre-fill with garbage
-			_mem.WriteMemoryL(PARAM_BREAK_STRAT, (uint)BREAK_STRAT_MAC);  // MAC breaks on CR
-			_mem.WriteMemoryL(PARAM_ECHO_STRAT, (uint)BREAK_STRAT_MAC);   // MAC echoes printable + CR/LF
+			_mem.WriteMemory32(PARAM_DEV_NO, 0);            // Device 0 (console)
+			_mem.WriteMemory32(PARAM_MAX_NO, 100);          // Max 100 bytes
+			_mem.WriteMemory32(PARAM_RET_COUNT, 0xDEADBEEF); // Pre-fill with garbage
+			_mem.WriteMemory32(PARAM_BREAK_STRAT, (uint)BREAK_STRAT_MAC);  // MAC breaks on CR
+			_mem.WriteMemory32(PARAM_ECHO_STRAT, (uint)BREAK_STRAT_MAC);   // MAC echoes printable + CR/LF
 
 			// Clear input buffer
 			for (int i = 0; i < 32; i++)
@@ -275,11 +275,11 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			RunUntilHalt();
 
 			// Assert
-			Assert.That((_cpu.CpuRegisters.stopMode & StopMode.HALT) != 0, Is.True,
+			Assert.That((_cpu.StopMode & StopMode.HALT) != 0, Is.True,
 				"CPU should have halted via MON 0 LEAVE");
 
 			// Read return count
-			uint bytesRead = _mem.ReadMemoryL(PARAM_RET_COUNT);
+			uint bytesRead = _mem.ReadMemory32(PARAM_RET_COUNT);
 			TestContext.WriteLine($"Bytes read: {bytesRead}");
 
 			// Should have read 5 bytes: "HELP" + CR
@@ -331,11 +331,11 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			// Arrange - same input as the MAC test, but strategy 7 with no table supplied.
 			_testConsole.QueueInput("HELP\r\n");
 
-			_mem.WriteMemoryL(PARAM_DEV_NO, 0);             // Device 0 (console)
-			_mem.WriteMemoryL(PARAM_MAX_NO, 60);            // A whole line, as LED asks for
-			_mem.WriteMemoryL(PARAM_RET_COUNT, 0xDEADBEEF); // Pre-fill with garbage
-			_mem.WriteMemoryL(PARAM_BREAK_STRAT, (uint)BREAK_STRAT_USER);
-			_mem.WriteMemoryL(PARAM_ECHO_STRAT, (uint)BREAK_STRAT_MAC);
+			_mem.WriteMemory32(PARAM_DEV_NO, 0);             // Device 0 (console)
+			_mem.WriteMemory32(PARAM_MAX_NO, 60);            // A whole line, as LED asks for
+			_mem.WriteMemory32(PARAM_RET_COUNT, 0xDEADBEEF); // Pre-fill with garbage
+			_mem.WriteMemory32(PARAM_BREAK_STRAT, (uint)BREAK_STRAT_USER);
+			_mem.WriteMemory32(PARAM_ECHO_STRAT, (uint)BREAK_STRAT_MAC);
 
 			for (int i = 0; i < 32; i++)
 			{
@@ -361,7 +361,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			RunUntilHalt();
 
 			// Assert - the read must END AT THE CR, not run on to MaxNo.
-			uint bytesRead = _mem.ReadMemoryL(PARAM_RET_COUNT);
+			uint bytesRead = _mem.ReadMemory32(PARAM_RET_COUNT);
 			TestContext.WriteLine($"Bytes read: {bytesRead}");
 
 			Assert.That(bytesRead, Is.EqualTo(5),
@@ -389,10 +389,10 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			_testConsole.QueueInput("TESTDATA");
 
 			// Set up parameters
-			_mem.WriteMemoryL(PARAM_DEV_NO, 0);
-			_mem.WriteMemoryL(PARAM_MAX_NO, 100);
-			_mem.WriteMemoryL(PARAM_RET_COUNT, 0xDEADBEEF);
-			_mem.WriteMemoryL(PARAM_BREAK_STRAT, unchecked((uint)BREAK_STRAT_NONE));  // No break
+			_mem.WriteMemory32(PARAM_DEV_NO, 0);
+			_mem.WriteMemory32(PARAM_MAX_NO, 100);
+			_mem.WriteMemory32(PARAM_RET_COUNT, 0xDEADBEEF);
+			_mem.WriteMemory32(PARAM_BREAK_STRAT, unchecked((uint)BREAK_STRAT_NONE));  // No break
 
 			// Build and run program
 			List<byte> program = new List<byte>();
@@ -406,7 +406,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			RunUntilHalt();
 
 			// Assert - should read all 8 bytes
-			uint bytesRead = _mem.ReadMemoryL(PARAM_RET_COUNT);
+			uint bytesRead = _mem.ReadMemory32(PARAM_RET_COUNT);
 			TestContext.WriteLine($"Bytes read: {bytesRead}");
 			Assert.That(bytesRead, Is.EqualTo(8), "Should read all 8 bytes");
 
@@ -424,10 +424,10 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			_testConsole.QueueInput("XYZ");
 
 			// Set up parameters
-			_mem.WriteMemoryL(PARAM_DEV_NO, 0);
-			_mem.WriteMemoryL(PARAM_MAX_NO, 100);
-			_mem.WriteMemoryL(PARAM_RET_COUNT, 0xDEADBEEF);
-			_mem.WriteMemoryL(PARAM_BREAK_STRAT, (uint)BREAK_STRAT_ALL);  // All break
+			_mem.WriteMemory32(PARAM_DEV_NO, 0);
+			_mem.WriteMemory32(PARAM_MAX_NO, 100);
+			_mem.WriteMemory32(PARAM_RET_COUNT, 0xDEADBEEF);
+			_mem.WriteMemory32(PARAM_BREAK_STRAT, (uint)BREAK_STRAT_ALL);  // All break
 
 			// Build and run program
 			List<byte> program = new List<byte>();
@@ -441,7 +441,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			RunUntilHalt();
 
 			// Assert - should read only 1 byte
-			uint bytesRead = _mem.ReadMemoryL(PARAM_RET_COUNT);
+			uint bytesRead = _mem.ReadMemory32(PARAM_RET_COUNT);
 			TestContext.WriteLine($"Bytes read: {bytesRead}");
 			Assert.That(bytesRead, Is.EqualTo(1), "Should read only 1 byte (break on all)");
 
@@ -459,9 +459,9 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			_testConsole.QueueInput("HELLO");
 
 			// Set up parameters
-			_mem.WriteMemoryL(PARAM_DEV_NO, 0);
-			_mem.WriteMemoryL(PARAM_MAX_NO, 0);  // Zero max bytes
-			_mem.WriteMemoryL(PARAM_RET_COUNT, 0xDEADBEEF);
+			_mem.WriteMemory32(PARAM_DEV_NO, 0);
+			_mem.WriteMemory32(PARAM_MAX_NO, 0);  // Zero max bytes
+			_mem.WriteMemory32(PARAM_RET_COUNT, 0xDEADBEEF);
 
 			// Build and run program (only 4 args needed for zero case)
 			List<byte> program = new List<byte>();
@@ -475,7 +475,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			RunUntilHalt();
 
 			// Assert - should return 0 bytes
-			uint bytesRead = _mem.ReadMemoryL(PARAM_RET_COUNT);
+			uint bytesRead = _mem.ReadMemory32(PARAM_RET_COUNT);
 			Assert.That(bytesRead, Is.EqualTo(0), "Should return 0 bytes for zero max");
 
 			// Input queue should still have all characters
@@ -493,10 +493,10 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			// _testConsole.QueueInput() - intentionally not called
 
 			// Set up parameters
-			_mem.WriteMemoryL(PARAM_DEV_NO, 0);
-			_mem.WriteMemoryL(PARAM_MAX_NO, 100);
-			_mem.WriteMemoryL(PARAM_RET_COUNT, 0xDEADBEEF);
-			_mem.WriteMemoryL(PARAM_BREAK_STRAT, (uint)BREAK_STRAT_MAC);
+			_mem.WriteMemory32(PARAM_DEV_NO, 0);
+			_mem.WriteMemory32(PARAM_MAX_NO, 100);
+			_mem.WriteMemory32(PARAM_RET_COUNT, 0xDEADBEEF);
+			_mem.WriteMemory32(PARAM_BREAK_STRAT, (uint)BREAK_STRAT_MAC);
 
 			// Build and run program
 			List<byte> program = new List<byte>();
@@ -510,7 +510,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			RunUntilHalt();
 
 			// Assert - should return 0 bytes (no input available)
-			uint bytesRead = _mem.ReadMemoryL(PARAM_RET_COUNT);
+			uint bytesRead = _mem.ReadMemory32(PARAM_RET_COUNT);
 			Assert.That(bytesRead, Is.EqualTo(0),
 				"Should return 0 bytes when no input available");
 		}

@@ -8,7 +8,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-
+using global::Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
 namespace RetroCore.CPU.ND500.Tests.Validation
@@ -32,7 +32,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation
         [OneTimeSetUp]
         public void LoadInstructionsMetadata()
         {
-            string jsonPath = "E:\\Dev\\Repos\\Ronny\\RetroCore\\Emulated.HW\\ND\\CPU\\ND500\\Instructions\\instructions.json";
+            string jsonPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "instructions.json");
 
             Assert.That(File.Exists(jsonPath), Is.True, $"instructions.json not found at {jsonPath}");
 

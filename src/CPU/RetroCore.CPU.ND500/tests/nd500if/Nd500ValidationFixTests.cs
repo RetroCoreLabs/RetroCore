@@ -82,7 +82,7 @@ namespace RetroCore.CPU.ND500.Tests
         {
             hostMem = new FakeHost();
             servicer = new Nd500MicrocodeServicer(hostMem, Nd500Generation.ND500);
-            cpu = new CpuND500(new Registers(), new SystemBusAdapter(new GenericMachineMemory(1024 * 1024)));
+            cpu = new CpuND500(new Registers(), TestMemory.Create(1024 * 1024));
             cpu.SetMpmMemory(new RAM(MPM_BASE, MPM_SIZE, "fix-mpm"), MPM_SIZE);
             bridge = new Nd500CpuProcessBridge(cpu, servicer);
         }
@@ -129,7 +129,7 @@ namespace RetroCore.CPU.ND500.Tests
 
             Assert.That(isIndirect, Is.True, "seg-31 with a sink attached is ALWAYS the MON path");
             Assert.That(resolved, Is.EqualTo(0x00001042), "resume point = CALLG return address");
-            Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT), "parked at the MON stop");
+            Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo(StopMode.WAIT), "parked at the MON stop");
             Assert.That(hostMem.ReadNd100Word(MSG23 + (uint)(N5MessageOffsets.MCNO * 2)), Is.EqualTo(0xFF),
                 "MCNO = 377B - the stop record landed");
             Assert.That(hostMem.AnswerWrittenCalls, Is.EqualTo(new[] { MSG23 }), "answered in place");
@@ -235,13 +235,13 @@ namespace RetroCore.CPU.ND500.Tests
 
             public bool OnMonitorCall(ushort monNumber, uint argCount, uint[] argAddresses, uint returnAddress)
             {
-                SeenAtMonCall = cpu.regs.stopMode;
+                SeenAtMonCall = cpu.StopMode;
                 return true;
             }
 
             public bool OnUnhandledTrap(ushort trapNumber, uint trappingPc, uint trapAddress)
             {
-                SeenAtTrap = cpu.regs.stopMode;
+                SeenAtTrap = cpu.StopMode;
                 return true;
             }
         }
@@ -272,9 +272,9 @@ namespace RetroCore.CPU.ND500.Tests
             cpu.PendingCallReturnAddress = 0x1042;
             cpu.HandleIndirectSegmentCall(0x801F, 0x41);
 
-            Assert.That(cpu.regs.stopMode & StopMode.WAIT, Is.EqualTo(StopMode.NONE),
+            Assert.That(cpu.StopMode & StopMode.WAIT, Is.EqualTo(StopMode.NONE),
                 "declined call: the pre-set WAIT is undone");
-            Assert.That(cpu.regs.stopMode & StopMode.HALT, Is.EqualTo(StopMode.HALT),
+            Assert.That(cpu.StopMode & StopMode.HALT, Is.EqualTo(StopMode.HALT),
                 "and the honest HALT stands");
         }
 

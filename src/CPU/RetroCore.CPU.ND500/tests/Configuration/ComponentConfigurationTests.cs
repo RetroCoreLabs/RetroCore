@@ -6,7 +6,7 @@
 //
 
 using System;
-using RetroCore.Buses.NDBus.Configuration;
+using RetroCore.Abstractions.Configuration; using RetroCore.Buses.NDBus.Configuration;
 using RetroCore.Abstractions.Chips; using RetroCore.SystemBus; using RetroCore.CPU.ND100.OldFramework.Chips;
 using RetroCore.Abstractions.Memory; using RetroCore.SystemBus;
 using RetroCore.CPU.ND500;
@@ -44,8 +44,8 @@ namespace RetroCore.CPU.ND500.Tests.Configuration
     {
         private static CpuND500 NewCpu()
         {
-            var mem = new GenericMachineMemory(16 * 1024 * 1024);
-            var systemBus = new SystemBusAdapter(mem);
+            var mem = TestMemory.Create(16 * 1024 * 1024);
+            var systemBus = mem;
             return new CpuND500(new RetroCore.CPU.ND500.Registers(), systemBus);
         }
 
@@ -61,7 +61,7 @@ namespace RetroCore.CPU.ND500.Tests.Configuration
         [Test]
         public void ScsiConfigurable_IsADeviceConfigurable_SoExistingConsumersStillWork()
         {
-            Assert.That(typeof(IDeviceConfigurable).IsAssignableFrom(typeof(Emulated.HW.Common.SCSI.ISCSIConfigurable)),
+            Assert.That(typeof(IDeviceConfigurable).IsAssignableFrom(typeof(RetroCore.Buses.SCSI.ISCSIConfigurable)),
                 Is.True,
                 "ISCSIConfigurable must extend IDeviceConfigurable - the lift is supposed to unify "
                 + "the two contracts, not fork them");

@@ -22,8 +22,8 @@ namespace RetroCore.CPU.ND500.Tests
     public abstract class ND500InstructionTestBase
     {
         protected CpuND500 cpu;
-        protected SystemBusAdapter systemBus;
-        protected GenericMachineMemory mem;
+        protected RetroCore.SystemBus.SystemBus systemBus;
+        protected RetroCore.SystemBus.SystemBus mem;
         protected Registers regs;
         protected long clockTicks;
 
@@ -36,8 +36,8 @@ namespace RetroCore.CPU.ND500.Tests
         public void Setup()
         {
             // Initialize memory and system bus
-            mem = new GenericMachineMemory(MEMSIZE);
-            systemBus = new SystemBusAdapter(mem);
+            mem = TestMemory.Create(MEMSIZE);
+            systemBus = mem;
 
             // Initialize CPU with registers
             cpu = new CpuND500(new Registers(), systemBus);
@@ -80,7 +80,7 @@ namespace RetroCore.CPU.ND500.Tests
             // ND-500 uses ExecuteOneClockCycle which internally calls TickCpu()
             do
             {
-                cpu.ExecuteOneClockCycle(false);
+                cpu.ExecuteOne();
                 clockTicks++;
 
                 // Safety check: prevent infinite loop
@@ -90,7 +90,7 @@ namespace RetroCore.CPU.ND500.Tests
                     break;
                 }
             }
-            while (regs.Cycles > 0);
+            while (false);
         }
 
         /// <summary>

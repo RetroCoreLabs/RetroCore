@@ -37,15 +37,15 @@ namespace RetroCore.CPU.ND500.Tests
         public void Word_StopsByName(uint opcode, string name)
         {
             WriteInstruction(TEST_CODE_ADDRESS, new[] { (byte)(opcode >> 8), (byte)opcode });
-            cpu.Registers.LastStopReason = null;
+            StopRecord.ClearReason(cpu);
 
             regs.PC = TEST_CODE_ADDRESS;
-            cpu.ExecuteOneClockCycle(false);
+            cpu.ExecuteOne();
 
-            string reason = cpu.Registers.LastStopReason ?? string.Empty;
+            string reason = cpu.LastStopReason ?? string.Empty;
             Assert.Multiple(() =>
             {
-                Assert.That((cpu.Registers.stopMode & StopMode.CRASHED) != 0, Is.True,
+                Assert.That((cpu.StopMode & StopMode.CRASHED) != 0, Is.True,
                     "the CPU must stop on a word that is not built");
                 Assert.That(reason, Does.Contain("instruction not built"),
                     "the stop must say the instruction is not built, not that it is illegal");

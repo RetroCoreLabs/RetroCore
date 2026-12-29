@@ -51,8 +51,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		}
 
 		private CpuND500 _cpu;
-		private SystemBusAdapter _systemBus;
-		private GenericMachineMemory _mem;
+		private RetroCore.SystemBus.SystemBus _systemBus;
+		private RetroCore.SystemBus.SystemBus _mem;
 
 		// MON call tracking
 		private List<MonCallRecord> _monCallsExecuted;
@@ -105,8 +105,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			Logger.EnableLogger(Logger.LogLevel.CPU, Logger.LogDestination.Console);
 
 			// Initialize memory (16MB for ND-500)
-			_mem = new GenericMachineMemory(16 * 1024 * 1024);
-			_systemBus = new SystemBusAdapter(_mem);
+			_mem = TestMemory.Create(16 * 1024 * 1024);
+			_systemBus = _mem;
 
 			// ND-500 uses big-endian byte ordering
 			_mem.SetEndian(RetroCore.Abstractions.Memory.Endian.BigEndian);
@@ -170,7 +170,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 
 			TestContext.WriteLine($"\nANALYZEH execution: PC=0x{startPC:X8} to 0x{endAddress:X8}, max {maxCycles} cycles");
 
-			while ((_cpu.CpuRegisters.stopMode & (StopMode.CRASHED | StopMode.HALT)) == 0 && cycles < maxCycles)
+			while ((_cpu.StopMode & (StopMode.CRASHED | StopMode.HALT)) == 0 && cycles < maxCycles)
 			{
 				uint beforePC = _cpu.regs.PC;
 
@@ -182,7 +182,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 				}
 
 				// Execute one instruction
-				_cpu.ExecuteOneClockCycle(false);
+				_cpu.ExecuteOne();
 				cycles++;
 
 				// Progress indicator every 50000 cycles
@@ -409,11 +409,11 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 
 			TestContext.WriteLine($"\nInstructions executed: {instructionCount}");
 			TestContext.WriteLine($"Final PC: 0x{_cpu.Registers.PC:X8}");
-			TestContext.WriteLine($"StopMode: {_cpu.CpuRegisters.stopMode}");
+			TestContext.WriteLine($"StopMode: {_cpu.StopMode}");
 
-			if ((_cpu.CpuRegisters.stopMode & (StopMode.CRASHED | StopMode.HALT)) != 0)
+			if ((_cpu.StopMode & (StopMode.CRASHED | StopMode.HALT)) != 0)
 			{
-				TestContext.WriteLine($"Halt reason: {_cpu.CpuRegisters.LastStopReason}");
+				TestContext.WriteLine($"Halt reason: {_cpu.LastStopReason}");
 			}
 
 			// Report console output if any
@@ -480,8 +480,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			if (executionException == null)
 			{
 				// Check that program halted (either via MON 0 LEAVE or reached limit)
-				bool halted = (_cpu.CpuRegisters.stopMode & StopMode.HALT) != 0;
-				bool crashed = (_cpu.CpuRegisters.stopMode & StopMode.CRASHED) != 0;
+				bool halted = (_cpu.StopMode & StopMode.HALT) != 0;
+				bool crashed = (_cpu.StopMode & StopMode.CRASHED) != 0;
 
 				if (halted)
 				{
@@ -490,7 +490,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 				}
 				else if (crashed)
 				{
-					Assert.Fail($"Program crashed: {_cpu.CpuRegisters.LastStopReason}");
+					Assert.Fail($"Program crashed: {_cpu.LastStopReason}");
 				}
 				else if (instructionCount >= MAX_CYCLES)
 				{
@@ -556,9 +556,9 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			int cycles = 0;
 			try
 			{
-				while ((_cpu.CpuRegisters.stopMode & (StopMode.CRASHED | StopMode.HALT)) == 0 && cycles < 100)
+				while ((_cpu.StopMode & (StopMode.CRASHED | StopMode.HALT)) == 0 && cycles < 100)
 				{
-					_cpu.ExecuteOneClockCycle(false);
+					_cpu.ExecuteOne();
 					cycles++;
 				}
 			}
@@ -569,17 +569,17 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 
 			TestContext.WriteLine($"Executed {cycles} instructions");
 			TestContext.WriteLine($"Final PC: 0x{_cpu.Registers.PC:X8}");
-			TestContext.WriteLine($"StopMode: {_cpu.CpuRegisters.stopMode}");
+			TestContext.WriteLine($"StopMode: {_cpu.StopMode}");
 
 			// If we hit HALT in 100 instructions, that's interesting (very short program)
-			if ((_cpu.CpuRegisters.stopMode & StopMode.HALT) != 0)
+			if ((_cpu.StopMode & StopMode.HALT) != 0)
 			{
-				TestContext.WriteLine($"Program halted: {_cpu.CpuRegisters.LastStopReason}");
+				TestContext.WriteLine($"Program halted: {_cpu.LastStopReason}");
 			}
 
 			// Program ran successfully if it didn't crash
-			Assert.That((_cpu.CpuRegisters.stopMode & StopMode.CRASHED), Is.EqualTo(StopMode.NONE),
-				$"Program should not crash: {_cpu.CpuRegisters.LastStopReason}");
+			Assert.That((_cpu.StopMode & StopMode.CRASHED), Is.EqualTo(StopMode.NONE),
+				$"Program should not crash: {_cpu.LastStopReason}");
 		}
 
 		/// <summary>
@@ -672,7 +672,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			// Generate report
 			TestContext.WriteLine("\nGenerating markdown report...");
 			string outputPath = Path.Combine(
-				Path.GetDirectoryName(NC_DOM_FILE),
+				TestContext.CurrentContext.WorkDirectory,
 				Path.GetFileNameWithoutExtension(NC_DOM_FILE) + "_analysis.md"
 			);
 

@@ -324,7 +324,7 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         [Test]
         public void D_Atan_ShortConstant_One_GivesPiOver4()
         {
-            var cpu = MakeCpu(out GenericMachineMemory mem);
+            var cpu = MakeCpu(out RetroCore.SystemBus.SystemBus mem);
             mem.WriteMemory(CodeAddress, 0xFF);
             mem.WriteMemory(CodeAddress + 1, 0x98);
             mem.WriteMemory(CodeAddress + 2, 0x01);
@@ -338,10 +338,10 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
 
         // ------------------------------------------------------------------------------------------
 
-        private static CpuND500 MakeCpu(out GenericMachineMemory mem)
+        private static CpuND500 MakeCpu(out RetroCore.SystemBus.SystemBus mem)
         {
-            mem = new GenericMachineMemory(512 * 1024);
-            var cpu = new CpuND500(new Registers(), new SystemBusAdapter(mem));
+            mem = TestMemory.Create(512 * 1024);
+            var cpu = new CpuND500(new Registers(), mem);
             cpu.regs.PC = CodeAddress;
             return cpu;
         }
@@ -352,19 +352,19 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
             long cycles = 0;
             do
             {
-                cpu.ExecuteOneClockCycle(false);
+                cpu.ExecuteOne();
                 if (++cycles > 100000)
                 {
                     Assert.Fail($"instruction did not finish, PC=0x{cpu.regs.PC:X8}");
                 }
             }
-            while (cpu.regs.Cycles > 0);
+            while (false);
         }
 
         private static void Run(ushort opcode, bool twoArgs, ulong a1, ulong a2, bool isDouble,
             out ulong result, out bool z, out bool s, out bool ivo)
         {
-            var cpu = MakeCpu(out GenericMachineMemory mem);
+            var cpu = MakeCpu(out RetroCore.SystemBus.SystemBus mem);
             uint p = CodeAddress;
             mem.WriteMemory(p++, (byte)(opcode >> 8));
             mem.WriteMemory(p++, (byte)opcode);
@@ -385,7 +385,7 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
         }
 
         /// <summary>ABSOLUTE address code 0C4H followed by the 4-byte address.</summary>
-        private static uint WriteAbsolute(GenericMachineMemory mem, uint p, uint address)
+        private static uint WriteAbsolute(RetroCore.SystemBus.SystemBus mem, uint p, uint address)
         {
             mem.WriteMemory(p++, 0xC4);
             for (int i = 3; i >= 0; i--)
@@ -395,7 +395,7 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
             return p;
         }
 
-        private static void WriteValue(GenericMachineMemory mem, uint address, ulong v, bool isDouble)
+        private static void WriteValue(RetroCore.SystemBus.SystemBus mem, uint address, ulong v, bool isDouble)
         {
             int bytes = isDouble ? 8 : 4;
             for (int i = 0; i < bytes; i++)

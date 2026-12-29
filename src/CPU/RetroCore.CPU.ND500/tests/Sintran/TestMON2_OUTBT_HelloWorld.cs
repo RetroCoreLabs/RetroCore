@@ -69,8 +69,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 	public class TestMON2_OUTBT_HelloWorld
 	{
 		private CpuND500 _cpu;
-		private SystemBusAdapter _systemBus;
-		private GenericMachineMemory _mem;
+		private RetroCore.SystemBus.SystemBus _systemBus;
+		private RetroCore.SystemBus.SystemBus _mem;
 		private StringBuilder _consoleOutput;
 
 		// Memory layout for test
@@ -97,8 +97,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			_consoleOutput = new StringBuilder();
 
 			// Initialize memory (16MB)
-			_mem = new GenericMachineMemory(16 * 1024 * 1024);
-			_systemBus = new SystemBusAdapter(_mem);
+			_mem = TestMemory.Create(16 * 1024 * 1024);
+			_systemBus = _mem;
 
 			// ND-500 uses big-endian byte ordering
 			_mem.SetEndian(RetroCore.Abstractions.Memory.Endian.BigEndian);
@@ -113,7 +113,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			SetupMMUForSintran();
 
 			// Set up terminal device number in data area
-			_mem.WriteMemoryL(TERMINAL_ADDR, TERMINAL_DEVICE);
+			_mem.WriteMemory32(TERMINAL_ADDR, TERMINAL_DEVICE);
 		}
 
 		[TearDown]
@@ -157,12 +157,12 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			// Maps to physical page 0x1000 / 2048 = page 2
 			uint pstEntry1Addr = PST_BASE + 1 * 4;
 			uint pstEntry1 = (0 << 30) | (CODE_START >> 11);  // PS_AZI, physical page
-			_mem.WriteMemoryL(pstEntry1Addr, pstEntry1);
+			_mem.WriteMemory32(pstEntry1Addr, pstEntry1);
 
 			// PST entry 2: Direct addressed for data
 			uint pstEntry2Addr = PST_BASE + 2 * 4;
 			uint pstEntry2 = (0 << 30) | (DATA_START >> 11);
-			_mem.WriteMemoryL(pstEntry2Addr, pstEntry2);
+			_mem.WriteMemory32(pstEntry2Addr, pstEntry2);
 		}
 
 		/// <summary>
@@ -256,14 +256,14 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			int instructionCount = 0;
 			uint lastPC = _cpu.regs.PC;
 
-			while ((_cpu.CpuRegisters.stopMode & (StopMode.CRASHED | StopMode.HALT)) == 0 && cycles < maxCycles)
+			while ((_cpu.StopMode & (StopMode.CRASHED | StopMode.HALT)) == 0 && cycles < maxCycles)
 			{
 				uint beforePC = _cpu.regs.PC;
 
 				// Check what opcode is at current PC
 				byte opcode = _mem.ReadMemory(beforePC);
 
-				_cpu.ExecuteOneClockCycle(false);
+				_cpu.ExecuteOne();
 				cycles++;
 
 				// Track instruction count when PC changes
@@ -285,7 +285,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 
 			if (cycles >= maxCycles)
 			{
-				TestContext.WriteLine($"StopMode={_cpu.CpuRegisters.stopMode}, Reason={_cpu.CpuRegisters.LastStopReason}");
+				TestContext.WriteLine($"StopMode={_cpu.StopMode}, Reason={_cpu.LastStopReason}");
 				Assert.Fail($"CPU did not halt after {maxCycles} cycles. PC=0x{_cpu.regs.PC:X8}, Instructions={instructionCount}");
 			}
 		}
@@ -310,7 +310,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			for (int i = 0; i < message.Length; i++)
 			{
 				uint charAddr = CHAR_BUFFER_START + (uint)(i * 4);
-				_mem.WriteMemoryL(charAddr, (uint)message[i]);
+				_mem.WriteMemory32(charAddr, (uint)message[i]);
 			}
 
 			// Build program using the ND500 assembler
@@ -368,7 +368,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			RunUntilHalt();
 
 			// Assert
-			Assert.That((_cpu.CpuRegisters.stopMode & StopMode.HALT) != 0, Is.True, "CPU should have halted via MON 0 LEAVE");
+			Assert.That((_cpu.StopMode & StopMode.HALT) != 0, Is.True, "CPU should have halted via MON 0 LEAVE");
 
 			string actualOutput = _consoleOutput.ToString();
 
@@ -390,7 +390,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			Assert.That(actualOutput, Is.EqualTo(message),
 				$"Expected console output '{message}' but got '{actualOutput}'");
 
-			TestContext.WriteLine($"\nCPU halted with reason: {_cpu.CpuRegisters.LastStopReason}");
+			TestContext.WriteLine($"\nCPU halted with reason: {_cpu.LastStopReason}");
 		}
 
 		/// <summary>

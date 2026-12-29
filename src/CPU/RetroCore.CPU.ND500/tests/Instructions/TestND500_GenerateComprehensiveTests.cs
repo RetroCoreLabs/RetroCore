@@ -12,7 +12,7 @@ using System.Linq;
 using RetroCore.CPU.ND500.Assembler;
 using RetroCore.CPU.ND500.Tests.Models;
 using Newtonsoft.Json;
-
+using global::Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
 namespace RetroCore.CPU.ND500.Tests.Instructions
@@ -3937,7 +3937,7 @@ AppendPolyCase(tests, "F", "2x+1 at 3", 0x40A00000ul, new ulong[] { 0x40800000ul
         [Category("Execute")]
         public void Run_All_Comprehensive_Tests()
         {
-            RunComprehensiveTestsFromDirectory(OUTPUT_DIR, maxFailures: 50);
+            RunComprehensiveTestsFromDirectory(TestDataFiles.Folder("Nd500Comprehensive"), maxFailures: 50);
         }
 
         /// <summary>
@@ -3959,7 +3959,7 @@ AppendPolyCase(tests, "F", "2x+1 at 3", 0x40A00000ul, new ulong[] { 0x40800000ul
         [Category("MOVE")]
         public void Run_L_Store_Tests()
         {
-            string jsonPath = Path.Combine(OUTPUT_DIR, "MOVE_l=_.json");
+            string jsonPath = Path.Combine(TestDataFiles.Folder("Nd500Comprehensive"), "MOVE_l=_.json");
             if (!File.Exists(jsonPath))
             {
                 Assert.Ignore($"Test file not found: {jsonPath}. Run Generate_Comprehensive_Tests_For_All_Instructions first.");
@@ -3980,7 +3980,7 @@ AppendPolyCase(tests, "F", "2x+1 at 3", 0x40A00000ul, new ulong[] { 0x40800000ul
         [TestCase("MOVE_ll=_.json")]
         public void Run_Specific_Instruction_Tests(string filename)
         {
-            string jsonPath = Path.Combine(OUTPUT_DIR, filename);
+            string jsonPath = Path.Combine(TestDataFiles.Folder("Nd500Comprehensive"), filename);
             if (!File.Exists(jsonPath))
             {
                 Assert.Ignore($"Test file not found: {jsonPath}");
@@ -4099,14 +4099,14 @@ AppendPolyCase(tests, "F", "2x+1 at 3", 0x40A00000ul, new ulong[] { 0x40800000ul
 
         private void RunComprehensiveTestsForClass(string instructionClass, int maxFailures = 0)
         {
-            if (!Directory.Exists(OUTPUT_DIR))
+            if (!Directory.Exists(TestDataFiles.Folder("Nd500Comprehensive")))
             {
                 Assert.Ignore($"Directory not found: {OUTPUT_DIR}");
                 return;
             }
 
             var pattern = $"{instructionClass}_*.json";
-            var jsonFiles = Directory.GetFiles(OUTPUT_DIR, pattern);
+            var jsonFiles = Directory.GetFiles(TestDataFiles.Folder("Nd500Comprehensive"), pattern);
             Console.WriteLine($"Found {jsonFiles.Length} {instructionClass} test files\n");
 
             int totalPassed = 0;

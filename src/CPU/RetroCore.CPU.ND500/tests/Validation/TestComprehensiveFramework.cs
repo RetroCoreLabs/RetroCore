@@ -24,7 +24,7 @@ namespace RetroCore.CPU.ND500.Tests
         [SetUp]
         public void Setup()
         {
-            _instructionsJsonPath = @"E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\ND\CPU\ND500\Instructions\instructions.json";
+            _instructionsJsonPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "instructions.json");
         }
 
         [Test]

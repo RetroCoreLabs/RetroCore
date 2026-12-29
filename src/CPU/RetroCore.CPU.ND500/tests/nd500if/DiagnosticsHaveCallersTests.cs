@@ -87,16 +87,16 @@ namespace RetroCore.CPU.ND500.Tests.nd500if
             // Walk up from the test binary until the solution folder is found. Deliberately not a
             // hardcoded path: this test must survive the repo moving.
             DirectoryInfo? d = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
-            while (d != null && !File.Exists(Path.Combine(d.FullName, "RetroCore.sln"))) d = d.Parent;
-            return d?.FullName ?? throw new DirectoryNotFoundException("RetroCore.sln not found above the test binary");
+            while (d != null && !File.Exists(Path.Combine(d.FullName, "RetroCore.slnx"))) d = d.Parent;
+            return d?.FullName ?? throw new DirectoryNotFoundException("RetroCore.slnx not found above the test binary");
         }
 
         [Test]
         public void EveryNd500Diagnostic_IsPrintedBySomeLane()
         {
             string root = RepoRoot();
-            string classicHarness = Path.Combine(root, "Emulated.Tests", "ND100", "Nd100SintranNd500BootHarnessTests.cs");
-            string octobusHarness = Path.Combine(root, "Emulated.Tests", "ND100", "Nd100SintranNd5000OctobusBootHarnessTests.cs");
+            string classicHarness = Path.Combine(root, "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs");
+            string octobusHarness = Path.Combine(root, "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd5000OctobusBootHarnessTests.cs");
             Assert.That(File.Exists(classicHarness), Is.True, $"classic harness not found at {classicHarness}");
             Assert.That(File.Exists(octobusHarness), Is.True, $"octobus harness not found at {octobusHarness}");
 

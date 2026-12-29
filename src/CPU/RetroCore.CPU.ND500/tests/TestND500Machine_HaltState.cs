@@ -35,10 +35,10 @@ namespace RetroCore.CPU.ND500.Tests
             var machine = new ND500Machine(MachineEnvironment.Console);
 
             TestContext.WriteLine("Created ND500Machine");
-            TestContext.WriteLine($"stopMode: 0x{(int)machine.cpu.CpuRegisters.stopMode:X8}");
+            TestContext.WriteLine($"stopMode: 0x{(int)machine.cpu.StopMode:X8}");
 
             // Verify it starts in HALT state
-            bool isHalted = (machine.cpu.CpuRegisters.stopMode & StopMode.HALT) != 0;
+            bool isHalted = (machine.cpu.StopMode & StopMode.HALT) != 0;
             Assert.That(isHalted, Is.True, "ND500Machine should start in HALT state");
 
             TestContext.WriteLine("HALT flag is set - machine will not execute until DOM is loaded");
@@ -63,7 +63,7 @@ namespace RetroCore.CPU.ND500.Tests
             var machine = new ND500Machine(MachineEnvironment.Console);
 
             // Verify initial HALT state
-            bool isHaltedBefore = (machine.cpu.CpuRegisters.stopMode & StopMode.HALT) != 0;
+            bool isHaltedBefore = (machine.cpu.StopMode & StopMode.HALT) != 0;
             Assert.That(isHaltedBefore, Is.True, "Machine should start halted");
 
             TestContext.WriteLine("Before Reset: HALT is set");
@@ -72,7 +72,7 @@ namespace RetroCore.CPU.ND500.Tests
             machine.Reset();
 
             // Verify HALT is still set
-            bool isHaltedAfter = (machine.cpu.CpuRegisters.stopMode & StopMode.HALT) != 0;
+            bool isHaltedAfter = (machine.cpu.StopMode & StopMode.HALT) != 0;
             Assert.That(isHaltedAfter, Is.True, "Reset should keep HALT if no DOM loaded");
 
             TestContext.WriteLine("After Reset: HALT is still set (no DOM loaded)");
@@ -91,10 +91,10 @@ namespace RetroCore.CPU.ND500.Tests
             var machine = new ND500Machine(MachineEnvironment.Console);
 
             // Verify initial HALT state
-            bool isHaltedBefore = (machine.cpu.CpuRegisters.stopMode & StopMode.HALT) != 0;
+            bool isHaltedBefore = (machine.cpu.StopMode & StopMode.HALT) != 0;
             Assert.That(isHaltedBefore, Is.True, "Machine should start halted");
 
-            TestContext.WriteLine($"Before LoadDOMFile: stopMode = 0x{(int)machine.cpu.CpuRegisters.stopMode:X8}");
+            TestContext.WriteLine($"Before LoadDOMFile: stopMode = 0x{(int)machine.cpu.StopMode:X8}");
             TestContext.WriteLine($"Before LoadDOMFile: HALT = {isHaltedBefore}");
 
             // Load DOM file
@@ -102,10 +102,10 @@ namespace RetroCore.CPU.ND500.Tests
             TestContext.WriteLine($"LoadDOMFile result: {result}");
 
             // Verify HALT is cleared
-            bool isHaltedAfter = (machine.cpu.CpuRegisters.stopMode & StopMode.HALT) != 0;
+            bool isHaltedAfter = (machine.cpu.StopMode & StopMode.HALT) != 0;
             Assert.That(isHaltedAfter, Is.False, "LoadDOMFile should clear HALT state");
 
-            TestContext.WriteLine($"After LoadDOMFile: stopMode = 0x{(int)machine.cpu.CpuRegisters.stopMode:X8}");
+            TestContext.WriteLine($"After LoadDOMFile: stopMode = 0x{(int)machine.cpu.StopMode:X8}");
             TestContext.WriteLine($"After LoadDOMFile: HALT = {isHaltedAfter}");
         }
 
@@ -149,7 +149,7 @@ namespace RetroCore.CPU.ND500.Tests
             machine.LoadDOMFile(TEST_DOM_FILE);
             Assert.That(machine.IsDomLoaded, Is.True, "IsDomLoaded should be true");
 
-            bool isHaltedAfterLoad = (machine.cpu.CpuRegisters.stopMode & StopMode.HALT) != 0;
+            bool isHaltedAfterLoad = (machine.cpu.StopMode & StopMode.HALT) != 0;
             Assert.That(isHaltedAfterLoad, Is.False, "HALT should be cleared after DOM load");
 
             TestContext.WriteLine("After LoadDOMFile: HALT is cleared");
@@ -158,7 +158,7 @@ namespace RetroCore.CPU.ND500.Tests
             machine.Reset();
 
             // Verify HALT is NOT set (because DOM was loaded)
-            bool isHaltedAfterReset = (machine.cpu.CpuRegisters.stopMode & StopMode.HALT) != 0;
+            bool isHaltedAfterReset = (machine.cpu.StopMode & StopMode.HALT) != 0;
             Assert.That(isHaltedAfterReset, Is.False, "Reset should NOT set HALT if DOM was already loaded");
 
             TestContext.WriteLine("After Reset (with DOM loaded): HALT is NOT set");
@@ -203,7 +203,7 @@ namespace RetroCore.CPU.ND500.Tests
             var machine = new ND500Machine(MachineEnvironment.Console);
 
             // Verify cannot execute (HALT is set)
-            bool isHaltedBefore = (machine.cpu.CpuRegisters.stopMode & StopMode.HALT) != 0;
+            bool isHaltedBefore = (machine.cpu.StopMode & StopMode.HALT) != 0;
             Assert.That(isHaltedBefore, Is.True, "Should be halted before DOM load");
 
             // Load DOM file
@@ -211,10 +211,10 @@ namespace RetroCore.CPU.ND500.Tests
 
             // Verify stopMode allows execution
             // Check that HALT, STOP, and CRASHED are all clear
-            bool canExecute = (machine.cpu.CpuRegisters.stopMode & (StopMode.HALT | StopMode.STOP | StopMode.CRASHED)) == 0;
+            bool canExecute = (machine.cpu.StopMode & (StopMode.HALT | StopMode.STOP | StopMode.CRASHED)) == 0;
             Assert.That(canExecute, Is.True, "CPU should be able to execute after DOM load (no HALT/STOP/CRASHED)");
 
-            TestContext.WriteLine($"stopMode after DOM load: 0x{(int)machine.cpu.CpuRegisters.stopMode:X8}");
+            TestContext.WriteLine($"stopMode after DOM load: 0x{(int)machine.cpu.StopMode:X8}");
             TestContext.WriteLine("CPU can execute: no blocking flags set");
         }
     }

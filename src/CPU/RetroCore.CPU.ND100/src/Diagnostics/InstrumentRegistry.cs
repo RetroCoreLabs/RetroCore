@@ -98,13 +98,13 @@ namespace RetroCore.CPU.ND100.Diagnostics
         {
             // ---- microword engine (CpuND500UC) -------------------------------------------
             new Instrument("ND500UC_TRAPREC", "TRAPREC", InstrumentLane.Microword,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "the 46B trap record as SINTRAN receives it, plus the faulting segment's swapper "
                 + "descriptor; the ONLY way to see link.0o22 bit 9 (the write flag) on this lane, "
                 + "because the microcode writes the record and the servicer posts none"),
 
             new Instrument("ND500UC_STATEDUMP", "STATEDUMP", InstrumentLane.Microword,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "ONE state dump to its own file - the whole control store with LARG decoded, the "
                 + "AM/AL registers and the table regions - with NO behaviour log. State that does "
                 + "not change during a run belongs in a file you can grep: `grep '^CS 007771'` "
@@ -112,7 +112,7 @@ namespace RetroCore.CPU.ND100.Diagnostics
                 + "700 KB, against hundreds of megabytes for ND500UC_LOADLOG"),
 
             new Instrument("ND500UC_ITRACE_WINDOW", "ITRACE", InstrumentLane.Microword,
-                "Nuget/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.cs",
+                "CPU/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.cs",
                 "macro-instruction trace inside a P window (`lo-hi`, hex) - the MICROWORD "
                 + "counterpart of the functional lane's ND500_ITRACE_WINDOW, added because lane "
                 + "comparison at instruction level previously only worked in one direction. "
@@ -138,7 +138,7 @@ namespace RetroCore.CPU.ND100.Diagnostics
                 + "writes from all over the program and none from the routine under study)"),
 
             new Instrument("ND500UC_ITRACE_KEEPFIRST", "ITRACE", InstrumentLane.Microword,
-                "Nuget/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.cs",
+                "CPU/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.cs",
                 "set to 1 and the ring holds the EARLIEST rows then stops, instead of the latest. "
                 + "PAIR IT WITH ND500UC_ITRACE_ARM: armed at the last event two lanes agree on, the "
                 + "instructions that matter are the NEXT few hundred, and a last-N ring throws exactly "
@@ -148,7 +148,7 @@ namespace RetroCore.CPU.ND100.Diagnostics
                 + "keep-first WITHOUT a trigger fills with startup and never reaches the event"),
 
             new Instrument("ND500UC_TRAP_ADDRS", "TRAPADDRS", InstrumentLane.Microword,
-                "Emulated.HW/ND/CPU/ND500/CpuND500UCAdapter.cs",
+                "CPU/RetroCore.CPU.ND500/src/CpuND500UCAdapter.cs",
                 "comma-separated hex LOGICAL addresses dumped at each trap, 8 bytes each, WITH the "
                 + "physical address beside the value. The physical address is the point: a GLOBAL can "
                 + "then be aimed at with ND500UC_PHYSWATCH, whereas a stack slot cannot (its physical "
@@ -159,7 +159,7 @@ namespace RetroCore.CPU.ND100.Diagnostics
                 + "withdrew a correct decode on the strength of it"),
 
             new Instrument("ND500UC_ITRACE_ARM", "ITRACE", InstrumentLane.Microword,
-                "Nuget/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.cs",
+                "CPU/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.cs",
                 "`hexPc:count` - hold ND500UC_ITRACE_WINDOW recording until that PC has been seen "
                 + "`count` times, then record normally. The trigger is counted BEFORE the window "
                 + "test, so it can arm on one address and watch a DIFFERENT range. ADDED because "
@@ -170,7 +170,7 @@ namespace RetroCore.CPU.ND100.Diagnostics
                 + "START rather than never, so a typo cannot masquerade as 'the trigger never fired'"),
 
             new Instrument("ND500UC_ITRACE_FRAMEWORDS", "ITRACE", InstrumentLane.Microword,
-                "Nuget/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.cs",
+                "CPU/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.cs",
                 "comma-separated HEX byte offsets from B whose words are captured on each "
                 + "ND500UC_ITRACE_WINDOW row - same name and meaning as the functional lane's knob, "
                 + "so the two traces diff line for line. A slot that cannot be translated prints "
@@ -178,7 +178,7 @@ namespace RetroCore.CPU.ND100.Diagnostics
                 + "structures this was built to inspect"),
 
             new Instrument("ND500UC_TRAPREC_FILE", "", InstrumentLane.Microword,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "writes EVERY trap record, raw and IN ORDER, to the named file - the tally on the "
                 + "console is deduped and therefore destroys order, which is what shows whether a "
                 + "fault address marches or repeats. NEEDED BECAUSE THE CONSOLE DUMP IS LOSSY: "
@@ -189,7 +189,7 @@ namespace RetroCore.CPU.ND100.Diagnostics
                 + "ND500UC_LOADLOG is file-backed"),
 
             new Instrument("ND500UC_PT_DUMP", "PTWALK", InstrumentLane.Microword,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "walks the classic segment and page tables at every process RESTART, for "
                 + "`psn:hexAddress` targets given in the value (e.g. `13:0802D58C`), and prints "
                 + "beside each walk what this lane's own translation buffer answers for the same "
@@ -204,16 +204,16 @@ namespace RetroCore.CPU.ND100.Diagnostics
                 + "value here - it is how 'no mapping' is encoded"),
 
             new Instrument("ND500UC_WALKTRAIL", "", InstrumentLane.Microword,
-                "Nuget/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.cs",
+                "CPU/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.cs",
                 "per-word trail of the MMS walker's decision words - operands, condition, both "
                 + "candidate successors and the one taken"),
 
             new Instrument("ND500UC_CAPTRAIL_FILE", "", InstrumentLane.Microword,
-                "Nuget/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.cs",
+                "CPU/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.cs",
                 "capability-table access trail to a file"),
 
             new Instrument("ND500UC_MISTAT15", "", InstrumentLane.Microword,
-                "Nuget/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.cs",
+                "CPU/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.cs",
                 "MISTAT bit-15 model switch (set to 0 to disable) - a behaviour knob, not a probe"),
 
             // ---- functional CPU (CpuND500) ------------------------------------------------
@@ -221,12 +221,12 @@ namespace RetroCore.CPU.ND100.Diagnostics
             // DOCUMENTS them. The anti-decay test caught that assumption immediately when this
             // registry was seeded - which is the point of the field.
             new Instrument("ND500_ITRACE_WINDOW", "ITRACE", InstrumentLane.Functional,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "retired instructions inside a P window, with registers - the instrument that "
                 + "decoded LINKER's scan loop and NC's faulting pointer load"),
 
             new Instrument("ND500_ITRACE_FRAMEWORDS", "ITRACE", InstrumentLane.Functional,
-                "Emulated.HW/ND/CPU/ND500/CpuND500.Execute.cs",
+                "CPU/RetroCore.CPU.ND500/src/CpuND500.Execute.cs",
                 "frame locals captured per traced row (comma-separated hex offsets from B), so a "
                 + "loop's bound check can be read without a separate watch"),
 
@@ -235,38 +235,38 @@ namespace RetroCore.CPU.ND100.Diagnostics
             // inside a `CpuND500` partial or inside `Instructionset`, and `Instructionset` is
             // constructed ONLY by CpuND500.cs - nothing in the microword package builds one.
             new Instrument("ND500_FRAMEPROBE", "", InstrumentLane.Functional,
-                "Emulated.HW/ND/CPU/ND500/CpuND500.Execute.cs",
+                "CPU/RetroCore.CPU.ND500/src/CpuND500.Execute.cs",
                 "frame offsets to probe per instruction, comma-separated (0x hex or plain "
                 + "decimal). Parsed once before the run; a null result means the probe is off and "
                 + "the per-instruction path is never reached, so an unset variable costs nothing"),
 
             new Instrument("ND500_MONTRACE", "", InstrumentLane.Functional,
-                "Emulated.HW/ND/CPU/ND500/CpuND500.MonTrace.cs",
+                "CPU/RetroCore.CPU.ND500/src/CpuND500.MonTrace.cs",
                 "arms the MON-call tracer - ANY value, including an empty string, arms it, since "
                 + "presence is the test. Tags the ND-500-side physical reads and writes from a MON "
                 + "dispatch until the next one, so the answer read back is visible beside the "
                 + "message sent. Read-only: it never changes behaviour"),
 
             new Instrument("ND500_FRAME_LOG", "", InstrumentLane.Functional,
-                "Emulated.HW/ND/CPU/ND500/Instructions/CALL/FrameLog.cs",
+                "CPU/RetroCore.CPU.ND500/src/Instructions/CALL/FrameLog.cs",
                 "names a FILE for one line per ENTS/RET - a boot is ~50,000 lines, so it writes to "
                 + "disk rather than the log. For a frame chain going wrong, where a wrong B "
                 + "poisons every operand the frame addresses. The caller owns the file, deletion "
                 + "included; off unless the path is set"),
 
             new Instrument("ND500_HEAPLOG", "", InstrumentLane.Functional,
-                "Emulated.HW/ND/CPU/ND500/Instructionset.BuddySystem.cs",
+                "CPU/RetroCore.CPU.ND500/src/Instructionset.BuddySystem.cs",
                 "names a FILE for one line per GETB carrying the WHOLE heap descriptor the buddy "
                 + "allocator actually read - for 'no heap blocks available', where the question is "
                 + "what the allocator saw, not what we think was there"),
 
             new Instrument("ND500_DEMANDTRAIL_SEG", "DEMAND-TRAIL", InstrumentLane.Functional,
-                "RetroCore.CPU.ND500.Tests/nd500if/Nd500UCSintranBootTests.cs",
+                "CPU/RetroCore.CPU.ND500/tests/nd500if/Nd500UCSintranBootTests.cs",
                 "demand-built data segments and capability clears; -1 records every segment. Its "
                 + "counters are valid even when the ring is off"),
 
             new Instrument("RETROCORE_ND500_PHYSWATCH_ADDRS", "", InstrumentLane.Functional,
-                "Emulated.HW/ND/CPU/ND500/CpuND500.Memory.cs",
+                "CPU/RetroCore.CPU.ND500/src/CpuND500.Memory.cs",
                 "ND-500 PHYSICAL-address write watch. FUNCTIONAL LANE ONLY - it hooks CpuND500's "
                 + "memory path, so on the microword lane it is armed and silent, exactly like "
                 + "ND500_SEGDESC_PSN. Registered 2026-09-21 after it was reached for to find who "
@@ -275,7 +275,7 @@ namespace RetroCore.CPU.ND100.Diagnostics
                 + "lane has its own: ND500UC_PHYSWATCH"),
 
             new Instrument("ND500UC_PHYSWATCH", "", InstrumentLane.Microword,
-                "Nuget/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.cs",
+                "CPU/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.cs",
                 "ND-500 PHYSICAL-address write watch for the MICROWORD lane - the other half of "
                 + "RETROCORE_ND500_PHYSWATCH_ADDRS, which only ever hooked the functional lane. "
                 + "Comma/space/semicolon-separated HEX physical BYTE addresses; ND500UC_PHYSWATCH_SPAN "
@@ -290,17 +290,17 @@ namespace RetroCore.CPU.ND100.Diagnostics
 
             // ---- ND-100 side (available whichever ND-500 lane runs) -----------------------
             new Instrument("RETROCORE_ND100_OFTWATCH_ADDR", "OFTWATCH", InstrumentLane.Nd100,
-                "Emulated.HW/ND/CPU/ND100/CpuND100.OftWatch.cs",
+                "CPU/RetroCore.CPU.ND100/src/CpuND100.OftWatch.cs",
                 "open-file-table accesses with a decoded indexed= flag; OPTAB is 147515B and "
                 + "BPOOL 147715B, so a window that stops short of BPOOL sees only the boot clear"),
 
             new Instrument("RETROCORE_ND100_OFTWATCH_SPAN", "OFTWATCH", InstrumentLane.Nd100,
-                "Emulated.HW/ND/CPU/ND100/CpuND100.OftWatch.cs",
+                "CPU/RetroCore.CPU.ND100/src/CpuND100.OftWatch.cs",
                 "how many words of the OFT to watch - needs ~640 to cover OPTAB and BPOOL together"),
 
             // ---- the ND-100/ND-500 shared message RAM (a THIRD memory) --------------------
             new Instrument("ND100_MPMWATCH", "MPMWATCH", InstrumentLane.BothNd500,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "who wrote a cell of the shared ND-100/ND-500 message RAM, with the writer's PC. "
                 + "Window is an ND-100 PHYSICAL BYTE address, writes only unless ':R'. This is "
                 + "the ONLY instrument that can answer it across the bridge: the message lives "
@@ -315,7 +315,7 @@ namespace RetroCore.CPU.ND100.Diagnostics
                 + "NOT captured and does not mean the register held zero"),
 
             new Instrument("ND100_CODEDUMP", "CODEDUMP", InstrumentLane.Nd100,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "read ND-100 CODE out of the running machine and disassemble it. "
                 + "ND100_CODEDUMP=<octalWordAddr>[:<octalWords>][,<more>] - logical word addresses, "
                 + "translated through the CURRENT page table, printed in octal and written as a raw "
@@ -327,7 +327,7 @@ namespace RetroCore.CPU.ND100.Diagnostics
                 + "(measured 2026-09-23: ENT0 came out right and 0o34320 did not, in the same dump)"),
 
             new Instrument("RETROCORE_ND100_PCWATCH", "ND100-PCWATCH", InstrumentLane.Nd100,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "hits on up to 32 ND-100 logical PCs (comma-separated hex) with A/D/T/X/B/L at "
                 + "each hit - the instrument that caught the segment STATE in register A and the "
                 + "psn in T. PAIR IT WITH RETROCORE_ND100_PCWATCH_PIL: a logical PC is shared "
@@ -335,11 +335,11 @@ namespace RetroCore.CPU.ND100.Diagnostics
                 + "with a driver's PIL-14 hits before the one you want"),
 
             new Instrument("RETROCORE_ND100_PCWATCH_PIL", "ND100-PCWATCH", InstrumentLane.Nd100,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "PIL filter for the PC watch; -1 = any level. Not optional in practice"),
 
             new Instrument("ND100_LOGWATCH", "", InstrumentLane.Nd100,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "writes to one ND-100 LOGICAL address with PC, PIL and value "
                 + "(<logicalOctal>[:<pil>[:<maxRows>]]). Use this rather than the PHYSICAL "
                 + "DiagMemWatchAddr when the cell exists only as a logical address on one "
@@ -347,7 +347,7 @@ namespace RetroCore.CPU.ND100.Diagnostics
                 + "a cell, because background levels map the same logical word elsewhere"),
 
             new Instrument("ND100_LOGWATCH_VAL", "", InstrumentLane.Nd100,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "value filter for ND100_LOGWATCH - <octal> for that exact word, 'nz' for non-zero "
                 + "only. The row cap is FIRST-N, not a ring, so a cell the boot zero-fills spends "
                 + "the whole budget before anything interesting happens: watching 0o177104 took "
@@ -357,33 +357,33 @@ namespace RetroCore.CPU.ND100.Diagnostics
             // ---- the ND-100 instruction trace and its window/budget controls. All ND-100 side,
             // so they serve whichever ND-500 lane runs.
             new Instrument("ND100_TRACE_AT_MON", "", InstrumentLane.Nd100,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "OCTAL monitor number whose next call opens a one-call ND-100 trace window. Armed "
                 + "at the RUN step deliberately, so the PLACE-DOMAIN phase's own calls of that "
                 + "number do not open it - arm it earlier and you trace the wrong call"),
 
             new Instrument("ND100_TRACE_AT_MON_HOLD", "", InstrumentLane.Nd100,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "keeps that window open across n monitor-call restarts, default 1. Needed because "
                 + "the interesting write can land AFTER the call's own answer: measured 2026-09-23, "
                 + "the install word `0xEB28` appears between the 412B's restart and the swapper's "
                 + "next 377B, so a 1-restart window closes before it"),
 
             new Instrument("ND100_TRACE_AT_RUN", "", InstrumentLane.Nd100,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "a PC window armed at the RUN step. **SILENTLY IGNORED unless the value contains a "
                 + "colon** - the parser requires the `lo:hi` form, so a single address sets nothing "
                 + "and reports nothing"),
 
             new Instrument("ND100_TRACE_CAP", "", InstrumentLane.Nd100,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "instruction budget for an armed trace, default 400000. An NC compile is millions "
                 + "of ND-100 instructions, so a long capture needs this raised. Read into a "
                 + "`static readonly`, i.e. FROZEN AT TYPE INIT - in a multi-test process the first "
                 + "test to touch the type fixes it for every test after it"),
 
             new Instrument("ND100_TRACE_NOCLAMP", "", InstrumentLane.Nd100,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "=1 keeps the full batch size while the trace is armed. **THE CLAMP IT DISABLES "
                 + "CHANGES THE RUN**: measured 2026-09-23, with the 100k clamp the LINKER run HANGS "
                 + "on 'SPECIAL-LOAD USLIB3' (runs 11 and 13) while the same run without the trace "
@@ -394,7 +394,7 @@ namespace RetroCore.CPU.ND100.Diagnostics
             // ---- the MMS shadow page-table tracer. ND-100 MMU state, so it serves whichever
             // ND-500 lane runs. Declared in the ND-100 CPU tree, not in the harness.
             new Instrument("ND100_PT_TRACE", "", InstrumentLane.Nd100,
-                "Emulated.HW/ND/CPU/ND100/Nd100PageTableTrace.cs",
+                "CPU/RetroCore.CPU.ND100/src/Nd100PageTableTrace.cs",
                 "names an OUTPUT FILE and thereby enables tracing of every write into the MMS "
                 + "shadow page-table window, with the writing PC - built for 'the guest faults "
                 + "forever on a page-table entry that was never written'. Setting it to anything "
@@ -402,25 +402,25 @@ namespace RetroCore.CPU.ND100.Diagnostics
                 + "one static bool test on the shadow-write path"),
 
             new Instrument("ND100_PT_TRACE_LO", "", InstrumentLane.Nd100,
-                "Emulated.HW/ND/CPU/ND100/Nd100PageTableTrace.cs",
+                "CPU/RetroCore.CPU.ND100/src/Nd100PageTableTrace.cs",
                 "first shadow address of the traced window, default 0. **A LEADING ZERO MEANS "
                 + "OCTAL**, matching ND convention - `0176200` is octal, `176200` is decimal and a "
                 + "different cell entirely. Pairs with ND100_PT_TRACE_HI to select one page table"),
 
             new Instrument("ND100_PT_TRACE_HI", "", InstrumentLane.Nd100,
-                "Emulated.HW/ND/CPU/ND100/Nd100PageTableTrace.cs",
+                "CPU/RetroCore.CPU.ND100/src/Nd100PageTableTrace.cs",
                 "last shadow address of the traced window, default 0177777. Same octal rule as "
                 + "ND100_PT_TRACE_LO. `0176200`-`0176377` selects page table 9 in the 16-table "
                 + "MMS-2 extended layout"),
 
             new Instrument("ND100_PT_TRACE_MAX", "", InstrumentLane.Nd100,
-                "Emulated.HW/ND/CPU/ND100/Nd100PageTableTrace.cs",
+                "CPU/RetroCore.CPU.ND100/src/Nd100PageTableTrace.cs",
                 "line cap, default 2000000. A FIRST-N cap, not a ring, so a busy window spends it "
                 + "on the earliest writes - narrow the address window rather than raising this if "
                 + "the interesting writes come late"),
 
             new Instrument("ND100_MON_TRACE_ALL", "MONALL", InstrumentLane.Nd100,
-                "Emulated.HW/ND/CPU/ND100/Sintran/SintranLayer.cs",
+                "CPU/RetroCore.CPU.ND100/src/Sintran/SintranLayer.cs",
                 "=1 collects EVERY ND-100 monitor call, not just the DataCommunication ones, with "
                 + "P/A/B/X/T and PIL. Two gates had to come off for it to work at all - the "
                 + "DataCommunication filter AND the harness's log level - so it collects into a "
@@ -430,19 +430,19 @@ namespace RetroCore.CPU.ND100.Diagnostics
                 + "one lane, nothing on the other. Registered so the guard test can see it"),
 
             new Instrument("ND100_LOGWATCH2", "", InstrumentLane.Nd100,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "a SECOND logical cell for the same watch, sharing ND100_LOGWATCH's log, pil and "
                 + "cap (it sets DiagLogWatchAddr2). Same lane and same blind spots as its sibling; "
                 + "the shared cap means two busy cells can starve each other"),
 
             new Instrument("ND100_LOGWATCH_AT_RUN", "", InstrumentLane.Nd100,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "=1 defers arming ND100_LOGWATCH until the RUN step. Pure timing, not a different "
                 + "probe - for a cell the boot writes heavily before the interesting work starts, "
                 + "so the FIRST-N row cap is not spent on setup traffic"),
 
             new Instrument("ND100_VALFIND", "VALFIND", InstrumentLane.Nd100,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "every write of one VALUE to ANY ND-100 address - for 'where does this number "
                 + "come from', when the cell is not known up front. BLIND SPOT: it hooks the "
                 + "ND-100 write path only and can NEVER see ND-500 memory, so it says nothing "
@@ -453,54 +453,54 @@ namespace RetroCore.CPU.ND100.Diagnostics
             // their dump sits well before the harness's `if (_nd500cpu != null)` block, which the
             // guard test re-checks on every run rather than taking this comment's word for it.
             new Instrument("ND100_ENTRYWATCH", "ENTRYWATCH", InstrumentLane.Nd100,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "records where control came FROM each time the ND-100 PC enters <octalLo>-<octalHi>, "
                 + "with A/D/T/X/B/L and the level. READ THE 'from' PC CAREFULLY: it is the previous "
                 + "instruction, which is a RETURN as often as a call - L equal to the landing "
                 + "address is the tell"),
 
             new Instrument("ND100_ENTRYWATCH_WORD", "ENTRYWATCH", InstrumentLane.Nd100,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "also records the raw instruction word AT the landing PC, through the page table "
                 + "live at that moment. This is the only honest way to check a carved listing "
                 + "against the machine: an end-of-run ND100_CODEDUMP translates through whatever "
                 + "table is current when the run ENDS, which is a different overlay"),
 
             new Instrument("ND100_ENTRYWATCH_FROMPC", "ENTRYWATCH", InstrumentLane.Nd100,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "keeps only hits arriving from this <octal> PC. With a wide range this NAMES THE "
                 + "LIVE TARGET of one call, which no carved literal pool can be trusted for. It "
                 + "also REPLACES the came-from-outside-the-range test, because a range wide enough "
                 + "to hold an unknown target contains the source too"),
 
             new Instrument("ND100_ENTRYWATCH_B", "ENTRYWATCH", InstrumentLane.Nd100,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "keeps only hits whose B matches. One logical address belongs to several overlays "
                 + "at once here, and the busy ones wrap the ring past the rows that matter - a "
                 + "watch on 0o75604 took 1466 hits where 2 were wanted"),
 
             new Instrument("ND100_ENTRYWATCH_INSTR", "ENTRYWATCH", InstrumentLane.Nd100,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "keeps only hits in a <from>-<to> instruction window. WEAKEST of the three filters "
                 + "and it produced a FALSE NEGATIVE that was published: this fixture's counts move "
                 + "~500k between runs, so a window tight enough to isolate an event cannot be aimed "
                 + "in advance. Prefer the frame or source filter"),
 
             new Instrument("ND100_ENTRYWATCH_TRACE", "ENTRYTRACE", InstrumentLane.Nd100,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "the next <n> PCs executed after a hit, for the first few hits - one run walks a "
                 + "routine through the LIVE overlay instead of one 2.5-minute run per instruction. "
                 + "PCs only, so unlike a memory probe it cannot disturb the run"),
 
             new Instrument("ND100_ENTRYWATCH_PRETRACE", "ENTRYPRE", InstrumentLane.Nd100,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "the <n> PCs executed BEFORE a hit - 'how did control get here', which is "
                 + "unanswerable from a listing when the caller is in resident SINTRAN, where every "
                 + "carved .dis we hold starts at the segment base 0o40000. Snapshots the existing "
                 + "PC ring, so it costs nothing in the instruction loop"),
 
             new Instrument("ND100_ENTRYWATCH_FRAMEWORD", "ENTRYWATCH", InstrumentLane.Nd100,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "reads [B+<signed decimal>] at each hit. **DO NOT USE - IT CHANGES THE RUN.** "
                 + "MEASURED: armed, the NC-A06 fixture FAILED twice at ~1m36s; not armed it PASSED "
                 + "at ~2m23s, same pack and build. A translate that FAILS leaves fault state the "
@@ -510,7 +510,7 @@ namespace RetroCore.CPU.ND100.Diagnostics
             // ---- the ND-500-side MPM window. The trace lives on the bus interface, which exists
             // whichever engine runs, so it serves BOTH ND-500 lanes - same as ND100_MPMWATCH.
             new Instrument("ND500_MPMWATCH", "gate5R", InstrumentLane.BothNd500,
-                "RetroCore.CPU.ND500.Tests/nd500if/Nd500UCSintranBootTests.cs",
+                "CPU/RetroCore.CPU.ND500/tests/nd500if/Nd500UCSintranBootTests.cs",
                 "MPM window as \"<baseHex>,<lenDec>\". **IT DOES NOT SWITCH THE TRACE ON - THE "
                 + "TRACE IS ALWAYS ON.** EnableWindow runs unconditionally with a default window "
                 + "of 0x00420D30 +512, so an unset variable means you are watching the mailbox "
@@ -518,13 +518,13 @@ namespace RetroCore.CPU.ND100.Diagnostics
                 + "default, with one printed warning that is easy to miss"),
 
             new Instrument("ND500_MPMWATCH_CAP", "gate5R", InstrumentLane.BothNd500,
-                "RetroCore.CPU.ND500.Tests/nd500if/Nd500UCSintranBootTests.cs",
+                "CPU/RetroCore.CPU.ND500/tests/nd500if/Nd500UCSintranBootTests.cs",
                 "ring size in entries. The trace is BYTE-granular, so a window spanning a 2048-byte "
                 + "page frame fills 8192 slots in one pass and rolls the interesting tail away - "
                 + "raise this before widening the window, or the widening loses what it was for"),
 
             new Instrument("ND500_MPMWATCH_READS", "gate5R", InstrumentLane.BothNd500,
-                "RetroCore.CPU.ND500.Tests/nd500if/Nd500UCSintranBootTests.cs",
+                "CPU/RetroCore.CPU.ND500/tests/nd500if/Nd500UCSintranBootTests.cs",
                 "=1 records READS as well as writes. This is the window's POSITIVE CONTROL: "
                 + "writes-only cannot tell 'nothing wrote here' from 'the window is aimed at the "
                 + "wrong address', because both print zero lines. With reads on, a silence that "
@@ -535,48 +535,48 @@ namespace RetroCore.CPU.ND100.Diagnostics
             // records its DEFAULT, because the dangerous ones are the variables that still do
             // something when unset - "I did not set it, so it is off" is wrong for two of these.
             new Instrument("ND500_DOMAIN", "", InstrumentLane.None,
-                "RetroCore.CPU.ND500.Tests/nd500if/Nd500UCSintranBootTests.cs",
+                "CPU/RetroCore.CPU.ND500/tests/nd500if/Nd500UCSintranBootTests.cs",
                 "which domain the fixture places. **DEFAULTS TO CPU-STAT when unset** - an unset "
                 + "variable does not mean 'no domain', it means you ran CPU-STAT"),
 
             new Instrument("ND500_EXPECT", "", InstrumentLane.None,
-                "RetroCore.CPU.ND500.Tests/nd500if/Nd500UCSintranBootTests.cs",
+                "CPU/RetroCore.CPU.ND500/tests/nd500if/Nd500UCSintranBootTests.cs",
                 "the string the run output must contain. **DEFAULTS TO 'Sintran III' when unset**, "
                 + "so the assertion is always live - leaving it unset does not disable the check, "
                 + "it checks something weak instead"),
 
             new Instrument("ND500_FLOPPY", "", InstrumentLane.None,
-                "RetroCore.CPU.ND500.Tests/nd500if/Nd500UCSintranBootTests.cs",
+                "CPU/RetroCore.CPU.ND500/tests/nd500if/Nd500UCSintranBootTests.cs",
                 "path to a floppy image to mount. SILENTLY IGNORED when the path does not exist "
                 + "(the guard tests File.Exists), so a typo mounts nothing and the run continues "
                 + "as if the variable had not been set"),
 
             new Instrument("ND500_INPUT", "", InstrumentLane.None,
-                "RetroCore.CPU.ND500.Tests/nd500if/Nd500UCSintranBootTests.cs",
+                "CPU/RetroCore.CPU.ND500/tests/nd500if/Nd500UCSintranBootTests.cs",
                 "text typed to the domain once it is running. Off when unset or blank"),
 
             new Instrument("ND500_PROMPT", "", InstrumentLane.None,
-                "RetroCore.CPU.ND500.Tests/nd500if/Nd500UCSintranBootTests.cs",
+                "CPU/RetroCore.CPU.ND500/tests/nd500if/Nd500UCSintranBootTests.cs",
                 "when set, the fixture WAITS FOR THIS STRING instead of polling for a stall - a "
                 + "different completion rule, not just a different message. Sequence on the "
                 + "rendered output, never on a stall, whenever the prompt is known"),
 
             new Instrument("ND500_CREATE_FILE", "", InstrumentLane.None,
-                "RetroCore.CPU.ND500.Tests/nd500if/Nd500UCSintranBootTests.cs",
+                "CPU/RetroCore.CPU.ND500/tests/nd500if/Nd500UCSintranBootTests.cs",
                 "a file to create on the pack before the run. Off when unset or blank"),
 
             // ---- harness selectors and budgets (NOT probes - lane None) -------------------
             new Instrument("RETROCORE_ND500_MICROWORD_CS", "MICROWORD", InstrumentLane.None,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "LANE SELECTOR: names a 147456-byte CONT-STORE-10611.DATA and switches the ND-500 "
                 + "harness to the microword engine"),
 
             new Instrument("ND500UC_BOOT_REALCPU", "", InstrumentLane.None,
-                "RetroCore.CPU.ND500.Tests/nd500if/Nd500UCSintranBootTests.cs",
+                "CPU/RetroCore.CPU.ND500/tests/nd500if/Nd500UCSintranBootTests.cs",
                 "LANE SELECTOR, and its polarity is BACKWARDS: 1 = the FUNCTIONAL CpuND500"),
 
             new Instrument("RETROCORE_BIGDISK0L_DOMS", "", InstrumentLane.None,
-                "Emulated.Tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
+                "Machines/NorskData/RetroCore.Machines.ND100/tests/ND100/Nd100SintranNd500BootHarnessTests.cs",
                 "which pack image the domain fixtures boot; several investigations need a "
                 + "specific pack and fail on the default one"),
         };

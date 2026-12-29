@@ -55,10 +55,10 @@ namespace RetroCore.CPU.ND500.Tests.Diagnostics
         /// </summary>
         private static readonly string[] ScanDirs =
         {
-            "Emulated.HW",
-            "Emulated.Tests",
-            "RetroCore.CPU.ND500.Tests",
-            Path.Combine("Nuget", "RetroCore.CPU.Microcode.ND500UC"),
+            "CPU/RetroCore.CPU.ND100", "CPU/RetroCore.CPU.ND500",
+            "Buses/RetroCore.Buses.NDBus",
+            "Machines/NorskData",
+            Path.Combine("CPU", "RetroCore.CPU.Microcode.ND500UC"),
         };
 
         /// <summary>
@@ -297,7 +297,7 @@ namespace RetroCore.CPU.ND500.Tests.Diagnostics
         private static string RepoRoot()
         {
             DirectoryInfo? d = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
-            while (d != null && !Directory.Exists(Path.Combine(d.FullName, "Emulated.HW")))
+            while (d != null && !Directory.Exists(Path.Combine(d.FullName, "CPU", "RetroCore.CPU.ND500")))
             {
                 d = d.Parent;
             }

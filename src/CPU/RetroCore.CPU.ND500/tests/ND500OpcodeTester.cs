@@ -95,8 +95,8 @@ namespace RetroCore.CPU.ND500.Tests
 
                 // Step 1: Create CPU instance with memory and system bus
                 // Use 16MB memory to match ND-500 hardware specification (24-bit physical addressing = 16MB maximum)
-                var mem = new GenericMachineMemory(16 * 1024 * 1024);
-                var systemBus = new SystemBusAdapter(mem);
+                var mem = TestMemory.Create(16 * 1024 * 1024);
+                var systemBus = mem;
                 var cpu = new CpuND500(new Registers(), systemBus);
                 var regs = cpu.regs;
 
@@ -160,7 +160,7 @@ namespace RetroCore.CPU.ND500.Tests
                         long instrCycles = 0;
                         do
                         {
-                            cpu.ExecuteOneClockCycle(false);
+                            cpu.ExecuteOne();
                             instrCycles++;
                             totalCycles++;
 
@@ -171,7 +171,7 @@ namespace RetroCore.CPU.ND500.Tests
                                 break;
                             }
                         }
-                        while (regs.Cycles > 0);
+                        while (false);
 
                         if (timedOut)
                             break;
@@ -340,7 +340,7 @@ namespace RetroCore.CPU.ND500.Tests
         /// <summary>
         /// Apply initial state to CPU registers and memory
         /// </summary>
-        private static void ApplyState(CpuND500 cpu, Registers regs, GenericMachineMemory mem, ND500State state)
+        private static void ApplyState(CpuND500 cpu, Registers regs, RetroCore.SystemBus.SystemBus mem, ND500State state)
         {
             if (state.Regs != null)
             {
@@ -472,7 +472,7 @@ namespace RetroCore.CPU.ND500.Tests
         /// Validate final CPU state matches expected state
         /// Uses sparse validation - only checks registers that appear in JSON
         /// </summary>
-        private static void ValidateFinalState(Registers regs, GenericMachineMemory mem, ND500State expectedState, uint stUnchecked, TestResult result)
+        private static void ValidateFinalState(Registers regs, RetroCore.SystemBus.SystemBus mem, ND500State expectedState, uint stUnchecked, TestResult result)
         {
             if (expectedState.Regs == null)
                 return;
@@ -604,7 +604,7 @@ namespace RetroCore.CPU.ND500.Tests
         /// Capture memory snapshot (all non-zero bytes)
         /// Used for StrictMemory mode to detect unexpected memory changes
         /// </summary>
-        private static Dictionary<uint, byte> CaptureMemorySnapshot(GenericMachineMemory mem)
+        private static Dictionary<uint, byte> CaptureMemorySnapshot(RetroCore.SystemBus.SystemBus mem)
         {
             var snapshot = new Dictionary<uint, byte>();
 
@@ -628,7 +628,7 @@ namespace RetroCore.CPU.ND500.Tests
         /// Reports any memory writes not in initial or expected final.ram
         /// </summary>
         private static void DetectUnexpectedMemoryChanges(
-            GenericMachineMemory mem,
+            RetroCore.SystemBus.SystemBus mem,
             Dictionary<uint, byte> memorySnapshot,
             ND500State initialState,
             ND500State finalState,

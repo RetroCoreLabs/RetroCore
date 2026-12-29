@@ -21,6 +21,8 @@
     <PackageVersion Include="BenchmarkDotNet" Version="0.14.0" />
     <!-- Iced (MIT): x86-64 assembler. Test projects only, for the RISC-V JIT measurements. -->
     <PackageVersion Include="Iced" Version="1.21.0" />
+    <!-- Newtonsoft.Json (MIT): the ND-500 processor tests only; their test cases and generators are written with it. -->
+    <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
     <!-- NATS.Net (Apache 2.0): NATS client, used only by RetroCore.Logging.Nats. Same version as the legacy Emulated.Lib logger. -->
     <PackageVersion Include="NATS.Net" Version="2.6.11" />
     <!-- Spectre.Console — rich terminal rendering (RetroCore.Commands.Console.Spectre) -->
