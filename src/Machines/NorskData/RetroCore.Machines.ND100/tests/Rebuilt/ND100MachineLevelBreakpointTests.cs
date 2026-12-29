@@ -7,7 +7,7 @@
 
 using RetroCore.CPU.Base;
 using RetroCore.CPU.ND100;
-using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Buses.NDBus.OldFramework.Machine;
 using RetroCore.Debugger.Abstractions;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.ND100;

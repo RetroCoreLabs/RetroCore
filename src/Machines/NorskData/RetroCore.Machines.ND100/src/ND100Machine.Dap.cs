@@ -36,7 +36,7 @@ using RetroCore.Debugger.Abstractions;
 // The two names this file uses for a view and for a line in a view are the shared debugger's:
 using Scope = RetroCore.Debugger.Abstractions.MachineDebugView;
 using Variable = RetroCore.Debugger.Abstractions.MachineDebugVariable;
-using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using RetroCore.Abstractions.Machines; using RetroCore.Abstractions.Storage; using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using RetroCore.Abstractions.Machines; using RetroCore.Abstractions.Storage; using RetroCore.Buses.NDBus.OldFramework.Machine;
 using RetroCore.CPU.ND100;
 
 namespace RetroCore.Machines.ND100

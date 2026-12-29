@@ -16,7 +16,7 @@ using RetroCore.Buses.NDBus.Serial;
 using RetroCore.Commands.Abstractions;
 using RetroCore.Common;
 using RetroCore.CPU.Base;
-using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Buses.NDBus.OldFramework.Machine;
 using RetroCore.Hosting.Abstractions;
 using RetroCore.Machines.ND100.Utilities.FileLoader;
 
@@ -426,7 +426,7 @@ namespace RetroCore.Machines.ND100
         /// <summary>Tells whether one of the machine's TCP servers has this port.</summary>
         private static bool HasTcpServer(ND100Machine machine, int port)
         {
-            RetroCore.CPU.ND100.OldFramework.Machine.TcpServerInfo[] servers = machine.ConnectionManager.GetTcpServers();
+            RetroCore.Buses.NDBus.OldFramework.Machine.TcpServerInfo[] servers = machine.ConnectionManager.GetTcpServers();
             for (int i = 0; i < servers.Length; i++)
             {
                 if (servers[i].Port == port) return true;

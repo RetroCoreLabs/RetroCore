@@ -5,7 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-namespace RetroCore.CPU.ND100.OldFramework.Machine
+namespace RetroCore.Buses.NDBus.OldFramework.Machine
 {
     // This list stood in the machine base class file of the old repository (MachineBase.cs). The
     // machine base class of this repository has no such list, so it lives here, with its old

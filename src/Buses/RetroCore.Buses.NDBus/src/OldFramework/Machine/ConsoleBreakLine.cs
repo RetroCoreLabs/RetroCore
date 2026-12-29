@@ -8,7 +8,7 @@
 using System.Collections.Generic;
 using System.Text;
 
-namespace RetroCore.CPU.ND100.OldFramework.Machine
+namespace RetroCore.Buses.NDBus.OldFramework.Machine
 {
     /// <summary>
     /// The Ctrl-E break on a machine's operator console when that console is published on TCP

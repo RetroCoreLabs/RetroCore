@@ -7,7 +7,7 @@
 
 using RetroCore.Buses.NDBus.Telnet;
 
-namespace RetroCore.CPU.ND100.OldFramework.Machine
+namespace RetroCore.Buses.NDBus.OldFramework.Machine
 {
     /// <summary>
     /// Fired when a stream device transmits data (device → modem/network).

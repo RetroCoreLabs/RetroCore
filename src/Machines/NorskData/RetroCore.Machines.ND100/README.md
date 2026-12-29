@@ -1,8 +1,8 @@
 # RetroCore.Machines.ND100
 
-Norsk Data ND-100 minicomputer: the CPU (ND-100, ND-100/CE, ND-100/CX, ND-110 and ND-120 types), its
-memory management, the ND bus with its cards, and the machine. The package also holds the ND-500 CPU
-and machine, which share the same bus.
+Norsk Data ND-100 minicomputer: the ND bus with its cards, and the machine. Its processor (ND-100,
+ND-100/CE, ND-100/CX, ND-110 and ND-120 types) is the package `RetroCore.CPU.ND100`. This package also
+holds the ND-500 CPU and machine, which share the same bus.
 
 The machine starts as an ND-100/CX with 2 MB of memory. It has no screen of its own: the operator's
 console is a serial port, and the host program shows it in a terminal window.

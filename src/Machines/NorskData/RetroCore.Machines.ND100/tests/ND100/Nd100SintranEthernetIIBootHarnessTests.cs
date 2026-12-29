@@ -58,7 +58,7 @@ using System;
 using System.IO;
 using System.Text;
 using System.Threading;
-using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using RetroCore.Abstractions.Machines; using RetroCore.Abstractions.Storage; using RetroCore.CPU.ND100.OldFramework.Machine; // MachineEnvironment
+using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using RetroCore.Abstractions.Machines; using RetroCore.Abstractions.Storage; using RetroCore.Buses.NDBus.OldFramework.Machine; // MachineEnvironment
 using RetroCore.Buses.NDBus.Network; // LanceHostLink (live host-NIC bridge through the shared host path)
 using RetroCore.Buses.NDBus;   // NDBusEthernetII, NDBusDeviceBase
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;               // Numeric, Logger

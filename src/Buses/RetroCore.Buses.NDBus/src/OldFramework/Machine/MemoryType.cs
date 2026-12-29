@@ -5,7 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-namespace RetroCore.CPU.ND100.OldFramework.Machine
+namespace RetroCore.Buses.NDBus.OldFramework.Machine
 {
     // This list stood in the memory base class file of the old repository (MachineMemory.cs),
     // shared by every machine there, which is why it names ROMs of other machines. The Norsk Data

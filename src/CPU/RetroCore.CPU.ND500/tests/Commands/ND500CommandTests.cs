@@ -11,7 +11,7 @@ using RetroCore.Commands.Abstractions;
 using RetroCore.Commands.Dispatch;
 using RetroCore.Commands.Registry;
 using RetroCore.CPU.Base;
-using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Buses.NDBus.OldFramework.Machine;
 using RetroCore.CPU.ND500.Helpers.Headers;
 using RetroCore.CPU.ND500.Sintran;
 using RetroCore.Machines.Base;

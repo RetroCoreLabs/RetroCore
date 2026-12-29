@@ -7,12 +7,12 @@
 
 using System;
 using System.Collections.Generic;
-using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using RetroCore.Abstractions.Machines; using RetroCore.Abstractions.Storage; using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using RetroCore.Abstractions.Machines; using RetroCore.Abstractions.Storage; using RetroCore.Buses.NDBus.OldFramework.Machine;
 using RetroCore.Abstractions.Memory; using RetroCore.SystemBus;
 using RetroCore.Abstractions.Diagnostics;
 using RetroCore.Machines.ND100;
 
-using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace RetroCore.CPU.ND100.OldFramework.CPU
+using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; using RetroCore.CPU.ND100.OldFramework.CPU; namespace RetroCore.Machines.ND100.OldFramework.CPU
 {
     /// <summary>
     /// Stop reason for controlled execution.

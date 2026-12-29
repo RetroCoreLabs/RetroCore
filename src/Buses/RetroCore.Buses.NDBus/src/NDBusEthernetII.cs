@@ -3446,7 +3446,7 @@ namespace RetroCore.Buses.NDBus
             lanceClock.Clock();
         }
 
-        public MemoryBase LoadRom(RetroCore.CPU.ND100.OldFramework.Machine.MemoryType type, byte[] bytes)
+        public MemoryBase LoadRom(RetroCore.Buses.NDBus.OldFramework.Machine.MemoryType type, byte[] bytes)
         {
             if (ram.Load(0, bytes)) return ram;
             return null;

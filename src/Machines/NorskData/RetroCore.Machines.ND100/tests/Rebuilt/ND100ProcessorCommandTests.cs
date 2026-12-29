@@ -6,7 +6,7 @@
 //
 
 using System.IO;
-using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Buses.NDBus.OldFramework.Machine;
 using RetroCore.CPU.Microcode.ND500UC;
 using RetroCore.CPU.ND500;
 using RetroCore.Machines.ND100;

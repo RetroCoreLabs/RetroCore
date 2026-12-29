@@ -33,7 +33,7 @@
 // ============================================================================
 
 using System.Text;
-using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using RetroCore.Abstractions.Machines; using RetroCore.Abstractions.Storage; using RetroCore.CPU.ND100.OldFramework.Machine;   // MachineEnvironment
+using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using RetroCore.Abstractions.Machines; using RetroCore.Abstractions.Storage; using RetroCore.Buses.NDBus.OldFramework.Machine;   // MachineEnvironment
 using RetroCore.CPU.ND500;     // CpuND500UCAdapter
 using RetroCore.Buses.NDBus;     // NDBusND500IF, NDBusRTC
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;                 // Numeric, Logger

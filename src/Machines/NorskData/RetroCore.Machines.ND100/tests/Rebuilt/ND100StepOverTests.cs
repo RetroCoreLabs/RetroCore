@@ -6,7 +6,7 @@
 //
 
 using RetroCore.CPU.ND100;
-using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Buses.NDBus.OldFramework.Machine;
 using RetroCore.Machines.ND100;
 
 namespace RetroCore.Machines.ND100.Tests.Rebuilt

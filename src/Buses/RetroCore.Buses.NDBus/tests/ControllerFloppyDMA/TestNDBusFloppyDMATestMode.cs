@@ -20,7 +20,7 @@
 // messages, grouped into one [Test] per section so that sequences (mark, read, write, read)
 // keep their order.
 
-using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using RetroCore.Abstractions.Machines; using RetroCore.Abstractions.Storage; using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using RetroCore.Abstractions.Machines; using RetroCore.Abstractions.Storage; using RetroCore.Buses.NDBus.OldFramework.Machine;
 using RetroCore.Buses.NDBus;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 

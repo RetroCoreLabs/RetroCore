@@ -10,7 +10,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using RetroCore.Commands.Abstractions;
 using RetroCore.Common;
-using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Buses.NDBus.OldFramework.Machine;
 
 namespace RetroCore.Machines.ND100
 {

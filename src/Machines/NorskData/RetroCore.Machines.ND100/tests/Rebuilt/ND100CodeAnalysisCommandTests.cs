@@ -9,7 +9,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.ND100;
-using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Buses.NDBus.OldFramework.Machine;
 using RetroCore.Debugger.Abstractions;
 using RetroCore.SystemBus;
 

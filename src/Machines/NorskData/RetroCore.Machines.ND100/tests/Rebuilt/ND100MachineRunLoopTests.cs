@@ -9,7 +9,7 @@ using RetroCore.Abstractions.Machines;
 using RetroCore.Buses.NDBus;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.ND100;
-using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Buses.NDBus.OldFramework.Machine;
 using RetroCore.CPU.ND500.Servicer;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.ND100;

@@ -7,7 +7,7 @@
 
 using System.Collections.Generic;
 
-using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace RetroCore.CPU.ND100.OldFramework.CPU
+using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; using RetroCore.CPU.ND100.OldFramework.CPU; namespace RetroCore.Machines.ND100.OldFramework.CPU
 {
     /// <summary>
     /// Advanced code analysis interface for static analysis, control flow graphs, and symbol discovery.

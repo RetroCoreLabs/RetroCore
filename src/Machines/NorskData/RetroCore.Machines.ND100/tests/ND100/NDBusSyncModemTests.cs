@@ -652,8 +652,8 @@ namespace RetroCore.Machines.ND100.Tests
             var modemB = new FakeModem();
             var a = new NDBusSyncModem(0) { LineBitRate = (int)NDBusSyncModem.BitClockTicksPerSecond };
             var b = new NDBusSyncModem(1) { LineBitRate = (int)NDBusSyncModem.BitClockTicksPerSecond };
-            ((RetroCore.CPU.ND100.OldFramework.Machine.IStreamDevice)a).AttachModem(modemA);
-            ((RetroCore.CPU.ND100.OldFramework.Machine.IStreamDevice)b).AttachModem(modemB);
+            ((RetroCore.Buses.NDBus.OldFramework.Machine.IStreamDevice)a).AttachModem(modemA);
+            ((RetroCore.Buses.NDBus.OldFramework.Machine.IStreamDevice)b).AttachModem(modemB);
 
             a.Write(SCW, O("426"));
             a.Write(ICW, O("4"));

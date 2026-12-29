@@ -11,7 +11,7 @@ using RetroCore.Buses.NDBus.Serial;
 using RetroCore.Buses.NDBus.Telnet;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
-namespace RetroCore.CPU.ND100.OldFramework.Machine
+namespace RetroCore.Buses.NDBus.OldFramework.Machine
 {
     #region Enums
 

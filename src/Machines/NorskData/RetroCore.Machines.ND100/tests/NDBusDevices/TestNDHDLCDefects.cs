@@ -7,7 +7,7 @@
 
 using System;
 using System.Collections.Generic;
-using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using RetroCore.Abstractions.Machines; using RetroCore.Abstractions.Storage; using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using RetroCore.Abstractions.Machines; using RetroCore.Abstractions.Storage; using RetroCore.Buses.NDBus.OldFramework.Machine;
 using RetroCore.Buses.NDBus.HDLC;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 using NUnit.Framework;

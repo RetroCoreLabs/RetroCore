@@ -11,7 +11,7 @@ using RetroCore.Abstractions.Scheduling;
 using RetroCore.Buses.NDBus;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.ND100;
-using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Buses.NDBus.OldFramework.Machine;
 using RetroCore.Machines.Base;
 
 namespace RetroCore.Machines.ND100

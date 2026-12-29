@@ -29,7 +29,7 @@ using System.Text;
 using System.Threading;
 using NUnit.Framework;
 using RetroCore.Common;
-using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Buses.NDBus.OldFramework.Machine;
 
 namespace RetroCore.Machines.ND100.Tests.Rebuilt
 {

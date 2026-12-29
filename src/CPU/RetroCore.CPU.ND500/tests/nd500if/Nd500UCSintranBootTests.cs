@@ -44,7 +44,7 @@
 
 using System.IO;                    // Path/File - the gate summary file, see GateLine
 using System.Text;
-using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using RetroCore.Abstractions.Machines; using RetroCore.Abstractions.Storage; using RetroCore.CPU.ND100.OldFramework.Machine;   // MachineEnvironment
+using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using RetroCore.Abstractions.Machines; using RetroCore.Abstractions.Storage; using RetroCore.Buses.NDBus.OldFramework.Machine;   // MachineEnvironment
 using RetroCore.CPU.ND100;     // CpuND100 - the narrow PC hit counter (research item R1)
 using RetroCore.CPU.ND500;     // CpuND500UCAdapter
 using RetroCore.CPU.ND500.Servicer; // N5MessageOffsets (word names for the decode)

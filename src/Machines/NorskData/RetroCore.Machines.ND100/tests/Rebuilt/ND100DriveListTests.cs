@@ -14,7 +14,7 @@ using RetroCore.Abstractions.Storage;
 using RetroCore.Buses.NDBus;
 using RetroCore.Commands.Abstractions;
 using RetroCore.CPU.ND100;
-using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Buses.NDBus.OldFramework.Machine;
 
 namespace RetroCore.Machines.ND100.Tests.Rebuilt
 {

@@ -9,7 +9,7 @@ using NUnit.Framework;
 using RetroCore.Abstractions.Memory;
 using RetroCore.Buses.NDBus;
 using RetroCore.CPU.ND100;
-using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Buses.NDBus.OldFramework.Machine;
 
 namespace RetroCore.Machines.ND100.Tests.Rebuilt
 {

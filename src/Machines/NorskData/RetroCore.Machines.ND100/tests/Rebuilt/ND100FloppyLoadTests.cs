@@ -17,7 +17,7 @@ using System.Text;
 using NUnit.Framework;
 using RetroCore.Common;
 using RetroCore.CPU.ND100;
-using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Buses.NDBus.OldFramework.Machine;
 
 namespace RetroCore.Machines.ND100.Tests.Rebuilt
 {

@@ -6,7 +6,7 @@
 //
 
 using RetroCore.CPU.Base;
-using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Buses.NDBus.OldFramework.Machine;
 
 namespace RetroCore.Machines.ND100
 {

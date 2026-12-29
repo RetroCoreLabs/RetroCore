@@ -12,7 +12,7 @@ using System.Text.RegularExpressions;
 using RetroCore.Buses.NDBus;
 using RetroCore.Machines.ND100;
 using NUnit.Framework;
-using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Buses.NDBus.OldFramework.Machine;
 using RetroCore.Machines.ND100.Tests.Rebuilt;
 
 namespace RetroCore.Machines.ND100.Tests.Debugger

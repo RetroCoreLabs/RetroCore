@@ -19,7 +19,7 @@ using RetroCore.Commands.Registry;
 using RetroCore.Common;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.ND100;
-using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Buses.NDBus.OldFramework.Machine;
 using RetroCore.Debugger.Abstractions.Symbols;
 using RetroCore.Debugger.Symbols;
 using RetroCore.Debugger.Symbols.Internal;

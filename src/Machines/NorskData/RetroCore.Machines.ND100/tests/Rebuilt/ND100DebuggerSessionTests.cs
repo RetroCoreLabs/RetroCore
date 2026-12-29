@@ -7,7 +7,7 @@
 
 using RetroCore.CPU.Base;
 using RetroCore.CPU.ND100;
-using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Buses.NDBus.OldFramework.Machine;
 using RetroCore.Debugger.Dap.Client;
 using RetroCore.Debugger.Dap.Client.Convenience;
 using RetroCore.Debugger.Dap.Client.Transport;

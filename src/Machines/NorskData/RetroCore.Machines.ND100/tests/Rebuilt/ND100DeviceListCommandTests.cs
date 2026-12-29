@@ -10,7 +10,7 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using NUnit.Framework;
-using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Buses.NDBus.OldFramework.Machine;
 
 namespace RetroCore.Machines.ND100.Tests.Rebuilt
 {

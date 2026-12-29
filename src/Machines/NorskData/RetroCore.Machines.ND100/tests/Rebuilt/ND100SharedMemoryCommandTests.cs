@@ -8,7 +8,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using NUnit.Framework;
-using RetroCore.CPU.ND100.OldFramework.Machine;
+using RetroCore.Buses.NDBus.OldFramework.Machine;
 using RetroCore.Debugger.Dap.Server;
 
 namespace RetroCore.Machines.ND100.Tests.Rebuilt

@@ -13,6 +13,7 @@ using RetroCore.Commands.Abstractions;
 using RetroCore.Common;
 using RetroCore.CPU.ND100;
 using RetroCore.CPU.ND100.OldFramework.CPU;
+using RetroCore.Machines.ND100.OldFramework.CPU;
 using RetroCore.Debugger.Abstractions;
 
 namespace RetroCore.Machines.ND100

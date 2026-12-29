@@ -10,7 +10,7 @@ using System.Collections.Generic;
 using RetroCore.Abstractions.Memory; using RetroCore.SystemBus;
 using RetroCore.Abstractions.Diagnostics;
 
-using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace RetroCore.CPU.ND100.OldFramework.CPU
+using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; using RetroCore.CPU.ND100.OldFramework.CPU; namespace RetroCore.Machines.ND100.OldFramework.CPU
 {
     /// <summary>
     /// Analyzes MemoryStreamer events to extract runtime analysis data.

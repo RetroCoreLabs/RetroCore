@@ -12,7 +12,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using RetroCore.Abstractions;
 
-using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace RetroCore.CPU.ND100.OldFramework.CPU
+using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; using RetroCore.CPU.ND100.OldFramework.CPU; namespace RetroCore.Machines.ND100.OldFramework.CPU
 {
     /// <summary>
     /// Concrete code analyzer that works for ALL CPU architectures via metadata.
