@@ -5,6 +5,11 @@ this file. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+### Fixed - the number base of the machine before (2026-12-29)
+
+- After an ND-100, which sets octal, the next machine also read and showed numbers in octal. The base a machine
+  brings now goes with it; one chosen with `radix` stays.
+
 ### Added - help for each machine (2026-12-28)
 
 - `ui.help.open`, `ui.help.close` and `ui.help.atstart`, with `IShellWindow.OpenHelp`, `CloseHelp` and `SetHelpAtStart`.
