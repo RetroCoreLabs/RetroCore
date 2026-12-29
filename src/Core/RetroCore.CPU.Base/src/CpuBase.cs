@@ -11,6 +11,7 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text;
 using RetroCore.Abstractions;
+using RetroCore.Abstractions.Bus;
 using RetroCore.Abstractions.Memory;
 using RetroCore.Common;
 using RetroCore.Debugger.Abstractions;
@@ -115,6 +116,54 @@ namespace RetroCore.CPU.Base
         // status or interrupt-claim register does not change it. A plain ReadMemory here used to
         // read devices for real.
         public virtual byte ReadByteForDebugger(uint address) => Bus.ReadMemory(address, ReadFlags.Debugger);
+
+        /// <summary>
+        /// Reads one byte of an instruction for a disassembler: what a fetch at <paramref name="address"/> would
+        /// see now, without any effect on the machine.
+        /// </summary>
+        /// <remarks>
+        /// The same rules as <see cref="ReadByteForDebugger"/>, which it is unless the CPU overrides it. A CPU that
+        /// translates fetches in another way than loads (RISC-V with mstatus.MPRV set) overrides it.
+        /// </remarks>
+        /// <param name="address">
+        /// Logical (CPU-visible) address.
+        /// </param>
+        /// <returns>
+        /// The byte, or <c>0xFF</c> when the address is unmapped.
+        /// </returns>
+        public virtual byte ReadCodeByteForDebugger(uint address) => ReadByteForDebugger(address);
+
+        /// <summary>
+        /// Two bytes read with <see cref="ReadCodeByteForDebugger"/>, put together in the CPU's byte order.
+        /// </summary>
+        /// <param name="address">
+        /// Logical (CPU-visible) address of the first byte.
+        /// </param>
+        /// <returns>
+        /// The 16-bit number.
+        /// </returns>
+        public ushort ReadCode16ForDebugger(uint address)
+        {
+            byte first = ReadCodeByteForDebugger(address);
+            byte second = ReadCodeByteForDebugger(address + 1);
+            return Endian == Endian.LittleEndian ? (ushort)((second << 8) | first) : (ushort)((first << 8) | second);
+        }
+
+        /// <summary>
+        /// Four bytes read with <see cref="ReadCodeByteForDebugger"/>, put together in the CPU's byte order.
+        /// </summary>
+        /// <param name="address">
+        /// Logical (CPU-visible) address of the first byte.
+        /// </param>
+        /// <returns>
+        /// The 32-bit number.
+        /// </returns>
+        public uint ReadCode32ForDebugger(uint address)
+        {
+            uint first = ReadCode16ForDebugger(address);
+            uint second = ReadCode16ForDebugger(address + 2);
+            return Endian == Endian.LittleEndian ? (second << 16) | first : (first << 16) | second;
+        }
 
         /// <summary>
         /// Reads a byte for the debugger at a PHYSICAL address, past the address translation that
@@ -326,6 +375,40 @@ namespace RetroCore.CPU.Base
         }
 
         /// <summary>
+        /// Tells a debugger of every byte of data the program reads or writes, by the address the program uses. For
+        /// data breakpoints on logical addresses.
+        /// </summary>
+        /// <remarks>
+        /// Instruction fetches are not reported, and neither are the debugger's own looks. A CPU overrides this; it
+        /// must cost nothing while there is no handler. Called from the debugger's thread too.
+        /// </remarks>
+        /// <param name="handler">
+        /// Told of each byte after its access, or null to end it.
+        /// </param>
+        /// <returns>
+        /// False when the CPU cannot report them, as here.
+        /// </returns>
+        public virtual bool WatchLogicalAccesses(MemoryAccessedHandler? handler) => false;
+
+        /// <summary>
+        /// The bus a CPU without address translation does its data accesses on: <see cref="Bus"/> itself, or while
+        /// a debugger watches one that reports each byte.
+        /// </summary>
+        /// <remarks>
+        /// For an override of <see cref="WatchLogicalAccesses"/>. The CPU keeps the result in a field of its own and
+        /// goes on fetching its instructions from <see cref="Bus"/>. Both reach the same memory, so the field may be
+        /// changed from the debugger's thread while an instruction runs.
+        /// </remarks>
+        /// <param name="handler">
+        /// Told of each byte after its access, or null.
+        /// </param>
+        /// <returns>
+        /// The bus for data.
+        /// </returns>
+        protected ISystemBus DataBusFor(MemoryAccessedHandler? handler)
+            => handler == null ? Bus : new LogicalAccessBus(Bus, handler, AddressMask);
+
+        /// <summary>
         /// Where "step over" stops when the next instruction calls a subroutine: the address of the
         /// instruction after the call, as <see cref="BreakpointAddress"/> names code.
         /// </summary>
@@ -344,6 +427,22 @@ namespace RetroCore.CPU.Base
             address = 0;
             return false;
         }
+
+        /// <summary>
+        /// Where "step out" stops, from the return address the call list holds.
+        /// </summary>
+        /// <remarks>
+        /// The default is that address. A CPU overrides it when finding the right address takes a
+        /// look at the program: done here it costs nothing while the program runs, done at each
+        /// call it would slow the machine.
+        /// </remarks>
+        /// <param name="returnAddress">
+        /// The return address reported with the call (<see cref="ICallStackTracker.OnCall"/>).
+        /// </param>
+        /// <returns>
+        /// The address of the instruction the subroutine returns to.
+        /// </returns>
+        public virtual uint GetStepOutTarget(uint returnAddress) => returnAddress;
 
         /// <summary>
         /// The address of the next instruction as breakpoints name it: the value

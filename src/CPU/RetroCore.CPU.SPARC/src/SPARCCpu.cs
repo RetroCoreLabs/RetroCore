@@ -7,6 +7,7 @@
 
 using System.Runtime.CompilerServices;
 using RetroCore.Abstractions;
+using RetroCore.Abstractions.Bus;
 using RetroCore.Abstractions.Cpu;
 using RetroCore.Abstractions.Memory;
 using RetroCore.CPU.Base;
@@ -126,6 +127,9 @@ public partial class SPARCCpu : CpuBase
             }
         }
     }
+
+    // The debugger's watch over the program's data, or null.
+    private LogicalAccessPath? _dataWatch;
 
     /// <summary>Pending external interrupt level (0 = none, 1-15 for v7/v8).</summary>
     public int PendingInterruptLevel;
@@ -328,15 +332,57 @@ public partial class SPARCCpu : CpuBase
 
     /// <inheritdoc/>
     /// <remarks>
+    /// The address is the virtual one, before the MMU, as in <see cref="ReadByteForDebugger"/>. The instructions that name
+    /// an address space are told for ASI 0x0A and 0x0B, user and supervisor data; the primary and secondary spaces of
+    /// Version 9 (ASI 0x80 up) are not.
+    /// </remarks>
+    public override bool WatchLogicalAccesses(MemoryAccessedHandler? handler)
+    {
+        _dataWatch?.Remove();
+        _dataWatch = handler != null ? new LogicalAccessPath(this, handler) : null;
+        return true;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Sets nPC to the instruction after it, and the instruction there is not annulled.
+    /// </remarks>
+    public override bool TryGotoAddress(uint address, out string? error)
+    {
+        if ((address & 3) != 0)
+        {
+            error = "a SPARC instruction address is a multiple of 4";
+            return false;
+        }
+        ref CpuState cpu = ref _regs.State;
+        cpu.PC = address;
+        cpu.NPC = address + 4;
+        cpu.PC64 = address;
+        cpu.NPC64 = address + 4ul;
+        cpu.Annulled = 0;
+        error = null;
+        return true;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
     /// The calls are CALL and JMPL with the return address in %o7.
     /// </remarks>
     public override bool TryGetStepOverTarget(out uint address)
     {
         uint pc = _regs.State.PC;
         bool isCall = _regs.State.Annulled == 0 && IsCall(ReadWordForDebugger(pc));
-        address = isCall ? ReturnAddress(pc) : 0;
+        address = isCall ? BehindUnimp(pc + AfterDelaySlot) : 0;
         return isCall;
     }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Behind a call that returns a structure it is the instruction after the UNIMP. The return
+    /// address of a trap is not behind a call and stays.
+    /// </remarks>
+    public override uint GetStepOutTarget(uint returnAddress)
+        => IsCall(ReadWordForDebugger(returnAddress - AfterDelaySlot)) ? BehindUnimp(returnAddress) : returnAddress;
 
     /// <summary>
     /// Whether an instruction is a subroutine call: CALL, or JMPL with rd = %o7, which is the
@@ -376,7 +422,25 @@ public partial class SPARCCpu : CpuBase
     internal void ReportCall(uint callerPc, uint target)
     {
         RetroCore.Debugger.Abstractions.ICallStackTracker? tracker = CallStack;
-        if (tracker != null) tracker.OnCall(callerPc, target, ReturnAddress(callerPc));
+        // The UNIMP behind a call that returns a structure is looked for in GetStepOutTarget: a read
+        // of memory here, at each call, took two thirds of the time of a SPARCstation 5.
+        if (tracker != null) tracker.OnCall(callerPc, target, callerPc + AfterDelaySlot);
+    }
+
+    /// <summary>
+    /// Tells the debugger's call tracker, when there is one, that a subroutine returns.
+    /// </summary>
+    /// <param name="instruction">
+    /// The JMPL that returns (<see cref="IsReturn"/>).
+    /// </param>
+    /// <param name="target">
+    /// Where it goes. Behind a call that returns a structure that is 4 beyond the address
+    /// <see cref="ReportCall"/> gave.
+    /// </param>
+    internal void ReportReturn(uint instruction, uint target)
+    {
+        const uint Simm13Mask = 0x1FFF;
+        CallStack?.OnReturn((instruction & Simm13Mask) == AfterDelaySlot + 4 ? target - 4 : target);
     }
 
     /// <summary>
@@ -408,14 +472,14 @@ public partial class SPARCCpu : CpuBase
         tracker.OnCall(trappedPc, handler, RegisterAccess.ReadReg(ref State, trapType >= 0x80 ? SavedNpc : SavedPc));
     }
 
-    // The address after the call's delay slot, or after the UNIMP behind it: a call that expects a
-    // structure back has one there, and the subroutine returns to the instruction after it
-    // (Version 8 manual, section D.3, page 196). UNIMP is op 0 with op2 0.
-    private uint ReturnAddress(uint callerPc)
-    {
-        uint afterDelaySlot = callerPc + 8;
-        return (ReadWordForDebugger(afterDelaySlot) & 0xC1C0_0000u) == 0 ? afterDelaySlot + 4 : afterDelaySlot;
-    }
+    // From a call to the instruction after its delay slot, in bytes.
+    private const uint AfterDelaySlot = 8;
+
+    // The address given, or the one after it when an UNIMP stands there: a call that expects a
+    // structure back has one behind its delay slot, and the subroutine returns to the instruction
+    // after it (Version 8 manual, section D.3, page 196). UNIMP is op 0 with op2 0.
+    private uint BehindUnimp(uint afterDelaySlot)
+        => (ReadWordForDebugger(afterDelaySlot) & 0xC1C0_0000u) == 0 ? afterDelaySlot + 4 : afterDelaySlot;
 
     private uint ReadWordForDebugger(uint address)
         => ((uint)ReadByteForDebugger(address) << 24) | ((uint)ReadByteForDebugger(address + 1) << 16)
