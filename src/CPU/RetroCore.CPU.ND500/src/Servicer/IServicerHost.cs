@@ -98,7 +98,9 @@ namespace RetroCore.CPU.ND500.Servicer
         /// link of that message again and goes on with the message it names (ND-500 control store
         /// CONT-STORE-10611, 010537-010543 and 011405-011413).
         /// </summary>
-        /// <param name="linkValue">The link word of the message, -1 for the end of the queue.</param>
+        /// <param name="linkValue">
+        /// The link word of the message, -1 for the end of the queue.
+        /// </param>
         void ProcessStopped(uint linkValue) { }
 
         /// <summary>

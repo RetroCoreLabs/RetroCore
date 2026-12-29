@@ -606,7 +606,9 @@ namespace RetroCore.CPU.ND500.Servicer
         /// <summary>Physical byte address in the ND-500 of the register block of a process.</summary>
         /// <param name="x5cpu">Process number.</param>
         /// <returns>The byte address.</returns>
-        /// <exception cref="InvalidOperationException">SINTRAN has not told where the register blocks are.</exception>
+        /// <exception cref="InvalidOperationException">
+        /// SINTRAN has not told where the register blocks are.
+        /// </exception>
         public uint GetProcessContextAddress(ushort x5cpu) => _registerBlocks.GetProcessContextAddress(x5cpu);
 
         /// <summary>DIAGNOSTIC: ND-500 byte address of the context block the most recent start
