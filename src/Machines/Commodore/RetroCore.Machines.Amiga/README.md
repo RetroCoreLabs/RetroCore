@@ -61,8 +61,9 @@ The clock of the A501 memory card (OKI MSM6242B). It starts from the time of the
 A program can set it to another time; the difference is kept in the `Nvram` folder of the machine's setup.
 The Workbench 1.3 disk reads it at the start with `SetClock load`; `SetClock save` sets it.
 
-**Do not open the same disk file in two RetroCore windows at the same time:** each writes its own changes, and the disk is
-damaged.
+**One disk file is for one RetroCore window at a time.** A second window starts without the disk and says so in the red
+line at the top. Close the first window, or mount the disk read-only in the second one.
+**On macOS the second window is not stopped**: both write their own changes, and the disk is damaged.
 
 ## Amiga 1200
 

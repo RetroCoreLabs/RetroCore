@@ -17,8 +17,9 @@ The machine has one drive, DF0. "Configure" has `floppy-drives` for up to four. 
 
 Workbench 3.1.4 asks for the disk "Install3.1.4" while it starts: give the machine two drives and put that disk in DF1.
 
-**Do not open the same disk file in two RetroCore windows at the same time:** each writes its own changes, and the disk is
-damaged.
+**One disk file is for one RetroCore window at a time.** A second window starts without the disk and says so in the red
+line at the top. Close the first window, or mount the disk read-only in the second one.
+**On macOS the second window is not stopped**: both write their own changes, and the disk is damaged.
 
 ## A hard disk
 
