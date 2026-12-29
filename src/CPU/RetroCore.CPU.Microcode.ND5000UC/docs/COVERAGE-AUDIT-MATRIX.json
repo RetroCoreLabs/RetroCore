@@ -1,5 +1,5 @@
 {
-  "generatedFrom": "E:\\Dev\\Repos\\Ronny\\RetroCore\\Emulated.Tests.ND500\\TestData\\JsonTests\\Comprehensive",
+  "generatedFrom": "Emulated.Tests.ND500/TestData/JsonTests/Comprehensive (in the old RetroCore repository)",
   "totalFiles": 189,
   "totalCases": null,
   "legend": "zSet/zClr etc = did any golden case leave that status bit SET / CLEAR. If only one is true, that bit is under-tested for this variant.",
