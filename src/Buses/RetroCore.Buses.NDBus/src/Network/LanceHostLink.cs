@@ -54,8 +54,12 @@ namespace RetroCore.Buses.NDBus.Network
         // any backend hands over (links refuse more than 2048).
         private readonly byte[] _slice = new byte[2048];
 
-        private IEthernetBackend? _backend;
-        private string _spec = string.Empty;
+        // The card's connection. The backend is on it, so that it can be changed there (the net.*
+        // commands) as well as with Attach here.
+        private readonly EthernetConnection _connection;
+        private IEthernetBackend? _backend => _connection.Backend;
+        private string _spec => _connection.Spec;
+        private IEthernetBackend? _announcedTo;
         private int _pollCountdown = PollIntervalClocks;
 
         // The card address the backend was last told about (IEthernetGuestAddresses), all zeros
@@ -103,7 +107,7 @@ namespace RetroCore.Buses.NDBus.Network
             _lance.TransmitEventIncludesFcs = false;
             _lance.OnPacketTransmit += OnLanceTransmit;
             _lance.OnPhysicalAddressChanged += OnLanceAddressChanged;
-            _manager.Register(this);
+            _connection = _manager.Register(this);
         }
 
         // ── Properties ──
@@ -116,6 +120,9 @@ namespace RetroCore.Buses.NDBus.Network
 
         /// <summary>The shared manager that routes frames and pads short ones.</summary>
         public EthernetManager Manager => _manager;
+
+        /// <summary>The card's connection, for the machine's list of network cards.</summary>
+        public EthernetConnection Connection => _connection;
 
         /// <summary>True when a backend is attached and running.</summary>
         public bool IsActive => _backend != null && _backend.IsRunning;
@@ -285,7 +292,7 @@ namespace RetroCore.Buses.NDBus.Network
                 throw new ArgumentNullException(nameof(backend));
             }
             Detach();
-            _manager.SetBackend(backend);
+            _connection.SetBackend(backend, spec ?? string.Empty);
             try
             {
                 backend.Start();
@@ -298,9 +305,8 @@ namespace RetroCore.Buses.NDBus.Network
                 message = "The network '" + spec + "' did not start: " + ex.Message;
                 return false;
             }
-            _backend = backend;
-            _spec = spec ?? string.Empty;
             // The new backend knows no card address yet; tell it the current one on the next Clock.
+            _announcedTo = backend;
             _announced = new byte[6];
             _addressDirty = true;
             message = "Network attached: " + Description;
@@ -356,8 +362,6 @@ namespace RetroCore.Buses.NDBus.Network
         public void Detach()
         {
             IEthernetBackend? b = _backend;
-            _backend = null;
-            _spec = string.Empty;
             _manager.SetBackend(null);
             if (b != null)
             {
@@ -382,6 +386,13 @@ namespace RetroCore.Buses.NDBus.Network
             {
                 return;
             }
+            if (!ReferenceEquals(_announcedTo, _backend))
+            {
+                // A backend put on the connection from outside: it knows no card address yet either.
+                _announcedTo = _backend;
+                _announced = new byte[6];
+                _addressDirty = true;
+            }
             if (_addressDirty)
             {
                 AnnounceGuestAddress();
@@ -399,6 +410,12 @@ namespace RetroCore.Buses.NDBus.Network
         /// </summary>
         public void Poll()
         {
+            if (!ReferenceEquals(_announcedTo, _backend))
+            {
+                _announcedTo = _backend;
+                _announced = new byte[6];
+                _addressDirty = true;
+            }
             if (_backend != null && _addressDirty)
             {
                 AnnounceGuestAddress();

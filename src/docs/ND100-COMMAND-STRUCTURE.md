@@ -32,6 +32,10 @@ device.boot BD0
 `device.add ETH 0 --net=select` lists the network cards of this computer and asks which one to use;
 `--net=select:192.168.1` takes the card on that network without asking. Both work in a set-up file.
 
+Afterwards the network of the card is changed with the commands every machine has: `net.status`,
+`net.nat`, `net.pcap`, `net.link`, `net.forward`, `net.off`. With two Ethernet cards add `--card=1` or
+the card's name, `--card=ethernet0`.
+
 `device.boot` refuses when the ND-100 is running, the card is missing or no file is in the drive.
 Make the machine with `machine.create`; `machine.start` runs it at once, with nothing to run.
 

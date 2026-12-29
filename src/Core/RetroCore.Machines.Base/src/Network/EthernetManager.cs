@@ -7,26 +7,31 @@
 
 using System;
 using System.Collections.Generic;
-using RetroCore.Abstractions.Network;
+using System.Globalization;
+using System.Text;
 using RetroIO.Network.Ethernet;
 
 namespace RetroCore.Machines.Base.Network
 {
     /// <summary>
-    /// The single place a machine's Ethernet traffic is routed. Emulated NIC
-    /// controllers register here (<see cref="Register"/>); the manager forwards every
-    /// transmit to the configured host <see cref="IEthernetBackend"/> and delivers
-    /// every received frame back to the controllers. The host picks the backend
-    /// (drop / loopback / pcap) once via <see cref="SetBackend"/> — no machine or chip
-    /// change is needed to go from "no networking" to a real wire.
+    /// A machine's network cards, each with its own connection to the outside
+    /// (<see cref="EthernetConnection"/>). An emulated NIC controller registers here
+    /// (<see cref="Register"/>) and gets its connection; the host picks what the connection leads
+    /// to (nothing / the built-in NAT / pcap / a link) - no machine or chip change is needed to go
+    /// from "no networking" to a real wire.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Symmetric to the block <c>StorageManager</c> and the byte-stream
-    /// <c>CharacterDeviceManager</c> on <see cref="MachineBase"/>: a machine-agnostic
-    /// router that owns the host-side endpoint and the registered devices. Always
-    /// present (empty until a controller registers); the default backend is "none",
-    /// which simply drops transmits and never receives, so a machine with a NIC runs
-    /// cleanly with no host networking attached.
+    /// <c>CharacterDeviceManager</c> on <see cref="MachineBase"/>. Always present. A machine with a
+    /// NIC runs cleanly with no host networking attached: what it sends is dropped and it never
+    /// receives.
+    /// </para>
+    /// <para>
+    /// <see cref="Backend"/>, <see cref="SetBackend"/>, <see cref="Start"/> and <see cref="Stop"/>
+    /// mean the first card (<see cref="First"/>), for the machines with one. They work before there is a card too: the connection waits, and the first card
+    /// put in gets it.
+    /// </para>
     /// </remarks>
     public sealed class EthernetManager
     {
@@ -41,31 +46,14 @@ namespace RetroCore.Machines.Base.Network
 
         // ── Fields ──
 
-        /// <summary>The registered NIC controllers, in registration order.</summary>
-        private readonly List<IEthernetController> _controllers = new List<IEthernetController>();
-
-        /// <summary>The current host backend, or <c>null</c> when none is attached (transmits are dropped).</summary>
-        private IEthernetBackend? _backend;
-
         /// <summary>
-        /// For each entry of <see cref="_controllers"/>, the station address the backend was last
-        /// told (RetroIO <see cref="IEthernetGuestAddresses"/>); all zeros for none.
+        /// The connections, in the order the cards came. There is always one, also with no card.
+        /// A connection without a card keeps its place and its name for the card that was in it.
         /// </summary>
-        private readonly List<byte[]> _announced = new List<byte[]>();
+        private readonly List<EthernetConnection> _connections = new List<EthernetConnection> { new EthernetConnection() };
 
-        /// <summary>Addresses of removed cards still to be taken off the backend on the next poll.</summary>
-        private readonly List<byte[]> _pendingRemovals = new List<byte[]>();
-
-        /// <summary>The backend <see cref="_announced"/> refers to; a new backend is told everything again.</summary>
-        private IEthernetBackend? _announcedTo;
-
-        /// <summary>
-        /// Scratch buffer for a padded copy of a short received frame. Received frames are
-        /// delivered on the emulation thread one at a time and every card copies the bytes out
-        /// before returning (the <see cref="IEthernetController.DeliverFrame"/> contract), so one
-        /// buffer is enough.
-        /// </summary>
-        private readonly byte[] _runtPad = new byte[MinEthernetFrameBytes];
+        /// <summary>Connections of <see cref="_connections"/> whose card fetches its frames itself (<see cref="Adopt"/>).</summary>
+        private readonly List<EthernetConnection> _pollThemselves = new List<EthernetConnection>();
 
         /// <summary>
         /// The emulated dial-up ISP a modem on this machine is calling, or <c>null</c>: it uses
@@ -76,12 +64,50 @@ namespace RetroCore.Machines.Base.Network
         // ── Properties ──
 
         /// <summary>
-        /// Gets the host backend currently carrying traffic, or <c>null</c> when none is attached.
+        /// Gets the connection of the first card; with no card, the one that waits for it.
+        /// </summary>
+        public EthernetConnection First
+        {
+            get
+            {
+                for (int i = 0; i < _connections.Count; i++)
+                {
+                    if (_connections[i].Controller != null)
+                    {
+                        return _connections[i];
+                    }
+                }
+                return _connections[0];
+            }
+        }
+
+        /// <summary>
+        /// Gets the cards' connections, in the order the cards came. Card number N of the
+        /// <c>net.*</c> commands is entry N - 1. Empty without a card.
+        /// </summary>
+        public IReadOnlyList<EthernetConnection> Cards
+        {
+            get
+            {
+                List<EthernetConnection> cards = new List<EthernetConnection>(_connections.Count);
+                for (int i = 0; i < _connections.Count; i++)
+                {
+                    if (_connections[i].Controller != null)
+                    {
+                        cards.Add(_connections[i]);
+                    }
+                }
+                return cards;
+            }
+        }
+
+        /// <summary>
+        /// Gets the host backend of the first card, or <c>null</c> when none is attached.
         /// </summary>
         /// <value>
         /// The active <see cref="IEthernetBackend"/>, or <c>null</c>.
         /// </value>
-        public IEthernetBackend? Backend => _backend;
+        public IEthernetBackend? Backend => First.Backend;
 
         /// <summary>
         /// Gets the registered NIC controllers.
@@ -89,50 +115,118 @@ namespace RetroCore.Machines.Base.Network
         /// <value>
         /// The controllers, in registration order.
         /// </value>
-        public IReadOnlyList<IEthernetController> Controllers => _controllers;
+        public IReadOnlyList<IEthernetController> Controllers
+        {
+            get
+            {
+                IReadOnlyList<EthernetConnection> cards = Cards;
+                IEthernetController[] controllers = new IEthernetController[cards.Count];
+                for (int i = 0; i < controllers.Length; i++)
+                {
+                    controllers[i] = cards[i].Controller!;
+                }
+                return controllers;
+            }
+        }
 
-        /// <summary>Gets the number of frames a NIC has TRANSMITTED toward the wire since attach.</summary>
-        public long TxFrames { get; private set; }
+        /// <summary>Gets the number of frames the first card has TRANSMITTED toward the wire.</summary>
+        public long TxFrames => First.TxFrames;
 
-        /// <summary>Gets the number of frames DELIVERED from the wire to the NIC(s) since attach.</summary>
-        public long RxFrames { get; private set; }
+        /// <summary>Gets the number of frames DELIVERED from the wire to the first card.</summary>
+        public long RxFrames => First.RxFrames;
 
         /// <summary>
-        /// Gets the number of received frames padded up to <see cref="MinEthernetFrameBytes"/>.
-        /// Shown by <c>net.status</c>; a non-zero count means the segment is a software adapter.
+        /// Gets the number of frames for the first card padded up to <see cref="MinEthernetFrameBytes"/>.
         /// </summary>
-        public long RuntFramesPadded { get; private set; }
+        public long RuntFramesPadded => First.RuntFramesPadded;
+
+        /// <summary>
+        /// Gets or sets which card the machine's network options (<c>net</c>, <c>net-device</c>,
+        /// <c>net-forward</c>) are for: a number or name as in <see cref="TryFind"/>; empty for none
+        /// named (<see cref="HostNetworkOptions.NetCard"/>).
+        /// </summary>
+        public string SettingsCard { get; set; } = string.Empty;
 
         // ── Public methods ──
 
         /// <summary>
-        /// Registers a NIC controller so its traffic is routed over the manager's backend.
+        /// Registers a NIC controller and gives it its connection.
         /// </summary>
         /// <remarks>
-        /// Idempotent — registering the same controller twice is a no-op. Wires the
-        /// controller's <see cref="IEthernetController.FrameTransmitted"/> to the backend;
-        /// received frames are delivered to every registered controller (each chip filters
-        /// by its own MAC).
+        /// Idempotent - registering the same controller twice is a no-op. A card that comes back
+        /// under the name it had gets its old connection, with the backend that is on it. The first
+        /// card of a machine gets the connection that waited, with whatever was attached to it.
         /// </remarks>
         /// <param name="controller">The controller to register.</param>
-        public void Register(IEthernetController controller)
+        /// <returns>The card's connection.</returns>
+        public EthernetConnection Register(IEthernetController controller)
         {
-            if (controller == null)
+            ArgumentNullException.ThrowIfNull(controller);
+
+            EthernetConnection? free = null;
+            bool anyCard = false;
+            for (int i = 0; i < _connections.Count; i++)
+            {
+                EthernetConnection c = _connections[i];
+                if (ReferenceEquals(c.Controller, controller))
+                {
+                    return c;
+                }
+                if (c.Controller != null)
+                {
+                    anyCard = true;
+                }
+                else if (free == null && c.Name == controller.Name)
+                {
+                    free = c;
+                }
+            }
+
+            if (free == null && !anyCard)
+            {
+                free = _connections[0];
+            }
+            if (free == null)
+            {
+                free = new EthernetConnection();
+                _connections.Add(free);
+            }
+            free.Fit(controller);
+            return free;
+        }
+
+        /// <summary>
+        /// Takes in a card that made its connection itself and fetches its frames itself, such as
+        /// the ND-100's Ethernet card, so that the machine lists it with the others.
+        /// </summary>
+        /// <remarks>
+        /// What was attached before there was a card goes over to it, unless it has a backend of
+        /// its own.
+        /// </remarks>
+        /// <param name="connection">The card's connection, with the card on it.</param>
+        /// <param name="name">What the machine calls the card, for the commands and the status text.</param>
+        public void Adopt(EthernetConnection connection, string name)
+        {
+            ArgumentNullException.ThrowIfNull(connection);
+            connection.Name = name;
+            if (_connections.Contains(connection))
             {
                 return;
             }
 
-            for (int i = 0; i < _controllers.Count; i++)
+            EthernetConnection waiting = First;
+            if (waiting.Controller == null)
             {
-                if (ReferenceEquals(_controllers[i], controller))
+                IEthernetBackend? backend = waiting.Backend;
+                if (backend != null && connection.Backend == null)
                 {
-                    return;
+                    string spec = waiting.Spec;
+                    waiting.SetBackend(null);
+                    connection.SetBackend(backend, spec);
                 }
             }
-
-            _controllers.Add(controller);
-            _announced.Add(new byte[6]);
-            controller.FrameTransmitted += OnControllerTransmit;
+            _connections.Add(connection);
+            _pollThemselves.Add(connection);
         }
 
         /// <summary>
@@ -140,7 +234,8 @@ namespace RetroCore.Machines.Base.Network
         /// longer reach the backend and received frames are no longer delivered to it.
         /// </summary>
         /// <remarks>
-        /// A controller that is not registered is ignored.
+        /// A controller that is not registered is ignored. The connection and its backend stay for
+        /// the card that comes back (<see cref="Register"/>).
         /// </remarks>
         /// <param name="controller">
         /// The controller to remove.
@@ -152,68 +247,88 @@ namespace RetroCore.Machines.Base.Network
                 return;
             }
 
-            for (int i = 0; i < _controllers.Count; i++)
+            for (int i = 0; i < _connections.Count; i++)
             {
-                if (ReferenceEquals(_controllers[i], controller))
+                if (ReferenceEquals(_connections[i].Controller, controller))
                 {
-                    _controllers.RemoveAt(i);
-                    if (!IsZeroAddress(_announced[i]))
-                    {
-                        // Told to the backend on the next Poll, the thread that calls Send.
-                        _pendingRemovals.Add(_announced[i]);
-                    }
-                    _announced.RemoveAt(i);
-                    controller.FrameTransmitted -= OnControllerTransmit;
+                    _connections[i].Remove();
                     return;
                 }
             }
         }
 
         /// <summary>
-        /// Attaches (or replaces) the host backend that carries the registered controllers' traffic.
+        /// Finds the card a command names.
         /// </summary>
-        /// <remarks>
-        /// Detaches the previous backend's receive wiring first, then attaches the new one.
-        /// Passing <c>null</c> detaches networking entirely (transmits are then dropped).
-        /// The caller decides when to <see cref="Start"/> the backend.
-        /// </remarks>
-        /// <param name="backend">The backend to attach, or <c>null</c> to detach.</param>
-        public void SetBackend(IEthernetBackend? backend)
+        /// <param name="card">The card's number (1 is the first) or its name; nothing names the only card.</param>
+        /// <param name="connection">The card's connection.</param>
+        /// <param name="problem">When there is no such card, or the name is needed: what to tell the user.</param>
+        /// <returns><c>true</c> when the card is clear.</returns>
+        public bool TryFind(string? card, out EthernetConnection connection, out string problem)
         {
-            if (ReferenceEquals(_backend, backend))
+            IReadOnlyList<EthernetConnection> cards = Cards;
+            string wanted = (card ?? string.Empty).Trim();
+            problem = string.Empty;
+            connection = First;
+            if (wanted.Length == 0)
             {
-                return;
+                if (cards.Count < 2)
+                {
+                    return true;
+                }
+                problem = "this machine has " + cards.Count.ToString(CultureInfo.InvariantCulture)
+                    + " network cards (" + Describe(cards) + "); say which with --card=<number or name>.";
+                return false;
             }
 
-            if (_backend != null)
+            if (int.TryParse(wanted, NumberStyles.None, CultureInfo.InvariantCulture, out int number)
+                && number >= 1 && number <= cards.Count)
             {
-                _backend.OnFrameReceived -= OnBackendReceived;
+                connection = cards[number - 1];
+                return true;
             }
 
-            _backend = backend;
-
-            if (_backend != null)
+            int found = 0;
+            for (int i = 0; i < cards.Count; i++)
             {
-                _backend.OnFrameReceived += OnBackendReceived;
+                if (string.Equals(cards[i].Name, wanted, StringComparison.OrdinalIgnoreCase))
+                {
+                    connection = cards[i];
+                    found++;
+                }
             }
+            if (found == 1)
+            {
+                return true;
+            }
+            if (found > 1)
+            {
+                problem = "more than one network card is called '" + wanted + "' (" + Describe(cards) + "); use the number.";
+                return false;
+            }
+
+            problem = cards.Count == 0
+                ? "this machine has no network card."
+                : "there is no network card '" + wanted + "'; the cards are " + Describe(cards) + ".";
+            return false;
         }
 
         /// <summary>
-        /// Applies a machine's <c>net</c> / <c>net-device</c> options: attaches and starts the
-        /// backend they name, or detaches networking for <c>none</c>. Every machine calls this
-        /// one method, so every machine treats the same value the same way.
+        /// Attaches (or replaces) the host backend of the first card; see
+        /// <see cref="EthernetConnection.SetBackend"/>.
+        /// </summary>
+        /// <param name="backend">The backend to attach, or <c>null</c> to detach.</param>
+        /// <param name="spec">What the backend was made from, for status text.</param>
+        public void SetBackend(IEthernetBackend? backend, string spec = "") => First.SetBackend(backend, spec);
+
+        /// <summary>
+        /// Applies a machine's <c>net</c> / <c>net-device</c> options; see
+        /// <see cref="EthernetConnection.ApplyHostNetworking"/>. Every machine calls this one
+        /// method, so every machine treats the same value the same way.
         /// </summary>
         /// <remarks>
-        /// <c>none</c> or empty detaches networking (transmits dropped). <c>nat</c> asks the
-        /// host-registered factory for the built-in NAT (spec <c>nat</c>; <paramref name="device"/>
-        /// is not used). <c>pcap</c> (with an
-        /// optional adapter in <paramref name="device"/>) asks the host-registered
-        /// <see cref="EthernetBackends"/> factory for <c>pcap</c> or <c>pcap:adapter</c>, so the
-        /// machine carries no pcap code; when no host registered a pcap factory the result is
-        /// no backend (the option is harmless rather than an error, as before). Any other value
-        /// is refused with an <see cref="ArgumentException"/> - before this method existed the
-        /// Sun-3 quietly ignored such a value and the RISC-V machine threw, so the same line in
-        /// an .ini file meant two different things.
+        /// They are for the card <see cref="SettingsCard"/> names. With several cards and none
+        /// named, every card gets a connection of that kind of its own.
         /// </remarks>
         /// <param name="mode">
         /// The <c>net</c> value, one of <see cref="HostNetworkOptions.NetValues"/>.
@@ -222,74 +337,75 @@ namespace RetroCore.Machines.Base.Network
         /// The <c>net-device</c> value (pcap adapter; empty = first available).
         /// </param>
         /// <exception cref="ArgumentException">
-        /// Thrown when <paramref name="mode"/> is not a known value.
+        /// Thrown when <paramref name="mode"/> is not a known value, when the named card is not
+        /// there, or when only one card can have that network and none is named.
         /// </exception>
         public void ApplyHostNetworking(string? mode, string? device)
         {
-            string net = HostNetworkOptions.Normalise(mode);
-            string adapter = (device ?? string.Empty).Trim();
-
-            if (net.Length == 0 || net == HostNetworkOptions.None)
+            IReadOnlyList<EthernetConnection> cards = Cards;
+            if (SettingsCard.Length == 0 && cards.Count > 1 && !HostNetworkOptions.IsForOneCard(HostNetworkOptions.Normalise(mode)))
             {
-                Stop();
-                SetBackend(null);
+                for (int i = 0; i < cards.Count; i++)
+                {
+                    cards[i].ApplyHostNetworking(mode, device);
+                }
                 return;
             }
-
-            bool link = HostNetworkOptions.IsLink(net);
-            if (net != HostNetworkOptions.Pcap && net != HostNetworkOptions.Nat && !link)
-            {
-                throw new ArgumentException(
-                    "Unknown net value '" + net + "'. Use one of: " + HostNetworkOptions.NetValues.Replace("|", ", ")
-                    + ", or tcp:HOST:PORT.",
-                    nameof(mode));
-            }
-
-            // The NAT and the links to other emulators have no adapter: net-device names a pcap adapter only.
-            string spec = net == HostNetworkOptions.Nat || link || adapter.Length == 0 ? net : net + ":" + adapter;
-            IEthernetBackend? backend = EthernetBackends.Create(spec);
-            if (backend == null && link)
-            {
-                throw new ArgumentException(
-                    "The net value '" + net + "' is a link to other emulators, but this program has not registered those links.",
-                    nameof(mode));
-            }
-            if (!ReferenceEquals(backend, _backend))
-            {
-                Stop();
-            }
-            SetBackend(backend);
-            if (backend != null)
-            {
-                Start();
-            }
+            CardOfSettings(HostNetworkOptions.Net).ApplyHostNetworking(mode, device);
         }
 
         /// <summary>
-        /// Starts the attached backend (no-op when none is attached).
+        /// Gets the one card a network option is for.
         /// </summary>
-        public void Start()
+        /// <param name="option">The option, for the error text.</param>
+        /// <returns>The connection of the card <see cref="SettingsCard"/> names, or of the only card.</returns>
+        /// <exception cref="ArgumentException">There is no such card, or there are several and none is named.</exception>
+        public EthernetConnection CardOfSettings(string option)
         {
-            _backend?.Start();
+            if (!TryFind(SettingsCard, out EthernetConnection connection, out string problem))
+            {
+                throw new ArgumentException(option + ": " + problem.Replace("--card=", HostNetworkOptions.NetCard + "="));
+            }
+            return connection;
         }
 
         /// <summary>
-        /// Stops the attached backend (no-op when none is attached).
+        /// Starts the first card's backend (no-op when none is attached).
         /// </summary>
-        public void Stop()
+        public void Start() => First.Start();
+
+        /// <summary>
+        /// Stops the first card's backend (no-op when none is attached).
+        /// </summary>
+        public void Stop() => First.Stop();
+
+        /// <summary>
+        /// Closes every card's connection: the backends are stopped and taken off, so their ports
+        /// and adapters are free for others. The host calls this when the machine is put away.
+        /// </summary>
+        public void CloseAll()
         {
-            _backend?.Stop();
+            for (int i = 0; i < _connections.Count; i++)
+            {
+                _connections[i].Stop();
+                _connections[i].SetBackend(null);
+            }
         }
 
         /// <summary>
-        /// Drains any received frames buffered by the backend, delivering them to the
-        /// registered controllers on the CALLING thread. The host calls this once per
-        /// frame from the emulation thread (no-op when no backend is attached).
+        /// Drains any received frames buffered by the cards' backends, delivering them to the
+        /// cards on the CALLING thread. The host calls this once per frame from the emulation
+        /// thread (no-op when no backend is attached).
         /// </summary>
         public void Poll()
         {
-            AnnounceGuestAddresses();
-            _backend?.Poll();
+            for (int i = 0; i < _connections.Count; i++)
+            {
+                if (!_pollThemselves.Contains(_connections[i]))
+                {
+                    _connections[i].Poll();
+                }
+            }
             _dialUp?.Poll();
         }
 
@@ -305,114 +421,19 @@ namespace RetroCore.Machines.Base.Network
 
         // ── Private methods ──
 
-        /// <summary>
-        /// Gives a backend that filters by card address (<see cref="IEthernetGuestAddresses"/>)
-        /// every card's current station address (<see cref="IEthernetStationAddress"/>): a new
-        /// address is added, a changed one removed and the new one added, a removed card's taken
-        /// off. Runs at the start of <see cref="Poll"/>, on the emulation thread, which is the
-        /// thread that calls <see cref="IEthernetBackend.Send"/> as RetroIO asks. Reading the
-        /// addresses on every poll follows a guest that reprograms its card without an event.
-        /// </summary>
-        private void AnnounceGuestAddresses()
+        /// <summary>The cards as "1 le, 2 ne2000".</summary>
+        private static string Describe(IReadOnlyList<EthernetConnection> cards)
         {
-            IEthernetGuestAddresses? addresses = _backend as IEthernetGuestAddresses;
-            if (addresses == null)
+            StringBuilder text = new StringBuilder();
+            for (int i = 0; i < cards.Count; i++)
             {
-                _pendingRemovals.Clear();
-                return;
-            }
-            if (!ReferenceEquals(_announcedTo, _backend))
-            {
-                // A new backend knows no card yet.
-                _announcedTo = _backend;
-                _pendingRemovals.Clear();
-                for (int i = 0; i < _announced.Count; i++)
+                if (i > 0)
                 {
-                    Array.Clear(_announced[i]);
+                    text.Append(", ");
                 }
+                text.Append(i + 1).Append(' ').Append(cards[i].Name);
             }
-            for (int i = 0; i < _pendingRemovals.Count; i++)
-            {
-                addresses.RemoveGuestAddress(_pendingRemovals[i]);
-            }
-            _pendingRemovals.Clear();
-
-            Span<byte> now = stackalloc byte[6];
-            for (int i = 0; i < _controllers.Count; i++)
-            {
-                IEthernetStationAddress? station = _controllers[i] as IEthernetStationAddress;
-                if (station == null || !station.TryGetStationAddress(now))
-                {
-                    now.Clear();
-                }
-                byte[] told = _announced[i];
-                if (now.SequenceEqual(told))
-                {
-                    continue;
-                }
-                if (!IsZeroAddress(told))
-                {
-                    addresses.RemoveGuestAddress(told);
-                }
-                if (!IsZeroAddress(now))
-                {
-                    addresses.AddGuestAddress(now);
-                }
-                now.CopyTo(told);
-            }
-        }
-
-        /// <summary>True when all six bytes are zero (no address).</summary>
-        private static bool IsZeroAddress(ReadOnlySpan<byte> address)
-        {
-            for (int i = 0; i < 6; i++)
-            {
-                if (address[i] != 0)
-                {
-                    return false;
-                }
-            }
-            return true;
-        }
-
-        /// <summary>Routes a controller's transmitted frame onto the wire.</summary>
-        private void OnControllerTransmit(byte[] frame, int offset, int length)
-        {
-            TxFrames++;
-            _backend?.Send(frame, offset, length);
-        }
-
-        /// <summary>Delivers a frame received from the wire to every registered controller.</summary>
-        private void OnBackendReceived(byte[] frame, int offset, int length)
-        {
-            RxFrames++;
-
-            // A real Ethernet segment never delivers a frame shorter than 60 bytes plus FCS: the
-            // sending card pads it. Software adapters do not. Measured 2026-09-27 on the legacy
-            // ND-100 Ethernet card (Emulated.HW/ND/CPU/NDBUS/NDBusEthernetII.cs, AttachNetwork)
-            // bridged to a Microsoft KM-TEST Loopback Adapter: the host's ARP replies arrived as
-            // 42-byte frames, the LANCE model accepted them, and the TCP/IP firmware ignored every
-            // one - the ND re-sent "who has 192.168.199.1" after each ping and never learned the
-            // host's MAC. Every frame it did act on was 60 bytes or longer. Pad to the minimum
-            // here, the way the wire would have, for every card and every backend. Frames of 60
-            // bytes or more pass through untouched; anything shorter than an Ethernet header is
-            // not a frame a wire could carry at all and is passed on as it is, as before.
-            if (length >= 14 && length < MinEthernetFrameBytes && offset >= 0 && offset + length <= frame.Length)
-            {
-                Array.Copy(frame, offset, _runtPad, 0, length);
-                Array.Clear(_runtPad, length, MinEthernetFrameBytes - length);
-                RuntFramesPadded++;
-                for (int i = 0; i < _controllers.Count; i++)
-                {
-                    _controllers[i].DeliverFrame(_runtPad, 0, MinEthernetFrameBytes);
-                }
-                return;
-            }
-
-            for (int i = 0; i < _controllers.Count; i++)
-            {
-                _controllers[i].DeliverFrame(frame, offset, length);
-            }
+            return text.ToString();
         }
     }
 }

@@ -58,6 +58,7 @@ Paths are from the repository root. "Old:" means a path in the old repository (A
 | ND-500 machine | in the same package, but hidden from the lists: no host can make it before it is fitted | same tests |
 | Start from the floppy as the real card does (LOAD) | the floppy card hands the start-up program to the CPU byte by byte, in the steps and times of the program in the card's ROM (the ROM itself is not run); before, it was copied into memory. SINTRAN, INSTRUCTION, PAGING and the Ethernet program start that way | TPE floppy: SINTRAN 3 of 3 CPU types, PAGING 11 of 11, INSTRUCTION passed |
 | The ND-100's double commands (your answer to question 59) | sixteen commands that every machine has now are taken out of the ND-100. `src/docs/OLD-TO-NEW-COMMANDS.md` has a table that turns each line of an old set-up file into the new line. Found on the way: the old program never used the name after `ND` (`ND ND-100-HDLC` was the same as `ND`) | ND-100 tests 1153 / 0 / 10 (95 tests of the old commands gone, 3 new; 2 more on the shared disk commands); every new line run in the real `retrocore-cli` |
+| The network belongs to the card (your answer to question 67) | each network card of every machine has its own connection. `net.nat`, `net.link` and the others take `--card=1` or the card's name; with one card nothing is named. They now reach the ND-100's Ethernet cards too. Found and fixed on the way: a network port stayed taken after `machine.stop` until the program was closed | ND-100 tests 1155 / 0 / 10, cards 707 / 0 / 4, machine base 510 / 0, commands 372 / 0, engine 160 / 0, PC/AT 407 / 0, PC/XT 54 / 0, network tests of Sun-3, Sun-4c, Sun-4m and RISC-V 0 failed; DOS pings through the NE1000 and NE2000; every command run in the real `retrocore-cli` |
 | Numbers typed at the prompt (your answer to question 60) | they follow `radix` on every machine; a zero in front is always eight-based | command tests 371 / 0, debugger server 521 / 0 |
 | Numbers that must be octal | card addresses, monitor call numbers and the operator console no longer change with the number base the program is set to | 30 new tests, shown to fail with the old code |
 | `--console-log <file>` | a start option of both programs: the machine's console goes to a file from its first line | in the real `retrocore-cli`: the whole SINTRAN start is in the file |
@@ -1666,7 +1667,7 @@ line 1043, and the test `Radix_Hex_SetsNumericPresentation_DoesNotCallDap` in
 2. **Two switches, as built.** The prompt and the debugger are set apart from each other. Cost:
    `radix oct` leaves `cpu.regs` in hex, which looks like a fault.
 
-### Question 63 - ANSWERED 2026-12-29: the two keyboard documents are committed; plan section 9, decision 62. A second file holds the merge up: question 68
+### Question 63 - ANSWERED 2026-12-29: the two keyboard documents are committed; plan section 9, decision 62.
 
 ### Question 64 - the shared 68000 processor returns to the wrong place after a memory fault
 
@@ -1740,19 +1741,23 @@ from line 245.
 
 ### Question 67 - ANSWERED 2026-12-29: the connection always belongs to the card, on every machine; plan section 9, decision 64
 
-### Question 68 - one line of another session still holds up the merge of GitHub's newer commits
+### Question 68 - SETTLED 2026-12-29: another session on this PC committed the line and merged GitHub's commits (`90d93337`)
 
-**What it is about.** Question 63 said that one uncommitted file stood in the way. That was wrong: there
-are two. The second is a list of which ND-5000 instructions have been tested. Its first line names the
-folder the list was made from. Another session on this PC changed that line and did not commit it, and
-GitHub's commits change the same line. Both take the drive letter out; only the wording differs. Claude
-tried the merge; it was refused and nothing was changed.
+### Question 69 - a machine with two network cards on two different networks, saved from the settings window
 
-**Where.** `E:\Dev\RCL\RetroCore\src\CPU\RetroCore.CPU.Microcode.ND5000UC\docs\COVERAGE-AUDIT-MATRIX.json`, line 2.
+**What it is about.** Each network card has its own network now. A PC can have two cards. The settings
+window has one set of network settings and a new field that says which card they are for. The other card
+gets its network from a line in the start script (`net.nat --card=2`). So two cards on two different
+networks work, but the settings window alone cannot save that. If no card is named, both cards get the
+same kind of network, each its own.
+
+**Where.** `E:\Dev\RCL\RetroCore\src\Core\RetroCore.Machines.Base\src\Network\HostNetworkOptions.cs`, `NetCard`;
+the settings window is in `E:\Dev\RCL\RetroCore\src\Apps\RetroCore.Desktop`.
 
 **Choices.**
 
-1. **Claude commits that one line, then merges (Claude's recommendation).** The other session's wording is
-   kept. The two `nuget.config` files and the speed measurements it also changed stay uncommitted. Cost: none known.
-2. **Wait until the other session commits it.** Cost: nothing can be pushed until then, and the two sides
-   grow further apart.
+1. **Leave it as built (Claude's recommendation).** Nothing to do. Cost: two different networks need one
+   line in a start script.
+2. **Put the network settings on each card in the window's card list**, beside its address and interrupt.
+   Cleaner to look at. Cost: a new kind of setting in the card list and in the saved files, on both PCs,
+   and the old saved files must still be read.

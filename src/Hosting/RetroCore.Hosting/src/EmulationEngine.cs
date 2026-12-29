@@ -3255,6 +3255,10 @@ namespace RetroCore.Hosting
             _pointerMachine = null;
             _controllers.Detach();
 
+            // The network cables come out with the machine: an open port or adapter would stay
+            // taken until the program ends, and the next machine could not have it.
+            _machine.Ethernet.CloseAll();
+
             // Whoever runs the machine after this gets it with its own throttle back.
             _machine.SetHostPaces(false);
             _machine = null;

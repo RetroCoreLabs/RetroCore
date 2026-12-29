@@ -42,6 +42,20 @@ namespace RetroCore.Machines.Base.Network
         public const string NetForward = "net-forward";
 
         /// <summary>
+        /// Option name: which network card the other network options are for, on a machine that can
+        /// have several (<see cref="EthernetManager.SettingsCard"/>).
+        /// </summary>
+        public const string NetCard = "net-card";
+
+        /// <summary>
+        /// The help text of the <c>net-card</c> option, the same on every machine.
+        /// </summary>
+        public const string NetCardHelp =
+            "Which network card net, net-device and net-forward are for, when the machine has more than one: its number (1 is the first) or its name, as net.status shows them."
+            + " Not needed with one card. Empty with several: nat, pcap, tcp: and udp give each card its own connection; listen, hub, tap: and port forwards need the card named."
+            + " Other cards get their network in an .ini startup script: net.nat --card=2.";
+
+        /// <summary>
         /// The help text of the <c>net-forward</c> option, the same on every machine.
         /// </summary>
         public const string NetForwardHelp =
@@ -228,6 +242,35 @@ namespace RetroCore.Machines.Base.Network
                 }
             }
             return seen;
+        }
+
+        /// <summary>
+        /// Reads one command-line argument if it is <c>--net-card=</c>.
+        /// </summary>
+        /// <param name="arg">The argument.</param>
+        /// <param name="ethernet">The machine's cards; <see cref="EthernetManager.SettingsCard"/> is set.</param>
+        /// <returns><c>true</c> when the argument was that option.</returns>
+        public static bool TryReadCard(string arg, EthernetManager ethernet)
+        {
+            ArgumentNullException.ThrowIfNull(ethernet);
+            if (arg == null || !arg.StartsWith("--" + NetCard + "=", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            ethernet.SettingsCard = arg.Substring(NetCard.Length + 3).Trim();
+            return true;
+        }
+
+        /// <summary>
+        /// Tells whether a <c>net</c> value names something only one card can have: a port of this
+        /// computer to listen on, or a TAP interface.
+        /// </summary>
+        /// <param name="net">The value, as <see cref="Normalise"/> gives it.</param>
+        /// <returns><c>true</c> for <c>listen</c>, <c>hub</c> and <c>tap:</c> values.</returns>
+        public static bool IsForOneCard(string net)
+        {
+            return HasName(net, Listen) || HasName(net, "tcp-listen") || HasName(net, Hub)
+                || net.StartsWith(TapPrefix, StringComparison.Ordinal);
         }
 
         // ── Private methods ──

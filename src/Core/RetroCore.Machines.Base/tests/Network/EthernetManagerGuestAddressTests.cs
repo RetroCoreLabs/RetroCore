@@ -161,29 +161,34 @@ namespace RetroCore.Machines.Base.Tests.Network
             Assert.That(backend.Calls, Is.EqualTo(new[] { "add 08:00:20:01:02:03", "remove 08:00:20:01:02:03" }));
         }
 
+        // Changed 2026-12-29 by Ronny's decision: each card has its own backend, so a backend is
+        // told its own card and never another card's.
         [Test]
-        public void ANewBackendIsToldEveryCardAgain_AndARemovedCardIsTakenOff()
+        public void ANewBackendIsToldTheCardAgain_AndARemovedCardIsTakenOff()
         {
             EthernetManager mgr = new EthernetManager();
             AddressedController first = new AddressedController("le0", MacA);
             AddressedController second = new AddressedController("le1", MacB);
             AddressBackend old = new AddressBackend();
             mgr.Register(first);
-            mgr.Register(second);
-            mgr.SetBackend(old);
+            EthernetConnection wire = mgr.Register(second);
+            AddressBackend other = new AddressBackend();
+            mgr.SetBackend(other);
+            wire.SetBackend(old);
             mgr.Poll();
 
             AddressBackend fresh = new AddressBackend();
-            mgr.SetBackend(fresh);
+            wire.SetBackend(fresh);
             mgr.Poll();
-            Assert.That(fresh.Calls, Is.EqualTo(new[] { "add 08:00:20:01:02:03", "add 08:00:20:0a:0b:0c" }));
-            Assert.That(old.Calls.Count, Is.EqualTo(2), "the old backend is left alone");
+            Assert.That(fresh.Calls, Is.EqualTo(new[] { "add 08:00:20:0a:0b:0c" }));
+            Assert.That(other.Calls, Is.EqualTo(new[] { "add 08:00:20:01:02:03" }));
+            Assert.That(old.Calls.Count, Is.EqualTo(1), "the old backend is left alone");
 
             mgr.Unregister(second);
-            Assert.That(fresh.Calls.Count, Is.EqualTo(2), "nothing is told off the polling thread");
+            Assert.That(fresh.Calls.Count, Is.EqualTo(1), "nothing is told off the polling thread");
             mgr.Poll();
-            Assert.That(fresh.Calls[2], Is.EqualTo("remove 08:00:20:0a:0b:0c"));
-            Assert.That(fresh.Calls.Count, Is.EqualTo(3));
+            Assert.That(fresh.Calls[1], Is.EqualTo("remove 08:00:20:0a:0b:0c"));
+            Assert.That(fresh.Calls.Count, Is.EqualTo(2));
         }
     }
 }

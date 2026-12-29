@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using RetroIO.Network.Ethernet;
 using NUnit.Framework;
+using RetroCore.Machines.Base.Network;
 using RetroCore.Buses.Isa;
 using RetroCore.Devices.Isa;
 
@@ -98,8 +99,10 @@ namespace RetroCore.Machines.PCAT.Tests
         {
             PcAt286Machine machine = Fitted();
             TestBackend backend = new TestBackend();
-            machine.Ethernet.SetBackend(backend);
-            machine.Ethernet.Start();
+            // The machine's own NE2000 is card 1; each card has its own network (2026-12-29).
+            Assert.That(machine.Ethernet.TryFind("ne1000", out EthernetConnection wire, out string problem), Is.True, problem);
+            wire.SetBackend(backend);
+            wire.Start();
             InitMasterPic(machine);
             StartCard(machine);
             machine.Bus.WriteIO(Io + 0x0F, 0x01);
@@ -136,6 +139,37 @@ namespace RetroCore.Machines.PCAT.Tests
             Assert.That(backend.Sent.Count, Is.EqualTo(1));
             Assert.That(backend.Sent[0], Is.EqualTo(sent));
             machine.Dispose();
+        }
+
+        // A PC/AT with an NE1000 beside its own NE2000: the network options must not go to a card
+        // the guest does not use without a word.
+        [Test]
+        public void With_two_cards_the_network_options_go_to_the_named_card()
+        {
+            RetroIO.Network.Nat.NatEthernetBackend.RegisterFactory();
+            RetroIO.Network.Ethernet.EthernetLinks.RegisterFactories();
+            string[] cards = { "--isa7=ne1000,io=320,irq=3" };
+            PcAt286Machine each = new PcAt286Machine();
+            each.ConfigureFromArgs(new[] { cards[0], "--net=nat" });
+            Assert.That(each.Ethernet.Cards.Count, Is.EqualTo(2));
+            Assert.That(each.Ethernet.Cards[0].Backend, Is.Not.Null);
+            Assert.That(each.Ethernet.Cards[1].Backend, Is.Not.Null.And.Not.SameAs(each.Ethernet.Cards[0].Backend));
+            Assert.That(() => each.ConfigureFromArgs(new[] { "--net-forward=udp:127.0.0.1:2353:53" }),
+                Throws.ArgumentException.With.Message.Contains("net-card="));
+            each.Ethernet.CloseAll();
+            each.Dispose();
+
+            PcAt286Machine named = new PcAt286Machine();
+            named.ConfigureFromArgs(new[] { "--net=nat", "--net-card=ne1000", cards[0] });
+            Assert.That(named.Ethernet.Cards[0].Backend, Is.Null);
+            Assert.That(named.Ethernet.Cards[1].Backend!.IsRunning, Is.True);
+            named.Ethernet.CloseAll();
+
+            Assert.That(() => named.ConfigureFromArgs(new[] { "--net=nat", "--net-card=le" }),
+                Throws.ArgumentException.With.Message.Contains("1 ne2000, 2 ne1000"));
+            Assert.That(() => named.ConfigureFromArgs(new[] { "--net=listen", "--net-card=" }),
+                Throws.ArgumentException.With.Message.Contains("net-card="));
+            named.Dispose();
         }
 
         // ── Helpers ──

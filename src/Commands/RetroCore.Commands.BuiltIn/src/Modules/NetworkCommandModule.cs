@@ -38,6 +38,9 @@ namespace RetroCore.Commands.BuiltIn.Modules
 
         // ── Fields ──
 
+        /// <summary>The help text of <c>--card</c>, the same on every command here.</summary>
+        private const string CardHelp = "Which network card, when the machine has more than one: its number or name from net.status.";
+
         private readonly IMachineSession? _session;
 
         // ── Constructors ──
@@ -82,15 +85,17 @@ namespace RetroCore.Commands.BuiltIn.Modules
 
         /// <summary>Attaches the machine's NIC to a host adapter via pcap.</summary>
         /// <param name="adapter">Adapter number (from <c>net.devices</c>), connection name, part of its description, address, or <c>select:</c> and an address prefix; omit for ND-Loopback when it exists, else the first adapter.</param>
+        /// <param name="card">The card, by number or name; not needed with one card.</param>
         /// <param name="ctx">Dispatch context.</param>
         [Command("net.pcap", Description = "Bridge the machine's Ethernet to a real host adapter via pcap. Arg: adapter NUMBER (from net.devices), its connection name (\"ND-Loopback\", \"Ethernet\"), part of its description, its address, or select:<address prefix> (select:192.168.1); omit for ND-Loopback when it exists, else the first adapter. net.status says which adapter was taken and why."
             + " Needs a WIRED adapter (Wi-Fi does not work) and a pcap driver: Npcap on Windows, libpcap plus setcap cap_net_raw or root on Linux, ChmodBPF on macOS, a devfs rule on FreeBSD."
             + " The computer running the emulator cannot reach the guest through the same adapter; use a second adapter, or on Windows the Microsoft KM-TEST Loopback Adapter.")]
         public void Pcap(
             [Arg(Name = "adapter", Description = "Adapter number (from net.devices), connection name, address or select:<prefix>; omit = ND-Loopback when it exists, else the first.", Required = false)] string? adapter,
+            [Opt(Name = "card", Description = CardHelp)] string? card,
             ICommandContext ctx)
         {
-            if (!TryGetEthernet(ctx, out EthernetManager eth))
+            if (!TryGetCard(ctx, card, "net.pcap", out EthernetConnection eth))
             {
                 return;
             }
@@ -120,7 +125,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
 
             // Close the adapter the previous backend held before attaching the new one.
             eth.Stop();
-            eth.SetBackend(backend);
+            eth.SetBackend(backend, spec);
             try
             {
                 eth.Start();
@@ -136,20 +141,22 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
 
-            ctx.Output.WriteLine("net: attached '" + spec + "'" + (backend.IsRunning ? " (running)." : " (NOT running — open failed)."));
+            ctx.Output.WriteLine("net: attached '" + spec + "'" + (backend.IsRunning ? " (running)." : " (NOT running — open failed).") + On(eth));
         }
 
         /// <summary>Attaches the machine's NIC to the built-in NAT.</summary>
         /// <param name="option">Empty, <c>hostloopback=on</c> or <c>hostloopback=off</c>.</param>
+        /// <param name="card">The card, by number or name; not needed with one card.</param>
         /// <param name="ctx">Dispatch context.</param>
         [Command("net.nat", Description = "Put the machine's Ethernet on the built-in NAT: a small network of its own whose router 10.0.2.2 hands out 10.0.2.15 by DHCP,"
             + " answers name lookups at 10.0.2.3 and relays the guest's TCP and UDP to ordinary sockets on this computer. No admin rights, no change to this computer's network settings."
             + " Connections to 10.0.2.2 reach this computer's own 127.0.0.1 ports; hostloopback=off stops that.")]
         public void Nat(
             [Arg(Name = "option", Description = "hostloopback=off keeps the guest away from this computer's own ports; omit (or hostloopback=on) to allow them.", Required = false)] string? option,
+            [Opt(Name = "card", Description = CardHelp)] string? card,
             ICommandContext ctx)
         {
-            if (!TryGetEthernet(ctx, out EthernetManager eth))
+            if (!TryGetCard(ctx, card, "net.nat", out EthernetConnection eth))
             {
                 return;
             }
@@ -177,13 +184,14 @@ namespace RetroCore.Commands.BuiltIn.Modules
             }
 
             eth.Stop();
-            eth.SetBackend(backend);
+            eth.SetBackend(backend, spec);
             eth.Start();
-            ctx.Output.WriteLine("net: attached '" + spec + "'" + (backend.IsRunning ? " (running)." : " (NOT running)."));
+            ctx.Output.WriteLine("net: attached '" + spec + "'" + (backend.IsRunning ? " (running)." : " (NOT running).") + On(eth));
         }
 
         /// <summary>Joins the machine's Ethernet to other emulators.</summary>
         /// <param name="spec">tcp:HOST:PORT, listen:PORT, hub:PORT or udp[:GROUP:PORT].</param>
+        /// <param name="card">The card, by number or name; not needed with one card.</param>
         /// <param name="ctx">Dispatch context.</param>
         [Command("net.link", Description = "Join the machine's Ethernet to other emulators (also the old ND-100 emulator and nd100x: same bytes on the wire)."
             + " tcp:HOST:PORT connects to one emulator or hub; listen:PORT waits for one; hub:PORT lets any number connect with tcp: and joins them;"
@@ -191,9 +199,10 @@ namespace RetroCore.Commands.BuiltIn.Modules
             + " On Linux, tap:IFNAME puts it on a TAP interface an admin made once for you.")]
         public void Link(
             [Arg(Name = "spec", Description = "tcp:HOST:PORT, listen:PORT, hub:PORT, udp, udp:GROUP:PORT or tap:IFNAME.", Required = true)] string spec,
+            [Opt(Name = "card", Description = CardHelp)] string? card,
             ICommandContext ctx)
         {
-            if (!TryGetEthernet(ctx, out EthernetManager eth))
+            if (!TryGetCard(ctx, card, "net.link", out EthernetConnection eth))
             {
                 return;
             }
@@ -222,7 +231,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
             }
 
             eth.Stop();
-            eth.SetBackend(backend);
+            eth.SetBackend(backend, s);
             try
             {
                 eth.Start();
@@ -233,11 +242,12 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 ctx.Output.WriteError("net.link: could not open '" + s + "': " + ex.Message);
                 return;
             }
-            ctx.Output.WriteLine("net: attached '" + s + "'" + (backend.IsRunning ? " (running)." : " (NOT running)."));
+            ctx.Output.WriteLine("net: attached '" + s + "'" + (backend.IsRunning ? " (running)." : " (NOT running).") + On(eth));
         }
 
         /// <summary>Adds, removes or lists port forwards of the built-in NAT.</summary>
         /// <param name="text">add RULE, remove RULE, list, or a bare RULE (the same as add).</param>
+        /// <param name="card">The card, by number or name; not needed with one card.</param>
         /// <param name="ctx">Dispatch context.</param>
         [Command("net.forward", Description = "Forward ports of this computer to the guest on the built-in NAT (net.nat first). Rules can be added and removed while the machine runs."
             + " A rule is PROTOCOL:[LISTEN:]HOSTPORT[-LAST]:[GUEST:]GUESTPORT, or the same with spaces: tcp:2323:23 (or tcp 2323 23) sends host port 2323 to the guest's port 23;"
@@ -246,9 +256,10 @@ namespace RetroCore.Commands.BuiltIn.Modules
             + " net.forward add RULE, net.forward remove RULE, net.forward list. In an .ini startup script: net.forward tcp 2323 23.")]
         public void Forward(
             [Arg(Name = "rule", Description = "add RULE, remove RULE, list, or a RULE to add, e.g. tcp 2323 23.", Required = false, Rest = true)] string? text,
+            [Opt(Name = "card", Description = CardHelp)] string? card,
             ICommandContext ctx)
         {
-            if (!TryGetEthernet(ctx, out EthernetManager eth))
+            if (!TryGetCard(ctx, card, "net.forward", out EthernetConnection eth))
             {
                 return;
             }
@@ -298,22 +309,25 @@ namespace RetroCore.Commands.BuiltIn.Modules
         }
 
         /// <summary>Detaches host networking (frames are dropped).</summary>
+        /// <param name="card">The card, by number or name; not needed with one card.</param>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("net.off", Description = "Detach host networking from the machine's NIC (transmits dropped).")]
-        public void Off(ICommandContext ctx)
+        [Command("net.off", Description = "Detach host networking from the machine's network card, or from the one named with --card (transmits dropped).")]
+        public void Off(
+            [Opt(Name = "card", Description = CardHelp)] string? card,
+            ICommandContext ctx)
         {
-            if (!TryGetEthernet(ctx, out EthernetManager eth))
+            if (!TryGetCard(ctx, card, "net.off", out EthernetConnection eth))
             {
                 return;
             }
             eth.Stop();
             eth.SetBackend(null);
-            ctx.Output.WriteLine("net: detached (no host networking).");
+            ctx.Output.WriteLine("net: detached (no host networking)." + On(eth));
         }
 
         /// <summary>Shows the current networking state for the attached machine.</summary>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("net.status", Description = "Show the machine's NIC controllers and the attached host backend.")]
+        [Command("net.status", Description = "Show the machine's network cards and what each is connected to.")]
         public void Status(ICommandContext ctx)
         {
             if (!TryGetEthernet(ctx, out EthernetManager eth))
@@ -321,12 +335,59 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
 
-            string backend = eth.Backend == null ? "none" : (eth.Backend.IsRunning ? "running" : "stopped");
-            ctx.Output.WriteLine("net: controllers=" + eth.Controllers.Count + ", backend=" + backend
-                + ", tx=" + eth.TxFrames + " rx=" + eth.RxFrames);
-            for (int i = 0; i < eth.Controllers.Count; i++)
+            IReadOnlyList<EthernetConnection> cards = eth.Cards;
+            if (cards.Count < 2)
             {
-                ctx.Output.WriteLine("  nic: " + eth.Controllers[i].Name);
+                DescribeCard(ctx, eth.First, "net: controllers=" + cards.Count + ", ");
+                return;
+            }
+
+            // Several cards: each has its own connection, so each gets its own lines.
+            ctx.Output.WriteLine("net: controllers=" + cards.Count);
+            for (int i = 0; i < cards.Count; i++)
+            {
+                DescribeCard(ctx, cards[i], "card " + (i + 1) + ": ");
+            }
+        }
+
+        // ── Private methods ──
+
+        /// <summary>
+        /// Finds the card a command is for: the one named with <c>--card</c>, or the machine's only
+        /// one. Says what is wrong when that is not clear.
+        /// </summary>
+        private bool TryGetCard(ICommandContext ctx, string? card, string command, out EthernetConnection connection)
+        {
+            connection = null!;
+            if (!TryGetEthernet(ctx, out EthernetManager eth))
+            {
+                return false;
+            }
+            if (!eth.TryFind(card, out connection, out string problem))
+            {
+                ctx.Output.WriteError(command + ": " + problem);
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>Names the card at the end of an answer: which one, or that there is none yet.</summary>
+        private static string On(EthernetConnection connection)
+        {
+            return connection.Controller == null
+                ? " The machine has no network card; the first one put in gets this."
+                : " Card: " + connection.Name + ".";
+        }
+
+        /// <summary>Prints one card's connection: the backend, the counters and a hint when nothing moves.</summary>
+        private static void DescribeCard(ICommandContext ctx, EthernetConnection eth, string head)
+        {
+            string backend = eth.Backend == null ? "none" : (eth.Backend.IsRunning ? "running" : "stopped");
+            ctx.Output.WriteLine(head + "backend=" + backend + (eth.Spec.Length == 0 ? string.Empty : " (" + eth.Spec + ")")
+                + ", tx=" + eth.TxFrames + " rx=" + eth.RxFrames);
+            if (eth.Controller != null)
+            {
+                ctx.Output.WriteLine("  nic: " + eth.Name);
             }
             if (eth.RuntFramesPadded > 0)
             {
@@ -357,8 +418,6 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 ctx.Output.WriteLine("  hint: tx>0 rx=0 — frames go out but nothing comes back. On a Hyper-V vSwitch this is usually MAC filtering; enable MAC spoofing or bridge the physical NIC.");
             }
         }
-
-        // ── Private methods ──
 
         /// <summary>Resolves the attached machine's <see cref="EthernetManager"/>, or reports no machine.</summary>
         private bool TryGetEthernet(ICommandContext ctx, out EthernetManager eth)

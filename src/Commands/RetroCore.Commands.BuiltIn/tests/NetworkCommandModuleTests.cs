@@ -66,7 +66,7 @@ namespace RetroCore.Commands.BuiltIn.Tests
             NetworkCommandModule module = new NetworkCommandModule(new FakeSession());
             RecordingContext ctx = new RecordingContext();
 
-            module.Pcap(null, ctx);
+            module.Pcap(null, null, ctx);
 
             Assert.That(ctx.Sink.Errors.Count, Is.GreaterThan(0));
             Assert.That(ctx.Sink.Errors[0], Does.Contain("No machine attached"));
@@ -78,7 +78,7 @@ namespace RetroCore.Commands.BuiltIn.Tests
             NetworkCommandModule module = new NetworkCommandModule(new FakeSession());
             RecordingContext ctx = new RecordingContext();
 
-            module.Nat(null, ctx);
+            module.Nat(null, null, ctx);
 
             Assert.That(ctx.Sink.Errors.Count, Is.GreaterThan(0));
             Assert.That(ctx.Sink.Errors[0], Does.Contain("No machine attached"));

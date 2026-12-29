@@ -174,7 +174,13 @@ namespace RetroCore.Machines.Base.Network
                 return;
             }
 
-            IEthernetPortForwarding? forwards = ethernet.Backend as IEthernetPortForwarding;
+            if (wanted.Count == 0 && ethernet.SettingsCard.Length == 0 && ethernet.Cards.Count > 1)
+            {
+                // Several cards and none named: no card can have a rule from here, so none to take out.
+                return;
+            }
+
+            IEthernetPortForwarding? forwards = ethernet.CardOfSettings(HostNetworkOptions.NetForward).Backend as IEthernetPortForwarding;
             if (forwards == null)
             {
                 if (wanted.Count > 0)

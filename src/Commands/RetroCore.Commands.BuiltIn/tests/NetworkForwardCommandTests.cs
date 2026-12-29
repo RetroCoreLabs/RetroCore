@@ -10,6 +10,7 @@ using RetroCore.Commands.BuiltIn.Modules;
 using RetroCore.Commands.Dispatch;
 using RetroCore.Commands.Registry;
 using RetroCore.Hosting.Abstractions;
+using RetroCore.Machines.Base.Network;
 using RetroIO.Network.Ethernet;
 using NUnit.Framework;
 
@@ -74,6 +75,50 @@ namespace RetroCore.Commands.BuiltIn.Tests
             Assert.That(h.Ctx.Sink.Errors[0], Does.Contain("net.nat first"));
         }
 
+        [Test]
+        public void WithTwoCards_TheCardIsNamed_AndOnlyItsNetworkIsUsed()
+        {
+            Harness h = Setup(true);
+            EthernetManager ethernet = h.Machine.Ethernet;
+            ethernet.Register(new Card("le"));
+            RecordingForwards second = new RecordingForwards();
+            ethernet.Register(new Card("ne2000")).SetBackend(second, "nat");
+
+            h.Dispatcher.InvokeText("net.forward tcp 2323 23", h.Ctx);
+            Assert.That(h.Ctx.Sink.Errors.Count, Is.EqualTo(1));
+            Assert.That(h.Ctx.Sink.Errors[0], Does.Contain("1 le, 2 ne2000").And.Contain("--card="));
+            Assert.That(h.Backend.Calls, Is.Empty);
+
+            h.Dispatcher.InvokeText("net.forward --card=ne2000 tcp 2323 23", h.Ctx);
+            Assert.That(second.Calls, Is.EqualTo(new[] { "add tcp 2323 23" }));
+            Assert.That(h.Backend.Calls, Is.Empty);
+
+            h.Dispatcher.InvokeText("net.status", h.Ctx);
+            string status = Joined(h.Ctx.Sink.Lines);
+            Assert.That(status, Does.Contain("card 1: backend=stopped"));
+            Assert.That(status, Does.Contain("card 2: backend=stopped (nat)"));
+
+            h.Dispatcher.InvokeText("net.off --card=2", h.Ctx);
+            Assert.That(ethernet.Cards[1].Backend, Is.Null);
+            Assert.That(ethernet.Cards[0].Backend, Is.SameAs(h.Backend), "the other card keeps its network");
+            Assert.That(h.Ctx.Sink.Errors.Count, Is.EqualTo(1));
+        }
+
+        private sealed class Card : IEthernetController
+        {
+            public Card(string name) => Name = name;
+
+            public event EthernetFrameHandler? FrameTransmitted
+            {
+                add { }
+                remove { }
+            }
+
+            public string Name { get; }
+
+            public void DeliverFrame(byte[] frame, int offset, int length) { }
+        }
+
         private static string Joined(List<string> lines)
         {
             return string.Join("\n", lines);
@@ -91,17 +136,20 @@ namespace RetroCore.Commands.BuiltIn.Tests
             CommandDispatcher dispatcher = new CommandDispatcher(registry);
             RecordingContext ctx = new RecordingContext();
             registry.BindContext(ctx);
-            return new Harness(dispatcher, ctx, backend);
+            return new Harness(dispatcher, ctx, backend, machine);
         }
 
         private sealed class Harness
         {
-            public Harness(CommandDispatcher dispatcher, RecordingContext ctx, RecordingForwards backend)
+            public Harness(CommandDispatcher dispatcher, RecordingContext ctx, RecordingForwards backend, FakeLoaderMachine machine)
             {
                 Dispatcher = dispatcher;
                 Ctx = ctx;
                 Backend = backend;
+                Machine = machine;
             }
+
+            public FakeLoaderMachine Machine { get; }
 
             public CommandDispatcher Dispatcher { get; }
 

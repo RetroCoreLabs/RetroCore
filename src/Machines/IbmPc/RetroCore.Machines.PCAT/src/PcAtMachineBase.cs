@@ -134,6 +134,9 @@ namespace RetroCore.Machines.PCAT
         RequiresReset = false,
         DynamicValues = "ethernet-adapters",
         Description = "When net=pcap, the host adapter to bind to; pick from the live list the host provides (its real network adapters); empty binds the first available adapter.")]
+    [MachineOption(Tab = MachineOptionTab.Ports, Name = RetroCore.Machines.Base.Network.HostNetworkOptions.NetCard, Default = "",
+        RequiresReset = false,
+        Description = RetroCore.Machines.Base.Network.HostNetworkOptions.NetCardHelp)]
     [MachineOption(Tab = MachineOptionTab.Ports, Name = RetroCore.Machines.Base.Network.HostNetworkOptions.NetForward, Default = "",
         Repeatable = true, Kind = MachineOptionKind.PortForwards, RequiresReset = false,
         ValueCheck = typeof(RetroCore.Machines.Base.Network.PortForwardRuleCheck),
@@ -3035,6 +3038,10 @@ namespace RetroCore.Machines.PCAT
                 else if (RetroCore.Machines.Base.Network.HostNetworkOptions.TryRead(a, ref netMode, ref netDevice))
                 {
                     netSeen = true;
+                }
+                else if (RetroCore.Machines.Base.Network.HostNetworkOptions.TryReadCard(a, Ethernet))
+                {
+                    // Which card the network options are for; used below, when the cards are fitted.
                 }
             }
 

@@ -148,6 +148,7 @@ namespace RetroCore.Machines.PCXT.Tests
             finally
             {
                 machine.Dispose();
+                machine.ReleaseMedia(); // the drive holds the file open, as the host does until it lets the machine go
                 File.Delete(copy);
             }
         }

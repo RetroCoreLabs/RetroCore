@@ -174,13 +174,13 @@ namespace RetroCore.Desktop.Tests.Avalonia
             int found = 0;
             for (int i = 0; i < options.Count; i++)
             {
-                if (options[i].Name == "net" || options[i].Name == "net-device" || options[i].Name == "net-forward")
+                if (options[i].Name == "net" || options[i].Name == "net-device" || options[i].Name == "net-card" || options[i].Name == "net-forward")
                 {
                     Assert.That(options[i].Tab, Is.EqualTo(MachineOptionTab.Ports), options[i].Name);
                     found++;
                 }
             }
-            Assert.That(found, Is.EqualTo(3), "net, net-device and net-forward");
+            Assert.That(found, Is.EqualTo(4), "net, net-device, net-card and net-forward");
 
             MachineConfigWindow window = new MachineConfigWindow(typeof(PcXtMachine), new Dictionary<string, string> { ["net-forward"] = "tcp:2323:23" }, "PC/XT", null);
             window.Show();

@@ -2107,6 +2107,9 @@ namespace RetroCore.Buses.NDBus
         /// <summary>True when a host network backend is attached and running.</summary>
         public bool NetworkActive => _hostLink?.IsActive == true;
 
+        /// <summary>The card's own network connection, for the machine's list of network cards.</summary>
+        public RetroCore.Machines.Base.Network.EthernetConnection NetworkConnection => HostLink.Connection;
+
         /// <summary>The card's host-network link, made on first use.</summary>
         private RetroCore.Buses.NDBus.Network.LanceHostLink HostLink =>
             _hostLink ??= new RetroCore.Buses.NDBus.Network.LanceHostLink(MemoryName, memoryMap.Lance);

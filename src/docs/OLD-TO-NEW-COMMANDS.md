@@ -177,7 +177,7 @@ not in this table (`GOTO`, `GOSUB`, `RETURN`, `VAR`, `UNSET`, `IF`, `INCLUDE`, `
 | `controller show` |  | Show controller details controller show <controller> Shows detailed information about a specific controller.   | not checked (looks related: machine.slots / machine.controllers) | Not read. |
 | `device list` |  | List all IO devices device list Lists all registered IO devices in the machine.  Displays device index, type,  | not checked (looks related: modules / isa.cards) | Not read. |
 | `device types` |  | Show available device types device types Shows all device types available for the 'device add' command with de | not checked (looks related: modules / isa.cards) | Not read. |
-| `net` |  | Ethernet network backend management net <list/attach/detach/status> [interface] | net.devices / net.pcap / net.nat / net.link / net.off / net.status / net.forward | Old was one command with words (list, attach, off, status, forward, dump); new has one command per word. "NET dump" (show last frames) has no new command. |
+| `net` |  | Ethernet network backend management net <list/attach/detach/status> [interface] | net.devices / net.pcap / net.nat / net.link / net.off / net.status / net.forward | Old was one command with words (list, attach, off, status, forward, dump); new has one command per word. On an ND-100 they are for its Ethernet cards (since 2026-12-29); with more than one card add `--card=1` or `--card=ethernet0`. "NET dump" (show last frames) has no new command. |
 | `net list` |  | NET LIST List host network interfaces | net.devices | Both list host network adapters, numbered. Old numbers from 0, new from 1. |
 
 ## DAP

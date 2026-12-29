@@ -41,7 +41,7 @@ The pcap and CLI rows were brought up to date on 2026-11-22; the other rows are 
 | Backend contract | `RetroCore.Abstractions/src/Network/IEthernetBackend.cs` | `Send` (guest to wire), event `OnFrameReceived` (wire to guest), `Poll` (drain received frames on the emulation thread), `Start`/`Stop`. Frames carry no checksum trailer (FCS). Lines 49-100. |
 | NIC contract | `RetroCore.Abstractions/src/Network/IEthernetController.cs` | A chip adapter raises `FrameTransmitted` and accepts `DeliverFrame`. It does **not** expose the card's current MAC address. |
 | Backend registry | `RetroCore.Abstractions/src/Network/EthernetBackends.cs` | Turns a text spec into a backend by asking each registered factory in turn; `"none"`/empty gives no backend (lines 178-201). |
-| Router | `RetroCore.Machines.Base/src/Network/EthernetManager.cs` | Wires every registered controller to one backend; received frames go to every controller (lines 159-166). One backend per machine. |
+| Router | `RetroCore.Machines.Base/src/Network/EthernetConnection.cs`, `EthernetManager.cs` | Since 2026-12-29 every network card has its own connection, with its own backend and counters (`EthernetConnection`); `EthernetManager` lists a machine's cards. Before that, one backend per machine and every received frame to every card. |
 | Drop / loopback | `RetroCore.Network/src/NullEthernetBackend.cs` | Drops, or echoes back at once inside `Send`. |
 | pcap | `RetroCore.Network.Pcap/src/PcapEthernetBackend.cs`, `PcapAdapterChoice.cs`, `GuestMacFilter.cs`, `PcapSetupAdvice.cs` | SharpPcap 6.3.0. Opens the adapter promiscuous; on Windows with Npcap's minimum-bytes-to-copy set to 0 on its own capture handle (measured 2026-11-22 on ND-Loopback: an ARP reply from this computer took 50.11 ms with the driver's own value and 0.22 ms with 0, average of 20, `PcapMinToCopyMeasurementTests`). Sets a kernel capture filter built from the guest's MAC addresses (broadcast, multicast and frames for the guest) and applies the same rule in software; drops the guest's own echoed frames; copies frames into a bounded queue of 512 buffers made once and repairs IPv4/TCP/UDP checksums left unfinished by checksum offload; `Poll` hands at most 64 frames per call. Every drop is counted in `net.status`. The adapter is chosen by `PcapAdapterChoice`: by the system's connection name (read from the system adapter list; on Windows matched to Npcap's `NPF_{GUID}` device name by the GUID), pcap name, part of the description, an IPv4 address or `select:` and an address prefix; with no name, the adapter called ND-Loopback when it exists, else the first. `net.status` says which adapter was taken and why. |
 | Poll call | `RetroCore.Hosting/src/EmulationEngine.cs:1518`, `RetroCore.Cli/Program.cs:1489` | Once per host video frame, before the CPU slice. A received frame waits up to one host frame (about 16 ms at 60 Hz) before the guest sees it. |
@@ -540,11 +540,23 @@ the owner's yes (open decision 11).
 |---|---|---|---|
 | `net` | `none` / `nat` / `nat:<network>` / `pcap` / `tap` | `net.nat [network]`, `net.pcap`, `net.tap`, `net.off` | Which backend. |
 | `net-device` | adapter (pcap) or device name (tap, default `rc0`) | (argument of the commands) | Existing option, extended to TAP. |
+| `net-card` | a card's number or name; empty = the only card | `--card=` on every `net.*` command below | Which network card the options are for, on a machine that can have several (the PCs). Built 2026-12-29, see "Each card has its own connection". |
 | `net-forward` | one rule, or several separated by `;` | `net.forward add <rule>`, `net.forward del <rule>`, `net.forward list` | Port forwarding. On the command line the owner's suggested form is repeatable: `--net-forward tcp:2323:23 --net-forward tcp:2121:21`. The config window shows a table with one field per part (protocol, listen address, host port, guest, guest port), never a free text box (house rule). |
 | `net-nat-network` | `10.0.2.0/24` | `net.nat.network` | Address plan. |
 | `net-nat-host-loopback` | `on` / `off` | `net.nat.hostloopback` | 7.9. |
 | `net-nat-dns` | `host` / an address | `net.nat.dns` | Where name lookups go. |
 | `net-nat-proxy-arp` | `off` / `on` | `net.nat.proxyarp` | 7.3, for guests without a default route. |
+
+**Each card has its own connection** (the owner's decision, 2026-12-29: the network always belongs
+to the card, on every machine). With one card nothing changes and no card is named. With several:
+
+- `net.nat`, `net.pcap`, `net.link`, `net.forward` and `net.off` take `--card=<number or name>`, before
+  the rule in `net.forward`. Without it they stop and list the cards. `net.status` shows each card.
+- The options `net`, `net-device` and `net-forward` are for the card `net-card` names. With none
+  named, `nat`, `pcap`, `tcp:` and `udp` give every card a connection of its own; `listen`, `hub`,
+  `tap:` and port forwards can only be for one card, so they stop with the list of cards.
+- What is chosen before there is a card waits for the first card put in.
+- A machine that is put away closes its connections, so the port or adapter is free for the next.
 
 `net.status` shows: the backend, guest MACs and addresses seen, DHCP leases, open connections
 and mappings, forward rules and whether each is listening, and a counter for every kind of

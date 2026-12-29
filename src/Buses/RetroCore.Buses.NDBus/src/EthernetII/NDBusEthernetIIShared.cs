@@ -607,6 +607,9 @@ namespace RetroCore.Buses.NDBus
         /// <summary>Received frames the shared host path padded up to 60 bytes.</summary>
         public long RuntFramesPadded => _hostLink?.RuntFramesPadded ?? 0;
 
+        /// <summary>The card's own network connection, for the machine's list of network cards.</summary>
+        public RetroCore.Machines.Base.Network.EthernetConnection NetworkConnection => HostLink.Connection;
+
         private LanceHostLink HostLink => _hostLink ??= new LanceHostLink(MemoryName, Lance);
 
         // ===========================================================================================

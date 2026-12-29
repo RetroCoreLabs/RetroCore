@@ -104,8 +104,12 @@ Press **F12** for the overlay (or use a startup script):
 |---|---|
 | `net.devices` | List host adapters, **numbered, with their IPs**. |
 | `net.pcap <sel>` | Bridge the machine's NIC to an adapter. `<sel>` = an **IP** (`192.168.1.180`), a **number** from `net.devices`, or a **name substring** (`Realtek`). Omit for the first adapter. |
+| `net.nat` | Put the card on the built-in router; needs no admin rights. |
 | `net.off` | Detach networking (drop transmits). |
 | `net.status` | Show controllers, backend state, and **`tx`/`rx` frame counters** + a diagnostic hint. |
+
+On a machine with several network cards each card has its own network. Say which one you mean with
+`--card=` and its number or name from `net.status`: `net.nat --card=2`. With one card, leave it out.
 
 Also via `machine.start <id> --args "net=pcap"` (note: `--args` whitespace‑splits, so prefer
 `net.pcap` for adapter names with spaces — or select by IP/number).
