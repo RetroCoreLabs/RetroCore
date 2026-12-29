@@ -15,7 +15,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
     /// Script-management commands — run a script file, show current
     /// variables, set or unset variables from the REPL.
     /// </summary>
-    [CommandModule(Name = "script", Description = "Script management — run files, inspect variables.")]
+    [CommandModule(Name = "script", Category = CommandCategories.Program, Description = "Script management — run files, inspect variables.")]
     public sealed class ScriptCommandModule
     {
         private readonly ScriptHost _host;

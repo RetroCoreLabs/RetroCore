@@ -35,6 +35,15 @@ namespace RetroCore.CPU.ND500.Tests
     {
         private sealed class FakeHost : IServicerHost
         {
+            /// <summary>Where SINTRAN's patched control store says the register blocks start; 0 = not loaded.</summary>
+            public uint RegisterBlockStart = 0x800;
+
+            public bool TryGetContextBlockAreaBase(out uint byteBase)
+            {
+                byteBase = RegisterBlockStart;
+                return byteBase != 0;
+            }
+
             public readonly Dictionary<uint, ushort> Memory = new Dictionary<uint, ushort>();
             public readonly List<uint> AnswerWrittenCalls = new List<uint>();
 
@@ -147,6 +156,25 @@ namespace RetroCore.CPU.ND500.Tests
 
             Assert.That(cpu.regs.PC, Is.EqualTo(0x00004321),
                 "per-CPU stride: ctx = 0o4000 + 0o400*(X5CPU+1)");
+        }
+
+        [Test]
+        public void SamsonStart_RegisterBlockAddressNotKnown_IsRefused_AndReadsNoOtherMemory()
+        {
+            // The control store is not loaded, so nobody has told where the blocks are. A program
+            // address stands at the place that was made up until 2026-12-29 (0x800 + 0x100): it
+            // must not be started.
+            hostMem.RegisterBlockStart = 0;
+            WriteCtx32(0x900, 0x00001234);
+            BuildStartMessage(x5cpu: 0);
+
+            bool answered = servicer.ProcessChain(MSG23);
+
+            Assert.That(answered, Is.True, "a refused start is answered at once");
+            Assert.That(MsgStatus(), Is.EqualTo((ushort)N5MessageStatus.ErrorAnswer), "answered as an error");
+            Assert.That(servicer.LastStartTaken, Is.False);
+            Assert.That(cpu.regs.PC, Is.Not.EqualTo(0x00001234u), "nothing was loaded from unrelated memory");
+            Assert.Throws<System.InvalidOperationException>(() => servicer.GetProcessContextAddress(0));
         }
 
         [Test]

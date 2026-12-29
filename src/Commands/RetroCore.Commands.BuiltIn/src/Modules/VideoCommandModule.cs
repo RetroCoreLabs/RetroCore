@@ -35,6 +35,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
     /// </remarks>
     [CommandModule(
         Name = "video",
+        Category = CommandCategories.ScreenAndSound,
         Description = "Category-level commands for display chips (IDisplayChip) — capabilities, current video mode, frame statistics.",
         RequireCapabilities = new[] { "chip:IDisplayChip" })]
     public sealed class VideoCommandModule

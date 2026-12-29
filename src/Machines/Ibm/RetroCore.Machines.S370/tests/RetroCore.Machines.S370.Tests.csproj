@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>RetroCore.Machines.S370.Tests</RootNamespace>
+    <!-- For OsTestReport.FolderFor, the folder of test pictures; no test here writes a report. -->
+    <UseOsTestReport>true</UseOsTestReport>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\src\RetroCore.Machines.S370.csproj" />

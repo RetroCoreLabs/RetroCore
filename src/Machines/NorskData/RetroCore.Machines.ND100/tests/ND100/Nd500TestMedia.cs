@@ -25,6 +25,9 @@ namespace RetroCore.Machines.ND100.Tests
     ///  - the environment override, so a box with the media elsewhere needs no edit.
     ///  - the current home under the user's Downloads\OLD folder.
     ///  - the older Downloads location, kept so a box that never moved it still works.
+    /// The test data folder (NdFloppies) comes second, after the environment override: since
+    /// 2026-12-29 the floppy is there. Downloads\OLD had been moved again, and the runs of that
+    /// day answered DIRECTORY NOT ENTERED because no floppy was in the drive.
     /// </remarks>
     internal static class Nd500TestMedia
     {
@@ -43,6 +46,7 @@ namespace RetroCore.Machines.ND100.Tests
         /// </remarks>
         internal static string? NllFloppy => Resolve(
             System.Environment.GetEnvironmentVariable("RETROCORE_NLL_FLOPPY_IMAGE"),
+            Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdFloppies"), "210319H02-XX-01D.img"),
             @"C:\Users\ronny\Downloads\OLD\210319H02-XX-01D.img",
             @"C:\Users\ronny\Downloads\210319H02-XX-01D.img");
 

@@ -237,7 +237,7 @@ namespace RetroCore.Machines.ND100.Tests
                 // dispatching anything.
                 if (pc == GuardAddr || pc == GuardAddr + 2) return 0;
 
-                cpu.ExecuteOneClockCycle(false);
+                cpu.ExecuteOne();
             }
 
             return 0;

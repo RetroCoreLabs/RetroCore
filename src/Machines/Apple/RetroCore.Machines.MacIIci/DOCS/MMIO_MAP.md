@@ -56,9 +56,3 @@ Indexed by `(disp, A3, D3*1)` where A3 = SCC base, D3 = channel/control index:
 | `+0x6` | Data (RR8 / WR8) |
 
 (CONFIDENCE: HIGH — `SCC_Poll_ChA_RR0_RxByte`, `SCC_ChA_TxByte_D0`.)
-
----
-
-## Low memory globals
-
-TBD — Phase 1 VBR self-pointer at `0x00000008` fallback documented in walkthrough. Full low-memory map: **pending**.

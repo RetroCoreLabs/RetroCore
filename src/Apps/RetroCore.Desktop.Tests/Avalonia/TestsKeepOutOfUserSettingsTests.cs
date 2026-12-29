@@ -80,6 +80,21 @@ namespace RetroCore.Desktop.Tests.Avalonia
             }
         }
 
+        /// <summary>
+        /// The debugger window, opened with no folder named, writes its settings in the test run's
+        /// folder when it closes.
+        /// </summary>
+        [AvaloniaTest]
+        public void TheDebuggerWindow_KeepsItsSettingsInTheTestRunsFolder()
+        {
+            string file = Path.Combine(MachineConfigStore.RootForThisProcess!, "Debugger", "prefs.json");
+            File.Delete(file);
+            RetroCore.Desktop.Debugger.Views.DebuggerWindow window = new RetroCore.Desktop.Debugger.Views.DebuggerWindow();
+            window.Show();
+            window.Close();
+            Assert.That(File.Exists(file), Is.True, "written when the window closed: " + file);
+        }
+
         /// <summary>Whether two folder paths name the same folder.</summary>
         private static bool Same(string a, string b)
         {

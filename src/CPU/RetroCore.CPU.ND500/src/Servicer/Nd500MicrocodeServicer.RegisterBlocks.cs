@@ -36,8 +36,7 @@ namespace RetroCore.CPU.ND500.Servicer
             ///     Start_Of_Register_Block + 400B + Process_No*400B
             /// </para>
             /// <para>
-            /// When this is 0 the SAMSON start falls back to the old placeholder formula, so nothing
-            /// changes until the station supplies the patched value.
+            /// When this is 0 the card is asked for the patched word, see <see cref="TryGetProcessContextAddress"/>.
             /// </para>
             /// </remarks>
             public uint ContextBlockAreaBase { get; set; }
@@ -48,41 +47,46 @@ namespace RetroCore.CPU.ND500.Servicer
             /// bytes apart; this is the same geometry the start path already uses, hoisted so the
             /// context SWITCH can address a process other than the one being started.
             /// </summary>
-            public uint GetProcessContextAddress(ushort x5cpu)
+            /// <param name="x5cpu">Process number.</param>
+            /// <param name="address">The byte address, or 0 when the start of the blocks is not known.</param>
+            /// <returns>True when the start of the blocks is known.</returns>
+            /// <remarks>
+            /// The real base is patched by SINTRAN into control-store cell <c>007773B</c> at CS-load
+            /// and read from there; on a live SINTRAN III L, MEMORY-CONFIGURATION reports the register
+            /// block at ND-500 page 124B = <c>0x2A000</c>. Until 2026-12-29 a made-up base of <c>0x800</c>
+            /// was used when it was not known: that reads unrelated memory and hands the CPU a nonsense
+            /// P - measured at <c>0x00210698</c>. Every start seen under SINTRAN found the real base.
+            /// </remarks>
+            public bool TryGetProcessContextAddress(ushort x5cpu, out uint address)
             {
                 uint ctxAreaBase = ContextBlockAreaBase;
                 if (ctxAreaBase == 0 && host.TryGetContextBlockAreaBase(out uint patchedBase))
                 {
                     ctxAreaBase = patchedBase;
                 }
-                if (ctxAreaBase != 0)
+                if (ctxAreaBase == 0)
                 {
-                    return ctxAreaBase + 0x100u + 0x100u * (uint)x5cpu;
+                    address = 0;
+                    return false;
                 }
-                // KNOWN-WRONG PLACEHOLDER - counted so its reachability is a number (plan item 5).
-                // See ContextBlockPlaceholderUses.
-                _contextBlockPlaceholderUses++;
-                return 0x800u + 0x100u * ((uint)x5cpu + 1u);
+                address = ctxAreaBase + 0x100u + 0x100u * (uint)x5cpu;
+                return true;
             }
 
-            /// <summary>
-            /// How many times the KNOWN-WRONG <c>0x800</c> context-block base was used because the real
-            /// one could not be obtained.
-            /// </summary>
-            /// <remarks>
-            /// <para>The real base is patched by SINTRAN into control-store cell <c>007773B</c> at CS-load
-            /// and read from there; on a live SINTRAN III L, MEMORY-CONFIGURATION reports the register
-            /// block at ND-500 page 124B = <c>0x2A000</c>, not <c>0x800</c>. Falling back reads unrelated
-            /// memory and hands the CPU a nonsense P - measured at <c>0x00210698</c>.</para>
-            /// <para>It is kept only so no-station flows behave as before, which makes its reachability the
-            /// whole question. Zero here across the real flows means the fallback can become a loud refusal
-            /// instead of a wrong address; non-zero names the paths that would break. Counted rather than
-            /// thrown for the same reason as <c>D,SETLIM</c> and <c>UNLOCK</c> - the decision needs the
-            /// number first.</para>
-            /// </remarks>
-            public int ContextBlockPlaceholderUses => _contextBlockPlaceholderUses;
-
-            private int _contextBlockPlaceholderUses;
+            /// <summary>The address of a process's block, for a caller that cannot go on without it.</summary>
+            /// <param name="x5cpu">Process number.</param>
+            /// <returns>The byte address.</returns>
+            /// <exception cref="System.InvalidOperationException">The start of the blocks is not known.</exception>
+            public uint GetProcessContextAddress(ushort x5cpu)
+            {
+                if (TryGetProcessContextAddress(x5cpu, out uint address))
+                {
+                    return address;
+                }
+                throw new System.InvalidOperationException(
+                    $"ND-500 process {x5cpu}: the start of the register blocks is not known. SINTRAN writes it into the "
+                    + "control store when it loads it (word 007773B on the ND-500, word 20B on the ND-5000).");
+            }
 
             /// <summary>
             /// Writes one 32-bit register into a process's own register block, big-endian halfword

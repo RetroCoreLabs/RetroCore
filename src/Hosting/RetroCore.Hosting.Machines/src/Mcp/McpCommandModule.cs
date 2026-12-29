@@ -16,7 +16,7 @@ namespace RetroCore.Hosting.Machines.Mcp
     /// <c>cli_output</c>). The server can be launched at startup with the
     /// <c>--mcp</c> flag, or started / stopped at runtime with these commands.
     /// </summary>
-    [CommandModule(Name = "mcp", Description = "Start / stop / inspect the MCP server that lets an LLM drive the CLI over TCP.")]
+    [CommandModule(Name = "mcp", Category = CommandCategories.Program, Description = "Start / stop / inspect the MCP server that lets an LLM drive the CLI over TCP.")]
     public sealed class McpCommandModule
     {
         private readonly McpServerControl _control;

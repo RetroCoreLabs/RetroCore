@@ -14,7 +14,8 @@
 //     [assembly: RetroCore.Testing.OsTestReport(typeof(SomeMachine))]
 //
 // and from then on every [Explicit] test in that assembly writes
-// Machines\<machine>\Reports\<test name>.md under the RetroCore media root, overwritten each run,
+// RetroCoreTestReports\<machine>\Reports\<test name>.md in the computer's temporary folder
+// (OsTestReport.FolderFor), overwritten each run,
 // whether the test passes or fails. A test adds its own steps, measurements, pictures, films,
 // recordings and logs through OsTestReport.Current (null when no report is being written, so
 // every call is written as OsTestReport.Current?.Step(...)).
@@ -34,7 +35,7 @@ namespace RetroCore.Testing
 {
     /// <summary>
     /// Makes every <c>[Explicit]</c> test it covers write a Markdown report,
-    /// <c>Machines\&lt;machine&gt;\Reports\&lt;test name&gt;.md</c>, at the end of the test,
+    /// <c>Reports\&lt;test name&gt;.md</c> in <see cref="OsTestReport.FolderFor(string)"/>, at the end of the test,
     /// passed or failed.
     /// </summary>
     /// <remarks>
@@ -63,11 +64,11 @@ namespace RetroCore.Testing
 
         /// <summary>
         /// Initializes a new instance of the <see cref="OsTestReportAttribute"/> class for the
-        /// machine whose media folder the reports go to.
+        /// machine the reports are about.
         /// </summary>
         /// <param name="machineType">
         /// A machine class; its folder name (<see cref="RetroCorePaths.GetMachineFolderName(Type)"/>)
-        /// names the folder under <c>Machines</c>.
+        /// names the folder the reports go to.
         /// </param>
         public OsTestReportAttribute(Type machineType)
         {
@@ -79,7 +80,7 @@ namespace RetroCore.Testing
         /// machine folder given by name.
         /// </summary>
         /// <param name="machineFolder">
-        /// The folder under <c>Machines</c>, such as <c>PCAT</c>.
+        /// The machine's folder name, such as <c>PCAT</c>.
         /// </param>
         public OsTestReportAttribute(string machineFolder)
         {
@@ -108,7 +109,7 @@ namespace RetroCore.Testing
             {
                 return;
             }
-            string home = RetroCorePaths.GetMachineHome(_machineFolder);
+            string home = OsTestReport.FolderFor(_machineFolder);
             string fixture = test.ClassName ?? string.Empty;
             int dot = fixture.LastIndexOf('.');
             if (dot >= 0)
@@ -258,7 +259,7 @@ namespace RetroCore.Testing
     /// to the pictures, films, recordings and logs of the run.
     /// </summary>
     /// <remarks>
-    /// <para>Layout under the machine's home folder (<c>Machines\&lt;machine&gt;</c>):
+    /// <para>Layout under the machine's report folder (<see cref="FolderFor(string)"/>):
     /// <c>Reports\&lt;test&gt;.md</c> (the report), <c>Reports\&lt;test&gt;-files\</c> (logs copied
     /// next to it), <c>Screenshots\&lt;test&gt;\</c> (pictures and GIF films; files from elsewhere,
     /// such as a temp run folder, are copied here so they survive), <c>Recordings\</c> (sound).
@@ -303,7 +304,7 @@ namespace RetroCore.Testing
         /// Initializes a new instance of the <see cref="OsTestReport"/> class.
         /// </summary>
         /// <param name="machineHome">
-        /// The machine's home folder, <c>Machines\&lt;machine&gt;</c>; the <c>Reports</c>,
+        /// The machine's report folder, <see cref="FolderFor(string)"/>; the <c>Reports</c>,
         /// <c>Screenshots</c> and <c>Recordings</c> folders are under it.
         /// </param>
         /// <param name="machineFolder">
@@ -347,12 +348,12 @@ namespace RetroCore.Testing
         public string FileName { get; }
 
         /// <summary>
-        /// Gets the machine's home folder.
+        /// Gets the machine's report folder.
         /// </summary>
         public string MachineHome { get; }
 
         /// <summary>
-        /// Gets the folder of the reports, <c>Machines\&lt;machine&gt;\Reports</c>.
+        /// Gets the folder of the reports, <c>Reports</c> in the machine's report folder.
         /// </summary>
         public string ReportsFolder { get; }
 
@@ -388,6 +389,40 @@ namespace RetroCore.Testing
         public DateTime Started { get; }
 
         // ── Public methods ──
+
+        /// <summary>
+        /// Gives the folder a machine's test reports, pictures and recordings go to:
+        /// <c>RetroCoreTestReports\&lt;machine&gt;</c> in the computer's temporary folder.
+        /// </summary>
+        /// <remarks>
+        /// Not the user's data folder: that one holds the user's machines, and one full test run
+        /// wrote thousands of files there. Not deleted after the test either, because the files are
+        /// there to be read.
+        /// </remarks>
+        /// <param name="machineFolder">
+        /// The machine's folder name, for example <c>C128</c>.
+        /// </param>
+        /// <returns>
+        /// The full path; the folder may not be there yet.
+        /// </returns>
+        public static string FolderFor(string machineFolder)
+        {
+            return Path.Combine(Path.GetTempPath(), "RetroCoreTestReports", machineFolder);
+        }
+
+        /// <summary>
+        /// Gives the folder of <see cref="FolderFor(string)"/> for a machine class.
+        /// </summary>
+        /// <param name="machineType">
+        /// The machine class.
+        /// </param>
+        /// <returns>
+        /// The full path; the folder may not be there yet.
+        /// </returns>
+        public static string FolderFor(Type machineType)
+        {
+            return FolderFor(RetroCorePaths.GetMachineFolderName(machineType));
+        }
 
         /// <summary>
         /// Makes <paramref name="report"/> the report of the test running now.

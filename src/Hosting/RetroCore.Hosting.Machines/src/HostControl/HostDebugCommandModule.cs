@@ -24,7 +24,7 @@ namespace RetroCore.Hosting.Machines.HostControl
     /// plainly that this host does not provide that facility — better than the command silently
     /// not existing.</para>
     /// </remarks>
-    [CommandModule(Name = "host", Description = "Drive the host window: inject keys, toggle the command overlay, capture a screenshot.")]
+    [CommandModule(Name = "host", Category = CommandCategories.Program, Description = "Drive the host window: inject keys, toggle the command overlay, capture a screenshot.")]
     public sealed class HostDebugCommandModule
     {
         private readonly IHostKeyInjector? _keys;

@@ -331,7 +331,7 @@ namespace RetroCore.Machines.PCAT.Tests
                 // a red run never leaves something else under the good name.
                 int from = Math.Max(before, start - SoundCapture.Rate / 10);
                 int to = Math.Min(capture.Count, end + SoundCapture.Rate / 10);
-                string wavFolder = Path.Combine(RetroCorePaths.GetMachineHome(typeof(PcAt386Machine)), "Recordings");
+                string wavFolder = Path.Combine(OsTestReport.FolderFor(typeof(PcAt386Machine)), "Recordings");
                 Directory.CreateDirectory(wavFolder);
                 string wav = Path.Combine(wavFolder, rateRight && lengthRight && loudEnough ? "win95-sb20-start.wav" : "win95-sb20-start-RED.wav");
                 capture.WriteWav(wav, from, to);

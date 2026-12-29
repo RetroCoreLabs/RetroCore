@@ -363,6 +363,8 @@ Sdl2ScrollbackSink sink = new Sdl2ScrollbackSink(overlay.Scrollback);
 // Script questions (SHOWMENU menus, yes/no, a missing value): asked on the terminal with no window,
 // first on the console itself (a start script) and then through the no-window session.
 HostPrompter prompter = new HostPrompter(Environment.CurrentManagedThreadId, overlay, sink);
+// 'help' typed at cli> is a menu; from a script or the MCP port it is text, as 'help <command>' always is.
+TypedHelp typedHelp = new TypedHelp(prompter.ShowHelp, alsoForOneCommand: false);
 bool exitRequested = false;
 InputModeState inputMode = new InputModeState();
 BackgroundVisibilityState bgVisibility = new BackgroundVisibilityState();
@@ -519,6 +521,7 @@ RetroCore.Hosting.Machines.Engine.EngineHost engineHost = new RetroCore.Hosting.
     {
         OutputSink = sink,
         Prompter = prompter,
+        Help = typedHelp,
         DisplaySurface = displaySurface,
         ConsoleLogFile = startOptions.ConsoleLog,
         ExitRequested = () => exitRequested = true,
@@ -892,7 +895,7 @@ overlay.OnLineSubmitted += line =>
 {
     sink.AppendUserEcho("cli> " + line);
     if (string.IsNullOrWhiteSpace(line)) return;
-    cliWork.Add(() => engineHost.RunCommand(line));
+    cliWork.Add(() => typedHelp.RunTyped(line, typed => engineHost.RunCommand(typed)));
 };
 
 sink.WriteLine(windowed
@@ -949,6 +952,11 @@ if (windowed)
 // attached or detached from the MCP thread or the engine thread now, so the handlers below queue
 // their SDL calls here and the main loop runs them at the top of each pass.
 System.Collections.Concurrent.ConcurrentQueue<WindowWork> windowWork = new System.Collections.Concurrent.ConcurrentQueue<WindowWork>();
+
+// The help menu in the window: how much text fits, and where a command chosen in it goes. The line
+// editor belongs to the window thread.
+prompter.Layout = layout;
+prompter.FillLine = text => windowWork.Enqueue(() => overlay.Editor.ReplaceLine(text));
 
 // A machine left the engine (the shared host has saved its battery memory, let its printer and
 // controller ports go and closed its port transports): free the picture texture so the next
@@ -2056,7 +2064,7 @@ void RunWithoutWindow()
         },
         line =>
         {
-            engineHost.RunCommand(line);
+            typedHelp.RunTyped(line, typed => engineHost.RunCommand(typed));
             if (exitRequested) session!.Stopped = true;
         },
         lines =>
@@ -2493,6 +2501,54 @@ internal sealed class HostPrompter : ICommandPrompter
     public OverlayChooser Overlay { get; }
 
     public bool Windowed { get; set; }
+
+    /// <summary>Puts a text on the window's command line.</summary>
+    /// <param name="text">The text.</param>
+    public delegate void LineFiller(string text);
+
+    // The size of the window's text, once the window draws.
+    public LayoutState? Layout { get; set; }
+
+    public LineFiller? FillLine { get; set; }
+
+    // Shows the help menu where the line was typed, and puts the command chosen on the next command line.
+    public ICommandDescriptor? ShowHelp(RetroCore.Commands.Help.HelpMenu menu)
+    {
+        ICommandDescriptor? wanted;
+        if (Windowed)
+        {
+            LayoutState? size = Layout;
+            bool known = size != null && size.LineHeight > 0;
+            wanted = Overlay.ShowHelp(
+                menu,
+                known ? (size!.WindowW - (2 * size.TextLeftX)) / Sdl2TextPainter.CharWidth : 80,
+                known ? size!.ScrollbackBottom / size.LineHeight : 24);
+            if (wanted != null) FillLine?.Invoke(wanted.Path + " ");
+            return wanted;
+        }
+
+        TextConsoleSession? session = Session;
+        if (session == null) return null;
+        wanted = new TextHelpMenu(session.WaitForKey, session.WriteText, TerminalSize(true), TerminalSize(false)).Run(menu);
+        if (wanted != null) session.FillNextLine(wanted.Path + " ");
+        return wanted;
+    }
+
+    // The terminal's width or height; 80 by 24 when it has none (output sent to a file).
+    private static int TerminalSize(bool width)
+    {
+        try
+        {
+            int size = width ? Console.WindowWidth : Console.WindowHeight;
+            if (size > 0) return size;
+        }
+        catch (IOException)
+        {
+            // No terminal: the size of a VT100 is used.
+        }
+
+        return width ? 80 : 24;
+    }
 
     public TextConsoleSession? Session { get; set; }
 

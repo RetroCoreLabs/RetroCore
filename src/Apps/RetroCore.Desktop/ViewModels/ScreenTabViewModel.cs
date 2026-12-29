@@ -20,15 +20,15 @@ namespace RetroCore.Desktop.ViewModels
     /// in the same document dock as <see cref="DisplayPanelViewModel"/>, so the dock draws the tab
     /// strip, and dragging a tab out of the window floats it into a window of its own, from which
     /// it can be docked back. None of that is code here: it is the dock's own document handling.</para>
-    /// <para>The surface only shows pictures. Keyboard and pointer input always go to the main
-    /// display, the same as for the separate windows of the <c>windows</c> layout.</para>
+    /// <para>The mouse works in it as on the main display. Keys go to the machine through the main
+    /// window, whichever screen is in front.</para>
     /// </remarks>
     public sealed class ScreenTabViewModel : Document
     {
         /// <summary>
         /// The surface drawing this screen's frames.
         /// </summary>
-        private readonly FrameSurfaceControl _surface;
+        private readonly MachineScreenControl _surface;
 
         /// <summary>
         /// Creates the tab for one screen and starts drawing it.
@@ -53,7 +53,7 @@ namespace RetroCore.Desktop.ViewModels
             CanFloat = true;
             CanPin = false;
 
-            _surface = new FrameSurfaceControl();
+            _surface = new MachineScreenControl();
             _surface.SetSource(frames);
             _surface.StartRendering();
         }
@@ -61,7 +61,7 @@ namespace RetroCore.Desktop.ViewModels
         /// <summary>
         /// Gets the surface the view hosts.
         /// </summary>
-        public FrameSurfaceControl Surface
+        public MachineScreenControl Surface
         {
             get { return _surface; }
         }

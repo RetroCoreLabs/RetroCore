@@ -24,6 +24,7 @@ namespace RetroCore.Machines.ND500
     /// </remarks>
     [CommandModule(
         Name = "nd500",
+        Category = CommandCategories.ThisMachine,
         Description = "Norsk Data ND-500 and ND-5000 processors: address translation, capabilities, domains, stack and heap.",
         RequireContextType = typeof(INd500ProcessorHost))]
     public sealed partial class ND500CommandModule

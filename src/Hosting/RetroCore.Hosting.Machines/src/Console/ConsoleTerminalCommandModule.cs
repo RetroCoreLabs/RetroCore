@@ -15,7 +15,7 @@ namespace RetroCore.Hosting.Machines.Console
     /// <summary>
     /// The <c>console.terminal</c> command: shows a console port on a complete emulated terminal.
     /// </summary>
-    [CommandModule(Name = ModuleName, Description = "The console on a complete emulated terminal, such as the TDV 2200.")]
+    [CommandModule(Name = ModuleName, Category = CommandCategories.Console, Description = "The console on a complete emulated terminal, such as the TDV 2200.")]
     public sealed class ConsoleTerminalCommandModule
     {
         /// <summary>The module's name; the bootstrap registers it itself, with the terminal's holder.</summary>

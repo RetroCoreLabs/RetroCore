@@ -29,7 +29,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
     /// <see cref="IMmuInspectable"/> found wins. Machines with no MMU report a clear
     /// "no MMU" message rather than erroring.
     /// </remarks>
-    [CommandModule(Name = "mmu", Description = "Inspect the attached machine's MMU — status, logical→physical mappings, single-address translation.")]
+    [CommandModule(Name = "mmu", Category = CommandCategories.Hardware, Description = "Inspect the attached machine's MMU — status, logical→physical mappings, single-address translation.")]
     public sealed class MmuCommandModule
     {
         /// <summary>Parameterless ctor — the MMU is resolved per-command from the context services.</summary>

@@ -213,6 +213,22 @@ namespace RetroCore.Desktop.Hosting
         public event MachineChanged? OnMachineChanged;
 
         /// <summary>
+        /// Shows the window with the help of the commands.
+        /// </summary>
+        /// <param name="menu">The menu, on the page it shall start with.</param>
+        public delegate void CommandHelpShower(RetroCore.Commands.Help.HelpMenu menu);
+
+        /// <summary>
+        /// Gets or sets what shows the help of the commands; the main window sets it.
+        /// </summary>
+        public CommandHelpShower? CommandHelpHandler { get; set; }
+
+        /// <summary>
+        /// Gets the help of the commands: a window for a <c>help</c> typed in the console, text for any other.
+        /// </summary>
+        public RetroCore.Hosting.Machines.Console.TypedHelp Help { get; }
+
+        /// <summary>
         /// Gets or sets what <c>panel.window</c> runs to open the drawn operator panel; the main
         /// window sets it. Null (no window yet) makes the command say it could not open one.
         /// </summary>
@@ -301,6 +317,12 @@ namespace RetroCore.Desktop.Hosting
                 ApplyOptions = ApplyStartOptions,
             };
 
+            Help = new RetroCore.Hosting.Machines.Console.TypedHelp(menu =>
+            {
+                CommandHelpHandler?.Invoke(menu);
+                return null;
+            }, alsoForOneCommand: true);
+
             // The machine thread, the command stack and the MCP tie-in are the shared EngineHost
             // (Cli.Hosts), the same class retrocore-cli runs on, so the two programs cannot drift
             // apart (it was made from this wiring, 2026-12-09). It adds the run control, the DAP
@@ -318,6 +340,7 @@ namespace RetroCore.Desktop.Hosting
                 {
                     OutputSink = _sink,
                     Prompter = new NullPrompter(),
+                    Help = Help,
                     DisplaySurface = _surface,
                     LogBridge = _logBridge,
                     ConsoleLogFile = Program.StartupLog.Options.ConsoleLog,

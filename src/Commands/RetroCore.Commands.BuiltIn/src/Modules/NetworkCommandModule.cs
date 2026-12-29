@@ -28,7 +28,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
     /// so this module carries no native pcap dependency. Select an adapter BY INDEX from
     /// <c>net.devices</c> to avoid quoting adapter names that contain spaces.
     /// </remarks>
-    [CommandModule(Name = "net", Description = "Ethernet host networking — attach the machine's NIC to the built-in NAT (net.nat) or to a real wire (pcap). Scriptable.")]
+    [CommandModule(Name = "net", Category = CommandCategories.Network, Description = "Ethernet host networking — attach the machine's NIC to the built-in NAT (net.nat) or to a real wire (pcap). Scriptable.")]
     public sealed class NetworkCommandModule
     {
         // ── Constants ──

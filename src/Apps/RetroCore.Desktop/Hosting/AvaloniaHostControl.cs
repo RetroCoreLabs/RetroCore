@@ -192,7 +192,9 @@ namespace RetroCore.Desktop.Hosting
                 return "host.screenshot: no framebuffer to capture.";
             }
 
-            WriteableBitmap bitmap = new WriteableBitmap(
+            // "using" also keeps the picture alive until the file is written: without it the garbage
+            // collector may free its memory while the PNG is made, and the program ends.
+            using WriteableBitmap bitmap = new WriteableBitmap(
                 new PixelSize(w, h),
                 new Vector(96, 96),
                 global::Avalonia.Platform.PixelFormat.Bgra8888,

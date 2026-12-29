@@ -109,6 +109,7 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
 
             station.AttachSharedMemory(ram, MPM_BASE, MPM_SIZE);
             station.ConfigureMailbox(HEADER, cpuNumber: CPU_NUMBER);
+            station.Servicer.ContextBlockAreaBase = 0x800;   // the start of the register blocks, in SINTRAN's patched control store
             InitMailboxStructures();
 
             // The real ND-500 CPU behind the station, deterministic (no run thread):

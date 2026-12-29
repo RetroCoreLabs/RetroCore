@@ -35,7 +35,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
     /// example <c>disk.put hd.img DRIVER.SYS \DRIVERS --part=0</c> before the machine mounts
     /// <c>hd.img</c>.</para>
     /// </remarks>
-    [CommandModule(Name = "disk", Description = "Files on disk image files: list partitions and folders, put files on, get files off, delete files, make folders (floppy images and FAT partitions of hard-disk images, raw or fixed VHD); convert a hard-disk image between raw and fixed VHD. Norsk Data disks: list and get.")]
+    [CommandModule(Name = "disk", Category = CommandCategories.Media, Description = "Files on disk image files: list partitions and folders, put files on, get files off, delete files, make folders (floppy images and FAT partitions of hard-disk images, raw or fixed VHD); convert a hard-disk image between raw and fixed VHD. Norsk Data disks: list and get.")]
     public sealed class DiskFilesCommandModule
     {
         private readonly IMachineSession? _session;

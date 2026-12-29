@@ -23,8 +23,8 @@ namespace RetroCore.Desktop.Controls
     /// </summary>
     /// <remarks>
     /// This is the shared rendering mechanism for every display the host shows — the primary screen
-    /// (via <see cref="EmulatorDisplayControl"/>, which adds input) and each secondary head of a
-    /// multi-display machine (C128 VDC, multi-head Sun) via a plain instance in a secondary window.
+    /// (<see cref="EmulatorDisplayControl"/>), each secondary head of a multi-display machine (C128 VDC,
+    /// multi-head Sun; <see cref="MachineScreenControl"/>) and the serial-port terminals.
     ///
     /// <para>A UI-thread timer (~60 Hz) calls <see cref="FrameBufferExchange.TryConsume"/>; a fresh
     /// frame is copied into a reused <see cref="WriteableBitmap"/> and the control invalidated, so an

@@ -17,7 +17,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- The [Explicit] PC/AT serial-login tests write Machines/PCAT/Reports/<test>.md. This project
+    <!-- The [Explicit] PC/AT serial-login tests write RetroCoreTestReports/PCAT/Reports/<test>.md. This project
          does not read the shared tests build props, so the report code is compiled in here. -->
     <Compile Include="..\..\eng\test-helpers\OsTestReport.cs" Link="Shared\OsTestReport.cs" />
     <!-- A computer and a drive that talk over the IEC bus line change by line change. -->

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>RetroCore.Machines.RiscV.Tests</RootNamespace>
-    <!-- Every [Explicit] OS/screen test writes Machines/RiscV/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
+    <!-- Every [Explicit] OS/screen test writes RetroCoreTestReports/RiscV/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
     <OsTestReportMachine>RiscV</OsTestReportMachine>
     <!-- RiscVJitSamplingTests reads the emulator thread's registers through the Win32 thread calls. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

@@ -38,7 +38,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
     /// <c>ExtraServices</c>, the commands flip its <see cref="BackgroundVisibilityState.Visible"/>
     /// flag; otherwise they print an error.
     /// </summary>
-    [CommandModule(Name = "bg", Description = "Machine display behind the overlay — half-visible (default) or hidden.")]
+    [CommandModule(Name = "bg", Category = CommandCategories.ScreenAndSound, Description = "Machine display behind the overlay — half-visible (default) or hidden.")]
     public sealed class BackgroundCommandModule
     {
         private readonly BackgroundVisibilityState? _state;

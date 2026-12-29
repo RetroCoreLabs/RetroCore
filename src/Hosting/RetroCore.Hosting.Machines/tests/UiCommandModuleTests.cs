@@ -269,6 +269,8 @@ namespace RetroCore.Hosting.Machines.Tests
 
             public string? OpenHelp(string machineId, string chapterKey) => Note("help " + machineId + " " + chapterKey);
 
+            public string? OpenCommandHelp(string command) => Note("command help " + command);
+
             public string? CloseHelp() => Note("help close");
 
             public string? SetHelpAtStart(bool on) => Note("help at start " + on);

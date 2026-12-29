@@ -84,6 +84,7 @@ namespace RetroCore.CPU.ND500.Tests
             // Deterministic mode: no run thread - the test drives the "CPU
             // side" itself after each activate returns.
             bridge = nd500IF.AttachRealCpu(cpu, startRunThread: false);
+            nd500IF.Servicer.ContextBlockAreaBase = 0x800;   // the start of the register blocks, in SINTRAN's patched control store
         }
 
         [TearDown]
@@ -388,6 +389,7 @@ namespace RetroCore.CPU.ND500.Tests
         {
             hostMem = new FakeHost();
             servicer = new Nd500MicrocodeServicer(hostMem, Nd500Generation.ND500);
+            servicer.ContextBlockAreaBase = 0x800;   // the start of the register blocks, in SINTRAN's patched control store
             var mem = TestMemory.Create(MEMSIZE);
             cpu = new CpuND500(new Registers(), mem);
             bridge = new Nd500CpuProcessBridge(cpu, servicer);

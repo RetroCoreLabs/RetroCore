@@ -36,6 +36,14 @@ namespace RetroCore.Hosting.Machines.Engine
         public ICommandPrompter Prompter { get; init; } = null!;
 
         /// <summary>
+        /// Gets the help menu of the program, or null when <c>help</c> always answers in text.
+        /// </summary>
+        /// <value>
+        /// The menu; <see cref="EngineHost"/> gives it the commands.
+        /// </value>
+        public Console.TypedHelp? Help { get; init; }
+
+        /// <summary>
         /// Gets the surface the program shows the machine on, or null for none.
         /// </summary>
         /// <value>

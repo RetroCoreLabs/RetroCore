@@ -29,7 +29,7 @@ namespace RetroCore.Hosting.Machines.Config
     /// Exports (<see cref="MachineArchive.ForThisProcess"/>), so a test run that gave its own folders
     /// (<c>RetroCorePaths.UseFoldersUntilDisposed</c>) works in its own folder.
     /// </remarks>
-    [CommandModule(Name = ModuleName, Description = "Export one setup of a machine (its settings and the disk images and ROMs it uses) as one .retrocore-setup file and import it as a new setup; and back up a whole machine folder as one .retrocore-machine file.")]
+    [CommandModule(Name = ModuleName, Category = CommandCategories.Machine, Description = "Export one setup of a machine (its settings and the disk images and ROMs it uses) as one .retrocore-setup file and import it as a new setup; and back up a whole machine folder as one .retrocore-machine file.")]
     public sealed class MachineArchiveCommandModule
     {
         /// <summary>The module's name; the bootstrap registers it itself and skips it in the scan.</summary>

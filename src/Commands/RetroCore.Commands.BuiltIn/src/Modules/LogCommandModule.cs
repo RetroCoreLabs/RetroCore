@@ -21,7 +21,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
     /// desktop app, the SDL console program and any test host. They used to live in the debugger
     /// module, which a host only gets when it has a debugger connection.
     /// </remarks>
-    [CommandModule(Name = "log", Description = "Emulator log: level, and where it goes (console, trace, file, NATS).")]
+    [CommandModule(Name = "log", Category = CommandCategories.Program, Description = "Emulator log: level, and where it goes (console, trace, file, NATS).")]
     public sealed class LogCommandModule
     {
         /// <summary>

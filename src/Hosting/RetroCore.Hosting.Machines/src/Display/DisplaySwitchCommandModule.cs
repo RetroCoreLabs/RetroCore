@@ -25,7 +25,7 @@ namespace RetroCore.Hosting.Machines.Display
     /// reads each frame; this module only sets it (and lists what is available). The render loop clamps
     /// an out-of-range index back to the primary, so switching machines can never hang the window.
     /// </remarks>
-    [CommandModule(Name = "display-switch", Description = "Choose which screen of a multi-display machine (e.g. C128 VIC 40-col vs VDC 80-col) the window shows.")]
+    [CommandModule(Name = "display-switch", Category = CommandCategories.ScreenAndSound, Description = "Choose which screen of a multi-display machine (e.g. C128 VIC 40-col vs VDC 80-col) the window shows.")]
     public sealed class DisplaySwitchCommandModule
     {
         /// <summary>Host state holding the index of the display the window paints.</summary>

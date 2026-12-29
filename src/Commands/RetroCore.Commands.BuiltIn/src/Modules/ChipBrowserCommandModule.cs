@@ -47,7 +47,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
     ///   chip.bits NAME REG                list bit definitions without reading (always safe)
     ///   chip.dump NAME                    read every register on the chip (all safe peeks)
     /// </remarks>
-    [CommandModule(Name = "chip", Description = "Metadata-driven chip browser — list, inspect, read/write any chip on the attached machine.")]
+    [CommandModule(Name = "chip", Category = CommandCategories.Hardware, Description = "Metadata-driven chip browser — list, inspect, read/write any chip on the attached machine.")]
     public sealed class ChipBrowserCommandModule
     {
         /// <summary>Parameterless ctor — chip access happens per-command via <see cref="IMachineAttachmentInfo"/>.</summary>

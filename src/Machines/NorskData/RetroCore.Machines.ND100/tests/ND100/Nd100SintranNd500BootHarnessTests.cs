@@ -3646,6 +3646,11 @@ namespace RetroCore.Machines.ND100.Tests
                     "set-terminal-type,,0",
                     "create-file (scratch)ledwork:data,20",
                 },
+                // LED-FORTRAN does ask, MEASURED 2026-12-29 on this interface: it prints the list of
+                // terminal types and "What is your terminal type?". A bare CR is answered with
+                // "This terminal type is unknown", over and over. So answer 93, as the LED-B03
+                // test without a terminal type does.
+                inputs: new[] { "93", "93", "93" },
                 monitorCommands: new[]
                 {
                     "open-file (scratch)ledwork:data,100,wx",
@@ -7586,7 +7591,8 @@ namespace RetroCore.Machines.ND100.Tests
             Assert.That(placedSeen, Does.Not.Contain("NO WELL DEFINED PROGRAM IN MEMORY"),
                 $"[{tag}] RUN found nothing to run - PLACE-DOMAIN never completed, so this test " +
                 "measured NOTHING about the domain. Usual causes: the distribution floppy is not " +
-                "mounted for this test name, or the directory holding the segments was not entered.");
+                "mounted for this test name, the directory holding the segments was not entered, or a " +
+                "library segment the program was linked with is not on the pack. The transcript names it.");
 
             Assert.That(placedSeen, Does.Not.Contain("ERROR IN PLACE SEGMENT"),
                 $"[{tag}] PLACE-DOMAIN could not place a segment. The line after it in the " +

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>RetroCore.Machines.C64.Tests</RootNamespace>
-    <!-- Every [Explicit] OS/screen test writes Machines/C64/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
+    <!-- Every [Explicit] OS/screen test writes RetroCoreTestReports/C64/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
     <OsTestReportMachine>C64</OsTestReportMachine>
   </PropertyGroup>
   <ItemGroup>

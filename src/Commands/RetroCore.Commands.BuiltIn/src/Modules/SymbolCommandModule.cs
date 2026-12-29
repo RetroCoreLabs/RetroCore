@@ -27,7 +27,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
     /// They come from the old ND-100 debugger, where they were <c>AddSym</c>, <c>ClearSym</c>,
     /// <c>ListSym</c>, <c>LoadSym</c> and <c>LoadKSym</c>.
     /// </remarks>
-    [CommandModule(Name = "symbol", Description = "Symbols - give addresses names, read them from a file, list and forget them.")]
+    [CommandModule(Name = "symbol", Category = CommandCategories.Debugger, Description = "Symbols - give addresses names, read them from a file, list and forget them.")]
     public sealed class SymbolCommandModule
     {
         /// <summary>

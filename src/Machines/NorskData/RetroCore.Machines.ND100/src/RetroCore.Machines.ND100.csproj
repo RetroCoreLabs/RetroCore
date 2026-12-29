@@ -32,6 +32,10 @@
     <None Include="..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Help\Nd100\*.md" LogicalName="MachineHelp/Nd100/%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <!-- The old project let its test projects see internal members. Same here. -->
   <ItemGroup>
     <InternalsVisibleTo Include="RetroCore.Machines.ND100.Tests" />

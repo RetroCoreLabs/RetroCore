@@ -24,7 +24,7 @@ namespace RetroCore.Hosting.Machines.Console
     /// <c>console.stats</c> and cut/paste with <c>console.paste</c> /
     /// <c>console.copy</c>.
     /// </summary>
-    [CommandModule(Name = "console", Description = "Switch between machine framebuffer and a VT100 rendering of its console / serial port output. Includes paste / copy / stats helpers.")]
+    [CommandModule(Name = "console", Category = CommandCategories.Console, Description = "Switch between machine framebuffer and a VT100 rendering of its console / serial port output. Includes paste / copy / stats helpers.")]
     public sealed class ConsoleCommandModule
     {
         private readonly ConsoleAutoAttach _attach;

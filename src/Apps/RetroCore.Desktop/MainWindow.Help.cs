@@ -7,6 +7,7 @@
 
 using System;
 
+using RetroCore.Commands.Help;
 using RetroCore.Desktop.Hosting;
 using RetroCore.Hosting.Abstractions;
 using RetroCore.Hosting.Machines.Config;
@@ -103,7 +104,64 @@ namespace RetroCore.Desktop
             _display.Focus();
         }
 
+        /// <summary>Gets the open window with the help of the commands, for the tests, or null.</summary>
+        public CommandHelpWindow? CommandHelpWindowForTests => _commandHelpWindow;
+
+        /// <summary>Gets what stands on the console's command line, for the tests.</summary>
+        public string ConsoleInputForTests => _console.InputText;
+
+        /// <summary>
+        /// Opens the help of the commands on its groups.
+        /// </summary>
+        public void OpenCommandHelp()
+        {
+            ShowCommandHelp(new HelpMenu(_host.Help.Index!));
+        }
+
+        /// <summary>
+        /// Shows the help of the commands in its window, or in the one that is open.
+        /// </summary>
+        /// <param name="menu">The menu, on the page it shall start with.</param>
+        private void ShowCommandHelp(HelpMenu menu)
+        {
+            if (_commandHelpWindow != null)
+            {
+                _commandHelpWindow.ShowMenu(menu);
+                _commandHelpWindow.Activate();
+                return;
+            }
+
+            _commandHelpWindow = new CommandHelpWindow();
+            _commandHelpWindow.OnCommandTaken += PutOnCommandLine;
+            _commandHelpWindow.Closed += OnCommandHelpClosed;
+            _commandHelpWindow.ShowMenu(menu);
+            _commandHelpWindow.Show(this);
+        }
+
+        // The command stands ready in the console; the user types the rest and presses Enter.
+        private void PutOnCommandLine(string path)
+        {
+            if (!_vm.IsConsoleDockVisible) ToggleConsole();
+            _console.SetInput(path + " ");
+        }
+
+        private void OnCommandHelpClosed(object? sender, EventArgs e)
+        {
+            _commandHelpWindow = null;
+            if (_vm.IsConsoleDockVisible) _console.FocusInput();
+            else _display.Focus();
+        }
+
         #region IShellWindow (ui.help.*)
+
+        /// <inheritdoc/>
+        string? RetroCore.Hosting.Machines.Shell.IShellWindow.OpenCommandHelp(string command)
+        {
+            HelpMenu menu = new HelpMenu(_host.Help.Index!);
+            if (command.Length > 0 && !menu.ShowCommand(command)) return "ui: there is no command '" + command + "' now. 'help' shows the groups.";
+            OnUi(() => ShowCommandHelp(menu));
+            return "ui: the window with the help of the commands is asked for; 'ui.state' tells what it shows.";
+        }
 
         /// <inheritdoc/>
         string? RetroCore.Hosting.Machines.Shell.IShellWindow.OpenHelp(string machineId, string chapterKey)
@@ -115,8 +173,12 @@ namespace RetroCore.Desktop
         /// <inheritdoc/>
         string? RetroCore.Hosting.Machines.Shell.IShellWindow.CloseHelp()
         {
-            OnUi(() => _machineHelpWindow?.Close());
-            return "ui: the help window is closed.";
+            OnUi(() =>
+            {
+                _machineHelpWindow?.Close();
+                _commandHelpWindow?.Close();
+            });
+            return "ui: the help windows are closed.";
         }
 
         /// <inheritdoc/>

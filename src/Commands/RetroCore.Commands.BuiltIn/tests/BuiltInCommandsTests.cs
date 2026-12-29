@@ -39,6 +39,32 @@ namespace RetroCore.Commands.BuiltIn.Tests
         }
 
         [Test]
+        public void Help_OfAShortName_AlsoListsTheCommandsStartingWithIt()
+        {
+            CommandRegistry registry = new CommandRegistry();
+            registry.AddModule(new CoreCommandModule(registry));
+            registry.AddModule(new ShortNameModule());
+            CommandDispatcher dispatcher = new CommandDispatcher(registry);
+            CapturingContext ctx = new CapturingContext();
+            registry.BindContext(ctx);
+
+            Assert.That(dispatcher.InvokeText("help line", ctx).Success, Is.True);
+
+            Assert.That(string.Join('\n', ctx.Sink.Text), Does.Contain("Command: other.line"));
+            Assert.That(ctx.Sink.Tables.Count, Is.EqualTo(1));
+            Assert.That(ctx.Sink.Tables[0].RowCount, Is.EqualTo(1));
+            Assert.That(ctx.Sink.Tables[0].Cell(0, 0), Is.EqualTo("line.list"));
+        }
+
+        [CommandModule(Name = "shortname")]
+        private sealed class ShortNameModule
+        {
+            [Command("other.line", Aliases = new[] { "line" })] public void Line() { }
+
+            [Command("line.list")] public void List() { }
+        }
+
+        [Test]
         public void Help_WithPrefix_FiltersCommandsByPrefix()
         {
             CommandRegistry registry = new CommandRegistry();

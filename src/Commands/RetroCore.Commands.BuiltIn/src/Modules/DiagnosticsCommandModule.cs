@@ -21,7 +21,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
     /// paths <c>debug.modules</c> / <c>debug.commands</c> remain callable
     /// as aliases for backward compatibility.
     /// </summary>
-    [CommandModule(Name = "diag", Description = "CLI framework introspection — list registered modules and active commands.")]
+    [CommandModule(Name = "diag", Category = CommandCategories.Program, Description = "CLI framework introspection — list registered modules and active commands.")]
     public sealed class DiagnosticsCommandModule
     {
         private readonly CommandRegistry _registry;

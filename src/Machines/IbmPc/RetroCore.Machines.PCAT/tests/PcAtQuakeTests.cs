@@ -272,7 +272,7 @@ namespace RetroCore.Machines.PCAT.Tests
             OsTestReport.Current?.Media("disk image C: (the run used a temp copy)", hardDisk);
             OsTestReport.Current?.Media("floppy, only UDVD2.SYS and SHSUCDX.COM are copied from it (the run used a copy in memory)", floppyPath);
 
-            string folder = Path.Combine(RetroCorePaths.GetMachineHome(typeof(PcAt386Machine)), "Screenshots", "quake-1.06");
+            string folder = Path.Combine(OsTestReport.FolderFor(typeof(PcAt386Machine)), "Screenshots", "quake-1.06");
             if (Directory.Exists(folder))
             {
                 Directory.Delete(folder, true);

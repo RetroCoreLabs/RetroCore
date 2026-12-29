@@ -23,7 +23,7 @@ line closed, the machine's picture takes the keyboard.
 
 ## What to try once the window is open
 
-- `help` — list all active commands; `help <command>` for one of them.
+- `help` — the commands as a menu; `help <command>` for one of them.
 - `machine.list` — the machines retrocore-cli can run (the same list as the desktop app).
 - `machine.start <id>` — start one; `machine.run` / `machine.pause` after that.
 - `storage` — where the home, settings and machine folders are.
@@ -310,7 +310,12 @@ key-position input; it is the most reliable on PC/AT-class keyboards.
 
 The CLI is self-documenting — you rarely need to leave the prompt:
 
-- `help` — overview of every active command.
+- `help` typed at `cli>` — a menu: the groups of commands, the commands of a group, the text of a command.
+  The arrow keys and Page Up / Page Down move, a line's number opens it, Enter opens, Esc goes back, F12
+  leaves. Enter on a command's text puts the command on the command line, where you type the rest; nothing
+  runs by itself.
+- `help` from a script or over MCP — the same groups as a numbered list. `help 2` lists the commands of
+  group 2, `help machine` those that start with "machine".
 - `help <command.subcommand>` — full detail for one command (aliases, arguments,
   options, and long-form help). The command path **tab-completes**, e.g.
   `help machine.iec.` then **Tab**.

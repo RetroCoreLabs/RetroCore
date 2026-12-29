@@ -346,9 +346,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
         /// the window ground and the row stripes, stayed Light. The Mount, Eject and Set buttons
         /// were white on white. Nothing put the two back together until a theme was picked again,
         /// so a power cycle or a cartridge change did not help.</para>
-        /// <para>Run under Light AND Dark so the check does not depend on which theme happens to be
-        /// in the user's saved debugger preferences: whatever that file says, it differs from one
-        /// of the two.</para>
+        /// <para>Run under Light AND Dark: a theme of the debugger's own differs from one of the two.</para>
         /// </remarks>
         [AvaloniaTest]
         public void OpeningTheDebuggerKeepsTheButtonsReadable()
@@ -375,8 +373,8 @@ namespace RetroCore.Desktop.Tests.Avalonia
             Assert.That(app, Is.Not.Null);
             global::Avalonia.Styling.ThemeVariant? before = app!.RequestedThemeVariant;
 
-            // Mock mode: no engine, no refresh timer. Shutdown is not called, so the user's
-            // debugger preferences file is only read, never written.
+            // Mock mode: no engine, no refresh timer. Its settings are in the test run's folder
+            // (DebuggerSettingsForTests), not the user's.
             RetroCore.Desktop.Debugger.ViewModels.DebuggerWindowViewModel debugger =
                 new RetroCore.Desktop.Debugger.ViewModels.DebuggerWindowViewModel();
             Assert.That(debugger.Layout, Is.Not.Null, "The debugger view model did not build its layout.");

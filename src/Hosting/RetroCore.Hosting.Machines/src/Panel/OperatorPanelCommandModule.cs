@@ -23,7 +23,7 @@ namespace RetroCore.Hosting.Machines.Panel
     /// <para>Every command asks for the machine thread: a key press or a switch change changes the
     /// machine, and the lamps are read where the machine runs.</para>
     /// </remarks>
-    [CommandModule(Name = "panel", Description = "Operator panel: list, show and read the attached machine's panel (keys, lamps, lamp rows, switches), press a key, set a switch.")]
+    [CommandModule(Name = "panel", Category = CommandCategories.ScreenAndSound, Description = "Operator panel: list, show and read the attached machine's panel (keys, lamps, lamp rows, switches), press a key, set a switch.")]
     public sealed class OperatorPanelCommandModule
     {
         /// <summary>Brightness from which a lamp shows as fully on in the text panel (two thirds).</summary>

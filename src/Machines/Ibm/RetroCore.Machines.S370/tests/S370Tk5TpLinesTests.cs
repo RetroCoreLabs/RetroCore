@@ -225,16 +225,15 @@ namespace RetroCore.Machines.S370.Tests
         /// <summary>
         /// Boot TK5, wait until VTAM and TP are up, then connect a TN3270 client through the
         /// machine's shared server to VTAM's 3270 at 0C0 and to TCAM's 3270 at 3C0, and write what
-        /// each screen shows and the I/O at those addresses. Screen text goes to the RetroCore
-        /// screenshots folder for the S370; the logs to the TK5DIAG_LOG folder (or %TEMP%).
+        /// each screen shows and the I/O at those addresses. Screen text goes to
+        /// <c>RetroCoreTestReports/S370/Screenshots</c> in the computer's temporary folder; the logs to the TK5DIAG_LOG folder (or %TEMP%).
         /// </summary>
         [Test]
         [Explicit("Copies the TK5 volumes, IPLs MVS, waits for VTAM and TP, connects TN3270 clients to 0C0 and 3C0 and records their screens. Long; needs the TK5 download.")]
         public void Boot_TK5_and_connect_tn3270_clients_to_0C0_and_3C0()
         {
             string logFolder = Environment.GetEnvironmentVariable("TK5DIAG_LOG") ?? Path.GetTempPath();
-            string shots = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
-                "Machines", "S370", "Screenshots");
+            string shots = Path.Combine(RetroCore.Testing.OsTestReport.FolderFor("S370"), "Screenshots");
             Directory.CreateDirectory(shots);
             System370Machine m = BootTk5();
             string hardcopy = Path.Combine(_folder, "hardcopy.log");
@@ -542,8 +541,7 @@ namespace RetroCore.Machines.S370.Tests
         private void RunTk5WithNcpHle(string? logmode, string screenPrefix)
         {
             string logFolder = Environment.GetEnvironmentVariable("TK5DIAG_LOG") ?? Path.GetTempPath();
-            string shots = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(),
-                "Machines", "S370", "Screenshots");
+            string shots = Path.Combine(RetroCore.Testing.OsTestReport.FolderFor("S370"), "Screenshots");
             Directory.CreateDirectory(shots);
             System370Machine m = BootTk5(ncpHle: true);
             if (logmode != null)

@@ -32,8 +32,7 @@ ecosystem. Three NuGet packages split along clean tiers, five transports,
 18. [File & namespace layout](#18-file--namespace-layout)
 19. [Building & running tests](#19-building--running-tests)
 20. [Contributing](#20-contributing)
-21. [Boundary with legacy `Emulated.*`](#21-boundary-with-legacy-emulated)
-22. [License](#22-license)
+21. [License](#21-license)
 
 ---
 
@@ -817,24 +816,7 @@ All builds enforce:
 
 ---
 
-## 21. Boundary with legacy `Emulated.*`
-
-Absolute one-way rule:
-
-- These three NuGet packages **never** reference anything in
-  `Emulated.*`.
-- `Emulated.*` **never** references these packages.
-- The legacy `Emulated.DAP` module, `Emulated.HW/Common/Machine/MachineBaseDAP.cs`,
-  and every legacy DAP consumer (`Emulated.Debugger`, `Emulated.UI.Avalon`,
-  `RetroCore.Debugger`) continue to live in place, untouched.
-- Consumers pick **one side** of the boundary per binary. Mixing is not
-  supported and never will be.
-
-
-
----
-
-## 22. License
+## 21. License
 
 MIT — see each package's `LICENSE` file. Copyright © 1985–2026 Ronny
 Hansen / RetroCore Labs.

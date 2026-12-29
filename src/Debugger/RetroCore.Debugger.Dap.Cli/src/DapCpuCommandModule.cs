@@ -36,7 +36,7 @@ namespace RetroCore.Debugger.Dap.Cli
     /// <c>cpu.pc</c> reports the selected CPU's PC.
     /// </para>
     /// </remarks>
-    [CommandModule(Name = "dapcpu", Description = "Per-CPU DAP servers (dap.cpu.*) and CLI CPU selection (cpu.list/info/switch).")]
+    [CommandModule(Name = "dapcpu", Category = CommandCategories.Debugger, Description = "Per-CPU DAP servers (dap.cpu.*) and CLI CPU selection (cpu.list/info/switch).")]
     public sealed class DapCpuCommandModule
     {
         private readonly IMachineSession _session;

@@ -507,8 +507,8 @@ Measured 2026-12-26 with the test bench in `tests/Geos/` (`Geos128Bench.cs`, tes
 file `1571-rom.310654-05.bin`), attached with the 8502 starting first and the KERNAL trap off
 (`C128RealRomDriveSettings`). The disk is a copy of `GEOS128.D64`. Times are emulated time since
 the reset. The bench saves a picture of both displays every 2 seconds and writes them, with a
-table of every sample, into `Machines/C128/Reports/` and `Machines/C128/Screenshots/` under the
-RetroCore data folder.
+table of every sample, into `RetroCoreTestReports/C128/Reports/` and
+`RetroCoreTestReports/C128/Screenshots/` in the computer's temporary folder.
 
 **Result: GEOS 128 boots to the deskTop in 40 columns and in 80 columns, with nothing written to
 the disk, and the deskTop answers the joystick.**

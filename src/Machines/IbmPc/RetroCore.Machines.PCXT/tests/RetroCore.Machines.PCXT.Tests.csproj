@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>RetroCore.Machines.PCXT.Tests</RootNamespace>
-    <!-- Every [Explicit] OS/BIOS test writes Machines/PCXT/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
+    <!-- Every [Explicit] OS/BIOS test writes RetroCoreTestReports/PCXT/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
     <UseOsTestReport>true</UseOsTestReport>
   </PropertyGroup>
   <ItemGroup>

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>RetroCore.Machines.AppleII.Tests</RootNamespace>
-    <!-- Every [Explicit] OS/screen test writes Machines/AppleII/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
+    <!-- Every [Explicit] OS/screen test writes RetroCoreTestReports/AppleII/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
     <OsTestReportMachine>AppleII</OsTestReportMachine>
   </PropertyGroup>
   <ItemGroup>

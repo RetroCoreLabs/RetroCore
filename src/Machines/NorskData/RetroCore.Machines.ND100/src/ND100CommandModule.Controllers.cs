@@ -27,7 +27,7 @@ namespace RetroCore.Machines.ND100
         /// controllers, so images can be mounted on it. It does not put a card on the ND-100's
         /// I/O bus; <c>device add</c> does that.
         /// </remarks>
-        [Command("device.controller.add", Description = "Add a storage controller to the ND-100's list of controllers: 'device.controller.add TYPE ID'.", RequiresMachineThread = true)]
+        [Command("device.controller.add", Category = CommandCategories.Media, Description = "Add a storage controller to the ND-100's list of controllers: 'device.controller.add TYPE ID'.", RequiresMachineThread = true)]
         public void ControllerAdd(
             [Arg(Name = "type", Description = "The controller type: smd or floppy.", Required = false)] string? type,
             [Arg(Name = "id", Description = "The name the controller gets.", Required = false)] string? id,
@@ -102,7 +102,7 @@ namespace RetroCore.Machines.ND100
         /// controller. Only a controller put in with <c>controller add</c> can be removed; one
         /// that belongs to a card answers "Failed to remove".
         /// </remarks>
-        [Command("device.controller.remove", Description = "Take a storage controller out of the ND-100's list of controllers: 'device.controller.remove ID'. Its images are taken out first.", RequiresMachineThread = true)]
+        [Command("device.controller.remove", Category = CommandCategories.Media, Description = "Take a storage controller out of the ND-100's list of controllers: 'device.controller.remove ID'. Its images are taken out first.", RequiresMachineThread = true)]
         public void ControllerRemove(
             [Arg(Name = "id", Description = "The controller's name.", Required = false)] string? id,
             ICommandContext ctx)

@@ -865,5 +865,12 @@ namespace RetroCore.Desktop.ViewModels
         {
             _shell.OpenMachineHelp();
         }
+
+        /// <summary>Opens the window with the help of the commands.</summary>
+        [RelayCommand]
+        private void OpenCommandHelp()
+        {
+            _shell.OpenCommandHelp();
+        }
     }
 }

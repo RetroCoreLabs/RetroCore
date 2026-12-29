@@ -19,7 +19,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
     /// <c>display.open</c> reports a clear error rather than silently
     /// succeeding.
     /// </summary>
-    [CommandModule(Name = "display", Description = "Open / close / query the host's graphics surface.")]
+    [CommandModule(Name = "display", Category = CommandCategories.ScreenAndSound, Description = "Open / close / query the host's graphics surface.")]
     public sealed class DisplayCommandModule
     {
         private readonly IDisplaySurface _surface;

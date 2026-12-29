@@ -10,9 +10,9 @@ Short unit tests (not `[Explicit]`) write no report.
 
 ## Where the files go
 
-Under the RetroCore media folder (`%USERPROFILE%\OneDrive\Documents\RetroCore` on this kind of
-set-up; the pointer file `%USERPROFILE%\RetroCore\data-root.json` names it, and Settings > Storage
-moves it), for the machine's folder `Machines\<machine>`:
+In the computer's temporary folder (`%TEMP%` on Windows, `/tmp` on Linux), under
+`RetroCoreTestReports\<machine>`. No report is written in the user's RetroCore folder, which holds the
+user's own machines. The temporary folder may be emptied by the system: copy a report you want to keep.
 
 | What | Where | Kept |
 |---|---|---|

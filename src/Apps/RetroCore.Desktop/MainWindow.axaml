@@ -163,6 +163,7 @@
                 </MenuItem>
                 <MenuItem Header="_Help">
                     <MenuItem Header="Help for This _Machine…" Command="{Binding OpenMachineHelpCommand}" />
+                    <MenuItem Header="Help for the _Commands…" Command="{Binding OpenCommandHelpCommand}" />
                     <Separator />
                     <MenuItem Header="_About RetroCore…" Command="{Binding OpenAboutCommand}" />
                 </MenuItem>

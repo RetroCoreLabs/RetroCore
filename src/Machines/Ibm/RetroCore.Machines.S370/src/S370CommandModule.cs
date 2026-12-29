@@ -28,6 +28,7 @@ namespace RetroCore.Machines.S370
     /// </remarks>
     [CommandModule(
         Name = "s370",
+        Category = CommandCategories.ThisMachine,
         Description = "IBM System/360 and System/370 operator keys (active only when such a machine is attached).",
         RequireContextType = typeof(S370MachineBase))]
     public sealed class S370CommandModule

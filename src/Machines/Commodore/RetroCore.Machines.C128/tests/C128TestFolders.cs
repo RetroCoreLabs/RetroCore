@@ -23,8 +23,8 @@ namespace RetroCore.Machines.C128.Tests
     /// <see cref="RetroCorePaths.GetRoot"/> gives by itself in a test process; it is given here
     /// by name because the hidden settings folder can only be set together with it. A machine
     /// built by a test (<c>new C128Machine()</c>) and a real-ROM drive attached by kind read
-    /// their ROMs from that folder, and the long tests' reports and pictures
-    /// (<c>Machines/C128/Reports</c>, <c>Machines/C128/Screenshots</c>) go there too.</para>
+    /// their ROMs from that folder. The long tests' reports and pictures go to the computer's
+    /// temporary folder (<see cref="OsTestReport.FolderFor(string)"/>).</para>
     /// <para>The hidden settings folder is a temporary one that is never made, so no test
     /// reads or changes the user's settings. A test that needs its own data folder still gets
     /// it with <see cref="RetroCorePaths.UseFoldersUntilDisposed"/>; this one comes back when

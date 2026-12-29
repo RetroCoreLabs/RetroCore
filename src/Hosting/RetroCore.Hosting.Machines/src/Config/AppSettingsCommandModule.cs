@@ -27,7 +27,7 @@ namespace RetroCore.Hosting.Machines.Config
     /// modules it can fill) never adds it to a host by itself. A percentage is read by the same
     /// reader as <c>--speed</c> (<see cref="OptionValues.TryPercent"/>).
     /// </remarks>
-    [CommandModule(Name = ModuleName, Description = "Settings shared with the window app: the machine used last, the favourites, the recent list and the saved speed choice.")]
+    [CommandModule(Name = ModuleName, Category = CommandCategories.Program, Description = "Settings shared with the window app: the machine used last, the favourites, the recent list and the saved speed choice.")]
     public sealed class AppSettingsCommandModule
     {
         /// <summary>The module's name.</summary>

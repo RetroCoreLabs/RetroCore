@@ -34,7 +34,8 @@ namespace RetroCore.Desktop.Tests.Avalonia
     /// <summary>
     /// One S/360 or S/370 window test: a temporary RetroCore root, the main window as
     /// <c>retrocore --machine &lt;id&gt;</c> opens it, a Markdown report in
-    /// <c>Machines\S370\Reports</c> and pictures in <c>Machines\S370\Screenshots</c>.
+    /// <c>RetroCoreTestReports\S370\Reports</c> in the computer's temporary folder and pictures in
+    /// <c>Screenshots</c> beside it.
     /// </summary>
     /// <remarks>
     /// <para>Everything a test checks is what a person sees: text read off the console screen, lit
@@ -94,9 +95,10 @@ namespace RetroCore.Desktop.Tests.Avalonia
         /// <param name="body">The test.</param>
         public static void Run(string? machineId, string testName, S370UiBody body)
         {
-            // The real machine home is read before the temporary root replaces it: pictures and the
-            // report go to the user's Machines\S370 folder (retrocore-testing skill), settings do not.
-            string home = RetroCorePaths.GetMachineHome(MachineFolder);
+            // Outside the temporary root, which is deleted at the end: the report and the pictures stay
+            // to be read, and nothing is written in the user's data folder.
+            string home = OsTestReport.FolderFor(MachineFolder);
+            Directory.CreateDirectory(home);
             OsTestReport report = new OsTestReport(home, MachineFolder, testName, "S370UiTests");
             report.Option("Machine", machineId ?? "(none; the script starts it)");
             using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("s370-ui");
