@@ -681,8 +681,7 @@ Search: folders and class names for PDP11, Unibus, Qbus and LSI11 across `Emulat
   - DEUNA is never added: its field is declared as a TM11 (`PDP11Memory.cs:55`).
 - **No Q-bus code.** There is no Q-bus or LSI-11 class. The only Q-bus mention is a comment in
   `UniBusDUP11.cs`.
-- **NuGet**: `src/CPU/RetroCore.CPU.PDP11` and `Machines.PDP11` hold only `TODO.md`
-  (status "deferred").
+- **NuGet**: `src/CPU/RetroCore.CPU.PDP11` holds no code, and there is no PDP-11 machine package.
 - **Documents**: `TOVERIFY/PDP11/` holds documents, including a migration guide from the Unibus
   to `SystemBus`. It was not read for this document, and should be read before the port is
   briefed.
