@@ -527,7 +527,7 @@ cpu.TracingEnabled = true;
 
 - **Code breakpoints**: CPU layer via `CpuBase.Debugger : IDebuggerHost?`. Check `Debugger?.ShouldBreak(pc)` before fetching each instruction.
 - **Physical watchpoints**: bus layer via `ISystemBus.MemoryAccessed` event. `IWatchpointManager.OnPhysicalMemoryAccessed` is the subscriber.
-- **Virtual watchpoints**: MMU layer via a pre-translation event. `IWatchpointManager.OnVirtualMemoryAccessed` is the subscriber. MMU interface TBD when first MMU-equipped CPU lands.
+- **Virtual watchpoints** (the address the program uses): the CPU reports each data access through `CpuBase.WatchLogicalAccesses` while a debugger holds one, at no cost otherwise. `IWatchpointManager.OnVirtualMemoryAccessed` is told. A CPU that cannot report them returns false, and the debugger refuses the data breakpoint.
 - **Tracer**: CPU layer via `ICpuTracer` (§6.10).
 - **Call-stack tracker**: invoked from CALL / RET instruction handlers identified by `[InstructionMetadata]`.
 - **Machine wiring**: `MachineBase.AttachDebugger(IDebuggerHost)` is the single point where bus event / CPU hook / MMU event get wired.

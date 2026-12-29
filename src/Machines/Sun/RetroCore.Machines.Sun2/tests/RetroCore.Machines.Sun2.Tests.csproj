@@ -5,6 +5,10 @@
     <OsTestReportMachine>Sun2</OsTestReportMachine>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\..\..\..\eng\test-helpers\LogicalDataBreakpointCheck.cs" Link="Helpers\LogicalDataBreakpointCheck.cs" />
+    <Compile Include="..\..\..\..\eng\test-helpers\LogicalAccessProgram.cs" Link="Helpers\LogicalAccessProgram.cs" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Server\src\RetroCore.Debugger.Dap.Server.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Client\src\RetroCore.Debugger.Dap.Client.csproj" />
     <ProjectReference Include="..\src\RetroCore.Machines.Sun2.csproj" />
     <!-- The shipped online-sources list and the slot matcher (Sun2OnlineMediaSourceTests). -->
     <ProjectReference Include="..\..\..\..\Media\RetroCore.Media.Catalogue\src\RetroCore.Media.Catalogue.csproj" />

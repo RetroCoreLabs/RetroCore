@@ -26,4 +26,9 @@
     <None Include="assets\**\*.elf" CopyToOutputDirectory="PreserveNewest" />
     <None Include="assets\**\*.img" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The check that a data breakpoint on a plain address stops the machine. -->
+    <Compile Include="..\..\..\..\eng\test-helpers\LogicalDataBreakpointCheck.cs" Link="Helpers\LogicalDataBreakpointCheck.cs" />
+    <Compile Include="..\..\..\..\eng\test-helpers\LogicalAccessProgram.cs" Link="Helpers\LogicalAccessProgram.cs" />
+  </ItemGroup>
 </Project>

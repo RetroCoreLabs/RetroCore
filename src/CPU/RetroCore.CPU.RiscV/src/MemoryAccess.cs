@@ -306,7 +306,7 @@ internal static class MemoryAccess
             return ram[offset];
         }
         BeginBusAccess(ref cpu);
-        byte value = cpu.Bus.ReadMemory(address);
+        byte value = cpu.DataBus.ReadMemory(address);
         return Answered(ref cpu, ExceptionCause.LoadAccessFault, vaddr) ? value : (byte)0;
     }
 
@@ -347,7 +347,7 @@ internal static class MemoryAccess
             return;
         }
         BeginBusAccess(ref cpu);
-        cpu.Bus.WriteMemory(address, value);
+        cpu.DataBus.WriteMemory(address, value);
         Answered(ref cpu, ExceptionCause.StoreAccessFault, vaddr);
     }
 
@@ -389,7 +389,7 @@ internal static class MemoryAccess
             return BinaryPrimitives.ReadUInt16LittleEndian(ram.AsSpan(offset));
         }
         BeginBusAccess(ref cpu);
-        ushort half = cpu.Bus.ReadMemory16(address);
+        ushort half = cpu.DataBus.ReadMemory16(address);
         return Answered(ref cpu, ExceptionCause.LoadAccessFault, vaddr) ? half : (ushort)0;
     }
 
@@ -431,7 +431,7 @@ internal static class MemoryAccess
             return;
         }
         BeginBusAccess(ref cpu);
-        cpu.Bus.WriteMemory16(address, value);
+        cpu.DataBus.WriteMemory16(address, value);
         Answered(ref cpu, ExceptionCause.StoreAccessFault, vaddr);
     }
 
@@ -473,7 +473,7 @@ internal static class MemoryAccess
             return BinaryPrimitives.ReadUInt32LittleEndian(ram.AsSpan(offset));
         }
         BeginBusAccess(ref cpu);
-        uint word = cpu.Bus.ReadMemory32(address);
+        uint word = cpu.DataBus.ReadMemory32(address);
         return Answered(ref cpu, ExceptionCause.LoadAccessFault, vaddr) ? word : 0;
     }
 
@@ -515,7 +515,7 @@ internal static class MemoryAccess
             return;
         }
         BeginBusAccess(ref cpu);
-        cpu.Bus.WriteMemory32(address, value);
+        cpu.DataBus.WriteMemory32(address, value);
         Answered(ref cpu, ExceptionCause.StoreAccessFault, vaddr);
     }
 
@@ -560,8 +560,8 @@ internal static class MemoryAccess
             return BinaryPrimitives.ReadUInt64LittleEndian(ram.AsSpan(offset));
         }
         BeginBusAccess(ref cpu);
-        uint low = cpu.Bus.ReadMemory32(address);
-        ulong dword = low | ((ulong)cpu.Bus.ReadMemory32(address + 4) << 32);
+        uint low = cpu.DataBus.ReadMemory32(address);
+        ulong dword = low | ((ulong)cpu.DataBus.ReadMemory32(address + 4) << 32);
         return Answered(ref cpu, ExceptionCause.LoadAccessFault, vaddr) ? dword : 0;
     }
 
@@ -604,8 +604,8 @@ internal static class MemoryAccess
             return;
         }
         BeginBusAccess(ref cpu);
-        cpu.Bus.WriteMemory32(address, (uint)value);
-        cpu.Bus.WriteMemory32(address + 4, (uint)(value >> 32));
+        cpu.DataBus.WriteMemory32(address, (uint)value);
+        cpu.DataBus.WriteMemory32(address + 4, (uint)(value >> 32));
         Answered(ref cpu, ExceptionCause.StoreAccessFault, vaddr);
     }
 
@@ -725,8 +725,8 @@ internal static class MemoryAccess
         ulong value;
         if (cpu.Translator == null)
         {
-            ulong low = cpu.Bus.ReadMemory32(pa);
-            value = size == 4 ? low : low | ((ulong)cpu.Bus.ReadMemory32(pa + 4) << 32);
+            ulong low = cpu.DataBus.ReadMemory32(pa);
+            value = size == 4 ? low : low | ((ulong)cpu.DataBus.ReadMemory32(pa + 4) << 32);
         }
         else
         {
@@ -762,8 +762,8 @@ internal static class MemoryAccess
         BeginBusAccess(ref cpu);
         if (cpu.Translator == null)
         {
-            cpu.Bus.WriteMemory32(pa, (uint)value);
-            if (size == 8) cpu.Bus.WriteMemory32(pa + 4, (uint)(value >> 32));
+            cpu.DataBus.WriteMemory32(pa, (uint)value);
+            if (size == 8) cpu.DataBus.WriteMemory32(pa + 4, (uint)(value >> 32));
         }
         else
         {
@@ -843,7 +843,7 @@ internal static class MemoryAccess
                 BeginBusAccess(ref cpu);
                 onBus = true;
             }
-            if (t == null) cpu.Bus.WriteMemory(pas[i], b);
+            if (t == null) cpu.DataBus.WriteMemory(pas[i], b);
             else cpu.PhysicalBus!.WritePhysical(pas[i], spaces[i], b);
             if (!Answered(ref cpu, ExceptionCause.StoreAccessFault, va)) return;
         }

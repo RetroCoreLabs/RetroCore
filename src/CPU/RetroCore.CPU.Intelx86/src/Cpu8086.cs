@@ -33,7 +33,9 @@
 
 using System.Runtime.CompilerServices;
 using RetroCore.Abstractions;
+using RetroCore.Abstractions.Bus;
 using RetroCore.Abstractions.Cpu;
+using RetroCore.Abstractions.Memory;
 using RetroCore.CPU.Base;
 using RetroCore.Debugger.Abstractions;
 using RetroCore.CPU.Intelx86.Decode;
@@ -140,6 +142,9 @@ namespace RetroCore.CPU.Intelx86
         // The board's paged read window (AttachPagedMemoryWindow), kept here for the same reason:
         // a register reset zeroes the state's reference fields.
         private RetroCore.SystemBus.PagedMemoryWindow? _pagedMemory;
+
+        // The debugger that watches the program's data (WatchLogicalAccesses), or null.
+        private MemoryAccessedHandler? _dataWatcher;
 
         // The fitted floating-point unit (FitMathUnit), kept here for the same reason: a register
         // reset zeroes the state's reference fields. Null when none is fitted.
@@ -536,8 +541,42 @@ namespace RetroCore.CPU.Intelx86
         public void AttachPagedMemoryWindow(RetroCore.SystemBus.PagedMemoryWindow? window)
         {
             _pagedMemory = window;
-            _regs.State.PagedMemory = window;
+            ConnectMemory();
         }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// <para>
+        /// The address is the linear one: segment base plus offset, before paging, as in
+        /// <see cref="ReadByteForDebugger"/> and in <see cref="BreakpointAddress"/>. The stack, the descriptor and
+        /// interrupt tables and the task state segment are data too. The bytes of an instruction and the page tables
+        /// are not. Memory timing, the TLB and the code block of the 486 are the same with and without a watcher.
+        /// </para>
+        /// <para>
+        /// Refused with a physical bus attached (<see cref="AttachTranslator"/>): its accesses do not go through the
+        /// bus the watcher stands in front of. No machine attaches one.
+        /// </para>
+        /// </remarks>
+        public override bool WatchLogicalAccesses(MemoryAccessedHandler? handler)
+        {
+            if (handler != null && _regs.State.PhysicalBus != null) return false;
+            _dataWatcher = handler;
+            _protectedSegmenter.ForgetUsedEntries();
+            ConnectMemory();
+            return true;
+        }
+
+        // The ways to memory. While a debugger watches the data the window is closed, so every access goes over the
+        // bus, and the data goes through the object that reports it.
+        private void ConnectMemory()
+        {
+            _regs.State.Bus = Bus;
+            _regs.State.DataBus = DataBusFor(_dataWatcher != null ? ReportData : null);
+            _regs.State.PagedMemory = _dataWatcher == null ? _pagedMemory : null;
+        }
+
+        private void ReportData(uint address, int space, byte value, bool isWrite, string region, MemoryAccessType type)
+            => _dataWatcher?.Invoke(_protectedSegmenter.LinearOfLastAccess(address), space, value, isWrite, region, type);
 
         /// <summary>
         /// Reads the byte the program sees at a LINEAR address, for the debugger: through the page tables
@@ -822,8 +861,7 @@ namespace RetroCore.CPU.Intelx86
             base.Reset();
             _regs.ResetRegs();
             CycleTiming.ExtraClocks486.StartAfresh(ref _regs.State);
-            _regs.State.Bus = Bus;
-            _regs.State.PagedMemory = _pagedMemory;
+            ConnectMemory();
             _regs.State.MemoryClock = _memoryClock;
             _memoryClock?.Reset();
             // The math unit is reset with the processor (RESET reaches both on the i486 DX).

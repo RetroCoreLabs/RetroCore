@@ -56,6 +56,7 @@ internal static class Trigger
     internal static bool Fires(ref CpuStateRiscV cpu, ulong address, int size, int kind)
     {
         CSRFile csrs = cpu.Csrs;
+        if ((kind & CSRFile.MCONTROL_EXECUTE) == 0) csrs.DataWatch?.Begin(address);
         // The privilege bit a trigger needs to match in the current mode.
         ulong mode;
         if (cpu.PrivMode == CpuStateRiscV.PRIV_M)

@@ -32,7 +32,19 @@ namespace RetroCore.CPU.MC6809
     {
         private readonly CpuMC6809 _cpu;
         private readonly MC6809Registers _regs;
-        private readonly ISystemBus _bus;
+
+        // The bus the instructions read and write data on: the machine's, or while a debugger watches one in front of
+        // it that reports each access. The bytes of an instruction are read by the CPU's fetch, on its own Bus.
+        private ISystemBus _bus;
+
+        /// <summary>
+        /// The bus for data. See <see cref="CpuMC6809.WatchLogicalAccesses"/>.
+        /// </summary>
+        internal ISystemBus DataBus
+        {
+            get => _bus;
+            set => _bus = value;
+        }
 
         /// <summary>Root dispatch table (no prefix) — one entry per opcode byte.</summary>
         public readonly MC6809Instruction?[] RootTable = new MC6809Instruction?[256];

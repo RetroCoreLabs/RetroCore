@@ -171,7 +171,7 @@ namespace RetroCore.CPU.Z80
                     {
                         // Vector table address = (I << 8) | (IntDataBus & 0xFE).
                         ushort tableAddr = (ushort)((_regs.State.I << 8) | (_regs.State.IntDataBus & 0xFE));
-                        ushort vector = Bus.ReadMemory16(tableAddr);
+                        ushort vector = _inst.DataBus.ReadMemory16(tableAddr);
                         _inst.PushWord(_regs.State.PC);
                         _regs.State.PC = vector;
                         intVector = vector;

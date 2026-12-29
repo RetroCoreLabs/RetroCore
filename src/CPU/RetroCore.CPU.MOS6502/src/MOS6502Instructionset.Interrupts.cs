@@ -49,7 +49,7 @@ namespace RetroCore.CPU.MOS6502
             if (_cpuLevel == CpuLevel6502.CMOS_65C02) _regs.State.D = false;
 
             _regs.AddressAbsolute = VECTOR_IRQ;
-            ushort vector = _bus.ReadMemory16(VECTOR_IRQ);
+            ushort vector = _data.ReadMemory16(VECTOR_IRQ);
             _regs.State.PC = vector;
 
             // Notify the call-stack tracker so IRQ entries appear in stack
@@ -81,7 +81,7 @@ namespace RetroCore.CPU.MOS6502
             if (_cpuLevel == CpuLevel6502.CMOS_65C02) _regs.State.D = false;
 
             _regs.AddressAbsolute = VECTOR_NMI;
-            ushort vector = _bus.ReadMemory16(VECTOR_NMI);
+            ushort vector = _data.ReadMemory16(VECTOR_NMI);
             _regs.State.PC = vector;
 
             _cpu.CallStack?.OnCall(callerPc: returnPc, targetPc: vector, returnPc: returnPc);
@@ -149,7 +149,7 @@ namespace RetroCore.CPU.MOS6502
             // 65C02 clears the decimal flag on interrupt entry; NMOS leaves D unchanged.
             if (_cpuLevel == CpuLevel6502.CMOS_65C02) _regs.State.D = false;
 
-            ushort vector = _bus.ReadMemory16(VECTOR_IRQ);
+            ushort vector = _data.ReadMemory16(VECTOR_IRQ);
             _regs.State.PC = vector;
 
             _cpu.CallStack?.OnCall(callerPc: returnPc, targetPc: vector, returnPc: returnPc);

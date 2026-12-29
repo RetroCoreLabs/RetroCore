@@ -22,6 +22,15 @@ namespace RetroCore.Machines.BBCMicro.Tests
         [Test]
         public void BbcMicro() => Check(new BBCMicroMachine());
 
+        /// <summary>A data breakpoint on a plain address stops the machine.</summary>
+        [Test]
+        public void ADataBreakpoint_StopsTheMachine()
+        {
+            BBCMicroMachine machine = new BBCMicroMachine();
+            machine.Run(1);    // the reset
+            LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For6502(Program, Program + 0x100));
+        }
+
         private static void Check(BBCMicroMachine machine)
         {
             machine.Run(1);    // the reset, which loads the PC from its vector

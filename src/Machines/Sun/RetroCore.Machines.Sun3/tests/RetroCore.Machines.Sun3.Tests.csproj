@@ -9,6 +9,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\..\..\eng\test-helpers\LogicalDataBreakpointCheck.cs" Link="Helpers\LogicalDataBreakpointCheck.cs" />
+    <Compile Include="..\..\..\..\eng\test-helpers\LogicalAccessProgram.cs" Link="Helpers\LogicalAccessProgram.cs" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Server\src\RetroCore.Debugger.Dap.Server.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Client\src\RetroCore.Debugger.Dap.Client.csproj" />
     <ProjectReference Include="..\src\RetroCore.Machines.Sun3.csproj" />
     <!-- PerfHarness + PerfRecorder for the per-machine perf gate. -->
     <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />

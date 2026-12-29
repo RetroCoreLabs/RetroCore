@@ -1,0 +1,35 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs -- https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using NUnit.Framework;
+using RetroCore.Testing;
+
+namespace RetroCore.Machines.RiscV.Tests;
+
+/// <summary>
+/// A data breakpoint on a plain address stops the RISC-V machines.
+/// </summary>
+[TestFixture]
+public sealed class RiscVDataBreakpointTests
+{
+    private const uint Code = 0x8000_4000;
+    private const uint Data = 0x8000_8100;
+
+    [Test]
+    public void ADataBreakpoint_StopsThe32BitMachine()
+    {
+        RiscV32BareMachine machine = new RiscV32BareMachine();
+        LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.RiscVCpu, LogicalAccessProgram.ForRiscV(Code, Data));
+    }
+
+    [Test]
+    public void ADataBreakpoint_StopsThe64BitMachine()
+    {
+        RiscV64Xv6Machine machine = new RiscV64Xv6Machine();
+        LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.RiscVCpu, LogicalAccessProgram.ForRiscV(Code, Data));
+    }
+}

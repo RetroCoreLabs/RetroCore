@@ -222,7 +222,18 @@ namespace RetroCore.CPU.S370
         {
             byte[]? ram = _ram;
             if (ram != null && TryTranslate(address, out uint absolute)) return Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(ram), (nint)absolute);
-            return _bus.ReadMemory(AbsoluteOfChecked(address));
+            return ReadOther8(address);
+        }
+
+        /// <summary>A byte read over the bus.</summary>
+        /// <param name="address">The address.</param>
+        /// <returns>The byte.</returns>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private byte ReadOther8(uint address)
+        {
+            byte value = _bus.ReadMemory(AbsoluteOfChecked(address));
+            if (_dataWatcher != null) TellData(address, value, 1, false);
+            return value;
         }
 
         /// <summary>
@@ -246,7 +257,17 @@ namespace RetroCore.CPU.S370
                 return;
             }
 
+            WriteOther8(address, value);
+        }
+
+        /// <summary>A byte written over the bus.</summary>
+        /// <param name="address">The address.</param>
+        /// <param name="value">The byte.</param>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void WriteOther8(uint address, byte value)
+        {
             _bus.WriteMemory(AbsoluteOfChecked(address), value);
+            if (_dataWatcher != null) TellData(address, value, 1, true);
         }
 
         /// <summary>
@@ -279,7 +300,13 @@ namespace RetroCore.CPU.S370
             if (TranslationActive) return ReadTranslated16(address);
 
             // Inside one 4K block: one absolute address (the prefix exchanges whole 4K blocks).
-            if (address < AddressMask24 && (address & 0xFFFu) != 0xFFFu) return _bus.ReadMemory16(RealToAbsolute(address));
+            if (address < AddressMask24 && (address & 0xFFFu) != 0xFFFu)
+            {
+                ushort value = _bus.ReadMemory16(RealToAbsolute(address));
+                if (_dataWatcher != null) TellData(address, value, 2, false);
+                return value;
+            }
+
             return (ushort)((Read8(address) << 8) | Read8((address + 1) & AddressMask24));
         }
 
@@ -321,6 +348,7 @@ namespace RetroCore.CPU.S370
             if (address < AddressMask24 && (address & 0xFFFu) != 0xFFFu)
             {
                 _bus.WriteMemory16(RealToAbsolute(address), value);
+                if (_dataWatcher != null) TellData(address, value, 2, true);
                 return;
             }
 
@@ -356,7 +384,13 @@ namespace RetroCore.CPU.S370
         private uint ReadOther32(uint address)
         {
             if (TranslationActive) return ReadTranslated32(address);
-            if (address <= AddressMask24 - 3 && (address & 0xFFFu) <= 0xFFCu) return _bus.ReadMemory32(RealToAbsolute(address));
+            if (address <= AddressMask24 - 3 && (address & 0xFFFu) <= 0xFFCu)
+            {
+                uint value = _bus.ReadMemory32(RealToAbsolute(address));
+                if (_dataWatcher != null) TellData(address, value, 4, false);
+                return value;
+            }
+
             return ((uint)Read16(address) << 16) | Read16((address + 2) & AddressMask24);
         }
 
@@ -398,6 +432,7 @@ namespace RetroCore.CPU.S370
             if (address <= AddressMask24 - 3 && (address & 0xFFFu) <= 0xFFCu)
             {
                 _bus.WriteMemory32(RealToAbsolute(address), value);
+                if (_dataWatcher != null) TellData(address, value, 4, true);
                 return;
             }
 
@@ -414,7 +449,13 @@ namespace RetroCore.CPU.S370
         private ushort ReadTranslated16(uint address)
         {
             address &= AddressMask24;
-            if ((address & 0x7FFu) <= 0x7FEu) return _bus.ReadMemory16(AbsoluteOfChecked(address));
+            if ((address & 0x7FFu) <= 0x7FEu)
+            {
+                ushort value = _bus.ReadMemory16(AbsoluteOfChecked(address));
+                if (_dataWatcher != null) TellData(address, value, 2, false);
+                return value;
+            }
+
             return (ushort)((Read8(address) << 8) | Read8((address + 1) & AddressMask24));
         }
 
@@ -424,7 +465,13 @@ namespace RetroCore.CPU.S370
         private uint ReadTranslated32(uint address)
         {
             address &= AddressMask24;
-            if ((address & 0x7FFu) <= 0x7FCu) return _bus.ReadMemory32(AbsoluteOfChecked(address));
+            if ((address & 0x7FFu) <= 0x7FCu)
+            {
+                uint value = _bus.ReadMemory32(AbsoluteOfChecked(address));
+                if (_dataWatcher != null) TellData(address, value, 4, false);
+                return value;
+            }
+
             return ((uint)ReadTranslated16(address) << 16) | ReadTranslated16((address + 2) & AddressMask24);
         }
 
@@ -437,6 +484,7 @@ namespace RetroCore.CPU.S370
             if ((address & 0x7FFu) <= 0x7FEu)
             {
                 _bus.WriteMemory16(AbsoluteOfChecked(address), value);
+                if (_dataWatcher != null) TellData(address, value, 2, true);
                 return;
             }
 
@@ -453,6 +501,7 @@ namespace RetroCore.CPU.S370
             if ((address & 0x7FFu) <= 0x7FCu)
             {
                 _bus.WriteMemory32(AbsoluteOfChecked(address), value);
+                if (_dataWatcher != null) TellData(address, value, 4, true);
                 return;
             }
 

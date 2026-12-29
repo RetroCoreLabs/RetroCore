@@ -466,6 +466,30 @@ namespace RetroCore.Commands.BuiltIn.Tests
             Assert.That(args.Breakpoints![0].AccessType, Is.EqualTo(RetroCore.Debugger.Dap.Protocol.Enums.DapDataAccessType.ReadWrite));
         }
 
+        /// <summary>
+        /// A watchpoint the debugger refuses is an error with its reason, and not "Watch set".
+        /// </summary>
+        [Test]
+        public void WatchSet_ThatIsRefused_IsAnError()
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            sink.Handlers[DapCommands.ListDataBreakpoints] = _ => new DapResponse { Success = true, Body = new ListDataBreakpointsResponseBody() };
+            sink.Handlers[DapCommands.SetDataBreakpoints] = _ => new DapResponse
+            {
+                Success = true,
+                Body = new SetBreakpointsResponseBody
+                {
+                    Breakpoints = new List<Breakpoint> { new Breakpoint { Verified = false, Message = "the reason" } },
+                },
+            };
+
+            d.InvokeText("watch.set 0xC000", ctx);
+
+            Assert.That(ctx.Sink.Errors, Has.Count.EqualTo(1));
+            Assert.That(ctx.Sink.Errors[0], Does.Contain("the reason"));
+            Assert.That(ctx.Sink.Lines, Has.None.Contains("Watch set"));
+        }
+
         [Test]
         public void WatchClear_SendsEmptyList()
         {

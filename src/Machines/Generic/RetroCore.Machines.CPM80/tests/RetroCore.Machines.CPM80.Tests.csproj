@@ -9,4 +9,11 @@
        (TST8080, CPUTEST, 8080PRE, 8080EXER, 8080EXM, 8085EXM) are not kept in the source
        code. Cpm80DiagnosticTests reads 8080PRE and TST8080 from the data folder
        (TestData/CpmPrograms) through the shared TestDataFiles helper. -->
+  <ItemGroup>
+    <!-- The check that a data breakpoint on a plain address stops the machine. -->
+    <Compile Include="..\..\..\..\eng\test-helpers\LogicalDataBreakpointCheck.cs" Link="Helpers\LogicalDataBreakpointCheck.cs" />
+    <Compile Include="..\..\..\..\eng\test-helpers\LogicalAccessProgram.cs" Link="Helpers\LogicalAccessProgram.cs" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Client\src\RetroCore.Debugger.Dap.Client.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Server\src\RetroCore.Debugger.Dap.Server.csproj" />
+  </ItemGroup>
 </Project>

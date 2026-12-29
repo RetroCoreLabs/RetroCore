@@ -235,6 +235,12 @@ namespace RetroCore.CPU.RiscV
         /// </summary>
         public ISystemBus Bus;
 
+        /// <summary>
+        /// The bus for loads and stores: <see cref="Bus"/>, or the object that stands in front of it while a debugger
+        /// watches the program's data (<see cref="CpuRiscV.WatchLogicalAccesses"/>).
+        /// </summary>
+        internal ISystemBus DataBus;
+
         // ── MMU plug-in (Option E, mandatory from day 1) ───────────
         // Translator: optional address-translation plug-in. When non-null,
         // MemoryAccess routes every load / store / instruction-fetch through

@@ -91,6 +91,16 @@ namespace RetroCore.CPU.Intelx86.Translation
         private readonly bool[] _tlb486Global = new bool[TlbSets * TlbWays];    // PTE.G with CR4.PGE (later CPUs; survives a NonGlobal flush)
         private readonly byte[] _tlb486Lru = new byte[TlbSets];                 // bit 0 = B0, bit 1 = B1, bit 2 = B2
 
+        // Two more bits of an _tlb486Lru byte tell the debugger's watch which set was used last: Touch486 always changes
+        // them, in the same store, so they cost nothing. ForgetUsedEntries clears the first and sets the second;
+        // Touch486 then either sets the first or clears the second.
+        private const byte UsedSet = 0x80;
+        private const byte UsedClear = 0x40;
+
+        // The page LinearOfLastAccess found last, for the other bytes of the same access.
+        private uint _usedVPage;
+        private uint _usedPPage;
+
         // Phase C-5b (2026-05-18) — a single entry: the 80386's 4 KB pages (its 32-entry TLB is
         // not modelled, BUGS.md "80386 TLB"), and on any level the 4 MB pages of CR4.PSE (a
         // Pentium feature; that CPU's own 4 MB TLB is not modelled either).
@@ -696,6 +706,58 @@ namespace RetroCore.CPU.Intelx86.Translation
             return true;
         }
 
+        /// <summary>
+        /// The linear address of the data access the processor has just made, for a debugger that watches the
+        /// program's data.
+        /// </summary>
+        /// <remarks>
+        /// The page is taken from the TLB entry the access used, so nothing has to be noted while no debugger
+        /// watches. Two linear pages can be the same memory, and the entry says which one the program used. Of two
+        /// entries used since the last call the one of the running code was used by a fetch. With paging off the
+        /// physical address is the linear address, less bit 20 while the A20 gate is closed.
+        /// </remarks>
+        /// <param name="physical">The physical address that was on the bus.</param>
+        /// <returns>The linear address.</returns>
+        internal uint LinearOfLastAccess(uint physical)
+        {
+            ref CpuState8086 s = ref _cpu.Registers.State;
+            if ((s.CR0 >> 31) == 0) return physical;
+            uint page = physical & 0xFFFFF000u;
+            uint gate = ~s.A20ClearMask;
+            if (s.Level >= (byte)CpuLevel.Intel80486)
+            {
+                uint codePage = (s.CsBase + s.InstructionStartEip) >> 12;
+                bool found = false;
+                for (int set = 0; set < TlbSets; set++)
+                {
+                    byte lru = _tlb486Lru[set];
+                    if ((lru & (UsedSet | UsedClear)) == UsedClear) continue;
+                    int way = (lru & 1) != 0 ? ((lru & 2) != 0 ? 0 : 1) : ((lru & 4) != 0 ? 2 : 3);
+                    int i = set * TlbWays + way;
+                    if (!_tlb486Valid[i] || (_tlb486Frame[i] & gate) != page) continue;
+                    if (found && _tlb486VPage[i] == codePage) continue;
+                    _usedVPage = _tlb486VPage[i];
+                    _usedPPage = page;
+                    found = true;
+                }
+                ForgetUsedEntries();
+                if (found || _usedPPage == page) return (_usedVPage << 12) | (physical & 0xFFFu);
+            }
+            uint frame = (_tlbPPage | ((_tlbVPage << 12) & _tlbPageMask)) & 0xFFFFF000u & gate;
+            return frame == page ? (_tlbVPage << 12) | (physical & 0xFFFu) : physical;
+        }
+
+        /// <summary>
+        /// Starts looking for the entry the next access uses (<see cref="LinearOfLastAccess"/>).
+        /// </summary>
+        internal void ForgetUsedEntries()
+        {
+            for (int set = 0; set < TlbSets; set++)
+            {
+                _tlb486Lru[set] = (byte)((_tlb486Lru[set] & ~UsedSet) | UsedClear);
+            }
+        }
+
         // Loads a walked 4 KB page into the 80486 TLB. A page already in its set (walked again
         // because its entry refused the access, or to set its dirty bit) is updated in its own
         // way, so the set never holds two entries with one tag; otherwise the first invalid way in
@@ -751,10 +813,10 @@ namespace RetroCore.CPU.Intelx86.Translation
             byte lru = _tlb486Lru[set];
             switch (way)
             {
-                case 0: lru = (byte)(lru | 0x3); break;
-                case 1: lru = (byte)((lru | 0x1) & ~0x2); break;
-                case 2: lru = (byte)((lru & ~0x1) | 0x4); break;
-                default: lru = (byte)(lru & ~0x5); break;
+                case 0: lru = (byte)(lru | 0x3 | UsedSet); break;
+                case 1: lru = (byte)((lru | 0x1 | UsedSet) & ~0x2); break;
+                case 2: lru = (byte)((lru & ~0x1) | 0x4 | UsedSet); break;
+                default: lru = (byte)(lru & ~(0x5 | UsedClear)); break;
             }
             _tlb486Lru[set] = lru;
         }
@@ -826,10 +888,10 @@ namespace RetroCore.CPU.Intelx86.Translation
             // A page-table entry is read over the same address lines, so the board's A20
             // gate applies (an entry is four-byte aligned, so its bytes never straddle bit 20).
             physAddr &= ~s.A20ClearMask;
-            byte b0 = MemoryAccess.ReadBus(ref s, physAddr);
-            byte b1 = MemoryAccess.ReadBus(ref s, physAddr + 1);
-            byte b2 = MemoryAccess.ReadBus(ref s, physAddr + 2);
-            byte b3 = MemoryAccess.ReadBus(ref s, physAddr + 3);
+            byte b0 = MemoryAccess.ReadBusUnwatched(ref s, physAddr);
+            byte b1 = MemoryAccess.ReadBusUnwatched(ref s, physAddr + 1);
+            byte b2 = MemoryAccess.ReadBusUnwatched(ref s, physAddr + 2);
+            byte b3 = MemoryAccess.ReadBusUnwatched(ref s, physAddr + 3);
             return (uint)(b0 | (b1 << 8) | (b2 << 16) | (b3 << 24));
         }
 
@@ -846,10 +908,10 @@ namespace RetroCore.CPU.Intelx86.Translation
         private static void WriteDword(ref CpuState8086 s, uint physAddr, uint value)
         {
             physAddr &= ~s.A20ClearMask;   // the board's A20 gate, as in ReadDword
-            MemoryAccess.WriteBus(ref s, physAddr, (byte)value);
-            MemoryAccess.WriteBus(ref s, physAddr + 1, (byte)(value >> 8));
-            MemoryAccess.WriteBus(ref s, physAddr + 2, (byte)(value >> 16));
-            MemoryAccess.WriteBus(ref s, physAddr + 3, (byte)(value >> 24));
+            MemoryAccess.WriteBusUnwatched(ref s, physAddr, (byte)value);
+            MemoryAccess.WriteBusUnwatched(ref s, physAddr + 1, (byte)(value >> 8));
+            MemoryAccess.WriteBusUnwatched(ref s, physAddr + 2, (byte)(value >> 16));
+            MemoryAccess.WriteBusUnwatched(ref s, physAddr + 3, (byte)(value >> 24));
         }
     }
 }

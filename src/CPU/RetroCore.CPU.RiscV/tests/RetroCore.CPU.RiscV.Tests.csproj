@@ -16,4 +16,7 @@
     <!-- A few official riscv-tests ELFs, so the conformance runner works on a fresh clone. -->
     <None Include="assets\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\eng\test-helpers\LogicalAccessNotes.cs" Link="Helpers\LogicalAccessNotes.cs" />
+  </ItemGroup>
 </Project>

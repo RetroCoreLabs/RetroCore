@@ -21,4 +21,10 @@
     <!-- The PNG writer the GEOS bench saves its pictures with (one copy, shared with the Sun and PC tests). -->
     <Compile Include="..\..\..\Sun\RetroCore.Machines.Sun4m\tests\FrameProof.cs" Link="Helpers\FrameProof.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The check that a data breakpoint on a plain address stops the machine. -->
+    <Compile Include="..\..\..\..\eng\test-helpers\LogicalDataBreakpointCheck.cs" Link="Helpers\LogicalDataBreakpointCheck.cs" />
+    <Compile Include="..\..\..\..\eng\test-helpers\LogicalAccessProgram.cs" Link="Helpers\LogicalAccessProgram.cs" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Client\src\RetroCore.Debugger.Dap.Client.csproj" />
+  </ItemGroup>
 </Project>

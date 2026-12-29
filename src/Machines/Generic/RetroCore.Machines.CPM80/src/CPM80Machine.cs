@@ -439,6 +439,13 @@ namespace RetroCore.Machines.CPM80
                     }
 
                     _cpu.ExecuteOne();
+                    if (_cpu.StopMode != StopMode.NONE)
+                    {
+                        // The debugger: a breakpoint, or a data breakpoint the instruction hit.
+                        EnterStoppedByCpu(_cpu.StopMode, _cpu.LastStopReason);
+                        return executed;
+                    }
+
                     executed++;
 
                     if (_cpu.Registers.stopMode.HasFlag(StopMode.WAIT))

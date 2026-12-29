@@ -11,6 +11,7 @@ using RetroCore.Debugger.Dap.Client.Convenience;
 using RetroCore.Debugger.Dap.Client.Transport;
 using RetroCore.Debugger.Dap.Protocol.Constants;
 using RetroCore.Debugger.Dap.Protocol.Enums;
+using RetroCore.Debugger.Dap.Protocol.Messages;
 using RetroCore.Debugger.Dap.Protocol.Requests;
 using RetroCore.Debugger.Dap.Protocol.Responses;
 using RetroCore.Debugger.Dap.Protocol.Types;
@@ -289,6 +290,39 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
             SetBreakpointsResponseBody body = _client.SetDataBreakpoints(
                 new DataBreakpoint { DataId = "garbage", AccessType = DapDataAccessType.Write });
             Assert.That(body.Breakpoints[0].Verified, Is.False);
+        }
+
+        /// <summary>
+        /// A CPU that cannot report the program's data accesses would never stop at a data breakpoint on the program's
+        /// address, so it is refused, with a text that names a way that works, and is not kept. One on the bus works.
+        /// </summary>
+        [Test]
+        public void SetDataBreakpoints_OnACpuThatCannotReport_IsRefused()
+        {
+            ((MockCpu)_machine.Cpu).ReportsLogicalAccesses = false;
+
+            SetBreakpointsResponseBody body = _client.SetDataBreakpoints(
+                new DataBreakpoint { DataId = "0x2000", AccessType = DapDataAccessType.Write },
+                new DataBreakpoint { DataId = "phys:0x3000", AccessType = DapDataAccessType.Write });
+
+            Assert.That(body.Breakpoints[0].Verified, Is.False);
+            Assert.That(body.Breakpoints[0].Message, Does.Contain("phys:"));
+            Assert.That(body.Breakpoints[1].Verified, Is.True);
+            DapResponse listed = _client.SendRequest(DapCommands.ListDataBreakpoints, new ListDataBreakpointsRequest());
+            Assert.That(((ListDataBreakpointsResponseBody)listed.Body!).Breakpoints, Has.Count.EqualTo(1), "the refused one is not kept");
+        }
+
+        /// <summary>
+        /// Only data accesses are reported, so a data breakpoint in the instruction space would never stop.
+        /// </summary>
+        [Test]
+        public void SetDataBreakpoints_InTheInstructionSpace_IsRefused()
+        {
+            SetBreakpointsResponseBody body = _client.SetDataBreakpoints(
+                new DataBreakpoint { DataId = "ispace:0x2000", AccessType = DapDataAccessType.Read });
+
+            Assert.That(body.Breakpoints[0].Verified, Is.False);
+            Assert.That(body.Breakpoints[0].Message, Does.Contain("instruction breakpoint"));
         }
 
         // ── dataBreakpointInfo ───────────────────────────────────────────

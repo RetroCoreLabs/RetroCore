@@ -655,10 +655,10 @@ namespace RetroCore.CPU.Intelx86.Instructions
             // The table is read over the board's A20 gate like any physical access
             // (CpuState8086.A20ClearMask); an entry is four-byte aligned, so it never straddles bit 20.
             ivtBase &= ~cpu.A20ClearMask;
-            byte ipLo = cpu.Bus.ReadMemory(ivtBase);
-            byte ipHi = cpu.Bus.ReadMemory(ivtBase + 1);
-            byte csLo = cpu.Bus.ReadMemory(ivtBase + 2);
-            byte csHi = cpu.Bus.ReadMemory(ivtBase + 3);
+            byte ipLo = cpu.DataBus.ReadMemory(ivtBase);
+            byte ipHi = cpu.DataBus.ReadMemory(ivtBase + 1);
+            byte csLo = cpu.DataBus.ReadMemory(ivtBase + 2);
+            byte csHi = cpu.DataBus.ReadMemory(ivtBase + 3);
             cpu.IP = (ushort)(ipLo | (ipHi << 8));
             MemoryAccess.DropFetchBlock(ref cpu);
             Translation.SegmentLoader.Load(ref cpu, 1, (ushort)(csLo | (csHi << 8)));

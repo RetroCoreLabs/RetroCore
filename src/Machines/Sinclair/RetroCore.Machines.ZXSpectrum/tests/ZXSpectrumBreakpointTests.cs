@@ -23,6 +23,14 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         [TestCase("128k")]
         public void Spectrum(string model) => Check(new ZXSpectrumMachine(model));
 
+        /// <summary>A data breakpoint on a plain address stops the machine.</summary>
+        [Test]
+        public void ADataBreakpoint_StopsTheMachine()
+        {
+            ZXSpectrumMachine machine = new ZXSpectrumMachine("48k");
+            LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For8080(Program, Program + 0x100));
+        }
+
         private static void Check(ZXSpectrumMachine machine)
         {
             for (int i = 0; i < Code.Length; i++) machine.Bus.WriteMemory((uint)(Program + i), Code[i]);

@@ -61,9 +61,21 @@ namespace RetroCore.CPU.Z80
 
         private readonly CpuZ80 _cpu;
         private readonly Z80Registers _regs;
-        private readonly ISystemBus _bus;
+
+        // The bus the instructions read and write data on: the machine's, or while a debugger watches one in front of
+        // it that reports each access. Bytes of the instruction itself come from the CPU's Bus.
+        private ISystemBus _bus;
 
         private int _instructionCount;
+
+        /// <summary>
+        /// The bus for data. See <see cref="CpuZ80.WatchLogicalAccesses"/>.
+        /// </summary>
+        internal ISystemBus DataBus
+        {
+            get => _bus;
+            set => _bus = value;
+        }
 
         /// <summary>Total number of registered (non-null) entries across all seven tables. Used by diagnostics.</summary>
         public int InstructionCount => _instructionCount;

@@ -67,6 +67,7 @@ namespace RetroCore.CPU.RiscV
         private int _pmpEntries = CSRFile.PMP_ENTRIES;
         private PhysicalMemoryQuery? _memoryAt;
         private DirectMemoryWindow? _directRam;
+        private LogicalAccessWatch? _dataWatch;
         private int _hpmCounters;
         private int _triggers = 1;
 
@@ -155,7 +156,7 @@ namespace RetroCore.CPU.RiscV
             _regs = new RiscVRegisters();
             CpuRegisters = _regs;
             _regs.ResetRegs();
-            _regs.State.Bus = bus;
+            ConnectMemory();
             ApplyMisaExtensions();
 
             _disasm = new CpuRiscVDisassembler(this);
@@ -235,7 +236,7 @@ namespace RetroCore.CPU.RiscV
             set
             {
                 _directRam = value;
-                _regs.State.DirectRam = value;
+                ConnectMemory();
             }
         }
 
@@ -304,9 +305,8 @@ namespace RetroCore.CPU.RiscV
         {
             base.Reset();
             _regs.ResetRegs();
-            _regs.State.Bus = Bus;
             _regs.State.MemoryAt = _memoryAt;
-            _regs.State.DirectRam = _directRam;
+            ConnectMemory();
             _regs.State.JitStop = StopMode != StopMode.NONE ? (byte)1 : (byte)0;
             // ResetRegs made a new CSR file, so a new translation cache: the JIT's page tables are
             // hooked onto it again, or a fence would no longer empty them, and the hart again

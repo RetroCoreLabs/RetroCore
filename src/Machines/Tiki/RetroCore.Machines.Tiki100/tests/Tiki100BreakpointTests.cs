@@ -22,6 +22,14 @@ namespace RetroCore.Machines.Tiki100.Tests
         [Test]
         public void Tiki100() => Check(new Tiki100Machine());
 
+        /// <summary>A data breakpoint on a plain address stops the machine.</summary>
+        [Test]
+        public void ADataBreakpoint_StopsTheMachine()
+        {
+            Tiki100Machine machine = new Tiki100Machine();
+            LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For8080(Program, Program + 0x100));
+        }
+
         private static void Check(Tiki100Machine machine)
         {
             for (int i = 0; i < Code.Length; i++) machine.Bus.WriteMemory((uint)(Program + i), Code[i]);

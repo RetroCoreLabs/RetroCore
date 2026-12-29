@@ -223,7 +223,7 @@ namespace RetroCore.CPU.Z80
             // Two-operand encoding: DD 36 d n. The fetch pipeline stopped at
             // d (Displacement8). Pull n inline from PC.
             ushort ea = EffIdx(isIY);
-            byte n = _bus.ReadMemory(_regs.State.PC);
+            byte n = _cpu.Bus.ReadMemory(_regs.State.PC);
             _regs.State.PC = (ushort)(_regs.State.PC + 1);
             _bus.WriteMemory(ea, n);
         }

@@ -6,6 +6,7 @@
 //
 
 using System.Runtime.CompilerServices;
+using RetroCore.Abstractions;
 using RetroCore.CPU.Base;
 
 namespace RetroCore.CPU.MC6809
@@ -166,8 +167,9 @@ namespace RetroCore.CPU.MC6809
             ushort returnPc = callerPc;       // 6809 IRET pulls the saved PC verbatim.
 
             // Vector read — 6809 is big-endian.
-            byte hi = Bus.ReadMemory(vectorAddress);
-            byte lo = Bus.ReadMemory(vectorAddress + 1u);
+            ISystemBus data = _inst.DataBus;
+            byte hi = data.ReadMemory(vectorAddress);
+            byte lo = data.ReadMemory(vectorAddress + 1u);
             ushort target = (ushort)((hi << 8) | lo);
             _regs.State.PC = target;
 
@@ -190,26 +192,27 @@ namespace RetroCore.CPU.MC6809
         private void PushInterruptFrame(bool entire)
         {
             ref ushort s = ref _regs.State.S;
+            ISystemBus data = _inst.DataBus;
 
             // PC goes first (the low byte is pushed first so that PC ends up
             // word-aligned at the top of the frame).
-            s--; Bus.WriteMemory(s, (byte)(_regs.State.PC & 0xFF));
-            s--; Bus.WriteMemory(s, (byte)(_regs.State.PC >> 8));
+            s--; data.WriteMemory(s, (byte)(_regs.State.PC & 0xFF));
+            s--; data.WriteMemory(s, (byte)(_regs.State.PC >> 8));
 
             if (entire)
             {
-                s--; Bus.WriteMemory(s, (byte)(_regs.State.U & 0xFF));
-                s--; Bus.WriteMemory(s, (byte)(_regs.State.U >> 8));
-                s--; Bus.WriteMemory(s, (byte)(_regs.State.Y & 0xFF));
-                s--; Bus.WriteMemory(s, (byte)(_regs.State.Y >> 8));
-                s--; Bus.WriteMemory(s, (byte)(_regs.State.X & 0xFF));
-                s--; Bus.WriteMemory(s, (byte)(_regs.State.X >> 8));
-                s--; Bus.WriteMemory(s, _regs.State.DP);
-                s--; Bus.WriteMemory(s, _regs.State.B);
-                s--; Bus.WriteMemory(s, _regs.State.A);
+                s--; data.WriteMemory(s, (byte)(_regs.State.U & 0xFF));
+                s--; data.WriteMemory(s, (byte)(_regs.State.U >> 8));
+                s--; data.WriteMemory(s, (byte)(_regs.State.Y & 0xFF));
+                s--; data.WriteMemory(s, (byte)(_regs.State.Y >> 8));
+                s--; data.WriteMemory(s, (byte)(_regs.State.X & 0xFF));
+                s--; data.WriteMemory(s, (byte)(_regs.State.X >> 8));
+                s--; data.WriteMemory(s, _regs.State.DP);
+                s--; data.WriteMemory(s, _regs.State.B);
+                s--; data.WriteMemory(s, _regs.State.A);
             }
 
-            s--; Bus.WriteMemory(s, (byte)_regs.State.CC);
+            s--; data.WriteMemory(s, (byte)_regs.State.CC);
         }
     }
 }

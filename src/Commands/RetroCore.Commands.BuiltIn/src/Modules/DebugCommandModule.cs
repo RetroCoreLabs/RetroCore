@@ -387,7 +387,14 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 DataId = FormatAddr(a),
                 AccessType = at,
             });
-            if (!SendOk(ctx, DapCommands.SetDataBreakpoints, new SetDataBreakpointsRequest { Breakpoints = existing }, "setDataBreakpoints")) return;
+            if (!SendOk<SetBreakpointsResponseBody>(ctx, DapCommands.SetDataBreakpoints, new SetDataBreakpointsRequest { Breakpoints = existing }, "setDataBreakpoints", out SetBreakpointsResponseBody? body)) return;
+            // The answer has one entry for each breakpoint of the request, in the same order: the new one is the last.
+            Breakpoint? answer = body?.Breakpoints is { Count: > 0 } answers ? answers[answers.Count - 1] : null;
+            if (answer != null && !answer.Verified)
+            {
+                ctx.Output.WriteError("No watch at " + Numeric.Num2Str(a, 4, false) + ": " + (answer.Message ?? "refused"));
+                return;
+            }
             ctx.Output.WriteLine("Watch set at " + Numeric.Num2Str(a, 4, false) + " (" + modeText + ")");
         }
 
