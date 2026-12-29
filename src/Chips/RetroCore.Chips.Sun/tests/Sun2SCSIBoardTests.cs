@@ -567,6 +567,58 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(board.ClocksUntilWork(), Is.EqualTo(IWakeableDevice.NoWorkUntilWoken));
         }
 
+        /// <summary>
+        /// DMA that is enabled after the disk has asked for data starts, and takes back the interrupt
+        /// request that stood for "ready for data" (Sun 2 SCSI Interface specification, "Interrupts").
+        /// </summary>
+        [Test]
+        [Category("Integration")]
+        public void DmaEnabledInTheDataPhase_MovesTheBlock_AndInterruptsAtTheStatus()
+        {
+            const byte Request = 0x08, CommandData = 0x02, InputOutput = 0x01, InterruptRequest = 0x10;
+            SCSIConfigurableHDDRegistration.Register();
+            Sun2SCSIBoard board = SelectDiskZero();
+            int bytes = 0;
+            int interrupts = 0;
+            board.DmaWrite = (uint address, uint data, Sun2SCSIDmaSize size) => { bytes++; return true; };
+            board.OnInterrupt += asserted => { if (asserted) interrupts++; };
+            byte[] read = { 0x08, 0, 0, 0, 1, 0 };
+            RunUntilHigh(board, 0x00, 0x00, 2000);
+            board.WriteByte(Base + OFF_INTERFACE_CONTROL_LO, 0);
+            for (int i = 0; i < read.Length; i++)
+            {
+                RunUntilHigh(board, Request | CommandData | InputOutput, Request | CommandData, 100_000);
+                board.WriteByte(Base + OFF_COMMAND_STATUS_HI, read[i]);
+                for (int n = 0; n < 200; n++) board.Tick();
+            }
+
+            RunUntilHigh(board, Request | CommandData | InputOutput, Request | InputOutput, 1_000_000);
+            Assert.That(board.ReadByte(Base + OFF_INTERFACE_CONTROL_HI) & InterruptRequest, Is.Not.Zero, "ready for data, DMA off");
+            Assert.That(bytes, Is.Zero);
+
+            board.WriteByte(Base + OFF_DMA_COUNT_HI, 0xFD);
+            board.WriteByte(Base + OFF_DMA_COUNT_LO, 0xFF);
+            board.WriteByte(Base + OFF_INTERFACE_CONTROL_LO, ICR_DMA_ENABLE | ICR_WORD_MODE | ICR_INT_ENABLE);
+            Assert.That(board.ReadByte(Base + OFF_INTERFACE_CONTROL_HI) & InterruptRequest, Is.Zero, "the request goes with DMA on");
+            Assert.That(interrupts, Is.Zero);
+
+            RunUntilHigh(board, Request | CommandData | InputOutput, Request | CommandData | InputOutput, 1_000_000);
+            Assert.That(bytes, Is.EqualTo(512));
+            Assert.That(interrupts, Is.EqualTo(1), "one interrupt, for the status");
+        }
+
+        // Steps the card until the lines in mask, of the high byte of the control register, are as wanted.
+        private static void RunUntilHigh(Sun2SCSIBoard board, byte mask, byte wanted, int limit)
+        {
+            for (int i = 0; i < limit; i++)
+            {
+                board.Tick();
+                if (mask != 0 && (board.ReadByte(Base + OFF_INTERFACE_CONTROL_HI) & mask) == wanted) return;
+            }
+
+            if (mask != 0) Assert.Fail($"the lines {mask:X2} never became {wanted:X2}");
+        }
+
         // A card with a disk at ID 0 and SEL raised with that disk's ID on the data lines.
         private static Sun2SCSIBoard SelectDiskZero()
         {

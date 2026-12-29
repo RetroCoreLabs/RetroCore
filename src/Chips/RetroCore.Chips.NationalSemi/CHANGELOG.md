@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- MM58167B: the status bit (register 14H) tells that the 1 kHz clock came during or after a counter read.
+- MM58167B: its 56 bits of RAM can be kept in a file by the machine (`IBatteryBackedMemory`).
 - MM58167B: counts on from the time the guest writes, and shows thousandths when it is read often. It
   runs from its 32.768 kHz crystal and needs no scheduler call while nobody reads it.
 - DP8390 Network Interface Controller, from National's DP8390D data sheet (July 1995): the

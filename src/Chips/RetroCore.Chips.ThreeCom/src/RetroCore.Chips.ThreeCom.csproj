@@ -7,6 +7,10 @@
     <PackageTags>emulation;chip;3com;3c400;ethernet;sun;retro</PackageTags>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="RetroIO.Network.Ethernet" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
   <ItemGroup>

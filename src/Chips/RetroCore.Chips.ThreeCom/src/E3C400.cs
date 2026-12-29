@@ -6,7 +6,9 @@
 //
 
 using System;
+using System.Buffers.Binary;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Network;
 using RetroCore.Chips.Base;
 
 namespace RetroCore.Chips.ThreeCom
@@ -25,19 +27,19 @@ namespace RetroCore.Chips.ThreeCom
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         CsrHigh = 0,
 
-        /// <summary>CSR low byte (bits 0-7): interrupt flags + page-address.</summary>
-        [System.ComponentModel.Description("CSR low byte — BINT/AINT/TINT/JINT interrupt flags and PA[3:0] page address.")]
+        /// <summary>CSR low byte (bits 0-7): interrupt enables and the classes of packets to accept.</summary>
+        [System.ComponentModel.Description("CSR low byte — BINT/AINT/TINT/JINT interrupt enables and PA[3:0], the packets to accept.")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         CsrLow = 1,
 
-        /// <summary>Backoff timer high byte (read-only, hardware-managed).</summary>
-        [System.ComponentModel.Description("BACKOFF high byte — collision back-off timer (read-only, hardware-managed).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
+        /// <summary>Retransmission backoff counter, high byte. Write only: a read gives the CSR.</summary>
+        [System.ComponentModel.Description("BACKOFF high byte — slot times to wait after a collision, two's complement (write only).")]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         BackoffHigh = 2,
 
-        /// <summary>Backoff timer low byte (read-only, hardware-managed).</summary>
-        [System.ComponentModel.Description("BACKOFF low byte — collision back-off timer (read-only, hardware-managed).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
+        /// <summary>Retransmission backoff counter, low byte. Write only: a read gives the CSR.</summary>
+        [System.ComponentModel.Description("BACKOFF low byte — slot times to wait after a collision, two's complement (write only).")]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         BackoffLow = 3,
     }
 
@@ -49,8 +51,8 @@ namespace RetroCore.Chips.ThreeCom
     ///
     /// Memory map:
     ///   0x000-0x3FF  CSR (16-bit, repeats) + BACKOFF (16-bit)
-    ///   0x400-0x5FF  AROM (6 bytes, factory MAC address, read-only, repeats)
-    ///   0x600-0x7FF  ARAM (6 bytes, software-set MAC address, R/W)
+    ///   0x400-0x5FF  AROM (factory address, read only: 6 bytes of an 8 byte block that repeats)
+    ///   0x600-0x7FF  ARAM (address the software sets: 6 bytes of an 8 byte block that repeats)
     ///   0x800-0xFFF  TBUF (2048 bytes, transmit buffer)
     ///   0x1000-0x17FF ABUF (2048 bytes, receive buffer A)
     ///   0x1800-0x1FFF BBUF (2048 bytes, receive buffer B)
@@ -64,10 +66,17 @@ namespace RetroCore.Chips.ThreeCom
     ///   10: RBBA — B received before A
     ///    8: RESET — reset card (write-only, reads as 0)
     ///   7-4: BINT/AINT/TINT/JINT — interrupt enables
-    ///   3:0: PA — packet accept filter (0=promiscuous, 7=normal)
+    ///   3:0: PA — packets to accept: 0-2 all, 3-5 mine and multicast, 6-8 mine and broadcast
     ///
     /// Bits 15:8 are SET-only by software (cannot be cleared by writing 0).
     /// Only RESET and the card's own logic can clear them.
+    ///
+    /// Reference: 3Com, Model 3C400 Multibus Ethernet (ME) Controller Reference Manual, May 1982 with
+    /// the addendum of October 1982, chapter 4. The page numbers below are its pages.
+    ///
+    /// Not modelled: collisions (JAM never comes, so the backoff counter has no use) and packets with
+    /// errors (wrong check bytes, too short, too long), because the host never delivers them. A
+    /// transmission takes no time.
     ///
     /// Reference: TME tme-0.8/bus/multibus/3c400.c, emulator-sun-2/sim/3c400.c
     /// </remarks>
@@ -103,7 +112,7 @@ namespace RetroCore.Chips.ThreeCom
         public const ushort CSR_TINT = 0x0020;
         /// <summary>CSR bit 4 — jam (collision) interrupt enable.</summary>
         public const ushort CSR_JINT = 0x0010;
-        /// <summary>CSR bits 3..0 — packet accept filter (0=promiscuous, 7=normal).</summary>
+        /// <summary>CSR bits 3..0 — the packets to accept (p. 4-8).</summary>
         public const ushort CSR_PA = 0x000F;
 
         // Low byte (interrupt enables + PA) is freely writable; high byte is set-only
@@ -112,11 +121,11 @@ namespace RetroCore.Chips.ThreeCom
         // ── Receive status word bits ──
         /// <summary>Receive status — frame check sequence error.</summary>
         public const ushort RX_FCSERR = 0x8000;
-        /// <summary>Receive status — broadcast destination.</summary>
+        /// <summary>Receive status — 0 for a broadcast packet, 1 for any other (p. 4-7).</summary>
         public const ushort RX_BROADCAST = 0x4000;
         /// <summary>Receive status — range error.</summary>
         public const ushort RX_RGERR = 0x2000;
-        /// <summary>Receive status — destination address match.</summary>
+        /// <summary>Receive status — 0 when the destination is the station address, 1 when not (p. 4-6).</summary>
         public const ushort RX_ADDRMATCH = 0x1000;
         /// <summary>Receive status — framing error.</summary>
         public const ushort RX_FRERR = 0x0800;
@@ -131,6 +140,7 @@ namespace RetroCore.Chips.ThreeCom
         const int ABUF_OFF = 0x1000;
         const int BBUF_OFF = 0x1800;
         const int BUF_SIZE = 2048;
+        const int ADDRESS_BLOCK = 8;
 
         // ── State ──
         readonly byte[] _mem = new byte[MEM_SIZE]; // entire 8KB card memory
@@ -138,7 +148,6 @@ namespace RetroCore.Chips.ThreeCom
         readonly uint _startAddress;
         readonly uint _length;
         ushort _csr;
-        ushort _backoff;
         ushort _memoryType;
         bool _irqState;
 
@@ -201,7 +210,6 @@ namespace RetroCore.Chips.ThreeCom
         public override void Reset()
         {
             _csr = 0;
-            _backoff = 0;
             Array.Clear(_mem, 0, MEM_SIZE);
             // Copy factory MAC to ARAM (default)
             Array.Copy(_arom, 0, _mem, ARAM_OFF, 6);
@@ -222,22 +230,24 @@ namespace RetroCore.Chips.ThreeCom
         {
             offset &= (MEM_SIZE - 1); // wrap to 8KB
 
-            // CSR region (0x000-0x3FF) — CSR at even, BACKOFF at +2
+            // Control region (0x000-0x3FF), the two registers repeat
             if (offset < AROM_OFF)
             {
-                int regOff = offset & 0x03;
-                if (regOff == 0) return (byte)((_csr & ~CSR_RESET) >> 8); // RESET always reads 0
-                if (regOff == 1) return (byte)(_csr & 0xFF);
-                if (regOff == 2) return (byte)(_backoff >> 8);
-                return (byte)(_backoff & 0xFF);
+                // "If the software attempts to read MEBACK, it will read MECSR instead" (p. 4-9).
+                if ((offset & 1) == 0) return (byte)((_csr & ~CSR_RESET) >> 8); // RESET always reads 0
+                return (byte)(_csr & 0xFF);
             }
 
             // AROM region (0x400-0x5FF) — factory MAC, read-only, repeats
             if (offset < ARAM_OFF)
-                return _arom[(offset - AROM_OFF) % 6];
+            {
+                // What the last two bytes of the 8 byte block hold: unknown; 0 here.
+                int index = offset & (ADDRESS_BLOCK - 1);
+                return index < 6 ? _arom[index] : (byte)0;
+            }
 
             // ARAM, TBUF, ABUF, BBUF — direct memory access
-            return _mem[offset];
+            return _mem[MemoryOffset(offset)];
         }
 
         /// <summary>
@@ -258,7 +268,7 @@ namespace RetroCore.Chips.ThreeCom
                     WriteCSR(regOff, value);
                     return;
                 }
-                // BACKOFF is read-only in practice (hardware-managed)
+                // The backoff counter counts slot times after a collision, and there are none here.
                 return;
             }
 
@@ -267,7 +277,13 @@ namespace RetroCore.Chips.ThreeCom
                 return;
 
             // ARAM, TBUF, ABUF, BBUF — direct memory write
-            _mem[offset] = value;
+            _mem[MemoryOffset(offset)] = value;
+        }
+
+        // The address RAM is one 8 byte block that repeats through its region (p. 4-9).
+        static int MemoryOffset(int offset)
+        {
+            return offset < TBUF_OFF ? ARAM_OFF + (offset & (ADDRESS_BLOCK - 1)) : offset;
         }
 
         void WriteCSR(int byteOffset, byte value)
@@ -361,7 +377,7 @@ namespace RetroCore.Chips.ThreeCom
 
             if (absw && bbsw)
             {
-                // Both available — pick A first (TME behavior)
+                // Both available: A first. The manual does not say which one the board takes.
                 bufOffset = ABUF_OFF;
                 clearBit = CSR_ABSW;
                 _csr |= CSR_RBBA; // next time use B
@@ -385,18 +401,20 @@ namespace RetroCore.Chips.ThreeCom
 
             // Enforce minimum frame size (60 bytes without CRC)
             int frameLen = Math.Max(length, 60);
-            if (frameLen > BUF_SIZE - 2) frameLen = BUF_SIZE - 2; // leave room for status word
+            int roomForFrame = BUF_SIZE - 2 - EthernetFcs.Bytes;
+            if (frameLen > roomForFrame) frameLen = roomForFrame;
 
             // Build receive status word
             ushort rxStatus = 0;
             bool isBroadcast = IsBroadcast(packet, offset);
             bool isOurs = MatchesMAC(packet, offset);
 
-            if (isBroadcast) rxStatus |= RX_BROADCAST;
-            if (isOurs) rxStatus |= RX_ADDRMATCH;
+            if (!isBroadcast) rxStatus |= RX_BROADCAST;
+            if (!isOurs) rxStatus |= RX_ADDRMATCH;
 
-            // DOFF = offset of first free byte = 2 (status) + frame bytes
-            ushort doff = (ushort)(2 + frameLen);
+            // DOFF = offset of the first free byte. "The received packet minus the preamble starts
+            // immediately after the buffer header" (p. 4-5), so the check bytes are in the buffer too.
+            ushort doff = (ushort)(2 + frameLen + EthernetFcs.Bytes);
             rxStatus |= (ushort)(doff & RX_DOFF);
 
             // Write status word (big-endian)
@@ -410,6 +428,9 @@ namespace RetroCore.Chips.ThreeCom
             if (copyLen < frameLen)
                 Array.Clear(_mem, bufOffset + 2 + copyLen, frameLen - copyLen);
 
+            uint fcs = EthernetFcs.Compute(new ReadOnlySpan<byte>(_mem, bufOffset + 2, frameLen));
+            BinaryPrimitives.WriteUInt32LittleEndian(new Span<byte>(_mem, bufOffset + 2 + frameLen, EthernetFcs.Bytes), fcs);
+
             // Clear the buffer switch bit (buffer now belongs to host)
             _csr &= unchecked((ushort)~clearBit);
             EvaluateInterrupt();
@@ -422,11 +443,12 @@ namespace RetroCore.Chips.ThreeCom
 
             int pa = _csr & CSR_PA;
 
-            // PA 0-2: promiscuous (accept everything)
+            // The table on p. 4-8. The codes of one group differ only in the packets with errors, and
+            // none of those reach the card here. Codes above 8 are not in the table; taken as 6 to 8.
             if (pa <= 2) return true;
-
-            // PA 3+: accept our MAC + broadcast
-            return IsBroadcast(packet, offset) || MatchesMAC(packet, offset);
+            if (MatchesMAC(packet, offset)) return true;
+            // "The multicast bit is the least significant bit of the first byte"; broadcast has it too (p. 4-7).
+            return pa <= 5 ? (packet[offset] & 1) != 0 : IsBroadcast(packet, offset);
         }
 
         bool IsBroadcast(byte[] packet, int offset)
@@ -506,36 +528,3 @@ namespace RetroCore.Chips.ThreeCom
         public void WriteByte(uint address, byte value) => Write((int)(address - _startAddress), value);
     }
 }
-
-// =============================================================================
-// Known limitations / legacy preservation notes
-// =============================================================================
-//
-// The following items were observed during the port from Emulated.HW. All are
-// preserved verbatim — none are fixed here. Listed for follow-up.
-//
-// 1. WriteCSR high-byte set-only mask uses the unusual expression:
-//        _csr = (newCsr & CSR_INTPA) | (oldCsr & ~CSR_INTPA) | (newCsr & ~CSR_INTPA);
-//    The two terms involving (~CSR_INTPA) effectively OR the new high byte into
-//    the old high byte, which is the intended set-only semantics. Preserved
-//    verbatim — refactor to (newCsr | oldCsr) & 0xFF00 once a regression test
-//    exists.
-//
-// 2. BACKOFF register reads return the chip's _backoff field but writes are
-//    silently ignored. Real hardware is hardware-managed; not a bug, but the
-//    field is never written to by any emulated code path either, so reads
-//    always return 0.
-//
-// 3. DoTransmit allocates a fresh byte[] per frame (Array.Copy into a new
-//    array). Not zero-alloc; called only on TBSW edge so it is not a hot
-//    path. Worth pooling if higher-throughput SunOS workloads stress it.
-//
-// 4. JAM (collision) bit is never set by the emulator — no virtual collision
-//    domain. JINT therefore never fires.
-//
-// 5. Receive status word never sets RX_FCSERR / RX_RGERR / RX_FRERR — the
-//    emulator assumes upstream frames are well-formed.
-//
-// 6. No scheduler tick is required. The chip is purely event-driven:
-//    transmit fires on TBSW set, receive fires on ReceivePacket(). Tick() is
-//    inherited as a no-op from ChipBase.

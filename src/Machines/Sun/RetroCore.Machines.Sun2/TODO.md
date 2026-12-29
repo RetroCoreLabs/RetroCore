@@ -190,7 +190,7 @@ Do these in order; the later ones are unreachable until the earlier ones land.
 ## Chip dependencies missing from `Chips.*` ecosystem
 
 - [ ] **AM9513 timer**: legacy uses it for IPL 5 (system timer) + IPL 7 (NMI / RTC tick). Not yet in `Chips.*` NuGet. Sun-2 PROM POST may stall waiting for the system timer interrupt. Port the AM9513 — likely from `Emulated.HW/AMD/Timer/Am9513/` analogous to the `Am9513STC.cs` already in `Chips.Amd` (but that's a different variant — verify).
-- [ ] **3C400 Ethernet install**: legacy install was commented out (`_e3c400 = null` in `MachineSun2Memory.cs:531`). Not blocking POST; document whether SunOS/NetBSD networking expects it.
+- [x] **3C400 Ethernet**: fitted at MBMEM 0xE0000, interrupt level 3 (2026-12-28). Not tested with SunOS: no installed disk.
 
 ## Sun2MMU chip ergonomics
 

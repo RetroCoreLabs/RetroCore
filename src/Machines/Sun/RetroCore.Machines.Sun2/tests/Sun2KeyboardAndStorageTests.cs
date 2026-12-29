@@ -260,6 +260,8 @@ namespace RetroCore.Machines.Sun2.Tests
         public void Sun2_120_Keyboard_TypedMonitorCommandWritesMemory()
         {
             Sun2Machine machine = Sun2TestFixtureFactory.Create("120");
+            // With an Ethernet board and no disk the PROM waits for the network instead of showing its prompt.
+            machine.ConfigureFromArgs(new[] { "--ethernet=none" });
             machine.Reset();
             RunFor(machine, BootInstructions);
 
@@ -285,6 +287,8 @@ namespace RetroCore.Machines.Sun2.Tests
         public void Sun2_120_Storage_PromAutoBootReadsMountedDiskAndTape()
         {
             Sun2Machine machine = Sun2TestFixtureFactory.Create("120");
+            // With an Ethernet board the PROM goes from the disk to the network and stays there.
+            machine.ConfigureFromArgs(new[] { "--ethernet=none" });
             machine.Reset();
             ScsiRecorder recorder = new ScsiRecorder();
             machine.Scsi!.Bus.AttachMonitor(recorder);

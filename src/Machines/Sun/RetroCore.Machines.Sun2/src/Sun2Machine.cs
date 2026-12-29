@@ -29,6 +29,7 @@ using RetroCore.CPU.Base;
 using RetroCore.CPU.MC68K;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Console;
+using RetroCore.Machines.Base.Network;
 using RetroCore.Machines.Base.Scheduler;
 using RetroCore.Machines.Sun2.Mmu;
 using RetroCore.SystemBus;
@@ -103,6 +104,23 @@ namespace RetroCore.Machines.Sun2
         Sizes = new[] { 65536, 32768 },
         Md5 = new[] { "04b2f4a8ca50b7eb470cade5f8febf78", "ff07ea27859ea275e0789edc1cfa057f" })]
     // Not sealed: the Sun-2/50 is a thin subclass with its own catalogue entry (Sun2Variants.cs).
+    [MachineOption(Tab = MachineOptionTab.Ports, Name = EthernetOption, Default = EthernetFitted,
+        Values = EthernetFitted + "|" + EthernetNone,
+        RequiresReset = true,
+        Description = "The Ethernet board of the Multibus models: 3com = 3Com 3C400 (ec0); none = no board. With the board and no bootable disk, the boot PROM waits for a server on the network and does not try the tape.")]
+    [MachineOption(Tab = MachineOptionTab.Ports, Name = HostNetworkOptions.Net, Default = "none",
+        Values = HostNetworkOptions.NetValues,
+        RequiresReset = false,
+        Description = "Host networking for the 3Com Ethernet board (ec0) of the Multibus models: none = no wire (transmits dropped); pcap = bridge a real host adapter (needs a pcap driver; pick the adapter with net-device)."
+            + HostNetworkOptions.PcapHelp)]
+    [MachineOption(Tab = MachineOptionTab.Ports, Name = HostNetworkOptions.NetDevice, Default = "",
+        RequiresReset = false,
+        DynamicValues = "ethernet-adapters",
+        Description = "When net=pcap, the host adapter to bind to — pick from the live list the host provides (its real network adapters); empty binds the first available adapter.")]
+    [MachineOption(Tab = MachineOptionTab.Ports, Name = HostNetworkOptions.NetForward, Default = "",
+        Repeatable = true, Kind = MachineOptionKind.PortForwards, RequiresReset = false,
+        ValueCheck = typeof(PortForwardRuleCheck),
+        Description = HostNetworkOptions.NetForwardHelp)]
     // What serial port B (ttyb) is connected to: a terminal tab or a serial printer. Sun-2
     // Architecture Manual (15 December 1983), section 6.6 "Serial Port" (p.15-16): the serial ports
     // are a Zilog 8530 SCC clocked at 4.9152 MHz, interrupt level 6, channel B control at offset 0
@@ -188,8 +206,13 @@ namespace RetroCore.Machines.Sun2
         // count (Multibus SCSI Programming manual, Jul 1983, cited in Sun2SCSIBoard.cs).
         private const uint Scsi1BaseAddress = 0x00_80000;
         private const uint Scsi1Length = 0x10;
+        // SunOS manual, ec(4S): "device ec0 at mbmem ? csr 0xe0000 priority 3", 8 KB of Multibus memory.
         private const uint Ethernet3C400Base = 0x000E_0000;
         private const uint Ethernet3C400Length = 0x2000;
+        private const string EthernetDeviceName = "ec0 Ethernet (MBMEM)";
+        private const string EthernetOption = "ethernet";
+        private const string EthernetFitted = "3com";
+        private const string EthernetNone = "none";
 
         // ── Sun-2 IRQ levels lifted verbatim from legacy
         // MachineSun2Memory.cs:1664-1700 (IRQ_LEVEL enum):
@@ -201,6 +224,7 @@ namespace RetroCore.Machines.Sun2
         private const int IrqLevelScc = 6;
         private const int IrqLevelTimer2 = 5;
         private const int IrqLevelScsi = 2;
+        private const int IrqLevelEthernet = 3;
 
         private readonly Sun2MachineConfig _config;
         private readonly MC68KCpu _cpu;
@@ -242,6 +266,8 @@ namespace RetroCore.Machines.Sun2
         public const double SccClockHz = 4_915_200.0;
         private readonly Sun2SCSIBoard? _scsi;
         private readonly E3C400? _ethernet;
+        private readonly E3C400EthernetController? _ethernetController;
+        private bool _ethernetFitted;
 
         /// <summary>Serial port A (zs0 channel A) as a console port; the PROM's fallback console.</summary>
         private readonly Z8530ChannelConsole _ttya;
@@ -269,6 +295,7 @@ namespace RetroCore.Machines.Sun2
         private bool _sccSerialIrq;
         private bool _bwtwoIrq;
         private bool _scsiIrq;
+        private bool _ethernetIrq;
 
         /// <summary>Strongly-typed CPU accessor.</summary>
         public MC68KCpu Cpu68010 => _cpu;
@@ -375,13 +402,10 @@ namespace RetroCore.Machines.Sun2
         }
 
         /// <summary>
-        /// 3C400 Ethernet controller — Multibus only, null on Sun-2/50 VMEbus.
-        /// Intentionally shadows <see cref="MachineBase.Ethernet"/> (the host-side
-        /// EthernetManager traffic router): this member exposes the
-        /// on-board NIC *chip* itself (the traffic router type lives in Machines.Base),
-        /// so <c>new</c> is deliberate — the two names serve distinct purposes.
+        /// The 3Com 3C400 Ethernet board (ec0) of the Multibus models; <c>null</c> on the Sun-2/50
+        /// and when the option <c>ethernet</c> is <c>none</c>.
         /// </summary>
-        public new E3C400? Ethernet => _ethernet;
+        public E3C400? EthernetBoard => _ethernetFitted ? _ethernet : null;
 
         /// <summary>
         /// Name of the boot PROM's ROM slot. The Sun-2/120 class and the Sun-2/50 class each
@@ -627,6 +651,10 @@ namespace RetroCore.Machines.Sun2
             _keys = new SunKeyboardKeys(_sccKbdMouse);
             _sccSerial = bundle.SccSerial;
             _rtc = bundle.Rtc;
+            // "A battery powers the clock when the main power is off" (Sun-2 Architecture Manual,
+            // 15 December 1983, section 6.11), so the RAM in the clock chip outlives this run.
+            RegisterNonVolatileMemory(_rtc);
+            LoadNonVolatileMemory();
             _stc = bundle.Stc;
             _scsi = bundle.Scsi;
             // Discoverable by the bus-debug UI / tests. A machine built without the SCSI board
@@ -653,7 +681,7 @@ namespace RetroCore.Machines.Sun2
             _serialPrinters = new Z8530PrinterPorts(CharacterDevices, RetroCore.Adapters.Console.Zilog.Z8530PrinterHandshake.Cts,
                 new RetroCore.Adapters.Console.Zilog.Z8530ModemCable(
                     RetroCore.Adapters.Console.Zilog.Z8530ModemSignal.ClearToSend, RetroCore.Adapters.Console.Zilog.Z8530ModemSignal.CarrierDetect,
-                    SccClockHz, 0, () => (DeviceScheduler ?? throw new InvalidOperationException("The machine has no scheduler yet, so the modem has no time.")).CurrentTime.Nanoseconds) { Network = base.Ethernet },
+                    SccClockHz, 0, () => (DeviceScheduler ?? throw new InvalidOperationException("The machine has no scheduler yet, so the modem has no time.")).CurrentTime.Nanoseconds) { Network = Ethernet },
                 _ttyb);
 
             // Sun-2 MMU + FC=3 register chip wrappers.
@@ -773,6 +801,16 @@ namespace RetroCore.Machines.Sun2
                 _bwtwoIrq = state;
                 UpdatePendingInterruptLevel();
             };
+            if (_ethernet != null)
+            {
+                _ethernet.OnInterrupt += asserted =>
+                {
+                    _ethernetIrq = asserted;
+                    UpdatePendingInterruptLevel();
+                };
+                _ethernetController = new E3C400EthernetController("ec", _ethernet);
+                FitEthernetBoard(true);
+            }
             if (_scsi != null)
             {
                 _scsi.OnInterrupt += asserted =>
@@ -924,7 +962,8 @@ namespace RetroCore.Machines.Sun2
             // MachineSun2Memory.cs:512.
             // The clock is set once, at power-on; after that nothing here reads the host's clock.
             MM58167B rtc = new MM58167B(RtcBaseAddress, RtcLength, "RTC MM58167B",
-                clock ?? MM58167BClockSource.Machine(DateTime.Now, MM58167B.CrystalHz));
+                clock ?? MM58167BClockSource.Machine(DateTime.Now, MM58167B.CrystalHz),
+                "sun2-" + config.ConfigId + "-mm58167b");
 
             // AM9513 system timing controller at OBIO 0x7F_3800, window 30 bytes
             // (legacy MachineSun2Memory.cs:515). POST spins on its tick counter, so a
@@ -950,11 +989,10 @@ namespace RetroCore.Machines.Sun2
                 scsi = new Sun2SCSIBoard(Scsi1BaseAddress, Scsi1Length, "sc0",
                                          Sun2SCSIBoard.Sun2SCSIBoardType.Multibus);
 
-                // 3C400 Ethernet — legacy MachineSun2Memory.cs:531 had the
-                // install commented out ("//_e3c400 = new EthernetE3C400(...)").
-                // We do not install one either; the PROM POST does not exercise
-                // Ethernet during the boot path the regression gate targets.
-                ethernet = null;
+                // The address in the board's own ROM is made up. The boot PROM does not use it: it
+                // writes the address from the ID PROM into the board's address RAM.
+                ethernet = new E3C400(new byte[] { 0x02, 0x60, 0x8C, 0xDE, 0xAD, 0x01 },
+                                      Ethernet3C400Base, Ethernet3C400Length, "ec0 3Com 3C400");
             }
 
             // ── Bus construction ────────────────────────────────────────────
@@ -1001,11 +1039,7 @@ namespace RetroCore.Machines.Sun2
                .Device(bwtwo.Vram, "Sun2 BWTWO VRAM");
 
             // The SCSI board is NOT installed on this flat surface: 0x80000 here is main RAM.
-            // It goes into the MBMEM space after Build(), see below.
-            if (ethernet != null)
-            {
-                mem.Chip(ethernet, "Ethernet E3C400").Memory();
-            }
+            // It goes into the MBMEM space after Build(), see below. FitEthernetBoard does the same for the Ethernet board.
 
             // ── PROM sub-ranges (Multibus). The PROM window 0x7F_0000-
             //    0x7F_7FFF contains the SCC2 (0x7F_2000-0x7F_200F) and RTC
@@ -1231,6 +1265,7 @@ namespace RetroCore.Machines.Sun2
             _sccSerialIrq = false;
             _bwtwoIrq = false;
             _scsiIrq = false;
+            _ethernetIrq = false;
             ClearSunKeyState();
             _cpu.PendingInterruptLevel = 0;
             _cpu.Reset();
@@ -1261,7 +1296,10 @@ namespace RetroCore.Machines.Sun2
         /// </returns>
         public override long Run(int maxInstructions)
         {
-            return RunScheduled(new BoardStep(_cpu, DeviceScheduler!), maxInstructions);
+            long executed = RunScheduled(new BoardStep(_cpu, DeviceScheduler!), maxInstructions);
+            // Writes the clock chip's RAM to its file a while after software changed it.
+            ServiceNonVolatileMemory(executed);
+            return executed;
         }
 
         /// <summary>
@@ -1450,11 +1488,65 @@ namespace RetroCore.Machines.Sun2
         /// </remarks>
         private void WireUnmappedAccessPolicies(SystemBus.SystemBus bus)
         {
-            bus.SetSpaceUnmappedAccessHandler(SpaceObmem, RaiseTimeout, defaultByte: 0xFF);
+            bus.SetSpaceUnmappedAccessHandler(SpaceObmem, OnBoardMemoryUnanswered, defaultByte: 0xFF);
             bus.SetSpaceUnmappedAccessHandler(SpaceMbmem, RaiseTimeout, defaultByte: 0xFF);
             bus.SetSpaceUnmappedAccessHandler(SpaceMbio, RaiseTimeout, defaultByte: 0xFF);
 
             // OBIO and ControlSpace: no handler, so the default 0xFF stands.
+        }
+
+        // Puts the 3Com board in its Multibus slot, or takes it out. The Sun-2/50 has no board.
+        private void FitEthernetBoard(bool fitted)
+        {
+            if (_ethernet == null || _ethernetController == null || fitted == _ethernetFitted) return;
+            _ethernetFitted = fitted;
+            MemoryMapper multibusMemory = _cpu.State.PhysicalBus!.GetSpaceMapper(SpaceMbmem);
+            if (fitted)
+            {
+                multibusMemory.InstallDevice(_ethernet, EthernetDeviceName);
+                Ethernet.Register(_ethernetController);
+                return;
+            }
+
+            multibusMemory.RemoveDevice(EthernetDeviceName);
+            Ethernet.Unregister(_ethernetController);
+            _ethernet.Reset();
+        }
+
+        private bool TryReadEthernetOption(string argument)
+        {
+            const string Prefix = "--" + EthernetOption + "=";
+            if (argument == null || !argument.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase)) return false;
+            string value = argument.Substring(Prefix.Length);
+            bool fitted = value.Equals(EthernetFitted, StringComparison.OrdinalIgnoreCase);
+            if (!fitted && !value.Equals(EthernetNone, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException($"Unknown {EthernetOption} value '{value}': use {EthernetFitted} or {EthernetNone}.", nameof(argument));
+            }
+
+            FitEthernetBoard(fitted);
+            return true;
+        }
+
+        /// <summary>
+        /// Answer an access in on-board memory space that no device claims: a timeout, except for
+        /// main memory that is not fitted in a Multibus Sun-2, which reads back as all ones.
+        /// </summary>
+        /// <param name="pa">Physical address that nothing claimed.</param>
+        /// <param name="space">Memory space of the access.</param>
+        /// <param name="isRead">True for a read, false for a write.</param>
+        /// <remarks>
+        /// A timeout comes only "on cycles that utilize a positive handshaking mechanism" (Sun-2
+        /// Architecture Manual, 15 December 1983, section 4.4, page 6). That main memory has none
+        /// is inferred from boot PROM revision R: it sizes the memory by writing and reading each
+        /// page up to 7 MB, and has no bus error handler at that time. The value read is not
+        /// documented; the PROM only needs it to differ from what it wrote. What the VMEbus
+        /// Sun-2/50 does is unknown, so it keeps the timeout.
+        /// </remarks>
+        private void OnBoardMemoryUnanswered(uint pa, int space, bool isRead)
+        {
+            if (_config.BusType == Sun2BusType.Multibus && pa < _config.BwTwoBaseAddress) return;
+            RaiseTimeout(pa, space, isRead);
         }
 
         /// <summary>Latch a bus timeout and fault the instruction in progress.</summary>
@@ -1592,19 +1684,28 @@ namespace RetroCore.Machines.Sun2
 
         /// <summary>
         /// Applies the machine's settings: <c>--ttyb=terminal</c> or <c>--ttyb=printer</c>, what
-        /// serial port B is connected to. Arguments for anything else are left alone, so the same
+        /// serial port B is connected to, <c>--ethernet=3com</c> or <c>--ethernet=none</c>, whether
+        /// the 3Com board is fitted, and <c>--net=</c>, <c>--net-device=</c> and
+        /// <c>--net-forward=</c>, the network of the 3Com board. Arguments for anything else are left alone, so the same
         /// list can carry other machines' settings.
         /// </summary>
         /// <param name="args">The arguments, one setting each.</param>
-        /// <exception cref="ArgumentException">Thrown when the ttyb value is not terminal or printer.</exception>
+        /// <exception cref="ArgumentException">Thrown when a value is not one the setting takes.</exception>
         public void ConfigureFromArgs(string[] args)
         {
             if (args == null) return;
             ModemPhoneBookOptions.Apply(CharacterDevices.ModemPhoneBook, args);
+            string netMode = "";
+            string netDevice = "";
+            bool netSeen = false;
             for (int i = 0; i < args.Length; i++)
             {
-                _serialPrinters.TryConfigure(args[i]);
+                if (TryReadEthernetOption(args[i])) continue;
+                if (HostNetworkOptions.TryRead(args[i], ref netMode, ref netDevice)) netSeen = true;
+                else _serialPrinters.TryConfigure(args[i]);
             }
+            if (netSeen) Ethernet.ApplyHostNetworking(netMode, netDevice);
+            PortForwardOptions.Apply(Ethernet, args);
         }
 
         /// <summary>Forward a host key press to the keyboard SCC as a Sun-2 make code.</summary>
@@ -1790,7 +1891,8 @@ namespace RetroCore.Machines.Sun2
         /// chip IRQ sources and write it into the CPU's
         /// <see cref="MC68KCpu.PendingInterruptLevel"/>. Sun-2 IRQ map (legacy
         /// <c>MachineSun2Memory.cs:1664-1700</c>):
-        /// IPL 6 = SCC kbd/mouse + SCC serial + bwtwo VSYNC; IPL 2 = Sun-2 SCSI board.
+        /// IPL 6 = SCC kbd/mouse + SCC serial + bwtwo VSYNC; IPL 3 = 3Com Ethernet board;
+        /// IPL 2 = Sun-2 SCSI board.
         /// IPL 1-3 also come from the software interrupt bits of the system-enable register, and
         /// nothing reaches the CPU while that register's EN.INT bit is clear.
         /// </summary>
@@ -1825,6 +1927,7 @@ namespace RetroCore.Machines.Sun2
             if (_timer1Irq) level = IrqLevelTimer1;
             else if (anyScc) level = IrqLevelScc;
             else if (_timer2Irq) level = IrqLevelTimer2;
+            else if (_ethernetIrq) level = IrqLevelEthernet;
             else if (_scsiIrq) level = IrqLevelScsi;
 
             // Software interrupts on levels 1-3 (EN.INT1-3). Level 2 is shared with the SCSI
