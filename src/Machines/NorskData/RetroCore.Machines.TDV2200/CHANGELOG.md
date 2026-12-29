@@ -76,7 +76,7 @@
   main board ports 80/90 (`Td720MainPorts`), both processors are in the debugger
   (`IMultiCpuDebugMachine`: 8085, z80). Option `graphics` (fitted / none, .ini line and help in
   its description) keeps set-up byte 0Bh at `G` when fitted. ASSUMED until the board is
-  photographed: NMI from the main board's frame tick, Z80 at 4 MHz (BUGS.md).
+  photographed: NMI from the main board's frame tick, Z80 at 4 MHz.
 - One picture: `Tdv2200CombinedDisplay` (720 x 350) shows the text screen with the graphics
   dots overlaid; the hosts show it. Which picture-memory column is dot 0 follows the display
   chip's sync position as the firmware pairs them. ESC FF in graphics mode erases the text
@@ -84,7 +84,7 @@
 - Light pen from the host mouse (`IAbsolutePointerMachine`, `IPointerInputMachine`): button 1
   is the pen touching the screen. The pen address goes into the display chip's light pen
   registers (new `MC6845CRTC.StrobeLightPen`, the LPSTB pin), and port 60 is reconstructed
-  from the firmware's sums (BUGS.md); the firmware reports the clicked dot.
+  from the firmware's sums; the firmware reports the clicked dot.
 - `TdvTerminalMachine.ConfigureModelArg`: a model's own machine switches.
 - Built-in ROM dumps and `[MachineRom]` slots with MD5s for U93, U32, U27, U55, U63 and the
   keyboard ROM, U61 and U53 (graphics board).

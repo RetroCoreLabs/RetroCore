@@ -14,11 +14,11 @@ emulation framework.
 
 - The TD720 graphics board (its own Z80, firmware "TD720 FW067 V1.4", Digital Engineering 1984)
   running in step with the main board; option `graphics=fitted` (default) or `none`. Its Z80
-  clock and the source of its NMI tick are assumed until the real board is seen (BUGS.md).
+  clock and the source of its NMI tick are assumed until the real board is seen.
 
 - Text and graphics on one screen in both hosts (retrocore-cli and the desktop app), an
   on-screen 4580 keyboard, and the light pen on mouse clicks. How the two pictures line up on
-  the real terminal is not known yet. Open work: `TODO.md`.
+  the real terminal is not known yet.
 
 ## Keyboard lamps and the line
 
