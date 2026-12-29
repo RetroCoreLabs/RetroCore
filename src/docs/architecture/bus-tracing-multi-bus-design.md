@@ -573,9 +573,9 @@ Each test also checks the cost rule: with no recorder on, the tap field is null.
 Where the code is:
 - `Emulated.HW/ND/CPU/ND100/` (the CPU), `Emulated.HW/ND/CPU/NDBUS/` (54 files: the device base
   and the devices) and `Emulated.Machines/ND/ND100/` (the machine and its memory/bus).
-- The NuGet side has nothing yet. `src/CPU/RetroCore.CPU.ND100` and `Machines.ND100`
-  hold only `TODO.md` (status "deferred"). `Chips.NorskData` holds only the octobus adapter chip
-  (OBCON).
+- In this repository the same code is in `src/CPU/RetroCore.CPU.ND100` (the CPU),
+  `src/Buses/RetroCore.Buses.NDBus` (the device base and the cards) and
+  `src/Machines/NorskData/RetroCore.Machines.ND100` (the machine and its memory).
 
 There is no live "NDBus" class. The old `NDBusMaster` is marked obsolete
 (`Emulated.HW/ND/CPU/NDBUS/NDBusMaster.cs:21`). The bus today is `ND100Memory`, which implements
