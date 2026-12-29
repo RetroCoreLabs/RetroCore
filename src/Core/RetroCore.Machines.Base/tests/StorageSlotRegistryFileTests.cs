@@ -45,11 +45,13 @@ namespace RetroCore.Machines.Base.Tests
             string path = MakeFile("a.img");
 
             Assert.That(registry.MountFile("slot", 0, path, false), Is.True);
-            Assert.That(holder.Stream, Is.Not.Null);
+            Stream? opened = holder.Stream;
+            Assert.That(opened, Is.Not.Null);
             Assert.That(CanOpenExclusively(path), Is.False, "the mounted file is held open while mounted");
 
             Assert.That(registry.Unmount("slot", 0), Is.True);
-            Assert.That(CanOpenExclusively(path), Is.True, "eject must let go of the file");
+            Assert.That(opened!.CanRead, Is.False, "eject closes the stream");
+            Assert.That(CanSoonOpenExclusively(path), Is.True, "eject must let go of the file");
         }
 
         [Test]
@@ -62,7 +64,7 @@ namespace RetroCore.Machines.Base.Tests
             Assert.That(registry.MountFile("slot", 0, first, false), Is.True);
             Assert.That(registry.MountFile("slot", 0, second, false), Is.True);
 
-            Assert.That(CanOpenExclusively(first), Is.True, "the replaced media's file is closed");
+            Assert.That(CanSoonOpenExclusively(first), Is.True, "the replaced media's file is closed");
             Assert.That(CanOpenExclusively(second), Is.False, "the new media's file is held");
             Assert.That(registry.Unmount("slot", 0), Is.True);
         }
@@ -78,7 +80,7 @@ namespace RetroCore.Machines.Base.Tests
             holder.Refuse = true;
             Assert.That(registry.MountFile("slot", 0, bad, false), Is.False);
 
-            Assert.That(CanOpenExclusively(bad), Is.True, "the refused file is closed at once");
+            Assert.That(CanSoonOpenExclusively(bad), Is.True, "the refused file is closed at once");
             Assert.That(CanOpenExclusively(good), Is.False, "the media still in the unit keeps its file");
             Assert.That(registry.Unmount("slot", 0), Is.True);
         }
@@ -92,7 +94,7 @@ namespace RetroCore.Machines.Base.Tests
             Assert.That(registry.MountFile("slot", 0, path, false), Is.True);
             Assert.That(registry.UnregisterSlot("slot"), Is.True);
 
-            Assert.That(CanOpenExclusively(path), Is.True);
+            Assert.That(CanSoonOpenExclusively(path), Is.True);
         }
 
         private static StorageSlotRegistry NewRegistry(out StreamHolder holder)
@@ -125,6 +127,17 @@ namespace RetroCore.Machines.Base.Tests
             string path = Path.Combine(_folder, name);
             File.WriteAllBytes(path, new byte[512]);
             return path;
+        }
+
+        // A file this new can be held for a moment by the virus scanner, so a file that must be free is
+        // asked for again for up to two seconds. One we still hold ourselves stays held.
+        private static bool CanSoonOpenExclusively(string path)
+        {
+            for (long end = Environment.TickCount64 + 2000; ; System.Threading.Thread.Sleep(20))
+            {
+                if (CanOpenExclusively(path)) return true;
+                if (Environment.TickCount64 >= end) return false;
+            }
         }
 
         private static bool CanOpenExclusively(string path)
