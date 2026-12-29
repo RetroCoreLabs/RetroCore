@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added
+- Source lines, for every CPU whose symbols have line numbers: `setBreakpoints` places a breakpoint on a
+  line (or on the next line with code, up to ten lines down), a stack frame carries its file and line,
+  and `loadedSources` and `breakpointLocations` answer from the symbols. A line that cannot be placed
+  comes back unverified with the reason.
+
+### Changed
+- `setInstructionBreakpoints` no longer removes breakpoints set by `setFunctionBreakpoints`. An address
+  that more than one list names keeps its breakpoint until the last of them lets go.
+
 ### Fixed
 - `listDataBreakpoints` lists the memory breakpoints by number. Before, the order changed when one was taken away.
 - `listDataBreakpoints` gives each entry also as `setDataBreakpoints` takes it (`dataBreakpoint`), and a

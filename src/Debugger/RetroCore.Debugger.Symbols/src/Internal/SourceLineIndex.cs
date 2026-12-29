@@ -40,13 +40,118 @@ namespace RetroCore.Debugger.Symbols.Internal
             public Row(int line, uint pc) { Line = line; Pc = pc; }
         }
 
+        /// <summary>
+        /// One row of the table from address to line: from this address on, up to the next row, the
+        /// code belongs to this line.
+        /// </summary>
+        public readonly struct AddressRow
+        {
+            /// <summary>
+            /// The first address of the row.
+            /// </summary>
+            public uint Pc { get; }
+
+            /// <summary>
+            /// The file, as numbered by the <see cref="FilePathInterner"/>.
+            /// </summary>
+            public uint FileId { get; }
+
+            /// <summary>
+            /// The line, counted from 1. 0 = no line is known from here on: a function without lines
+            /// begins, and the lines of the code in front of it do not reach into it.
+            /// </summary>
+            public int Line { get; }
+
+            /// <summary>
+            /// Makes a row.
+            /// </summary>
+            /// <param name="pc">
+            /// The first address of the row.
+            /// </param>
+            /// <param name="fileId">
+            /// The number of the file.
+            /// </param>
+            /// <param name="line">
+            /// The line, counted from 1, or 0 for no line.
+            /// </param>
+            public AddressRow(uint pc, uint fileId, int line)
+            {
+                Pc = pc;
+                FileId = fileId;
+                Line = line;
+            }
+        }
+
         // Sorted by Line ascending, then Pc ascending within the same Line.
         private readonly Dictionary<uint, Row[]> _byFileId;
 
+        // Sorted by Pc ascending; one row for each address.
+        private readonly AddressRow[] _byAddress;
+
         /// <summary>Construct the read-only index from a frozen per-file map.</summary>
         public SourceLineIndex(Dictionary<uint, Row[]> byFileId)
+            : this(byFileId, Array.Empty<AddressRow>())
+        {
+        }
+
+        /// <summary>
+        /// Constructs the index with both directions: from line to address and from address to line.
+        /// </summary>
+        /// <param name="byFileId">
+        /// The rows of each file, sorted by line and then by address.
+        /// </param>
+        /// <param name="byAddress">
+        /// The rows from address to line, sorted by address, one for each address.
+        /// </param>
+        public SourceLineIndex(Dictionary<uint, Row[]> byFileId, AddressRow[] byAddress)
         {
             _byFileId = byFileId ?? throw new ArgumentNullException(nameof(byFileId));
+            _byAddress = byAddress ?? throw new ArgumentNullException(nameof(byAddress));
+        }
+
+        /// <summary>
+        /// Finds the line that the code at an address belongs to. Allocates nothing.
+        /// </summary>
+        /// <param name="address">
+        /// The address to look up.
+        /// </param>
+        /// <param name="fileId">
+        /// The number of the file.
+        /// </param>
+        /// <param name="line">
+        /// The line, counted from 1.
+        /// </param>
+        /// <returns>
+        /// False when no line is known for the address.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public bool TryFindLine(uint address, out uint fileId, out int line)
+        {
+            int lo = 0;
+            int hi = _byAddress.Length - 1;
+            int best = -1;
+            while (lo <= hi)
+            {
+                int mid = lo + ((hi - lo) >> 1);
+                if (_byAddress[mid].Pc <= address)
+                {
+                    best = mid;
+                    lo = mid + 1;
+                }
+                else
+                {
+                    hi = mid - 1;
+                }
+            }
+            if (best < 0 || _byAddress[best].Line == 0)
+            {
+                fileId = 0;
+                line = 0;
+                return false;
+            }
+            fileId = _byAddress[best].FileId;
+            line = _byAddress[best].Line;
+            return true;
         }
 
         /// <summary>Empty index — used by providers without source-line info.</summary>

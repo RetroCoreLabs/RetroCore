@@ -90,8 +90,8 @@ drives the full handshake:
 - Reverse requests aren't forwarded on TCP. If VS Code uses `runInTerminal`
   over TCP (non-default), the adapter will time out. Mitigation: start via
   stdio as documented above.
-- Source-line breakpoints (`setBreakpoints` on a real source) return an empty
-  verified list — the generic base adapter has no symbol table. Machine-specific
-  adapters that provide a line→PC map should override the handler.
+- Source-line breakpoints (`setBreakpoints` on a real source) need symbols with
+  line numbers on the CPU. Without them each breakpoint comes back with
+  `verified: false` and a message that says why.
 - `exceptionInfo.breakMode` always returns `"always"` — real adapters with
   exception-filter support override.
