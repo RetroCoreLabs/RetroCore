@@ -12,6 +12,7 @@ using System.Collections.Generic;
 using System.IO;
 using RetroCore.Abstractions;
 using RetroCore.Common.Format;
+using RetroCore.Debugger.Symbols.Readers.SourceMap;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.ND100.ProgramFiles;
 
@@ -94,13 +95,13 @@ namespace RetroCore.Machines.ND100
             for (int i = 0; i < image.Parts.Count; i++) CheckPlace(image, image.Parts[i]);
 
             // The names are read before memory is touched: a file with a damaged symbol table changes nothing.
-            NdProgramSymbols? symbols = path == null ? null : ReadProgramSymbols(path, reader, file);
+            ProgramSymbols? symbols = path == null ? null : ReadProgramSymbols(path, reader, file);
 
             for (int i = 0; i < image.Parts.Count; i++) PlacePart(image, image.Parts[i]);
             NDcpu.CpuRegisters.PC = (uint)(image.EntryPoint ?? image.Parts[0].Address * (ulong)image.BytesPerAddress / 2);
 
             // The names of the program loaded before do not belong to this one.
-            if (symbols != null || NDcpu.SymbolProvider is NdProgramSymbols) NDcpu.SymbolProvider = symbols;
+            if (symbols != null || NDcpu.SymbolProvider is ProgramSymbols) NDcpu.SymbolProvider = symbols;
             return true;
         }
 
@@ -111,7 +112,7 @@ namespace RetroCore.Machines.ND100
             return image;
         }
 
-        private static NdProgramSymbols? ReadProgramSymbols(string path, ProgramFileReader? reader, byte[] file)
+        private static ProgramSymbols? ReadProgramSymbols(string path, ProgramFileReader? reader, byte[] file)
         {
             string mapPath = Path.ChangeExtension(path, ".srcmap");
             return NdProgramSymbols.Read(

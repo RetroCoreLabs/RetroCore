@@ -21,6 +21,8 @@ dependency on the readers.
   `ViceLabelProvider` is the first concrete `ISymbolProvider` impl.
 - **`nm` reader** (`src/Readers/Nm/`) and **Macintosh ROM map reader**
   (`src/Readers/MacRom/`), each with its provider.
+- **Source map reader** (`src/Readers/SourceMap/`) — `ProgramSymbolBuilder` for the maps of the Norsk Data
+  linkers and for names that a machine reads from its own program files.
 - **Benchmarks** (`benchmarks/`) — `SymbolLookupBenchmarks` with
   `[MemoryDiagnoser]` for the Bucket-1 hot-path lookups.
 

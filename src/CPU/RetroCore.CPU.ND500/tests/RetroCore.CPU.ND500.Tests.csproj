@@ -24,6 +24,10 @@
     <ProjectReference Include="..\..\RetroCore.CPU.ND500.Assembler\src\RetroCore.CPU.ND500.Assembler.csproj" />
     <!-- The command dispatcher, for the tests of the nd500.* commands. -->
     <ProjectReference Include="..\..\..\Commands\RetroCore.Commands\src\RetroCore.Commands.csproj" />
+    <!-- The shared debugger and its client, for the tests that launch an ND-500 program in a debugger session. -->
+    <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Dap.Client\src\RetroCore.Debugger.Dap.Client.csproj" />
+    <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Dap.Server\src\RetroCore.Debugger.Dap.Server.csproj" />
+    <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Dap.Protocol\src\RetroCore.Debugger.Dap.Protocol.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="RetroCore.Testing" />

@@ -268,6 +268,42 @@ namespace RetroCore.CPU.ND500.Tests.Commands
             Assert.That(_machine.IsDomLoaded, Is.False);
         }
 
+        /// <summary>
+        /// The debugger's load of a program refuses the same file with the reason, before it takes out the program
+        /// that is there.
+        /// </summary>
+        [Test]
+        public void ProgramLoad_WithALinkedSegmentThatIsMissing_IsRefused()
+        {
+            Assert.That(_machine.LoadProgramFile(WriteDomainFile("PROG", 1, 1, linkedName: null), false), Is.True);
+            string file = WriteDomainFile("LINKED", 1, 1, linkedName: "RUNTIME");
+
+            Assert.That(((IProgramLoadable)_machine).TryLoadProgramFile(file, false, out string problem), Is.False);
+
+            Assert.That(problem, Does.Contain("segment 2 (octal)").And.Contain("RUNTIME.seg"));
+            Assert.That(Cpu.GetLoadedDomains()[1].DomainName, Is.EqualTo("PROG"));
+        }
+
+        /// <summary>
+        /// The debugger has the names of the domain that executes: they change with every switch.
+        /// </summary>
+        [Test]
+        public void DomainSwitch_GivesTheDebuggerTheNamesOfThatDomain()
+        {
+            string first = WriteDomainFile("FIRST", 1, 1, linkedName: null);
+            File.WriteAllText(Path.ChangeExtension(first, ".map"), "FUNC:START1 -> 0x08000004\n");
+            string second = WriteDomainFile("SECOND", 1, 1, linkedName: null);
+            File.WriteAllText(Path.ChangeExtension(second, ".map"), "FUNC:START2 -> 0x08000004\n");
+
+            Run("nd500.domain.load " + first);
+            Assert.That(Cpu.SymbolProvider!.TryResolveName("START1", out _), Is.True);
+            Run("nd500.domain.load " + second);
+            Assert.That(Cpu.SymbolProvider!.TryResolveName("START2", out _), Is.True);
+            Run("nd500.domain.switch 1");
+            Assert.That(Cpu.SymbolProvider!.TryResolveName("START1", out _), Is.True);
+            Assert.That(Cpu.SymbolProvider!.TryResolveName("START2", out _), Is.False);
+        }
+
         [Test]
         public void DomainCommands_RefuseWhatIsNotThere()
         {

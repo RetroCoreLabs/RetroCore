@@ -26,6 +26,7 @@ using RetroCore.Debugger.Dap.Protocol.Requests;
 using RetroCore.Debugger.Dap.Protocol.Responses;
 using RetroCore.Debugger.Dap.Protocol.Types;
 using RetroCore.Debugger.Dap.Server;
+using RetroCore.Debugger.Symbols.Readers.SourceMap;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.ND100.ProgramFiles;
 using RetroCore.Testing;
@@ -126,7 +127,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         public void Symbols_OfALinkedProgram()
         {
             string path = TestDataFiles.Require(Area, "lines.out");
-            NdProgramSymbols symbols = NdProgramSymbols.Read(
+            ProgramSymbols symbols = NdProgramSymbols.Read(
                 NdAoutFile.Parse(File.ReadAllBytes(path)),
                 File.ReadAllText(TestDataFiles.Require(Area, "lines.srcmap")),
                 path)!;
@@ -153,7 +154,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         public void Symbols_OfAnObjectFile_LinesAbove255()
         {
             string path = TestDataFiles.Require(Area, "far.o");
-            NdProgramSymbols symbols = NdProgramSymbols.Read(NdAoutFile.Parse(File.ReadAllBytes(path)), null, path)!;
+            ProgramSymbols symbols = NdProgramSymbols.Read(NdAoutFile.Parse(File.ReadAllBytes(path)), null, path)!;
             Assert.That(symbols.FindAddress("far.c", 307).Address, Is.EqualTo(Octal("13")));
             Assert.That(symbols.FindAddress("far.c", 316).Address, Is.EqualTo(Octal("62")));
             Assert.That(symbols.GetExecutableLines("far.c", 1, 255), Is.Empty);

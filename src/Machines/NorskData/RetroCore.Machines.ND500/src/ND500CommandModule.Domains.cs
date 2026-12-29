@@ -423,6 +423,7 @@ namespace RetroCore.Machines.ND500
                 // Not started by the loader: first it must be known that all its segments are there.
                 string report = found.LoadDOMFile(file, target, autoStart: false, verbose: verbose);
                 if (verbose) ctx.Output.WriteLine(report);
+                (ctx.Host as ND500Machine)?.KeepNames(target, file);
                 CpuND500.LoadedDomainInfo info = found.GetLoadedDomains()[target];
                 ctx.Output.WriteLine("Loaded " + name + " into domain " + Short(target));
                 WriteSegments(info, ctx);
@@ -455,7 +456,9 @@ namespace RetroCore.Machines.ND500
         private static void SwitchTo(ICommandContext ctx, CpuND500 cpu, byte domain)
         {
             cpu.SwitchToDomain(domain);
-            (ctx.Host as ND500Machine)?.ProgramIsLoaded();
+            ND500Machine? machine = ctx.Host as ND500Machine;
+            machine?.UseNames(domain);
+            machine?.ProgramIsLoaded();
             ctx.Output.WriteLine("Executing domain " + Short(domain) + ", program counter " + Address(cpu.regs.PC));
         }
 
