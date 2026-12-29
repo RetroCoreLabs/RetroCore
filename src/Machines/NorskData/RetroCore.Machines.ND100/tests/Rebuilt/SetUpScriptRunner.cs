@@ -43,6 +43,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             CommandRegistry registry = new CommandRegistry();
             registry.AddModule(new ND100CommandModule());
+            registry.AddModule(new RetroCore.Machines.ND500.ND500CommandModule());
             registry.AddModule(new RetroCore.Commands.BuiltIn.Modules.SymbolCommandModule());
             registry.AddModule(new RetroCore.Commands.BuiltIn.Modules.MachineCommandModule(new OneMachineSession(machine), new NoCatalogue()));
             if (debugger != null) registry.AddModule(new RetroCore.Commands.BuiltIn.Modules.DebugCommandModule(debugger));

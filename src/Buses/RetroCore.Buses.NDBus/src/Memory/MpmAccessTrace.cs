@@ -663,7 +663,7 @@ namespace RetroCore.Buses.NDBus.Memory
     // backing RAM object, overriding the virtual Read/Write here captures EVERY side.
     // When the trace is disabled the overhead is one null/bool test.
     // ============================================================================
-    public sealed class TracingRam : RetroCore.SystemBus.Memory.RAM
+    public sealed class TracingRam : WriteWatchRam
     {
         private readonly MpmAccessTrace _trace;
 

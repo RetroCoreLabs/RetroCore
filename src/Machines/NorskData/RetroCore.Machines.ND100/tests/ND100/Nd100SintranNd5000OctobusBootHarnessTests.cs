@@ -271,7 +271,7 @@ namespace RetroCore.Machines.ND100.Tests
         private readonly object _consoleLock = new object();
         private int _bootAddress;
         private bool _pumpedOnce;
-        private Rebuilt.WriteWatchRam _watchRam = null!; // the card's shared memory, see Setup
+        private RetroCore.Buses.NDBus.Memory.WriteWatchRam _watchRam = null!; // the card's shared memory, see Setup
 
         private static string? EnsureWorkingCopy()
         {
@@ -387,7 +387,7 @@ namespace RetroCore.Machines.ND100.Tests
 
             // The shared memory with the write watch in it, in place before a processor is attached
             // (0x04 = MPM5, as the card itself marks it).
-            _watchRam = new Rebuilt.WriteWatchRam(MpmStart, MpmSize, "Octobus_SharedRAM") { MemoryType = 0x04 };
+            _watchRam = new RetroCore.Buses.NDBus.Memory.WriteWatchRam(MpmStart, MpmSize, "Octobus_SharedRAM") { MemoryType = 0x04 };
             _octobus.DeviceRAM = _watchRam;
             // Opt into the runaway guard: with the run thread ON, a fetch attempted while the
             // program MMU is disabled means the CPU was woken without valid context - trap it

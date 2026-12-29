@@ -47,10 +47,8 @@
   <ItemGroup>
     <!-- Miss old helper classes or old members; what and the way forward for each is in the
          plan, section 7.12. -->
-    <Compile Remove="ND100\Nd100SintranNd500BootHarnessTests.cs" />
     <!-- Tests of old debugger commands (plan section 8.2): each comes into the build with the
          command it tests. -->
-    <Compile Remove="Debugger\CommandTableBuildsTests.cs" />
     <Compile Remove="Debugger\Nd5000AttachMicrowordCommandTests.cs" />
     <!-- Waits for an answer (docs/ND-MOVE-QUESTIONS.md, question 33). -->
     <!-- The remote ND-110 check: needs the old ND-110 test helper and its client

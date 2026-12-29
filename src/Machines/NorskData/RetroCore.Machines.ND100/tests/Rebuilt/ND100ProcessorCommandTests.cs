@@ -52,6 +52,28 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             }
         }
 
+        // The nd500.* commands work on the processors behind the ND-100.
+        [Test]
+        public void ProcessorCommands_ReachTheProcessorThatIsNamed()
+        {
+            _script.RunText("device.add ND5000 0 --cpus=2\nnd500.mmu.show --cpu 2");
+            Assert.That(_script.Errors, Is.Empty);
+
+            _script.RunText("nd500.mmu.show --cpu 3");
+            Assert.That(_script.Errors, Is.Not.Empty, "there are two processors");
+        }
+
+        // SINTRAN decides what runs on them, so a command that loads a program is refused.
+        [Test]
+        public void ProcessorCommands_ThatLoad_AreRefusedBehindAnNd100()
+        {
+            _script.RunText("device.add ND5000 0 --cpus=1");
+            Assert.That(_script.Errors, Is.Empty);
+
+            _script.RunText("nd500.domain.unload 1");
+            Assert.That(_script.Errors, Is.Not.Empty);
+        }
+
         [Test]
         public void Nd5000Card_WithoutTheChoice_IsTheCardAlone()
         {

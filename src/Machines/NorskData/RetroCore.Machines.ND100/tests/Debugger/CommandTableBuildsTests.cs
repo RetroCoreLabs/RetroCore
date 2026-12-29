@@ -5,9 +5,10 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-using System.Collections.Generic;
-
 using NUnit.Framework;
+using RetroCore.Commands.Registry;
+using RetroCore.Hosting.Machines.Bootstrap;
+using RetroCore.Machines.ND100.Tests.Rebuilt;
 
 namespace RetroCore.Machines.ND100.Tests.Debugger
 {
@@ -37,15 +38,24 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
         [Test]
         public void CommandTable_Builds_WithoutDuplicateKeys()
         {
-            CommandParser parser = null;
+            // (Here the table is the command registry of a host program, with the modules of every
+            // package in it. It refuses two commands of one name, and lists a module it left out.)
+            CommandRegistry parser = null;
 
-            Assert.DoesNotThrow(() => { parser = new CommandParser(); },
+            Assert.DoesNotThrow(() => { parser = SetUpScriptRunner.ProgramStartedWith().Registry; },
                 "InitializeCommands threw while building the command table - almost certainly two "
                 + "commands registered under the same name (keys are compared case-insensitively "
                 + "after ToUpper). RetroCore.exe cannot start at all in this state.");
 
             Assert.That(parser, Is.Not.Null);
-            Assert.That(parser.GetCommandDictionary().Count, Is.GreaterThan(0),
+            // (A module is left out when this program lacks something it needs; that is meant so for the
+            // others. A Norsk Data module needs nothing, so one that is left out is a fault.)
+            for (int i = 0; i < parser.SkippedModules.Count; i++)
+            {
+                Assert.That(parser.SkippedModules[i].ModuleType.FullName, Does.Not.StartWith("RetroCore.Machines.ND"),
+                    parser.SkippedModules[i].Reason);
+            }
+            Assert.That(parser.AllModules.Count, Is.GreaterThan(0),
                 "the table built but is empty, which means nothing was registered");
         }
 
@@ -63,13 +73,18 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
         [Test]
         public void Nd500MachineInit_And_Nd500Attach_AreSeparateCommands()
         {
-            CommandParser parser = new CommandParser();
-            Dictionary<string, DebugCommand> commands = parser.GetCommandDictionary();
+            // (Here: "machine.create nd500" makes the stand-alone machine, "device.add ND500" puts
+            // the processor in an ND-100.)
+            CliBootstrapResult parser = SetUpScriptRunner.ProgramStartedWith();
+            CompiledCommand create = parser.Registry.FindCommand("machine.create");
+            CompiledCommand attach = parser.Registry.FindCommand("device.add");
 
-            Assert.That(commands.ContainsKey("ND500"), Is.True,
+            Assert.That(create, Is.Not.Null);
+            Assert.That(parser.Catalogue.FindById("nd500"), Is.Not.Null,
                 "the ND-500 machine-init command must still be registered under its own name");
+            Assert.That(attach, Is.Not.SameAs(create));
 
-            Assert.That(commands.ContainsKey("ND500 ATTACH"), Is.True,
+            Assert.That(attach, Is.Not.Null,
                 "the classic 3022 CPU attach must be registered as the two-word 'Nd500 attach'. "
                 + "A one-word 'Nd500' collides with the machine-init command above and kills the "
                 + "exe on startup.");

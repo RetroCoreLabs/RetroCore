@@ -348,7 +348,7 @@ namespace RetroCore.Machines.ND100.Tests
         private long Nd100TraceInstrCount()
         {
             if (_ndForTrace?.CpuRegisters == null) return 0;
-            return _ndForTrace.CpuRegisters.TotalInstructionsExecuted - _ndTraceStartInstr;
+            return _ndForTrace.TotalInstructionsExecuted - _ndTraceStartInstr;
         }
 
         /// <summary>Begin streaming a full ND-100 instruction trace to a scratchpad file for
@@ -361,18 +361,18 @@ namespace RetroCore.Machines.ND100.Tests
             if (cpu == null) { Flush($"[TRACE {tag}] cpu is not CpuND100 - trace NOT armed"); return ""; }
             _ndForTrace = cpu;
             _ndTraceTag = tag;
-            string path = Path.Combine(Path.GetDirectoryName(ImagePath)!, $"sintran-nd100-trace-{tag}.txt");
+            string path = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"sintran-nd100-trace-{tag}.txt");
 
             // Addresses come out HEX (CpuBase.Num2Str) - the offline resolver parses hex and maps to
             // octal SINTRAN-L symbol names, so the header just documents the columns.
             string gate = (gateLo.HasValue && gateHi.HasValue)
                 ? $" GATED to PC [0x{gateLo:X}, 0x{gateHi:X})"
                 : " (ungated)";
-            cpu.SetCpuTraceHeader($"# ND-100 instruction trace ({tag}); addresses HEX; format: ADDR BYTES DISASM | REGS;{gate}");
-            cpu.EnableTraceFile(path);              // AutoFlush StreamWriter
+            cpu.SetTraceHeader($"# ND-100 instruction trace ({tag}); addresses HEX; format: ADDR BYTES DISASM | REGS;{gate}");
+            cpu.EnableTraceFile(path); cpu.Tracer = cpu.CreateDisassemblyTracer(); cpu.TracingEnabled = true;              // AutoFlush StreamWriter
             cpu.SetTraceFileRange(gateLo, gateHi);  // PC-range TRIGGER: only in-range instructions are written
 
-            _ndTraceStartInstr = cpu.CpuRegisters?.TotalInstructionsExecuted ?? 0;
+            _ndTraceStartInstr = cpu.TotalInstructionsExecuted;
             _ndTraceArmed = true;
             Flush($"[TRACE {tag}] armed -> {path}{gate}");
             return path;
@@ -566,8 +566,8 @@ namespace RetroCore.Machines.ND100.Tests
             // relies on the same emulated servicer + csStore CS-load engine the app uses.
             if (_useRealCpu)
             {
-                var nd500mem = new GenericMachineMemory(Nd500MemBytes);
-                _nd500cpu = new CpuND500(new RetroCore.CPU.ND500.Registers(), new SystemBusAdapter(nd500mem));
+                var nd500mem = new RetroCore.SystemBus.MachineBuilder().Memory().Ram(0, Nd500MemBytes - 1, "RAM").Build();
+                _nd500cpu = new CpuND500(new RetroCore.CPU.ND500.Registers(), nd500mem);
             // Arm the demand-event ring so DumpDemandTrail can report the demand/grow counters and the
             // per-event trail. Opt-in via RETROCORE_ND500_DEMAND_TRAIL=<depth> so other tests/sessions
             // that share this fixture are unaffected. (2026-09-10; the ASI demand-zero it was built to verify was removed 2026-09-18.)
@@ -582,7 +582,7 @@ namespace RetroCore.Machines.ND100.Tests
             // Port B (ND-500) and direct C# writes to the same cell. Armed on the psn12 PTE cell to
             // catch the writer of 0 that clears 0x0FDC after the populate (the refault/eviction).
             // Opt-in via RETROCORE_ND500_RAMWATCH_ADDR (hex machine addr) + _SPAN. (2026-09-10.)
-            { var _rw = Environment.GetEnvironmentVariable("RETROCORE_ND500_RAMWATCH_ADDR"); if (!string.IsNullOrEmpty(_rw)) { var _ram = _nd500cpu.PteProbeMpmRam(); if (_ram != null) { var _off = _ram.WatchWriteAtMachineAddress(Convert.ToUInt32(_rw, 16)); var _rws = Environment.GetEnvironmentVariable("RETROCORE_ND500_RAMWATCH_SPAN"); _ram.WatchWriteSpan = string.IsNullOrEmpty(_rws) ? 8u : Convert.ToUInt32(_rws, 16); _ram.WatchWriteMax = 60000; _ram.WatchWriteLog.Clear(); Flush($"[RAMWATCH] armed machineAddr=0x{Convert.ToUInt32(_rw, 16):X8} -> offset=0x{_off:X8} span=0x{_ram.WatchWriteSpan:X} ramInstance={_ram.InstanceId}"); } } }
+            { var _rw = Environment.GetEnvironmentVariable("RETROCORE_ND500_RAMWATCH_ADDR"); if (!string.IsNullOrEmpty(_rw)) { var _ram = (RetroCore.Buses.NDBus.Memory.WriteWatchRam)_nd500cpu.PteProbeMpmRam(); if (_ram != null) { var _off = _ram.WatchWriteAtMachineAddress(Convert.ToUInt32(_rw, 16)); var _rws = Environment.GetEnvironmentVariable("RETROCORE_ND500_RAMWATCH_SPAN"); _ram.WatchWriteSpan = string.IsNullOrEmpty(_rws) ? 8u : Convert.ToUInt32(_rws, 16); _ram.WatchWriteMax = 60000; _ram.WatchWriteLog.Clear(); Flush($"[RAMWATCH] armed machineAddr=0x{Convert.ToUInt32(_rw, 16):X8} -> offset=0x{_off:X8} span=0x{_ram.WatchWriteSpan:X} ramInstance={_ram.InstanceId}"); } } }
                 // THE UNCAPPED MON TRAIL (ND500_MONLOG=<path>): every call and answer streamed to
                 // a file. The bridge had this since 2026-08-25 and only the ND500UC boot harness
                 // called it - an instrument with no caller on THIS lane. Wired 2026-09-02 because
@@ -981,9 +981,9 @@ namespace RetroCore.Machines.ND100.Tests
                 // is spinning un-parked at PC=0, park it into WAIT. If status now completes, the
                 // diagnosis + fix are confirmed WITHOUT touching the frozen CpuND500/NDBusND500IF.
                 if (_reparkOnSpin && _nd500cpu != null && _nd500cpu.regs.PC == 0
-                    && (_nd500cpu.regs.stopMode & StopMode.WAIT) == StopMode.NONE)
+                    && (_nd500cpu.StopMode & StopMode.WAIT) == StopMode.NONE)
                 {
-                    _nd500cpu.regs.stopMode = StopMode.WAIT;
+                    _nd500cpu.EnterStopMode(StopMode.WAIT, "");
                     reparks++;
                 }
 
@@ -1149,7 +1149,7 @@ namespace RetroCore.Machines.ND100.Tests
                       + $" hw={_nd500cpu.LastRiomHalfwords}";
                 _nd500cpu.WatchRecordAddress = savedWatch;
             }
-            return $"[{label}] ND-500 PC=0x{(uint)r.PC:X8} P1=0x{r.P1:X8} stopMode={r.stopMode} "
+            return $"[{label}] ND-500 PC=0x{(uint)r.PC:X8} P1=0x{r.P1:X8} stopMode={_nd500cpu.StopMode} "
                  + $"3022.STATUS=0x{(ushort)_nd500if.Read(2):X4}" + chain;
         }
 
@@ -1183,7 +1183,7 @@ namespace RetroCore.Machines.ND100.Tests
             if (_nd500cpu != null)
             {
                 var r = _nd500cpu.regs;
-                Flush($"[SWAPMAP] CpuND500 regs: PC=0x{(uint)r.PC:X8} CAD=0x{r.CAD:X8} CED=0x{r.CED:X8} stopMode={r.stopMode}");
+                Flush($"[SWAPMAP] CpuND500 regs: PC=0x{(uint)r.PC:X8} CAD=0x{r.CAD:X8} CED=0x{r.CED:X8} stopMode={_nd500cpu.StopMode}");
             }
             // 21B image: firstReg + regCount x (2 ND-100 words per register, high halfword first
             // per the INFERRED layout). Print register index + assembled 32-bit value so we can
@@ -1758,6 +1758,7 @@ namespace RetroCore.Machines.ND100.Tests
             // hand. Ten is comfortably past the measured turn at about four.
             const int Placements = 10;
             int firstFailure = -1;
+            int placementsThatRan = 0;
             for (int i = 1; i <= Placements; i++)
             {
                 int at = ConsoleLength();
@@ -1771,6 +1772,7 @@ namespace RetroCore.Machines.ND100.Tests
                 bool ran = tail.Contains("CPU type");
                 Flush($"[PLACEMENT {i}] ran={ran} illegalPhysicalSegment={broke}");
                 if (broke && firstFailure < 0) firstFailure = i;
+                if (ran) placementsThatRan++;
 
                 // OUR OWN ACCOUNT, PER PLACEMENT, so the turn can be watched happening rather
                 // than inferred from the console after the fact. If any of these counters
@@ -1796,7 +1798,12 @@ namespace RetroCore.Machines.ND100.Tests
             // plus the per-placement counters, which say WHICH iteration turns and what our own
             // side was doing at that moment. Turn it into an assertion once the cause is known,
             // so a fix cannot regress silently.
-            Assert.Pass($"captured: first failing placement = {verdict} of {Placements}");
+            // The cause is known: two gaps in the order between the ND-100's thread and the ND-500's
+            // (CpuND500.ProcessControl.cs). When no program runs at all, look for "ND-500(0) timeout"
+            // in the transcript: SINTRAN's clock follows the PC's clock here and every ND-500
+            // instruction is written to the trace, so on an overloaded PC the ND-500 is too slow.
+            Assert.That(firstFailure, Is.EqualTo(-1), $"placement {verdict} of {Placements} ended in 'Illegal physical segment'");
+            Assert.That(placementsThatRan, Is.EqualTo(Placements), "every placement ran the program to its report");
         }
 
         // =====================================================================
@@ -2264,9 +2271,9 @@ namespace RetroCore.Machines.ND100.Tests
             if (_nd500cpu != null)
             {
                 _nd500cpu.InstructionTraceDepth = 512;
-                nd500TracePath = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(ImagePath)!, "ledb03-nd500-run-trace.txt");
+                nd500TracePath = System.IO.Path.Combine(TestContext.CurrentContext.WorkDirectory, "ledb03-nd500-run-trace.txt");
                 try { if (System.IO.File.Exists(nd500TracePath)) System.IO.File.Delete(nd500TracePath); } catch { }
-                try { _nd500cpu.EnableTraceFile(nd500TracePath); Flush($"[LED-B03] ND-500 run trace armed -> {nd500TracePath}"); }
+                try { _nd500cpu.EnableTraceFile(nd500TracePath); _nd500cpu.Tracer = _nd500cpu.CreateDisassemblyTracer(); _nd500cpu.TracingEnabled = true; Flush($"[LED-B03] ND-500 run trace armed -> {nd500TracePath}"); }
                 catch (System.Exception ex) { Flush($"[LED-B03] trace arm failed: {ex.Message}"); }
             }
             // Raise the log level so the MMU fault detail (Logger.Log) reaches the test output.
@@ -2906,7 +2913,7 @@ namespace RetroCore.Machines.ND100.Tests
             // The mount is in-memory, so without this every install step above dies with the test.
             // ALWAYS a NEW file: the source image is never written to, and ExportPack refuses the
             // destination outright if it resolves to the same path.
-            ExportPack(@"D:\\BIGDISK0-L-ALLDOMS-FIXED.IMG");
+            ExportPack(Path.Combine(TestContext.CurrentContext.WorkDirectory, "BIGDISK0-L-ALLDOMS-FIXED.IMG"));
 
             DumpConsole("install-vendor-procedure");
         }
@@ -2997,7 +3004,7 @@ namespace RetroCore.Machines.ND100.Tests
             //   CONVDOM_EXPORT (the pack to write out).
             string cdSource = Environment.GetEnvironmentVariable("CONVDOM_SOURCE") ?? "(PACK-ONE:DOMAIN-USER)WP-DUMMY-ENCRYPT";
             string cdDest = Environment.GetEnvironmentVariable("CONVDOM_DEST") ?? "WPD-COPY";
-            string cdExport = Environment.GetEnvironmentVariable("CONVDOM_EXPORT") ?? @"D:\\BIGDISK0-L-CONVDOM-REG.IMG";
+            string cdExport = Environment.GetEnvironmentVariable("CONVDOM_EXPORT") ?? Path.Combine(TestContext.CurrentContext.WorkDirectory, "BIGDISK0-L-CONVDOM-REG.IMG");
             Step("copy-domain", 60_000, "Source-domain", "Source", "source", "SOURCE", "NLL:", "Nll:");
             Step(cdSource, 60_000,
                  "Destination-domain", "Destination", "destination", "DESTINATION", "NLL:", "Nll:");
@@ -3132,7 +3139,7 @@ namespace RetroCore.Machines.ND100.Tests
                     && _microwordAdapter.LastStopMcno == 1;
             }
             if (_nd500cpu == null || _bridge == null) return false;
-            if ((_nd500cpu.regs.stopMode & StopMode.WAIT) == 0) return false;
+            if ((_nd500cpu.StopMode & StopMode.WAIT) == 0) return false;
 
             var log = _bridge.MonCallLog;
             if (log == null || log.Count == 0) return false;
@@ -3188,8 +3195,8 @@ namespace RetroCore.Machines.ND100.Tests
                     return;
                 }
             }
-            var nd500mem = new GenericMachineMemory(Nd500MemBytes);
-            _nd500cpu = new CpuND500(new RetroCore.CPU.ND500.Registers(), new SystemBusAdapter(nd500mem));
+            var nd500mem = new RetroCore.SystemBus.MachineBuilder().Memory().Ram(0, Nd500MemBytes - 1, "RAM").Build();
+            _nd500cpu = new CpuND500(new RetroCore.CPU.ND500.Registers(), nd500mem);
             // Arm the demand-event ring so DumpDemandTrail can report the demand/grow counters and the
             // per-event trail. Opt-in via RETROCORE_ND500_DEMAND_TRAIL=<depth> so other tests/sessions
             // that share this fixture are unaffected. (2026-09-10; the ASI demand-zero it was built to verify was removed 2026-09-18.)
@@ -3346,7 +3353,7 @@ namespace RetroCore.Machines.ND100.Tests
             // Port B (ND-500) and direct C# writes to the same cell. Armed on the psn12 PTE cell to
             // catch the writer of 0 that clears 0x0FDC after the populate (the refault/eviction).
             // Opt-in via RETROCORE_ND500_RAMWATCH_ADDR (hex machine addr) + _SPAN. (2026-09-10.)
-            { var _rw = Environment.GetEnvironmentVariable("RETROCORE_ND500_RAMWATCH_ADDR"); if (!string.IsNullOrEmpty(_rw)) { var _ram = _nd500cpu.PteProbeMpmRam(); if (_ram != null) { var _off = _ram.WatchWriteAtMachineAddress(Convert.ToUInt32(_rw, 16)); var _rws = Environment.GetEnvironmentVariable("RETROCORE_ND500_RAMWATCH_SPAN"); _ram.WatchWriteSpan = string.IsNullOrEmpty(_rws) ? 8u : Convert.ToUInt32(_rws, 16); _ram.WatchWriteMax = 60000; _ram.WatchWriteLog.Clear(); Flush($"[RAMWATCH] armed machineAddr=0x{Convert.ToUInt32(_rw, 16):X8} -> offset=0x{_off:X8} span=0x{_ram.WatchWriteSpan:X} ramInstance={_ram.InstanceId}"); } } }
+            { var _rw = Environment.GetEnvironmentVariable("RETROCORE_ND500_RAMWATCH_ADDR"); if (!string.IsNullOrEmpty(_rw)) { var _ram = (RetroCore.Buses.NDBus.Memory.WriteWatchRam)_nd500cpu.PteProbeMpmRam(); if (_ram != null) { var _off = _ram.WatchWriteAtMachineAddress(Convert.ToUInt32(_rw, 16)); var _rws = Environment.GetEnvironmentVariable("RETROCORE_ND500_RAMWATCH_SPAN"); _ram.WatchWriteSpan = string.IsNullOrEmpty(_rws) ? 8u : Convert.ToUInt32(_rws, 16); _ram.WatchWriteMax = 60000; _ram.WatchWriteLog.Clear(); Flush($"[RAMWATCH] armed machineAddr=0x{Convert.ToUInt32(_rw, 16):X8} -> offset=0x{_off:X8} span=0x{_ram.WatchWriteSpan:X} ramInstance={_ram.InstanceId}"); } } }
             // The uncapped MON trail (ND500_MONLOG=<path>) - see the note at the Setup attach.
             // This is the attach the shared RunDomainUnderRealSintran runner actually uses.
             _bridge.OpenMonLogFromEnvironment();
@@ -3374,9 +3381,9 @@ namespace RetroCore.Machines.ND100.Tests
                 string traceName = "sintran-nd500-trace-"
                     + TestContext.CurrentContext.Test.Name.Replace("/", "-").Replace("\\", "-")
                     + ".txt";
-                string nd500TracePath = Path.Combine(Path.GetDirectoryName(ImagePath)!, traceName);
+                string nd500TracePath = Path.Combine(TestContext.CurrentContext.WorkDirectory, traceName);
                 try { if (File.Exists(nd500TracePath)) File.Delete(nd500TracePath); } catch { }
-                _nd500cpu.EnableTraceFile(nd500TracePath);  // AutoFlush StreamWriter (CpuBase)
+                _nd500cpu.EnableTraceFile(nd500TracePath); _nd500cpu.Tracer = _nd500cpu.CreateDisassemblyTracer(); _nd500cpu.TracingEnabled = true;  // AutoFlush StreamWriter (CpuBase)
                 Flush($"[D4] ND-500 swapper trace armed -> {nd500TracePath}");
             }
             Flush("[D4] real CpuND500 attached to 3022 (ND500), thread parked at WAIT (16 MB local bus + shared MPM Port B)");
@@ -6654,7 +6661,7 @@ namespace RetroCore.Machines.ND100.Tests
                 var sv = _nd500if.Servicer;
                 int exits;
                 sv.MonCallsByNumber.TryGetValue(0, out exits);
-                StopMode? stop = _nd500cpu != null ? _nd500cpu.regs.stopMode : (StopMode?)null;
+                StopMode? stop = _nd500cpu != null ? _nd500cpu.StopMode : (StopMode?)null;
                 Flush($"----- DID `{domain}` ACTUALLY RUN? ({tag}) -----");
                 Flush($"  MON 0B ExitFromProgram posted : {exits}   -> {(exits > 0 ? "reached its own exit" : "NEVER EXITED")}");
                 Flush($"  final stop mode               : {stop}   -> {(stop == StopMode.WAIT ? "STILL PARKED (a sample, not a terminal state)" : "not parked")}");
@@ -6737,7 +6744,7 @@ namespace RetroCore.Machines.ND100.Tests
                 // NOTE stopMode is a FLAGS field accumulated with |=, so CRASHED is STICKY - it
                 // is not proof that the crash happened during THIS step. LastDoubleFault carries
                 // the PC and the trap, which is what distinguishes a fresh crash from a stale bit.
-                Flush($"[STOP] stopMode={_nd500cpu.regs.stopMode} lastFaultingPC=0x{_nd500cpu.Registers.LastFaultingPC:X8}");
+                Flush($"[STOP] stopMode={_nd500cpu.StopMode} lastFaultingPC=0x{_nd500cpu.LastFaultingPC:X8}");
                 // The retired-PC trail, frozen at the faulting instruction. Compare against
                 // nd500-dis on the shipped PSEG: the first PC that is NOT a real instruction
                 // boundary is where our decoder lost a byte.
@@ -6787,7 +6794,7 @@ namespace RetroCore.Machines.ND100.Tests
                         bool _ok = _nd500cpu.PteProbeMpmRaw16(_a, out ushort _raw, out uint _mo);
                         Flush($"[PTEPROBE] phys 0x{_a:X8} readPhys16=0x{_rd:X4} rawMpm=" + (_ok ? $"0x{_raw:X4} (off 0x{_mo:X8})" : "(not MPM)"));
                     }
-                    var _ram = _nd500cpu.PteProbeMpmRam();
+                    var _ram = (RetroCore.Buses.NDBus.Memory.WriteWatchRam)_nd500cpu.PteProbeMpmRam();
                     if (_ram != null)
                     {
                         Flush($"[RAMWATCH] offset=0x{_ram.WatchWriteOffset:X8} span=0x{_ram.WatchWriteSpan:X} hits={_ram.WatchWriteLog.Count} ramInstance={_ram.InstanceId}");
@@ -6892,7 +6899,7 @@ namespace RetroCore.Machines.ND100.Tests
                 // class - a message whose effect is silently missing. Re-run every DOM program and read
                 // this line to catch non-handled messages. [Ronny 2026-09-12]
                 Flush("[MSGDELIVERY] " + _nd500if.Servicer.MessageDeliveryReport());
-                Flush($"[STOP] lastStopReason={_nd500cpu.Registers.LastStopReason ?? "(none)"}");
+                Flush($"[STOP] lastStopReason={_nd500cpu.LastStopReason ?? "(none)"}");
                 Flush($"[STOP] lastDoubleFault={_nd500cpu.LastDoubleFault ?? "(none)"}");
                 // COVERAGE BEFORE CONTENT. The ring below is only interpretable if the window
                 // is still aimed where it was armed - print that FIRST, so an empty dump can
@@ -7920,8 +7927,8 @@ namespace RetroCore.Machines.ND100.Tests
 
         private void AttachRealNd500CpuNow()
         {
-            var nd500mem = new GenericMachineMemory(Nd500MemBytes);
-            _nd500cpu = new CpuND500(new RetroCore.CPU.ND500.Registers(), new SystemBusAdapter(nd500mem));
+            var nd500mem = new RetroCore.SystemBus.MachineBuilder().Memory().Ram(0, Nd500MemBytes - 1, "RAM").Build();
+            _nd500cpu = new CpuND500(new RetroCore.CPU.ND500.Registers(), nd500mem);
             // Arm the demand-event ring so DumpDemandTrail can report the demand/grow counters and the
             // per-event trail. Opt-in via RETROCORE_ND500_DEMAND_TRAIL=<depth> so other tests/sessions
             // that share this fixture are unaffected. (2026-09-10; the ASI demand-zero it was built to verify was removed 2026-09-18.)
@@ -7936,7 +7943,7 @@ namespace RetroCore.Machines.ND100.Tests
             // Port B (ND-500) and direct C# writes to the same cell. Armed on the psn12 PTE cell to
             // catch the writer of 0 that clears 0x0FDC after the populate (the refault/eviction).
             // Opt-in via RETROCORE_ND500_RAMWATCH_ADDR (hex machine addr) + _SPAN. (2026-09-10.)
-            { var _rw = Environment.GetEnvironmentVariable("RETROCORE_ND500_RAMWATCH_ADDR"); if (!string.IsNullOrEmpty(_rw)) { var _ram = _nd500cpu.PteProbeMpmRam(); if (_ram != null) { var _off = _ram.WatchWriteAtMachineAddress(Convert.ToUInt32(_rw, 16)); var _rws = Environment.GetEnvironmentVariable("RETROCORE_ND500_RAMWATCH_SPAN"); _ram.WatchWriteSpan = string.IsNullOrEmpty(_rws) ? 8u : Convert.ToUInt32(_rws, 16); _ram.WatchWriteMax = 60000; _ram.WatchWriteLog.Clear(); Flush($"[RAMWATCH] armed machineAddr=0x{Convert.ToUInt32(_rw, 16):X8} -> offset=0x{_off:X8} span=0x{_ram.WatchWriteSpan:X} ramInstance={_ram.InstanceId}"); } } }
+            { var _rw = Environment.GetEnvironmentVariable("RETROCORE_ND500_RAMWATCH_ADDR"); if (!string.IsNullOrEmpty(_rw)) { var _ram = (RetroCore.Buses.NDBus.Memory.WriteWatchRam)_nd500cpu.PteProbeMpmRam(); if (_ram != null) { var _off = _ram.WatchWriteAtMachineAddress(Convert.ToUInt32(_rw, 16)); var _rws = Environment.GetEnvironmentVariable("RETROCORE_ND500_RAMWATCH_SPAN"); _ram.WatchWriteSpan = string.IsNullOrEmpty(_rws) ? 8u : Convert.ToUInt32(_rws, 16); _ram.WatchWriteMax = 60000; _ram.WatchWriteLog.Clear(); Flush($"[RAMWATCH] armed machineAddr=0x{Convert.ToUInt32(_rw, 16):X8} -> offset=0x{_off:X8} span=0x{_ram.WatchWriteSpan:X} ramInstance={_ram.InstanceId}"); } } }
         }
 
         /// <summary>
@@ -8293,7 +8300,7 @@ namespace RetroCore.Machines.ND100.Tests
                 TestContext.Out.WriteLine(lines[i]);
             try
             {
-                string outPath = Path.Combine(Path.GetDirectoryName(ImagePath)!, $"sintran-3022-trace-{tag}.txt");
+                string outPath = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"sintran-3022-trace-{tag}.txt");
                 File.WriteAllLines(outPath, lines);
                 TestContext.Out.WriteLine($"(full 3022 trace written to {outPath})");
             }
@@ -8310,7 +8317,7 @@ namespace RetroCore.Machines.ND100.Tests
             TestContext.Out.WriteLine(text);
             try
             {
-                string outPath = Path.Combine(Path.GetDirectoryName(ImagePath)!, $"sintran-boot-capture-{tag}.txt");
+                string outPath = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"sintran-boot-capture-{tag}.txt");
                 File.WriteAllText(outPath, text);
                 TestContext.Out.WriteLine($"(transcript written to {outPath})");
             }
@@ -8429,7 +8436,7 @@ namespace RetroCore.Machines.ND100.Tests
                 return;
 
             var cpu = _machine?.cpu as RetroCore.CPU.ND100.CpuND100;
-            if (cpu == null || cpu.SystemBus == null)
+            if (cpu == null || cpu.Bus == null)
             {
                 // A knob that can be ignored must say when it is - same rule as MPMWATCH above.
                 Flush($"[CODEDUMP {when}] NOT TAKEN although ND100_CODEDUMP='{spec}' is set: no ND-100 CPU "
@@ -8495,7 +8502,7 @@ namespace RetroCore.Machines.ND100.Tests
                         if ((i % 8) == 7) sb.Append('\n');
                         continue;
                     }
-                    ushort w = cpu.SystemBus.ReadMemory16((uint)phys * 2);
+                    ushort w = cpu.Bus.ReadMemory16((uint)phys * 2);
                     // LOW BYTE FIRST - see the byte-order note in the header comment. This is
                     // measured against nd100-dis, not assumed.
                     raw[i * 2] = (byte)(w & 0xFF);

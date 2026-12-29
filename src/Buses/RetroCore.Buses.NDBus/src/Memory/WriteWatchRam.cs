@@ -7,19 +7,24 @@
 
 using RetroCore.SystemBus.Memory;
 
-namespace RetroCore.Machines.ND100.Tests.Rebuilt
+namespace RetroCore.Buses.NDBus.Memory
 {
     /// <summary>
-    /// A memory that writes down who writes to one cell, for the ND-5000 start-up tests. A test
-    /// puts it in the Octobus card before the first processor is attached.
+    /// A memory that writes down who writes to one cell: the memory an ND-100 shares with an ND-500
+    /// or ND-5000. The ND-500 interface card's memory is built on it; for the Octobus card a test
+    /// puts one in before the first processor is attached.
     /// </summary>
     /// <remarks>
     /// In the old repository these members sat in the RAM class every machine uses, where each write
     /// paid for them. The ND bus and the ND-500 write the shared memory with <c>Write</c> and
     /// <c>Exchange</c> only (counted 2026-12-29: no call of <c>WriteFast</c>), so a derived class sees them all.
     /// </remarks>
-    internal sealed class WriteWatchRam : RAM
+    public class WriteWatchRam : RAM
     {
+        /// <summary>Makes a memory with the watch off.</summary>
+        /// <param name="startAddress">First address.</param>
+        /// <param name="length">Size in bytes.</param>
+        /// <param name="name">Name shown in lists.</param>
         public WriteWatchRam(uint startAddress, uint length, string name) : base(startAddress, length, name)
         {
         }
