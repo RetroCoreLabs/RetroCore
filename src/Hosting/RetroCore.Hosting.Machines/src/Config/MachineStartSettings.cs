@@ -48,6 +48,9 @@ namespace RetroCore.Hosting.Machines.Config
         /// <summary>The notes of the last <see cref="ApplyToAttached"/>.</summary>
         private readonly List<string> _lastNotes = new List<string>();
 
+        /// <summary>The notes of <see cref="_lastNotes"/> about a disk the machine did not take.</summary>
+        private readonly List<string> _lastDiskProblems = new List<string>();
+
         /// <summary>The machine the last <see cref="ApplyToAttached"/> was for (the one running).</summary>
         private object? _applied;
 
@@ -138,6 +141,17 @@ namespace RetroCore.Hosting.Machines.Config
         public IReadOnlyList<string> LastNotes
         {
             get { return _lastNotes; }
+        }
+
+        /// <summary>
+        /// Gets the notes of the last start about disks that did not go into their drive, most often
+        /// because another program writes to them. A host with a window keeps them in sight until they
+        /// are read: the machine runs with an empty drive.
+        /// </summary>
+        /// <value>The lines, oldest first; each is in <see cref="LastNotes"/> too.</value>
+        public IReadOnlyList<string> LastDiskProblems
+        {
+            get { return _lastDiskProblems; }
         }
 
         /// <summary>
@@ -445,6 +459,7 @@ namespace RetroCore.Hosting.Machines.Config
         {
             if (notes == null) throw new ArgumentNullException(nameof(notes));
             _lastNotes.Clear();
+            _lastDiskProblems.Clear();
             _applied = machine;
             MachineConfigStore? store = Store;
             if (store == null || machine is not MachineBase running) return;
@@ -668,9 +683,12 @@ namespace RetroCore.Hosting.Machines.Config
                     {
                         // Said, not only logged: a machine started with no window otherwise boots with an empty
                         // drive and no reason (2026-12-10, a second Sun-3 on a disk another one was writing).
-                        notes.Add("Setup '" + store.CurrentSetupName(key) + "': " + Path.GetFileName(capture.Path)
+                        string text = "Setup '" + store.CurrentSetupName(key) + "': " + Path.GetFileName(capture.Path)
                             + " was not mounted in " + capture.SlotId + " unit " + capture.Unit.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                            + ". " + (problem ?? "The machine refused it; machine.slots shows the slot.") + " The drive is empty.");
+                            + ". " + (problem ?? "The machine refused it; machine.slots shows the slot.") + " The drive is empty.";
+                        notes.Add(text);
+                        _lastDiskProblems.Add(text);
+                        RetroCore.Common.Logger.Log("[" + machine.GetType().Name + "] " + text, RetroCore.Common.Logger.LogLevel.Error);
                     }
                 }
             }

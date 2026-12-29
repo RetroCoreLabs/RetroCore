@@ -3929,6 +3929,11 @@ namespace RetroCore.Desktop
             {
                 ShowMountNotes();
             }
+            else if (action.Kind is DropActionKind.MountDisk or DropActionKind.MountTape or DropActionKind.MountHardDisk)
+            {
+                // It stays in sight, like a disk the start could not put in.
+                _frame.ErrorMessage = message;
+            }
 
             // Persist media changes so they come back on the next launch. A dropped
             // disk mounts read-only=false (see DropRouter.ApplyMount); a program load is
@@ -4045,16 +4050,23 @@ namespace RetroCore.Desktop
         }
 
         /// <summary>
-        /// Shows in the red strip why the machine's network is not there (a TAP card that does not
-        /// exist, a port in use) and what to do about it; takes the strip away when nothing is wrong.
+        /// Shows in the red strip what the machine started without and what to do about it: a disk another
+        /// program writes to, its network (a TAP card that does not exist, a port in use). Takes the strip
+        /// away when nothing is wrong.
         /// </summary>
         /// <remarks>
         /// The strip and not the status line: the text holds commands to copy, and the next status
         /// message would replace it.
         /// </remarks>
-        private void ShowNetworkProblem()
+        private void ShowStartProblems()
         {
-            _frame.ErrorMessage = _host.Engine.CurrentMachine?.Ethernet.HostNetworkProblem;
+            List<string> problems = new List<string>(_host.StartSettings.LastDiskProblems);
+            string? network = _host.Engine.CurrentMachine?.Ethernet.HostNetworkProblem;
+            if (network != null)
+            {
+                problems.Add(network);
+            }
+            _frame.ErrorMessage = problems.Count == 0 ? null : string.Join("\n", problems);
         }
 
         /// <summary>
@@ -4450,7 +4462,7 @@ namespace RetroCore.Desktop
                         SetStatus(commandLineNotes[i]);
                     }
                 }
-                ShowNetworkProblem();
+                ShowStartProblems();
 
                 // The machine's own startup.cli, after everything saved for it is back in place.
                 RunMachineStartupScript();
