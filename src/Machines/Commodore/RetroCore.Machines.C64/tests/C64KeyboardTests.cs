@@ -76,6 +76,53 @@ namespace RetroCore.Machines.C64.Tests
         }
 
         /// <summary>
+        /// The PC keys that are SHIFT and another key on a C64. The KERNAL puts the code of the key at $0277
+        /// (cursor left 157, up 145, F2, F4, F6, F8 137 to 140: Commodore 64 Programmer's Reference Guide,
+        /// appendix "ASCII and CHR$ codes").
+        /// </summary>
+        [TestCase(HostKey.Left, 157)]
+        [TestCase(HostKey.Up, 145)]
+        [TestCase(HostKey.F2, 137)]
+        [TestCase(HostKey.F4, 138)]
+        [TestCase(HostKey.F6, 139)]
+        [TestCase(HostKey.F8, 140)]
+        [TestCase(HostKey.F7, 136)]
+        public void APcKeyThatIsShiftAndAnotherKey_GivesItsCode_AndLetsGoOfBoth(HostKey key, int code)
+        {
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
+            c64.Cpu.TurboMode = true;
+            Run(c64, 3_000_000);
+            // SEI, JSR $FF9F (SCNKEY), JMP to itself: one look at the keyboard, and nobody empties the buffer.
+            byte[] program = { 0x78, 0x20, 0x9F, 0xFF, 0x4C, 0x04, 0xC0 };
+            for (int i = 0; i < program.Length; i++)
+            {
+                c64.Poke(0xC000 + (uint)i, program[i]);
+            }
+            IInputMachine keys = c64;
+            keys.KeyDown(key);
+            c64.Poke(0x00C6, 0);
+            c64.Cpu.Registers.State.PC = 0xC000;
+            Run(c64, 5000);
+            Assert.That(c64.Peek(0x00C6), Is.EqualTo(1), "one key in the buffer");
+            Assert.That(c64.Peek(0x0277), Is.EqualTo(code));
+
+            keys.KeyUp(key);
+            c64.Cpu.Registers.State.PC = 0xC000;
+            Run(c64, 5000);
+            Assert.That(c64.Peek(0x00CB), Is.EqualTo(64), "no key down");
+            Assert.That(c64.Peek(0x028D), Is.EqualTo(0), "no SHIFT down");
+        }
+
+        private static void Run(C64Machine c64, long clocks)
+        {
+            long end = c64.DeviceScheduler!.CurrentTick + clocks;
+            while (c64.DeviceScheduler!.CurrentTick < end)
+            {
+                c64.Run(100);
+            }
+        }
+
+        /// <summary>
         /// A system with its own table of the keys, such as GEOS, gets queued text with its capitals: it switches the
         /// KERNAL ROM off, scans once a frame, and takes a key only when two scans in a row read the same (GEOS
         /// source, <c>_DoKeyboardScan</c>).
