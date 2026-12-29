@@ -6,8 +6,12 @@
 //
 
 using System;
-
+using System.Threading;
 using NUnit.Framework;
+using RetroCore.Abstractions;
+using RetroCore.Common;
+using RetroCore.CPU.Base;
+using RetroCore.Machines.Base;
 
 namespace RetroCore.Hosting.Tests
 {
@@ -66,6 +70,79 @@ namespace RetroCore.Hosting.Tests
             Assert.That(engine.ClearFault(), Is.False, "no fault was latched.");
             Assert.That(engine.AutoRun, Is.False,
                 "a machine paused on purpose must stay paused.");
+        }
+
+        /// <summary>
+        /// The log says where in the machine a fault was thrown; the screen gives the short text.
+        /// </summary>
+        [Test]
+        public void AFaultOfTheMachine_IsLoggedWithItsStackTrace()
+        {
+            using EmulationEngine engine = new EmulationEngine();
+            using ManualResetEventSlim logged = new ManualResetEventSlim();
+            string text = string.Empty;
+            Logger.LogMessage collect = message =>
+            {
+                if (message.LogMessage.Contains("faulted in Run()", StringComparison.Ordinal))
+                {
+                    text = message.LogMessage;
+                    logged.Set();
+                }
+            };
+            bool wasOn = Logger.IsDestinationEnabled(Logger.LogDestination.Event);
+            Logger.EnableDestination(Logger.LogDestination.Event);
+            Logger.OnLogDebugMessage += collect;
+            engine.AttachMachine(new FaultingMachine());
+            engine.Start();
+            try
+            {
+                engine.SetAutoRun(true);
+                Assert.That(logged.Wait(10000), Is.True, "the fault is logged");
+                Assert.That(text, Does.Contain("no such register").And.Contain(nameof(FaultingMachine.ReadRegister)));
+            }
+            finally
+            {
+                engine.Stop();
+                Logger.OnLogDebugMessage -= collect;
+                if (!wasOn)
+                {
+                    Logger.DisableDestination(Logger.LogDestination.Event);
+                }
+            }
+        }
+
+        private sealed class FaultingMachine : MachineBase
+        {
+            public FaultingMachine() : this(new Fakes.NullBus())
+            {
+            }
+
+            private FaultingMachine(ISystemBus bus) : base(bus, new IdleCpu(bus))
+            {
+                CpuClockHz = 1_000_000;
+            }
+
+            public override long Run(int maxInstructions)
+            {
+                return ReadRegister();
+            }
+
+            public override void Reset()
+            {
+            }
+
+            [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+            public static long ReadRegister()
+            {
+                throw new InvalidOperationException("no such register");
+            }
+        }
+
+        private sealed class IdleCpu : CpuBase
+        {
+            public IdleCpu(ISystemBus bus) : base(bus)
+            {
+            }
         }
     }
 }
