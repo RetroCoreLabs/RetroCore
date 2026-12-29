@@ -25,6 +25,23 @@ namespace RetroCore.Abstractions.Chips
         /// <summary>Samples currently queued waiting to be rendered.</summary>
         int BufferedSamples { get; }
 
+        /// <summary>
+        /// Gets how many frames can be rendered now without a gap in any chip's sound.
+        /// </summary>
+        /// <value>
+        /// The frames; the largest number when no chip is heard, because silence is always ready.
+        /// </value>
+        int FramesReady { get; }
+
+        /// <summary>
+        /// Gets or sets how many frames have left the mixer and still wait in the sound device's own
+        /// queue. <see cref="BufferedSamples"/> holds them too.
+        /// </summary>
+        /// <value>
+        /// The frames; 0 for a device that takes them at the moment it plays them.
+        /// </value>
+        int DeviceBacklog { get; set; }
+
         /// <summary>Total capacity of the aggregate ring buffers (across all chips).</summary>
         int BufferCapacity { get; }
 

@@ -59,6 +59,33 @@ namespace RetroCore.Hosting
         internal HostClock Clock { get; set; } = new HostClock();
 
         /// <summary>
+        /// Gets how many stereo frames the machine has ready for the device.
+        /// </summary>
+        /// <value>
+        /// The frames in the mixer's buffer; the largest number for a mixer that does not count them,
+        /// and for no mixer, whose silence is always ready.
+        /// </value>
+        public int FramesReady
+        {
+            get { return _mixer is IAudioStatistics statistics ? statistics.FramesReady : int.MaxValue; }
+        }
+
+        /// <summary>
+        /// Tells the mixer how many frames wait in the device's own queue, so they count as buffered
+        /// sound (<see cref="IAudioStatistics.DeviceBacklog"/>).
+        /// </summary>
+        /// <param name="frames">
+        /// The frames.
+        /// </param>
+        public void SetDeviceBacklog(int frames)
+        {
+            if (_mixer is IAudioStatistics statistics)
+            {
+                statistics.DeviceBacklog = frames;
+            }
+        }
+
+        /// <summary>
         /// Whether the audio device has pulled from the mixer within the last
         /// <paramref name="withinMs"/> milliseconds.
         /// </summary>
@@ -129,8 +156,7 @@ namespace RetroCore.Hosting
         /// Renders one audio callback's worth of frames into <paramref name="interleavedStereo"/>.
         /// </summary>
         /// <remarks>
-        /// Matches the <see cref="AudioRenderCallback"/> shape so it can be handed straight to
-        /// <see cref="IAudioOutput.Start"/>. Forwards to the active mixer's
+        /// Called by the <see cref="IAudioOutput"/> from its own thread. Forwards to the active mixer's
         /// <see cref="ISoundMixer.Render"/>; with no mixer it zero-fills, which the device
         /// plays as silence.
         /// </remarks>

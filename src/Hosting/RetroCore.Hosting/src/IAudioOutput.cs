@@ -30,12 +30,10 @@ namespace RetroCore.Hosting
     /// The emulation engine is UI- and platform-neutral: it produces samples through an
     /// <see cref="AudioPump"/> and knows nothing about how they reach the speakers. Each
     /// front end supplies its own implementation:
-    ///  - Avalonia desktop uses PortAudio (cross-platform Windows, Linux, macOS).
+    ///  - The window program and retrocore-cli use SDL3.
     ///  - A Blazor web host uses Web Audio.
-    ///  - The SDL2 host uses the SDL audio device.
     ///
-    /// The backend owns its own real-time thread; it pulls samples by calling the
-    /// <see cref="AudioRenderCallback"/> handed to <see cref="Start"/>.
+    /// The backend owns its own thread; it pulls samples from the pump handed to <see cref="Start"/>.
     /// </remarks>
     public interface IAudioOutput : System.IDisposable
     {
@@ -56,16 +54,26 @@ namespace RetroCore.Hosting
         bool IsRunning { get; }
 
         /// <summary>
+        /// Gets why the device could not be started or stopped, or <c>null</c>.
+        /// </summary>
+        /// <value>
+        /// The reason, in words a person can act on.
+        /// </value>
+        string? LastError { get; }
+
+        /// <summary>
         /// Opens the device and begins pulling audio.
         /// </summary>
         /// <remarks>
-        /// The backend calls <paramref name="callback"/> from its own real-time thread
-        /// until <see cref="Stop"/> is invoked.
+        /// The backend calls <see cref="AudioPump.Fill"/> from its own thread until <see cref="Stop"/>
+        /// is invoked. One that keeps frames in a queue of its own reports them with
+        /// <see cref="AudioPump.SetDeviceBacklog"/>. When it cannot start, <see cref="IsRunning"/> stays
+        /// false and <see cref="LastError"/> says why.
         /// </remarks>
-        /// <param name="callback">
-        /// The render handler the backend invokes to obtain samples.
+        /// <param name="pump">
+        /// Where the samples come from.
         /// </param>
-        void Start(AudioRenderCallback callback);
+        void Start(AudioPump pump);
 
         /// <summary>
         /// Stops pulling audio and releases the device.

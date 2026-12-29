@@ -39,6 +39,23 @@ namespace RetroCore.Hosting.Tests
         }
 
         /// <summary>
+        /// Silence is always ready; what waits in the device goes to the mixer's figures.
+        /// </summary>
+        [Test]
+        public void SetDeviceBacklog_ReachesTheMixer()
+        {
+            AudioPump pump = new AudioPump();
+            pump.SetDeviceBacklog(100);
+            Assert.That(pump.FramesReady, Is.EqualTo(int.MaxValue), "no mixer");
+
+            using RetroCore.Chips.Base.SoundMixer mixer = new RetroCore.Chips.Base.SoundMixer(44100, bufferSize: 512);
+            pump.SetMixer(mixer);
+            pump.SetDeviceBacklog(100);
+            Assert.That(mixer.DeviceBacklog, Is.EqualTo(100));
+            Assert.That(pump.FramesReady, Is.EqualTo(mixer.FramesReady));
+        }
+
+        /// <summary>
         /// With a mixer set, Fill forwards the render request to that mixer.
         /// </summary>
         [Test]

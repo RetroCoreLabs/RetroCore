@@ -8,7 +8,6 @@
 using System;
 using System.Collections.Generic;
 using RetroCore.Abstractions.Controllers;
-using RetroCore.Common;
 using SDL3;
 
 namespace RetroCore.Hosting.Gamepads
@@ -64,12 +63,6 @@ namespace RetroCore.Hosting.Gamepads
 
         // ── Constructors ──
 
-        // Before the first SDL call: on Linux the library package holds only the name with the version.
-        static SdlGamepadReader()
-        {
-            SystemLibrary.AlsoTry(typeof(SDL).Assembly, "SDL3", "libSDL3.so.0");
-        }
-
         /// <summary>
         /// Builds a reader that publishes into an inbox.
         /// </summary>
@@ -114,26 +107,16 @@ namespace RetroCore.Hosting.Gamepads
             {
                 return true;
             }
-            try
+            if (!SdlParts.Start(SDL.InitFlags.Gamepad, out string reason))
             {
-                SDL.SetHint(SDL.Hints.JoystickAllowBackgroundEvents, "1");
-                if (!SDL.InitSubSystem(SDL.InitFlags.Gamepad))
-                {
-                    problem = "Game pads are not available: SDL3 could not start its gamepad part (" + SDL.GetError() + ").";
-                }
-            }
-            catch (DllNotFoundException ex)
-            {
-                // Not a fallback: the reader reports it and stays off, so no pad works and the
-                // user is told why.
-                problem = "Game pads are not available: the library SDL3 was not found (" + ex.Message + ").";
-            }
-            if (problem.Length > 0)
-            {
+                // The reader stays off, so no pad works and the user is told why.
+                problem = "Game pads are not available (" + reason + ").";
                 Log?.Invoke(problem);
                 return false;
             }
             _started = true;
+            // Read by SDL whenever a pad sends something: pads work while another window has the keyboard.
+            SDL.SetHint(SDL.Hints.JoystickAllowBackgroundEvents, "1");
             Poll();
             return true;
         }
@@ -180,7 +163,7 @@ namespace RetroCore.Hosting.Gamepads
             {
                 Close(_openIds[i]);
             }
-            SDL.QuitSubSystem(SDL.InitFlags.Gamepad);
+            SdlParts.Stop(SDL.InitFlags.Gamepad);
             _started = false;
         }
 

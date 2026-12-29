@@ -295,7 +295,7 @@ namespace RetroCore.Chips.Base
             {
                 ISoundChip chip = _chips[chipIdx];
 
-                if (!chip.SoundState.Enabled || chip.SoundState.Muted || chip.SoundState.Volume <= 0.0f) continue;
+                if (!IsHeard(chip)) continue;
                 if (!_ringBuffers.TryGetValue(chip, out AudioRingBuffer? ringBuffer)) continue;
 
                 if (!_fades.TryGetValue(chip, out SoundGapFade? fade)) continue;
@@ -314,10 +314,11 @@ namespace RetroCore.Chips.Base
                     // Deciding it after the read, from the value and the emptiness, counted the last
                     // queued sample as an underrun whenever it was 0.0, so BufferedSamples (generated
                     // minus consumed) crept upward and the engine, which paces on it, misjudged the
-                    // backlog. Only this thread reads the ring, so it cannot empty in between.
+                    // backlog. Only this thread reads the ring, so it cannot empty in between; the machine
+                    // can fill it in between, so without a sample nothing is read at all.
                     bool hadSample = rightRing == null ? !ringBuffer.IsEmpty : !rightRing.IsEmpty;
-                    float chipLeft = rightRing == null || hadSample ? ringBuffer.ReadSingle() : 0.0f;
-                    float chipRight = rightRing == null ? chipLeft : rightRing.ReadSingle();
+                    float chipLeft = hadSample ? ringBuffer.ReadSingle() : 0.0f;
+                    float chipRight = !hadSample ? 0.0f : rightRing == null ? chipLeft : rightRing.ReadSingle();
 
                     if (hadSample)
                     {
@@ -342,6 +343,38 @@ namespace RetroCore.Chips.Base
             {
                 for (int i = 0; i < sampleCount; i++) outputBuffer[offset + i] *= MasterVolume;
             }
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The chip with the fewest samples decides. A chip that has been empty for a while makes no sound
+        /// now and does not hold the others back.
+        /// </remarks>
+        public int FramesReady
+        {
+            get
+            {
+                int ready = int.MaxValue;
+                bool empty = false;
+                for (int i = 0; i < _chips.Count; i++)
+                {
+                    ISoundChip chip = _chips[i];
+                    if (!IsHeard(chip) || !_ringBuffers.TryGetValue(chip, out AudioRingBuffer? ring)) continue;
+                    // Of a chip with two sides the right one is written last.
+                    if (_rightRingBuffers.TryGetValue(chip, out AudioRingBuffer? right)) ring = right;
+                    int available = ring.Available;
+                    if (available == 0 && _fades.TryGetValue(chip, out SoundGapFade? fade) && fade.IsEmpty) empty = true;
+                    else if (available < ready) ready = available;
+                }
+
+                return ready == int.MaxValue && empty ? 0 : ready;
+            }
+        }
+
+        // Whether Render takes a chip's samples.
+        private static bool IsHeard(ISoundChip chip)
+        {
+            return chip.SoundState.Enabled && !chip.SoundState.Muted && chip.SoundState.Volume > 0.0f;
         }
 
         /// <summary>All currently-registered chips, in registration order.</summary>
@@ -479,12 +512,22 @@ namespace RetroCore.Chips.Base
             get
             {
                 int chips = _chips.Count;
-                if (chips <= 0) return 0;
+                if (chips <= 0) return _deviceBacklog;
                 long generated = Interlocked.Read(ref _samplesGenerated);
                 long consumed = Interlocked.Read(ref _samplesConsumed);
                 long perChip = (generated - consumed) / chips;
-                return perChip < 0 ? 0 : (int)perChip;
+                return (perChip < 0 ? 0 : (int)perChip) + _deviceBacklog;
             }
+        }
+
+        // Written by the sound thread, read by the machine's thread.
+        private volatile int _deviceBacklog;
+
+        /// <inheritdoc/>
+        public int DeviceBacklog
+        {
+            get { return _deviceBacklog; }
+            set { _deviceBacklog = value; }
         }
 
         /// <inheritdoc/>

@@ -281,9 +281,6 @@ IntPtr window = IntPtr.Zero;
 IntPtr renderer = IntPtr.Zero;
 const int lineHeight = Sdl2TextPainter.CharHeight + 2;
 
-// Why SDL's sound part did not start, or empty.
-string soundProblem = string.Empty;
-
 // Starts SDL and makes the (hidden) window and its renderer. True when it worked, else why not, for
 // the user. No failure here ends the program: it goes on in the terminal.
 bool OpenWindow(out string problem)
@@ -306,9 +303,6 @@ bool OpenWindow(out string problem)
         problem = "the library SDL3 could not be loaded (" + ex.Message + ")";
         return false;
     }
-
-    // Sound by itself: a computer without a sound system still gets the window.
-    if (!SDL.InitSubSystem(SDL.InitFlags.Audio)) soundProblem = SDL.GetError();
 
     window = SDL.CreateWindow(
         baseWindowTitle,
@@ -533,8 +527,7 @@ RetroCore.Hosting.Machines.Engine.EngineHost engineHost = new RetroCore.Hosting.
         // McpCommandModule (mcpControl); HostDebugCommandModule resolves hostDebug + overlay for
         // the host.* commands. Sdl2AudioInputs gives the shared audio.input command SDL's recording
         // devices (nothing is opened until one is chosen).
-        // With no window the SDL parts (key injection, recording devices) are left out.
-        // The recording devices answer "not available" while SDL's audio part is not started.
+        // With no window the key injection is left out.
         ExtraServices = new object[] { inputMode, bgVisibility, dapCpuCoordinator, clipboardSource, consoleTransports, mcpControl, hostDebug, hostControl, overlay, displaySel, virtualPads, new RetroCore.UI.Sdl2.Sdl2AudioInputs() },
         // The engine tells the machine which input mode the window is in, so a machine in text
         // mode drops the physical Shift key (it makes its own per character).
@@ -925,20 +918,9 @@ Sdl2LampStrip lampStrip = new Sdl2LampStrip();
 Sdl2TextPainter textPainter = new Sdl2TextPainter(renderer);
 const int charWidth = Sdl2TextPainter.CharWidth;
 
-// ── Audio — generic for any IAudioMachine. SDL's audio thread calls
-//     the callback at the hardware's request rate, pulling samples
-//     from the attached machine's mixer. When no machine is attached
-//     (or the machine doesn't implement IAudioMachine) the callback
-//     fills silence. Pacing: the audio callback drains samples at the
-//     device rate, which — combined with the machine's per-instruction
-//     sample emission — naturally throttles the CPU to real time for
-//     machines whose sound chip is wired into the mixer.
-const int AudioSampleRate = 44100;
-const int AudioFrames = 512;
-float[] audioRenderBuf = new float[AudioFrames * 2];
-
-// The engine paces the machine to the sound device on the machine thread (its own back-pressure
-// against the mixer's backlog), so this program no longer sleeps in its window loop for that.
+// ── Sound: the attached machine's mixer (silence with none) through SDL3, the same class as the
+//     window program's. The engine paces the machine to the sound device on the machine thread.
+RetroCore.UI.Sdl2.Sdl2AudioOutput soundOutput = new RetroCore.UI.Sdl2.Sdl2AudioOutput();
 
 // Audio pacing diagnostics: periodically log the mixer's real-time-pacing health so a garbled /
 // silent chord can be diagnosed as UNDER-run (emulation slower than 44.1 kHz → gaps/silence) vs
@@ -949,49 +931,17 @@ const int AudioStatsLogEveryFrames = 120;     // ~2 s at 60 FPS
 long audioStatsLastUnderrun = 0;
 long audioStatsLastOverrun = 0;
 
-SDL.AudioSpec wantSpec = new SDL.AudioSpec
+// No sound device with no window: the engine paces the machine by the clock.
+if (windowed)
 {
-    Freq = AudioSampleRate,
-    Format = SDL.AudioFormat.AudioF32LE,
-    Channels = 2
-};
-// Kept until the stream is closed (GC.KeepAlive there): SDL calls it from its own thread.
-SDL.AudioStreamCallback audioCallback = AudioCallback;
-// No sound device with no window (SDL is not started): the engine paces the machine by the clock.
-IntPtr audioStream = IntPtr.Zero;
-if (windowed && soundProblem.Length == 0)
-{
-    SDL.SetHint(SDL.Hints.AudioDeviceSampleFrames, AudioFrames.ToString(System.Globalization.CultureInfo.InvariantCulture));
-    audioStream = SDL.OpenAudioDeviceStream(SDL.AudioDeviceDefaultPlayback, in wantSpec, audioCallback, IntPtr.Zero);
-    if (audioStream == IntPtr.Zero) soundProblem = SDL.GetError();
-}
-if (windowed && audioStream == IntPtr.Zero)
-{
-    sink.WriteError("The sound device could not be opened: " + soundProblem + " — running without sound.");
-}
-else if (windowed)
-{
-    SDL.GetAudioDeviceFormat(SDL.GetAudioStreamDevice(audioStream), out SDL.AudioSpec deviceSpec, out int deviceFrames);
-    SDL.ResumeAudioStreamDevice(audioStream);
-    sink.WriteLine("Audio: " + AudioSampleRate + " Hz, 2ch; the device runs at " + deviceSpec.Freq + " Hz, " + deviceSpec.Channels + "ch, buffer " + deviceFrames + " frames.");
-}
-
-// SDL asks for as many bytes as the device needs next (after changing the rate, when the device
-// runs at another one).
-void AudioCallback(IntPtr userdata, IntPtr stream, int additionalBytes, int totalBytes)
-{
-    const int FrameBytes = sizeof(float) * 2;
-    int framesLeft = (additionalBytes + FrameBytes - 1) / FrameBytes;
-    while (framesLeft > 0)
+    soundOutput.Start(engine.Audio);
+    if (soundOutput.IsRunning)
     {
-        int frameCount = Math.Min(framesLeft, AudioFrames);
-        framesLeft -= frameCount;
-        // The engine's pump: the attached machine's mixer (set at attach), silence with none, and the
-        // master volume / mute the audio.* commands set. It also records when the device last pulled,
-        // which the engine's audio pacing reads.
-        engine.Audio.Fill(audioRenderBuf, frameCount);
-        ReadOnlySpan<byte> bytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes(audioRenderBuf.AsSpan(0, frameCount * 2));
-        SDL.PutAudioStreamData(stream, bytes, bytes.Length);
+        sink.WriteLine("Audio: " + soundOutput.SampleRate + " Hz, 2ch; the device runs at " + soundOutput.DeviceText + ".");
+    }
+    else
+    {
+        sink.WriteError(soundOutput.LastError + " — running without sound.");
     }
 }
 
@@ -2058,7 +2008,7 @@ windowPace:
     // The sound diagnostic summary (see audioStatsFrameCounter above).
     // Only when asked for with audio.stats on (Ronny, 2026-12-09: not by default).
     windowStalls.Enter(StepStats);
-    if (audioStream != IntPtr.Zero
+    if (soundOutput.IsRunning
         && hostAudioStats != null && hostAudioStats.StatsLog
         && boot.Session.Current is IAudioMachine statsMachine
         && statsMachine.Mixer is RetroCore.Abstractions.Chips.IAudioStatistics audioStats
@@ -2146,13 +2096,12 @@ void RunWithoutWindow()
 // Stop accepting MCP clients first, so no command arrives while the machine goes away.
 mcpServer.Stop();
 gamepadReader?.Stop();
-if (audioStream != IntPtr.Zero) SDL.DestroyAudioStream(audioStream);   // closes the device too
-GC.KeepAlive(audioCallback);
+soundOutput.Stop();
 
 // The shared host flushes battery-backed memory (PRAM / NVRAM / CMOS) so the guest's settings
 // survive the next launch, stops the machine thread, then takes the machine out of the session as
 // on machine.stop: disposed, its media closed (a compressed volume left open could not be read at
-// the next start). After the audio callback is closed and before the renderer its picture uses goes.
+// the next start). After the sound output is closed and before the renderer its picture uses goes.
 engineHost.Dispose();
 if (windowed)
 {
