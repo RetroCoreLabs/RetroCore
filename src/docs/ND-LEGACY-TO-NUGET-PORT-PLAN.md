@@ -1,9 +1,9 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - the Norsk Data package is on `main` and in the solution (85 copied files hand-edited, checker 0 errors); GitHub's commits up to `f25d714f` are merged locally, nothing is pushed. ND-100 tests 1273 passed / 0 failed / 10 skipped, bus card tests 721 / 0 / 4 (2026-12-29). SINTRAN III boots from an SMD image in `retrocore-cli`, on three CPU types in the tests, and runs a program on an ND-5000 with 1, 2 or 4 processors on the Octobus and on an ND-500. 10 copied test files of these two projects are not in the build yet
+STATUS: open - the Norsk Data package is on `main` and in the solution (85 copied files hand-edited, checker 0 errors); GitHub's commits up to `f25d714f` are merged locally, nothing is pushed. ND-100 tests 1282 passed / 0 failed / 10 skipped, bus card tests 721 / 0 / 4 (2026-12-29). SINTRAN III boots from an SMD image in `retrocore-cli`, on three CPU types in the tests, and runs a program on an ND-5000 with 1, 2 or 4 processors on the Octobus and on an ND-500. 10 copied test files of these two projects are not in the build yet
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** the open rows of `src/BUGS.md` about the ND-100. Waiting for Ronny's answers: question 66 (the floppy card's old way of loading) and question 70 (the timer chip the Ethernet card does not have); nothing is removed. Own jobs after the move: the shared program loaders with source line break points (50, 48), real register READ and WRITE stops (58), the look at the eight commands not about the ND-100 (57), the ND-500 tests, the microcode CPU tests, the rest of step 5a. Fetch from GitHub again before the next change to a shared file. (The year 1998 on the console in 2026 is on purpose, from the old code: the operator panel's clock is set 28 years back because SINTRAN without patches does not take years from 2000 on; `src/CPU/RetroCore.CPU.ND100/src/ControlPanel.cs`, `UpdateMachineTime`. 28 years back keeps the weekdays right.)
+**Next:** the ND-100 together with the ND-500/ND-5000 macro processor, the bus interfaces and the Octobus: the test files not in the build, then the red rows (decision 79). After that the open rows of `src/BUGS.md` about the ND-100. Question 66 (the floppy card's old way of loading) has no answer yet; nothing of it is removed. Own jobs after the move: the classes split up and the ND code fitted to this repository's architecture, then the speed of the Ethernet card's 68000 and why its test 6 breaks (80), the shared program loaders with source line break points (50, 48), real register READ and WRITE stops (58), the look at the eight commands not about the ND-100 (57), the rest of step 5a. Out of scope: the microcode processors (decision 79). Fetch from GitHub again before the next change to a shared file. (The year 1998 on the console in 2026 is on purpose, from the old code: the operator panel's clock is set 28 years back because SINTRAN without patches does not take years from 2000 on; `src/CPU/RetroCore.CPU.ND100/src/ControlPanel.cs`, `UpdateMachineTime`. 28 years back keeps the weekdays right.)
 
 Rewritten 2026-12-27. It replaces the plan of 2026-09-09, which was written before this repository
 existed in its present form. Every number here was measured on 2026-12-27 on the old repository
@@ -398,10 +398,10 @@ compiler's count.
 | 092 | `CpuND100.PageTableViewer.cs`: the debugger's virtual read and write go to the page tables where the CPU's do, and the question is asked with the paging register of the level looked at |
 | 093 | `NDBusEthernetII.cs`: the 68000's RESET line resets the 68901 and the LANCE; the protect table stops a user program with a bus error and the write violation interrupt. Source: the card's drawing ND-324534 print G, sheets 1, 3 and 5 |
 | 094 | `NDBusEthernetII.cs`: parity bits, the memory error interrupt, MERRSTAT, EAREN and MODCR, also at their mirror addresses. Source: the card's drawing ND-324534 print G, sheets 2 and 4 |
-| 095 | `NDBusFloppyDMA.cs`, `ND100Machine.cs`: the DMA floppy card sends the bootstrap byte by byte on LOAD (new own file `NDBusFloppyDMA.Load.cs`). Source: the card's ROM 34300G, 1AE8H to 1C04H, and its drawing 324012 print B |
+| 095 | `NDBusFloppyDMA.cs`, `ND100Machine.cs`: the DMA floppy card sends the bootstrap byte by byte at `device.boot FD0` (new own file `NDBusFloppyDMA.Load.cs`). Source: the card's ROM 34300G, 1AE8H to 1C04H, and its drawing 324012 print B |
 | 096 | `OpCom.cs`: the binary load's start address is the number right in front of a CR, and the action code is read with 8 bits. Source: `ND-110-RASK.uc`, SEEK, ASS8 and EXFOU |
 | 097 | `NDBusFloppyDMA.cs`: every control word drops "ready", and the block load (load code 21560). Source: the card's ROM, 030CH and 1C05H |
-| 098 | `ND100_DeviceManagerTests.cs`: the start-up script test runs the floppy's LOAD before it looks at the start address |
+| 098 | `ND100_DeviceManagerTests.cs`: the start-up script test runs the floppy's start before it looks at the start address |
 | 099 | `ND100_DeviceManagerTests.cs`: the made-up test floppy has a start address the card accepts |
 | 100 | the ND bus cards (SMD, Winchester, floppy, tape, ND-500 interface, Octobus, terminals): addresses and ident codes are read as octal, whatever number base the program is set to. The tape cards get ident codes 3 and 7 (they had "8", which is no octal number). Source: ND-06.015.02, the magtape switch table |
 | 101 | `OpCom.cs`, `SintranLayer.cs`: register numbers at the operator console and monitor call numbers are read as octal, whatever number base the program is set to |
@@ -436,6 +436,7 @@ compiler's count.
 | 132 | `NDBusDeviceBase.cs`: a DMA read is marked as one, like a DMA write; `NDBusEthernetII.cs`, `CpuND100.PageTableViewer.cs`: a debugger look checks no parity |
 | 133 | `ND100Memory.cs`: the debugger looks at a card's memory without reading it |
 | 134 | `OctobusTpeBootHarnessTests.cs`, `EthernetIITpeBootHarnessTests.cs`, `Nd100EthernetIILinkPeerTests.cs`: one object per test, so each test sees only its own console text |
+| 135 | `NDBusEthernetII.cs`: the timer chip the card does not have is out (decision 77); EF0100 to EF01FF is the second copy of EF0000 to EF00FF. The checker now knows removals by decision: `nd-removed-comments.json` |
 | 079 | Section 8.2. The three copied code analysis files that did not compile as copied (all in `src/CPU/RetroCore.CPU.ND100/src/OldFramework/CPU`). `CodeAnalyzer.cs`: the disassembler type of this repository, and the ND-100 machine where the old machine base class stood. `MemoryStreamAnalyzer.cs`: one using line. `ControlledExecutionAnalyzer.cs`: the ND-100 machine; the cycle total of the CPU base here; the memory recorder taken from the bus; and the analysis' own stop addresses kept in a small debugger host of its own, which sits in front of the debugger attached before and is taken away again after the run (the old code put temporary entries into the break point manager, which is not in this repository). No comment removed (checker: 0 errors). |
 | (no hand edit) | Section 8.2. `PROG`, `DUMP` and `DIR` are written new in `ND100CommandModule.Files.cs` with the old lines; 15 tests in `tests/Rebuilt/ND100FileCommandTests.cs` (the two-bank test turns paging on with two different page tables; `DIR` runs against the TPE test floppy of the test data folder). Where they differ from the old commands, on purpose: `PROG` stops with an error when the file ends inside the second bank (the old one wrote 177777 for each missing word); `DUMP` without a file to write prints the text (the old one always failed there, it read a word that was not given) and a file it writes holds the new text only; `DIR` takes the file to write a copy to (the old one wrote into one fixed folder of one PC) and opens the image for reading only. Question 50 asks about one old oddity kept in `DUMP` |
 | 018 | the cards' interrupt lines into the CPU without the old per-tick loop | `NDBusDeviceBase.cs`; new `NDBusInterruptLines.cs`, `CpuND100.InterruptLines.cs` | 474 |
@@ -1251,8 +1252,8 @@ Not asked, left as they are: the emptied import lines (question 6), CodeQL not u
    difference for every machine. Built 2026-12-28 (`DapDebugSession.SessionLife.cs`): leaving a
    machine the client started stops it, leaving one it joined lets it run on, unless the client
    says otherwise; "terminate" stops the machine and says so; "restart" stops at the start when the
-   client asks for it. The standard says nothing about break points at a restart; they are
-   removed, as before (question 44).
+   client asks for it. The standard says nothing about break points at a
+   restart; they stay (decision 78).
 50. **Program files: one shared set of loaders for all machines** (question 45). Ronny: "all
    file types must be known and can be reused for DAP debugger attaching and want to load binary
    files with or without debug info. learn from nd100x in wsl ~/repos/nd100x - and add support
@@ -1295,7 +1296,7 @@ Not asked, left as they are: the emptied import lines (question 6), CodeQL not u
    Own job after the move, with a speed measurement before and after. Until then: as built
    (READ refused, WRITE = the value changed).
 
-59. **Boot goes the way of the LOAD button** (question 54, 2026-12-28): "Like the LOAD button (Recommended)". The boot command sets the ND-100's load switch and presses LOAD, and the disk card does the reading. Built 2026-12-28 as `device.boot` (`ND100Machine.Boot.cs`). The load in `OpCom.cs` was dead, here and in the old repository (it used a CPU event no card listens to, read the status bits the wrong way round and gave the card no time); it now follows the ND-110 microcode source (`ND-110-RASK.uc` in the ND110Compile repository, labels `MASS`, `MAS1`, `MAS2`): activate the card, read the status while bit 2 (active) is set, start again on bit 4 (error). SMD and Winchester drive 0 go this way; a floppy does not yet (`src/BUGS.md`); SCSI disks and the other drives cannot, how they boot is question 55.
+59. **`device.boot` starts the machine as the real one starts** (question 54, 2026-12-28): it gives the ND-100 the load code of the drive, and the card does the reading. Built 2026-12-28 (`ND100Machine.Boot.cs`). The load in `OpCom.cs` was dead, here and in the old repository (it used a CPU event no card listens to, read the status bits the wrong way round and gave the card no time); it now follows the ND-110 microcode source (`ND-110-RASK.uc` in the ND110Compile repository, labels `MASS`, `MAS1`, `MAS2`): activate the card, read the status while bit 2 (active) is set, start again on bit 4 (error). SMD and Winchester drive 0 go this way; a floppy does not yet (`src/BUGS.md`); SCSI disks and the other drives cannot, how they boot is question 55.
 60. **The old commands are moved into the new command structure** (2026-12-28): "boot bd0 is the old way of typinh ocmmand, the new cli commands are different structured. we need to follow the new structure for the "old commands" . ie they miust be refactored and migrated into tht new style. and "boot <device>" only works after a controller has been set up and a device file has been attached to the device. we can have ,multiple devices and miltile files attached but boot command selects whuch device to boot from. and it onkly works when the machine is not started. boot will load and start the machine like the old nd100 did". So boot: refuses when the machine is started, when the controller is not there and when no file is attached; picks one of several drives; loads and starts. Claude's reading, not Ronny's words: in a set-up file the start comes when the file is finished, as the old program did.
     **It holds for every command** (2026-12-28): "all commands that we have ported (or will port) from the old nd-100 need to be structured like the new cli structure is". So the commands already here are restructured too, and no command still to come from the list of old commands is ported in the old form. His guidance for the drives: "so load coule be "device.boot" or after "device.init" and "device.attach" (this is not exxcaclty like the commands are, this is just for guidance)". The proposal, command by command: `src/docs/ND100-COMMAND-STRUCTURE.md`.
 61. **Branch `nd100-move` comes into local main, and the ND-100 into `retrocore-cli`, when boot is settled** (2026-12-28): "After boot is settled (Recommended)". That is after decisions 59 and 60 for boot are built and all ND-100 and bus card tests are run again. No push.
@@ -1356,6 +1357,24 @@ Answers of 2026-12-29, second round:
    with its real microcode; with 0 SINTRAN says that there is no CPU. SINTRAN used processor 1 only: a
    program running on processors 2 to 4 has not been seen. Red: the ND-5000 with its real microcode
    (`src/BUGS.md`, the same in the old program).
+77. **The timer chip that the Ethernet II card does not have goes out** (question 70, 2026-12-29): "Take it out
+   (Recommended)". Hand edit 135. The question said that a program using the second copy of the network chip's
+   address reaches the timer. That was wrong: measured before the change, the network chip answers there. What the
+   timer did break: the mode bits and the first registers read wrong in the second copy, and three ordinary writes
+   started an interrupt of the card's processor.
+78. **Break points stay through a debugger's restart** (question 44, 2026-12-29): "Keep them (Recommended)", for
+   every machine. A step that was under way ends, and its hidden stop with it.
+79. **The microcode processors of the ND-500 and ND-5000 are out of scope, "maybe later"** (2026-12-29): "we are
+   focusing here on nd-100 and its nd500/nd5000 macro cpu and the bus interfaces and octobus and the stuff to get
+   all this to work together". So the ND-500 and ND-5000 tests with the macro processor are work for now, not later.
+80. **The speed of the Ethernet II card's 68000 comes after the clean-up of the ND code** (2026-12-29): "up the cpu
+   speed on the controller and then root cause why test 6 breajs. but this is somethgn we do after we brak up the
+   clasdes and make the nd emulatoron code perfvcetly aligned with the new architecture". Order: (1) split up the
+   classes and fit the ND code to this repository's architecture; (2) the 68000 at its real clock through the
+   scheduler (decision 44); (3) find why test 6 fails when the 68000 is faster; (4) the second cause of test 12.
+   Not a fault of the move: the old program's printout of 2026-10-10 has the same errors in tests 12 and 22, with
+   the same figures (2,092,952 Hz; address 59C8H, expected 2D1DH, found 1076H).
+
 
 ## 10. Not known yet
 

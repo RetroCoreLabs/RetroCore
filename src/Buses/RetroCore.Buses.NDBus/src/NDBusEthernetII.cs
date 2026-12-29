@@ -915,25 +915,14 @@ namespace RetroCore.Buses.NDBus
         }
 
         /// <summary>
-        /// Handle level 5 autovector: System Timing Controller and memory parity error (MERR).
-        /// The STC shares level 5 with MERR - verified by TPE ETHERNET-TWO test 12 (its
-        /// timer ISR is installed at vector address 0x74 = level 5 autovector).
+        /// Handle level 5 autovector: memory parity error (MERR).
         /// </summary>
         private void HandleParityErrorInterruptAck(InterruptAck iack)
         {
             iack.interruptAck = InterruptAck.InterruptAckType.AutoVector;
             iack.handled = true;
 
-            // Check if this is a timer interrupt and clear it
-            if (memoryMap.IsTimerInterruptPending)
-            {
-                memoryMap.ClearTimerInterrupt();
-                Logger.Log("Timer/STC Interrupt Acknowledged (Level 5, autovector 0x1D)", Logger.LogLevel.Device);
-            }
-            else
-            {
-                Logger.Log("Memory Parity Error Interrupt Acknowledged", Logger.LogLevel.Device);
-            }
+            Logger.Log("Memory Parity Error Interrupt Acknowledged", Logger.LogLevel.Device);
 
             memoryMap.ClearMemoryError();
 
@@ -942,24 +931,14 @@ namespace RetroCore.Buses.NDBus
         }
 
         /// <summary>
-        /// Handle ND-100 OPCOM / Timer interrupt (Level 6)
-        /// Both OPCOM and timer use level 6 autovector (0x1E)
+        /// Handle ND-100 OPCOM interrupt (Level 6), autovector 0x1E
         /// </summary>
         private void HandleOPCOMInterruptAck(InterruptAck iack)
         {
             iack.interruptAck = InterruptAck.InterruptAckType.AutoVector;
             iack.handled = true;
 
-            // Check if this is a timer interrupt and clear it
-            if (memoryMap.IsTimerInterruptPending)
-            {
-                memoryMap.ClearTimerInterrupt();
-                Logger.Log("Timer/RTC Interrupt Acknowledged (Level 6, vector 0x1E)", Logger.LogLevel.Device);
-            }
-            else
-            {
-                Logger.Log("ND-100 OPCOM Interrupt Acknowledged", Logger.LogLevel.Device);
-            }
+            Logger.Log("ND-100 OPCOM Interrupt Acknowledged", Logger.LogLevel.Device);
 
             // Clear level 6 interrupt
             CpuSetIrq(6, false);
@@ -2517,16 +2496,6 @@ namespace RetroCore.Buses.NDBus
 
         ETH_IOMem ethIoMem;
 
-        /// <summary>
-        /// Check if timer interrupt is pending
-        /// </summary>
-        public bool IsTimerInterruptPending => ethIoMem?.IsTimerInterruptPending ?? false;
-
-        /// <summary>
-        /// Clear timer interrupt
-        /// </summary>
-        public void ClearTimerInterrupt() => ethIoMem?.ClearTimerInterrupt();
-
         public delegate void NDInterrupt();
         public event NDInterrupt? OnNDInterrupt;
 
@@ -3006,7 +2975,6 @@ namespace RetroCore.Buses.NDBus
 		 *
 		 * I/O Space (0xEF_0000-0xEF_01FF):
 		 *   Note: EF_00XX and EF_01XX are decoded identically (bit 8 ignored)
-		 *   EXCEPT 0xEF_0100-0xEF_0121 which is the Timer Controller (separate chip)
 		 *
 		 *   0xEF_0000-000F  (not used)
 		 *   0xEF_0010-001F  PROFF      — Protection table bypass
@@ -3019,8 +2987,6 @@ namespace RetroCore.Buses.NDBus
 		 *   0xEF_00B0-00B7  LANRESET   — LANCE hardware reset
 		 *   0xEF_00B8-00BF  ETHSTAT    — Hardware status
 		 *   0xEF_00C0-00FF  MFP REGS   — MC68901 serial/timer (odd addresses only)
-		 *   0xEF_0100-0103  TIMER      — AM9513-like timer data/ctrl (separate chip)
-		 *   0xEF_0120-0121  TIMER_STAT — Timer status (read-to-clear)
 		 *   0xEF_0180       SCIP       — Write triggers INT12 to ND-100 (mirror of 0x0080)
 		 *   0xEF_01A0       LANCE_RDP  — LANCE via mirror (firmware prefers this)
 		 *
@@ -3204,22 +3170,6 @@ namespace RetroCore.Buses.NDBus
             // Connect error register queries for EAREN and MERRSTAT
             ethIoMem.GetEARENValue = () => GetEAREN();
             ethIoMem.GetMERRSTATValue = () => _lastErrorStatus;
-
-            // Connect timer interrupt event - timer generates Level 6 autovector interrupt
-            // Vector 0x1E (30) = Level 6 autovector in 68K exception table
-            // Note: SCIP notification happens when 68K ISR writes EOI command (0x61) to AM9519 area
-            ethIoMem.OnTimerInterrupt += () =>
-            {
-                // Timer controller interrupts the 68K on autovector LEVEL 5 (vector 29,
-                // table address 0x74), NOT level 6. VERIFIED by reversing the TPE
-                // ETHERNET-TWO test 12 code (RAM_00003BAA.BIN, MFP_Command_12): it
-                // installs its timer ISR at vector address 0x74 and the ISR reads the
-                // STC registers 0xEF0140 (word) / 0xEF0160 (long) before RTE.
-                // Level 6 remained OPCOM-only; delivering the timer there left test 12
-                // waiting forever ("Timeout, no interrupt from MC68000 received").
-                InterruptControllerSetInterrupt(5, true);
-                Logger.Log("Timer interrupt triggered - IPL 5 (autovector 0x1D, vector addr 0x74)", Logger.LogLevel.Device);
-            };
 
             // When AM9519 reset area is written, mark that reset sequence has started
             // GPIO will go HIGH after the reset sequence completes (tracked by ISRB pattern writes)
@@ -3491,7 +3441,6 @@ namespace RetroCore.Buses.NDBus
             // (old: lance.Clock(ii) - the old chip base class's clock call; the LANCE never used the
             // interrupt record it was handed. The shared chip's clock call is Tick.)
             lance.Tick();
-            ethIoMem.Clock(ii);  // Timer controller countdown
         }
 
         public MemoryBase LoadRom(RetroCore.CPU.ND100.OldFramework.Machine.MemoryType type, byte[] bytes)
@@ -3545,7 +3494,7 @@ namespace RetroCore.Buses.NDBus
 
         /// <summary>
         /// Reset peripheral devices only (called during full system reset)
-        /// This resets MFP, LANCE, timer controller, and I/O registers
+        /// This resets MFP, LANCE and I/O registers
         /// but does NOT clear RAM contents.
         /// </summary>
         public void ResetPeripherals()
@@ -3553,7 +3502,7 @@ namespace RetroCore.Buses.NDBus
             mfp?.Reset();           // CRITICAL: Reset MFP to clear timer/interrupt state
             lance?.Reset();         // Reset LANCE
             ClearModeBits();        // MODCR is cleared by RESET
-            ethIoMem?.Reset();      // Reset I/O memory (includes timer controller)
+            ethIoMem?.Reset();      // Reset I/O memory
 
             // Reset interrupt controller test sequence flags
             _am9519ResetPending = false;
@@ -3572,7 +3521,7 @@ namespace RetroCore.Buses.NDBus
             // Clear error registers
             ClearErrorRegisters();
 
-            Logger.Log("NDEthernetMemory: Peripheral reset completed (MFP, LANCE, Timer Controller)", Logger.LogLevel.Device);
+            Logger.Log("NDEthernetMemory: Peripheral reset completed (MFP, LANCE, I/O registers)", Logger.LogLevel.Device);
         }
 
         /// <summary>
@@ -3725,7 +3674,7 @@ namespace RetroCore.Buses.NDBus
         public void OnCpuResetInstruction()
         {
             ethIoMem?.Reset();
-            Logger.Log("NDEthernetMemory: 68K RESET instruction - Timer Controller reset", Logger.LogLevel.Device);
+            Logger.Log("NDEthernetMemory: 68K RESET instruction - I/O registers reset", Logger.LogLevel.Device);
         }
 
         /// <summary>
@@ -3903,8 +3852,8 @@ namespace RetroCore.Buses.NDBus
         {
             if (StoppedByProtection(address, isRead: true))
                 return 0xFF;
-            // MODCR, on data line 0. (Its mirror at EF0120 is left to the timer code of ETH_IOMem.)
-            if ((address & 0xFF_FFE1) == 0xEF_0021)
+            // MODCR and its mirror at EF0120, on data line 0.
+            if ((address & 0xFF_FEE1) == 0xEF_0021)
                 return _modeBits[(address >> 1) & 3] ? (byte)1 : (byte)0;
             byte v = ReadMemoryUntraced(address);
             Trace?.M68k("R8", $"a={address:x} v={v:x} fc={TraceFunctionCode():x}");
@@ -3950,12 +3899,6 @@ namespace RetroCore.Buses.NDBus
                 ramAddress = address - 0xF8_0000;
             }
 
-            // Keep the ORIGINAL address for ethIoMem: handleIoRw decodes the Timer
-            // Controller at 0xEF0100-0121 (which is NOT mirrored - separate chip, see
-            // memory map) and strips the mirror bit itself for everything else.
-            // Resolving before dispatch fed it 0xEF00xx and the AM9513 timer was
-            // unreachable (TPE test 12 "no interrupt from MC68000", 2026-07-07 trace).
-            uint unmirroredAddress = address;
             address = ResolveAddressMirror(address);
             var mem = FindMemoryBank(address);
             if (mem is not null)
@@ -3988,9 +3931,6 @@ namespace RetroCore.Buses.NDBus
                     }
                 }
 
-                else if (mem == ethIoMem)
-                    // ethIoMem needs the unresolved address for the Timer Controller decode
-                    return mem.ReadByte(unmirroredAddress);
                 else
                     return mem.ReadByte(address);
             }
@@ -4023,8 +3963,6 @@ namespace RetroCore.Buses.NDBus
                 ramAddress = address - 0xF8_0000;
             }
 
-            // Keep the ORIGINAL address for ethIoMem - see ReadMemory for why
-            uint unmirroredAddress = address;
             address = ResolveAddressMirror(address);
             var mem = FindMemoryBank(address);
             if (mem is not null)
@@ -4082,9 +4020,6 @@ namespace RetroCore.Buses.NDBus
                     }
                     // Non-DRAM banks (protection table etc.) — silently ignore
                 }
-                else if (mem == ethIoMem)
-                    // ethIoMem needs the unresolved address for the Timer Controller decode
-                    mem.WriteByte(unmirroredAddress, value);
                 else
                     mem.WriteByte(address, value);
                 return;
@@ -4241,174 +4176,9 @@ namespace RetroCore.Buses.NDBus
         internal Func<bool>? WasMirroredAccess;
 
         /// <summary>
-        /// Event fired when timer controller generates an interrupt (vector 0x1E)
-        /// </summary>
-        public event Action? OnTimerInterrupt;
-
-        /// <summary>
         /// Transceiver 12V power enable state (set via XCVPW register)
         /// </summary>
         private bool transceiverPowerEnabled;
-
-        #region Timer Controller (0xEF0100-0xEF0120) - AM9513-like
-        /// <summary>
-        /// Timer controller data registers - 15-word FIFO/indexed register file
-        /// Accessed sequentially via 0xEF0100 for Test 7 reset pattern
-        /// </summary>
-        private ushort[] timerData = new ushort[15];
-
-        /// <summary>
-        /// Current read/write index for sequential timer data access
-        /// </summary>
-        private int timerDataIndex = 0;
-
-        /// <summary>
-        /// Timer counter 1 current value (countdown)
-        /// </summary>
-        private ushort timerCounter1 = 0;
-
-        /// <summary>
-        /// Timer counter 1 load register
-        /// </summary>
-        private ushort timerLoadReg1 = 0;
-
-        /// <summary>
-        /// Timer counter 1 is armed and counting
-        /// </summary>
-        private bool timerArmed1 = false;
-
-        /// <summary>
-        /// Timer interrupt pending flag (set when counter reaches 0)
-        /// </summary>
-        private bool timerInterruptPending = false;
-
-        /// <summary>
-        /// Timer status register (read at 0xEF0120)
-        /// Bit 0: Counter 1 output (TC1)
-        /// </summary>
-        private byte timerStatus = 0;
-
-        /// <summary>
-        /// Pending data word for timer operations (high byte first)
-        /// </summary>
-        private ushort pendingTimerDataWord = 0;
-
-        /// <summary>
-        /// Flag indicating high byte of data word has been written
-        /// </summary>
-        private bool timerDataHighByteWritten = false;
-
-        /// <summary>
-        /// Last control command received
-        /// </summary>
-        private ushort lastTimerCommand = 0;
-
-        /// <summary>
-        /// Timer mode register 1 - controls auto-reload behavior
-        /// </summary>
-        private ushort timerModeReg1 = 0;
-
-        /// <summary>
-        /// Free-running 32-bit tick counter, read at 0xEF0160 (long) by the TPE test 12
-        /// level-5 timer ISR (RAM_00003BAA.BIN @0x3436: move.l (0xEF0160),(0xB32))
-        /// </summary>
-        private uint timerTick32 = 0;
-
-        /// <summary>
-        /// STC armed flag. Set when the firmware writes STC_CONFIG_REG (0xEF01A0):
-        /// RAM_00003BAA.BIN stc_timer_test_cmd12 @0x34AE writes 0 (mode A) or @0x34B6
-        /// writes 2 (mode B), then unmasks level-5 interrupts (SR=0x2200) and spins on
-        /// stc_isr_done_flag waiting for the periodic STC interrupt. Writing the config
-        /// register is therefore the ARM trigger - the old code just stored the value and
-        /// never started a countdown, so no interrupt ever fired (test 12 timeout).
-        /// </summary>
-        private bool stcArmed = false;
-
-        /// <summary>
-        /// STC countdown to the next level-5 interrupt (in Clock ticks).
-        /// ASSUMPTION (2026-07-07, NOT verified against real HW): period chosen so the
-        /// interrupt fires periodically rather than instantly. The TPE test measures the
-        /// timer FREQUENCY from the delta of STC_TICK_REG (0xEF0160) between successive
-        /// interrupts, so this period must be calibrated once a trace shows what frequency
-        /// TPE calculates vs. what it expects. Firing at all first turns "no interrupt"
-        /// (timeout) into a measurable frequency we can then tune.
-        /// </summary>
-        private int stcCountdown = 0;
-
-        /// <summary>
-        /// STC interrupt period in Clock ticks. PLACEHOLDER pending calibration - see stcCountdown.
-        /// </summary>
-        private const int STC_PERIOD_TICKS = 2000;
-
-        /// <summary>
-        /// STC mode/config register at 0xEF01A0 (word). TPE test 12 writes 0 or 2 here
-        /// depending on CTRL_MODE before arming the timer (RAM_00003BAA.BIN @0x34AE/0x34B6)
-        /// </summary>
-        private ushort timerConfigReg = 0;
-
-        /// <summary>
-        /// Timer prescaler counter - divides Clock() rate to realistic timer frequency
-        /// Real timer chip would be driven by a divided clock, not raw CPU speed
-        /// </summary>
-        private int timerPrescaler = 0;
-
-        /// <summary>
-        /// Prescaler divisor - timer counts down once per this many Clock() calls
-        /// Adjusted to produce realistic RTC frequencies
-        /// </summary>
-        private const int TIMER_PRESCALER_DIVISOR = 256;
-
-        /// <summary>
-        /// Reset sequence state machine for Test 7
-        /// Sequence: 0xFFFF → 0xFFEF → 0xFFE0 → 0xFF01 triggers reset
-        /// </summary>
-        private int resetSequenceState = 0;
-
-        /// <summary>
-        /// Reset timer controller to initial state
-        /// Pattern: 0x0B00, 0x0000, 0x0000 repeated 5 times
-        /// The 68K reads big-endian, so 0x0B is the high byte
-        /// </summary>
-        private void ResetTimerController()
-        {
-            for (int i = 0; i < 15; i++)
-            {
-                timerData[i] = (i % 3 == 0) ? (ushort)0x0B00 : (ushort)0x0000;
-            }
-            timerDataIndex = 0;
-
-            // Reset AM9513-like timer state
-            timerCounter1 = 0;
-            timerLoadReg1 = 0;
-            timerArmed1 = false;
-            timerInterruptPending = false;
-            timerStatus = 0;
-            pendingTimerDataWord = 0;
-            timerDataHighByteWritten = false;
-            lastTimerCommand = 0;
-            timerModeReg1 = 0;
-            timerPrescaler = 0;
-            resetSequenceState = 0;
-            timerTick32 = 0;
-            timerConfigReg = 0;
-            stcArmed = false;
-            stcCountdown = 0;
-        }
-
-        /// <summary>
-        /// Check if timer interrupt is pending (for CPU IACK)
-        /// </summary>
-        public bool IsTimerInterruptPending => timerInterruptPending;
-
-        /// <summary>
-        /// Clear timer interrupt pending flag (called after IACK)
-        /// Note: timerStatus is NOT cleared here - it's read-to-clear when ISR reads status register
-        /// </summary>
-        public void ClearTimerInterrupt()
-        {
-            timerInterruptPending = false;
-        }
-        #endregion Timer Controller
 
         #region SCIP Channel Registers (0xEF0000-0xEF009F)
 
@@ -4563,53 +4333,12 @@ namespace RetroCore.Buses.NDBus
         public ETH_IOMem(uint start_address, uint length, string name) : base(start_address, length, name)
         {
             transceiverPowerEnabled = false;
-            ResetTimerController();
             ResetSCIPChannels();
         }
 
         public override void Clock(InterruptInfo ii)
         {
-            // Free-running 32-bit tick counter, readable at 0xEF0160 (long).
-            // TPE test 12's level-5 ISR captures it together with the 16-bit counter
-            // at 0xEF0140 and reports both to the ND-100 for frequency calculation.
-            timerTick32++;
-
-            // STC periodic interrupt (test 12): armed by writing STC_CONFIG_REG (0xEF01A0).
-            // Fires OnTimerInterrupt on level 5 each period, then reloads. The 16-bit
-            // counter at 0xEF0140 mirrors the countdown so the ISR sees a live value.
-            if (stcArmed)
-            {
-                timerCounter1 = (ushort)stcCountdown;
-                stcCountdown--;
-                if (stcCountdown <= 0)
-                {
-                    stcCountdown = STC_PERIOD_TICKS;
-                    timerStatus |= 0x01;
-                    timerInterruptPending = true;
-                    Logger.Log("STC periodic timer expired -> level-5 interrupt", Logger.LogLevel.Device);
-                    OnTimerInterrupt?.Invoke();
-                }
-            }
-            // Timer countdown (one-shot mode)
-            if (timerArmed1 && timerCounter1 > 0)
-            {
-                timerCounter1--;
-
-                if (timerCounter1 == 0)
-                {
-                    // Timer expired - set output and generate interrupt
-                    timerStatus |= 0x01; // Set TC1 output bit
-                    timerInterruptPending = true;
-
-                    Logger.Log($"Timer: Counter 1 expired, generating interrupt", Logger.LogLevel.Device);
-
-                    // Invoke timer interrupt event
-                    OnTimerInterrupt?.Invoke();
-
-                    // One-shot mode: disarm after expiration
-                    timerArmed1 = false;
-                }
-            }
+            // Nothing in these registers has a clock.
         }
 
         public override byte Read(uint address)
@@ -4620,7 +4349,6 @@ namespace RetroCore.Buses.NDBus
         public override void Reset()
         {
             transceiverPowerEnabled = false;
-            ResetTimerController();
             ResetSCIPChannels();
         }
 
@@ -4631,264 +4359,6 @@ namespace RetroCore.Buses.NDBus
 
         public byte handleIoRw(uint address, byte value, bool isWrite)
         {
-            uint originalAddress = address;
-
-            #region Timer Controller (0xEF0100-0xEF0120) - AM9513-like
-            // Timer Data Register: 0xEF0100/0xEF0101 (word access)
-            // Timer Control Register: 0xEF0102/0xEF0103 (word access)
-            // Timer Status Register: 0xEF0120/0xEF0121 (word access, read-only)
-            // IMPORTANT: Only handle 0xEF01xx range, NOT 0xEF00xx to avoid interference
-
-            // Timer Status Register (0xEF0120-0xEF0121) - Read only
-            if (originalAddress >= 0xEF_0120 && originalAddress <= 0xEF_0121)
-            {
-                if (!isWrite)
-                {
-                    // Reading status returns current value AND clears TC1 bit (read-to-clear)
-                    byte status = timerStatus;
-                    timerStatus &= 0xFE; // Clear TC1 bit (bit 0) on read
-                    Logger.Log($"AM9513 STATUS READ: 0x{status:X2} (TC1={((status & 1) != 0 ? "set->cleared" : "clear")})", Logger.LogLevel.Device);
-                    return status;
-                }
-                return 0;
-            }
-
-            // STC counter readback (0xEF0140-0xEF0141, word) - current 16-bit counter value.
-            // Read by TPE test 12's level-5 timer ISR (RAM_00003BAA.BIN @0x342C) and by its
-            // register-probe subtest (@0x35EE). Must not bus-error.
-            if (originalAddress >= 0xEF_0140 && originalAddress <= 0xEF_0141)
-            {
-                if (!isWrite)
-                {
-                    // 2026-12-28: this card has no such counter. EF0140 is the mirror of MERRSTAT at
-                    // EF0040 (address line A08 is not decoded, ND-324534 print G), and the level 5
-                    // routine of PIOC-ETHER-B01 that reads it is its parity error routine.
-                    ushort merrstat = GetMERRSTATValue?.Invoke() ?? 0;
-                    byte r = ((originalAddress & 1) == 0) ? (byte)(merrstat >> 8) : (byte)(merrstat & 0xFF);
-                    return r;
-                }
-                return 0;
-            }
-
-            // STC free-running tick counter (0xEF0160-0xEF0163, long).
-            // Read by TPE test 12's level-5 timer ISR (RAM_00003BAA.BIN @0x3436) and by its
-            // register-probe subtest (@0x35E8). Must not bus-error.
-            if (originalAddress >= 0xEF_0160 && originalAddress <= 0xEF_0163)
-            {
-                if (!isWrite)
-                {
-                    // 2026-12-28: the mirror of EAREN at EF0060, see EF0140 above.
-                    ushort earen = GetEARENValue?.Invoke() ?? 0;
-                    byte r = ((originalAddress & 1) == 0) ? (byte)(earen >> 8) : (byte)(earen & 0xFF);
-                    return r;
-                }
-                return 0;
-            }
-
-            // STC mode/config register (0xEF01A0-0xEF01A1, word).
-            // TPE test 12 writes 0 or 2 here depending on CTRL_MODE (RAM_00003BAA.BIN
-            // @0x34AE clr.w / @0x34B6 move.w #2). Stored, readable back.
-            if (originalAddress >= 0xEF_01A0 && originalAddress <= 0xEF_01A1)
-            {
-                bool hi = (originalAddress & 1) == 0;
-                if (isWrite)
-                {
-                    if (hi)
-                    {
-                        timerConfigReg = (ushort)((timerConfigReg & 0x00FF) | (value << 8));
-                    }
-                    else
-                    {
-                        timerConfigReg = (ushort)((timerConfigReg & 0xFF00) | value);
-                        // Low-byte write completes the config word = ARM the STC.
-                        // Firmware writes 0 (mode A) or 2 (mode B); both arm the periodic
-                        // level-5 interrupt (see stcArmed docs). A later write can re-arm.
-                        stcArmed = true;
-                        stcCountdown = STC_PERIOD_TICKS;
-                        Logger.Log($"STC ARMED via CONFIG 0x{originalAddress:X6} = 0x{timerConfigReg:X4}", Logger.LogLevel.Device);
-                    }
-                    return 0;
-                }
-                return hi ? (byte)(timerConfigReg >> 8) : (byte)(timerConfigReg & 0xFF);
-            }
-
-            // Timer Data Register (0xEF0100-0xEF0101)
-            if (originalAddress >= 0xEF_0100 && originalAddress <= 0xEF_0101)
-            {
-                bool isHighByte = (originalAddress & 1) == 0;
-
-                if (isWrite)
-                {
-                    // Build 16-bit word from byte writes (big-endian: high byte first)
-                    if (isHighByte)
-                    {
-                        pendingTimerDataWord = (ushort)((pendingTimerDataWord & 0x00FF) | (value << 8));
-                        timerDataHighByteWritten = true;
-
-                        // Also update indexed data for Test 7 reset pattern check
-                        timerData[timerDataIndex] = (ushort)((timerData[timerDataIndex] & 0x00FF) | (value << 8));
-                    }
-                    else
-                    {
-                        pendingTimerDataWord = (ushort)((pendingTimerDataWord & 0xFF00) | value);
-
-                        // Also update indexed data for Test 7 reset pattern check
-                        timerData[timerDataIndex] = (ushort)((timerData[timerDataIndex] & 0xFF00) | value);
-                        timerDataIndex = (timerDataIndex + 1) % 15;
-
-                        // When low byte written, check if this is a counter load value
-                        // The last command determines what to do with this data
-                        if ((lastTimerCommand & 0xFF00) == 0xFF00)
-                        {
-                            byte cmd = (byte)(lastTimerCommand & 0xFF);
-
-                            // Command 0x01: Load counter 1
-                            if (cmd == 0x01)
-                            {
-                                timerLoadReg1 = pendingTimerDataWord;
-                                timerCounter1 = pendingTimerDataWord;
-                                Logger.Log($"AM9513: Counter 1 loaded with 0x{pendingTimerDataWord:X4} ({pendingTimerDataWord})", Logger.LogLevel.Device);
-                            }
-                        }
-                    }
-                    Logger.Log($"TIMER DATA WRITE: word=0x{pendingTimerDataWord:X4} {(isHighByte ? "HI" : "LO")}=0x{value:X2}", Logger.LogLevel.Device);
-                    return 0;
-                }
-                else
-                {
-                    byte result;
-                    if (isHighByte)
-                    {
-                        result = (byte)(timerData[timerDataIndex] >> 8);
-                    }
-                    else
-                    {
-                        result = (byte)(timerData[timerDataIndex] & 0xFF);
-                        timerDataIndex = (timerDataIndex + 1) % 15;
-                    }
-                    Logger.Log($"TIMER DATA READ: idx={timerDataIndex} {(isHighByte ? "HI" : "LO")}=0x{result:X2}", Logger.LogLevel.Device);
-                    return result;
-                }
-            }
-
-            // Timer Control Register (0xEF0102-0xEF0103)
-            // IMPORTANT: 0xFF writes must fall through to AM9519 handling (address mirrors to 0xEF0002-0xEF0003)
-            // The firmware uses 0xFF writes to trigger interrupt controller reset via mirrored addresses
-            if (originalAddress >= 0xEF_0102 && originalAddress <= 0xEF_0103)
-            {
-                bool isHighByte = (originalAddress & 1) == 0;
-
-                if (isWrite)
-                {
-                    // Build command word from byte writes
-                    if (isHighByte)
-                    {
-                        lastTimerCommand = (ushort)((lastTimerCommand & 0x00FF) | (value << 8));
-                    }
-                    else
-                    {
-                        lastTimerCommand = (ushort)((lastTimerCommand & 0xFF00) | value);
-
-                        // Process command when low byte written
-                        byte cmdHigh = (byte)(lastTimerCommand >> 8);
-                        byte cmdLow = (byte)(lastTimerCommand & 0xFF);
-
-                        Logger.Log($"AM9513 CTRL: cmd=0x{lastTimerCommand:X4} (hi=0x{cmdHigh:X2} lo=0x{cmdLow:X2})", Logger.LogLevel.Device);
-
-                        // Track reset sequence for Test 7: 0xFFFF → 0xFFEF → 0xFFE0 → 0xFF01
-                        // The first 3 commands MUST fall through to AM9519 handling (for Tests 5, 6)
-                        // Only the final 0xFF01 (completing sequence) triggers reset and returns
-
-                        if (lastTimerCommand == 0xFFFF)
-                        {
-                            resetSequenceState = 1;
-                            Logger.Log("Reset sequence: state 1 (0xFFFF) - fall through to AM9519", Logger.LogLevel.Device);
-                            // DO NOT return - let 0xFFFF fall through to AM9519 handling
-                        }
-                        else if (resetSequenceState == 1 && lastTimerCommand == 0xFFEF)
-                        {
-                            resetSequenceState = 2;
-                            Logger.Log("Reset sequence: state 2 (0xFFEF) - fall through to AM9519", Logger.LogLevel.Device);
-                            // DO NOT return - let 0xFFEF fall through
-                        }
-                        else if (resetSequenceState == 2 && lastTimerCommand == 0xFFE0)
-                        {
-                            resetSequenceState = 3;
-                            Logger.Log("Reset sequence: state 3 (0xFFE0) - fall through to AM9519", Logger.LogLevel.Device);
-                            // DO NOT return - let 0xFFE0 fall through
-                        }
-                        else if (resetSequenceState == 3 && lastTimerCommand == 0xFF01)
-                        {
-                            // Complete reset sequence - trigger reset and return
-                            ResetTimerController();
-                            Logger.Log("Reset sequence: COMPLETE - Timer controller reset", Logger.LogLevel.Device);
-                            return 0;
-                        }
-                        else if (lastTimerCommand != 0xFFFF)  // Don't reset state on 0xFFFF (might be start of new sequence)
-                        {
-                            // Not part of reset sequence - reset state machine
-                            resetSequenceState = 0;
-                        }
-
-                        // Handle timer commands - return after processing valid commands
-                        bool validTimerCommand = false;
-
-                        if (cmdLow == 0x01)
-                        {
-                            // 0x01 = Load counter 1 command - next data write goes to counter
-                            Logger.Log("AM9513: Load counter 1 command", Logger.LogLevel.Device);
-                            validTimerCommand = true;
-                        }
-                        else if (cmdLow == 0x09)
-                        {
-                            // 0x09 = Arm counter 1 command
-                            timerArmed1 = true;
-                            Logger.Log($"AM9513: Counter 1 ARMED, count={timerCounter1}", Logger.LogLevel.Device);
-                            validTimerCommand = true;
-                        }
-                        else if (cmdLow == 0x17)
-                        {
-                            // 0x17 = Mode register for counter 1 setup
-                            Logger.Log("AM9513: Counter 1 mode register setup", Logger.LogLevel.Device);
-                            validTimerCommand = true;
-                        }
-                        else if (cmdLow == 0xC1)
-                        {
-                            // 0xC1 = Disarm counter 1
-                            timerArmed1 = false;
-                            Logger.Log("AM9513: Counter 1 DISARMED", Logger.LogLevel.Device);
-                            validTimerCommand = true;
-                        }
-                        else if (cmdLow == 0xE1)
-                        {
-                            // 0xE1 = Clear output TC1
-                            timerStatus &= 0xFE;
-                            Logger.Log("AM9513: Counter 1 output cleared", Logger.LogLevel.Device);
-                            validTimerCommand = true;
-                        }
-
-                        // If valid timer command was processed, return immediately
-                        // Only let pure 0xFFFF fall through for AM9519 reset
-                        if (validTimerCommand)
-                        {
-                            return 0;
-                        }
-                    }
-
-                    // Handle high byte write - just store and wait for low byte
-                    if (isHighByte)
-                    {
-                        return 0;
-                    }
-                }
-                else
-                {
-                    Logger.Log($"TIMER CTRL READ: 0xFF (write-only)", Logger.LogLevel.Device);
-                    return 0xFF;
-                }
-            }
-            #endregion Timer Controller
-
             if ((address >= 0xEF_0100) && (address <= 0xEF_01FF))
             {
                 // Clear bit 8 so EF_O1XX is the same as EF_00XX

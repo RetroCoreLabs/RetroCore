@@ -24,10 +24,10 @@ while the ND-100 is not running, and needs the card and the file to be in place.
 
 | Drive | Card | How it starts |
 |---|---|---|
-| `BD0` | SMD disk | as the LOAD button on the operator's panel |
-| `HD0` | Winchester disk | as the LOAD button on the operator's panel |
+| `BD0` | SMD disk | the disk card reads the start block, as on the real machine |
+| `HD0` | Winchester disk | the disk card reads the start block, as on the real machine |
 | `BD1` to `BD3`, `HD1` and up, `SI0` and up | the other drives, SCSI disks | the start block is read straight from the image |
-| `FD0` | floppy | the start program is read straight from the image |
+| `FD0` | floppy | the floppy card reads the start program and hands it to the ND-100, as on the real machine |
 
 ## The console
 

@@ -55,7 +55,7 @@ namespace RetroCore.Buses.NDBus
         /// </remarks>
         public bool TryPeekMemory(uint address, out byte value)
         {
-            if ((address & 0xFF_FFE1) == 0xEF_0021) // MODCR, as in ReadMemory
+            if ((address & 0xFF_FEE1) == 0xEF_0021) // MODCR, as in ReadMemory
             {
                 value = _modeBits[(address >> 1) & 3] ? (byte)1 : (byte)0;
                 return true;
