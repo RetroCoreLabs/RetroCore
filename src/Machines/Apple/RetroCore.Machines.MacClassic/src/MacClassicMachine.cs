@@ -823,6 +823,12 @@ namespace RetroCore.Machines.MacClassic
             EnableDeviceScheduler(_schedulerTickHz);
             RegisterDeviceByFrequency(_via, MacViaClockHz, "VIA (E clock = CPU/10 = 783.36 kHz)");
             RegisterDeviceByFrequency(_scc, MacSccClockHz, "SCC (3.672 MHz serial clock)");
+            // The clock chip counts the seconds from its own crystal. Until 2026-12-28 it was not
+            // clocked at all, so its seconds stood still.
+            RegisterDeviceByFrequency(_rtc, MacRTC.CrystalHz, "Clock chip (32.768 kHz crystal)");
+            // Its one-second line is on the VIA's CA2. The ROM's one-second interrupt adds one to the
+            // date and time in low memory (Inside Macintosh, volume II, pages II-197 and II-198).
+            _rtc.OnOneSecondLine += _via.SetCa2Input;
             // The floppy controller is ticked in both floppy modes: its byte stream, enable hold
             // and tachometer run on emulated time.
             RegisterDeviceByFrequency(_swim, MacBoardStepHz, "SWIM (stepped on the 0.9792 MHz board line)");
@@ -846,6 +852,12 @@ namespace RetroCore.Machines.MacClassic
             // handler hands it the raw image bytes. (SCSI hard-disk attach needs the wired-target
             // machinery the Mac II ci uses and is not registered here yet.)
             RegisterStorageSlots();
+
+            // The clock chip's settings bytes are "powered by a battery when the Macintosh is turned
+            // off" (Inside Macintosh, volume III, page III-36). Read them back before the first
+            // start; Reset leaves them alone.
+            RegisterNonVolatileMemory(_rtc);
+            LoadNonVolatileMemory();
 
             Reset();
 
@@ -1324,7 +1336,16 @@ namespace RetroCore.Machines.MacClassic
             NCR5380SCSI? scsi = hasScsi ? new NCR5380SCSI(scsiBus!, (byte)SCSI_HOST_ID, 0) : null;
             if (scsi != null) scsi.SetAddressRange(0u, 7u);
             MacScsiController? scsiController = hasScsi ? new MacScsiController(scsi!, scsiBus!) : null;
-            MacRTC rtc = new MacRTC("MacRTC", isBigPram: true);
+            // One settings file per model, named after its machine id: all Macintoshes keep their
+            // files in one folder, and the IIci's pram.bin holds other settings.
+            string settingsModel = model switch
+            {
+                MacClassicModel.Mac128 => "mac128",
+                MacClassicModel.Mac512 => "mac512",
+                MacClassicModel.MacSE => "macse",
+                _ => "macclassic",
+            };
+            MacRTC rtc = new MacRTC("MacRTC", isBigPram: true, nvramId: "pram-" + settingsModel);
             MacVDC video = new MacVDC("MacVDC");
             MacKeyboard keyboard = new MacKeyboard("MacKeyboard");
             // Mac SE: keyboard and mouse hang on ADB. The transceiver talks to the VIA over the
@@ -1617,12 +1638,15 @@ namespace RetroCore.Machines.MacClassic
             // the pin's level at every scan line instead (ReadSoundAndSpeedWord).
             _via.OnPortBOutput += (data, mask) =>
             {
-                bool rtcData = (data & 0x01) != 0;   // PB0
-                bool rtcClock = (data & 0x02) != 0;  // PB1
-                bool rtcEnable = (data & 0x04) != 0; // PB2
-                _rtc.SetEnable(rtcEnable);
-                _rtc.SetClock(rtcClock);
-                _rtc.SetDataIn(rtcData);
+                // The clock chip is on for as long as PB2 is 0: "set the serial enable line (rTCEnb)
+                // to 0. Keep the serial enable line low during the entire transaction" (Inside
+                // Macintosh, volume III, chapter 2, "The Real-Time Clock"). Until 2026-12-28 this
+                // was the other way round, so no command of any ROM reached the chip. One write can
+                // change all three lines: the chip must see its enable line and the data bit before
+                // the clock edge that takes the bit in.
+                _rtc.SetEnable((data & 0x04) == 0);
+                _rtc.SetDataIn((data & 0x01) != 0);  // PB0
+                _rtc.SetClock((data & 0x02) != 0);   // PB1
                 // Mac SE: PB4/PB5 are the ADB transceiver state lines (the SE ROM writes them at
                 // ROM $403946..$403962 with the ORB masked by $CF).
                 if (_adbModem != null) _adbModem.SetViaState((byte)((data >> 4) & 0x03));
@@ -2647,116 +2671,118 @@ namespace RetroCore.Machines.MacClassic
         /// <inheritdoc/>
         public override long Run(int maxInstructions)
         {
-            if (maxInstructions <= 0)
-            {
-                RunState = MachineRunState.Stopped;
-                return 0;
-            }
-
-            EnterRunning();
-            long executed = 0;
-            try
-            {
-                while (executed < maxInstructions && !StopRequested)
-                {
-                    int batch = Math.Min(1024, maxInstructions - (int)executed);
-                    for (int i = 0; i < batch; i++)
-                    {
-                        // Re-assert the CPU interrupt level from the current
-                        // VIA / SCC line state EVERY instruction. The 68000 IPL
-                        // pins are level-sensitive, but the CPU clears
-                        // PendingInterruptLevel after servicing one interrupt;
-                        // without re-asserting, a still-active VIA line (e.g. the
-                        // VBL CA1 flag the ROM polls via Ticks) is serviced only
-                        // once and the boot spins forever. The VIA deasserts via
-                        // CheckIrq when its handler clears the flag, so this does
-                        // not storm.
-                        UpdateCpuInterrupt();
-
-                        // Feed the mouse one quadrature transition every MousePollInterval
-                        // instructions. Legacy did exactly this from its own tick loop; the
-                        // rate matters, see StepMouseQuadrature.
-                        if (_adbBus == null && --_mousePollCounter <= 0)
-                        {
-                            _mousePollCounter = MousePollInterval;
-                            StepMouseQuadrature();
-                        }
-
-
-                        // patched-ROM path only: snapshot CPU registers BEFORE the
-                        // instruction — the patched ROM writes the trap address
-                        // with the .Sony parameter-block pointers already in
-                        // A0/A1/A2 (and the connector index in D3 for Open), and the
-                        // trap's WriteByte fires synchronously inside the CPU step.
-                        // The writing instruction is a MOVE.B #n,(An) which does not
-                        // touch those registers, so the pre-instruction snapshot is
-                        // the at-write value. The real IWM path never traps, so skip
-                        // this work there.
-                        bool patchedRom = _floppyMode == MacFloppyMode.PatchedRom;
-                        if (patchedRom)
-                        {
-                            _hostFloppyDriver.SetCpuRegisters(_cpu.State.A0, _cpu.State.A1, _cpu.State.A2, _cpu.State.D3);
-                        }
-
-                        // ExecuteOneSafe routes a Cpu68KTrapException through the
-                        // proper 68000 exception vector (A-line Toolbox traps,
-                        // illegal-instruction, bus/address error) instead of
-                        // throwing out of the run loop. The Mac ROM relies on
-                        // A-line traps for every Toolbox/OS call, so raw
-                        // ExecuteOne would derail on the first one.
-                        int cycles = _cpu.ExecuteOneSafe();
-                        executed++;
-
-                        // Propagate the host call's computed D0 back to the CPU
-                        // (patched-ROM path only). The pending flag ensures we only touch
-                        // D0 when the trap actually fired (SonyOpen returns 0).
-                        if (patchedRom && _hostFloppyDriver.TryTakeResult(out uint d0))
-                        {
-                            _cpu.State.D0 = d0;
-                        }
-
-                        // Inject the VBLANK IRQ on VIA CA1 once per frame of CPU
-                        // cycles. Without this the ROM stalls in its boot
-                        // diagnostics waiting for the vertical-blank tick. CA1 is
-                        // cleared by the ROM's VBL ISR (Port A access), so
-                        // re-pulsing is safe.
-                        _vblCycleCounter += cycles;
-                        if (_vblCycleCounter >= _vblTicksPerFrame)
-                        {
-                            _vblCycleCounter -= _vblTicksPerFrame;
-                            _via.TriggerIrq(IrqFlags.CA1);
-                        }
-
-                        // Once per scan line the board reads a sound-buffer word: its high byte is
-                        // the sound sample, its low byte the 400K drive's speed setting. Every
-                        // model makes sound, so every model fetches.
-                        _soundTick += cycles;
-                        _scanLineCycleCounter += cycles;
-                        while (_scanLineCycleCounter >= _scanTicksPerLine)
-                        {
-                            _scanLineCycleCounter -= _scanTicksPerLine;
-                            ReadSoundAndSpeedWord();
-                        }
-
-                        // Advance the device scheduler by the cycles this
-                        // instruction took, so every chip's clock (VIA timers,
-                        // the floppy's byte stream and tachometer, the SCSI
-                        // controller) runs in the CPU's own time. Replaces the
-                        // legacy hand-walked _via.Tick() / _scc.Tick() /
-                        // _iwm.Tick() / _scsi.Tick() / _keyboard.Tick() block per
-                        // retrocore-machine-integration §"Layer 7" anti-pattern.
-                        DeviceScheduler?.ProcessTicks(cycles);
-                    }
-                }
-            }
-            finally
-            {
-                if (RunState == MachineRunState.Running)
-                {
-                    EnterStopped();
-                }
-            }
+            long executed = RunScheduled(new BoardStep(this), maxInstructions);
+            // Writes the settings to their file a while after software changed them (the
+            // framework looks at most once per autosave interval).
+            ServiceNonVolatileMemory(executed);
             return executed;
+        }
+
+        /// <summary>
+        /// One instruction and the board's share of it.
+        /// </summary>
+        private readonly struct BoardStep : IScheduledCpuStep
+        {
+            private readonly MacClassicMachine _machine;
+
+            public BoardStep(MacClassicMachine machine)
+            {
+                _machine = machine;
+            }
+
+            /// <inheritdoc/>
+            public void Execute() => _machine.StepBoard();
+        }
+
+        /// <summary>
+        /// Runs one instruction, and then its clocks for the chips. In front of a breakpoint the CPU runs nothing
+        /// and gives 0 clocks.
+        /// </summary>
+        private void StepBoard()
+        {
+            // Re-assert the CPU interrupt level from the current
+            // VIA / SCC line state EVERY instruction. The 68000 IPL
+            // pins are level-sensitive, but the CPU clears
+            // PendingInterruptLevel after servicing one interrupt;
+            // without re-asserting, a still-active VIA line (e.g. the
+            // VBL CA1 flag the ROM polls via Ticks) is serviced only
+            // once and the boot spins forever. The VIA deasserts via
+            // CheckIrq when its handler clears the flag, so this does
+            // not storm.
+            UpdateCpuInterrupt();
+
+            // Feed the mouse one quadrature transition every MousePollInterval
+            // instructions. Legacy did exactly this from its own tick loop; the
+            // rate matters, see StepMouseQuadrature.
+            if (_adbBus == null && --_mousePollCounter <= 0)
+            {
+                _mousePollCounter = MousePollInterval;
+                StepMouseQuadrature();
+            }
+
+
+            // patched-ROM path only: snapshot CPU registers BEFORE the
+            // instruction — the patched ROM writes the trap address
+            // with the .Sony parameter-block pointers already in
+            // A0/A1/A2 (and the connector index in D3 for Open), and the
+            // trap's WriteByte fires synchronously inside the CPU step.
+            // The writing instruction is a MOVE.B #n,(An) which does not
+            // touch those registers, so the pre-instruction snapshot is
+            // the at-write value. The real IWM path never traps, so skip
+            // this work there.
+            bool patchedRom = _floppyMode == MacFloppyMode.PatchedRom;
+            if (patchedRom)
+            {
+                _hostFloppyDriver.SetCpuRegisters(_cpu.State.A0, _cpu.State.A1, _cpu.State.A2, _cpu.State.D3);
+            }
+
+            // ExecuteOneSafe routes a Cpu68KTrapException through the
+            // proper 68000 exception vector (A-line Toolbox traps,
+            // illegal-instruction, bus/address error) instead of
+            // throwing out of the run loop. The Mac ROM relies on
+            // A-line traps for every Toolbox/OS call, so raw
+            // ExecuteOne would derail on the first one.
+            int cycles = _cpu.ExecuteOneSafe();
+
+            // Propagate the host call's computed D0 back to the CPU
+            // (patched-ROM path only). The pending flag ensures we only touch
+            // D0 when the trap actually fired (SonyOpen returns 0).
+            if (patchedRom && _hostFloppyDriver.TryTakeResult(out uint d0))
+            {
+                _cpu.State.D0 = d0;
+            }
+
+            // Inject the VBLANK IRQ on VIA CA1 once per frame of CPU
+            // cycles. Without this the ROM stalls in its boot
+            // diagnostics waiting for the vertical-blank tick. CA1 is
+            // cleared by the ROM's VBL ISR (Port A access), so
+            // re-pulsing is safe.
+            _vblCycleCounter += cycles;
+            if (_vblCycleCounter >= _vblTicksPerFrame)
+            {
+                _vblCycleCounter -= _vblTicksPerFrame;
+                _via.TriggerIrq(IrqFlags.CA1);
+            }
+
+            // Once per scan line the board reads a sound-buffer word: its high byte is
+            // the sound sample, its low byte the 400K drive's speed setting. Every
+            // model makes sound, so every model fetches.
+            _soundTick += cycles;
+            _scanLineCycleCounter += cycles;
+            while (_scanLineCycleCounter >= _scanTicksPerLine)
+            {
+                _scanLineCycleCounter -= _scanTicksPerLine;
+                ReadSoundAndSpeedWord();
+            }
+
+            // Advance the device scheduler by the cycles this
+            // instruction took, so every chip's clock (VIA timers,
+            // the floppy's byte stream and tachometer, the SCSI
+            // controller) runs in the CPU's own time. Replaces the
+            // legacy hand-walked _via.Tick() / _scc.Tick() /
+            // _iwm.Tick() / _scsi.Tick() / _keyboard.Tick() block per
+            // retrocore-machine-integration §"Layer 7" anti-pattern.
+            DeviceScheduler?.ProcessTicks(cycles);
         }
 
         #endregion Lifecycle

@@ -7,6 +7,7 @@
 
 using System;
 using NUnit.Framework;
+using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Apple.RTC;
 
 namespace RetroCore.Chips.Apple.Tests
@@ -28,12 +29,11 @@ namespace RetroCore.Chips.Apple.Tests
         //   2. For each command/data bit (MSB first):
         //        SetClock(false) — preset
         //        SetDataIn(bit)  — present bit on DATA-in
-        //        SetClock(true)  — rising edge
-        //        SetClock(false) — falling edge: chip latches the bit
+        //        SetClock(true)  — rising edge: the chip takes the bit
         //   3. SetEnable(false)  — release chip-enable
         //
-        // For reads the same clocking pattern is used; the host samples
-        // DataOut after each falling edge.
+        // For reads the host lowers the clock, samples DataOut and raises the
+        // clock again (Inside Macintosh, volume III, page III-37).
         // ─────────────────────────────────────────────────────────────────────
 
         private static MacRTC NewChip()
@@ -53,7 +53,6 @@ namespace RetroCore.Chips.Apple.Tests
                 rtc.SetClock(false);
                 rtc.SetDataIn(bit);
                 rtc.SetClock(true);
-                rtc.SetClock(false);
             }
         }
 
@@ -62,10 +61,10 @@ namespace RetroCore.Chips.Apple.Tests
             byte b = 0;
             for (int i = 7; i >= 0; i--)
             {
-                rtc.SetClock(true);
                 rtc.SetClock(false);
                 if (rtc.DataOut)
                     b |= (byte)(1 << i);
+                rtc.SetClock(true);
             }
             return b;
         }
@@ -271,37 +270,70 @@ namespace RetroCore.Chips.Apple.Tests
         }
 
         // ─────────────────────────────────────────────────────────────────────
+        // The steps of Inside Macintosh, volume III, page III-37
+        // ─────────────────────────────────────────────────────────────────────
+
+        // "set the rTCClk bit to 0, then set the rTCData bit to the value of the first (high-order)
+        // bit. Then raise the data-clock bit. Then lower the data-clock, set the serial data line to
+        // the next bit, and raise the data-clock line again." For an answer: "lower the data-clock
+        // bit and read the first (high-order) bit. Then raise the data-clock, lower it again, and
+        // read the next bit." The text does not say how the clock stands before the first step.
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TheStepsOfTheManual_WriteAndReadAByte(bool clockHighAtRest)
+        {
+            MacRTC rtc = NewChip();
+            rtc.SetEnable(false);
+            rtc.SetClock(clockHighAtRest);
+
+            rtc.SetEnable(true);
+            ShiftInByte(rtc, 0b0100_0001);      // write RAM $00
+            ShiftInByte(rtc, 0xA8);
+            rtc.SetEnable(false);
+
+            Assert.That(rtc.ReadPRAM(0x10), Is.EqualTo(0xA8), "in the chip");
+
+            rtc.SetClock(clockHighAtRest);
+            rtc.SetEnable(true);
+            ShiftInByte(rtc, 0b1100_0001);      // read RAM $00
+            int answer = 0;
+            for (int i = 0; i < 8; i++)
+            {
+                if (i != 0) rtc.SetClock(true);
+                rtc.SetClock(false);
+                answer = (answer << 1) | (rtc.DataOut ? 1 : 0);
+            }
+            rtc.SetEnable(false);
+
+            Assert.That(answer, Is.EqualTo(0xA8), "the answer");
+        }
+
+        // ─────────────────────────────────────────────────────────────────────
         // Disable / Reset abort behaviour
         // ─────────────────────────────────────────────────────────────────────
 
+        // "if you set it to 1, you'll abort the transfer" (page III-37). The byte read afterwards is
+        // one no silent chip gives, and the four bits sent before the abort are ones, so a chip that
+        // kept them would take another command.
         [Test]
         public void Disable_AbortsInProgressCommand()
         {
             MacRTC rtc = NewChip();
-            // Shift in only 4 bits of a write command — leave the chip in
-            // mid-byte, then disable.
+            rtc.WritePRAM(0x10, 0xA5);
             for (int i = 0; i < 4; i++)
             {
                 rtc.SetClock(false);
                 rtc.SetDataIn(true);
                 rtc.SetClock(true);
-                rtc.SetClock(false);
             }
             rtc.SetEnable(false);
 
-            // Re-enable and immediately try a fresh read of seconds reg 0; if
-            // the abort failed, the leftover bits would corrupt the next command.
             rtc.SetEnable(true);
-            byte b0 = ShiftOutByte(rtc); // chip is in Normal/idle, no command yet — should produce zero data-out latch
-            // Now actually issue the read; this must succeed.
-            ShiftInByte(rtc, ReadCmd(0));
-            byte got = ShiftOutByte(rtc);
+            ShiftInByte(rtc, ReadCmd(0x10));
+            byte answer = ShiftOutByte(rtc);
             rtc.SetEnable(false);
 
-            Assert.That(got, Is.EqualTo((byte)(rtc.Seconds & 0xFF)));
-            // After abort + re-enable, no command is in flight; the leading
-            // shift-out should yield zero (DataOut latch was cleared).
-            Assert.That(b0, Is.EqualTo((byte)0));
+            Assert.That(answer, Is.EqualTo(0xA5));
         }
 
         [Test]
@@ -333,17 +365,53 @@ namespace RetroCore.Chips.Apple.Tests
         // Time advance
         // ─────────────────────────────────────────────────────────────────────
 
+        // The counter is "incremented once each second" (Inside Macintosh, volume III, page III-36),
+        // and the chip counts the seconds from its 32,768 Hz crystal.
         [Test]
-        public void Tick_AfterHalfSecondTicksTwice_AdvancesSecondsByOne()
+        public void TheSeconds_GoUpOnce_In32768Clocks()
         {
             MacRTC rtc = NewChip();
             uint before = rtc.Seconds;
 
-            // The legacy uses 10000 ticks per HALF second, so 20000 ticks = +1s.
-            for (int i = 0; i < 20000; i++)
-                rtc.Tick();
+            for (int i = 0; i < 32_767; i++) rtc.Tick();
+            Assert.That(rtc.Seconds, Is.EqualTo(before), "one clock short of a second");
+            rtc.Tick();
+            Assert.That(rtc.Seconds, Is.EqualTo(before + 1), "one second");
+            for (int i = 0; i < 9 * 32_768; i++) rtc.Tick();
+            Assert.That(rtc.Seconds, Is.EqualTo(before + 10), "ten seconds");
+        }
 
-            Assert.That(rtc.Seconds, Is.EqualTo(before + 2));
+        // "a line that can be used by the VIA to generate an interrupt once each second" (page
+        // III-36): one edge of each kind a second, whether the clocks come one by one or many at once.
+        [TestCase(1)]
+        [TestCase(5_000)]
+        [TestCase(98_304)]
+        public void TheOneSecondLine_ChangesTwiceASecond(int clocksAtOnce)
+        {
+            MacRTC rtc = NewChip();
+            uint before = rtc.Seconds;
+            int up = 0;
+            int down = 0;
+            bool level = false;
+            rtc.OnOneSecondLine += high =>
+            {
+                Assert.That(high, Is.Not.EqualTo(level), "every call is a change");
+                level = high;
+                if (high) up++;
+                else down++;
+            };
+
+            int left = 3 * MacRTC.CrystalHz;
+            while (left > 0)
+            {
+                int clocks = Math.Min(left, clocksAtOnce);
+                rtc.Clock(new SchedulerTick(0, 0, clocks));
+                left -= clocks;
+            }
+
+            Assert.That(up, Is.EqualTo(3));
+            Assert.That(down, Is.EqualTo(3));
+            Assert.That(rtc.Seconds, Is.EqualTo(before + 3));
         }
 
         [Test]
@@ -357,9 +425,8 @@ namespace RetroCore.Chips.Apple.Tests
             WriteSmallReg(rtc, 3, 0xFF);
             Assert.That(rtc.Seconds, Is.EqualTo(uint.MaxValue));
 
-            // Advance ~1 second (10000 ticks → +1, the canonical half-second tick boundary).
-            // 0xFFFFFFFF + 1 must wrap to 0.
-            for (int i = 0; i < 10000; i++)
+            // One second of the 32,768 Hz crystal: 0xFFFFFFFF + 1 must wrap to 0.
+            for (int i = 0; i < 32_768; i++)
                 rtc.Tick();
 
             Assert.That(rtc.Seconds, Is.EqualTo((uint)0));
@@ -582,6 +649,14 @@ namespace RetroCore.Chips.Apple.Tests
             RetroCore.Abstractions.Persistence.IBatteryBackedMemory nv = rtc;
             Assert.That(nv.NvramId, Is.EqualTo("pram"));
             Assert.That(nv.NvramSize, Is.EqualTo(256));
+        }
+
+        // Macintosh models that share a folder each keep a file of their own.
+        [Test]
+        public void Nvram_name_is_the_one_given()
+        {
+            RetroCore.Abstractions.Persistence.IBatteryBackedMemory nv = new MacRTC("rtc", nvramId: "pram-macse");
+            Assert.That(nv.NvramId, Is.EqualTo("pram-macse"));
         }
 
         [Test]

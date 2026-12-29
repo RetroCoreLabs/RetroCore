@@ -920,7 +920,9 @@ matching the in-tree task list created the same day.
    computes one; `MacRTC` may compute differently or for a different range).
 4. **Whether the clock edge polarity is correct** for the 343-0042-B
    (we shift on FALLING per `MacRTC.SetCLK:281`; ROM may sample on the
-   opposite edge).
+   opposite edge). *Answered 2026-12-28:* a bit to the chip is taken when the
+   clock goes up, a bit from the chip is read after the clock went down
+   (Inside Macintosh, volume III, page III-37); `MacRTC.SetCLK` now does this.
 5. **Whether the CE signal direction matches** (we treat
    `true = enabled = CE low`; ROM may invert).
 6. **Whether our seconds counter starts at the right epoch** (Mac epoch
