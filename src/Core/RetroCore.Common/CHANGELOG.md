@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added - one description of a program for all file formats (2026-12-29)
+- **`ProgramImage`** says what goes where in memory and where the program starts. **`ProgramFileReader`**
+  makes one from a file and tells by the content whether the file is of its format. Readers: Motorola
+  S-record, Intel HEX and ELF.
+- An Intel HEX file whose start address record has the wrong length is now refused.
+
 ### Added - system libraries by their Linux package name (2026-12-29)
 - **`SystemLibrary.AlsoTry`** lets native bindings find a library that is installed only under its
   name with the version (`libSDL2-2.0.so.0`), as Debian and Ubuntu do.
