@@ -196,7 +196,12 @@ namespace RetroCore.Buses.NDBus.HDLC
         internal void LoadRXBuffer()
         {
             RX_DCB = LoadBufferDescription(RX_ListPointer, RX_ListPointer_Offset, true);
+            _rxEntryWasFree = RX_DCB?.Key == KeyFlags.EmptyReceiverBlock;
         }
+
+        // Whether the entry the receive list pointer stands at was a free block when it was read. Only
+        // such an entry can be used up, and only a used one is left behind.
+        private bool _rxEntryWasFree;
 
         /// <summary>
         /// Load next RX buffer description
@@ -205,14 +210,15 @@ namespace RetroCore.Buses.NDBus.HDLC
         /// <returns></returns>
         internal bool LoadNextRXBuffer()
         {
-            RX_ListPointer_Offset++;
-
-            if (RX_ListPointer_Offset > 128) // Assuming max 128 buffers in the list (for safefty)
-            {
-                // We have reached the end of the RX buffer list
-                // We need to restart from the beginning
-                RX_ListPointer_Offset = 0;
-            }
+            // "New List Pointer is old List Pointer + 4, or loaded from memory" (ND-12.018.01 page A-42), and it
+            // moves when a block is done. At any other key than 1000 and 3000 the list is empty: the pointer
+            // stays there until the entry is free, or until RECEIVER CONTINUE gives a new list. There is no limit
+            // on the length of a list. Until 2026-12-29 the pointer went on past a used entry, and back to entry 0
+            // after 128 entries, with these words:
+            // Assuming max 128 buffers in the list (for safefty)
+            // We have reached the end of the RX buffer list
+            // We need to restart from the beginning
+            if (_rxEntryWasFree) RX_ListPointer_Offset++;
 
             LoadRXBuffer();
 
