@@ -37,7 +37,7 @@ namespace RetroCore.CPU.Base
     ///   </item>
     /// </list>
     /// </remarks>
-    public abstract class CpuBase
+    public abstract partial class CpuBase
     {
         /// <summary>System bus the CPU reads memory / IO through. Set in the derived constructor.</summary>
         public ISystemBus Bus { get; protected set; }
@@ -817,7 +817,8 @@ namespace RetroCore.CPU.Base
         /// <param name="watch">The watch to arm (its <see cref="RegisterWatch.Id"/> is assigned here).</param>
         /// <returns>
         /// The id assigned to the armed watch, or -1 when <paramref name="watch"/> carries no
-        /// <see cref="RegisterWatch.Read"/> accessor and therefore cannot be sampled.
+        /// <see cref="RegisterWatch.Read"/> accessor and therefore cannot be sampled, or waits for a use
+        /// of a register that this CPU does not report (<see cref="RegisterUseBit"/>).
         /// </returns>
         /// <remarks>
         /// A watch with a null <c>Read</c> is REJECTED here rather than stored. It used to be
@@ -834,7 +835,15 @@ namespace RetroCore.CPU.Base
             // per-instruction call through a null delegate.
             if (watch.Read == null) return -1;
 
+            uint useBit = 0;
+            if (watch.Access != RegisterWatchAccess.None)
+            {
+                useBit = RegisterUseBit(watch.RegisterName);
+                if (useBit == 0) return -1;   // this CPU cannot tell
+            }
+
             RegisterWatch w = watch;
+            w.UseBit = useBit;
             w.Id = _nextRegisterWatchId++;
             if (w.Mask == 0UL)
             {
@@ -871,7 +880,7 @@ namespace RetroCore.CPU.Base
                 _registerWatches = grown;
             }
             _registerWatches[_registerWatchCount++] = w;
-            _registerWatchArmed = _registerWatchCount > 0;
+            RegisterWatchesChanged();
             return w.Id;
         }
 
@@ -892,7 +901,7 @@ namespace RetroCore.CPU.Base
                         _registerWatches[j] = _registerWatches[j + 1];
                     }
                     _registerWatches[--_registerWatchCount] = default;
-                    _registerWatchArmed = _registerWatchCount > 0;
+                    RegisterWatchesChanged();
                     return true;
                 }
             }
@@ -910,7 +919,7 @@ namespace RetroCore.CPU.Base
                 _registerWatches[i] = default;
             }
             _registerWatchCount = 0;
-            _registerWatchArmed = false;
+            RegisterWatchesChanged();
         }
 
         /// <summary>
@@ -943,11 +952,26 @@ namespace RetroCore.CPU.Base
 
             bool fired = false;
             _lastRegisterWatchHits.Clear();
+            uint read = _registersRead;
+            uint written = _registersWritten;
+            _registersRead = 0;
+            _registersWritten = 0;
 
             for (int i = 0; i < _registerWatchCount; i++)
             {
                 // ref into the array so the in-place LastValue / WasMatched updates stick.
                 ref RegisterWatch w = ref _registerWatches[i];
+                if (w.Access != RegisterWatchAccess.None)
+                {
+                    if (((w.Access & RegisterWatchAccess.Read) != 0 && (read & w.UseBit) != 0)
+                        || ((w.Access & RegisterWatchAccess.Write) != 0 && (written & w.UseBit) != 0))
+                    {
+                        _lastRegisterWatchHits.Add(w.Id);
+                        fired = true;
+                    }
+                    continue;
+                }
+
                 ulong current = w.Read(regs) & w.Mask;
 
                 if (!w.Primed)

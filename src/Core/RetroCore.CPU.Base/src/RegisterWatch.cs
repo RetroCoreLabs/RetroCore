@@ -30,6 +30,28 @@ namespace RetroCore.CPU.Base
     }
 
     /// <summary>
+    /// The use of a register that a <see cref="RegisterWatch"/> waits for.
+    /// </summary>
+    [System.Flags]
+    public enum RegisterWatchAccess
+    {
+        /// <summary>
+        /// Not a use: the watch looks at the value between instructions.
+        /// </summary>
+        None = 0,
+
+        /// <summary>
+        /// An instruction read the register.
+        /// </summary>
+        Read = 1,
+
+        /// <summary>
+        /// An instruction wrote the register, also when it wrote the value that was there.
+        /// </summary>
+        Write = 2,
+    }
+
+    /// <summary>
     /// Comparison operator applied by a <see cref="RegisterWatchMode.ValueMatch"/> watch.
     /// </summary>
     public enum RegisterWatchOp
@@ -110,6 +132,17 @@ namespace RetroCore.CPU.Base
 
         /// <summary>False until the first evaluation (or arm-time priming) captures the baseline in <see cref="LastValue"/>.</summary>
         public bool Primed;
+
+        /// <summary>
+        /// The use waited for. With <see cref="RegisterWatchAccess.None"/> the value decides; otherwise
+        /// <see cref="Mode"/>, <see cref="Op"/>, <see cref="Target"/> and <see cref="Mask"/> have no meaning.
+        /// </summary>
+        public RegisterWatchAccess Access;
+
+        /// <summary>
+        /// The bit of the register in <see cref="CpuBase.RegisterUseBit"/>, filled in by <see cref="CpuBase.ArmRegisterWatch"/>.
+        /// </summary>
+        internal uint UseBit;
 
         /// <summary>Whether the value-match condition held at the previous evaluation — drives edge-only firing.</summary>
         public bool WasMatched;

@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [0.1.0] - Unreleased
 
 ### Added
+- Stops on a register being read or written: `RegisterWatch.Access`. A CPU that overrides
+  `RegisterUseBit` and calls `ReportRegisterUse` has them; it is asked only while such a stop is
+  set (`RegisterUseWanted`).
 - `CpuBase.TryStartAddress` sets the program counter to the start of a loaded program, and refuses an address it cannot hold.
 - `CpuBase.HostPaces` (default false): the program that runs the machine holds its speed, so
   `DelayClockSpeedTicks` returns at once. `TurboMode` keeps its meaning: nobody holds the speed.

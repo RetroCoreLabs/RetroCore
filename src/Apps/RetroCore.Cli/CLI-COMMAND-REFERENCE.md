@@ -1162,7 +1162,7 @@ List the stops on CPU registers.
 
 ### `watch.reg.set`
 
-Stop when a CPU register changes, or comes to meet a condition: 'watch.reg.set A', 'watch.reg.set A > 100', 'watch.reg.set A bitset 0x40'.
+Stop when a CPU register changes, comes to meet a condition, or is used: 'watch.reg.set A', 'watch.reg.set A > 100', 'watch.reg.set A bitset 0x40', 'watch.reg.set A read'.
 
 Arguments:
 

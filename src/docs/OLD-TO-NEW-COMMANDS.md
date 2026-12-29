@@ -59,7 +59,8 @@ not in this table (`GOTO`, `GOSUB`, `RETURN`, `VAR`, `UNSET`, `IF`, `INCLUDE`, `
 | `m! 1000 20`, `mp 1000 20` | `mem.dump 400 --count 20 --physical` | the old address counted bytes; `mem.dump` counts as the ND-100 does, in words, so halve it (1000 octal is 400 octal). The count is still in bytes. On an ND-100 `mp` read the same bytes as `m!` |
 | `deposit 1000 044004` and then `deposit 134004` | `mem.write --physical --words 1000 044004 134004` | the words go to one address after the other, all on one line |
 | `depositout 1000 1010` | `mem.dump 1000 --count 9 --words --physical --as write` | count, not end address; prints `mem.write` lines |
-| `wr A`, `rbp A WRITE` | `watch.reg.set A change` | |
+| `wr A` | `watch.reg.set A change` | |
+| `rbp A READ`, `rbp A WRITE`, `rbp A READWRITE` | `watch.reg.set A read`, `write`, `readwrite` | the machine stops after the instruction that used the register |
 | `wr add A value 1`, `regbp add A value 1` | `watch.reg.set A == 1` | also `!=`, `<`, `>`, `<=`, `>=`, `bitset`, `bitclear` |
 | `wr list`, `regbp list` | `watch.reg.list` | |
 | `wr remove 1` | `watch.reg.clear --id=1` | |
@@ -382,12 +383,12 @@ not in this table (`GOTO`, `GOSUB`, `RETURN`, `VAR`, `UNSET`, `IF`, `INCLUDE`, `
 
 | Old command | Alias of | What the old one did | New command | Differences / note |
 |---|---|---|---|---|
-| `REGBP` |  | Advanced register watchpoints (deprecated: use WR) REGBP <ADD/LIST/REMOVE/CLEAR> [options] DEPRECATED: Use 'WR | watch.reg.set, watch.reg.list, watch.reg.clear | A stop on a register being read is refused: the value is looked at between instructions. |
-| `RegisterBreakpoint` |  | Set register breakpoint (deprecated: use WR) RBP RBP <register> [CLEAR / READ/WRITE/READWRITE] [description] D | watch.reg.set, watch.reg.list, watch.reg.clear | A stop on a register being read is refused: the value is looked at between instructions. |
-| `RemoveRegisterBreakpoint` |  | Remove register breakpoint (deprecated: use WR <reg> CLEAR) RemoveRegisterBreakpoint <register> [type] DEPRECA | watch.reg.set, watch.reg.list, watch.reg.clear | A stop on a register being read is refused: the value is looked at between instructions. |
-| `WatchRegister` |  | Set register watchpoint WR WR <register> [READ/WRITE/RW/CHANGE] [description] | watch.reg.set, watch.reg.list, watch.reg.clear | A stop on a register being read is refused: the value is looked at between instructions. |
-| `RBP` | yes |  | watch.reg.set, watch.reg.list, watch.reg.clear | A stop on a register being read is refused: the value is looked at between instructions. |
-| `WR` | yes |  | watch.reg.set, watch.reg.list, watch.reg.clear | A stop on a register being read is refused: the value is looked at between instructions. |
+| `REGBP` |  | Advanced register watchpoints (deprecated: use WR) REGBP <ADD/LIST/REMOVE/CLEAR> [options] DEPRECATED: Use 'WR | watch.reg.set, watch.reg.list, watch.reg.clear | `read`, `write` and `readwrite` stop after the instruction that used the register: A, D, T, L, X and B of the ND-100. |
+| `RegisterBreakpoint` |  | Set register breakpoint (deprecated: use WR) RBP RBP <register> [CLEAR / READ/WRITE/READWRITE] [description] D | watch.reg.set, watch.reg.list, watch.reg.clear | `read`, `write` and `readwrite` stop after the instruction that used the register: A, D, T, L, X and B of the ND-100. |
+| `RemoveRegisterBreakpoint` |  | Remove register breakpoint (deprecated: use WR <reg> CLEAR) RemoveRegisterBreakpoint <register> [type] DEPRECA | watch.reg.set, watch.reg.list, watch.reg.clear | `read`, `write` and `readwrite` stop after the instruction that used the register: A, D, T, L, X and B of the ND-100. |
+| `WatchRegister` |  | Set register watchpoint WR WR <register> [READ/WRITE/RW/CHANGE] [description] | watch.reg.set, watch.reg.list, watch.reg.clear | `read`, `write` and `readwrite` stop after the instruction that used the register: A, D, T, L, X and B of the ND-100. |
+| `RBP` | yes |  | watch.reg.set, watch.reg.list, watch.reg.clear | `read`, `write` and `readwrite` stop after the instruction that used the register: A, D, T, L, X and B of the ND-100. |
+| `WR` | yes |  | watch.reg.set, watch.reg.list, watch.reg.clear | `read`, `write` and `readwrite` stop after the instruction that used the register: A, D, T, L, X and B of the ND-100. |
 | `Watchpoints` |  | List or clear all watchpoints WPS WPS [CLEAR] Lists or clears all watchpoints (memory and register).  Paramete | watch.list (alias wl) | Old also listed register watches; "WPS CLEAR" is watch.clear in new. |
 | `WPS` | yes |  | watch.list (alias wl) | Old also listed register watches; "WPS CLEAR" is watch.clear in new. |
 | `DataBreakpoint` |  | Set data breakpoint (deprecated: use WP) DBP DBP <address> [type] [condition] [hitCondition] DEPRECATED: Use ' | watch.set (see WP) | Old printed "deprecated, use WP" and then ran WP. |

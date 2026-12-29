@@ -1715,19 +1715,20 @@ namespace RetroCore.Debugger.Dap.Server
             // that don't send the scope ref), fabricate a reg:NAME dataId. The follow-up
             // setDataBreakpoints then arms a CPU register watch. A register write is not
             // memory-observable, so we advertise Write + ReadWrite (the value-change semantics);
-            // the watch itself samples at the instruction boundary.
+            // the watch itself samples at the instruction boundary. Read is there only for a CPU that
+            // reports which registers an instruction uses.
             if (TryResolveRegisterDataId(args.Name, out string regDataId))
             {
+                List<Protocol.Enums.DapDataAccessType> kinds = new List<Protocol.Enums.DapDataAccessType>();
+                if (DebugCpu!.RegisterUseBit(args.Name) != 0) kinds.Add(Protocol.Enums.DapDataAccessType.Read);
+                kinds.Add(Protocol.Enums.DapDataAccessType.Write);
+                kinds.Add(Protocol.Enums.DapDataAccessType.ReadWrite);
                 resp.Success = true;
                 resp.Body = new Protocol.Responses.DataBreakpointInfoResponseBody
                 {
                     DataId = regDataId,
                     Description = "Register " + args.Name,
-                    AccessTypes = new List<Protocol.Enums.DapDataAccessType>
-                    {
-                        Protocol.Enums.DapDataAccessType.Write,
-                        Protocol.Enums.DapDataAccessType.ReadWrite,
-                    },
+                    AccessTypes = kinds,
                     CanPersist = false,
                 };
                 return;
@@ -2140,9 +2141,10 @@ namespace RetroCore.Debugger.Dap.Server
                 return;
             }
             // RegistersBase doesn't expose a write-by-name API — we reflect over the concrete type
-            // for a property matching the DAP-level variable name. Adapters that need richer write
+            // for a property matching the DAP-level variable name, by the name the register is shown
+            // under first (the ND-100 shows its property A_Current as A). Adapters that need richer write
             // semantics override this handler in a subclass.
-            System.Reflection.PropertyInfo? prop = regs.GetType().GetProperty(args.Name,
+            System.Reflection.PropertyInfo? prop = regs.FindRegisterProperty(args.Name) ?? regs.GetType().GetProperty(args.Name,
                 System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.IgnoreCase);
             if (prop == null || !prop.CanWrite)
             {

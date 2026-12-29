@@ -406,5 +406,96 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
             Assert.That(body.AccessTypes, Contains.Item(DapDataAccessType.Write));
             Assert.That(body.AccessTypes, Contains.Item(DapDataAccessType.ReadWrite));
         }
+
+        // ── stops on the use of a register ───────────────────────────────
+        /// <summary>
+        /// Read is offered only where the CPU can tell that a register was read.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void DataBreakpointInfo_OnARegister_OffersReadOnlyWhenTheCpuTells(bool tells)
+        {
+            _machine.MockCpu.ReportsUseOfA = tells;
+
+            DataBreakpointInfoResponseBody a = _client.DataBreakpointInfo("A");
+            DataBreakpointInfoResponseBody b = _client.DataBreakpointInfo("B");
+
+            Assert.That(a.DataId, Is.EqualTo("reg:A"));
+            Assert.That(a.AccessTypes!.Contains(DapDataAccessType.Read), Is.EqualTo(tells));
+            Assert.That(a.AccessTypes, Contains.Item(DapDataAccessType.Write));
+            Assert.That(b.AccessTypes!.Contains(DapDataAccessType.Read), Is.False, "it never tells about B");
+        }
+
+        /// <summary>
+        /// Each access type, on a CPU that tells: what the list says it waits for.
+        /// </summary>
+        [TestCase(DapDataAccessType.Read, null, "Register A is read")]
+        [TestCase(DapDataAccessType.ReadWrite, null, "Register A is read or written")]
+        [TestCase(DapDataAccessType.Write, null, "Register A any change")]
+        [TestCase(DapDataAccessType.Write, "written", "Register A is written")]
+        [TestCase(DapDataAccessType.ReadWrite, "== 5", "Register A == 0x5")]
+        public void ARegisterStop_WaitsForWhatWasAsked(DapDataAccessType access, string? condition, string says)
+        {
+            _machine.MockCpu.ReportsUseOfA = true;
+
+            SetBreakpointsResponseBody set = _client.SetDataBreakpoints(
+                new DataBreakpoint { DataId = "reg:A", AccessType = access, Condition = condition });
+
+            Assert.That(set.Breakpoints[0].Verified, Is.True, set.Breakpoints[0].Message);
+            Assert.That(set.Breakpoints[0].Message, Is.Null);
+            Assert.That(List().Breakpoints[0].Message, Is.EqualTo(says));
+        }
+
+        /// <summary>
+        /// A client that leaves the access type out gets what it always got: a stop on a new value.
+        /// </summary>
+        [Test]
+        public void ARegisterStop_WithoutAnAccessType_WaitsForANewValue()
+        {
+            _machine.MockCpu.ReportsUseOfA = true;
+
+            SetBreakpointsResponseBody set = _client.SetDataBreakpoints(new DataBreakpoint { DataId = "reg:A" });
+
+            Assert.That(set.Breakpoints[0].Verified, Is.True, set.Breakpoints[0].Message);
+            Assert.That(List().Breakpoints[0].Message, Is.EqualTo("Register A any change"));
+        }
+
+        [Test]
+        public void AReadStop_OnACpuThatCannotTell_IsRefused()
+        {
+            SetBreakpointsResponseBody set = _client.SetDataBreakpoints(
+                new DataBreakpoint { DataId = "reg:A", AccessType = DapDataAccessType.Read });
+
+            Assert.That(set.Breakpoints[0].Verified, Is.False);
+            Assert.That(set.Breakpoints[0].Message, Is.EqualTo("This processor does not tell when register A is read."));
+            Assert.That(_machine.MockCpu.GetArmedRegisterWatches(), Is.Empty);
+        }
+
+        /// <summary>
+        /// The stop is set for a new value, and the answer says so.
+        /// </summary>
+        [TestCase(DapDataAccessType.ReadWrite, null)]
+        [TestCase(DapDataAccessType.Write, "written")]
+        public void AWriteStop_OnACpuThatCannotTell_WaitsForANewValueAndSaysSo(DapDataAccessType access, string? condition)
+        {
+            SetBreakpointsResponseBody set = _client.SetDataBreakpoints(
+                new DataBreakpoint { DataId = "reg:A", AccessType = access, Condition = condition });
+
+            Assert.That(set.Breakpoints[0].Verified, Is.True);
+            Assert.That(set.Breakpoints[0].Message, Does.Contain("it stops when the value changes"));
+            Assert.That(List().Breakpoints[0].Message, Is.EqualTo("Register A any change"));
+        }
+
+        [Test]
+        public void AReadStop_WithACondition_IsRefused()
+        {
+            _machine.MockCpu.ReportsUseOfA = true;
+
+            SetBreakpointsResponseBody set = _client.SetDataBreakpoints(
+                new DataBreakpoint { DataId = "reg:A", AccessType = DapDataAccessType.Read, Condition = "== 5" });
+
+            Assert.That(set.Breakpoints[0].Verified, Is.False);
+            Assert.That(_machine.MockCpu.GetArmedRegisterWatches(), Is.Empty);
+        }
     }
 }

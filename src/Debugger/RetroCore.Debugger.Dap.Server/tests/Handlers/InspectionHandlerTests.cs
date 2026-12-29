@@ -313,6 +313,18 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
             Assert.That(_machine.MockCpu.CpuRegisters.A, Is.EqualTo(0xAB));
         }
 
+        /// <summary>
+        /// The list shows the register as X1, so that is the name a client sends back.
+        /// </summary>
+        [Test]
+        public void SetVariable_ByTheShownName_WritesTheRegisterBehindIt()
+        {
+            ScopesResponseBody scopes = _client.Scopes(frameId: 0);
+            int vref = scopes.Scopes[0].VariablesReference;
+            _client.SetVariable(vref, "X1", "0x1234");
+            Assert.That(_machine.MockCpu.CpuRegisters.FirstIndex, Is.EqualTo(0x1234));
+        }
+
         [Test]
         public void SetVariable_DecimalLiteral_WritesRegister()
         {

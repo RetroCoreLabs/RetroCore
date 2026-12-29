@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added - stops on a register being used
+- `watch.reg.set A read`, `write` and `readwrite` stop when an instruction uses the register. `write` meant the same as
+  `change` before; it still does on a processor that does not report the use.
+
 ### Added - program files for every machine
 - `machine.load` (2026-12-29) takes Motorola S-record and Intel HEX files on every machine, known by their content,
   and the programs of a machine that only the debugger could load before (C64, C128, ND-100, ND-500).

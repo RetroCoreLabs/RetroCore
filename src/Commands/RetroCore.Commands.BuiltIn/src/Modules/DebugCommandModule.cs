@@ -601,25 +601,29 @@ namespace RetroCore.Commands.BuiltIn.Modules
         // ── Stops on a CPU register (data breakpoints whose id is reg:NAME) ──
 
         /// <summary>Stop when a CPU register changes or comes to meet a condition (DAP <c>setDataBreakpoints</c>).</summary>
-        [Command("watch.reg.set", Description = "Stop when a CPU register changes, or comes to meet a condition: 'watch.reg.set A', 'watch.reg.set A > 100', 'watch.reg.set A bitset 0x40'.", RequiresMachineThread = true)]
+        [Command("watch.reg.set", Description = "Stop when a CPU register changes, comes to meet a condition, or is used: 'watch.reg.set A', 'watch.reg.set A > 100', 'watch.reg.set A bitset 0x40', 'watch.reg.set A read'.", RequiresMachineThread = true)]
         public void WatchRegSet(
             [Arg(Name = "register", Description = "The register's name.")] string register,
-            [Arg(Name = "condition", Description = "change (the default), ==, !=, <, >, <=, >=, bitset (one of the mask's bits is 1) or bitclear (all of them are 0).", Required = false)] string condition,
+            [Arg(Name = "condition", Description = "change (the default), ==, !=, <, >, <=, >=, bitset (one of the mask's bits is 1), bitclear (all of them are 0), read, write (also of the same value) or readwrite. A processor that does not tell what an instruction uses refuses read and takes the last two as change.", Required = false)] string condition,
             [Arg(Name = "value", Description = "The value or mask, in the radix numbers are typed in.", Required = false)] string value,
             ICommandContext ctx)
         {
-            if (!TryMakeRegisterCondition(condition, value, out string? rule, out string error))
+            if (!TryMakeRegisterCondition(condition, value, out string? rule, out DapDataAccessType access, out string error))
             {
                 ctx.Output.WriteError("watch.reg.set: " + error);
                 return;
             }
             string name = register.Trim().ToUpperInvariant();
             List<DataBreakpoint> list = ListDataBreakpointsOrEmpty();
-            list.Add(new DataBreakpoint { DataId = DataBreakpoint.RegisterPrefix + name, AccessType = DapDataAccessType.Write, Condition = rule });
+            list.Add(new DataBreakpoint { DataId = DataBreakpoint.RegisterPrefix + name, AccessType = access, Condition = rule });
             if (!SendOk<SetBreakpointsResponseBody>(ctx, DapCommands.SetDataBreakpoints, new SetDataBreakpointsRequest { Breakpoints = list }, "setDataBreakpoints", out SetBreakpointsResponseBody? answer)) return;
             if (!LastWasTaken(ctx, answer)) return;
-            int number = RegisterStopNumber(answer!.Breakpoints[answer.Breakpoints.Count - 1]);
-            ctx.Output.WriteLine("Register stop " + number.ToString(System.Globalization.CultureInfo.InvariantCulture) + ": " + name + " " + (rule ?? "changes"));
+            Breakpoint last = answer!.Breakpoints[answer.Breakpoints.Count - 1];
+            string when = !string.IsNullOrEmpty(last.Message) ? "changes. " + last.Message
+                : access == DapDataAccessType.Read ? "is read"
+                : access == DapDataAccessType.ReadWrite ? "is read or written"
+                : rule == WrittenRule ? "is written" : rule ?? "changes";
+            ctx.Output.WriteLine("Register stop " + RegisterStopNumber(last).ToString(System.Globalization.CultureInfo.InvariantCulture) + ": " + name + " " + when);
         }
 
         /// <summary>List the stops on CPU registers (DAP <c>listDataBreakpoints</c>).</summary>
@@ -638,7 +642,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 table.AddRow(
                     RegisterStopNumber(bp).ToString(System.Globalization.CultureInfo.InvariantCulture),
                     bp.InstructionReference!.Substring(DataBreakpoint.RegisterPrefix.Length),
-                    bp.DataBreakpoint == null ? bp.Message ?? "" : NullWhenEmpty(bp.DataBreakpoint.Condition) ?? "it changes");
+                    RegisterStopText(bp));
             }
             if (shown == 0)
             {
@@ -687,6 +691,16 @@ namespace RetroCore.Commands.BuiltIn.Modules
             ctx.Output.WriteLine("Cleared " + cleared.ToString(System.Globalization.CultureInfo.InvariantCulture) + " register stop(s).");
         }
 
+        // The server's own text says what the stop really waits for: "Register A is read".
+        private static string RegisterStopText(Breakpoint bp)
+        {
+            int use = bp.Message == null ? -1 : bp.Message.IndexOf(" is ", StringComparison.Ordinal);
+            if (use >= 0) return "it" + bp.Message!.Substring(use);
+            if (bp.DataBreakpoint == null) return bp.Message ?? "";
+            string? rule = NullWhenEmpty(bp.DataBreakpoint.Condition);
+            return rule == null || rule == WrittenRule ? "it changes" : rule;
+        }
+
         private static bool IsRegisterStop(Breakpoint bp)
         {
             return bp.InstructionReference != null && bp.InstructionReference.StartsWith(DataBreakpoint.RegisterPrefix, StringComparison.OrdinalIgnoreCase);
@@ -700,11 +714,15 @@ namespace RetroCore.Commands.BuiltIn.Modules
             return id > DataBreakpoint.RegisterNumberBase ? id - DataBreakpoint.RegisterNumberBase : id;
         }
 
+        // The condition that asks the debugger server for every write, also of the same value.
+        private const string WrittenRule = "written";
+
         // Turns the typed condition into the debugger server's text. The value is read here, in
         // the radix numbers are typed in, and sent as hex.
-        private static bool TryMakeRegisterCondition(string? word, string? value, out string? rule, out string error)
+        private static bool TryMakeRegisterCondition(string? word, string? value, out string? rule, out DapDataAccessType access, out string error)
         {
             rule = null;
+            access = DapDataAccessType.Write;
             error = "";
             string condition = string.IsNullOrWhiteSpace(word) ? "CHANGE" : word.Trim().ToUpperInvariant();
             string before;
@@ -713,11 +731,14 @@ namespace RetroCore.Commands.BuiltIn.Modules
             {
                 case "CHANGE":
                 case "WRITE":
+                case "READ":
+                case "READWRITE":
+                case "RW":
+                    if (condition == "WRITE") rule = WrittenRule;
+                    else if (condition == "READ") access = DapDataAccessType.Read;
+                    else if (condition != "CHANGE") access = DapDataAccessType.ReadWrite;
                     if (string.IsNullOrWhiteSpace(value)) return true;
                     error = "'" + word + "' takes no value: " + value;
-                    return false;
-                case "READ":
-                    error = "a register being read cannot be seen: its value is looked at between instructions. Use change.";
                     return false;
                 case "=":
                 case "==":
@@ -731,7 +752,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 case "BITSET": before = "& "; after = " != 0x0"; break;
                 case "BITCLEAR": before = "& "; after = " == 0x0"; break;
                 default:
-                    error = "unknown condition '" + word + "': use change, ==, !=, <, >, <=, >=, bitset or bitclear.";
+                    error = "unknown condition '" + word + "': use change, read, write, readwrite, ==, !=, <, >, <=, >=, bitset or bitclear.";
                     return false;
             }
             if (string.IsNullOrWhiteSpace(value))

@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- `DataBreakpoint.HasAccessType` tells whether the client gave an access type; the standard lets it leave that out.
 - **Messages** — `DapMessage`, `DapRequest`, `DapResponse`, `DapEvent` base shapes with camelCase JSON mapping.
 - **Constants** — `DapCommands` (43 entries), `DapEventNames` (17 entries), `DapErrorCodes` (13 entries including libdap-parity `UnknownError` / `NotActive`), `DapProtocolVersion`.
 - **Enums** — 16 real enums with `[EnumMember(Value=...)]` wire strings: `DapStopReason`, `DapOutputCategory`, `DapEvaluationContext`, `DapVariableFilter`, `DapThreadEventReason`, `DapModuleEventReason`, `DapBreakpointEventReason`, `DapDataAccessType`, `DapDataAddressSpace` (libdap virtual/physical extension), `DapPresentationHintKind`, `DapPresentationHintAttribute` (flags), `DapVisibility`, `DapScopeName`, `DapInvalidatedArea`, `SteppingGranularity`, `ExceptionBreakMode`.
