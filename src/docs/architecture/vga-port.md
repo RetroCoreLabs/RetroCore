@@ -4,7 +4,7 @@ Full path: `src\docs\architecture\vga-port.md`
 
 Clean-room (MIT) IBM VGA adapter for the PC/AT family. Behaviour is aligned to the
 documented VGA register set and cross-checked against MAME and dosbox-x
-(`E:\Dev\Emulators\x86\dosbox-x\src\hardware\vga_*.cpp`) — **no reference code copied**.
+(`src/hardware/vga_*.cpp` in the dosbox-x source) — **no reference code copied**.
 
 ## Where it lives
 

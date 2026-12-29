@@ -1,6 +1,6 @@
 # Mac IIci ROM — Symbol Map (`MacIIciROM.lst.txt`)
 
-**Source:** `E:\Dev\Emulators\68k\68k-mac-rom-maps\rom-maps\MacIIciROM.lst.txt`  
+**Source:** `rom-maps/MacIIciROM.lst.txt` in the `68k-mac-rom-maps` collection (kept outside this repository)  
 **Format:** `NAME ROM_OFFSET l` (ROM-relative; add `0x40000000` for Ghidra)  
 **Total symbols:** 2081 labels
 
@@ -139,7 +139,7 @@ The converted `rom-maps/MacIIciROM.lst.txt` file marks **all 2081** Apple names 
 2. Disassemble / create functions using **original** `ROM.List/MacIIciROM.lst` (`E` = entry, `#` = PROC block) or this doc’s curated tables.
 3. If you already ran `ImportSymbolsScript` on `MacIIciROM.lst.txt`, run the cleanup script:
 
-   `E:\Dev\Emulators\68k\68k-mac-rom-maps\scripts\RemoveImportedRomLabels.py`  
+   `scripts/RemoveImportedRomLabels.py` in the `68k-mac-rom-maps` collection  
    (Ghidra **Script Manager** → run; keeps names in `MacIIci_KEEP_SYMBOLS.txt` + any real non-`FUN_*` functions)
 
 4. Cross-reference `SCC_DIAGNOSTIC_MONITOR.md`.

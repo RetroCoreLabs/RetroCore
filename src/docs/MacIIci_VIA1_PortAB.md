@@ -8,7 +8,7 @@ how the Mac IIci ROM drives them, and the reference sources.
 
 ## Sources (cross-referenced, in priority order)
 
-1. **MAME** `E:\Dev\Emulators\mame\src\mame\apple\maciici.cpp`
+1. **MAME** `src/mame/apple/maciici.cpp`
    — `via_in_a` / `via_out_a` / `via_in_b` / `via_out_b` (definitive for *this*
    machine). Confirmed values quoted below.
 2. **Our implementation** `src\Machines\Apple\RetroCore.Machines.MacIIci\src\MacIIciMachine.cs`
@@ -17,7 +17,7 @@ how the Mac IIci ROM drives them, and the reference sources.
    `viareg.h`.
 3. **NetBSD** `sys/arch/mac68k/.../viareg.h` — historical bit names
    (`DB1O_rTCData`, `DB1O_rTCCLK`, `DB1O_rTCEnb`).
-4. **BasiliskII** `E:\Dev\Emulators\68k\macemu_new\BasiliskII` emulates the VIA
+4. **BasiliskII** (the `BasiliskII` folder of the macemu source) emulates the VIA
    at a higher (trap) level and does **not** bit-bang Port A/B, so it is not a
    bit-level reference — noted for completeness.
 

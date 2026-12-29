@@ -27,7 +27,7 @@ already wired through the MachineBase block-device manager (`XtIdeAdapter` @
 ## 1. Why the HDD does not boot today
 
 GLaBIOS is an 8 KB XT BIOS. Per the cloned reference
-(`E:\Dev\Emulators\x86\GLaBIOS\hdd_emulator_implementation_guide.md`, §1) and the
+(`hdd_emulator_implementation_guide.md`, kept with a copy of the GLaBIOS source, §1) and the
 GLaBIOS boot analysis (`glabios_boot_analysis.md`):
 
 - **Floppy INT 13h is built into the BIOS ROM** — that is why our floppy DOS boot
