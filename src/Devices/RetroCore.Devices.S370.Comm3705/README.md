@@ -129,7 +129,7 @@ already loaded, works unchanged without IBM's NCP load modules. The 3705's proce
   through `ISnaPeripheralLink`) sits behind the local NCP and dials in (REQCONT with its XID) when a
   TN3270 client switches a display on; its traffic is converted between FID1 and FID2.
 - Requests not built get a negative response with sense; nothing is answered "yes" quietly.
-- Not built (BUGS.md): segments from the host, a PIU longer than one read, loading the remote NCP,
+- Not built: segments from the host, a PIU longer than one read, loading the remote NCP,
   keeping SETCV values. TK5's leased PUs (N07P3, N10P3, ...) have nothing on their lines and VTAM
   says IST604I for them: that is TK5's configuration and stays.
 - Proven with TK5: VTAM activates N07 to N15, TCAM's `F TP,ACTIV=T07` completes (IED382I), a TN3270

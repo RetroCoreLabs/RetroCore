@@ -92,7 +92,7 @@ Floppy Drive A: to 360 KB in the BIOS setup first (see the index).
 ## The hard disk
 
 The tests do not build a hard disk for PC-DOS; they start the kept `hd10.img`. A test that
-runs FDISK, FORMAT and SYS on a blank disk is still to be written (TODO.md).
+runs FDISK, FORMAT and SYS on a blank disk is still to be written.
 
 ## Drivers
 
@@ -120,7 +120,7 @@ takes the NE2000 out of slot 2 and COM2 out of slot 7, puts the NE1000 in the 8-
 
 ## Known problems
 
-- The plain 486 does not start (BUGS.md, "PC/AT 486 with the Bochs BIOS does not boot").
+- The plain 486 does not start.
 
 ## Pictures
 

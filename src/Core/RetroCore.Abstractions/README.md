@@ -28,8 +28,7 @@ bitsavers mirror at
 Every command in the code cites its page in that manual.
 
 Read on 2026-11-17 for what the FX-80 does with an escape letter it does not have (Windows 3.11's
-EPSON9 driver sends `ESC t 1`), with no answer found; the model still stops there (BUGS.md, FX-80
-row, item 3):
+EPSON9 driver sends `ESC t 1`), with no answer found; the model still stops there:
 
 - the Epson FX-80 Operation Manual, P8294010-3 (1983), from
   <https://minuszerodegrees.net/manuals/Epson%20FX-80%20Operation%20Manual.pdf>; its ESC I entry
@@ -63,7 +62,7 @@ column of the 9-pin Command Table (p.T-22 to T-35), the FX-850 Feature Summary (
 switches) and the character tables (p.A-2). Every command in the code cites its page. The commands
 the FX-850 shares with the FX-80 run the FX-80 code in `EpsonNinePinPrinter`; the FX-850 adds the
 character tables (`ESC t`), the international sets 9-12, NLQ, `ESC SP`, `ESC $`, `ESC \`, `ESC ?`
-and graphics density 7. What the manual leaves open fails loudly (BUGS.md, FX-850 row).
+and graphics density 7. What the manual leaves open fails loudly.
 
 The FX-850 was picked over the LX-800 because its column of the command table has nearly every
 FX-80 command (it lacks only ESC i and ESC j), while the LX-800's lacks ESC #, =, >, I, Z, p, w,
@@ -89,7 +88,7 @@ pitch, custom characters, `ESC R`, CTRL-X and `ESC c`. Its DIP switches are `Ima
 With the hardware handshake its DTR goes false while it is deselected (p.193); the model says so
 through `IPrinterOnLine`, `PortPrinter.IsReady` follows it, and the SCC printer line drives CTS from
 it. What the manual leaves open, text in the proportional pitches, MouseText and colour fail loudly
-(BUGS.md, ImageWriter II row).
+.
 
 **Character ROM: NOT FOUND.** No dump of the ImageWriter II's firmware or character ROM was found
 (searched 2026-11-18: a web search for an ImageWriter II ROM or font dump found only fonts drawn by

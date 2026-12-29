@@ -8,7 +8,7 @@ PC/XT 8086/8088 box in `RetroCore.Machines.PCXT`.
 |-------|----|-----|-------------|--------|
 | IBM PC/AT (286) | `pcat286` | Intel 80286 | 24-bit (16 MB) | **BOOTS PC-DOS 3.30, MINIX 2.0.4, ELKS 0.9.2, QNX 2 and SCO Xenix 286** with the Award 286 BIOS. |
 | IBM PC/AT (386) | `pcat386` | Intel 80386 | 32-bit (4 GB) | **BOOTS PC-DOS 3.30, MINIX 2.0.4, Slackware 3.3, QNX 2, the QNX 4.0 demo and SCO Xenix 386** with the real DTK 386sx BIOS 4.26 (`3cto001.bin`, you supply it). Faithful 386, no `CPUID`. |
-| IBM PC/AT (486) | `pcat486` | Intel 80486 | 32-bit (4 GB) | **BOOTS PC-DOS 3.30** from the 360 KB floppy and the hard disk with the LGPL Bochs BIOS. Its processor is the later 486 DX, which has `CPUID`. A 1.44 MB or 1.2 MB floppy does not boot on it (`BUGS.md`, "PC/AT 486, Bochs BIOS: a 1.44 MB or 1.2 MB floppy cannot be read"). |
+| IBM PC/AT (486) | `pcat486` | Intel 80486 | 32-bit (4 GB) | **BOOTS PC-DOS 3.30** from the 360 KB floppy and the hard disk with the LGPL Bochs BIOS. Its processor is the later 486 DX, which has `CPUID`. A 1.44 MB or 1.2 MB floppy does not boot on it. |
 | PC/AT 486 with the Chips and Technologies CS4031 chipset | `pcat486-cs4031` | Intel 80486 | 32-bit (4 GB) | **BOOTS PC-DOS, Windows 3.11, Windows 95, OS/2 Warp 3, MINIX, ELKS, Slackware, QNX and SCO Xenix 386** with its AMI BIOS. |
 
 All four derive from the shared, unsealed `PcAtMachineBase` (the CoCo / AppleII /
@@ -60,14 +60,14 @@ time pass. On the 486 CS4031 board every port is an ISA cycle timed by the chips
 access is about 22 CPU clocks, 0.9 microseconds at 25 MHz). On the 286 board it is the IBM AT's
 fixed 4 wait states per 8-bit cycle and 1 per 16-bit cycle (AT Technical Reference p.1-7). The
 IDE data port is a 16-bit port; every other port is 8-bit. The 386 and plain 486 boards have no
-document for their bus and charge nothing (`Nuget/BUGS.md`). Tests: `PcAtIoBusTimingTests`.
+document for their bus and charge nothing. Tests: `PcAtIoBusTimingTests`.
 
 **Memory timing** (since 2026-12-28): on the 486 CS4031 board the processor waits for the DRAM
 when a read is not in its 8 KB cache or when its four write buffers are full. How long a DRAM
 cycle takes comes from the chipset's register 10h as it stands (CS4031 data sheet p.33, p.59-65),
 so a program that writes that register, or switches the cache off, changes the machine's speed.
 The other boards have no document for their memory and charge nothing. Video memory never makes
-the processor wait yet (`Nuget/BUGS.md`). Tests: `Cs4031MemoryBusTimingTests`, `MemoryClock486Tests`.
+the processor wait yet. Tests: `Cs4031MemoryBusTimingTests`, `MemoryClock486Tests`.
 
 ### ROMs / BIOS
 

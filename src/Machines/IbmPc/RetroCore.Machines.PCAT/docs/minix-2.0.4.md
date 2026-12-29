@@ -85,7 +85,7 @@ lists the ports).
 ## The hard disk
 
 The hard disk is the ready-made `hd-64MB.img` of the same release, not built here. Installing
-MINIX from the floppy onto a blank disk has not been tried (TODO.md).
+MINIX from the floppy onto a blank disk has not been tried.
 
 ## Drivers
 
@@ -103,7 +103,7 @@ host network setting for the card, which was not tried with MINIX.
 
 ## Known problems
 
-- The plain 486 does not start (BUGS.md, "PC/AT 486 with the Bochs BIOS does not boot").
+- The plain 486 does not start.
 - On a 286 with only 1 MB above the first megabyte, the floppy's RAM disk does not fit: the
   kernel starts and then runs out of memory (`PcAtMinixBootTests.Minix_Floppy_On286_StartsTheKernel_ThenRunsOutOfMemoryForTheRamDisk`, which expects exactly that).
 

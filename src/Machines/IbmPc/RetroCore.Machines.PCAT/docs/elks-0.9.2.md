@@ -29,7 +29,7 @@ the release lists `fd1440-minix.img`). Download it in a browser and rename it:
 | `elks-0.9.2-fd1440-minix.img` | `Media/Disks/` | `fd1440-minix.img` | 1 474 560 | `36e7cb1e6d8619a766ffadaf840a917ebf6e6237ae124ff2ac4b949580701e04` |
 
 The RetroCore online media list does not offer it: GitHub does not allow programs to list its
-release files (BUGS.md, "Online media: the ELKS floppies cannot be listed from GitHub").
+release files.
 
 ## BIOS settings
 
@@ -67,7 +67,7 @@ BIOS setup first (see the index).
 
 ## The hard disk
 
-ELKS runs from the floppy; installing it on a hard disk has not been tried (TODO.md).
+ELKS runs from the floppy; installing it on a hard disk has not been tried.
 
 ## Drivers
 
@@ -135,7 +135,7 @@ The COM2 test was shown to fail: without `init 6` the COM2 tab never shows `logi
 
 ## Known problems
 
-- The plain 486 does not start (BUGS.md, "PC/AT 486 with the Bochs BIOS does not boot").
+- The plain 486 does not start.
 
 ## Pictures
 

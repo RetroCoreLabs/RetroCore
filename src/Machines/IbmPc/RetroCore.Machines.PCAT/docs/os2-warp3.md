@@ -15,7 +15,7 @@ desktop. It also runs DOS and Windows 3.x programs. This is the "Blue Spine" CD 
 | 486 plain | not tried (the board does not start today, see the index) | |
 | 486 CS4031 | green: installed from its CD by hand; the installed disk starts to the Workplace Shell desktop; Ctrl+Alt+Del restarts it; the CD drivers talk to the CD drive; Selective Install adds multimedia with the Sound Blaster driver and after the restart a sound comes out of the card (passed 2026-11-18) | `PcAtInstalledDesktopBootTests.Os2Warp3_InstalledDisk_OnAmi486Board_BootsToTheDesktop`, `PcAtOs2ShutdownDiagnosticTests.Os2Warp3_Desktop_CtrlAltDelRestartsTheMachine`, `PcAtOtherOsBootTests.Os2Warp3_Cd_OnAmi486Board_TheCdDriversTalkToTheDrive`, `PcAtOs2SoundBlasterTests.Os2Warp3_SelectiveInstallAddsTheSoundBlaster_AndPlaysASystemSound` |
 | 486 CS4031, Cirrus GD5428 | green: Selective Install finds the Cirrus chip, installs its display driver from the CD, and after the restart the desktop runs in the card's 640 x 480 256-colour mode; picked in the System settings, 800 x 600 and 1024 x 768 in 256 colours after a restart each (passed 2026-11-19); 640 x 480 and 800 x 600 in 65536 colours (passed 2026-11-20, 20 minutes) | `PcAtOs2CirrusTests.Os2Warp3_SelectiveInstallAddsTheCirrusDriver_AndRunsInACirrusMode` |
-| 486 CS4031, Cirrus GD5428 with 2 MB | red: with BIOS 1.21, the only BIOS that finds the second megabyte, OS/2 installs the Cirrus driver but runs the desktop as a plain VGA (640 x 480 in 16 colours) after the restart, on a 1 MB card as well; with BIOS 1.41 it sees 1 MB and offers nothing over it. So 1024 x 768 in 65536 colours cannot be reached (BUGS.md, row "OS/2 Warp 3 drops to VGA with BIOS 1.21") | `PcAtOs2CirrusTests.Os2Warp3_TwoMegabyteCard_RunsInTheModesOverOneMegabyte` |
+| 486 CS4031, Cirrus GD5428 with 2 MB | red: with BIOS 1.21, the only BIOS that finds the second megabyte, OS/2 installs the Cirrus driver but runs the desktop as a plain VGA (640 x 480 in 16 colours) after the restart, on a 1 MB card as well; with BIOS 1.41 it sees 1 MB and offers nothing over it. So 1024 x 768 in 65536 colours cannot be reached | `PcAtOs2CirrusTests.Os2Warp3_TwoMegabyteCard_RunsInTheModesOverOneMegabyte` |
 | 486 CS4031, Cirrus GD5428 with 2 MB, IBM driver v0.41 | green: with BIOS 1.21 and IBM's later Cirrus driver (v0.41, 1996) the desktop runs on the Cirrus driver at 640 x 480 in 256 colours, then at 1024 x 768 in 65536 colours picked in the System settings (passed 2026-11-20, 13 minutes) | `PcAtOs2CirrusTests.Os2Warp3_TwoMegabyteCard_IbmDriver041_RunsIn1024x768x65536` |
 
 Run for these pictures on 2026-11-18: `Os2Warp3_InstalledDisk_OnAmi486Board_BootsToTheDesktop`
@@ -221,8 +221,7 @@ has no lan0").
   purpose). The CS4031 board loads IBM's VGA BIOS (`IBM-VGA.rom`) first when that file is in
   its ROMs folder (see the package README); the installed disk was seen reaching the desktop
   with it.
-- OK in the last box of the install beeps once and the machine does not restart (BUGS.md,
-  "OS/2 Warp 3 install: OK in the last box ...").
+- OK in the last box of the install beeps once and the machine does not restart.
 
 ## Pictures
 

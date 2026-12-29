@@ -96,13 +96,13 @@ Looked at 2026-11-22:
 A higher resolution needs a full QNX 4 with Photon's SVGA or VESA driver.
 
 Network: none on the demo. A search of the floppy's bytes (2026-11-18) found no QNX network
-driver name (Net.ether...) at all; a full QNX 4 is needed for an NE2000 test (TODO.md, item 5).
+driver name (Net.ether...) at all; a full QNX 4 is needed for an NE2000 test.
 Not verified whether the demo keeps compressed files that a byte search cannot see.
 
 ## Known problems
 
-- No shell has been found on the demo yet (BUGS.md, "PC/AT 386, QNX 4.0 demo floppy").
-- The plain 486 does not start (BUGS.md, "PC/AT 486 with the Bochs BIOS does not boot").
+- No shell has been found on the demo yet.
+- The plain 486 does not start.
 
 ## Pictures
 

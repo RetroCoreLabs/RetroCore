@@ -26,7 +26,7 @@
 
 - `disk-speed` setting: `instant` (default) or `real` disk drive timing. Instant runs the same drive model
   with no machine time for seeks, rotation and transfer, and fixes the SNASOL U0006 start-up race of
-  MVS 3.8J turnkey 5 (BUGS.md). Help, settings window and README say so.
+  MVS 3.8J turnkey 5. Help, settings window and README say so.
 
 - A 3705 line file's `station=hdlc` gives an SDLC line a far end as byte-stuffed HDLC frames over TCP
   (the stream of nd100x `--hdlc` and the HDLC gateway), listening or calling; the 3705 service starts

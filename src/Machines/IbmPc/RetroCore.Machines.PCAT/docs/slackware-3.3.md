@@ -60,8 +60,7 @@ Every image is 1 474 560 bytes. The media folder also has `slackware-3.3-a-serie
 every file copied from the mirror (`n6/tcpip.tgz`:
 `3fbd8e3ebd263c228e3f5bc743a8145aed7af2354cce283d09163c61c84b0ef1`).
 
-The online media list cannot mount these from the catalogue (BUGS.md, "Online media: the
-Slackware 3.3 boot and root floppies cannot be mounted from the catalogue"): make them by hand.
+The online media list cannot mount these from the catalogue: make them by hand.
 
 ## BIOS settings
 
@@ -201,7 +200,7 @@ card the same way, but its root floppy has no `ping`.
 
 ## Known problems
 
-- The plain 486 does not start (BUGS.md, "PC/AT 486 with the Bochs BIOS does not boot").
+- The plain 486 does not start.
 
 ## Pictures
 

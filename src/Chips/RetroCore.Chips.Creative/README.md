@@ -67,7 +67,7 @@ records the start sound.
 Windows 95's own driver (MSSBLST.DRV and MSSBLST.VXD, from its CD through Add New Hardware) holds
 the DSP reset only for the time two port reads take. On the PC/AT boards that is too short until
 ISA I/O cycles are timed, and the card then stops with "the DSP reset was held for 1 machine
-cycle(s)" (`Nuget/BUGS.md`, the CS4031 ISA I/O row).
+cycle(s)".
 
 ## Sources
 

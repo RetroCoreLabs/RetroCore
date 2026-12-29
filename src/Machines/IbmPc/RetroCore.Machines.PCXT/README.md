@@ -63,7 +63,7 @@ mTCP's ping gets three replies from a test gateway (`XtNe1000Tests`, Explicit).
 | CP/M-86 1.10 (PC/XT build, 320 KB) | boots to `A>`, `DIR`, `STAT`, `PIP` copies STAT.CMD to a blank disk in B:, `B:STAT` runs | `XtCpm86Tests.Cpm86_PcXt320k_Boots_ListsTheDisk_AndCopiesToB` | `cpm86-1.10-pcxt-320k.img` | [docs/cpm-86.md](docs/cpm-86.md) |
 | CP/M-86 1.10 (PC build, 160 KB) | boots to `A>`, `DIR`, `STAT` | `XtCpm86Tests.Cpm86_Pc160k_Boots_ListsTheDisk_AndShowsFreeSpace` | `cpm86-1.10-pc-160k.img` | [docs/cpm-86.md](docs/cpm-86.md) |
 
-No OS starts from the XT's hard disk yet (TODO.md).
+No OS starts from the XT's hard disk yet.
 
 ## Setups
 
@@ -122,7 +122,7 @@ One more BIOS file is in the folder under a name no slot uses (only reached by a
 
 The MDA and CGA character fonts are in `RetroCore.Chips.Ibm`; see its README.
 The character ROM `IBM_5788005_AM9264_1981_CGA_MDA_CARD.BIN` in the ROM folder is not read yet
-(`Nuget/BUGS.md`, "PC/XT display cards").
+.
 
 ## License
 

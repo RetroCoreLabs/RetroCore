@@ -142,8 +142,7 @@ The COM2 test was shown to fail: without the `tty2a` line the COM2 tab never sho
 
 ## Known problems
 
-- On the 386 board it stops after its boot line (BUGS.md, "PC/AT 386, SCO Xenix 286 2.1.3 stops
-  after its boot line").
+- On the 386 board it stops after its boot line.
 
 ## Pictures
 

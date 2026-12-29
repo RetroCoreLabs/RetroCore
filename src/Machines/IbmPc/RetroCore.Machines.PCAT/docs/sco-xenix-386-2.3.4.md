@@ -11,7 +11,7 @@ later. Release 2.3.4 comes on 1.44 MB floppies; the Development System (C compil
 | Board | Status | Test |
 |---|---|---|
 | 286 | cannot run (needs a 386) | |
-| 386 | green: installs from its floppies onto a blank 62 MB disk, root logs in, the Development System compiles and runs a C program; the kept disk starts and logs in, over the modem, and in the desktop app on the COM2 tab and on COM1 and COM2 as two users at once; red: the older machine-level COM1 login (BUGS.md) | `PcAtScoXenix386InstallTests.ScoXenix386_InstallsFromFloppies_StartsFromTheHardDisk_AndCompilesC`, `PcAtScoXenix386InstallTests.ScoXenix386_StandardDisk_StartsAndLogsIn`, `PcAtScoXenix386InstallTests.ScoXenix386_StandardDisk_LogsInOnASerialTerminal`, `PcAtScoXenix386InstallTests.ScoXenix386_StandardDisk_AnswersACallOnTheModem_AndLogsIn`, `PcAtXenix386SerialLoginTests.ScoXenix386_LogsInOnCom2_ThroughTheTerminalTab`, `PcAtXenix386SerialLoginTests.ScoXenix386_TwoUsersOnCom1AndCom2_AtTheSameTime` |
+| 386 | green: installs from its floppies onto a blank 62 MB disk, root logs in, the Development System compiles and runs a C program; the kept disk starts and logs in, over the modem, and in the desktop app on the COM2 tab and on COM1 and COM2 as two users at once; red: the older machine-level COM1 login | `PcAtScoXenix386InstallTests.ScoXenix386_InstallsFromFloppies_StartsFromTheHardDisk_AndCompilesC`, `PcAtScoXenix386InstallTests.ScoXenix386_StandardDisk_StartsAndLogsIn`, `PcAtScoXenix386InstallTests.ScoXenix386_StandardDisk_LogsInOnASerialTerminal`, `PcAtScoXenix386InstallTests.ScoXenix386_StandardDisk_AnswersACallOnTheModem_AndLogsIn`, `PcAtXenix386SerialLoginTests.ScoXenix386_LogsInOnCom2_ThroughTheTerminalTab`, `PcAtXenix386SerialLoginTests.ScoXenix386_TwoUsersOnCom1AndCom2_AtTheSameTime` |
 | 486 plain | red: the Bochs BIOS does not start (see the index); before that it stopped after the boot prompt | `PcAtScoXenix386InstallTests.ScoXenix386_StandardDisk_StartsAndLogsIn_On486` |
 | 486 CS4031 | green: the kept disk starts and root logs in | `PcAtScoXenix386InstallTests.ScoXenix386_StandardDisk_StartsAndLogsIn_OnAmi486Board` |
 
@@ -90,8 +90,7 @@ At `Boot :` press Enter; Ctrl+D at "give root password for system maintenance"; 
 time; log in as `root` with `root!root`.
 
 Serial terminal: see [Serial logins](#serial-logins). The older machine-level test of a login on
-COM1 (`ScoXenix386_StandardDisk_LogsInOnASerialTerminal`) is red since 2026-11-21 (BUGS.md, "PC/AT
-386, SCO Xenix 386 2.3.4: no login on COM1 after the modem dialer"); a modem on the line answers a call and the
+COM1 (`ScoXenix386_StandardDisk_LogsInOnASerialTerminal`) is red since 2026-11-21; a modem on the line answers a call and the
 caller logs in (`ScoXenix386_StandardDisk_AnswersACallOnTheModem_AndLogsIn`). The tests' own
 remarks give the details.
 
@@ -116,15 +115,14 @@ entry, 9600 baud.
 on COM1 ("ACU tty1A - 1200-2400 /usr/lib/uucp/dialHA24"), so getty on tty1a first runs the
 modem dialer. For a terminal on COM1, take that line out:
 `sed '/tty1A/d' /usr/lib/uucp/Devices > /tmp/Devices && cp /tmp/Devices /usr/lib/uucp/Devices`.
-With the dialer in place a login on COM1 does not come today (BUGS.md, "PC/AT 386, SCO Xenix 386
-2.3.4: no login on COM1 after the modem dialer").
+With the dialer in place a login on COM1 does not come today.
 
 **Several users.** The kept disk has only `root`. A second user for a quick try (no password,
 Bourne shell): `echo 'guest::201:50:Guest:/tmp:/bin/sh' >> /etc/passwd`; for real use `mkuser`.
 Then log in as root on one tab and as guest on the other; `who` lists both.
 
 **Wait a moment at `login:`.** What is typed in the first second after getty shows `login:` is
-thrown away (BUGS.md, "PC/AT 386, SCO Xenix 386 2.3.4: keys lost at the first login"); type your
+thrown away; type your
 name when the screen has settled.
 
 **The setup.** "SCO Xenix 386 2.3.4 - serial login on COM2" (`pcat386`) starts
@@ -177,11 +175,9 @@ Serial terminal and modem: see "Try it yourself". Network: not tried.
 
 ## Known problems
 
-- Keys can be lost at the first login (BUGS.md, "PC/AT 386, SCO Xenix 386 2.3.4: keys lost at
-  the first login").
-- On the plain 486 the kept disk stopped after its boot prompt (BUGS.md, "PC/AT 486, SCO Xenix
-  386 from the hard disk stops after its boot prompt"); today that board does not start at all
-  (BUGS.md, "PC/AT 486 with the Bochs BIOS does not boot").
+- Keys can be lost at the first login.
+- On the plain 486 the kept disk stopped after its boot prompt; today that board does not start at all
+.
 
 ## Pictures
 

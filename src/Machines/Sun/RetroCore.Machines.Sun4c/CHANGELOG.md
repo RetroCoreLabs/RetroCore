@@ -105,7 +105,7 @@ All notable changes to `RetroCore.Machines.Sun4c`.
   the page's W, S and NC bits.
 - EPROM byte cycles are counted with the cache on too.
 - The SS2 POST passes its cache tag, fill and parity-fill tests and now fails at "Incorrect
-  Cache Data Compare" (Nuget/BUGS.md).
+  Cache Data Compare".
 - Tests changed in `Sun4cCacheArraysTests`: three tests for the old "reads throw while the cache
   is on" rule now assert that the arrays keep their contents (`Read_WhileTheCacheIsOn_ReturnsWhatWasStored`,
   `SwitchingTheCacheOnAndOff_KeepsTheArrays`, `StoreWhileOn_IsReadBackAfterSwitchingOff`);
@@ -148,7 +148,7 @@ Each fix was found by decoding the next SS2 OpenBoot 2.9 POST failure in the PRO
   the lane in PAR; MER bit 0 gives one parity bit per word (lanes 0x0F). Main RAM goes through
   this path only while it is needed, so normal running is not slowed. The lane order (bit 0 =
   byte 0) is measured from the PROM and matches SunOS sun4c memerr.h. Cases no source covers
-  throw (BUGS.md). New tests `Sun4cParityTests`, each proved red with the path disabled.
+  throw. New tests `Sun4cParityTests`, each proved red with the path disabled.
 - MK48T02: READ or WRITE halts the time register updates, and the registers take the current
   time when a halt starts (ST M48T02 datasheet). Fixes "TOD Oscillator NOT Running" and
   "TOD (f20007f9) Bit Failure".
@@ -272,7 +272,7 @@ Two fixes in the shared `CPU.SPARC` core, found by booting the SS2 and IPX:
   `Step()` pass each instruction's cycles to `DeviceScheduler.ProcessTicks`.
 - The SS1+ PROM no longer prints "The counter-timer is not working."; its 10 µs test now sees the
   L bit. `SS1Plus_FromReset_CounterTimerTestPasses` is green.
-- Not yet counted: memory wait states (Nuget/BUGS.md). Other variants still run one cycle per
+- Not yet counted: memory wait states. Other variants still run one cycle per
   instruction.
 - Result, watched 2026-10-29: Sun4c 166 passed / 1 skipped, CPU.SPARC 994.
 
@@ -362,7 +362,7 @@ Two fixes in the shared `CPU.SPARC` core, found by booting the SS2 and IPX:
   PROM can be found, with checksums.
 - Measured with the real PROMs: the OpenBoot 2.9 PROMs (SS1, SS2, IPX) find the card ("Probing
   /sbus@1,f8000000 at 1,0 cgsix") and stop at the first FBC rectangle, because the FCode never
-  sets MISC buffer 0 write enable and its reset value is not documented (Nuget/BUGS.md). The SS1+
+  sets MISC buffer 0 write enable and its reset value is not documented. The SS1+
   PROM (ROM Rev. 1.3) has no FCode token 0xCA, which this card PROM uses.
 - Tests: `Sun4cDisplayCardTests` (6, plus 4 boots with the real PROMs, run by name).
 

@@ -67,7 +67,7 @@ your preferred language?" after about 340 million instructions.
 
 Not built yet: the test stops at the installer's first screen. To install, mount a blank disk
 (`machine.newdisk hdd freedos.img --size <type>`, then `machine.mount hdd freedos.img`), set its
-type in the BIOS setup and follow the installer. That has not been tried (TODO.md).
+type in the BIOS setup and follow the installer. That has not been tried.
 
 ## Drivers
 

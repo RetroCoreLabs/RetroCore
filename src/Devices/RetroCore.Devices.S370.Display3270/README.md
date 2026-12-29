@@ -23,7 +23,7 @@ RetroCore IBM System/360 and System/370 machines. The operator uses a normal TN3
 
 The screen buffer, fields, orders and reads are RetroIO's shared `Display3270` model
 (RetroIO.Protocols.Tn3270); the telnet layer is RetroIO.Protocols.Telnet. Both come from
-GitHub Packages (BUGS.md, "RetroIO's and RetroFrame's packages come from GitHub Packages").
+GitHub Packages.
 
 ## Built
 

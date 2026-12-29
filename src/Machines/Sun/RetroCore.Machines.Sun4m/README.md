@@ -160,7 +160,7 @@ behaviour is right.
   wording as the TI guide) and the TLB (it holds no IOPTEs). It settles
   neither open point, and nothing in this package is built from it.
 - No microSPARC-II manual has been found, only a short data sheet. That is why
-  the SS-5 cannot run its real Sun PROM yet (`Nuget/BUGS.md`).
+  the SS-5 cannot run its real Sun PROM yet.
 
 ### I/O chips
 

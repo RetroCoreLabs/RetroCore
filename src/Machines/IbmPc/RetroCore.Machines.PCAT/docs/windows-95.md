@@ -208,8 +208,7 @@ need a host network instead.
 
 ## Known problems
 
-- The "safe to turn off" screen is drawn twice, side by side (BUGS.md, "PC/AT VGA: the Windows
-  95 "safe to turn off" screen is drawn twice, side by side").
+- The "safe to turn off" screen is drawn twice, side by side.
 
 ## Pictures
 

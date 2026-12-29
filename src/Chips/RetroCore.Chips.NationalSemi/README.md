@@ -33,7 +33,7 @@ Things the chip does not do yet fail loudly with an exception; they are listed i
 
 ## NS16550A / NS16450 UART
 
-**NS16550A / NS16450** UART (`Ns16550`): the eight registers, the 16-byte receive FIFO with trigger levels, the prioritised interrupts, modem lines and loopback. Given a time source, it also has the receive-FIFO character timeout (four character times from the divisor, LCR and the crystal). Used as the console of the RISC-V virt machines. It models no serial line: a byte leaves the moment it is written (see `Nuget/BUGS.md`).
+**NS16550A / NS16450** UART (`Ns16550`): the eight registers, the 16-byte receive FIFO with trigger levels, the prioritised interrupts, modem lines and loopback. Given a time source, it also has the receive-FIFO character timeout (four character times from the divisor, LCR and the crystal). Used as the console of the RISC-V virt machines. It models no serial line: a byte leaves the moment it is written.
 
 The clock and the UART were in a package of their own, under the old brand name, until
 2026-12-22; the two packages were merged into this one.

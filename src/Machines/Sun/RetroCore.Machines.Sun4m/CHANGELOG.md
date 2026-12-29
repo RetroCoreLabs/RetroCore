@@ -207,8 +207,7 @@
   160 M, and the configured disk reaches `lxsun login:` 2,536,767,488 instructions after
   `boot`, its fsck reboot included, instead of 3,519,873,024 (measured 2026-11-04).
 - `Sun4mDma2` takes the ESP clock as a constructor value. The SS5 and SS4 still pass 10 MHz:
-  their PROM does not reach ok, so their attribute is not read (BUGS.md, "SunESPBoard chip
-  clock").
+  their PROM does not reach ok, so their attribute is not read.
 - Test: `EspSelectionTimeout_TakesTheTimeTheDriverAskedFor_AtThePromsClock`, the driver's
   register values and the interrupt timed in scheduler clocks; it fails at 10 MHz.
 
@@ -245,7 +244,7 @@
   Memory Data Book, MK48T02). The LX boot is the same every run: 1,204,813,824 instructions.
 - Known: after a typed `reset` the LX PROM now prints "Starting real time clock..." and sets
   the date to 01-01-00: the PROM's clock check runs from its copy in RAM, fetched without the
-  instruction cache, and the model charges those fetches no memory time (BUGS.md).
+  instruction cache, and the model charges those fetches no memory time.
 
 ### Changed — 2- and 4-byte device reads
 
@@ -530,7 +529,7 @@
   says (Table 40), the table walk, and flush type 0 to 4 (Table 17). The real `ss5.bin` loads TLB
   entries through ASI 6 before it turns the MMU on, which the plain SRMMU of `Sun4mMachine` cannot
   hold; that is why it stopped after 92 instructions. Not wired into a machine yet. The rules the
-  manual does not give throw (BUGS.md).
+  manual does not give throw.
 
 ### Added — LX asynchronous SBus faults
 

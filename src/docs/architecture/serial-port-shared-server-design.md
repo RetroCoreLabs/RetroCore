@@ -235,7 +235,7 @@ input that changed an odd number of times meanwhile closes them again (section 4
 and 4-7). Modelled 2026-11-22 for CTS and DCD (`Channel.cs`, Chips.Zilog).
 
 Also from the Sun-3/60 manual (page 15): printers use the same cable, so a Sun-3 serial printer
-now holds CTS only (BUGS.md, "Sun ttyb serial printer").
+now holds CTS only.
 
 Tests: `Sun3SharedTtybCarrierTests`, `Sun4mSharedTtybCarrierTests`, `MacSharedPortCarrierTests`,
 and `CtsPinChange_*` in the Zilog chip tests.

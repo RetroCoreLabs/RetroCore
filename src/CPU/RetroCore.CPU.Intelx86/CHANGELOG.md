@@ -13,7 +13,7 @@ precision control, the six exceptions, #MF with CR0.NE and FERR#/IGNNE# without 
 data sheet 7.2.14), the environment and save layouts, and the 486 clock of each instruction
 (i486 PRM Table 10.3). Values are computed by SoftFloat's 80-bit format, never by a host
 `double`. The transcendental instructions do every documented part but not Intel's
-unpublished algorithm (`Nuget/BUGS.md`). Tests: `tests/Instructions/X87MathUnitTests.cs`.
+unpublished algorithm. Tests: `tests/Instructions/X87MathUnitTests.cs`.
 
 ### Fixed — ENTER and LEAVE on a 32-bit stack use the whole ESP and EBP (2026-11-03)
 

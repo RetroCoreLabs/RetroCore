@@ -13,7 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   address of CS:IP), so the stop carried no breakpoint id and frame 0 showed the IP. Both now use
   `BreakpointAddress`, which equals PC on every other CPU. Pinned by
   `SegmentedCpuBreakpointAddressTests` (two tests, both fail on the old code). Still open
-  (BUGS.md): `goto` writes its target into PC.
+: `goto` writes its target into PC.
 
 ### Added
 - `DapDebugSession.HasBreakpoints`: true while the breakpoint table holds an entry. With the

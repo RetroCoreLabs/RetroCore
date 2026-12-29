@@ -145,7 +145,7 @@
   It is a `[MachineOption]`, so it is a `--rtc-base=` flag, a key in the host's saved machine
   options and a line in `machine.info`. Anything else is refused.
 - RAM is 1 byte to 2 GiB (`RiscVVirt.MaxRamBytes`); more is refused. The system bus takes
-  32-bit physical addresses and RAM starts at `0x8000_0000` (Nuget/BUGS.md).
+  32-bit physical addresses and RAM starts at `0x8000_0000`.
 
 ## 0.10.0 — riscv64-debian, RTC, entropy, a 1 GHz core
 
@@ -223,7 +223,7 @@
 - The virt hart now has what QEMU virt's hart has: 16 PMP entries, 16 writable mhpmcounters
   (3-18) and 2 debug triggers.
 - New gate `RiscVOpenSbiTests`: OpenSBI's whole start-up report against QEMU 11 with the
-  same device tree. Red on the last line only, medeleg bit 18 (BUGS.md).
+  same device tree. Red on the last line only, medeleg bit 18.
 
 
 ## 0.5.0 — device tree
@@ -246,7 +246,7 @@
   (pinned commit, one hart, RV64IMAC).
 - Gates against QEMU's transcript of the same kernel and image: boot to the shell, `ls`,
   `echo`, a file written and read back that a fresh machine does not see. Red: xv6 loops in
-  UART interrupts after its banner (Nuget/BUGS.md).
+  UART interrupts after its banner.
 
 ## 0.3.0 — virtio-mmio slots and the virtio-blk disk
 

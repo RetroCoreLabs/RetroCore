@@ -8,7 +8,7 @@ All notable changes to `RetroCore.CPU.MC68K`.
 - **The core counts cycles by default** (`FastMode` now defaults to false; pass `-p:FastMode=true` for
   the old build). Every 68000-family machine passes either way. The compact Macs now see real time,
   so the ROM's forty-frame start-up beep lasts 0.70 s as on the machine (was 0.36 s), 2026-11-03.
-  The timings are 68000 tables only; the 68030 has none yet (BUGS.md).
+  The timings are 68000 tables only; the 68030 has none yet.
 
 - **`Reset` clears the E bit of TC and `MmuEnabled`** before it fetches the reset vectors, as
   the MC68030 User's Manual says a reset does (section 9, translation control register). A

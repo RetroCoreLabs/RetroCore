@@ -99,7 +99,7 @@ ever (the send routine at 0C53 waits for the transmit interrupt), nothing more s
 Fixed in `TdvTerminalMachine.cs`; test
 `Tdv2200HostLineTests.HostByteDuringAWaitingTransmitInterrupt_KeysStillGoToTheHost`. Which of
 SIOINT and PRINT wins when both wait is "under software control" on the real board and not known
-(BUGS.md); the emulation serves the SIO first.
+; the emulation serves the SIO first.
 
 ### Power-on self test, READ (065F-0702) and run
 
@@ -482,7 +482,7 @@ fixes the other.
   and sets EFF0 = 1; `1389` clears 96 entries of 6 bytes from E000. Both write the SAME
   addresses on each of the three passes, after bits 3-4 were set to 0, 1 and 2. INFERRED from
   that, not proved: bits 3-4 switch which RAM answers at some or all of E000-EFFF (three tables,
-  one per value). The emulator has one RAM there and ignores bits 3-4 (BUGS.md). At start-up the
+  one per value). The emulator has one RAM there and ignores bits 3-4. At start-up the
   three passes write the same contents, so the difference can only show once F0A3 is 7-9.
 - F0A3 is also the index into a jump table at `0F63` (`0F81`, `22D0`), so it is a mode number of
   some kind. It is set by **`ESC " 1 ; n h`** (READ 2026-12-10): `0365` compares the final
@@ -594,7 +594,7 @@ also raises RST 7.5), and the Z80 runs at 4 MHz. With those:
   (`TextAndAVector_AreBothOnTheCombinedPicture`).
 - So moving the sync and moving the memory start go together: the firmware keeps the dots in
   the same place on the screen whichever set it picks. Where that place is relative to the
-  text is not known (BUGS.md).
+  text is not known.
 - The graphics cursor is 9 dots wide and drawn inverted into the picture memory at the current
   point (RUN).
 

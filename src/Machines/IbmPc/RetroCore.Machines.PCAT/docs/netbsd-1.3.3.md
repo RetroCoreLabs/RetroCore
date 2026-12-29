@@ -163,8 +163,7 @@ The COM2 test was shown to fail: without the `sed`/`kill -HUP 1` line the COM2 t
 
 ## Known problems
 
-- The kernel names the processor "Cyrix 486DLC" (BUGS.md, row "486 CPU: DIV leaves the flags
-  unchanged, so NetBSD 1.3.3 calls the 486 a "Cyrix 486DLC""). NetBSD runs normally.
+- The kernel names the processor "Cyrix 486DLC". NetBSD runs normally.
 - No network with the GENERIC kernel (see Drivers).
 
 ## Pictures

@@ -49,7 +49,7 @@ microSPARC-II, and `Cy7C602` the Cypress FPU of the SPARCstation 2: it leaves de
 and NaNs to software and never raises underflow. `SuperSparc` is the FPU of the SuperSPARC
 (SPARCstation 10 and 20): it does everything itself, finds underflow after rounding, runs FsMULd, and
 takes a sequence error at the instruction that causes it. The default,
-`SparcFpuModel.HostFloat`, uses host floats and keeps no IEEE exceptions (Nuget/BUGS.md).
+`SparcFpuModel.HostFloat`, uses host floats and keeps no IEEE exceptions.
 
 The cycle costs `ExecuteOne` returns are chosen with `SPARCCpu.Timing`: `SparcTimingModel.L64801`
 (SPARCstation 1), `CY7C601` (SPARCstation 2), `MicroSparc` (the TMS390S10 integer unit, guide
