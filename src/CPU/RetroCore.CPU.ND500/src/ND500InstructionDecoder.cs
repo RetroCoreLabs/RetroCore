@@ -110,6 +110,31 @@ namespace RetroCore.CPU.ND500
         }
 
         /// <summary>
+        /// Get what the instruction does to the program flow and to memory. On the ND-500 the entry
+        /// in the instruction table says it.
+        /// </summary>
+        /// <param name="fetched">Fetched instruction</param>
+        /// <returns>The marks, none when the instruction is unknown</returns>
+        public InstructionFlags GetFlags(FetchedInstructionBase fetched)
+        {
+            return fetched?.instruction?.Flags ?? InstructionFlags.None;
+        }
+
+        /// <summary>
+        /// Add the places the instruction can go to, other than the next instruction.
+        /// </summary>
+        /// <param name="fetched">Fetched instruction</param>
+        /// <param name="targets">The list the addresses are added to</param>
+        public void AddJumpTargets(FetchedInstructionBase fetched, System.Collections.Generic.List<uint> targets)
+        {
+            const InstructionFlags jumps = InstructionFlags.IsCallInstruction | InstructionFlags.IsControlInstruction | InstructionFlags.IsConditionalBranch;
+            if ((GetFlags(fetched) & jumps) == InstructionFlags.None) return;
+
+            uint? target = GetEffectiveAddress(fetched);
+            if (target.HasValue) targets.Add(target.Value);
+        }
+
+        /// <summary>
         /// Get effective address for memory operations.
         /// Returns calculated effective address if instruction performs memory access.
         /// </summary>

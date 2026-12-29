@@ -901,7 +901,9 @@ namespace RetroCore.Machines.ND100
             for (int i = 0; i < result.Instructions.Count; i++)
             {
                 AnalyzedInstruction inst = result.Instructions[i];
-                if ((inst.Flags & InstructionFlags.UsesIndirectAddressing) != 0 && inst.TargetAddresses.Count == 0)
+                // Only jumps and calls: data read through a pointer has no target to look for.
+                bool goesSomewhere = (inst.Flags & (InstructionFlags.IsCallInstruction | InstructionFlags.IsControlInstruction)) != 0;
+                if (goesSomewhere && (inst.Flags & InstructionFlags.UsesIndirectAddressing) != 0 && inst.TargetAddresses.Count == 0)
                     indirectInstructions.Add(inst);
             }
 

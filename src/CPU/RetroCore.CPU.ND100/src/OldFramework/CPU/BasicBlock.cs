@@ -58,14 +58,23 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
             for (int i = 0; i < analysis.ControlFlow.Count; i++)
             {
                 uint target = analysis.ControlFlow[i].To;
+                // An edge to the next instruction starts no block: every instruction has one.
+                if (analysis.ControlFlow[i].FlowType == ControlFlowType.Sequential) continue;
                 if (target != 0) // Skip return edges
                     leaders.Add(target);
             }
 
             // Rule 3: Instruction following a control flow change is a leader
+            // (a jump to a place that is not known has no edge, so the marks are asked too)
+            for (int i = 0; i + 1 < analysis.Instructions.Count; i++)
+            {
+                if ((analysis.Instructions[i].Flags & (InstructionFlags.IsControlInstruction | InstructionFlags.IsReturnInstruction | InstructionFlags.IsCallInstruction)) != InstructionFlags.None)
+                    leaders.Add(analysis.Instructions[i + 1].Address);
+            }
             for (int i = 0; i < analysis.ControlFlow.Count; i++)
             {
                 ControlFlowEdge edge = analysis.ControlFlow[i];
+                if (edge.FlowType == ControlFlowType.Sequential) continue;
 
                 // Find the instruction at edge.From
                 AnalyzedInstruction sourceInst = null;
@@ -143,7 +152,9 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
                     // If edge originates from within this block, add target as successor
                     if (edge.From >= block.Start && edge.From <= block.End)
                     {
-                        if (edge.To != 0) // Skip return edges
+                        // A step from one instruction of the block to the next leads nowhere else
+                        bool stepInside = edge.FlowType == ControlFlowType.Sequential && edge.To > block.Start && edge.To <= block.End;
+                        if (edge.To != 0 && !stepInside) // Skip return edges
                         {
                             bool alreadyAdded = false;
                             for (int k = 0; k < block.Successors.Count; k++)

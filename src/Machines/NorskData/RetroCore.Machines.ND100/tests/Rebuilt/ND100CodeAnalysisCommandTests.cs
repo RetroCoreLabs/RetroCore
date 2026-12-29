@@ -28,6 +28,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
     /// 1006  EXIT        back to 1002
     /// 1007  JMP I *0
     /// </code>
+    /// Read as instructions, the data word 1004 is MIN 102,B (it skips) and 1007 jumps through itself.
     /// Run from 1000 it goes round 1000, 1001, 1005, 1006, 1002: five instructions a round.
     /// </summary>
     [TestFixture]
@@ -40,21 +41,21 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             "Static Analysis Results:",
             "=======================",
             "Instructions found:     8",
-            "Reachable code:         8 addresses",
-            "Reachability:           100.0%",
-            "Symbols discovered:     1",
-            "Control flow edges:     0",
-            "Cross-references:       0",
-            "Basic blocks:           1",
-            "Memory segments:        1",
-            "  Code segments:        1",
-            "  Data segments:        0",
-            "  Unused segments:      0",
+            "Reachable code:         5 addresses",
+            "Reachability:           62.5%",
+            "Symbols discovered:     5",
+            "Control flow edges:     10",
+            "Cross-references:       3",
+            "Basic blocks:           6",
+            "Memory segments:        5",
+            "  Code segments:        2",
+            "  Data segments:        1",
+            "  Unused segments:      2",
             string.Empty,
             "Instruction Statistics:",
-            "  Calls:                0",
-            "  Conditional branches: 0",
-            "  Indirect addressing:  0",
+            "  Calls:                1",
+            "  Conditional branches: 1",
+            "  Indirect addressing:  1",
         };
 
         private ND100Machine _machine = null!;
@@ -182,8 +183,12 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
                 "Address    Name                 Type       Size    ",
                 "--------------------------------------------------",
                 "00001000   loc_001000           Code       -       ",
+                "00001004   dat_001004           Data       -       ",
+                "00001005   loc_001005           Code       -       ",
+                "00001006   loc_001006           Code       -       ",
+                "00125000   unk_125000           Unknown    -       ",
                 string.Empty,
-                "Total symbols: 1",
+                "Total symbols: 5",
             }));
         }
 
@@ -201,10 +206,42 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
                 "============",
                 string.Empty,
                 "loc_001000:",
-                "  Range: 00001000 - 00001007",
-                "  Instructions: 8",
+                "  Range: 00001000 - 00001001",
+                "  Instructions: 2",
+                "  Successors:",
+                "    -> 00001005 (loc_001005)",
+                "    -> 00001002",
                 string.Empty,
-                "Total basic blocks: 1",
+                "Block_00001002:",
+                "  Range: 00001002 - 00001002",
+                "  Instructions: 1",
+                "  Successors:",
+                "    -> 00001000 (loc_001000)",
+                string.Empty,
+                "Block_00001003:",
+                "  Range: 00001003 - 00001004",
+                "  Instructions: 2",
+                "  Successors:",
+                "    -> 00001006 (loc_001006)",
+                "    -> 00001005 (loc_001005)",
+                string.Empty,
+                "loc_001005:",
+                "  Range: 00001005 - 00001005",
+                "  Instructions: 1",
+                "  Successors:",
+                "    -> 00001006 (loc_001006)",
+                string.Empty,
+                "loc_001006:",
+                "  Range: 00001006 - 00001006",
+                "  Instructions: 1",
+                string.Empty,
+                "Block_00001007:",
+                "  Range: 00001007 - 00001007",
+                "  Instructions: 1",
+                "  Successors:",
+                "    -> 00125000 (unk_125000)",
+                string.Empty,
+                "Total basic blocks: 6",
             }));
         }
 
@@ -215,7 +252,39 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 
             _run.Clear();
             _run.RunText("analysis.flow");
-            Assert.That(_run.Lines, Is.EqualTo(new[] { "Control Flow Graph:", "==================", string.Empty, "Total edges: 0" }));
+            Assert.That(_run.Lines, Is.EqualTo(new[]
+            {
+                "Control Flow Graph:",
+                "==================",
+                string.Empty,
+                "00001000:",
+                "  -> 00001001 [Sequential]",
+                string.Empty,
+                "00001001:",
+                "  -> 00001005 (loc_001005) [Call]",
+                "  -> 00001002 [Sequential]",
+                string.Empty,
+                "00001002:",
+                "  -> 00001000 (loc_001000) [Jump]",
+                string.Empty,
+                "00001003:",
+                "  -> 00001004 (dat_001004) [Sequential]",
+                string.Empty,
+                "00001004:",
+                "  -> 00001006 (loc_001006) [ConditionalJump]",
+                "  -> 00001005 (loc_001005) [Sequential]",
+                string.Empty,
+                "00001005:",
+                "  -> 00001006 (loc_001006) [Sequential]",
+                string.Empty,
+                "00001006:",
+                "  -> RETURN [Return]",
+                string.Empty,
+                "00001007:",
+                "  -> 00125000 (unk_125000) [IndirectJump]",
+                string.Empty,
+                "Total edges: 10",
+            }));
 
             _run.Clear();
             _run.RunText("analysis.xref 1005");
@@ -223,7 +292,9 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             {
                 "Cross-references for 00001005:",
                 "=====================================",
-                "  No cross-references found",
+                string.Empty,
+                "Referenced BY:",
+                "  00001001:     001001     00000134004                 JPL *4 [Call]",
             }));
 
             _run.Clear();
@@ -232,7 +303,15 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 
             _run.Clear();
             _run.RunText("analysis.deadcode");
-            Assert.That(_run.Lines, Is.EqualTo(new[] { "No dead code found - all instructions are reachable!" }));
+            Assert.That(_run.Lines, Is.EqualTo(new[]
+            {
+                "Unreachable Code (Dead Code):",
+                "============================",
+                "  00001003 - 00001004: 2 instructions",
+                "  00001007:     001007     00000125000                 JMP I *0",
+                string.Empty,
+                "Total dead instructions: 3 (37.5%)",
+            }));
 
             _run.Clear();
             _run.RunText("analysis.strings");
@@ -303,13 +382,13 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
                 "Hybrid Analysis Results:",
                 "=======================",
                 "Execution status:       MaxInstructions",
-                "Instructions executed:  5",
+                "Instructions executed:  20",
                 "Cycles consumed:        20",
                 "Final PC:               00001000",
                 string.Empty,
                 "Code Coverage:",
-                "  Executed:             0/0",
-                "  Coverage:             0.0%",
+                "  Executed:             5/8",
+                "  Coverage:             62.5%",
             });
             Assert.That(_run.Lines, Is.EqualTo(expected));
 
@@ -392,7 +471,20 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 
             _run.Clear();
             _run.RunText("analysis.hotspots 2");
-            Assert.That(_run.Lines, Is.EqualTo(new[] { "No hotspots found with threshold >= 2 executions" }));
+            Assert.That(_run.Lines, Is.EqualTo(new[]
+            {
+                "Execution Hotspots (>= 2 executions):",
+                "==========================================",
+                "Address    Count      Instruction",
+                "--------------------------------------------------",
+                "00001000   4              001000     00000044004                 LDA *4",
+                "00001001   4              001001     00000134004                 JPL *4",
+                "00001005   4              001005     00000170401                 SAA 1",
+                "00001006   4              001006     00000146142                 EXIT",
+                "00001002   4              001002     00000124376                 JMP *-2",
+                string.Empty,
+                "Total hotspots: 5",
+            }));
 
             _run.Clear();
             _run.RunText("analysis.hotspots");
@@ -422,7 +514,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             _run.Clear();
             _run.RunText("analysis.coverage");
             Assert.That(_run.Lines.GetRange(0, 2), Is.EqualTo(new[] { "Code Coverage Analysis:", "======================" }));
-            Assert.That(_run.Lines[3], Is.EqualTo("Executed instructions:  0"));
+            Assert.That(_run.Lines[3], Is.EqualTo("Executed instructions:  5"));
         }
 
         // A debugger of the user's with one break point.

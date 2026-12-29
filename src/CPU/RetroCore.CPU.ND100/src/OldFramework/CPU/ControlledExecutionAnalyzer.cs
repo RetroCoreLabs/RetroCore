@@ -128,6 +128,13 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
         private readonly List<uint> _temporaryBreakpoints = new List<uint>();
         private AnalysisBreakpoints? _analysisBreakpoints;
 
+        // What the run did, in order: one Execute event per instruction with its address as the
+        // program sees it, and after it the memory accesses of that instruction when a recorder is
+        // attached to the bus (the recorder gives the address on the bus, in bytes).
+        private readonly List<MemoryAccessEvent> _events = new List<MemoryAccessEvent>();
+        private bool _opcodeReadIsNext;
+        private bool _keepMemoryAccesses;
+
         // The memory recorder of the bus, when one is attached and it is the kind that keeps events.
         private MemoryStreamer? Streamer => _machine.mem.Bus.MemoryStreamer as MemoryStreamer;
 
@@ -158,6 +165,11 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
                 throw new ArgumentException($"Start address 0x{startPC:X4} is outside valid memory bounds");
 
             ulong startCycles = (ulong)_cpu.TotalCycles;
+            long startInstructions = _cpu.TotalInstructionsExecuted;
+            _events.Clear();
+            _opcodeReadIsNext = false;
+            _keepMemoryAccesses = options.CaptureAllMemoryAccess;
+            StandInFrontOfTheDebugger();
             long instructionsExecuted = 0;
 
             try
@@ -201,8 +213,9 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
                 MemoryAccessEvent[] events = CollectMemoryStreamEvents();
 
                 // Calculate instructions executed (approximate from cycles)
+                // (not from the cycles any more: the CPU counts its instructions, and that count is used)
                 ulong cyclesConsumed = (ulong)_cpu.TotalCycles - startCycles;
-                instructionsExecuted = (long)(cyclesConsumed / (ulong)Math.Max(1, GetAverageCyclesPerInstruction()));
+                instructionsExecuted = _cpu.TotalInstructionsExecuted - startInstructions;
 
                 return new ExecutionResult
                 {
@@ -282,26 +295,43 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
         /// </summary>
         private MemoryAccessEvent[] CollectMemoryStreamEvents()
         {
-            MemoryStreamer? streamer = Streamer;
-            if (streamer == null)
-                return Array.Empty<MemoryAccessEvent>();
+            TakeMemoryAccesses();
+            return _events.ToArray();
+        }
 
-            int available = streamer.AvailableEvents;
-            if (available == 0)
-                return Array.Empty<MemoryAccessEvent>();
+        // Moves what the recorder has into the list. It is done at every instruction, so the order
+        // is right and the recorder's ring never runs over.
+        private void TakeMemoryAccesses()
+        {
+            MemoryStreamer? streamer = Streamer;
+            if (streamer == null || streamer.AvailableEvents == 0)
+                return;
 
             // Collect all available events
-            var events = new List<MemoryAccessEvent>(available);
+            var before = streamer.OnEventsBatch;
             streamer.OnEventsBatch = (batch) =>
             {
                 for (int i = 0; i < batch.Length; i++)
-                    events.Add(batch[i]);
+                {
+                    // The CPU reads the instruction word first, once; that is no data access.
+                    if (_opcodeReadIsNext && (batch[i].AccessType & MemoryAccessType.Read) != 0)
+                    {
+                        _opcodeReadIsNext = false;
+                        continue;
+                    }
+                    _events.Add(batch[i]);
+                }
             };
-
             streamer.ProcessEvents();
-            streamer.OnEventsBatch = null;
+            streamer.OnEventsBatch = before;
+        }
 
-            return events.ToArray();
+        // The CPU is about to run the instruction at this address.
+        private void RecordInstruction(uint pc)
+        {
+            TakeMemoryAccesses();
+            _events.Add(new MemoryAccessEvent(pc, 0, MemoryAccessType.Execute));
+            _opcodeReadIsNext = _keepMemoryAccesses;
         }
 
         /// <summary>
@@ -323,22 +353,29 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
         // own break point check in front of the debugger that is attached to the CPU.
         private void AddTemporaryBreakpoint(uint address)
         {
+            StandInFrontOfTheDebugger();
+            _temporaryBreakpoints.Add(address);
+        }
+
+        private void StandInFrontOfTheDebugger()
+        {
             if (_analysisBreakpoints == null)
             {
-                _analysisBreakpoints = new AnalysisBreakpoints(_cpu.Debugger, _temporaryBreakpoints);
+                _analysisBreakpoints = new AnalysisBreakpoints(this, _cpu.Debugger, _temporaryBreakpoints);
                 _cpu.Debugger = _analysisBreakpoints;
             }
-            _temporaryBreakpoints.Add(address);
         }
 
         // Answers the CPU's question "stop here?" during an analysis run: yes at one of the
         // analysis addresses, otherwise whatever the debugger that was attached before says.
         private sealed class AnalysisBreakpoints : IDebuggerHost
         {
+            private readonly ControlledExecutionAnalyzer _run;
             private readonly List<uint> _addresses;
 
-            public AnalysisBreakpoints(IDebuggerHost? before, List<uint> addresses)
+            public AnalysisBreakpoints(ControlledExecutionAnalyzer run, IDebuggerHost? before, List<uint> addresses)
             {
+                _run = run;
                 Before = before;
                 _addresses = addresses;
             }
@@ -365,6 +402,7 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
                     return true;
                 }
 
+                _run.RecordInstruction(pc);
                 return false;
             }
 

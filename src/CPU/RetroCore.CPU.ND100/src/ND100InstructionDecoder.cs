@@ -78,12 +78,38 @@ namespace RetroCore.CPU.ND100
             if (fetched == null)
                 return null;
 
+            // An address made from the B or X register is whatever that register holds just now, not
+            // what it holds when the analysed program gets there: that is "not known".
+            if (fetched is not FetchedInstruction nd100 || !ND100InstructionMarks.AddressIsFixed(nd100))
+                return null;
+
             // ND-100 stores calculated effective address in EffectiveAddress field
             // -1 indicates no effective address calculated
             if (fetched.IsEffectiveAddressCalculated && fetched.EffectiveAddress >= 0)
                 return (uint)fetched.EffectiveAddress;
 
             return null;
+        }
+
+        /// <summary>
+        /// Get what the instruction does to the program flow and to memory.
+        /// </summary>
+        /// <param name="fetched">Fetched instruction</param>
+        /// <returns>The marks, none when the instruction is unknown</returns>
+        public InstructionFlags GetFlags(FetchedInstructionBase fetched)
+        {
+            return fetched is FetchedInstruction nd100 ? ND100InstructionMarks.Of(nd100) : InstructionFlags.None;
+        }
+
+        /// <summary>
+        /// Add the places the instruction can go to, other than the next instruction.
+        /// </summary>
+        /// <param name="fetched">Fetched instruction</param>
+        /// <param name="targets">The list the addresses are added to</param>
+        public void AddJumpTargets(FetchedInstructionBase fetched, System.Collections.Generic.List<uint> targets)
+        {
+            if (fetched is FetchedInstruction nd100)
+                ND100InstructionMarks.AddJumpTargets(nd100, GetEffectiveAddress(fetched), targets);
         }
 
         /// <summary>

@@ -1,5 +1,5 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - the Norsk Data package is on `main` and in the solution (74 copied files hand-edited, checker 0 errors); GitHub's commits up to `f25d714f` are merged locally, nothing is pushed. ND-100 tests 1219 passed / 0 failed / 10 skipped, bus card tests 708 / 0 / 4 (2026-12-29). SINTRAN III boots from an SMD image in `retrocore-cli`, on three CPU types in the tests, and runs a program on an ND-5000 with 1, 2 or 4 processors on the Octobus and on an ND-500. 10 copied test files of these two projects are not in the build yet
+STATUS: open - the Norsk Data package is on `main` and in the solution (79 copied files hand-edited, checker 0 errors); GitHub's commits up to `f25d714f` are merged locally, nothing is pushed. ND-100 tests 1257 passed / 0 failed / 10 skipped, bus card tests 717 / 0 / 4 (2026-12-29). SINTRAN III boots from an SMD image in `retrocore-cli`, on three CPU types in the tests, and runs a program on an ND-5000 with 1, 2 or 4 processors on the Octobus and on an ND-500. 10 copied test files of these two projects are not in the build yet
 
 # Norsk Data code: move from the old repository into this one
 

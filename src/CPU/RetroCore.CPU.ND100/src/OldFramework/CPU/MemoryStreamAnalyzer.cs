@@ -49,7 +49,7 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
             ReadOnlySpan<MemoryAccessEvent> events = executionInfo.CapturedEvents.AsSpan();
 
             // Phase 1: Build execution trace and coverage
-            BuildCoverageMap(events, result.Coverage);
+            BuildCoverageMap(staticAnalysis, events, result.Coverage);
 
             // Phase 2: Resolve indirect jumps and calls
             ResolveIndirectInstructions(staticAnalysis, events, result);
@@ -66,13 +66,16 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
         /// <summary>
         /// Build code coverage map from Execute events.
         /// </summary>
-        private void BuildCoverageMap(ReadOnlySpan<MemoryAccessEvent> events, CodeCoverageInfo coverage)
+        private void BuildCoverageMap(AnalysisResult staticAnalysis, ReadOnlySpan<MemoryAccessEvent> events, CodeCoverageInfo coverage)
         {
             for (int i = 0; i < events.Length; i++)
             {
                 if ((events[i].AccessType & MemoryAccessType.Execute) != 0)
                 {
                     uint address = events[i].Address;
+                    // Coverage is of the range that was asked for; a subroutine elsewhere is not in it.
+                    if (staticAnalysis != null && (address < staticAnalysis.StartAddress || address >= staticAnalysis.EndAddress))
+                        continue;
                     coverage.ExecutedAddresses.Add(address);
 
                     // Track execution count
@@ -148,6 +151,18 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
                 }
 
                 // Add to resolved indirects list
+                // (or count it when it went there before)
+                ResolvedIndirect? before = null;
+                for (int j = 0; j < result.ResolvedIndirects.Count && before == null; j++)
+                {
+                    ResolvedIndirect one = result.ResolvedIndirects[j];
+                    if (one.InstructionAddress == currentPC && one.TargetAddress == actualTarget) before = one;
+                }
+                if (before != null)
+                {
+                    before.HitCount++;
+                    continue;
+                }
                 result.ResolvedIndirects.Add(new ResolvedIndirect
                 {
                     InstructionAddress = currentPC,

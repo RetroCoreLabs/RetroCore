@@ -272,6 +272,10 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
                     if (edge.To == 0)
                         continue;
 
+                    // Only the range that was asked for: what lies outside it was not read
+                    if (edge.To < result.StartAddress || edge.To >= result.EndAddress)
+                        continue;
+
                     // Add target to reachable set
                     if (!_reachableSet.Contains(edge.To))
                     {
@@ -310,8 +314,8 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
         private bool IsUnconditionalTransfer(InstructionFlags flags)
         {
             // Unconditional jumps and returns don't fall through
-            return (flags & (InstructionFlags.IsReturnInstruction)) != InstructionFlags.None &&
-                   (flags & InstructionFlags.IsConditionalReturn) == InstructionFlags.None;
+            return (flags & (InstructionFlags.IsReturnInstruction | InstructionFlags.IsControlInstruction)) != InstructionFlags.None &&
+                   (flags & (InstructionFlags.IsConditionalReturn | InstructionFlags.IsConditionalBranch)) == InstructionFlags.None;
         }
 
         #endregion
@@ -501,7 +505,8 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
             for (int i = 0; i < result.ControlFlow.Count; i++)
             {
                 ControlFlowEdge edge = result.ControlFlow[i];
-                if (edge.To != 0)
+                // The step to the next instruction is no jump and needs no label
+                if (edge.To != 0 && edge.FlowType != ControlFlowType.Sequential)
                     symbolAddresses.Add(edge.To);
             }
 
@@ -592,8 +597,8 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
             {
                 Address = address,
                 Size = _decoder.GetInstructionSize(fetched),
-                Flags = fetched.instruction.Flags,
-                Type = ClassifyInstruction(fetched.instruction.Flags),
+                Flags = _decoder.GetFlags(fetched),
+                Type = ClassifyInstruction(_decoder.GetFlags(fetched)),
                 Cycles = _decoder.GetCycleCount(fetched)
             };
 
@@ -637,7 +642,9 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
             if ((flags & InstructionFlags.IsStackInstruction) != InstructionFlags.None)
                 return InstructionType.Stack;
 
-            return InstructionType.Unknown;
+            // A known instruction with no mark (work in the registers) goes on to the next one;
+            // Unknown is kept for words that are no instruction, and breaks the flow.
+            return InstructionType.Misc;
         }
 
         /// <summary>
@@ -649,16 +656,10 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
             if (fetched.instruction == null)
                 return;
 
-            InstructionFlags flags = fetched.instruction.Flags;
-
             // Check if instruction transfers control (includes conditional branches)
-            if ((flags & (InstructionFlags.IsCallInstruction | InstructionFlags.IsControlInstruction | InstructionFlags.IsConditionalBranch)) == InstructionFlags.None)
-                return;
-
             // Get effective address as target
-            uint? target = _decoder.GetEffectiveAddress(fetched);
-            if (target.HasValue)
-                analyzed.TargetAddresses.Add(target.Value);
+            // (the decoder does both: the address in the instruction is not the target of a skip)
+            _decoder.AddJumpTargets(fetched, analyzed.TargetAddresses);
         }
 
         /// <summary>
@@ -670,7 +671,7 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
             if (fetched.instruction == null)
                 return;
 
-            InstructionFlags flags = fetched.instruction.Flags;
+            InstructionFlags flags = _decoder.GetFlags(fetched);
 
             // Check if instruction accesses memory for data
             if ((flags & InstructionFlags.IsDataReference) == InstructionFlags.None)

@@ -109,6 +109,23 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
         uint? GetEffectiveAddress(FetchedInstructionBase fetched);
 
         /// <summary>
+        /// Get what the instruction does to the program flow and to memory (jump, call, return, reads,
+        /// writes). It is asked for the whole instruction and not for its entry in the instruction
+        /// table: one entry can cover a fixed and an indirect jump.
+        /// </summary>
+        /// <param name="fetched">Previously fetched instruction</param>
+        /// <returns>The marks, none when the instruction is unknown</returns>
+        InstructionFlags GetFlags(FetchedInstructionBase fetched);
+
+        /// <summary>
+        /// Add the places the instruction can go to, other than the next instruction. Nothing is added
+        /// when the place is only known when the program runs.
+        /// </summary>
+        /// <param name="fetched">Previously fetched instruction</param>
+        /// <param name="targets">The list the addresses are added to</param>
+        void AddJumpTargets(FetchedInstructionBase fetched, System.Collections.Generic.List<uint> targets);
+
+        /// <summary>
         /// Get cycle count for instruction execution.
         /// Returns number of clock cycles required to execute this instruction.
         ///
