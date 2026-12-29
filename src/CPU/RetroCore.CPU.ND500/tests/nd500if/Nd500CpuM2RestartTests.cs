@@ -78,6 +78,7 @@ namespace RetroCore.CPU.ND500.Tests
         {
             hostMem = new FakeHost();
             servicer = new Nd500MicrocodeServicer(hostMem, Nd500Generation.ND500);
+            servicer.ContextBlockAreaBase = 0x800;   // the start of the register blocks, in SINTRAN's patched control store
 
             var mem = TestMemory.Create(MEMSIZE);
             cpu = new CpuND500(new Registers(), mem);

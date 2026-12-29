@@ -127,6 +127,9 @@ namespace RetroCore.CPU.ND500.Servicer
         /// <summary>Set when a walk ended early; the queue is walked again when the CPU parks.</summary>
         private volatile bool _walkAgainAtPark;
 
+        /// <summary>True while the processor's own thread executes a process.</summary>
+        public bool IsExecuting => cpu.RunThreadActive && cpu.StopMode == StopMode.NONE && _loadedX5Cpu >= 0;
+
         /// <inheritdoc/>
         public bool WalkMustStopCpuIsExecuting()
         {

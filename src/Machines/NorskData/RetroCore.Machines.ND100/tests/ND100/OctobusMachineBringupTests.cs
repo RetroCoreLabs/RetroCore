@@ -86,6 +86,7 @@ namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
 
             // The one shared MPM backing store (card DeviceRAM = station Port A = CPU Port B).
             _ram = _octobus.DeviceRAM;
+            _octobus.ND5000Station!.Servicer.ContextBlockAreaBase = 0x800;   // the start of the register blocks, in SINTRAN's patched control store
 
             InitMailboxStructures();
         }

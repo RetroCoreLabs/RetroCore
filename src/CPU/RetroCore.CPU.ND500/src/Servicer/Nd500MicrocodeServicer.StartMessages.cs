@@ -94,11 +94,11 @@ namespace RetroCore.CPU.ND500.Servicer
                 // cell; on ND500 nobody sets it, so ask the host for the SAME cell the
                 // ND500 microcode reads - control-store word 007773B, which SINTRAN
                 // patches at CS-load time (measured larg=00025000 = ND-500 page 450000B,
-                // the register block MEMORY-CONFIGURATION reports). Falling through to the
-                // 0x800 placeholder instead reads unrelated memory and hands the CPU a
-                // nonsense P (measured: 0x00210698).
-                // KNOWN-WRONG PLACEHOLDER - see ContextBlockPlaceholderUses (plan item 5).
-                LastStartContextAddress = _registerBlocks.GetProcessContextAddress(startX5Cpu);
+                // the register block MEMORY-CONFIGURATION reports).
+                // Not known: 0. The ND500 then starts from the 21B register image, the ND5000
+                // has no other source and refuses the message below.
+                bool blockKnown = _registerBlocks.TryGetProcessContextAddress(startX5Cpu, out uint startContext);
+                LastStartContextAddress = startContext;
 
                 if (Generation == Nd500Generation.ND5000)
                 {
@@ -123,11 +123,18 @@ namespace RetroCore.CPU.ND500.Servicer
                     // JUMP TO the cell). OctobusND5000Station reads the patched cell at
                     // microprogram start and sets ContextBlockAreaBase.
                     //
-                    // The 0x800 fallback below is the ORIGINAL PLACEHOLDER and is known
-                    // to be wrong on a real machine: MEMORY-CONFIGURATION on a live
+                    // Without it there is no process to load. MEMORY-CONFIGURATION on a live
                     // SINTRAN III L reports the register block at ND-500 page 124B = 84,
-                    // i.e. 0x2A000, not 0x800. Keeping it only so existing no-station
-                    // flows behave exactly as before.
+                    // i.e. 0x2A000. The message is answered as refused (5ERANSWER).
+                    if (!blockKnown)
+                    {
+                        LastStartTaken = false;
+                        RetroCore.Common.Logger.Log(
+                            $"ND-5000: start of process {startX5Cpu} refused, the start of the register blocks is not known. "
+                            + "SINTRAN writes it into word 20B of the control store when it loads it.",
+                            RetroCore.Common.Logger.LogLevel.Error);
+                        return true;
+                    }
                     uint ctx = LastStartContextAddress;
 
                     // DIAGNOSTIC (2026-07-29): record WHICH context block this start

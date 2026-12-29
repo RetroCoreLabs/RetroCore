@@ -77,6 +77,7 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerOctobus
             station.AttachFabric(octobus.Fabric);
             station.AttachSharedMemory(ram, MPM_BASE, MPM_SIZE);
             station.ConfigureMailbox(HEADER, cpuNumber: CPU_NUMBER);
+            station.Servicer.ContextBlockAreaBase = 0x800;   // the start of the register blocks, in SINTRAN's patched control store
             InitMailboxStructures();
             cpu = new CpuND500(new Registers(), new RetroCore.SystemBus.MachineBuilder().Memory().Ram(0, 64 * 1024 - 1, "RAM").Build());
             station.EnableKicks();

@@ -606,10 +606,8 @@ namespace RetroCore.CPU.ND500.Servicer
         /// <summary>Physical byte address in the ND-500 of the register block of a process.</summary>
         /// <param name="x5cpu">Process number.</param>
         /// <returns>The byte address.</returns>
+        /// <exception cref="InvalidOperationException">SINTRAN has not told where the register blocks are.</exception>
         public uint GetProcessContextAddress(ushort x5cpu) => _registerBlocks.GetProcessContextAddress(x5cpu);
-
-        /// <summary>How many times an address was given out while the start of the blocks was not known.</summary>
-        public int ContextBlockPlaceholderUses => _registerBlocks.ContextBlockPlaceholderUses;
 
         /// <summary>DIAGNOSTIC: ND-500 byte address of the context block the most recent start
         /// resolved to (ContextBlockAreaBase + 0x100 + 0x100*X5CPU). Compare against where
@@ -2280,6 +2278,9 @@ namespace RetroCore.CPU.ND500.Servicer
         {
             uint staAddr = msgBase + (uint)(N5MessageOffsets.N5STA * 2);
             ushort staHighBits = (ushort)(host.ReadNd100Word(staAddr) & 0xE000);
+
+            // Before the answer, as the microprogram does: SINTRAN may take the message out of the queue after it.
+            host.ProcessStopped(((uint)host.ReadNd100Word(msgBase) << 16) | host.ReadNd100Word(msgBase + 2));
 
             uint headerBase = host.MailboxHeaderBase;
             if (headerBase == 0)

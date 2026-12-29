@@ -94,6 +94,14 @@ namespace RetroCore.CPU.ND500.Servicer
         uint ToMailboxLink(uint messageByteAddress) => messageByteAddress >> 1;
 
         /// <summary>
+        /// A process has stopped and its message is about to be answered. The microprogram has now read the
+        /// link of that message again and goes on with the message it names (ND-500 control store
+        /// CONT-STORE-10611, 010537-010543 and 011405-011413).
+        /// </summary>
+        /// <param name="linkValue">The link word of the message, -1 for the end of the queue.</param>
+        void ProcessStopped(uint linkValue) { }
+
+        /// <summary>
         /// The servicer has written the answer status (N5STA=3/4) into the message.
         /// ND500 3022: no-op — completion (STATUS finished + level 12) is driven
         /// by the activate/finish protocol in ExecuteND500Operation from the

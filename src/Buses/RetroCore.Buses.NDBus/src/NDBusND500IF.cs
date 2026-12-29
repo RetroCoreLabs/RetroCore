@@ -572,6 +572,7 @@ namespace RetroCore.Buses.NDBus
             // is one authority and the two cannot drift apart.
             cpu.Generation = servicer.Generation;
 
+            cpu.OnRunThreadPark = ServeWaitingActivate;
             if (startRunThread)
             {
                 if (cpu.StopMode == RetroCore.CPU.Base.StopMode.NONE)
@@ -993,6 +994,7 @@ namespace RetroCore.Buses.NDBus
             dataRegister = 0;
             tagInRegister = 0;
             tagOutRegister = 0;
+            ForgetWaitingActivate();
 
             // Master-clear / reset acknowledges any pending level-12 request (R2-8/R2-9).
             // Both MCLR5 strobe paths (IOX read + write) route through Reset(), so this is
@@ -1108,6 +1110,12 @@ namespace RetroCore.Buses.NDBus
             // hanging STATUS at the illegal $28. Only RETG5 (stop bit clear) and the
             // MCLR5 master-clear strobe restart the micro clock.
 
+            // An activate while a program runs interrupts the program: see NDBusND500IF.Activate.cs.
+            if (InterruptRunningProgram())
+            {
+                return;
+            }
+
             // The activate/answer engine: on activate the microcode leaves IDLE and
             // DMA-fetches the message the 24-bit MAR points at (carve 5MPM doc).
             bool processed = ProcessMailboxMessage();
@@ -1133,6 +1141,13 @@ namespace RetroCore.Buses.NDBus
             // (live trace 2026-07-16: setting busy per-activate stuck idle RSTA5
             // polls at $204). A synchronously answered message needs no set here
             // either - set-then-cleared inside one IOX has no ND-100 poll window.
+            // The processor began to run a process while the queue was read here, so the walk
+            // ended before the message: it is served as an activate of a running program.
+            if (!processed && MessageStillWaits() && InterruptRunningProgram())
+            {
+                return;
+            }
+
             if (servicer.ActiveProcessMessageAddress != 0)
             {
                 SetStatusBits(StatusRegisterBits.ND500Busy);

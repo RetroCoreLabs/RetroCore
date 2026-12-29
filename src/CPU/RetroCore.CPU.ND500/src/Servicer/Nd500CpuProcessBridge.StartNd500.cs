@@ -22,6 +22,10 @@ namespace RetroCore.CPU.ND500.Servicer
         /// </summary>
         public bool OnStartProcess(uint msgByteAddress, ushort micfu)
         {
+            // A process that an activate took off the processor goes on where it was.
+            if (TryResumePreempted(msgByteAddress))
+                return true;
+
             // PAGE-IN COUPLING (HOOK 3): a 3TRACO resume of a process parked on a PS_ASI page the
             // guest swapper has not populated yet is HELD PARKED (answered, not run) instead of
             // resumed into an immediate re-fault that churns SINTRAN into NO SUCH PAGE. The wait is

@@ -38,6 +38,15 @@ namespace RetroCore.CPU.ND500.Tests
         /// <summary>The shared memory, which notes every access made while the processor may run.</summary>
         private sealed class WatchingHost : IServicerHost
         {
+            /// <summary>Where SINTRAN's patched control store says the register blocks start; 0 = not loaded.</summary>
+            public uint RegisterBlockStart = 0x800;
+
+            public bool TryGetContextBlockAreaBase(out uint byteBase)
+            {
+                byteBase = RegisterBlockStart;
+                return byteBase != 0;
+            }
+
             private readonly Dictionary<uint, ushort> _memory = new Dictionary<uint, ushort>();
 
             /// <summary>The processor to look at; null while the test sets things up.</summary>
