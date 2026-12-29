@@ -28,6 +28,8 @@ namespace RetroCore.UI.Sdl2
     /// <para><b>No extra delay</b></para>
     /// The frames that wait in SDL are reported to the pump, and the engine counts them as part of the
     /// buffer it keeps filled. So they are taken from the machine's sound buffer, not added to it.
+    /// Left out are the <see cref="FramesAtLeast"/> the device takes next: they cannot help a machine
+    /// that is late.
     /// </remarks>
     public sealed class Sdl2AudioOutput : IAudioOutput
     {
@@ -53,13 +55,15 @@ namespace RetroCore.UI.Sdl2
         public const int FramesAhead = 2048;
 
         /// <summary>
-        /// With no more than this many frames left in SDL, about 12 ms, a block is handed over even
-        /// when the machine has not made enough samples for it.
+        /// What the device takes at a time, about 12 ms. With less than this left in SDL the rest is
+        /// filled up with silence when the machine has made nothing more.
         /// </summary>
-        public const int FramesAtLeast = 512;
+        public const int FramesAtLeast = DeviceFrames;
 
-        // Frames handed over at a time (about 6 ms).
-        private const int BlockFrames = 256;
+        /// <summary>
+        /// Most frames handed over at a time (about 6 ms).
+        /// </summary>
+        public const int BlockFrames = 256;
 
         // Bytes of one frame: two sides of 32-bit float.
         private const int FrameBytes = sizeof(float) * 2;
@@ -170,17 +174,24 @@ namespace RetroCore.UI.Sdl2
         }
 
         /// <summary>
-        /// Says whether the next block may be handed to SDL now.
+        /// Says how many frames to hand to SDL now.
         /// </summary>
+        /// <remarks>
+        /// Silence is added as late and as little as possible: on a computer too busy for the machine,
+        /// every frame of it is heard as a hole.
+        /// </remarks>
         /// <param name="waiting">Frames that wait in SDL.</param>
         /// <param name="ready">Frames the machine has ready.</param>
         /// <returns>
-        /// True when SDL has room and the machine has a whole block, or when SDL is about to run dry.
+        /// The frames, 0 for none now. More than <paramref name="ready"/> only when the machine has
+        /// nothing and the device would run dry.
         /// </returns>
-        public static bool MayHandOver(int waiting, int ready)
+        public static int FramesToHandOver(int waiting, int ready)
         {
-            if (waiting <= FramesAtLeast) return true;
-            return waiting < FramesAhead && ready >= BlockFrames;
+            if (waiting >= FramesAhead) return 0;
+            if (ready >= BlockFrames) return BlockFrames;
+            if (waiting >= FramesAtLeast) return 0;
+            return ready > 0 ? ready : Math.Min(FramesAtLeast - waiting, BlockFrames);
         }
 
         // ── Private methods ──
@@ -195,15 +206,17 @@ namespace RetroCore.UI.Sdl2
             {
                 int waiting = SDL.GetAudioStreamQueued(_stream) / FrameBytes;
                 if (played && waiting == 0) Interlocked.Increment(ref _ranDry);
-                while (MayHandOver(waiting, pump.FramesReady))
+                int frames = FramesToHandOver(waiting, pump.FramesReady);
+                while (frames > 0)
                 {
-                    pump.Fill(block, BlockFrames);
-                    if (!SDL.PutAudioStreamData(_stream, MemoryMarshal.AsBytes(block.AsSpan()), block.Length * sizeof(float))) break;
-                    waiting += BlockFrames;
+                    pump.Fill(block, frames);
+                    if (!SDL.PutAudioStreamData(_stream, MemoryMarshal.AsBytes(block.AsSpan()), frames * FrameBytes)) break;
+                    waiting += frames;
                     played = true;
+                    frames = FramesToHandOver(waiting, pump.FramesReady);
                 }
 
-                pump.SetDeviceBacklog(waiting);
+                pump.SetDeviceBacklog(Math.Max(0, waiting - FramesAtLeast));
                 Thread.Sleep(LookEveryMs);
             }
         }

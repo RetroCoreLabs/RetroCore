@@ -31,14 +31,17 @@ namespace RetroCore.UI.Sdl2.Tests
             SDL.SetHint(SDL.Hints.AudioDriver, "dummy");
         }
 
-        /// <summary>A block goes to SDL when it is whole, or when SDL is about to run dry.</summary>
-        [TestCase(2048, 5000, false, TestName = "MayHandOver_SdlIsFull_No")]
-        [TestCase(1792, 256, true, TestName = "MayHandOver_RoomAndAWholeBlock_Yes")]
-        [TestCase(1792, 255, false, TestName = "MayHandOver_RoomButNoWholeBlock_No")]
-        [TestCase(512, 0, true, TestName = "MayHandOver_NearlyDry_YesWhateverTheMachineHas")]
-        public void MayHandOver(int waiting, int ready, bool expected)
+        /// <summary>What the machine has goes to SDL; silence only when the device would run dry.</summary>
+        [TestCase(2048, 5000, 0, TestName = "FramesToHandOver_SdlIsFull_None")]
+        [TestCase(1792, 5000, 256, TestName = "FramesToHandOver_Room_OneBlock")]
+        [TestCase(1792, 255, 0, TestName = "FramesToHandOver_RoomButNoWholeBlock_Waits")]
+        [TestCase(500, 100, 100, TestName = "FramesToHandOver_NearlyDry_OnlyWhatTheMachineHas")]
+        [TestCase(500, 0, 12, TestName = "FramesToHandOver_NearlyDryAndNothingReady_SilenceForTheDevicesNextTake")]
+        [TestCase(0, 0, 256, TestName = "FramesToHandOver_Dry_NeverMoreThanABlock")]
+        [TestCase(512, 0, 0, TestName = "FramesToHandOver_EnoughForTheDevicesNextTake_NoSilence")]
+        public void FramesToHandOver(int waiting, int ready, int expected)
         {
-            Assert.That(Sdl2AudioOutput.MayHandOver(waiting, ready), Is.EqualTo(expected));
+            Assert.That(Sdl2AudioOutput.FramesToHandOver(waiting, ready), Is.EqualTo(expected));
         }
 
         /// <summary>
@@ -57,7 +60,7 @@ namespace RetroCore.UI.Sdl2.Tests
             output.Start(pump);
             Assert.That(output.IsRunning, Is.True, output.LastError);
 
-            Assert.That(SpinWait.SpinUntil(() => mixer.DeviceBacklog >= Sdl2AudioOutput.FramesAhead, DeadlineMs), Is.True);
+            Assert.That(SpinWait.SpinUntil(() => mixer.DeviceBacklog >= Sdl2AudioOutput.FramesAhead - Sdl2AudioOutput.FramesAtLeast, DeadlineMs), Is.True);
 
             output.Stop();
             Assert.That(mixer.DeviceBacklog, Is.Zero, "nothing waits in a stopped device");

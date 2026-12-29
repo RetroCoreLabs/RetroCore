@@ -12,9 +12,11 @@ The design is `src/docs/architecture/controller-input-design.md`.
   `Poll`, `Stop`, all on one thread. Hot-plug by SDL3 instance id, any number of pads; the inbox
   gives each pad the lowest free number (pad 1, pad 2, ...).
 - `GamepadPollThread`: runs a reader on a background thread every 8 ms.
+- `SdlParts`: starts and stops a part of SDL3 (game pads, sound) under one lock, because the pads
+  and the sound start on different threads.
 
-Only SDL3's gamepad subsystem is started: no window, no video, no audio. The console program starts
-the other parts of SDL3 itself, for its window, sound and keyboard.
+The reader starts only SDL3's gamepad subsystem: no window, no video, no audio. The sound part is
+started by `RetroCore.UI.Sdl2`, the window and keyboard by the console program.
 
 The project brings the SDL3 library for Windows, Linux and macOS (the packages SDL3-CS.Windows,
 .Linux and .MacOS), so nothing has to be installed. The licence texts of SDL3 and SDL3-CS (both zlib)

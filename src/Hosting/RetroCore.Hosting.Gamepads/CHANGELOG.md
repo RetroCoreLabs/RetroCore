@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `SdlParts` starts and stops the parts of SDL3 under one lock; the sound uses it too.
 - SDL3 for Linux and macOS is inside the programs, as it was for Windows (SDL3-CS.Linux and
   SDL3-CS.MacOS 3.4.20). macOS is not tried.
 - Linux: SDL3 is found when only its library package is installed (`libSDL3.so.0`); before, game
