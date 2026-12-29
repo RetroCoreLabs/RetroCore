@@ -123,6 +123,26 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         }
 
         [Test]
+        public void JoiningARunningMachine_ThenContinue_ThenLeaving_NeverStopsIt()
+        {
+            _machine.Run(26);
+
+            _client.Attach(stop: false);
+            Assert.That(_cpu.StopMode, Is.EqualTo(StopMode.NONE), "after attach");
+            _machine.Run(25);
+            Assert.That(_regs.currentRegisters.A, Is.EqualTo(10), "five more rounds");
+
+            _client.Continue();
+            _machine.Run(25);
+            Assert.That(_regs.currentRegisters.A, Is.EqualTo(15), "continue changes nothing");
+
+            _client.Disconnect();
+            _machine.Run(25);
+            Assert.That(_regs.currentRegisters.A, Is.EqualTo(20), "nor does leaving");
+            Assert.That(_regs.runState, Is.EqualTo(Registers.STATE.RUN));
+        }
+
+        [Test]
         public void ABreakPointWithACondition_StopsOnlyWhenTheConditionHolds()
         {
             Assert.That(SetBreakPoint(LoopHead, "A == 3").Verified, Is.True);

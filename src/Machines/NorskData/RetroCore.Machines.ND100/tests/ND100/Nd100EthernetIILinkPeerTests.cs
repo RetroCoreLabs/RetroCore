@@ -42,6 +42,11 @@ namespace RetroCore.Machines.ND100.Tests
     [TestFixture]
     [NonParallelizable]
     [Explicit("Boots SINTRAN III with TCP/IP and waits for a peer on a TCP link. Run by name with the image run parameter.")]
+    // One object per test. Otherwise NUnit runs every test of the class on one object, and the
+    // console text of the test before is still in _console: this test then finds that machine's
+    // prompt at once and types before its own machine has started, so every test after the
+    // first one of a class run is red, while each passes alone (measured 2026-12-29).
+    [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
     public class Nd100EthernetIILinkPeerTests
     {
         private const uint MemoryKB = 4096;

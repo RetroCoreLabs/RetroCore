@@ -39,6 +39,11 @@ namespace RetroCore.Machines.ND100.Tests.NDBusDevices
 {
     [TestFixture]
     [Explicit("Long-running full-system boot: boots SINTRAN/TPE from floppy and drives the Ethernet II diagnostic")]
+    // One object per test. Otherwise NUnit runs every test of the class on one object, and the
+    // console text of the test before is still in _console: this test then finds that machine's
+    // prompt at once and types before its own machine has started, so every test after the
+    // first one of a class run is red, while each passes alone (measured 2026-12-29).
+    [FixtureLifeCycle(LifeCycle.InstancePerTestCase)]
     public class EthernetIITpeBootHarnessTests
     {
         private const string FloppyImageName = "Nd-210523I01-XX-01D.img";
