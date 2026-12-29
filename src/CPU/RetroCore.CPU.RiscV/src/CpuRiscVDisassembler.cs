@@ -115,8 +115,8 @@ namespace RetroCore.CPU.RiscV
         }
 
         /// <summary>
-        /// Disassembles exactly one instruction at <paramref name="address"/>, reading the word
-        /// through the CPU's bus.
+        /// Disassembles exactly one instruction at <paramref name="address"/>, reading it with
+        /// <see cref="CpuBase.ReadCodeByteForDebugger"/>.
         /// </summary>
         /// <param name="address">
         /// Address of the instruction.
@@ -285,12 +285,12 @@ namespace RetroCore.CPU.RiscV
             return sb.ToString();
         }
 
-        // One instruction from the bus: the first 16-bit parcel, and the second only when the
+        // One instruction as a fetch would see it now, read without any effect: the first 16-bit parcel, and the second only when the
         // first says the instruction is 32 bits long.
         private uint ReadInstruction(uint address)
         {
-            uint low = _cpu.Bus.ReadMemory16(address);
-            return (low & 0x3u) == 0x3u ? low | ((uint)_cpu.Bus.ReadMemory16(address + 2) << 16) : low;
+            uint low = _cpu.ReadCode16ForDebugger(address);
+            return (low & 0x3u) == 0x3u ? low | ((uint)_cpu.ReadCode16ForDebugger(address + 2) << 16) : low;
         }
 
         private static string CsrName(int addr) => addr switch

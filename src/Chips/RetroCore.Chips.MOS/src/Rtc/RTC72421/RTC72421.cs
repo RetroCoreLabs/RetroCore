@@ -55,6 +55,8 @@ namespace RetroCore.Chips.MOS.Rtc.RTC72421
     /// What is NOT modelled: the STD.P output pin with its fixed-period pulse and interrupt
     /// (control E) and the IRQ FLAG bit that follows that pin. Control E is kept as written;
     /// IRQ FLAG reads 0. The TEST bit is kept as written and does nothing.
+    /// There is nothing here for a machine to keep in a file: the 16 registers are the time and
+    /// three control registers (page 9), and the chip has no RAM for a program's own data.
     /// After power-on the real registers hold no defined values (page 9, note 3). Here the
     /// digits hold the time of the time source and the control registers hold 0, with the
     /// 24/12 bit as given to the constructor.

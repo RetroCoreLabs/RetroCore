@@ -7,6 +7,7 @@
 
 using System;
 using System.Runtime.CompilerServices;
+using RetroCore.Abstractions;
 using RetroCore.Abstractions.Memory;
 using RetroCore.CPU.Base;
 
@@ -32,6 +33,10 @@ namespace RetroCore.CPU.MOS6502
     /// </remarks>
     public partial class CpuMOS6502
     {
+        // The bus of the data accesses: Bus, or while a debugger watches one in front of it that reports them.
+        // Instruction fetches, and the accesses an instruction has no use for, go to Bus.
+        private ISystemBus _dataBus;
+
         // Null while the machine uses the normal, instruction-stepped path.
         private BusClock? _busClock;
 
@@ -106,13 +111,22 @@ namespace RetroCore.CPU.MOS6502
             base.RaiseInterrupt(type);
         }
 
-        /// <summary>Reads memory for an instruction handler, in its own clock when bus-clocked.</summary>
+        /// <summary>Reads a byte of the program for an instruction handler, in its own clock when bus-clocked.</summary>
         /// <param name="address">Address to read.</param>
         /// <returns>The byte read.</returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal byte ReadBus(uint address)
         {
             return _busClock == null ? Bus.ReadMemory(address) : ClockedRead(address);
+        }
+
+        /// <summary>Reads a byte of data for an instruction handler, in its own clock when bus-clocked.</summary>
+        /// <param name="address">Address to read.</param>
+        /// <returns>The byte read.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal byte ReadData(uint address)
+        {
+            return _busClock == null ? _dataBus.ReadMemory(address) : ClockedDataRead(address);
         }
 
         /// <summary>Writes memory for an instruction handler, in its own clock when bus-clocked.</summary>
@@ -123,7 +137,7 @@ namespace RetroCore.CPU.MOS6502
         {
             if (_busClock == null)
             {
-                Bus.WriteMemory(address, value);
+                _dataBus.WriteMemory(address, value);
             }
             else
             {
@@ -131,9 +145,45 @@ namespace RetroCore.CPU.MOS6502
             }
         }
 
+        /// <summary>
+        /// Writes the byte an instruction like INC has read back to where it came from, in its own clock when
+        /// bus-clocked.
+        /// </summary>
+        /// <remarks>
+        /// A chip register sees this write, but it is not what the program writes, so a data breakpoint does not.
+        /// </remarks>
+        /// <param name="address">Address to write.</param>
+        /// <param name="value">The byte read there.</param>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal void WriteBackOldValue(uint address, byte value)
+        {
+            if (_busClock == null)
+            {
+                Bus.WriteMemory(address, value);
+            }
+            else
+            {
+                ClockedWriteBack(address, value);
+            }
+        }
+
+        // A read of the program's bytes, or one the instruction has no use for.
+        private byte ClockedRead(uint address)
+        {
+            ClockTheRead(address);
+            return _lastBusByte = Bus.ReadMemory(address);
+        }
+
+        private byte ClockedDataRead(uint address)
+        {
+            ClockTheRead(address);
+            return _lastBusByte = _dataBus.ReadMemory(address);
+        }
+
         // RDY low stops the CPU in a read clock only; the read is done again until RDY is high
         // (MCS6500 Hardware Manual, 1.4.1.2.6 "Ready").
-        private byte ClockedRead(uint address)
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void ClockTheRead(uint address)
         {
             _clockAddress = address;
             _clockWrites = false;
@@ -146,10 +196,22 @@ namespace RetroCore.CPU.MOS6502
             }
             _clocksThisStep++;
             SampleInterrupts();
-            return _lastBusByte = Bus.ReadMemory(address);
         }
 
         private void ClockedWrite(uint address, byte value)
+        {
+            ClockTheWrite(address, value);
+            _dataBus.WriteMemory(address, value);
+        }
+
+        private void ClockedWriteBack(uint address, byte value)
+        {
+            ClockTheWrite(address, value);
+            Bus.WriteMemory(address, value);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void ClockTheWrite(uint address, byte value)
         {
             _clockAddress = address;
             _clockWrites = true;
@@ -158,7 +220,6 @@ namespace RetroCore.CPU.MOS6502
             _clocksThisStep++;
             SampleInterrupts();
             _lastBusByte = value;
-            Bus.WriteMemory(address, value);
         }
 
         // A clock with nothing on the bus that the machine could notice (halted CPU, host trap).
@@ -197,6 +258,12 @@ namespace RetroCore.CPU.MOS6502
         /// callback, for a machine that gives some addresses more time than others.
         /// </summary>
         public uint BusAddress => _clockAddress;
+
+        /// <summary>
+        /// Whether the access of the current clock is a write: the R/W pin, for a machine's
+        /// <see cref="BusClock"/> callback.
+        /// </summary>
+        public bool IsBusWrite => _clockWrites;
 
         /// <summary>
         /// The byte the last finished access had on the data bus, in bus-clocked execution. It is what a read
@@ -365,10 +432,10 @@ namespace RetroCore.CPU.MOS6502
                 case AddressingMode.Indirect:
                     low = ClockedFetch();
                     address = (ushort)(low | (ClockedFetch() << 8));
-                    low = ClockedRead(address);
+                    low = ClockedDataRead(address);
                     // The pointer's high byte comes from the same page: there is no carry.
                     _regs.AddressAbsolute = (ushort)(low
-                        | (ClockedRead((uint)((address & 0xFF00) | ((address + 1) & 0x00FF))) << 8));
+                        | (ClockedDataRead((uint)((address & 0xFF00) | ((address + 1) & 0x00FF))) << 8));
                     instr.Execute!.Invoke();
                     return;
 
@@ -376,14 +443,14 @@ namespace RetroCore.CPU.MOS6502
                     pointer = ClockedFetch();
                     ClockedRead(pointer);
                     pointer = (byte)(pointer + _regs.State.X);
-                    low = ClockedRead(pointer);
-                    RunClockedOperand(instr, (ushort)(low | (ClockedRead((byte)(pointer + 1)) << 8)));
+                    low = ClockedDataRead(pointer);
+                    RunClockedOperand(instr, (ushort)(low | (ClockedDataRead((byte)(pointer + 1)) << 8)));
                     return;
 
                 case AddressingMode.IndirectY:
                     pointer = ClockedFetch();
-                    low = ClockedRead(pointer);
-                    address = (ushort)(low | (ClockedRead((byte)(pointer + 1)) << 8));
+                    low = ClockedDataRead(pointer);
+                    address = (ushort)(low | (ClockedDataRead((byte)(pointer + 1)) << 8));
                     indexed = (ushort)(address + _regs.State.Y);
                     ReadBeforeCarry(instr, address, indexed);
                     RunClockedOperand(instr, indexed);
@@ -408,7 +475,7 @@ namespace RetroCore.CPU.MOS6502
             _regs.AddressAbsolute = address;
             if (instr.IsReadModifyWrite || !instr.WritesMemoryOperand)
             {
-                _regs.FetchedValue = ClockedRead(address);
+                _regs.FetchedValue = ClockedDataRead(address);
             }
             // The handler's writes go through WriteBus, one clock each. A read-modify-write does
             // two: the value read is written back while the new one is worked out.
@@ -502,8 +569,8 @@ namespace RetroCore.CPU.MOS6502
             {
                 _nmiEdge = false;
             }
-            byte low = ClockedRead(vector);
-            uint target = (uint)(low | (ClockedRead(vector + 1) << 8));
+            byte low = ClockedDataRead(vector);
+            uint target = (uint)(low | (ClockedDataRead(vector + 1) << 8));
             _regs.State.PC = (ushort)target;
 
             // The first instruction of a handler always runs: the lines are looked at again from its

@@ -5,6 +5,7 @@
 using System.Runtime.CompilerServices;
 using RetroCore.Abstractions.Bus;
 using RetroCore.Abstractions.Cpu;
+using RetroCore.Abstractions.Memory;
 
 namespace RetroCore.CPU.MC68K
 {
@@ -53,12 +54,10 @@ namespace RetroCore.CPU.MC68K
 
         /// <inheritdoc/>
         /// <remarks>
-        /// Pre-translation event for virtual watchpoints. The CPU's MemoryAccess
-        /// fires this before calling <see cref="Translate"/>. When no subscriber
-        /// is attached the call site pays one null-check and skips — see the
-        /// retrocore-debugger-spaces skill for the watchpoint integration.
+        /// Never raised. A data breakpoint on a logical address is served by the CPU, for every way it has to
+        /// memory: see <see cref="MC68KCpu.WatchLogicalAccesses"/>.
         /// </remarks>
-#pragma warning disable CS0067 // Event is never used — fires from CPU's MemoryAccess.cs once that path is wired in a follow-up commit.
+#pragma warning disable CS0067 // Event is never used: the interface asks for it, the CPU reports the accesses itself.
         public event MemoryAccessedHandler? VirtualMemoryAccessed;
 #pragma warning restore CS0067
 
@@ -69,7 +68,6 @@ namespace RetroCore.CPU.MC68K
             out uint physicalAddr, out int space, out TranslationFault fault)
         {
             ref CpuState cpu = ref _cpu.State;
-            bool isRead = kind != AccessKind.Write;
 
             // Step 1: Check Transparent Translation registers
             if (CheckTTR(ref cpu, virtualAddr, out uint ttrPhys))
@@ -90,7 +88,7 @@ namespace RetroCore.CPU.MC68K
             }
 
             // Step 3: Walk page tables — non-throwing variant.
-            return WalkPageTables(ref cpu, virtualAddr, isRead,
+            return WalkPageTables(ref cpu, virtualAddr, look: false,
                 out physicalAddr, out space, out fault);
         }
 
@@ -100,10 +98,9 @@ namespace RetroCore.CPU.MC68K
             out uint physicalAddr, out int space, out TranslationFault fault)
         {
             // 68030 PMMU has no per-context page tables — contextOverride is
-            // ignored. Same algorithm as Translate but explicitly does NOT
-            // update ref/mod bits (caller is the debugger, not the program).
+            // ignored. Same algorithm as Translate, but the descriptors are
+            // looked at and not read: the caller is the debugger, not the program.
             ref CpuState cpu = ref _cpu.State;
-            bool isRead = kind != AccessKind.Write;
 
             if (CheckTTR(ref cpu, virtualAddr, out uint ttrPhys))
             {
@@ -121,7 +118,7 @@ namespace RetroCore.CPU.MC68K
                 return true;
             }
 
-            return WalkPageTables(ref cpu, virtualAddr, isRead,
+            return WalkPageTables(ref cpu, virtualAddr, look: true,
                 out physicalAddr, out space, out fault);
         }
 
@@ -216,7 +213,28 @@ namespace RetroCore.CPU.MC68K
         ///
         /// Uses TC register to determine table level widths.
         /// </summary>
-        private static bool WalkPageTables(ref CpuState cpu, uint logicalAddr, bool isRead,
+        /// <param name="cpu">
+        /// The CPU state with the MMU registers. Not changed.
+        /// </param>
+        /// <param name="logicalAddr">
+        /// The logical address.
+        /// </param>
+        /// <param name="look">
+        /// True for a debugger: the descriptors are read without any effect on the machine.
+        /// </param>
+        /// <param name="physicalAddr">
+        /// The physical address when a page maps the logical one.
+        /// </param>
+        /// <param name="space">
+        /// Always 0.
+        /// </param>
+        /// <param name="fault">
+        /// Why there is no physical address.
+        /// </param>
+        /// <returns>
+        /// True when a page maps the address.
+        /// </returns>
+        internal static bool WalkPageTables(ref CpuState cpu, uint logicalAddr, bool look,
             out uint physicalAddr, out int space, out TranslationFault fault)
         {
             space = 0;
@@ -279,7 +297,7 @@ namespace RetroCore.CPU.MC68K
             {
                 int index = ExtractBits(logicalAddr, bitPos, taBits);
                 uint descAddr = tableBase + (uint)(index * descSize);
-                uint desc = cpu.Bus.ReadMemory32(descAddr);
+                uint desc = ReadDescriptor(ref cpu, look, descAddr);
                 int dt = (int)(desc & 3);
 
                 if (dt == DT_INVALID)
@@ -287,7 +305,7 @@ namespace RetroCore.CPU.MC68K
 
                 if (dt == DT_PAGE)
                 {
-                    uint pageDesc = (descSize == 8) ? cpu.Bus.ReadMemory32(descAddr + 4) : desc;
+                    uint pageDesc = (descSize == 8) ? ReadDescriptor(ref cpu, look, descAddr + 4) : desc;
                     physicalAddr = ExtractPageAddress(pageDesc, logicalAddr, bitPos + taBits, psBits);
                     fault = TranslationFault.None;
                     return true;
@@ -296,7 +314,7 @@ namespace RetroCore.CPU.MC68K
                 // For 8-byte descriptors: first long = limit/DT, second long = table base address.
                 // For 4-byte descriptors: single long = table base address | DT.
                 if (descSize == 8)
-                    tableBase = cpu.Bus.ReadMemory32(descAddr + 4) & 0xFFFFFFF0;
+                    tableBase = ReadDescriptor(ref cpu, look, descAddr + 4) & 0xFFFFFFF0;
                 else
                     tableBase = desc & 0xFFFFFFF0;
 
@@ -309,7 +327,7 @@ namespace RetroCore.CPU.MC68K
             {
                 int index = ExtractBits(logicalAddr, bitPos, tbBits);
                 uint descAddr = tableBase + (uint)(index * descSize);
-                uint desc = cpu.Bus.ReadMemory32(descAddr);
+                uint desc = ReadDescriptor(ref cpu, look, descAddr);
                 int dt = (int)(desc & 3);
 
                 if (dt == DT_INVALID)
@@ -317,14 +335,14 @@ namespace RetroCore.CPU.MC68K
 
                 if (dt == DT_PAGE)
                 {
-                    uint pageDesc = (descSize == 8) ? cpu.Bus.ReadMemory32(descAddr + 4) : desc;
+                    uint pageDesc = (descSize == 8) ? ReadDescriptor(ref cpu, look, descAddr + 4) : desc;
                     physicalAddr = ExtractPageAddress(pageDesc, logicalAddr, bitPos + tbBits, psBits);
                     fault = TranslationFault.None;
                     return true;
                 }
 
                 if (descSize == 8)
-                    tableBase = cpu.Bus.ReadMemory32(descAddr + 4) & 0xFFFFFFF0;
+                    tableBase = ReadDescriptor(ref cpu, look, descAddr + 4) & 0xFFFFFFF0;
                 else
                     tableBase = desc & 0xFFFFFFF0;
 
@@ -337,7 +355,7 @@ namespace RetroCore.CPU.MC68K
             {
                 int index = ExtractBits(logicalAddr, bitPos, tcBits);
                 uint descAddr = tableBase + (uint)(index * descSize);
-                uint desc = cpu.Bus.ReadMemory32(descAddr);
+                uint desc = ReadDescriptor(ref cpu, look, descAddr);
                 int dt = (int)(desc & 3);
 
                 if (dt == DT_INVALID)
@@ -345,14 +363,14 @@ namespace RetroCore.CPU.MC68K
 
                 if (dt == DT_PAGE)
                 {
-                    uint pageDesc = (descSize == 8) ? cpu.Bus.ReadMemory32(descAddr + 4) : desc;
+                    uint pageDesc = (descSize == 8) ? ReadDescriptor(ref cpu, look, descAddr + 4) : desc;
                     physicalAddr = ExtractPageAddress(pageDesc, logicalAddr, bitPos + tcBits, psBits);
                     fault = TranslationFault.None;
                     return true;
                 }
 
                 if (descSize == 8)
-                    tableBase = cpu.Bus.ReadMemory32(descAddr + 4) & 0xFFFFFFF0;
+                    tableBase = ReadDescriptor(ref cpu, look, descAddr + 4) & 0xFFFFFFF0;
                 else
                     tableBase = desc & 0xFFFFFFF0;
                 descSize = (dt == DT_VALID_8BYTE) ? 8 : 4;
@@ -364,7 +382,7 @@ namespace RetroCore.CPU.MC68K
             {
                 int index = ExtractBits(logicalAddr, bitPos, tdBits);
                 uint descAddr = tableBase + (uint)(index * descSize);
-                uint desc = cpu.Bus.ReadMemory32(descAddr);
+                uint desc = ReadDescriptor(ref cpu, look, descAddr);
                 int dt = (int)(desc & 3);
 
                 if (dt == DT_INVALID)
@@ -372,7 +390,7 @@ namespace RetroCore.CPU.MC68K
 
                 if (dt == DT_PAGE)
                 {
-                    uint pageDesc = (descSize == 8) ? cpu.Bus.ReadMemory32(descAddr + 4) : desc;
+                    uint pageDesc = (descSize == 8) ? ReadDescriptor(ref cpu, look, descAddr + 4) : desc;
                     physicalAddr = ExtractPageAddress(pageDesc, logicalAddr, bitPos + tdBits, psBits);
                     fault = TranslationFault.None;
                     return true;
@@ -387,6 +405,11 @@ namespace RetroCore.CPU.MC68K
             fault = TranslationFault.PageFault;
             return false;
         }
+
+        // One long of a descriptor: read as the program's walk reads it, or looked at for a debugger, so that a
+        // root pointer that names a chip by mistake does not read the chip.
+        private static uint ReadDescriptor(ref CpuState cpu, bool look, uint address)
+            => look ? cpu.Bus.ReadMemory32(address, ReadFlags.Debugger) : cpu.Bus.ReadMemory32(address);
 
         /// <summary>
         /// Extract index bits from a logical address.

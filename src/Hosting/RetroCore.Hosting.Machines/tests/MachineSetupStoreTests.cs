@@ -29,6 +29,9 @@ namespace RetroCore.Hosting.Machines.Tests
         /// <summary>The model used by the tests.</summary>
         private static readonly MachineConfigKey Board = new MachineConfigKey("PCAT", "pcat486-cs4031");
 
+        /// <summary>The model's BIOS settings file.</summary>
+        private const string CmosFile = "cmos-pcat486-cs4031.bin";
+
         /// <summary>The temporary settings root of the test.</summary>
         private string _root = string.Empty;
 
@@ -153,7 +156,8 @@ namespace RetroCore.Hosting.Machines.Tests
         }
 
         /// <summary>
-        /// Throwing the changes away brings back the saved settings and BIOS settings.
+        /// Throwing the changes away brings back the saved settings. The BIOS settings stay as they
+        /// are: battery-backed memory is always saved (Ronny, 2026-12-28).
         /// </summary>
         [Test]
         public void Throw_away_brings_back_the_saved_setup()
@@ -168,20 +172,224 @@ namespace RetroCore.Hosting.Machines.Tests
 
             Assert.That(store.HasUnsavedChanges(Board), Is.False);
             Assert.That(store.GetMachineOptions(Board).Count, Is.EqualTo(0));
-            Assert.That(File.Exists(Path.Combine(nvram, "cmos-pcat486-cs4031.bin")), Is.False);
+            Assert.That(File.ReadAllBytes(SetupCmos("Default")), Is.EqualTo(Bytes(128, 9)));
         }
 
         /// <summary>
-        /// A change of BIOS settings alone counts as an unsaved change.
+        /// The running machine's BIOS settings are the setup's own files, so a change in them is
+        /// in the setup at once and is nothing to ask about (Ronny, 2026-12-28).
         /// </summary>
         [Test]
-        public void Changed_bios_settings_count_as_unsaved()
+        public void Changed_bios_settings_are_in_the_setup_and_not_unsaved()
         {
             MachineConfigStore store = new MachineConfigStore(_root);
             string nvram = store.Setups.InUseNvramFolder(Board);
-            Assert.That(store.HasUnsavedChanges(Board), Is.False);
+
             File.WriteAllBytes(Path.Combine(nvram, "cmos-pcat486-cs4031.bin"), Bytes(128, 3));
-            Assert.That(store.HasUnsavedChanges(Board), Is.True);
+
+            Assert.That(File.ReadAllBytes(SetupCmos("Default")), Is.EqualTo(Bytes(128, 3)));
+            Assert.That(store.HasUnsavedChanges(Board), Is.False);
+        }
+
+        /// <summary>
+        /// Saving over another setup, or saving a loaded setup before its machine is built: the
+        /// setup that is only loaded keeps its own BIOS settings, not those of the old machine.
+        /// </summary>
+        [Test]
+        public void Saving_a_setup_loaded_for_the_next_machine_keeps_its_own_bios_settings()
+        {
+            MachineConfigStore store = new MachineConfigStore(_root);
+            File.WriteAllBytes(Path.Combine(store.Setups.InUseNvramFolder(Board), CmosFile), Bytes(128, 1));
+            store.SaveSetupAs(Board, "Other", out _);
+            File.WriteAllBytes(Path.Combine(store.Setups.InUseNvramFolder(Board), CmosFile), Bytes(128, 2));
+
+            Assert.That(store.LoadSetup(Board, "Default", out string? problem, nvramWhenNextMachineIsBuilt: true), Is.True, problem);
+            Assert.That(store.SaveSetup(Board, out problem), Is.True, problem);
+            Assert.That(File.ReadAllBytes(SetupCmos("Default")), Is.EqualTo(Bytes(128, 1)), "save over the loaded setup");
+
+            Assert.That(store.SaveSetupAs(Board, "Third", out problem), Is.True, problem);
+            Assert.That(File.ReadAllBytes(SetupCmos("Third")), Is.EqualTo(Bytes(128, 1)), "a new setup from the loaded one");
+            Assert.That(File.ReadAllBytes(SetupCmos("Other")), Is.EqualTo(Bytes(128, 2)), "the old machine's setup");
+        }
+
+        /// <summary>
+        /// A setup renamed while its machine runs: the machine's next save goes into the renamed setup.
+        /// </summary>
+        [Test]
+        public void Rename_while_the_machine_runs_moves_its_bios_settings_along()
+        {
+            MachineConfigStore store = new MachineConfigStore(_root);
+            File.WriteAllBytes(Path.Combine(store.Setups.InUseNvramFolder(Board), CmosFile), Bytes(128, 1));
+
+            Assert.That(store.Setups.Rename(Board, "Default", "Work", out string? problem), Is.True, problem);
+            File.WriteAllBytes(Path.Combine(store.Setups.InUseNvramFolder(Board), CmosFile), Bytes(128, 2));
+
+            Assert.That(File.ReadAllBytes(SetupCmos("Work")), Is.EqualTo(Bytes(128, 2)));
+            Assert.That(Directory.Exists(Path.Combine(Home(), "Setups", "pcat486-cs4031", "Default")), Is.False);
+        }
+
+        /// <summary>
+        /// A setup deleted while the machine built with it still runs (another setup was loaded):
+        /// the machine's last save neither brings the deleted setup back nor reaches another setup.
+        /// </summary>
+        [Test]
+        public void A_deleted_setup_is_not_brought_back_by_the_machine_that_still_runs()
+        {
+            MachineConfigStore store = new MachineConfigStore(_root);
+            File.WriteAllBytes(Path.Combine(store.Setups.InUseNvramFolder(Board), CmosFile), Bytes(128, 1));
+            store.SaveSetupAs(Board, "Other", out _);
+            Assert.That(store.LoadSetup(Board, "Default", out string? problem, nvramWhenNextMachineIsBuilt: true), Is.True, problem);
+            Assert.That(store.Setups.Delete(Board, "Other", out problem), Is.True, problem);
+
+            File.WriteAllBytes(Path.Combine(store.Setups.InUseNvramFolder(Board), CmosFile), Bytes(128, 2));
+
+            Assert.That(Directory.Exists(Path.Combine(Home(), "Setups", "pcat486-cs4031", "Other")), Is.False);
+            Assert.That(File.ReadAllBytes(SetupCmos("Default")), Is.EqualTo(Bytes(128, 1)));
+            Assert.That(store.Setups.List(Board).Count, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// Until 2026-12-28 the running machine's BIOS settings were kept in the folder
+        /// <c>.in-use</c> and reached the setup only by "Save over". What an older program left
+        /// there after the setup was put in use goes into the setup, once; the folder is kept
+        /// under another name.
+        /// </summary>
+        [Test]
+        public void Bios_settings_an_older_program_left_in_the_in_use_folder_go_into_the_setup()
+        {
+            DateTime pointerTime = LeaveOldInUseFolder(Bytes(128, 1), Bytes(128, 2));
+            string old = Path.Combine(Home(), "Setups", "pcat486-cs4031", ".in-use");
+            File.SetLastWriteTimeUtc(Path.Combine(old, "Nvram", CmosFile), pointerTime.AddMinutes(1));
+
+            MachineConfigStore store = new MachineConfigStore(_root);
+
+            Assert.That(File.ReadAllBytes(Path.Combine(store.Setups.InUseNvramFolder(Board), CmosFile)), Is.EqualTo(Bytes(128, 2)));
+            Assert.That(File.ReadAllBytes(SetupCmos("Default")), Is.EqualTo(Bytes(128, 2)));
+            Assert.That(Directory.Exists(old), Is.False);
+            Assert.That(File.ReadAllBytes(Path.Combine(old + ".converted", "Nvram", CmosFile)), Is.EqualTo(Bytes(128, 2)), "kept, not deleted");
+        }
+
+        /// <summary>
+        /// Files in the older <c>.in-use</c> folder from before the setup was put in use may belong
+        /// to another setup: they stay out of the setup and are kept.
+        /// </summary>
+        [Test]
+        public void Bios_settings_older_than_the_choice_of_setup_stay_out_of_the_setup()
+        {
+            DateTime pointerTime = LeaveOldInUseFolder(Bytes(128, 1), Bytes(128, 2));
+            string old = Path.Combine(Home(), "Setups", "pcat486-cs4031", ".in-use");
+            File.SetLastWriteTimeUtc(Path.Combine(old, "Nvram", CmosFile), pointerTime.AddMinutes(-1));
+
+            MachineConfigStore store = new MachineConfigStore(_root);
+
+            Assert.That(File.ReadAllBytes(Path.Combine(store.Setups.InUseNvramFolder(Board), CmosFile)), Is.EqualTo(Bytes(128, 1)));
+            Assert.That(File.ReadAllBytes(Path.Combine(old + ".converted", "Nvram", CmosFile)), Is.EqualTo(Bytes(128, 2)), "kept, not deleted");
+        }
+
+        /// <summary>
+        /// An older program started after the conversion makes <c>.in-use</c> again, as copies of
+        /// the setup's files with the files' own times. What a newer program has saved into the
+        /// setup since is newer and stays; the copies are kept.
+        /// </summary>
+        [Test]
+        public void Untouched_copies_of_an_older_program_do_not_replace_newer_bios_settings()
+        {
+            DateTime pointerTime = LeaveOldInUseFolder(Bytes(128, 1), Bytes(128, 1));
+            string old = Path.Combine(Home(), "Setups", "pcat486-cs4031", ".in-use");
+            File.SetLastWriteTimeUtc(Path.Combine(old, "Nvram", CmosFile), pointerTime.AddMinutes(1));
+            File.WriteAllBytes(SetupCmos("Default"), Bytes(128, 3));
+            File.SetLastWriteTimeUtc(SetupCmos("Default"), pointerTime.AddMinutes(2));
+
+            MachineConfigStore store = new MachineConfigStore(_root);
+
+            Assert.That(File.ReadAllBytes(Path.Combine(store.Setups.InUseNvramFolder(Board), CmosFile)), Is.EqualTo(Bytes(128, 3)));
+            Assert.That(File.ReadAllBytes(Path.Combine(old + ".converted", "Nvram", CmosFile)), Is.EqualTo(Bytes(128, 1)), "kept, not deleted");
+        }
+
+        /// <summary>
+        /// Each time an older program was used again its folder is converted again. The folders of
+        /// earlier times are kept, and so is the setup's file that the older program's replaced.
+        /// </summary>
+        [Test]
+        public void Converting_again_keeps_every_earlier_file()
+        {
+            string setups = Path.Combine(Home(), "Setups", "pcat486-cs4031");
+            DateTime pointerTime = LeaveOldInUseFolder(Bytes(128, 1), Bytes(128, 2));
+            File.SetLastWriteTimeUtc(Path.Combine(setups, ".in-use", "Nvram", CmosFile), pointerTime.AddMinutes(1));
+            new MachineConfigStore(_root).Setups.InUseNvramFolder(Board);
+            LeaveOldInUseFolder(Bytes(128, 3), Bytes(128, 4));
+            File.SetLastWriteTimeUtc(Path.Combine(setups, ".in-use", "Nvram", CmosFile), pointerTime.AddMinutes(2));
+
+            string folder = new MachineConfigStore(_root).Setups.InUseNvramFolder(Board);
+
+            Assert.That(File.ReadAllBytes(Path.Combine(folder, CmosFile)), Is.EqualTo(Bytes(128, 4)), "the older program's change is the last one");
+            Assert.That(File.ReadAllBytes(Path.Combine(setups, ".in-use.converted", "Nvram", CmosFile)), Is.EqualTo(Bytes(128, 2)), "the first folder");
+            Assert.That(File.ReadAllBytes(Path.Combine(setups, ".in-use.converted-2", "Nvram", CmosFile)), Is.EqualTo(Bytes(128, 4)), "the second folder");
+            Assert.That(File.ReadAllBytes(Path.Combine(setups, ".in-use.converted-2", "Replaced", CmosFile)), Is.EqualTo(Bytes(128, 3)), "what the setup held before");
+        }
+
+        /// <summary>
+        /// "Save over" in one program after another program put another setup in use: the settings
+        /// and the ROM choice go into the setup the first program runs, and the other setup and the
+        /// choice for the next start stay as the other program left them.
+        /// </summary>
+        [Test]
+        public void Save_over_writes_into_the_setup_this_program_runs()
+        {
+            MachineConfigStore one = new MachineConfigStore(_root);
+            one.SaveSetupAs(Board, "B", out _);
+            string file = Path.Combine(Home(), "Setups", "pcat486-cs4031", "B", "setup.json");
+            MachineConfig b = MachineConfigStore.LoadOrDefault<MachineConfig>(file);
+            b.Roms = new Dictionary<string, string> { { "bios", "other.rom" } };
+            MachineConfigStore.Save(file, b);
+            Assert.That(one.LoadSetup(Board, "Default", out string? problem), Is.True, problem);
+            File.WriteAllBytes(Path.Combine(one.Setups.InUseNvramFolder(Board), CmosFile), Bytes(128, 1));
+
+            MachineConfigStore two = new MachineConfigStore(_root);
+            Assert.That(two.LoadSetup(Board, "B", out problem), Is.True, problem);
+            File.WriteAllBytes(Path.Combine(two.Setups.InUseNvramFolder(Board), CmosFile), Bytes(128, 2));
+            string before = File.ReadAllText(file);
+
+            Assert.That(one.CurrentSetupName(Board), Is.EqualTo("Default"), "the first program's setup");
+            one.SetMachineOptions(Board, new Dictionary<string, string> { { "memory", "16M" } });
+            Assert.That(one.HasUnsavedChanges(Board), Is.True);
+            Assert.That(one.SaveSetup(Board, out problem), Is.True, problem);
+
+            Assert.That(File.ReadAllText(file), Is.EqualTo(before), "the other program's setup is untouched");
+            Assert.That(File.ReadAllBytes(SetupCmos("B")), Is.EqualTo(Bytes(128, 2)));
+            MachineConfig saved = one.Setups.ReadSetup(Board, "Default")!;
+            Assert.That(saved.Options!["memory"], Is.EqualTo("16M"));
+            Assert.That(saved.Roms, Is.Null, "the ROM choice on disk is the other setup's");
+            Assert.That(File.ReadAllBytes(SetupCmos("Default")), Is.EqualTo(Bytes(128, 1)));
+            Assert.That(one.HasUnsavedChanges(Board), Is.False);
+            Assert.That(new MachineConfigStore(_root).CurrentSetupName(Board), Is.EqualTo("B"), "the next start uses what was chosen last");
+        }
+
+        /// <summary>
+        /// The setup this program runs was renamed or deleted by another program: "Save over" says
+        /// so and does not write into another setup. The setup another program put in use is not
+        /// deleted either.
+        /// </summary>
+        [Test]
+        public void Save_over_a_setup_another_program_took_away_is_refused()
+        {
+            MachineConfigStore one = new MachineConfigStore(_root);
+            one.SaveSetupAs(Board, "B", out _);
+            one.SaveSetupAs(Board, "A", out _);
+            MachineConfigStore two = new MachineConfigStore(_root);
+            two.LoadSetup(Board, "B", out _);
+            Assert.That(one.Setups.Delete(Board, "B", out string? problem), Is.False, "in use by the next start");
+            Assert.That(two.Setups.Rename(Board, "A", "Work", out problem), Is.True, problem);
+            string before = File.ReadAllText(Path.Combine(Home(), "Setups", "pcat486-cs4031", "B", "setup.json"));
+
+            one.SetMachineOptions(Board, new Dictionary<string, string> { { "memory", "16M" } });
+            Assert.That(one.SaveSetup(Board, out problem), Is.False);
+
+            Assert.That(problem, Does.Contain("'A'"));
+            Assert.That(File.ReadAllText(Path.Combine(Home(), "Setups", "pcat486-cs4031", "B", "setup.json")), Is.EqualTo(before));
+            Assert.That(one.HasUnsavedChanges(Board), Is.True, "still to be saved");
+            Assert.That(one.SaveSetupAs(Board, "A", out problem), Is.True, problem);
+            Assert.That(new MachineConfigStore(_root).CurrentSetupName(Board), Is.EqualTo("A"), "a new setup is a choice");
         }
 
         /// <summary>
@@ -237,7 +445,7 @@ namespace RetroCore.Hosting.Machines.Tests
 
         /// <summary>
         /// Loading a setup makes it current, its settings are what the store gives, its BIOS
-        /// settings are copied for the running machine, and its ROM is written for the model.
+        /// settings are the running machine's, and its ROM is written for the model.
         /// </summary>
         [Test]
         public void Load_switches_settings_bios_settings_and_rom()
@@ -247,8 +455,8 @@ namespace RetroCore.Hosting.Machines.Tests
             File.WriteAllBytes(Path.Combine(nvram, "cmos-pcat486-cs4031.bin"), Bytes(128, 1));
             store.SaveSetup(Board, out _);
             store.SetMachineOptions(Board, new Dictionary<string, string> { { "memory", "4M" } });
-            File.WriteAllBytes(Path.Combine(nvram, "cmos-pcat486-cs4031.bin"), Bytes(128, 2));
             store.SaveSetupAs(Board, "OS/2", out _);
+            File.WriteAllBytes(Path.Combine(store.Setups.InUseNvramFolder(Board), CmosFile), Bytes(128, 2));
             // Give OS/2 its own BIOS ROM.
             string file = Path.Combine(Home(), "Setups", "pcat486-cs4031", "OS-2", "setup.json");
             MachineConfig os2 = MachineConfigStore.LoadOrDefault<MachineConfig>(file);
@@ -257,12 +465,12 @@ namespace RetroCore.Hosting.Machines.Tests
 
             Assert.That(store.LoadSetup(Board, "Default", out string? problem), Is.True, problem);
             Assert.That(store.GetMachineOptions(Board).Count, Is.EqualTo(0));
-            Assert.That(File.ReadAllBytes(Path.Combine(nvram, "cmos-pcat486-cs4031.bin")), Is.EqualTo(Bytes(128, 1)));
+            Assert.That(File.ReadAllBytes(Path.Combine(store.Setups.InUseNvramFolder(Board), CmosFile)), Is.EqualTo(Bytes(128, 1)));
 
             Assert.That(store.LoadSetup(Board, "os/2", out problem), Is.True, problem);
             Assert.That(store.CurrentSetupName(Board), Is.EqualTo("OS/2"));
             Assert.That(store.GetMachineOptions(Board)["memory"], Is.EqualTo("4M"));
-            Assert.That(File.ReadAllBytes(Path.Combine(nvram, "cmos-pcat486-cs4031.bin")), Is.EqualTo(Bytes(128, 2)));
+            Assert.That(File.ReadAllBytes(Path.Combine(store.Setups.InUseNvramFolder(Board), CmosFile)), Is.EqualTo(Bytes(128, 2)));
             Dictionary<string, string> pins = RomManager.LoadOverrides("pcat486-cs4031", Home());
             Assert.That(pins["bios"], Is.EqualTo(Path.Combine(Home(), "ROMs", "other.rom")));
 
@@ -271,27 +479,25 @@ namespace RetroCore.Hosting.Machines.Tests
 
         /// <summary>
         /// A load while the old machine still runs leaves the loaded setup's BIOS settings for the
-        /// next machine: what the old machine writes as it stops does not overwrite them, they are
-        /// put in place when the next machine is built, and a running folder waiting for them is
-        /// no unsaved change.
+        /// next machine: what the old machine writes as it stops goes into the old machine's own
+        /// setup, and the next machine gets the loaded setup's.
         /// </summary>
         [Test]
         public void Load_for_the_next_machine_is_not_overwritten_by_the_old_one()
         {
             MachineConfigStore store = new MachineConfigStore(_root);
-            string nvram = store.Setups.InUseNvramFolder(Board);
-            string cmos = Path.Combine(nvram, "cmos-pcat486-cs4031.bin");
-            File.WriteAllBytes(cmos, Bytes(128, 1));
-            store.SaveSetup(Board, out _);
-            File.WriteAllBytes(cmos, Bytes(128, 2));
+            File.WriteAllBytes(Path.Combine(store.Setups.InUseNvramFolder(Board), CmosFile), Bytes(128, 1));
             store.SaveSetupAs(Board, "Other", out _);
+            File.WriteAllBytes(Path.Combine(store.Setups.InUseNvramFolder(Board), CmosFile), Bytes(128, 2));
 
             Assert.That(store.LoadSetup(Board, "Default", out string? problem, nvramWhenNextMachineIsBuilt: true), Is.True, problem);
             Assert.That(store.HasUnsavedChanges(Board), Is.False, "waiting for the next machine is no change");
-            File.WriteAllBytes(cmos, Bytes(128, 3)); // the old machine stops and writes its own
+            // The old machine stops and writes its own.
+            File.WriteAllBytes(Path.Combine(store.Setups.InUseNvramFolder(Board), CmosFile), Bytes(128, 3));
 
             Assert.That(store.Setups.TakePendingNvram(Board), Is.True);
-            Assert.That(File.ReadAllBytes(cmos), Is.EqualTo(Bytes(128, 1)), "the loaded setup's BIOS settings");
+            Assert.That(File.ReadAllBytes(Path.Combine(store.Setups.InUseNvramFolder(Board), CmosFile)), Is.EqualTo(Bytes(128, 1)), "the loaded setup's BIOS settings");
+            Assert.That(File.ReadAllBytes(SetupCmos("Other")), Is.EqualTo(Bytes(128, 3)), "the old machine's own setup");
             Assert.That(store.Setups.TakePendingNvram(Board), Is.False, "only once");
         }
 
@@ -437,6 +643,30 @@ namespace RetroCore.Hosting.Machines.Tests
             Assert.That(MachineSetupStore.FolderNameFor("a:b*c?\"d<e>f|g\\h", out _), Is.EqualTo("a-b-c--d-e-f-g-h"));
             Assert.That(MachineSetupStore.FolderNameFor("", out string? problem), Is.Null);
             Assert.That(problem, Is.Not.Null);
+        }
+
+        /// <summary>The model's BIOS settings file in a setup's own folder.</summary>
+        private string SetupCmos(string setup)
+        {
+            return Path.Combine(Home(), "Setups", "pcat486-cs4031", setup, "Nvram", CmosFile);
+        }
+
+        /// <summary>
+        /// Leaves the setup "Default" with one BIOS settings file and, as a program from before
+        /// 2026-12-28 did, another in the running machine's folder <c>.in-use</c>.
+        /// </summary>
+        /// <param name="inSetup">The file in the setup.</param>
+        /// <param name="inUse">The file in <c>.in-use</c>.</param>
+        /// <returns>When the setup was put in use.</returns>
+        private DateTime LeaveOldInUseFolder(byte[] inSetup, byte[] inUse)
+        {
+            new MachineSetupStore(_root).EnsureSetups(Board);
+            Directory.CreateDirectory(Path.GetDirectoryName(SetupCmos("Default"))!);
+            File.WriteAllBytes(SetupCmos("Default"), inSetup);
+            string old = Path.Combine(Home(), "Setups", "pcat486-cs4031", ".in-use", "Nvram");
+            Directory.CreateDirectory(old);
+            File.WriteAllBytes(Path.Combine(old, CmosFile), inUse);
+            return File.GetLastWriteTimeUtc(Path.Combine(Home(), "setups-pcat486-cs4031.json"));
         }
 
         /// <summary>The machine home of the test model.</summary>

@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 
 using RetroCore.Abstractions.Paths;
@@ -30,13 +31,12 @@ namespace RetroCore.Hosting.Machines.Config
     /// <see cref="MachineConfig.Name"/>, <see cref="MachineConfig.Model"/> and
     /// <see cref="MachineConfig.Roms"/>. One folder level per model, because one machine folder
     /// holds several boards and a setup of one board cannot run on another (decision 1).</description></item>
-    /// <item><description><c>Setups/&lt;model&gt;/&lt;name&gt;/Nvram/</c>: the setup's BIOS settings and
-    /// network card address files.</description></item>
-    /// <item><description><c>Setups/&lt;model&gt;/.in-use/Nvram/</c>: the battery-backed memory of the
-    /// running machine. The machine reads and writes here (through
-    /// <c>MachineBase.NvramDirectoryForProgram</c>); "Save over" copies it into the setup and
-    /// loading a setup copies the setup's files here. So a change made in BIOS setup reaches the
-    /// setup only when the user saves, like every other change (decision 2).</description></item>
+    /// <item><description><c>Setups/&lt;model&gt;/&lt;name&gt;/Nvram/</c>: the setup's battery-backed
+    /// memory (BIOS settings, network card address). The running machine reads and writes these
+    /// files itself (through <c>MachineBase.NvramDirectoryForProgram</c>), so a change is in the
+    /// setup at once, without "Save over", as a real battery keeps it (Ronny, 2026-12-28). Until
+    /// then the running machine had a folder of its own, <c>.in-use</c>
+    /// (<see cref="InUseFolderName"/>).</description></item>
     /// <item><description><c>setups-&lt;model&gt;.json</c>: which setup is in use,
     /// <c>{ "Current": "Default" }</c>.</description></item>
     /// </list>
@@ -57,8 +57,23 @@ namespace RetroCore.Hosting.Machines.Config
         /// <summary>The folder, in a setup, that holds its battery-backed memory files.</summary>
         public const string NvramFolderName = "Nvram";
 
-        /// <summary>The folder, beside the setups of a model, that holds the running machine's battery-backed memory.</summary>
+        /// <summary>
+        /// The folder, beside the setups of a model, where programs before 2026-12-28 kept the
+        /// running machine's battery-backed memory until "Save over" (<see cref="TakeOldInUseNvram"/>).
+        /// </summary>
         public const string InUseFolderName = ".in-use";
+
+        /// <summary>
+        /// The folder inside the converted <see cref="InUseFolderName"/> for the setup's own files
+        /// that the older program's replaced.
+        /// </summary>
+        public const string ReplacedFolderName = "Replaced";
+
+        /// <summary>
+        /// The folder, beside the setups of a model, for the battery-backed memory of a machine
+        /// whose setup was deleted while it ran. Nothing reads it but that machine.
+        /// </summary>
+        public const string NoSetupFolderName = ".no-setup";
 
         /// <summary>The name of the first setup made from a model's older settings (decision 5).</summary>
         public const string DefaultSetupName = "Default";
@@ -70,10 +85,38 @@ namespace RetroCore.Hosting.Machines.Config
         private readonly string _root;
 
         /// <summary>
-        /// The models whose setup in use was changed by a load whose battery-backed memory goes
-        /// into the running folder only when the next machine is built (see <see cref="Load"/>).
+        /// Guards <see cref="_nvramPending"/>, <see cref="_running"/> and <see cref="_oldInUseTaken"/>:
+        /// a machine asks for its folder on the machine's own thread, a user renames or loads a
+        /// setup on another.
+        /// </summary>
+        private readonly object _nvramLock = new object();
+
+        /// <summary>
+        /// The models whose setup in use was changed while a machine built with another setup may
+        /// still run: that machine keeps its own setup's battery-backed memory until the next one
+        /// is built (see <see cref="Load"/>).
         /// </summary>
         private readonly HashSet<string> _nvramPending = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Per model: the setup whose battery-backed memory the running machine reads and writes.
+        /// </summary>
+        private readonly Dictionary<string, RunningSetup> _running = new Dictionary<string, RunningSetup>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Per model: the setup this program uses. Read from the pointer file once; after that only
+        /// this program changes it, as another program may choose another setup meanwhile.
+        /// </summary>
+        private readonly Dictionary<string, ChosenSetup> _chosen = new Dictionary<string, ChosenSetup>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The setup of each machine that asked for its folder. A machine that is replaced saves
+        /// once more after the next machine is built, and that must go into its own setup.
+        /// </summary>
+        private readonly ConditionalWeakTable<MachineBase, RunningSetup> _setupOf = new ConditionalWeakTable<MachineBase, RunningSetup>();
+
+        /// <summary>The models whose <see cref="InUseFolderName"/> folder was looked at.</summary>
+        private readonly HashSet<string> _oldInUseTaken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
         /// Per model: how to clear the clock bits of its battery-backed memory files, from the
@@ -115,19 +158,52 @@ namespace RetroCore.Hosting.Machines.Config
         }
 
         /// <summary>
-        /// Gets the folder the running machine keeps its battery-backed memory files in, filled
-        /// from the setup in use the first time it is asked for.
+        /// Gets the folder the running machine keeps its battery-backed memory files in: the
+        /// <c>Nvram</c> folder of the setup it was built with.
         /// </summary>
+        /// <remarks>
+        /// Ask again before every save: the setup may have been renamed, or saved under another
+        /// name, since the last one.
+        /// </remarks>
         /// <param name="machine">The model.</param>
         /// <returns>The folder (created).</returns>
         public string InUseNvramFolder(MachineConfigKey machine)
         {
             EnsureSetups(machine);
-            string folder = InUseNvramPath(machine);
-            if (!Directory.Exists(folder))
+            string folder;
+            lock (_nvramLock)
             {
-                FillInUseNvram(machine);
+                folder = NvramPathOf(machine, Running(machine));
             }
+            Directory.CreateDirectory(folder);
+            return folder;
+        }
+
+        /// <summary>
+        /// Gets the folder one machine keeps its battery-backed memory files in: the <c>Nvram</c>
+        /// folder of the setup it was built with.
+        /// </summary>
+        /// <param name="machine">The model.</param>
+        /// <param name="asking">
+        /// The machine asking. The first time it asks, from its constructor, it gets the setup in
+        /// use, also one that was loaded for the next machine (<see cref="Load"/>).
+        /// </param>
+        /// <returns>The folder (created).</returns>
+        public string NvramFolderOf(MachineConfigKey machine, MachineBase asking)
+        {
+            EnsureSetups(machine);
+            string folder;
+            lock (_nvramLock)
+            {
+                if (!_setupOf.TryGetValue(asking, out RunningSetup? setup))
+                {
+                    TakePendingNvram(machine);
+                    setup = Running(machine);
+                    _setupOf.Add(asking, setup);
+                }
+                folder = NvramPathOf(machine, setup);
+            }
+            Directory.CreateDirectory(folder);
             return folder;
         }
 
@@ -189,7 +265,11 @@ namespace RetroCore.Hosting.Machines.Config
         public bool EnsureSetups(MachineConfigKey machine)
         {
             if (!machine.IsValid) return false;
-            if (File.Exists(PointerPath(machine))) return false;
+            if (File.Exists(PointerPath(machine)))
+            {
+                TakeOldInUseNvram(machine);
+                return false;
+            }
 
             try
             {
@@ -209,7 +289,6 @@ namespace RetroCore.Hosting.Machines.Config
                     current = DefaultSetupName;
                 }
                 WritePointer(machine, current);
-                FillInUseNvram(machine);
                 return true;
             }
             catch (IOException ex)
@@ -227,13 +306,53 @@ namespace RetroCore.Hosting.Machines.Config
         }
 
         /// <summary>
-        /// Gets the name of the setup in use for a model, making the first setup when there is none.
+        /// Gets the name of the setup this program uses for a model, making the first setup when
+        /// there is none.
         /// </summary>
+        /// <remarks>
+        /// It is the setup in use when this program asked for the first time, or the one it loaded
+        /// or saved since. Another program that puts another setup in use changes only what the next
+        /// program starts with; following it here would make "Save over" write this program's
+        /// settings into that setup.
+        /// </remarks>
         /// <param name="machine">The model.</param>
-        /// <returns>The name.</returns>
+        /// <returns>
+        /// The name. When another program took the setup away it is still that name, so saving
+        /// over it is refused.
+        /// </returns>
         public string GetCurrentName(MachineConfigKey machine)
         {
+            if (!machine.IsValid) return DefaultSetupName;
             EnsureSetups(machine);
+            lock (_nvramLock)
+            {
+                if (!_chosen.TryGetValue(machine.CacheKey, out ChosenSetup? chosen))
+                {
+                    string name = ReadPointer(machine);
+                    chosen = new ChosenSetup { Name = name, Folder = FindFolder(machine, name) };
+                    _chosen[machine.CacheKey] = chosen;
+                }
+                else if (chosen.Folder != null && File.Exists(Path.Combine(ModelFolder(machine), chosen.Folder, SetupFileName)))
+                {
+                    chosen.Name = ReadNameOf(machine, chosen.Folder);
+                }
+                return chosen.Name;
+            }
+        }
+
+        /// <summary>
+        /// Notes the setup this program uses from now on. Call with <see cref="_nvramLock"/> held.
+        /// </summary>
+        private void Choose(MachineConfigKey machine, string folder, string name)
+        {
+            _chosen[machine.CacheKey] = new ChosenSetup { Name = name, Folder = folder };
+        }
+
+        /// <summary>
+        /// Gets the name of the setup the next program starts with: the one a program put in use last.
+        /// </summary>
+        private string ReadPointer(MachineConfigKey machine)
+        {
             try
             {
                 string path = PointerPath(machine);
@@ -373,18 +492,18 @@ namespace RetroCore.Hosting.Machines.Config
         }
 
         /// <summary>
-        /// Makes a setup the one in use: its battery-backed memory files are copied to the running
-        /// machine's folder and its ROM choice is written for the model. The caller then builds
+        /// Makes a setup the one in use: the machine built with it reads and writes its
+        /// battery-backed memory files, and its ROM choice is written for the model. The caller then builds
         /// the machine again (a running machine cannot change board, BIOS or cards).
         /// </summary>
         /// <param name="machine">The model.</param>
         /// <param name="name">The setup to load.</param>
         /// <param name="problem">What went wrong, or null.</param>
         /// <param name="nvramWhenNextMachineIsBuilt">
-        /// True to copy the setup's battery-backed memory files only when the next machine is
-        /// built (<see cref="TakePendingNvram"/>), not now. A program that loads a setup while the
-        /// old machine still runs needs this: the old machine writes its own memory into the
-        /// running folder when it stops, which would otherwise overwrite the loaded setup's.
+        /// True when a machine built with another setup may still run: it goes on saving into its
+        /// own setup, and the loaded setup's files are used from the next machine on
+        /// (<see cref="TakePendingNvram"/>). Otherwise the old machine would write its memory over
+        /// the loaded setup's when it stops.
         /// </param>
         /// <returns>True when loaded.</returns>
         public bool Load(MachineConfigKey machine, string name, out string? problem, bool nvramWhenNextMachineIsBuilt = false)
@@ -403,15 +522,22 @@ namespace RetroCore.Hosting.Machines.Config
             }
             try
             {
-                WritePointer(machine, ReadNameOf(machine, folder));
-                if (nvramWhenNextMachineIsBuilt)
+                lock (_nvramLock)
                 {
-                    _nvramPending.Add(machine.CacheKey);
-                }
-                else
-                {
-                    _nvramPending.Remove(machine.CacheKey);
-                    FillInUseNvram(machine);
+                    // Before the pointer changes: a machine that has not asked for its folder yet
+                    // belongs to the setup that was in use until now.
+                    if (nvramWhenNextMachineIsBuilt) Running(machine);
+                    WritePointer(machine, ReadNameOf(machine, folder));
+                    Choose(machine, folder, ReadNameOf(machine, folder));
+                    if (nvramWhenNextMachineIsBuilt)
+                    {
+                        _nvramPending.Add(machine.CacheKey);
+                    }
+                    else
+                    {
+                        _nvramPending.Remove(machine.CacheKey);
+                        _running[machine.CacheKey] = new RunningSetup { Folder = folder };
+                    }
                 }
                 ApplyRoms(machine, config);
             }
@@ -425,38 +551,39 @@ namespace RetroCore.Hosting.Machines.Config
         }
 
         /// <summary>
-        /// Puts the running machine's battery-backed memory back to what the setup in use holds
-        /// (the answer "throw them away" to "save changes?").
-        /// </summary>
-        /// <param name="machine">The model.</param>
-        public void RevertNvram(MachineConfigKey machine)
-        {
-            EnsureSetups(machine);
-            FillInUseNvram(machine);
-        }
-
-        /// <summary>
-        /// Copies the battery-backed memory of the setup in use into the running folder when a
-        /// load left it for the next machine (<see cref="Load"/>); called as that machine is built,
+        /// Gives the machine being built the battery-backed memory of the setup in use, when a load
+        /// left that for the next machine (<see cref="Load"/>); called as that machine is built,
         /// after the old one has stopped and written its own.
         /// </summary>
         /// <param name="machine">The model.</param>
-        /// <returns>True when files were waiting and are now in place.</returns>
+        /// <returns>True when a load was waiting for this machine.</returns>
         public bool TakePendingNvram(MachineConfigKey machine)
         {
-            if (!machine.IsValid || !_nvramPending.Remove(machine.CacheKey)) return false;
-            FillInUseNvram(machine);
-            return true;
+            if (!machine.IsValid) return false;
+            lock (_nvramLock)
+            {
+                if (!_nvramPending.Remove(machine.CacheKey)) return false;
+                _running.Remove(machine.CacheKey);   // from now on that of the setup in use
+                return true;
+            }
         }
 
         /// <summary>
-        /// Drops a wait left by <see cref="Load"/> without copying: the running folder already holds
-        /// the same files (no new machine is built).
+        /// Ends a wait left by <see cref="Load"/> without a new machine: the running machine has the
+        /// same memory as the loaded setup (<see cref="NvramMatches"/>) and goes on as that setup's
+        /// machine.
         /// </summary>
         /// <param name="machine">The model.</param>
         public void ForgetPendingNvram(MachineConfigKey machine)
         {
-            if (machine.IsValid) _nvramPending.Remove(machine.CacheKey);
+            if (!machine.IsValid) return;
+            lock (_nvramLock)
+            {
+                if (_nvramPending.Remove(machine.CacheKey))
+                {
+                    Running(machine).Folder = FindFolder(machine, GetCurrentName(machine));
+                }
+            }
         }
 
         /// <summary>
@@ -468,7 +595,7 @@ namespace RetroCore.Hosting.Machines.Config
         public bool NvramMatches(MachineConfigKey machine, string name)
         {
             string? folder = FindFolder(machine, name);
-            string saved = folder == null ? string.Empty : Path.Combine(ModelFolder(machine), folder, NvramFolderName);
+            string saved = folder == null ? string.Empty : SetupNvramPath(machine, folder);
             return SameFiles(saved, InUseNvramFolder(machine), ClockBitsFor(machine));
         }
 
@@ -510,30 +637,44 @@ namespace RetroCore.Hosting.Machines.Config
                 problem = "A setup called '" + trimmed + "' (folder '" + to + "') is already there.";
                 return false;
             }
-            bool wasCurrent = string.Equals(GetCurrentName(machine), ReadNameOf(machine, from), StringComparison.OrdinalIgnoreCase);
+            bool wasChosen = IsName(machine, from, GetCurrentName(machine));
+            bool wasCurrent = IsName(machine, from, ReadPointer(machine));
             try
             {
                 string fromPath = Path.Combine(ModelFolder(machine), from);
                 string toPath = Path.Combine(ModelFolder(machine), to);
                 if (!string.Equals(from, to, StringComparison.Ordinal))
                 {
-                    if (sameFolder)
+                    lock (_nvramLock)
                     {
-                        // Only the case of the letters changes: go through another name, as some
-                        // file systems treat the two names as one.
-                        string step = fromPath + ".renaming";
-                        Directory.Move(fromPath, step);
-                        Directory.Move(step, toPath);
-                    }
-                    else
-                    {
-                        Directory.Move(fromPath, toPath);
+                        if (sameFolder)
+                        {
+                            // Only the case of the letters changes: go through another name, as some
+                            // file systems treat the two names as one.
+                            string step = fromPath + ".renaming";
+                            Directory.Move(fromPath, step);
+                            Directory.Move(step, toPath);
+                        }
+                        else
+                        {
+                            Directory.Move(fromPath, toPath);
+                        }
+                        // The running machine's next save goes into the folder's new name.
+                        if (_running.TryGetValue(machine.CacheKey, out RunningSetup? running)
+                            && string.Equals(running.Folder, from, StringComparison.OrdinalIgnoreCase))
+                        {
+                            running.Folder = to;
+                        }
                     }
                 }
                 string file = Path.Combine(toPath, SetupFileName);
                 MachineConfig config = MachineConfigStore.LoadOrDefault<MachineConfig>(file);
                 config.Name = trimmed;
                 MachineConfigStore.Save(file, config);
+                if (wasChosen)
+                {
+                    lock (_nvramLock) Choose(machine, to, trimmed);
+                }
                 if (wasCurrent)
                 {
                     WritePointer(machine, trimmed);
@@ -550,8 +691,8 @@ namespace RetroCore.Hosting.Machines.Config
 
         /// <summary>
         /// Deletes a setup's folder (its settings and its battery-backed memory files). The disk
-        /// images it names are not in the folder and are never touched. The setup in use cannot
-        /// be deleted.
+        /// images it names are not in the folder and are never touched. The setup in use, here or
+        /// chosen by another program for the next start, cannot be deleted.
         /// </summary>
         /// <param name="machine">The model.</param>
         /// <param name="name">The setup to delete.</param>
@@ -565,7 +706,7 @@ namespace RetroCore.Hosting.Machines.Config
                 problem = "There is no setup called '" + name + "'.";
                 return false;
             }
-            if (string.Equals(GetCurrentName(machine), ReadNameOf(machine, folder), StringComparison.OrdinalIgnoreCase))
+            if (IsName(machine, folder, GetCurrentName(machine)) || IsName(machine, folder, ReadPointer(machine)))
             {
                 problem = "'" + name + "' is the setup in use; load another setup before deleting it.";
                 return false;
@@ -593,8 +734,8 @@ namespace RetroCore.Hosting.Machines.Config
 
         /// <summary>
         /// Tells the store how the running machine of a model clears the clock bits of its
-        /// battery-backed memory files, so <see cref="NvramChanged"/> and <see cref="NvramMatches"/>
-        /// compare settings and not the time of day. The host sets it when it starts the machine.
+        /// battery-backed memory files, so <see cref="NvramMatches"/>
+        /// compares settings and not the time of day. The host sets it when it starts the machine.
         /// </summary>
         /// <param name="machine">The model.</param>
         /// <param name="clockBits">The running machine's handler, or null to compare whole files.</param>
@@ -609,25 +750,6 @@ namespace RetroCore.Hosting.Machines.Config
         private NvramClockBitsHandler? ClockBitsFor(MachineConfigKey machine)
         {
             return machine.IsValid && _clockBits.TryGetValue(machine.CacheKey, out NvramClockBitsHandler? h) ? h : null;
-        }
-
-        /// <summary>
-        /// Whether the running machine's battery-backed memory differs from what the setup in
-        /// use holds (a change in BIOS setup that was not saved).
-        /// </summary>
-        /// <param name="machine">The model.</param>
-        /// <returns>True when a file differs, is new, or is gone.</returns>
-        public bool NvramChanged(MachineConfigKey machine)
-        {
-            if (!machine.IsValid) return false;
-            // A load waiting for the next machine: the running folder still holds the old
-            // machine's memory, which is not a change to the loaded setup.
-            if (_nvramPending.Contains(machine.CacheKey)) return false;
-            string? folder = FindFolder(machine, GetCurrentName(machine));
-            string saved = folder == null ? string.Empty : Path.Combine(ModelFolder(machine), folder, NvramFolderName);
-            string inUse = InUseNvramPath(machine);
-            if (!Directory.Exists(inUse)) return false;
-            return !SameFiles(saved, inUse, ClockBitsFor(machine));
         }
 
         /// <summary>
@@ -657,31 +779,46 @@ namespace RetroCore.Hosting.Machines.Config
         }
 
         /// <summary>
-        /// Writes settings into a setup folder (made when new), copies the running machine's
-        /// battery-backed memory into it, records the ROM choice, and makes it the setup in use.
+        /// Writes settings into a setup folder (made when new), gives it the running machine's
+        /// battery-backed memory, records the ROM choice, and makes it the setup in use.
         /// </summary>
+        /// <remarks>
+        /// Saving over the setup this program uses is no new choice: when another program has put
+        /// another setup in use since, that stays what the next program starts with.
+        /// </remarks>
         private bool Write(MachineConfigKey machine, string folder, string name, MachineConfig settings, out string? problem)
         {
+            string chosen = GetCurrentName(machine);
+            bool overChosen = string.Equals(chosen, name, StringComparison.OrdinalIgnoreCase)
+                && Directory.Exists(Path.Combine(ModelFolder(machine), folder));
             try
             {
                 MachineConfig copy = Copy(settings);
                 copy.Name = name;
                 copy.Model = machine.MachineId;
-                copy.Roms = CurrentRoms(machine);
+                copy.Roms = RomsToSave(machine, chosen);
                 MakeImagePathsRelative(machine, copy);
 
                 string dir = Path.Combine(ModelFolder(machine), folder);
                 Directory.CreateDirectory(dir);
                 File.WriteAllText(Path.Combine(dir, SetupFileName), JsonSerializer.Serialize(copy, MachineConfigStore.JsonOptions));
 
-                // The running machine's BIOS settings and network address become the setup's.
-                string inUse = InUseNvramPath(machine);
-                string nvram = Path.Combine(dir, NvramFolderName);
-                if (Directory.Exists(inUse))
+                lock (_nvramLock)
                 {
-                    ReplaceFiles(inUse, nvram);
+                    // The running machine's BIOS settings and network address become the setup's,
+                    // and the machine saves into this setup from now on. A setup loaded for the
+                    // next machine has its own; the old machine's are not part of it.
+                    bool waiting = _nvramPending.Contains(machine.CacheKey);
+                    string source = waiting ? SetupNvramPath(machine, FindFolder(machine, chosen)) : NvramPathOf(machine, Running(machine));
+                    string nvram = SetupNvramPath(machine, folder);
+                    if (!string.Equals(source, nvram, StringComparison.OrdinalIgnoreCase) && Directory.Exists(source))
+                    {
+                        ReplaceFiles(source, nvram);
+                    }
+                    if (!waiting) Running(machine).Folder = folder;
+                    Choose(machine, folder, name);
+                    if (!overChosen) WritePointer(machine, name);
                 }
-                WritePointer(machine, name);
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException)
             {
@@ -823,6 +960,39 @@ namespace RetroCore.Hosting.Machines.Config
         }
 
         /// <summary>
+        /// The ROM choice to save for this program. The file with the ROM choice is one per model:
+        /// after another program loaded another setup it holds that setup's ROMs, and those must
+        /// not get into this program's setup, which then keeps its own.
+        /// </summary>
+        /// <param name="machine">The model.</param>
+        /// <param name="chosen">The setup this program uses.</param>
+        private Dictionary<string, string>? RomsToSave(MachineConfigKey machine, string chosen)
+        {
+            Dictionary<string, string>? now = CurrentRoms(machine);
+            string pointer = ReadPointer(machine);
+            if (string.Equals(pointer, chosen, StringComparison.OrdinalIgnoreCase)) return now;
+            MachineConfig? own = ReadSetup(machine, chosen);
+            MachineConfig? others = ReadSetup(machine, pointer);
+            return own != null && others != null && SameRoms(now, others.Roms) ? own.Roms : now;
+        }
+
+        /// <summary>
+        /// Whether two ROM choices name the same file for the same slots (null is no choice).
+        /// </summary>
+        private static bool SameRoms(Dictionary<string, string>? a, Dictionary<string, string>? b)
+        {
+            int countA = a?.Count ?? 0;
+            if (countA != (b?.Count ?? 0)) return false;
+            if (countA == 0) return true;
+            Dictionary<string, string>.Enumerator e = a!.GetEnumerator();
+            while (e.MoveNext())
+            {
+                if (!b!.TryGetValue(e.Current.Key, out string? other) || !string.Equals(e.Current.Value, other, StringComparison.Ordinal)) return false;
+            }
+            return true;
+        }
+
+        /// <summary>
         /// Writes a setup's ROM choice as the model's section of <c>roms.override.json</c>, where
         /// the ROM manager reads it when the machine is built. A setup that names no ROM gets the
         /// normal search for every slot.
@@ -849,59 +1019,39 @@ namespace RetroCore.Hosting.Machines.Config
         }
 
         /// <summary>
-        /// Puts the setup in use's battery-backed memory files in the running machine's folder,
-        /// replacing what is there.
+        /// Gets the battery-backed memory files of a folder (a folder that is not there holds
+        /// none), without what a program killed while it wrote may have left.
         /// </summary>
-        private void FillInUseNvram(MachineConfigKey machine)
+        /// <param name="folder">The folder.</param>
+        /// <returns>The files, with their full paths.</returns>
+        public static List<string> NvramFilesIn(string folder)
         {
-            string inUse = InUseNvramPath(machine);
-            string? folder = FindFolder(machine, GetCurrentNameRaw(machine));
-            string saved = folder == null ? string.Empty : Path.Combine(ModelFolder(machine), folder, NvramFolderName);
-            ReplaceFiles(saved, inUse);
+            List<string> files = new List<string>();
+            if (!Directory.Exists(folder)) return files;
+            string[] all = Directory.GetFiles(folder);
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (!all[i].EndsWith(RetroCore.Common.WholeFile.PartEnding, StringComparison.OrdinalIgnoreCase)) files.Add(all[i]);
+            }
+            return files;
         }
 
         /// <summary>
-        /// The setup in use as the pointer file names it, without making the first setup
-        /// (for use while it is being made).
-        /// </summary>
-        private string GetCurrentNameRaw(MachineConfigKey machine)
-        {
-            try
-            {
-                string path = PointerPath(machine);
-                if (File.Exists(path))
-                {
-                    using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(path));
-                    if (doc.RootElement.TryGetProperty("Current", out JsonElement cur) && cur.ValueKind == JsonValueKind.String)
-                    {
-                        return cur.GetString() ?? DefaultSetupName;
-                    }
-                }
-            }
-            catch (JsonException)
-            {
-                // A broken pointer file reads as "Default".
-            }
-            return DefaultSetupName;
-        }
-
-        /// <summary>
-        /// Makes the files of <paramref name="target"/> exactly those of <paramref name="source"/>
-        /// (target created; a source that does not exist leaves the target empty).
+        /// Makes the battery-backed memory files of <paramref name="target"/> exactly those of
+        /// <paramref name="source"/> (target created), each file whole at any moment.
         /// </summary>
         private static void ReplaceFiles(string source, string target)
         {
             Directory.CreateDirectory(target);
-            string[] old = Directory.GetFiles(target);
-            for (int i = 0; i < old.Length; i++)
+            List<string> files = NvramFilesIn(source);
+            for (int i = 0; i < files.Count; i++)
             {
-                File.Delete(old[i]);
+                RetroCore.Common.WholeFile.Write(Path.Combine(target, Path.GetFileName(files[i])), File.ReadAllBytes(files[i]));
             }
-            if (source.Length == 0 || !Directory.Exists(source)) return;
-            string[] files = Directory.GetFiles(source);
-            for (int i = 0; i < files.Length; i++)
+            List<string> old = NvramFilesIn(target);
+            for (int i = 0; i < old.Count; i++)
             {
-                File.Copy(files[i], Path.Combine(target, Path.GetFileName(files[i])), true);
+                if (!File.Exists(Path.Combine(source, Path.GetFileName(old[i])))) File.Delete(old[i]);
             }
         }
 
@@ -910,10 +1060,10 @@ namespace RetroCore.Hosting.Machines.Config
         /// </summary>
         private static bool SameFiles(string a, string b, NvramClockBitsHandler? clockBits)
         {
-            string[] fa = a.Length > 0 && Directory.Exists(a) ? Directory.GetFiles(a) : Array.Empty<string>();
-            string[] fb = b.Length > 0 && Directory.Exists(b) ? Directory.GetFiles(b) : Array.Empty<string>();
-            if (fa.Length != fb.Length) return false;
-            for (int i = 0; i < fa.Length; i++)
+            List<string> fa = NvramFilesIn(a);
+            List<string> fb = NvramFilesIn(b);
+            if (fa.Count != fb.Count) return false;
+            for (int i = 0; i < fa.Count; i++)
             {
                 string other = Path.Combine(b, Path.GetFileName(fa[i]));
                 if (!File.Exists(other)) return false;
@@ -1084,7 +1234,8 @@ namespace RetroCore.Hosting.Machines.Config
             string path = PointerPath(machine);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             Dictionary<string, string> pointer = new Dictionary<string, string> { { "Current", name } };
-            File.WriteAllText(path, JsonSerializer.Serialize(pointer, MachineConfigStore.JsonOptions));
+            // In one step: another program may read it at any moment.
+            RetroCore.Common.WholeFile.Write(path, JsonSerializer.SerializeToUtf8Bytes(pointer, MachineConfigStore.JsonOptions));
         }
 
         /// <summary>
@@ -1096,11 +1247,132 @@ namespace RetroCore.Hosting.Machines.Config
         }
 
         /// <summary>
-        /// The running machine's battery-backed memory folder (not created).
+        /// The battery-backed memory folder of a setup (not created).
         /// </summary>
-        private string InUseNvramPath(MachineConfigKey machine)
+        /// <param name="machine">The model.</param>
+        /// <param name="folder">The setup's folder name, or null for a machine with no setup.</param>
+        private string SetupNvramPath(MachineConfigKey machine, string? folder)
         {
-            return Path.Combine(ModelFolder(machine), InUseFolderName, NvramFolderName);
+            return Path.Combine(ModelFolder(machine), folder ?? NoSetupFolderName, NvramFolderName);
+        }
+
+        /// <summary>
+        /// The setup of the running machine: the one in use when it is asked for the first time.
+        /// Call with <see cref="_nvramLock"/> held.
+        /// </summary>
+        private RunningSetup Running(MachineConfigKey machine)
+        {
+            if (!_running.TryGetValue(machine.CacheKey, out RunningSetup? setup))
+            {
+                setup = new RunningSetup { Folder = FindFolder(machine, GetCurrentName(machine)) };
+                _running[machine.CacheKey] = setup;
+            }
+            return setup;
+        }
+
+        /// <summary>
+        /// The battery-backed memory folder (not created) of a machine's setup. A setup deleted
+        /// while its machine still runs must not come back as a folder with only memory files in it.
+        /// </summary>
+        private string NvramPathOf(MachineConfigKey machine, RunningSetup setup)
+        {
+            bool there = setup.Folder != null && File.Exists(Path.Combine(ModelFolder(machine), setup.Folder, SetupFileName));
+            return SetupNvramPath(machine, there ? setup.Folder : null);
+        }
+
+        /// <summary>
+        /// The setup a machine was built with, shared by the store and that machine: "Save as" and
+        /// a new name change it for both.
+        /// </summary>
+        private sealed class RunningSetup
+        {
+            /// <summary>The setup's folder name, or null when the model has no setup.</summary>
+            public string? Folder;
+        }
+
+        /// <summary>
+        /// Whether a setup folder holds the setup of a name.
+        /// </summary>
+        private bool IsName(MachineConfigKey machine, string folder, string name)
+        {
+            return string.Equals(ReadNameOf(machine, folder), name, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// The setup this program uses for a model (<see cref="GetCurrentName"/>).
+        /// </summary>
+        private sealed class ChosenSetup
+        {
+            /// <summary>The setup's name.</summary>
+            public string Name = DefaultSetupName;
+
+            /// <summary>
+            /// The setup's folder name, or null when it was not there. Kept beside the name, as the
+            /// name in the setup's file may be changed.
+            /// </summary>
+            public string? Folder;
+        }
+
+        /// <summary>
+        /// Takes over the battery-backed memory a program from before 2026-12-28 left in
+        /// <see cref="InUseFolderName"/>: it is the machine's last memory, never saved into the
+        /// setup because "Save over" was not pressed. Done once; the folder is kept with
+        /// <see cref="ConvertedSuffix"/> added to its name.
+        /// </summary>
+        /// <remarks>
+        /// <para>Only files written after the setup was put in use are taken. An older file can be
+        /// another setup's: a load wrote the choice of setup at once and copied the memory files
+        /// when the next machine was built, which may never have happened.</para>
+        /// <para>Only files newer than the setup's own are taken. An older program that is started
+        /// again makes the folder again from the setup's files, and a copy keeps the time of its
+        /// original; meanwhile a program of now may have saved newer memory into the setup.</para>
+        /// <para>Nothing is thrown away: the folders of earlier times are kept beside this one, and
+        /// a file of the setup that is replaced is kept in <see cref="ReplacedFolderName"/>.</para>
+        /// </remarks>
+        private void TakeOldInUseNvram(MachineConfigKey machine)
+        {
+            lock (_nvramLock)
+            {
+                if (!_oldInUseTaken.Add(machine.CacheKey)) return;
+                string old = Path.Combine(ModelFolder(machine), InUseFolderName);
+                if (!Directory.Exists(old)) return;
+                string? setup = FindFolder(machine, ReadPointer(machine));
+                if (setup == null) return;
+                try
+                {
+                    DateTime chosen = File.GetLastWriteTimeUtc(PointerPath(machine));
+                    string nvram = SetupNvramPath(machine, setup);
+                    List<string> files = NvramFilesIn(Path.Combine(old, NvramFolderName));
+                    for (int i = 0; i < files.Count; i++)
+                    {
+                        DateTime written = File.GetLastWriteTimeUtc(files[i]);
+                        if (written <= chosen) continue;
+                        string own = Path.Combine(nvram, Path.GetFileName(files[i]));
+                        if (File.Exists(own))
+                        {
+                            if (written <= File.GetLastWriteTimeUtc(own)) continue;
+                            string replaced = Path.Combine(old, ReplacedFolderName);
+                            Directory.CreateDirectory(replaced);
+                            File.Copy(own, Path.Combine(replaced, Path.GetFileName(own)), true);
+                        }
+                        Directory.CreateDirectory(nvram);
+                        RetroCore.Common.WholeFile.Write(own, File.ReadAllBytes(files[i]));
+                    }
+                    string kept = old + ConvertedSuffix;
+                    for (int n = 2; Directory.Exists(kept); n++)
+                    {
+                        kept = old + ConvertedSuffix + "-" + n;
+                    }
+                    Directory.Move(old, kept);
+                    RetroCore.Common.Logger.Log("[Setups] " + machine + ": the battery-backed memory of the running machine is now kept in the setup '"
+                        + setup + "'; the older folder is kept as " + kept + ".", RetroCore.Common.Logger.LogLevel.Information);
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    RetroCore.Common.Logger.Log("[Setups] " + machine + ": could not take over the battery-backed memory in " + old + ": " + ex.Message,
+                        RetroCore.Common.Logger.LogLevel.Warning);
+                }
+            }
         }
 
         /// <summary>

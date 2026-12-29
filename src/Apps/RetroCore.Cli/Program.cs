@@ -470,6 +470,8 @@ bool[] controllerKeysDown = new bool[256];
 // Character keys whose key-down went to the machine although text input is on (Alt held, see
 // KEYDOWN): their key-up goes too, even when Alt is let go first, so the key is never left held.
 bool[] charKeysDownPassed = new bool[256];
+// Keeps the keys that released the mouse from the machine.
+RetroCore.Hosting.Machines.Input.ReleaseKeyGuard releaseKeys = new RetroCore.Hosting.Machines.Input.ReleaseKeyGuard();
 
 // MCP server objects, created unconditionally so `mcp.start` works even
 // without the --mcp flag. The server's tools are registered after bootstrap
@@ -595,6 +597,7 @@ if (dapEnabled)
 // is set. Without --dap, the user can `machine.run` from the CLI when
 // ready.
 
+long linesBeforeStart = overlay.Scrollback.TotalAppended;
 if (autoMachineId != null)
 {
     // machine.create with the --setup the command line names (StartOptions.MachineCreateCommand,
@@ -693,6 +696,10 @@ if (autoMachineId != null)
     }
 }
 
+// The command line's machine did not start (a --setup the board does not have, a board that is not
+// there): said once the window is up, below.
+bool startRefused = autoMachineId != null && boot.Session.Current == null;
+
 // ── Window or terminal: the built machine decides ─────────────────────────
 // Asked now, with the machine built and its switches applied but not yet run (machine.create leaves
 // it paused), so taking a screen out still happens before its firmware looks for one.
@@ -719,6 +726,21 @@ else if (windowForced || builtMachine == null || WindowNeeded(builtMachine))
     }
     displaySurface.AttachWindow(window, open: true);
     StartGamepads();
+    if (startRefused)
+    {
+        // The window has no picture to show and the reason is only in the closed cli> lines: open
+        // them, and say it in the terminal too.
+        RetroCore.UI.TextOverlay.ScrollbackLine[] startText = new RetroCore.UI.TextOverlay.ScrollbackLine[overlay.Scrollback.Capacity];
+        int startTextCount = overlay.Scrollback.CopySince(linesBeforeStart, startText, out _);
+        for (int li = 0; li < startTextCount; li++)
+        {
+            if (startText[li].Kind == RetroCore.UI.TextOverlay.ScrollbackLineKind.CommandError)
+            {
+                Console.Error.WriteLine("[retrocore-cli] " + autoMachineId + " was not started: " + startText[li].Text);
+            }
+        }
+        overlay.Open();
+    }
 }
 else
 {
@@ -1141,7 +1163,7 @@ int pictureSizedForH = 0;
 // The guest switching its machine off (IGuestPowerOff), taken after each frame's run below.
 RetroCore.Hosting.Machines.Session.GuestPowerOffWatcher? guestPowerOff = boot.Services.Get<RetroCore.Hosting.Machines.Session.GuestPowerOffWatcher>();
 // Mouse capture (TODO item 16), shared with the desktop app: moving into the picture captures the
-// mouse (SDL relative mouse mode: pointer hidden and held, motion still reported); Ctrl+Alt+End or
+// mouse (SDL relative mouse mode: pointer hidden and held, motion still reported); Ctrl+Alt+G or
 // losing focus releases it. The title says how to get it back, and the picture shows it for 3 s.
 RetroCore.Hosting.Machines.Input.PointerCapture? pointerCapture = boot.Services.Get<RetroCore.Hosting.Machines.Input.PointerCapture>();
 ulong mouseHintUntil = 0;
@@ -1306,7 +1328,11 @@ while (windowed && running && !exitRequested)
                 // window: the next move in may capture again.
                 if (pointerCapture != null)
                 {
-                    if (e.window.windowEvent == SDL.SDL_WindowEventID.SDL_WINDOWEVENT_FOCUS_LOST) pointerCapture.FocusLost();
+                    if (e.window.windowEvent == SDL.SDL_WindowEventID.SDL_WINDOWEVENT_FOCUS_LOST)
+                    {
+                        pointerCapture.FocusLost();
+                        releaseKeys.Clear();
+                    }
                     else if (e.window.windowEvent == SDL.SDL_WindowEventID.SDL_WINDOWEVENT_LEAVE) pointerCapture.PointerLeftPicture();
                 }
                 break;
@@ -1338,11 +1364,16 @@ while (windowed && running && !exitRequested)
                 // reaches the machine. Same chord as the window program.
                 bool altDown = (mod & (SDL.SDL_Keymod.KMOD_LALT | SDL.SDL_Keymod.KMOD_RALT)) != 0;
 
-                // Ctrl+Alt+End gives the captured mouse back (the same key as the desktop app). A
-                // host key while the mouse is captured: it never reaches the machine then.
+                // Ctrl+Alt+G gives the captured mouse back (the same key as the desktop app). A
+                // host key while the mouse is captured: it never reaches the machine then, and the
+                // machine lets go of the Ctrl and Alt it saw go down.
+                HostKey keyDown = Sdl2KeyTranslation.Translate(sym);
+                if (releaseKeys.KeepsDown(keyDown)) break;
                 if (pointerCapture != null && pointerCapture.IsCaptured
-                    && RetroCore.Hosting.Machines.Input.PointerCapture.IsReleaseKey(sym == SDL.SDL_Keycode.SDLK_END, ctrl, altDown))
+                    && RetroCore.Hosting.Machines.Input.PointerCapture.IsReleaseKey(
+                        keyDown, e.key.keysym.scancode == SDL.SDL_Scancode.SDL_SCANCODE_G, ctrl, altDown))
                 {
+                    releaseKeys.MouseReleased(keyDown, key => keyEngine.Input.TryEnqueue(RetroCore.Hosting.HostInputEvent.KeyUp(key)));
                     pointerCapture.ReleaseKeyPressed();
                     break;
                 }
@@ -1416,7 +1447,7 @@ while (windowed && running && !exitRequested)
 
                 // Translate SDL → HostKey at the boundary; everything
                 // downstream sees the generic enum.
-                HostKey hkDown = Sdl2KeyTranslation.Translate(sym);
+                HostKey hkDown = keyDown;
 
                 // A script menu waiting in the cli> overlay takes every key: the arrows, Enter, Esc
                 // and Backspace here, the characters typed as text input below (OverlayChooser).
@@ -1470,6 +1501,7 @@ while (windowed && running && !exitRequested)
                             charKeysDownPassed[(int)hkDown & 0xFF] = true;
                         }
                         keyEngine.Input.TryEnqueue(RetroCore.Hosting.HostInputEvent.KeyDown(hkDown));
+                        releaseKeys.SentToMachine(hkDown, down: true);
                     }
                 }
                 break;
@@ -1479,6 +1511,7 @@ while (windowed && running && !exitRequested)
             {
                 // A key that went down as a keyboard joystick key comes up the same way.
                 HostKey hkUp = Sdl2KeyTranslation.Translate(e.key.keysym.sym);
+                if (releaseKeys.KeepsUp(hkUp)) break;
                 if (controllerKeysDown[(int)hkUp & 0xFF])
                 {
                     controllerKeysDown[(int)hkUp & 0xFF] = false;
@@ -1502,6 +1535,7 @@ while (windowed && running && !exitRequested)
                     if (!suppress)
                     {
                         keyEngine.Input.TryEnqueue(RetroCore.Hosting.HostInputEvent.KeyUp(hkUp));
+                        releaseKeys.SentToMachine(hkUp, down: false);
                     }
                 }
                 break;
@@ -1510,7 +1544,7 @@ while (windowed && running && !exitRequested)
             case SDL.SDL_EventType.SDL_TEXTINPUT:
             {
                 string textInput = ReadTextInputUtf8(ref e);
-                if (string.IsNullOrEmpty(textInput)) break;
+                if (string.IsNullOrEmpty(textInput) || releaseKeys.KeepsText) break;
 
                 // Overlay gets first dibs when open. When closed + text mode
                 // is on, route each char to the machine's layout-correct
@@ -1578,7 +1612,7 @@ while (windowed && running && !exitRequested)
                     if (e.button.button == SDL.SDL_BUTTON_LEFT) hostMouseBtn1 = true;
                     else if (e.button.button == SDL.SDL_BUTTON_RIGHT) hostMouseBtn2 = true;
                     // Delivered on the machine thread, in order with the keys.
-                    engine.Input.TryEnqueue(RetroCore.Hosting.HostInputEvent.Pointer(0, 0, hostMouseBtn1, hostMouseBtn2));
+                    engine.Input.TryEnqueue(RetroCore.Hosting.HostInputEvent.Pointer(0, 0, hostMouseBtn1, hostMouseBtn2, button3: false));
                 }
                 else if (boot.Session.IsAttached
                          && e.button.button == SDL.SDL_BUTTON_LEFT
@@ -1689,7 +1723,7 @@ while (windowed && running && !exitRequested)
                         ref mouseRemX, ref mouseRemY,
                         out int guestDx, out int guestDy);
                     if (guestDx != 0 || guestDy != 0)
-                        engine.Input.TryEnqueue(RetroCore.Hosting.HostInputEvent.Pointer(guestDx, guestDy, hostMouseBtn1, hostMouseBtn2));
+                        engine.Input.TryEnqueue(RetroCore.Hosting.HostInputEvent.Pointer(guestDx, guestDy, hostMouseBtn1, hostMouseBtn2, button3: false));
                 }
                 break;
             }
@@ -1719,7 +1753,7 @@ while (windowed && running && !exitRequested)
                 else if (changed && boot.Session.IsAttached
                     && boot.Session.Current is RetroCore.Machines.Base.IPointerInputMachine)
                 {
-                    engine.Input.TryEnqueue(RetroCore.Hosting.HostInputEvent.Pointer(0, 0, hostMouseBtn1, hostMouseBtn2));
+                    engine.Input.TryEnqueue(RetroCore.Hosting.HostInputEvent.Pointer(0, 0, hostMouseBtn1, hostMouseBtn2, button3: false));
                 }
                 break;
             }
@@ -1934,7 +1968,7 @@ while (windowed && running && !exitRequested)
     windowStalls.Enter(StepShot);
     hostDebug.ServicePending(renderer);
 
-    // "Ctrl+Alt+End releases the mouse" on the picture for 3 s after a capture.
+    // "Ctrl+Alt+G releases the mouse" on the picture for 3 s after a capture.
     if (mouseHintUntil != 0 && SDL.SDL_GetTicks64() < mouseHintUntil)
     {
         RenderText(renderer, font, RetroCore.Hosting.Machines.Input.PointerCapture.ReleaseHint, Color(255, 255, 255, 255), 16, 16);

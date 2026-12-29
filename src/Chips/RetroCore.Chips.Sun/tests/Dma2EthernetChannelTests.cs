@@ -254,6 +254,36 @@ namespace RetroCore.Chips.Sun.Tests
             e.EndEnetHold();
         }
 
+        // SunOS 4.1.4 sets E_DSBL_WR_INVAL. Its first packet after ifconfig: the LANCE had looked at
+        // the empty descriptor, the driver filled it and wrote "transmit now", and the LANCE read the
+        // new flags with the old address and length, both 0.
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Read_SameAddressTwice_IsPolling_AlsoWithACpuWriteToTheLanceBetween(bool inTheOtherLine)
+        {
+            Dma2EthernetChannel e = Make();
+            FakeRegisters lance = new FakeRegisters(0x78C0_0000);
+            var window = e.WrapEnetRegisters(lance);
+            e.WriteByte(Csr + 1, (byte)(Dma2EthernetChannel.E_DSBL_WR_INVAL >> 16));
+            Assert.That(ReadCsr(e) & Dma2EthernetChannel.E_DSBL_WR_INVAL, Is.Not.Zero);
+
+            e.BeginEnetHold();
+            // A read elsewhere first puts the descriptor into the other of the two lines.
+            if (inTheOtherLine) e.EnetRead16(0x200);
+            Assert.That(e.EnetRead16(0x11A), Is.Zero);
+            e.EndEnetHold();
+            _memory[0x118] = 0x37;
+            _memory[0x11A] = 0x83;
+            _memory[0x11C] = 0xFF;
+            window.WriteByte(0x78C0_0001, 0x48);
+
+            e.BeginEnetHold();
+            Assert.That(e.EnetRead16(0x11A), Is.EqualTo(0x8300));
+            Assert.That(e.EnetRead16(0x118), Is.EqualTo(0x3700), "page 3-15: polling makes every byte invalid");
+            Assert.That(e.EnetRead16(0x11C), Is.EqualTo(0xFF00));
+            e.EndEnetHold();
+        }
+
         [Test]
         public void ReadAfterWrite_DrainsFirst()
         {

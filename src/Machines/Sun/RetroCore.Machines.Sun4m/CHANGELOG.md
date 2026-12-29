@@ -2,6 +2,49 @@
 
 ## Unreleased
 
+### Fixed: the LX, SS5 and SS4 write their settings to the file while they run
+
+- About a second after a change, as the SS10 and SS20 already did. Before, only an orderly stop wrote them, so a
+  crash of the program lost a `setenv`.
+
+### Added: the SPARCstation 10 and 20 start SunOS 4.1.4 from their disk
+
+- The disk SunOS was installed on with the LX starts on both to a login, and again after `halt` without a
+  repair (`Sun4mSunOsFromDiskTests`, on request only). They have no screen yet: the text is on Terminal 1
+  (ttya), the keyboard is the Sun keyboard.
+- With the MMU's no-fault bit set, a fault stops an instruction only where the SuperSPARC manual says so.
+  SunOS sets the bit to save register windows, and stopped there before.
+
+### Added: the SPARCstation 4 has its screen and starts SunOS 4.1.4 from its disk
+
+- The TCX on the SS4's board (`SunTcx`): 1152x900 in 256 colours, with its drawing spaces, colour chip and clock
+  chip. The self test in the machine's own ROM passes, and SunOS finds it as `tcx0`.
+- The disk SunOS was installed on with the LX starts on the SS4 to a login, and again after `halt` without a
+  repair (`Sun4mSunOsFromDiskTests`, on request only).
+
+### Added: the SPARCstation 5 starts SunOS 4.1.4 from its disk
+
+- The disk SunOS was installed on with the LX starts on the SS5 too, to a login on the TurboGX+ screen, and
+  again after `halt` without a repair (`Sun4mSunOsFromDiskTests`, on request only). A new machine tries the
+  network first, as its ROM does: Stop-A and `setenv diag-switch? false`, once.
+- The SBus runs at 21.25 MHz on the SS5 and 22 MHz on the SS4, from the jumpers of the real boards. Before, the
+  ROM warned about the system clock and SunOS did not find the printer port.
+- About three times as fast in SunOS: a call no longer reads memory for the debugger.
+
+### Added: the SS5 has the registers of its sound chip
+
+- The CS4231 codec and its DMA controller answer at SBus slot 4, 0xC000000 (`SunApcAudio`, `Cs4231Codec`), so
+  SunOS can look for them. No sound yet: a program that switches playback on gets a line in the log.
+
+### Fixed: the LX, SS5 and SS4 remember their settings, and the LX screen scrolls
+
+- What `setenv` changes is still there at the next start, as on a real machine: the NVRAM is kept in a file for
+  each model. After `setenv diag-switch? false` the LX starts SunOS from its disk by itself.
+- The GX copies rectangles (its BLIT command). The PROM needs it to scroll; before, the machine stopped with a
+  message at the bottom of the screen.
+- SS10 and SS20: a device that reads or writes memory the processor has in its caches no longer stops the
+  emulator; both see the same data.
+
 ### Fixed: SS10 and SS20: a device that reads or writes an address where nothing is no longer stops the emulator
 
 - The device gets an SBus error, as a real one does: the SCSI and the Ethernet set the error bit of their DMA,

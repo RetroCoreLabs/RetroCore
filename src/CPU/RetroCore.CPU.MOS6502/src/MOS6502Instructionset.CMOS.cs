@@ -60,7 +60,7 @@ namespace RetroCore.CPU.MOS6502
         {
             _regs.State.Z = (_regs.State.A & _regs.FetchedValue) == 0;
             byte result = (byte)(_regs.FetchedValue | _regs.State.A);
-            store(_regs.FetchedValue);   // pre-write-back
+            WriteBack();   // pre-write-back
             store(result);
         }
 
@@ -71,7 +71,7 @@ namespace RetroCore.CPU.MOS6502
         {
             _regs.State.Z = (_regs.State.A & _regs.FetchedValue) == 0;
             byte result = (byte)(_regs.FetchedValue & ~_regs.State.A);
-            store(_regs.FetchedValue);
+            WriteBack();
             store(result);
         }
 
@@ -110,14 +110,14 @@ namespace RetroCore.CPU.MOS6502
         private void RMBx(int bit)
         {
             byte mask = (byte)~(1 << bit);
-            store(_regs.FetchedValue);
+            WriteBack();
             store((byte)(_regs.FetchedValue & mask));
         }
 
         private void SMBx(int bit)
         {
             byte mask = (byte)(1 << bit);
-            store(_regs.FetchedValue);
+            WriteBack();
             store((byte)(_regs.FetchedValue | mask));
         }
 

@@ -1183,8 +1183,29 @@ namespace RetroCore.CPU.Intelx86
         //   above the Phase C system-register block at 0x58..0xFF.
         // ────────────────────────────────────────────────────────────────
 
-        /// <summary>System bus for the flat-bus fallback path and IN/OUT port access.</summary>
-        [FieldOffset(0x100)] public ISystemBus Bus;
+        /// <summary>
+        /// The bus for the program's data on the flat-bus fallback path: <see cref="Bus"/>, or the object that stands
+        /// in front of it while a debugger watches the data (<see cref="Cpu8086.WatchLogicalAccesses"/>).
+        /// </summary>
+        [FieldOffset(0x100)] internal ISystemBus DataBus;
+
+        // The machine's bus itself; the property Bus reads it.
+        [FieldOffset(0x1D0)] private ISystemBus _machineBus;
+
+        /// <summary>
+        /// System bus for the flat-bus fallback path and IN/OUT port access. Setting it sets
+        /// <see cref="DataBus"/> too.
+        /// </summary>
+        public ISystemBus Bus
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            readonly get => _machineBus;
+            set
+            {
+                _machineBus = value;
+                DataBus = value;
+            }
+        }
 
         /// <summary>
         /// Pluggable address translator. For 8086 real-mode this points at

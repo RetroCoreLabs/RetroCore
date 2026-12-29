@@ -164,6 +164,26 @@ public class DebuggerStepTests
     }
 
     [Test]
+    public void StepOut_OfACallThatReturnsAStructure_RunsBehindTheUnimp()
+    {
+        // The UNIMP behind the delay slot, and the subroutine returns with jmp %o7+12 (Version 8
+        // manual, section D.3, page 196). The outer call would return to that same address, so a
+        // return told to the call list as it is would take both calls off it.
+        Write(Start + 8, 0x0000_0010u);
+        Write(Subroutine + 4, 0x81C3_E00Cu);
+        _machine.Cpu.CallStack!.OnCall(0, 0, Start + 12);
+        SetBreakpoint(Subroutine);
+        _machine.Run(1000);
+        Assert.That(_machine.Cpu.CallStack.Depth, Is.EqualTo(2));
+
+        Request(DapCommands.StepOut);
+        _machine.Run(1000);
+
+        Assert.That(Pc, Is.EqualTo(Start + 12));
+        Assert.That(_machine.Cpu.CallStack.Depth, Is.EqualTo(1));
+    }
+
+    [Test]
     public void StepOut_OfASystemCall_RunsToTheInstructionAfterIt()
     {
         // 1000: ta 3, trap type 83. The handler leaves the way a system call does: jmp %l2 ; rett %l2+4.

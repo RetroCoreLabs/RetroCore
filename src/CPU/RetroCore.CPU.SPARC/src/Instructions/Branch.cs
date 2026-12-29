@@ -155,7 +155,7 @@ internal static partial class Instructions
 
         // Which jumps are calls and returns: SPARC Architecture Manual Version 8, Table A-1.
         if (SPARCCpu.IsCall(instr)) cpu.Owner?.ReportCall(callerPc, target);
-        else if (SPARCCpu.IsReturn(instr)) cpu.Owner?.CallStack?.OnReturn(target);
+        else if (SPARCCpu.IsReturn(instr)) cpu.Owner?.ReportReturn(instr, target);
 
 #if CYCLE_ACCURATE
         cpu.Cycles += 2;

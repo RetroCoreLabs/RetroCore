@@ -7,6 +7,7 @@
 
 using System.Runtime.CompilerServices;
 using RetroCore.Abstractions;
+using RetroCore.Abstractions.Bus;
 using RetroCore.Abstractions.Memory;
 using RetroCore.CPU.Base;
 using RetroCore.Common;
@@ -122,7 +123,17 @@ namespace RetroCore.CPU.MC6809
             AddressMask = 0xFFFFu;          // 16-bit address bus
 
             _inst = new MC6809Instructionset(this, _regs, systemBus!);
-            _disasm = new CpuMC6809Disassembler(this, _regs, systemBus!);
+            _disasm = new CpuMC6809Disassembler(this, _regs);
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The stack and the interrupt vectors are data too. The reset vector is not: the program does not read it.
+        /// </remarks>
+        public override bool WatchLogicalAccesses(MemoryAccessedHandler? handler)
+        {
+            _inst.DataBus = DataBusFor(handler);
+            return true;
         }
 
         /// <summary>

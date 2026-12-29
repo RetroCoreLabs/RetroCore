@@ -184,9 +184,12 @@ namespace RetroCore.Desktop
 
             Grid header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12 };
             Grid.SetColumn(identity, 0);
-            Grid.SetColumn(eject, 1);
+            StackPanel buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            AddCartridgeButtons(buttons);
+            buttons.Children.Add(eject);
+            Grid.SetColumn(buttons, 1);
             header.Children.Add(identity);
-            header.Children.Add(eject);
+            header.Children.Add(buttons);
             panel.Children.Add(header);
 
             if (current != null && current.Details.Count > 0)
@@ -196,6 +199,30 @@ namespace RetroCore.Desktop
                 panel.Children.Add(details);
             }
             return UiParts.Card(panel);
+        }
+
+        /// <summary>
+        /// Adds one button for each button the inserted cartridge itself has, such as Freeze. The command
+        /// <c>machine.cartridge.press</c> does the same.
+        /// </summary>
+        /// <param name="row">
+        /// The row they go in.
+        /// </param>
+        private void AddCartridgeButtons(StackPanel row)
+        {
+            if (_machine is not ICartridgeButtonMachine machine)
+            {
+                return;
+            }
+            IReadOnlyList<string> names = System.Array.Empty<string>();
+            RunExclusive(() => names = machine.CartridgeButtons);
+            for (int i = 0; i < names.Count; i++)
+            {
+                string name = names[i];
+                Button button = new Button { Content = name, VerticalAlignment = VerticalAlignment.Center };
+                button.Click += (_, _) => RunExclusive(() => machine.PressCartridgeButton(name));
+                row.Children.Add(button);
+            }
         }
 
         /// <summary>

@@ -99,8 +99,8 @@ namespace RetroCore.Machines.C64
                     .Last(SerialBus, "IEC bus")
 
                 .Interrupts()
-                    .Irq(Cia1, Vic, ExpansionIrq)
-                    .Nmi(Cia2)
+                    .Irq(Cia1, Vic, ExpansionIrq, Cartridge.FreezeButton.Irq)
+                    .Nmi(Cia2, RestoreKey, Cartridge.FreezeButton.Nmi)
                 .Build();
 
             Cpu = new CpuMOS6502(Bus);
@@ -158,6 +158,9 @@ namespace RetroCore.Machines.C64
 
         /// <summary>Gets what answers at $D000-$DFFF.</summary>
         internal C64IoBlock IoBlock { get; }
+
+        /// <summary>Gets the RESTORE key.</summary>
+        internal CommodoreRestoreKey RestoreKey { get; } = new CommodoreRestoreKey();
 
         /// <summary>Gets the cartridge slot.</summary>
         internal C64Cartridge Cartridge { get; }

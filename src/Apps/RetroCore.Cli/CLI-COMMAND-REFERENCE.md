@@ -1529,6 +1529,14 @@ Arguments:
 
  - `id` (optional) — Catalogue id (see machine.list)
 
+### `machine.cartridge.press`
+
+Press a button on the inserted cartridge, such as Freeze on a C64 Action Replay. With no name: list its buttons.
+
+Arguments:
+
+ - `button` (optional) — Button name, upper or lower case (empty: list the buttons).
+
 ### `machine.controller.keyboard`
 
 Turn the keyboard joystick on or off: while on, the keys of every port set to source=keyboard drive that port and do not reach the machine's keyboard. An .ini line.
@@ -2150,19 +2158,19 @@ Arguments:
 
 ### `mouse.click`
 
-Click a mouse button at the current position (press then release): 1 = left (default), 2 = right.
+Click a mouse button at the current position (press then release): 1 = left (default), 2 = right, 3 = middle.
 
 Arguments:
 
- - `button` (optional) — 1 = left (default), 2 = right.
+ - `button` (optional) — 1 = left (default), 2 = right, 3 = middle.
 
 ### `mouse.down`
 
-Press (hold) a mouse button: 1 = left (default), 2 = right. Pair with mouse.up to release.
+Press (hold) a mouse button: 1 = left (default), 2 = right, 3 = middle. Pair with mouse.up to release.
 
 Arguments:
 
- - `button` (optional) — 1 = left (default), 2 = right.
+ - `button` (optional) — 1 = left (default), 2 = right, 3 = middle.
 
 ### `mouse.move`
 
@@ -2188,17 +2196,17 @@ Show the current held mouse-button state and whether the attached machine accept
 
 ### `mouse.up`
 
-Release a mouse button: 1 = left (default), 2 = right.
+Release a mouse button: 1 = left (default), 2 = right, 3 = middle.
 
 Arguments:
 
- - `button` (optional) — 1 = left (default), 2 = right.
+ - `button` (optional) — 1 = left (default), 2 = right, 3 = middle.
 
 ## mouse.capture
 
 ### `mouse.capture`
 
-mouse.capture on|off: with on (the default) the mouse is captured as soon as the pointer moves into the machine's picture, for every machine that takes a mouse and does not place its pointer at the host position; Ctrl+Alt+End or leaving the window releases it. Off leaves the host pointer free. Without a value: show the setting. Goes back to on when another machine is attached; put the line in the machine's .ini to keep it.
+mouse.capture on|off: with on (the default) the mouse is captured as soon as the pointer moves into the machine's picture, for every machine that takes a mouse and does not place its pointer at the host position; Ctrl+Alt+G or leaving the window releases it. Off leaves the host pointer free. Without a value: show the setting. Goes back to on when another machine is attached; put the line in the machine's .ini to keep it.
 
 Arguments:
 
@@ -2366,7 +2374,7 @@ List the setups of the selected machine's board: * marks the one in use; a setup
 
 ### `machine.setup.load`
 
-Put a setup of the selected board in use. Like the Setups tab, the machine gets it when it is built again: add --restart, or run machine.poweroff then machine.poweron. Refused while the setup in use has changes not saved, unless --discard.
+Put a setup of the selected board in use. Like the Setups tab, the machine gets it when it is built again: add --restart, or run machine.poweroff then machine.poweron. Refused while the setup in use has changes not saved, unless --discard; BIOS settings are saved by themselves and never refuse it.
 
 Arguments:
 
@@ -2388,7 +2396,7 @@ Arguments:
 
 ### `machine.setup.save`
 
-Save the selected board's running settings and BIOS settings into the setup in use (the Setups tab's Save over on the setup in use).
+Save the selected board's running settings into the setup in use (the Setups tab's Save over on the setup in use). BIOS settings are saved by themselves.
 
 ### `machine.setup.saveas`
 

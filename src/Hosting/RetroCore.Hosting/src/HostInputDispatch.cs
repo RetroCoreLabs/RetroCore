@@ -158,7 +158,7 @@ namespace RetroCore.Hosting
                 case HostInputEventKind.PointerMove:
                     if (pointer != null)
                     {
-                        pointer.MovePointer(evt.DeltaX, evt.DeltaY, evt.Button1, evt.Button2);
+                        pointer.MoveThreeButtonPointer(evt.DeltaX, evt.DeltaY, evt.Button1, evt.Button2, evt.Button3);
                     }
 
                     break;
@@ -178,7 +178,7 @@ namespace RetroCore.Hosting
 
                     if (!placed && pointer != null)
                     {
-                        pointer.MovePointer(evt.DeltaX, evt.DeltaY, evt.Button1, evt.Button2);
+                        pointer.MoveThreeButtonPointer(evt.DeltaX, evt.DeltaY, evt.Button1, evt.Button2, evt.Button3);
                     }
 
                     break;

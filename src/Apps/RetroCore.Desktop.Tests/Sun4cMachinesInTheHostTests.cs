@@ -122,7 +122,7 @@ namespace RetroCore.Desktop.Tests
                 Assert.That(hostCursor, Is.False, "the PROM draws no pointer, so the host cursor stays visible by default");
 
                 // The event the display control makes for a relative move with the left button.
-                Assert.That(host.Engine.Input.TryEnqueue(HostInputEvent.Pointer(5, 3, true, false)), Is.True);
+                Assert.That(host.Engine.Input.TryEnqueue(HostInputEvent.Pointer(5, 3, true, false, false)), Is.True);
 
                 byte header = 0;
                 Stopwatch clock = Stopwatch.StartNew();

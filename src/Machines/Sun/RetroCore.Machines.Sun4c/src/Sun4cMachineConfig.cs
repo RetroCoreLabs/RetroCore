@@ -304,9 +304,10 @@ namespace RetroCore.Machines.Sun4c
         /// </summary>
         /// <remarks>
         /// Confirmed for the SPARCstation 1 by its Programmer's Model (section 4.2.1.9), for the
-        /// SS1+ by its PROM, which tests the chip, and for the IPC by its PROM, which tests it and has
-        /// an "audio" node at 0xF7201000 with level 13 in its device tree. Not yet checked for the other variants, so they
-        /// leave it out and an access to that address times out.
+        /// SS1+ by its PROM, which tests the chip, and for the IPC, SS2 (ss2-29.rom 0x28D64) and IPX
+        /// (ipx-29.rom 0x2D7CC) by the "audio" node in their PROM's device tree: 8 bytes at
+        /// 0xF7201000, level 13. Not known for the ELC and SLC, so they leave it out and an access
+        /// to that address times out.
         /// </remarks>
         public bool HasAudio { get; init; }
 
@@ -482,6 +483,7 @@ namespace RetroCore.Machines.Sun4c
                     CacheLineBytes = 32,          // vac-linesize 0x20 in ss2-29.rom
                     HasScsi = true,
                     HasLance = true,
+                    HasAudio = true,
                     PromSize = 256 * 1024,
                     // Real SS2 silicon shipped ss2-29.rom (256 KB OBP 2.9). The SS1+ PROM
                     // is not a fallback: its IDPROM check requires machine type 0x53, and
@@ -538,6 +540,7 @@ namespace RetroCore.Machines.Sun4c
                     CacheLineBytes = 32,          // vac-linesize 0x20 in ipx-29.rom
                     HasScsi = true,
                     HasLance = true,
+                    HasAudio = true,
                     PromSize = 256 * 1024,
                     // OBP 2.9 from the oldsilicon.com Sun ROM archive (README, PROM images).
                     PromFileNames = new[] { "ipx-29.rom" },

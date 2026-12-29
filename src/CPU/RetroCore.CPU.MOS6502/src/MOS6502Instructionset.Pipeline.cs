@@ -123,13 +123,13 @@ namespace RetroCore.CPU.MOS6502
                         // NMOS page-boundary hardware bug — high byte of the target is
                         // fetched from the same page as the low byte (wraps to $xx00).
                         // CMOS 65C02 fixes this at the cost of one extra cycle.
-                        ptr_lo = _bus.ReadMemory(memoryPointer);
-                        ptr_hi = _bus.ReadMemory((ushort)(memoryPointer & 0xFF00));
+                        ptr_lo = _data.ReadMemory(memoryPointer);
+                        ptr_hi = _data.ReadMemory((ushort)(memoryPointer & 0xFF00));
                         _regs.AddressAbsolute = (ushort)((ptr_hi << 8) | ptr_lo);
                     }
                     else
                     {
-                        _regs.AddressAbsolute = _bus.ReadMemory16(memoryPointer);
+                        _regs.AddressAbsolute = _data.ReadMemory16(memoryPointer);
                     }
                     break;
 
@@ -137,7 +137,7 @@ namespace RetroCore.CPU.MOS6502
                     byte ZeroPageLoAddress = (byte)((_bus.ReadMemory(_regs.State.PC) + _regs.State.X) & 0xFF);
                     _regs.State.PC = (ushort)((_regs.State.PC + 1) & 0xFFFF);
                     byte ZeroPageHiAddress = (byte)((ZeroPageLoAddress + 1) & 0xFF);
-                    _regs.AddressAbsolute = (ushort)(_bus.ReadMemory(ZeroPageLoAddress) | (_bus.ReadMemory(ZeroPageHiAddress) << 8));
+                    _regs.AddressAbsolute = (ushort)(_data.ReadMemory(ZeroPageLoAddress) | (_data.ReadMemory(ZeroPageHiAddress) << 8));
                     break;
 
                 case AddressingMode.IndirectY:
@@ -148,7 +148,7 @@ namespace RetroCore.CPU.MOS6502
                     // should fetch low byte from $FF and high byte from $00 (matches
                     // NMOS silicon; CMOS behaves the same for IndirectY).
                     byte zpHiAddr = (byte)((ZeroPageAddress + 1) & 0xFF);
-                    ushort tmpAddress = (ushort)(_bus.ReadMemory(ZeroPageAddress) | (_bus.ReadMemory(zpHiAddr) << 8));
+                    ushort tmpAddress = (ushort)(_data.ReadMemory(ZeroPageAddress) | (_data.ReadMemory(zpHiAddr) << 8));
                     _regs.AddressAbsolute = (ushort)(tmpAddress + _regs.State.Y);
 
                     // Reads only — STA / SHA ($nn),Y are fixed-length (no penalty).
@@ -177,7 +177,7 @@ namespace RetroCore.CPU.MOS6502
                     byte zpi = _bus.ReadMemory(_regs.State.PC);
                     _regs.State.PC = (ushort)((_regs.State.PC + 1) & 0xFFFF);
                     byte zpiHi = (byte)((zpi + 1) & 0xFF);
-                    _regs.AddressAbsolute = (ushort)(_bus.ReadMemory(zpi) | (_bus.ReadMemory(zpiHi) << 8));
+                    _regs.AddressAbsolute = (ushort)(_data.ReadMemory(zpi) | (_data.ReadMemory(zpiHi) << 8));
                     break;
 
                 case AddressingMode.AbsoluteIndirectX:
@@ -186,7 +186,7 @@ namespace RetroCore.CPU.MOS6502
                     ushort baseAddr = _bus.ReadMemory16(_regs.State.PC);
                     _regs.State.PC = (ushort)((_regs.State.PC + 2) & 0xFFFF);
                     ushort indirectPtr = (ushort)(baseAddr + _regs.State.X);
-                    _regs.AddressAbsolute = _bus.ReadMemory16(indirectPtr);
+                    _regs.AddressAbsolute = _data.ReadMemory16(indirectPtr);
                     break;
             }
 
@@ -263,6 +263,10 @@ namespace RetroCore.CPU.MOS6502
                 case AddressingMode.Relative:
                     break;   // Branch instructions don't fetch an operand.
 
+                case AddressingMode.Immediate:
+                    _regs.FetchedValue = _bus.ReadMemory(_regs.AddressAbsolute);   // a byte of the instruction, not data
+                    break;
+
                 case AddressingMode.AbsoluteX:
                 {
                     // 6502 indexed-read bus timing. The silicon forms the effective
@@ -283,15 +287,15 @@ namespace RetroCore.CPU.MOS6502
                     // honouring the real page-cross rule and dummy address.
                     ushort effX = _regs.AddressAbsolute;
                     ushort baseX = (ushort)(effX - _regs.State.X);
-                    // A read-modify-write (INC/ASL/… $nnnn,X) ALWAYS performs the
-                    // un-fixed-up dummy read (it's a fixed-length instruction); a pure
-                    // read only does so on a page cross. Matches MAME m6502 (asl_abx
-                    // unconditional vs lda_abx guarded by page_changing).
-                    if (current.IsReadModifyWrite || (baseX & 0xFF00) != (effX & 0xFF00))
+                    // A read-modify-write (INC/ASL/… $nnnn,X) and a store ALWAYS perform the
+                    // un-fixed-up dummy read (they are fixed-length instructions); a pure
+                    // read only does so on a page cross. A store reads nothing else
+                    // (MCS6500 Hardware Manual, appendix A).
+                    if (current.WritesMemoryOperand || (baseX & 0xFF00) != (effX & 0xFF00))
                     {
                         _bus.ReadMemory((ushort)((baseX & 0xFF00) | (effX & 0x00FF)));
                     }
-                    _regs.FetchedValue = _bus.ReadMemory(effX);
+                    if (current.ReadsMemoryOperand) _regs.FetchedValue = _data.ReadMemory(effX);
                     break;
                 }
 
@@ -301,13 +305,13 @@ namespace RetroCore.CPU.MOS6502
                     // note above) — only the index register differs.
                     ushort effY = _regs.AddressAbsolute;
                     ushort baseY = (ushort)(effY - _regs.State.Y);
-                    // Same unconditional-on-RMW rule as AbsoluteX (the illegal RMW
+                    // Same rule for RMW and stores as AbsoluteX (the illegal RMW
                     // family SLO/RLA/SRE/RRA/DCP/ISC has $nnnn,Y forms).
-                    if (current.IsReadModifyWrite || (baseY & 0xFF00) != (effY & 0xFF00))
+                    if (current.WritesMemoryOperand || (baseY & 0xFF00) != (effY & 0xFF00))
                     {
                         _bus.ReadMemory((ushort)((baseY & 0xFF00) | (effY & 0x00FF)));
                     }
-                    _regs.FetchedValue = _bus.ReadMemory(effY);
+                    if (current.ReadsMemoryOperand) _regs.FetchedValue = _data.ReadMemory(effY);
                     break;
                 }
 
@@ -320,9 +324,10 @@ namespace RetroCore.CPU.MOS6502
                     // land each glyph byte one address high (write→auto-inc after read→auto-inc), giving
                     // the 00 XX 00 XX corrupted 80-column character set that rendered as noise. Indexed
                     // stores keep their genuine dummy read in the AbsoluteX / AbsoluteY branches above.
-                    if (!(current.WritesMemoryOperand && !current.IsReadModifyWrite))
+                    // JMP and JSR do not read the place they go to either: its bytes are fetched as code.
+                    if (current.ReadsMemoryOperand)
                     {
-                        _regs.FetchedValue = _bus.ReadMemory(_regs.AddressAbsolute);
+                        _regs.FetchedValue = _data.ReadMemory(_regs.AddressAbsolute);
                     }
                     break;
             }
@@ -331,6 +336,15 @@ namespace RetroCore.CPU.MOS6502
         }
 
         // ── Operand store ─────────────────────────────────────────────────────
+
+        // An instruction that changes a byte of memory first writes the byte it read back, then the new one.
+        // Only a chip register can tell. A shift of the accumulator writes nothing.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void WriteBack()
+        {
+            if (((MOS6502Instruction)_regs.CurrentInstruction!).AddressingMode == AddressingMode.Accumulator) return;
+            _cpu.WriteBackOldValue(_regs.AddressAbsolute, _regs.FetchedValue);
+        }
 
         /// <summary>
         /// Store <paramref name="value"/> to the effective-address target picked by the
@@ -389,7 +403,7 @@ namespace RetroCore.CPU.MOS6502
         internal byte Pop()
         {
             _regs.State.SP = (byte)((_regs.State.SP + 1) & 0xFF);
-            return _cpu.ReadBus((ushort)(0x0100 | _regs.State.SP));
+            return _cpu.ReadData((ushort)(0x0100 | _regs.State.SP));
         }
 
         /// <summary>Push a 16-bit word — high byte first so a following <see cref="Pop16"/> returns the original value.</summary>

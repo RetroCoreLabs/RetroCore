@@ -283,7 +283,7 @@ namespace RetroCore.Machines.MacIIci
         private const double C15MHz = 31_334_400.0 / 2.0;
         // RTC 343-0042 (RTC3430042) runs off a 32.768 kHz watch crystal
         // (MAME: RTC3430042(config, m_rtc, XTAL(32'768))).
-        private const double RtcClockHz = 32_768.0;
+        private const double RtcClockHz = MacRTC.CrystalHz;
 
         // Audio output sample rate. The ASC is scheduled at this rate so it pushes exactly one mono
         // sample per output frame into the SoundMixer (whose Render reads one sample per frame). The
@@ -666,7 +666,7 @@ namespace RetroCore.Machines.MacIIci
             // Per-line map (matches MAME's maciixi_base wiring). "wired" = modelled here.
             //   CA1  in   RBV 60.15 Hz VBL tick  → SetCa1   (MAME rbv via6015→write_ca1, :602). wired
             //   CA2  in   RTC clock-out (CKO, ~1 Hz one-second) → SetCa2Input
-            //             (MAME m_rtc->cko_cb()→write_ca2, :524).                      TODO: not yet wired.
+            //             (MAME m_rtc->cko_cb()→write_ca2, :524).                      wired.
             //   CB1  in   ADB modem bit-clock → SetCb1
             //             (MAME adbmodem via_clock_callback→write_cb1, :628).          TODO: not yet wired.
             //   CB2  io   ADB modem data ↔ VIA1 CB2 / shift register
@@ -700,6 +700,10 @@ namespace RetroCore.Machines.MacIIci
                 _via1.SetCa1(true);
                 _via1.SetCa1(false);
             };
+
+            // The clock chip's one-second line. The ROM's one-second interrupt (VIA1 CA2) adds one to
+            // the date and time in low memory (Inside Macintosh, volume II, pages II-197 and II-198).
+            _rtc.OnOneSecondLine += _via1.SetCa2Input;
 
             // Wire interrupt aggregation per legacy FieldInterrupts().
             _via1.OnInterruptChanged += asserted =>
@@ -829,7 +833,7 @@ namespace RetroCore.Machines.MacIIci
             //   PB6   out  sound buffer select                        -                   output-only
             //   PB7   in   mouse Y                                    -                   input (reads 0)
             //   CA1   in   RBV 60.15 Hz VBL tick -> SetCa1            rbv via6015 :602    wired
-            //   CA2   in   RTC clock-out (CKO, ~1 Hz) -> SetCa2Input  rtc cko_cb  :524    TODO (not wired)
+            //   CA2   in   RTC clock-out (CKO, ~1 Hz) -> SetCa2Input  rtc cko_cb  :524    wired
             //   CB1   in   ADB modem bit-clock -> SetCb1              adbmodem    :628    TODO (not wired)
             //   CB2   io   ADB modem data (via shift register here)   adbmodem :629/632   partial (SR, not CB2 line)
             //   IRQ   out  master IRQ -> field_interrupts             irq_handler :563    wired (OnInterruptChanged)
@@ -885,7 +889,7 @@ namespace RetroCore.Machines.MacIIci
                 // ORDER IS CRITICAL — match MAME maciici.cpp:382-384 (ce_w, data_w, clk_w):
                 // set chip-enable FIRST, then data, then clock. A single Port-B write often
                 // enables CE (PB2→0) AND produces the first clock edge in the SAME write; if we
-                // processed the clock before CE, the RTC's ShiftData early-returns (CE not yet
+                // processed the clock before CE, the RTC let that edge pass (CE not yet
                 // asserted) and the FIRST serial bit is dropped — rotating every byte by one bit
                 // in BOTH directions (the IIci POST sent RTC cmd 0xC1 but our RTC decoded 0x83 =
                 // 0xC1 rol 1, read the wrong register, and failed ROM+0x0B2B4 cmpi #0xA8).
@@ -1031,8 +1035,8 @@ namespace RetroCore.Machines.MacIIci
             //   SCC  — its baud-rate generators are programmed by the guest ASSUMING PCLK = C7M,
             //          so ticking at the real C7M is more correct than the old per-instruction rate.
             //   RTC  — Tick() only advances the real-time seconds counter; the serial register
-            //          interface the POST uses is VIA-driven (event-based), and CKO is not wired,
-            //          so the tick cadence does not affect boot.
+            //          interface the POST uses is VIA-driven (event-based). Its one-second line
+            //          goes to VIA1 CA2.
             // (SWIM1 floppy + ADB-PIC stay hand-ticked below: their timing constants — GcrByteTicks,
             //  SpinupTicks, _picStepsPerTick — are calibrated to the per-instruction cadence and need
             //  re-tuning + floppy/ADB re-validation before they can move to a real clock.)
@@ -1986,71 +1990,7 @@ namespace RetroCore.Machines.MacIIci
         /// <inheritdoc/>
         public override long Run(int maxInstructions)
         {
-            if (maxInstructions <= 0)
-            {
-                EnterStopped();
-                return 0;
-            }
-
-            EnterRunning();
-            long executed = 0;
-            try
-            {
-                while (executed < maxInstructions && !StopRequested)
-                {
-                    int batch = Math.Min(1024, maxInstructions - (int)executed);
-                    for (int i = 0; i < batch; i++)
-                    {
-                        // ExecuteOneSafe routes Cpu68KTrapException to the proper
-                        // vector via ExceptionHandling.ProcessException. The Mac
-                        // ROM uses Line-A traps (opcode 0xAxxx) extensively to
-                        // call Toolbox routines via vector #10 — without Safe
-                        // execution, the trap bubbles out of Run() and aborts boot.
-                        int cycles = _cpu.ExecuteOneSafe();
-                        executed++;
-
-                        // VIA1 E-clock access penalty: if this instruction touched the VIA, the real
-                        // hardware stalled the CPU to sync with the 783 kHz E-clock — charge those extra
-                        // cycles so the ROM's VIA-poll delay loops (e.g. the startup-chord duration) take
-                        // the correct wall-clock time. Cheap: a single subtraction unless the VIA was hit.
-                        ulong viaNow = _via1.AccessCount;
-                        if (viaNow != _lastVia1AccessCount)
-                        {
-                            cycles += (int)(viaNow - _lastVia1AccessCount) * Via1EclockAccessCycles;
-                            _lastVia1AccessCount = viaNow;
-                        }
-
-                        DeviceScheduler?.ProcessTicks(cycles);
-
-                        // Boot overlay disable is driven by RomBootOverlayTrigger
-                        // (subscribed via DisableBootOverlay) — fires on the FIRST
-                        // ROM read regardless of PC, so exception-vector reads via
-                        // VBR clear the overlay correctly even before PC enters ROM.
-
-                        // EVERY chip is now scheduler-driven (see the EnableDeviceScheduler block in
-                        // the constructor): VIA1, RBV, ASC, SCC, RTC, SWIM1, the SCSI controller card,
-                        // and the ADB-PIC modem (ticked at the CPU clock so its CPU-coupled handshake
-                        // reproduces the old per-instruction cadence). Nothing chip-related is
-                        // hand-ticked per instruction here any more.
-
-                        // Boot patches disabled per user instruction
-                        // (feedback_no_rom_bypass_hacks): no ROM patching, no
-                        // bypass hacks. The hardware emulation must satisfy
-                        // POST naturally. Re-enable only as a temporary
-                        // debugging tool, never permanently.
-                        //
-                        // if (_bootPatches.BootPatchesActive)
-                        //     _bootPatches.Apply(_cpu);
-                    }
-                }
-            }
-            finally
-            {
-                if (RunState == MachineRunState.Running)
-                {
-                    EnterStopped();
-                }
-            }
+            long executed = RunScheduled(new BoardStep(this), maxInstructions);
 
             // Debounced PRAM autosave: feed the executed-instruction count to the framework. While the
             // PRAM is dirty (the guest changed a setting) the framework accumulates ticks and writes
@@ -2059,6 +1999,69 @@ namespace RetroCore.Machines.MacIIci
             ServiceNonVolatileMemory(executed);
 
             return executed;
+        }
+
+        /// <summary>
+        /// One instruction and the board's share of it.
+        /// </summary>
+        private readonly struct BoardStep : IScheduledCpuStep
+        {
+            private readonly MacIIciMachine _machine;
+
+            public BoardStep(MacIIciMachine machine)
+            {
+                _machine = machine;
+            }
+
+            /// <inheritdoc/>
+            public void Execute() => _machine.StepBoard();
+        }
+
+        /// <summary>
+        /// Runs one instruction, and then its clocks for the chips. In front of a breakpoint the CPU runs nothing
+        /// and gives 0 clocks.
+        /// </summary>
+        private void StepBoard()
+        {
+            // ExecuteOneSafe routes Cpu68KTrapException to the proper
+            // vector via ExceptionHandling.ProcessException. The Mac
+            // ROM uses Line-A traps (opcode 0xAxxx) extensively to
+            // call Toolbox routines via vector #10 — without Safe
+            // execution, the trap bubbles out of Run() and aborts boot.
+            int cycles = _cpu.ExecuteOneSafe();
+
+            // VIA1 E-clock access penalty: if this instruction touched the VIA, the real
+            // hardware stalled the CPU to sync with the 783 kHz E-clock — charge those extra
+            // cycles so the ROM's VIA-poll delay loops (e.g. the startup-chord duration) take
+            // the correct wall-clock time. Cheap: a single subtraction unless the VIA was hit.
+            ulong viaNow = _via1.AccessCount;
+            if (viaNow != _lastVia1AccessCount)
+            {
+                cycles += (int)(viaNow - _lastVia1AccessCount) * Via1EclockAccessCycles;
+                _lastVia1AccessCount = viaNow;
+            }
+
+            DeviceScheduler?.ProcessTicks(cycles);
+
+            // Boot overlay disable is driven by RomBootOverlayTrigger
+            // (subscribed via DisableBootOverlay) — fires on the FIRST
+            // ROM read regardless of PC, so exception-vector reads via
+            // VBR clear the overlay correctly even before PC enters ROM.
+
+            // EVERY chip is now scheduler-driven (see the EnableDeviceScheduler block in
+            // the constructor): VIA1, RBV, ASC, SCC, RTC, SWIM1, the SCSI controller card,
+            // and the ADB-PIC modem (ticked at the CPU clock so its CPU-coupled handshake
+            // reproduces the old per-instruction cadence). Nothing chip-related is
+            // hand-ticked per instruction here any more.
+
+            // Boot patches disabled per user instruction
+            // (feedback_no_rom_bypass_hacks): no ROM patching, no
+            // bypass hacks. The hardware emulation must satisfy
+            // POST naturally. Re-enable only as a temporary
+            // debugging tool, never permanently.
+            //
+            // if (_bootPatches.BootPatchesActive)
+            //     _bootPatches.Apply(_cpu);
         }
 
         #endregion Lifecycle

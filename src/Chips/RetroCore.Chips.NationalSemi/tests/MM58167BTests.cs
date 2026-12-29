@@ -80,7 +80,26 @@ namespace RetroCore.Chips.NationalSemi.Tests
         }
 
         [Test]
-        public void StatusBitRegister_AlwaysReadsZero()
+        public void StatusBit_IsSetByA1KHzClockAfterACounterRead_AndClearedByItsOwnRead()
+        {
+            MM58167B rtc = new MM58167B(clock: MM58167BClockSource.Machine(new DateTime(2026, 5, 15, 13, 27, 42), MM58167B.CrystalHz));
+            for (int i = 0; i < 100; i++) rtc.Tick();
+            Assert.That(rtc.Read(0x28), Is.Zero, "clocks without a counter read");
+
+            rtc.Read(0x04);
+            Assert.That(rtc.PeekByte(0x28), Is.Zero);
+            Assert.That(rtc.Read(0x28), Is.Zero, "no 1 kHz clock since the counter read");
+
+            rtc.Read(0x04);
+            for (int i = 0; i < 40; i++) rtc.Tick();
+            rtc.Read(0x06);
+            Assert.That(rtc.PeekByte(0x28), Is.EqualTo(1), "a debugger sees it and leaves it");
+            Assert.That(rtc.Read(0x28), Is.EqualTo(1));
+            Assert.That(rtc.Read(0x28), Is.Zero);
+        }
+
+        [Test]
+        public void StatusBitRegister_IsZeroWithoutACounterRead()
         {
             MM58167B rtc = new MM58167B();
             // RTCAddress.StatusBit = 0x14 → bus offset 0x28.

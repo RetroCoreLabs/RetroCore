@@ -18,7 +18,7 @@ namespace RetroCore.CPU.Intel8080
         /// <param name="val">Byte to push.</param>
         public void StackPushByte(byte val)
         {
-            Bus.WriteMemory(--_regs.SP, val);
+            _inst.DataBus.WriteMemory(--_regs.SP, val);
         }
 
 
@@ -32,8 +32,8 @@ namespace RetroCore.CPU.Intel8080
             byte lo = (byte)(val & 0xFF);
             byte hi = (byte)(val >> 8);
 
-            Bus.WriteMemory(--_regs.SP, hi);
-            Bus.WriteMemory(--_regs.SP, lo);
+            _inst.DataBus.WriteMemory(--_regs.SP, hi);
+            _inst.DataBus.WriteMemory(--_regs.SP, lo);
         }
 
         /// <summary>
@@ -42,7 +42,7 @@ namespace RetroCore.CPU.Intel8080
         /// <returns>Byte popped from the top of stack.</returns>
         public byte StackPopByte()
         {
-            return Bus.ReadMemory(_regs.SP++);
+            return _inst.DataBus.ReadMemory(_regs.SP++);
         }
 
         /// <summary>
@@ -52,8 +52,8 @@ namespace RetroCore.CPU.Intel8080
         public ushort StackPullWord()
         {
             // i8080 uses little-endian (LSB first)
-            byte lo = Bus.ReadMemory(_regs.SP++);
-            byte hi = Bus.ReadMemory(_regs.SP++);
+            byte lo = _inst.DataBus.ReadMemory(_regs.SP++);
+            byte hi = _inst.DataBus.ReadMemory(_regs.SP++);
 
             return (ushort)((hi << 8) | lo);
         }

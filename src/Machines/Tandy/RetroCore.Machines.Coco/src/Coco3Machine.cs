@@ -93,7 +93,7 @@ namespace RetroCore.Machines.Coco
     // reading the host pointer feeds, so the Windows arrow sits on top of it. On by default so
     // nothing changes until the user asks.
     [MachineOption(Name = AbsolutePointerOptions.HostCursor, Kind = MachineOptionKind.Bool, Default = "true", RequiresReset = false,
-        Description = "Keep the Windows mouse cursor visible over the CoCo screen. Turn OFF for gshell / MultiVue, which draw their own arrow: the host hides its cursor over the display, and the first click holds the mouse for the machine (Ctrl+Alt+End gives it back).")]
+        Description = "Keep the Windows mouse cursor visible over the CoCo screen. Turn OFF for gshell / MultiVue, which draw their own arrow: the host hides its cursor over the display, and the first click holds the mouse for the machine (Ctrl+Alt+G gives it back).")]
     // Becker port (DriveWire over TCP) at $FF41/$FF42, off unless asked for:
     //   machine.start coco3 --args "--becker"                  (127.0.0.1:65504, the DriveWire 4 default)
     //   machine.start coco3 --args "--becker=HOST:PORT"

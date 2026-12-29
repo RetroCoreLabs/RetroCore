@@ -310,6 +310,37 @@ namespace RetroCore.Machines.C128.Tests
         }
 
         /// <summary>
+        /// The short cut takes the same names as the drive does over the bus: a name in use is
+        /// refused and the old file stays, and <c>@0:</c> replaces it. Before 2026-12-28 the
+        /// first wrote over the file and the second made a file called @0:MINE.
+        /// </summary>
+        [Test]
+        public void SaveTrap_NameInUseIsRefused_AndAtSignReplaces()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "c128_save_" + Path.GetRandomFileName());
+            Directory.CreateDirectory(folder);
+            try
+            {
+                string file = Path.Combine(folder, "MINE.prg");
+                InvokeSaveTrap(folder, "MINE", 0x2000, 0x2010, readOnly: false);
+                byte[] first = File.ReadAllBytes(file);
+
+                C128Machine again = InvokeSaveTrap(folder, "MINE", 0x2000, 0x2004, readOnly: false);
+                Assert.That(again.Cpu.Registers.State.C, Is.True, "the name is in use");
+                Assert.That(File.ReadAllBytes(file), Is.EqualTo(first));
+
+                C128Machine replaced = InvokeSaveTrap(folder, "@0:MINE", 0x2000, 0x2004, readOnly: false);
+                Assert.That(replaced.Cpu.Registers.State.C, Is.False, "replaced");
+                Assert.That(Directory.GetFiles(folder), Is.EqualTo(new string[] { file }));
+                Assert.That(File.ReadAllBytes(file), Has.Length.EqualTo(6), "load address and four bytes");
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        /// <summary>
         /// The file name is read in the KERNAL's name bank ($C7), not through the configuration
         /// the processor has at the call. This is how BASIC 7.0 calls LOAD: measured at the
         /// trap for <c>LOAD"TEST",8,1</c> (US KERNAL, 2026-12-26) the configuration was $00,

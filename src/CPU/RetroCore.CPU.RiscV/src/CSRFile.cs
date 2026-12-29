@@ -260,6 +260,22 @@ namespace RetroCore.CPU.RiscV
         /// </remarks>
         public byte TriggerArm;
 
+        /// <summary>
+        /// The debugger's watch over the program's data, or null. It is told of each load and store by
+        /// <see cref="Trigger.Fires"/>, so it arms <see cref="TriggerArm"/>.
+        /// </summary>
+        internal LogicalAccessWatch? DataWatch
+        {
+            get => _dataWatch;
+            set
+            {
+                _dataWatch = value;
+                RebuildTriggerArm();
+            }
+        }
+
+        private LogicalAccessWatch? _dataWatch;
+
         // ── Supervisor mode (Vol II chapter "Supervisor-Level ISA"). Exists only with IsaExtensions.S. ──
 
         /// <summary>
@@ -1930,7 +1946,7 @@ namespace RetroCore.CPU.RiscV
         private void RebuildTriggerArm()
         {
             uint modes = MCONTROL_M | MCONTROL_U | (HasS ? MCONTROL_S : 0u);
-            byte arm = 0;
+            byte arm = _dataWatch != null ? (byte)(MCONTROL_STORE | MCONTROL_LOAD) : (byte)0;
             for (int i = 0; i < Triggers; i++)
             {
                 ulong t = TriggerTdata1[i];

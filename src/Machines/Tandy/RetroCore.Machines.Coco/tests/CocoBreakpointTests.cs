@@ -28,6 +28,14 @@ namespace RetroCore.Machines.Coco.Tests
         [Test]
         public void Coco3() => Check(new Coco3Machine());
 
+        /// <summary>A data breakpoint on a plain address stops the machine.</summary>
+        [Test]
+        public void ADataBreakpoint_StopsTheMachine()
+        {
+            Coco3Machine machine = new Coco3Machine();
+            LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For6809(Program, Program + 0x100));
+        }
+
         private static void Check(CocoMachineBase machine)
         {
             for (int i = 0; i < Code.Length; i++) machine.Bus.WriteMemory((uint)(Program + i), Code[i]);

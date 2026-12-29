@@ -5,28 +5,14 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-using System;
-using System.IO;
-
-using NUnit.Framework;
-
-using RetroCore.Abstractions.Machines;
-using RetroCore.Abstractions.Paths;
 using RetroCore.Testing;
 
 namespace RetroCore.Machines.Sun4m.Tests
 {
     /// <summary>
-    /// The SunOS disk images the Sun-4m tests start from.
+    /// The SunOS disk images of the Sun-4m; <see cref="SunDiskImages"/> says where they are kept and
+    /// that a test mounts only copies.
     /// </summary>
-    /// <remarks>
-    /// The images are not kept in the repository. They are looked for in one place, the folder
-    /// the program's disk picker opens for a Sun-4m
-    /// (<c>&lt;data folder&gt;/Machines/Sun4m/Media/HardDisks</c>), with the shared lookup
-    /// <see cref="TestRoms.InstalledFolder"/>. A test that needs one FAILS when it is not there.
-    /// A running SunOS writes to its disk, so a test never mounts the kept image: it mounts a copy
-    /// (<see cref="CopyOf"/>) and deletes that afterwards.
-    /// </remarks>
     internal static class Sun4mDiskImages
     {
         /// <summary>
@@ -34,9 +20,15 @@ namespace RetroCore.Machines.Sun4m.Tests
         /// </summary>
         public const string LxConfigured = "LX_SunOS-4-1-4_configured.img";
 
-        // The folder the copies are made in, beside the test program: the images are 2 GB each,
-        // and the system's temporary folder can be kept in memory.
-        private const string CopyFolder = "DiskCopies";
+        /// <summary>
+        /// The same SunOS, halted by root: a boot finds nothing to repair.
+        /// </summary>
+        public const string LxClean = "LX_SunOS-4-1-4_clean.img";
+
+        /// <summary>
+        /// SunOS 4.1.4 with SunView, halted by root.
+        /// </summary>
+        public const string LxSunView = "SunOS-4-1-4_sunview.img";
 
         /// <summary>
         /// The folder the images are kept in, whether it is there or not.
@@ -44,7 +36,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         /// <returns>
         /// The full path.
         /// </returns>
-        public static string Folder() => Path.Combine(RetroCorePaths.GetRoot(), FolderUnderDataRoot());
+        public static string Folder() => SunDiskImages.Folder(typeof(Sun4mLxMachine));
 
         /// <summary>
         /// Gives the full path of a kept image, and fails the test when it is not there.
@@ -53,38 +45,8 @@ namespace RetroCore.Machines.Sun4m.Tests
         /// The image's file name.
         /// </param>
         /// <returns>
-        /// The full path. Not to be mounted for writing: see <see cref="CopyOf"/>.
+        /// The full path.
         /// </returns>
-        public static string Require(string fileName)
-        {
-            return Path.Combine(TestRoms.InstalledFolder("Sun-4m", FolderUnderDataRoot(), fileName), fileName);
-        }
-
-        /// <summary>
-        /// Makes a writable copy of an image, on the same disk as the test program.
-        /// </summary>
-        /// <param name="image">
-        /// The full path of the image to copy.
-        /// </param>
-        /// <returns>
-        /// The full path of the copy; the caller deletes it.
-        /// </returns>
-        public static string CopyOf(string image)
-        {
-            string folder = Path.Combine(AppContext.BaseDirectory, CopyFolder);
-            Directory.CreateDirectory(folder);
-            string copy = Path.Combine(folder, Path.GetFileNameWithoutExtension(image) + "-" + Guid.NewGuid().ToString("N") + ".img");
-            File.Copy(image, copy);
-            File.SetAttributes(copy, FileAttributes.Normal);
-            return copy;
-        }
-
-        // The folder the program's own disk picker opens for this machine, seen from the data folder.
-        private static string FolderUnderDataRoot()
-        {
-            return Path.GetRelativePath(
-                RetroCorePaths.GetRoot(),
-                RetroCorePaths.GetDeclaredMediaPath(typeof(Sun4mLxMachine), MachineMediaType.HardDisks));
-        }
+        public static string Require(string fileName) => SunDiskImages.Require(typeof(Sun4mLxMachine), fileName);
     }
 }

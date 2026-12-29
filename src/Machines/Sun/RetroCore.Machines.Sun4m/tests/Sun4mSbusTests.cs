@@ -7,6 +7,7 @@
 
 using System;
 using RetroCore.Machines.Sun4m;
+using RetroCore.SystemBus;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.Sun4m.Tests
@@ -51,6 +52,25 @@ namespace RetroCore.Machines.Sun4m.Tests
             _sbus.SetLevel(2, 5, true);
 
             Assert.That(_slavio.IntCtl.MasterPending & (Level2 | Level5), Is.EqualTo(Level5));
+        }
+
+        // The GX drives SBIRQ5* (Single Chip GX/TGX Theory of Operations, Sun, July 1993); SunOS
+        // prints "cgsix0 at SBus slot 3 0x0 pri 9 (sbus level 5)" on the LX.
+        [Test]
+        public void GxCard_PullsLevel5_UntilTheDriverClearsItsInterrupt()
+        {
+            Sun4mGxCard card = new Sun4mGxCard(Sun4mSbus.SlotBase(3), 0x0010_0000u, "GX");
+            _sbus.Connect(null, null, static () => 0);
+            _sbus.Slot(3).Plug(card);
+            _sbus.Install(new MachineBuilder().Memory().Space(0, "Physical"));
+            uint hcmiscLow = card.Gx.StartAddress + 0x10181B;
+
+            card.Gx.WriteByte(hcmiscLow, 0xA4);
+            card.Gx.Tick();
+            Assert.That(_slavio.IntCtl.MasterPending, Is.EqualTo(Level5));
+
+            card.Gx.WriteByte(hcmiscLow, 0xB4);
+            Assert.That(_slavio.IntCtl.MasterPending, Is.EqualTo(0u));
         }
 
         [Test]

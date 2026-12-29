@@ -70,6 +70,14 @@ namespace RetroCore.Machines.AppleI.Tests
         [Test]
         public void DataBreakpoint_LosesNoTime() => BreakpointCheck.DataBreakpointLosesNoTime(Looping());
 
+        /// <summary>A data breakpoint on a plain address stops the machine.</summary>
+        [Test]
+        public void DataBreakpoint_StopsAtTheProgramsAddress()
+        {
+            AppleIMachine machine = Looping();
+            LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For6502(Program, Program + 0x100));
+        }
+
         /// <summary>The tape goes on after the reset button, and after switching off and on.</summary>
         [TestCase(false)]
         [TestCase(true)]

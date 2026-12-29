@@ -33,7 +33,7 @@ namespace RetroCore.Desktop.Controls
     /// Mac. With the Windows arrow gone the user steers by the guest's arrow, and the guest arrow
     /// lags and drifts from the real pointer, so the real pointer would leave the display while
     /// the user still thinks it is inside. A held pointer keeps sending motion to the display;
-    /// Ctrl+Alt+End gives it back, and the status bar says so.</para>
+    /// Ctrl+Alt+G gives it back, and the status bar says so.</para>
     /// </remarks>
     public static class HostCursorPolicy
     {

@@ -7,6 +7,7 @@
 
 using System;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Persistence;
 using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Base;
 using RetroCore.Common;
@@ -154,7 +155,7 @@ namespace RetroCore.Chips.NationalSemi
         PartNumber = "MM58167B",
         Year = 1982)]
     [ChipRegisterMap(typeof(RTCAddress), Stride = 2)]
-    public class MM58167B : ChipBase, IMemoryDevice, IWakeableDevice
+    public class MM58167B : ChipBase, IMemoryDevice, IWakeableDevice, IBatteryBackedMemory
     {
         /// <summary>
         /// The chip's crystal, and the rate a machine clocks it at: "The time base is a 32.768 kHz
@@ -175,6 +176,11 @@ namespace RetroCore.Chips.NationalSemi
         readonly uint _startAddress;
         readonly uint _length;
         ushort _memoryType;
+
+        // The 56 bits of RAM (registers 8 to 15): the file they are kept in, and whether the
+        // guest has written them since they were last saved.
+        readonly string _nvramId;
+        bool _ramDirty;
 
         /// <summary>
         /// Create an MM58167B real-time clock.
@@ -198,9 +204,13 @@ namespace RetroCore.Chips.NationalSemi
         /// The time the counters start at and the chip's clock rate; null means the host's time at
         /// this moment and <see cref="CrystalHz"/>. See <see cref="SetClockSource"/>.
         /// </param>
+        /// <param name="nvramId">
+        /// The name of the file a machine keeps the chip's RAM in (without <c>.bin</c>).
+        /// </param>
         public MM58167B(uint startAddress = 0, uint length = Window, string name = "RTC MM58167B",
-            MM58167BClockSource? clock = null)
+            MM58167BClockSource? clock = null, string nvramId = "mm58167b")
         {
+            _nvramId = nvramId;
             Name = name;
             _startAddress = startAddress;
             _length = length;
@@ -269,7 +279,14 @@ namespace RetroCore.Chips.NationalSemi
             _setTime = dateTime;
             _countersHoldATime = true;
             _machineClocks = 0;
+            _counterReadAt = NoCounterRead;
             LoadCounters(dateTime);
+        }
+
+        // Whole milliseconds since the counters were set: a new one is a pulse of the 1 kHz clock.
+        private long Milliseconds()
+        {
+            return (CurrentTime() - _setTime).Ticks / TimeSpan.TicksPerMillisecond;
         }
 
         /// <summary>
@@ -326,6 +343,10 @@ namespace RetroCore.Chips.NationalSemi
 
         /// <summary>Clocks since <see cref="_setTime"/>.</summary>
         private long _machineClocks;
+
+        // The millisecond of the first counter read since the status bit was last read.
+        private const long NoCounterRead = -1;
+        private long _counterReadAt = NoCounterRead;
 
         /// <summary>The time the counters were last set to.</summary>
         private DateTime _setTime;
@@ -433,6 +454,7 @@ namespace RetroCore.Chips.NationalSemi
                 case RTCAddress.CounterDayOfMonth:
                 case RTCAddress.CounterMonth:
                     value = _rtcCounter[address];
+                    if (!peek && _counterReadAt == NoCounterRead) _counterReadAt = Milliseconds();
                     break;
                 case RTCAddress.RAMMilliseconds:
                 case RTCAddress.RAMHundredthsAndTenthsOfSeconds:
@@ -454,7 +476,11 @@ namespace RetroCore.Chips.NationalSemi
                 case RTCAddress.RAMReset:
                     break;
                 case RTCAddress.StatusBit:
-                    value = 0;
+                    // "The status bit is set if this 1 kHz clock occurs during or after any counter
+                    // read", and the read of this register resets it (National Real Time Clock
+                    // Handbook, 1989, MM58167B).
+                    value = (byte)(_counterReadAt != NoCounterRead && _counterReadAt != Milliseconds() ? 1 : 0);
+                    if (!peek) _counterReadAt = NoCounterRead;
                     break;
                 case RTCAddress.GOCommand:
                     break;
@@ -549,6 +575,7 @@ namespace RetroCore.Chips.NationalSemi
                 Logger.Log($"MM58167B: Write to {r} value 0x{value:X2}", Logger.LogLevel.Device);
 
             _regs[address] = value;
+            if (r >= RTCAddress.RAMMilliseconds && r <= RTCAddress.RAMMonths) _ramDirty = true;
 
             switch (r)
             {
@@ -658,6 +685,39 @@ namespace RetroCore.Chips.NationalSemi
         /// chip-local offset and forwards to <see cref="Write(uint, byte)"/>.
         /// </summary>
         public void WriteByte(uint address, byte value) => Write(address - _startAddress, value);
+
+        // ── IBatteryBackedMemory ──────────────────────────────────────────
+        // Only the RAM: "56 bits of RAM are contained on-chip. These can be used for any necessary
+        // power down storage" (data sheet, see the top of this file). The counters are not in it:
+        // they start at the time the machine gives, not at the time it was switched off.
+
+        /// <inheritdoc/>
+        public string NvramId => _nvramId;
+
+        /// <inheritdoc/>
+        public int NvramSize => RTCAddress.RAMMonths - RTCAddress.RAMMilliseconds + 1;
+
+        /// <inheritdoc/>
+        public bool NvramDirty => _ramDirty;
+
+        /// <inheritdoc/>
+        public byte[] GetNvramSnapshot() => _regs.AsSpan((int)RTCAddress.RAMMilliseconds, NvramSize).ToArray();
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A file shorter than the RAM leaves the rest as it is.
+        /// </remarks>
+        public void LoadNvramSnapshot(ReadOnlySpan<byte> data)
+        {
+            int count = Math.Min(data.Length, NvramSize);
+            data.Slice(0, count).CopyTo(_regs.AsSpan((int)RTCAddress.RAMMilliseconds, count));
+        }
+
+        /// <inheritdoc/>
+        public void ClearNvramDirty()
+        {
+            _ramDirty = false;
+        }
 
         // ── Nested types ──────────────────────────────────────────────────
 

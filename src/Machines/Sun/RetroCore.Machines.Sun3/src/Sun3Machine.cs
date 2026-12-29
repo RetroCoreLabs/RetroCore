@@ -161,7 +161,7 @@ namespace RetroCore.Machines.Sun3
     // serial mouse, so the Windows arrow and the Sun arrow drift apart; turning this off hides
     // the Windows one over the screen. On by default so nothing changes until the user asks.
     [MachineOption(Name = AbsolutePointerOptions.HostCursor, Kind = MachineOptionKind.Bool, Default = "true", RequiresReset = false,
-        Description = "Keep the Windows mouse cursor visible over the Sun screen. Turn OFF when running SunView, which draws its own arrow: the host hides its cursor over the display, and the first click holds the mouse for the machine (Ctrl+Alt+End gives it back).")]
+        Description = "Keep the Windows mouse cursor visible over the Sun screen. Turn OFF when running SunView, which draws its own arrow: the host hides its cursor over the display, and the first click holds the mouse for the machine (Ctrl+Alt+G gives it back).")]
     // What serial port B (ttyb) is connected to: a terminal tab or a serial printer. Sun-3
     // Architecture Manual Rev 2.0 (May 1985), section 5.10 "Serial Port" (p.29): the serial ports
     // are a Zilog 8530 SCC, channel A to UART A and channel B to UART B, clocked at 4.9152 MHz.
@@ -292,10 +292,8 @@ namespace RetroCore.Machines.Sun3
         /// </summary>
         private readonly SunSerialMouse _mouse;
         private readonly Z8530SCC _sccConsole;
-        private readonly byte[] _eepromData;
-
-        /// <summary>The OBIO EEPROM device the PROM reads; holds its own copy of <see cref="_eepromData"/>.</summary>
-        private RAM? _eepromDevice;
+        /// <summary>The OBIO EEPROM device the PROM reads; the framework keeps it in a file.</summary>
+        private readonly Sun3Eeprom _eeprom;
         private readonly Intersil7170 _rtc;
         private readonly Sun3MemoryErrorRegister _memErr;
         private readonly Sun3InterruptRegister _intReg;
@@ -781,8 +779,7 @@ namespace RetroCore.Machines.Sun3
             _uartBypass = new Sun3UartBypassRegister(_sccConsole);
             bundle.Bus.GetSpaceMapper(SpaceControl).InstallDevice(_uartBypass, _uartBypass.Name);
 
-            // EEPROM/NVRAM -- 2 KB at 0x040000. Backed by a plain byte[]
-            // in OBIO; the PROM probes EE_PATTERN at offset 0xB8 == 0xAA55
+            // EEPROM/NVRAM -- 2 KB at 0x040000. The PROM probes EE_PATTERN at offset 0xB8 == 0xAA55
             // to recognise the EEPROM and reads eed_memsize / eed_console /
             // eed_bootdev to drive the POST memory test, console-routing
             // decision and default-boot. Seed the canonical Sun-3 EEPROM
@@ -791,8 +788,13 @@ namespace RetroCore.Machines.Sun3
             // "Warning: EEPROM not initialized", reports
             // "Testing 0 Megabytes", and spins on EEPROM checksum
             // validation before ever reaching print_banner.
-            _eepromData = new byte[0x800];
-            InitializeEeprom(_eepromData, config.RamSizeBytes, SelectConsoleDevice(config));
+            byte[] factorySettings = new byte[Sun3Eeprom.Bytes];
+            InitializeEeprom(factorySettings, config.RamSizeBytes, SelectConsoleDevice(config));
+            // One file per model: the memory size in it differs. The file, when there is one, takes
+            // the place of the factory settings, as an EEPROM keeps what software last wrote.
+            _eeprom = new Sun3Eeprom(Sun3_OBIO_EEPROM, factorySettings, "sun3-" + config.ConfigId + "-eeprom");
+            RegisterNonVolatileMemory(_eeprom);
+            LoadNonVolatileMemory();
 
             // Intersil ICM7170 RTC at 0x060000. The legacy uses size=0x12
             // (18 registers) with no address shift. One Tick() per hundredth of a second:
@@ -1665,13 +1667,7 @@ namespace RetroCore.Machines.Sun3
             obio.InstallDevice(_sccKeyboard, _sccKeyboard.Name);
             obio.InstallDevice(_sccConsole, _sccConsole.Name);
             // EEPROM/NVRAM -- 2 KB at OBIO 0x040000.
-            // The RAM constructor COPIES the seed array, so the bytes the PROM
-            // reads live in eeprom.RawData, not in _eepromData. Keep the device
-            // so a later eed_console patch (TryApplyDisplayMode) lands where
-            // the PROM looks.
-            RAM eeprom = new RAM(0x0004_0000, 0x800, _eepromData, "EEPROM");
-            _eepromDevice = eeprom;
-            obio.InstallDevice(eeprom, eeprom.Name);
+            obio.InstallDevice(_eeprom, _eeprom.Name);
             obio.InstallDevice(_rtc, _rtc.Name);
             obio.InstallDevice(_memErr, _memErr.Name);
             obio.InstallDevice(_intReg, _intReg.Name);
@@ -1685,7 +1681,7 @@ namespace RetroCore.Machines.Sun3
             // (see WireUnmappedAccessPolicies).
             MarkObioSlots(_sccKeyboard);
             MarkObioSlots(_sccConsole);
-            MarkObioSlots(eeprom);
+            MarkObioSlots(_eeprom);
             MarkObioSlots(_rtc);
             MarkObioSlots(_memErr);
             MarkObioSlots(_intReg);
@@ -1703,7 +1699,7 @@ namespace RetroCore.Machines.Sun3
             // chip is installed and ticking.
             bus.RegisterDevice(_sccKeyboard);
             bus.RegisterDevice(_sccConsole);
-            bus.RegisterDevice(eeprom);
+            bus.RegisterDevice(_eeprom);
             bus.RegisterDevice(_rtc);
             bus.RegisterDevice(_memErr);
             bus.RegisterDevice(_intReg);
@@ -2238,14 +2234,10 @@ namespace RetroCore.Machines.Sun3
             // validates the diag XOR checksum at EE_CHK_DIAG before trusting
             // any of the diag-section values).
             //
-            // Patch the LIVE EEPROM (the RAM device's own array). Until
-            // 2026-10-24 this patched _eepromData, the seed array the RAM
-            // constructor had already copied, so the PROM never saw the new
-            // eed_console byte; display=serial only worked because the bwtwo
-            // was also taken off the bus and the PROM fell back to ttya.
-            byte[] liveEeprom = _eepromDevice!.RawData;
-            EepromSet(liveEeprom, EE_CONSOLE, consoleDevice);
-            EepromUpdateChecksum(liveEeprom, EE_SECT_DIAG, EE_CHK_DIAG);
+            // Patch the live EEPROM, not the array it was made from: the PROM reads
+            // the device. The file keeps the byte software set, see ReplaceConsole.
+            _eeprom.ReplaceConsole(consoleDevice);
+            EepromUpdateChecksum(_eeprom.RawData, EE_SECT_DIAG, EE_CHK_DIAG);
 
             // Legacy MachineSun3.SetCpuConfigValue("display", "serial") does
             // THREE things: HasMonoDisplay=false, HasColorDisplay=false, and
@@ -2670,7 +2662,10 @@ namespace RetroCore.Machines.Sun3
         /// </returns>
         public override long Run(int maxInstructions)
         {
-            return RunScheduled(new BoardStep(_cpu, DeviceScheduler!), maxInstructions);
+            long executed = RunScheduled(new BoardStep(_cpu, DeviceScheduler!), maxInstructions);
+            // Writes the EEPROM to its file a while after software changed it.
+            ServiceNonVolatileMemory(executed);
+            return executed;
         }
 
         /// <summary>

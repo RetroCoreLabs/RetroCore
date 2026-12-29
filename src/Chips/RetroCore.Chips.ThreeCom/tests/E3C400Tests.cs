@@ -200,7 +200,8 @@ namespace RetroCore.Chips.ThreeCom.Tests
             int statusHi = chip.Read(0x1000);
             int statusLo = chip.Read(0x1001);
             int status = (statusHi << 8) | statusLo;
-            Assert.That(status & E3C400.RX_ADDRMATCH, Is.Not.Zero, "ADDRMATCH should be set");
+            Assert.That(status & E3C400.RX_ADDRMATCH, Is.Zero, "0 = the destination is the station address (manual p. 4-6)");
+            Assert.That(status & E3C400.RX_BROADCAST, Is.Not.Zero, "1 = not a broadcast (p. 4-7)");
             Assert.That(status & E3C400.RX_DOFF, Is.GreaterThan(2), "DOFF should indicate data present");
         }
 
@@ -246,7 +247,8 @@ namespace RetroCore.Chips.ThreeCom.Tests
             int statusHi = chip.Read(0x1000);
             int statusLo = chip.Read(0x1001);
             int status = (statusHi << 8) | statusLo;
-            Assert.That(status & E3C400.RX_BROADCAST, Is.Not.Zero, "BROADCAST flag should be set");
+            Assert.That(status & E3C400.RX_BROADCAST, Is.Zero, "0 = a broadcast (manual p. 4-7)");
+            Assert.That(status & E3C400.RX_ADDRMATCH, Is.Not.Zero, "1 = not the station address (p. 4-6)");
         }
 
         [Test]
@@ -273,6 +275,71 @@ namespace RetroCore.Chips.ThreeCom.Tests
             bool accepted = chip.ReceivePacket(frame, 0, frame.Length);
 
             Assert.That(accepted, Is.True, "PA=0 should accept all packets");
+        }
+
+        /// <summary>
+        /// The packet classes of the PA field, manual p. 4-8: 0 to 2 all, 3 to 5 mine and multicast,
+        /// 6 to 8 mine and broadcast. "Broadcast is a special case of multicast" (note 2, p. 4-7).
+        /// </summary>
+        [Test]
+        public void Receive_PacketClasses([Range(0, 8)] int pa)
+        {
+            byte[] multicast = { 0x01, 0x00, 0x5E, 0x00, 0x00, 0x01 };
+            Assert.That(Accepts(pa, TestMAC), Is.True, "mine");
+            Assert.That(Accepts(pa, BroadcastMAC), Is.True, "broadcast");
+            Assert.That(Accepts(pa, multicast), Is.EqualTo(pa <= 5), "multicast");
+            Assert.That(Accepts(pa, new byte[] { 0x08, 0x00, 0x20, 0x09, 0x09, 0x09 }), Is.EqualTo(pa <= 2), "another station");
+        }
+
+        private static bool Accepts(int pa, byte[] destination)
+        {
+            E3C400 chip = CreateChip();
+            chip.Write(0, 0x40);
+            chip.Write(1, (byte)pa);
+            byte[] frame = BuildFrame(destination, OtherMAC, new byte[46]);
+            return chip.ReceivePacket(frame, 0, frame.Length);
+        }
+
+        /// <summary>
+        /// "The received packet minus the preamble starts immediately after the buffer header" (p. 4-5),
+        /// so the four check bytes stay, and the header gives the offset of the first free byte after them.
+        /// </summary>
+        [Test]
+        public void Receive_KeepsTheFrameCheckSequence()
+        {
+            E3C400 chip = CreateChip();
+            chip.Write(0, 0x40);
+            chip.Write(1, 0x07);
+            byte[] frame = BuildFrame(TestMAC, OtherMAC, new byte[46]);
+            chip.ReceivePacket(frame, 0, frame.Length);
+
+            int free = ((chip.Read(0x1000) << 8) | chip.Read(0x1001)) & E3C400.RX_DOFF;
+            Assert.That(free, Is.EqualTo(2 + 60 + 4));
+            // A CRC-32 run over a frame and its own check bytes, low byte first, always ends in this value.
+            uint crc = 0xFFFFFFFF;
+            for (int i = 2; i < free; i++)
+            {
+                crc ^= chip.Read(0x1000 + i);
+                for (int bit = 0; bit < 8; bit++)
+                    crc = (crc >> 1) ^ ((crc & 1) != 0 ? 0xEDB88320u : 0);
+            }
+            Assert.That(crc, Is.EqualTo(0xDEBB20E3));
+        }
+
+        /// <summary>
+        /// The address ROM and RAM are the first six bytes of an eight byte block, repeated through
+        /// their region; a read of the backoff counter gives the control register (p. 4-9).
+        /// </summary>
+        [Test]
+        public void Regions_RepeatAsTheManualSays()
+        {
+            E3C400 chip = CreateChip();
+            chip.Write(0x601, 0x5A);
+            chip.Write(1, 0x07);
+            for (int i = 0; i < 6; i++)
+                Assert.That(chip.Read(0x5F8 + i), Is.EqualTo(TestMAC[i]), "address ROM byte " + i);
+            Assert.That(chip.Read(0x7F9), Is.EqualTo(0x5A), "address RAM, last block");
+            Assert.That((chip.Read(2) << 8) | chip.Read(3), Is.EqualTo(chip.CSR), "MEBACK reads as MECSR");
         }
 
         [Test]
@@ -317,7 +384,7 @@ namespace RetroCore.Chips.ThreeCom.Tests
             byte[] frame1 = BuildFrame(TestMAC, OtherMAC, new byte[] { 0x01 });
             byte[] frame2 = BuildFrame(TestMAC, OtherMAC, new byte[] { 0x02 });
 
-            // First packet should go to A (TME behavior: A first when both available)
+            // First packet should go to A (A first when both are free: what the board does then is not in the manual)
             chip.ReceivePacket(frame1, 0, frame1.Length);
             Assert.That(chip.CSR & E3C400.CSR_ABSW, Is.Zero, "First packet to A");
             Assert.That(chip.CSR & E3C400.CSR_BBSW, Is.Not.Zero, "B still available");
@@ -486,13 +553,13 @@ namespace RetroCore.Chips.ThreeCom.Tests
             Assert.That(irqFired, Is.True, "BINT must fire interrupt when buffer B receives a packet");
         }
 
-        [Test, Ignore("JAM (collision) bit is never set by the emulator — no virtual collision domain. JINT therefore never fires. Real 3C400 raises JAM on a transmit collision; implement when collision modelling is added (see Limitations §4 in E3C400.cs).")]
+        [Test, Ignore("JAM (collision) bit is never set by the emulator — no virtual collision domain. JINT therefore never fires. Real 3C400 raises JAM on a transmit collision; implement when collision modelling is added.")]
         public void CSR_JINT_AssertedOnTransmitCollision_FiresInterrupt()
         {
             Assert.Fail("Implement when JAM/JINT path is wired.");
         }
 
-        [Test, Ignore("Receive status word never sets RX_FCSERR — the emulator does not compute or verify the Ethernet FCS on inbound frames (see Limitations §5 in E3C400.cs). Real chip flips RX_FCSERR on a CRC mismatch. Implement when FCS verification is wired.")]
+        [Test, Ignore("Receive status word never sets RX_FCSERR — the emulator does not compute or verify the Ethernet FCS on inbound frames. Real chip flips RX_FCSERR on a CRC mismatch. Implement when FCS verification is wired.")]
         public void Receive_BadFCS_SetsRX_FCSERR_Bit()
         {
             Assert.Fail("Implement when FCS verification is wired into ReceivePacket.");

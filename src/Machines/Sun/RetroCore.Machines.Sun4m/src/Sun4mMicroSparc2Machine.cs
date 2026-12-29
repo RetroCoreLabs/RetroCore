@@ -125,6 +125,7 @@ namespace RetroCore.Machines.Sun4m
         private readonly MicroSparc2MemoryRequests _memoryRequests;
         // True while an ASI 0x20 load is being made: the only load the MFSR read is answered for.
         private bool _bypassReadInProgress;
+        private bool _unsettledMemoryFaultLogged;
         private readonly byte[] _promData;
         private readonly BytewideEprom _eprom;
         private readonly MicroSparc2DramBank[] _dramBanks;
@@ -145,12 +146,6 @@ namespace RetroCore.Machines.Sun4m
 
         // The ttyb setting (terminal or serial printer) and the printer on it.
         private readonly Z8530PrinterPorts _serialPrinters;
-
-        // ASSUMPTION, not a documented value: the SBus clock the DMA2 parallel port's transfer
-        // timing counts. On the SS-5 the CPU clocks per SBus clock come from TRCR SBSP, which
-        // the PROM sets at run time; 85 MHz / 4 is used here (Nuget BUGS.md, Sun-4m parallel
-        // port SBus clock row). It sets only how long a byte takes on the port.
-        private const double Ss5SbusClockHz = 21_250_000;
 
         // The parallel port and ttyb, as the printer lists hand them out.
         private readonly Sun4mPrinterPorts _printers;
@@ -377,7 +372,7 @@ namespace RetroCore.Machines.Sun4m
             // The caches are virtually tagged and looked up before any translation (chapters 6
             // and 7), so the machine takes every access in the default spaces; FLUSH clears an
             // instruction cache line (page 135).
-            _cachePath = new MicroSparc2CachePath(_mmu, _caches, ReadPhysicalSized, WritePhysicalSized);
+            _cachePath = new MicroSparc2CachePath(_mmu, _caches, ReadPhysicalSized, WritePhysicalSized, ReadPhysicalForFill);
             _memoryRequests = new MicroSparc2MemoryRequests(_mmu, InstructionsFinished, CurrentInstructionWord);
             _cachePath.Requests = _memoryRequests;
             // S of a walk access is the CPU's mode when the walk is made (page 97).
@@ -423,10 +418,17 @@ namespace RetroCore.Machines.Sun4m
             EnableDeviceScheduler(config.CpuClockHz);
             _slavio.Schedule(this);
             _slavioTimer.ReadSampleTime = CounterReadSampleTime;
-            _dma2.Schedule(this, Ss5SbusClockHz);
+            _dma2.Schedule(this, config.SbusClockHz);
             // No DVMA path: the only card fitted here, the GX, is no SBus master.
             _sbus.Connect(read: null, write: null, ReadEmulatedNanoseconds);
             _sbus.Schedule(this);
+
+            // The MK48T08 is battery backed: what the PROM keeps in it (its settings, such as
+            // boot-device and diag-switch?) is still there at the next power-on. One file per
+            // model, as the models share the Sun4m folder.
+            _nvram.NvramId = config.ConfigId + "-mk48t08";
+            RegisterNonVolatileMemory(_nvram);
+            LoadNonVolatileMemory();
 
             Reset();
         }
@@ -606,9 +608,18 @@ namespace RetroCore.Machines.Sun4m
         /// <param name="button2">
         /// Right button held.
         /// </param>
+        /// <param name="button3">
+        /// Middle button held.
+        /// </param>
+        public void MoveThreeButtonPointer(int deltaX, int deltaY, bool button1, bool button2, bool button3)
+        {
+            _slavio.MoveThreeButtonPointer(deltaX, deltaY, button1, button2, button3);
+        }
+
+        /// <inheritdoc/>
         public void MovePointer(int deltaX, int deltaY, bool button1, bool button2)
         {
-            _slavio.MovePointer(deltaX, deltaY, button1, button2);
+            MoveThreeButtonPointer(deltaX, deltaY, button1, button2, false);
         }
 
         /// <summary>
@@ -764,7 +775,10 @@ namespace RetroCore.Machines.Sun4m
                 EnterStopped();
                 return 0;
             }
-            return RunScheduled(new BoardStep(this), maxInstructions);
+            long executed = RunScheduled(new BoardStep(this), maxInstructions);
+            // Writes the battery memory to its file a while after software changed it.
+            ServiceNonVolatileMemory(executed);
+            return executed;
         }
 
         // ── Private methods ──────────────────────────────────────────────
@@ -951,7 +965,11 @@ namespace RetroCore.Machines.Sun4m
             uint promEnd = PromBase + (uint)promData.Length - 1;
             MicroSparcMemoryDataBus dataBus = new MicroSparcMemoryDataBus();
             Ss5StoreSize storeSize = new Ss5StoreSize();
-            MicroSparc2Mmu mmu = new MicroSparc2Mmu();
+            MicroSparc2Mmu mmu = new MicroSparc2Mmu
+            {
+                SbusClockDivisor = config.SbusClockDivisor,
+                MemorySpeedSelect = config.MemorySpeedSelect,
+            };
             MicroSparc2DramBank[] dramBanks = BuildDramBanks(config.RamSizeBytes, dataBus, storeSize, mmu);
 
             // The flat surface serves the MMU table walk; space 0 serves the CPU after translation.
@@ -1114,8 +1132,8 @@ namespace RetroCore.Machines.Sun4m
         ///  - slot 3 (PA 0x60000000 to 0x6FFFFFFF): the board's own devices, not an empty card slot.
         ///    The OpenBoot device tree of a real SS5 has power-management@4,a000000 and
         ///    SUNW,CS4231@4,c000000 (the PROM's SBus slot 4 is this select), and the PROM reads the
-        ///    AFX card present register at 0x6E000000. Only that register is built; any other
-        ///    address here stops the machine.
+        ///    AFX card present register at 0x6E000000. That register is built, and on the SS5 the
+        ///    sound (<see cref="Sun4mApcAudioCard"/>); any other address here stops the machine.
         ///  - a valid access in the 89C105 map that no built device answers (the floppy controller,
         ///    the generic port, the PROM past its image).
         ///  - the 89C100 (MACIO) windows for DMA2 0x78400000, the ESP 0x78800000, the LANCE
@@ -1143,6 +1161,20 @@ namespace RetroCore.Machines.Sun4m
                 2 => _bus.ReadPhysical16(physicalAddress, 0),
                 _ => _bus.ReadPhysical32(physicalAddress, 0),
             };
+        }
+
+        // One word of a line fill. Memory gives it together with the other word of its doubleword.
+        private uint ReadPhysicalForFill(uint physicalAddress, int sizeBytes)
+        {
+            _dataBus.LongwordCycles = true;
+            try
+            {
+                return ReadPhysicalSized(physicalAddress, sizeBytes);
+            }
+            finally
+            {
+                _dataBus.LongwordCycles = false;
+            }
         }
 
         // A physical write for the cache path, as the CPU made it before the caches were built.
@@ -1550,13 +1582,14 @@ namespace RetroCore.Machines.Sun4m
         /// <remarks>
         /// <para><b>Before asking the record</b></para>
         /// <see cref="MicroSparc2MemoryRequests"/> keeps the requests made so far. Two things it
-        /// cannot see are checked here, and each throws when it fails:
+        /// cannot see are checked here. When one fails, or the record itself does not settle the
+        /// answer, the last request recorded is given and the log says why, once:
         ///  - the read is an ASI 0x20 load: a translated load could walk the tables, a memory
         ///    request of its own, after the fetches before it.
         ///  - the fetches the chip can make before the load's data access (the instruction queue,
         ///    <see cref="FetchesAheadOfALoad"/>) make no memory request. They follow the
         ///    instruction path: the delay slot after a CALL or BA, then its target, whose address
-        ///    is computed in D (page 35). A conditional branch throws.
+        ///    is computed in D (page 35). A conditional branch fails the check.
         ///  - a JMPL or RETT after the load ends the path at its delay slot: it computes its target
         ///    in E (page 35), which is no earlier than the cycle the load starts its data access in
         ///    W, so the target fetch is not yet asked for while the load's data access waits; and
@@ -1564,6 +1597,27 @@ namespace RetroCore.Machines.Sun4m
         ///    Fetch" (Table 39, page 116). The target fetch and its table walk come after the read.
         /// </remarks>
         private Sun4mIommu.MemoryRequest LastMemoryRequest(bool forAddress)
+        {
+            try
+            {
+                return SettledLastMemoryRequest(forAddress);
+            }
+            catch (NotSupportedException notSettled)
+            {
+                // The registers are held only after a parity error (pages 96 and 98), so this value
+                // changes with every request and no software can depend on it. The SS4 PROM reads
+                // them all the same (ss4.bin, mfar@), and must not stop the emulator.
+                if (!_unsettledMemoryFaultLogged)
+                {
+                    _unsettledMemoryFaultLogged = true;
+                    Logger.Log($"[Sun4m] {_config.DisplayName}: {notSettled.Message} The last request recorded is given. This is said once.", Logger.LogLevel.Warning);
+                }
+                return _memoryRequests.LastRecorded();
+            }
+        }
+
+        // The request when the manual settles it; it throws when it does not.
+        private Sun4mIommu.MemoryRequest SettledLastMemoryRequest(bool forAddress)
         {
             uint pc = _cpu.State.PC;
             if (!_bypassReadInProgress)

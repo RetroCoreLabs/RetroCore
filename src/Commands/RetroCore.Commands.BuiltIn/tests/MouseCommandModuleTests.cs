@@ -136,6 +136,31 @@ namespace RetroCore.Commands.BuiltIn.Tests
             Assert.That(m.Moves[1], Is.EqualTo((0, 0, false, false)));
         }
 
+        /// <summary>A pointer machine whose mouse has a middle button.</summary>
+        private sealed class ThreeButtonMachine : IPointerInputMachine
+        {
+            public readonly List<(int dx, bool middle)> Moves = new List<(int, bool)>();
+
+            public void MovePointer(int deltaX, int deltaY, bool button1, bool button2)
+                => MoveThreeButtonPointer(deltaX, deltaY, button1, button2, false);
+
+            public void MoveThreeButtonPointer(int deltaX, int deltaY, bool button1, bool button2, bool button3)
+                => Moves.Add((deltaX, button3));
+        }
+
+        [Test]
+        public void Button_3_Is_Held_While_Dragging()
+        {
+            ThreeButtonMachine m = new ThreeButtonMachine();
+            Harness h = Setup(m);
+
+            h.Dispatcher.InvokeText("mouse.down 3", h.Ctx);
+            h.Dispatcher.InvokeText("mouse.move 7 0", h.Ctx);
+            h.Dispatcher.InvokeText("mouse.up 3", h.Ctx);
+
+            Assert.That(m.Moves, Is.EqualTo(new[] { (0, true), (7, true), (0, false) }));
+        }
+
         [Test]
         public void Invalid_Button_Reports_Error_And_Does_Not_Move()
         {

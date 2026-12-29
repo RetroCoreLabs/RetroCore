@@ -252,21 +252,18 @@ namespace RetroCore.Hosting.Machines.Config
         }
 
         /// <summary>
-        /// Whether a model has changes that are not saved into its setup: settings changed since
-        /// the setup was loaded or saved, or battery-backed memory (BIOS settings) that differs
-        /// from the setup's.
+        /// Whether a model has changes that are not saved into its setup: settings, cards, disks
+        /// and so on changed since the setup was loaded or saved.
         /// </summary>
         /// <remarks>
-        /// The running machine writes its battery-backed memory about once per emulated second;
-        /// a host asks the machine to write it (<c>SaveNonVolatileMemory(force: true)</c>) before
-        /// asking this, so the last change is seen.
+        /// Battery-backed memory (BIOS settings, a clock's settings) never counts: it is saved into
+        /// the setup by itself, as a real battery keeps it (Ronny, 2026-12-28).
         /// </remarks>
         /// <param name="machine">The model.</param>
         /// <returns>True when something would be lost by not saving.</returns>
         public bool HasUnsavedChanges(MachineConfigKey machine)
         {
             if (!machine.IsValid) return false;
-            if (_setups.NvramChanged(machine)) return true;
             if (!_changed.Contains(machine.CacheKey)) return false;
             // Marked changed, but a window that saves every page sets values that may be the same
             // as the setup's: then nothing would be lost.
@@ -382,8 +379,8 @@ namespace RetroCore.Hosting.Machines.Config
         }
 
         /// <summary>
-        /// Throws the unsaved changes of a model away: its settings and battery-backed memory go
-        /// back to what the setup in use holds.
+        /// Throws the unsaved changes of a model away: its settings go back to what the setup in
+        /// use holds. Battery-backed memory is always saved and stays as it is.
         /// </summary>
         /// <param name="machine">The model.</param>
         public void ThrowAwayChanges(MachineConfigKey machine)
@@ -391,7 +388,6 @@ namespace RetroCore.Hosting.Machines.Config
             if (!machine.IsValid) return;
             _machineCache.Remove(machine.CacheKey);
             _changed.Remove(machine.CacheKey);
-            _setups.RevertNvram(machine);
         }
 
         /// <summary>

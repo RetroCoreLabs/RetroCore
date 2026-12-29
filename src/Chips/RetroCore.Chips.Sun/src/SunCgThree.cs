@@ -45,7 +45,7 @@ namespace RetroCore.Chips.Sun
         /// <summary>
         /// Offset 0x0C -- RAMDAC overlay palette port.
         /// </summary>
-        [System.ComponentModel.Description("RAMDAC overlay palette -- not modelled: reads 0xFF, writes are ignored")]
+        [System.ComponentModel.Description("RAMDAC overlay palette -- stored; the board has no overlay plane, so it is never seen")]
         DacOverlay = 0x0C,
 
         /// <summary>
@@ -186,7 +186,7 @@ namespace RetroCore.Chips.Sun
     /// pixel clock of 92.9405 MHz and 65.96 Hz. <see cref="SunS4Video"/> has the interrupt and the monitor sense.
     /// <para><b>Not modelled</b></para>
     /// The cursor bus error, the oscillator select and divider, the transfer cycles, the RAMDAC's
-    /// control registers (read mask, blink) and overlay palette, the register window's repeats up to
+    /// control registers (read mask, blink) and the overlay palette, which are stored, the register window's repeats up to
     /// card offset 0x7FFFFF, and the reserved area from 0xC00000, which answers and does nothing.
     /// </remarks>
     [Chip(66,
@@ -223,24 +223,12 @@ namespace RetroCore.Chips.Sun
 
         private readonly SunS4Video _video = new SunS4Video(MemoryTypeOfTheVideoBoard);
 
-        private readonly byte[] _cmapR = new byte[256];
-        private readonly byte[] _cmapG = new byte[256];
-        private readonly byte[] _cmapB = new byte[256];
-        private readonly byte[] _dacControl = new byte[256];
+        private readonly SunBt458 _dac = new SunBt458();
 
         private DisplayCapabilities _capabilities;
         private DisplayStatistics _stats;
         private uint _registerBaseAddress;
         private bool _hasNewFrame;
-
-        private byte _dacAddress;
-
-        // 0, 1, 2: the next palette access is red, green, blue.
-        private int _dacComponent;
-
-        // A palette entry is stored only when its blue value is written (Programmer's Model, page 19).
-        private byte _heldRed;
-        private byte _heldGreen;
 
         /// <summary>
         /// The state of an output line.
@@ -290,7 +278,6 @@ namespace RetroCore.Chips.Sun
             _displayBuffer = new uint[width * height];
             _vram = new CgThreeVram(VideoMemorySize, $"{name}_VRAM");
             _video.OnInterrupt += state => OnIRQ?.Invoke(state);
-            LoadGreyPalette();
             _capabilities = new DisplayCapabilities
             {
                 Width = width,
@@ -393,7 +380,7 @@ namespace RetroCore.Chips.Sun
             uint offset = address - _registerBaseAddress;
             if (offset < SunS4Video.FirstRegister)
             {
-                WriteDac(offset & DacPortMask, value);
+                _dac.Write((int)(offset & DacPortMask) >> 2, value);
             }
             else if (offset < RegisterWindowSize)
             {
@@ -420,10 +407,10 @@ namespace RetroCore.Chips.Sun
                 return _displayBuffer;
             }
             ReadOnlySpan<byte> pixels = _vram.Bytes;
+            ReadOnlySpan<uint> colours = _dac.Argb;
             for (int i = 0; i < _displayBuffer.Length; i++)
             {
-                byte entry = pixels[i];
-                _displayBuffer[i] = Black | (uint)(_cmapR[entry] << 16) | (uint)(_cmapG[entry] << 8) | _cmapB[entry];
+                _displayBuffer[i] = colours[pixels[i]];
             }
             return _displayBuffer;
         }
@@ -461,11 +448,8 @@ namespace RetroCore.Chips.Sun
         {
             _vram.Reset();
             _video.Reset();
-            Array.Clear(_dacControl);
-            _dacAddress = 0;
-            _dacComponent = 0;
+            _dac.Reset();
             _hasNewFrame = false;
-            LoadGreyPalette();
         }
 
         private byte Read(uint address, bool peek)
@@ -475,83 +459,7 @@ namespace RetroCore.Chips.Sun
             {
                 return 0xFF;
             }
-            return offset < SunS4Video.FirstRegister ? ReadDac(offset & DacPortMask, peek) : _video.Read(offset);
-        }
-
-        private byte ReadDac(uint port, bool peek)
-        {
-            switch (port)
-            {
-                case (uint)SunCgThreeRegister.DacAddress:
-                    return _dacAddress;
-                case (uint)SunCgThreeRegister.DacPalette:
-                    byte value = _dacComponent switch
-                    {
-                        0 => _cmapR[_dacAddress],
-                        1 => _cmapG[_dacAddress],
-                        _ => _cmapB[_dacAddress],
-                    };
-                    if (!peek)
-                    {
-                        StepPalette();
-                    }
-                    return value;
-                case (uint)SunCgThreeRegister.DacControl:
-                    return _dacControl[_dacAddress];
-                default:
-                    return 0xFF;
-            }
-        }
-
-        private void WriteDac(uint port, byte value)
-        {
-            switch (port)
-            {
-                case (uint)SunCgThreeRegister.DacAddress:
-                    _dacAddress = value;
-                    _dacComponent = 0;
-                    return;
-                case (uint)SunCgThreeRegister.DacPalette:
-                    if (_dacComponent == 0)
-                    {
-                        _heldRed = value;
-                    }
-                    else if (_dacComponent == 1)
-                    {
-                        _heldGreen = value;
-                    }
-                    else
-                    {
-                        _cmapR[_dacAddress] = _heldRed;
-                        _cmapG[_dacAddress] = _heldGreen;
-                        _cmapB[_dacAddress] = value;
-                    }
-                    StepPalette();
-                    return;
-                case (uint)SunCgThreeRegister.DacControl:
-                    _dacControl[_dacAddress] = value;
-                    return;
-            }
-        }
-
-        private void StepPalette()
-        {
-            _dacComponent++;
-            if (_dacComponent == 3)
-            {
-                _dacComponent = 0;
-                _dacAddress++;
-            }
-        }
-
-        private void LoadGreyPalette()
-        {
-            for (int i = 0; i < 256; i++)
-            {
-                _cmapR[i] = (byte)i;
-                _cmapG[i] = (byte)i;
-                _cmapB[i] = (byte)i;
-            }
+            return offset < SunS4Video.FirstRegister ? _dac.Read((int)(offset & DacPortMask) >> 2, peek) : _video.Read(offset);
         }
 
         /// <summary>

@@ -299,7 +299,7 @@ namespace RetroCore.Machines.Sun4m
                 defaultDiskModel: "Sun3Disk",
                 defaultTapeModel: null,
                 defaultCdromModel: "GenericCDROM",
-                adjust: AdjustScsiPreset);
+                adjust: SunScsiDrives.Adjust);
             machine.Storage.RegisterSlot(
                 slot.Descriptor(ScsiControllerId, description),
                 mountHandler: slot.MountStream,
@@ -308,6 +308,7 @@ namespace RetroCore.Machines.Sun4m
                 mountTypedFileHandler: slot.MountFile,
                 suggestDeviceTypeHandler: slot.SuggestDeviceType,
                 describeUnitHandler: slot.Describe);
+            machine.Storage.SetImageSizes(ScsiControllerId, SunScsiDrives.NewDiskSizes);
         }
 
         /// <summary>
@@ -320,32 +321,6 @@ namespace RetroCore.Machines.Sun4m
             _enet.Reset();
             _parallel.Reset();
             _parallelPrinter.Reset();
-        }
-
-        /// <summary>
-        /// Tunes a preset before the target is created from it: every target's capacity follows
-        /// its image, and a CD-ROM reads 512-byte blocks.
-        /// </summary>
-        /// <param name="deviceType">
-        /// The device type the preset is for.
-        /// </param>
-        /// <param name="config">
-        /// The preset, changed in place.
-        /// </param>
-        private static void AdjustScsiPreset(string deviceType, SCSIDeviceConfig config)
-        {
-            // READ CAPACITY reports the real image size; a CD has no geometry to take it from.
-            config.CapacityFromImage = true;
-            if (deviceType == ScsiStorageSlot.CdromType)
-            {
-                // A drive strapped for 512-byte blocks at power-on, as the CD-ROM drives
-                // Sun shipped were: the Toshiba XM-3301/3401 FAQ ("Using a Toshiba 3401
-                // CD-ROM Drive on a SPARCstation") says Sun uses 512-byte blocks, that the
-                // SunOS sr driver does not handle 2048-byte sectors, and that drives shipped
-                // to Sun carry the Sun jumper-pad setting. The SunOS CD's own label also
-                // counts 512-byte blocks ("cyl 2048 alt 0 hd 1 sec 640").
-                config.SectorBytes = 512;
-            }
         }
 
         private void OnEnetResetChanged(bool asserted)

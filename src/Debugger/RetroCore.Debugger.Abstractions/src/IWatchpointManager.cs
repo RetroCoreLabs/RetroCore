@@ -25,8 +25,8 @@ namespace RetroCore.Debugger.Abstractions
     ///   </description></item>
     ///   <item><description>
     ///     <b>Virtual watchpoints</b> (CPUs with MMUs: MC68020+/68030, PowerPC,
-    ///     SPARC, ND-100/500, etc.): subscribe to the MMU's pre-translation event
-    ///     via <see cref="OnVirtualMemoryAccessed"/>. A programmer-facing debugger
+    ///     SPARC, ND-100/500, etc.): the CPU reports the program's data accesses by
+    ///     logical address to <see cref="OnVirtualMemoryAccessed"/>. A programmer-facing debugger
     ///     almost always wants this flavour — the addresses the user types match
     ///     source-code symbols and stack frames, not bus-level physical addresses
     ///     that shift with each page map change.
@@ -35,17 +35,10 @@ namespace RetroCore.Debugger.Abstractions
     ///
     /// Wiring lives on the machine in <c>Machine.AttachDebugger(IDebuggerHost)</c>.
     /// A pure-physical machine (no MMU) wires only <c>Bus.MemoryAccessed</c> to
-    /// <see cref="OnPhysicalMemoryAccessed"/>. An MMU-equipped machine wires the
-    /// MMU's pre-translation event to <see cref="OnVirtualMemoryAccessed"/> in
-    /// addition. The manager tolerates unused hooks — machines that never add
-    /// virtual watchpoints simply never fire the virtual event.
-    ///
-    /// Note: <c>IMmu</c> / MMU pre-translation events are not yet defined in
-    /// <c>RetroCore.Abstractions</c> — they'll land when the first
-    /// MMU-equipped CPU (MC68020, PowerPC, SPARC, ND-100) migrates to the NuGet
-    /// layout. Until then, <see cref="OnVirtualMemoryAccessed"/> is defined but
-    /// unused; <c>AddVirtual</c> / <c>AddVirtualRange</c> still work
-    /// for debugger tests.
+    /// <see cref="OnPhysicalMemoryAccessed"/>. The logical addresses are the CPU's:
+    /// the debugger session asks it with <c>CpuBase.WatchLogicalAccesses</c> while it holds a
+    /// virtual watchpoint, and feeds <see cref="OnVirtualMemoryAccessed"/>. A CPU that
+    /// cannot report them answers false, and the session refuses the data breakpoint.
     /// </summary>
     public interface IWatchpointManager
     {

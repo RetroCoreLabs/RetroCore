@@ -25,6 +25,9 @@ namespace RetroCore.Devices.IEC
         USR = 3,
 
         /// <summary>Relative (random-access) file.</summary>
-        REL = 4
+        REL = 4,
+
+        /// <summary>1581 partition: a run of sectors one after the other.</summary>
+        CBM = 5
     }
 }

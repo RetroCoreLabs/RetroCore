@@ -81,10 +81,16 @@ namespace RetroCore.Chips.Sun
         (SuperSparcStoreBuffer). Parity, and the critical-word-first timing (the order of the reads
         is kept, 8.6.2.1).
 
+        DVMA, the MBus-to-SBus bridge as bus master (TrySnoopDvmaRead, SnoopDvmaWrite): a read is a CR
+        and a write gives the line up, as Table 4-8 (page 77) has them. ASSUMPTION: that the bridge
+        uses coherent transactions; no document of it has been found. The MBus Interface
+        Specification, revision 1.2, section 8.2 ("I/O Adapters"), describes such an adapter for a
+        Level 2 MBus: consistency by hardware, "using locked read modify write sequences for DMA
+        write transfers with SIZE other than 32-bytes". The C bit of an IOPTE may choose between
+        coherent and plain transactions; it is not looked at. Software that expects plain ones has
+        to flush the caches itself, and then finds the same data either way.
+
         Throws (NotSupportedException) where the manual does not settle the case:
-          - DVMA (the MBus-to-SBus bridge as bus master) meeting a line either cache holds while
-            SE = 1: the bridge's MBus transactions are not documented, so whether the line is
-            invalidated, copied out or left is not known (CheckDvma).
           - CC mode (MCNTL.MB = 0): it needs the MXCC, which is not built.
         ASSUMED (no text decides it): an atomic load-store (LDSTUB, SWAP) reaches this path as a
         load followed by a store. 8.6.2.3 says a cacheable atomic uses a CRI and then writes the
@@ -249,8 +255,9 @@ namespace RetroCore.Chips.Sun
         {
             if (!_mmu.TranslateCacheable(virtualAddr, kind, asi, out uint pa, out int space, out bool cacheable, out fault))
             {
+                // What a load without a trap gives is "indeterminate" (page 94); 0 is a choice.
                 value = 0;
-                return false;
+                return PassesOverFault(kind, asi, ref fault);
             }
             if (kind == AccessKind.InstructionFetch)
             {
@@ -378,7 +385,7 @@ namespace RetroCore.Chips.Sun
             int tlb = _mmu.TlbGeneration;
             if (!_mmu.TranslateCacheable(virtualAddr, AccessKind.Write, asi, out uint pa, out int space, out bool cacheable, out fault))
             {
-                return false;
+                return PassesOverFault(AccessKind.Write, asi, ref fault);
             }
             if (cacheable && _mmu.DataCacheEnabled)
             {
@@ -466,8 +473,8 @@ namespace RetroCore.Chips.Sun
         }
 
         /// <summary>
-        /// Called before a DVMA access by the MBus-to-SBus bridge reaches memory: stops the run when
-        /// the caches snoop (SE = 1) and either cache holds the line.
+        /// A DVMA read of memory by the MBus-to-SBus bridge, seen by the caches: a coherent read
+        /// (CR, Table 4-8, page 77).
         /// </summary>
         /// <param name="physicalAddress">
         /// PA bits 31:0.
@@ -475,32 +482,74 @@ namespace RetroCore.Chips.Sun
         /// <param name="space">
         /// PA bits 35:32.
         /// </param>
-        /// <param name="isWrite">
-        /// <c>true</c> for a DVMA write.
+        /// <param name="word">
+        /// The word that holds the address, when the data cache supplies it.
         /// </param>
-        /// <exception cref="NotSupportedException">
-        /// The line is in a cache: the bridge's MBus transaction for DVMA (READ, WRITE, CR, CRI or
-        /// CWI) is not documented, so what the cache does with the line (Table 4-8) is not known.
-        /// </exception>
+        /// <returns>
+        /// <c>true</c> when the data cache owns the line and supplies the data in place of memory
+        /// (MIH_); <c>false</c> when memory answers.
+        /// </returns>
         /// <remarks>
-        /// With SE = 0 nothing snoops, so the access goes to memory and the caches are left as
-        /// they are, which is what the chip does then.
+        /// See the file comment for why DVMA is taken as coherent. With SE = 0 nothing snoops.
         /// </remarks>
-        public void CheckDvma(uint physicalAddress, int space, bool isWrite)
+        public bool TrySnoopDvmaRead(uint physicalAddress, int space, out uint word)
+        {
+            word = 0;
+            if (!_mmu.SnoopEnabled)
+            {
+                return false;
+            }
+            uint tag = Tag(physicalAddress, space);
+            int index = _caches.FindDataLine(DataSet(physicalAddress), tag);
+            if (index < 0)
+            {
+                return false;
+            }
+            bool owned = _caches.DataDirty(index);
+            if (!_caches.DataShared(index))
+            {
+                _caches.SetDataLine(index, tag, owned, shared: true);
+            }
+            if (owned)
+            {
+                word = _caches.DataWordAt(index, (int)((physicalAddress >> 2) & 7));
+            }
+            return owned;
+        }
+
+        /// <summary>
+        /// A DVMA write to memory by the MBus-to-SBus bridge, seen by the caches before memory is
+        /// written: both give up the line (CRI or CWI, Table 4-8, page 77).
+        /// </summary>
+        /// <param name="physicalAddress">
+        /// PA bits 31:0.
+        /// </param>
+        /// <param name="space">
+        /// PA bits 35:32.
+        /// </param>
+        /// <remarks>
+        /// A line the data cache owns is put in memory first, so the bytes the device does not write
+        /// keep what the processor stored: the locked read, change and write of the file comment. For
+        /// a device that writes all 32 bytes the end is the same as with a CWI.
+        /// </remarks>
+        public void SnoopDvmaWrite(uint physicalAddress, int space)
         {
             if (!_mmu.SnoopEnabled)
             {
                 return;
             }
             uint tag = Tag(physicalAddress, space);
-            int dLine = _caches.FindDataLine(DataSet(physicalAddress), tag);
-            int iLine = _caches.FindInstructionLine(InstructionSet(physicalAddress), tag);
-            bool inInstruction = iLine >= 0 && _caches.InstructionHalfValid(iLine, Half(physicalAddress));
-            if (dLine >= 0 || inInstruction)
+            int set = DataSet(physicalAddress);
+            int index = _caches.FindDataLine(set, tag);
+            if (index >= 0)
             {
-                throw new NotSupportedException(
-                    $"SuperSPARC: a DVMA {(isWrite ? "write to" : "read of")} PA 0x{space:X}_{physicalAddress:X8} meets a line the {(dLine >= 0 ? "data" : "instruction")} cache holds while MCNTL.SE = 1; which MBus transaction the MBus-to-SBus bridge makes for DVMA is not documented, so the snoop result (Viking manual Table 4-8) is not known.");
+                if (_caches.DataDirty(index))
+                {
+                    CopyBack(index, set);
+                }
+                _caches.InvalidateDataLine(index);
             }
+            SnoopInstructionInvalidate(physicalAddress, tag);
         }
 
         // Whether the line of a fetch or load may be remembered; those of older translations go first.
@@ -765,6 +814,18 @@ namespace RetroCore.Chips.Sun
                 words[(dw * 2) + 1] = _read(a + 4, space, 4);
             }
             InLineTransfer = false;
+        }
+
+        // A translation that failed, with MCNTL.NF set: the MMU has recorded it, and the access ends
+        // without a trap (page 94). SunOS fills and saves the user's register windows this way.
+        private bool PassesOverFault(AccessKind kind, int asi, ref TranslationFault fault)
+        {
+            if (_mmu.FaultTraps(kind, asi))
+            {
+                return false;
+            }
+            fault = TranslationFault.None;
+            return true;
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]

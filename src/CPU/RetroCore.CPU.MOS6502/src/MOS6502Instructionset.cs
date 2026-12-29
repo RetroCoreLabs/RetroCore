@@ -35,7 +35,11 @@ namespace RetroCore.CPU.MOS6502
         // Strongly-typed fields (no CpuContext, no generics, no runtime casts — §6.12).
         private readonly CpuMOS6502 _cpu;
         private readonly MOS6502Registers _regs;
+        // The bus for instruction bytes, and for reads the instruction has no use for.
         private readonly ISystemBus _bus;
+
+        // The bus for data: the same, or while a debugger watches one in front of it that reports each access.
+        private ISystemBus _data;
         private readonly CpuLevel6502 _cpuLevel;
 
         /// <summary>
@@ -72,10 +76,19 @@ namespace RetroCore.CPU.MOS6502
             _cpu = cpu ?? throw new ArgumentNullException(nameof(cpu));
             _regs = regs ?? throw new ArgumentNullException(nameof(regs));
             _bus = bus ?? throw new ArgumentNullException(nameof(bus));
+            _data = bus;
             _cpuLevel = cpuLevel;
 
             initializeInstructions();
         }
+
+        /// <summary>
+        /// Sets the bus the instructions read and write data on. See <see cref="CpuMOS6502.WatchLogicalAccesses"/>.
+        /// </summary>
+        /// <param name="bus">
+        /// The machine's bus, or one in front of it.
+        /// </param>
+        internal void SetDataBus(ISystemBus bus) => _data = bus;
 
         /// <summary>
         /// Look up the handler for <paramref name="opcode"/>. Returns null for opcodes

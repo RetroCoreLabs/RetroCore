@@ -239,6 +239,28 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(_caches.DataHit(0x8000u), Is.False, "5.0.11: table walks are not cached");
         }
 
+        /// <summary>
+        /// The table walk writes the R and M bits into memory only; a cache line that holds the same
+        /// entry stays as it was.
+        /// </summary>
+        /// <remarks>
+        /// TMS390S10 guide 5.0.10: "the following operations are not cached: ... Accesses by the MMU
+        /// during tablewalks". OpenWindows on the LX comes here: SunOS has read a page table entry
+        /// through the data cache, and an entire probe then sets its R bit. The machine stopped with a
+        /// fault of the emulator.
+        /// </remarks>
+        [Test]
+        public void TableWalk_WritesMemory_AndLeavesACachedLineAsItWas()
+        {
+            WriteDataWord(0x7000u, 0x0123_451Eu, cached: false);
+            ReadDataWord(0x7000u, cached: true);
+
+            _memory.WriteWordForTableWalk(0x7000u, 0x0123_453Eu);
+
+            Assert.That(ReadDataWord(0x7000u, cached: false), Is.EqualTo(0x0123_453Eu), "memory has the R bit");
+            Assert.That(ReadDataWord(0x7000u, cached: true), Is.EqualTo(0x0123_451Eu), "the cache holds its old copy");
+        }
+
         [Test]
         public void Flush_ClearsTheInstructionLineAtVa11To5()
         {

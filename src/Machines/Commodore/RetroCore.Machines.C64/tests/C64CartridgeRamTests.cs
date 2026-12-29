@@ -29,7 +29,7 @@ namespace RetroCore.Machines.C64.Tests
         private const int TypePagefox = 53;
 
         // Bank b of every image is filled with this plus b; the second 8 KB of a 16 KB bank with 0x80 more.
-        private const byte Rom = 0x10;
+        internal const byte Rom = 0x10;
 
         [Test]
         public void ActionReplay_ShowsTheSameBankTwice_AndItsLastPageInIo2()
@@ -409,7 +409,7 @@ namespace RetroCore.Machines.C64.Tests
             return c64;
         }
 
-        private static byte[] BuildCrt(int type, int subType, int banks, int bankSize)
+        internal static byte[] BuildCrt(int type, int subType, int banks, int bankSize)
         {
             using MemoryStream file = new MemoryStream();
             file.Write(Encoding.ASCII.GetBytes("C64 CARTRIDGE   "));

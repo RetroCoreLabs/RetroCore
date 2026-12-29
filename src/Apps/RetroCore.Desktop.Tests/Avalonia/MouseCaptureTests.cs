@@ -24,8 +24,8 @@ namespace RetroCore.Desktop.Tests.Avalonia
     /// <summary>
     /// Mouse capture in the desktop app (Nuget/TODO.md item 16, Ronny's decisions of 2026-11-22),
     /// on the PC/AT the item is about: moving into the picture captures the mouse with no click;
-    /// the user is shown "Ctrl+Alt+End releases the mouse" in the title, the status line and on
-    /// the picture; Ctrl+Alt+End releases; moving inside the picture after that does not capture
+    /// the user is shown "Ctrl+Alt+G releases the mouse" in the title, the status line and on
+    /// the picture; Ctrl+Alt+G and Ctrl+Alt+End release; moving inside the picture after that does not capture
     /// again, leaving it and coming back does; losing focus releases.
     /// </summary>
     /// <remarks>
@@ -37,11 +37,14 @@ namespace RetroCore.Desktop.Tests.Avalonia
     public class MouseCaptureTests
     {
         /// <summary>
-        /// The whole round: in, captured and told how to release; Ctrl+Alt+End; no recapture
+        /// The whole round: in, captured and told how to release; the release key; no recapture
         /// inside; out and back in; captured again; focus lost; released.
         /// </summary>
+        /// <param name="releaseKey">The key pressed with Ctrl and Alt.</param>
         [AvaloniaTest]
-        public void MovingIn_Captures_TheHintShows_AndCtrlAltEnd_Releases()
+        [TestCase(PhysicalKey.G)]
+        [TestCase(PhysicalKey.End)]
+        public void MovingIn_Captures_TheHintShows_AndTheReleaseKey_Releases(PhysicalKey releaseKey)
         {
             using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("RetroCoreMouseCapture");
             MainWindow window = new MainWindow((string?)null);
@@ -88,9 +91,9 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 window.RouteKeysFromForTests(picture);
                 PumpFor(50);
                 Assert.That(capture.IsCaptured, Is.True, "precondition: still captured before the key");
-                picture.KeyPressQwerty(PhysicalKey.End, RawInputModifiers.Control | RawInputModifiers.Alt);
+                picture.KeyPressQwerty(releaseKey, RawInputModifiers.Control | RawInputModifiers.Alt);
                 PumpUntil(() => !capture.IsCaptured && !window.DisplayForTests.PointerGrabbed && !hint.IsVisible);
-                Assert.That(capture.IsCaptured, Is.False, "Ctrl+Alt+End releases");
+                Assert.That(capture.IsCaptured, Is.False, "Ctrl+Alt and the key release");
                 Assert.That(window.DisplayForTests.PointerGrabbed, Is.False);
                 Assert.That(hint.IsVisible, Is.False);
 

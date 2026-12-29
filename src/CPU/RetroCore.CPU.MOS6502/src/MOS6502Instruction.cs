@@ -89,6 +89,11 @@ namespace RetroCore.CPU.MOS6502
         public bool WritesMemoryOperand { get; internal set; }
 
         /// <summary>
+        /// True when the instruction reads the byte its address points at. A store does not, and a jump goes there.
+        /// </summary>
+        public bool ReadsMemoryOperand { get; }
+
+        /// <summary>
         /// Build an instruction descriptor from its opcode, mnemonic, addressing mode,
         /// cycle counts, and execute callback. Cycle counts are specified per-variant so
         /// the execute loop can pick the right value based on <see cref="CpuLevel6502"/>
@@ -134,6 +139,7 @@ namespace RetroCore.CPU.MOS6502
 
             // Stores + RMW both write the operand → no indexed page-cross penalty.
             WritesMemoryOperand = IsReadModifyWrite || IsStoreMnemonic(opcodeName);
+            ReadsMemoryOperand = opcodeName != "JMP" && opcodeName != "JSR" && (IsReadModifyWrite || !WritesMemoryOperand);
 
             // Extract instruction flags from the [InstructionMetadata] attribute on the
             // delegate's method — done once at table build time so ExecuteOne pays zero

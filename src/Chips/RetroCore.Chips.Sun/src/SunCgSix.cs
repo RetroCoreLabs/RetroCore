@@ -50,8 +50,8 @@
 // layout (the 0xFE...FF gap between TEC and color VRAM stays open-bus).
 //
 // The FBC (drawing engine) follows Sun's FBC Reference Manual v3.0 (January
-// 1988): rectangle DRAW, FONT and the boolean rasterops are modelled, and the
-// parts that are not (BLIT, other polygons, HRMONO, LINEAR, PICK) throw
+// 1988): rectangle DRAW, BLIT, FONT and the boolean rasterops are modelled, and the
+// parts that are not (other polygons, HRMONO, LINEAR, PICK) throw
 // NotSupportedException; see the FBC section. The legacy stub it replaced kept
 // the registers as storage only, so the Sun-3 PROM's console never reached VRAM.
 // The THC raster counters follow Sun's TEC manual v3.0 chapter 7. The TEC
@@ -175,12 +175,25 @@ namespace RetroCore.Chips.Sun
         private const uint THC_CURSORA = 0x900;
         private const uint THC_CURSORB = 0x980;
 
+        // The cursor is 32 pixels wide and high (TEC manual v3.0, chapter 6). (2000,2000) is outside
+        // the screen.
+        private const int CURSOR_SIZE = 32;
+        private const uint CURSOR_OFF_SCREEN = (2000u << 16) | 2000u;
+
+        // Bt458 command register: control register 6, bits 1 and 0 show the overlay planes OL1 and OL0.
+        private const int BT_COMMAND = 6;
+        private const int BT_CR_OL_DISPLAY = 0x03;
+
         private const int SCREEN_W = 1152;
         private const int SCREEN_H = 900;
 
         // ── Configuration ──
         private uint _registerBaseAddress;
         private readonly CgSixVram _vram;
+        // Whole lines of 1152 pixels in the video memory. The FBC draws in all of them; the picture shows
+        // the first 900. Table 6-2 of the FBC manual ends a BLIT at line 899, but the server of OpenWindows
+        // on the LX (2 MB) keeps what lies under a menu from line 1024 on and copies it back from there.
+        private readonly int _memoryLines;
         private readonly uint[] _displayBuffer = new uint[SCREEN_W * SCREEN_H];
         private DisplayCapabilities _capabilities;
         private DisplayStatistics _stats;
@@ -201,14 +214,17 @@ namespace RetroCore.Chips.Sun
         private uint _thcCursorPos;
         private readonly uint[] _thcCursorA = new uint[32];
         private readonly uint[] _thcCursorB = new uint[32];
+        // Where the cursor is shown: the address register as it was at the last vertical blanking.
+        private uint _cursorShownAt = CURSOR_OFF_SCREEN;
+        private bool _irqLine;
 
         // THC raster position: horizontal count (in 16- or 32-pixel units) and line.
-        // Advanced from TimeSource before every THC register access; see AdvanceThcCounters.
+        // Advanced from TimeSource before every access to a THC register or to the FBC's MISC; see
+        // AdvanceThcCounters.
         private long _thcHCount;
         private long _thcLine;
         private long _thcPixelRemainder;
         private long _thcLastPixels;
-        private bool _thcInReset;
 
         // ── FBC state (Sun FBC Reference Manual v3.0; see the FBC section below) ──
         private readonly int[] _fbcX = new int[4];
@@ -216,7 +232,6 @@ namespace RetroCore.Chips.Sun
         private readonly int[] _fbcZ = new int[4];
         private readonly uint[] _fbcPattern = new uint[8];
         private int _fbcIndex;
-        private uint _fbcClipCheck;
         private uint _fbcAccStatus;
         private int _fbcRasterOffX;
         private int _fbcRasterOffY;
@@ -255,10 +270,10 @@ namespace RetroCore.Chips.Sun
         private byte _fbcPlaneMaskNow;
         private uint _fbcPixelMaskSelectNow;
 
-        // ── TEC stub storage ──
-        private uint _tecMv;
-        private uint _tecClip;
-        private uint _tecVdc;
+        // ── TEC transformation registers ──
+        private readonly SunGxTec _tec;
+        // 32-bit access assembly from the byte-wide bus, as for the FBC.
+        private uint _tecWriteLatch;
 
         // ── Bt458 RAMDAC state ──
         private byte _btAddr;
@@ -277,7 +292,9 @@ namespace RetroCore.Chips.Sun
         /// <summary>IRQ line state.</summary>
         public delegate void BoolOutput(bool state);
 
-        /// <summary>Raised whenever the IRQ line state changes.</summary>
+        /// <summary>
+        /// Raised when the vertical blanking interrupt line changes. A card drives SBus level 5 with it.
+        /// </summary>
         public event BoolOutput? OnIRQ;
 
         /// <summary>Sync-signal callback shape.</summary>
@@ -330,6 +347,8 @@ namespace RetroCore.Chips.Sun
             }
             Name = name;
             _vram = new CgSixVram(vramBytes, $"{name}_VRAM");
+            _memoryLines = (int)(vramBytes / SCREEN_W);
+            _tec = new SunGxTec(FbcIndexedWrite);
 
             // Initialize FHC config register (cg6fbc.h):
             // FBID=0x61 (FASTCOLOR + 1152x900 resolution code), REV=0xB, RES=1152x900, CPU per parameter
@@ -356,7 +375,7 @@ namespace RetroCore.Chips.Sun
             _thcHcr = 0x00016B;
 
             // Cursor off-screen (cgsixattach: (2000,2000))
-            _thcCursorPos = (2000u << 16) | 2000u;
+            _thcCursorPos = CURSOR_OFF_SCREEN;
 
             // Default colormap = grayscale ramp
             for (int i = 0; i < 256; i++)
@@ -579,8 +598,7 @@ namespace RetroCore.Chips.Sun
 
         /// <inheritdoc/>
         /// <remarks>
-        /// Render VRAM to ARGB via colormap lookup. CG6 uses simple 8-bit
-        /// indexed mode (no overlay / enable planes like CG4).
+        /// Render VRAM to ARGB via colormap lookup, with the hardware cursor on top.
         /// </remarks>
         public uint[]? GetDisplayBuffer()
         {
@@ -600,7 +618,45 @@ namespace RetroCore.Chips.Sun
                                  | ((uint)_cmapG[colorIdx] << 8)
                                  | _cmapB[colorIdx];
             }
+            DrawCursor();
             return _displayBuffer;
+        }
+
+        /// <summary>
+        /// Puts the hardware cursor on the picture (TEC manual v3.0, chapter 6).
+        /// </summary>
+        /// <remarks>
+        /// The two planes go to the overlay inputs of the RAMDAC: 00 shows the screen, any other pair
+        /// that overlay colour (Figure 6-1). Bit 31 is the left-most pixel (Figures 6-2 and 6-3), and
+        /// X and Y are signed, so the cursor can stick out on every side.
+        /// Only the 1152 pixel form is here; the picture of this chip is always 1152x900.
+        /// </remarks>
+        private void DrawCursor()
+        {
+            int planes = _btCtrlRegs[BT_COMMAND] & BT_CR_OL_DISPLAY;
+            int left = (short)(_cursorShownAt >> 16);
+            int top = (short)_cursorShownAt;
+            int firstColumn = Math.Max(0, -left);
+            int endColumn = Math.Min(CURSOR_SIZE, SCREEN_W - left);
+            int firstRow = Math.Max(0, -top);
+            int endRow = Math.Min(CURSOR_SIZE, SCREEN_H - top);
+            for (int row = firstRow; row < endRow; row++)
+            {
+                uint planeA = _thcCursorA[row];
+                uint planeB = _thcCursorB[row];
+                if ((planeA | planeB) == 0) continue;
+                int line = ((top + row) * SCREEN_W) + left;
+                for (int column = firstColumn; column < endColumn; column++)
+                {
+                    int bit = CURSOR_SIZE - 1 - column;
+                    int color = (int)((((planeA >> bit) & 1) << 1) | ((planeB >> bit) & 1)) & planes;
+                    if (color == 0) continue;
+                    _displayBuffer[line + column] = 0xFF000000u
+                                                  | ((uint)_omapR[color] << 16)
+                                                  | ((uint)_omapG[color] << 8)
+                                                  | _omapB[color];
+                }
+            }
         }
 
         // ── ChipBase ──────────────────────────────────────────────────
@@ -617,11 +673,24 @@ namespace RetroCore.Chips.Sun
             _hasNewFrame = true;
             OnVsync?.Invoke(true);
 
+            // "The ADDRESS register is read by the TEC's cursor control logic only at the beginning of
+            // every vertical blanking period" (TEC manual 6.2).
+            _cursorShownAt = _thcCursorPos;
             if ((_thcHcmisc & THC_HCMISC_INTEN) != 0)
             {
                 _thcHcmisc |= THC_HCMISC_INT;
-                OnIRQ?.Invoke(true);
+                UpdateIrqLine();
             }
+        }
+
+        // The line follows the two bits of HCMISC, and the event tells only of a change.
+        private void UpdateIrqLine()
+        {
+            const uint both = THC_HCMISC_INTEN | THC_HCMISC_INT;
+            bool line = (_thcHcmisc & both) == both;
+            if (line == _irqLine) return;
+            _irqLine = line;
+            OnIRQ?.Invoke(line);
         }
 
         /// <inheritdoc/>
@@ -632,17 +701,18 @@ namespace RetroCore.Chips.Sun
             _btCmapComponent = 0;
             _btOmapComponent = 0;
             _thcHcmisc |= THC_HCMISC_VIDEO;
-            _thcCursorPos = (2000u << 16) | 2000u;
+            _thcHcmisc &= ~(THC_HCMISC_INTEN | THC_HCMISC_INT);
+            UpdateIrqLine();
+            _thcCursorPos = CURSOR_OFF_SCREEN;
+            _cursorShownAt = CURSOR_OFF_SCREEN;
             _thcHCount = 0;
             _thcLine = 0;
             _thcPixelRemainder = 0;
-            _thcInReset = false;
             EmulatedNanosecondsSource? source = TimeSource;
             _thcLastPixels = source == null ? 0 : (long)((Int128)source() * THC_PIXEL_CLOCK_HZ / 1_000_000_000);
             ResetFbc();
-            _tecMv = 0;
-            _tecClip = 0;
-            _tecVdc = 0;
+            _tec.Reset();
+            _tecWriteLatch = 0;
             _hasNewFrame = false;
             _frameCount = 0;
         }
@@ -709,16 +779,6 @@ namespace RetroCore.Chips.Sun
             long elapsed = pixels - _thcLastPixels;
             _thcLastPixels = pixels;
             if (elapsed <= 0) return;
-
-            // RESET (HCMISC bit 12): "all state machines except for the CPU interface are
-            // reset" while it is set, so the counters stay at zero.
-            if (_thcInReset)
-            {
-                _thcHCount = 0;
-                _thcLine = 0;
-                _thcPixelRemainder = 0;
-                return;
-            }
 
             long unit = (_thcHcmisc & THC_HCMISC_CURSOR_RES) != 0 ? THC_HCOUNT_PIXELS_1600 : THC_HCOUNT_PIXELS_1152;
             long total = _thcPixelRemainder + elapsed;
@@ -845,12 +905,21 @@ namespace RetroCore.Chips.Sun
             { _thcHcr = WriteBE32(_thcHcr, thcOff - THC_HCR, value); return; }
             if (thcOff >= THC_HCMISC && thcOff < THC_HCMISC + 4)
             {
-                // THC HCMISC: revision bits (19:16) are read-only
+                // THC HCMISC: revision bits (19:16) are read-only, and "the driver clears the
+                // interrupt by setting the VBLANK IRQ OCCURED bit" (TEC manual 7.2), so a write can
+                // only take that bit away. WriteBE32 leaves it as it is in the bytes not written.
+                uint before = _thcHcmisc;
+                uint written = WriteBE32(0, thcOff - THC_HCMISC, value);
                 uint newVal = WriteBE32(_thcHcmisc, thcOff - THC_HCMISC, value);
-                _thcHcmisc = (newVal & ~THC_HCMISC_REVISION_MASK)
-                           | (_thcHcmisc & THC_HCMISC_REVISION_MASK);
-                _thcInReset = (_thcHcmisc & THC_HCMISC_RESET) != 0;
-                if (_thcInReset)
+                _thcHcmisc = (newVal & ~(THC_HCMISC_REVISION_MASK | THC_HCMISC_INT))
+                           | (_thcHcmisc & (THC_HCMISC_REVISION_MASK | (THC_HCMISC_INT & ~written)));
+                UpdateIrqLine();
+                // "When the RESET bit is set all state machines except for the CPU interface are
+                // reset" (TEC manual 7.2). The manual does not say whether the counters stay at zero
+                // while the bit is set. That they run on rests on what the SPARCstation LX shows, not on
+                // a manual: SunOS leaves RESET, video and sync all set (HCMISC 0x00041584) and has a
+                // picture.
+                if ((~before & _thcHcmisc & THC_HCMISC_RESET) != 0)
                 {
                     _thcHCount = 0;
                     _thcLine = 0;
@@ -886,18 +955,15 @@ namespace RetroCore.Chips.Sun
         // Chapter and figure numbers below are from that manual.
         //
         // What is modelled: the register file, the indexed address registers (Table 3-1),
-        // DRAW of an aligned rectangle started by a DRAWSTATUS read (5.1), FONT writes in
-        // COLOR1 and COLOR8 mode (chapter 7), and the BOOLEAN rasterops with COLOR,
-        // PLANEMASK, PIXELMASK and PATTERN (chapter 9). This is what the Sun-3 v3.0.1 PROM
-        // uses to paint its console: 962 rectangle fills and 7388 FONT writes in its first
-        // 100 million instructions, and no BLIT.
+        // DRAW of points, lines, triangles, quadrilaterals and aligned rectangles started by a
+        // DRAWSTATUS read (chapter 5), BLIT started by a
+        // BLITSTATUS read (chapter 6), FONT writes in COLOR1 and COLOR8 mode (chapter 7), and
+        // the BOOLEAN rasterops with COLOR, PLANEMASK, PIXELMASK and PATTERN (chapter 9). The
+        // Sun-3 v3.0.1 PROM paints its console with rectangle fills and FONT writes; the
+        // SPARCstation LX PROM also scrolls its console with BLIT.
         //
         // What is not, and throws NotSupportedException so a program that needs it stops
         // where it needs it, instead of getting a register value that only looks right:
-        //  - BLIT (chapter 6 is in the manual, it is just not built yet).
-        //  - DRAW of anything that is not an aligned rectangle: the polygon fill, and the
-        //    test window that decides DRAW_HARDWARE for those objects (chapter 4, missing
-        //    from the scan).
         //  - HRMONO mode, LINEAR rasterops and PICK mode.
         //  - Reading FONT.
         //  - Offsets the scan does not list: 0x020..0x07C and the spare word of each vertex
@@ -907,12 +973,13 @@ namespace RetroCore.Chips.Sun
         //  - The address register offsets (X0 at 0x080, see FBC_VERTEX_BASE), and those of
         //    IPOINT and ILINE (see FBC_IPOINT).
         //  - That the clip window edges are inclusive (chapter 4 is missing).
+        //  - The test window of 5.1, which chapter 4 gives: see FbcIsDrawnByHardware.
         //  - How the autoincrement registers move the FONT registers (section 3.4 missing).
         //
         // All FBC registers are 32 bits and the manual allows only 32-bit aligned access
         // (chapter 2). The bus hands this chip one byte at a time, most significant first, so
         // a write takes effect when its fourth byte arrives and a read does its work (a
-        // DRAWSTATUS read draws) when its first byte is read.
+        // DRAWSTATUS read draws, a BLITSTATUS read copies) when its first byte is read.
 
         // ── Register offsets: chapter 2 register summary ──
         private const uint FBC_CONFIG = 0x000;
@@ -980,6 +1047,8 @@ namespace RetroCore.Chips.Sun
         private const uint RENDER_PICK = 2;
         private const uint BUF_WRITE_ENABLE = 1;
         private const uint BUF_WRITE_DISABLE = 2;
+        private const uint BLIT_SRC_EXCLUDE = 1;
+        private const uint BLIT_SRC_INCLUDE = 2;
 
         // ── RASTEROP (Figure 9-4) ──
         private const int ROP_PLANEMASK_SHIFT = 30;
@@ -995,7 +1064,7 @@ namespace RetroCore.Chips.Sun
         private const uint ROP_POLYGON_NONOVERLAPPING = 2;
         private const uint ROP_ATTR_UNSUPPORTED = 1;
 
-        // ── DRAWSTATUS / STATUS bits (Figures 5-1 and 8-1) ──
+        // ── DRAWSTATUS / BLITSTATUS / STATUS bits (Figures 5-1, 6-1 and 8-1) ──
         private const uint ST_EXCEPTION = 1u << 31;
         private const uint ST_ACC_CLEAR = 1u << 31;
         private const uint ST_UNSUPPORTED_ATTR = 1u << 25;
@@ -1003,6 +1072,22 @@ namespace RetroCore.Chips.Sun
         private const uint ST_ACC_OVERFLOW = 1u << 21;
         private const uint ST_ACC_PICK = 1u << 20;
         private const uint ST_ACC_MASK = ST_ACC_OVERFLOW | ST_ACC_PICK;
+        // TEC EXCEPTION (bit 30) and TEC HIDDEN, INTERSECT and VISIBLE (18-16), in the order they have in
+        // CLIPCHECK, where they are bits 31 and 30-28.
+        private const uint ST_TEC_EXCEPTION = 1u << 30;
+        private const uint ST_TEC_INTERSECT = 1u << 17;
+        private const uint CLIPCHECK_EXCEPTION = 1u << 31;
+        private const int CLIPCHECK_RESULT_SHIFT = 28;
+        private const int ST_TEC_RESULT_SHIFT = 16;
+        private const uint ST_BLIT_HARDWARE = 1u << 15;
+        private const uint ST_BLIT_SOFTWARE = 1u << 14;
+        private const int ST_BLIT_SRC_SHIFT = 11;
+        private const int ST_BLIT_DST_SHIFT = 8;
+        // One rectangle against the clip window: the three bits of the source and of the
+        // destination in Figure 6-1, bits 13-11 and 10-8.
+        private const uint WINDOW_VISIBLE = 1;
+        private const uint WINDOW_INTERSECT = 2;
+        private const uint WINDOW_HIDDEN = 4;
         private const uint ST_DRAW_HARDWARE = 1u << 4;
         private const uint ST_DRAW_SOFTWARE = 1u << 3;
         private const uint ST_DRAW_HIDDEN = 1u << 2;
@@ -1035,19 +1120,19 @@ namespace RetroCore.Chips.Sun
         /// </param>
         /// <returns>
         /// The register value. A DRAWSTATUS read also draws the loaded object when it has
-        /// no exception (5.1).
+        /// no exception (5.1), and a BLITSTATUS read copies the loaded rectangle (6.1).
         /// </returns>
         private uint ReadFbcWord(uint reg, bool peek)
         {
             if (reg == FBC_CONFIG) return _fhcConfig;
             if (reg == FBC_MISC) return FbcMiscRead();
-            if (reg == FBC_CLIPCHECK) return _fbcClipCheck;
+            // "TEC Clip Check Register" in the FBC's register summary: the same register as the TEC's.
+            if (reg == FBC_CLIPCHECK) return _tec.ClipCheck;
             if (reg == FBC_STATUS) return FbcStatusRead();
             // Reading these two starts the drawing. A look shows the status as it stands.
             if (peek && (reg == FBC_DRAWSTATUS || reg == FBC_BLITSTATUS)) return FbcStatusRead();
             if (reg == FBC_DRAWSTATUS) return FbcDrawStatusReadAndDraw();
-            if (reg == FBC_BLITSTATUS)
-                throw new NotSupportedException("CG6 FBC: BLIT (BLITSTATUS read) is not modelled yet (FBC manual chapter 6).");
+            if (reg == FBC_BLITSTATUS) return FbcBlitStatusReadAndBlit();
             if (peek && reg == FBC_FONT) return 0;
             if (reg == FBC_FONT)
                 throw new NotSupportedException("CG6 FBC: reading FONT is not modelled (FBC manual 7.1).");
@@ -1102,7 +1187,7 @@ namespace RetroCore.Chips.Sun
             // CONFIG "will not change if it is written to in the FBC address space" (chapter 11).
             if (reg == FBC_CONFIG) return;
             if (reg == FBC_MISC) { FbcMiscWrite(value); return; }
-            if (reg == FBC_CLIPCHECK) { _fbcClipCheck = value; return; }
+            if (reg == FBC_CLIPCHECK) { _tec.ClipCheck = value; return; }
             if (reg == FBC_STATUS) { FbcStatusWrite(value); return; }
             if (reg == FBC_DRAWSTATUS || reg == FBC_BLITSTATUS)
                 throw new NotSupportedException("CG6 FBC: write to the read-only register at 0x" + reg.ToString("X3") + ".");
@@ -1193,6 +1278,7 @@ namespace RetroCore.Chips.Sun
 
         private uint FbcMiscRead()
         {
+            AdvanceThcCounters();
             return (_fbcMiscBlitSrcChk << (int)MISC_BLIT_SRC_CHK_SHIFT)
                  | (_fbcVblankOccured ? MISC_VBLANK_OCCURED : 0)
                  | (_fbcMiscMode << (int)MISC_MODE_SHIFT)
@@ -1216,8 +1302,13 @@ namespace RetroCore.Chips.Sun
             _fbcMiscBuf1Write = KeepUnlessIgnore(_fbcMiscBuf1Write, value >> (int)MISC_BUF1_WRITE_SHIFT);
             _fbcMiscBufRead = KeepUnlessIgnore(_fbcMiscBufRead, value >> (int)MISC_BUF_READ_SHIFT);
             _fbcMiscBufDisplay = KeepUnlessIgnore(_fbcMiscBufDisplay, value >> (int)MISC_BUF_DISPLAY_SHIFT);
-            // "Writing a one to the VBLANK_OCCURED bit will clear VBLANK_OCCURED."
-            if ((value & MISC_VBLANK_OCCURED) != 0) _fbcVblankOccured = false;
+            // "Writing a one to the VBLANK_OCCURED bit will clear VBLANK_OCCURED." A blanking up to
+            // now counts as before the write.
+            if ((value & MISC_VBLANK_OCCURED) != 0)
+            {
+                AdvanceThcCounters();
+                _fbcVblankOccured = false;
+            }
             if ((value & MISC_MODIFY_INDEX) != 0) _fbcIndex = (int)((value >> (int)MISC_INDEX_SHIFT) & 3);
         }
 
@@ -1253,18 +1344,26 @@ namespace RetroCore.Chips.Sun
         /// STATUS as read.
         /// </summary>
         /// <remarks>
-        /// Drawing here finishes inside the DRAWSTATUS read, so FULL and BUSY read 0. The TEC
-        /// is not modelled, so its bits read 0.
+        /// Drawing here finishes inside the DRAWSTATUS read, so FULL and BUSY read 0.
         /// Not modelled: the DRAW and BLIT classification bits (15-8, 4-0) that STATUS also
-        /// carries. They read 0. The PROM only tests BUSY here, and computing them needs the
-        /// BLIT model and, for anything but a rectangle, chapter 4.
+        /// carries. They read 0. The PROM only tests BUSY here, and computing them needs, for
+        /// anything but a rectangle, chapter 4.
         /// </remarks>
         private uint FbcStatusRead()
         {
-            uint value = _fbcAccStatus;
+            uint value = _fbcAccStatus | FbcTecStatus();
             if (_fbcMiscMode == MODE_HRMONO) value |= ST_HRMONO;
             if (((_fbcRasterOp >> ROP_UNSUPPORTED_SHIFT) & 3) == ROP_ATTR_UNSUPPORTED) value |= ST_UNSUPPORTED_ATTR;
             return value;
+        }
+
+        // The four bits of the TEC's CLIPCHECK that the FBC's status registers repeat.
+        private uint FbcTecStatus()
+        {
+            uint clipCheck = _tec.ClipCheck;
+            uint status = ((clipCheck >> CLIPCHECK_RESULT_SHIFT) & 7) << ST_TEC_RESULT_SHIFT;
+            if ((clipCheck & CLIPCHECK_EXCEPTION) != 0) status |= ST_TEC_EXCEPTION;
+            return status;
         }
 
         /// <summary>
@@ -1287,7 +1386,7 @@ namespace RetroCore.Chips.Sun
         /// 3-1 lists. INDEX steps after every X write, and after a Y write only for aligned
         /// rectangles.
         /// The Z rows of Table 3-1 print Y register names; the value is kept in Z here, which
-        /// nothing reads, since the TEC is not modelled.
+        /// nothing reads. The TEC loads its results through the same registers.
         /// </remarks>
         private void FbcIndexedWrite(uint reg, int value)
         {
@@ -1330,23 +1429,18 @@ namespace RetroCore.Chips.Sun
         /// </summary>
         private uint FbcDrawStatusReadAndDraw()
         {
-            // An aligned rectangle in either vertex order: the IRECT order (Table 3-1) gives
-            // Y0=Y1, X1=X2, Y2=Y3, X3=X0.
             int[] x = _fbcX;
             int[] y = _fbcY;
-            bool aligned = (y[0] == y[1] && x[1] == x[2] && y[2] == y[3] && x[3] == x[0])
-                        || (x[0] == x[1] && y[1] == y[2] && x[2] == x[3] && y[3] == y[0]);
-            if (!aligned)
-                throw new NotSupportedException("CG6 FBC: DRAW of an object that is not an aligned rectangle; the polygon fill and the test window (FBC manual chapter 4, missing from the scan) are not modelled.");
+            bool aligned = FbcIsAlignedRectangle();
 
             uint polygon = (_fbcRasterOp >> ROP_POLYGON_SHIFT) & 3;
             if (polygon != ROP_POLYGON_OVERLAPPING && polygon != ROP_POLYGON_NONOVERLAPPING)
                 throw new NotSupportedException("CG6 FBC: DRAW with RASTEROP polygon select " + polygon + " (never set, or illegal).");
 
-            int minX = Math.Min(x[0], x[2]);
-            int maxX = Math.Max(x[0], x[2]);
-            int minY = Math.Min(y[0], y[2]);
-            int maxY = Math.Max(y[0], y[2]);
+            int minX = Math.Min(Math.Min(x[0], x[1]), Math.Min(x[2], x[3]));
+            int maxX = Math.Max(Math.Max(x[0], x[1]), Math.Max(x[2], x[3]));
+            int minY = Math.Min(Math.Min(y[0], y[1]), Math.Min(y[2], y[3]));
+            int maxY = Math.Max(Math.Max(y[0], y[1]), Math.Max(y[2], y[3]));
             // Overlapping polygons include their bounding lines; nonoverlapping ones leave out
             // the right-most pixels and the bottom line (5.2).
             if (polygon == ROP_POLYGON_NONOVERLAPPING)
@@ -1362,36 +1456,174 @@ namespace RetroCore.Chips.Sun
             // works if the last column and line are inside.
             bool hidden = empty || maxX < _fbcClipMinX || minX > _fbcClipMaxX || maxY < _fbcClipMinY || minY > _fbcClipMaxY;
             bool visible = !hidden && minX >= _fbcClipMinX && maxX <= _fbcClipMaxX && minY >= _fbcClipMinY && maxY <= _fbcClipMaxY;
-            bool surrounds = !hidden && minX <= _fbcClipMinX && maxX >= _fbcClipMaxX && minY <= _fbcClipMinY && maxY >= _fbcClipMaxY;
+            // Only looked at for rectangles: how the hardware tells that a slanted object covers the
+            // whole window is not in the scan.
+            bool surrounds = aligned && !hidden && minX <= _fbcClipMinX && maxX >= _fbcClipMaxX && minY <= _fbcClipMinY && maxY >= _fbcClipMaxY;
             if (hidden) status |= ST_DRAW_HIDDEN;
             else if (visible) status |= ST_DRAW_VISIBLE;
             else status |= ST_DRAW_INTERSECT;
 
-            // 5.1: DRAW_HARDWARE when hidden, or when it surrounds the clip window, or when
-            // it is not hidden, has two active edges (an aligned rectangle has), all vertices
-            // are in range, and it is an aligned rectangle (rule C4d).
-            bool inRange = true;
-            for (int i = 0; i < 4; i++)
-            {
-                if (x[i] < FBC_VERTEX_MIN || x[i] > FBC_VERTEX_MAX || y[i] < FBC_VERTEX_MIN || y[i] > FBC_VERTEX_MAX)
-                    inRange = false;
-            }
-            bool hardware = hidden || surrounds || inRange;
+            bool hardware = hidden || surrounds || FbcIsDrawnByHardware();
             status |= hardware ? ST_DRAW_HARDWARE : ST_DRAW_SOFTWARE;
 
             if (_fbcMiscMode == MODE_HRMONO) status |= ST_HRMONO;
             bool unsupported = ((_fbcRasterOp >> ROP_UNSUPPORTED_SHIFT) & 3) == ROP_ATTR_UNSUPPORTED;
             if (unsupported) status |= ST_UNSUPPORTED_ATTR;
-            status |= _fbcAccStatus;
+            status |= _fbcAccStatus | FbcTecStatus();
 
             // DRAW_EXCEPTION: DRAW_SOFTWARE, FULL, TEC_EXCEPTION, UNSUPPORTED_ATTR,
-            // ACC_OVERFLOW or TEC_INTERSECT. FULL and the TEC bits are always 0 here.
-            if (!hardware || unsupported || (_fbcAccStatus & ST_ACC_OVERFLOW) != 0)
+            // ACC_OVERFLOW or TEC_INTERSECT. FULL is always 0 here.
+            if (!hardware || unsupported || (status & (ST_ACC_OVERFLOW | ST_TEC_EXCEPTION | ST_TEC_INTERSECT)) != 0)
                 status |= ST_EXCEPTION;
 
             if ((status & ST_EXCEPTION) == 0 && !hidden)
-                FbcFillRectangle(minX, minY, maxX, maxY);
+            {
+                if (aligned) FbcFillRectangle(minX, minY, maxX, maxY);
+                else FbcFillPolygon(minY, maxY, polygon == ROP_POLYGON_OVERLAPPING);
+            }
             return status;
+        }
+
+        /// <summary>
+        /// Whether the four vertices form an aligned rectangle, in either vertex order. The IRECT
+        /// order (Table 3-1) gives Y0=Y1, X1=X2, Y2=Y3, X3=X0.
+        /// </summary>
+        private bool FbcIsAlignedRectangle()
+        {
+            int[] x = _fbcX;
+            int[] y = _fbcY;
+            return (y[0] == y[1] && x[1] == x[2] && y[2] == y[3] && x[3] == x[0])
+                || (x[0] == x[1] && y[1] == y[2] && x[2] == x[3] && y[3] == y[0]);
+        }
+
+        /// <summary>
+        /// Rule C of DRAW_HARDWARE (5.1): two active edges, and every vertex between -2**14 and
+        /// 2**14-1.
+        /// </summary>
+        /// <remarks>
+        /// Two active edges: going round the object, Y turns twice at most, so every line of the
+        /// screen crosses two edges.
+        /// Assumption: rule C4 also wants the vertices inside the "test window" unless the object is
+        /// an aligned rectangle, and that window is in chapter 4, missing from the scan. It is taken
+        /// to hold every vertex in range. It only decides who draws: a driver that is told
+        /// DRAW_SOFTWARE has to put the same object on the screen itself.
+        /// </remarks>
+        private bool FbcIsDrawnByHardware()
+        {
+            int turns = 0;
+            int direction = 0;
+            int first = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                if (_fbcX[i] < FBC_VERTEX_MIN || _fbcX[i] > FBC_VERTEX_MAX || _fbcY[i] < FBC_VERTEX_MIN || _fbcY[i] > FBC_VERTEX_MAX)
+                    return false;
+                int step = Math.Sign(_fbcY[(i + 1) & 3] - _fbcY[i]);
+                if (step == 0) continue;
+                if (direction == 0) first = step;
+                else if (step != direction) turns++;
+                direction = step;
+            }
+            if (direction != first) turns++;
+            return turns <= 2;
+        }
+
+        // ── BLIT (chapter 6) ──
+
+        /// <summary>
+        /// Read BLITSTATUS, and copy the source rectangle to the destination if there is no
+        /// exception (6.1).
+        /// </summary>
+        /// <returns>
+        /// BLITSTATUS (Figure 6-1). The copy is done when the read ends, so FULL and BUSY are 0;
+        /// the DRAW bits read 0 (see <see cref="FbcStatusRead"/>).
+        /// </returns>
+        /// <remarks>
+        /// Vertex 0 and 1 are the upper left and lower right corners of the source, 2 and 3 those
+        /// of the destination (Table 6-1). MISC BLIT_SRC_CHK says whether the source counts:
+        /// included, a source partly outside the clip window is left to the software (rule C1);
+        /// excluded, only the destination is clipped.
+        /// </remarks>
+        private uint FbcBlitStatusReadAndBlit()
+        {
+            uint source = FbcWindowBits(_fbcX[0], _fbcY[0], _fbcX[1], _fbcY[1]);
+            uint destination = FbcWindowBits(_fbcX[2], _fbcY[2], _fbcX[3], _fbcY[3]);
+
+            bool inRange = true;
+            for (int i = 0; i < 4; i++)
+            {
+                if (_fbcX[i] < FBC_VERTEX_MIN || _fbcX[i] > FBC_VERTEX_MAX || _fbcY[i] < FBC_VERTEX_MIN || _fbcY[i] > FBC_VERTEX_MAX)
+                    inRange = false;
+            }
+
+            // Rules A to D of 6.1. A hidden destination, or a hidden source that counts, is done
+            // by the hardware by drawing nothing.
+            bool included = _fbcMiscBlitSrcChk == BLIT_SRC_INCLUDE;
+            bool nothingToDraw = destination == WINDOW_HIDDEN || (included && source == WINDOW_HIDDEN);
+            bool hardware = nothingToDraw
+                         || (included && source == WINDOW_VISIBLE && inRange)
+                         || (_fbcMiscBlitSrcChk == BLIT_SRC_EXCLUDE && inRange);
+
+            uint status = FbcStatusRead()
+                        | (source << ST_BLIT_SRC_SHIFT)
+                        | (destination << ST_BLIT_DST_SHIFT)
+                        | (hardware ? ST_BLIT_HARDWARE : ST_BLIT_SOFTWARE);
+            // BLIT_EXCEPTION: BLIT_SOFTWARE, FULL, UNSUPPORTED_ATTR, ACC_OVERFLOW or HRMONO.
+            if ((status & (ST_BLIT_SOFTWARE | ST_UNSUPPORTED_ATTR | ST_ACC_OVERFLOW | ST_HRMONO)) != 0)
+                return status | ST_EXCEPTION;
+
+            if (!nothingToDraw)
+                FbcCopyRectangle();
+            return status;
+        }
+
+        /// <summary>
+        /// Compare a rectangle with the clip window.
+        /// </summary>
+        /// <returns>
+        /// One of WINDOW_HIDDEN, WINDOW_INTERSECT and WINDOW_VISIBLE.
+        /// </returns>
+        private uint FbcWindowBits(int left, int top, int right, int bottom)
+        {
+            if (right < left || bottom < top
+                || right < _fbcClipMinX || left > _fbcClipMaxX || bottom < _fbcClipMinY || top > _fbcClipMaxY)
+                return WINDOW_HIDDEN;
+            if (left >= _fbcClipMinX && right <= _fbcClipMaxX && top >= _fbcClipMinY && bottom <= _fbcClipMaxY)
+                return WINDOW_VISIBLE;
+            return WINDOW_INTERSECT;
+        }
+
+        /// <summary>
+        /// Combine the source rectangle of a BLIT with the destination rectangle.
+        /// </summary>
+        /// <remarks>
+        /// "The source and destination can overlap in any direction" (chapter 6), so the copy runs
+        /// from the side that is written first without destroying source pixels still to be read.
+        /// A source pixel outside the video memory changes nothing: the manual does not say what is
+        /// read there.
+        /// </remarks>
+        private void FbcCopyRectangle()
+        {
+            FbcPrepareRender();
+
+            int stepX = _fbcX[2] - _fbcX[0];
+            int stepY = _fbcY[2] - _fbcY[0];
+            int left = Math.Max(_fbcX[2], Math.Max(_fbcClipMinX, Math.Max(0, stepX)));
+            int right = Math.Min(_fbcX[3], Math.Min(_fbcClipMaxX, SCREEN_W - 1 + Math.Min(0, stepX)));
+            int top = Math.Max(_fbcY[2], Math.Max(_fbcClipMinY, Math.Max(0, stepY)));
+            int bottom = Math.Min(_fbcY[3], Math.Min(_fbcClipMaxY, _memoryLines - 1 + Math.Min(0, stepY)));
+            int width = right - left + 1;
+            int height = bottom - top + 1;
+            bool fromBelow = stepY > 0;
+            bool fromRight = stepX > 0;
+            for (int line = 0; line < height; line++)
+            {
+                int py = fromBelow ? bottom - line : top + line;
+                for (int column = 0; column < width; column++)
+                {
+                    int px = fromRight ? right - column : left + column;
+                    FbcPlot(px, py, _vram.ReadDirect((uint)((py - stepY) * SCREEN_W + (px - stepX))));
+                }
+            }
         }
 
         /// <summary>
@@ -1399,26 +1631,158 @@ namespace RetroCore.Chips.Sun
         /// </summary>
         private void FbcFillRectangle(int minX, int minY, int maxX, int maxY)
         {
-            FbcPrepareRender();
+            uint patternSelect = FbcPrepareDraw();
+            int y0 = Math.Max(minY, Math.Max(_fbcClipMinY, 0));
+            int y1 = Math.Min(maxY, Math.Min(_fbcClipMaxY, _memoryLines - 1));
+            for (int py = y0; py <= y1; py++)
+                FbcFillSpan(minX, maxX, py, patternSelect);
+        }
 
+        /// <summary>
+        /// Draw the point, line, triangle or quadrilateral in the four vertices (5.2).
+        /// </summary>
+        /// <param name="minY">
+        /// The top line of the object.
+        /// </param>
+        /// <param name="maxY">
+        /// The last line to draw; for a nonoverlapping object the one above its bottom line.
+        /// </param>
+        /// <param name="overlapping">
+        /// True with the bounding lines, false without.
+        /// </param>
+        /// <remarks>
+        /// Each line of the screen crosses two edges, so what is drawn on it is one run of pixels.
+        /// Overlapping: from the first to the last pixel that the bounding lines have there.
+        /// Nonoverlapping: from the left edge to the right one, without the right-most pixel and
+        /// without the bottom line, so a point or a line draws nothing. An edge between two pixels is
+        /// taken to the nearest one, as 5.2 says for "the edge of a polygon or a line"; the figures
+        /// 5-3 and 5-5 only have edges on whole pixels.
+        /// </remarks>
+        private void FbcFillPolygon(int minY, int maxY, bool overlapping)
+        {
+            uint patternSelect = FbcPrepareDraw();
+            int y0 = Math.Max(minY, Math.Max(_fbcClipMinY, 0));
+            int y1 = Math.Min(maxY, Math.Min(_fbcClipMaxY, _memoryLines - 1));
+            for (int py = y0; py <= y1; py++)
+            {
+                int left = int.MaxValue;
+                int right = int.MinValue;
+                for (int i = 0; i < 4; i++)
+                {
+                    int next = (i + 1) & 3;
+                    if (overlapping) FbcAddLinePixels(_fbcX[i], _fbcY[i], _fbcX[next], _fbcY[next], py, ref left, ref right);
+                    else FbcAddEdge(_fbcX[i], _fbcY[i], _fbcX[next], _fbcY[next], py, ref left, ref right);
+                }
+                FbcFillSpan(left, overlapping ? right : right - 1, py, patternSelect);
+            }
+        }
+
+        /// <summary>
+        /// Widen a run by the pixels a balanced line has on one line of the screen.
+        /// </summary>
+        /// <remarks>
+        /// A line that is wider than high has one pixel in every column, at the nearest Y; any other
+        /// line has one pixel on every line, at the nearest X. Half way goes to the right or down
+        /// (5.2). So the same pixels come out whichever end is given first.
+        /// </remarks>
+        private static void FbcAddLinePixels(int xa, int ya, int xb, int yb, int py, ref int left, ref int right)
+        {
+            long width = Math.Abs((long)xb - xa);
+            long height = Math.Abs((long)yb - ya);
+            if (width <= height)
+            {
+                if (py < Math.Min(ya, yb) || py > Math.Max(ya, yb)) return;
+                int px = height == 0 ? xa : FbcNearestX(xa, ya, xb, yb, py);
+                left = Math.Min(left, px);
+                right = Math.Max(right, px);
+                return;
+            }
+
+            if (xa > xb)
+            {
+                (xa, xb) = (xb, xa);
+                (ya, yb) = (yb, ya);
+            }
+            // Column xa + c has the pixel at floor(ya + c * (yb - ya) / width + 1/2). These are the
+            // first and the last column where that is py.
+            long first = 0;
+            long last = width;
+            long low = (2 * width * ((long)py - ya)) - width;
+            long high = low + (2 * width);
+            if (yb > ya)
+            {
+                first = FloorDivide(low + (2 * height) - 1, 2 * height);
+                last = FloorDivide(high + (2 * height) - 1, 2 * height) - 1;
+            }
+            else if (yb < ya)
+            {
+                first = FloorDivide(-high, 2 * height) + 1;
+                last = FloorDivide(-low, 2 * height);
+            }
+            else if (py != ya)
+            {
+                return;
+            }
+            first = Math.Max(first, 0);
+            last = Math.Min(last, width);
+            if (first > last) return;
+            left = Math.Min(left, xa + (int)first);
+            right = Math.Max(right, xa + (int)last);
+        }
+
+        /// <summary>
+        /// Widen a run to an edge that crosses a line of the screen. The lower end of an edge
+        /// belongs to the edge below it, so a line at a vertex is counted once.
+        /// </summary>
+        private static void FbcAddEdge(int xa, int ya, int xb, int yb, int py, ref int left, ref int right)
+        {
+            if (py < Math.Min(ya, yb) || py >= Math.Max(ya, yb)) return;
+            int px = FbcNearestX(xa, ya, xb, yb, py);
+            left = Math.Min(left, px);
+            right = Math.Max(right, px);
+        }
+
+        // The pixel nearest to a line that is not horizontal, at one Y; half way goes to the right.
+        private static int FbcNearestX(int xa, int ya, int xb, int yb, int py)
+        {
+            if (ya > yb)
+            {
+                (xa, xb) = (xb, xa);
+                (ya, yb) = (yb, ya);
+            }
+            long height = (long)yb - ya;
+            return xa + (int)FloorDivide((2 * ((long)xb - xa) * ((long)py - ya)) + height, 2 * height);
+        }
+
+        // Division that rounds down, also below zero. The divisor is above zero.
+        private static long FloorDivide(long value, long divisor)
+        {
+            long result = value / divisor;
+            return (value % divisor) < 0 ? result - 1 : result;
+        }
+
+        // Prepares a DRAW and gives where its source comes from (RASTEROP pattern select).
+        private uint FbcPrepareDraw()
+        {
+            FbcPrepareRender();
             uint patternSelect = (_fbcRasterOp >> ROP_PATTERN_SHIFT) & 3;
             if (patternSelect == 0)
                 throw new NotSupportedException("CG6 FBC: DRAW with RASTEROP pattern select never set.");
+            return patternSelect;
+        }
 
-            int x0 = Math.Max(minX, Math.Max(_fbcClipMinX, 0));
-            int x1 = Math.Min(maxX, Math.Min(_fbcClipMaxX, SCREEN_W - 1));
-            int y0 = Math.Max(minY, Math.Max(_fbcClipMinY, 0));
-            int y1 = Math.Min(maxY, Math.Min(_fbcClipMaxY, SCREEN_H - 1));
-            for (int py = y0; py <= y1; py++)
+        // Draws one run of pixels, ends included, with the pattern as source.
+        private void FbcFillSpan(int left, int right, int py, uint patternSelect)
+        {
+            int x0 = Math.Max(left, Math.Max(_fbcClipMinX, 0));
+            int x1 = Math.Min(right, Math.Min(_fbcClipMaxX, SCREEN_W - 1));
+            for (int px = x0; px <= x1; px++)
             {
-                for (int px = x0; px <= x1; px++)
-                {
-                    // COLOR1 and COLOR8 both expand the one-plane pattern across all eight
-                    // planes for DRAW (Figure 10-1).
-                    bool bit = patternSelect == ROP_SELECT_ONES
-                            || (patternSelect == ROP_SELECT_REGISTER && FbcPatternBit(px, py));
-                    FbcPlot(px, py, bit ? (byte)0xFF : (byte)0x00);
-                }
+                // COLOR1 and COLOR8 both expand the one-plane pattern across all eight
+                // planes for DRAW (Figure 10-1).
+                bool bit = patternSelect == ROP_SELECT_ONES
+                        || (patternSelect == ROP_SELECT_REGISTER && FbcPatternBit(px, py));
+                FbcPlot(px, py, bit ? (byte)0xFF : (byte)0x00);
             }
         }
 
@@ -1557,14 +1921,13 @@ namespace RetroCore.Chips.Sun
         /// The source for all eight planes, one bit per plane.
         /// </param>
         /// <remarks>
-        /// Only buffer 0 exists: the 1 MB of VRAM holds one 1152x900 8-bit screen, so a buffer
-        /// 1 write has nowhere to go. Pixels outside the screen are dropped too; the manual
-        /// does not say where the address hardware would put them.
+        /// Only buffer 0 exists, so a buffer 1 write has nowhere to go. Pixels outside the video
+        /// memory are dropped too; the manual does not say where the address hardware would put them.
         /// </remarks>
         private void FbcPlot(int px, int py, byte source)
         {
             if (px < _fbcClipMinX || px > _fbcClipMaxX || py < _fbcClipMinY || py > _fbcClipMaxY) return;
-            if ((uint)px >= SCREEN_W || (uint)py >= SCREEN_H) return;
+            if ((uint)px >= SCREEN_W || (uint)py >= (uint)_memoryLines) return;
             if (_fbcMiscBuf0Write != BUF_WRITE_ENABLE) return;
 
             if (_fbcPixelMaskSelectNow == ROP_SELECT_ZEROS) return;
@@ -1603,7 +1966,6 @@ namespace RetroCore.Chips.Sun
             Array.Clear(_fbcZ);
             Array.Clear(_fbcPattern);
             _fbcIndex = 0;
-            _fbcClipCheck = 0;
             _fbcAccStatus = 0;
             _fbcRasterOffX = 0;
             _fbcRasterOffY = 0;
@@ -1641,26 +2003,20 @@ namespace RetroCore.Chips.Sun
         }
 
         // ════════════════════════════════════════════════════════════════
-        //  TEC — Transform Engine Chip (stub)
+        //  TEC — Transform Engine Chip (see SunGxTec)
         // ════════════════════════════════════════════════════════════════
-        //
-        // cgsixattach() initializes: mv=0, clip=0, vdc=0
 
         private byte ReadTec(uint tecOff)
         {
-            // TEC registers from cg6tec.h — simple storage
-            // l_tec_mv at 0x000, l_tec_clip at 0x004, l_tec_vdc at 0x008
-            if (tecOff < 4) return ReadBE32(_tecMv, tecOff);
-            if (tecOff < 8) return ReadBE32(_tecClip, tecOff - 4);
-            if (tecOff < 12) return ReadBE32(_tecVdc, tecOff - 8);
-            return 0;
+            return ReadBE32(_tec.Read(tecOff & ~3u), tecOff & 3);
         }
 
         private void WriteTec(uint tecOff, byte value)
         {
-            if (tecOff < 4) { _tecMv = WriteBE32(_tecMv, tecOff, value); return; }
-            if (tecOff < 8) { _tecClip = WriteBE32(_tecClip, tecOff - 4, value); return; }
-            if (tecOff < 12) { _tecVdc = WriteBE32(_tecVdc, tecOff - 8, value); return; }
+            // An X coordinate and a command start a calculation, so the register is written once, with
+            // the last byte of the word.
+            _tecWriteLatch = WriteBE32(_tecWriteLatch, tecOff & 3, value);
+            if ((tecOff & 3) == 3) _tec.Write(tecOff & ~3u, _tecWriteLatch);
         }
 
         // ════════════════════════════════════════════════════════════════
@@ -1840,7 +2196,7 @@ namespace RetroCore.Chips.Sun
         //   FBC section for what is and is not). It replaced a storage-only
         //   stub whose status reads were always 0; the Sun-3 v3.0.1 PROM
         //   draws its console through the FBC, so with the stub its screen
-        //   stayed empty. The TEC is still storage only.
+        //   stayed empty.
         //
         // - The Bt458 control-register array (`_btCtrlRegs[16]`) is
         //   indexed by `_btAddr & 0x0F` rather than the full 8-bit

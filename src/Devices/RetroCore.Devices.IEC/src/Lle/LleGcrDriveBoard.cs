@@ -5,12 +5,15 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
+using System.IO;
 using RetroCore.Abstractions.Iec;
 using RetroCore.Buses.IEC;
 using RetroCore.Chips.MOS.VIA.MOS6522;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.MOS6502;
 using RetroCore.Machines.Base.Scheduler;
+using RetroIO.Storage.Local.Images;
 
 namespace RetroCore.Devices.IEC.Lle
 {
@@ -287,6 +290,22 @@ namespace RetroCore.Devices.IEC.Lle
         public void MountDisk(GcrDisk? disk)
         {
             _mechanism.Mount(disk, null);
+        }
+
+        /// <summary>
+        /// Mount a <c>.g64</c> file, the raw tracks of a disk. What the drive writes goes back into the file as
+        /// soon as the head stops writing. A disk without a file, or with one the host marks read-only, is
+        /// write protected.
+        /// </summary>
+        /// <param name="file">The whole file.</param>
+        /// <param name="path">Where it is, or <c>null</c> for bytes without a file.</param>
+        /// <param name="writeProtected">Whether the disk is write protected in any case.</param>
+        /// <exception cref="InvalidDataException">The file is of another kind or is damaged.</exception>
+        public void MountG64(ReadOnlySpan<byte> file, string? path, bool writeProtected)
+        {
+            GcrDisk disk = G64Disk.Read(file, out G64Image image);
+            bool canWrite = !writeProtected && path != null && !new FileInfo(path).IsReadOnly;
+            _mechanism.Mount(disk, canWrite ? new G64WriteBack(disk, image, path!) : null, !canWrite);
         }
 
         /// <summary>

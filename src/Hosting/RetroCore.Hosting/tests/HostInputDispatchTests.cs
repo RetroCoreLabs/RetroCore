@@ -148,13 +148,45 @@ namespace RetroCore.Hosting.Tests
         {
             PointerMachine machine = new PointerMachine();
 
-            HostInputDispatch.Apply(HostInputEvent.Pointer(7, -4, button1: true, button2: false), machine, null, machine);
+            HostInputDispatch.Apply(HostInputEvent.Pointer(7, -4, button1: true, button2: false, button3: false), machine, null, machine);
 
             Assert.That(machine.Moves.Count, Is.EqualTo(1));
             Assert.That(machine.Moves[0].Dx, Is.EqualTo(7));
             Assert.That(machine.Moves[0].Dy, Is.EqualTo(-4));
             Assert.That(machine.Moves[0].Button1, Is.True);
             Assert.That(machine.Moves[0].Button2, Is.False);
+        }
+
+        /// <summary>
+        /// The middle button reaches a machine whose mouse has one, also when an absolute position
+        /// is refused.
+        /// </summary>
+        [Test]
+        public void PointerMove_DeliversTheMiddleButton()
+        {
+            ThreeButtonMachine machine = new ThreeButtonMachine();
+
+            HostInputDispatch.Apply(HostInputEvent.Pointer(1, 2, button1: false, button2: false, button3: true), machine, null, machine);
+            Assert.That(machine.Middle, Is.True);
+            HostInputDispatch.Apply(HostInputEvent.PointerAbsolute(9, 9, 1, 2, button1: false, button2: false), machine, null, machine);
+            Assert.That(machine.Middle, Is.False);
+            HostInputDispatch.Apply(HostInputEvent.PointerAbsolute(9, 9, 1, 2, button1: false, button2: false, button3: true), machine, null, machine);
+            Assert.That(machine.Middle, Is.True);
+        }
+
+        private sealed class ThreeButtonMachine : IPointerInputMachine
+        {
+            public bool Middle { get; private set; }
+
+            public void MovePointer(int deltaX, int deltaY, bool button1, bool button2)
+            {
+                MoveThreeButtonPointer(deltaX, deltaY, button1, button2, false);
+            }
+
+            public void MoveThreeButtonPointer(int deltaX, int deltaY, bool button1, bool button2, bool button3)
+            {
+                Middle = button3;
+            }
         }
 
         /// <summary>

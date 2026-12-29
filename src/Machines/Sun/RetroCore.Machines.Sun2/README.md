@@ -4,6 +4,8 @@ Sun-2 family workstation emulator (MC68010 @ 10 MHz, 24-bit virtual addressing v
 
 See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.Machines.Sun2.html) for the full surface area exposed by this NuGet package.
 
+**Network** (telnet, ftp, the internet, the real network): [NETWORK.md](../NETWORK.md).
+
 ## Variant status
 
 | Variant | Bus | Status | Notes |
@@ -58,6 +60,12 @@ also draws through the Avalonia host (`AvaloniaHostMachineBootTests.Sun2_DrawsTh
 Note POST needs roughly **21 million instructions**, most of it a genuine memory test over
 4 MB. Anything driving this machine must budget for that, or a perfectly healthy Sun-2 will
 look hung.
+
+Both PROM files start. Revision R needs the machine to answer without a bus error where no main memory is fitted,
+since it sizes the memory by writing and reading up to 7 MB.
+
+The 3Com 3C400 Ethernet board (`ec0`) is fitted; the option `ethernet` = `none` takes it out. The boot PROM loads
+and starts a program over it; it was not tried with SunOS.
 
 ### Sun-2/50 — not working, deprioritised
 

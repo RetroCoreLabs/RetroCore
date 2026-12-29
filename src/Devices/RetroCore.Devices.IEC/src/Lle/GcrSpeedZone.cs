@@ -77,6 +77,11 @@ namespace RetroCore.Devices.IEC.Lle
             return 16 - (zone & 3);
         }
 
+        /// <summary>The zone whose bits take a given time, the other way round of <see cref="CellQuarterMicroseconds"/>.</summary>
+        /// <param name="cellQuarterMicroseconds">13, 14, 15 or 16.</param>
+        /// <returns>The zone, 0-3.</returns>
+        public static int OfCell(int cellQuarterMicroseconds) => 16 - cellQuarterMicroseconds;
+
         /// <summary>The number of whole GCR bytes one turn of the disk holds at a zone's bit rate.</summary>
         /// <param name="zone">The speed zone, 0-3.</param>
         /// <returns>7692, 7142, 6666 or 6250 for zones 3, 2, 1, 0.</returns>

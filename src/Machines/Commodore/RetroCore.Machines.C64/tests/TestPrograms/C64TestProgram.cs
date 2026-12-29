@@ -30,7 +30,7 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
         {
             "vicii-ntsc", "vicii-ntscold", "vicii-drean", "cia-new", "sid-new",
             "reu", "geo512k", "plus60k", "plus256k", "dqbb", "ramcart", "isepic",
-            "mountg64:", "mountp64:",
+            "mountp64:",
         };
 
         private C64TestProgram(string root, string folder, string program, bool isPicture, long cycleLimit)
@@ -169,7 +169,7 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
                 LoadName = option.Substring(LoadComment.Length, end - LoadComment.Length);
             }
             else if (option.StartsWith("mountcrt:", StringComparison.Ordinal)) Cartridge = option.Substring(9);
-            else if (option.StartsWith("mountd", StringComparison.Ordinal)) Disk = option.Substring(option.IndexOf(':') + 1);
+            else if (option.StartsWith("mountd", StringComparison.Ordinal) || option.StartsWith("mountg64:", StringComparison.Ordinal)) Disk = option.Substring(option.IndexOf(':') + 1);
         }
     }
 }

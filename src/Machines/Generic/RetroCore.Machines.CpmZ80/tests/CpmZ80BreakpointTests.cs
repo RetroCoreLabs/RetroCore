@@ -22,6 +22,14 @@ namespace RetroCore.Machines.CpmZ80.Tests
         [Test]
         public void CpmZ80() => Check(new CpmZ80Machine());
 
+        /// <summary>A data breakpoint on a plain address stops the machine.</summary>
+        [Test]
+        public void ADataBreakpoint_StopsTheMachine()
+        {
+            CpmZ80Machine machine = new CpmZ80Machine();
+            LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For8080(Program, Program + 0x100));
+        }
+
         private static void Check(CpmZ80Machine machine)
         {
             for (int i = 0; i < Code.Length; i++) machine.Bus.WriteMemory((uint)(Program + i), Code[i]);

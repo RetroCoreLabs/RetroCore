@@ -48,6 +48,28 @@ namespace RetroCore.Machines.C64.Tests
             Assert.That(fromInterface[0].SlotId, Is.EqualTo(fromBase[0].SlotId));
         }
 
+        /// <summary>
+        /// The reason a drive cannot use a file comes out of the machine, where the windows and the
+        /// command line ask for it: the drive of a new C64 has no ROM, and a <c>.g64</c> needs one.
+        /// </summary>
+        [Test]
+        public void ADiskTheDriveCannotUse_IsRefusedWithTheReason()
+        {
+            string folder = MakeFolder();
+            try
+            {
+                string path = Path.Combine(folder, "disk.g64");
+                File.WriteAllBytes(path, new byte[16]);
+                C64Machine machine = new C64Machine();
+                Assert.That(machine.MountFile(DriveSlot, 0, path, false, null), Is.False);
+                Assert.That(machine.MediaProblem(DriveSlot, 0, path), Does.Contain("runs its own ROM"));
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
         [Test]
         public void FiveArgumentMountFile_ReachesTheDrives_ThroughBaseAndInterface()
         {

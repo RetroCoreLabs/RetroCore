@@ -186,7 +186,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         }
 
         // What the machine writes in its log while it does one thing.
-        private static string LogOf(TestDelegate action)
+        internal static string LogOf(TestDelegate action)
         {
             System.Text.StringBuilder text = new System.Text.StringBuilder();
             Logger.LogMessage collect = message => text.AppendLine(message.LogMessage);

@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 
+using RetroCore.Abstractions.Input;
 using RetroCore.Commands.Abstractions;
 using RetroCore.Hosting.Machines.Bootstrap;
 using RetroCore.Hosting.Machines.Input;
@@ -20,7 +21,7 @@ namespace RetroCore.Hosting.Machines.Tests
     /// <summary>
     /// The shared mouse capture both hosts use (Nuget/TODO.md item 16, Ronny's decisions of
     /// 2026-11-22): captured on moving into the picture with no click, for every machine that
-    /// takes a mouse unless its absolute pointer is on; Ctrl+Alt+End and losing focus release it;
+    /// takes a mouse unless its absolute pointer is on; the release key and losing focus release it;
     /// after a release only leaving the picture and coming back captures again; the
     /// <c>mouse.capture</c> command turns it off and on.
     /// </summary>
@@ -72,7 +73,37 @@ namespace RetroCore.Hosting.Machines.Tests
         }
 
         /// <summary>
-        /// Ctrl+Alt+End releases; the pointer still in the picture does not capture again until it
+        /// Which keys release the mouse: Ctrl+Alt+G by its letter, or by its place on a keyboard whose
+        /// key there gives no Latin letter; and Ctrl+Alt+End.
+        /// </summary>
+        /// <param name="key">The key by its letter.</param>
+        /// <param name="placeOfG">Whether it is the key on the place of G.</param>
+        /// <param name="control">Whether Ctrl is held.</param>
+        /// <param name="alt">Whether Alt is held.</param>
+        /// <param name="releases">Whether it releases the mouse.</param>
+        [TestCase(HostKey.G, true, true, true, true)]
+        [TestCase(HostKey.G, false, true, true, true)]      // the letter on another place
+        [TestCase(HostKey.None, true, true, true, true)]    // a Greek or Russian keyboard
+        [TestCase(HostKey.I, true, true, true, false)]      // another letter on the place of G
+        [TestCase(HostKey.G, true, false, true, false)]
+        [TestCase(HostKey.G, true, true, false, false)]
+        [TestCase(HostKey.H, false, true, true, false)]
+        [TestCase(HostKey.End, false, true, true, true)]
+        [TestCase(HostKey.End, false, false, true, false)]
+        public void ReleaseKey_IsG_ByLetterOrPlace_AndEnd(HostKey key, bool placeOfG, bool control, bool alt, bool releases)
+        {
+            Assert.That(PointerCapture.IsReleaseKey(key, placeOfG, control, alt), Is.EqualTo(releases));
+        }
+
+        /// <summary>The user is told Ctrl+Alt+G.</summary>
+        [Test]
+        public void TheHint_SaysCtrlAltG()
+        {
+            Assert.That(PointerCapture.ReleaseHint, Is.EqualTo("Ctrl+Alt+G releases the mouse"));
+        }
+
+        /// <summary>
+        /// The release key releases; the pointer still in the picture does not capture again until it
         /// has left and come back.
         /// </summary>
         [Test]
@@ -83,9 +114,6 @@ namespace RetroCore.Hosting.Machines.Tests
             RelativeMouse machine = new RelativeMouse();
             capture.PointerInPicture(machine);
 
-            Assert.That(PointerCapture.IsReleaseKey(true, true, true), Is.True);
-            Assert.That(PointerCapture.IsReleaseKey(true, false, true), Is.False, "End without Ctrl stays the machine's");
-            Assert.That(PointerCapture.IsReleaseKey(false, true, true), Is.False);
             Assert.That(capture.ReleaseKeyPressed(), Is.True);
             Assert.That(capture.IsCaptured, Is.False);
             Assert.That(hostLock.Locked, Is.False, "the host pointer is given back");

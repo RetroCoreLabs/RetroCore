@@ -7,6 +7,11 @@ this file. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Fixed
 
+- "Save over" (`MachineConfigStore.SaveSetup`) writes into the setup this program uses, not into the one
+  another program has put in use since; `MachineSetupStore.GetCurrentName` reads the choice on disk
+  once per program (2026-12-28).
+- Battery-backed memory left by an older program does not replace newer memory in the setup, and
+  nothing of an earlier conversion is deleted.
 - `FolderMove` takes error 5 for a held file on Windows only. On Linux 5 is a disk fault, and it was
   tried again for two seconds.
 

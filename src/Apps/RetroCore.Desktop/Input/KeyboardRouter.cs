@@ -69,6 +69,9 @@ namespace RetroCore.Desktop.Input
         /// </summary>
         private readonly ControllerRouter? _controllers;
 
+        /// <summary>Keeps the keys that released the mouse from the machine.</summary>
+        private readonly RetroCore.Hosting.Machines.Input.ReleaseKeyGuard _releaseKeys = new RetroCore.Hosting.Machines.Input.ReleaseKeyGuard();
+
         /// <summary>
         /// Size of the held-key table. The highest <see cref="HostKey"/> value is 208.
         /// </summary>
@@ -93,6 +96,21 @@ namespace RetroCore.Desktop.Input
             _queue = queue;
             _textInputEnabled = textInputEnabled;
             _controllers = controllers;
+        }
+
+        /// <summary>
+        /// The mouse was released with a key: lets go of Ctrl, Alt and Shift in the machine, and
+        /// keeps these keys from it until the user has let go of them.
+        /// </summary>
+        /// <param name="key">
+        /// The key pressed with Ctrl and Alt.
+        /// </param>
+        /// <param name="physical">
+        /// The physical key.
+        /// </param>
+        public void MouseReleasedWith(Key key, PhysicalKey physical)
+        {
+            _releaseKeys.MouseReleased(AvaloniaKeyMap.Translate(key, physical), modifier => ReleaseHeld(modifier));
         }
 
         /// <summary>
@@ -123,6 +141,10 @@ namespace RetroCore.Desktop.Input
         public bool KeyDown(Key key, bool shift, bool ctrlOrAlt, PhysicalKey physical = PhysicalKey.None)
         {
             HostKey hk = AvaloniaKeyMap.Translate(key, physical);
+            if (_releaseKeys.KeepsDown(hk))
+            {
+                return true;
+            }
             if (hk == HostKey.None)
             {
                 return false;
@@ -149,6 +171,7 @@ namespace RetroCore.Desktop.Input
             }
 
             _queue.TryEnqueue(HostInputEvent.KeyDown(hk));
+            _releaseKeys.SentToMachine(hk, down: true);
             int slot = (int)hk;
             if (slot < HostKeySlots)
             {
@@ -178,6 +201,10 @@ namespace RetroCore.Desktop.Input
         public bool KeyUp(Key key, bool shift, bool ctrlOrAlt, PhysicalKey physical = PhysicalKey.None)
         {
             HostKey hk = AvaloniaKeyMap.Translate(key, physical);
+            if (_releaseKeys.KeepsUp(hk))
+            {
+                return true;
+            }
             if (hk == HostKey.None)
             {
                 return false;
@@ -230,6 +257,10 @@ namespace RetroCore.Desktop.Input
         public bool ReleaseIfHeld(Key key, PhysicalKey physical = PhysicalKey.None)
         {
             HostKey hk = AvaloniaKeyMap.Translate(key, physical);
+            if (_releaseKeys.KeepsUp(hk))
+            {
+                return false;
+            }
             if (hk == HostKey.None)
             {
                 return false;
@@ -257,13 +288,13 @@ namespace RetroCore.Desktop.Input
         /// </returns>
         public int ReleaseAll()
         {
+            _releaseKeys.Clear();
             int released = 0;
             for (int slot = 1; slot < HostKeySlots; slot++)
             {
                 if (_heldInMachine[slot])
                 {
-                    _heldInMachine[slot] = false;
-                    _queue.TryEnqueue(HostInputEvent.KeyUp((HostKey)slot));
+                    ReleaseHeld((HostKey)slot);
                     released++;
                 }
                 if (_heldInController[slot])
@@ -284,7 +315,7 @@ namespace RetroCore.Desktop.Input
         /// </param>
         public void Text(string? text)
         {
-            if (string.IsNullOrEmpty(text))
+            if (string.IsNullOrEmpty(text) || _releaseKeys.KeepsText)
             {
                 return;
             }
@@ -322,6 +353,7 @@ namespace RetroCore.Desktop.Input
 
             _heldInMachine[slot] = false;
             _queue.TryEnqueue(HostInputEvent.KeyUp(hk));
+            _releaseKeys.SentToMachine(hk, down: false);
             return true;
         }
     }

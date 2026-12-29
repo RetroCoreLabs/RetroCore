@@ -70,6 +70,24 @@ namespace RetroCore.CPU.Intelx86
             {
                 return value;
             }
+            return s.DataBus.ReadMemory(address);
+        }
+
+        /// <summary>
+        /// Read one byte that is no data of the program, such as an instruction byte: as <see cref="ReadBus"/>, but
+        /// a debugger that watches the program's data does not see it.
+        /// </summary>
+        /// <param name="s">CPU state.</param>
+        /// <param name="address">The address to put on the bus.</param>
+        /// <returns>The byte read.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static byte ReadBusUnwatched(ref CpuState8086 s, uint address)
+        {
+            RetroCore.SystemBus.PagedMemoryWindow? window = s.PagedMemory;
+            if (window != null && window.TryRead(address, out byte value))
+            {
+                return value;
+            }
             return s.Bus.ReadMemory(address);
         }
 
@@ -95,6 +113,24 @@ namespace RetroCore.CPU.Intelx86
         /// <param name="value">The byte to write.</param>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal static void WriteBus(ref CpuState8086 s, uint address, byte value)
+        {
+            RetroCore.SystemBus.PagedMemoryWindow? window = s.PagedMemory;
+            if (window != null && window.TryWrite(address, value))
+            {
+                return;
+            }
+            s.DataBus.WriteMemory(address, value);
+        }
+
+        /// <summary>
+        /// Write one byte that is no data of the program, such as a bit in a page table: as <see cref="WriteBus"/>,
+        /// but a debugger that watches the program's data does not see it.
+        /// </summary>
+        /// <param name="s">CPU state.</param>
+        /// <param name="address">The address to put on the bus.</param>
+        /// <param name="value">The byte to write.</param>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static void WriteBusUnwatched(ref CpuState8086 s, uint address, byte value)
         {
             RetroCore.SystemBus.PagedMemoryWindow? window = s.PagedMemory;
             if (window != null && window.TryWrite(address, value))
@@ -458,8 +494,9 @@ namespace RetroCore.CPU.Intelx86
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static uint FetchSeen(ref CpuState8086 s, uint physical, uint count)
         {
-            uint now = ReadPhysicalValue(ref s, physical, s.FetchBlockSpace, count);
-            return s.PhysicalBus != null ? now : HeldBytes(ref s, physical, count);
+            if (s.PhysicalBus != null) return ReadPhysicalValue(ref s, physical, s.FetchBlockSpace, count);
+            for (uint i = 0; i < count; i++) ReadBusUnwatched(ref s, physical + i);
+            return HeldBytes(ref s, physical, count);
         }
 
         /// <summary>
@@ -564,7 +601,7 @@ namespace RetroCore.CPU.Intelx86
             {
                 return (byte)HeldBytes(ref s, linear, 1);
             }
-            return ReadBus(ref s, linear);
+            return ReadBusUnwatched(ref s, linear);
         }
 
         // The first byte of a 486 code block: the clocks of getting the block, and the block's bytes. True when
@@ -601,7 +638,7 @@ namespace RetroCore.CPU.Intelx86
             {
                 return (byte)HeldBytes(ref s, pa, 1);
             }
-            return s.PhysicalBus != null ? s.PhysicalBus.ReadPhysical(pa, space) : ReadBus(ref s, pa);
+            return s.PhysicalBus != null ? s.PhysicalBus.ReadPhysical(pa, space) : ReadBusUnwatched(ref s, pa);
         }
 
         // A byte of the active segment through the translator. The protected-mode one is asked for by its
@@ -713,11 +750,11 @@ namespace RetroCore.CPU.Intelx86
                     RaiseInstructionFault(ref s, offset, fault);
                     return 0;
                 }
-                return s.PhysicalBus != null ? s.PhysicalBus.ReadPhysical(pa, space) : ReadBus(ref s, pa);
+                return s.PhysicalBus != null ? s.PhysicalBus.ReadPhysical(pa, space) : ReadBusUnwatched(ref s, pa);
             }
 
             uint linear = CodeLinear(ref s, offset);
-            return ReadBus(ref s, linear);
+            return ReadBusUnwatched(ref s, linear);
         }
 
         // ── Byte access ──────────────────────────────────────────────────
@@ -1216,7 +1253,7 @@ namespace RetroCore.CPU.Intelx86
             {
                 return word;
             }
-            return s.Bus.ReadMemory16(linear);
+            return s.DataBus.ReadMemory16(linear);
         }
 
         /// <summary>
@@ -1260,7 +1297,7 @@ namespace RetroCore.CPU.Intelx86
             {
                 return;
             }
-            s.Bus.WriteMemory16(linear, value);
+            s.DataBus.WriteMemory16(linear, value);
         }
 
         // ── Dword access (32-bit, little-endian — 80386+) ────────────────

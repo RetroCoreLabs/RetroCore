@@ -44,6 +44,13 @@ namespace RetroCore.Hosting.Abstractions
         bool UseSetup(MachineCatalogueEntry entry, string setupName, bool discardChanges, out string? problem);
 
         /// <summary>
+        /// Has the machine that runs now write its battery-backed memory (BIOS settings) to its
+        /// setup, if it changed. Called before a machine is replaced: the new one is built, and
+        /// reads the files, before the old one is let go.
+        /// </summary>
+        void SaveBatteryMemory();
+
+        /// <summary>
         /// Puts the saved settings of a machine that was just attached in place, before its CPU
         /// runs: options and cards, printers, controllers, port connections, cartridge and disks.
         /// </summary>

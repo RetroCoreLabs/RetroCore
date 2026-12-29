@@ -7,6 +7,7 @@
 
 using System;
 using System.IO;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Cpu;
@@ -76,7 +77,7 @@ namespace RetroCore.Machines.Sun4c
         CpuClockHz = 40_000_000,
         FolderName = "Sun4c",
         WindowTitle = "SPARCstation 2 Emulator",
-        Description = "Sun SPARCstation 2 (4/75), Sun-4c: 40 MHz SPARC, Sun-4c MMU, 32 MB RAM, CG3 colour frame buffer, ESP SCSI, Z8530 serial with Sun keyboard and mouse.",
+        Description = "Sun SPARCstation 2 (4/75), Sun-4c: 40 MHz SPARC, Sun-4c MMU, 32 MB RAM, CG3 colour frame buffer, ESP SCSI, Z8530 serial with Sun keyboard and mouse. SunOS 4.1.4 installs from its CD and starts from its disk to a login. The first start with empty settings tries the network: press Stop-A, type n, then setenv diag-switch? false once.",
         Id = "sun4c",
         DisplayName = "Sun SPARCstation 2",
         Family = "SPARC",
@@ -89,6 +90,7 @@ namespace RetroCore.Machines.Sun4c
         // Mouse Systems 5-byte serial mouse on SCC0 channel B (see _mouse).
         Mouse = MouseType.SunMouseSystems)]
     [MediaDirectory(MachineMediaType.HardDisks, "HardDisks", "Sun-4c SCSI disk images")]
+    [MediaDirectory(MachineMediaType.OpticalDisks, "CD", "Sun-4c SCSI CD-ROM images (.iso)")]
     [MediaDirectory(MachineMediaType.Firmware, "ROMs", "Sun-4c PROM images")]
     [MachineRom("prom", Required = true,
         Description = "SPARCstation 2 boot PROM (256 KB).",
@@ -98,7 +100,7 @@ namespace RetroCore.Machines.Sun4c
     // and OpenWindows draw their own, driven by the relative serial mouse, so the user turns the
     // Windows arrow off for them. [MachineOption] is inherited, so every model offers it.
     [MachineOption(Name = AbsolutePointerOptions.HostCursor, Kind = MachineOptionKind.Bool, Default = "true", RequiresReset = false,
-        Description = "Keep the Windows mouse cursor visible over the Sun screen. Turn OFF when running SunView or OpenWindows, which draw their own arrow: the host hides its cursor over the display, and the first click holds the mouse for the machine (Ctrl+Alt+End gives it back).")]
+        Description = "Keep the Windows mouse cursor visible over the Sun screen. Turn OFF when running SunView or OpenWindows, which draw their own arrow: the host hides its cursor over the display, and the first click holds the mouse for the machine (Ctrl+Alt+G gives it back).")]
     // The framebuffer card in SBus slot 1. Empty keeps the model's own card (Sun4cMachineConfig
     // DefaultDisplay). A card's FCode PROM is what lets the boot PROM recognise it and draw on
     // it; docs/PROM-IMAGES.md lists them (the cgthree and the TurboGX+).
@@ -155,6 +157,13 @@ namespace RetroCore.Machines.Sun4c
         private const uint Sun4cPromBase = 0xF600_0000;    // EPROM; PA23:12 ignored, address from VA (PDF p21)
         private const uint Sun4cAudioBase = 0xF720_1000;   // AMD 79C30A, +0..+7, byte access (Programmer's Model 4.2.1.9)
         private const uint Sun4cFdcBase = 0xF720_0000;     // Intel 82072 floppy controller, +0 MSR / DSR, +1 FIFO (PDF p21)
+
+        // The floppy select covers a page: the S4-MMU chip, which selects and acknowledges the
+        // on-board devices, has only PA[27:12] and io_a[3:0] to do it with (S4 Chip Set, S4-MMU
+        // 7/19/88, page 17, Class-1 signals). SunOS 4.1.4 reads 0xF7200002 while it looks for the
+        // controller's model, and a time-out there is a panic. That io_a[3:0] plays no part is
+        // inferred from that.
+        private const uint Sun4cFdcWindowBytes = 0x1000;
         private const uint Sun4cAuxioBase = 0xF740_0003;   // Auxiliary I/O register
 
         // The IDPROM is NVRAM bytes 0x7D8-0x7F7, below the clock registers at 0x7F8 (spec §8, CS p19-20).
@@ -266,6 +275,9 @@ namespace RetroCore.Machines.Sun4c
         private readonly Mostek48T02 _nvram;
         private readonly Sun4cInterruptRegister _intReg;
         private readonly Sun4cSystemEnable _systemEnable;
+
+        // Software wrote ENA_RESET; the reset is done once that store has finished (Step).
+        private bool _softwareResetPending;
         private readonly Sun4cCacheArrays _cache;
         private readonly Sun4cAuxIO _auxio;
         private readonly Sun4cCounterTimer _counterTimer;
@@ -668,6 +680,12 @@ namespace RetroCore.Machines.Sun4c
             // Seed the IDPROM into NVRAM 0x7D8 so the PROM can read its machine type and MAC.
             SeedIdprom();
 
+            // The MK48T02 is battery backed: what the PROM keeps in it (its settings) is still there
+            // at the next power-on. One file per model, as the models share the Sun4c folder.
+            _nvram.NvramId = config.ConfigId + "-mk48t02";
+            RegisterNonVolatileMemory(_nvram);
+            LoadNonVolatileMemory();
+
             // Use SPARCCpu.RaiseInterrupt / ClearInterrupt rather than
             // setting PendingInterruptLevel directly: RaiseInterrupt also
             // sets the SPC_INTERRUPT bit in CpuState.SpcFlags, which is
@@ -697,6 +715,7 @@ namespace RetroCore.Machines.Sun4c
             // every fetch, load and store (ISparcMemoryPath); the translator above stays for
             // the debugger.
             _cpu.State.MemoryPath = this;
+            _systemEnable.OnSoftwareReset += () => _softwareResetPending = true;
             _systemEnable.OnNotBootChanged += inNormalMode => _mmu.BootState = !inNormalMode;
 
             // Bus timeouts, spec §5 and §9. One handler per space, bound once.
@@ -731,6 +750,12 @@ namespace RetroCore.Machines.Sun4c
         /// System Enable register (control space 0x40000000) controlling boot state, DVMA, cache, and software reset.
         /// </summary>
         public Sun4cSystemEnable SystemEnable => _systemEnable;
+
+        /// <summary>
+        /// How many times the watchdog reset the machine since it was built: the CPU stopped in
+        /// error mode and started again from the PROM.
+        /// </summary>
+        public int WatchdogResets { get; private set; }
 
         /// <summary>
         /// The cache tag and data RAMs as control space shows them (ASI 2, 0x8 / 0x9).
@@ -1078,8 +1103,7 @@ namespace RetroCore.Machines.Sun4c
         // ── IPointerInputMachine ─────────────────────────────────────────
 
         /// <summary>
-        /// Host mouse movement and buttons into the Sun mouse on SCC0 channel B. The host gives
-        /// two buttons; they are the Sun mouse's left and right, and the middle one stays up.
+        /// Host mouse movement and buttons into the Sun mouse on SCC0 channel B.
         /// </summary>
         /// <param name="deltaX">
         /// Horizontal movement in host pixels; positive is right.
@@ -1094,10 +1118,19 @@ namespace RetroCore.Machines.Sun4c
         /// <param name="button2">
         /// Right button held.
         /// </param>
-        public void MovePointer(int deltaX, int deltaY, bool button1, bool button2)
+        /// <param name="button3">
+        /// Middle button held.
+        /// </param>
+        public void MoveThreeButtonPointer(int deltaX, int deltaY, bool button1, bool button2, bool button3)
         {
             _mouse.AccumulateDeltas(deltaX, deltaY);
-            _mouse.UpdateButtons(button1, false, button2);
+            _mouse.UpdateButtons(button1, button3, button2);
+        }
+
+        /// <inheritdoc/>
+        public void MovePointer(int deltaX, int deltaY, bool button1, bool button2)
+        {
+            MoveThreeButtonPointer(deltaX, deltaY, button1, button2, false);
         }
 
         // ── IConfigurableMachine ─────────────────────────────────────────
@@ -1208,6 +1241,25 @@ namespace RetroCore.Machines.Sun4c
         /// </summary>
         public override void Reset()
         {
+            ResetSystem();
+
+            // The keyboard and the mouse sit at the end of a serial line, not on the board's reset
+            // line, so only power-on resets them.
+            _keys.Clear();
+            _kbdAwaitingLedStatus = false;
+            _mouse.Reset();
+            EnterStopped();
+        }
+
+        /// <summary>
+        /// The one reset a Sun-4c has: "a reset of the entire machine that causes system registers
+        /// to be restored to a known state" (SPARCstation-1 Programmer's Model, Draft 8.4, chapter
+        /// 6, page 19). Power-on, watchdog and software all give it. RAM keeps its contents and so
+        /// does the battery-backed NVRAM.
+        /// </summary>
+        private void ResetSystem()
+        {
+            _softwareResetPending = false;
             _cpu.Reset();
             _nvram.Reset();
             _intReg.Reset();
@@ -1221,9 +1273,6 @@ namespace RetroCore.Machines.Sun4c
             _fdc.Reset();
             _audio?.Reset();
             _lance?.Reset();
-            _keys.Clear();
-            _kbdAwaitingLedStatus = false;
-            _mouse.Reset();
             _mmu.Reset();          // also back into boot state
             _eprom.Reset();
             _espBoard?.Reset();
@@ -1240,8 +1289,36 @@ namespace RetroCore.Machines.Sun4c
             // backed — but we keep the explicit re-seed call symmetric with
             // the ctor for clarity).
             SeedIdprom();
+        }
 
-            EnterStopped();
+        /// <summary>
+        /// Reset the running machine because software asked for it, or because the CPU stopped in
+        /// error mode (a trap while traps are off), which is the watchdog reset.
+        /// </summary>
+        /// <remarks>
+        /// "The SE_WATCHDOG bit in the Synchronous Error Register is set to one on
+        /// watchdog-initiated resets, and set to zero for all other resets" (SPARCstation-1
+        /// Programmer's Model, Draft 8.4, page 20). Kept out of <see cref="Step"/>: it is rare.
+        /// </remarks>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void ResetWhileRunning()
+        {
+            // Both at once is a stop on the way out of the store that asked: the program asked.
+            bool watchdog = !_softwareResetPending;
+            if (watchdog)
+            {
+                WatchdogResets++;
+            }
+            // A machine that cannot start resets for ever: log resets 1, 2, 4, 8 and so on.
+            if (watchdog && BitOperations.IsPow2(WatchdogResets))
+            {
+                Logger.Log($"[Sun4c] Watchdog reset {WatchdogResets}: a trap came while traps were off, at PC 0x{_cpu.State.PC:X8}", Logger.LogLevel.Warning);
+            }
+            ResetSystem();
+            if (watchdog)
+            {
+                _mmu.ErrorRegisters.MarkSync(Sun4cSyncErrorBits.Watchdog);
+            }
         }
 
         /// <summary>
@@ -1253,7 +1330,10 @@ namespace RetroCore.Machines.Sun4c
         /// </summary>
         public override long Run(int maxInstructions)
         {
-            return RunScheduled(new BoardStep(this), maxInstructions);
+            long executed = RunScheduled(new BoardStep(this), maxInstructions);
+            // Writes the battery memory to its file a while after software changed it.
+            ServiceNonVolatileMemory(executed);
+            return executed;
         }
 
         /// <summary>
@@ -1271,7 +1351,12 @@ namespace RetroCore.Machines.Sun4c
                 // Stopped in front of an instruction by the debugger: nothing ran, time stands still.
                 return;
             }
-            DeviceScheduler?.ProcessTicks(cycles + TakeEpromWaitClocks());
+            int waits = TakeEpromWaitClocks();
+            if (_softwareResetPending || _cpu.State.HaltedFlag != 0)
+            {
+                ResetWhileRunning();
+            }
+            DeviceScheduler?.ProcessTicks(cycles + waits);
         }
 
         /// <summary>
@@ -1342,15 +1427,15 @@ namespace RetroCore.Machines.Sun4c
 
         /// <summary>
         /// The SCSI storage slot shared with the other Sun machines: one unit per ESP target, each a
-        /// disk of a chosen drive model, with media through the storage manager.
+        /// disk or CD-ROM of a chosen drive model, with media through the storage manager.
         /// </summary>
         private ScsiStorageSlot _scsiSlot = null!;
 
         /// <summary>
         /// Registers the ESP's targets as the "scsi0" storage slot: unit = target ID 0 to 6, 7 is
-        /// the ESP. Each target is a disk of a chosen drive model, the Sun3Disk preset by default,
-        /// the generic Sun SCSI disk the other Sun machines use. The PROM boots <c>sd(0,0,0)</c>
-        /// from target 0 and SunOS names that disk sd0 (SunOS 4.1 installation notes).
+        /// the ESP. Each target is a disk or CD-ROM of a chosen drive model, the Sun3Disk
+        /// preset by default, the generic Sun SCSI disk the other Sun machines use. The aliases of
+        /// the SS2's PROM (OBP 2.9, <c>devalias</c>): disk is sd@3,0 and cdrom is sd@6,0:c.
         /// </summary>
         /// <param name="esp">
         /// The ESP board the targets attach to.
@@ -1368,17 +1453,19 @@ namespace RetroCore.Machines.Sun4c
                 StorageManager.Unmount,
                 defaultDiskModel: "Sun3Disk",
                 defaultTapeModel: null,
-                defaultCdromModel: null);
+                defaultCdromModel: "GenericCDROM",
+                adjust: SunScsiDrives.Adjust);
             Storage.RegisterSlot(
                 _scsiSlot.Descriptor(
                     ScsiControllerId,
-                    "NCR 53C90 ESP SCSI controller (" + _config.DisplayName + "); unit = target ID, the PROM boots sd(0,0,0) from target 0"),
+                    "NCR 53C90 ESP SCSI controller (" + _config.DisplayName + "); unit = target ID 0-6. The PROM's disk alias is target 3, cdrom is target 6."),
                 mountHandler: _scsiSlot.MountStream,
                 unmountHandler: _scsiSlot.Unmount,
                 isMountedHandler: _scsiSlot.IsMounted,
                 mountTypedFileHandler: _scsiSlot.MountFile,
                 suggestDeviceTypeHandler: _scsiSlot.SuggestDeviceType,
                 describeUnitHandler: _scsiSlot.Describe);
+            Storage.SetImageSizes(ScsiControllerId, SunScsiDrives.NewDiskSizes);
         }
 
         // ── Sun keyboard ─────────────────────────────────────────────────
@@ -1704,7 +1791,6 @@ namespace RetroCore.Machines.Sun4c
                 return false;
             }
             ThrowIfDvmaDuringParityTest(pa, space);
-            ThrowIfDvmaWriteToCachedLine(pa, space);
             _dvmaActive = true;
             _dvmaTimedOut = false;
             _bus.WritePhysical(pa, space, value);
@@ -1862,8 +1948,8 @@ namespace RetroCore.Machines.Sun4c
         /// <remarks>
         /// The MMU checks every write (S4-Cache, "Cache Write Hits"). A write hit (W set in the tag)
         /// updates the cached bytes; a write miss invalidates the line
-        /// (Programmer's Model 7.4). What a write that faults in the MMU does to the line is not
-        /// stated, so with the cache enabled its line becomes unknown.
+        /// (Programmer's Model 7.4), and so does a write that faults in the MMU
+        /// (<see cref="Sun4cCacheArrays.DropRefusedWrite"/>).
         /// </remarks>
         /// <param name="virtualAddress">
         /// The address the CPU presents.
@@ -1887,7 +1973,7 @@ namespace RetroCore.Machines.Sun4c
         {
             if (!_mmu.Translate(virtualAddress, AccessKind.Write, asi, out uint pa, out int space, out fault))
             {
-                if (_cache.Enabled) _cache.MarkUnknown(virtualAddress);
+                if (_cache.Enabled) _cache.DropRefusedWrite(virtualAddress);
                 return false;
             }
             if (_cache.Enabled)
@@ -1957,7 +2043,7 @@ namespace RetroCore.Machines.Sun4c
             _cache.Fill(virtualAddress, _mmu.Context,
                 (pte & (uint)Sun4cPteBits.Write) != 0,
                 (pte & (uint)Sun4cPteBits.System) != 0,
-                new ReadOnlySpan<uint>(_fillWords, 0, words), linePa, space);
+                new ReadOnlySpan<uint>(_fillWords, 0, words));
 
             uint word = _fillWords[first];
             switch (sizeBytes)
@@ -2017,25 +2103,6 @@ namespace RetroCore.Machines.Sun4c
                     return true;
                 default:
                     return false;
-            }
-        }
-
-        /// <summary>
-        /// A DVMA write to memory a valid cache line may hold: the documents on disk do not say
-        /// whether the cache sees DVMA writes, so this fails loudly.
-        /// </summary>
-        /// <param name="pa">
-        /// Physical address of the DVMA cycle.
-        /// </param>
-        /// <param name="space">
-        /// Its bus space.
-        /// </param>
-        private void ThrowIfDvmaWriteToCachedLine(uint pa, int space)
-        {
-            if (_cache.MayHold(pa, space))
-            {
-                throw new NotSupportedException(
-                    $"Sun-4c cache: DVMA write to PA 0x{pa:X8} space {space}, which a valid cache line may hold; whether the cache sees DVMA writes is not documented.");
             }
         }
 
@@ -2414,7 +2481,7 @@ namespace RetroCore.Machines.Sun4c
             Sun4cAuxIO auxio = new Sun4cAuxIO(Sun4cAuxioBase);
             Sun4cCounterTimer counterTimer = new Sun4cCounterTimer(Sun4cCounterBase);
             Sun4cParityRegister parity = new Sun4cParityRegister(Sun4cParityBase, config.HasMemoryErrorRegister);
-            Intel82072 fdc = new Intel82072(Sun4cFdcBase);
+            Intel82072 fdc = new Intel82072(Sun4cFdcBase, Sun4cFdcWindowBytes);
             Am79C30A? audio = config.HasAudio ? new Am79C30A(Sun4cAudioBase) : null;
             SunLance? lance = config.HasLance ? new SunLance(Sun4cLanceBase, Sun4cLanceRegLen, "lance") : null;
 
@@ -2588,12 +2655,12 @@ namespace RetroCore.Machines.Sun4c
         }
 
         /// <summary>
-        /// Connects a framebuffer's lines to the board: the interrupt of the cgthree and the bwtwo to
-        /// level 7, and the machine's time to the cgsix.
+        /// Connects a framebuffer's lines to the board: its interrupt to level 7, and the machine's
+        /// time to the cgsix.
         /// </summary>
         /// <remarks>
-        /// The cgthree and the bwtwo have the S4-Video chip; no source was found for the interrupt
-        /// level of the cgsix. The cgsix counts its raster from the machine's time, so a program that
+        /// The cgthree and the bwtwo have the S4-Video chip. The GX drives SBIRQ5* (Single Chip GX/TGX
+        /// Theory of Operations, Sun, July 1993), which is level 7 too. The cgsix counts its raster from the machine's time, so a program that
         /// waits for the vertical sync in its THC sees it come and go. A card taken out of
         /// its slot is not ticked any more, so its old connection cannot raise anything.
         /// </remarks>
@@ -2612,6 +2679,7 @@ namespace RetroCore.Machines.Sun4c
                     break;
                 case SunCgSix cgSix:
                     cgSix.TimeSource = ReadEmulatedNanoseconds;
+                    cgSix.OnIRQ += _intReg.SetVideoPending;
                     break;
             }
         }

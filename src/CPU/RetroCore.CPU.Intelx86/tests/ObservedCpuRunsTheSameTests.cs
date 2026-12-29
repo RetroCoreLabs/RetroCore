@@ -18,7 +18,8 @@ namespace RetroCore.CPU.Intelx86.Tests
     /// looks after the debugger, the tracer, interrupts and the single-step trap. An attached debugger that
     /// never stops the processor forces the second one, so the same random bytes, run as code on two
     /// processors, compare the two: registers, flags, clocks and memory, with prefixes, repeated strings,
-    /// faults and undefined opcodes among them.
+    /// faults and undefined opcodes among them. A debugger that watches the program's data also puts its own
+    /// object in front of the bus.
     /// </remarks>
     [TestFixture(CpuLevel.Intel8088)]
     [TestFixture(CpuLevel.Intel80286)]
@@ -44,13 +45,19 @@ namespace RetroCore.CPU.Intelx86.Tests
         /// <summary>
         /// Random code gives the same registers and clocks after every instruction, and the same memory.
         /// </summary>
-        [Test]
-        public void RandomCode_RunsTheSame_WithAndWithoutADebugger()
+        /// <param name="watchesData">
+        /// True when the debugger also watches the program's data.
+        /// </param>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void RandomCode_RunsTheSame_WithAndWithoutADebugger(bool watchesData)
         {
+            int told = 0;
             TestBus plainBus = new TestBus(MemorySize);
             TestBus observedBus = new TestBus(MemorySize);
             Cpu8086 plain = new Cpu8086(plainBus, _level);
             Cpu8086 observed = new Cpu8086(observedBus, _level);
+            if (watchesData) observed.WatchLogicalAccesses((address, space, value, isWrite, region, type) => told++);
             Random random = new Random(486);
             int faults = 0;
             for (int program = 0; program < Programs; program++)
@@ -79,6 +86,7 @@ namespace RetroCore.CPU.Intelx86.Tests
                 Assert.That(observedBus.Memory.AsSpan().SequenceEqual(plainBus.Memory), Is.True, $"memory after program {program}");
             }
             Assert.That(observed.TotalCycles, Is.EqualTo(plain.TotalCycles));
+            Assert.That(told > 0, Is.EqualTo(watchesData));
             // The 8088 has no fault but the divide error, so only the later ones must have met some.
             if (_level != CpuLevel.Intel8088) Assert.That(faults, Is.GreaterThan(100));
         }

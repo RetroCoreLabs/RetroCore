@@ -8,8 +8,10 @@
 using System;
 using System.IO;
 using NUnit.Framework;
+using RetroCore.Abstractions.Paths;
 using RetroCore.Chips.Apple.RTC;
 using RetroCore.Machines.MacIIci;
+using RetroCore.Machines.Macintosh.Tests;
 
 namespace RetroCore.Machines.MacIIci.Tests
 {
@@ -156,6 +158,39 @@ namespace RetroCore.Machines.MacIIci.Tests
             Assert.That(machine.ServiceNonVolatileMemory(10_000_000), Is.EqualTo(0),
                 "periodic autosave disabled → ServiceNonVolatileMemory never writes");
             Assert.That(File.Exists(Path.Combine(_tempDir, "pram.bin")), Is.False);
+        }
+
+        // The ROM's own routines set the date and the settings, read them back and compare.
+        [Test]
+        public void TheRom_SetsAndReadsTheDateAndTheSettings()
+        {
+            MacIIciMachine machine = StartWithRom();
+
+            MacRomClockCalls.SetAndReadTheDateAndTheSettings(machine, machine.Cpu68030, machine.Bus, machine.Rtc);
+        }
+
+        // The chip counts, and its one-second line makes the ROM count with it.
+        [Test]
+        public void TheClockTheDateAndTheTicks_GoAtTheirRate()
+        {
+            MacIIciMachine machine = StartWithRom();
+
+            MacRomClockCalls.LetTenSecondsPass(machine, machine.Cpu68030, machine.Bus, machine.Rtc);
+        }
+
+        private MacIIciMachine StartWithRom()
+        {
+            string home = RetroCorePaths.GetMachineHome(typeof(MacIIciMachine));
+            MacIIciMachine machine = new MacIIciMachine();
+            machine.NvramDirectoryOverride = _tempDir;
+            if (!machine.TryLoadRomFromDirectory(home))
+            {
+                Assert.Ignore("The ROM of the Macintosh IIci is not under " + home + ".");
+            }
+            machine.Reset();
+            // 60 million instructions reach the question-mark disk.
+            for (int i = 0; i < 60; i++) machine.Run(1_000_000);
+            return machine;
         }
 
         private static byte[] MakePattern()

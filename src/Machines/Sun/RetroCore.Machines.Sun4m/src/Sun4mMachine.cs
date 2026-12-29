@@ -2419,7 +2419,10 @@ namespace RetroCore.Machines.Sun4m
             DvmaRefusal refusal = _bridge!.TranslateDvma(dvma, isWrite, out pa, out space);
             if (refusal == DvmaRefusal.None && !_superSparcDvmaUnanswered)
             {
-                _superSparcCachePath!.CheckDvma(pa, space, isWrite);
+                if (isWrite)
+                {
+                    _superSparcCachePath!.SnoopDvmaWrite(pa, space);
+                }
                 return true;
             }
             _superSparcDvmaAccess = false;
@@ -2451,7 +2454,9 @@ namespace RetroCore.Machines.Sun4m
             {
                 return false;
             }
-            value = ((SystemBus.SystemBus)Bus).ReadPhysical(pa, space);
+            value = _superSparcCachePath!.TrySnoopDvmaRead(pa, space, out uint word)
+                ? (byte)(word >> (int)((3 - (pa & 3)) * 8))
+                : ((SystemBus.SystemBus)Bus).ReadPhysical(pa, space);
             return EndSuperSparcDvma(dvma, isWrite: false, pa, space);
         }
 
@@ -2475,7 +2480,10 @@ namespace RetroCore.Machines.Sun4m
             {
                 return false;
             }
-            value = ((SystemBus.SystemBus)Bus).ReadPhysical32(pa, space);
+            if (!_superSparcCachePath!.TrySnoopDvmaRead(pa, space, out value))
+            {
+                value = ((SystemBus.SystemBus)Bus).ReadPhysical32(pa, space);
+            }
             return EndSuperSparcDvma(dvma, isWrite: false, pa, space);
         }
 
@@ -2500,8 +2508,9 @@ namespace RetroCore.Machines.Sun4m
         // SS10 / SS20: a word of the IOMMU table, read by the bridge from physical memory.
         private uint ReadPhysicalWordForIommu(uint address, int space)
         {
-            _superSparcCachePath!.CheckDvma(address, space, isWrite: false);
-            return ((SystemBus.SystemBus)Bus).ReadPhysical32(address, space);
+            return _superSparcCachePath!.TrySnoopDvmaRead(address, space, out uint word)
+                ? word
+                : ((SystemBus.SystemBus)Bus).ReadPhysical32(address, space);
         }
 
         // SR written to the system control register is "the equivalent of a power-on reset"

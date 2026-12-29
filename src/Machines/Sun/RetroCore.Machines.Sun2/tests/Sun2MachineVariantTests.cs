@@ -86,7 +86,7 @@ namespace RetroCore.Machines.Sun2.Tests
         // ── Wired chip-graph smoke ──────────────────────────────────────
 
         [Test]
-        public void Sun2_120_HasBwTwo_Scc1_Scc2_Rtc_ScsiAndNoEthernet()
+        public void Sun2_120_HasBwTwo_Scc1_Scc2_Rtc_ScsiAndEthernet()
         {
             Sun2Machine m = Sun2TestFixtureFactory.Create("120");
             Assert.That(m.BwTwo, Is.Not.Null);
@@ -94,8 +94,7 @@ namespace RetroCore.Machines.Sun2.Tests
             Assert.That(m.SccSerial, Is.Not.Null);
             Assert.That(m.Rtc, Is.Not.Null);
             Assert.That(m.Scsi, Is.Not.Null, "Sun-2/120 Multibus must have its Sun-2 Multibus SCSI board (sc0) wired");
-            // Ethernet stays null — legacy MachineSun2Memory.cs:531 had it commented out.
-            Assert.That(m.Ethernet, Is.Null);
+            Assert.That(m.EthernetBoard, Is.Not.Null, "the 3Com board, ec0");
         }
 
         [Test]
@@ -109,7 +108,7 @@ namespace RetroCore.Machines.Sun2.Tests
             // Per legacy MachineSun2Memory.cs:519, SCSI is installed only
             // for Multibus — VMEbus Sun-2/50 leaves it unwired.
             Assert.That(m.Scsi, Is.Null);
-            Assert.That(m.Ethernet, Is.Null);
+            Assert.That(m.EthernetBoard, Is.Null);
         }
     }
 }

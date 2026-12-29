@@ -161,6 +161,15 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void DataBreakpoint_LosesNoTime() => BreakpointCheck.DataBreakpointLosesNoTime(Playing(AppleIIModel.AppleIIPlus));
 
+        /// <summary>A data breakpoint on a plain address stops the machine, with a 6502 and with a 65C02.</summary>
+        [TestCase(AppleIIModel.AppleIIPlus)]
+        [TestCase(AppleIIModel.AppleIIeEnhanced)]
+        public void DataBreakpoint_StopsAtTheProgramsAddress(AppleIIModel model)
+        {
+            AppleIIMachine machine = Playing(model);
+            LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For6502(Program, 0x2000));
+        }
+
         // A machine with a program that turns the speaker over each 508 cycles.
         private static AppleIIMachine Playing(AppleIIModel model)
         {

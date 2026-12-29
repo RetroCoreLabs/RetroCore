@@ -8,6 +8,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using RetroCore.Abstractions;
+using RetroCore.Abstractions.Bus;
 using RetroCore.Abstractions.Memory;
 using RetroCore.CPU.Base;
 using RetroCore.Common;
@@ -90,6 +91,17 @@ namespace RetroCore.CPU.Z80
 
             _inst = new Z80Instructionset(this, _regs, systemBus);
             _disasm = new CpuZ80Disassembler(this, _regs, systemBus);
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The stack and the vector table of interrupt mode 2 are data too. The bytes of an instruction are not, wherever
+        /// it reads them.
+        /// </remarks>
+        public override bool WatchLogicalAccesses(MemoryAccessedHandler? handler)
+        {
+            _inst.DataBus = DataBusFor(handler);
+            return true;
         }
 
         /// <summary>Hardware-reset the CPU — delegates to base (clears IRQ latch, StopMode, counters) then resets the Z80 register file.</summary>

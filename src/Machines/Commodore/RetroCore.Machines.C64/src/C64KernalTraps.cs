@@ -84,7 +84,7 @@ namespace RetroCore.Machines.C64
             byte[]? file = null;                    // no name: an error, as below
             if (name.Length > 0)
             {
-                file = name[0] == '$' ? drive.GetDirectoryProgram() : drive.GetFile(name);
+                file = drive.LoadFile(name);
             }
             if (file == null || file.Length < 2)
             {

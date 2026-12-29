@@ -112,7 +112,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
         }
 
         /// <summary>
-        /// Ctrl+Alt+End is taken by the window, not passed to the machine.
+        /// The release key is taken by the window, not passed to the machine.
         /// </summary>
         /// <remarks>
         /// This is the whole escape route. If the guest sees it first the pointer can never be

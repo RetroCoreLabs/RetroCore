@@ -33,7 +33,7 @@ namespace RetroCore.Machines.Sun2.Tests
     [TestFixture]
     public class Sun2ChipRateTests
     {
-        private const uint LoopEntry = 0x00EF_0100;
+        internal const uint LoopEntry = 0x00EF_0100;
 
         /// <summary>Channel A control port of the serial console chip, at OBIO 0x2000: A2 picks channel A, A1 clear is the control port.</summary>
         private const uint SerialControlA = 0x00_2000 + 4;
@@ -211,7 +211,7 @@ namespace RetroCore.Machines.Sun2.Tests
         /// <returns>
         /// The PROM bytes.
         /// </returns>
-        private static byte[] LoopProm(uint entry)
+        internal static byte[] LoopProm(uint entry)
         {
             byte[] prom = new byte[0x8000];
             prom[2] = 0x10;                       // stack pointer 0x00001000

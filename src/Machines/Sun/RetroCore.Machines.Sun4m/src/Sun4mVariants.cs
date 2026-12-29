@@ -5,7 +5,10 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Machines;
+using RetroCore.Chips.Sun;
+using RetroCore.Machines.Base;
 
 namespace RetroCore.Machines.Sun4m
 {
@@ -30,9 +33,9 @@ namespace RetroCore.Machines.Sun4m
     /// </summary>
     /// <remarks>
     /// Built on <see cref="Sun4mMicroSparc2Machine"/>: the SS4 has the SS5's microSPARC-II, and runs its own
-    /// Sun PROM (<c>ss4.bin</c>, 512 KB, "SPARCstation 4" in its banner text). What the SS4 board has
-    /// that the SS5 board does not (one SBus slot, the on-board TCX) is not built; the PROM stops
-    /// with a named exception where it reaches one.
+    /// Sun PROM (<c>ss4.bin</c>, 512 KB, "SPARCstation 4" in its banner text), with the board's own
+    /// screen, the TCX. The PROM numbers the SBus slots from 0 at 0x30000000, one lower than the
+    /// SS5's; the device tree of a real SS4 has the TCX in slot 2, at 0x50000000.
     /// </remarks>
     [Machine(
         // The Sun abort key, shown in a host's window title (text kept beside the key mapping).
@@ -41,26 +44,29 @@ namespace RetroCore.Machines.Sun4m
         ClaimedHostKeys = new[] { RetroCore.Abstractions.Input.HostKey.F11 },
         CpuClockHz = 110_000_000,
         FolderName = "Sun4m",
-        WindowTitle = "SPARCstation 4 Emulator (WIP)",
-        Description = "Sun SPARCstation 4, Sun-4m: microSPARC II at 110 MHz, run from the real Sun boot PROM (ss4.bin) on the SPARCstation 5 board model. WORK IN PROGRESS: does not reach the ok prompt yet and has no screen; the console is ttya. See TODO.md.",
+        WindowTitle = "SPARCstation 4 Emulator",
+        Description = "Sun SPARCstation 4, Sun-4m: microSPARC II at 110 MHz, run from the real Sun boot PROM (ss4.bin), with the board's own TCX screen. SunOS 4.1.4 starts from its disk to a login. The first start with empty settings tries the network: press Stop-A and type setenv diag-switch? false once.",
         Id = "sun4m-ss4",
-        DisplayName = "Sun SPARCstation 4 (WIP)",
+        DisplayName = "Sun SPARCstation 4",
         Family = "SPARC",
         Vendor = "Sun Microsystems",
-        ScreenWidth = 1024,
-        ScreenHeight = 768,
-        XFactor = 1,
-        YFactor = 1,
-        Tags = new[] { "sun", "sun-4m", "sparc", "v8", "workstation", "sparcstation", "ss4", "wip" })]
+        Tags = new[] { "sun", "sun-4m", "sparc", "v8", "workstation", "sparcstation", "ss4" })]
     [MachineRom("prom", Required = true,
         Description = "SPARCstation 4 boot PROM (512 KB).",
         Files = new[] { "ss4.bin" })]
-    public sealed class Sun4mSS4Machine : Sun4mMicroSparc2Machine
+    public sealed class Sun4mSS4Machine : Sun4mMicroSparc2Machine, IGraphicsMachine
     {
+        private const int TcxSlot = 2;
+
+        private readonly SunTcx _tcx;
+
         /// <summary>
         /// Constructs a SPARCstation 4 with an empty PROM, for a host that loads <c>ss4.bin</c> afterwards.
         /// </summary>
-        public Sun4mSS4Machine() : base(Sun4mMachineVariant.SS4, plugCards: null) { }
+        public Sun4mSS4Machine() : base(Sun4mMachineVariant.SS4, PlugCards)
+        {
+            _tcx = ((Sun4mTcxCard)Sbus.Slot(TcxSlot).Card!).Tcx;
+        }
 
         /// <summary>
         /// Constructs a SPARCstation 4 from a boot PROM image.
@@ -68,7 +74,20 @@ namespace RetroCore.Machines.Sun4m
         /// <param name="promImage">
         /// The raw PROM image (<c>ss4.bin</c>); it is placed at physical address <c>0x70000000</c>.
         /// </param>
-        public Sun4mSS4Machine(byte[] promImage) : base(Sun4mMachineVariant.SS4, promImage, plugCards: null) { }
+        public Sun4mSS4Machine(byte[] promImage) : base(Sun4mMachineVariant.SS4, promImage, PlugCards)
+        {
+            _tcx = ((Sun4mTcxCard)Sbus.Slot(TcxSlot).Card!).Tcx;
+        }
+
+        /// <summary>
+        /// The screen: the TCX.
+        /// </summary>
+        public IDisplayChip Display => _tcx;
+
+        private static void PlugCards(Sun4mSbus sbus)
+        {
+            sbus.Slot(TcxSlot).Plug(new Sun4mTcxCard(Sun4mSbus.SlotBase(TcxSlot), "TCX"));
+        }
     }
 
     /// <summary>
@@ -81,17 +100,17 @@ namespace RetroCore.Machines.Sun4m
         ClaimedHostKeys = new[] { RetroCore.Abstractions.Input.HostKey.F11 },
         CpuClockHz = 40_000_000,
         FolderName = "Sun4m",
-        WindowTitle = "SPARCstation 10 Emulator (WIP)",
-        Description = "Sun SPARCstation 10, Sun-4m: SuperSPARC at 40 MHz, SRMMU, IOMMU and SLAVIO, 64 MB RAM. Needs the real Sun PROM (ss10_v2.25_rom); without it the machine shows the missing-ROM notice. WORK IN PROGRESS: the Sun-4m family does not boot yet; see TODO.md.",
+        WindowTitle = "SPARCstation 10 Emulator",
+        Description = "Sun SPARCstation 10, Sun-4m: SuperSPARC at 40 MHz, SRMMU, IOMMU and SLAVIO, 64 MB RAM. Needs the real Sun PROM (ss10_v2.25_rom); without it the machine shows the missing-ROM notice. SunOS 4.1.4 starts from its disk to a login. The board's own screen is not built, so the machine shows its text on Terminal 1 (ttya); type in the Display tab. The first start with empty settings tries the network: press Stop-A and type setenv diag-switch? false once.",
         Id = "sun4m-ss10",
-        DisplayName = "Sun SPARCstation 10 (WIP)",
+        DisplayName = "Sun SPARCstation 10",
         Family = "SPARC",
         Vendor = "Sun Microsystems",
         ScreenWidth = 1024,
         ScreenHeight = 768,
         XFactor = 1,
         YFactor = 1,
-        Tags = new[] { "sun", "sun-4m", "sparc", "v8", "workstation", "sparcstation", "ss10", "wip" })]
+        Tags = new[] { "sun", "sun-4m", "sparc", "v8", "workstation", "sparcstation", "ss10" })]
     [MachineRom("prom", Required = true,
         Description = "SPARCstation 10 PROM (Sun OBP 2.25, ss10_v2.25_rom or ss10.bin).",
         Files = new[] { "ss10_v2.25_rom", "ss10.bin", "ss10-rom.bin" })]
@@ -117,17 +136,17 @@ namespace RetroCore.Machines.Sun4m
         ClaimedHostKeys = new[] { RetroCore.Abstractions.Input.HostKey.F11 },
         CpuClockHz = 50_000_000,
         FolderName = "Sun4m",
-        WindowTitle = "SPARCstation 20 Emulator (WIP)",
-        Description = "Sun SPARCstation 20, Sun-4m: SuperSPARC II at 50 MHz, SRMMU, IOMMU and SLAVIO, 64 MB RAM. Needs the real Sun PROM (ss20_v2.25_rom); without it the machine shows the missing-ROM notice. WORK IN PROGRESS: the Sun-4m family does not boot yet; see TODO.md. About the real machine: https://oldcomputer.info/pc/sun20/index.htm",
+        WindowTitle = "SPARCstation 20 Emulator",
+        Description = "Sun SPARCstation 20, Sun-4m: SuperSPARC II at 50 MHz, SRMMU, IOMMU and SLAVIO, 64 MB RAM. Needs the real Sun PROM (ss20_v2.25_rom); without it the machine shows the missing-ROM notice. SunOS 4.1.4 starts from its disk to a login. The board's own screen is not built, so the machine shows its text on Terminal 1 (ttya); type in the Display tab. The first start with empty settings tries the network: press Stop-A and type setenv diag-switch? false once. About the real machine: https://oldcomputer.info/pc/sun20/index.htm",
         Id = "sun4m-ss20",
-        DisplayName = "Sun SPARCstation 20 (WIP)",
+        DisplayName = "Sun SPARCstation 20",
         Family = "SPARC",
         Vendor = "Sun Microsystems",
         ScreenWidth = 1024,
         ScreenHeight = 768,
         XFactor = 1,
         YFactor = 1,
-        Tags = new[] { "sun", "sun-4m", "sparc", "v8", "workstation", "sparcstation", "ss20", "wip" })]
+        Tags = new[] { "sun", "sun-4m", "sparc", "v8", "workstation", "sparcstation", "ss20" })]
     [MachineRom("prom", Required = true,
         Description = "SPARCstation 20 PROM (Sun OBP 2.25, ss20_v2.25_rom or ss20.bin).",
         Files = new[] { "ss20_v2.25_rom", "ss20.bin", "ss20-rom.bin" })]

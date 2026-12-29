@@ -16,7 +16,7 @@ namespace RetroCore.Devices.IEC
     /// a time, straight into the image file, and whether the disk is write protected.
     /// </summary>
     /// <remarks>
-    /// The file-level <see cref="WriteFile"/> of the other part is for the drives that are
+    /// The file-level <see cref="CbmSectorDiskImage.WriteFile"/> of the other part is for the drives that are
     /// emulated at file level. A real-ROM drive (<c>Lle1541Drive</c>, <c>Lle1571Drive</c>) knows
     /// nothing about files: its ROM writes sectors with the head, and each sector decoded from
     /// the track comes here.
@@ -34,11 +34,11 @@ namespace RetroCore.Devices.IEC
         /// (<see cref="WriteProtected"/>), or the image comes from a file that is marked
         /// read-only on the host.
         /// </summary>
-        public bool IsReadOnly
+        public override bool IsReadOnly
         {
             get
             {
-                return _writeProtected || HostImageFile.IsMarkedReadOnly(_backingPath);
+                return _writeProtected || HostImageFile.IsMarkedReadOnly(BackingPath);
             }
         }
 
@@ -48,9 +48,6 @@ namespace RetroCore.Devices.IEC
             get => _writeProtected;
             set => _writeProtected = value;
         }
-
-        /// <summary>The host file the image is kept in, or <c>null</c> for an image that lives in memory only.</summary>
-        public string? BackingPath => _backingPath;
 
         /// <summary>
         /// True when at least one sector was changed in memory and the write to the file failed.
@@ -66,7 +63,7 @@ namespace RetroCore.Devices.IEC
         /// </summary>
         /// <param name="track">1-based track number of the image.</param>
         /// <returns>21, 19, 18 or 17.</returns>
-        public int SectorsOnImageTrack(int track)
+        public override int SectorsOnImageTrack(int track)
         {
             int t = _tracks == 70 && track > 35 ? track - 35 : track;
             if (t <= 17)
@@ -120,9 +117,9 @@ namespace RetroCore.Devices.IEC
             }
 
             int off = Offset(track, sector);
-            source.Slice(0, 256).CopyTo(_data.AsSpan(off, 256));
+            source.Slice(0, 256).CopyTo(Data.AsSpan(off, 256));
 
-            if (string.IsNullOrEmpty(_backingPath))
+            if (string.IsNullOrEmpty(BackingPath))
             {
                 return true;
             }
@@ -133,10 +130,10 @@ namespace RetroCore.Devices.IEC
             }
             try
             {
-                using (FileStream file = new FileStream(_backingPath, FileMode.Open, FileAccess.Write, FileShare.Read))
+                using (FileStream file = new FileStream(BackingPath, FileMode.Open, FileAccess.Write, FileShare.Read))
                 {
                     file.Seek(off, SeekOrigin.Begin);
-                    file.Write(_data, off, 256);
+                    file.Write(Data, off, 256);
                 }
                 return true;
             }
@@ -165,13 +162,13 @@ namespace RetroCore.Devices.IEC
         /// tracks 36 to 70 are the second side (the sizes in the constructor: 349696 bytes
         /// are 2 x 683 sectors), so tracks 36 to 40 of a one-sided disk have no place in it.
         /// </remarks>
-        public bool CanBecomeDoubleSided => _tracks == 35 && !string.IsNullOrEmpty(_backingPath);
+        public bool CanBecomeDoubleSided => _tracks == 35 && !string.IsNullOrEmpty(BackingPath);
 
         /// <summary>Gives a copy of the image's bytes as they are now (in memory).</summary>
         /// <returns>A new array with the bytes.</returns>
         public byte[] CopyBytes()
         {
-            return (byte[])_data.Clone();
+            return (byte[])Data.Clone();
         }
 
         /// <summary>
@@ -181,11 +178,11 @@ namespace RetroCore.Devices.IEC
         /// <exception cref="ArgumentException"><paramref name="destination"/> has another length.</exception>
         public void CopyBytesTo(byte[] destination)
         {
-            if (destination == null || destination.Length != _data.Length)
+            if (destination == null || destination.Length != Data.Length)
             {
                 throw new ArgumentException("destination must be as long as the image", nameof(destination));
             }
-            Array.Copy(_data, destination, _data.Length);
+            Array.Copy(Data, destination, Data.Length);
         }
 
         /// <summary>
@@ -212,10 +209,10 @@ namespace RetroCore.Devices.IEC
                 throw new InvalidOperationException("only a 35-track image with a file can become two-sided");
             }
             byte[] bytes = new byte[TwoSideBytes];
-            Array.Copy(_data, bytes, OneSideBytes);
+            Array.Copy(Data, bytes, OneSideBytes);
 
-            string folder = Path.GetDirectoryName(_backingPath!) ?? string.Empty;
-            string name = Path.GetFileNameWithoutExtension(_backingPath!);
+            string folder = Path.GetDirectoryName(BackingPath!) ?? string.Empty;
+            string name = Path.GetFileNameWithoutExtension(BackingPath!);
             for (int number = 1; ; number++)
             {
                 string path = Path.Combine(folder, number == 1 ? name + ".d71" : name + " (" + number.ToString(System.Globalization.CultureInfo.InvariantCulture) + ").d71");
@@ -244,13 +241,13 @@ namespace RetroCore.Devices.IEC
         /// <returns><c>true</c> when the file is up to date afterwards (or there is no file).</returns>
         public bool Flush()
         {
-            if (!_fileIsBehind || string.IsNullOrEmpty(_backingPath))
+            if (!_fileIsBehind || string.IsNullOrEmpty(BackingPath))
             {
                 return true;
             }
             try
             {
-                File.WriteAllBytes(_backingPath, _data);
+                File.WriteAllBytes(BackingPath, Data);
                 _fileIsBehind = false;
                 return true;
             }

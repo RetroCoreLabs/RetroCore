@@ -14,4 +14,8 @@
   <ItemGroup>
     <Compile Include="..\..\..\eng\test-helpers\DapTestReporter.cs" Link="Shared\DapTestReporter.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Notes of what a CPU tells a debugger of its data accesses. -->
+    <Compile Include="..\..\..\eng\test-helpers\LogicalAccessNotes.cs" Link="Helpers\LogicalAccessNotes.cs" />
+  </ItemGroup>
 </Project>

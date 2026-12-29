@@ -70,6 +70,15 @@ namespace RetroCore.Machines.C64.Cartridges
         /// </summary>
         internal virtual long LastingChanges => 0;
 
+        /// <summary>Gets a value indicating whether the cartridge has a freeze button.</summary>
+        internal virtual bool HasFreezeButton => false;
+
+        /// <summary>Gets a value indicating whether the button works now.</summary>
+        internal virtual bool CanFreeze => false;
+
+        /// <summary>Gets or sets a value indicating whether the freeze button is down, for a cartridge whose register shows it.</summary>
+        internal bool IsFreezeButtonDown { get; set; }
+
         /// <summary>Gets the parsed .crt file.</summary>
         protected C64CrtImage Image { get; }
 
@@ -95,6 +104,14 @@ namespace RetroCore.Machines.C64.Cartridges
         {
             SetLines(Image.Game, Image.Exrom);
             ShowRomBank(0);
+        }
+
+        /// <summary>
+        /// The processor is about to read the vector of the interrupt the freeze button caused: the cartridge puts
+        /// its own ROM there.
+        /// </summary>
+        internal virtual void Freeze()
+        {
         }
 
         /// <summary>The processor wrote $DE00-$DFFF.</summary>

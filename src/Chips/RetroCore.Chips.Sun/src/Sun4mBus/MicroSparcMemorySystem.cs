@@ -495,18 +495,19 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         /// <summary>
         /// Writes a word for the MMU table walk's R and M update (4.0.9), which is never cached.
         /// </summary>
+        /// <remarks>
+        /// "The following operations are not cached: ... Accesses by the MMU during tablewalks"
+        /// (5.0.10). So memory alone gets the word, and a cache line that holds the same entry stays
+        /// as it was until software clears it (ASI 0x37).
+        /// </remarks>
         /// <param name="physicalAddress">
         /// The word-aligned physical address, below <see cref="MemorySpaceEnd"/>.
         /// </param>
         /// <param name="value">
         /// The word.
         /// </param>
-        /// <exception cref="NotSupportedException">
-        /// The data cache holds the line.
-        /// </exception>
         public void WriteWordForTableWalk(uint physicalAddress, uint value)
         {
-            ThrowIfCached(physicalAddress, "MMU table walk write");
             NoteRequest(physicalAddress);
             // A whole word (wr.4b): no read half, so no parity check.
             for (uint i = 0; i < 4; i++)
@@ -981,16 +982,6 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         {
             byte[] bank = _banks[(physicalAddress >> BankShift) & (BankCount - 1)]!;
             return bank[(physicalAddress & BankOffsetMask) & (uint)(bank.Length - 1)];
-        }
-
-        private void ThrowIfCached(uint physicalAddress, string who)
-        {
-            if (_caches.DataHit(physicalAddress) || _caches.InstructionHit(physicalAddress))
-            {
-                throw new NotSupportedException(
-                    $"{who} to PA 0x{physicalAddress:X8}, which a cache line holds. " +
-                    "The TMS390S10 guide does not say whether this updates or invalidates the line.");
-            }
         }
     }
 }

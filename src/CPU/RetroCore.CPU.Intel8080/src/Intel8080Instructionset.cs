@@ -27,8 +27,20 @@ namespace RetroCore.CPU.Intel8080
         // Strongly-typed fields (no CpuContext, no generics, no runtime casts — §6.12).
         private readonly Cpu8080 _cpu;
         private readonly Intel8080Registers _regs;
-        private readonly ISystemBus _bus;
+
+        // The bus the instructions read and write data on: the machine's, or while a debugger watches one in front of
+        // it that reports each access. The bytes of an instruction are read by the CPU's fetch, on its own Bus.
+        private ISystemBus _bus;
         private readonly Cpu8080.CpuType _cpuType;
+
+        /// <summary>
+        /// The bus for data. See <see cref="Cpu8080.WatchLogicalAccesses"/>.
+        /// </summary>
+        internal ISystemBus DataBus
+        {
+            get => _bus;
+            set => _bus = value;
+        }
 
         /// <summary>
         /// Flat 256-entry opcode dispatch table — one slot per byte opcode, populated

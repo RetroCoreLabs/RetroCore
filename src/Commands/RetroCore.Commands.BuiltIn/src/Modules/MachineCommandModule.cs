@@ -544,6 +544,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
 
             // Stop the run first, so the rebuilt machine does not run an instruction.
             _runControl?.SetAutoRun(false);
+            _savedSettings?.SaveBatteryMemory();
             try
             {
                 _session.Switch(entry);
@@ -805,6 +806,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
             // Hold the CPU until the new machine's disks are in; it runs again only if the old one ran.
             bool wasRunning = _runControl != null && _runControl.IsAutoRunning;
             _runControl?.SetAutoRun(false);
+            _savedSettings?.SaveBatteryMemory();
             try
             {
                 _session.Switch(entry);
@@ -1612,6 +1614,46 @@ namespace RetroCore.Commands.BuiltIn.Modules
                     + "  now: " + p.State.ToString());
             }
             ctx.Output.WriteLine(ControllerPortSettings.KeyboardIniLine(list.KeyboardJoystick));
+        }
+
+        /// <summary>
+        /// Presses a button on the cartridge in the attached machine, or lists its buttons.
+        /// </summary>
+        /// <param name="button">
+        /// The button's name; empty to list them.
+        /// </param>
+        /// <param name="ctx">
+        /// Dispatch context.
+        /// </param>
+        [Command("machine.cartridge.press",
+            Description = "Press a button on the inserted cartridge, such as Freeze on a C64 Action Replay. With no name: list its buttons.",
+            RequiresMachineThread = true)]
+        public void PressCartridgeButton(
+            [Arg(Name = "button", DefaultValue = "", Description = "Button name, upper or lower case (empty: list the buttons).")] string button,
+            ICommandContext ctx)
+        {
+            if (!_session.IsAttached || _session.Current is not ICartridgeButtonMachine machine)
+            {
+                ctx.Output.WriteError(_session.IsAttached ? "The cartridges of this machine have no buttons." : "No machine attached.");
+                return;
+            }
+            string names = string.Join(", ", machine.CartridgeButtons);
+            if (names.Length == 0)
+            {
+                ctx.Output.WriteError(machine.CurrentCartridge == null ? "No cartridge is inserted." : "This cartridge has no buttons.");
+                return;
+            }
+            if (button.Length == 0)
+            {
+                ctx.Output.WriteLine("Buttons: " + names);
+                return;
+            }
+            if (!machine.PressCartridgeButton(button))
+            {
+                ctx.Output.WriteError("No button '" + button + "' on this cartridge. Buttons: " + names);
+                return;
+            }
+            ctx.Output.WriteLine("Pressed: " + button);
         }
 
         /// <summary>

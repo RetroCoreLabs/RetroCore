@@ -33,6 +33,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         // Current held-button levels, carried between commands so a script can press → drag → release.
         private bool _button1;
         private bool _button2;
+        private bool _button3;
 
         /// <summary>Parameterless ctor — used by the reflection discoverer when no host services are registered. Every command then prints "no machine attached".</summary>
         public MouseCommandModule()
@@ -61,16 +62,16 @@ namespace RetroCore.Commands.BuiltIn.Modules
             {
                 return;
             }
-            pm.MovePointer(dx, dy, _button1, _button2);
-            ctx.Output.WriteLine($"mouse.move: dx={dx} dy={dy} (button1={_button1} button2={_button2}).");
+            pm.MoveThreeButtonPointer(dx, dy, _button1, _button2, _button3);
+            ctx.Output.WriteLine($"mouse.move: dx={dx} dy={dy} (button1={_button1} button2={_button2} button3={_button3}).");
         }
 
         /// <summary>Press (hold down) a mouse button without moving.</summary>
-        /// <param name="button">Button number — 1 = left (default), 2 = right.</param>
+        /// <param name="button">Button number — 1 = left (default), 2 = right, 3 = middle.</param>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("mouse.down", Description = "Press (hold) a mouse button: 1 = left (default), 2 = right. Pair with mouse.up to release.")]
+        [Command("mouse.down", Description = "Press (hold) a mouse button: 1 = left (default), 2 = right, 3 = middle. Pair with mouse.up to release.")]
         public void Down(
-            [Arg(Name = "button", Description = "1 = left (default), 2 = right.", Required = false)] string? button,
+            [Arg(Name = "button", Description = "1 = left (default), 2 = right, 3 = middle.", Required = false)] string? button,
             ICommandContext ctx)
         {
             if (!TryParseButton(button, "mouse.down", ctx, out int b)) { return; }
@@ -78,11 +79,11 @@ namespace RetroCore.Commands.BuiltIn.Modules
         }
 
         /// <summary>Release a mouse button without moving.</summary>
-        /// <param name="button">Button number — 1 = left (default), 2 = right.</param>
+        /// <param name="button">Button number — 1 = left (default), 2 = right, 3 = middle.</param>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("mouse.up", Description = "Release a mouse button: 1 = left (default), 2 = right.")]
+        [Command("mouse.up", Description = "Release a mouse button: 1 = left (default), 2 = right, 3 = middle.")]
         public void Up(
-            [Arg(Name = "button", Description = "1 = left (default), 2 = right.", Required = false)] string? button,
+            [Arg(Name = "button", Description = "1 = left (default), 2 = right, 3 = middle.", Required = false)] string? button,
             ICommandContext ctx)
         {
             if (!TryParseButton(button, "mouse.up", ctx, out int b)) { return; }
@@ -90,11 +91,11 @@ namespace RetroCore.Commands.BuiltIn.Modules
         }
 
         /// <summary>Click a mouse button at the current position (press then release).</summary>
-        /// <param name="button">Button number — 1 = left (default), 2 = right.</param>
+        /// <param name="button">Button number — 1 = left (default), 2 = right, 3 = middle.</param>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("mouse.click", Description = "Click a mouse button at the current position (press then release): 1 = left (default), 2 = right.")]
+        [Command("mouse.click", Description = "Click a mouse button at the current position (press then release): 1 = left (default), 2 = right, 3 = middle.")]
         public void Click(
-            [Arg(Name = "button", Description = "1 = left (default), 2 = right.", Required = false)] string? button,
+            [Arg(Name = "button", Description = "1 = left (default), 2 = right, 3 = middle.", Required = false)] string? button,
             ICommandContext ctx)
         {
             if (!TryParseButton(button, "mouse.click", ctx, out int b)) { return; }
@@ -104,9 +105,9 @@ namespace RetroCore.Commands.BuiltIn.Modules
             }
             // Press then release at the current position (no motion). Each transition is one MovePointer.
             ApplyButton(b, true);
-            pm.MovePointer(0, 0, _button1, _button2);
+            pm.MoveThreeButtonPointer(0, 0, _button1, _button2, _button3);
             ApplyButton(b, false);
-            pm.MovePointer(0, 0, _button1, _button2);
+            pm.MoveThreeButtonPointer(0, 0, _button1, _button2, _button3);
             ctx.Output.WriteLine($"mouse.click: button {b} clicked (press+release).");
         }
 
@@ -146,7 +147,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
 
             if (apm.MovePointerAbsolute(x, y, _button1, _button2))
             {
-                ctx.Output.WriteLine($"mouse.moveto: x={x} y={y} (button1={_button1} button2={_button2}).");
+                ctx.Output.WriteLine($"mouse.moveto: x={x} y={y} (button1={_button1} button2={_button2} button3={_button3}).");
             }
             else
             {
@@ -219,7 +220,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
                     ? $"absolute={(apm.AbsolutePointerEnabled ? "on" : "off")} screen={apm.PointerScreenWidth}x{apm.PointerScreenHeight}"
                     : "absolute=unsupported")
                 : "absolute=unsupported";
-            ctx.Output.WriteLine($"mouse: button1={(_button1 ? "down" : "up")} button2={(_button2 ? "down" : "up")} (pointer input supported, {absolute}).");
+            ctx.Output.WriteLine($"mouse: button1={(_button1 ? "down" : "up")} button2={(_button2 ? "down" : "up")} button3={(_button3 ? "down" : "up")} (pointer input supported, {absolute}).");
         }
 
         /// <summary>
@@ -252,16 +253,17 @@ namespace RetroCore.Commands.BuiltIn.Modules
         }
 
         /// <summary>Apply a button level to the held-button state (no I/O).</summary>
-        /// <param name="button">1 = left, 2 = right.</param>
+        /// <param name="button">1 = left, 2 = right, 3 = middle.</param>
         /// <param name="pressed">New held level.</param>
         private void ApplyButton(int button, bool pressed)
         {
             if (button == 1) { _button1 = pressed; }
             else if (button == 2) { _button2 = pressed; }
+            else if (button == 3) { _button3 = pressed; }
         }
 
         /// <summary>Validate the button, apply the level, and push the new state (no motion) to the machine.</summary>
-        /// <param name="button">1 = left, 2 = right.</param>
+        /// <param name="button">1 = left, 2 = right, 3 = middle.</param>
         /// <param name="pressed">New held level.</param>
         /// <param name="cmd">Command name for the echo line.</param>
         /// <param name="ctx">Dispatch context.</param>
@@ -272,8 +274,8 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
             ApplyButton(button, pressed);
-            pm.MovePointer(0, 0, _button1, _button2);
-            ctx.Output.WriteLine($"{cmd}: button {button} {(pressed ? "down" : "up")} (button1={_button1} button2={_button2}).");
+            pm.MoveThreeButtonPointer(0, 0, _button1, _button2, _button3);
+            ctx.Output.WriteLine($"{cmd}: button {button} {(pressed ? "down" : "up")} (button1={_button1} button2={_button2} button3={_button3}).");
         }
 
         /// <summary>
@@ -284,7 +286,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <param name="arg">Raw button argument (<see langword="null"/>/empty = default).</param>
         /// <param name="cmd">Command name for the error line.</param>
         /// <param name="ctx">Dispatch context for error output.</param>
-        /// <param name="button">The parsed button (1 or 2) on success.</param>
+        /// <param name="button">The parsed button (1, 2 or 3) on success.</param>
         /// <returns><see langword="true"/> when the argument is a valid button (or omitted).</returns>
         private static bool TryParseButton(string? arg, string cmd, ICommandContext ctx, out int button)
         {
@@ -295,8 +297,9 @@ namespace RetroCore.Commands.BuiltIn.Modules
             }
             if (arg == "1") { button = 1; return true; }
             if (arg == "2") { button = 2; return true; }
+            if (arg == "3") { button = 3; return true; }
             button = 0;
-            ctx.Output.WriteError($"{cmd}: button must be 1 (left) or 2 (right).");
+            ctx.Output.WriteError($"{cmd}: button must be 1 (left), 2 (right) or 3 (middle).");
             return false;
         }
 

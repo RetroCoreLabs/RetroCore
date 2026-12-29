@@ -20,4 +20,7 @@
     <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Dap.Server\src\RetroCore.Debugger.Dap.Server.csproj" />
     <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Dap.Protocol\src\RetroCore.Debugger.Dap.Protocol.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\eng\test-helpers\LogicalAccessNotes.cs" Link="Helpers\LogicalAccessNotes.cs" />
+  </ItemGroup>
 </Project>

@@ -180,12 +180,13 @@ namespace RetroCore.Chips.Sun.SCSI
         ByteAddr = 0x00001800,
 
         /// <summary>
-        /// DMA2 D_EN_CNT, bit 13: the internal byte counter D_BCNT counts down on each SCSI byte.
+        /// EN_CNT / DMA2 D_EN_CNT, bit 13: the byte counter counts down on each SCSI byte. With the
+        /// bit clear the counter does nothing and the SCSI chip alone ends a transfer.
         /// </summary>
         EnableCount = 0x00002000,
 
         /// <summary>
-        /// Terminal count — transfer count reached zero.
+        /// Terminal count (read-only) — the byte counter went from 1 to 0 with EN_CNT set.
         /// </summary>
         TerminalCount = 0x00004000,
 
@@ -304,9 +305,19 @@ namespace RetroCore.Chips.Sun.SCSI
         // DMA register window: three 32-bit registers (CSR + Address + ByteCount).
         const uint DmaWindowSize = 12; // 3 × 4 bytes
 
-        // DMA2 D_BCNT is 24 bits; "When reading this register as a word, bits 31:24 will read
-        // as 0's" (NCR89C100 page 3-31).
-        const uint Dma2ByteCountMask = 0x00FF_FFFF;
+        // The byte counter is 24 bits in both: "When reading this register as a word, bits 31:24
+        // will read as 0's" (NCR89C100 page 3-31), "the most significant 8 bits read all 0"
+        // (S4-DMA 5.5).
+        const uint ByteCountMask = 0x00FF_FFFF;
+
+        // The S4-DMA address counter counts in 24 bits; the high byte is a register that stays
+        // (S4-DMA 5.4).
+        const uint S4AddressCountMask = 0x00FF_FFFF;
+
+        // S4-DMA DMA_CSR bits a write stores (S4-DMA 5.3). FLUSH and DRAIN reset themselves, and
+        // the rest is read-only. ILACC belongs to the Ethernet side and is not modelled.
+        const uint S4StoredBits = (uint)(SunESPDmaCSRFlags.IntEnable | SunESPDmaCSRFlags.Reset
+            | SunESPDmaCSRFlags.Write | SunESPDmaCSRFlags.EnableDMA | SunESPDmaCSRFlags.EnableCount);
 
         // DMA2 D_SLAVE_ERR, bit 6 (the bit the S4-DMA calls DRAIN): "Set on slave access size
         // error to a SCSI-related register. Reset on write of 1" (NCR89C100 page 3-26).
@@ -369,6 +380,14 @@ namespace RetroCore.Chips.Sun.SCSI
         uint _dmaCsr;
         uint _dmaAddress;
         uint _dmaByteCount;
+
+        // S4-DMA: the byte counter ran out. "The Byte Counter will remain locked until written to
+        // again" (S4-DMA, "Use of Internal Byte Counter").
+        bool _s4CountExpired;
+
+        // S4-DMA: TC raised INT_PEND and nobody has read it yet. "Cleared when read (if TC=1 is
+        // the cause)" (SPARCstation-1 Programmer's Model, Draft 8.4, DMA CSR, page 17).
+        bool _s4CountInterrupt;
 
         /// <summary>Raised when the board's host IRQ output changes state.</summary>
         public event SunESPBoardInterruptChanged? OnInterrupt;
@@ -439,11 +458,25 @@ namespace RetroCore.Chips.Sun.SCSI
         /// </summary>
         public uint DmaDeviceId => _dmaDeviceId;
 
-        // DMA2 only: D_TC raises D_INT_PEND unless D_TCI_DIS is set ("Set when d_irq active, or
-        // when D_TC set and D_TCI_DIS not set", NCR89C100 page 3-26).
+        // The S4-DMA comes out of a power-on reset with RESET = 1 (S4-DMA 5.3, "* RESET").
+        uint DmaCsrAtPowerOn => _dmaDeviceId == DmaRevisionS4 ? (uint)SunESPDmaCSRFlags.Reset : 0;
+
+        // TC raises INT_PEND. On DMA2 as long as D_TC is set, unless D_TCI_DIS is ("Set when d_irq
+        // active, or when D_TC set and D_TCI_DIS not set", NCR89C100 page 3-26); on the S4-DMA
+        // until the CSR is read.
         bool DmaTcInterrupt => _dmaDeviceId == DmaRevisionDma2
-            && (_dmaCsr & (uint)(SunESPDmaCSRFlags.TerminalCount | SunESPDmaCSRFlags.TcInterruptDisable))
-                == (uint)SunESPDmaCSRFlags.TerminalCount;
+            ? (_dmaCsr & (uint)(SunESPDmaCSRFlags.TerminalCount | SunESPDmaCSRFlags.TcInterruptDisable))
+                == (uint)SunESPDmaCSRFlags.TerminalCount
+            : _s4CountInterrupt;
+
+        // The S4-DMA answers the SCSI chip with EN_DMA set, outside RESET ("acts as a hardware
+        // reset"), without an error ("DMA activity stops until reset") and, when the byte counter
+        // is on, until that has run out. With EN_CNT clear the counter plays no part: "This register
+        // is only used when EN_CNT is on in the DMA Control/Status Register, and so is not used in
+        // normal SPARCstation-1 operation" (Programmer's Model, Draft 8.4, page 17).
+        bool S4DmaOn => (_dmaCsr & (uint)(SunESPDmaCSRFlags.EnableDMA | SunESPDmaCSRFlags.Reset | SunESPDmaCSRFlags.ErrorPending))
+                == (uint)SunESPDmaCSRFlags.EnableDMA
+            && !(_s4CountExpired && (_dmaCsr & (uint)SunESPDmaCSRFlags.EnableCount) != 0);
 
         // DMA2 D_DMA_ON: "(D_A_LOADED or D_NA_LOADED) AND D_EN_DMA AND NOT (D_ERR_PEND)"
         // (NCR89C100 page 3-29).
@@ -522,6 +555,7 @@ namespace RetroCore.Chips.Sun.SCSI
                     "Only the S4-DMA (0x8) and the NCR89C100 DMA2 (0xA) are modelled.");
             }
             _dmaDeviceId = dmaDeviceId;
+            _dmaCsr = DmaCsrAtPowerOn;
             _clockHz = espClockHz;
             Name = name;
             _startAddress = startAddress;
@@ -610,12 +644,18 @@ namespace RetroCore.Chips.Sun.SCSI
         public uint ReadDmaRegister(uint offset)
         {
             Wake();
-            return PeekDmaRegister(offset);
+            uint value = PeekDmaRegister(offset);
+            if (_s4CountInterrupt && (SunESPDmaRegister)offset == SunESPDmaRegister.CSR)
+            {
+                _s4CountInterrupt = false;
+                EvaluateInterrupt();
+            }
+            return value;
         }
 
         /// <summary>
-        /// Reads a 32-bit DMA register for a debugger. The registers change nothing when they are read;
-        /// a read also wakes the sleeping board, a look does not.
+        /// Reads a 32-bit DMA register for a debugger. A read by the CPU wakes the sleeping board and
+        /// takes back the S4-DMA's byte counter interrupt; a look does neither.
         /// </summary>
         /// <param name="offset">
         /// Offset within the DMA register window (0, 4 or 8).
@@ -634,7 +674,7 @@ namespace RetroCore.Chips.Sun.SCSI
                     return _dmaAddress;
 
                 case SunESPDmaRegister.ByteCount:
-                    return _dmaDeviceId == DmaRevisionDma2 ? _dmaByteCount & Dma2ByteCountMask : _dmaByteCount;
+                    return _dmaByteCount;
 
                 default:
                     return 0;
@@ -677,10 +717,11 @@ namespace RetroCore.Chips.Sun.SCSI
                     {
                         // "a write to the D_BCNT register will write to the D_NEXT_BCNT register
                         // instead" (page 3-31).
-                        _dmaNextByteCount = value & Dma2ByteCountMask;
+                        _dmaNextByteCount = value & ByteCountMask;
                         break;
                     }
-                    _dmaByteCount = _dmaDeviceId == DmaRevisionDma2 ? value & Dma2ByteCountMask : value;
+                    _dmaByteCount = value & ByteCountMask;
+                    _s4CountExpired = false;
                     break;
             }
 
@@ -827,7 +868,9 @@ namespace RetroCore.Chips.Sun.SCSI
         public override void Reset()
         {
             Wake();
-            _dmaCsr = 0;
+            _dmaCsr = DmaCsrAtPowerOn;
+            _s4CountExpired = false;
+            _s4CountInterrupt = false;
             _dmaAddress = 0;
             _dmaByteCount = 0;
             _dma2AddressLoaded = false;
@@ -860,8 +903,7 @@ namespace RetroCore.Chips.Sun.SCSI
             // interrupt"; S4-DMA chapter: "Interrupts from the ESP are visible as INT_PEND in the
             // DMA_CSR. The INT_EN bit is provided to enable or disable the generation of an
             // interrupt to the IU." The SS1+ PROM polls INT_PEND with INT_EN clear after a
-            // selection. On the S4-DMA the TC=1 cause is not modelled here; on DMA2 it is
-            // (DmaTcInterrupt).
+            // selection. TC is the other cause (DmaTcInterrupt).
             if (_irqState || DmaTcInterrupt)
                 csr |= (uint)SunESPDmaCSRFlags.IntPending;
             else
@@ -897,31 +939,35 @@ namespace RetroCore.Chips.Sun.SCSI
                 return;
             }
 
-            // Flush is edge-triggered — act on it but don't store
+            // RESET "will generate an external reset signal and reset all DMA interface logic"
+            // (S4-DMA chapter 5, page 15): every other bit goes to 0 and RESET "remains at 1, and
+            // must be set back to 0 by software to resume operation" (Programmer's Model page 16).
+            // Done when the bit goes from 0 to 1, because a word store arrives here byte by byte.
+            // What the SCSI chip answers while it is held in reset is not modelled.
+            uint reset = (uint)SunESPDmaCSRFlags.Reset;
+            if ((value & ~_dmaCsr & reset) != 0)
+            {
+                _dmaCsr = reset;
+                _s4CountExpired = false;
+                _s4CountInterrupt = false;
+                _esp.DeviceReset();
+                // The chip's reset drops its DMA request without raising the change event.
+                _espDrq = false;
+                EvaluateInterrupt();
+                return;
+            }
+
+            // FLUSH: "Set to force PACK_CNT and ERR_PEND to zero. Also clears TC and the interrupt
+            // TC=1 causes. Always reads as zero" (Programmer's Model page 16).
             if ((value & (uint)SunESPDmaCSRFlags.Flush) != 0)
             {
-                // Reset pack register and clear pending state
-                _dmaCsr &= ~(uint)(SunESPDmaCSRFlags.PackCount | SunESPDmaCSRFlags.ErrorPending);
+                _dmaCsr &= ~(uint)(SunESPDmaCSRFlags.ErrorPending | SunESPDmaCSRFlags.TerminalCount);
+                _s4CountInterrupt = false;
             }
 
-            // Reset clears ERR_PEND (S4-DMA 5.3; NCR89C100 D_CSR notes: "D_ERR_PEND
-            // is reset on setting D_INVALIDATE or D_RESET"). The rest of what reset
-            // does to the SCSI interface is not modelled here.
-            if ((value & (uint)SunESPDmaCSRFlags.Reset) != 0)
-            {
-                _dmaCsr &= ~(uint)SunESPDmaCSRFlags.ErrorPending;
-            }
-
-            // Drain is edge-triggered
-            if ((value & (uint)SunESPDmaCSRFlags.Drain) != 0)
-            {
-                // Drain pack register to memory (not yet modeled in detail)
-            }
-
-            // Store writable bits (exclude read-only: IntPending, ErrorPending, DeviceID)
-            uint writableMask = (uint)(SunESPDmaCSRFlags.IntEnable | SunESPDmaCSRFlags.Write |
-                SunESPDmaCSRFlags.EnableDMA | SunESPDmaCSRFlags.TerminalCount);
-            _dmaCsr = (_dmaCsr & ~writableMask) | (value & writableMask);
+            // DRAIN has nothing to do: bytes go straight between memory and the SCSI chip, so the
+            // pack register is always empty.
+            _dmaCsr = (_dmaCsr & ~S4StoredBits) | (value & S4StoredBits);
 
             // Re-evaluate interrupt after enable change
             EvaluateInterrupt();
@@ -990,14 +1036,9 @@ namespace RetroCore.Chips.Sun.SCSI
                 // D_A_LOADED all folded in), and never while D_RESET holds the chip in reset.
                 if (!Dma2On || EspHeldInDma2Reset) return false;
             }
-            else
+            else if (!S4DmaOn)
             {
-                if ((_dmaCsr & (uint)SunESPDmaCSRFlags.EnableDMA) == 0) return false;
-                if (_dmaByteCount == 0) return false;
-
-                // "DMA to/from the SCSI is stopped while this bit is set" (NCR89C100
-                // D_CSR notes; the S4-DMA says the same of ERR_PEND).
-                if ((_dmaCsr & (uint)SunESPDmaCSRFlags.ErrorPending) != 0) return false;
+                return false;
             }
 
             // Transfer one byte per DRQ. WRITE = 1 is device to memory: S4-DMA "8 WRITE
@@ -1026,25 +1067,15 @@ namespace RetroCore.Chips.Sun.SCSI
                 DmaBytesToDevice++;
             }
 
-            _dmaAddress++;
-
-            if (dma2)
-            {
-                CountDma2Byte();
-                return true;
-            }
-
-            _dmaByteCount--;
-
-            if (_dmaByteCount == 0)
-            {
-                _dmaCsr |= (uint)SunESPDmaCSRFlags.TerminalCount;
-            }
+            _dmaAddress = dma2
+                ? _dmaAddress + 1
+                : (_dmaAddress & ~S4AddressCountMask) | ((_dmaAddress + 1) & S4AddressCountMask);
+            CountByte();
             return true;
         }
 
         /// <summary>
-        /// Counts one SCSI DMA byte on the DMA2 byte counter, when D_EN_CNT enables it.
+        /// Counts one SCSI DMA byte on the byte counter, when EN_CNT (DMA2: D_EN_CNT) enables it.
         /// </summary>
         /// <remarks>
         /// NCR89C100 page 3-31: "the Byte Counter is decremented every time a byte is
@@ -1052,19 +1083,28 @@ namespace RetroCore.Chips.Sun.SCSI
         /// (page 3-29) and, with D_EN_NEXT clear, "DMA activity between the SCSI and the DMA2
         /// will be stopped and the D_DMA_ON bit will read as 0 until D_ADDR is written": that is
         /// D_A_LOADED being reset by "D_BCNT expiring" (page 3-30). A count loaded as 0 runs
-        /// 2^24 bytes, which the 24-bit wrap gives.
+        /// 2^24 bytes, which the 24-bit wrap gives. The S4-DMA sets TC at the same step (5.3, note
+        /// **) and locks its counter until it is written again. What it does with a count loaded as
+        /// 0 is in no document; it is taken to wrap as in the DMA2.
         /// </remarks>
-        void CountDma2Byte()
+        void CountByte()
         {
             if ((_dmaCsr & (uint)SunESPDmaCSRFlags.EnableCount) == 0)
             {
                 return;
             }
             uint before = _dmaByteCount;
-            _dmaByteCount = (before - 1) & Dma2ByteCountMask;
+            _dmaByteCount = (before - 1) & ByteCountMask;
             if (before == 1)
             {
                 _dmaCsr |= (uint)SunESPDmaCSRFlags.TerminalCount;
+                if (_dmaDeviceId != DmaRevisionDma2)
+                {
+                    _s4CountExpired = true;
+                    _s4CountInterrupt = true;
+                    EvaluateInterrupt();
+                    return;
+                }
                 _dma2AddressLoaded = false;
                 // With D_EN_NEXT and a loaded D_NEXT_ADDR the next address and count take over;
                 // without one, DMA stops until D_NEXT_ADDR is written (page 3-30).
@@ -1298,7 +1338,9 @@ namespace RetroCore.Chips.Sun.SCSI
                 // Each DMA register is 32 bits, big-endian on Sun.
                 uint regBase = offset & ~3u;
                 int shift = (3 - (int)(offset & 3)) * 8;
-                uint value = _parent.ReadDmaRegister(regBase);
+                // A word read arrives as four bytes. INT_PEND is in the last one, and reading it is
+                // what takes back the byte counter's interrupt.
+                uint value = (offset & 3) == 3 ? _parent.ReadDmaRegister(regBase) : _parent.PeekDmaRegister(regBase);
                 return (byte)(value >> shift);
             }
 
@@ -1441,8 +1483,3 @@ namespace RetroCore.Chips.Sun.SCSI
 //    target devices via the standard Buses.SCSI / Devices.SCSI factory
 //    pattern in addition to (or instead of) the convenience
 //    CreateSCSIDevice helpers.
-//
-// 8. Default DMA-CSR direction (bit 8, Write) matches the read-after-
-//    reset behaviour — 0 means device→memory. The legacy code did not
-//    set any direction in Reset(), so the post-reset value is 0; that
-//    is preserved verbatim here.

@@ -95,6 +95,26 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.Throws<NotSupportedException>(() => empty.ReadByte(0x0200_0004u));
         }
 
+        // Table 46, page 142: a cache line comes in 64-bit read cycles, so both words are on the
+        // lines after it. The SS4 PROM reads an empty bank right after such a fill.
+        [Test]
+        public void ALongwordCycle_LeavesBothWordsOnTheLines()
+        {
+            MicroSparcMemoryDataBus dataBus = new MicroSparcMemoryDataBus();
+            MicroSparc2DramBank fitted = Bank(0, new byte[8 << 20], dataBus);
+            MicroSparc2DramBank empty = Bank(1, null, dataBus);
+            WriteWord(fitted, 0x0000_0100u, 0xCAFE_F00Du);
+            WriteWord(fitted, 0x0000_0104u, 0x1234_5678u);
+
+            dataBus.LongwordCycles = true;
+            ReadWord(fitted, 0x0000_0104u);
+            ReadWord(fitted, 0x0000_0100u);
+            dataBus.LongwordCycles = false;
+
+            Assert.That(ReadWord(empty, 0x0200_0000u), Is.EqualTo(0xCAFE_F00Du));
+            Assert.That(ReadWord(empty, 0x0200_0004u), Is.EqualTo(0x1234_5678u));
+        }
+
         [Test]
         public void ABankOfAnUnlistedSize_IsRefused()
         {

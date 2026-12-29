@@ -102,6 +102,9 @@ namespace RetroCore.Hosting
         /// <summary>Secondary (right) button state for <see cref="HostInputEventKind.PointerMove"/>.</summary>
         public readonly bool Button2;
 
+        /// <summary>Middle button state for <see cref="HostInputEventKind.PointerMove"/>.</summary>
+        public readonly bool Button3;
+
         /// <summary>The key code for <see cref="HostInputEventKind.KeyCode"/>.</summary>
         public readonly byte Code;
 
@@ -142,6 +145,9 @@ namespace RetroCore.Hosting
         /// <param name="code">
         /// The key code (KeyCode only).
         /// </param>
+        /// <param name="button3">
+        /// Middle pointer button state.
+        /// </param>
         public HostInputEvent(
             HostInputEventKind kind,
             HostKey key = HostKey.None,
@@ -152,7 +158,8 @@ namespace RetroCore.Hosting
             bool button2 = false,
             int absoluteX = 0,
             int absoluteY = 0,
-            byte code = 0)
+            byte code = 0,
+            bool button3 = false)
         {
             Kind = kind;
             Key = key;
@@ -164,6 +171,7 @@ namespace RetroCore.Hosting
             AbsoluteX = absoluteX;
             AbsoluteY = absoluteY;
             Code = code;
+            Button3 = button3;
         }
 
         /// <summary>
@@ -237,12 +245,15 @@ namespace RetroCore.Hosting
         /// <param name="button2">
         /// Secondary (right) button held.
         /// </param>
+        /// <param name="button3">
+        /// Middle button held.
+        /// </param>
         /// <returns>
         /// A <see cref="HostInputEventKind.PointerMove"/> event.
         /// </returns>
-        public static HostInputEvent Pointer(int deltaX, int deltaY, bool button1, bool button2)
+        public static HostInputEvent Pointer(int deltaX, int deltaY, bool button1, bool button2, bool button3)
         {
-            return new HostInputEvent(HostInputEventKind.PointerMove, deltaX: deltaX, deltaY: deltaY, button1: button1, button2: button2);
+            return new HostInputEvent(HostInputEventKind.PointerMove, deltaX: deltaX, deltaY: deltaY, button1: button1, button2: button2, button3: button3);
         }
 
         /// <summary>
@@ -266,6 +277,9 @@ namespace RetroCore.Hosting
         /// <param name="button2">
         /// Secondary (right) button held.
         /// </param>
+        /// <param name="button3">
+        /// Middle button held, used if the machine refuses the position.
+        /// </param>
         /// <returns>
         /// A <see cref="HostInputEventKind.PointerMoveAbsolute"/> event.
         /// </returns>
@@ -276,10 +290,10 @@ namespace RetroCore.Hosting
         /// life, which reads as a fault. Carrying the delta as well lets the dispatcher fall back
         /// without a second event or a round trip.
         /// </remarks>
-        public static HostInputEvent PointerAbsolute(int x, int y, int deltaX, int deltaY, bool button1, bool button2)
+        public static HostInputEvent PointerAbsolute(int x, int y, int deltaX, int deltaY, bool button1, bool button2, bool button3 = false)
         {
             return new HostInputEvent(HostInputEventKind.PointerMoveAbsolute, deltaX: deltaX, deltaY: deltaY,
-                                      button1: button1, button2: button2, absoluteX: x, absoluteY: y);
+                                      button1: button1, button2: button2, absoluteX: x, absoluteY: y, button3: button3);
         }
 
         /// <summary>

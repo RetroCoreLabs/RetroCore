@@ -8,6 +8,8 @@ A single [`Sun3Machine`](https://github.com/RetroCoreLabs/RetroCore/blob/main/sr
 within-family variants via a constructor `configId`. Default = Sun-3/60
 (the variant the legacy emulator boots SunOS on).
 
+**Network** (telnet, ftp, the internet, the real network): [NETWORK.md](../NETWORK.md).
+
 ## Variants
 
 | configId | CPU   | Clock     | RAM   | IDPROM | Notes                                          |

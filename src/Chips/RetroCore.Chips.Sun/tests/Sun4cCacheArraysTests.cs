@@ -156,7 +156,7 @@ namespace RetroCore.Chips.Sun.Tests
             // (V, W, S) in context 0, then the tag at 0x80000000 must hold V, W and S.
             Sun4cCacheArrays c = new Sun4cCacheArrays(contexts: 16, lineBytes: 32);
             uint[] line = new uint[8];
-            c.Fill(0x0005_0000, 0, writable: true, supervisorOnly: true, line, 0, 0);
+            c.Fill(0x0005_0000, 0, writable: true, supervisorOnly: true, line);
 
             uint tag = c.ReadTag(TagBase, 4);
             Assert.That(tag & Sun4cCacheArrays.TagValid, Is.Not.Zero, "V");
@@ -169,7 +169,7 @@ namespace RetroCore.Chips.Sun.Tests
         public void Fill_TagCarriesTheContext()
         {
             Sun4cCacheArrays c = new Sun4cCacheArrays(contexts: 16);
-            c.Fill(0x1234_5670, 9, writable: false, supervisorOnly: false, Line16, 0x0010_0670, 0);
+            c.Fill(0x1234_5670, 9, writable: false, supervisorOnly: false, Line16);
 
             Assert.That(c.ReadTag(TagBase + 0x5670, 4), Is.EqualTo((9u << 22) | Sun4cCacheArrays.TagValid | (0x1234u << 2)));
         }
@@ -179,7 +179,7 @@ namespace RetroCore.Chips.Sun.Tests
         {
             Sun4cCacheArrays c = new Sun4cCacheArrays();
             c.SetCacheEnabled(true);
-            c.Fill(0x0000_5670, 0, true, true, Line16, 0x0000_5670, 0);
+            c.Fill(0x0000_5670, 0, true, true, Line16);
 
             Assert.That(c.TryReadHit(0x5674, true, 0, 4, out uint w), Is.True);
             Assert.That(w, Is.EqualTo(0x2021_2223u));
@@ -194,7 +194,7 @@ namespace RetroCore.Chips.Sun.Tests
         public void ReadHit_OtherTagId_Misses()
         {
             Sun4cCacheArrays c = new Sun4cCacheArrays();
-            c.Fill(0x0000_5670, 0, true, true, Line16, 0x0000_5670, 0);
+            c.Fill(0x0000_5670, 0, true, true, Line16);
 
             Assert.That(c.TryReadHit(0x0001_5670, true, 0, 4, out _), Is.False, "VA16 differs");
         }
@@ -203,7 +203,7 @@ namespace RetroCore.Chips.Sun.Tests
         public void ReadHit_SupervisorLine_UserCycleMisses()
         {
             Sun4cCacheArrays c = new Sun4cCacheArrays();
-            c.Fill(0x0000_5670, 0, true, supervisorOnly: true, Line16, 0x0000_5670, 0);
+            c.Fill(0x0000_5670, 0, true, supervisorOnly: true, Line16);
 
             Assert.That(c.TryReadHit(0x5670, false, 0, 4, out _), Is.False);
             Assert.That(c.TryReadHit(0x5670, true, 5, 4, out _), Is.True, "a supervisor line hits in any context");
@@ -213,7 +213,7 @@ namespace RetroCore.Chips.Sun.Tests
         public void ReadHit_UserLine_NeedsTheSameContext()
         {
             Sun4cCacheArrays c = new Sun4cCacheArrays();
-            c.Fill(0x0000_5670, 3, true, supervisorOnly: false, Line16, 0x0000_5670, 0);
+            c.Fill(0x0000_5670, 3, true, supervisorOnly: false, Line16);
 
             Assert.That(c.TryReadHit(0x5670, false, 3, 4, out _), Is.True);
             Assert.That(c.TryReadHit(0x5670, false, 2, 4, out _), Is.False);
@@ -224,7 +224,7 @@ namespace RetroCore.Chips.Sun.Tests
         {
             // VA31:29 must be all equal for a hit; 0x40005670 has the same VA29:16 as 0x00005670.
             Sun4cCacheArrays c = new Sun4cCacheArrays();
-            c.Fill(0x0000_5670, 0, true, true, Line16, 0x0000_5670, 0);
+            c.Fill(0x0000_5670, 0, true, true, Line16);
 
             Assert.That(c.TryReadHit(0x4000_5670, true, 0, 4, out _), Is.False);
         }
@@ -233,7 +233,7 @@ namespace RetroCore.Chips.Sun.Tests
         public void WriteHit_UpdatesTheCachedBytes()
         {
             Sun4cCacheArrays c = new Sun4cCacheArrays();
-            c.Fill(0x0000_5670, 0, writable: true, true, Line16, 0x0000_5670, 0);
+            c.Fill(0x0000_5670, 0, writable: true, true, Line16);
 
             Assert.That(c.WriteThrough(0x5671, true, 0, 1, 0xAA, storeDouble: false, cacheable: true), Is.True);
             Assert.That(c.WriteThrough(0x5676, true, 0, 2, 0xBBCC, storeDouble: false, cacheable: true), Is.True);
@@ -248,18 +248,31 @@ namespace RetroCore.Chips.Sun.Tests
         public void WriteMiss_InvalidatesTheLine()
         {
             Sun4cCacheArrays c = new Sun4cCacheArrays();
-            c.Fill(0x0000_5670, 0, true, true, Line16, 0x0000_5670, 0);
+            c.Fill(0x0000_5670, 0, true, true, Line16);
 
             Assert.That(c.WriteThrough(0x0001_5670, true, 0, 4, 1, storeDouble: false, cacheable: true), Is.False);
             Assert.That(c.TryReadHit(0x5670, true, 0, 4, out _), Is.False, "the line is gone");
             Assert.That(c.ReadTag(TagBase + 0x5670, 4) & Sun4cCacheArrays.TagValid, Is.Zero, "V reads back clear");
         }
 
+        // A store the MMU refused: the line it looks up is gone, hit or miss, and later reads go on.
+        [TestCase(0x0000_5670u)]
+        [TestCase(0x0001_5670u)]
+        public void RefusedWrite_DropsTheLine_AndTheNextReadMisses(uint storeAddress)
+        {
+            Sun4cCacheArrays c = new Sun4cCacheArrays();
+            c.Fill(0x0000_5670, 0, true, true, Line16);
+
+            c.DropRefusedWrite(storeAddress);
+
+            Assert.That(c.TryReadHit(0x5670, true, 0, 4, out _), Is.False);
+        }
+
         [Test]
         public void StoreDouble_NeverHits()
         {
             Sun4cCacheArrays c = new Sun4cCacheArrays();
-            c.Fill(0x0000_5670, 0, true, true, Line16, 0x0000_5670, 0);
+            c.Fill(0x0000_5670, 0, true, true, Line16);
 
             Assert.That(c.WriteThrough(0x5670, true, 0, 4, 1, storeDouble: true, cacheable: true), Is.False);
             Assert.That(c.TryReadHit(0x5670, true, 0, 4, out _), Is.False);
@@ -273,7 +286,7 @@ namespace RetroCore.Chips.Sun.Tests
             // then both words are read back from the data RAM.
             Sun4cCacheArrays c = new Sun4cCacheArrays(contexts: 16, lineBytes: 32, Sun4cCacheRules.SparcStation2);
             uint[] line = new uint[8];
-            c.Fill(0x0004_0000, 0, true, true, line, 0x0004_0000, 0);
+            c.Fill(0x0004_0000, 0, true, true, line);
 
             Assert.That(c.WriteThrough(0x4_0000, true, 0, 4, 0x0004_0000, storeDouble: true, cacheable: true), Is.True);
             Assert.That(c.WriteThrough(0x4_0004, true, 0, 4, 0x0004_0004, storeDouble: true, cacheable: true), Is.True);
@@ -289,7 +302,7 @@ namespace RetroCore.Chips.Sun.Tests
         public void WriteMiss_ToAPageThatIsNotCacheable(Sun4cCacheRules rules, bool lineKept)
         {
             Sun4cCacheArrays c = new Sun4cCacheArrays(rules: rules);
-            c.Fill(0x0000_5670, 0, true, true, Line16, 0x0000_5670, 0);
+            c.Fill(0x0000_5670, 0, true, true, Line16);
 
             Assert.That(c.WriteThrough(0x0001_5670, true, 0, 4, 1, storeDouble: false, cacheable: false), Is.False);
 
@@ -301,7 +314,7 @@ namespace RetroCore.Chips.Sun.Tests
         public void WriteToALineWithoutW_Misses()
         {
             Sun4cCacheArrays c = new Sun4cCacheArrays();
-            c.Fill(0x0000_5670, 0, writable: false, true, Line16, 0x0000_5670, 0);
+            c.Fill(0x0000_5670, 0, writable: false, true, Line16);
 
             Assert.That(c.WriteThrough(0x5670, true, 0, 4, 1, storeDouble: false, cacheable: true), Is.False);
             Assert.That(c.TryReadHit(0x5670, true, 0, 4, out _), Is.False);
@@ -317,24 +330,6 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(c.LineCount, Is.EqualTo(2048));
             Assert.That(c.ReadTag(TagBase + 0x0030, 4), Is.EqualTo(0x0000_1234u), "A4 does not pick a 32-byte line");
             Assert.That(c.ReadTag(TagBase + 0x0040, 4), Is.EqualTo(0x0000_5678u));
-        }
-
-        [Test]
-        public void MayHold_FollowsTheFilledLines()
-        {
-            Sun4cCacheArrays c = new Sun4cCacheArrays();
-            Assert.That(c.MayHold(0x0010_0670, 0), Is.False, "nothing valid");
-
-            c.Fill(0x0000_5670, 0, true, true, Line16, 0x0010_0670, 0);
-            Assert.That(c.MayHold(0x0010_067C, 0), Is.True, "same physical line");
-            Assert.That(c.MayHold(0x0010_0680, 0), Is.False, "next physical line");
-            Assert.That(c.MayHold(0x0010_0670, 1), Is.False, "other space");
-
-            c.WriteThrough(0x0001_5670, true, 0, 4, 1, false, cacheable: true);
-            Assert.That(c.MayHold(0x0010_0670, 0), Is.False, "invalidated by a write miss");
-
-            c.WriteTag(TagBase, 4, Sun4cCacheArrays.TagValid);
-            Assert.That(c.MayHold(0x0020_0000, 0), Is.True, "a valid tag software wrote may hold anything");
         }
 
         [Test]

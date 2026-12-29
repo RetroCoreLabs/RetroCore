@@ -55,6 +55,47 @@ namespace RetroCore.Machines.Sun4m.Tests
             Assert.That(second.Nvram.NvramData[0x02A0], Is.EqualTo(0x64));
         }
 
+        // The program that runs is one branch to itself. Nobody stops the machine or asks for a save.
+        [TestCase("ss10")]
+        [TestCase("ss20")]
+        public void ASettingsChange_ReachesItsFile_WhileTheMachineRuns(string config)
+        {
+            byte[] prom = new byte[1024 * 1024];
+            prom[0] = 0x10;     // ba .
+            prom[1] = 0x80;
+            prom[4] = 0x01;     // nop
+            Sun4mMachine machine = new Sun4mMachine(config, prom);
+            machine.NvramDirectoryOverride = _folder;
+            machine.NvramAutoSaveTickInterval = 10_000;
+            string file = Path.Combine(_folder, config + "-mk48t08.bin");
+            machine.Reset();
+            machine.Run(20_000);
+            File.Delete(file);
+            Assert.That(machine.GetNonVolatileMemories()[0].NvramDirty, Is.False, "nothing changes the settings by itself");
+
+            machine.Nvram.Write(0x02A0, 0x64);
+            machine.Run(5_000);
+            Assert.That(File.Exists(file), Is.False, "not at every change");
+            machine.Run(10_000);
+
+            Assert.That(File.Exists(file), Is.True, "saved while it runs");
+            Assert.That(File.ReadAllBytes(file)[0x02A0], Is.EqualTo(0x64));
+        }
+
+        // The program's Reset and Power Cycle.
+        [TestCase("ss10")]
+        [TestCase("ss20")]
+        public void Reset_AndPowerCycle_KeepTheSettings(string config)
+        {
+            Sun4mMachine machine = new Sun4mMachine(config, new byte[1024 * 1024]);
+            machine.Nvram.Write(0x02A0, 0x64);
+
+            machine.Reset();
+            Assert.That(machine.Nvram.NvramData[0x02A0], Is.EqualTo(0x64), "reset");
+            machine.ColdReset();
+            Assert.That(machine.Nvram.NvramData[0x02A0], Is.EqualTo(0x64), "power cycle");
+        }
+
         [Test]
         public void EachModel_KeepsItsOwnFile()
         {

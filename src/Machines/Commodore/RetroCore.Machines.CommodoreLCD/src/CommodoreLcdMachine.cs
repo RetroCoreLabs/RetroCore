@@ -217,15 +217,6 @@ namespace RetroCore.Machines.CommodoreLCD
         // either reach our relaunch stub (success) or divert to the recovery screen (stale image).
         private const int ResumeProbeBudget = 6_000_000;
 
-        // Periodic-autosave debounce, in instructions (≈ CPU cycles at 1 MHz, so ~12 s of emulated time).
-        // Only consulted while PersistStateAcrossSessions is on; a save still only happens when the battery
-        // RAM is dirty, so a quiet machine writes nothing.
-        private const long AutoSuspendTickInterval = 12_000_000;
-
-        // Upper bound on instructions the clean-shutdown takes to stamp the marker and reach $8532.
-        // Measured well under 2 M from a live app; the cap only guards against a stuck twin.
-        private const int ShutdownStampBudget = 8_000_000;
-
         // ── Fields ─────────────────────────────────────────────────────────
         private readonly CpuMOS6502 _cpu;
         private readonly SystemBus.SystemBus _bus;
@@ -245,27 +236,7 @@ namespace RetroCore.Machines.CommodoreLCD
         private bool _via1Irq;
         private bool _aciaIrq;
 
-        // Periodic-autosave bookkeeping. Suspended while BootToApp drives its own internal Run()s (a
-        // mid-establish snapshot would be useless), and only active when PersistStateAcrossSessions is on.
-        private bool _autoSaveSuspended;
-        private long _autoSuspendTicks;
-
-        // Reused throwaway machine that stamps the KERNAL validity marker for CaptureSuspendImage, so a
-        // periodic autosave never rebuilds the chip graph or reloads ROMs. Never Run() by the host.
-        private CommodoreLcdMachine? _suspendTwin;
-
         // ── Properties ─────────────────────────────────────────────────────
-        /// <summary>
-        /// When set, the running session is persisted like the real laptop's battery RAM: a periodic
-        /// autosave (and <see cref="MachineBase.Stop"/>) writes a restorable suspend image, and
-        /// <see cref="TryResumeSavedState"/> brings the saved app back on the next launch.
-        /// </summary>
-        /// <remarks>
-        /// Off by default so unit tests never write to the machine home. A host turns it on (and calls
-        /// <see cref="TryResumeSavedState"/> once at start-up) to get transparent save/restore.
-        /// </remarks>
-        public bool PersistStateAcrossSessions { get; set; }
-
         /// <summary>Strongly-typed accessor for the 65C02 CPU.</summary>
         public CpuMOS6502 Cpu65C02 => _cpu;
 
@@ -594,9 +565,7 @@ namespace RetroCore.Machines.CommodoreLCD
                         }
                     }
 
-                    // Drive the periodic battery-RAM autosave once per batch. Off unless the host opted in,
-                    // suspended while BootToApp runs its own bootstrap, and a no-op unless the debounce has
-                    // elapsed AND the RAM is dirty (ServiceAutoSuspend handles all three).
+                    // Saves a changed battery RAM; does nothing unless the host asked for it.
                     ServiceAutoSuspend(batch);
                 }
             }
@@ -610,24 +579,6 @@ namespace RetroCore.Machines.CommodoreLCD
             return executed;
         }
 
-        // Periodic autosave heartbeat. Mirrors MachineBase.ServiceNonVolatileMemory's debounce but adds the
-        // CLCD-specific gating (host opt-in + BootToApp suspension) and reuses our stamping SaveNonVolatile-
-        // Memory override so what lands on disk is always a restorable suspend image.
-        private void ServiceAutoSuspend(long ticksElapsed)
-        {
-            if (!PersistStateAcrossSessions || _autoSaveSuspended) return;
-            if (!_mmu.NvramDirty) { _autoSuspendTicks = 0; return; }
-
-            // Don't autosave until an application (or the picker) is actually up: a zero current-app slot
-            // means we're still mid-establish on a cold boot, where a snapshot would be useless.
-            if (_mmu.Ram[CurrentAppSlot] == 0) { _autoSuspendTicks = 0; return; }
-
-            _autoSuspendTicks += ticksElapsed;
-            if (_autoSuspendTicks < AutoSuspendTickInterval) return;
-            _autoSuspendTicks = 0;
-            SaveNonVolatileMemory();          // dirty → stamps + writes a restorable image, clears dirty
-        }
-
         // ── NVRAM persistence ──────────────────────────────────────────────
         // The Commodore LCD's entire RAM is battery-backed: it holds the running app, the RAM disk,
         // and the saved machine state. Persisting it lets a later boot "restore previous state"
@@ -638,86 +589,6 @@ namespace RetroCore.Machines.CommodoreLCD
         /// </summary>
         /// <returns>A copy of the full RAM image.</returns>
         public byte[] SaveNvram() => _mmu.GetNvramSnapshot();
-
-        /// <summary>
-        /// Produce a <b>restorable</b> suspend image of the current battery RAM without disturbing this
-        /// running machine. A periodic autosave can call this at any instruction boundary and the live
-        /// session keeps running untouched.
-        /// </summary>
-        /// <returns>
-        /// A 128 KB RAM image carrying the KERNAL's own "previous state" validity marker, so a later boot
-        /// restores it instead of landing in the "COULD NOT RESTORE PREVIOUS STATE" recovery screen.
-        /// </returns>
-        /// <remarks>
-        /// A raw <see cref="SaveNvram"/> snapshot is <b>not</b> restorable: the reset routine
-        /// (<c>KL_RESET</c>) refuses any image whose <c>$0207</c> saved-SP and <c>$DD/$DE/$DF</c> RAM
-        /// checksum (computed by <c>L83A2</c> over <c>$0000-$0FFF</c>) do not agree. The real laptop
-        /// writes that marker from its clean-shutdown routine (<c>L84FA</c>) when you switch OFF. Rather
-        /// than re-implement the self-referential checksum in C#, this seeds a throwaway twin machine with
-        /// our live RAM and runs the genuine <c>L84FA</c> on the twin — the ROM stamps its own marker —
-        /// then snapshots the twin. This machine's RAM, CPU and chips are never touched (we only read our
-        /// RAM into the twin), so the running session is unaffected.
-        /// </remarks>
-        public byte[] CaptureSuspendImage()
-        {
-            // The twin starts cold (its constructor Resets into KERN map, so $84FA ROM and low RAM are
-            // both visible); seed it with our live battery RAM, including the current-app index at $0200.
-            // Snapshot our LIVE CPU state. Copying it into the twin (whose page-1 stack arrives with the
-            // RAM copy below) means the twin shares this session's exact call stack — essential for a
-            // resumable image: the warm boot finishes with "plp; rts", so the stack at the saved SP must
-            // return somewhere sensible. We make it return into a relaunch stub planted below.
-            // Reuse one throwaway twin across saves so we don't rebuild the chip graph / reload ROMs every
-            // autosave. Reset() restores its KERN map and fresh chip state; the RAM is then overwritten with
-            // our live battery RAM. (The twin keeps PersistStateAcrossSessions off, so it never recurses.)
-            CommodoreLcdMachine twin = _suspendTwin ??= new CommodoreLcdMachine();
-            twin.Reset();
-            twin._mmu.LoadNvramSnapshot(_mmu.Ram);   // copies all 128 KB battery RAM, incl. the V1541 disk
-
-            // The app the user is in right now. The clean-shutdown (its L8685 reinit) zeroes the current-app
-            // slot ($0200) as part of resetting to a known-clean state, so we re-assert it just before the
-            // checksum — otherwise the warm boot finds "no current app" and bails to the recovery screen.
-            // A zero (e.g. captured at the bare monitor) falls back to the app picker.
-            byte currentApp = _mmu.Ram[CurrentAppSlot];
-            if (currentApp == 0) currentApp = (byte)CommodoreLcdApp.Menu;
-
-            // Fake a "jsr ShutdownEntry" whose return address is our relaunch stub (planted at $8527 below).
-            // The shutdown saves this stack pointer to $0207; on the next power-on KL_RESET restores it,
-            // re-establishes the I/O, then "plp; rts" drops into the stub — which re-launches the saved app
-            // through the KERNAL's own menu launch routines exactly like BootToApp does, so the app comes
-            // up clean (banner, READY, fresh screen editor) over the preserved battery RAM (V1541 intact).
-            CpuState6502 st = twin._cpu.Registers.State;     // fresh post-Reset CPU state
-            ushort resumeReturn = (ushort)(LaunchStubBase - 1);   // rts adds one → LaunchStubBase
-            byte sp = st.SP;
-            twin._mmu.Ram[StackPage + sp] = (byte)(resumeReturn >> 8);   // push return high
-            sp--;
-            twin._mmu.Ram[StackPage + sp] = (byte)(resumeReturn & 0xFF); // push return low
-            sp--;
-            st.SP = sp;
-            st.PC = ShutdownEntry;
-            st.stopMode = StopMode.NONE;
-            twin._cpu.Registers.State = st;
-
-            bool stamped = false;
-            for (int i = 0; i < ShutdownStampBudget; i++)
-            {
-                ushort pc = twin._cpu.Registers.State.PC;
-                if (pc == ShutdownSpin) break;                 // marker fully stamped
-
-                // Just before L83A2 runs: re-assert the current-app slot and plant the relaunch stub. Both
-                // live in the checksummed region ($0000-$0FFF), so doing it here keeps the marker valid; and
-                // the shutdown is past all its own RAM writes by now, so neither gets clobbered afterwards.
-                if (pc == ShutdownChecksumPc && !stamped)
-                {
-                    twin._mmu.Ram[CurrentAppSlot] = currentApp;
-                    WriteLaunchStub(twin._mmu.Ram, currentApp);
-                    stamped = true;
-                }
-
-                twin._cpu.ExecuteOne();
-                twin.DeviceScheduler?.ProcessTick();
-            }
-            return twin._mmu.GetNvramSnapshot();
-        }
 
         /// <summary>
         /// Restore a previously-saved NVRAM image into RAM and reboot the KERNAL so it restores the
@@ -735,25 +606,6 @@ namespace RetroCore.Machines.CommodoreLCD
         }
 
         /// <summary>
-        /// Persist the battery RAM as a <b>restorable</b> suspend image. Overrides the framework save so the
-        /// on-disk file always carries the KERNAL's validity marker (via <see cref="CaptureSuspendImage"/>),
-        /// not a raw RAM dump the warm boot would reject. A no-op unless persistence is enabled and (for a
-        /// non-forced save) the RAM has actually changed.
-        /// </summary>
-        /// <param name="force">When true, write even if the battery RAM is not marked dirty.</param>
-        /// <returns>The number of regions written (0 or 1).</returns>
-        public override int SaveNonVolatileMemory(bool force = false)
-        {
-            if (!PersistStateAcrossSessions) return 0;          // tests / non-persistent hosts: never write
-            if (!force && !_mmu.NvramDirty) return 0;           // nothing changed since the last save
-
-            // Stamp a restorable image and route it through the framework's standard save (which resolves
-            // the path, writes the file and clears the dirty flag).
-            _mmu.SetSnapshotOverride(CaptureSuspendImage());
-            return base.SaveNonVolatileMemory(force: true);
-        }
-
-        /// <summary>
         /// Bring back the previously-saved session, if any: load the suspend image and warm-boot the KERNAL
         /// so it restores the saved app over the preserved battery RAM (V1541 disk and all). Call once at
         /// start-up, before the host's main <see cref="Run"/> loop, in place of a cold boot.
@@ -766,6 +618,10 @@ namespace RetroCore.Machines.CommodoreLCD
         public bool TryResumeSavedState()
         {
             if (GetNonVolatileMemories().Count == 0) return false;
+
+            // Built here, before the machine runs: it takes longer than a picture.
+            if (PersistStateAcrossSessions) _suspendTwin ??= new CommodoreLcdMachine();
+
             if (LoadNonVolatileMemory() == 0) return false;     // no saved image on disk → cold boot
 
             // Warm-boot: the KERNAL validates the marker and either restores or diverts to the recovery
@@ -776,7 +632,11 @@ namespace RetroCore.Machines.CommodoreLCD
             for (int i = 0; i < ResumeProbeBudget; i++)
             {
                 ushort pc = _cpu.Registers.State.PC;
-                if (pc == LaunchStubBase) return true;          // reached our relaunch stub → resumed
+                if (pc == LaunchStubBase)                       // reached our relaunch stub → resumed
+                {
+                    NoteResumed();
+                    return true;
+                }
                 if (pc == CouldNotRestorePc)
                 {
                     // Stale / foreign image: discard it and start clean so we never re-try it every boot.
@@ -787,6 +647,7 @@ namespace RetroCore.Machines.CommodoreLCD
                 _cpu.ExecuteOne();
                 DeviceScheduler?.ProcessTick();
             }
+            NoteResumed();
             return true;   // never diverted within the budget — treat as a successful resume
         }
 
@@ -989,7 +850,6 @@ namespace RetroCore.Machines.CommodoreLCD
                 _pendingLaunchPhase = LaunchPhase.Idle;
                 _pendingLaunchTail = 0;
                 _autoSaveSuspended = false;
-                _autoSuspendTicks = 0;
             }
 
             return spent;

@@ -183,6 +183,7 @@ namespace RetroCore.Debugger.Dap.Server
             // A machine that makes itself a new bus and CPU (MachineBase.ReplaceBusAndCpu) says so,
             // and the session moves over to the new CPU.
             _machine.BusAndCpuReplaced += OnMachineBusAndCpuReplaced;
+            RefreshLogicalWatch();
             DebugCpu!.StopModeChanged += OnCpuStopModeChanged;
             // Stream formatted trace lines to the client as output events. The CPU's
             // tracer is the shared GenericDisassemblyTracer (bound on setCpuTracing),
@@ -257,6 +258,7 @@ namespace RetroCore.Debugger.Dap.Server
             // the same SystemBus as the 8502; for the LLE-1571 drive it is the
             // drive's private bus. Subscribed only while a physical watchpoint exists.
             RefreshBusWatch();
+            RefreshLogicalWatch();
 
             DebugCpu!.StopModeChanged += OnCpuStopModeChanged;
             DebugCpu!.OnTraceLine += EmitTraceOutput;
@@ -295,6 +297,7 @@ namespace RetroCore.Debugger.Dap.Server
             // The session subscribes to the bus itself (in both kinds of session), so it
             // unsubscribes itself too.
             StopWatchingBus();
+            DebugCpu!.WatchLogicalAccesses(null);
 
             if (_secondaryCpu)
             {
@@ -336,11 +339,13 @@ namespace RetroCore.Debugger.Dap.Server
             oldCpu.Tracer = null;
             oldCpu.TracingEnabled = false;
             StopWatchingBus();
+            oldCpu.WatchLogicalAccesses(null);
 
             _debugCpu = _machine.Cpu;
             _debugCpu.StopModeChanged += OnCpuStopModeChanged;
             _debugCpu.OnTraceLine += EmitTraceOutput;
             RefreshBusWatch();
+            RefreshLogicalWatch();
         }
 
         /// <summary>
@@ -373,6 +378,7 @@ namespace RetroCore.Debugger.Dap.Server
                 old.Tracer = null;
                 old.TracingEnabled = false;
                 StopWatchingBus();
+                old.WatchLogicalAccesses(null);
                 if (_secondaryCpu)
                 {
                     if (ReferenceEquals(old.CallStack, this)) old.CallStack = null;
@@ -392,6 +398,7 @@ namespace RetroCore.Debugger.Dap.Server
             cpu.Debugger = this;
             cpu.CallStack = this;
             RefreshBusWatch();
+            RefreshLogicalWatch();
             cpu.StopModeChanged += OnCpuStopModeChanged;
             cpu.OnTraceLine += EmitTraceOutput;
         }
@@ -1228,7 +1235,7 @@ namespace RetroCore.Debugger.Dap.Server
             // Install a one-shot BP at the step-out target. We reuse the
             // existing breakpoint table so the CPU's IDebuggerHost.ShouldBreak
             // pipeline catches the hit without any extra plumbing.
-            _breakpoints.AddOneShot(target.Value);
+            _breakpoints.AddOneShot(DebugCpu!.GetStepOutTarget(target.Value));
             DebugCpu!.ClearStopMode();
             resp.Success = true;
             // Don't emit Stopped here — the BP-hit path emits it when the
@@ -1600,18 +1607,26 @@ namespace RetroCore.Debugger.Dap.Server
                     // Space dispatch:
                     //   Physical → AddPhysical with WatchpointSpace.Any (sub-space
                     //   discrimination is by address range on multi-bus machines).
-                    //   Virtual / ISpace / DSpace → AddVirtual; the machine's
+                    //   Virtual / DSpace → AddVirtual; the machine's
                     //   per-VA-space mapping (Nd100Space.Inst / .Data) is encoded
-                    //   in the space int when ND-100 lands. For now ISpace / DSpace
-                    //   fall through to virtual; rejection is the machine's job
-                    //   once it advertises supported spaces.
+                    //   in the space int when ND-100 lands. ISpace is refused: the CPU
+                    //   reports data accesses only (OnLogicalDataAccess).
+                    if (effectiveSpace == Protocol.Enums.DapDataAddressSpace.ISpace)
+                    {
+                        result.Add(new Protocol.Types.Breakpoint
+                        {
+                            Verified = false,
+                            Message = "A data breakpoint cannot be in the instruction space, only data accesses are watched: use an instruction breakpoint, or the address without 'ispace:'",
+                        });
+                        continue;
+                    }
+
                     int id;
                     switch (effectiveSpace)
                     {
                         case Protocol.Enums.DapDataAddressSpace.Physical:
                             id = wm.AddPhysical(addr, WatchpointSpace.Any, access);
                             break;
-                        case Protocol.Enums.DapDataAddressSpace.ISpace:
                         case Protocol.Enums.DapDataAddressSpace.DSpace:
                             // Encoded space-id will be resolved by the machine-aware
                             // wm subclass (Nd100WatchpointManager) when the ND-100
@@ -1622,6 +1637,16 @@ namespace RetroCore.Debugger.Dap.Server
                         default: // Virtual
                             id = wm.AddVirtual(addr, WatchpointSpace.Any, access);
                             break;
+                    }
+                    if (effectiveSpace != Protocol.Enums.DapDataAddressSpace.Physical && !RefreshLogicalWatch())
+                    {
+                        wm.Remove(id);
+                        result.Add(new Protocol.Types.Breakpoint
+                        {
+                            Verified = false,
+                            Message = "This CPU does not report the program's data accesses, so a data breakpoint on a program address would never stop: use 'phys:' and the address on the bus",
+                        });
+                        continue;
                     }
                     if (check != null) _watchpointChecks[id] = check;
                     result.Add(new Protocol.Types.Breakpoint { Id = id, Verified = true });
@@ -2532,7 +2557,7 @@ namespace RetroCore.Debugger.Dap.Server
                     System.Text.StringBuilder bytesText = new System.Text.StringBuilder(len * 3);
                     for (int k = 0; k < len; k++)
                     {
-                        byte b = DebugCpu!.ReadByteForDebugger((uint)(a + k));
+                        byte b = DebugCpu!.ReadCodeByteForDebugger((uint)(a + k));
                         if (k > 0) bytesText.Append(' ');
                         bytesText.Append(b.ToString("X2"));
                     }
@@ -2563,7 +2588,7 @@ namespace RetroCore.Debugger.Dap.Server
                 for (int i = 0; i < count; i++)
                 {
                     uint a = start + (uint)i;
-                    byte b = _machine != null ? DebugCpu!.ReadByteForDebugger(a) : (byte)0;
+                    byte b = _machine != null ? DebugCpu!.ReadCodeByteForDebugger(a) : (byte)0;
                     string? symText = null;
                     if (DebugCpu?.SymbolProvider is Debugger.Abstractions.Symbols.ISymbolProvider sp
                         && sp.TryResolveAddress(a, out Debugger.Abstractions.Symbols.SymbolEntry sym))
@@ -3501,6 +3526,7 @@ namespace RetroCore.Debugger.Dap.Server
         {
             int id = _nextWatchpointId++;
             _watchpoints[id] = new WatchpointEntry(virtualAddress, virtualAddress, accessType, isVirtual: true, space);
+            RefreshLogicalWatch();
             return id;
         }
 
@@ -3513,6 +3539,7 @@ namespace RetroCore.Debugger.Dap.Server
         {
             int id = _nextWatchpointId++;
             _watchpoints[id] = new WatchpointEntry(startAddress, endAddress, accessType, isVirtual: true, space);
+            RefreshLogicalWatch();
             return id;
         }
 
@@ -3645,6 +3672,7 @@ namespace RetroCore.Debugger.Dap.Server
             _watchpointUses.Remove(watchpointId);
             _dataBreakpointsAsSent.Remove(watchpointId);
             RefreshBusWatch();
+            RefreshLogicalWatch();
             return removed;
         }
 
@@ -3658,6 +3686,7 @@ namespace RetroCore.Debugger.Dap.Server
             _watchpointUses.Clear();
             _dataBreakpointsAsSent.Clear();
             RefreshBusWatch();
+            RefreshLogicalWatch();
         }
 
         /// <inheritdoc/>
@@ -3679,7 +3708,7 @@ namespace RetroCore.Debugger.Dap.Server
             // The same for the I/O side of the bus.
             RefreshIoWatch();
             ISystemBus? target = null;
-            if (_machine != null && _debugCpu != null && HasPhysicalWatchpoint())
+            if (_machine != null && _debugCpu != null && HasWatchpoint(isVirtual: false))
             {
                 target = _secondaryCpu ? _debugCpu.Bus : _machine.Bus;
             }
@@ -3710,13 +3739,28 @@ namespace RetroCore.Debugger.Dap.Server
             _busHandler = null;
         }
 
-        // Whether the table holds a physical (bus-level) watchpoint. Runs only when a watchpoint
-        // is added or removed, never per access.
-        private bool HasPhysicalWatchpoint()
+        // Has the debugged CPU report the program's data accesses while at least one logical watchpoint
+        // exists, for the same reason as RefreshBusWatch. False when there is one and the CPU cannot report
+        // them: the watchpoint would never stop, so HandleSetDataBreakpoints refuses it.
+        private bool RefreshLogicalWatch()
+        {
+            if (_debugCpu == null) return true;
+            if (HasWatchpoint(isVirtual: true)) return _debugCpu.WatchLogicalAccesses(OnLogicalDataAccess);
+            _debugCpu.WatchLogicalAccesses(null);
+            return true;
+        }
+
+        // Only data accesses come here, so the space is the data space ("dspace:" in a data id).
+        private void OnLogicalDataAccess(uint address, int space, byte value, bool isWrite, string deviceName, MemoryAccessType accessType)
+            => OnVirtualMemoryAccessed(address, (int)Protocol.Enums.DapDataAddressSpace.DSpace, value, isWrite, accessType);
+
+        // Whether the table holds a watchpoint of that kind: logical, or physical (on the bus). Runs only
+        // when a watchpoint is added or removed, never per access.
+        private bool HasWatchpoint(bool isVirtual)
         {
             foreach (KeyValuePair<int, WatchpointEntry> kv in _watchpoints)
             {
-                if (!kv.Value.IsVirtual) return true;
+                if (kv.Value.IsVirtual == isVirtual) return true;
             }
             return false;
         }

@@ -28,7 +28,16 @@ namespace RetroCore.Machines.C64.Cartridges
     /// - Atomic and Nordic Power: ROM at $8000, the cartridge's RAM at $A000, and a write to $A000 does not
     ///   reach the C64's RAM.
     ///
-    /// The freeze button is not there yet. A read of I/O 1, which writes a stray byte into the register of a
+    /// The freeze button (<see cref="C64FreezeButton"/>) puts ROM bank 0 at $E000 and nothing at $8000 (measured on
+    /// Retro and Nordic Replays, readme of the ultimax programs of the same collection; taken to be the same
+    /// on the older ones). Bits 0 and 1 of the register do nothing until bit 6 is written.
+    ///
+    /// The ROMs switch the cartridge off with bit 2 before they start a program, and the button has to work in
+    /// that program. So it is taken to switch the cartridge on again, and bit 2 to end a freeze; no document
+    /// says either. Of the 32 KB in the Atomic Power and Nordic Power ROMs only bank 0 has vectors into
+    /// $E000-$FFFF, and that handler writes $43, then $23, to $DE00.
+    ///
+    /// A read of I/O 1, which writes a stray byte into the register of a
     /// real Action Replay, gives the byte left on the bus and changes nothing here.
     /// </remarks>
     internal class C64ActionReplayBoard : C64CartridgeBoard
@@ -40,6 +49,7 @@ namespace RetroCore.Machines.C64.Cartridges
         private const int ExromHigh = 0x02;
         private const int SwitchOff = 0x04;
         private const int RamOn = 0x20;
+        private const int FreezeEnd = 0x40;
 
         // The mode of the Atomic and Nordic Power: RAM on, EXROM high, GAME high, not switched off.
         private const int RamAtA000Mask = RamOn | SwitchOff | ExromHigh | GameLow;
@@ -52,6 +62,7 @@ namespace RetroCore.Machines.C64.Cartridges
         private readonly byte[] _ram;
         private byte _control;
         private bool _off;
+        private bool _isFrozen;     // the "Freeze Done" flip-flop
 
         internal C64ActionReplayBoard(C64CrtImage image, bool canPutRamAtA000)
             : this(image, canPutRamAtA000, BankSize)
@@ -89,14 +100,27 @@ namespace RetroCore.Machines.C64.Cartridges
 
         private bool IsRamOn => !_off && (_control & RamOn) != 0;
 
-        private bool IsRamAtA000 => _canPutRamAtA000 && !_off && (_control & RamAtA000Mask) == RamAtA000Value;
+        private bool IsRamAtA000 => _canPutRamAtA000 && !_off && !_isFrozen && (_control & RamAtA000Mask) == RamAtA000Value;
 
         private bool AreLinesHigh => Game && Exrom;
 
         /// <inheritdoc/>
+        internal override bool HasFreezeButton => true;
+
+        /// <inheritdoc/>
+        internal override bool CanFreeze => !_isFrozen;
+
+        /// <inheritdoc/>
         internal override void Reset()
         {
-            _off = false;
+            _isFrozen = false;
+            SetControl(0);
+        }
+
+        /// <inheritdoc/>
+        internal override void Freeze()
+        {
+            _isFrozen = true;
             SetControl(0);
         }
 
@@ -132,6 +156,11 @@ namespace RetroCore.Machines.C64.Cartridges
         /// <inheritdoc/>
         internal override bool TryReadMemory(uint address, bool selected, byte otherByte, out byte value)
         {
+            if (_isFrozen)
+            {
+                value = otherByte;
+                return address < 0xA000;    // $E000 is the ROM the PLA selects
+            }
             // Both the cartridge and the C64 drive the bus; see the remarks of the class.
             bool both = AreLinesHigh && address < 0xA000;
             value = both ? (byte)(otherByte | RomLow[address & (BankSize - 1)]) : (byte)0;
@@ -141,9 +170,9 @@ namespace RetroCore.Machines.C64.Cartridges
         /// <inheritdoc/>
         internal override bool WriteMemory(uint address, byte value)
         {
-            if (!IsRamOn || address >= 0xC000)
+            if (!IsRamOn || _isFrozen || address >= 0xC000)
             {
-                return false;       // $E000 in Ultimax mode is ROM
+                return false;       // $E000 in Ultimax mode is ROM; frozen, the RAM is in the I/O area only
             }
             bool atA000 = address >= 0xA000;
             if (atA000 != IsRamAtA000)
@@ -162,6 +191,10 @@ namespace RetroCore.Machines.C64.Cartridges
         {
             _control = value;
             _off = (value & SwitchOff) != 0;
+            if (_off || (value & FreezeEnd) != 0)
+            {
+                _isFrozen = false;
+            }
             ShowSelected();
         }
 
@@ -181,6 +214,12 @@ namespace RetroCore.Machines.C64.Cartridges
             {
                 SetLines(game: true, exrom: true);
                 WatchMemory(false);
+                return;
+            }
+            if (_isFrozen)
+            {
+                SetLines(game: false, exrom: true);
+                WatchMemory(true);
                 return;
             }
             if (IsRamAtA000)

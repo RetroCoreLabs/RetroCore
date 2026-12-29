@@ -35,8 +35,9 @@ namespace RetroCore.Machines.Sun3.Tests
             Sun3Machine m = Sun3TestFixtureFactory.Create("60");
             Assert.That(m.DeviceScheduler, Is.Not.Null,
                 "Sun3Machine must construct the DeviceScheduler in its ctor.");
-            // RTC + 2 x SCC + LANCE + SCSI + BwTwo + serial mouse = 7 devices.
-            Assert.That(m.DeviceScheduler!.DeviceCount, Is.EqualTo(7),
+            // RTC + 2 x SCC + LANCE + SCSI + BwTwo + serial mouse = 7 chips, and the poll that takes
+            // the network frames waiting at the host (EthernetManager.HostPollHz).
+            Assert.That(m.DeviceScheduler!.DeviceCount, Is.EqualTo(8),
                 "Sun3Machine must register every time-driven chip with the scheduler.");
         }
 

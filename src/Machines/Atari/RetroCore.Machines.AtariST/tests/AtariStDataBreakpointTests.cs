@@ -1,0 +1,27 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using NUnit.Framework;
+using RetroCore.Testing;
+
+namespace RetroCore.Machines.AtariST.Tests
+{
+    /// <summary>
+    /// A data breakpoint on a plain address stops the Atari ST, whose CPU goes through an address translator.
+    /// </summary>
+    [TestFixture]
+    public sealed class AtariStDataBreakpointTests
+    {
+        [Test]
+        public void ADataBreakpoint_IsOnTheProgramsAddress()
+        {
+            AtariSTMachine machine = new AtariSTMachine("1040");
+            machine.Cpu68000.State.SSP = 0x8000;
+            LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu68000, LogicalAccessProgram.For68000(0x2000, 0x3000));
+        }
+    }
+}

@@ -34,6 +34,14 @@ namespace RetroCore.Devices.IEC
         IReadOnlyList<CbmFileEntry> Directory();
 
         /// <summary>
+        /// Looks a file up: the first one in the directory that <see cref="ReadFile"/> would
+        /// read for the same name.
+        /// </summary>
+        /// <param name="pattern">File name or pattern.</param>
+        /// <returns>The entry, or <c>null</c> when no file matches.</returns>
+        CbmFileEntry? FindFile(string pattern);
+
+        /// <summary>
         /// Read a file's raw bytes by name. CBM wildcards (<c>*</c> / <c>?</c>) are
         /// honoured by the matching rules of the implementation.
         /// </summary>

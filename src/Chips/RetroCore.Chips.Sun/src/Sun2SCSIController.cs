@@ -178,6 +178,7 @@ namespace RetroCore.Chips.Sun.SCSI
         {
             regs.DMAEnabled = icr.HasFlag(Sun2SCSICommandStatus.DmaEnable);
             regs.WordMode = icr.HasFlag(Sun2SCSICommandStatus.WordMode);
+            if (regs.DMAEnabled) StartWaitingDma();
 
             if (isWrite)
             {
@@ -880,6 +881,18 @@ namespace RetroCore.Chips.Sun.SCSI
 #endif
 
             regs.AdjustTimer(0);
+        }
+
+        // DMA enabled while the target already waits with a data byte. With DMA off the card asks for
+        // an interrupt "when the controller is ready for data" (Sun 2 SCSI Interface Architectural
+        // Specification, "Interrupts"); DMA takes that request back and moves the byte.
+        private void StartWaitingDma()
+        {
+            if (regs.ACK_APPROVED) return;
+            bool receive = regs.busState == Sun2SCSIState.DATA_IN_READ_BYTE;
+            if (!receive && regs.busState != Sun2SCSIState.DATA_OUT_WRITE_BYTE) return;
+            SetIrq(false);
+            OnDataRequest?.Invoke(receive);
         }
 
         /// <summary>

@@ -19,6 +19,7 @@ using EspRegisters = RetroCore.Chips.Ncr.SCSI.NCR53C90.Registers;
 using RetroCore.Chips.Sun;
 using RetroCore.CPU.SPARC;
 using RetroCore.Devices.SCSI;
+using RetroCore.Testing;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.Sun4m.Tests
@@ -1557,7 +1558,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         [Explicit("Boots SunOS 4.1.4 on the LX to a root shell; about 3 minutes")]
         public void LxSunOs_BootsToLoginAndRootShell()
         {
-            string disk = Sun4mDiskImages.CopyOf(Sun4mDiskImages.Require(Sun4mDiskImages.LxConfigured));
+            string disk = SunDiskImages.CopyOf(Sun4mDiskImages.Require(Sun4mDiskImages.LxConfigured));
             Sun4mLxMachine? machine = null;
             try
             {
@@ -1623,7 +1624,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         [Explicit("Boots SunOS 4.1.4 twice on the LX, to halt it cleanly and to check the halted disk; many minutes")]
         public void LxSunOs_HaltsCleanly_AndTheSavedDiskBootsWithoutRepair()
         {
-            string disk = Sun4mDiskImages.CopyOf(Sun4mDiskImages.Require(Sun4mDiskImages.LxConfigured));
+            string disk = SunDiskImages.CopyOf(Sun4mDiskImages.Require(Sun4mDiskImages.LxConfigured));
             string? check = null;
             try
             {
@@ -1643,7 +1644,7 @@ namespace RetroCore.Machines.Sun4m.Tests
                     "the PROM's ok did not come back after halt; ttya:" + System.Environment.NewLine + ttya);
                 TestContext.Out.WriteLine("[lx] after halt:" + System.Environment.NewLine + ttya.ToString().Substring(haltAt));
                 machine.Unmount("scsi0", 3);
-                check = Sun4mDiskImages.CopyOf(disk);
+                check = SunDiskImages.CopyOf(disk);
 
                 // A boot of the saved disk: fsck finds the filesystems clean, so it neither repairs
                 // nor reboots before the login prompt.

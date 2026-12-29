@@ -19,4 +19,11 @@
     <!-- The made-up expansion port device both Commodore machines' port tests use. -->
     <Compile Include="..\..\..\..\eng\test-helpers\FakeCommodoreExpansionDevice.cs" Link="Helpers\FakeCommodoreExpansionDevice.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The check that a data breakpoint on a plain address stops the machine. -->
+    <Compile Include="..\..\..\..\eng\test-helpers\LogicalDataBreakpointCheck.cs" Link="Helpers\LogicalDataBreakpointCheck.cs" />
+    <Compile Include="..\..\..\..\eng\test-helpers\LogicalAccessProgram.cs" Link="Helpers\LogicalAccessProgram.cs" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Client\src\RetroCore.Debugger.Dap.Client.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Server\src\RetroCore.Debugger.Dap.Server.csproj" />
+  </ItemGroup>
 </Project>

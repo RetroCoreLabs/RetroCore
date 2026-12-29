@@ -741,7 +741,7 @@ namespace RetroCore.Desktop.Hosting
         /// </returns>
         public bool CreateMachine(string machineId)
         {
-            return RunCommand("machine.create " + machineId);
+            return RunCommand("machine.create " + machineId) && _boot.Session.IsAttached;
         }
 
         /// <summary>
@@ -759,7 +759,9 @@ namespace RetroCore.Desktop.Hosting
                 // Not at launch: the ordinary way, without the setup.
                 return PrepareMachine(options.MachineId!);
             }
-            return RunCommand(command);
+            // The command can succeed as a command and still attach nothing: it writes an error line
+            // for a setup that is not there.
+            return RunCommand(command) && _boot.Session.IsAttached;
         }
 
         /// <summary>
@@ -1337,11 +1339,8 @@ namespace RetroCore.Desktop.Hosting
             // interval of a settings change threw that change away. Save for every machine; the call is
             // a no-op (and writes no file) when the machine registered nothing or nothing changed.
             //
-            // force is only for a persistent-session machine, whose whole session image has to be
-            // stamped on the way out even when its battery RAM is not marked dirty. Everything else
-            // saves what actually changed, so a machine that was only looked at writes no file.
-            bool forceSave = _engine.CurrentMachine is IPersistentSessionMachine;
-            _engine.Invoke(() => _engine.CurrentMachine?.SaveNonVolatileMemory(forceSave));
+            // Only what changed is written, so a machine that was only looked at writes no file.
+            _engine.Invoke(() => _engine.CurrentMachine?.SaveNonVolatileMemory());
 
             MemoryGuard?.Monitor.Dispose();
             _audio.Stop();

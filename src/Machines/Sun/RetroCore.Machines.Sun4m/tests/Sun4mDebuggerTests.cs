@@ -12,6 +12,7 @@ using NUnit.Framework;
 using RetroCore.Abstractions.Cpu;
 using RetroCore.Chips.Sun;
 using RetroCore.CPU.Base;
+using RetroCore.CPU.SPARC;
 using RetroCore.Debugger.Dap.Client;
 using RetroCore.Debugger.Dap.Client.Convenience;
 using RetroCore.Debugger.Dap.Client.Transport;
@@ -22,6 +23,7 @@ using RetroCore.Debugger.Dap.Protocol.Responses;
 using RetroCore.Debugger.Dap.Protocol.Types;
 using RetroCore.Debugger.Dap.Server;
 using RetroCore.Machines.Base;
+using RetroCore.Testing;
 
 namespace RetroCore.Machines.Sun4m.Tests
 {
@@ -33,6 +35,9 @@ namespace RetroCore.Machines.Sun4m.Tests
     public class Sun4mDebuggerTests
     {
         private const uint Nop = 0x0100_0000u;
+        private const uint StoreByte = 0xC028_0000;
+        private const int MmuRegisters = 0x04;
+        private const uint TlbReplacementControl = 0x1000;
 
         // ss4.bin's routine for a load by physical address: LDA [%l0] 0x20, %g4 (decoded from the
         // PROM). It reads the fault registers through this one instruction.
@@ -119,6 +124,46 @@ namespace RetroCore.Machines.Sun4m.Tests
             }
             Assert.That(ReadWord(machine, 0x4008), Is.EqualTo(0x0000_0586u), "R must stay clear");
             Assert.That(machine.DeviceScheduler!.CurrentTick, Is.Zero);
+        }
+
+        /// <summary>
+        /// A data breakpoint on a plain address is on the address before the MMU: another page of the same memory does
+        /// not stop.
+        /// </summary>
+        [TestCase("ss5")]
+        [TestCase("ss4")]
+        [TestCase("lx")]
+        [TestCase("classic")]
+        [TestCase("ss10")]
+        [TestCase("ss20")]
+        public void ADataBreakpoint_IsOnTheVirtualAddress(string model)
+        {
+            const uint logical = 0x0104_2000, sameMemory = 0x0104_3000;
+            MachineBase machine = MachineOfNops(model);
+            SPARCCpu cpu = (SPARCCpu)machine.Cpu;
+            // The memory of the SPARCstation 4 and 5 takes the size of a store from the instruction that does it: here
+            // a store of one byte, as the debugger's writes are.
+            cpu.State.IR = StoreByte;
+            WriteWord(machine, 0x1000, 0x0000_0201u);
+            WriteWord(machine, 0x2004, 0x0000_0301u);
+            WriteWord(machine, 0x3004, 0x0000_0401u);
+            // Both pages are the memory at 0x5000: supervisor and user read, write and execute.
+            WriteWord(machine, 0x4008, 0x0000_050Eu);
+            WriteWord(machine, 0x400C, 0x0000_050Eu);
+            if (machine is Sun4mMicroSparc2Machine board)
+            {
+                board.Mmu.ProcessorControl = 1;
+                board.Mmu.ContextTablePointer = 0x100;
+                board.Mmu.WriteRegister(TlbReplacementControl, 63u << 7);
+            }
+            else
+            {
+                SetMmu(machine, contextTable: 0x100, faultStatus: 0, faultAddress: 0);
+                // The SuperSPARC fetches from the PROM until its control register says otherwise (BT).
+                if (machine is Sun4mMachine) cpu.State.AsiWrite!(0, MmuRegisters, 4, 1);
+            }
+
+            LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, cpu, LogicalAccessProgram.ForSparc(logical, logical + 0x100), sameMemory + 0x100);
         }
 
         [Test]

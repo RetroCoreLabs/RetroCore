@@ -150,6 +150,28 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
             Assert.That(body.Instructions[0].Origin, Is.EqualTo("decoded"));
         }
 
+        /// <summary>
+        /// The bytes beside a listing are read as instructions, like the text: on a RISC-V with mstatus.MPRV set
+        /// loads and fetches go to different pages.
+        /// </summary>
+        /// <param name="disassembler">
+        /// False for a CPU without a disassembler, whose listing shows single bytes.
+        /// </param>
+        /// <param name="expected">
+        /// The bytes of one line.
+        /// </param>
+        [TestCase(true, "77 77")]
+        [TestCase(false, "77")]
+        public void Disassemble_TheBytesAreThoseOfAFetch(bool disassembler, string expected)
+        {
+            if (disassembler) _machine.MockCpu.SetDisassembler(new TwoByteDisassembler());
+            _machine.MockCpu.CodeByte = 0x77;
+
+            DisassembleResponseBody body = _client.Disassemble("0x1000", instructionCount: 1);
+
+            Assert.That(body.Instructions[0].InstructionBytes, Is.EqualTo(expected));
+        }
+
         /// <summary>Every instruction two bytes long, aligned on two.</summary>
         private sealed class TwoByteDisassembler : CPU.Base.DisassemblerBase
         {

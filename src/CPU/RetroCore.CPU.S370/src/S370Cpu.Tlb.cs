@@ -87,6 +87,9 @@ namespace RetroCore.CPU.S370
         /// <summary>Main storage on the bus, or null when the bus has no plain memory at address 0.</summary>
         private DirectMemoryWindow? _window;
 
+        // The direct way the bus gave, also while a debugger watches the data and _window is closed.
+        private DirectMemoryWindow? _storageWindow;
+
         /// <summary>Main storage while the direct way is open, else null.</summary>
         private byte[]? _ram;
 
@@ -173,9 +176,13 @@ namespace RetroCore.CPU.S370
         /// <summary>Open the direct way to main storage, when the bus has plain memory for all of it.</summary>
         private void OpenDirectStorage()
         {
-            _window = _bus.TryOpenDirectWindow(0, _storageSize);
+            _storageWindow = _bus.TryOpenDirectWindow(0, _storageSize);
+            UseStorageWindow();
             BeginSteps();
         }
+
+        // BeginSteps takes _window up at the next instruction.
+        private void UseStorageWindow() => _window = _dataWatcher == null ? _storageWindow : null;
 
         /// <summary>What may have changed from outside since the last instruction: the direct way, the registers.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

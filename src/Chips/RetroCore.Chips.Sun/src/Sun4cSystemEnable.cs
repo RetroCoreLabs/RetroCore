@@ -22,7 +22,7 @@ namespace RetroCore.Chips.Sun
     ///   <item><description>Bit 7 — <c>ENA_NOTBOOT</c>: 0 = boot mode (supervisor instruction fetches bypass the MMU and read PROM), 1 = normal MMU-mediated fetches.</description></item>
     ///   <item><description>Bit 5 — <c>ENA_SDVMA</c>: enable system DVMA (DMA accesses below 16 MiB go through the MMU).</description></item>
     ///   <item><description>Bit 4 — <c>ENA_CACHE</c>: enable external cache.</description></item>
-    ///   <item><description>Bit 2 — <c>ENA_SWRESET</c>: allow software reset.</description></item>
+    ///   <item><description>Bit 2 — <c>ENA_RESET</c>: 1 = reset the system (asserts SBRESET). The machine does it, see <see cref="OnSoftwareReset"/>.</description></item>
     /// </list>
     ///
     /// <para>This chip carries the state and the bit constants only — the
@@ -45,7 +45,7 @@ namespace RetroCore.Chips.Sun
         public const byte ENA_SDVMA = 0x20;
         /// <summary>Bit 4 — External cache enable.</summary>
         public const byte ENA_CACHE = 0x10;
-        /// <summary>Bit 2 — Software reset gate.</summary>
+        /// <summary>Bit 2 — Software reset: writing 1 resets the system.</summary>
         public const byte ENA_SWRESET = 0x04;
 
         private byte _reg;
@@ -59,6 +59,22 @@ namespace RetroCore.Chips.Sun
 
         /// <summary>Fires once when bit 7 (NOTBOOT) transitions. Synchronous, must stay fast.</summary>
         public event NotBootChangedHandler? OnNotBootChanged;
+
+        /// <summary>
+        /// Named delegate raised when software asks for a reset of the machine.
+        /// </summary>
+        public delegate void SoftwareResetHandler();
+
+        /// <summary>
+        /// Fires when bit 2 goes from 0 to 1. It comes in the middle of the store that wrote it.
+        /// </summary>
+        /// <remarks>
+        /// "Setting ENA_RESET to one will cause a reset, and control will not be returned to the
+        /// program that does so" (SPARCstation-1 Programmer's Model, Draft 8.4, page 4); "a
+        /// low-to-high transition on this bit will generate a SB_RESET_" (S4 Chip Set, S4-Cache
+        /// System Enable Register).
+        /// </remarks>
+        public event SoftwareResetHandler? OnSoftwareReset;
 
         /// <summary>Construct the register with a cold-boot initial value of 0 (boot mode, every other enable clear).</summary>
         public Sun4cSystemEnable()
@@ -90,8 +106,8 @@ namespace RetroCore.Chips.Sun
         /// <summary>True when bit 4 (CACHE) is set — external cache enabled.</summary>
         public bool CacheEnabled => (_reg & ENA_CACHE) != 0;
 
-        /// <summary>True when bit 2 (SWRESET) is set — software reset allowed.</summary>
-        public bool SoftwareResetAllowed => (_reg & ENA_SWRESET) != 0;
+        /// <summary>True when bit 2 (SWRESET) is set — a software reset is on its way; the reset clears it.</summary>
+        public bool SoftwareResetRequested => (_reg & ENA_SWRESET) != 0;
 
         /// <summary>Read the raw 8-bit register value (control-space ASI 0x02 read).</summary>
         public byte Read() => _reg;
@@ -106,6 +122,10 @@ namespace RetroCore.Chips.Sun
             if (oldNotBoot != newNotBoot)
             {
                 OnNotBootChanged?.Invoke(newNotBoot);
+            }
+            if ((value & ~old & ENA_SWRESET) != 0)
+            {
+                OnSoftwareReset?.Invoke();
             }
         }
     }

@@ -360,13 +360,12 @@ namespace RetroCore.Hosting.Machines.Engine
 
             _disposed = true;
 
-            // force only for a machine that keeps its whole session in battery memory; any other
-            // machine writes only what changed.
+            // Only what changed is written: a program that changed nothing must not put its older
+            // memory over what another program saved meanwhile.
             MachineBase? machine = _engine.CurrentMachine;
             if (machine != null)
             {
-                bool force = machine is IPersistentSessionMachine;
-                _engine.Invoke(() => machine.SaveNonVolatileMemory(force));
+                _engine.Invoke(() => machine.SaveNonVolatileMemory());
             }
 
             _engine.Stop();
@@ -446,10 +445,9 @@ namespace RetroCore.Hosting.Machines.Engine
         {
             if (machine is MachineBase leaving)
             {
-                bool force = machine is IPersistentSessionMachine;
                 _engine.Invoke(() =>
                 {
-                    leaving.SaveNonVolatileMemory(force);
+                    leaving.SaveNonVolatileMemory();
 
                     // The print job in progress ends (its files are written) and every controller
                     // port lets go, so nothing is held into the next machine.

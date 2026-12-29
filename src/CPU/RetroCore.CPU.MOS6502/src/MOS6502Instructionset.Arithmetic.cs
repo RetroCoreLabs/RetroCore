@@ -213,7 +213,7 @@ namespace RetroCore.CPU.MOS6502
         internal void DEC()
         {
             byte calculated = (byte)(_regs.FetchedValue - 1);
-            store(_regs.FetchedValue);   // legacy bugfix: write the read byte back first for IO side-effects.
+            WriteBack();   // legacy bugfix: write the read byte back first for IO side-effects.
             store(calculated);
 
             _regs.State.Z = calculated == 0;
@@ -224,7 +224,7 @@ namespace RetroCore.CPU.MOS6502
         internal void INC()
         {
             byte calculated = (byte)(_regs.FetchedValue + 1);
-            store(_regs.FetchedValue);   // legacy bugfix: write the read byte back first for IO side-effects.
+            WriteBack();   // legacy bugfix: write the read byte back first for IO side-effects.
             store(calculated);
 
             _regs.State.Z = calculated == 0;

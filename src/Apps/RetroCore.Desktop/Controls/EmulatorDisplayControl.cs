@@ -45,8 +45,39 @@ namespace RetroCore.Desktop.Controls
         /// <summary>The pointer seen last, which a capture holds.</summary>
         private IPointer? _lastIPointer;
 
-        /// <summary>True while a capture holds the real Windows pointer (clipped and put back on the centre).</summary>
+        /// <summary>How long to wait between two tries to take the real pointer.</summary>
+        private const int HoldRetryMilliseconds = 250;
+
+        /// <summary>
+        /// The lock for the window the picture is in, or null when that window has none (a test
+        /// without a screen). <see cref="_pointerHoldWindow"/> is the window it was made for.
+        /// </summary>
+        private IRealPointerLock? _pointerHold;
+
+        /// <summary>The window <see cref="_pointerHold"/> was made for.</summary>
+        private global::Avalonia.Controls.TopLevel? _pointerHoldWindow;
+
+        /// <summary>True while a capture holds the real pointer.</summary>
+        private bool _realHold;
+
+        /// <summary>True while a capture holds a pointer that is put back on the centre after every move.</summary>
         private bool _realLock;
+
+        /// <summary>
+        /// True after a lock that took the pointer over has given it back inside the picture, until
+        /// the window sees it there. The window lost sight of the pointer when it was taken, so that
+        /// first sight looks like a move into the picture.
+        /// </summary>
+        private bool _freedInside;
+
+        /// <summary>
+        /// When the real pointer may be tried again (<see cref="Environment.TickCount64"/>); 0 when
+        /// it was not refused.
+        /// </summary>
+        private long _nextHoldTry;
+
+        /// <summary>The buttons a lock that reports moves gave last: left, middle, right.</summary>
+        private (bool Left, bool Middle, bool Right) _heldButtons;
 
         /// <summary>The centre of the control in control pixels while <see cref="_realLock"/> holds.</summary>
         private Point _lockCentre;
@@ -123,8 +154,8 @@ namespace RetroCore.Desktop.Controls
         /// <inheritdoc/>
         /// <remarks>
         /// Holds the pointer: captured by this control so it keeps getting motion, the host arrow
-        /// hidden, and on a real Windows window clipped to the control and put back on its centre
-        /// after every move, so it can never reach a screen edge (Avalonia 11 has no pointer lock).
+        /// hidden, and in a real window held by the <see cref="IRealPointerLock"/> for that window,
+        /// so it can never reach a screen edge (Avalonia has no pointer lock of its own).
         /// </remarks>
         public void Lock()
         {
@@ -137,29 +168,146 @@ namespace RetroCore.Desktop.Controls
             _lastPointer = null;
             Cursor = new Cursor(StandardCursorType.None);
             _realLock = false;
+            _nextHoldTry = 0;
+            HoldRealPointer();
+        }
+
+        /// <summary>
+        /// Gets or sets what makes the lock for the real pointer. A test puts its own here.
+        /// </summary>
+        public RealPointerLockMaker PointerLockMaker { get; set; } = RealPointerLocks.For;
+
+        // The lock for the window the picture is in now.
+        private IRealPointerLock? PointerHold()
+        {
             global::Avalonia.Controls.TopLevel? top = global::Avalonia.Controls.TopLevel.GetTopLevel(this);
-            if (OperatingSystem.IsWindows() && top != null
-                && string.Equals(top.TryGetPlatformHandle()?.HandleDescriptor, "HWND", StringComparison.Ordinal)
-                && Bounds.Width > 2 && Bounds.Height > 2)
+            if (top != _pointerHoldWindow)
             {
-                PixelPoint a = this.PointToScreen(new Point(0, 0));
-                PixelPoint b = this.PointToScreen(new Point(Bounds.Width, Bounds.Height));
-                Win32PointerLock.Clip(a.X, a.Y, b.X, b.Y);
-                _lockCentre = new Point(Bounds.Width / 2, Bounds.Height / 2);
-                PixelPoint c = this.PointToScreen(_lockCentre);
-                Win32PointerLock.MoveTo(c.X, c.Y);
-                _lastPointer = _lockCentre;
-                _realLock = true;
+                _pointerHoldWindow = top;
+                _pointerHold = top == null ? null : PointerLockMaker(top);
+                if (_pointerHold != null)
+                {
+                    _pointerHold.OnMoved += TakeHeldMove;
+                    _pointerHold.OnLost += LoseHeldPointer;
+                }
             }
+            return _pointerHold;
+        }
+
+        private void HoldRealPointer()
+        {
+            IRealPointerLock? hold = PointerHold();
+            if (hold == null || Bounds.Width <= 2 || Bounds.Height <= 2) return;
+            PixelPoint a = this.PointToScreen(new Point(0, 0));
+            PixelPoint b = this.PointToScreen(new Point(Bounds.Width, Bounds.Height));
+            _lockCentre = new Point(Bounds.Width / 2, Bounds.Height / 2);
+            if (!hold.Hold(new PixelRect(a, b), this.PointToScreen(_lockCentre)))
+            {
+                _nextHoldTry = Environment.TickCount64 + HoldRetryMilliseconds;
+                return;
+            }
+            _nextHoldTry = 0;
+            _realHold = true;
+            if (hold.ReportsMoves)
+            {
+                _heldButtons = default;
+                return;
+            }
+            _lastPointer = _lockCentre;
+            _realLock = true;
+        }
+
+        /// <summary>
+        /// Whether moving into the picture may capture the mouse now.
+        /// </summary>
+        /// <returns>
+        /// False for a lock that takes the pointer over while another window has the keyboard: the
+        /// release key would go to that window, and nothing would give the mouse back.
+        /// </returns>
+        private bool MayCaptureNow()
+        {
+            IRealPointerLock? hold = PointerHold();
+            return hold == null || !hold.ReportsMoves
+                   || _pointerHoldWindow is not global::Avalonia.Controls.Window window || window.IsActive;
+        }
+
+        // A move or a button from a lock that reports them itself.
+        private void TakeHeldMove(double deltaX, double deltaY, bool left, bool middle, bool right)
+        {
+            if (!_realHold) return;
+            _heldButtons = (left, middle, right);
+            double scaling = _pointerHoldWindow?.RenderScaling ?? 1;
+            ToGuestMove(deltaX / scaling, deltaY / scaling, out int dx, out int dy);
+            EnqueueHeldPointer(dx, dy);
+        }
+
+        private void EnqueueHeldPointer(int deltaX, int deltaY)
+        {
+            _engine?.Input.TryEnqueue(HostInputEvent.Pointer(deltaX, deltaY, _heldButtons.Left, _heldButtons.Right, _heldButtons.Middle));
+        }
+
+        // The lock gave the pointer back by itself, so the machine does not have it any more.
+        private void LoseHeldPointer()
+        {
+            if (_realHold) _capture?.FocusLost();
+        }
+
+        /// <summary>
+        /// Turns a move in control pixels into whole guest pixels and keeps the rest for the next
+        /// move, so slow moves still count.
+        /// </summary>
+        /// <param name="controlX">The move to the right in control pixels.</param>
+        /// <param name="controlY">The move down in control pixels.</param>
+        /// <param name="guestX">The move to the right in guest pixels.</param>
+        /// <param name="guestY">The move down in guest pixels.</param>
+        private void ToGuestMove(double controlX, double controlY, out int guestX, out int guestY)
+        {
+            double x = controlX / RenderScaleX + _pointerRemainderX;
+            double y = controlY / RenderScaleY + _pointerRemainderY;
+            guestX = (int)Math.Truncate(x);
+            guestY = (int)Math.Truncate(y);
+            _pointerRemainderX = x - guestX;
+            _pointerRemainderY = y - guestY;
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A dialog over the window takes the pointer from this control: a lock that has taken the
+        /// pointer over must give it back then, or nobody could use the dialog.
+        /// </remarks>
+        protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+        {
+            base.OnPointerCaptureLost(e);
+            if (_realHold && _pointerHold != null && _pointerHold.ReportsMoves) _capture?.FocusLost();
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The picture goes from the window (closed, or another tab in front): the mouse is given back.
+        /// </remarks>
+        protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+        {
+            if (_realHold && _pointerHold != null && _pointerHold.ReportsMoves) _capture?.FocusLost();
+            base.OnDetachedFromVisualTree(e);
         }
 
         /// <inheritdoc/>
         public void Unlock()
         {
-            if (_realLock)
+            if (_realHold)
             {
-                Win32PointerLock.Unclip();
+                _realHold = false;
                 _realLock = false;
+                _pointerHold?.LetGo();
+                // With another window in front the pointer really comes back from outside.
+                _freedInside = _pointerHold != null && _pointerHold.ReportsMoves
+                               && (_pointerHoldWindow as global::Avalonia.Controls.Window)?.IsActive == true;
+                if (_heldButtons != default)
+                {
+                    // Its release goes to the window from now on, so the machine is told here.
+                    _heldButtons = default;
+                    EnqueueHeldPointer(0, 0);
+                }
             }
             if (_grabPointer != null && _grabPointer.Captured == this)
             {
@@ -480,26 +628,32 @@ namespace RetroCore.Desktop.Controls
             Point position = e.GetPosition(this);
             _lastIPointer = e.Pointer;
             // Moving into the picture captures the mouse (TODO item 16: no click needed).
-            if (_capture != null && !_capture.IsCaptured && HasPicture && new Rect(Bounds.Size).Contains(position))
+            if (_capture != null && !_capture.IsCaptured && HasPicture && new Rect(Bounds.Size).Contains(position) && MayCaptureNow())
             {
                 _capture.PointerInPicture(_engine?.CurrentMachine);
             }
             ApplyCursorForMachine();
 
+            if (_capture != null && _capture.IsCaptured && _nextHoldTry != 0 && Environment.TickCount64 >= _nextHoldTry)
+            {
+                // Another window had the pointer at the first try (a button was down).
+                HoldRealPointer();
+            }
+            if (_realHold && !_realLock)
+            {
+                // The lock reports the moves; this one was still on its way when it took the pointer.
+                base.OnPointerMoved(e);
+                return;
+            }
+
             if (_realLock)
             {
                 // The pointer is put back on the centre after each move, so each event's distance
                 // from the centre is the whole move; the event the put-back itself causes is 0.
-                double lockDx = (position.X - _lockCentre.X) / RenderScaleX + _pointerRemainderX;
-                double lockDy = (position.Y - _lockCentre.Y) / RenderScaleY + _pointerRemainderY;
-                int ldx = (int)Math.Truncate(lockDx);
-                int ldy = (int)Math.Truncate(lockDy);
-                _pointerRemainderX = lockDx - ldx;
-                _pointerRemainderY = lockDy - ldy;
+                ToGuestMove(position.X - _lockCentre.X, position.Y - _lockCentre.Y, out int ldx, out int ldy);
                 if (position.X != _lockCentre.X || position.Y != _lockCentre.Y)
                 {
-                    PixelPoint c = this.PointToScreen(_lockCentre);
-                    Win32PointerLock.MoveTo(c.X, c.Y);
+                    _pointerHold?.PutBack(this.PointToScreen(_lockCentre));
                 }
                 EnqueuePointer(e, ldx, ldy);
                 base.OnPointerMoved(e);
@@ -552,6 +706,7 @@ namespace RetroCore.Desktop.Controls
             PointerPointProperties properties = e.GetCurrentPoint(this).Properties;
             bool button1 = properties.IsLeftButtonPressed;
             bool button2 = properties.IsRightButtonPressed;
+            bool button3 = properties.IsMiddleButtonPressed;
 
             // A machine that can place its pointer absolutely gets the position AS WELL AS the
             // delta, and the dispatcher decides which to use. The delta still travels because the
@@ -560,11 +715,11 @@ namespace RetroCore.Desktop.Controls
             if (AbsolutePointerActive(engine)
                 && TryMapToGuestPixel(e.GetPosition(this), out int guestX, out int guestY))
             {
-                engine.Input.TryEnqueue(HostInputEvent.PointerAbsolute(guestX, guestY, deltaX, deltaY, button1, button2));
+                engine.Input.TryEnqueue(HostInputEvent.PointerAbsolute(guestX, guestY, deltaX, deltaY, button1, button2, button3));
                 return;
             }
 
-            engine.Input.TryEnqueue(HostInputEvent.Pointer(deltaX, deltaY, button1, button2));
+            engine.Input.TryEnqueue(HostInputEvent.Pointer(deltaX, deltaY, button1, button2, button3));
         }
 
         /// <summary>
@@ -586,10 +741,41 @@ namespace RetroCore.Desktop.Controls
         }
 
         /// <summary>
+        /// Gives the host pointer back when a key press is the release key.
+        /// </summary>
+        /// <param name="key">
+        /// The key that went down.
+        /// </param>
+        /// <param name="physical">
+        /// The physical key.
+        /// </param>
+        /// <param name="modifiers">
+        /// The modifiers held.
+        /// </param>
+        /// <returns>
+        /// <see langword="true"/> when the pointer was held and is free now: the key is the host's,
+        /// and neither it nor its Ctrl and Alt stay down in the machine. False without a held
+        /// pointer: the key is the machine's.
+        /// </returns>
+        public bool TryReleaseMouseWithKey(Key key, PhysicalKey physical, KeyModifiers modifiers)
+        {
+            if (!PointerGrabbed || !RetroCore.Hosting.Machines.Input.PointerCapture.IsReleaseKey(
+                AvaloniaKeyMap.Translate(key, physical), physical == PhysicalKey.G,
+                modifiers.HasFlag(KeyModifiers.Control), modifiers.HasFlag(KeyModifiers.Alt)))
+            {
+                return false;
+            }
+
+            _keyboard?.MouseReleasedWith(key, physical);
+            ReleasePointerGrab();
+            return true;
+        }
+
+        /// <summary>
         /// Gives the host pointer back.
         /// </summary>
         /// <remarks>
-        /// Safe to call when no grab is held. The host calls this on Ctrl+Alt+End, and also when
+        /// Safe to call when no grab is held. The host calls this on Ctrl+Alt+G, and also when
         /// the machine goes away — a grab outliving its machine would leave the pointer captured
         /// by a control with nothing behind it.
         /// </remarks>
@@ -657,7 +843,10 @@ namespace RetroCore.Desktop.Controls
         protected override void OnPointerEntered(PointerEventArgs e)
         {
             // Coming in means it was outside first: after a release, this move in may capture again.
-            if (_capture != null && !_capture.IsCaptured) _capture.PointerLeftPicture();
+            // Not at the first sight of a pointer that was given back inside the picture: it would be
+            // captured again at once, and Ctrl+Alt+G would seem to do nothing.
+            if (_capture != null && !_capture.IsCaptured && !_freedInside) _capture.PointerLeftPicture();
+            _freedInside = false;
             _pointerIsOver = true;
             ApplyCursorForMachine();
             base.OnPointerEntered(e);
@@ -689,6 +878,7 @@ namespace RetroCore.Desktop.Controls
             _lastPointer = null;
             Cursor = Cursor.Default;
             // Free and outside the picture: the next move in may capture again.
+            _freedInside = false;
             _capture?.PointerLeftPicture();
             base.OnPointerExited(e);
         }

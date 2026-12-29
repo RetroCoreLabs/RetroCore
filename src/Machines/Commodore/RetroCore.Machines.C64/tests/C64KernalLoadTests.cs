@@ -242,6 +242,66 @@ namespace RetroCore.Machines.C64.Tests
             }
         }
 
+        /// <summary>
+        /// The short cut takes the same names as the drive does over the bus: a name in use is
+        /// refused and the old file stays, <c>@0:</c> replaces it, and <c>0:NAME</c> loads it.
+        /// Before 2026-12-28 <c>SAVE"@0:MYPROG"</c> made a file called @0:MYPROG and a plain
+        /// SAVE wrote over the old file.
+        /// </summary>
+        [Test]
+        public void SaveTrap_NameInUseIsRefused_AndAtSignReplaces()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "c64_save_" + Path.GetRandomFileName());
+            System.IO.Directory.CreateDirectory(folder);
+            try
+            {
+                InvokeSaveTrap(folder, "MYPROG", start: 0xC000, body: new byte[] { 1 });
+                C64Machine again = InvokeSaveTrap(folder, "MYPROG", start: 0xC000, body: new byte[] { 2 });
+                Assert.That(again.Cpu.Registers.State.C, Is.True, "the name is in use");
+                Assert.That(again.Drive.Status, Is.EqualTo("63, FILE EXISTS,00,00"));
+                Assert.That(File.ReadAllBytes(Path.Combine(folder, "MYPROG.prg")), Is.EqualTo(new byte[] { 0x00, 0xC0, 1 }));
+
+                C64Machine replaced = InvokeSaveTrap(folder, "@0:MYPROG", start: 0xC000, body: new byte[] { 3 });
+                Assert.That(replaced.Cpu.Registers.State.C, Is.False, "replaced");
+                Assert.That(System.IO.Directory.GetFiles(folder), Has.Length.EqualTo(1), "one file, not a second one");
+                Assert.That(File.ReadAllBytes(Path.Combine(folder, "MYPROG.prg")), Is.EqualTo(new byte[] { 0x00, 0xC0, 3 }));
+
+                C64Machine loaded = InvokeLoadTrap(folder, "0:MYPROG", secondary: 1, requestedAddr: 0x0801);
+                Assert.That(loaded.Cpu.Registers.State.C, Is.False, "LOAD\"0:MYPROG\"");
+                Assert.That(loaded.Peek(0xC000), Is.EqualTo(3));
+            }
+            finally
+            {
+                System.IO.Directory.Delete(folder, true);
+            }
+        }
+
+        /// <summary>
+        /// The disk commands as people type them in BASIC, over the serial bus with the real
+        /// KERNAL: rename, copy and scratch.
+        /// </summary>
+        [Test]
+        public void DiskCommandsFromBasic_WorkOnTheDisk()
+        {
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
+            string folder = C64TestSupport.MakeFolderWithFile("TEST.PRG", C64TestSupport.SentinelPrg);
+            try
+            {
+                c64.MountDrive(folder);
+                C64TestSupport.TypeCommand(c64, "OPEN15,8,15,\"R:ONE=TEST\":PRINT#15,\"C:TWO=ONE\"\r");
+                C64TestSupport.TypeCommand(c64, "PRINT#15,\"S:ONE\":CLOSE15\r");
+
+                string[] files = System.IO.Directory.GetFiles(folder);
+                Assert.That(files, Is.EqualTo(new string[] { Path.Combine(folder, "TWO.prg") }));
+                Assert.That(File.ReadAllBytes(files[0]), Is.EqualTo(C64TestSupport.SentinelPrg));
+                Assert.That(c64.Drive.Status, Is.EqualTo("01, FILES SCRATCHED,01,00"));
+            }
+            finally
+            {
+                System.IO.Directory.Delete(folder, true);
+            }
+        }
+
         /// <summary>SAVE to a non-disk device (tape) falls through to the real KERNAL.</summary>
         [Test]
         public void SaveTrap_NonDiskDevice_FallsThrough()

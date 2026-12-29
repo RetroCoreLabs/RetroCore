@@ -82,9 +82,9 @@ Read before the next Sun-4c change; nothing in this folder was touched.
 
 ### 4. Control space to spec
 
-- [ ] AMD 79C30A on the SS2, IPX, ELC and SLC: `HasAudio` is false there because nothing
-      checked yet says those boards have the chip at 0xF7201000. Find each board's document or PROM
-      test before turning it on. The IPC has it (2026-12-28).
+- [ ] AMD 79C30A on the ELC and SLC: `HasAudio` is false there because nothing checked yet says those
+      boards have the chip at 0xF7201000. Find each board's document or PROM before turning it on. The
+      IPC, SS2 and IPX have it, from the "audio" node in their PROMs (2026-12-28).
 - [x] IPC network chip: `HasLance`, from the driver "le" in its PROM (offset 0x2D2C: slot 0 + 0xC00000,
       4 bytes, level 5). With no network the PROM asks for its address until L1-A (2026-12-28).
 - [ ] AMD 79C30A parts not modelled: the LIU, MUX, MAP and DLC blocks, the D and B channel
@@ -97,15 +97,15 @@ Read before the next Sun-4c change; nothing in this folder was touched.
 - [ ] 82072 data commands (read / write / read ID / format / verify / scan) throw: no data path, no
       AUXIO terminal count (T) input on the chip yet, no non-DMA FIFO transfer. Needed when a drive is.
 - [ ] UART bypass to SCC1: wired in step 3 (ASI 2, 0xF0000000, A[2:1]); test it from a CPU `lda`.
-- [ ] System enable: every bit, incl. software reset of the CPU and the DVMA / cache enables.
+- [x] System enable: software reset, and the watchdog reset with SE_WATCHDOG (2026-12-28,
+      `Sun4cResetTests`).
 - [ ] Sync/async error registers through control space from a CPU `lda` / `sta` (the register rules
       have tests in `Sun4cBusLayoutTests`).
 - [x] SS2 POST "FAILURE: Incorrect Cache Data Compare" (2026-12-27): on this board a store double
       hits (`Sun4cCacheRules`). Both the SS2 and the IPX pass all cache tests of their PROM.
 - [x] SS2 and IPX: a floating-point unit with IEEE exceptions (CY7C602, 2026-12-27).
-- [ ] Cache parts that fail loudly (throw) until a source says what the hardware does: a DVMA
-      write to memory a valid line may hold (does the cache see DVMA writes?); a bus timeout during
-      a line fill; a CPU write the MMU faults (its line becomes unknown); a byte or halfword access
+- [ ] Cache parts that fail loudly (throw) until a source says what the hardware does: a bus
+      timeout during a line fill; a byte or halfword access
       to a tag.
 - [ ] Cache parts that are inferred, not stated (written in `Sun4cCacheArrays` remarks): hits,
       fills and write-miss invalidation only while EN_CACHE is set; byte and halfword control-space

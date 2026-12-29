@@ -182,7 +182,8 @@ namespace RetroCore.Machines.Sun4m.Tests
             const int Bytes = 101;
             double sbusClockHz = board switch
             {
-                "ss5" or "ss4" => 21_250_000.0,
+                "ss5" => 21_250_000.0,
+                "ss4" => 22_000_000.0,                      // clock-frequency 014fb180 of its sbus node
                 "ss10" => 20_000_000.0,                     // clock-frequency 01312d00 of its sbus node
                 _ => 25_000_000.0,
             };

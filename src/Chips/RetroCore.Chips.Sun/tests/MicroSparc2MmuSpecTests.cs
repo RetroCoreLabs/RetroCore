@@ -365,9 +365,9 @@ namespace RetroCore.Chips.Sun.Tests
         }
 
         [Test]
-        public void Counter_WithWrapPointZero_ReplacesEntryZero()
+        public void Counter_WithWrapPointZero_UsesAllEntries()
         {
-            // The SS5 PROM writes the TRCR as 0 before it turns the MMU on.
+            // ASSUMPTION (BUGS.md): the SS5 PROM writes the TRCR as 0 and SunOS leaves WP 0.
             MicroSparc2Mmu mmu = NewMmu();
             BuildTables(0x0012_3000u, 0x0045_6000u, acc: 1);
             mmu.WriteRegister(0x100u, ContextTable >> 4);
@@ -377,8 +377,8 @@ namespace RetroCore.Chips.Sun.Tests
 
             Translate(mmu, 0x0012_3456u, AccessKind.Read, AsiUserData);
 
-            mmu.ReadDiagnostic(0x300u, out uint upper);
-            Assert.That(upper & 0xFFFF_F000u, Is.EqualTo(0x0012_3000u), "the PTE went to entry 0");
+            mmu.ReadDiagnostic(0x300u + (37u << 2), out uint upper);
+            Assert.That(upper & 0xFFFF_F000u, Is.EqualTo(0x0012_3000u), "the PTE went to entry 37");
         }
 
         [Test]
@@ -408,16 +408,21 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(mmu.ReadRegister(0x1000u), Is.EqualTo(1u << 6 | 9u), "page 89: TC stops the counter");
         }
 
-        [TestCase(0u, 2)]
-        [TestCase(1u, 3)]
-        [TestCase(2u, 4)]
-        [TestCase(3u, 5)]
-        public void TrcrSbsp_GivesTheSbusClockDivisor(uint sbsp, int divisor)
+        // Table 29 (page 88) and Table 30 (page 89); the bits are pins of the chip, so the PROM's
+        // write of 0 leaves them.
+        [TestCase(0u, 2, 3)]
+        [TestCase(1u, 3, 0)]
+        [TestCase(2u, 4, 1)]
+        [TestCase(3u, 5, 2)]
+        public void Trcr_ReadsTheSpeedPins_WhateverIsWritten(uint sbsp, int divisor, int memorySpeed)
         {
-            MicroSparc2Mmu mmu = NewMmu();
-            mmu.WriteRegister(0x1000u, sbsp << 23);
+            MicroSparc2Mmu mmu = new MicroSparc2Mmu { SbusClockDivisor = divisor, MemorySpeedSelect = memorySpeed };
+            uint pins = sbsp << 23 | (uint)memorySpeed << 21;
 
-            Assert.That(mmu.SbusClockDivisor, Is.EqualTo(divisor), "Table 29, page 88");
+            mmu.WriteRegister(0x1000u, 1u << 6);
+            Assert.That(mmu.ReadRegister(0x1000u), Is.EqualTo(pins | 1u << 6));
+            mmu.WriteRegister(0x1000u, 0x01E0_0000u | 1u << 6);
+            Assert.That(mmu.ReadRegister(0x1000u), Is.EqualTo(pins | 1u << 6));
         }
 
         [Test]
@@ -476,6 +481,48 @@ namespace RetroCore.Chips.Sun.Tests
             mmu.ReadDiagnostic(0x354u, out uint pteAfterSegment);
             Assert.That(ptpAfterSegment & 8u, Is.Zero, "page 76: all other flushes remove all PTPs");
             Assert.That(pteAfterSegment & 8u, Is.Not.Zero, "Table 17: a segment flush keeps PTEs outside VA[31:18]");
+        }
+
+        // Page 76: these flushes remove "the PTEs and PTPs"; an IOPTE has its own (5.7.4, page 94).
+        [TestCase(0x0012_3000u, Description = "page")]
+        [TestCase(0x0012_3100u, Description = "segment")]
+        [TestCase(0x0012_3200u, Description = "region")]
+        [TestCase(0x0012_3300u, Description = "context")]
+        public void Flush_LeavesAnIoEntry_AndRemovesThePteNextToIt(uint flushAddress)
+        {
+            MicroSparc2Mmu mmu = NewMmu();
+            mmu.WriteDiagnostic(0x350u, 0x0012_3008u);   // entry 20: V, VA 0x00123000
+            mmu.WriteDiagnostic(0x150u, 0x4u);           // the IO bit (Figure 5.36)
+            mmu.WriteDiagnostic(0x354u, 0x0012_3008u);   // entry 21: a PTE for the same address
+            mmu.WriteDiagnostic(0x154u, 0x1B0u);
+            mmu.WriteDiagnostic(0x054u, 0xE000_0006u);
+
+            mmu.Flush(flushAddress);
+
+            mmu.ReadDiagnostic(0x350u, out uint io);
+            mmu.ReadDiagnostic(0x354u, out uint pte);
+            Assert.That(io, Is.EqualTo(0x0012_3008u));
+            Assert.That(pte & 8u, Is.Zero);
+        }
+
+        // ASSUMPTION in FlushMatching: an entry that maps a larger area goes when it maps the address.
+        [TestCase(0x0012_7000u, true, Description = "a page inside the 256 KB segment")]
+        [TestCase(0x0016_3000u, false, Description = "a page of the next segment")]
+        public void Flush_OfAPage_RemovesTheSegmentPteThatMapsIt(uint flushAddress, bool removed)
+        {
+            MicroSparc2Mmu mmu = NewMmu();
+            _mem[ContextTable] = (Level1Table >> 4) | 1u;
+            _mem[Level1Table] = (Level2Table >> 4) | 1u;
+            _mem[Level2Table + (4u << 2)] = ((0x0040_0000u >> 12) << 8) | (1u << 2) | 2u;   // a PTE in level 2
+            mmu.WriteRegister(0x100u, ContextTable >> 4);
+            mmu.WriteRegister(0x1000u, 63u << 7);
+            mmu.WriteRegister(0x000u, 1u);
+            Assert.That(Translate(mmu, 0x0012_3000u, AccessKind.Read, AsiSupervisorData), Is.EqualTo(0x0042_3000u));
+            _mem[Level2Table + (4u << 2)] = ((0x0080_0000u >> 12) << 8) | (1u << 2) | 2u;
+
+            mmu.Flush(flushAddress);
+
+            Assert.That(Translate(mmu, 0x0012_3000u, AccessKind.Read, AsiSupervisorData), Is.EqualTo(removed ? 0x0082_3000u : 0x0042_3000u));
         }
 
         [Test]

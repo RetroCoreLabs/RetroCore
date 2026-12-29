@@ -173,7 +173,7 @@ namespace RetroCore.Machines.Sun4c.Tests
             uint lastTbr = machine.Sparc.State.TBR;
             for (; executed < Instructions; executed++)
             {
-                if (machine.Sparc.State.HaltedFlag != 0) break;
+                if (machine.WatchdogResets != 0) break;
                 uint pc = machine.Sparc.State.PC;
                 pcs[executed % TailLines] = pc;
                 if (complaintAt < 0) complaintPcs[executed % ComplaintLines] = pc;
@@ -317,7 +317,7 @@ namespace RetroCore.Machines.Sun4c.Tests
             dump.AppendLine($"Retired:     {executed:N0}");
             dump.AppendLine($"PC / nPC:    0x{s.PC:X8} / 0x{s.NPC:X8}");
             dump.AppendLine($"PSR:         0x{s.PSR:X8}   TBR: 0x{s.TBR:X8} (tt 0x{(s.TBR >> 4) & 0xFF:X2})   WIM: 0x{s.WIM:X8}");
-            dump.AppendLine($"Halted:      {s.HaltedFlag}");
+            dump.AppendLine($"Halted:      {machine.WatchdogResets}");
             dump.AppendLine($"Fault:       {(fault == null ? "none" : fault.GetType().Name + ": " + fault.Message)}");
             dump.AppendLine($"Boot state:  {machine.MmuChip.BootState}   context {machine.MmuChip.Context}   system enable 0x{machine.SystemEnable.Register:X2}");
             dump.AppendLine($"SER 0x{machine.MmuChip.ErrorRegisters.SyncError:X8}  SEVAR 0x{machine.MmuChip.ErrorRegisters.SyncErrorVa:X8}  "
@@ -406,7 +406,7 @@ namespace RetroCore.Machines.Sun4c.Tests
             TestContext.Out.WriteLine($"[Sun-4c reset boot] {executed:N0} retired, PC 0x{s.PC:X8}, dump: {outPath}");
 
             Assert.That(fault, Is.Null, $"a device threw at PC 0x{s.PC:X8}; see the dump. {fault?.Message}");
-            Assert.That(s.HaltedFlag, Is.EqualTo(0),
+            Assert.That(machine.WatchdogResets, Is.EqualTo(0),
                 "the CPU entered error mode: a trap was taken with ET = 0. The dump shows the last instructions.");
         }
 
@@ -429,7 +429,7 @@ namespace RetroCore.Machines.Sun4c.Tests
             machine.SccConsole.OnChannelATransmit += b => ttya.Append(Printable(b));
             for (int i = 0; i < RunFor; i++)
             {
-                if (machine.Sparc.State.HaltedFlag != 0) break;
+                if (machine.WatchdogResets != 0) break;
                 machine.Step();
             }
             string text = ttya.ToString();

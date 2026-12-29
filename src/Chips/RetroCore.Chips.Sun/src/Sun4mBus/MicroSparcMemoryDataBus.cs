@@ -49,6 +49,17 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         }
 
         /// <summary>
+        /// True while the reads made are the two words of 64-bit cycles, which drive all eight
+        /// lanes: <see cref="ForgetOtherWord"/> then does nothing.
+        /// </summary>
+        /// <remarks>
+        /// The microSPARC-II fills a cache line with "4 longword (64bit) read cycles" or 2 of them
+        /// (microSPARC-II User's Manual, Table 46, page 142). Its machine reads such a line one word
+        /// at a time and sets this for the length of the fill.
+        /// </remarks>
+        public bool LongwordCycles { get; set; }
+
+        /// <summary>
         /// Makes every lane unknown.
         /// </summary>
         public void Reset()
@@ -122,6 +133,10 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         /// </remarks>
         public void ForgetOtherWord(uint physicalAddress)
         {
+            if (LongwordCycles)
+            {
+                return;
+            }
             // The four lanes of the other word: lanes 4-7 for a word at PA bit 2 = 0, lanes 0-3 otherwise.
             int other = (int)(~physicalAddress & 4u);
             _known &= (byte)~(0x0F << other);

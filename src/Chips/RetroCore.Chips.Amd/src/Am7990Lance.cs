@@ -8,6 +8,7 @@
 using System;
 using System.Threading;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Network;
 using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Base;
 using RetroCore.Common;
@@ -213,6 +214,7 @@ namespace RetroCore.Chips.Amd
         private bool _inLoopbackReceive; // Set during internal loopback RX to bypass external-discard check
 
         // Packet buffer for TX/RX
+        // Holds what most packets need; a longer one makes it grow (MakeRoom).
         private byte[] packetBuffer = new byte[4096];
 
         // Network state
@@ -238,9 +240,12 @@ namespace RetroCore.Chips.Amd
 
         // Thread-safe RX queue — pcap capture thread enqueues, Clock() dequeues
         // This prevents concurrent access to chip state from two threads.
+        // A power of two. The host networks hand over up to 64 frames in one go, and a frame waits
+        // here until the cable is free, so there is room for two such bursts.
+        private const int RxQueueSlots = 128;
         private readonly object _rxQueueLock = new object();
-        private byte[]?[] _rxQueue = new byte[16][];
-        private int[] _rxQueueLengths = new int[16];
+        private byte[]?[] _rxQueue = new byte[RxQueueSlots][];
+        private int[] _rxQueueLengths = new int[RxQueueSlots];
         private int _rxQueueHead;  // Next write position (pcap thread)
         private int _rxQueueTail;  // Next read position (emulator thread)
         private int _rxQueueCount; // Number of queued packets
@@ -275,6 +280,18 @@ namespace RetroCore.Chips.Amd
         /// full frame (with FCS) either way.
         /// </remarks>
         public bool TransmitEventIncludesFcs { get; set; } = true;
+
+
+        // The chip's clock is 10 MHz and the cable carries 10 megabits per second: one bit a clock.
+        // Before each frame go 8 bytes of preamble and start delimiter, and 9.6 us lie between two
+        // frames (data sheet 17881B, "Interframe Spacing").
+        private const int PreambleBytes = 8;
+        private const int InterframeClocks = 96;
+
+        // Clocks until the frame taken last and the space after it have passed on the cable. The
+        // next one waits for it; without that a burst from the host came within one clock and ran
+        // over the guest's receive ring.
+        private long _rxLineBusy;
 
         // Interrupt handling
         private bool _irqAsserted; // Track interrupt line state for edge detection
@@ -563,18 +580,30 @@ namespace RetroCore.Chips.Amd
         /// while the receiver is off is dropped on the next call, as it is on the next clock.
         /// </remarks>
         /// <returns>
-        /// 0 while a frame or a demand waits, or the receiver is on and no host wake is attached;
-        /// the clocks to the next poll while the transmitter is on; otherwise <see cref="IWakeableDevice.NoWorkUntilWoken"/>.
+        /// 0 while a demand waits, or the receiver is on and no host wake is attached; the clocks to
+        /// the next frame of the host or the next poll while one of them is to come; otherwise <see cref="IWakeableDevice.NoWorkUntilWoken"/>.
         /// </returns>
         public long ClocksUntilWork()
         {
-            if ((receiverEnabled && _hostWake == null) || _txPollPending || Volatile.Read(ref _rxQueueCount) != 0) return 0;
-            if (transmitterEnabled) return _txPollCountdown <= 1 ? 0 : _txPollCountdown - 1;
-            return IWakeableDevice.NoWorkUntilWoken;
+            if ((receiverEnabled && _hostWake == null) || _txPollPending)
+            {
+                return 0;
+            }
+            long clocks = IWakeableDevice.NoWorkUntilWoken;
+            if (transmitterEnabled)
+            {
+                clocks = Math.Max(0, _txPollCountdown - 1);
+            }
+            if (Volatile.Read(ref _rxQueueCount) != 0)
+            {
+                clocks = Math.Min(clocks, Math.Max(0, _rxLineBusy - 1));
+            }
+            return clocks;
         }
 
-        // The body of one or more clocks. Only the transmit poll countdown counts clocks, and a
-        // call never stands for clocks past the one on which it runs out (ClocksUntilWork).
+        // The body of one or more clocks. The transmit poll and the time a frame takes on the cable
+        // count clocks, and a call never stands for clocks past the one on which there is work
+        // (ClocksUntilWork).
         private void RunClocks(long clocks)
         {
             // Process queued RX packets from pcap (thread-safe dequeue).
@@ -583,14 +612,16 @@ namespace RetroCore.Chips.Amd
             // under the lock, and the lock's release publishes it, so a read of 0 is at worst one
             // tick late. A machine ticks the chip at its CPU clock, and taking the lock on every
             // tick cost 99% of a Sun-4m SPARCstation 5 run (profiled 2026-11-03).
-            while (Volatile.Read(ref _rxQueueCount) != 0)
+            if (_rxLineBusy > 0)
+            {
+                _rxLineBusy = Math.Max(0, _rxLineBusy - clocks);
+            }
+            if (_rxLineBusy == 0 && Volatile.Read(ref _rxQueueCount) != 0)
             {
                 byte[]? pkt;
                 int pktLen;
                 lock (_rxQueueLock)
                 {
-                    if (_rxQueueCount == 0)
-                        break;
                     pkt = _rxQueue[_rxQueueTail];
                     pktLen = _rxQueueLengths[_rxQueueTail];
                     _rxQueue[_rxQueueTail] = null;
@@ -599,6 +630,7 @@ namespace RetroCore.Chips.Amd
                 }
                 if (pkt != null)
                 {
+                    _rxLineBusy = (8L * (PreambleBytes + pktLen)) + InterframeClocks;
                     int result = ReceivePacket(pkt, pktLen);
                     if (result != 0)
                         ReceiveComplete(result);
@@ -1122,6 +1154,17 @@ namespace RetroCore.Chips.Amd
             }
         }
 
+        private const int FcsBytes = 4;
+
+        // A guest may chain as many buffers of 4096 bytes as its ring has entries.
+        private static void MakeRoom(ref byte[] buffer, int length)
+        {
+            if (buffer.Length < length)
+            {
+                Array.Resize(ref buffer, Math.Max(length, 2 * buffer.Length));
+            }
+        }
+
         /// <summary>
         /// Transmit a packet by reading from TX ring descriptors.
         /// </summary>
@@ -1158,6 +1201,7 @@ namespace RetroCore.Chips.Amd
                 }
 
                 // Read packet data from memory
+                MakeRoom(ref packetBuffer, length + bufLen + FcsBytes);
                 DmaReadBuffer(bufAddr, packetBuffer, length, bufLen);
                 length += bufLen;
 
@@ -1204,10 +1248,6 @@ namespace RetroCore.Chips.Amd
                 return;
             }
 
-            // Check for babble (>1518 bytes)
-            if (length > 1518)
-                csr[0] |= (ushort)(CSR0Flags.ERR | CSR0Flags.BABL);
-
             // The frame length before the 4-byte FCS is appended below: what the transmit event
             // carries when TransmitEventIncludesFcs is off (see that property for why).
             int wireLength = length;
@@ -1215,11 +1255,20 @@ namespace RetroCore.Chips.Amd
             // Append FCS if needed
             if (appendFcs && length > 0)
             {
-                uint crc = Crc32.Calculate(packetBuffer, 0, length);
+                uint crc = EthernetFcs.Compute(new ReadOnlySpan<byte>(packetBuffer, 0, length));
                 packetBuffer[length++] = (byte)crc;
                 packetBuffer[length++] = (byte)(crc >> 8);
                 packetBuffer[length++] = (byte)(crc >> 16);
                 packetBuffer[length++] = (byte)(crc >> 24);
+            }
+
+            // BABL "will be set after 1519 bytes have been transmitted, excluding preamble and start
+            // frame delimiter; the C-LANCE will continue to transmit until the whole packet is
+            // transmitted" (data sheet 17881B, CSR0 bit 14). So the check bytes count, and the long
+            // packet goes out.
+            if (length > 1518)
+            {
+                csr[0] |= (ushort)(CSR0Flags.ERR | CSR0Flags.BABL);
             }
 
             // Handle loopback mode
@@ -1233,6 +1282,7 @@ namespace RetroCore.Chips.Amd
                 }
 
                 // Copy to loopback buffer (no size restriction per MAME/TME reference)
+                MakeRoom(ref loopbackBuffer, length);
                 Array.Copy(packetBuffer, 0, loopbackBuffer, 0, length);
                 loopbackLength = length;
 
@@ -1545,7 +1595,7 @@ namespace RetroCore.Chips.Amd
                 // not MAME, so Sun-3 multicast reception works. Do NOT "fix" this
                 // to match MAME without re-checking against a SunOS multi-user
                 // multicast runtime test.
-                uint crc = Crc32.Calculate(buffer, 0, 6);
+                uint crc = EthernetFcs.Compute(new ReadOnlySpan<byte>(buffer, 0, 6));
                 int filterBit = (int)(crc >> 26); // bits 31:26 → 0-63
                 if (((logicalAddressFilter >> filterBit) & 1) != 0)
                     return true;
@@ -1783,7 +1833,7 @@ namespace RetroCore.Chips.Amd
                 }
                 byte[] copy = new byte[length + 4];
                 Array.Copy(data, 0, copy, 0, length);
-                uint fcs = Crc32.Calculate(copy, 0, length);
+                uint fcs = EthernetFcs.Compute(new ReadOnlySpan<byte>(copy, 0, length));
                 copy[length] = (byte)fcs;
                 copy[length + 1] = (byte)(fcs >> 8);
                 copy[length + 2] = (byte)(fcs >> 16);
@@ -1986,32 +2036,6 @@ namespace RetroCore.Chips.Amd
 
         #region CRC32 Calculation
 
-        private static class Crc32
-        {
-            private static readonly uint[] Table = BuildTable();
-
-            private static uint[] BuildTable()
-            {
-                uint[] table = new uint[256];
-                for (uint i = 0; i < 256; i++)
-                {
-                    uint crc = i;
-                    for (int j = 0; j < 8; j++)
-                        crc = (crc >> 1) ^ ((crc & 1) != 0 ? 0xEDB88320u : 0);
-                    table[i] = crc;
-                }
-                return table;
-            }
-
-            public static uint Calculate(byte[] data, int offset, int length)
-            {
-                uint crc = 0xFFFFFFFF;
-                for (int i = 0; i < length; i++)
-                    crc = Table[(crc ^ data[offset + i]) & 0xFF] ^ (crc >> 8);
-                return ~crc;
-            }
-        }
-
         // FCS residue constant for CRC verification
         private const uint FCS_RESIDUE = 0xDEBB20E3;
 
@@ -2106,12 +2130,13 @@ namespace RetroCore.Chips.Amd
 //    FCS already stripped or replaced; the legacy code accepts whatever
 //    arrives.
 //
-// 8. Babble detection only triggers when length > 1518, NOT > 1518 + FCS.
-//    The 4-byte FCS appended after the babble check is not counted. Legacy
-//    behaviour.
+// 8. Babble is set for more than 1518 bytes with the appended FCS counted
+//    (data sheet 17881B, CSR0 bit 14). Until 2026-12-28 the FCS was not
+//    counted.
 //
-// 9. The internal RX queue is a 16-entry power-of-two ring. If the host
-//    network feeds packets faster than Tick() drains it, additional packets
+// 9. The internal RX queue is a 128-entry power-of-two ring. A frame is taken
+//    from it when the cable is free (10 megabits per second). If the host
+//    network feeds packets faster than that for long, additional packets
 //    are dropped with a debug log message. The legacy code did not have a
 //    flow-control hook for this.
 //

@@ -8,6 +8,7 @@
 using System;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Persistence;
+using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Base;
 using RetroCore.Common;
 
@@ -33,6 +34,14 @@ namespace RetroCore.Chips.Apple.RTC
     /// <param name="regAddr">The decoded RTC register address (0..31).</param>
     /// <param name="value">The byte the RTC will shift out for that register.</param>
     public delegate void MacRTCRegisterRead(int regAddr, byte value);
+
+    /// <summary>
+    /// Fires when the chip's one-second line changes.
+    /// </summary>
+    /// <param name="high">
+    /// The new level of the line.
+    /// </param>
+    public delegate void MacRTCOneSecondLine(bool high);
 
     /// <summary>
     /// Apple 343-0042-B Real-Time Clock with 256-byte PRAM.
@@ -65,13 +74,14 @@ namespace RetroCore.Chips.Apple.RTC
         Manufacturer = "Apple",
         PartNumber = "343-0042-B",
         Year = 1984)]
-    public class MacRTC : ChipBase, IMemoryDevice, IBatteryBackedMemory
+    public class MacRTC : ChipBase, IMemoryDevice, IBatteryBackedMemory, IWakeableDevice
     {
         #region Fields
 
         readonly byte[] _seconds = new byte[4]; // 32-bit seconds since 1904-01-01
         readonly byte[] _pram = new byte[256];   // Parameter RAM (256 bytes for 343-0042-B)
         readonly bool _isBigPram;
+        readonly string _nvramId;
 
         // True once the guest has written any PRAM byte through the serial protocol since the last
         // ClearNvramDirty(). Lets the persistence framework skip rewriting an unchanged PRAM file.
@@ -90,7 +100,8 @@ namespace RetroCore.Chips.Apple.RTC
         byte _xpAddr;       // Extended PRAM address
         RTCState _state;    // State machine state
 
-        int _halfSecondCounter; // Counter for 1-second tick simulation
+        int _clocksIntoSecond;  // clocks of the crystal since the last whole second
+        DeviceWake? _wake;      // ends the sleep between two seconds, see ClocksUntilWork
 
         uint _startAddress;
         uint _endAddress;
@@ -100,8 +111,14 @@ namespace RetroCore.Chips.Apple.RTC
 
         #region Constants
 
-        /// <summary>Ticks per half-second for simulated clock advance.</summary>
-        const int HalfSecondTicks = 10000;
+        /// <summary>
+        /// The clock of the chip, a 32.768 kHz watch crystal. The machine registers the chip with its
+        /// scheduler at this rate, and the seconds go up once in this many clocks.
+        /// </summary>
+        public const int CrystalHz = 32_768;
+
+        // Where the one-second line goes up again; it goes down with the second.
+        private const int LineRises = CrystalHz / 2;
 
         /// <summary>Default seconds value at construction — approximately year 2000 (3,029,529,600 since 1904-01-01).</summary>
         const uint DefaultSeconds = 0xB4929E00u;
@@ -117,6 +134,17 @@ namespace RetroCore.Chips.Apple.RTC
         /// </summary>
         public event MacRTCPramChanged? OnPramChanged;
 
+        /// <summary>
+        /// Raised when the one-second line goes up or down: "a line that can be used by the VIA to
+        /// generate an interrupt once each second" (Inside Macintosh, volume III, page III-36).
+        /// </summary>
+        /// <remarks>
+        /// The line goes down when the seconds go up. The manual gives neither the edge nor how long
+        /// the line stays down; half a second is an assumption. The interrupt comes once a second
+        /// whichever edge the program picks in the VIA.
+        /// </remarks>
+        public event MacRTCOneSecondLine? OnOneSecondLine;
+
         /// <summary>Raised each time a read command resolves a register byte (diagnostics/tests).</summary>
         public event MacRTCRegisterRead? OnRegisterRead;
 
@@ -131,10 +159,15 @@ namespace RetroCore.Chips.Apple.RTC
         /// </summary>
         /// <param name="name">Diagnostic name shown in logs / UI.</param>
         /// <param name="isBigPram">True for 343-0042-B (256 bytes PRAM), false for 343-0040 (20 bytes).</param>
-        public MacRTC(string name = "MacRTC", bool isBigPram = true)
+        /// <param name="nvramId">
+        /// The name of the file the framework keeps the PRAM in (without <c>.bin</c>). Macintosh
+        /// models that share a folder need one name each, because their settings differ.
+        /// </param>
+        public MacRTC(string name = "MacRTC", bool isBigPram = true, string nvramId = "pram")
         {
             Name = name;
             _isBigPram = isBigPram;
+            _nvramId = nvramId;
 
             // Set a reasonable default time: seconds since 1904-01-01
             // Approximate year 2000 = 3,029,529,600 seconds = 0xB492_9E00
@@ -193,11 +226,11 @@ namespace RetroCore.Chips.Apple.RTC
 
         /// <summary>Current seconds value (32-bit, since 1904-01-01).</summary>
         /// <remarks>
-        /// Returns the internal counter (advanced by <see cref="Clock"/>).
+        /// Returns the internal counter (advanced by <see cref="Clock()"/>).
         /// When <see cref="UseHostClock"/> is true, register reads will
         /// override this with the live host-time conversion at read time;
         /// the internal counter is left untouched (still advances via
-        /// <see cref="Clock"/>, just isn't what the host sees).
+        /// <see cref="Clock()"/>, just isn't what the host sees).
         /// </remarks>
         public uint Seconds
         {
@@ -366,8 +399,8 @@ namespace RetroCore.Chips.Apple.RTC
         #region IBatteryBackedMemory — generic persistence surface
 
         /// <inheritdoc/>
-        /// <remarks>The persistence filename stem; the framework saves PRAM to <c>Nvram/pram.bin</c>.</remarks>
-        public string NvramId => "pram";
+        /// <remarks>The name given to the constructor; the framework saves the PRAM to <c>Nvram/NAME.bin</c>.</remarks>
+        public string NvramId => _nvramId;
 
         /// <inheritdoc/>
         public int NvramSize => _pram.Length;
@@ -434,15 +467,34 @@ namespace RetroCore.Chips.Apple.RTC
         }
 
         /// <summary>
-        /// Set the clock line. Data is shifted on the falling edge (high→low).
+        /// Set the clock line. A bit from the host is taken when the line goes to 1, a bit for the
+        /// host is put out when the line goes to 0.
         /// </summary>
+        /// <param name="state">
+        /// The level of the line: 0 is low, anything else is high.
+        /// </param>
+        /// <remarks>
+        /// Inside Macintosh, volume III, page III-37. Sending: "set the rTCClk bit to 0, then set the
+        /// rTCData bit to the value of the first (high-order) bit of your data byte. Then raise the
+        /// data-clock bit": the data line is right when the clock goes up, and still holds the bit
+        /// before it, or anything at all, when the clock goes down. Receiving, after the last bit of
+        /// the command is clocked out: "lower the data-clock bit and read the first (high-order) bit".
+        /// </remarks>
         public void SetCLK(int state)
         {
-            // Falling edge: shift data
-            if (state == 0 && _clkState != 0)
-                ShiftData(_dataLatch & 0x01);
+            byte level = (byte)(state != 0 ? 1 : 0);
+            if (level == _clkState)
+                return;
+            _clkState = level;
 
-            _clkState = (byte)(state != 0 ? 1 : 0);
+            // The chip listens and answers only while the enable line is low.
+            if (_ceState != 0)
+                return;
+
+            if (level != 0 && _dataDir == 0)
+                TakeBit(_dataLatch & 0x01);
+            else if (level == 0 && _dataDir != 0)
+                PutOutBit();
         }
 
         /// <summary>
@@ -475,16 +527,39 @@ namespace RetroCore.Chips.Apple.RTC
         public void SetDataIn(bool high) => WriteData(high ? 1 : 0);
 
         /// <summary>
-        /// Advance the internal clock. Call periodically from the machine's Clock() method.
+        /// One clock of the crystal.
         /// </summary>
         public void Clock()
         {
-            _halfSecondCounter++;
-            if (_halfSecondCounter >= HalfSecondTicks)
-            {
-                _halfSecondCounter = 0;
-                AdvanceSeconds();
-            }
+            AdvanceClocks(1);
+        }
+
+        /// <inheritdoc/>
+        public override void Clock(in SchedulerTick tick)
+        {
+            AdvanceClocks(tick.Clocks);
+        }
+
+        /// <inheritdoc/>
+        public void AttachWake(DeviceWake wake, double clockHz)
+        {
+            _wake = wake;
+        }
+
+        /// <summary>
+        /// Answers how many clocks can pass before the one-second line changes.
+        /// </summary>
+        /// <remarks>
+        /// All other clocks only count, and nothing a program can read moves with the count. So only a
+        /// reset, which starts the count again, has to wake the chip.
+        /// </remarks>
+        /// <returns>
+        /// The clocks to skip.
+        /// </returns>
+        public long ClocksUntilWork()
+        {
+            int next = _clocksIntoSecond < LineRises ? LineRises : CrystalHz;
+            return next - _clocksIntoSecond - 1;
         }
 
         /// <inheritdoc/>
@@ -499,6 +574,7 @@ namespace RetroCore.Chips.Apple.RTC
             // PRAM is battery-backed in real hardware — Reset MUST NOT clear it
             // or the user's preferences would vanish on every power-on. Same for
             // the running seconds counter.
+            _wake?.Invoke();
             _ceState = 1; // CE disabled (active low)
             _clkState = 0;
             _bitCount = 0;
@@ -510,7 +586,7 @@ namespace RetroCore.Chips.Apple.RTC
             _testMode = 0;
             _xpAddr = 0;
             _state = RTCState.Normal;
-            _halfSecondCounter = 0;
+            _clocksIntoSecond = 0;
         }
 
         #endregion Public methods — Serial / pin interface
@@ -524,6 +600,31 @@ namespace RetroCore.Chips.Apple.RTC
             _seconds[1] = (byte)((value >> 8) & 0xFF);
             _seconds[2] = (byte)((value >> 16) & 0xFF);
             _seconds[3] = (byte)((value >> 24) & 0xFF);
+        }
+
+        // Clocks of the crystal, one or, after a sleep, many.
+        private void AdvanceClocks(long clocks)
+        {
+            while (clocks > 0)
+            {
+                // The clocks that only count are taken in one step, the one after them by itself.
+                long quiet = Math.Min(clocks, ClocksUntilWork());
+                _clocksIntoSecond += (int)quiet;
+                clocks -= quiet;
+                if (clocks == 0) return;
+                clocks--;
+                _clocksIntoSecond++;
+                if (_clocksIntoSecond == LineRises)
+                {
+                    OnOneSecondLine?.Invoke(true);
+                }
+                else
+                {
+                    _clocksIntoSecond = 0;
+                    AdvanceSeconds();
+                    OnOneSecondLine?.Invoke(false);
+                }
+            }
         }
 
         /// <summary>Increment the seconds counter by 1.</summary>
@@ -545,33 +646,33 @@ namespace RetroCore.Chips.Apple.RTC
         /// </summary>
         public event System.Action<byte>? OnByteSent;
 
-        /// <summary>Shift one bit in or out (called on CLK falling edge).</summary>
-        private void ShiftData(int data)
+        /// <summary>
+        /// Takes one bit of a command or data byte from the host, the highest first.
+        /// </summary>
+        /// <param name="data">
+        /// The bit, 0 or 1.
+        /// </param>
+        private void TakeBit(int data)
         {
-            // CE must be enabled (active low — ceState == 0) for the chip to respond
-            if (_ceState != 0)
-                return;
+            _dataByte = (byte)((_dataByte << 1) | (data != 0 ? 1 : 0));
+            _bitCount++;
 
-            if (_dataDir != 0)
+            if (_bitCount == 8)
             {
-                // Sending data TO host — shift out MSB first
-                _bitCount--;
-                _dataOut = (byte)((_dataByte >> _bitCount) & 0x01);
+                OnByteReceived?.Invoke(_dataByte);
+                ExecuteCommand(_dataByte);
+                if (_dataDir != 0)
+                    OnByteSent?.Invoke(_dataByte);
             }
-            else
-            {
-                // Receiving data FROM host — shift in MSB first
-                _dataByte = (byte)((_dataByte << 1) | (data != 0 ? 1 : 0));
-                _bitCount++;
+        }
 
-                if (_bitCount == 8)
-                {
-                    OnByteReceived?.Invoke((byte)_dataByte);
-                    ExecuteCommand(_dataByte);
-                    if (_dataDir != 0)
-                        OnByteSent?.Invoke((byte)_dataByte);
-                }
-            }
+        /// <summary>
+        /// Puts the next bit of the answer on the data line, the highest first.
+        /// </summary>
+        private void PutOutBit()
+        {
+            _bitCount--;
+            _dataOut = (byte)((_dataByte >> _bitCount) & 0x01);
         }
 
         /// <summary>

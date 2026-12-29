@@ -108,6 +108,9 @@ namespace RetroCore.Devices.IEC
 
         private static readonly string[] DiskExts1541 = { ".d64" };
         private static readonly string[] DiskExts1571 = { ".d64", ".d71" };
+        // The real-ROM drives also read raw tracks (.g64); the built-in drives work with files and sectors only.
+        private static readonly string[] DiskExtsLle1541 = { ".d64", ".g64" };
+        private static readonly string[] DiskExtsLle1571 = { ".d64", ".d71", ".g64" };
         private static readonly string[] DiskExts1581 = { ".d81" };
         private static readonly string[] DiskExtsAll = { ".d64", ".d71", ".d81" };
         private static readonly string[] DiskExtsCmdHd = { ".dhd" };
@@ -279,7 +282,7 @@ namespace RetroCore.Devices.IEC
         {
             return new IecDeviceKind(
                 new IecDeviceKindInfo(KindLle1571, "Commodore 1571 (genuine ROM / LLE)", IecDeviceCategory.Drive,
-                    DriveMinAddress, DriveMaxAddress, DiskExts1571, supportsFolderMount: false),
+                    DriveMinAddress, DriveMaxAddress, DiskExtsLle1571, supportsFolderMount: false),
                 CreateLle1571,
                 needsBurstWiring: true);
         }
@@ -351,7 +354,7 @@ namespace RetroCore.Devices.IEC
         {
             return new IecDeviceKind(
                 new IecDeviceKindInfo(KindLle1541, "Commodore 1541 (genuine ROM / LLE)", IecDeviceCategory.Drive,
-                    DriveMinAddress, DriveMaxAddress, DiskExts1541, supportsFolderMount: false),
+                    DriveMinAddress, DriveMaxAddress, DiskExtsLle1541, supportsFolderMount: false),
                 CreateLle1541,
                 needsBurstWiring: false);
         }

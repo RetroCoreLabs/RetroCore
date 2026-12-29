@@ -427,7 +427,8 @@ namespace RetroCore.Desktop
             }
             else
             {
-                ShowError("Device " + deviceNumber + " did not take the " + (isFolder ? "folder " : "disk image ") + path + ".");
+                ShowError("Device " + deviceNumber + " did not take the " + (isFolder ? "folder " : "disk image ") + path + ". "
+                    + _mountable.MediaProblem(slotId, unit, path));
             }
             BuildRows();
         }

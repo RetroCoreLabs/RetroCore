@@ -25,6 +25,15 @@ namespace RetroCore.Chips.Sun
     /// A hit needs no translation: "Ld/St instructions which hit in the Cache do not need the
     /// corresponding TLB entry to be present in the TLB" and protection is checked from the tag's
     /// ACC (6.10). So a hit neither loads the TLB nor sets the PTE's R bit (6.13).
+    /// <para><b>The context in a hit (DERIVED, no page says it)</b></para>
+    /// A line of a user page (ACC 0 to 5) hits only in its own context; a line of a supervisor page
+    /// (ACC 6 and 7) hits in every context. That is the TLB's rule (page 75), and the flush
+    /// criteria (Table 55, "S or CNTXT") treat the lines the same way. Nothing else works: without
+    /// the first a process could read another's memory, and without the second a kernel store made
+    /// in another context would miss, go to memory only, and leave the old value valid in the line.
+    /// <para><b>A hit the tag's ACC refuses</b></para>
+    /// The protection trap is taken (6.10). ASSUMPTION: the SFSR and SFAR then read as after a
+    /// refusal in the TLB, so the refusal is taken from the page's PTE.
     /// <para><b>What is not cached</b></para>
     /// 6.11 for data, page 138 for instructions: a page with C = 0; the MMU off with AC = 0;
     /// any ASI but 0x08 to 0x0B; the cache disabled (DE or IE = 0); boot mode; physical spaces
@@ -48,18 +57,16 @@ namespace RetroCore.Chips.Sun
     /// doublewords, wrapping. Stores never update it; FLUSH clears "the single line which is
     /// addressed by iu_dva[13:5] (only if the tag for the addressed line matches the flush
     /// address)" (page 135).
+    /// <para><b>A fault while NF is set</b></para>
+    /// Page 81: it is captured in the SFSR and SFAR and the processor is not told. A store is then
+    /// dropped. ASSUMPTION: a load gives 0; the manual does not say what it gives.
     /// <para><b>Not documented, so it throws</b></para>
     /// Each of these throws <see cref="NotSupportedException"/> when reached:
-    ///  - a lookup whose virtual address tag matches a valid line of another context: the manual
-    ///    does not say whether the context takes part in a hit (the TLB rule, page 75, lets a
-    ///    supervisor page match in any context; nothing says the caches do the same).
-    ///  - a cache hit whose tag ACC refuses the access: the protection trap is taken in W (6.10),
-    ///    but what the SFSR level field then holds is not given, since no TLB entry took part.
+    ///  - a cache hit whose tag ACC refuses an access that the page's PTE allows: the ACC was
+    ///    changed without the flush the manual asks for (page 137).
     ///  - a fill with the MMU off and AC set: the tag's context is "filled from the TLB", and no
     ///    TLB entry takes part. (The ACC is given: AC accesses use ACC 3, page 82.)
     ///  - a cacheable access to local graphics space: "may be cached" does not say when.
-    ///  - a store that faults in translation while its line is valid and matches: only a
-    ///    protection violation is described (the line is invalidated, 6.10).
     /// <para><b>Not modelled</b></para>
     /// The write buffer, streaming and the timing: an access completes before the next. Parity on
     /// a fill: the SS5 machine refuses a PCR write that sets PE.
@@ -69,6 +76,7 @@ namespace RetroCore.Chips.Sun
         private readonly MicroSparc2Mmu _mmu;
         private readonly MicroSparc2Caches _caches;
         private readonly PhysicalReader _read;
+        private readonly PhysicalReader _readForFill;
         private readonly PhysicalWriter _write;
 
         private const uint DataTagMask = 0xFFFF_E000u;        // VA 31:13 (Figure 6.1)
@@ -78,6 +86,7 @@ namespace RetroCore.Chips.Sun
         private const uint TagValid = 1u;
         private const uint PteCacheable = 0x80u;              // C, PTE bit 7
         private const int PteAccShift = 2;                    // ACC, PTE bits 4:2
+        private const uint FirstSupervisorAcc = 6u;           // ACC 6 and 7, supervisor pages (page 75)
         private const uint AlternateCacheabilityAcc = 3u;     // "acc = 0x011" (page 82)
         private const int AsiUserInstruction = 0x08;
         private const int AsiSupervisorData = 0x0B;
@@ -126,11 +135,17 @@ namespace RetroCore.Chips.Sun
         /// <param name="write">
         /// Physical writes.
         /// </param>
-        public MicroSparc2CachePath(MicroSparc2Mmu mmu, MicroSparc2Caches caches, PhysicalReader read, PhysicalWriter write)
+        /// <param name="readForFill">
+        /// Physical reads of a line fill: always both words of a doubleword, which memory gives in
+        /// one 64-bit cycle (Table 46, page 142). Null when they need no treatment of their own.
+        /// </param>
+        public MicroSparc2CachePath(MicroSparc2Mmu mmu, MicroSparc2Caches caches, PhysicalReader read, PhysicalWriter write,
+                                    PhysicalReader? readForFill = null)
         {
             _mmu = mmu;
             _caches = caches;
             _read = read;
+            _readForFill = readForFill ?? read;
             _write = write;
         }
 
@@ -180,7 +195,10 @@ namespace RetroCore.Chips.Sun
             uint tag = fetch ? _caches.ReadInstructionTag(virtualAddr) : _caches.ReadDataTag(virtualAddr);
             if (IsHit(tag, virtualAddr, tagMask))
             {
-                CheckTagProtection(tag, virtualAddr, kind, asi);
+                if (TagRefuses(tag, kind, asi))
+                {
+                    return RefuseHit(tag, virtualAddr, kind, asi, out value, out fault);
+                }
                 fault = TranslationFault.None;
                 value = Extract(fetch ? _caches.ReadInstructionWord(virtualAddr & ~3u) : _caches.ReadDataWord(virtualAddr & ~3u),
                                 virtualAddr, sizeBytes);
@@ -190,7 +208,7 @@ namespace RetroCore.Chips.Sun
             if (!_mmu.TranslateWithPte(virtualAddr, kind, asi, out uint pa, out _, out uint pte, out fault))
             {
                 value = 0;
-                return false;
+                return IsSuppressed(asi, ref fault);
             }
             if (!Cacheable(pa, pte, fetch))
             {
@@ -248,18 +266,13 @@ namespace RetroCore.Chips.Sun
             {
                 if (hit)
                 {
-                    if (fault != TranslationFault.ProtectionError && fault != TranslationFault.SupervisorViolation
-                        && fault != TranslationFault.WriteToReadOnly)
-                    {
-                        throw new NotSupportedException(
-                            $"microSPARC-II data cache: a store to VA 0x{virtualAddr:X8} hits a valid line and faults in translation ({fault}); " +
-                            "only a protection violation is described (6.10: the line is invalidated).");
-                    }
                     // 6.10: "If a ST instruction creates a Protection violation, the corresponding
-                    // Data Cache line is invalidated."
+                    // Data Cache line is invalidated", because the check comes after the write into
+                    // the cache. DERIVED for the other faults: they come from the same translation,
+                    // so they are as late, and the line would hold data that never reached memory.
                     _caches.WriteDataTag(virtualAddr, tag & ~TagValid);
                 }
-                return false;
+                return IsSuppressed(asi, ref fault);
             }
 
             // Write-through: every store reaches memory (6.2).
@@ -367,26 +380,38 @@ namespace RetroCore.Chips.Sun
             {
                 return false;
             }
-            uint context = _mmu.ContextNumber & 0xFFu;
-            if (((tag >> TagContextShift) & 0xFFu) == context)
-            {
-                return true;
-            }
-            throw new NotSupportedException(
-                $"microSPARC-II cache: VA 0x{virtualAddr:X8} matches a valid line of context {(tag >> TagContextShift) & 0xFFu} " +
-                $"while the context register holds {context}; the manual does not say whether the context takes part in a cache hit.");
+            return ((tag >> TagContextShift) & 0xFFu) == (_mmu.ContextNumber & 0xFFu)
+                || ((tag >> TagAccShift) & 7u) >= FirstSupervisorAcc;
         }
 
-        private static void CheckTagProtection(uint tag, uint virtualAddr, AccessKind kind, int asi)
+        private static bool TagRefuses(uint tag, AccessKind kind, int asi)
         {
             uint acc = (tag >> TagAccShift) & 7u;
-            int ft = MicroSparc2Mmu.FaultTypeFromPermissions(MicroSparc2Mmu.LowerTagForAccess(acc), MicroSparcMmu.AccessType(kind, asi));
-            if (ft != 0)
+            return MicroSparc2Mmu.FaultTypeFromPermissions(MicroSparc2Mmu.LowerTagForAccess(acc), MicroSparcMmu.AccessType(kind, asi)) != 0;
+        }
+
+        // The protection trap of a hit, with the fault registers as the page's PTE gives them.
+        private bool RefuseHit(uint tag, uint virtualAddr, AccessKind kind, int asi, out uint value, out TranslationFault fault)
+        {
+            value = 0;
+            if (_mmu.TranslateWithPte(virtualAddr, kind, asi, out _, out _, out _, out fault))
             {
                 throw new NotSupportedException(
-                    $"microSPARC-II cache: a {kind} with ASI 0x{asi:X2} at VA 0x{virtualAddr:X8} hits a line with ACC {acc}, which refuses it; " +
-                    "the trap is taken in W (6.10) but the SFSR level field for it is not given.");
+                    $"microSPARC-II cache: a {kind} with ASI 0x{asi:X2} at VA 0x{virtualAddr:X8} hits a line with ACC {(tag >> TagAccShift) & 7u}, which refuses it, " +
+                    "while the page's PTE allows it; what the chip does then is not given.");
             }
+            return IsSuppressed(asi, ref fault);
+        }
+
+        // True, with the fault taken away, when NF keeps it from the processor.
+        private bool IsSuppressed(int asi, ref TranslationFault fault)
+        {
+            if (!_mmu.FaultIsSuppressed(asi))
+            {
+                return false;
+            }
+            fault = TranslationFault.None;
+            return true;
         }
 
         // The conditions of 6.11 and page 138 that need the translation: C and the physical space.
@@ -414,7 +439,7 @@ namespace RetroCore.Chips.Sun
             if (!_mmu.TranslateWithPte(virtualAddr, kind, asi, out uint pa, out _, out uint pte, out fault))
             {
                 value = 0;
-                return false;
+                return IsSuppressed(asi, ref fault);
             }
             value = _read(pa, sizeBytes);
             Requests?.UncachedRead(pa, asi, pte, pteKnown: pte != 0, kind == AccessKind.InstructionFetch);
@@ -443,8 +468,8 @@ namespace RetroCore.Chips.Sun
             for (uint d = 0; d < 2; d++)
             {
                 uint offset = ((first ^ d) << 3);
-                _caches.WriteDataWord(lineVa + offset, _read(linePa + offset, 4));
-                _caches.WriteDataWord(lineVa + offset + 4, _read(linePa + offset + 4, 4));
+                _caches.WriteDataWord(lineVa + offset, _readForFill(linePa + offset, 4));
+                _caches.WriteDataWord(lineVa + offset + 4, _readForFill(linePa + offset + 4, 4));
             }
             _caches.WriteDataTag(virtualAddr, tag);
         }
@@ -463,8 +488,8 @@ namespace RetroCore.Chips.Sun
                 uint dw = (firstDouble + d) & 3u;
                 uint w0 = d == 0 ? requested : dw << 1;
                 uint w1 = w0 ^ 1u;
-                _caches.WriteInstructionWord(lineVa + (w0 << 2), _read(linePa + (w0 << 2), 4));
-                _caches.WriteInstructionWord(lineVa + (w1 << 2), _read(linePa + (w1 << 2), 4));
+                _caches.WriteInstructionWord(lineVa + (w0 << 2), _readForFill(linePa + (w0 << 2), 4));
+                _caches.WriteInstructionWord(lineVa + (w1 << 2), _readForFill(linePa + (w1 << 2), 4));
             }
             _caches.WriteInstructionTag(virtualAddr, tag);
         }

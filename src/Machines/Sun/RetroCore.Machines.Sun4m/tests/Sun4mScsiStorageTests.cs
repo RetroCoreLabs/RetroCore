@@ -5,6 +5,9 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System.Collections.Generic;
+using RetroCore.Abstractions.Storage;
+using RetroCore.Machines.Base;
 using System.IO;
 using NUnit.Framework;
 
@@ -25,6 +28,30 @@ namespace RetroCore.Machines.Sun4m.Tests
     [TestFixture]
     public class Sun4mScsiStorageTests
     {
+        // SunOS's "format" shows this drive as "SUN2.1G cyl 2733 alt 2 hd 19 sec 80".
+        [TestCase("lx")]
+        [TestCase("ss5")]
+        [TestCase("ss4")]
+        [TestCase("ss10")]
+        [TestCase("ss20")]
+        public void NewDisk_IsADriveSunOsKnows_AndNotOfferedForTheCdRom(string config)
+        {
+            MachineBase machine = config switch
+            {
+                "lx" => new Sun4mLxMachine(),
+                "ss5" => new Sun4mSs5Machine(),
+                "ss4" => new Sun4mSS4Machine(),
+                _ => new Sun4mMachine(config),
+            };
+
+            IReadOnlyList<StorageImageSize> sizes = machine.GetImageSizes("scsi0", 3);
+
+            Assert.That(sizes, Has.Count.EqualTo(1));
+            Assert.That(sizes[0].Id, Is.EqualTo("SUN2.1G"));
+            Assert.That(sizes[0].Bytes, Is.EqualTo((2733L + 2) * 19 * 80 * 512));
+            Assert.That(machine.GetImageSizes("scsi0", 6), Is.Empty, "target 6 is the CD-ROM's");
+        }
+
         [TestCase("openbios")]
         [TestCase("ss10")]
         public void Scsi0_Slot_IsRegistered_AndReportsExpectedDescriptor(string configId)

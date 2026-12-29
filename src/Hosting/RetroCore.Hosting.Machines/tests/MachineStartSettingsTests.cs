@@ -281,17 +281,96 @@ namespace RetroCore.Hosting.Machines.Tests
             s.Boot.Dispatcher.InvokeText("machine.start " + BoardId, s.Boot.Context);
             DiskTestMachine first = (DiskTestMachine)s.Boot.Session.Current!;
             Assert.That(first.Cmos.Data, Is.EqualTo(new byte[] { 1, 1, 1, 1 }));
-            // The running machine changes its BIOS settings; they are not saved into A.
+            // The running machine changes its BIOS settings: they are A's, saved without a
+            // question, and no reason to refuse the load (Ronny, 2026-12-28).
             first.Cmos.Write(new byte[] { 9, 9, 9, 9 });
 
-            s.Boot.Dispatcher.InvokeText("machine.setup.load B --restart --discard", s.Boot.Context);
+            s.Boot.Dispatcher.InvokeText("machine.setup.load B --restart", s.Boot.Context);
 
             Assert.That(s.Sink.Errors, Is.Empty);
             DiskTestMachine second = (DiskTestMachine)s.Boot.Session.Current!;
             Assert.That(second, Is.Not.SameAs(first), "built again");
             Assert.That(second.Cmos.Data, Is.EqualTo(new byte[] { 2, 2, 2, 2 }), "B's BIOS settings");
             Assert.That(s.Run.IsAutoRunning, Is.True, "running again, as it was");
-            Assert.That(File.ReadAllBytes(SetupNvram("A")), Is.EqualTo(new byte[] { 1, 1, 1, 1 }), "A's saved BIOS settings are not changed");
+            Assert.That(File.ReadAllBytes(SetupNvram("A")), Is.EqualTo(new byte[] { 9, 9, 9, 9 }), "the change is in A");
+            Assert.That(File.ReadAllBytes(SetupNvram("B")), Is.EqualTo(new byte[] { 2, 2, 2, 2 }), "and not in B");
+
+            // The programs have the old machine save once more after the new one is built.
+            first.Cmos.Write(new byte[] { 6, 6, 6, 6 });
+            first.SaveNonVolatileMemory();
+            Assert.That(File.ReadAllBytes(SetupNvram("A")), Is.EqualTo(new byte[] { 6, 6, 6, 6 }), "a late save of the old machine is A's");
+            Assert.That(File.ReadAllBytes(SetupNvram("B")), Is.EqualTo(new byte[] { 2, 2, 2, 2 }), "and not B's");
+        }
+
+        /// <summary>
+        /// A BIOS setting changed just before Power Off, not written by the autosave yet, is what
+        /// the machine built again starts with.
+        /// </summary>
+        [Test]
+        public void A_change_just_before_power_off_is_in_the_next_machine()
+        {
+            MakeSetup("A", "1", null, new byte[] { 1, 1, 1, 1 });
+            Stack s = Build();
+            s.Boot.Dispatcher.InvokeText("machine.start " + BoardId + " --setup=A", s.Boot.Context);
+            ((DiskTestMachine)s.Boot.Session.Current!).Cmos.Write(new byte[] { 4, 4, 4, 4 });
+
+            s.Boot.Dispatcher.InvokeText("machine.poweroff", s.Boot.Context);
+
+            Assert.That(((DiskTestMachine)s.Boot.Session.Current!).Cmos.Data, Is.EqualTo(new byte[] { 4, 4, 4, 4 }));
+        }
+
+        /// <summary>
+        /// Two programs with the same board in use, each with its own setup: each program's machine
+        /// saves its BIOS settings into the setup it was started with. Before 2026-12-28 both
+        /// wrote the one folder <c>.in-use</c>.
+        /// </summary>
+        [Test]
+        public void Two_programs_with_different_setups_do_not_mix_their_bios_settings()
+        {
+            MakeSetup("A", "1", null, new byte[] { 1, 1, 1, 1 });
+            MakeSetup("B", "2", null, new byte[] { 2, 2, 2, 2 });
+            Stack one = Build();
+            one.Boot.Dispatcher.InvokeText("machine.start " + BoardId + " --setup=A", one.Boot.Context);
+            DiskTestMachine first = (DiskTestMachine)one.Boot.Session.Current!;
+            MachineBase.NvramDirectoryResolver oneFolders = MachineBase.NvramDirectoryForProgram!;
+
+            Stack two = Build();
+            two.Boot.Dispatcher.InvokeText("machine.start " + BoardId + " --setup=B", two.Boot.Context);
+            DiskTestMachine second = (DiskTestMachine)two.Boot.Session.Current!;
+            second.Cmos.Write(new byte[] { 8, 8, 8, 8 });
+            second.SaveNonVolatileMemory();
+            // The rule is one per program; this test runs both programs in one process.
+            MachineBase.NvramDirectoryForProgram = oneFolders;
+            first.Cmos.Write(new byte[] { 7, 7, 7, 7 });
+            first.SaveNonVolatileMemory();
+
+            Assert.That(File.ReadAllBytes(SetupNvram("A")), Is.EqualTo(new byte[] { 7, 7, 7, 7 }));
+            Assert.That(File.ReadAllBytes(SetupNvram("B")), Is.EqualTo(new byte[] { 8, 8, 8, 8 }));
+        }
+
+        /// <summary>
+        /// Two programs with the same setup: they share its files, so the last change written is
+        /// what the next start reads. A program that changed nothing writes nothing when its
+        /// machine is let go, so it cannot take the other program's change back.
+        /// </summary>
+        [Test]
+        public void Two_programs_with_the_same_setup_keep_the_last_change()
+        {
+            MakeSetup("A", "1", null, new byte[] { 1, 1, 1, 1 });
+            Stack one = Build();
+            one.Boot.Dispatcher.InvokeText("machine.start " + BoardId + " --setup=A", one.Boot.Context);
+            Stack two = Build();
+            two.Boot.Dispatcher.InvokeText("machine.start " + BoardId + " --setup=A", two.Boot.Context);
+            DiskTestMachine second = (DiskTestMachine)two.Boot.Session.Current!;
+            second.Cmos.Write(new byte[] { 8, 8, 8, 8 });
+            two.Settings.SaveBatteryMemory();
+
+            one.Settings.SaveBatteryMemory();
+            Assert.That(File.ReadAllBytes(SetupNvram("A")), Is.EqualTo(new byte[] { 8, 8, 8, 8 }), "the first program changed nothing");
+
+            ((DiskTestMachine)one.Boot.Session.Current!).Cmos.Write(new byte[] { 7, 7, 7, 7 });
+            one.Settings.SaveBatteryMemory();
+            Assert.That(File.ReadAllBytes(SetupNvram("A")), Is.EqualTo(new byte[] { 7, 7, 7, 7 }), "the last change");
         }
 
         /// <summary>

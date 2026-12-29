@@ -12,6 +12,7 @@
 
 using System;
 using System.Runtime.CompilerServices;
+using RetroCore.Abstractions.Memory;
 
 namespace RetroCore.CPU.RiscV
 {
@@ -216,8 +217,9 @@ namespace RetroCore.CPU.RiscV
             {
                 ulong pteAddr = table + ((va >> (PageShift + step * vpnBits)) & ((1ul << vpnBits) - 1)) * (ulong)pteSize;
                 if (((pteAddr + (ulong)(pteSize - 1)) >> 32) != 0) return false;
-                ulong pte = cpu.Bus.ReadMemory32((uint)pteAddr);
-                if (sv39) pte |= (ulong)cpu.Bus.ReadMemory32((uint)pteAddr + 4) << 32;
+                // A look also here: a wrong satp can point at a chip.
+                ulong pte = cpu.Bus.ReadMemory32((uint)pteAddr, ReadFlags.Debugger);
+                if (sv39) pte |= (ulong)cpu.Bus.ReadMemory32((uint)pteAddr + 4, ReadFlags.Debugger) << 32;
                 if ((pte & PTE_V) == 0 || (pte & (PTE_R | PTE_W)) == PTE_W) return false;
                 ulong ppn = sv39 ? (pte >> 10) & 0xFFF_FFFF_FFFFul : pte >> 10;
                 if ((pte & (PTE_R | PTE_X)) == 0)

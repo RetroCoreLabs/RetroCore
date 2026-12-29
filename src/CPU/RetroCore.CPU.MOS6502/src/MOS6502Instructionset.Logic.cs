@@ -48,7 +48,7 @@ namespace RetroCore.CPU.MOS6502
         {
             _regs.State.C = (_regs.FetchedValue & 0x80) != 0;
 
-            store(_regs.FetchedValue);   // Pre-write the read byte back (matters for IO devices).
+            WriteBack();   // Pre-write the read byte back (matters for IO devices).
 
             byte calculated = (byte)(_regs.FetchedValue << 1);
             _regs.State.Z = calculated == 0;
@@ -62,7 +62,7 @@ namespace RetroCore.CPU.MOS6502
         {
             _regs.State.C = (_regs.FetchedValue & 0x01) != 0;
 
-            store(_regs.FetchedValue);
+            WriteBack();
 
             byte calculated = (byte)(_regs.FetchedValue >> 1);
             _regs.State.Z = calculated == 0;
@@ -76,7 +76,7 @@ namespace RetroCore.CPU.MOS6502
         {
             byte calculated = (byte)((_regs.FetchedValue << 1) | (_regs.State.C ? 1 : 0));
 
-            store(_regs.FetchedValue);
+            WriteBack();
 
             _regs.State.C = (_regs.FetchedValue & 0x80) != 0;
             _regs.State.Z = calculated == 0;
@@ -90,7 +90,7 @@ namespace RetroCore.CPU.MOS6502
         {
             byte calculated = (byte)((_regs.FetchedValue >> 1) | (_regs.State.C ? 0x80 : 0));
 
-            store(_regs.FetchedValue);
+            WriteBack();
 
             _regs.State.C = (_regs.FetchedValue & 0x01) != 0;
             _regs.State.Z = calculated == 0;

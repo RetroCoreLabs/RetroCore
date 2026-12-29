@@ -135,7 +135,7 @@ namespace RetroCore.Hosting.Machines.Config
         /// <param name="restart">Build the machine again with it at once.</param>
         /// <param name="discard">Throw away changes to the setup in use that are not saved.</param>
         /// <param name="ctx">Context.</param>
-        [Command("machine.setup.load", Description = "Put a setup of the selected board in use. Like the Setups tab, the machine gets it when it is built again: add --restart, or run machine.poweroff then machine.poweron. Refused while the setup in use has changes not saved, unless --discard.")]
+        [Command("machine.setup.load", Description = "Put a setup of the selected board in use. Like the Setups tab, the machine gets it when it is built again: add --restart, or run machine.poweroff then machine.poweron. Refused while the setup in use has changes not saved, unless --discard; BIOS settings are saved by themselves and never refuse it.")]
         public void Load(
             [Arg(Name = "name", Description = "The setup's name, as machine.setup.list shows it.", Required = true)] string name,
             [Opt(Name = "restart", Description = "Build the machine again with the setup now and power it on (machine.poweroff, then machine.poweron), also when it was powered off.")] bool restart,
@@ -169,7 +169,7 @@ namespace RetroCore.Hosting.Machines.Config
         /// Saves the running settings and BIOS settings into the setup in use.
         /// </summary>
         /// <param name="ctx">Context.</param>
-        [Command("machine.setup.save", Description = "Save the selected board's running settings and BIOS settings into the setup in use (the Setups tab's Save over on the setup in use).")]
+        [Command("machine.setup.save", Description = "Save the selected board's running settings into the setup in use (the Setups tab's Save over on the setup in use). BIOS settings are saved by themselves.")]
         public void Save(ICommandContext ctx)
         {
             if (!TryBoard(ctx, out MachineConfigStore store, out MachineConfigKey key)) return;

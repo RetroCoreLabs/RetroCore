@@ -88,6 +88,51 @@ namespace RetroCore.CPU.MC68K
         }
 
         /// <summary>
+        /// The physical address <see cref="TranslateAddress"/> would give now, for a debugger.
+        /// </summary>
+        /// <remarks>
+        /// The same order as <see cref="TranslateAddress"/>, the translations it has kept included, because the
+        /// program uses those until they are flushed. Nothing is kept, nothing is thrown, and the tables are read
+        /// without any effect on the machine.
+        /// </remarks>
+        /// <param name="cpu">
+        /// The CPU state with the MMU registers. Not changed.
+        /// </param>
+        /// <param name="logicalAddr">
+        /// The logical address.
+        /// </param>
+        /// <param name="physicalAddr">
+        /// The physical address; the logical one with the MMU off.
+        /// </param>
+        /// <returns>
+        /// False when no page maps the address: an access of the program would be a bus error.
+        /// </returns>
+        internal static bool TryLook(ref CpuState cpu, uint logicalAddr, out uint physicalAddr)
+        {
+            physicalAddr = logicalAddr;
+            if (cpu.MmuEnabled == 0 || CheckTTR(ref cpu, logicalAddr, out _)) return true;
+            if (cpu.AtcValid != 0 && (logicalAddr >> cpu.AtcPsBits) == cpu.AtcVpage)
+            {
+                physicalAddr = cpu.AtcPhysBase | (logicalAddr & ((1u << cpu.AtcPsBits) - 1u));
+                return true;
+            }
+
+            if (cpu.MmuTlbTag != null)
+            {
+                int ps = (int)((cpu.TC >> 20) & 0xF);
+                uint tag = ((logicalAddr >> ps) << 1) | (cpu.SupervisorFlag != 0 ? 1u : 0u);
+                int slot = (int)(tag & (TlbSize - 1));
+                if (cpu.MmuTlbTag[slot] == tag)
+                {
+                    physicalAddr = cpu.MmuTlbPhys[slot] | (logicalAddr & ((1u << ps) - 1u));
+                    return true;
+                }
+            }
+
+            return Mc68030Pmmu.WalkPageTables(ref cpu, logicalAddr, look: true, out physicalAddr, out _, out _);
+        }
+
+        /// <summary>
         /// Allocate the per-CPU software-TLB arrays and mark every slot empty. Called lazily the
         /// first time an MMU-on translation happens after construction or reset (which leave the
         /// <see cref="CpuState"/> arrays null).

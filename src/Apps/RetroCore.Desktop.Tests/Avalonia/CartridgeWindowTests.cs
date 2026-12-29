@@ -109,6 +109,27 @@ namespace RetroCore.Desktop.Tests.Avalonia
         }
 
         [AvaloniaTest]
+        public void CartridgeWithAButton_HasItInTheWindow()
+        {
+            ButtonCartMachine machine = new ButtonCartMachine();
+            machine.Card = new RomCartridge(new byte[0x2000], 0xC000, "Freezer.rom");
+            CartridgeWindow window = new CartridgeWindow(machine);
+            try
+            {
+                window.Show();
+                Click(LogicalTreeSearch.ButtonsCaptioned(window, "Freeze")[0]);
+                Assert.That(machine.Pressed, Is.EqualTo(new[] { "Freeze" }));
+
+                Click(LogicalTreeSearch.ButtonsCaptioned(window, "Eject")[0]);
+                Assert.That(LogicalTreeSearch.ButtonsCaptioned(window, "Freeze").Count, Is.EqualTo(0), "gone with the cartridge");
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
+        [AvaloniaTest]
         public void MachineWithoutASlot_SaysSo()
         {
             CartridgeWindow window = new CartridgeWindow(new StubMachine(new SystemBus()));
@@ -152,7 +173,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
         /// A machine with a cartridge slot holding whatever card the test puts in.
         /// </summary>
         [CartridgeSupport(SupportsHotSwap = false, RequiresReset = true, FileExtensions = ".rom,.ccc")]
-        private sealed class CartMachine : StubMachine, ICartridgeMachine
+        private class CartMachine : StubMachine, ICartridgeMachine
         {
             private static readonly CartridgeDescriptor[] Catalogue =
             {
@@ -187,6 +208,22 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 bool had = Card != null;
                 Card = null;
                 return had;
+            }
+        }
+
+        /// <summary>
+        /// The same machine with a cartridge that has a freeze button.
+        /// </summary>
+        private sealed class ButtonCartMachine : CartMachine, ICartridgeButtonMachine
+        {
+            public List<string> Pressed { get; } = new List<string>();
+
+            public IReadOnlyList<string> CartridgeButtons => Card == null ? new string[0] : new[] { "Freeze" };
+
+            public bool PressCartridgeButton(string name)
+            {
+                Pressed.Add(name);
+                return true;
             }
         }
     }

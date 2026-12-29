@@ -98,16 +98,31 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(c.ReadDataTag(va) & 1u, Is.EqualTo(1u));
         }
 
-        [Test]
-        public void Flush_ThatDependsOnTheSupervisorBit_Throws()
+        // Table 55 (page 206), with S = the tag's ACC is 6 or 7 (SPARC V8 Table I-2, page 266,
+        // "the supervisor tag bit", and page 250). The line is of context 5.
+        [TestCase(MicroSparc2Caches.LineFlushType.Page, 5u, 5u, true)]
+        [TestCase(MicroSparc2Caches.LineFlushType.Page, 5u, 6u, false)]
+        [TestCase(MicroSparc2Caches.LineFlushType.Page, 6u, 6u, true)]
+        [TestCase(MicroSparc2Caches.LineFlushType.Segment, 5u, 6u, false)]
+        [TestCase(MicroSparc2Caches.LineFlushType.Segment, 7u, 6u, true)]
+        [TestCase(MicroSparc2Caches.LineFlushType.Region, 5u, 6u, false)]
+        [TestCase(MicroSparc2Caches.LineFlushType.Region, 7u, 6u, true)]
+        [TestCase(MicroSparc2Caches.LineFlushType.Context, 5u, 5u, true)]
+        [TestCase(MicroSparc2Caches.LineFlushType.Context, 5u, 6u, false)]
+        [TestCase(MicroSparc2Caches.LineFlushType.Context, 6u, 5u, false)]
+        [TestCase(MicroSparc2Caches.LineFlushType.User, 5u, 6u, true)]
+        [TestCase(MicroSparc2Caches.LineFlushType.User, 6u, 5u, false)]
+        public void Flush_FollowsTheSupervisorPagesAndTheContext(MicroSparc2Caches.LineFlushType type, uint acc, uint context, bool flushed)
         {
             MicroSparc2Caches c = new MicroSparc2Caches();
             uint va = 0x0045_6040u;
-            c.WriteDataTag(va, (va & 0xFFFF_E000u) | (5u << 4) | 1u);
+            c.WriteDataTag(va, (va & 0xFFFF_E000u) | (5u << 4) | (acc << 1) | 1u);
+            c.WriteInstructionTag(va, (va & 0xFFFF_C000u) | (5u << 4) | (acc << 1) | 1u);
 
-            // Same page, another context: the result rests on Table 55's "S".
-            Assert.Throws<NotSupportedException>(() => c.FlushLine(MicroSparc2Caches.LineFlushType.Page, va, 6u));
-            Assert.Throws<NotSupportedException>(() => c.FlushLine(MicroSparc2Caches.LineFlushType.User, va, 5u));
+            c.FlushLine(type, va, context);
+
+            Assert.That(c.ReadDataTag(va) & 1u, Is.EqualTo(flushed ? 0u : 1u), "data cache");
+            Assert.That(c.ReadInstructionTag(va) & 1u, Is.EqualTo(flushed ? 0u : 1u), "instruction cache");
         }
 
         [Test]

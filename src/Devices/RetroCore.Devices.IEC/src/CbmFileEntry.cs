@@ -53,13 +53,14 @@ namespace RetroCore.Devices.IEC
             Closed = closed;
         }
 
-        /// <summary>The three-letter type mnemonic (PRG/SEQ/USR/REL/DEL).</summary>
+        /// <summary>The three-letter type mnemonic (PRG/SEQ/USR/REL/CBM/DEL).</summary>
         public string TypeName => Type switch
         {
             CbmFileType.SEQ => "SEQ",
             CbmFileType.PRG => "PRG",
             CbmFileType.USR => "USR",
             CbmFileType.REL => "REL",
+            CbmFileType.CBM => "CBM",
             _ => "DEL"
         };
     }

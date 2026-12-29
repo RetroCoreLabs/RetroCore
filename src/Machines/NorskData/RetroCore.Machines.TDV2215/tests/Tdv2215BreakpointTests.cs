@@ -22,6 +22,14 @@ namespace RetroCore.Machines.TDV2215.Tests
         [Test]
         public void Tdv2215() => Check(TestMachine.New());
 
+        /// <summary>A data breakpoint on a plain address stops the machine.</summary>
+        [Test]
+        public void ADataBreakpoint_StopsTheMachine()
+        {
+            TDV2215Machine machine = TestMachine.New();
+            LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For8080(Program, Program + 0x40));
+        }
+
         private static void Check(TDV2215Machine machine)
         {
             for (int i = 0; i < Code.Length; i++) machine.MemoryMap.WriteByte((ushort)(Program + i), Code[i]);

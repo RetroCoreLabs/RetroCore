@@ -167,22 +167,164 @@ namespace RetroCore.CPU.MC68K
         }
 
         /// <summary>
-        /// Translates the address of one bus cycle, or raises the fault.
+        /// Asks the plug-in translator for the physical address.
         /// </summary>
-        /// <param name="cpu">CPU state; its translator is set.</param>
-        /// <param name="addr">Masked logical address.</param>
-        /// <param name="kind">Read, write or instruction fetch.</param>
-        /// <param name="space">The space of the physical address.</param>
-        /// <returns>The physical address.</returns>
+        /// <param name="cpu">
+        /// The CPU's state, with the function code of the access.
+        /// </param>
+        /// <param name="addr">
+        /// The logical address.
+        /// </param>
+        /// <param name="kind">
+        /// Read, write or instruction fetch.
+        /// </param>
+        /// <param name="pa">
+        /// The physical address.
+        /// </param>
+        /// <param name="space">
+        /// The space of the physical bus.
+        /// </param>
+        /// <param name="fault">
+        /// The reason, when it refuses.
+        /// </param>
+        /// <returns>
+        /// False when the translator refuses: a fault, or a debugger that watches (see
+        /// <see cref="LogicalAccessWatch"/>). The caller goes on in <see cref="RefusedRead"/> or
+        /// <see cref="RefusedWrite"/>.
+        /// </returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static uint Translate(ref CpuState cpu, uint addr, AccessKind kind, out int space)
+        private static bool Translate(ref CpuState cpu, uint addr, AccessKind kind, out uint pa, out int space, out TranslationFault fault)
         {
-            if (!cpu.Translator!.Translate(addr, kind, cpu.FunctionCode, out uint pa, out space, out TranslationFault fault))
+            return cpu.Translator!.Translate(addr, kind, cpu.FunctionCode, out pa, out space, out fault);
+        }
+
+        /// <summary>
+        /// A read the translator refused: a bus error, or an access a debugger watches.
+        /// </summary>
+        /// <param name="cpu">
+        /// The CPU's state.
+        /// </param>
+        /// <param name="fault">
+        /// The reason.
+        /// </param>
+        /// <param name="addr">
+        /// The logical address.
+        /// </param>
+        /// <param name="kind">
+        /// Read or instruction fetch.
+        /// </param>
+        /// <param name="bytes">
+        /// The size of the bus cycle: 1, 2 or 4.
+        /// </param>
+        /// <returns>
+        /// The data.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static uint RefusedRead(ref CpuState cpu, TranslationFault fault, uint addr, AccessKind kind, int bytes)
+        {
+            uint pa = LocateWatched(ref cpu, fault, addr, kind, out LogicalAccessWatch watch, out int space);
+            if (bytes != 4 && cpu.AccessClock != null) ReportAccess(ref cpu, pa, false);
+            uint value;
+            if (watch.Inner != null)
             {
-                throw new Cpu68KTrapException(FaultToTrap(fault), cpu.PC, cpu.PPC, addr, isRead: kind != AccessKind.Write);
+                value = bytes switch
+                {
+                    1 => cpu.PhysicalBus!.ReadPhysical(pa, space),
+                    2 => cpu.PhysicalBus!.ReadPhysical16(pa, space),
+                    _ => cpu.PhysicalBus!.ReadPhysical32(pa, space),
+                };
+            }
+            else
+            {
+                value = bytes switch
+                {
+                    1 => cpu.Bus.ReadMemory(pa),
+                    2 => cpu.Bus.ReadMemory16(pa),
+                    _ => cpu.AccessClock != null ? ClockedReadLong(ref cpu, pa) : cpu.Bus.ReadMemory32(pa),
+                };
             }
 
-            return pa;
+            if (kind != AccessKind.InstructionFetch) watch.Report(ref cpu, addr, value, bytes, isWrite: false);
+            else if (((cpu.PC - (uint)bytes) & cpu.AddressMask) == addr) watch.LeaveIfDone(ref cpu); // PC is past the last word already
+            return value;
+        }
+
+        /// <summary>
+        /// A write the translator refused: a bus error, or an access a debugger watches.
+        /// </summary>
+        /// <param name="cpu">
+        /// The CPU's state.
+        /// </param>
+        /// <param name="fault">
+        /// The reason.
+        /// </param>
+        /// <param name="addr">
+        /// The logical address.
+        /// </param>
+        /// <param name="value">
+        /// The data, in the low bytes.
+        /// </param>
+        /// <param name="bytes">
+        /// The size of the bus cycle: 1, 2 or 4.
+        /// </param>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void RefusedWrite(ref CpuState cpu, TranslationFault fault, uint addr, uint value, int bytes)
+        {
+            uint pa = LocateWatched(ref cpu, fault, addr, AccessKind.Write, out LogicalAccessWatch watch, out int space);
+            if (bytes != 4 && cpu.AccessClock != null) ReportAccess(ref cpu, pa, true);
+            if (watch.Inner != null)
+            {
+                if (bytes == 1) cpu.PhysicalBus!.WritePhysical(pa, space, (byte)value);
+                else if (bytes == 2) cpu.PhysicalBus!.WritePhysical16(pa, space, (ushort)value);
+                else cpu.PhysicalBus!.WritePhysical32(pa, space, value);
+            }
+            else if (bytes == 1) cpu.Bus.WriteMemory(pa, (byte)value);
+            else if (bytes == 2) cpu.Bus.WriteMemory16(pa, (ushort)value);
+            else if (cpu.AccessClock != null) ClockedWriteLong(ref cpu, pa, value);
+            else cpu.Bus.WriteMemory32(pa, value);
+
+            watch.Report(ref cpu, addr, value, bytes, isWrite: true);
+        }
+
+        /// <summary>
+        /// The physical address of a watched access, by the way the machine has without the watch.
+        /// </summary>
+        /// <param name="cpu">
+        /// The CPU's state.
+        /// </param>
+        /// <param name="fault">
+        /// The reason.
+        /// </param>
+        /// <param name="addr">
+        /// The logical address.
+        /// </param>
+        /// <param name="kind">
+        /// Read, write or instruction fetch.
+        /// </param>
+        /// <param name="watch">
+        /// The watch.
+        /// </param>
+        /// <param name="space">
+        /// The space of the physical bus.
+        /// </param>
+        /// <returns>
+        /// The physical address. A fault is thrown as the CPU's bus error.
+        /// </returns>
+        private static uint LocateWatched(ref CpuState cpu, TranslationFault fault, uint addr, AccessKind kind, out LogicalAccessWatch watch, out int space)
+        {
+            if (cpu.Translator is LogicalAccessWatch found)
+            {
+                watch = found;
+                space = 0;
+                if (found.Inner == null)
+                {
+                    return cpu.MmuEnabled != 0 ? MmuTranslator.TranslateAddress(ref cpu, addr, isRead: kind != AccessKind.Write) : addr;
+                }
+
+                if (found.Inner.Translate(addr, kind, cpu.FunctionCode, out uint pa, out space, out fault)) return pa;
+            }
+
+            throw new Cpu68KTrapException(FaultToTrap(fault), cpu.PC, cpu.PPC, addr, isRead: kind != AccessKind.Write);
         }
 
         /// <summary>Translates one byte bus cycle and reads it.</summary>
@@ -192,7 +334,7 @@ namespace RetroCore.CPU.MC68K
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static byte TranslatedRead8(ref CpuState cpu, uint addr)
         {
-            uint pa = Translate(ref cpu, addr, AccessKind.Read, out int space);
+            if (!Translate(ref cpu, addr, AccessKind.Read, out uint pa, out int space, out TranslationFault fault)) return (byte)RefusedRead(ref cpu, fault, addr, AccessKind.Read, 1);
             if (cpu.AccessClock != null) ReportAccess(ref cpu, pa, false);
             return cpu.PhysicalBus!.ReadPhysical(pa, space);
         }
@@ -205,7 +347,7 @@ namespace RetroCore.CPU.MC68K
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static ushort TranslatedRead16(ref CpuState cpu, uint addr, AccessKind kind)
         {
-            uint pa = Translate(ref cpu, addr, kind, out int space);
+            if (!Translate(ref cpu, addr, kind, out uint pa, out int space, out TranslationFault fault)) return (ushort)RefusedRead(ref cpu, fault, addr, kind, 2);
             if (cpu.AccessClock != null) ReportAccess(ref cpu, pa, false);
             return cpu.PhysicalBus!.ReadPhysical16(pa, space);
         }
@@ -225,7 +367,7 @@ namespace RetroCore.CPU.MC68K
                 return (hi << 16) | lo;
             }
 
-            uint pa = Translate(ref cpu, addr, AccessKind.InstructionFetch, out int space);
+            if (!Translate(ref cpu, addr, AccessKind.InstructionFetch, out uint pa, out int space, out TranslationFault fault)) return RefusedRead(ref cpu, fault, addr, AccessKind.InstructionFetch, 4);
             return cpu.PhysicalBus!.ReadPhysical32(pa, space);
         }
 
@@ -253,7 +395,7 @@ namespace RetroCore.CPU.MC68K
                 return (hi << 16) | lo;
             }
 
-            uint pa = Translate(ref cpu, addr, AccessKind.Read, out int space);
+            if (!Translate(ref cpu, addr, AccessKind.Read, out uint pa, out int space, out TranslationFault fault)) return RefusedRead(ref cpu, fault, addr, AccessKind.Read, 4);
             return cpu.PhysicalBus!.ReadPhysical32(pa, space);
         }
 
@@ -264,9 +406,14 @@ namespace RetroCore.CPU.MC68K
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void TranslatedWrite8(ref CpuState cpu, uint addr, byte value)
         {
-            uint pa = Translate(ref cpu, addr, AccessKind.Write, out int space);
-            if (cpu.AccessClock != null) ReportAccess(ref cpu, pa, true);
-            cpu.PhysicalBus!.WritePhysical(pa, space, value);
+            if (Translate(ref cpu, addr, AccessKind.Write, out uint pa, out int space, out TranslationFault fault))
+            {
+                if (cpu.AccessClock != null) ReportAccess(ref cpu, pa, true);
+                cpu.PhysicalBus!.WritePhysical(pa, space, value);
+                return;
+            }
+
+            RefusedWrite(ref cpu, fault, addr, value, 1);
         }
 
         /// <summary>Translates one word bus cycle and writes it.</summary>
@@ -276,9 +423,14 @@ namespace RetroCore.CPU.MC68K
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void TranslatedWrite16(ref CpuState cpu, uint addr, ushort value)
         {
-            uint pa = Translate(ref cpu, addr, AccessKind.Write, out int space);
-            if (cpu.AccessClock != null) ReportAccess(ref cpu, pa, true);
-            cpu.PhysicalBus!.WritePhysical16(pa, space, value);
+            if (Translate(ref cpu, addr, AccessKind.Write, out uint pa, out int space, out TranslationFault fault))
+            {
+                if (cpu.AccessClock != null) ReportAccess(ref cpu, pa, true);
+                cpu.PhysicalBus!.WritePhysical16(pa, space, value);
+                return;
+            }
+
+            RefusedWrite(ref cpu, fault, addr, value, 2);
         }
 
         /// <summary>Translates and writes a long.</summary>
@@ -305,8 +457,13 @@ namespace RetroCore.CPU.MC68K
                 return;
             }
 
-            uint pa = Translate(ref cpu, addr, AccessKind.Write, out int space);
-            cpu.PhysicalBus!.WritePhysical32(pa, space, value);
+            if (Translate(ref cpu, addr, AccessKind.Write, out uint pa, out int space, out TranslationFault fault))
+            {
+                cpu.PhysicalBus!.WritePhysical32(pa, space, value);
+                return;
+            }
+
+            RefusedWrite(ref cpu, fault, addr, value, 4);
         }
 
         // ── Reporting each access to the clock (CpuState.AccessClock) ──────

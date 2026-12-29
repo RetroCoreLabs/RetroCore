@@ -17,4 +17,8 @@
   <!-- The Z80 zexall/zexdoc CP/M programs (Frank Cringle exerciser) are not kept in the
        source code. The CpuZ80CpmDiagnosticTests fixture reads them from the data folder
        (TestData/CpmPrograms) through the shared TestDataFiles helper. -->
+  <ItemGroup>
+    <!-- Notes of what a CPU tells a debugger of its data accesses. -->
+    <Compile Include="..\..\..\eng\test-helpers\LogicalAccessNotes.cs" Link="Helpers\LogicalAccessNotes.cs" />
+  </ItemGroup>
 </Project>

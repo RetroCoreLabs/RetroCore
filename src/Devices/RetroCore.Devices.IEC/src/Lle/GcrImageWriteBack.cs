@@ -57,7 +57,7 @@ namespace RetroCore.Devices.IEC.Lle
     /// (<see cref="CbmDiskImage.CanBecomeDoubleSided"/>); the drive mechanism does not write
     /// side two of such a disk at all (<see cref="SecondSideCannotBeWritten"/>).</para>
     /// </remarks>
-    public sealed class GcrImageWriteBack
+    public sealed class GcrImageWriteBack : IGcrWriteBack
     {
         // Most sectors on a track (zone 3).
         private const int MaxSectors = 21;
@@ -111,6 +111,9 @@ namespace RetroCore.Devices.IEC.Lle
 
         /// <summary>The image that receives the sectors.</summary>
         public CbmDiskImage Image => _image;
+
+        /// <summary>The image's file, or <see langword="null"/> when it has none.</summary>
+        public string? FilePath => _image.BackingPath;
 
         /// <summary>
         /// True when side two of this disk can never be kept: the image has 40 tracks, and a

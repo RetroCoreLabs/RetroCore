@@ -18,7 +18,7 @@ namespace RetroCore.Machines.Base
     /// brings the whole environment back — the running application, the RAM disk, open documents. The host
     /// contract is: after attaching the machine, set <see cref="PersistStateAcrossSessions"/> to
     /// <see langword="true"/> and call <see cref="TryResumeSavedState"/> before the first run; on exit, the
-    /// usual <c>SaveNonVolatileMemory(force: true)</c> flush writes the final image. Off by default so unit
+    /// usual <c>SaveNonVolatileMemory()</c> writes the final image when something changed. Off by default so unit
     /// tests never touch disk.
     /// </remarks>
     public interface IPersistentSessionMachine

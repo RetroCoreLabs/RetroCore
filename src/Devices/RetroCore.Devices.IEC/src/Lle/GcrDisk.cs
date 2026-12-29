@@ -61,6 +61,10 @@ namespace RetroCore.Devices.IEC.Lle
         // GCR tracks per side, index = (physical track - 1). Side 1 is null until it is needed.
         private readonly GcrTrack[] _side0;
         private GcrTrack[]? _side1;
+
+        // What a head standing between two tracks finds on side 0: index = the track before it - 1. Null when
+        // the disk comes from an image of whole tracks, and null entries where a .g64 file has nothing.
+        private readonly GcrTrack?[]? _between;
         private readonly int _trackCount;
 
         // The side the head reads and writes (0 or 1).
@@ -72,7 +76,8 @@ namespace RetroCore.Devices.IEC.Lle
         // The head's position in HALF-TRACKS (0 = track 1, 2 = track 2, …). The 1541/1571 stepper
         // moves one half-track per coil-phase change, and it takes TWO half-steps to cross one full
         // track — so a single half-step must NOT round to a track move on its own. We accumulate
-        // half-steps here and derive _currentTrack from it; data lives only on the full (even) tracks.
+        // half-steps here and derive _currentTrack from it; data lives on the full (even) tracks, and on the
+        // odd ones only where _between has it.
         private int _headHalfTrack;
 
         /// <summary>Construct a single-sided GCR disk from its already-built per-track streams (track 1 = index 0).</summary>
@@ -90,6 +95,20 @@ namespace RetroCore.Devices.IEC.Lle
         /// <exception cref="ArgumentNullException"><paramref name="side0Tracks"/> is null.</exception>
         /// <exception cref="ArgumentException">A side is empty, or the two sides differ in track count.</exception>
         public GcrDisk(GcrTrack[] side0Tracks, GcrTrack[]? side1Tracks)
+            : this(side0Tracks, side1Tracks, null)
+        {
+        }
+
+        /// <summary>Construct a GCR disk that can also have data between the tracks of its first side.</summary>
+        /// <param name="side0Tracks">The tracks of side 0 in physical order (track 1 = index 0).</param>
+        /// <param name="side1Tracks">The tracks of side 1 in the same order, or <c>null</c> for a single-sided disk.</param>
+        /// <param name="betweenTracks">
+        /// The half tracks of side 0 (track 1.5 = index 0), as many as <paramref name="side0Tracks"/>, or <c>null</c>.
+        /// Where there is none, a head between two tracks reads the one with the lower number.
+        /// </param>
+        /// <exception cref="ArgumentNullException"><paramref name="side0Tracks"/> is null.</exception>
+        /// <exception cref="ArgumentException">A side is empty, or the numbers of tracks differ.</exception>
+        public GcrDisk(GcrTrack[] side0Tracks, GcrTrack[]? side1Tracks, GcrTrack?[]? betweenTracks)
         {
             ArgumentNullException.ThrowIfNull(side0Tracks);
             if (side0Tracks.Length == 0)
@@ -100,6 +119,11 @@ namespace RetroCore.Devices.IEC.Lle
             {
                 throw new ArgumentException("both sides must have the same number of tracks", nameof(side1Tracks));
             }
+            if (betweenTracks != null && betweenTracks.Length != side0Tracks.Length)
+            {
+                throw new ArgumentException("there must be as many half tracks as tracks", nameof(betweenTracks));
+            }
+            _between = betweenTracks;
             _trackCount = side0Tracks.Length;
             _side0 = WithUnformattedRest(side0Tracks);
             _side1 = side1Tracks != null ? WithUnformattedRest(side1Tracks) : null;
@@ -127,7 +151,18 @@ namespace RetroCore.Devices.IEC.Lle
         public int CurrentTrack => _currentTrack;
 
         /// <summary>The <see cref="GcrTrack"/> the head is currently over, on the selected side.</summary>
-        public GcrTrack CurrentTrackData => _side == 0 ? _side0[_currentTrack - 1] : SecondSide()[_currentTrack - 1];
+        public GcrTrack CurrentTrackData
+        {
+            get
+            {
+                if (_side != 0)
+                {
+                    return SecondSide()[_currentTrack - 1];
+                }
+                GcrTrack? between = _between != null && (_headHalfTrack & 1) != 0 ? _between[_currentTrack - 1] : null;
+                return between ?? _side0[_currentTrack - 1];
+            }
+        }
 
         /// <summary>Get a track of side 0 by 1-based number (1..<see cref="LastHeadTrack"/>).</summary>
         /// <param name="track">1-based track number.</param>
@@ -156,6 +191,11 @@ namespace RetroCore.Devices.IEC.Lle
             return side == 0 ? _side0[track - 1] : SecondSide()[track - 1];
         }
 
+        /// <summary>What side 0 has between a track and the next one.</summary>
+        /// <param name="track">1-based number of the track before it.</param>
+        /// <returns>The half track, or <see langword="null"/> when the disk has none there.</returns>
+        public GcrTrack? GetHalfTrackAfter(int track) => _between?[track - 1];
+
         /// <summary>
         /// Chooses the surface the head reads and writes. The head arm does not move and
         /// the disk keeps its angle.
@@ -180,8 +220,8 @@ namespace RetroCore.Devices.IEC.Lle
         /// <summary>
         /// Move the head <paramref name="halfTracks"/> half-tracks (signed: + = toward the
         /// centre / higher track numbers, − = toward the rim). The stepper moves in
-        /// half-track increments; this drive models full tracks only, so half-track moves round
-        /// to the nearest full track and the head clamps at track 1 and <see cref="LastHeadTrack"/>.
+        /// half-track increments. Between two tracks the head finds the half track when the disk has
+        /// one there, otherwise the track with the lower number. The head clamps at track 1 and <see cref="LastHeadTrack"/>.
         /// The disk keeps its angle.
         /// </summary>
         /// <param name="halfTracks">Signed half-track delta.</param>
@@ -190,6 +230,7 @@ namespace RetroCore.Devices.IEC.Lle
             // ACCUMULATE half-steps — the head moves one half-track per coil-phase change, and the
             // genuine 1571 ROM seeks by issuing one half-step at a time. Tracking a half-track
             // position and deriving the full track from it means two half-steps cross one full track.
+            GcrTrack left = CurrentTrackData;
             _headHalfTrack += halfTracks;
 
             // Clamp to the physical limits: half-track 0 = track 1 (the rim stop), the inner limit is
@@ -204,14 +245,11 @@ namespace RetroCore.Devices.IEC.Lle
                 _headHalfTrack = maxHalf;
             }
 
-            // Data lives only on the full (even half-track) positions; an odd half-track sits between
-            // two tracks. We model full tracks, so map the half-track to its nearest full track.
-            int newTrack = (_headHalfTrack >> 1) + 1;
-            if (newTrack != _currentTrack)
+            _currentTrack = (_headHalfTrack >> 1) + 1;
+            GcrTrack now = CurrentTrackData;
+            if (now != left)
             {
-                GcrTrack left = CurrentTrackData;
-                _currentTrack = newTrack;
-                CurrentTrackData.ContinueFrom(left);
+                now.ContinueFrom(left);
             }
         }
 
@@ -241,8 +279,16 @@ namespace RetroCore.Devices.IEC.Lle
         /// <returns>The track in its new form.</returns>
         public GcrTrack ChangeRate(int zone)
         {
-            GcrTrack track = CurrentTrackData.AtOtherRate(GcrSpeedZone.TrackBytes(zone));
-            (_side == 0 ? _side0 : SecondSide())[_currentTrack - 1] = track;
+            GcrTrack old = CurrentTrackData;
+            GcrTrack track = old.AtOtherRate(GcrSpeedZone.TrackBytes(zone));
+            if (old == GetTrack(_side, _currentTrack))
+            {
+                (_side == 0 ? _side0 : SecondSide())[_currentTrack - 1] = track;
+            }
+            else
+            {
+                _between![_currentTrack - 1] = track;
+            }
             return track;
         }
 

@@ -1,6 +1,6 @@
 # Sun-4m machine port — TODO
 
-**Next:** Phase 2: the SS4. The SS5 reaches ok (2026-11-04, `SunProm_ReachesOkPrompt_OnTheSs5Board("ss5")`: the network boot, Stop-A, ok on ttya after 704 M instructions; on 2026-12-28 also on the screen of a TurboGX+ card, `Sun4mSs5CardTests`). `ss4.bin` reaches ok after 223.8 M instructions through "Level 15 Interrupt" (2026-12-27): its write to the TCX card, which is not built, times out (BUGS.md, SS5 machine row). The full start needs the TCX card (phase 2 item 3). Then the Classic (no PROM on disk).
+**Next:** a screen for the SS10 and the SS20 (the cgfourteen is not built; today they use ttya). The LX, SS4, SS5, SS10 and SS20 start SunOS 4.1.4 from disk to a login (2026-12-28, `Sun4mSunOsFromDiskTests`). The Classic is skipped, no boot ROM found.
 
 ## Plan: phases and open items (order decided 2026-10-31; one machine at a time; shared parts: ask the owning session first)
 
@@ -25,18 +25,18 @@ The machines must run as fast as the host allows (Ronny, 2026-11-03). Profile of
 
 1. [ ] **microSPARC-II MMU** - `Chips.Sun` `MicroSparc2Mmu` exists (2026-11-02, from the microSPARC-II User's Manual, Sun, Rev 1.1 July 1994, archive.org item "SPARCDocs"; 18 tests in `MicroSparc2MmuSpecTests`, among them the exact TLB entry `ss5.bin` writes). Wired into `Sun4mSs5Machine` (item 3). Why `ss5.bin` halts after 92 instructions on `Sun4mMachine` (measured with `SunProm_DumpFirstSteps`): it loads TLB entries by hand through ASI 6 (Table 41, page 120), each mapping the PROM page it runs in by its PROM offset (virtual 0xC000 to physical 0x7000C000), then clears BM and sets EN in one store; that needs a chip that resets at PC 0 in boot mode (Table 40, page 116), and `Sun4mMachine` starts at 0xFFD00000 with a plain SRMMU for OpenBIOS. The rules the manual leaves open throw (BUGS.md row "microSPARC-II MMU").
 2. [ ] **microSPARC-II caches and memory controller** (16 KB instruction, 8 KB data; the LX's `MicroSparcCacheArrays` / `MicroSparcMemorySystem` are the microSPARC-I's 4 KB / 2 KB). Built 2026-11-02: `MicroSparc2Caches` (the tag and data arrays, ASIs 0x0C to 0x0F, the line flushes of ASIs 0x10 to 0x14 by Table 55) and `MicroSparc2DramBank` (8 banks of 32 MB, section 8.2; a partly filled bank repeats, an empty bank returns what the data lines last carried, and a word store drives both words of the 64-bit bus, Figure 8.1 and page 128). The reserved tag bits read back as written (Ronny, 2026-11-02). The lookup is built (`MicroSparc2CachePath`, 2026-11-02: chapters 6 and 7, write-through, a store miss fills only for a user store with SA set (Table 22), the fill orders of Tables 44 and 45, the non-cached cases of 6.11 and page 138, FLUSH). Left: whether the context takes part in a hit (it throws), ASI 0x39, parity.
-3. [ ] **SS5 machine** on the real PROM (ss5.bin reaches ok on 2026-11-04 after the network boot and Stop-A; ss4.bin reaches ok early, see Next): `Sun4mSs5Machine` (2026-11-02) has the CPU (PSR IMPL 0 / VER 4, page 48; 8 windows), `MicroSparc2Mmu`, `MicroSparc2ControlSpace` (Table 30, built from section 5.7; the fault registers, a non-zero trigger and the VA mask read throw), the 8 DRAM banks, the boot PROM and the 89C105 registers at the LX offsets (the PROM's fourth instruction reads 0x71F00000), the SBus timeout and the 89C105 error acknowledge on CPU reads (`Ncr89C105AddressMap`). It stops with the address on anything not built yet. The PROM passes its 2 to 3 second keyboard wait (about 181.8 million instructions at one clock each), the MID write, the cache tag clear, the memory sizing, the TLB register test, the I/O TLB flush-all and address-flush tests, and its SBus timeout (0x7CC00000) and error acknowledge (0x71400300) tests. Its own file, because another session is changing `Sun4mLxMachine` (SCSI drive models); the 89C105 wiring it repeats from the LX moves into one shared place once that work lands. Built since: the microSPARC-II FPU (`SparcFpuModel.MicroSparc2`), the SBus time of counter/timer reads and of PROM byte cycles, the 82077, the ESP and DMA2 registers, the AFX present register. Left: the AFAR with no fault held, DMA through the IOMMU, LANCE, the TCX, the keyboard replies, memory parity and Table 5 instruction timing (BUGS.md row "Sun-4m SS5 machine"). Then `SunProm_ReachesOkPrompt` (ss4) on `ss4.bin` - the config still names `ss5.bin` for the SS4 - and `SS5_SunPromToOk_NeverSetsNoFault`.
+3. [ ] **SS5 machine** on the real PROM (ss5.bin reaches ok on 2026-11-04 after the network boot and Stop-A; ss4.bin reaches ok early, see Next): `Sun4mSs5Machine` (2026-11-02) has the CPU (PSR IMPL 0 / VER 4, page 48; 8 windows), `MicroSparc2Mmu`, `MicroSparc2ControlSpace` (Table 30, built from section 5.7; the fault registers, a non-zero trigger and the VA mask read throw), the 8 DRAM banks, the boot PROM and the 89C105 registers at the LX offsets (the PROM's fourth instruction reads 0x71F00000), the SBus timeout and the 89C105 error acknowledge on CPU reads (`Ncr89C105AddressMap`). It stops with the address on anything not built yet. The PROM passes its 2 to 3 second keyboard wait (about 181.8 million instructions at one clock each), the MID write, the cache tag clear, the memory sizing, the TLB register test, the I/O TLB flush-all and address-flush tests, and its SBus timeout (0x7CC00000) and error acknowledge (0x71400300) tests. Its own file, because another session is changing `Sun4mLxMachine` (SCSI drive models); the 89C105 wiring it repeats from the LX moves into one shared place once that work lands. Built since: the microSPARC-II FPU (`SparcFpuModel.MicroSparc2`), the SBus time of counter/timer reads and of PROM byte cycles, the 82077, the ESP and DMA2 registers, the AFX present register. Left: the AFAR with no fault held, DMA through the IOMMU, LANCE, the keyboard replies, memory parity and Table 5 instruction timing (BUGS.md row "Sun-4m SS5 machine"). Then `SunProm_ReachesOkPrompt` (ss4) on `ss4.bin` - the config still names `ss5.bin` for the SS4 - and `SS5_SunPromToOk_NeverSetsNoFault`.
 4. [ ] Classic: not tested yet, no boot ROM found. SKIPPED until one is found (Ronny, 28 December 2026). It is on the LX's board since 2026-12-27 (`Sun4mClassicMachine`). Left then: its CG3 in slot 3 and its Am79C30A audio (BUGS.md row).
 5. [ ] Check the SS5 ESP device ID (S4-DMA) against an SS5 document.
-6. [ ] Check the SS4 and Classic IDPROM machine types (BUGS.md row; the SS10 and SS20 are checked, both 0x72).
-7. [ ] SunOS from disk to a login on the SS5.
+6. [ ] Check the Classic's IDPROM machine type (BUGS.md row; the others are checked).
+7. [x] SunOS from disk to a login on the SS5 (2026-12-28, `Sun4mSunOsFromDiskTests`): by itself after `setenv diag-switch? false`, twice in a row, with a clean `halt` between.
 
 ### Phase 3: SPARCstation 20 (SuperSPARC)
 
 1. [ ] Find the MXCC (TMS390Z55) and SPARCstation 10/20 board documents (the Viking TMS390Z50 manual, Sun 800-4510-02, is on disk; no MXCC or MBus-to-SBus bridge document was found on disk, on bitsavers or on the web, 2026-11-17).
 2. [ ] **SS10 and SS20 on their own PROMs** (BUGS.md rows "Sun-4m SS10 / SS20 on the real Sun PROM"): both reach their banner on ttya, test memory and wait for the network, and come to `ok` with L1-A, or with a BREAK once the console is on ttya; the whole power-on self test, which runs with `diag-switch?` true (the first start sets it) or without a keyboard, passes on both (2026-12-28). Open: MFSR.FT after a probe that fails (Viking manual 4.11.7.1); the error of a cache line written back to where no memory is (4.12.5, page 111); the alternate spaces without a chip behind them; DVMA through the bridge's TLB.
-3. [ ] Then, as the PROM reaches them: stores entering the store buffer when MCNTL.SB = 1 (4.12), DVMA to cached lines (Table 4-8; throws today), the rest of SUNW,sx (SS20; only its soft reset is built), the DMA2 and SLAVIO interrupts to the CPU on the SS20 interrupt levels, 16 MB and 32 MB SIMMs, a VSIMM.
-4. [ ] SunOS to a login (the PROM comes to `ok`, 2026-12-28).
+3. [ ] Then, as the PROM reaches them: stores entering the store buffer when MCNTL.SB = 1 (4.12), the rest of SUNW,sx (SS20; only its soft reset is built), the DMA2 and SLAVIO interrupts to the CPU on the SS20 interrupt levels, 16 MB and 32 MB SIMMs, a VSIMM.
+4. [x] SunOS 4.1.4 from its disk to a login on ttya, `halt`, and a second start without a repair (2026-12-28, `Sun4mSunOsFromDiskTests`).
 5. [ ] SS10 / SS20 second CPU, last.
 
 ### Phase 4: Sun-4c (SS1, SS1+, SS2, IPX)
@@ -81,12 +81,11 @@ Measured 2026-10-28:
 Work, in order. Every item is checked against the reference documents before it is built.
 
 1. **SRMMU, what is left.** Access checks, the fault status register and the ASI 0x03 probe now follow SPARC V8 Appendix H (`Chips.Sun` `SrmmuSpecTests`). Still wrong:
-   - **NF = 1 still traps.** The spec says a fault on any ASI but 9 only updates FSR/FAR. `IAddressTranslator` has no "fault, but no trap" result, and the CPU side (`CPU.SPARC`) belongs to the Sun-4c session right now.
+   - **NF = 1 still traps** on the board OpenBIOS runs on; the SS10 and SS20 follow the rule since 2026-12-28 (`SuperSparcMmu.FaultTraps`). The spec says a fault on any ASI but 9 only updates FSR/FAR. `IAddressTranslator` has no "fault, but no trap" result, and the CPU side (`CPU.SPARC`) belongs to the Sun-4c session right now.
    - **LDA / STA with ASI 8 to 0xB are not translated.** The default branch of the `Sun4mMachine` AsiRead / AsiWrite dispatcher sends the VA to the bus as a PA. Sun-4c translates these itself in its own dispatcher. The trap half is shared: `SPARCCpu.SignalAccessError` picked the instruction trap for an LDA/STA with ASI 8 or 9, and the Sun-4c session is fixing that in CPU.SPARC (a `Fetching` flag). After that lands, translate ASI 8 to 0xB in the Sun-4m dispatcher.
    - Not modelled: a bus error while walking the tables (FT 4 with EBE), IMPL / VER being read-only, and reset clearing only E and PSO.
    - A segment or region flush (ASI 0x03 write, type 1 or 2) clears only the one TLB slot of its first page.
 2. **LANCE DMA and the DMA2 Ethernet channel.** The IOMMU and the ESP DMA error now follow the TI TMS390S10 microSPARC Reference Guide (IOPTE, IOCR, IBAR, Table 4.19, the RANGE check; `Chips.Sun` `Sun4mIommuSpecTests`) and the NCR89C100 DMA2 "Memory Errors" text: a failed translation is an SBus error to the DMA master, which sets D_ERR_PEND, interrupts and stops (`SunESPBoardDmaErrorTests`). Still missing:
-   - LANCE `DmaIn` / `DmaOut` are never wired on Sun-4m, and the DMA2 Ethernet channel (E_CSR) is not modelled, so LANCE DMA does not go through the IOMMU.
    - The SS5 has a microSPARC-II. Only the microSPARC-I reference guide was found (the microSPARC-II one is a 6-page data sheet), so the IOMMU is built from microSPARC-I and its match to the SS5 is not verified.
    - The SBus slot configuration registers (0x1010-0x101C) are kept as plain storage; their bypass bit is not modelled. The arbiter enable at 0x1008 is not in Table 4.18.
 3. **Disk boot.** No test mounts a disk and runs `boot disk0`. `Chips.Ncr` S1 says the target side is missing, but `Devices.SCSI` already answers INQUIRY / READ CAPACITY / READ(10) and boots SunOS on the Sun-3, so S1 may be out of date. A test will tell.
@@ -184,8 +183,8 @@ once enabled, DVMA addresses MUST go through `Sun4mIommu.Translate`
 before reaching memory.
 - [ ] Route `_espBoard.DmaWrite` / `DmaRead` callbacks through
       `_iommu.Translate(pa, kind)` when enabled.
-- [ ] LANCE DMA same hook (won't fire until network boot, but wire
-      now to avoid asymmetry).
+- [x] LANCE DMA through the DMA2 Ethernet channel and the IOMMU (`Sun4mDma2`,
+      `DvmaReadByte` / `DvmaWriteByte`); SunOS on the LX pings over it (2026-12-28).
 - [ ] NUnit test: configure IOMMU with a known IOPTE, DMA-read from
       translated VA, assert backing store byte matches.
 
@@ -228,7 +227,6 @@ home per item. Sun4m's SunOS boot blocks on these:
   Not boot-blocking; addresses the 2 fps interactive observation.
 
 ### Out of scope for "SunOS boots"
-- TCX framebuffer (cgthree is enough for the console).
 - SS10 / SS20 second CPU.
 - CS4231 audio.
 - i82077 floppy.
@@ -371,7 +369,6 @@ Status:
 
 Open Phase-3 polish:
 - Bus-mapped IOMMU register window at `0x10000000`. Today PROM can't reach the IOMMU via a normal supervisor-data load (only the wired ESP DMA path uses it). Add an `IIODevice` wrapper that forwards reads/writes to `_iommu.ReadRegister` / `WriteRegister` and install it at the canonical address.
-- LANCE Ethernet DMA — once `SunLance` exposes DMA callbacks similar to `SunESPBoard`, route them through the IOMMU the same way.
 - A bad DVMA address does not touch the IOMMU AFSR: the microSPARC reference guide says the AFSR is "used only for PIO operations". The error goes back to the DMA master as an SBus error acknowledge (ESP: D_ERR_PEND, see item 2 at the top). A PIO fault setting the AFSR is not modelled.
 
 ## Phase 4 — SLAVIO chipset
@@ -409,27 +406,17 @@ Acceptance: a counter IRQ wakes PROM from its idle loop; PROM reaches its self-t
 
 **~~Next blocker out of Phase 4:~~ DONE** — every SLAVIO + IOMMU register window is bus-installed at its canonical OBIO address through the `Chips.Sun.Sun4mBus.*` adapter family. PROM-style `bus.ReadMemory32(0x71E10008)` etc. land on the chip's register accessors via the buffered `MmioRegisterAdapter` (which fires clear-on-read side-effects exactly once per 32-bit access). 6 bus-install tests in `Sun4mBusInstallTests.cs` pin the full chain end-to-end: bus → adapter → chip → IRQ → SPARC PendingIPL.
 
-## Phase 5 — MK48T08 NVRAM (DONE), SunTcx framebuffer (DEFERRED)
+## Phase 5 — MK48T08 NVRAM (DONE), SunTcx framebuffer (DONE)
 
 ### Phase 5a — MK48T08 (DONE)
 
 `Chips.Mostek/src/Mostek48T08.cs` — thin subclass of `Mostek48T02` with `nvramSize=8192`. Clock window at the very top (0x1FF8..0x1FFF). Sun-4m machine swapped from the `Mostek48T02(2048)` placeholder to `Mostek48T08(0x71200000)`. 4 chip tests pin the size, name, and extended-region NVRAM round-trip; existing 51 Sun-4m + IDPROM-seeding tests all stay green.
 
-### Phase 5b — SunTcx framebuffer (DEFERRED)
+### Phase 5b — SunTcx framebuffer (DONE 2026-12-28)
 
-**Why deferred:** the existing `SunCgThree` placeholder install at 0x50000000 already satisfies the boot-critical path — PROM probes for *some* framebuffer at the SBus slot 1 base; cgthree's S4-register IDs (`0x01` at offset 0) are enough for PROM's "is a display present" check. Full TCX is a ~600-line port (`hw/display/tcx.c`) covering 8/24-bit color planes, Bt458 RAMDAC, hardware cursor, and blit acceleration — none of which is exercised until we have a host renderer reading TCX's specific planes.
-
-**When to do it:** wire up after Phase 6 boots a real PROM and we add the host-side display backend (SDL / Avalonia). At that point TCX vs cgthree is a visible quality difference; today it's invisible.
-
-**Implementation steps when picked up:**
-
-1. New `SunTcx` class in `Chips.Sun`. 8-bit color (1024×768 default) plus optional 24-bit mode + accelerated blit (8+24).
-2. Register window at 0x50000000, VRAM at 0x50800000, separate control banks (THC/DHC/TEC/DAC).
-3. Bt458-style RAMDAC (CLUT — could share code with `SunCgFour` / `SunCgSix` if a common helper is worthwhile).
-4. Replace the cgthree placeholder install in `Sun4mMachine.BuildBundle`.
-5. Reference: the TCX register description (the boot-critical surface is small — register window + DAC + 8-bit VRAM).
-
-Acceptance: PROM reaches its OpenBoot banner on the actual TCX framebuffer, OS shows a console.
+`Chips.Sun` `SunTcx`, 8-bit colour, on the SPARCstation 4's board (`Sun4mTcxCard`, SBus slot 2). The self test
+in the machine's own PROM passes and SunOS 4.1.4 uses it as `tcx0`. Not built: the 24-bit TCX. The board
+OpenBIOS runs on (`Sun4mMachine`) keeps its cgthree.
 
 ## Phase 6 — Boot bring-up (LOADER DONE, BOOT TESTS PENDING)
 

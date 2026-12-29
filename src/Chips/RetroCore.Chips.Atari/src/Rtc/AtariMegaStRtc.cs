@@ -40,6 +40,12 @@ namespace RetroCore.Chips.Atari.Rtc
     /// expects). Time is taken from an injectable <see cref="RtcTimeProvider"/> so
     /// unit tests can assert against a fixed instant.
     /// </para>
+    /// <para>
+    /// The machine keeps no file for this chip. Its register table (Ricoh data sheet EK-086-9908,
+    /// "Address mapping") has the time, the alarm, the clock output, the 12/24-hour choice and the
+    /// leap-year counter, and no RAM a program could keep settings in. Of these only the time is
+    /// modelled, and that is the host's; the two minute latches only answer TOS's test for the chip.
+    /// </para>
     /// </remarks>
     [Chip(32_768,
         Name = "RP5C15 RTC",

@@ -200,8 +200,8 @@ namespace RetroCore.Hosting.Machines.Config
         }
 
         /// <summary>
-        /// Says which folder a machine keeps its battery-backed memory in: the running folder of
-        /// its board's setup in use. Give this to <see cref="MachineBase.NvramDirectoryForProgram"/>.
+        /// Says which folder a machine keeps its battery-backed memory in: that of the setup it was
+        /// built with. Give this to <see cref="MachineBase.NvramDirectoryForProgram"/>.
         /// </summary>
         /// <param name="machine">The machine asking, possibly still in its constructor.</param>
         /// <returns>The folder, or null for the machine home's Nvram folder.</returns>
@@ -212,14 +212,7 @@ namespace RetroCore.Hosting.Machines.Config
             MachineAttribute? described = machine.GetDescription();
             if (described == null || string.IsNullOrEmpty(described.Id)) return null;
             MachineConfigKey key = new MachineConfigKey(RetroCorePaths.GetMachineFolderName(machine.GetType()), described.Id);
-            // A machine being built, not the one running: a setup put in use while the old machine
-            // ran has its BIOS settings copied in now, after the old one has stopped and written
-            // its own, so the old machine cannot overwrite them.
-            if (!ReferenceEquals(machine, _applied))
-            {
-                store.Setups.TakePendingNvram(key);
-            }
-            return store.Setups.InUseNvramFolder(key);
+            return store.Setups.NvramFolderOf(key, machine);
         }
 
         /// <summary>
@@ -262,23 +255,31 @@ namespace RetroCore.Hosting.Machines.Config
                     + "Save them with machine.setup.save, or throw them away with machine.setup.load \"" + setupName.Trim() + "\" --discard.";
                 return false;
             }
-            // The machine running now writes its BIOS settings first, so its later write at stop has
-            // nothing new to write and cannot overwrite the new setup's (the Setups tab does the same).
-            FlushRunningNvram();
-            // The BIOS settings go in when the next machine is built.
+            // The machine running now keeps its own setup's BIOS settings; those of this setup go in
+            // when the next machine is built.
             return store.LoadSetup(key, setupName, out problem, nvramWhenNextMachineIsBuilt: true);
         }
 
         /// <summary>
-        /// Writes the battery-backed memory of the machine started last into the running folder of
-        /// its setup in use now, on the machine's thread. Done before a setup is saved (so the
-        /// setup gets the BIOS settings as they are) and before another setup is put in use.
+        /// Writes the battery-backed memory of the machine started last into its setup now, on the
+        /// machine's thread. Done before a setup is saved, so a new setup made from the running
+        /// machine gets the BIOS settings as they are.
         /// </summary>
         public void FlushRunningNvram()
         {
             if (_applied is MachineBase running)
             {
                 Run(() => running.SaveNonVolatileMemory(force: true));
+            }
+        }
+
+        /// <inheritdoc/>
+        public void SaveBatteryMemory()
+        {
+            // Only what changed: a second program with the same setup may have saved since.
+            if (_applied is MachineBase running)
+            {
+                Run(() => running.SaveNonVolatileMemory());
             }
         }
 

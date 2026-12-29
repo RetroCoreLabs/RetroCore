@@ -33,9 +33,9 @@ namespace RetroCore.Devices.IEC.Tests
             AssertKind(kinds[0], "1541", "Commodore 1541 (HLE)", IecDeviceCategory.Drive, 8, 11, false, ".d64");
             AssertKind(kinds[1], "1571", "Commodore 1571 (HLE)", IecDeviceCategory.Drive, 8, 11, false, ".d64", ".d71");
             AssertKind(kinds[2], "1581", "Commodore 1581 (HLE)", IecDeviceCategory.Drive, 8, 11, false, ".d81");
-            AssertKind(kinds[3], "lle1571", "Commodore 1571 (genuine ROM / LLE)", IecDeviceCategory.Drive, 8, 11, false, ".d64", ".d71");
+            AssertKind(kinds[3], "lle1571", "Commodore 1571 (genuine ROM / LLE)", IecDeviceCategory.Drive, 8, 11, false, ".d64", ".d71", ".g64");
             AssertKind(kinds[4], "lle1581", "Commodore 1581 (genuine ROM / LLE)", IecDeviceCategory.Drive, 8, 11, false, ".d81");
-            AssertKind(kinds[5], "lle1541", "Commodore 1541 (genuine ROM / LLE)", IecDeviceCategory.Drive, 8, 11, false, ".d64");
+            AssertKind(kinds[5], "lle1541", "Commodore 1541 (genuine ROM / LLE)", IecDeviceCategory.Drive, 8, 11, false, ".d64", ".g64");
             AssertKind(kinds[6], "cmdhd", "CMD HD hard drive (real boot ROM)", IecDeviceCategory.Drive, 8, 30, false, ".dhd");
             AssertKind(kinds[7], "dir", "Directory floppy (host folder as disk)", IecDeviceCategory.Drive, 8, 11, true, ".d64", ".d71", ".d81");
             AssertKind(kinds[8], "printer-mps803", "Commodore MPS-803 printer", IecDeviceCategory.Printer, 4, 7, false);

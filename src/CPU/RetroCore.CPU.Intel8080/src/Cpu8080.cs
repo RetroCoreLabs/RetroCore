@@ -8,6 +8,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using RetroCore.Abstractions;
+using RetroCore.Abstractions.Bus;
 using RetroCore.Abstractions.Memory;
 using RetroCore.CPU.Base;
 
@@ -182,6 +183,16 @@ namespace RetroCore.CPU.Intel8080
         /// 4-13 and 4-14 (figure 4-11) for the 8080.
         /// </remarks>
         private const int HaltStateClocks = 1;
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The stack is data too.
+        /// </remarks>
+        public override bool WatchLogicalAccesses(MemoryAccessedHandler? handler)
+        {
+            _inst.DataBus = DataBusFor(handler);
+            return true;
+        }
 
         /// <summary>Hardware-reset the CPU — delegates to base (clears IRQ latch, StopMode, counters) then resets the 8080 register file.</summary>
         public override void Reset()

@@ -32,6 +32,11 @@ namespace RetroCore.Chips.Amd
         /// <summary>The wrapped LANCE chip.</summary>
         private readonly Am7990Lance _chip;
 
+        /// <summary>
+        /// Length of the Ethernet frame check sequence.
+        /// </summary>
+        private const int FcsBytes = 4;
+
         /// <summary>The controller's stable name (device alias).</summary>
         private readonly string _name;
 
@@ -90,10 +95,26 @@ namespace RetroCore.Chips.Amd
 
         // ── Private methods ──
 
-        /// <summary>Re-raises a LANCE transmit as the uniform <see cref="FrameTransmitted"/> event.</summary>
+        /// <summary>
+        /// Re-raises a LANCE transmit as the uniform <see cref="FrameTransmitted"/> event.
+        /// </summary>
+        /// <remarks>
+        /// The LANCE gives the packet as it is on the wire, and the last four bytes there are the
+        /// frame check sequence: the chip's own, or the software's when MODE bit DTCR is set. A
+        /// host network takes a frame without it, 1514 bytes at most (<c>IEthernetBackend</c>).
+        /// </remarks>
+        /// <param name="data">
+        /// The packet, with its frame check sequence.
+        /// </param>
+        /// <param name="length">
+        /// Its length in bytes.
+        /// </param>
         private void OnChipTransmit(byte[] data, int length)
         {
-            FrameTransmitted?.Invoke(data, 0, length);
+            if (length > FcsBytes)
+            {
+                FrameTransmitted?.Invoke(data, 0, length - FcsBytes);
+            }
         }
     }
 }
