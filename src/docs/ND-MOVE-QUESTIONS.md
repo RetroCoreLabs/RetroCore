@@ -127,7 +127,7 @@ reasoning, not a test run.
 
 ## 2. What is red, and why
 
-The Norsk Data package compiles: 0 errors. **A normal run of both test projects is green (2026-12-29): ND-100 1219 / 0 / 10, cards 708 / 0 / 4.** Of the tests that run only on request, two of the TPE floppy are red: CONFIGURATION (one error, on the HDLC card, left out by decision 72) and the Ethernet program (its tests 12 and 22). Its MEMORY program is not run unless Ronny asks: five of six parts end without an error, the sixth had not ended after 30 minutes. Each is named in `src/BUGS.md`.
+The Norsk Data package compiles: 0 errors. **A normal run of both test projects is green (2026-12-29): ND-100 1219 / 0 / 10, cards 717 / 0 / 4.** Of the tests that run only on request, two of the TPE floppy are red: CONFIGURATION (one error, on the HDLC card, left out by decision 72) and the Ethernet program (its tests 12 and 22). Its MEMORY program is not run unless Ronny asks: five of six parts end without an error, the sixth had not ended after 30 minutes. Each is named in `src/BUGS.md`.
 
 Red only among the tests that run on request, and **red the same way in the old repository** (run there the same day). So these are not faults of the move; their cause is not found. All eight are named in `src/BUGS.md`:
 

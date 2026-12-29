@@ -755,6 +755,48 @@ namespace RetroCore.Buses.NDBus.Tests
         }
 
         /// <summary>
+        /// Ten kilobytes in forty frames of 256 bytes: every frame arrives, in order, byte for byte.
+        /// (DMA_BLAST_MultiBuffer_LargeTransfer only prints whether its data is right: its send list has
+        /// eight words between the blocks where the card's list has four, so one block of five is sent.)
+        /// </summary>
+        [TestCase(TransportMode.IN_MEMORY)]
+        [TestCase(TransportMode.TCP_LEGACY)]
+        [TestCase(TransportMode.SERIAL_FAKE)]
+        public void DMA_TenKilobytes_EveryByteArrivesInOrder(TransportMode mode)
+        {
+            const int frames = 40;
+            const int frameSize = 256;
+            CreateMachine(mode);
+            machine2.InitializeDMA();
+            machine2.SetupReceiveDMA(0xA000, 1000, frames + 2);
+            machine1.InitializeDMA(secondary_address: 0xff);
+            WaitForMachinesToConnect();
+
+            byte[] all = HDLCDmaHelper.GeneratePatternData(frames * frameSize, seed: 0x1234);
+            List<ControlBlock> blocks = new List<ControlBlock>(frames);
+            for (int f = 0; f < frames; f++)
+            {
+                blocks.Add(new ControlBlock(all.AsSpan(f * frameSize, frameSize).ToArray(), KeyFlags.BlockToBeTransmitted, true, true));
+            }
+            machine1.SendControlBlocks(blocks);
+
+            var ii = new InterruptInfo();
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (machine2.ReceivedBuffers.Count < frames && waited.ElapsedMilliseconds < 20000)
+            {
+                ii.Clear();
+                machine1.Clock(ii);
+                machine2.Clock(ii);
+            }
+
+            Assert.That(machine2.ReceivedBuffers.Count, Is.EqualTo(frames), "frames received");
+            for (int f = 0; f < frames; f++)
+            {
+                Assert.That(machine2.ReceivedBuffers[f], Is.EqualTo(all.AsSpan(f * frameSize, frameSize).ToArray()), "frame " + f);
+            }
+        }
+
+        /// <summary>
         /// Test DMA BLAST mode bidirectional communication - PRIORITY FOCUS
         /// </summary>
         [Test]
@@ -1065,7 +1107,10 @@ namespace RetroCore.Buses.NDBus.Tests
                 }
             };
 
-            for (int i = 0; i < requiredTicks; i++)
+            // Over TCP the bytes travel on host threads, so that takes host time, not ticks: the loop goes
+            // on past its ticks until all is sent and something has come in, 20 seconds at most.
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < requiredTicks || (mode != TransportMode.IN_MEMORY && !(transmissionComplete && bytesReceived > 0) && waited.ElapsedMilliseconds < 20000); i++)
             {
                 // Clock both machines - use ClockRaw to preserve interrupt state for HandleInterrupts callbacks
                 machine1.ClockRaw(interruptInfo1);
@@ -1159,7 +1204,7 @@ namespace RetroCore.Buses.NDBus.Tests
                 else
                 {
                     // For TCP modes, check actual completion
-                    if (transmissionComplete && (bytesReceived >= TOTAL_DATA_SIZE || i > requiredTicks * 0.9))
+                    if (transmissionComplete && (bytesReceived >= TOTAL_DATA_SIZE || (bytesReceived > 0 && i > requiredTicks * 0.9)))
                     {
                         receptionComplete = true;
                         Console.WriteLine($"[TCP] Completion detected after {i} ticks");

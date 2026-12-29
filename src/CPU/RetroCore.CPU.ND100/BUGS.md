@@ -111,4 +111,6 @@ Read in the code, not fixed, and not seen to fail. Also listed in `Nuget/BUGS.md
 - **`TelnetServerV2`:** never closes the socket of a client it has accepted.
   Mended in this repository 2026-12-29; the old repository still has it.
 - **`DMA_BLAST_MultiBuffer_LargeTransfer(TCP_LEGACY)`:** uses a fixed tick budget for a transfer
-  that goes over TCP (same kind of fault as entry 6). It passed in 20 of 20 runs; not changed.
+  that goes over TCP (same kind of fault as entry 6). It passed in 20 of 20 runs; not changed there.
+  Here (2026-12-29) the test waits for the transfer itself, and `DMA_TenKilobytes_EveryByteArrivesInOrder`
+  checks every byte of ten kilobytes; the old test only prints whether its data is right.
