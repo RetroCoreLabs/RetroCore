@@ -134,6 +134,12 @@ namespace RetroCore.Machines.MacClassic
         /// Scan <paramref name="romsDirectory"/> for a ROM file whose first
         /// four bytes (big-endian uint32) match <paramref name="expectedChecksum"/>.
         /// </summary>
+        /// <remarks>
+        /// Two files can state the same checksum: a patched ROM keeps the four bytes of the original,
+        /// but its contents no longer add up to them, and the ROM's own self test then stops the
+        /// start. A file whose contents add up is therefore taken before one that only states the
+        /// number, whatever their names; the latter is used when there is nothing better.
+        /// </remarks>
         /// <param name="romsDirectory">Directory containing candidate <c>*.rom</c> / <c>*.bin</c> files.</param>
         /// <param name="expectedChecksum">Checksum to look for (see <c>CHECKSUM_MAC_*</c> constants).</param>
         /// <param name="romData">On success, the matched ROM bytes; on failure, <c>Array.Empty</c>.</param>
@@ -155,6 +161,7 @@ namespace RetroCore.Machines.MacClassic
             if (files.Length == 0)
                 files = Directory.GetFiles(romsDirectory, "*.bin");
 
+            string statesItOnly = string.Empty;
             for (int i = 0; i < files.Length; i++)
             {
                 string file = files[i];
@@ -165,6 +172,16 @@ namespace RetroCore.Machines.MacClassic
 
                     uint checksum = ((uint)data[0] << 24) | ((uint)data[1] << 16) |
                                     ((uint)data[2] << 8) | data[3];
+
+                    if (checksum == expectedChecksum && SumOfContents(data) != checksum)
+                    {
+                        if (statesItOnly.Length == 0)
+                        {
+                            statesItOnly = file;
+                            romData = data;
+                        }
+                        continue;
+                    }
 
                     if (checksum == expectedChecksum)
                     {
@@ -181,9 +198,33 @@ namespace RetroCore.Machines.MacClassic
                 }
             }
 
+            if (statesItOnly.Length != 0)
+            {
+                Logger.Log($"[MacRomLoader] {Path.GetFileName(statesItOnly)} states checksum 0x{expectedChecksum:X8}, but its contents do not add up to it (a patched ROM?). Used, as there is no other.",
+                           Logger.LogLevel.Warning);
+                return true;
+            }
+
             Logger.Log($"[MacRomLoader] No ROM with checksum 0x{expectedChecksum:X8} found in {romsDirectory}",
                        Logger.LogLevel.Warning);
             return false;
+        }
+
+        /// <summary>
+        /// Adds up the contents of a ROM image: every big-endian 16-bit word after the four bytes
+        /// that state the checksum, as the ROM's own self test does.
+        /// </summary>
+        /// <param name="romBytes">
+        /// ROM image bytes.
+        /// </param>
+        /// <returns>
+        /// The sum, which in an unchanged Macintosh ROM is the number in its first four bytes.
+        /// </returns>
+        public static uint SumOfContents(ReadOnlySpan<byte> romBytes)
+        {
+            uint sum = 0;
+            for (int i = 4; i + 1 < romBytes.Length; i += 2) sum += (uint)((romBytes[i] << 8) | romBytes[i + 1]);
+            return sum;
         }
 
         /// <summary>Compute the big-endian uint32 checksum of a ROM image.</summary>

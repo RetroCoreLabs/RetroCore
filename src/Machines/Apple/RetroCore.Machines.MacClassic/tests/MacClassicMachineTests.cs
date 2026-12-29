@@ -205,6 +205,31 @@ namespace RetroCore.Machines.MacClassic.Tests
             Assert.That(checksum, Is.EqualTo(MacRomLoader.CHECKSUM_MAC_PLUS_V3));
         }
 
+        // A patched ROM still states the checksum of the original. Its name comes first here, as it
+        // did in the folder where the Macintosh Plus was started with it and stopped in its self test.
+        [Test]
+        public void RomLoader_TakesTheRomThatAddsUp_BeforeAPatchedOneWithTheSameNumber()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "MacRomLoader-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try
+            {
+                byte[] stock = { 0x00, 0x00, 0x33, 0x33, 0x11, 0x11, 0x22, 0x22 };
+                byte[] patched = { 0x00, 0x00, 0x33, 0x33, 0x11, 0x11, 0x22, 0x99 };
+                File.WriteAllBytes(Path.Combine(folder, "a patched.ROM"), patched);
+                Assert.That(MacRomLoader.TryLoadRomByChecksum(folder, 0x3333, out byte[] only), Is.True);
+                Assert.That(only, Is.EqualTo(patched), "the patched one when there is no other");
+
+                File.WriteAllBytes(Path.Combine(folder, "b stock.ROM"), stock);
+                Assert.That(MacRomLoader.TryLoadRomByChecksum(folder, 0x3333, out byte[] found), Is.True);
+                Assert.That(found, Is.EqualTo(stock));
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
         [Test]
         public void RomLoader_GetExpectedChecksum_KnownConfigs()
         {
