@@ -142,6 +142,6 @@ The converted `rom-maps/MacIIciROM.lst.txt` file marks **all 2081** Apple names 
    `E:\Dev\Emulators\68k\68k-mac-rom-maps\scripts\RemoveImportedRomLabels.py`  
    (Ghidra **Script Manager** → run; keeps names in `MacIIci_KEEP_SYMBOLS.txt` + any real non-`FUN_*` functions)
 
-4. Cross-reference `BIOS_POST_Walkthrough.md` and `SCC_DIAGNOSTIC_MONITOR.md`.
+4. Cross-reference `SCC_DIAGNOSTIC_MONITOR.md`.
 
 ---

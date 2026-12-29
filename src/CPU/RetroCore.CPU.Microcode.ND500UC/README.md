@@ -23,5 +23,4 @@ Sources of truth:
   conditions), `$RETRO_REPOS\ND500UC\docs\FIELD-EXTRACTION-NOTES.md`, and
   `$RETRO_REPOS\ND500UC\docs\ND500-CPU-DEEP-DIVE-2026-08-10.md`.
 
-See `docs\TICK-MODEL.md` for exactly what is implemented, what is a counted no-op,
-and what throws `NotImplementedException`.
+Microcode fields that are not built throw `NotImplementedException`.

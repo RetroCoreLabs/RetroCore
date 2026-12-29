@@ -32,7 +32,7 @@ The monitor is **not** a separate binary protocol on the wire for basic commands
 
 **Stall mechanism (CONFIDENCE: HIGH):** At `ROM+0x42AA4`, if D7 bit 16 is clear (no byte received), branch to `ROM+0x42B28` → poll trampoline → `SCC_Poll_ChA_RR0_RxByte` forever. With no serial peer, Z8530 RR0 RxReady stays 0.
 
-**Upstream cause:** Emulator enters this path because Phase 2.5/4 chip-presence POST failed, not because SCC emulation is wrong. See `BIOS_POST_Walkthrough.md` Phase 2.5.
+**Upstream cause:** Emulator enters this path because Phase 2.5/4 chip-presence POST failed, not because SCC emulation is wrong.
 
 ---
 

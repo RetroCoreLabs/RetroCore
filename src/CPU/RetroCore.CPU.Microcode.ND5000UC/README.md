@@ -16,7 +16,7 @@ every macro instruction, trap, and mailbox operation runs as genuine microcode.
 | `tests` | NUnit suite; validates against the real images in `tests\MC` |
 | `tests\MC` | `MICRO-5800-A30/B30.DATA` control-store images + `.LABE` symbol files (copied from the ND5000UC corpus) |
 | `tools\ND5000FieldGen` | Code generator: `tools\microcode-5000-def.json` → `src\Generated\*.g.cs` |
-| `docs` | Big hardware documentation (linked from `<remarks>` blocks, per house rules) — see `docs\TICK-MODEL.md` |
+| `docs` | Big hardware documentation (linked from `<remarks>` blocks) |
 
 ## Single source of truth
 

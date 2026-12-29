@@ -44,7 +44,6 @@ RetroCore.CPU.Microcode.ND5000UC\
 ├── RetroCore.CPU.Microcode.ND5000UC.sln
 ├── README.md
 ├── docs\
-│   ├── TICK-MODEL.md                  ← the flattened pipeline contract (living spec)
 │   ├── DISPATCH-MAP.md                ← IMAP research report (agent-produced, evidence chains)
 │   ├── dispatch-map-b30.json          ← 1035-opcode reconstructed IMAP table
 │   └── ND5000-MICROCODE-CPU-COMPREHENSIVE-2026-07-19.md   ← this document
@@ -94,8 +93,7 @@ dotnet run --project tools\ND5000FieldGen -- dispatch docs\dispatch-map-b30.json
 
 The real ND-5000 runs a 4-level pipeline (I/M/A/F) with branch prediction. The emulator
 flattens it: **one complete microword per `Tick()`**, in this phase order, with the
-program-visible pipeline effects carried as explicit one-word latches. (The full
-contract with all calibration proofs lives in `docs\TICK-MODEL.md`.)
+program-visible pipeline effects carried as explicit one-word latches.
 
 1. **Trap divert** — a pending trap forces µPC := octal 100 (the fixed vector).
 2. **Memory phase** — READ consumes the EA latched by the *previous* word's ADACT
@@ -310,7 +308,6 @@ mystery.
 
 | Document | Content |
 |---|---|
-| `docs\TICK-MODEL.md` (this package) | The flattened-pipeline contract with all calibration proofs — the engine's living spec |
 | `docs\DISPATCH-MAP.md` (this package) | The IMAP research report: mechanism, evidence chains, honesty boundaries |
 | `$RETRO_REPOS\ND5000UC\docs\ND5000-MICROCODE-CPU-FEASIBILITY-2026-07-19.md` | The original feasibility assessment + P0-P7 plan and decisions |
 | `$RETRO_REPOS\ND5000UC\manual\MICROCODE-FIELDS.md` | The decoded 128-bit field semantics (source of the JSON) |
