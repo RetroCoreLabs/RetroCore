@@ -43,7 +43,7 @@ namespace RetroCore.Media.Catalogue
         // RFC 9309: a crawler should follow at least five redirects to a robots.txt.
         private const int MaxRobotsRedirects = 5;
 
-        private readonly HttpClient _client;
+        private readonly HttpClient? _client;
 
         /// <summary>
         /// Puts one address to a test before it is asked; throws to stop the request.
@@ -69,10 +69,17 @@ namespace RetroCore.Media.Catalogue
         /// </param>
         public HttpMediaCatalogueTransport(TimeSpan timeout)
         {
+            // A web page may not wait for an answer, which is what every request here does. Without a
+            // client the program still has all its other commands; a request says why it cannot run.
+            if (OperatingSystem.IsBrowser()) return;
+
             _client = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false });
             _client.Timeout = timeout;
             _client.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
         }
+
+        private HttpClient Client => _client
+            ?? throw new HttpRequestException("downloads do not work in a web browser; get the file yourself and give it to the machine in the Disks panel");
 
         /// <summary>
         /// The test each address is put to before it is asked, or null for none.
@@ -112,7 +119,7 @@ namespace RetroCore.Media.Catalogue
                 for (int hop = 0; hop <= MaxRobotsRedirects; hop++)
                 {
                     using HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Get, url);
-                    using HttpResponseMessage response = _client.Send(request, HttpCompletionOption.ResponseContentRead);
+                    using HttpResponseMessage response = Client.Send(request, HttpCompletionOption.ResponseContentRead);
                     int status = (int)response.StatusCode;
                     if (IsRedirect(status) && response.Headers.Location != null)
                     {
@@ -138,7 +145,7 @@ namespace RetroCore.Media.Catalogue
             }
             catch (System.Threading.Tasks.TaskCanceledException ex)
             {
-                return new RobotsTxtFetchResult(0, string.Empty, "no answer within " + _client.Timeout.TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture) + " s (" + ex.Message + ")");
+                return new RobotsTxtFetchResult(0, string.Empty, "no answer within " + Client.Timeout.TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture) + " s (" + ex.Message + ")");
             }
         }
 
@@ -177,7 +184,7 @@ namespace RetroCore.Media.Catalogue
             // lets a slow line finish a 109 MB file, but a server that stops sending would block
             // this read for ever. So a watchdog closes the response when no byte has come for one
             // timeout period, and the read then fails instead of hanging.
-            long idleLimit = (long)_client.Timeout.TotalMilliseconds;
+            long idleLimit = (long)Client.Timeout.TotalMilliseconds;
             long lastByte = Environment.TickCount64;
             int stalled = 0;
             long period = Math.Max(50, Math.Min(idleLimit / 4, 5000));
@@ -217,7 +224,7 @@ namespace RetroCore.Media.Catalogue
         /// <inheritdoc />
         public void Dispose()
         {
-            _client.Dispose();
+            _client?.Dispose();
         }
 
         private static bool IsRedirect(int status)
@@ -248,7 +255,7 @@ namespace RetroCore.Media.Catalogue
                 HttpResponseMessage response;
                 try
                 {
-                    response = _client.Send(request, completion);
+                    response = Client.Send(request, completion);
                 }
                 finally
                 {

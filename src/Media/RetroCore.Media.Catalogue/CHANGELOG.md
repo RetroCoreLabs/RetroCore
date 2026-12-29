@@ -15,6 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- **`HttpMediaCatalogueTransport` can be made in a web browser** (2026-12-29). It threw while it was made, and
+  that took every command of the web page with it. A request there fails with the reason.
 - **A SCSI target lists the media of its kind** (2026-12-28). A target takes a hard disk, a tape or a
   CD-ROM; the picker listed the hard disk folder whatever was chosen, called every CD-ROM release a hard
   disk, and copied a downloaded CD-ROM to the hard disk folder, where the machine refused it.
