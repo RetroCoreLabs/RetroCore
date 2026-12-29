@@ -553,7 +553,7 @@ geoWrite and geoPaint save when you choose `quit` in the menu `file`.
 ## 11. What was tested
 
 By tests that start GEOS from the real disks, work it with the mouse and save pictures. They are in
-[tests/Geos](tests/Geos):
+[tests/Geos](https://github.com/RetroCoreLabs/RetroCore/tree/main/src/Machines/Commodore/RetroCore.Machines.C128/tests/Geos):
 
 | What | Test |
 |---|---|

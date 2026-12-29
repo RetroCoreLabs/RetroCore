@@ -62,7 +62,12 @@
           "docs/Ethernet_Networking_Guide.md",
           "docs/OS-Test-Reports.md",
           "Commands/RetroCore.Commands.Mcp/CONNECTING.md",
-          "Machines/Sun/NETWORK.md"
+          "Machines/Sun/NETWORK.md",
+          "Machines/Sun/INSTALL-SUNOS.md",
+          "Machines/Commodore/RetroCore.Machines.C128/GEOS.md",
+          "Machines/Commodore/RetroCore.Machines.C128/GEOS128.md",
+          "Machines/*/Help/**/*.md",
+          "Machines/*/RetroCore.*/src/Help/**/*.md"
         ],
         "exclude": [
           "Apps/**",
@@ -86,7 +91,8 @@
           "*/*/RetroCore.*/LICENSE",
           "*/RetroCore.*/**/*.png",
           "*/*/RetroCore.*/**/*.png",
-          "Machines/Ibm/RetroCore.Machines.S370/docs/s370-map.html"
+          "Machines/Ibm/RetroCore.Machines.S370/docs/s370-map.html",
+          "docs/machines/*/scripts/*"
         ],
         "exclude": [
           "**/bin/**",
