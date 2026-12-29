@@ -516,7 +516,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 ctx.Output.WriteError("Cannot run — supply the required ROM(s) above (use 'machine.rom <slot> <path>' or the ROMs folder), then retry.");
                 return;
             }
-            _runControl?.SetAutoRun(true);
+            _runControl?.RunOn();
             ctx.Output.WriteLine("Running: " + (_session.CurrentEntry?.DisplayName ?? "machine") + ".");
         }
 

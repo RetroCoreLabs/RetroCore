@@ -689,6 +689,37 @@ namespace RetroCore.Commands.BuiltIn.Tests
             Assert.That(ctx.Sink.Tables, Has.Count.EqualTo(1));
         }
 
+        // The lists show an address in the number base the user has chosen.
+        [TestCase("oct", "0x41", "101")]
+        [TestCase("oct", "phys:0x41", "phys:101")]
+        [TestCase("dec", "0x41", "65")]
+        [TestCase("hex", "0x41", "0x41")]
+        [TestCase("oct", "reg:A", "reg:A")]
+        public void BreakList_ShowsTheAddressInTheChosenBase(string radix, string sent, string shown)
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            sink.Handlers[DapCommands.ListInstructionBreakpoints] = _ => new DapResponse
+            {
+                Success = true,
+                Body = new ListInstructionBreakpointsResponseBody
+                {
+                    Breakpoints = new List<Breakpoint> { new Breakpoint { Id = 1, InstructionReference = sent, Verified = true } }
+                }
+            };
+            Numeric.NumericPresentation before = Numeric.currentNumericPresentation;
+            try
+            {
+                d.InvokeText("radix " + radix, ctx);
+                d.InvokeText("break.list", ctx);
+
+                Assert.That(ctx.Sink.Tables[0].Cell(0, 1), Is.EqualTo(shown));
+            }
+            finally
+            {
+                Numeric.currentNumericPresentation = before;
+            }
+        }
+
         // ── Watchpoints ──────────────────────────────────────────────────
 
         [Test]

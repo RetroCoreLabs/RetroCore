@@ -370,7 +370,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
             for (int i = 0; i < db.Instructions.Count; i++)
             {
                 DisassembledInstruction ins = db.Instructions[i];
-                table.AddRow(ins.Address ?? "", ins.InstructionBytes ?? "", ins.Instruction ?? "");
+                table.AddRow(ShownAddress(ins.Address), ins.InstructionBytes ?? "", ins.Instruction ?? "");
             }
             ctx.Output.WriteTable(table);
         }
@@ -384,7 +384,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 for (int i = 0; i < instructions.Count; i++)
                 {
                     DisassembledInstruction ins = instructions[i];
-                    output.WriteLine((ins.Address ?? "").PadRight(12) + (ins.InstructionBytes ?? "").PadRight(24) + (ins.Instruction ?? ""));
+                    output.WriteLine(ShownAddress(ins.Address).PadRight(12) + (ins.InstructionBytes ?? "").PadRight(24) + (ins.Instruction ?? ""));
                 }
             }
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
@@ -575,7 +575,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 Breakpoint bp = bps[i];
                 table.AddRow(
                     bp.Id?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "",
-                    bp.InstructionReference ?? "",
+                    ShownAddress(bp.InstructionReference),
                     bp.Message ?? "",
                     OnText(bp),
                     ReachedText(bp),
@@ -1289,7 +1289,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 Breakpoint bp = bps[i];
                 table.AddRow(
                     bp.Id?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "",
-                    bp.InstructionReference ?? "",
+                    ShownAddress(bp.InstructionReference),
                     bp.Verified ? "yes" : "no",
                     OnText(bp),
                     ReachedText(bp),
@@ -1434,6 +1434,21 @@ namespace RetroCore.Commands.BuiltIn.Modules
 
         /// <summary>Canonical wire-format for a DAP address reference.</summary>
         private static string FormatAddr(uint addr) => "0x" + addr.ToString("X", System.Globalization.CultureInfo.InvariantCulture);
+
+        // An address the debugger sent ("0x41", "phys:0x41", always in hex) in the number base the
+        // user has chosen, so that it can be typed back in. Anything else is shown as it came.
+        private static string ShownAddress(string? reference)
+        {
+            if (reference == null) return "";
+            if (Numeric.currentNumericPresentation == Numeric.NumericPresentation.Hex) return reference;
+            int number = reference.LastIndexOf(':') + 1;
+            if (string.CompareOrdinal(reference, number, "0x", 0, 2) != 0
+                || !uint.TryParse(reference.AsSpan(number + 2), System.Globalization.NumberStyles.AllowHexSpecifier, System.Globalization.CultureInfo.InvariantCulture, out uint address))
+            {
+                return reference;
+            }
+            return string.Concat(reference.AsSpan(0, number), Numeric.Num2Str(address, 4, true));
+        }
 
         /// <summary>Clamp an integer count into <c>[min, max]</c>.</summary>
         private static int ClampCount(int value, int min, int max)

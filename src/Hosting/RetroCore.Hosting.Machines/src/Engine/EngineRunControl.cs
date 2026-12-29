@@ -5,6 +5,9 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.CPU.Base;
+using RetroCore.Debugger.Dap.Server;
+using RetroCore.Machines.Base;
 using RetroCore.Hosting.Abstractions;
 using RetroCore.Hosting;
 
@@ -24,15 +27,22 @@ namespace RetroCore.Hosting.Machines.Engine
         /// <summary>The engine whose auto-run flag this control drives.</summary>
         private readonly EmulationEngine _engine;
 
+        /// <summary>The debugger that may have stopped the machine, or null when there is none.</summary>
+        private readonly DapDebugSession? _debugger;
+
         /// <summary>
         /// Initializes a new <see cref="EngineRunControl"/>.
         /// </summary>
         /// <param name="engine">
         /// The emulation engine to control.
         /// </param>
-        public EngineRunControl(EmulationEngine engine)
+        /// <param name="debugger">
+        /// The debugger that may stop the machine; it tells its clients when the machine runs on.
+        /// </param>
+        public EngineRunControl(EmulationEngine engine, DapDebugSession? debugger = null)
         {
             _engine = engine;
+            _debugger = debugger;
         }
 
         /// <summary>
@@ -55,6 +65,25 @@ namespace RetroCore.Hosting.Machines.Engine
         public void SetAutoRun(bool enabled)
         {
             _engine.SetAutoRun(enabled);
+        }
+
+        /// <inheritdoc/>
+        public void RunOn()
+        {
+            MachineBase? machine = _engine.CurrentMachine;
+            if (machine != null && machine.Cpu.StopMode == StopMode.PAUSED)
+            {
+                if (_debugger != null && _debugger.IsAttached)
+                {
+                    // Clears the stop, tells the debugger's clients, and asks for the run itself.
+                    _debugger.Continue();
+                }
+                else
+                {
+                    machine.Cpu.ClearStopMode();
+                }
+            }
+            _engine.SetAutoRun(true);
         }
 
         /// <summary>

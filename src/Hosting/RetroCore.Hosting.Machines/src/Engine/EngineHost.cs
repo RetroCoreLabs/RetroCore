@@ -156,7 +156,7 @@ namespace RetroCore.Hosting.Machines.Engine
             }
 
             _engine = engine;
-            _runControl = new EngineRunControl(_engine);
+            _runControl = new EngineRunControl(_engine, dapSession);
             _engine.TextInputModeSource = options.TextInputModeSource;
 
             // Work the saved settings do on the machine runs under the engine lock.

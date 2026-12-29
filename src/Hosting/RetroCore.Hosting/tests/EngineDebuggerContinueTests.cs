@@ -54,6 +54,30 @@ namespace RetroCore.Hosting.Tests
             }
         }
 
+        [Test]
+        public void ABreakpointStop_WithNoDebuggerPanel_ParksTheEngine_AndIsReportedOnce()
+        {
+            using EmulationEngine engine = new EmulationEngine();
+            StoppingMachine machine = new StoppingMachine();
+            int pausedReports = 0;
+            machine.OnRunStateChanged += (prev, next, reason) =>
+            {
+                if (next == MachineRunState.Paused) Interlocked.Increment(ref pausedReports);
+            };
+            engine.AttachMachine(machine);
+            engine.Start();
+            try
+            {
+                machine.BreakOnNextRun = true;
+                Assert.That(WaitFor(() => !engine.AutoRun), Is.True, "the engine must stop running the machine");
+                Assert.That(Volatile.Read(ref pausedReports), Is.EqualTo(1));
+            }
+            finally
+            {
+                engine.Stop();
+            }
+        }
+
         // Polls condition until it holds or 2 s pass.
         private static bool WaitFor(System.Func<bool> condition)
         {

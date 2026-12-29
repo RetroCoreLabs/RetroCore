@@ -1883,11 +1883,24 @@ namespace RetroCore.Hosting
                     // (a code breakpoint sets StopMode=PAUSED), park auto-run so the loop doesn't
                     // spin re-hitting the same breakpoint. The DAP session emits its own 'stopped'
                     // event to any IDE separately; this is the host-side pause. A bus event the user
-                    // asked to stop at (bus.stop) parks it also with no debugger there.
-                    if (machine.DebugBuses.Stops.TakeJustCame()
-                        || (_debug.IsEnabled && machine.IsCpuAtDebugStop))
+                    // asked to stop at (bus.stop) parks it also with no debugger there. So does a
+                    // machine that says it is Paused: only a debugger's stop makes it that, and the
+                    // debugger may have been attached past this gate (the dap.* and break.* commands
+                    // of retrocore-cli). Without it the loop ran the stopped machine again and again
+                    // and it reported the same stop each time.
+                    if (machine.DebugBuses.Stops.TakeJustCame())
                     {
                         SetRunFlag(false);
+                    }
+                    else if (StandsAtDebugStop(machine))
+                    {
+                        SetRunFlag(false);
+                        // A debugger client may have let the machine go between the look and the
+                        // line above (it answers on its own thread); its wish to run stands.
+                        if (!StandsAtDebugStop(machine))
+                        {
+                            SetRunFlag(true);
+                        }
                     }
                 }
 
@@ -1910,6 +1923,13 @@ namespace RetroCore.Hosting
                 PublishFrame();
                 EnterPhase(PhaseIdle);
             }
+        }
+
+        // True while a debugger holds the machine: a debugger panel is open and the CPU stands, or
+        // the machine says it is Paused and the CPU has not been let go since.
+        private bool StandsAtDebugStop(MachineBase machine)
+        {
+            return (_debug.IsEnabled || machine.RunState == MachineRunState.Paused) && machine.IsCpuAtDebugStop;
         }
 
         /// <summary>

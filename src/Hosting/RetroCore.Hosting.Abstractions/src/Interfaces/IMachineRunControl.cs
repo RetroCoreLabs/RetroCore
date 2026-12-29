@@ -29,5 +29,12 @@ namespace RetroCore.Hosting.Abstractions
         /// <summary>Enable or disable the runner's per-frame CPU auto-tick.</summary>
         /// <param name="enabled"><see langword="true"/> to start / resume; <see langword="false"/> to pause.</param>
         void SetAutoRun(bool enabled);
+
+        /// <summary>
+        /// Lets the machine run on because the user said so (<c>machine.run</c>, the Continue
+        /// button). A machine that stands at a break point is let go too; without that the runner
+        /// would run it, and it would stop again on the same spot.
+        /// </summary>
+        void RunOn() => SetAutoRun(true);
     }
 }
