@@ -12,6 +12,7 @@ using RetroCore.Abstractions.Scheduling;
 using RetroCore.CPU.Base;
 using RetroCore.Buses.NDBus.OldFramework.Machine;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Help;
 using RetroCore.Buses.NDBus;
 
 namespace RetroCore.Machines.ND500
@@ -21,6 +22,7 @@ namespace RetroCore.Machines.ND500
     // the CPU. Here the machine has its own run method, hands out a console port, and the device
     // scheduler does the clocking. Written new for the move from the old repository; the
     // machine's own code is in ND500Machine.cs, copied.
+    [MachineHelp("Nd500")]
     public partial class ND500Machine : IConsoleHost, INdOperatorKeyboard
     {
         /// <summary>

@@ -13,6 +13,7 @@ using RetroCore.CPU.Base;
 using RetroCore.CPU.ND100;
 using RetroCore.Buses.NDBus.OldFramework.Machine;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Help;
 
 namespace RetroCore.Machines.ND100
 {
@@ -24,6 +25,7 @@ namespace RetroCore.Machines.ND100
     // loop feeds the scheduler the ticks each instruction took. Order within one tick is the
     // order of registration, which is the old order: connection manager first, then the cards
     // in the order they were plugged in.
+    [MachineHelp("Nd100")]
     public partial class ND100Machine
     {
         /// <summary>CPU type a new machine starts with, before any set-up change.</summary>

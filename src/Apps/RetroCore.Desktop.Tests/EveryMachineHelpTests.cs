@@ -90,6 +90,8 @@ namespace RetroCore.Desktop.Tests
                 Assert.That(chapters[startOnly[i]], Is.EqualTo("about start reference"), startOnly[i]);
             }
 
+            Assert.That(chapters["nd100"], Is.EqualTo("about start media network problems reference"), "nd100");
+            Assert.That(chapters["nd500"], Is.EqualTo("about start reference"), "nd500");
             Assert.That(chapters["cpmz80"], Is.EqualTo("about start media reference"), "cpmz80");
 
             string[] others =

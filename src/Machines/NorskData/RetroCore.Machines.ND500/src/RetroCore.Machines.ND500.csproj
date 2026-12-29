@@ -19,6 +19,10 @@
     <None Include="..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Help\Nd500\*.md" LogicalName="MachineHelp/Nd500/%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <!-- The ND-100 machine was one project with this one and uses internal members of it. -->
   <ItemGroup>
     <InternalsVisibleTo Include="RetroCore.Machines.ND100" />
