@@ -497,6 +497,28 @@ namespace RetroCore.Devices.IEC.Tests
         // ── Persistence round-trip ──
 
         [Test]
+        public void ANumberTheUserEmptied_StaysEmptyAfterTheNextStart_UntilADeviceIsAttached()
+        {
+            IecDriveBay source = NewBay(out IECBus _);
+            Assert.That(source.DetachIecDevice(8), Is.True);
+            DictionaryMachineState saved = new DictionaryMachineState();
+            source.WriteState(saved);
+
+            IecDriveBay restored = NewBay(out IECBus _);
+            restored.ReadState(new DictionaryMachineState(saved.Values));
+            Assert.That(restored.IecDevices, Has.Count.EqualTo(3));
+            Assert.That(restored.IecDevices[0].DeviceNumber, Is.EqualTo(9));
+
+            restored.AttachIecDevice(8, IecDeviceFactory.Kind1581);
+            DictionaryMachineState savedAgain = new DictionaryMachineState();
+            restored.WriteState(savedAgain);
+            IecDriveBay third = NewBay(out IECBus _);
+            third.ReadState(new DictionaryMachineState(savedAgain.Values));
+            Assert.That(third.IecDevices, Has.Count.EqualTo(4));
+            Assert.That(third.IecDevices[0].KindId, Is.EqualTo(IecDeviceFactory.Kind1581));
+        }
+
+        [Test]
         public void WriteState_ThenReadState_RestoresNonDefaultMap()
         {
             IecDriveBay source = NewBay(out IECBus _);

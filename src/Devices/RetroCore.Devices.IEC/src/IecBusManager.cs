@@ -58,6 +58,9 @@ namespace RetroCore.Devices.IEC
 
         private const string StateKeyPrefix = "iec.";
 
+        // Saved for a number the machine starts with a device on, after the user took it off.
+        private const string NoDevice = "none";
+
         private readonly ApplyAttach _apply;
         private readonly ApplyDetach _detach;
         private readonly Action? _onChanged;
@@ -65,6 +68,9 @@ namespace RetroCore.Devices.IEC
         // Address → kind id. Only entries that differ from a bare empty bus are
         // meaningful; the machine seeds its defaults so this always reflects reality.
         private readonly SortedDictionary<int, string> _map = new SortedDictionary<int, string>();
+
+        // The numbers that hold a device when the machine is made.
+        private readonly List<int> _seeded = new List<int>();
 
         /// <summary>
         /// Initializes a new <see cref="IecBusManager"/>.
@@ -92,6 +98,10 @@ namespace RetroCore.Devices.IEC
         public void SeedDefault(int deviceNumber, string kindId)
         {
             _map[deviceNumber] = kindId;
+            if (!_seeded.Contains(deviceNumber))
+            {
+                _seeded.Add(deviceNumber);
+            }
         }
 
         /// <summary>
@@ -175,7 +185,8 @@ namespace RetroCore.Devices.IEC
 
         /// <summary>
         /// Serialize the device map into <paramref name="writer"/> as
-        /// <c>iec.&lt;dev&gt; = &lt;kind&gt;</c> entries, for host persistence.
+        /// <c>iec.&lt;dev&gt; = &lt;kind&gt;</c> entries, for host persistence. A number the machine starts with a
+        /// device on, and which is empty now, is saved as <c>none</c>, so that it stays empty.
         /// </summary>
         /// <param name="writer">The persisted-state sink.</param>
         public void WriteState(IMachineStateWriter writer)
@@ -185,13 +196,20 @@ namespace RetroCore.Devices.IEC
             {
                 writer.Write(StateKeyPrefix + e.Current.Key, e.Current.Value);
             }
+            for (int i = 0; i < _seeded.Count; i++)
+            {
+                if (!_map.ContainsKey(_seeded[i]))
+                {
+                    writer.Write(StateKeyPrefix + _seeded[i], NoDevice);
+                }
+            }
         }
 
         /// <summary>
         /// Restore the device map from <paramref name="reader"/>, re-attaching each
         /// non-default entry through <see cref="Attach"/>. The default four 1541s
         /// need no attach (they already exist); only entries whose kind differs from
-        /// the currently-seeded kind are applied.
+        /// the currently-seeded kind are applied. A number saved as <c>none</c> is emptied.
         /// </summary>
         /// <param name="reader">The persisted-state source.</param>
         /// <remarks>
@@ -223,6 +241,11 @@ namespace RetroCore.Devices.IEC
                 }
                 if (!reader.TryRead(key, out string kind) || string.IsNullOrEmpty(kind))
                 {
+                    continue;
+                }
+                if (string.Equals(kind, NoDevice, StringComparison.OrdinalIgnoreCase))
+                {
+                    Detach(dev);
                     continue;
                 }
                 // Skip when the seeded default already matches — avoids a needless re-attach.

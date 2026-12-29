@@ -42,23 +42,17 @@ namespace RetroCore.Devices.IEC
         // drive number, type and mode ("0:SIXTEEN CHARS...,S,R") must fit.
         private const int CommandBufferSize = 42;
 
-        // The status lines. Measured 2026-12-27 on the 1541 and 1571 ROMs run by
-        // LleGcrDriveBoard (IecDiskDriveStatusTests says how).
-        private const string StatusOk = "00, OK,00,00";
-        private const string StatusSyntaxError = "31,SYNTAX ERROR,00,00";
-        private const string StatusFileNotFound = "62, FILE NOT FOUND,00,00";
-        private const string StatusFileExists = "63, FILE EXISTS,00,00";
-        private const string StatusDiskFull = "72, DISK FULL,00,00";
-
-        // Track 18 sector 1 is where the 1541 ROM wanted to write (the first directory
-        // block) when it was measured on an empty disk; the numbers are kept as measured.
-        private const string StatusWriteProtectOn = "26, WRITE PROTECT ON,18,01";
-
         // The channel SAVE sends its file to: a file opened on it is opened for writing
         // whatever its name says (measured on the 1541 and 1571 ROMs: OPEN on channel 1
         // with a plain name makes the file).
         private const int SaveChannel = 1;
-        private const string StatusDriveNotReady = "74,DRIVE NOT READY,00,00";
+
+        // The channel LOAD reads: only a program file may be opened on it unless the text gives
+        // another type (measured: LOAD of a sequential file gets 64).
+        private const int LoadChannel = 0;
+
+        // What the ROM puts in a file that is closed with nothing written to it.
+        private const byte EmptyFileByte = 0x0D;
 
         private readonly byte[]?[] _channel = new byte[Channels][];
         private readonly int[] _pos = new int[Channels];
@@ -68,6 +62,11 @@ namespace RetroCore.Devices.IEC
         // writing.
         private readonly string?[] _writeName = new string?[Channels];
         private readonly List<byte>?[] _writeData = new List<byte>?[Channels];
+        private readonly CbmFileType[] _writeType = new CbmFileType[Channels];
+        private readonly bool[] _append = new bool[Channels];
+
+        // The commands of channel 15 that work on the files of the disk.
+        private readonly CbmDosCommands _commands;
 
         private IDiskImage? _image;
 
@@ -94,6 +93,7 @@ namespace RetroCore.Devices.IEC
             : base(deviceNumber)
         {
             Model = model;
+            _commands = new CbmDosCommands(model);
             _status = PowerOnStatus();
         }
 
@@ -133,8 +133,7 @@ namespace RetroCore.Devices.IEC
                 {
                     return true;
                 }
-                return (_image is CbmDiskImage disk && disk.IsReadOnly)
-                    || (_image is D81DiskImage disk81 && disk81.IsReadOnly);
+                return _image is CbmSectorDiskImage disk && disk.IsReadOnly;
             }
         }
 
@@ -172,27 +171,50 @@ namespace RetroCore.Devices.IEC
             return _image is null ? System.Array.Empty<byte>() : CbmDirectory.Build(_image);
         }
 
-        /// <summary>Read a file's bytes by name from the mounted image.</summary>
+        /// <summary>
+        /// Read a file's bytes by name from the mounted image. This looks at the disk only; what
+        /// a LOAD does, with its drive number, file type and status line, is <see cref="LoadFile"/>.
+        /// </summary>
         /// <param name="name">File name or pattern.</param>
         /// <returns>The file bytes, or null when not found / no disk.</returns>
         public byte[]? GetFile(string name) => _image?.ReadFile(name);
 
         /// <summary>
-        /// Saves a file to the mounted image (the <c>SAVE</c> path).
+        /// LOAD in one step, for a machine that takes a short cut past the serial bus: the same
+        /// as opening channel 0, reading it to its end and closing it, status line included.
         /// </summary>
-        /// <param name="name">
-        /// The CBM file name.
-        /// </param>
+        /// <param name="text">The text after LOAD, such as <c>0:NAME</c> or <c>$</c>.</param>
+        /// <returns>The bytes, or <c>null</c> when the drive refused.</returns>
+        public byte[]? LoadFile(string text)
+        {
+            Open(LoadChannel, text);
+            byte[]? data = _channel[LoadChannel];
+            Close(LoadChannel);
+            return data;
+        }
+
+        /// <summary>
+        /// SAVE in one step, for a machine that takes a short cut past the serial bus: the same
+        /// as opening channel 1, sending the bytes and closing it, status line included. A name
+        /// that is in use is refused unless <c>@0:</c> or <c>@:</c> stands in front.
+        /// </summary>
+        /// <param name="text">The text after SAVE.</param>
         /// <param name="fileData">
         /// The complete file bytes (2-byte load-address header + program for a PRG).
         /// </param>
         /// <returns>
-        /// <c>true</c> when written; <c>false</c> when the drive refuses to write the disk
-        /// (<see cref="RefusesWrites"/>) or the file does not fit.
+        /// <c>true</c> when written; <c>false</c> when the drive refused, and
+        /// <see cref="Status"/> then says why.
         /// </returns>
-        public bool SaveFile(string name, byte[] fileData)
+        public bool SaveFile(string text, byte[] fileData)
         {
-            return !RefusesWrites && _image is IWritableDiskImage writable && writable.WriteFile(name, fileData);
+            if (!Open(SaveChannel, text) || _writeData[SaveChannel] is null)
+            {
+                return false;
+            }
+            _writeData[SaveChannel]!.AddRange(fileData);
+            Close(SaveChannel);
+            return _status == CbmDosStatus.Ok;
         }
 
         // ── Logical channel API ──
@@ -217,80 +239,74 @@ namespace RetroCore.Devices.IEC
 
             _writeName[c] = null;
             _writeData[c] = null;
-            if (c == SaveChannel || HasWriteMode(name))
-            {
-                _channel[c] = null;
-                _pos[c] = 0;
-                return OpenForWriting(c, name);
-            }
-
-            byte[]? data;
-            if (name.StartsWith("$"))
-            {
-                data = _image is null ? null : GetDirectoryProgram();
-            }
-            else
-            {
-                data = _image?.ReadFile(FileNameOf(name));
-            }
-            _channel[c] = data;
+            _channel[c] = null;
             _pos[c] = 0;
+
+            CbmOpenText request = new CbmOpenText(name);
+            CbmOpenMode mode = request.Mode;
+            if (c == SaveChannel)
+            {
+                mode = CbmOpenMode.Write;       // whatever the text says (measured: ",R" and ",A" too)
+            }
+            else if (c == LoadChannel)
+            {
+                mode = CbmOpenMode.Read;        // measured: ",W" on channel 0 reads
+            }
+            if (mode == CbmOpenMode.Write)
+            {
+                return OpenForWriting(c, request);
+            }
+            if (mode == CbmOpenMode.Append)
+            {
+                return OpenForAppending(c, request);
+            }
 
             if (_image is null)
             {
-                _status = StatusDriveNotReady;
+                _status = CbmDosStatus.DriveNotReady;
+                return false;
             }
-            else if (data is null)
+            if (name.StartsWith('$'))
             {
-                _status = StatusFileNotFound;
+                _channel[c] = GetDirectoryProgram();
+                _status = CbmDosStatus.Ok;
+                return true;
             }
-            else
+
+            string file = request.Name;
+            CbmFileType? type = request.Type;
+            if (c == LoadChannel && type == null)
             {
-                _status = StatusOk;
+                type = CbmFileType.PRG;
+                if (name == "*")
+                {
+                    // LOAD"*" takes the first program and passes over other files; every other
+                    // pattern, also "0:*", takes the first file that matches and then looks at
+                    // its type (measured). The real drive gives the last program loaded again
+                    // when there is one; that is not kept here.
+                    file = FirstProgram() ?? file;
+                }
             }
+            if (IsBeingWritten(file))
+            {
+                _status = CbmDosStatus.WriteFileOpen;
+                return false;
+            }
+            CbmFileEntry? entry = _image.FindFile(file);
+            if (entry is null)
+            {
+                _status = CbmDosStatus.FileNotFound;
+                return false;
+            }
+            if (type != null && entry.Type != type)
+            {
+                _status = CbmDosStatus.FileTypeMismatch;
+                return false;
+            }
+            byte[]? data = _image.ReadFile(file);
+            _channel[c] = data;
+            _status = data is null ? CbmDosStatus.FileNotFound : CbmDosStatus.Ok;
             return data != null && data.Length > 0;
-        }
-
-        /// <summary>
-        /// The file name inside the text sent with OPEN: without the <c>@</c> and the drive
-        /// number and colon in front, and without what follows the first comma (file type and
-        /// mode).
-        /// </summary>
-        /// <remarks>
-        /// Measured 2026-12-27 on the 1541 and 1571 ROMs: <c>NAME,P,R</c>, <c>0:NAME,P,R</c>,
-        /// <c>NAME,R</c> and <c>@0:NAME,P,R</c> all open the file NAME for reading. The real
-        /// drive also checks the type (a PRG file opened with <c>,S</c> answers 64, FILE TYPE
-        /// MISMATCH); this drive does not, the disk images do not give it the type by name.
-        /// </remarks>
-        /// <param name="text">The text sent with OPEN.</param>
-        /// <returns>The file name or pattern to look for.</returns>
-        public static string FileNameOf(string text)
-        {
-            int start = 0;
-            if (text.Length > 0 && text[0] == '@')
-            {
-                start = 1;
-            }
-            if (start < text.Length && text[start] == ':')
-            {
-                start++;
-            }
-            else if (start + 1 < text.Length && text[start] >= '0' && text[start] <= '9' && text[start + 1] == ':')
-            {
-                start += 2;
-            }
-            else
-            {
-                // No drive part: the @ belongs to it, so without one the name starts at the front.
-                start = 0;
-            }
-
-            int end = text.IndexOf(',', start);
-            if (end < 0)
-            {
-                end = text.Length;
-            }
-            return text.Substring(start, end - start);
         }
 
         /// <summary>
@@ -345,31 +361,31 @@ namespace RetroCore.Devices.IEC
             // A channel open for writing: the file goes onto the disk now. The checks that
             // can be made before the bytes come (no disk, write protect, name in use) were
             // made at the open, so a refusal here means the file does not fit: 72, and the
-            // disk is as it was (the images take a file whole or not at all). A file the
+            // disk is as it was (the images take a change whole or not at all). A file the
             // image refuses for another cause (an I/O fault on the host) gets 72 too: not
             // told apart here.
             string? name = _writeName[c];
             List<byte>? bytes = _writeData[c];
             _writeName[c] = null;
             _writeData[c] = null;
-            if (name != null && bytes != null)
+            if (name == null || bytes == null)
             {
-                bool written = _image is IWritableDiskImage writable && writable.WriteFile(name, bytes.ToArray());
-                _status = written ? StatusOk : StatusDiskFull;
+                return;
             }
+            if (bytes.Count == 0 && !_append[c])
+            {
+                bytes.Add(EmptyFileByte);
+            }
+            bool written = _image is IWritableDiskImage disk
+                && (_append[c] ? disk.AppendFile(name, bytes.ToArray()) : disk.WriteFile(name, bytes.ToArray(), _writeType[c]));
+            _status = written ? CbmDosStatus.Ok : CbmDosStatus.DiskFull;
         }
 
         /// <inheritdoc/>
         public override void Reset()
         {
             base.Reset();
-            for (int i = 0; i < Channels; i++)
-            {
-                _channel[i] = null;
-                _pos[i] = 0;
-                _writeName[i] = null;
-                _writeData[i] = null;
-            }
+            ForgetChannels();
             _imListener = false;
             _imTalker = false;
             _talkChannel = 0;
@@ -457,7 +473,7 @@ namespace RetroCore.Devices.IEC
                             // line takes its place (measured: the second read gives 00, OK).
                             _channel[CommandChannel] = Encoding.ASCII.GetBytes(_status + "\r");
                             _pos[CommandChannel] = 0;
-                            _status = StatusOk;
+                            _status = CbmDosStatus.Ok;
                         }
                     }
                     else if (_imListener)
@@ -540,87 +556,159 @@ namespace RetroCore.Devices.IEC
             }
         }
 
-        // Whether the text sent with OPEN asks for writing: a part after a comma that starts
-        // with W ("NAME,S,W"; measured: such an open on channel 2 makes the file). Append
-        // (",A") is not done by this drive and is opened for reading.
-        private static bool HasWriteMode(string text)
+        // Closes every channel. A file that was being written does not get onto the disk.
+        private void ForgetChannels()
         {
-            int comma = text.IndexOf(',');
-            while (comma >= 0 && comma + 1 < text.Length)
+            for (int i = 0; i < Channels; i++)
             {
-                if (text[comma + 1] == 'W')
+                _channel[i] = null;
+                _pos[i] = 0;
+                _writeName[i] = null;
+                _writeData[i] = null;
+            }
+        }
+
+        private string? FirstProgram()
+        {
+            IReadOnlyList<CbmFileEntry> files = _image!.Directory();
+            for (int i = 0; i < files.Count; i++)
+            {
+                if (files[i].Type == CbmFileType.PRG)
+                {
+                    return files[i].Name;
+                }
+            }
+            return null;
+        }
+
+        private bool IsBeingWritten(string pattern)
+        {
+            for (int i = 0; i < Channels; i++)
+            {
+                if (_writeName[i] != null && CbmFileName.Matches(_writeName[i]!, pattern))
                 {
                     return true;
                 }
-                comma = text.IndexOf(',', comma + 1);
             }
             return false;
         }
 
-        // Opens a channel for writing a new file and sets the status line: 74 with no disk,
-        // 26 for a disk that cannot be written, 63 when the name is in use and the text
-        // does not start with @ (which replaces the file), else OK. All measured on the 1541
-        // and 1571 ROMs. The file type in the text (",S") is not kept: the disk images make
-        // every file written through IWritableDiskImage a program file.
-        private bool OpenForWriting(int channel, string text)
+        // Opens a channel for writing a file and sets the status line. The order of the checks
+        // is the ROM's (measured): a name in use is told before write protect.
+        private bool OpenForWriting(int channel, CbmOpenText request)
         {
-            string name = FileNameOf(text);
-            bool replace = text.Length > 0 && text[0] == '@';
             if (_image is null)
             {
-                _status = StatusDriveNotReady;
+                _status = CbmDosStatus.DriveNotReady;
+                return false;
+            }
+            if (request.Name.Length == 0)
+            {
+                // Measured for OPEN on channel 1 with no text: 00, OK, and no file. (With "0:"
+                // the ROM makes a file with an empty name; that is not done here.)
+                _status = CbmDosStatus.Ok;
+                return false;
+            }
+
+            string name = CbmFileName.Shorten(request.Name);
+            CbmFileType? type = request.Type;
+            if (channel == SaveChannel && type == null)
+            {
+                type = CbmFileType.PRG;
+            }
+            CbmFileEntry? old = _image.FindFile(name);
+            if (old != null)
+            {
+                if (!request.Replace)
+                {
+                    _status = CbmFileName.HasWildcard(name) ? CbmDosStatus.PatternForNewFile : CbmDosStatus.FileExists;
+                    return false;
+                }
+                if (type != null && type != old.Type)
+                {
+                    _status = CbmDosStatus.FileTypeMismatch;
+                    return false;
+                }
+
+                // The old file may have been found with a pattern; it keeps its name and type.
+                name = old.Name;
+                type = old.Type;
+            }
+            else if (CbmFileName.HasWildcard(name))
+            {
+                _status = CbmDosStatus.PatternForNewFile;
                 return false;
             }
             if (RefusesWrites)
             {
-                _status = StatusWriteProtectOn;
+                _status = _commands.WriteProtectOnDirectory;
                 return false;
             }
-            if (!replace && _image.ReadFile(name) != null)
-            {
-                _status = StatusFileExists;
-                return false;
-            }
-            _writeName[channel] = name;
-            _writeData[channel] = new List<byte>();
-            _status = StatusOk;
+
+            // A new file with no type is sequential on every channel but SAVE's (measured).
+            StartWriting(channel, name, type ?? CbmFileType.SEQ, append: false);
             return true;
         }
 
-        // Carries out a command sent to channel 15 and sets the status line.
-        //
-        // This drive knows two: I (read the disk again; nothing to do here, the image is
-        // read at every open) and UI / UJ (start the drive program again; the version line
-        // is back in the status). Measured on the 1541 and 1571 ROMs: I and I0 answer 00, OK
-        // with a disk in; UI and UJ answer the 73 line; a command the drive does not know
-        // answers 31, SYNTAX ERROR. Every other command of the real drive (scratch, rename,
-        // new, copy, memory and block commands) is NOT carried out here and answers 31 too,
-        // so a program is told that nothing was done. I with no disk in was not measured: it
-        // answers 74 here, as an open with no disk does on the real drive.
+        // Opens a channel for adding to the end of a file that exists.
+        private bool OpenForAppending(int channel, CbmOpenText request)
+        {
+            CbmFileEntry? old = _image?.FindFile(request.Name);
+            if (_image is null)
+            {
+                _status = CbmDosStatus.DriveNotReady;
+            }
+            else if (old is null)
+            {
+                _status = CbmDosStatus.FileNotFound;
+            }
+            else if (request.Type != null && request.Type != old.Type)
+            {
+                _status = CbmDosStatus.FileTypeMismatch;
+            }
+            else if (RefusesWrites)
+            {
+                _status = _commands.WriteProtectOnDirectory;
+            }
+            else
+            {
+                StartWriting(channel, old.Name, old.Type, append: true);
+                return true;
+            }
+            return false;
+        }
+
+        private void StartWriting(int channel, string name, CbmFileType type, bool append)
+        {
+            _writeName[channel] = name;
+            _writeData[channel] = new List<byte>();
+            _writeType[channel] = type;
+            _append[channel] = append;
+            _status = CbmDosStatus.Ok;
+        }
+
+        // Carries out a command sent to channel 15 and sets the status line. The file commands
+        // are in CbmDosCommands; here are UI and UJ, which start the drive program again (the
+        // version line is back in the status, measured on the 1541 and 1571 ROMs). A command
+        // that is not known (also the memory and block commands of the real drive) answers 31,
+        // SYNTAX ERROR, so a program is told that nothing was done.
         private void RunCommand(string text)
         {
-            int length = text.Length;
-            while (length > 0 && text[length - 1] == '\r')
-            {
-                length--;
-            }
-
-            if (length == 0)
+            string command = text.TrimEnd('\r');
+            if (command.Length == 0)
             {
                 // OPEN 15,8,15 with no text: nothing to do, the status stays.
                 return;
             }
-            if (text[0] == 'I')
-            {
-                _status = _image is null ? StatusDriveNotReady : StatusOk;
-            }
-            else if (length == 2 && text[0] == 'U' && (text[1] == 'I' || text[1] == 'J'))
+            if (command == "UI" || command == "UJ")
             {
                 _status = PowerOnStatus();
+                return;
             }
-            else
+            _status = _commands.Run(command, _image, RefusesWrites, out bool closesChannels);
+            if (closesChannels)
             {
-                _status = StatusSyntaxError;
+                ForgetChannels();
             }
         }
     }

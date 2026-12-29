@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using RetroCore.Abstractions.Storage;
 
 namespace RetroCore.Devices.IEC
 {
@@ -32,10 +33,18 @@ namespace RetroCore.Devices.IEC
     ///    under its embedded CBM name and type (so the true name survives, even with
     ///    characters a host filename can't carry), and the header is stripped on read
     ///    so a PRG container loads exactly like a plain <c>.prg</c>.
+    ///
+    /// Files are written the same two ways: a program with a name every host can hold becomes
+    /// <c>name.prg</c>; every other type, and a name with a character a host file name cannot
+    /// have, becomes a PC64 container, as nothing else keeps the type and the name.
+    ///
+    /// The folder is the user's own, so a guest may delete, rename and copy single files in it
+    /// but not format it (<see cref="Format"/>).
     /// </remarks>
     public sealed class FolderDiskImage : IDiskImage, IWritableDiskImage
     {
         private const int BlockSize = 254;
+        private const string PrgExtension = ".prg";
 
         private readonly string _path;
 
@@ -68,101 +77,63 @@ namespace RetroCore.Devices.IEC
         /// <inheritdoc/>
         public IReadOnlyList<CbmFileEntry> Directory()
         {
-            List<CbmFileEntry> entries = new List<CbmFileEntry>();
-            if (!System.IO.Directory.Exists(_path))
-            {
-                return entries;
-            }
-
-            string[] files = System.IO.Directory.GetFiles(_path);
-            Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+            string[] files = HostFiles();
+            List<CbmFileEntry> entries = new List<CbmFileEntry>(files.Length);
             for (int i = 0; i < files.Length; i++)
             {
-                ResolveEntry(files[i], out string cbmName, out CbmFileType type, out int dataOffset);
-                long dataLen = new FileInfo(files[i]).Length - dataOffset;
-                if (dataLen < 0)
-                {
-                    dataLen = 0;
-                }
-                int blocks = (int)((dataLen + (BlockSize - 1)) / BlockSize);
-                entries.Add(new CbmFileEntry(cbmName, type, blocks));
+                entries.Add(EntryOf(files[i]));
             }
             return entries;
         }
 
         /// <inheritdoc/>
-        public byte[]? ReadFile(string name)
+        public CbmFileEntry? FindFile(string pattern)
         {
-            if (!System.IO.Directory.Exists(_path))
-            {
-                return null;
-            }
-
-            // The directory shows names with a .prg extension stripped, so accept the
-            // request either with or without it: LOAD"PROG" and LOAD"PROG.PRG" both
-            // resolve to the host file "prog.prg".
-            string want = name;
-            if (want.EndsWith(".prg", StringComparison.OrdinalIgnoreCase))
-            {
-                want = want.Substring(0, want.Length - 4);
-            }
-            want = want.ToUpperInvariant();
-
-            string[] files = System.IO.Directory.GetFiles(_path);
-            Array.Sort(files, StringComparer.OrdinalIgnoreCase);
-
-            for (int i = 0; i < files.Length; i++)
-            {
-                ResolveEntry(files[i], out string cbmName, out _, out int dataOffset);
-                if (!Matches(cbmName.ToUpperInvariant(), want))
-                {
-                    continue;
-                }
-
-                byte[] all = File.ReadAllBytes(files[i]);
-                if (dataOffset <= 0)
-                {
-                    return all;
-                }
-                if (dataOffset >= all.Length)
-                {
-                    return Array.Empty<byte>();
-                }
-
-                // Strip the PC64 header — the remaining bytes are the raw CBM file
-                // (for a PRG: 2-byte load address + program), exactly like a .prg.
-                byte[] data = new byte[all.Length - dataOffset];
-                Array.Copy(all, dataOffset, data, 0, data.Length);
-                return data;
-            }
-            return null;
+            string? path = FindHostFile(pattern);
+            return path == null ? null : EntryOf(path);
         }
 
         /// <inheritdoc/>
-        public bool WriteFile(string name, byte[] fileData)
+        public byte[]? ReadFile(string name)
         {
-            if (string.IsNullOrEmpty(name) || fileData == null)
+            string? path = FindHostFile(name);
+            if (path == null)
             {
-                return false;
+                return null;
             }
-            if (!System.IO.Directory.Exists(_path))
+            ResolveEntry(path, out _, out _, out int dataOffset);
+            byte[] all = File.ReadAllBytes(path);
+
+            // Behind a PC64 header are the raw CBM file bytes (for a PRG: 2-byte load address
+            // and program), exactly like a .prg.
+            return dataOffset < all.Length ? all.AsSpan(dataOffset).ToArray() : Array.Empty<byte>();
+        }
+
+        /// <inheritdoc/>
+        public bool WriteFile(string name, byte[] fileData, CbmFileType type = CbmFileType.PRG)
+        {
+            string cbmName = CbmFileName.Shorten(WithoutPrg(name ?? string.Empty));
+            if (cbmName.Length == 0 || fileData == null || !System.IO.Directory.Exists(_path))
             {
                 return false;
             }
 
-            // A folder-as-disk stores a CBM file as "<name>.prg" — the same convention
-            // Directory()/ReadFile() round-trip (the .prg suffix is stripped for the
-            // displayed name). The bytes are written verbatim (load-address header
-            // included), so a subsequent ReadFile returns exactly what was saved.
-            string hostName = ToHostFileName(name);
-            if (hostName.Length == 0)
+            // An old file of the same name goes only after the new one is there. When both have
+            // the same host name, writing the new one replaces it.
+            string? old = FindExactHostFile(cbmName);
+            string path = NewHostPath(cbmName, type, old);
+            byte[] bytes = fileData;
+            if (!path.EndsWith(PrgExtension, StringComparison.OrdinalIgnoreCase))
             {
-                return false;
+                bytes = Pc64Container.Wrap(cbmName, fileData);
             }
-
             try
             {
-                File.WriteAllBytes(Path.Combine(_path, hostName), fileData);
+                File.WriteAllBytes(path, bytes);
+                if (old != null && old != path)
+                {
+                    File.Delete(old);
+                }
                 return true;
             }
             catch (IOException)
@@ -175,39 +146,251 @@ namespace RetroCore.Devices.IEC
             }
         }
 
-        // Turn a CBM file name into a safe host file name ending in ".prg". Any character
-        // a host filename cannot carry is dropped; a name that already ends in .prg is not
-        // doubled.
-        private static string ToHostFileName(string cbmName)
+        /// <inheritdoc/>
+        public bool AppendFile(string name, byte[] moreData)
         {
-            string trimmed = cbmName.Trim();
-            if (trimmed.EndsWith(".prg", StringComparison.OrdinalIgnoreCase))
+            string? path = FindExactHostFile(name);
+            if (path == null || moreData == null)
             {
-                trimmed = trimmed.Substring(0, trimmed.Length - 4);
+                return false;
+            }
+            try
+            {
+                using (FileStream file = new FileStream(path, FileMode.Append, FileAccess.Write))
+                {
+                    file.Write(moreData, 0, moreData.Length);
+                }
+                return true;
+            }
+            catch (IOException)
+            {
+                return false;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        /// <inheritdoc/>
+        public int Scratch(string pattern, CbmFileType? type = null)
+        {
+            string wanted = WithoutPrg(pattern);
+            string[] files = HostFiles();
+            int count = 0;
+            bool failed = false;
+            for (int i = 0; i < files.Length; i++)
+            {
+                CbmFileEntry entry = EntryOf(files[i]);
+                if (entry.Locked || (type != null && entry.Type != type) || !CbmFileName.Matches(entry.Name, wanted))
+                {
+                    continue;
+                }
+                try
+                {
+                    File.Delete(files[i]);
+                    count++;
+                }
+                catch (IOException)
+                {
+                    failed = true;
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    failed = true;
+                }
+            }
+            return failed ? -1 : count;
+        }
+
+        /// <inheritdoc/>
+        public bool Rename(string oldName, string newName)
+        {
+            string? path = FindExactHostFile(oldName);
+            string cbmName = CbmFileName.Shorten(WithoutPrg(newName));
+            if (path == null || cbmName.Length == 0)
+            {
+                return false;
+            }
+            ResolveEntry(path, out _, out CbmFileType type, out int dataOffset);
+            try
+            {
+                if (dataOffset == 0 && IsHostName(cbmName))
+                {
+                    File.Move(path, Path.Combine(_path, cbmName + PrgExtension));
+                    return true;
+                }
+            }
+            catch (IOException)
+            {
+                return false;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return false;
             }
 
-            char[] invalid = Path.GetInvalidFileNameChars();
-            System.Text.StringBuilder sb = new System.Text.StringBuilder(trimmed.Length);
-            for (int i = 0; i < trimmed.Length; i++)
+            // The name of a container is inside it, and a name the host cannot hold needs one:
+            // the file is written again under the new name and the old one removed.
+            try
             {
-                char c = trimmed[i];
-                bool bad = false;
-                for (int j = 0; j < invalid.Length; j++)
+                byte[] all = File.ReadAllBytes(path);
+                if (!WriteFile(cbmName, all.AsSpan(Math.Min(dataOffset, all.Length)).ToArray(), type))
                 {
-                    if (c == invalid[j])
-                    {
-                        bad = true;
-                        break;
-                    }
+                    return false;
                 }
-                if (!bad)
+                File.Delete(path);
+                return true;
+            }
+            catch (IOException)
+            {
+                return false;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>A folder has no map of free blocks, so there is nothing to do.</remarks>
+        public bool Validate(out int track, out int sector)
+        {
+            track = 0;
+            sector = 0;
+            return true;
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Always refused: it would delete every file in a folder of the user's own computer,
+        /// also those that have nothing to do with the emulated machine.
+        /// </remarks>
+        public bool Format(string name, string? id) => false;
+
+        private string[] HostFiles()
+        {
+            if (!System.IO.Directory.Exists(_path))
+            {
+                return Array.Empty<string>();
+            }
+            string[] files = System.IO.Directory.GetFiles(_path);
+
+            // By name, and names that differ only in capital letters always in the same order.
+            Array.Sort(files, CompareHostNames);
+            return files;
+        }
+
+        private static int CompareHostNames(string a, string b)
+        {
+            int order = string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
+            return order != 0 ? order : string.CompareOrdinal(a, b);
+        }
+
+        // The first file that matches. The directory shows names without .prg, so a request is
+        // taken with or without it: LOAD"PROG" and LOAD"PROG.PRG" both find "prog.prg".
+        private string? FindHostFile(string pattern)
+        {
+            string wanted = WithoutPrg(pattern);
+            string[] files = HostFiles();
+            for (int i = 0; i < files.Length; i++)
+            {
+                ResolveEntry(files[i], out string cbmName, out _, out _);
+                if (CbmFileName.Matches(cbmName, wanted))
                 {
-                    sb.Append(c);
+                    return files[i];
                 }
             }
+            return null;
+        }
 
-            string baseName = sb.ToString().Trim();
-            return baseName.Length == 0 ? string.Empty : baseName + ".prg";
+        // The file with exactly this name; * and ? are plain characters here.
+        private string? FindExactHostFile(string name)
+        {
+            string wanted = CbmFileName.Shorten(WithoutPrg(name));
+            string[] files = HostFiles();
+            for (int i = 0; i < files.Length; i++)
+            {
+                ResolveEntry(files[i], out string cbmName, out _, out _);
+                if (string.Equals(cbmName, wanted, StringComparison.OrdinalIgnoreCase))
+                {
+                    return files[i];
+                }
+            }
+            return null;
+        }
+
+        private static string WithoutPrg(string name)
+        {
+            return name.EndsWith(PrgExtension, StringComparison.OrdinalIgnoreCase)
+                ? name.Substring(0, name.Length - PrgExtension.Length)
+                : name;
+        }
+
+        // A file marked read-only on the host shows as locked, which keeps it from being
+        // deleted by a guest.
+        private static CbmFileEntry EntryOf(string path)
+        {
+            ResolveEntry(path, out string cbmName, out CbmFileType type, out int dataOffset);
+            long length = Math.Max(0, new FileInfo(path).Length - dataOffset);
+            int blocks = (int)((length + (BlockSize - 1)) / BlockSize);
+            return new CbmFileEntry(cbmName, type, blocks, locked: HostImageFile.IsMarkedReadOnly(path));
+        }
+
+        // Where a file goes. The place of the old file of that name is used again when it is of
+        // the same kind, so "demo.PRG" is not joined by a second "DEMO.prg".
+        private string NewHostPath(string cbmName, CbmFileType type, string? old)
+        {
+            bool plain = type == CbmFileType.PRG && IsHostName(cbmName);
+            if (old != null)
+            {
+                ResolveEntry(old, out _, out CbmFileType oldType, out int dataOffset);
+                bool oldIsPlain = dataOffset == 0 && old.EndsWith(PrgExtension, StringComparison.OrdinalIgnoreCase);
+                if (oldType == type && (plain ? oldIsPlain : dataOffset != 0))
+                {
+                    return old;
+                }
+            }
+            if (plain)
+            {
+                return Path.Combine(_path, cbmName + PrgExtension);
+            }
+
+            System.Text.StringBuilder host = new System.Text.StringBuilder(cbmName.Length);
+            for (int i = 0; i < cbmName.Length; i++)
+            {
+                host.Append(IsHostCharacter(cbmName[i]) ? cbmName[i] : '_');
+            }
+            string start = Path.Combine(_path, host.ToString().Trim(' ', '.') + "." + Pc64Container.LetterOf(type));
+            for (int number = 0; ; number++)
+            {
+                // Two digits is the PC64 rule; the 101st file of one name goes over the last.
+                string path = start + number.ToString("00", System.Globalization.CultureInfo.InvariantCulture);
+                if (number == 99 || !File.Exists(path))
+                {
+                    return path;
+                }
+            }
+        }
+
+        // Whether "name.prg" can be made on every host and comes back as the same CBM name.
+        private static bool IsHostName(string name)
+        {
+            for (int i = 0; i < name.Length; i++)
+            {
+                if (!IsHostCharacter(name[i]))
+                {
+                    return false;
+                }
+            }
+            return name.Length > 0 && name[0] != ' ' && name[0] != '.' && name[name.Length - 1] != ' ';
+        }
+
+        // The characters Windows does not allow in a file name are left out on every host, so
+        // a folder can be moved between computers.
+        private static bool IsHostCharacter(char c)
+        {
+            return c >= ' ' && c < (char)0x7F && "<>:\"/\\|?*".IndexOf(c) < 0;
         }
 
         // Resolve a host file into its CBM directory representation: the listed name,
@@ -262,35 +445,7 @@ namespace RetroCore.Devices.IEC
 
         private static string DisplayName(string fileName)
         {
-            string name = fileName;
-            if (name.EndsWith(".prg", StringComparison.OrdinalIgnoreCase))
-            {
-                name = name.Substring(0, name.Length - 4);
-            }
-            name = name.ToUpperInvariant();
-            return name.Length > 16 ? name.Substring(0, 16) : name;
-        }
-
-        // CBM pattern: '*' matches the rest, '?' any single char.
-        private static bool Matches(string name, string pattern)
-        {
-            for (int i = 0; i < pattern.Length; i++)
-            {
-                char pc = pattern[i];
-                if (pc == '*')
-                {
-                    return true;
-                }
-                if (i >= name.Length)
-                {
-                    return false;
-                }
-                if (pc != '?' && pc != name[i])
-                {
-                    return false;
-                }
-            }
-            return pattern.Length == name.Length;
+            return CbmFileName.Shorten(WithoutPrg(fileName).ToUpperInvariant());
         }
     }
 }

@@ -109,6 +109,37 @@ namespace RetroCore.Devices.IEC
             return payload;
         }
 
+        /// <summary>Puts the PC64 header in front of a file.</summary>
+        /// <param name="name">The CBM name; characters after the 16th are left out.</param>
+        /// <param name="data">The raw CBM file bytes.</param>
+        /// <returns>The bytes of the container file.</returns>
+        public static byte[] Wrap(string name, byte[] data)
+        {
+            byte[] container = new byte[HeaderSize + data.Length];
+            Array.Copy(Signature, container, Signature.Length);
+            for (int i = 0; i < NameLength && i < name.Length; i++)
+            {
+                container[NameOffset + i] = (byte)name[i];
+            }
+            Array.Copy(data, 0, container, HeaderSize, data.Length);
+            return container;
+        }
+
+        /// <summary>The letter a file type has in a PC64 extension.</summary>
+        /// <param name="type">The CBM file type.</param>
+        /// <returns>P, S, U, R or D.</returns>
+        public static char LetterOf(CbmFileType type)
+        {
+            switch (type)
+            {
+                case CbmFileType.PRG: return 'P';
+                case CbmFileType.SEQ: return 'S';
+                case CbmFileType.USR: return 'U';
+                case CbmFileType.REL: return 'R';
+                default: return 'D';
+            }
+        }
+
         /// <summary>
         /// Maps a PC64 file extension to its CBM type — a type letter (P/S/U/R/D)
         /// followed by a two-digit index, for example <c>.P00</c> or <c>.s12</c>.

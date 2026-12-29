@@ -41,6 +41,31 @@ copyright; the archive states none). The high-level drives (`IECDiskDrive`) need
 **Commodore MPS-803 printer** (`CommodoreMpsPrinter`): needs no ROM. Its own 7 x 6 dot font is not
 used yet; text is drawn in a Courier stand-in. No search for a dump of that font has been made.
 
+## What the built-in drive can do
+
+The built-in drive (`IECDiskDrive`) needs no ROM. It reads and writes files on a `.d64`, `.d71` or
+`.d81` image or in a folder of the host, and carries out these commands on channel 15:
+
+| Command | What it does |
+|---|---|
+| `S:NAME,NAME` | Scratch: deletes files. `*` and `?` work, and `=S` at the end takes only sequential files (`=P` programs, `=U` user files). Locked files stay. |
+| `R:NEW=OLD` | Renames a file. |
+| `C:NEW=A,B` | Copies one to four files, one behind the other, into a new one. Not for relative files. |
+| `N:NAME,ID` | Formats: wipes the disk. Without `,ID` it only empties the directory. |
+| `V` | Validates: works out again which blocks are free, and removes files that were never closed. |
+| `I`, `UI`, `UJ` | Reads the disk again; starts the drive again. |
+
+`OPEN` takes a drive number, a file type and a mode: `"0:NAME,S,W"`, `,R` to read, `,A` to add at the
+end, `@0:` in front to replace a file. The answers are those of the real 1541, 1571 and 1581: one
+table of commands (`tests/DriveCommandTable.cs`) is run on the built-in drive and on the three ROMs.
+Not carried out: memory and block commands (`M-R`, `U1`, `B-P` and so on, answer 31) and relative
+files. Programs that send code into the drive need a drive that runs its ROM.
+
+In a folder of the host, a program is kept as `NAME.prg`; other file types, and names a host file
+cannot have, are kept as PC64 files (`NAME.S00`), which hold the type and the name. Scratch and
+rename work on the real files of the folder. Two things protect them: a file marked read-only on the
+host is not deleted, and a folder is never formatted (answer 26).
+
 ## A `.d64` disk written on side two by the real-ROM 1571
 
 A `.d64` file holds one side of a disk. The real-ROM 1571 in 1571 mode writes both sides
@@ -64,8 +89,9 @@ The code and the reasons are in `src/Lle/GcrImageWriteBack.cs`.
 
 ## Running the tests
 
-A plain run leaves the slow tests of the real-ROM 1581 out (category `Slow1581`, 33 tests:
-each powers the drive on and runs its ROM). The rule is in one place,
+A plain run leaves two groups of slow tests out: those of the real-ROM 1581 (category `Slow1581`,
+33 tests: each powers the drive on and runs its ROM) and those that check the table of drive
+commands on the 1541, 1571 and 1581 ROMs (category `SlowDriveRom`, 243 tests). The rule is in one place,
 `tests/everyday.runsettings`, which the test project names in `RunSettingsFilePath`; the
 runner script `eng/scripts/run-all-tests.ps1` and the build workflow both run a plain
 `dotnet test`, so both follow it.
@@ -73,9 +99,10 @@ runner script `eng/scripts/run-all-tests.ps1` and the build workflow both run a 
 ```
 dotnet test src/Devices/RetroCore.Devices.IEC/tests -c Release
 dotnet test src/Devices/RetroCore.Devices.IEC/tests -c Release --filter "TestCategory=Slow1581"
+dotnet test src/Devices/RetroCore.Devices.IEC/tests -c Release --filter "TestCategory=SlowDriveRom"
 ```
 
-The first is the everyday run (317 tests on 2026-12-27). The second runs the slow group alone
-(33 tests, about a minute); run it before a merge and whenever the drive code changes. A run
+The first is the everyday run (488 tests on 2026-12-28). The others run a slow group alone (about a
+minute, and about five minutes); run them before a merge and whenever the drive code changes. A run
 with `--filter` is not narrowed by the settings file (measured 2026-12-26 with the two
 commands above), so a filter that names a slow test runs it.

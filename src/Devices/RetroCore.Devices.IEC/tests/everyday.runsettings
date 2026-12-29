@@ -4,11 +4,12 @@
   file in RunSettingsFilePath, so the runner script and the build workflow both use it).
 
   The tests that power the real-ROM 1581 on (category Slow1581) are left out of the everyday
-  run: they take minutes. Run them on purpose before a merge and when the drive code changes;
+  run: they take minutes. So are the tests that check the table of drive commands on the real
+  1541, 1571 and 1581 ROMs (category SlowDriveRom). Run them on purpose before a merge and when the drive code changes;
   the README of this project gives the command.
 -->
 <RunSettings>
   <NUnit>
-    <Where>cat != Slow1581</Where>
+    <Where>cat != Slow1581 &amp;&amp; cat != SlowDriveRom</Where>
   </NUnit>
 </RunSettings>

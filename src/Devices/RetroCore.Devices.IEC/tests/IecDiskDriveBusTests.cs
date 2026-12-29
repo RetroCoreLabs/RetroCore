@@ -272,6 +272,8 @@ namespace RetroCore.Devices.IEC.Tests
 
             public IReadOnlyList<CbmFileEntry> Directory() => Array.Empty<CbmFileEntry>();
 
+            public CbmFileEntry? FindFile(string pattern) => null;
+
             public byte[]? ReadFile(string name) => null;
         }
     }
