@@ -138,7 +138,9 @@ namespace RetroCore.CPU.Base.Perf
                 ThreadTime.TryRead(out threadEnd);
             }
             long used = threadEnd - threadStart;
-            return used > 0 ? done * 1e9 / used : wallSpeed;
+            // Nothing counted means less than one step of the thread's clock was used, so the speed is at least
+            // what one whole step gives. The wall clock is no answer here: it has the time spent asleep.
+            return done * 1e9 / (used > 0 ? used : ThreadTime.SmallestStep);
         }
 
         // Runs a delegate as a step.

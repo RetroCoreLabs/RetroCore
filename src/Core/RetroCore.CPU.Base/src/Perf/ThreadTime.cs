@@ -23,10 +23,19 @@ namespace RetroCore.CPU.Base.Perf
         // of ten of those is right to a tenth.
         private const long WindowsShortestWindow = 160_000_000;
 
+        // The clock interrupt of Windows: 64 a second.
+        private const long WindowsStep = 15_625_000;
+
         /// <summary>
         /// The shortest time worth measuring here, in nanoseconds; 0 when any is.
         /// </summary>
         public static long ShortestWindow => OperatingSystem.IsWindows() ? WindowsShortestWindow : 0;
+
+        /// <summary>
+        /// The step the time moves in, in nanoseconds. A thread that has used less than this can read as
+        /// having used nothing.
+        /// </summary>
+        public static long SmallestStep => OperatingSystem.IsWindows() ? WindowsStep : 1;
 
         /// <summary>
         /// Reads the time.

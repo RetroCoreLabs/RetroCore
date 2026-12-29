@@ -1005,6 +1005,10 @@ namespace RetroCore.CPU.Base
 
         private uint? _tracePcFilter;
 
+        private bool _traceFileRangeSet;
+        private uint _traceFileFrom;
+        private uint _traceFileTo;
+
         private readonly StringBuilder _traceOutputBuilder = new StringBuilder(256);
 
         /// <summary>Header line emitted ahead of the ring buffer dump — set per CPU to describe the column layout. Empty by default.</summary>
@@ -1139,6 +1143,26 @@ namespace RetroCore.CPU.Base
             _traceFilePath = path;
         }
 
+        /// <summary>
+        /// Keeps the trace file to the instructions fetched from one address range. Only the file is
+        /// kept to it; the ring buffer, the Opcodes log and <see cref="OnTraceLine"/> are not touched.
+        /// </summary>
+        /// <remarks>
+        /// Settable before or after the file is opened; it stays set when the file is closed. A trace of
+        /// a whole program can be many gigabytes, and the question is mostly about one routine.
+        /// </remarks>
+        /// <param name="from">The first address of the range, or null to write every instruction again.</param>
+        /// <param name="to">
+        /// The address after the last one of the range, or null to write every instruction again. A value
+        /// that is not above <paramref name="from"/> also means every instruction.
+        /// </param>
+        public void SetTraceFileRange(uint? from, uint? to)
+        {
+            _traceFileRangeSet = from.HasValue && to.HasValue && to.Value > from.Value;
+            _traceFileFrom = _traceFileRangeSet ? from!.Value : 0;
+            _traceFileTo = _traceFileRangeSet ? to!.Value : 0;
+        }
+
         /// <summary>Close and release the continuous trace file if one is open.</summary>
         public void DisableTraceFile()
         {
@@ -1260,7 +1284,7 @@ namespace RetroCore.CPU.Base
             }
 
             StreamWriter? writer = _traceFileWriter;
-            if (writer != null)
+            if (writer != null && (!_traceFileRangeSet || (evt.Pc >= _traceFileFrom && evt.Pc < _traceFileTo)))
             {
                 writer.WriteLine(line);
             }

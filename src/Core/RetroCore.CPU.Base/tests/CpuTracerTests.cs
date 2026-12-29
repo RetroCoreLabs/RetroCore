@@ -172,6 +172,41 @@ namespace RetroCore.CPU.Base.Tests
         }
 
         /// <summary>
+        /// The address range keeps the trace file to the instructions fetched from it, first address in and last
+        /// address out, and leaves the ring buffer whole. Without a range, or with one that is empty, the file gets
+        /// every instruction.
+        /// </summary>
+        [TestCase(0x0101u, 0x0103u, 2)]
+        [TestCase(null, null, 4)]
+        [TestCase(0x0103u, 0x0101u, 4)]
+        public void TraceFileRange_KeepsOnlyTheFileToTheRange(uint? from, uint? to, int linesInFile)
+        {
+            string path = System.IO.Path.Combine(TestContext.CurrentContext.WorkDirectory,
+                "trace-range-" + System.Guid.NewGuid().ToString("N") + ".txt");
+            ToyTracingCpu cpu = new ToyTracingCpu(new NullBusForTracer())
+            {
+                Tracer = new FormattingTracer(),
+                TracingEnabled = true,
+            };
+            cpu.EnableTraceRingBuffer(capacity: 8);
+            try
+            {
+                cpu.SetTraceFileRange(from, to);
+                cpu.EnableTraceFile(path);
+                for (uint pc = 0x0100; pc < 0x0104; pc++) cpu.PulseInstruction(pc, 0xAA);
+                cpu.DisableTraceFile();
+
+                Assert.That(System.IO.File.ReadAllLines(path), Has.Length.EqualTo(linesInFile));
+                Assert.That(cpu.GetTraceRingSnapshot(), Has.Count.EqualTo(4));
+            }
+            finally
+            {
+                cpu.DisableTraceFile();
+                System.IO.File.Delete(path);
+            }
+        }
+
+        /// <summary>
         /// With the machine's order counter set, each kept ring entry takes the next number from
         /// it, between the numbers a bus trace on the same counter took before and after; without
         /// it the entry's number is 0.
