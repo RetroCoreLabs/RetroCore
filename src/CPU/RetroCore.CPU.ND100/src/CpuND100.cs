@@ -1859,8 +1859,8 @@ namespace RetroCore.CPU.ND100
                 // genuinely-unbacked held page. N=256 at this 512-instr cadence => ~131k instrs to fire,
                 // ~6.5x over the ~20k-instr page-in latency, so a backed page clears (servicer, under lock)
                 // long before it could reach the threshold.
-                if ((TotalInstructionsExecuted & 0x1FF) == 0)
-                    RetroCore.CPU.ND500.Servicer.Nd500CpuProcessBridge.PollActiveCouplingFromStationWrite();
+                // (The call is no longer made here: the ND-100 machine's scheduler makes it, every 512
+                // ticks, see ND100Machine.RegisterNd500PageWaitClock.)
 
                 // XMSG monitor-return capture (see MonRetArmed): when the guest has returned to the armed
                 // caller PC at the armed PIL, the result registers now hold the XMSG return (T/A/D/X). Log

@@ -277,6 +277,7 @@ namespace RetroCore.Machines.ND100
             // 6. Doorbell + run thread + MON/trap bridge (the one-call wiring). Starts
             //    the CPU parked on IDLE (WAIT); a kick/3START wakes it.
             Nd500CpuProcessBridge bridge = stationObj.AttachRealCpu(cpu, startRunThread);
+            RegisterNd500PageWaitClock(Nd500CpuProcessBridge.PageWaitTrialIsOn);
 
             var attachment = new Nd5000CpuAttachment(cpu, stationObj, bridge, station, cpuNumber);
             _nd5000Cpus[cpuNumber] = attachment;

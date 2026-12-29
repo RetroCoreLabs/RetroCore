@@ -1322,6 +1322,7 @@ namespace RetroCore.CPU.ND500.Servicer
         // proceeds. A per-wait bound falls back to the old behaviour if the PTE never appears, so a
         // stale registration can never deadlock (never worse than today).
         // ─────────────────────────────────────────────────────────────────────────
+        internal static bool PageWaitTrialIsOn => _pageinCouple;
         private static readonly bool _pageinCouple =
             !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("RETROCORE_ND500_PAGEIN_COUPLE"))
             && Environment.GetEnvironmentVariable("RETROCORE_ND500_PAGEIN_COUPLE") != "0";
@@ -1375,7 +1376,7 @@ namespace RetroCore.CPU.ND500.Servicer
         }
 
         /// <summary>DIAGNOSTIC: total station-write poll calls, to log the cadence every N calls.</summary>
-        private static long s_pollCallCount;
+        internal static long s_pollCallCount;
 
         /// <summary>DIAGNOSTIC one-shot: emits a BUILD MARKER on the first RegisterPageinWait so a run's
         /// trail proves WHICH coupling binary is loaded (stale-DLL trap guard). If the marker line is
