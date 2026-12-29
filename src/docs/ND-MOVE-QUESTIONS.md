@@ -64,6 +64,7 @@ Paths are from the repository root. "Old:" means a path in the old repository (A
 | SMD disk card | when the disk gives no data for a sector, the card now sets "disk fault" (status bit 7) and "abnormal end" (bit 12), as its manual ND-11.020.01 says for missing read clocks; before, only "not ready" showed | 6 new tests, 3 of them red before the change |
 | code analysis (`analysis.*`) | the ND-100 commands now find jumps, calls, returns, skips and data references, say where an indirect jump went in a run and how often, and count the instructions that really ran. Before, a program came out as one block with no jumps and 0 percent run | 39 new tests, six old ones had the empty result written in as expected and now have the right one. The text search finds texts now, ended by a quote or a zero |
 | HDLC card, receive list | the list can be longer than 128 blocks, the card stays at a block that is not free instead of stepping past it, and a list that starts with a pointer to another list is followed (manual ND-12.018.01, page A-42) | 4 new tests, 3 of them red before |
+| HDLC card, no free receive block | the card now switches its receive DMA off, as its manual says, until SINTRAN starts the receiver again. Before, a second frame already in the card could go into a block SINTRAN was not looking at yet, and was lost | 3 new tests, 2 of them red before |
 | HDLC card, tests | ten kilobytes in forty frames arrive byte for byte, over all three kinds of line; the old large test waits for its transfer instead of a number of ticks | 3 new tests, shown to fail with one wrong byte |
 | Ethernet II card, Norsk Data's test 33 (memory and DMA) | ends without an error, run again 2026-12-29 (14 minutes) | the program's own test |
 | Telnet line of the old code (nothing on the ND-100 uses it, only tests) | the server now closes the connection of a caller it is done with, and the line keeps the order of the bytes when its send queue is full | 4 new tests, all red before the change |
@@ -132,7 +133,7 @@ reasoning, not a test run.
 
 ## 2. What is red, and why
 
-The Norsk Data package compiles: 0 errors. **A normal run of both test projects is green (2026-12-29): ND-100 1258 / 0 / 10, cards 721 / 0 / 4.** Of the tests that run only on request, two of the TPE floppy are red: CONFIGURATION (one error, on the HDLC card, left out by decision 72) and the Ethernet program (its tests 12 and 22). Its MEMORY program is not run unless Ronny asks: five of six parts end without an error, the sixth had not ended after 30 minutes. Each is named in `src/BUGS.md`.
+The Norsk Data package compiles: 0 errors. **A normal run of both test projects is green (2026-12-29): ND-100 1261 / 0 / 10, cards 721 / 0 / 4.** Of the tests that run only on request, two of the TPE floppy are red: CONFIGURATION (one error, on the HDLC card, left out by decision 72) and the Ethernet program (its tests 12 and 22). Its MEMORY program is not run unless Ronny asks: five of six parts end without an error, the sixth had not ended after 30 minutes. Each is named in `src/BUGS.md`.
 
 Red only among the tests that run on request, and **red the same way in the old repository** (run there the same day). So these are not faults of the move; their cause is not found. All eight are named in `src/BUGS.md`:
 

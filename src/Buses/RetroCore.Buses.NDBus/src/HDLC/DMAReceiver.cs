@@ -153,6 +153,12 @@ namespace RetroCore.Buses.NDBus.HDLC
 
             if (flag.HasFlag(RTSBits.ListEmpty))
             {
+                // "Enable Receiver DMA ... is cleared by MASTER CLEAR and by a 'List Empty' key during DMA
+                // operation" (ND-12.018.01, receiver transfer control register, bit 3). SINTRAN answers with
+                // a new RECEIVER START (MP-P2-HDLC-DRIV.NPL, HIINT to ZSTARC).
+                StopReceiver();
+                regs.ReceiverTransferControl &= ~RTCBits.EnableReceiverDMA;
+
                 // List empty always triggers DMA request
                 regs.ReceiverTransferStatus |= RTSBits.DMAModuleRequest;
                 irq_reason += "ListEmpty ";
