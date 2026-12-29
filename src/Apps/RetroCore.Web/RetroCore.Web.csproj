@@ -90,6 +90,9 @@
     <!-- RISC-V: riscv32-bare runs the course labs; the Linux machines need media-root images the
          browser cannot read yet. -->
     <ProjectReference Include="..\..\Machines\Generic\RetroCore.Machines.RiscV\src\RetroCore.Machines.RiscV.csproj" />
+    <!-- Norsk Data ND-100: disks and floppies come from the Disks panel, the console is the text screen.
+         The lines that need a network socket (terminals, HDLC, Ethernet) have none in a browser. -->
+    <ProjectReference Include="..\..\Machines\NorskData\RetroCore.Machines.ND100\src\RetroCore.Machines.ND100.csproj" />
   </ItemGroup>
 
 </Project>

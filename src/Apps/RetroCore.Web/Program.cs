@@ -35,6 +35,7 @@ string[] machineAssemblies =
     "RetroCore.Machines.CPM80",
     "RetroCore.Machines.Tiki100",
     "RetroCore.Machines.RiscV",
+    "RetroCore.Machines.ND100",
 };
 // Scoped (not Singleton): the host depends on the scoped HttpClient, and resolving a scoped service from
 // the root provider is rejected in Development (dotnet run). In Blazor WebAssembly there is a single

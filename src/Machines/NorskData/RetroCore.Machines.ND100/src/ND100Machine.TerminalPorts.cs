@@ -38,6 +38,9 @@ namespace RetroCore.Machines.ND100
         private const string Tdv2200 = "tdv2200";
         private const string Tdv2215 = "tdv2215";
 
+        /// <summary>Why the web page refuses a card its line to the outside.</summary>
+        internal const string NoLinesInABrowser = "A web page cannot open network connections or serial ports.";
+
         /// <summary>The highest terminal number the terminal card takes.</summary>
         internal const int LastTerminalNumber = 51;
 
@@ -134,6 +137,12 @@ namespace RetroCore.Machines.ND100
             {
                 ConnectionManager.ReleaseTcpPort(terminal);
                 return true;
+            }
+
+            if (OperatingSystem.IsBrowser())
+            {
+                problem = NoLinesInABrowser;
+                return false;
             }
 
             // The new port first: when it cannot be opened the terminal stays where it is.

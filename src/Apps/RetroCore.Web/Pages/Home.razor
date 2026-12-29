@@ -448,12 +448,16 @@
         return c != null ? c.CartridgeFileExtensions : Array.Empty<string>();
     }
 
-    /// <summary>Reads an uploaded file into a byte[] (images are small; 64 MB cap covers hard-disk images).</summary>
+    /// <summary>The largest file the page takes. A SINTRAN disk pack is 75 MB; larger hard disks fit too.</summary>
+    private const long MaxUploadBytes = 512L * 1024 * 1024;
+
+    /// <summary>Reads an uploaded file into one array of exactly its size (a growing stream would need the memory twice).</summary>
     private static async Task<byte[]> ReadUpload(IBrowserFile file)
     {
-        using System.IO.MemoryStream ms = new System.IO.MemoryStream();
-        await file.OpenReadStream(64L * 1024 * 1024).CopyToAsync(ms);
-        return ms.ToArray();
+        byte[] data = new byte[file.Size];
+        using System.IO.Stream stream = file.OpenReadStream(MaxUploadBytes);
+        await stream.ReadExactlyAsync(data);
+        return data;
     }
 
     private async Task OnDiskUpload(InputFileChangeEventArgs e, string slotId, int unit)

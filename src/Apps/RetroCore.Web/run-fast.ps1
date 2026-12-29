@@ -21,7 +21,7 @@ $ErrorActionPreference = 'Stop'
 Set-Location -Path $PSScriptRoot
 
 $proj      = Join-Path $PSScriptRoot 'RetroCore.Web.csproj'
-$publishWww = Join-Path $PSScriptRoot 'bin\Release\net10.0\publish\wwwroot'
+$publishWww = Join-Path $PSScriptRoot 'bin\Release\net11.0\publish\wwwroot'
 
 if (-not $NoBuild) {
     Write-Host "AOT-publishing (Release). First run takes several minutes — it native-compiles every core..." -ForegroundColor Cyan

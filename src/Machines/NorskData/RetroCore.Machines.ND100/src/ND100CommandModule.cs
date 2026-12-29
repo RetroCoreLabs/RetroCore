@@ -336,6 +336,14 @@ namespace RetroCore.Machines.ND100
                 }
             }
 
+            // A web page gets no network and no serial port, and trying to open one stops the whole page.
+            if (OperatingSystem.IsBrowser()
+                && (tcpPort > 0 || listenPort > 0 || !string.IsNullOrEmpty(connectEndpoint) || !string.IsNullOrEmpty(netSpec) || !string.IsNullOrEmpty(serialSpec)))
+            {
+                ctx.Output.WriteError(ND100Machine.NoLinesInABrowser + " Add the card without --port, --listen, --connect, --net and --serial.");
+                return;
+            }
+
             if (!string.IsNullOrEmpty(netSpec) && netSpec.StartsWith("select", StringComparison.OrdinalIgnoreCase))
             {
                 if (!TryChooseNetwork(netSpec, ctx, out netSpec)) return;
@@ -476,6 +484,12 @@ namespace RetroCore.Machines.ND100
             if (!TryParsePort(port, out int tcpPort))
             {
                 ctx.Output.WriteError("Invalid port number '" + port + "'");
+                return;
+            }
+
+            if (OperatingSystem.IsBrowser())
+            {
+                ctx.Output.WriteError(ND100Machine.NoLinesInABrowser);
                 return;
             }
 

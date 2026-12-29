@@ -29,6 +29,16 @@ Put the five lines in a text file, such as `sintran.cli`, and start the program 
 retrocore-cli --script sintran.cli
 ```
 
+## On the web page
+
+1. Choose ND-100 under **Machines**.
+2. Under **View**, **CLI**, type `device.add SMD 0`.
+3. Under **Disks**, choose your disk image for the first drive.
+4. In the CLI, type `machine.reset` and then `device.boot BD0`.
+
+The page works on a copy of the image in memory. What SINTRAN writes is gone when the page is closed. A web page cannot open
+network connections, so there are no terminals, synchronous lines or Ethernet to the outside there.
+
 ## Log in
 
 Press Escape on the console. SINTRAN answers with `ENTER`. Type the user name, such as `SYSTEM`, and then the password. An
