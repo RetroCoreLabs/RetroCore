@@ -216,7 +216,7 @@ namespace RetroCore.Buses.NDBus
                 default: accepted = "UNKNOWN TYPE - not in the carved table (1-3)"; break;
             }
 
-            Log($"CPU MODEL derivation: control-store word 7 last halfword = 0x{_controlStore![7 * 8 + 7]:X4}"
+            Log($"CPU MODEL derivation: control-store word 7 last halfword = 0x{ReadCsHalfword(7, 7):X4}"
                 + $" -> model byte 0x{cpuModel:X2} = CPU type {cpuType} (bits 4-5), model digit"
                 + $" {modelDigit} (bits 0-3) -> ND-5{modelDigit}00. Type {cpuType} accepts: {accepted}.");
             // The bare digit is what the ACCP's CMD-5 discovery encoding carries. Print it next to
@@ -225,7 +225,7 @@ namespace RetroCore.Buses.NDBus
             Log($"CPU MODEL derivation: bare digit for the ACCP CMD-5 encoding = 0x{modelDigit:X2}"
                 + $" (model = 0x5000 | (0x{modelDigit:X2} << 8) = 0x{0x5000 | (modelDigit << 8):X4})."
                 + " NOTE the packed byte 0x38 is NOT ASCII '8' even though the values coincide.");
-            Log($"CPU MODEL derivation: control-store word 1 last halfword = 0x{_controlStore[1 * 8 + 7]:X4}"
+            Log($"CPU MODEL derivation: control-store word 1 last halfword = 0x{ReadCsHalfword(1, 7):X4}"
                 + $" -> microprogram version 0x{version:X4}.");
             Log($"CPU MODEL derivation: reporting Current=0x{cpuModel:X2} My=0x{cpuModel:X2}"
                 + " (equal by construction - both read from the SAME loaded image, so they cannot"
@@ -243,10 +243,10 @@ namespace RetroCore.Buses.NDBus
             // cross-checks this exact digit, so the derivation is the useful half.
             if (_accpExchangeLog.Count < ACCP_EXCHANGE_LOG_CAP)
                 _accpExchangeLog.Add(
-                    $"CPUMODEL-DERIV csWord7=0x{_controlStore[7 * 8 + 7]:X4} packedModel=0x{cpuModel:X2}"
+                    $"CPUMODEL-DERIV csWord7=0x{ReadCsHalfword(7, 7):X4} packedModel=0x{cpuModel:X2}"
                     + $" cpuType={cpuType}(bits4-5) modelDigit={modelDigit}(bits0-3) (ND-5{modelDigit}00)"
                     + $" accepts=[{accepted}] bareDigitForCmd5=0x{modelDigit:X2} NOT-ASCII"
-                    + $" csWord1=0x{_controlStore[1 * 8 + 7]:X4} version=0x{version:X4}");
+                    + $" csWord1=0x{ReadCsHalfword(1, 7):X4} version=0x{version:X4}");
         }
 
         private void SendMicroprogramModelReport()
