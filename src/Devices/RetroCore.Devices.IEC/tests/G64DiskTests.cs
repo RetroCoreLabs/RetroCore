@@ -46,6 +46,9 @@ namespace RetroCore.Devices.IEC.Tests
         [TearDown]
         public void TearDown()
         {
+            // Windows does not delete a file that is marked read-only.
+            string disk = Path.Combine(_folder, "disk.g64");
+            if (File.Exists(disk)) File.SetAttributes(disk, FileAttributes.Normal);
             Directory.Delete(_folder, recursive: true);
         }
 
