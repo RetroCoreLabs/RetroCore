@@ -145,7 +145,7 @@ namespace RetroCore.CPU.ND500.Tests
             var shared = new RetroCore.Buses.NDBus.SharedMemory.NDSharedMemory(
                 RetroCore.Buses.NDBus.SharedMemory.NDSharedMemory.TEST_SEG_SIZE,
                 RetroCore.Buses.NDBus.SharedMemory.NDSharedMemory.TEST_SEG_SIZE);
-            var cpu = new RetroCore.CPU.ND500.SimulatedND500(shared);
+            var cpu = new RetroCore.Buses.NDBus.SimulatedND500(shared);
             nd500IF.AttachCpu(cpu);
 
             Assert.That(controlII.AttachedCpu, Is.SameAs(cpu), "the CPU hangs off the 5015 now");

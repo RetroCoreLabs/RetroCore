@@ -7,7 +7,7 @@
 
 using RetroCore.SystemBus.Memory;
 
-namespace RetroCore.Buses.NDBus.Memory
+namespace RetroCore.CPU.ND500.SharedMemory
 {
     /// <summary>
     /// A memory that writes down who writes to one cell: the memory an ND-100 shares with an ND-500

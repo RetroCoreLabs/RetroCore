@@ -74,8 +74,8 @@ namespace RetroCore.CPU.ND500
                 // Only the byte fetch path carries the I/D distinction (Execute = a
                 // program fetch; otherwise a data load). 16/32-bit accesses are data.
                 byte space = (ma & MemoryAccessType.Execute) != 0
-                    ? RetroCore.Buses.NDBus.Memory.MpmAccessTrace.SpaceInstruction
-                    : RetroCore.Buses.NDBus.Memory.MpmAccessTrace.SpaceData;
+                    ? RetroCore.CPU.ND500.SharedMemory.MpmAccessTrace.SpaceInstruction
+                    : RetroCore.CPU.ND500.SharedMemory.MpmAccessTrace.SpaceData;
                 TraceMpm500(false, off, v, 1, space);
                 return v;
             }
@@ -190,7 +190,7 @@ namespace RetroCore.CPU.ND500
             if (RouteToMpm(physicalAddress, out uint off))
             {
                 WriteMpmByte(off, value);
-                TraceMpm500(true, off, value, 1, RetroCore.Buses.NDBus.Memory.MpmAccessTrace.SpaceData);
+                TraceMpm500(true, off, value, 1, RetroCore.CPU.ND500.SharedMemory.MpmAccessTrace.SpaceData);
                 return;
             }
             Bus.WriteMemory(physicalAddress, value, ma);
@@ -202,7 +202,7 @@ namespace RetroCore.CPU.ND500
             {
                 // Big-endian halfword - the same byte pair Port A exposes.
                 ushort v = (ushort)((ReadMpmByte(off) << 8) | ReadMpmByte(off + 1));
-                TraceMpm500(false, off, v, 2, RetroCore.Buses.NDBus.Memory.MpmAccessTrace.SpaceData);
+                TraceMpm500(false, off, v, 2, RetroCore.CPU.ND500.SharedMemory.MpmAccessTrace.SpaceData);
                 MonTraceNoteMem(false, physicalAddress, v, 2);
                 return v;
             }
@@ -219,7 +219,7 @@ namespace RetroCore.CPU.ND500
             {
                 WriteMpmByte(off, (byte)(value >> 8));
                 WriteMpmByte(off + 1, (byte)(value & 0xFF));
-                TraceMpm500(true, off, value, 2, RetroCore.Buses.NDBus.Memory.MpmAccessTrace.SpaceData);
+                TraceMpm500(true, off, value, 2, RetroCore.CPU.ND500.SharedMemory.MpmAccessTrace.SpaceData);
                 return;
             }
             Bus.WriteMemory16(physicalAddress, value);
@@ -230,7 +230,7 @@ namespace RetroCore.CPU.ND500
             if (RouteToMpm(physicalAddress, out uint off))
             {
                 uint v = ReadMpmWord32(off);
-                TraceMpm500(false, off, v, 4, RetroCore.Buses.NDBus.Memory.MpmAccessTrace.SpaceData);
+                TraceMpm500(false, off, v, 4, RetroCore.CPU.ND500.SharedMemory.MpmAccessTrace.SpaceData);
                 MonTraceNoteMem(false, physicalAddress, v, 4);
                 return v;
             }
@@ -246,7 +246,7 @@ namespace RetroCore.CPU.ND500
             if (RouteToMpm(physicalAddress, out uint off))
             {
                 WriteMpmWord32(off, value);
-                TraceMpm500(true, off, value, 4, RetroCore.Buses.NDBus.Memory.MpmAccessTrace.SpaceData);
+                TraceMpm500(true, off, value, 4, RetroCore.CPU.ND500.SharedMemory.MpmAccessTrace.SpaceData);
                 return;
             }
             Bus.WriteMemory32(physicalAddress, value);
@@ -663,7 +663,7 @@ namespace RetroCore.CPU.ND500
                     finally { Nd500PortBDepth--; }
                 }
                 TestAndSetExchanges++;
-                TraceMpm500(true, off, 0xFF, 1, RetroCore.Buses.NDBus.Memory.MpmAccessTrace.SpaceData);
+                TraceMpm500(true, off, 0xFF, 1, RetroCore.CPU.ND500.SharedMemory.MpmAccessTrace.SpaceData);
             }
             else
             {

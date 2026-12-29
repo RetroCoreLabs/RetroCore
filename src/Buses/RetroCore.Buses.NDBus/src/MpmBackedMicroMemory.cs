@@ -6,7 +6,7 @@
 //
 
 using System;
-using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory;
+using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory; using RetroCore.CPU.ND500.SharedMemory;
 using RetroCore.CPU.Microcode.ND5000UC;
 
 namespace RetroCore.Buses.NDBus

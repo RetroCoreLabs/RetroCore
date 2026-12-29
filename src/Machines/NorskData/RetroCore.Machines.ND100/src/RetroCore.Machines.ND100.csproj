@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
     The Norsk Data ND-100 machine - and, for the time being, ALL the Norsk Data code that came
-    over from the old repository except the ND-100 CPU, in this ONE package (docs/ND-LEGACY-TO-NUGET-PORT-PLAN.md,
+    over from the old repository except the two CPUs, in this ONE package (docs/ND-LEGACY-TO-NUGET-PORT-PLAN.md,
     section 7.2: "one package first, split later").
 
     Why one package: in the old repository the ND-100 CPU, the ND-500 CPU, the bus cards and the
@@ -38,7 +38,6 @@
 
   <!-- The folders of the later packages, compiled into this one until their cut (see above). -->
   <ItemGroup>
-    <Compile Include="..\..\..\..\CPU\RetroCore.CPU.ND500\src\**\*.cs" LinkBase="CPU.ND500" />
     <Compile Include="..\..\..\..\Buses\RetroCore.Buses.NDBus\src\**\*.cs" LinkBase="Buses.NDBus" />
     <Compile Include="..\..\RetroCore.Machines.ND500\src\**\*.cs" LinkBase="Machines.ND500" />
   </ItemGroup>
@@ -73,6 +72,7 @@
     <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Amd\src\RetroCore.Chips.Amd.csproj" />
     <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.MC68K\src\RetroCore.CPU.MC68K.csproj" />
     <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.ND100\src\RetroCore.CPU.ND100.csproj" />
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.ND500\src\RetroCore.CPU.ND500.csproj" />
     <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.ND500.Common\src\RetroCore.CPU.ND500.Common.csproj" />
     <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.Microcode.ND5000UC\src\RetroCore.CPU.Microcode.ND5000UC.csproj" />
     <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.Microcode.ND500UC\src\RetroCore.CPU.Microcode.ND500UC.csproj" />

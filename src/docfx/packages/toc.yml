@@ -43,6 +43,8 @@
     href: ../../CPU/RetroCore.CPU.Microcode.ND500UC/README.md
   - name: RetroCore.CPU.ND100
     href: ../../CPU/RetroCore.CPU.ND100/README.md
+  - name: RetroCore.CPU.ND500
+    href: ../../CPU/RetroCore.CPU.ND500/README.md
   - name: RetroCore.CPU.ND500.Common
     href: ../../CPU/RetroCore.CPU.ND500.Common/README.md
   - name: RetroCore.CPU.PIC16C5x

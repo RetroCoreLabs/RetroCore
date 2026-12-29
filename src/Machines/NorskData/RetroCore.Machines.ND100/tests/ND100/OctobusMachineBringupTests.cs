@@ -27,7 +27,7 @@
 using System.Threading;
 using RetroCore.CPU.ND500.Assembler;
 using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using RetroCore.Abstractions.Machines; using RetroCore.Abstractions.Storage; using RetroCore.Buses.NDBus.OldFramework.Machine;
-using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory;
+using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory; using RetroCore.CPU.ND500.SharedMemory;
 using RetroCore.CPU.ND500;
 using RetroCore.CPU.ND500.Servicer;
 using RetroCore.Buses.NDBus;

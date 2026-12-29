@@ -10,7 +10,7 @@ using System.Collections.Generic;
 using RetroCore.Buses.NDBus.Network;
 using RetroCore.Buses.NDBus.Serial;
 using RetroCore.Buses.NDBus.Telnet;
-using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory;
+using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory; using RetroCore.CPU.ND500.SharedMemory;
 using RetroCore.Buses.NDBus;
 using RetroCore.Buses.NDBus.HDLC;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;

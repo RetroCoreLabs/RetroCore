@@ -4,7 +4,7 @@ using System.Linq;
 using NUnit.Framework;
 using RetroCore.Buses.NDBus.HDLC;
 using RetroCore.Buses.NDBus;
-using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory;
+using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory; using RetroCore.CPU.ND500.SharedMemory;
 using RetroCore.Buses.NDBus.Network;
 using RetroCore.Buses.NDBus.Tests.Mocks;
 

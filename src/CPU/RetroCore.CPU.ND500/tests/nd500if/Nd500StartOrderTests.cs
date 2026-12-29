@@ -8,7 +8,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using RetroCore.Abstractions;
-using RetroCore.Buses.NDBus.Memory;
+using RetroCore.Buses.NDBus.Memory; using RetroCore.CPU.ND500.SharedMemory;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.ND500.Servicer;
 using RetroCore.SystemBus.Memory;

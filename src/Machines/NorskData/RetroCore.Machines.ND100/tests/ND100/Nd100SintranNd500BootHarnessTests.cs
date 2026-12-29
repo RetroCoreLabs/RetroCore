@@ -237,7 +237,7 @@ namespace RetroCore.Machines.ND100.Tests
         // running the identical ND-100-SINTRAN-forwarded flow through real microcode. This is the
         // ORACLE for diffing the functional lane against real microcode. (Its allocate-gate probe,
         // ND500UC_ALLOCGATE, was removed 2026-09-18 once the write-bit root cause was fixed.)
-        private RetroCore.CPU.ND500.CpuND500UCAdapter _microwordAdapter;
+        private RetroCore.Buses.NDBus.CpuND500UCAdapter _microwordAdapter;
 
         // Stream the ND-500 (swapper) instruction trace to a file when the real CpuND500 is
         // attached (D4 swapper-crash diagnosis, 2026-07-19). Opt-in; self-limiting because the
@@ -582,7 +582,7 @@ namespace RetroCore.Machines.ND100.Tests
             // Port B (ND-500) and direct C# writes to the same cell. Armed on the psn12 PTE cell to
             // catch the writer of 0 that clears 0x0FDC after the populate (the refault/eviction).
             // Opt-in via RETROCORE_ND500_RAMWATCH_ADDR (hex machine addr) + _SPAN. (2026-09-10.)
-            { var _rw = Environment.GetEnvironmentVariable("RETROCORE_ND500_RAMWATCH_ADDR"); if (!string.IsNullOrEmpty(_rw)) { var _ram = (RetroCore.Buses.NDBus.Memory.WriteWatchRam)_nd500cpu.PteProbeMpmRam(); if (_ram != null) { var _off = _ram.WatchWriteAtMachineAddress(Convert.ToUInt32(_rw, 16)); var _rws = Environment.GetEnvironmentVariable("RETROCORE_ND500_RAMWATCH_SPAN"); _ram.WatchWriteSpan = string.IsNullOrEmpty(_rws) ? 8u : Convert.ToUInt32(_rws, 16); _ram.WatchWriteMax = 60000; _ram.WatchWriteLog.Clear(); Flush($"[RAMWATCH] armed machineAddr=0x{Convert.ToUInt32(_rw, 16):X8} -> offset=0x{_off:X8} span=0x{_ram.WatchWriteSpan:X} ramInstance={_ram.InstanceId}"); } } }
+            { var _rw = Environment.GetEnvironmentVariable("RETROCORE_ND500_RAMWATCH_ADDR"); if (!string.IsNullOrEmpty(_rw)) { var _ram = (RetroCore.CPU.ND500.SharedMemory.WriteWatchRam)_nd500cpu.PteProbeMpmRam(); if (_ram != null) { var _off = _ram.WatchWriteAtMachineAddress(Convert.ToUInt32(_rw, 16)); var _rws = Environment.GetEnvironmentVariable("RETROCORE_ND500_RAMWATCH_SPAN"); _ram.WatchWriteSpan = string.IsNullOrEmpty(_rws) ? 8u : Convert.ToUInt32(_rws, 16); _ram.WatchWriteMax = 60000; _ram.WatchWriteLog.Clear(); Flush($"[RAMWATCH] armed machineAddr=0x{Convert.ToUInt32(_rw, 16):X8} -> offset=0x{_off:X8} span=0x{_ram.WatchWriteSpan:X} ramInstance={_ram.InstanceId}"); } } }
                 // THE UNCAPPED MON TRAIL (ND500_MONLOG=<path>): every call and answer streamed to
                 // a file. The bridge had this since 2026-08-25 and only the ND500UC boot harness
                 // called it - an instrument with no caller on THIS lane. Wired 2026-09-02 because
@@ -3353,7 +3353,7 @@ namespace RetroCore.Machines.ND100.Tests
             // Port B (ND-500) and direct C# writes to the same cell. Armed on the psn12 PTE cell to
             // catch the writer of 0 that clears 0x0FDC after the populate (the refault/eviction).
             // Opt-in via RETROCORE_ND500_RAMWATCH_ADDR (hex machine addr) + _SPAN. (2026-09-10.)
-            { var _rw = Environment.GetEnvironmentVariable("RETROCORE_ND500_RAMWATCH_ADDR"); if (!string.IsNullOrEmpty(_rw)) { var _ram = (RetroCore.Buses.NDBus.Memory.WriteWatchRam)_nd500cpu.PteProbeMpmRam(); if (_ram != null) { var _off = _ram.WatchWriteAtMachineAddress(Convert.ToUInt32(_rw, 16)); var _rws = Environment.GetEnvironmentVariable("RETROCORE_ND500_RAMWATCH_SPAN"); _ram.WatchWriteSpan = string.IsNullOrEmpty(_rws) ? 8u : Convert.ToUInt32(_rws, 16); _ram.WatchWriteMax = 60000; _ram.WatchWriteLog.Clear(); Flush($"[RAMWATCH] armed machineAddr=0x{Convert.ToUInt32(_rw, 16):X8} -> offset=0x{_off:X8} span=0x{_ram.WatchWriteSpan:X} ramInstance={_ram.InstanceId}"); } } }
+            { var _rw = Environment.GetEnvironmentVariable("RETROCORE_ND500_RAMWATCH_ADDR"); if (!string.IsNullOrEmpty(_rw)) { var _ram = (RetroCore.CPU.ND500.SharedMemory.WriteWatchRam)_nd500cpu.PteProbeMpmRam(); if (_ram != null) { var _off = _ram.WatchWriteAtMachineAddress(Convert.ToUInt32(_rw, 16)); var _rws = Environment.GetEnvironmentVariable("RETROCORE_ND500_RAMWATCH_SPAN"); _ram.WatchWriteSpan = string.IsNullOrEmpty(_rws) ? 8u : Convert.ToUInt32(_rws, 16); _ram.WatchWriteMax = 60000; _ram.WatchWriteLog.Clear(); Flush($"[RAMWATCH] armed machineAddr=0x{Convert.ToUInt32(_rw, 16):X8} -> offset=0x{_off:X8} span=0x{_ram.WatchWriteSpan:X} ramInstance={_ram.InstanceId}"); } } }
             // The uncapped MON trail (ND500_MONLOG=<path>) - see the note at the Setup attach.
             // This is the attach the shared RunDomainUnderRealSintran runner actually uses.
             _bridge.OpenMonLogFromEnvironment();
@@ -5836,12 +5836,12 @@ namespace RetroCore.Machines.ND100.Tests
                             // hunted. Measured 2026-09-23: the first stack capture named STA and
                             // was about the wrong write entirely.
                             if (grabUnattributedOnly
-                                && writer != RetroCore.Buses.NDBus.Memory.MpmAccessTrace.WriterUnattributed)
+                                && writer != RetroCore.CPU.ND500.SharedMemory.MpmAccessTrace.WriterUnattributed)
                                 return;
                             if (grabValue >= 0 && val != (uint)grabValue)
                                 return;
                             if (!string.IsNullOrWhiteSpace(grabWriter)
-                                && !string.Equals(RetroCore.Buses.NDBus.Memory.MpmAccessTrace.WriterName(writer),
+                                && !string.Equals(RetroCore.CPU.ND500.SharedMemory.MpmAccessTrace.WriterName(writer),
                                                   grabWriter, StringComparison.OrdinalIgnoreCase))
                                 return;
                             uint pc = packedPc & 0xFFFF;
@@ -6794,7 +6794,7 @@ namespace RetroCore.Machines.ND100.Tests
                         bool _ok = _nd500cpu.PteProbeMpmRaw16(_a, out ushort _raw, out uint _mo);
                         Flush($"[PTEPROBE] phys 0x{_a:X8} readPhys16=0x{_rd:X4} rawMpm=" + (_ok ? $"0x{_raw:X4} (off 0x{_mo:X8})" : "(not MPM)"));
                     }
-                    var _ram = (RetroCore.Buses.NDBus.Memory.WriteWatchRam)_nd500cpu.PteProbeMpmRam();
+                    var _ram = (RetroCore.CPU.ND500.SharedMemory.WriteWatchRam)_nd500cpu.PteProbeMpmRam();
                     if (_ram != null)
                     {
                         Flush($"[RAMWATCH] offset=0x{_ram.WatchWriteOffset:X8} span=0x{_ram.WatchWriteSpan:X} hits={_ram.WatchWriteLog.Count} ramInstance={_ram.InstanceId}");
@@ -7943,7 +7943,7 @@ namespace RetroCore.Machines.ND100.Tests
             // Port B (ND-500) and direct C# writes to the same cell. Armed on the psn12 PTE cell to
             // catch the writer of 0 that clears 0x0FDC after the populate (the refault/eviction).
             // Opt-in via RETROCORE_ND500_RAMWATCH_ADDR (hex machine addr) + _SPAN. (2026-09-10.)
-            { var _rw = Environment.GetEnvironmentVariable("RETROCORE_ND500_RAMWATCH_ADDR"); if (!string.IsNullOrEmpty(_rw)) { var _ram = (RetroCore.Buses.NDBus.Memory.WriteWatchRam)_nd500cpu.PteProbeMpmRam(); if (_ram != null) { var _off = _ram.WatchWriteAtMachineAddress(Convert.ToUInt32(_rw, 16)); var _rws = Environment.GetEnvironmentVariable("RETROCORE_ND500_RAMWATCH_SPAN"); _ram.WatchWriteSpan = string.IsNullOrEmpty(_rws) ? 8u : Convert.ToUInt32(_rws, 16); _ram.WatchWriteMax = 60000; _ram.WatchWriteLog.Clear(); Flush($"[RAMWATCH] armed machineAddr=0x{Convert.ToUInt32(_rw, 16):X8} -> offset=0x{_off:X8} span=0x{_ram.WatchWriteSpan:X} ramInstance={_ram.InstanceId}"); } } }
+            { var _rw = Environment.GetEnvironmentVariable("RETROCORE_ND500_RAMWATCH_ADDR"); if (!string.IsNullOrEmpty(_rw)) { var _ram = (RetroCore.CPU.ND500.SharedMemory.WriteWatchRam)_nd500cpu.PteProbeMpmRam(); if (_ram != null) { var _off = _ram.WatchWriteAtMachineAddress(Convert.ToUInt32(_rw, 16)); var _rws = Environment.GetEnvironmentVariable("RETROCORE_ND500_RAMWATCH_SPAN"); _ram.WatchWriteSpan = string.IsNullOrEmpty(_rws) ? 8u : Convert.ToUInt32(_rws, 16); _ram.WatchWriteMax = 60000; _ram.WatchWriteLog.Clear(); Flush($"[RAMWATCH] armed machineAddr=0x{Convert.ToUInt32(_rw, 16):X8} -> offset=0x{_off:X8} span=0x{_ram.WatchWriteSpan:X} ramInstance={_ram.InstanceId}"); } } }
         }
 
         /// <summary>

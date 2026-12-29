@@ -14,7 +14,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices.Marshalling;
 using RetroCore.Buses.NDBus.IO;
 using RetroCore.Buses.SCSI; using RetroCore.Devices.SCSI; using RetroCore.Buses.NDBus.SCSI;
-using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory;
+using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory; using RetroCore.CPU.ND500.SharedMemory;
 using RetroCore.Chips.Ncr.SCSI.NCR5386;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 

@@ -44,7 +44,7 @@ using System;
 using System.Collections.Generic;
 using RetroCore.Abstractions.Chips; using RetroCore.SystemBus; using RetroCore.CPU.ND100.OldFramework.Chips;      // SystemBusAdapter
 using RetroCore.Abstractions.Memory;      // GenericMachineMemory
-using RetroCore.SystemBus.Memory; using RetroCore.Buses.NDBus.Memory;            // RAM
+using RetroCore.SystemBus.Memory; using RetroCore.Buses.NDBus.Memory; using RetroCore.CPU.ND500.SharedMemory;            // RAM
 using RetroCore.Buses.NDBus;      // NDBusOctobus, OctobusND5000Station
 using RetroCore.CPU.ND500;      // CpuND500, Registers
 using RetroCore.CPU.ND500.Servicer; // Nd500CpuProcessBridge

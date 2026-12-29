@@ -310,8 +310,8 @@ namespace RetroCore.CPU.ND500
         // I/D space and PC are known: each entry carries width, PC, and Instruction-vs-Data
         // space. Addresses are normalised to the ND-100 physical MPM address (0x420000+off)
         // so entries line up with the raw ring. Disabled by default (zero cost).
-        private readonly RetroCore.Buses.NDBus.Memory.MpmAccessTrace _mpmActivityTrace =
-            new RetroCore.Buses.NDBus.Memory.MpmAccessTrace(128, "nd500-cpu");
+        private readonly RetroCore.CPU.ND500.SharedMemory.MpmAccessTrace _mpmActivityTrace =
+            new RetroCore.CPU.ND500.SharedMemory.MpmAccessTrace(128, "nd500-cpu");
 
         /// <summary>
         /// Ring buffer of this ND-500/5000 CPU's shared-memory (MPM) accesses, tagged
@@ -319,13 +319,13 @@ namespace RetroCore.CPU.ND500
         /// resized via SetCapacity) before a run to see exactly what the CPU touches in
         /// shared memory. Separate from the raw RAM-level trace on NDBusND500IF.MpmTrace.
         /// </summary>
-        public RetroCore.Buses.NDBus.Memory.MpmAccessTrace MpmActivityTrace => _mpmActivityTrace;
+        public RetroCore.CPU.ND500.SharedMemory.MpmAccessTrace MpmActivityTrace => _mpmActivityTrace;
 
         // Record one ND-500 MPM access, normalising the offset to the ND-100 physical
         // MPM address so it matches the raw ring. Cheap no-op when the trace is disabled.
         private void TraceMpm500(bool write, uint mpmOffset, uint value, byte width, byte space)
         {
-            RetroCore.Buses.NDBus.Memory.MpmAccessTrace t = _mpmActivityTrace;
+            RetroCore.CPU.ND500.SharedMemory.MpmAccessTrace t = _mpmActivityTrace;
             if (t.Enabled)
                 t.Record(write, _mpmStartAddress + mpmOffset, value, width, regs.PC, space);
         }

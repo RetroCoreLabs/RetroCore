@@ -1,4 +1,4 @@
-﻿using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory;
+﻿using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory; using RetroCore.CPU.ND500.SharedMemory;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 using RetroCore.Machines.ND100.Utilities.FileSystem.Common;
 using RetroCore.Machines.ND100.Utilities.FileSystem.FSElement;

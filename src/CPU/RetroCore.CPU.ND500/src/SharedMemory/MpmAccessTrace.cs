@@ -8,7 +8,7 @@
 using System;
 using System.Text;
 
-namespace RetroCore.Buses.NDBus.Memory
+namespace RetroCore.CPU.ND500.SharedMemory
 {
     // ============================================================================
     // MPM5 (5MPM / multiport-memory) access ring buffer.

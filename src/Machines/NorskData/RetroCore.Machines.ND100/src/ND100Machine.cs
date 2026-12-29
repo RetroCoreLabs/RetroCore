@@ -23,7 +23,7 @@ using RetroCore.Abstractions.Chips; using RetroCore.SystemBus; using RetroCore.C
 using RetroCore.CPU.Base; using RetroCore.CPU.Base.Registers; using RetroCore.Abstractions; using RetroCore.Abstractions.Bus; using RetroCore.Debugger.Abstractions; using RetroCore.Debugger.Symbols; using RetroCore.CPU.ND100.OldFramework.CPU;
 using RetroCore.Chips.Terminal.Terminals;
 using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using RetroCore.Abstractions.Machines; using RetroCore.Abstractions.Storage; using RetroCore.Buses.NDBus.OldFramework.Machine;
-using RetroCore.SystemBus.Memory; using RetroCore.Buses.NDBus.Memory;
+using RetroCore.SystemBus.Memory; using RetroCore.Buses.NDBus.Memory; using RetroCore.CPU.ND500.SharedMemory;
 using RetroCore.CPU.ND100;
 using RetroCore.Abstractions.Scheduling;
 using RetroCore.Buses.NDBus;
@@ -845,7 +845,7 @@ private void ClockIODevice(int i, in SchedulerTick tick)
         // NOTE: the fallback helper is used rather than a bare read because MachineBase has an
         // instance member named Environment which shadows System.Environment in this class.
         private bool _clockIsolationDisabled =
-            (RetroCore.Buses.NDBus.Configuration.LegacyEnvFallback.GetFlag(
+            (RetroCore.CPU.ND500.Configuration.LegacyEnvFallback.GetFlag(
                 "RETROCORE_ND100_CLOCK_ISOLATION", "nd100_clock_isolation") == false);
 
         /// <summary>
@@ -2254,7 +2254,7 @@ private void ClockIODevice(int i, in SchedulerTick tick)
                 case "nd100_clock_isolation":
                     // Applied immediately - it is a pure runtime guard, not part of the CPU/memory
                     // rebuild, so do NOT set _hasPendingConfig.
-                    if (RetroCore.Buses.NDBus.Configuration.LegacyEnvFallback.TryParseFlag(value, out bool isolate))
+                    if (RetroCore.CPU.ND500.Configuration.LegacyEnvFallback.TryParseFlag(value, out bool isolate))
                     {
                         ClockIsolationEnabled = isolate;
                         return true;

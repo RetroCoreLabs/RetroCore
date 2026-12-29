@@ -5,8 +5,8 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-using RetroCore.Abstractions.Configuration; using RetroCore.Buses.NDBus.Configuration;
-using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory;
+using RetroCore.Abstractions.Configuration; using RetroCore.CPU.ND500.Configuration;
+using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory; using RetroCore.CPU.ND500.SharedMemory;
 using RetroCore.Buses.NDBus;
 using NUnit.Framework;
 

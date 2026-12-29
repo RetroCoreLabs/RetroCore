@@ -9,7 +9,7 @@
 
 using System;
 using System.Collections.Generic;
-using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory;
+using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory; using RetroCore.CPU.ND500.SharedMemory;
 using RetroCore.CPU.ND500;
 using RetroCore.Buses.NDBus.SharedMemory;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;

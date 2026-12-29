@@ -22,7 +22,7 @@
 //   CARVE-ANSWER-SYSPAR-LSYSPAR-DISAMBIGUATION.md (5OMDNO).
 // ============================================================================
 
-using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory;
+using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory; using RetroCore.CPU.ND500.SharedMemory;
 using RetroCore.CPU.ND500.Servicer;
 using RetroCore.Buses.NDBus;
 using NUnit.Framework;

@@ -10,7 +10,7 @@ using System.Collections.Generic;
 using RetroCore.Buses.NDBus;
 using RetroCore.CPU.Microcode.ND500UC;
 
-namespace RetroCore.CPU.ND500
+using RetroCore.CPU.ND500; namespace RetroCore.Buses.NDBus
 {
     /// <summary>
     /// Plugs the microword <see cref="CpuND500UC"/> (the real CONT-STORE-10611

@@ -6,7 +6,7 @@
 //
 
 using System;
-using RetroCore.Abstractions.Configuration; using RetroCore.Buses.NDBus.Configuration;
+using RetroCore.Abstractions.Configuration; using RetroCore.CPU.ND500.Configuration;
 using RetroCore.Abstractions.Chips; using RetroCore.SystemBus; using RetroCore.CPU.ND100.OldFramework.Chips;
 using RetroCore.Abstractions.Memory; using RetroCore.SystemBus;
 using RetroCore.CPU.ND500;

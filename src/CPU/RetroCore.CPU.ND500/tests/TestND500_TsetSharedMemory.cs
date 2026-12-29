@@ -8,7 +8,7 @@
 using System.Threading;
 using RetroCore.Abstractions.Chips; using RetroCore.SystemBus; using RetroCore.CPU.ND100.OldFramework.Chips;
 using RetroCore.Abstractions.Memory; using RetroCore.SystemBus;
-using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory;
+using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory; using RetroCore.CPU.ND500.SharedMemory;
 using RetroCore.Buses.NDBus;
 using RetroCore.CPU.ND500;
 using NUnit.Framework;

@@ -9,7 +9,7 @@ using System;
 using System.Collections.Generic;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
-using RetroCore.Abstractions.Configuration; namespace RetroCore.Buses.NDBus.Configuration
+using RetroCore.Abstractions.Configuration; namespace RetroCore.CPU.ND500.Configuration
 {
     /// <summary>
     /// The deprecated environment-variable path, kept alive on purpose while settings migrate onto

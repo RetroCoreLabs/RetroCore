@@ -2781,7 +2781,7 @@ namespace RetroCore.CPU.ND500
             // The trace is owned by the RAM object, not by this CPU. A plain RAM means the
             // harness attached shared memory that carries no tracer - say so rather than
             // arming nothing and leaving the report claiming coverage.
-            RetroCore.Buses.NDBus.Memory.TracingRam tracing = _mpmMemory as RetroCore.Buses.NDBus.Memory.TracingRam;
+            RetroCore.CPU.ND500.SharedMemory.TracingRam tracing = _mpmMemory as RetroCore.CPU.ND500.SharedMemory.TracingRam;
             if (tracing == null || tracing.Trace == null)
             {
                 _l1WatchArmed = true;   // do not retry on every one of ~88 identical faults

@@ -10,7 +10,7 @@
 #define SIMULATED_ND500
 
 using System;
-using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory;
+using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory; using RetroCore.CPU.ND500.SharedMemory;
 using RetroCore.CPU.ND500;
 using RetroCore.CPU.ND500.Servicer;
 using RetroCore.Buses.NDBus.SharedMemory;
@@ -1062,18 +1062,18 @@ namespace RetroCore.Buses.NDBus
         private static byte Nd100WriterId()
         {
             if (RetroCore.CPU.ND500.CpuND500.Nd500PortBDepth > 0)
-                return RetroCore.Buses.NDBus.Memory.MpmAccessTrace.WriterNd500PortB;
+                return RetroCore.CPU.ND500.SharedMemory.MpmAccessTrace.WriterNd500PortB;
             if (NDBusDeviceBase.DeviceDmaDepth > 0)
-                return RetroCore.Buses.NDBus.Memory.MpmAccessTrace.WriterDeviceDma;
+                return RetroCore.CPU.ND500.SharedMemory.MpmAccessTrace.WriterDeviceDma;
             if (RetroCore.CPU.ND500.CpuND500.Nd500CpuStoreDepth > 0)
-                return RetroCore.Buses.NDBus.Memory.MpmAccessTrace.WriterNd500Cpu;
+                return RetroCore.CPU.ND500.SharedMemory.MpmAccessTrace.WriterNd500Cpu;
             if (ServicerWriteDepth > 0)
-                return RetroCore.Buses.NDBus.Memory.MpmAccessTrace.WriterServicer;
+                return RetroCore.CPU.ND500.SharedMemory.MpmAccessTrace.WriterServicer;
             if (SharedMemHelperDepth > 0)
-                return RetroCore.Buses.NDBus.Memory.MpmAccessTrace.WriterSharedMemHelper;
+                return RetroCore.CPU.ND500.SharedMemory.MpmAccessTrace.WriterSharedMemHelper;
             if (RetroCore.CPU.ND100.CpuND100.Nd100CpuStoreDepth > 0)
-                return RetroCore.Buses.NDBus.Memory.MpmAccessTrace.WriterNd100Cpu;
-            return RetroCore.Buses.NDBus.Memory.MpmAccessTrace.WriterUnattributed;
+                return RetroCore.CPU.ND500.SharedMemory.MpmAccessTrace.WriterNd100Cpu;
+            return RetroCore.CPU.ND500.SharedMemory.MpmAccessTrace.WriterUnattributed;
         }
 
         private void InitializeSharedMemory(uint startAddress, uint size)
@@ -1435,10 +1435,10 @@ namespace RetroCore.Buses.NDBus
         // below, and ExecuteND500Operation delegates to it. The servicer and
         // the SimulatedND500 stay constructed but inert (nothing routes
         // activates to them while the adapter is attached).
-        private RetroCore.CPU.ND500.CpuND500UCAdapter microwordAdapter;
+        private RetroCore.Buses.NDBus.CpuND500UCAdapter microwordAdapter;
 
         /// <summary>The attached microword adapter, or null (servicer mode).</summary>
-        public RetroCore.CPU.ND500.CpuND500UCAdapter MicrowordAdapter => microwordAdapter;
+        public RetroCore.Buses.NDBus.CpuND500UCAdapter MicrowordAdapter => microwordAdapter;
 
         /// <summary>
         /// ONE-CALL wiring for the MICROWORD engine (milestone 4): attach a
@@ -1456,10 +1456,10 @@ namespace RetroCore.Buses.NDBus
         /// the caller clock it.
         /// </param>
         /// <returns>The adapter (trace hook, engine access, diagnostics).</returns>
-        public RetroCore.CPU.ND500.CpuND500UCAdapter AttachMicrowordCpu(
+        public RetroCore.Buses.NDBus.CpuND500UCAdapter AttachMicrowordCpu(
             RetroCore.CPU.Microcode.ND500UC.CpuND500UC cpu, bool runInitToIdle = true)
         {
-            microwordAdapter = new RetroCore.CPU.ND500.CpuND500UCAdapter(cpu, this);
+            microwordAdapter = new RetroCore.Buses.NDBus.CpuND500UCAdapter(cpu, this);
             // An EMPTY control store attaches with STATUS = 0, NOT with 5CLOST
             // (bit 9) set. MEASURED (milestone 16, 2026-08-17): booting the
             // SINTRAN-L BIGDISK0 image with bit 9 up at power-on makes @ND-500

@@ -32,7 +32,7 @@
 
 using System;
 using System.Collections.Generic;
-using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory;            // RAM
+using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory; using RetroCore.CPU.ND500.SharedMemory;            // RAM
 using RetroCore.Buses.NDBus;      // NDBusOctobus, OctobusScsiDiocStation
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;                  // Logger
 

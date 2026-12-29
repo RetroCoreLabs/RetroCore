@@ -1,7 +1,7 @@
 using System;
 using RetroCore.Buses.NDBus;
 using RetroCore.Buses.NDBus.HDLC;
-using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory;
+using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory; using RetroCore.CPU.ND500.SharedMemory;
 using RetroCore.Buses.NDBus.Tests.Mocks;
 using System.Formats.Asn1;
 

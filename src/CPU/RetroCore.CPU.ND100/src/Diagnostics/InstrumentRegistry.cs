@@ -148,7 +148,7 @@ namespace RetroCore.CPU.ND100.Diagnostics
                 + "keep-first WITHOUT a trigger fills with startup and never reaches the event"),
 
             new Instrument("ND500UC_TRAP_ADDRS", "TRAPADDRS", InstrumentLane.Microword,
-                "CPU/RetroCore.CPU.ND500/src/CpuND500UCAdapter.cs",
+                "Buses/RetroCore.Buses.NDBus/src/CpuND500UCAdapter.cs",
                 "comma-separated hex LOGICAL addresses dumped at each trap, 8 bytes each, WITH the "
                 + "physical address beside the value. The physical address is the point: a GLOBAL can "
                 + "then be aimed at with ND500UC_PHYSWATCH, whereas a stack slot cannot (its physical "

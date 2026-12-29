@@ -14,7 +14,7 @@
 //#define PROGRAMMABLE_CLOCK // If defined, enables functionality found in the 1166 ND-10 Clock (Not yet finished implementation. Does not work 100%)
 using System;
 using System.Diagnostics;
-using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory;
+using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory; using RetroCore.CPU.ND500.SharedMemory;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
 

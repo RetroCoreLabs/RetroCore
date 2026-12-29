@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.CPU.ND500</PackageId>
+    <RootNamespace>RetroCore.CPU.ND500</RootNamespace>
+    <Description>Norsk Data ND-500 and ND-5000 CPU emulator: instruction set, segments and capabilities, traps, disassembler, domain and segment file loader, and SINTRAN III monitor calls.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>emulation;cpu;nd;norsk-data;nd500;nd5000;sintran;retro</PackageTags>
+
+    <!-- This code was written without implicit `using` lines and with its own set of warnings;
+         it is compiled the way it was written, as RetroCore.Machines.ND100 is. -->
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+
+    <!-- WIDE_CPU_TRACE: the one-line CPU trace also prints the working registers.
+         SINTRAN_EMULATION: the built-in SINTRAN monitor functions. -->
+    <DefineConstants>$(DefineConstants);SINTRAN_EMULATION;WIDE_CPU_TRACE</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <!-- The machine and its cards were one project with this CPU and use internal members of it. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="RetroCore.Machines.ND100" />
+    <InternalsVisibleTo Include="RetroCore.Machines.ND100.Tests" />
+    <InternalsVisibleTo Include="RetroCore.Buses.NDBus.Tests" />
+    <InternalsVisibleTo Include="RetroCore.CPU.ND500.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Symbols\src\RetroCore.Debugger.Symbols.csproj" />
+    <ProjectReference Include="..\..\RetroCore.CPU.ND100\src\RetroCore.CPU.ND100.csproj" />
+    <ProjectReference Include="..\..\RetroCore.CPU.ND500.Common\src\RetroCore.CPU.ND500.Common.csproj" />
+    <ProjectReference Include="..\..\RetroCore.CPU.Microcode.ND5000UC\src\RetroCore.CPU.Microcode.ND5000UC.csproj" />
+  </ItemGroup>
+</Project>

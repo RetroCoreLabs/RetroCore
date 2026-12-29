@@ -7,7 +7,7 @@
 
 using System;
 using RetroCore.Chips.Amd;
-using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory;
+using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory; using RetroCore.CPU.ND500.SharedMemory;
 using RetroCore.CPU.ND100.Sintran; // XmsgFunction, XmsgOptions (reused, not duplicated)
 using RetroCore.Buses.NDBus.Xmsg; // reusable XMSG client + MBOXH transport (dynamic server flow)
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
