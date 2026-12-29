@@ -1,310 +1,122 @@
-# RetroCoreLabs Emulation Packages
+<p align="center">
+  <img src="src/Apps/RetroCore.Desktop/Assets/RetroCore.svg" alt="RetroCore" width="120">
+</p>
 
-Modular NuGet package ecosystem for hardware emulation. Each package emulates a specific piece of retro computing hardware — CPUs, chips, I/O controllers, video, audio, storage — and can be composed together to build complete machine emulations.
+# RetroCore
 
-Every package in this folder is self-contained and designed to eventually become its own GitHub repository under `github.com/RetroCoreLabs/`.
+[![Release](https://img.shields.io/github/v/release/RetroCoreLabs/RetroCore?include_prereleases)](https://github.com/RetroCoreLabs/RetroCore/releases/latest)
+[![Docs](https://github.com/RetroCoreLabs/RetroCore/actions/workflows/docs.yml/badge.svg)](https://retrocorelabs.github.io/RetroCore/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-## Folder Structure
+RetroCore emulates old computers: their processors, chips, buses, disks and screens, put
+together as whole machines you can start, use and look inside. It is one desktop program for
+Windows, and a set of .NET packages (one per processor, chip, device and machine) for building
+emulators of your own.
 
-```
-Nuget\
-├── _shared\                                         Shared build config & docs
-│   ├── build\                                       MSBuild props (all packages import these)
-│   ├── docs\                                        Ecosystem documentation
-│   ├── nuget-icon.png                               Shared package icon
-│   └── PACKAGE-STANDARD.md                          Rules every package must follow
-│
-├── _template\                                       Copy & rename to create a new package
-│
-├── RetroCore.CPU.MC68K\              Motorola 68000 CPU emulator
-│
-├── Directory.Build.props                            Root MSBuild entry point
-├── Directory.Packages.props                         Root Central Package Management
-└── README.md                                        This file
-```
+- **Documentation:** <https://retrocorelabs.github.io/RetroCore/>
+- **Download:** [the latest release](https://github.com/RetroCoreLabs/RetroCore/releases/latest), `RetroCore.exe`, one file
 
-Each package contains: `src\`, `tests\`, `benchmarks\`, its own `.sln`, `LICENSE`, and `README.md`.
+## Get started
 
-## Documentation Index
+1. Download `RetroCore.exe` from the
+   [latest release](https://github.com/RetroCoreLabs/RetroCore/releases/latest) and put it in a
+   folder of your choice. It is for 64-bit Windows. Nothing is installed, and .NET does not have
+   to be on the PC.
+2. Start it. Open **Machine > Machine Gallery…**, choose a computer, then **Machine > Power On**.
+3. Add the machine's ROM files (see below). A machine with a required ROM missing does not
+   start; RetroCore shows a notice that names the file it looked for and the folders it looked
+   in.
 
-| Document | Path | What it covers |
-|----------|------|----------------|
-| **Running a Machine** | [`machine-run.md`](machine-run.md) | Every way to start an emulated machine — runners, catalogue, `MachineBuilder`, plus the `Makefile` cheat-sheet (`make help`) |
-| **Package Standard** | [`docs\PACKAGE-STANDARD.md`](docs/PACKAGE-STANDARD.md) | Naming conventions, folder structure, code standards, dependency rules |
-| **Architecture** | [`docs\architecture.md`](docs/architecture.md) | Layer diagram, dependency rules, GitHub org layout |
-| **Package Catalog** | [`docs\package-catalog.md`](docs/package-catalog.md) | Index of all active and planned packages |
-| **Getting Started** | [`docs\getting-started.md`](docs/getting-started.md) | Step-by-step for creating packages, LLM prompts, Azure DevOps feeds, repo extraction |
-| **Storage Contract** | [`docs\storage.md`](docs/storage.md) | StorageSlotRegistry pattern, mount conventions, machine slot ids |
-| **ISymbolProvider design** | [`docs\symbol-provider.md`](docs/symbol-provider.md) | Phase D contract design — symbol-type taxonomy, consumer/lookup buckets, DAP-request-to-method map, zero-alloc rules |
-| **DocFX (per-package API docs)** | [`docs\docfx.md`](docs/docfx.md) | Every `RetroCoreLabs.*` package ships a self-contained DocFX site under `<pkg>/docfx/`. How to build one or all, how to add to a new package, what's deferred until GitHub-repo migration |
-| **DocFX → GitHub Pages publish plan** | [`docs\docfx-publish-plan.md`](docs/docfx-publish-plan.md) | Dormant `.github/workflows/docs.yml` in every package; activates on extraction to its own GitHub repo. Workflow design, README + CHANGELOG + docs/*.md injection, sync script, migration sequence |
-| **README + CHANGELOG standards** | [`docs\readme-standards.md`](docs/readme-standards.md) | One README + one CHANGELOG per package at `<pkg>/`. Template structure, the eight `scripts/sync-*` + `scripts/audit-*` tools that propagate template edits to every package and grade conformance, current audit state (78/78 clean) |
-| **Port Status** | [`PORT-STATUS.md`](PORT-STATUS.md) | Per-machine porting status table |
-| **Machines Status** | [`MACHINES-STATUS.md`](MACHINES-STATUS.md) | In-flight machine work + boot anchors |
-| **Terminal-IO Roadmap** | [`TERMINAL-IO-ROADMAP.md`](TERMINAL-IO-ROADMAP.md) | Console + serial port migration plan |
+The [Get started](https://retrocorelabs.github.io/RetroCore/get-started.html) page of the
+documentation goes through the same steps with more detail.
 
-## Folders outside the repository
+## ROM files are not included
 
-Files in this repository name other files by their path from the repository's root. A folder that lies
-outside it has a name instead, and the names are the same in all documents. A name in **bold** is an
-environment variable that a program, a test or a script reads; the others only stand for a folder.
+RetroCore emulates the hardware. It does not come with the ROM software those computers had in
+their chips, and this repository holds none: you supply the ROM files yourself, from a machine
+you own. [Adding ROM files](src/docs/Adding_ROM_Files.md) says where the files go, how a file is
+recognised, and how to use a file that has another name or sits somewhere else.
 
-| Name | The folder |
+## The machines
+
+Each machine is a package of its own under [`src/Machines`](src/Machines). How far a machine
+gets (which ROMs it runs, which operating systems start) differs from machine to machine, and
+the README in its folder says so.
+
+| Family | Machines |
 |---|---|
-| **`RETROCORE_HOME`** | The user's data folder: machines, ROMs, disks |
-| **`RETROCORE_TESTDATA`** | The files the tests read; without it, `TestData` in the data folder |
-| **`PCAT_ROM_LIBRARY`** | A collection of PC BIOS files with one folder for each board |
-| **`ND500_CORPUS`** | The ND-500 instruction tests that `build-coverage-matrix.ps1` reads |
-| `RETROCORE_REPO` | Your checkout of this repository |
-| `RETRO_REPOS` | The folder that holds the other repositories, such as `NDInsight` and `ND500UC` |
-| `RETRO_EMULATORS` | Other programs used for comparison |
-| `RETRO_DOCS`, `RETRO_HARDWARE` | Manuals, and files about real hardware |
-| `MAME_0244`, `VICE_35`, `GHIDRA_HOME` | Installed programs |
-| `RETROFS_HOME` | The data folder of RetroFS |
+| Acorn | BBC Micro |
+| Apple | Apple I, Apple II, Macintosh (classic models), Macintosh IIci |
+| Atari | Atari ST |
+| Commodore | C64, C128, Amiga, Commodore LCD |
+| Dragon Data | Dragon 32 and 64 |
+| IBM | System/360 and System/370 |
+| IBM PC | PC/XT, PC/AT (286, 386, 486) |
+| Norsk Data | ND-100, ND-500, and the Tandberg TDV 2200 and TDV 2215 terminals |
+| Sinclair | ZX Spectrum |
+| Sun | Sun-2, Sun-3, Sun-4c, Sun-4m |
+| Tandy | Color Computer |
+| Tiki Data | Tiki-100 |
+| Generic boards | CP/M on 8080 and Z80, bare 6502, 6809, 68000, 8080 and Z80 boards, RISC-V |
 
-## Per-stack TODOs
+## The programs
 
-Each major stack has its own phased-rollout TODO at the `Nuget/` root —
-status fence at the top says what's landed, what's next, and which
-tests are passing. Pick one up by reading the status fence + the
-"Resume here" callout.
-
-| TODO | Stack | Current pickup point |
-|---|---|---|
-| [`RetroCore.Cli.TODO.md`](RetroCore.Cli.TODO.md) | `RetroCore.Cli.*` (Abstractions, Core, Hosts, BuiltInCommands) | Extension model + chip browser shipped 2026-05-17 |
-| [`RetroCoreLabs.Debugger.TODO.md`](RetroCoreLabs.Debugger.TODO.md) | `RetroCore.Debugger.*` (Abstractions, Dap.Protocol/Server/Client/Cli, Symbols) | Phase D Wave D5 (ND-100 PCC readers) is next |
-
-## Package Naming
-
-| Level | Pattern | Example |
-|-------|---------|---------|
-| NuGet ID | `RetroCore.{Category}.{Name}` | `RetroCore.CPU.MC68K` |
-| C# Namespace | `RetroCore.{Category}.{Name}` | `RetroCore.CPU.MC68K` |
-| GitHub Repo | `Emulation.{Category}.{Name}` | `Emulation.CPU.MC68K` |
-| Folder | `RetroCore.{Category}.{Name}\` | `RetroCore.CPU.MC68K\` |
-
-**Categories:** CPU, Chips, Machines, Core, IO, Video, Audio, Storage, Formats, Diagnostics
-
----
-
-## Creating a New Package
-
-### Quick Version
-
-1. Copy `_template\` to `RetroCore.{Category}.{Name}\`
-2. Replace all `TEMPLATE` in file names, folder names, and file contents
-3. Set `PackageId`, `RootNamespace`, `Description`, `PackageTags` in the `.csproj`
-4. Generate new GUIDs for the `.sln` file
-5. Build: `dotnet build .\RetroCore.{Category}.{Name}\RetroCore.{Category}.{Name}.sln`
-6. Test: `dotnet test .\RetroCore.{Category}.{Name}\RetroCore.{Category}.{Name}.sln`
-7. Update [`docs\package-catalog.md`](docs/package-catalog.md)
-
-Full step-by-step with checklist and LLM prompt: [`docs\getting-started.md`](docs/getting-started.md)
-
----
-
-## Building and Testing
-
-Each package has its own `.sln` and can be built/tested independently:
-
-```powershell
-# Build a package
-dotnet build .\RetroCore.CPU.MC68K\RetroCore.CPU.MC68K.sln
-
-# Run tests
-dotnet test .\RetroCore.CPU.MC68K\RetroCore.CPU.MC68K.sln
-
-# Pack a NuGet package (local .nupkg, does NOT publish anywhere)
-dotnet pack .\RetroCore.CPU.MC68K\src\RetroCore.CPU.MC68K\RetroCore.CPU.MC68K.csproj -c Release
-```
-
-The `.nupkg` is output to `src\{PackageName}\bin\Release\`.
-
-### RetroIO packages (local folder, until RetroIO is on nuget.org)
-
-The `disk.*` commands, both hosts and their tests use RetroIO's storage packages
-(`RetroIO.Storage.Core`, `RetroIO.Storage.Local`), which are not on nuget.org yet. They are read
-from the folder `src/eng/localfeed`, which git ignores. Fill it once, and again after a
-RetroIO change, by running RetroIO's pack script from a RetroIO checkout:
-
-```powershell
-pwsh src/eng/publish-local.ps1 -Feed <this repository>/src/eng/localfeed
-dotnet restore --force-evaluate
-```
-
-When the folder is missing or empty, the restore stops with a message that says the same
-(`src/eng/build/RetroIoLocalFeed.targets`). The Azure build needs the same step.
-
-### Running every test in the repo
-
-For a full sweep across **every** `*.Tests.csproj` (with per-project hang detection and a live progress log), use the sequential runner:
-
-```powershell
-pwsh src\eng\scripts\run-all-tests.ps1
-```
-
-71 test projects · ~8,400 tests · ~50 min on a clean working tree. Outputs `test-progress.log` (tail mid-run for visibility), `test-results.csv` (final summary), and per-project stdout under `test-output/` — all gitignored.
-
-### Repository-wide maintenance scripts
-
-`src\eng\scripts\` holds PowerShell helpers that operate across many packages at once — see **[`scripts/README.md`](scripts/README.md)** for the full reference. Highlights:
-
-| Script | What it does |
+| Program | What it is |
 |---|---|
-| [`run-all-tests.ps1`](scripts/README.md#run-all-testsps1) | Sequential test runner described above. |
-| [`sync-port-status.ps1`](scripts/README.md#sync-port-statusps1) | **Required** after any `Machines.*` change — reconciles `PORT-STATUS.md` with each TODO's ` ```status ` fence. |
-| [`aggregate-dap-test-report.ps1`](scripts/README.md#aggregate-dap-test-reportps1) | Stitches every CPU's DAP integration test reports into `DOCS/DAP_Integration_Test_Report.md`. |
-| [`expand-dap-doc.ps1`](scripts/README.md#expand-dap-docps1) | Regenerates per-CPU `DAP.md` from the shared template + per-CPU tail. |
+| `RetroCore.exe` ([`src/Apps/RetroCore.Desktop`](src/Apps/RetroCore.Desktop)) | The desktop program: machine gallery, screen, disks, settings, debugger |
+| `retrocore-cli` ([`src/Apps/RetroCore.Cli`](src/Apps/RetroCore.Cli)) | The same machines from a command line, with scripts; see its [user guide](src/docs/RetroCore.Cli.UserGuide.md) |
 
----
+## The packages
 
-## Testing Packages via Azure DevOps Artifacts
+The code is split into packages, one per processor, chip, bus, device and machine, so a machine
+is put together from parts and a part can be used alone.
 
-Before pushing to nuget.org, test packages through a private Azure DevOps feed.
+| Folder | Holds |
+|---|---|
+| [`src/CPU`](src/CPU) | Processors: 6502, 6809, 68000 family, 8080, Z80, x86, SPARC, PowerPC, RISC-V, PDP-11, System/370, ND-100, ND-500 and more |
+| [`src/Chips`](src/Chips) | Support chips: video, sound, timers, serial, disk and network controllers |
+| [`src/Buses`](src/Buses) | Buses: SCSI, ATA, ISA, IEC, Econet, SPI, the System/370 channel, the ND-100 bus |
+| [`src/Devices`](src/Devices) | Devices on those buses: disks, tapes, cards, terminals |
+| [`src/Machines`](src/Machines) | The whole machines |
+| [`src/Core`](src/Core) | What every package builds on: the system bus, clocks, memory, the machine builder |
+| [`src/Debugger`](src/Debugger) | The debugger and its Debug Adapter Protocol server and client |
+| [`src/Hosting`](src/Hosting), [`src/Commands`](src/Commands), [`src/UI`](src/UI), [`src/Media`](src/Media) | What the programs are made of: machine sessions, the command set, windows, the disk and tape catalogue |
 
-### Setup (one-time)
+Every package folder has a README. They are all on the documentation site under
+[Packages and guides](https://retrocorelabs.github.io/RetroCore/packages/index.html), next
+to the [API reference](https://retrocorelabs.github.io/RetroCore/api/index.html).
 
-1. Create a feed at https://dev.azure.com/ under **Artifacts**
-2. Install the credential provider:
-   ```powershell
-   iex "& { $(irm https://aka.ms/install-artifacts-credprovider.ps1) }"
-   ```
-3. Add the feed to your `nuget.config`:
-   ```xml
-   <add key="RetroCoreLabs" value="https://pkgs.dev.azure.com/{ORG}/_packaging/{FEED}/nuget/v3/index.json" />
-   ```
+The packages are not on nuget.org. To use one, build it from this source.
 
-### Push to Azure DevOps
+## Build from the source code
 
-```powershell
-dotnet pack src\RetroCore.CPU.MC68K\RetroCore.CPU.MC68K.csproj -c Release
-
-dotnet nuget push `
-  "src\RetroCore.CPU.MC68K\bin\Release\RetroCore.CPU.MC68K.0.1.0.nupkg" `
-  --source "RetroCoreLabs" `
-  --api-key az
-```
-
-### Pre-release versions
-
-```powershell
-dotnet pack -c Release /p:VersionSuffix=alpha.1
-# Produces: RetroCore.CPU.MC68K.0.1.0-alpha.1.nupkg
-```
-
-Full Azure DevOps setup (PAT auth, consuming packages, workflow): [`docs\getting-started.md`](docs/getting-started.md)
-
----
-
-## Publishing to nuget.org via GitHub Actions
-
-Each package is designed to become its own GitHub repo. Once extracted, use GitHub Actions for automated NuGet publishing.
-
-### Repository Setup
-
-1. Extract the package to its own repo (see [Repo Extraction](docs/getting-started.md#repo-extraction-moving-a-package-to-its-own-github-repo))
-2. Add your nuget.org API key as a GitHub secret:
-   - Go to https://www.nuget.org/account/apikeys
-   - Create a key scoped to your package(s)
-   - In your GitHub repo: **Settings** > **Secrets and variables** > **Actions** > **New repository secret**
-   - Name: `NUGET_API_KEY`, Value: your API key
-
-### GitHub Actions Workflow
-
-Create `.github/workflows/publish.yml` in your extracted repo:
-
-```yaml
-name: Build, Test & Publish
-
-on:
-  push:
-    branches: [ main ]
-    tags: [ 'v*' ]
-  pull_request:
-    branches: [ main ]
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-
-    steps:
-    - uses: actions/checkout@v4
-
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: '9.0.x'
-
-    - name: Restore
-      run: dotnet restore
-
-    - name: Build
-      run: dotnet build -c Release --no-restore
-
-    - name: Test
-      run: dotnet test -c Release --no-build --verbosity normal
-
-    - name: Pack
-      if: startsWith(github.ref, 'refs/tags/v')
-      run: dotnet pack src/RetroCore.CPU.MC68K/RetroCore.CPU.MC68K.csproj -c Release --no-build -o ./artifacts
-
-    - name: Push to NuGet
-      if: startsWith(github.ref, 'refs/tags/v')
-      run: dotnet nuget push "./artifacts/*.nupkg" --source "https://api.nuget.org/v3/index.json" --api-key ${{ secrets.NUGET_API_KEY }} --skip-duplicate
-```
-
-### Publishing Workflow
-
-1. Develop and test in the monorepo
-2. Extract package to its own GitHub repo
-3. Push to Azure DevOps for integration testing
-4. When ready for public release:
-   ```powershell
-   # Tag the release (triggers GitHub Actions)
-   git tag v0.1.0
-   git push origin v0.1.0
-   ```
-5. GitHub Actions builds, tests, packs, and pushes to nuget.org automatically
-
-### Pre-release via GitHub Actions
-
-For pre-release versions, use a tag like `v0.2.0-beta.1`. Update the workflow's pack step to extract the version from the tag:
-
-```yaml
-    - name: Pack
-      if: startsWith(github.ref, 'refs/tags/v')
-      run: |
-        VERSION=${GITHUB_REF#refs/tags/v}
-        dotnet pack src/RetroCore.CPU.MC68K/RetroCore.CPU.MC68K.csproj \
-          -c Release --no-build -o ./artifacts \
-          /p:PackageVersion=$VERSION
-```
-
----
-
-## Code Standards
-
-These are mandatory for all packages. Full details in [`PACKAGE-STANDARD.md`](docs/PACKAGE-STANDARD.md).
-
-- **No LINQ** in emulation code
-- **No `foreach()` in hot paths** — use indexed `for` loops
-- **Use `Span<T>` and `ArrayPool<T>`** to avoid allocations
-- **NUnit only** for tests, **no FluentAssertions**
-- **XML doc comments** on all public APIs
-- **Target:** net9.0
-
----
-
-## Architecture
+You need the .NET 11 SDK. From the `src` folder:
 
 ```
-  Machines       (compose components into full systems)
-     |
-  Components     (CPU, Chips, Video, Audio, Storage, IO, Formats)
-     |
-  Core           (shared abstractions: IBus, IMemory, ICpu, IClock)
-     |
-  Diagnostics    (cross-cutting: profiler, tracer)
+dotnet build RetroCore.slnx -c Release
 ```
 
-Full architecture diagram: [`docs\architecture.md`](docs/architecture.md)
+Some packages RetroCore uses (RetroIO and RetroFrame) are on GitHub Packages, which asks for a
+login even to read: set the environment variables `RETROCORE_NUGET_USER` (a GitHub user name) and
+`RETROCORE_NUGET_TOKEN` (a personal access token with the `read:packages` scope) before the first
+build.
+
+Tests are NUnit projects beside each package (`tests` folder):
+
+```
+dotnet test <path to a .Tests.csproj> -c Release
+```
+
+Tests that need ROM files or disk images look for them in the RetroCore data folder, and say
+which file is missing when it is not there.
+
+## Repository layout
+
+The root holds this README, the licence and the GitHub files. Everything else is under `src`:
+the solution `RetroCore.slnx`, the packages in the folders above, the programs in `src/Apps`,
+guides in `src/docs`, the documentation site in `src/docfx`, and build files in `src/eng`.
+
+## License
+
+MIT. See [LICENSE](LICENSE). The ROM software of the emulated computers belongs to its owners
+and is not part of this repository.
