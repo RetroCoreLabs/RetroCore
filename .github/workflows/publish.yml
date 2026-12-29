@@ -30,7 +30,10 @@ jobs:
         working-directory: src
         env:
           RETROCORE_NUGET_USER: ${{ github.actor }}
-          RETROCORE_NUGET_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # RetroIO's and RetroFrame's packages are private to their own repositories, and the job's
+          # own token (GITHUB_TOKEN) is valid for this repository only: it was refused with 403
+          # (27 December 2026). The repository secret holds a login that may read those packages.
+          RETROCORE_NUGET_TOKEN: ${{ secrets.RETROCORE_NUGET_TOKEN }}
       - name: check the package count
         shell: pwsh
         run: |
