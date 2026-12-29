@@ -298,6 +298,13 @@ Design only so far; each line points at its design. Done steps are deleted.
     emulators `net=tcp:HOST:PORT`, `listen:PORT`, `hub:PORT`, `udp:GROUP:PORT` and `net.link`,
     run against nd100x and the old ND-100 (2026-11-22, host-networking-design.md 12.5).
 
+## After all the Norsk Data work, and only when Ronny says go
+
+- **The look of the on-screen keyboards.** Drawn like the real ones, the way RetroTerm draws its keyboards.
+  Drawing and colours only; the keyboard data types stay. Each machine gets the colours of its own real keyboard
+  from a photo or manual of that exact keyboard; with no source it keeps its look. The end of the Norsk Data work
+  is not by itself the go. Plan: `docs/virtual-keyboard-look-plan.md`.
+
 ## Maybe come back to it
 
 ## Keyboard controller: run the real 8042 ROM on an MCS-48 core
