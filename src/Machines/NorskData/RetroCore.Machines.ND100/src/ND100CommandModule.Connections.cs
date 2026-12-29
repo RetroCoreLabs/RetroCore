@@ -246,7 +246,7 @@ namespace RetroCore.Machines.ND100
         {
             switch (type)
             {
-                case ConnectionType.VirtualConsole: return "Console";
+                case ConnectionType.VirtualConsole: return tcpPort > 0 ? "Console:" + tcpPort.ToString(CultureInfo.InvariantCulture) : "Console";
                 case ConnectionType.TcpServer: return tcpPort > 0 ? "TCP:" + tcpPort.ToString(CultureInfo.InvariantCulture) : "TCP";
                 case ConnectionType.TcpClient: return "Client";
                 case ConnectionType.Serial: return "Serial";

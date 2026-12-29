@@ -88,7 +88,9 @@ Make the machine with `machine.create`; `machine.start` runs it at once, with no
 | `nd100.console-log` | `console.log [--console name] <file>` or `off` | built, shared; each line with the host's time. From the moment the machine is made: start option `--console-log <file>` |
 | `nd100.console-autologin` | `nd100.console.autologin [user]` | built; stays an ND-100 command: ESC, the name and the empty password, and `SET-AVAILABLE` are SINTRAN's own |
 | `nd100.connection-list`, `-servers`, `-drop`, `-trace` | `connection.list`, `connection.servers`, `connection.drop`, `connection.trace` | built |
-| `nd100.tcp-start`, `nd100.tcp-status`, `nd100.tcp-console` | `connection.serve <port>`, `connection.servers`, `console.serve <port>` | built |
+| `nd100.tcp-start`, `nd100.tcp-status`, `nd100.tcp-console` | `connection.serve <port> [--name]`, `connection.servers`, `console.serve <port or off>` | built; `connection.serve` is only needed to give a port a name or keep it open with no terminal on it |
+| - | `connection.port <terminal> <port or off>` | built: puts a terminal on a TCP port, moves it, or takes it off, while the machine runs. Terminal 1 is the console. The port is opened when it is asked for and closed with its last terminal; a caller on the old port is hung up |
+| - | machine settings `console-port` and `terminal` (one `number:port` a line, such as `5:9005`) | built: the same, saved in the settings window's Ports tab, or given at the start: `--machine nd100 --machine-args "--console-port=9001 --terminal=5:9005"` |
 | `nd100.config <name> <value>`, `nd100.cpu-config --name=value ...` | `nd100.config.set` | built; `nd100.config.set sintran K` sets one value, `nd100.config.set --cpu=ND110CX --memory=4096` sets several and builds the CPU again |
 | `nd100.config`, `nd100.show-config` | `nd100.config.show [name] [--all]` | built; `--all` adds the TCP servers, the cards and the files in the drives |
 | `nd100.charset` | `nd100.console.charset` | built |

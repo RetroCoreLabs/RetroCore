@@ -120,6 +120,9 @@ namespace RetroCore.CPU.ND100.OldFramework.Machine
         public int[] AssignedDeviceIndices;
         public int AssignedCount;
         public int MaxConnections;
+
+        /// <summary>Opened because a terminal was put on the port, not by name: closed again with its last terminal.</summary>
+        public bool OpenedForTerminal;
     }
 
     /// <summary>
@@ -155,7 +158,7 @@ namespace RetroCore.CPU.ND100.OldFramework.Machine
     public class ConnectionManager
     {
         const int MAX_DEVICES = 128;
-        const int MAX_TCP_SERVERS = 8;
+        const int MAX_TCP_SERVERS = 64; // every terminal of an ND-100 can have a port of its own
         const int MAX_STREAM_DEVICES = 16;
         const int MAX_CONSOLE_SLOTS = 16;
         const int MAX_TCP_ASSIGNED = 64;
@@ -308,7 +311,9 @@ namespace RetroCore.CPU.ND100.OldFramework.Machine
         /// </summary>
         public bool RegisterTcpDevice(ICharacterDevice device, int tcpPort)
         {
-            if (_deviceCount >= MAX_DEVICES) return false;
+            int existing = FindDeviceSlot(device);
+            if (existing >= 0 && _deviceTcpPorts[existing] == tcpPort && tcpPort > 0) return true;
+            if (existing < 0 && _deviceCount >= MAX_DEVICES) return false;
 
             // Find the TCP server for this port
             TcpServerSlot serverSlot = null;
@@ -340,9 +345,9 @@ namespace RetroCore.CPU.ND100.OldFramework.Machine
             // object: a duplicate entry makes every lookup-by-device-id ambiguous (they all
             // return the first match), so connect/disconnect bookkeeping lands on the wrong
             // slot and the port reports "Server full" on the second connection.
-            int existing = FindDeviceSlot(device);
             if (existing >= 0)
             {
+                ReleaseTcpPort(device); // one port at a time: the old one, if any, lets go of it first
                 _deviceTcpPorts[existing] = tcpPort;
 
                 // Not currently taken by a TCP client - the carrier stays as it was, because
@@ -379,6 +384,65 @@ namespace RetroCore.CPU.ND100.OldFramework.Machine
             OnDeviceRegistered?.Invoke(device.DeviceId, device.DeviceName, ConnectionType.TcpServer);
 
             return true;
+        }
+
+        /// <summary>
+        /// Takes a terminal off its TCP port: hangs up its client and frees the port when no other
+        /// terminal is on it and nobody started its server by name. Call it on the machine's thread.
+        /// </summary>
+        /// <param name="device">The terminal.</param>
+        /// <returns>True when the terminal was on a port.</returns>
+        public bool ReleaseTcpPort(ICharacterDevice device)
+        {
+            int idx = FindDeviceSlot(device);
+            if (idx < 0 || _deviceTcpPorts[idx] == 0) return false;
+
+            int port = _deviceTcpPorts[idx];
+            for (int i = 0; i < _tcpServerCount; i++)
+            {
+                TcpServerSlot slot = _tcpServers[i];
+                if (slot.Port != port) continue;
+
+                // Raises OnDisConnected, so HandleTcpDisconnected does the bookkeeping.
+                if (_deviceStats[idx].IsConnected) slot.Server.DisconnectByRef(device.DeviceId);
+
+                for (int d = 0; d < slot.AssignedCount; d++)
+                {
+                    if (slot.AssignedDeviceIndices[d] != idx) continue;
+                    slot.AssignedCount--;
+                    Array.Copy(slot.AssignedDeviceIndices, d + 1, slot.AssignedDeviceIndices, d, slot.AssignedCount - d);
+                    break;
+                }
+
+                if (slot.AssignedCount == 0 && slot.OpenedForTerminal) StopTcpServer(port);
+                break;
+            }
+
+            _deviceTcpPorts[idx] = 0;
+            // A console terminal is connected to the screen again, as when it was registered.
+            _deviceStats[idx].IsConnected = _deviceTypes[idx] == ConnectionType.VirtualConsole;
+            return true;
+        }
+
+        /// <summary>
+        /// Forgets the lines of every card that was added after the console terminal. For a machine
+        /// whose CPU is built again: its cards are gone, and a caller must not reach one of them.
+        /// </summary>
+        public void ForgetAddedCards()
+        {
+            for (int i = _deviceCount - 1; i > 0; i--)
+            {
+                ICharacterDevice device = _devices[i];
+                ReleaseTcpPort(device);
+                device.OnCharacterOutput -= HandleCharacterOutput;
+                _devices[i] = null;
+                OnDeviceUnregistered?.Invoke(device.DeviceId);
+            }
+            if (_deviceCount > 1) _deviceCount = 1;
+            if (_consoleSlotCount > 1) _consoleSlotCount = 1;
+            _activeConsoleIndex = 0;
+
+            CloseStreamDevices();
         }
 
         /// <summary>
@@ -514,17 +578,25 @@ namespace RetroCore.CPU.ND100.OldFramework.Machine
         /// </summary>
         public bool StartTcpServer(int port, string name = "", string helloMessage = "", int maxConnections = 10)
         {
-            if (_tcpServerCount >= MAX_TCP_SERVERS) return false;
-
             // Check if port is already in use
             for (int i = 0; i < _tcpServerCount; i++)
             {
                 if (_tcpServers[i].Port == port)
                 {
+                    if (_tcpServers[i].OpenedForTerminal)
+                    {
+                        // Opened for a terminal before: now it has a name and stays open.
+                        _tcpServers[i].OpenedForTerminal = false;
+                        if (!string.IsNullOrEmpty(name)) _tcpServers[i].Name = name;
+                        if (!string.IsNullOrEmpty(helloMessage)) _tcpServers[i].Server.SetHelloMessage(helloMessage);
+                        return true;
+                    }
                     Logger.Log($"[ConnMgr] TCP server already running on port {port}", Logger.LogLevel.Error);
                     return false;
                 }
             }
+
+            if (_tcpServerCount >= MAX_TCP_SERVERS) return false;
 
             NetworkServer server = new NetworkServer();
             if (!server.StartServer("", port, maxConnections))
@@ -563,6 +635,24 @@ namespace RetroCore.CPU.ND100.OldFramework.Machine
         }
 
         /// <summary>
+        /// Makes sure a port is served, for a terminal that is about to be put on it. A port opened
+        /// here is closed again when its last terminal leaves it.
+        /// </summary>
+        /// <param name="port">The TCP port.</param>
+        /// <returns>False when the port could not be opened.</returns>
+        public bool OpenTerminalPort(int port)
+        {
+            for (int i = 0; i < _tcpServerCount; i++)
+            {
+                if (_tcpServers[i].Port == port) return true;
+            }
+
+            if (!StartTcpServer(port)) return false;
+            _tcpServers[_tcpServerCount - 1].OpenedForTerminal = true;
+            return true;
+        }
+
+        /// <summary>
         /// Stop a TCP telnet server on the specified port.
         /// Disconnects all clients and unassigns devices.
         /// </summary>
@@ -583,6 +673,7 @@ namespace RetroCore.CPU.ND100.OldFramework.Machine
                         {
                             _devices[devIdx].SetCarrierState(false);
                             _deviceStats[devIdx].IsConnected = false;
+                            _deviceTcpPorts[devIdx] = 0;
                         }
                     }
 
@@ -614,6 +705,11 @@ namespace RetroCore.CPU.ND100.OldFramework.Machine
                 StopTcpServer(_tcpServers[_tcpServerCount - 1].Port);
             }
 
+            CloseStreamDevices();
+        }
+
+        private void CloseStreamDevices()
+        {
             for (int i = 0; i < _streamDeviceCount; i++)
             {
                 _streamDevices[i].Device.DetachModem();

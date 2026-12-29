@@ -461,6 +461,7 @@ namespace RetroCore.Machines.ND100
                     if (tcpPort > 0)
                     {
                         // --port=PORT — register with ConnectionManager TCP server
+                        ConnectionManager.OpenTerminalPort(tcpPort);
                         ConnectionManager.RegisterTcpDevice(term, tcpPort);
                     }
                     else
@@ -2722,6 +2723,8 @@ private void ClockIODevice(int i, in SchedulerTick tick)
             {
                 ConnectionManager.RegisterConsoleDevice(newConsole);
             }
+            ConnectionManager.ForgetAddedCards();
+            AddTerminalsOfSettings();
 
             // Update window title
             WindowTitle = "Norsk Data - " + cpuType.ToString();

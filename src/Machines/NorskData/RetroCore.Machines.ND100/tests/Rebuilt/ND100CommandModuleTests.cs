@@ -229,14 +229,10 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         }
 
         [Test]
-        public void TcpConsole_NeedsAStartedServer()
+        public void TcpConsole_OpensThePortItself()
         {
             int port = FreePort();
 
-            Assert.That(Run("console.serve " + port), Is.False);
-            Assert.That(LastError, Does.Contain("could not attach the console to port " + port));
-
-            Assert.That(Run("connection.serve " + port), Is.True, LastError);
             Assert.That(Run("console.serve " + port), Is.True, LastError);
             Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("CONSOLE terminal (IOX 0300) is now reachable on TCP port " + port));
         }

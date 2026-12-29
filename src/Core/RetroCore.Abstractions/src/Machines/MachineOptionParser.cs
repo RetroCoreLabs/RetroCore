@@ -506,7 +506,13 @@ namespace RetroCore.Abstractions.Machines
                     return true;
 
                 default:
-                    // Text / File / Auto-resolved-to-Text: free-form, anything goes.
+                    // Text / File / Auto-resolved-to-Text: free-form, anything goes,
+                    // unless the option names a check of its own.
+                    if (desc.ValueCheck != null && !desc.ValueCheck.Check(value, out string textError))
+                    {
+                        errorList.Add("Option '" + desc.Name + "': " + textError);
+                        return false;
+                    }
                     return true;
             }
         }

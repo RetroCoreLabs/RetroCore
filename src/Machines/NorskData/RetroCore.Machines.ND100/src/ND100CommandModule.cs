@@ -411,8 +411,9 @@ namespace RetroCore.Machines.ND100
 
             if (device is NDBusTerminal && tcpPort > 0 && !HasTcpServer(machine, tcpPort))
             {
-                ctx.Output.WriteError("nothing serves TCP port " + tcpPort.ToString(CultureInfo.InvariantCulture)
-                    + ": the terminal is added without a line. Type 'connection.serve <port>' before adding terminals to the port");
+                ctx.Output.WriteError("TCP port " + tcpPort.ToString(CultureInfo.InvariantCulture)
+                    + " could not be opened (another program has it): the terminal is added without a line. Give it another with 'connection.port "
+                    + deviceParam.ToString(CultureInfo.InvariantCulture) + " <port>'");
                 connectionInfo = string.Empty;
             }
 
@@ -438,7 +439,7 @@ namespace RetroCore.Machines.ND100
         /// <param name="port">The TCP port.</param>
         /// <param name="name">A name for the server.</param>
         /// <param name="ctx">Context.</param>
-        [Command("connection.serve", Description = "Start a TCP (Telnet) server on a port. Terminal cards added with --port=<the same port> are then reached through it.", RequiresMachineThread = true)]
+        [Command("connection.serve", Description = "Start a TCP (Telnet) server on a port and give it a name. Not needed for a terminal: device.add TERM n --port=P, connection.port and console.serve open the port themselves.", RequiresMachineThread = true)]
         public void TcpStart(
             [Arg(Name = "port", Description = "TCP port, 1 to 65535.", Required = true)] string port,
             [Opt(Name = "name", Description = "A name for the server (shown in lists).")] string name,
@@ -466,31 +467,59 @@ namespace RetroCore.Machines.ND100
         }
 
         /// <summary>Puts the console terminal on a TCP port.</summary>
-        /// <param name="port">The TCP port; its server must have been started.</param>
+        /// <param name="port">The TCP port, or <c>off</c>.</param>
         /// <param name="ctx">Context.</param>
-        [Command("console.serve", Description = "Make the console terminal (IOX 0300) reachable on a TCP port. Start the server first with connection.serve <port>.", RequiresMachineThread = true)]
+        [Command("console.serve", Description = "Make the console terminal (IOX 0300) reachable on a TCP port, move it to another port, or take it off with console.serve off.", RequiresMachineThread = true)]
         public void TcpConsole(
-            [Arg(Name = "port", Description = "TCP port of a started server.", Required = true)] string port,
+            [Arg(Name = "port", Description = "TCP port, 1 to 65535, or off.", Required = true)] string port,
             ICommandContext ctx)
+        {
+            SetTerminalPort(1, port, ctx);
+        }
+
+        /// <summary>Puts a terminal on a TCP port, moves it, or takes it off.</summary>
+        /// <param name="terminal">The terminal's number, as <c>device.add TERM</c> takes it.</param>
+        /// <param name="port">The TCP port, or <c>off</c>.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("connection.port", Description = "Put a terminal of the ND-100 on a TCP port, move it to another port, or take it off: connection.port 5 9005 | connection.port 5 off. Terminal 1 is the console. A caller on the old port is hung up.", RequiresMachineThread = true)]
+        public void ConnectionPort(
+            [Arg(Name = "terminal", Description = "The terminal's number, as device.add TERM takes it. 1 is the console.", Required = true)] string terminal,
+            [Arg(Name = "port", Description = "TCP port, 1 to 65535, or off.", Required = true)] string port,
+            ICommandContext ctx)
+        {
+            if (!byte.TryParse(terminal, NumberStyles.None, CultureInfo.InvariantCulture, out byte number)
+                || number < 1 || number > ND100Machine.LastTerminalNumber)
+            {
+                ctx.Output.WriteError("Invalid terminal number '" + terminal + "' (expected 1 to "
+                    + ND100Machine.LastTerminalNumber.ToString(CultureInfo.InvariantCulture) + ")");
+                return;
+            }
+
+            SetTerminalPort(number, port, ctx);
+        }
+
+        private static void SetTerminalPort(byte number, string port, ICommandContext ctx)
         {
             ND100Machine? machine = Machine(ctx);
             if (machine == null) return;
 
-            if (!TryParsePort(port, out int tcpPort))
+            int tcpPort = 0;
+            if (!string.Equals(port?.Trim(), "off", StringComparison.OrdinalIgnoreCase) && !TryParsePort(port!, out tcpPort))
             {
                 ctx.Output.WriteError("Invalid port number '" + port + "'");
                 return;
             }
 
-            string portText = tcpPort.ToString(CultureInfo.InvariantCulture);
-            if (machine.AttachConsoleToTcp(tcpPort))
+            if (!machine.TrySetTerminalPort(number, tcpPort, out string problem))
             {
-                ctx.Output.WriteLine("CONSOLE terminal (IOX 0300) is now reachable on TCP port " + portText);
+                ctx.Output.WriteError(problem);
+                return;
             }
-            else
-            {
-                ctx.Output.WriteError("could not attach the console to port " + portText + " (is 'connection.serve " + portText + "' done?)");
-            }
+
+            string who = number == 1 ? "CONSOLE terminal (IOX 0300)" : "Terminal " + number.ToString(CultureInfo.InvariantCulture);
+            ctx.Output.WriteLine(tcpPort == 0
+                ? who + " is on no TCP port"
+                : who + " is now reachable on TCP port " + tcpPort.ToString(CultureInfo.InvariantCulture));
         }
 
         /// <summary>Puts a disc, floppy or tape file in a drive.</summary>

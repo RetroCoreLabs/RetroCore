@@ -54,6 +54,19 @@ namespace RetroCore.Abstractions.Tests
         }
 
         /// <summary>
+        /// A plain text option that names a check is held to it too.
+        /// </summary>
+        [Test]
+        public void BuildArgs_ATextOptionWithACheck_UsesIt()
+        {
+            Dictionary<string, string> values = new Dictionary<string, string> { ["line"] = "good\nnot good" };
+            string[] args = MachineOptionParser.BuildArgs(typeof(CheckedTextMachine), values, out IReadOnlyList<string> errors);
+            Assert.That(args, Is.EqualTo(new[] { "--line=good" }));
+            Assert.That(errors.Count, Is.EqualTo(1));
+            Assert.That(errors[0], Does.Contain("line").And.Contain("'not good' refused"));
+        }
+
+        /// <summary>
         /// The listen addresses start with every address (the default), then this computer only,
         /// each once.
         /// </summary>
@@ -64,6 +77,11 @@ namespace RetroCore.Abstractions.Tests
             Assert.That(choices[0], Is.EqualTo(PortForwardChoices.AllAddresses));
             Assert.That(choices[1], Is.EqualTo(PortForwardChoices.ThisComputerOnly));
             Assert.That(choices.IndexOf(PortForwardChoices.ThisComputerOnly, 2), Is.EqualTo(-1));
+        }
+
+        [MachineOption(Name = "line", Repeatable = true, ValueCheck = typeof(NoSpaces))]
+        private sealed class CheckedTextMachine
+        {
         }
 
         /// <summary>A check that refuses any value holding a space.</summary>

@@ -38,8 +38,8 @@ not in this table (`GOTO`, `GOSUB`, `RETURN`, `VAR`, `UNSET`, `IF`, `INCLUDE`, `
 | `boot BD0` | `device.boot BD0` | |
 | `BPUN prog.bpun` | `bpun prog.bpun` | unchanged |
 | `RUN` | `run` | unchanged |
-| `tcp start 9001` | `connection.serve 9001` | |
-| `tcp console 9001` | `console.serve 9001` | |
+| `tcp start 9001` | `connection.serve 9001` | not needed any more: `device.add TERM n --port=P` and `console.serve P` open the port themselves |
+| `tcp console 9001` | `console.serve 9001` | `console.serve off` takes it off; `connection.port 5 9005` does the same for terminal 5 |
 | `tcp status` | `connection.servers` | |
 | `console autologin SYSTEM` | `nd100.console.autologin SYSTEM` | |
 | `console send DATCL\r` | `console.queue "DATCL\r"` | types into the console that is shown (`console.show`) |
