@@ -61,7 +61,8 @@
           "docs/Debug_Commands_Guide.md",
           "docs/Ethernet_Networking_Guide.md",
           "docs/OS-Test-Reports.md",
-          "Commands/RetroCore.Commands.Mcp/CONNECTING.md"
+          "Commands/RetroCore.Commands.Mcp/CONNECTING.md",
+          "Machines/Sun/NETWORK.md"
         ],
         "exclude": [
           "Apps/**",
