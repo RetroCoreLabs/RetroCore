@@ -21,14 +21,14 @@ namespace RetroCore.Desktop
     /// time. The primary stays in the main
     /// window; with the machine's <c>screens</c> option set to <c>windows</c>, each secondary head
     /// gets one of these windows (with <c>tabs</c> it is a tab instead, see
-    /// <see cref="ViewModels.ScreenTabViewModel"/>). It hosts a display-only
-    /// <see cref="FrameSurfaceControl"/> bound to that head's <see cref="FrameBufferExchange"/> — no
-    /// input is routed here, keyboard/pointer always belong to the primary surface.
+    /// <see cref="ViewModels.ScreenTabViewModel"/>). It hosts a
+    /// <see cref="MachineScreenControl"/> bound to that head's <see cref="FrameBufferExchange"/>: the mouse
+    /// works in it as in the main window, which also takes this window's keys.
     /// </remarks>
     public sealed class SecondaryDisplayWindow : Window
     {
         /// <summary>The inner display surface.</summary>
-        private readonly FrameSurfaceControl _surface;
+        private readonly MachineScreenControl _surface;
 
         /// <summary>
         /// Builds a secondary display window bound to the given framebuffer exchange.
@@ -55,12 +55,17 @@ namespace RetroCore.Desktop
             Width = width > 0 ? width * 2 : 640;
             Height = height > 0 ? height * 2 : 400;
 
-            _surface = new FrameSurfaceControl();
+            _surface = new MachineScreenControl();
             _surface.SetSource(frames);
             Content = _surface;
 
             _surface.StartRendering();
         }
+
+        /// <summary>
+        /// Gets the screen in the window.
+        /// </summary>
+        public MachineScreenControl Surface => _surface;
 
         /// <summary>
         /// Draws this screen with the same scaling and smoothing as the main display.

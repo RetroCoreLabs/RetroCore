@@ -273,7 +273,7 @@ namespace RetroCore.Desktop.Docking
         /// The new tabs, in screen order; empty to just take the old ones out.
         /// </param>
         /// <remarks>
-        /// The display stays the active tab, because keyboard input goes to it. The old tabs are
+        /// The display stays the active tab: it is the machine's first screen. The old tabs are
         /// taken out wherever the user left them (see <see cref="ClearScreenTabs"/>) and stop drawing.
         /// </remarks>
         public void SetScreenTabs(IReadOnlyList<ScreenTabViewModel> tabs)

@@ -2830,15 +2830,14 @@ namespace RetroCore.Debugger.Dap.Server
         {
             List<Protocol.Types.Breakpoint> list = new List<Protocol.Types.Breakpoint>();
             AddIoBreakpointsToList(list);
-
-            // In the order they were set. The dictionary has no order of its own: a place freed by a
-            // removed breakpoint is used again by the next one.
-            List<int> ids = new List<int>(_watchpoints.Keys);
-            ids.Sort();
-            for (int i = 0; i < ids.Count; i++)
+            // By number, which is the order they were set in: a dictionary gives a freed place to the next
+            // entry, so its own order changes.
+            int[] ids = new int[_watchpoints.Count];
+            _watchpoints.Keys.CopyTo(ids, 0);
+            Array.Sort(ids);
+            for (int i = 0; i < ids.Length; i++)
             {
-                int id = ids[i];
-                WatchpointEntry wp = _watchpoints[id];
+                WatchpointEntry wp = _watchpoints[ids[i]];
                 string access =
                     ((wp.AccessType & MemoryAccessType.Read) != 0 && (wp.AccessType & MemoryAccessType.Write) != 0) ? "Read+Write"
                     : (wp.AccessType & MemoryAccessType.Read) != 0 ? "Read"
@@ -2850,14 +2849,14 @@ namespace RetroCore.Debugger.Dap.Server
                     : ("0x" + wp.StartAddress.ToString("X") + "..0x" + wp.EndAddress.ToString("X"));
                 list.Add(new Protocol.Types.Breakpoint
                 {
-                    Id = id,
+                    Id = ids[i],
                     Verified = true,
                     InstructionReference = range,
                     Message = access + " " + space,
                 });
-                _watchpointUses.TryGetValue(id, out DapBreakpointUse? use);
+                _watchpointUses.TryGetValue(ids[i], out DapBreakpointUse? use);
                 FillBreakpointUse(list[list.Count - 1], use);
-                list[list.Count - 1].DataBreakpoint = DataBreakpointAsSent(id) ?? new Protocol.Types.DataBreakpoint
+                list[list.Count - 1].DataBreakpoint = DataBreakpointAsSent(ids[i]) ?? new Protocol.Types.DataBreakpoint
                 {
                     // Set through the interface, not by a client: written as a client would send it.
                     DataId = range,

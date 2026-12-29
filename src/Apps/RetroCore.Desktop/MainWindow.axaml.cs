@@ -125,9 +125,7 @@ namespace RetroCore.Desktop
         /// <param name="other">The other window.</param>
         public void RouteKeysFromForTests(Window other)
         {
-            // The same as the on-screen keyboard window: its keys go through this window's
-            // handler (host keys first, then the machine).
-            other.AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
+            RouteKeysFrom(other);
         }
 
         /// <summary>
@@ -463,6 +461,7 @@ namespace RetroCore.Desktop
             if (pointerCapture != null)
             {
                 _display.UsePointerCapture(pointerCapture);
+                _display.AttachedToVisualTree += OnScreenShown;
                 pointerCapture.Take = Themes.ThemeManager.Instance.MouseTake;
                 Themes.ThemeManager.Instance.MouseTakeChanged += OnMouseTakeChanged;
                 Closed += (_, _) => Themes.ThemeManager.Instance.MouseTakeChanged -= OnMouseTakeChanged;
@@ -1112,7 +1111,7 @@ namespace RetroCore.Desktop
         /// </param>
         private void OnWindowActivated(object? sender, EventArgs e)
         {
-            if (IsTextEditorFocused())
+            if (IsTextEditorFocused(sender))
             {
                 return;
             }
@@ -1136,8 +1135,44 @@ namespace RetroCore.Desktop
         private void OnWindowDeactivated(object? sender, EventArgs e)
         {
             _display.ReleaseAllHeldKeys();
-            // Another window came forward: the mouse is given back (TODO item 16).
-            _host.PointerCapture?.FocusLost();
+            // Another window came forward: the mouse is given back (TODO item 16). Only for the window
+            // the mouse is held in: a click in a screen in its own window sends this window to the back,
+            // and that click must still take the mouse.
+            RetroCore.Hosting.Machines.Input.PointerCapture? capture = _host.PointerCapture;
+            if (capture?.HostLock is Visual screen && TopLevel.GetTopLevel(screen) is Window holder && !ReferenceEquals(holder, sender)) return;
+            capture?.FocusLost();
+        }
+
+        // The windows beside this one that hold a screen of the machine: extra screens of the "windows"
+        // layout, and tabs the user dragged out.
+        private readonly System.Collections.Generic.List<Window> _screenWindows = new System.Collections.Generic.List<Window>();
+
+        // Gives a screen the machine's one mouse, shared with the main screen.
+        private void UseMouseOn(MachineScreenControl screen)
+        {
+            screen.SetMouseEngine(_host.Engine);
+            if (_host.PointerCapture != null) screen.UsePointerCapture(_host.PointerCapture);
+            screen.AttachedToVisualTree += OnScreenShown;
+        }
+
+        // A screen came into a window. One of its own sends its keys here, or the release key would be
+        // lost there while the machine has the mouse.
+        private void OnScreenShown(object? sender, VisualTreeAttachmentEventArgs e)
+        {
+            if (sender is Visual screen && TopLevel.GetTopLevel(screen) is Window window && !ReferenceEquals(window, this)) RouteKeysFrom(window);
+        }
+
+        // The same as the on-screen keyboard window: its keys go through this window's handler (host keys
+        // first, then the machine).
+        private void RouteKeysFrom(Window other)
+        {
+            if (_screenWindows.Contains(other)) return;
+            _screenWindows.Add(other);
+            other.AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
+            other.AddHandler(KeyUpEvent, OnWindowKeyUp, RoutingStrategies.Tunnel);
+            other.AddHandler(TextInputEvent, OnWindowTextInput, RoutingStrategies.Tunnel);
+            other.Deactivated += OnWindowDeactivated;
+            other.Closed += (_, _) => _screenWindows.Remove(other);
         }
 
         /// <summary>
@@ -1173,6 +1208,9 @@ namespace RetroCore.Desktop
             OnPointerGrabChangedCore(grabbed);
         }
 
+        /// <summary>The screen in a window of its own that shows the release hint now, or null.</summary>
+        private MachineScreenControl? _hintScreen;
+
         /// <summary>The timer that hides the release hint again, or null.</summary>
         private DispatcherTimer? _mouseHintTimer;
 
@@ -1189,12 +1227,18 @@ namespace RetroCore.Desktop
             _mouseHintTimer?.Stop();
             text.Text = RetroCore.Hosting.Machines.Input.PointerCapture.ReleaseHint;
             hint.IsVisible = captured;
+            if (_hintScreen != null) _hintScreen.Hint = null;
+            // This window's line is not seen from a screen in a window of its own.
+            _hintScreen = captured && _host.PointerCapture?.HostLock is MachineScreenControl screen
+                && !ReferenceEquals(TopLevel.GetTopLevel(screen), this) ? screen : null;
+            if (_hintScreen != null) _hintScreen.Hint = text.Text;
             if (!captured) return;
             _mouseHintTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
             _mouseHintTimer.Tick += (_, _) =>
             {
                 _mouseHintTimer?.Stop();
                 hint.IsVisible = false;
+                if (_hintScreen != null) _hintScreen.Hint = null;
             };
             _mouseHintTimer.Start();
         }
@@ -1390,7 +1434,7 @@ namespace RetroCore.Desktop
                 return;
             }
 
-            if (IsTextEditorFocused())
+            if (IsTextEditorFocused(sender))
             {
                 return;
             }
@@ -1437,7 +1481,7 @@ namespace RetroCore.Desktop
         /// </param>
         private void OnWindowKeyUp(object? sender, KeyEventArgs e)
         {
-            if (IsTextEditorFocused())
+            if (IsTextEditorFocused(sender))
             {
                 // The text box gets the key, but a key the machine holds (pressed before focus
                 // moved here) must still be let go in the machine.
@@ -1553,7 +1597,7 @@ namespace RetroCore.Desktop
         /// </param>
         private void OnWindowTextInput(object? sender, TextInputEventArgs e)
         {
-            if (IsTextEditorFocused())
+            if (IsTextEditorFocused(sender))
             {
                 return;
             }
@@ -1570,11 +1614,16 @@ namespace RetroCore.Desktop
         /// When the embedded console (a later phase) is focused, its keystrokes must edit the
         /// command line rather than reach the machine.
         /// </remarks>
+        /// <param name="sender">
+        /// The window the key or text came to.
+        /// </param>
         /// <returns>
         /// <c>true</c> when a <see cref="TextBox"/> has focus; otherwise <c>false</c>.
         /// </returns>
-        private bool IsTextEditorFocused()
+        private bool IsTextEditorFocused(object? sender)
         {
+            // A screen in a window of its own: the text box this window had the keyboard in is not meant.
+            if (sender is Window other && _screenWindows.Contains(other)) return other.FocusManager?.GetFocusedElement() is TextBox;
             return FocusManager?.GetFocusedElement() is TextBox || IsAppPartFocused();
         }
 
@@ -3884,6 +3933,11 @@ namespace RetroCore.Desktop
             {
                 ShowMountNotes();
             }
+            else if (action.Kind is DropActionKind.MountDisk or DropActionKind.MountTape or DropActionKind.MountHardDisk)
+            {
+                // It stays in sight, like a disk the start could not put in.
+                _frame.ErrorMessage = message;
+            }
 
             // Persist media changes so they come back on the next launch. A dropped
             // disk mounts read-only=false (see DropRouter.ApplyMount); a program load is
@@ -4000,16 +4054,23 @@ namespace RetroCore.Desktop
         }
 
         /// <summary>
-        /// Shows in the red strip why the machine's network is not there (a TAP card that does not
-        /// exist, a port in use) and what to do about it; takes the strip away when nothing is wrong.
+        /// Shows in the red strip what the machine started without and what to do about it: a disk another
+        /// program writes to, its network (a TAP card that does not exist, a port in use). Takes the strip
+        /// away when nothing is wrong.
         /// </summary>
         /// <remarks>
         /// The strip and not the status line: the text holds commands to copy, and the next status
         /// message would replace it.
         /// </remarks>
-        private void ShowNetworkProblem()
+        private void ShowStartProblems()
         {
-            _frame.ErrorMessage = _host.Engine.CurrentMachine?.Ethernet.HostNetworkProblem;
+            List<string> problems = new List<string>(_host.StartSettings.LastDiskProblems);
+            string? network = _host.Engine.CurrentMachine?.Ethernet.HostNetworkProblem;
+            if (network != null)
+            {
+                problems.Add(network);
+            }
+            _frame.ErrorMessage = problems.Count == 0 ? null : string.Join("\n", problems);
         }
 
         /// <summary>
@@ -4405,7 +4466,7 @@ namespace RetroCore.Desktop
                         SetStatus(commandLineNotes[i]);
                     }
                 }
-                ShowNetworkProblem();
+                ShowStartProblems();
 
                 // The machine's own startup.cli, after everything saved for it is back in place.
                 RunMachineStartupScript();
@@ -4517,6 +4578,9 @@ namespace RetroCore.Desktop
         private void ClearExtraScreens()
         {
             _extraScreens.Clear();
+            // A screen that goes away cannot hold the mouse.
+            RetroCore.Hosting.Machines.Input.PointerCapture? capture = _host.PointerCapture;
+            if (capture != null && !ReferenceEquals(capture.HostLock, _display)) capture.HostLock = _display;
             for (int i = 0; i < _secondaryWindows.Count; i++)
             {
                 _secondaryWindows[i].Close();
@@ -4618,7 +4682,7 @@ namespace RetroCore.Desktop
         /// C128) gets its extra screens either as tabs beside the main display
         /// (<c>tabs</c>, the default; a tab can be dragged out into a window and back) or in a
         /// <see cref="SecondaryDisplayWindow"/> each (<c>windows</c>). The main display stays where
-        /// it is in both layouts, because keyboard and pointer input go to it.</para>
+        /// it is in both layouts. The mouse works on every screen (<see cref="UseMouseOn"/>).</para>
         /// <para>Must run AFTER the saved machine options are applied, because that is what sets the
         /// layout. A change to the option in Configure reboots the machine through
         /// <see cref="SwitchMachine"/>, so the screens are rebuilt in the new layout at once.</para>
@@ -4696,13 +4760,16 @@ namespace RetroCore.Desktop
 
                 if (tabs)
                 {
-                    tabList.Add(new RetroCore.Desktop.ViewModels.ScreenTabViewModel(
-                        "Screen" + (i + 2), screenName, frames));
+                    RetroCore.Desktop.ViewModels.ScreenTabViewModel tab = new RetroCore.Desktop.ViewModels.ScreenTabViewModel(
+                        "Screen" + (i + 2), screenName, frames);
+                    UseMouseOn(tab.Surface);
+                    tabList.Add(tab);
                 }
                 else
                 {
                     SecondaryDisplayWindow window = new SecondaryDisplayWindow(
                         machineName + " — " + screenName, frames, caps.Width, caps.Height);
+                    UseMouseOn(window.Surface);
                     _secondaryWindows.Add(window);
                     window.Show(this);
                 }

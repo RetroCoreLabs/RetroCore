@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>RetroCore.Machines.PCAT.Tests</RootNamespace>
-    <!-- Every [Explicit] OS/screen test writes Machines/PCAT/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
+    <!-- Every [Explicit] OS/screen test writes RetroCoreTestReports/PCAT/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
     <UseOsTestReport>true</UseOsTestReport>
   </PropertyGroup>
   <ItemGroup>

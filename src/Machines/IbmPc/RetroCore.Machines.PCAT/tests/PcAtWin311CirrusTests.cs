@@ -14,6 +14,7 @@ using RetroCore.Abstractions.Paths;
 using NUnit.Framework;
 using RetroCore.Chips.Cirrus;
 using RetroCore.Media.DiskFiles;
+using RetroCore.Testing;
 
 namespace RetroCore.Machines.PCAT.Tests
 {
@@ -58,7 +59,7 @@ namespace RetroCore.Machines.PCAT.Tests
         /// Gets the folder the frames of a run go to: <c>Screenshots/win311-cirrus</c> in the PC/AT
         /// machine folder (one folder per screen size under it), where they survive the run.
         /// </summary>
-        public static string OutputFolder => Path.Combine(RetroCorePaths.GetMachineHome(typeof(PcAt386Machine)), "Screenshots", "win311-cirrus");
+        public static string OutputFolder => Path.Combine(OsTestReport.FolderFor(typeof(PcAt386Machine)), "Screenshots", "win311-cirrus");
 
         // ── Public methods ──
 

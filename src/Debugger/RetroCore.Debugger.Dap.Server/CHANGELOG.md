@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [0.1.0] - Unreleased
 
 ### Fixed
+- `listDataBreakpoints` lists the memory breakpoints by number. Before, the order changed when one was taken away.
 - `listDataBreakpoints` gives each entry also as `setDataBreakpoints` takes it (`dataBreakpoint`), and a
   data id can be a range, `0x2000..0x20FF`. Before, the command `watch.set` read the earlier ones back
   from the texts of the answer: a physical one came back as an address of the program, and a range and a
