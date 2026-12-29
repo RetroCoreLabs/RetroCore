@@ -52,7 +52,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 window.Arrange(new Rect(0, 0, 1280, 800));
                 PumpFor(200);
                 window.SwitchMachine("pcat386");
-                PumpFor(300);
+                PumpUntil(() => window.HostForTests.Engine.CurrentMachine is IPointerInputMachine && window.HostForTests.PointerCapture != null);
                 Assert.That(window.HostForTests.Engine.CurrentMachine, Is.InstanceOf<IPointerInputMachine>(), "precondition: a PC/AT, which takes a mouse");
                 PointerCapture capture = window.HostForTests.PointerCapture!;
                 Assert.That(capture, Is.Not.Null);
@@ -67,23 +67,19 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 picture.Measure(new Size(640, 480));
                 picture.Arrange(new Rect(0, 0, 640, 480));
                 // The picture exists once the machine has shown a frame (the BIOS screen).
-                DateTime frameBy = DateTime.UtcNow.AddSeconds(20);
-                while (!window.DisplayForTests.HasPicture && DateTime.UtcNow < frameBy)
-                {
-                    PumpFor(50);
-                }
+                PumpUntil(() => window.DisplayForTests.HasPicture);
                 Assert.That(window.DisplayForTests.HasPicture, Is.True, "precondition: the PC/AT shows a picture");
                 Point inside = Centre(picture);
                 Point outside = new Point(10, 10);   // in the window, off the picture
                 picture.MouseMove(outside);
                 picture.MouseMove(inside);
                 picture.MouseMove(inside + new Point(3, 2));
-                PumpFor(100);
+                Border hint = window.FindControl<Border>("MouseHint")!;
+                PumpUntil(() => capture.IsCaptured && window.DisplayForTests.PointerGrabbed && hint.IsVisible && window.Title!.Contains(PointerCapture.ReleaseHint));
 
                 Assert.That(capture.IsCaptured, Is.True, "moving into the picture captures, no click");
                 Assert.That(window.DisplayForTests.PointerGrabbed, Is.True);
                 Assert.That(window.Title, Does.Contain(PointerCapture.ReleaseHint), "the title says how to release");
-                Border hint = window.FindControl<Border>("MouseHint")!;
                 Assert.That(hint.IsVisible, Is.True, "and the picture shows it");
                 Assert.That(window.FindControl<TextBlock>("MouseHintText")!.Text, Is.EqualTo(PointerCapture.ReleaseHint));
 
@@ -93,7 +89,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 PumpFor(50);
                 Assert.That(capture.IsCaptured, Is.True, "precondition: still captured before the key");
                 picture.KeyPressQwerty(PhysicalKey.End, RawInputModifiers.Control | RawInputModifiers.Alt);
-                PumpFor(100);
+                PumpUntil(() => !capture.IsCaptured && !window.DisplayForTests.PointerGrabbed && !hint.IsVisible);
                 Assert.That(capture.IsCaptured, Is.False, "Ctrl+Alt+End releases");
                 Assert.That(window.DisplayForTests.PointerGrabbed, Is.False);
                 Assert.That(hint.IsVisible, Is.False);
@@ -105,11 +101,11 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 picture.MouseMove(outside);
                 picture.MouseMove(inside);
                 picture.MouseMove(inside + new Point(1, 1));
-                PumpFor(50);
+                PumpUntil(() => capture.IsCaptured);
                 Assert.That(capture.IsCaptured, Is.True, "out and back in: captured again");
 
                 capture.FocusLost();
-                PumpFor(50);
+                PumpUntil(() => !window.DisplayForTests.PointerGrabbed);
                 Assert.That(window.DisplayForTests.PointerGrabbed, Is.False, "losing focus releases");
                 frame.Child = null;
                 picture.Close();
@@ -129,6 +125,19 @@ namespace RetroCore.Desktop.Tests.Avalonia
             Assert.That(p, Is.Not.Null, "the picture is laid out");
             Assert.That(display.Bounds.Width, Is.GreaterThan(20), "the picture has a size");
             return p!.Value;
+        }
+
+        private delegate bool Condition();
+
+        // Runs the window's work until the condition holds, 20 seconds at most: a busy computer
+        // only makes the test slower, not red.
+        private static void PumpUntil(Condition condition)
+        {
+            DateTime until = DateTime.UtcNow.AddSeconds(20);
+            while (!condition() && DateTime.UtcNow < until)
+            {
+                PumpFor(20);
+            }
         }
 
         /// <summary>Runs the UI for a while.</summary>

@@ -246,18 +246,7 @@ namespace RetroCore.Desktop.Controls
         // such as tcp:HOST:PORT), so opening and saving the window never changes it.
         private static ComboBox BuildNetworkChoice(MachineOptionDescriptor option, string current, string name)
         {
-            List<OptionChoiceCombo.OptionChoice> choices = new List<OptionChoiceCombo.OptionChoice>(option.Values.Count + 1);
-            bool known = false;
-            for (int i = 0; i < option.Values.Count; i++)
-            {
-                choices.Add(new OptionChoiceCombo.OptionChoice(option.Values[i], option.ValueDescriptions[i], option.ValueLabels[i]));
-                known |= string.Equals(option.Values[i], current, StringComparison.OrdinalIgnoreCase);
-            }
-            if (!known)
-            {
-                choices.Add(new OptionChoiceCombo.OptionChoice(current, "Saved setting."));
-            }
-            ComboBox combo = OptionChoiceCombo.BuildFromChoices(choices, current);
+            ComboBox combo = OptionChoiceCombo.BuildKeepingSaved(option, current);
             combo.Name = name;
             return combo;
         }

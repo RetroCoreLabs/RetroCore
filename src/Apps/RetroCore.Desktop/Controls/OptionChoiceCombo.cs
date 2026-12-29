@@ -63,6 +63,36 @@ namespace RetroCore.Desktop.Controls
         }
 
         /// <summary>
+        /// Builds the dropdown with every value of <paramref name="desc"/>, and the saved value too
+        /// when it is not one of them (a network link such as tcp:HOST:PORT, typed on a command
+        /// line). Without it, opening the window and saving changed the setting to the first entry.
+        /// </summary>
+        /// <param name="desc">
+        /// The option; its <see cref="MachineOptionDescriptor.Values"/> become the entries.
+        /// </param>
+        /// <param name="current">
+        /// The saved value; it is the one selected. Empty means that nothing is saved.
+        /// </param>
+        /// <returns>
+        /// The dropdown. Read the chosen value back with <see cref="ReadValue"/>.
+        /// </returns>
+        public static ComboBox BuildKeepingSaved(MachineOptionDescriptor desc, string current)
+        {
+            ComboBox combo = Build(desc, current);
+            bool known = current.Length == 0;
+            for (int i = 0; i < desc.Values.Count; i++)
+            {
+                known |= string.Equals(desc.Values[i], current, StringComparison.OrdinalIgnoreCase);
+            }
+            if (!known)
+            {
+                combo.Items.Add(new OptionChoice(current, "Saved setting."));
+                combo.SelectedIndex = combo.Items.Count - 1;
+            }
+            return combo;
+        }
+
+        /// <summary>
         /// Builds the dropdown from a list of entries that do not come from a machine option (for
         /// example the printer models a printer port can take).
         /// </summary>

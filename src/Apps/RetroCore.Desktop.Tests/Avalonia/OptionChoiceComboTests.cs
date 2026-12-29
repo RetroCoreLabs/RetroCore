@@ -49,6 +49,26 @@ namespace RetroCore.Desktop.Tests.Avalonia
             Assert.That(combo.SelectedIndex, Is.EqualTo(0));
         }
 
+        // The settings window's editor for a value picked from a list: a network link that was typed
+        // on a command line is not in the list, and reading the editor back must not change it.
+        [AvaloniaTest]
+        public void TheEditor_GivesTheSavedValueBack()
+        {
+            Assert.That(OpenedAndSaved("tcp:10.0.0.9:3094"), Is.EqualTo("tcp:10.0.0.9:3094"));
+            Assert.That(OpenedAndSaved("PCAP"), Is.EqualTo("pcap"));
+            Assert.That(OpenedAndSaved(""), Is.EqualTo("nat"), "nothing saved: the first entry");
+        }
+
+        private static string OpenedAndSaved(string saved)
+        {
+            MachineOptionDescriptor net = new MachineOptionDescriptor(
+                "net", "", "nat", new[] { "nat", "pcap", "none" }, false, MachineOptionKind.Enum, 0, 0, true);
+
+            MachineOptionEditors.Build(net, saved, out MachineOptionEditors.ValueReader read);
+
+            return read();
+        }
+
         [AvaloniaTest]
         public void Entry_ShowsTheValue_AndItsDescriptionUnderIt()
         {

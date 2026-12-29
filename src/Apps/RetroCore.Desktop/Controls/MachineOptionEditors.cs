@@ -412,7 +412,7 @@ namespace RetroCore.Desktop.Controls
                 {
                     // Each entry shows the value and, when the machine gave one, a plain-words
                     // description under it (what a "cgsix" is, for someone who has never seen one).
-                    ComboBox combo = OptionChoiceCombo.Build(desc, current);
+                    ComboBox combo = OptionChoiceCombo.BuildKeepingSaved(desc, current);
                     // Named like the other option editors, so a test (or a screen reader) finds it.
                     combo.Name = name;
                     reader = () => OptionChoiceCombo.ReadValue(combo);
