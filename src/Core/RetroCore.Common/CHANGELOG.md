@@ -9,7 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added - files that are always whole (2026-12-28)
 - **`WholeFile.Write`** replaces a file in one step: a program killed while it writes leaves the old
-  file or the new one, never half of one.
+  file or the new one, never half of one. On Windows it also replaces a file that
+  another program has open and lets others delete, and waits up to two seconds for one that is held
+  (a virus scanner).
 
 ### Changed — the default log file is in the hidden folder (2026-12-04)
 - **`Logger`**: with no log file set, the file destination writes `file-trace.txt` in RetroCore's

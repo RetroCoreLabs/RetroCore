@@ -7,6 +7,7 @@
 
 using System;
 using System.IO;
+using System.Threading;
 
 namespace RetroCore.Common
 {
@@ -15,13 +16,22 @@ namespace RetroCore.Common
     /// </summary>
     /// <remarks>
     /// The new contents go into a second file in the same folder, which then takes the file's name in
-    /// one step (<see cref="File.Move(string, string, bool)"/>). A program killed half way leaves the
+    /// one step (<see cref="File.Move(string, string, bool)"/>, and on Windows <see cref="File.Replace(string, string, string?)"/>
+    /// for a file that is there already). A program killed half way leaves the
     /// old file as it was, and at worst one extra file ending in <see cref="PartEnding"/>.
     /// </remarks>
     public static class WholeFile
     {
         /// <summary>What the name of a file not yet complete ends in. Never part of the data.</summary>
         public const string PartEnding = ".part";
+
+        // Windows error codes, the low half of IOException.HResult: another program has the file open.
+        private const int SharingViolation = 32;
+        private const int LockViolation = 33;
+
+        // The virus scanner holds a file for a moment after it was written.
+        private const int RetryMilliseconds = 20;
+        private const int GiveUpMilliseconds = 2000;
 
         /// <summary>
         /// Writes a file, replacing the one there.
@@ -40,7 +50,7 @@ namespace RetroCore.Common
             try
             {
                 File.WriteAllBytes(part, contents);
-                File.Move(part, path, overwrite: true);
+                PutInPlace(part, path);
             }
             catch
             {
@@ -48,6 +58,46 @@ namespace RetroCore.Common
                 File.Delete(part);
                 throw;
             }
+        }
+
+        // Gives the new file the old one's name; waits a short while for a program that has the old one open.
+        private static void PutInPlace(string part, string path)
+        {
+            long start = Environment.TickCount64;
+            while (true)
+            {
+                try
+                {
+                    MoveOver(part, path);
+                    return;
+                }
+                catch (IOException ex) when (OperatingSystem.IsWindows()
+                    && (ex.HResult & 0xFFFF) is (SharingViolation or LockViolation)
+                    && Environment.TickCount64 - start < GiveUpMilliseconds)
+                {
+                    Thread.Sleep(RetryMilliseconds);
+                }
+            }
+        }
+
+        // Windows refuses to move a file over one that is open, also when it was opened with
+        // FileShare.Delete ("access denied"). Its call for replacing a file allows that: the program
+        // that has the old file open goes on reading the old contents.
+        private static void MoveOver(string part, string path)
+        {
+            if (OperatingSystem.IsWindows() && File.Exists(path))
+            {
+                try
+                {
+                    File.Replace(part, path, null);
+                    return;
+                }
+                catch (FileNotFoundException) when (!File.Exists(path))
+                {
+                    // Deleted by another program since the look above: there is nothing to replace.
+                }
+            }
+            File.Move(part, path, overwrite: true);
         }
     }
 }
