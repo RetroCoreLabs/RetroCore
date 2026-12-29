@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added - options a model does not have (2026-12-29)
+- `MachineOptionAttribute.NotOnThisModel`: a model takes away an option its base class declares.
+- `MachineOptionParser.UnknownNames`: the saved names that are no option of a machine.
+
+### Added - a ROM slot can name the file it was tested with (2026-12-28)
+- **`MachineRomAttribute.TestedSize`** and **`TestedMd5`**. The machine's help shows them. Another file is
+  still taken; `Sizes` and `Md5` refuse it, as before.
+
+### Added - a value of a choice can have a default (2026-12-28)
+- `MachineOptionParameter.Default`, written `name:Label:int:1:65535:3094` or `name:Label:text:DEFAULT`. The field starts
+  with it, and the setting's text may leave the value out (`listen` reads as `listen:3094`).
+- `MachineOptionParser.ReadArgs` reads the option values out of an argument list.
+
+### Added - a drive with a front panel, and disk sizes without a geometry (2026-12-29)
+- **`IIecFrontPanel`**: the buttons and lamps on the front of a drive on the serial bus, as the operator panel
+  elements every host already shows. `IIecDriveStates.FrontPanelOf` finds it; implementers must add it.
+- **`StorageImageSize`** can be a plain number of sectors with a name ending of its own.
+- Removed: `IecDeviceKindInfo.HasRemovableDisk`. Every drive takes a disk now.
+
 ### Added — one place that knows a held file (2026-12-27)
 - **`HeldFile.IsHeldByAnother(error)`** tells whether an error from opening a file means that
   somebody else holds it, on Windows (32, 33), Linux (11) and macOS (35, not measured).
@@ -111,6 +130,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   `Clocks` says how many clocks it stands for (1 for an ordinary call). Before anything from
   outside changes the device (a register access, a received byte), the device calls the
   `DeviceWake` it was given, and the scheduler first hands it the clocks it slept through.
+- **`IStorageMountable.MediaProblem(slotId, unit, path, deviceType)`** (2026-12-28) - the same question for a
+  mount as a chosen kind of device (a SCSI target set to CD-ROM). Default: the answer without a kind.
 - **`IStorageMountable.MediaProblem(slotId, unit, path)`** - says, before a mount, why a file
   cannot go into a unit, in plain words for the user; null when it can. A host asks it for
   every file it offers in a mount dialog, so an image the drive cannot read is marked and kept

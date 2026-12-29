@@ -221,6 +221,31 @@ namespace RetroCore.Machines.Base.Network
             ApplyTo(connection, wanted, nameof(list));
         }
 
+        /// <summary>
+        /// Whether two lists hold the same rules, in any order and in the short or the full form.
+        /// </summary>
+        /// <param name="first">
+        /// A list as <see cref="TryParseList"/> reads it.
+        /// </param>
+        /// <param name="second">
+        /// The other list.
+        /// </param>
+        /// <returns>
+        /// <c>false</c> when they differ, or when a rule of either cannot be read.
+        /// </returns>
+        public static bool SameRules(string? first, string? second)
+        {
+            if (!TryParseList(first, out List<NatPortForward> a, out _) || !TryParseList(second, out List<NatPortForward> b, out _) || a.Count != b.Count)
+            {
+                return false;
+            }
+            for (int i = 0; i < a.Count; i++)
+            {
+                if (IndexOf(b, a[i].ToString()) < 0) return false;
+            }
+            return true;
+        }
+
         // ── Private methods ──
 
         // Makes the port forwards on a connection's backend the ones wanted.

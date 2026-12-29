@@ -15,9 +15,18 @@ namespace RetroCore.Chips.Commodore.Tests
     /// Sprites in the picture and in the collision register. Amiga Hardware Reference Manual, chapters 4
     /// and 7. The window is the normal one, $2C81 to $2CC1.
     /// </summary>
-    [TestFixture]
+    [TestFixture(false)]
+    [TestFixture(true)]
     public class DeniseSpriteTests
     {
+        // The same picture is asked of the original and of the advanced chip set.
+        private readonly bool _advanced;
+
+        public DeniseSpriteTests(bool advanced)
+        {
+            _advanced = advanced;
+        }
+
         private const uint Planes = 0x20000;
         private const uint PlaneSize = 0x4000;
         private const uint SpriteLists = 0x10000;
@@ -30,9 +39,9 @@ namespace RetroCore.Chips.Commodore.Tests
         private static uint Color(int register) => 0xFF000000 | ((uint)(register >> 4) * 0x110000) | ((uint)(register & 15) * 0x1100);
 
         // The pointers are not put back by the chip, so a small copper list does it, as programs do.
-        private static ChipSet Display(int control, bool high = false)
+        private ChipSet Display(int control, bool high = false)
         {
-            ChipSet set = new ChipSet();
+            ChipSet set = new ChipSet(_advanced);
             int[] list = new int[(14 * 4) + 2];
             for (int i = 0; i < 14; i++)
             {
@@ -59,13 +68,13 @@ namespace RetroCore.Chips.Commodore.Tests
         }
 
         // A sprite of one line.
-        private static void Sprite(ChipSet set, int number, int start, int wordA, int wordB, int control = 0)
+        private void Sprite(ChipSet set, int number, int start, int wordA, int wordB, int control = 0)
         {
             set.Poke(SpriteLists + ((uint)number * 0x100), (Line << 8) | (start >> 1), ((Line + 1) << 8) | control | (start & 1), wordA, wordB, 0, 0);
         }
 
         // The first words of the planes on the sprite's line.
-        private static void PlaneWords(ChipSet set, int bytesPerLine, params int[] words)
+        private void PlaneWords(ChipSet set, int bytesPerLine, params int[] words)
         {
             for (int i = 0; i < words.Length; i++) set.Poke(Planes + ((uint)i * PlaneSize) + (uint)((Line - 0x2C) * bytesPerLine), words[i]);
         }
@@ -218,7 +227,7 @@ namespace RetroCore.Chips.Commodore.Tests
             Assert.That(Dot(set.WholePicture(), 0), Is.EqualTo(Color(expected)));
         }
 
-        // Places 5 to 7 on the original chip (not in the Commodore manuals).
+        // Places 5 to 7 on the original chip; Lisa takes them as 4 (neither is in the Commodore manuals).
         [Test]
         public void PlaceAboveFour_HidesPartOfThePlayfield()
         {
@@ -226,14 +235,14 @@ namespace RetroCore.Chips.Commodore.Tests
             five.Set(AmigaRegister.BPLCON2, 5 << 3);
             PlaneWords(five, 40, 0xC000, 0, 0, 0, 0x8000);
             uint[] picture = five.WholePicture();
-            Assert.That(Dot(picture, 0), Is.EqualTo(Color(16)), "plane 5 alone counts");
+            Assert.That(Dot(picture, 0), Is.EqualTo(Color(_advanced ? 17 : 16)), "plane 5 alone counts");
             Assert.That(Dot(picture, 1), Is.EqualTo(Color(1)));
 
             ChipSet two = Display(0x2600);
             two.Set(AmigaRegister.BPLCON2, 5);
             PlaneWords(two, 40, 0xC000, 0xA000);
             picture = two.WholePicture();
-            Assert.That(Dot(picture, 0), Is.EqualTo(Color(0)), "playfield 1 covers playfield 2 with the background colour");
+            Assert.That(Dot(picture, 0), Is.EqualTo(Color(_advanced ? 1 : 0)), "playfield 1 covers playfield 2 with the background colour");
             Assert.That(Dot(picture, 2), Is.EqualTo(Color(9)));
         }
 
@@ -367,7 +376,7 @@ namespace RetroCore.Chips.Commodore.Tests
 
         // Not in the Commodore manuals.
         [Test]
-        public void SpriteDotLeftOfTheWindow_IsComparedOnceWithEmptyPlanes()
+        public void SpriteDotLeftOfTheWindow_IsComparedOnce_OnTheOriginalChipOnly()
         {
             ChipSet set = Display(0x1200);
             // Plane 1 is compared with 0. The sprite has one dot, which the window cuts off.
@@ -375,7 +384,7 @@ namespace RetroCore.Chips.Commodore.Tests
             Sprite(set, 0, LeftEdge - 1, 0x8000, 0);
             SkipFirstPicture(set);
             set.WholePicture();
-            Assert.That(set.Get(AmigaRegister.CLXDAT) & 0x0022, Is.EqualTo(0x0022));
+            Assert.That(set.Get(AmigaRegister.CLXDAT) & 0x0022, Is.EqualTo(_advanced ? 0 : 0x0022));
         }
 
         [Test]
@@ -389,20 +398,20 @@ namespace RetroCore.Chips.Commodore.Tests
         }
 
         // The copper sets the plane pointers at the start of a picture, so the first whole one is the second.
-        private static void SkipFirstPicture(ChipSet set)
+        private void SkipFirstPicture(ChipSet set)
         {
             set.RunTo(0, 0x10);
             set.Get(AmigaRegister.CLXDAT);
         }
 
-        private static uint[] RestOfPicture(ChipSet set)
+        private uint[] RestOfPicture(ChipSet set)
         {
             _ = set.Denise.HasNewFrame;
             while (!set.Denise.HasNewFrame) set.Clock();
             return set.Denise.GetDisplayBuffer()!;
         }
 
-        private static int CountLit(uint[] picture)
+        private int CountLit(uint[] picture)
         {
             int lit = 0;
             for (int i = 0; i < Denise8362.PictureWidth * Denise8362.PictureHeight; i++)

@@ -1277,6 +1277,20 @@ namespace RetroCore.SystemBus
             });
         }
 
+        /// <summary>
+        /// Takes a chip out of the list that <see cref="RegisterChip"/> put it in, as when its card is pulled.
+        /// </summary>
+        /// <param name="chip">
+        /// The chip. One that is not in the list does nothing.
+        /// </param>
+        public void UnregisterChip(IChip chip)
+        {
+            for (int i = _registeredChips.Count - 1; i >= 0; i--)
+            {
+                if (ReferenceEquals(_registeredChips[i].Chip, chip)) _registeredChips.RemoveAt(i);
+            }
+        }
+
         /// <inheritdoc/>
         public IReadOnlyList<ScheduledChipInfo> GetScheduledChips() => _registeredChips;
 
@@ -1376,7 +1390,9 @@ namespace RetroCore.SystemBus
         /// code cannot survive a power-off. We blank, in order:
         ///  1. the top-level fast-memory RAM ranges (flat-memory machines like the C64),
         ///  2. writable overlays (RAM overlays such as the Apple II language card),
-        ///  3. the per-space fast-memory RAM ranges (MMU machines that use memory spaces).
+        ///  3. the per-space fast-memory RAM ranges (MMU machines that use memory spaces),
+        ///  4. the RAM behind the paging (machines with banked regions, like the C128), all of it,
+        ///     also the banks the processor does not see at the moment.
         /// Read-only ROM ranges/overlays are skipped — a power cycle does not wipe ROM.
         /// Note: several machines share ONE byte[] between two aliased ranges (e.g. the C64
         /// $E000-$FFFF KERNAL overlay over the RAM_high range), so a given buffer may be
@@ -1423,6 +1439,16 @@ namespace RetroCore.SystemBus
                             Array.Clear(range.Data, 0, range.Data.Length);
                         }
                     }
+                }
+            }
+
+            // 4) RAM behind the paging: it is a device of the mapper, so none of the ranges above has it.
+            IReadOnlyList<IMemoryDevice> devices = _memoryMapper.GetDevices();
+            for (int i = 0; i < devices.Count; i++)
+            {
+                if (devices[i] is Paging.PagedMemoryMapper paged)
+                {
+                    paged.ClearBaseRam();
                 }
             }
         }

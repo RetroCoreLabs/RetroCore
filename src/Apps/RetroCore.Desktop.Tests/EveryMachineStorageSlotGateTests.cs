@@ -70,6 +70,68 @@ namespace RetroCore.Desktop.Tests
         }
 
         /// <summary>
+        /// The machine declares a media folder for its CD drive, for its hard disk, and for a SCSI target for each kind of
+        /// device, so the folder is there for the user to fill and the media picker has one to open.
+        /// </summary>
+        [Test]
+        public void EveryCdDriveHardDiskAndTypedTarget_HasADeclaredFolder()
+        {
+            List<Type> machines = FindMachineTypes();
+            StringBuilder problems = new StringBuilder();
+            int typed = 0;
+            for (int i = 0; i < machines.Count; i++)
+            {
+                typed += CheckTypedTargets(machines[i], problems);
+                GC.Collect();
+            }
+            Assert.That(typed, Is.GreaterThan(0), "no machine with typed targets was found");
+            Assert.That(problems.ToString(), Is.Empty, "kinds of device without a media folder");
+        }
+
+        // Adds a line for each device kind without a declared folder; returns how many typed slots there are.
+        private static int CheckTypedTargets(Type type, StringBuilder problems)
+        {
+            MachineBase machine;
+            try
+            {
+                machine = (MachineBase)Activator.CreateInstance(type)!;
+            }
+            catch (TargetInvocationException)
+            {
+                // EveryDeclaredDiskTapeOrHardDiskFolder_HasAMatchingSlot_ThroughMachineBase reports it.
+                return 0;
+            }
+
+            int typed = 0;
+            MediaDirectoryAttribute[] folders = MediaDirectoryAttribute.ForMachine(type);
+            IReadOnlyList<StorageSlotDescriptor> slots = machine.GetStorageSlots();
+            for (int i = 0; i < slots.Count; i++)
+            {
+                StorageDeviceType[]? kinds = slots[i].DeviceTypes;
+                if (kinds == null)
+                {
+                    if (slots[i].MediaCategory != MachineMediaType.OpticalDisks && slots[i].MediaCategory != MachineMediaType.HardDisks) continue;
+                    bool own = false;
+                    for (int f = 0; f < folders.Length; f++) own |= folders[f].MediaType == slots[i].MediaCategory;
+                    if (!own) problems.AppendLine($"{type.FullName}: {slots[i].SlotId} takes {slots[i].MediaCategory} and declares no folder for it");
+                    continue;
+                }
+                typed++;
+                for (int k = 0; k < kinds.Length; k++)
+                {
+                    bool declared = false;
+                    for (int f = 0; f < folders.Length; f++)
+                    {
+                        declared |= folders[f].MediaType == kinds[k].MediaCategory;
+                    }
+                    if (!declared) problems.AppendLine($"{type.FullName}: {slots[i].SlotId} takes a {kinds[k].DisplayName} and declares no folder for it");
+                }
+            }
+            if (machine is IDisposable disposable) disposable.Dispose();
+            return typed;
+        }
+
+        /// <summary>
         /// Every machine in the catalogue is released once it was built, looked at and disposed, and
         /// the memory is given back: the test above builds them all in one go.
         /// </summary>

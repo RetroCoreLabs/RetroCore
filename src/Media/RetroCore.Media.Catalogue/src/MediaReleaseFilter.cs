@@ -117,7 +117,7 @@ namespace RetroCore.Media.Catalogue
             }
             if (request.TypeMap != null && request.TypeMap.TryClassify(known, out MachineMediaType category))
             {
-                fits = category == request.Category;
+                fits = request.Takes(category);
                 return MediaTypeMap.Label(category);
             }
             // No machine map (a picker opened without a machine instance): the row's own extensions decide.

@@ -68,21 +68,23 @@ namespace RetroCore.Machines.Amiga.Tests
             }
         }
 
-        internal static byte[] Kickstart(string version)
+        internal static byte[] Kickstart(string version) => Kickstart(version, typeof(Amiga500Machine));
+
+        internal static byte[] Kickstart(string version, Type machine)
         {
             string? home = Environment.GetEnvironmentVariable("AMIGA_TEST_HOME");
             // A version the machine has no name for is asked for by its file.
             if (version.EndsWith(".rom", StringComparison.Ordinal))
             {
-                string folder = string.IsNullOrEmpty(home) ? RetroCorePaths.GetMachineRomsRoot(typeof(Amiga500Machine)) : Path.Combine(home, "ROMs");
+                string folder = string.IsNullOrEmpty(home) ? RetroCorePaths.GetMachineRomsRoot(machine) : Path.Combine(home, "ROMs");
                 return File.ReadAllBytes(Path.Combine(folder, version));
             }
             return string.IsNullOrEmpty(home)
-                ? TestRoms.VersionBytes(typeof(Amiga500Machine), "kickstart", version)
-                : RomVariantCatalogue.Find(typeof(Amiga500Machine), "kickstart", version, home).Data;
+                ? TestRoms.VersionBytes(machine, "kickstart", version)
+                : RomVariantCatalogue.Find(machine, "kickstart", version, home).Data;
         }
 
-        private static int CountDots(Amiga500Machine machine, uint color)
+        internal static int CountDots(AmigaMachineBase machine, uint color)
         {
             uint[] picture = machine.Display.GetDisplayBuffer()!;
             int dots = 0;

@@ -1,5 +1,7 @@
 # RetroCore.Machines.Accp
 
+**First start:** [the machine's help](src/Help/Accp/about.md). In the program: `machine.help accp`.
+
 Norsk Data Samson ACCess Processor (ND-324716 / PCB 5616), the ND-5000's access processor and
 octobus controller, as a machine of its own: an MC68000 with 128 KB of EPROM at `$000000`, 32 KB of
 SRAM at `$110000` and an SCN2681 DUART console at `$DD0000`. It boots the real card firmware, and

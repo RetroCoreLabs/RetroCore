@@ -1372,7 +1372,7 @@ namespace RetroCore.Media.Catalogue
 
         /// <summary>
         /// The files on this computer the picked target can take: recently mounted ones first, then
-        /// the machine's media folder for the category, then everything under <c>Downloads</c>
+        /// the machine's media folder for each category the target takes, then everything under <c>Downloads</c>
         /// (unpacked zips included). Each file appears once, at its first place.
         /// </summary>
         /// <param name="request">
@@ -1395,7 +1395,10 @@ namespace RetroCore.Media.Catalogue
             {
                 AddLocal(found, seen, recent[i], LocalMediaPlace.Recent, request);
             }
-            AddFolder(found, seen, RetroCorePaths.GetDeclaredMediaPath(_machineType, request.Category), LocalMediaPlace.MediaFolder, request);
+            for (int i = 0; i < request.Categories.Length; i++)
+            {
+                AddFolder(found, seen, RetroCorePaths.GetDeclaredMediaPath(_machineType, request.Categories[i]), LocalMediaPlace.MediaFolder, request);
+            }
             AddFolder(found, seen, DownloadsRoot, LocalMediaPlace.Downloads, request);
             return found.ToArray();
         }

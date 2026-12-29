@@ -119,16 +119,19 @@ namespace RetroCore.Machines.GenericZ80
                     for (int i = 0; i < batch; i++)
                     {
                         _cpu.ExecuteOne();
+                        if (_cpu.StopMode != StopMode.NONE)
+                        {
+                            // The debugger, as in MachineBase.RunScheduled.
+                            EnterStoppedByCpu(_cpu.StopMode, _cpu.LastStopReason);
+                            return executed;
+                        }
+
                         executed++;
 
-                        // Two stop sources on Z80, mirrors Generic8080Machine:
-                        //   - Registers.stopMode (HLT sets WAIT) - silicon path
-                        //   - CpuBase.StopMode (BP / EnterStopMode)        - debugger path
-                        // Both must bail the Run loop.
-                        if (_cpu.Registers.stopMode.HasFlag(StopMode.WAIT)
-                            || _cpu.StopMode != StopMode.NONE)
+                        // HLT. The machine has no chip that could interrupt, so nothing on it would end the wait.
+                        if (_cpu.Registers.stopMode.HasFlag(StopMode.WAIT))
                         {
-                            EnterStoppedByCpu(_cpu.StopMode);
+                            EnterHalted("HLT");
                             return executed;
                         }
                     }

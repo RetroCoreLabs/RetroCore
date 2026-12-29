@@ -5,7 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Help;
 
 using NUnit.Framework;
 
@@ -90,7 +90,7 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
         public void TheComposedPage_CarriesBothHalves()
         {
             CommodoreLcdMachine machine = new CommodoreLcdMachine();
-            string page = MachineAboutPage.Build(machine);
+            string page = new MachineHelp(typeof(CommodoreLcdMachine), machine).ToPlainText(null);
 
             // The written half.
             Assert.That(page, Does.Contain("Left Alt"),
@@ -114,7 +114,7 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
         public void TheGeneratedKeyList_NamesTheCommodoreKey()
         {
             CommodoreLcdMachine machine = new CommodoreLcdMachine();
-            string page = MachineAboutPage.Build(machine);
+            string page = new MachineHelp(typeof(CommodoreLcdMachine), machine).ToPlainText(null);
 
             Assert.That(page, Does.Contain("LeftAlt"),
                 "C= is on Left Alt, and the generated list is what makes that discoverable "
@@ -128,7 +128,7 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
         [Explicit("Diagnostic — prints the composed About page.")]
         public void PrintTheComposedPage()
         {
-            string page = MachineAboutPage.Build(new CommodoreLcdMachine());
+            string page = new MachineHelp(typeof(CommodoreLcdMachine), new CommodoreLcdMachine()).ToPlainText(null);
             TestContext.Progress.WriteLine(page);
             Assert.Pass(page);
         }
@@ -141,7 +141,7 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
         {
             Assert.That(MachineHelpText.TryRead(typeof(string)), Is.Null,
                 "a type whose assembly ships no About page must simply have none.");
-            Assert.That(MachineHelpText.TryRead(null!), Is.Null,
+            Assert.That(MachineHelpText.TryRead(null), Is.Null,
                 "and a null type must not throw.");
         }
     }

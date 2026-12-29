@@ -186,6 +186,20 @@ namespace RetroCore.Machines.Base.Tests
             Assert.That(registry.MediaProblem("floppy", 0, floppy), Is.Null);
         }
 
+        /// <summary>
+        /// On a slot with device types the answer is for the type the user chose, the same as the mount:
+        /// a tape image mounted as a disk is refused, and the mount dialog says so before the mount.
+        /// </summary>
+        [Test]
+        public void MediaProblem_ForAChosenDeviceType_AgreesWithTheMount()
+        {
+            string tape = NewImage("Media", "Tapes", "t.tap");
+            StorageSlotRegistry registry = NewRegistry(typeof(StandardFolderMachine));
+
+            Assert.That(registry.MediaProblem("scsi", 0, tape, "disk"), Does.Contain("a drive for hard disks"));
+            Assert.That(registry.MediaProblem("scsi", 0, tape, "tape"), Is.Null);
+        }
+
         private string NewImage(params string[] parts)
         {
             string path = Path.Combine(_root, Path.Combine(parts));

@@ -70,6 +70,35 @@ namespace RetroCore.Machines.Amiga.Tests
             Assert.That(machine.Bus.ReadMemory16(ButtonPins), Is.EqualTo(0x5100));
         }
 
+        // Table 8-4: pin 5 is bit 8 for the left port and bit 12 for the right one.
+        [Test]
+        public void ThirdButton_IsOnPin5_OfBothPorts()
+        {
+            Amiga500Machine machine = NewMachine();
+            machine.Bus.WriteMemory16(ButtonControl, 0xFF00);
+            machine.MoveThreeButtonPointer(0, 0, false, false, true);
+            Assert.That(machine.Bus.ReadMemory16(ButtonPins), Is.EqualTo(0x5400), "middle mouse button");
+            machine.MoveThreeButtonPointer(0, 0, false, false, false);
+            Assert.That(machine.Bus.ReadMemory16(ButtonPins), Is.EqualTo(0x5500), "let go");
+            Set(machine, 0, ControllerDirections.None, 4);
+            Assert.That(machine.Bus.ReadMemory16(ButtonPins), Is.EqualTo(0x5400), "joystick in port 1");
+            Set(machine, 0, ControllerDirections.None, 0);
+            Set(machine, 1, ControllerDirections.None, 4);
+            Assert.That(machine.Bus.ReadMemory16(ButtonPins), Is.EqualTo(0x4500), "joystick in port 2");
+            Assert.That(machine.Bus.ReadMemory(PortA) & 0xC0, Is.EqualTo(0xC0), "no first button");
+        }
+
+        [Test]
+        public void BothPorts_HaveThreeButtons_TheThirdOnTheLeftShoulder()
+        {
+            Amiga500Machine machine = NewMachine();
+            for (int port = 0; port < 2; port++)
+            {
+                Assert.That(machine.ControllerPorts.Ports[port].Info.FireButtons, Is.EqualTo(3));
+            }
+            Assert.That(ControllerPortSettings.DefaultFireButton(2), Is.EqualTo(GamepadButtons.LeftShoulder));
+        }
+
         [Test]
         public void HeldButton_IsStillDownAfterAReset()
         {

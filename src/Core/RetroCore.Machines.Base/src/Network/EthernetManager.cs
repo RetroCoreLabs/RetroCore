@@ -177,6 +177,64 @@ namespace RetroCore.Machines.Base.Network
         /// </summary>
         public string SettingsCard { get; set; } = string.Empty;
 
+        /// <summary>
+        /// Gets why the network the <c>net</c> option asked for is not there, for the first card that has
+        /// such a problem (<see cref="EthernetConnection.HostNetworkProblem"/>); <c>null</c> when nothing
+        /// is wrong.
+        /// </summary>
+        public string? HostNetworkProblem
+        {
+            get
+            {
+                for (int i = 0; i < _connections.Count; i++)
+                {
+                    if (_connections[i].HostNetworkProblem != null)
+                    {
+                        return _connections[i].HostNetworkProblem;
+                    }
+                }
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Gets the connection whose network the machine's one set of network settings holds: that of the
+        /// card <see cref="SettingsCard"/> names, or else of any card without settings of its own.
+        /// </summary>
+        /// <value>
+        /// The connection; <c>null</c> when the setup cannot hold the network: every card has its own
+        /// settings, or none is named and the cards are on different networks.
+        /// </value>
+        public EthernetConnection? CardOfTheSetup
+        {
+            get
+            {
+                if (SettingsCard.Length > 0)
+                {
+                    return TryFind(SettingsCard, out EthernetConnection named, out _) && named.OwnSettings == null ? named : null;
+                }
+                IReadOnlyList<EthernetConnection> cards = CardsOfTheMachine();
+                if (cards.Count == 0)
+                {
+                    return Cards.Count == 0 ? First : null;
+                }
+                for (int i = 1; i < cards.Count; i++)
+                {
+                    if (cards[i].NetSetting != cards[0].NetSetting || cards[i].NetDeviceSetting != cards[0].NetDeviceSetting)
+                    {
+                        return null;
+                    }
+                }
+                return cards[0];
+            }
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether the machine's one set of network settings is for one card, so
+        /// that it can hold port forwards.
+        /// </summary>
+        public bool HasOneCardForTheSetup => SettingsCard.Length > 0 || CardsOfTheMachine().Count < 2;
+
         // ── Public methods ──
 
         /// <summary>
@@ -246,15 +304,9 @@ namespace RetroCore.Machines.Base.Network
             }
 
             EthernetConnection waiting = First;
-            if (waiting.Controller == null)
+            if (waiting.Controller == null && waiting.NetSetting + waiting.Spec != string.Empty && connection.Backend == null)
             {
-                IEthernetBackend? backend = waiting.Backend;
-                if (backend != null && connection.Backend == null)
-                {
-                    string spec = waiting.Spec;
-                    waiting.SetBackend(null);
-                    connection.SetBackend(backend, spec);
-                }
+                connection.TakeOver(waiting);
             }
             _connections.Add(connection);
             _pollThemselves.Add(connection);

@@ -1,5 +1,7 @@
 # RetroCore.Machines.CpmZ80
 
+**First start:** [the machine's help](src/Help/CpmZ80/about.md). In the program: `machine.help cpmz80`.
+
 Cpuville-compatible Z80 CP/M machine — Zilog Z80 CPU + flat 64KB RAM + 2KB monitor ROM overlay at 0x0000 + 8251A-style serial UART + IDE-style disk controller. Holds no ROM bytes: the cpuville monitor ROM, CP/M BIOS, DUMP.COM, CP/M system and boot loader are files the user puts in the machine's ROMs folder.
 
 ## ROMs

@@ -165,7 +165,20 @@ namespace RetroCore.Desktop
         /// <inheritdoc/>
         string? IShellWindow.StartMachine(string machineId)
         {
-            OnUi(() => StartFromMachineList(machineId));
+            OnUi(() =>
+            {
+                // A command started it, perhaps over MCP: no help window comes up by itself.
+                bool mayShow = MayShowHelpAtStart;
+                MayShowHelpAtStart = false;
+                try
+                {
+                    StartFromMachineList(machineId);
+                }
+                finally
+                {
+                    MayShowHelpAtStart = mayShow;
+                }
+            });
             return "ui: starting " + machineId + ", or bringing it to the front when it already runs.";
         }
 
@@ -221,17 +234,38 @@ namespace RetroCore.Desktop
         /// <inheritdoc/>
         IReadOnlyList<string> IShellWindow.OpenDialogs()
         {
-            // Read on the UI thread, waiting for it: the list belongs to that thread. Reading it
-            // does not take the machine lock, so this cannot wait on a command that holds it.
-            if (Dispatcher.UIThread.CheckAccess()) return DescribeDialogs();
-            return Dispatcher.UIThread.Invoke(DescribeDialogs);
+            // The ready list, never the windows themselves: see OpenQuestions.
+            IReadOnlyList<OpenQuestion> open = OpenQuestions.All;
+            List<string> lines = new List<string>(open.Count);
+            for (int i = 0; i < open.Count; i++) lines.Add(open[i].Line);
+            return lines;
         }
 
         /// <inheritdoc/>
         string? IShellWindow.PressDialog(string words, out bool pressed)
         {
-            pressed = Dispatcher.UIThread.CheckAccess() ? PressNewestDialog(words) : Dispatcher.UIThread.Invoke(() => PressNewestDialog(words));
-            return "ui: pressed '" + words + "'.";
+            IReadOnlyList<OpenQuestion> open = OpenQuestions.All;
+            if (open.Count == 0 || !open[open.Count - 1].HasButton(words))
+            {
+                pressed = false;
+                return "ui: no such button.";
+            }
+
+            OpenQuestion newest = open[open.Count - 1];
+            if (Dispatcher.UIThread.CheckAccess())
+            {
+                pressed = newest.Window.Press(words);
+                return "ui: pressed '" + words + "'.";
+            }
+
+            // The press is left for the window's thread. It goes to this question only: another one
+            // may have opened when the window gets to it.
+            pressed = true;
+            OnUi(() =>
+            {
+                if (OpenQuestions.IsOpen(newest) && !newest.Window.Press(words)) SetStatus("The button '" + words + "' cannot be pressed yet.");
+            });
+            return "ui: pressing '" + words + "'.";
         }
 
         /// <inheritdoc/>
@@ -308,6 +342,7 @@ namespace RetroCore.Desktop
                 "MCP: " + _host.McpText,
                 "bus activity window: " + (_busActivityWindow?.StateText ?? "closed"),
                 "IEC bus window: " + (_iecBusWindow?.StateText ?? "closed"),
+                "help window: " + (_machineHelpWindow?.StateText ?? "closed"),
             };
         }
 
@@ -350,6 +385,7 @@ namespace RetroCore.Desktop
         private void ApplySidePanel()
         {
             _frame = this.FindControl<AppFrame>("Frame")!;
+            _frame.ErrorDismissed += (_, _) => _frame.ErrorMessage = null;
             _machineList = this.FindControl<SideMenu>("SidePanelMachines")!;
 
             // RetroFrame binds Ctrl+B on the window, and Avalonia runs key bindings before any key
@@ -367,6 +403,7 @@ namespace RetroCore.Desktop
         /// <summary>Fills the frame once the host and its machine catalogue exist.</summary>
         private void BuildFrame()
         {
+            OpenQuestions.Watch();
             _host.ShellWindow.Window = this;
             _config.OnMachineListChanged += OnMachineListChanged;
 
@@ -540,8 +577,8 @@ namespace RetroCore.Desktop
 
         /// <summary>
         /// Fills a machine row's menu: Start (Show while it runs), the favourite star, Remove from
-        /// recent, and for the running machine its settings and its About page. One machine runs at
-        /// a time in RetroCore, so there is no "start another".
+        /// recent, for the running machine its settings, and its help. One machine runs at a time in
+        /// RetroCore, so there is no "start another".
         /// </summary>
         /// <param name="menu">The menu.</param>
         /// <param name="machineId">The machine.</param>
@@ -567,8 +604,10 @@ namespace RetroCore.Desktop
             {
                 menu.Items.Add(new Separator());
                 menu.Items.Add(new MenuItem { Name = "MachineMenuSettings", Header = "Machine settings…", Command = new RelayCommand(OpenMachineConfig) });
-                menu.Items.Add(new MenuItem { Name = "MachineMenuAbout", Header = "About this machine…", Command = new RelayCommand(OpenMachineAbout) });
             }
+
+            menu.Items.Add(new Separator());
+            menu.Items.Add(new MenuItem { Name = "MachineMenuHelp", Header = "Help for this machine…", Command = new RelayCommand(() => OpenHelpOf(machineId, null)) });
         }
 
         /// <summary>Whether a list of machine ids holds an id, case not counted.</summary>
@@ -592,32 +631,6 @@ namespace RetroCore.Desktop
         {
             if (favourite) _config.AddFavouriteMachine(machineId);
             else _config.RemoveFavouriteMachine(machineId);
-        }
-
-        /// <summary>One line per open question window: its question and its buttons.</summary>
-        /// <returns>The lines, oldest first.</returns>
-        private static IReadOnlyList<string> DescribeDialogs()
-        {
-            IReadOnlyList<DialogWindow> open = Dialogs.Open;
-            List<string> lines = new List<string>(open.Count);
-            for (int i = 0; i < open.Count; i++)
-            {
-                string line = open[i].Heading;
-                IReadOnlyList<string> buttons = open[i].ButtonWords;
-                for (int b = 0; b < buttons.Count; b++) line += " [" + buttons[b] + "]";
-                lines.Add(line);
-            }
-
-            return lines;
-        }
-
-        /// <summary>Presses a button of the newest open question window.</summary>
-        /// <param name="words">The button's words.</param>
-        /// <returns>True when it had such a button.</returns>
-        private static bool PressNewestDialog(string words)
-        {
-            IReadOnlyList<DialogWindow> open = Dialogs.Open;
-            return open.Count != 0 && open[open.Count - 1].Press(words);
         }
 
         /// <summary>The colour picture on a section name.</summary>
@@ -687,16 +700,37 @@ namespace RetroCore.Desktop
             {
                 Name = "StartMachineButton",
                 Content = runs ? "Show" : "Start",
+                MinWidth = 0,
+                Padding = new Thickness(8, 5),
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
                 Command = new RelayCommand(() => StartFromMachineList(id)),
             };
             start.Classes.Add("accent");
 
+            Button help = new Button
+            {
+                Name = "MachineHelpButton",
+                Content = "?",
+                MinWidth = 0,
+                Width = 24,
+                Padding = new Thickness(0, 5),
+                HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                Command = new RelayCommand(() => OpenHelpOf(id, null)),
+            };
+            ToolTip.SetTip(help, "Help for this machine");
+            Avalonia.Automation.AutomationProperties.SetName(help, "Help for this machine");
+
+            // Both are narrow, so the name beside them keeps its room: the panel is not wide.
+            StackPanel actions = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 4 };
+            actions.Children.Add(help);
+            actions.Children.Add(start);
+
             TextBlock name = new TextBlock { Name = "MachineDescriptionName", Text = entry.DisplayName, TextWrapping = TextWrapping.Wrap, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
             name.Classes.Add("section");
 
             _machineList.DescriptionTitle = name;
-            _machineList.DescriptionActions = start;
+            _machineList.DescriptionActions = actions;
             _machineList.Description = text;
         }
 

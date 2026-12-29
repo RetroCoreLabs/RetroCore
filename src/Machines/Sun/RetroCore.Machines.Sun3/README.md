@@ -32,9 +32,9 @@ Constructing `new Sun3Machine("3x80")` throws `ArgumentException`.
 
 ```text
 cli> machine.start sun3                                       # default: bwtwo console, matrix keyboard
-cli> machine.start sun3 --args "--display=serial-a"           # serial console on ttya
+cli> machine.start sun3 --args "--screen=off"           # serial console on ttya
 cli> machine.start sun3 --args "--keyboard=typewriter"        # Nordic / German / Dvorak / … keyboard
-cli> machine.start sun3 --args "--display=serial-a --keyboard=typewriter"
+cli> machine.start sun3 --args "--screen=off --keyboard=typewriter"
 ```
 
 Boot SunOS 4.1.1 from the test-fixtures HDD image. The CLI host resolves
@@ -75,7 +75,7 @@ working copy).
 Once running:
 
 ```text
-display.status      # confirm IGraphicsMachine is on (yes for default; no for --display=serial-a)
+display.status      # confirm IGraphicsMachine is on (yes for default; no for --screen=off)
 display.show        # framebuffer to SDL window
 console.list        # show ttya / ttyb ports
 console.show ttya   # attach VT100 renderer to the serial console
@@ -96,7 +96,7 @@ retrocore-cli host queries to light up its surfaces:
 | `IGraphicsMachine`     | bwtwo monochrome framebuffer at PA `0xFF000000`      | `display.show`, `display.status`                                    |
 | `IConsoleHost`         | Two SCC serial ports: `ttya` (zs0 chA), `ttyb` (chB) | `console.list`, `console.show ttya`, `console.show ttyb`            |
 | `IInputMachine`        | Host keyboard → Sun Type-2/5 scancodes → zs1 chA. Two modes (see below): **matrix** via `KeyDown`/`KeyUp`, **typewriter** via `TextInput(char)`. | (auto) SDL key + text events forwarded by the host pump             |
-| `IConfigurableMachine` | `--display=<mode>` + `--keyboard=<mode>` at attach time | `machine.start sun3 --args "--display=serial-a --keyboard=typewriter"` |
+| `IConfigurableMachine` | `--screen=`, `--p4=` + `--keyboard=<mode>` at attach time | `machine.start sun3 --args "--screen=off --keyboard=typewriter"` |
 
 (There's no `IAudioMachine` — Sun-3/60 has no on-board sound chip.)
 
@@ -135,7 +135,7 @@ Sun-3 supports two host-keyboard translation modes, switchable with
 | **typewriter**     | `symbolic`, `text`        | The **character** the host OS produced (after layout) — Nordic Shift+7 → Sun "/". Driven by `TextInput(char)` with a synthesised Shift wrap as needed; printable-key `KeyDown` / `KeyUp` are suppressed so input isn't doubled. | Non-US layouts (Nordic, German, Dvorak, AZERTY, …) where you want what you typed on your physical keyboard to reach the Sun verbatim. |
 
 ```text
-cli> machine.start sun3 --args "--display=serial-a --keyboard=typewriter"
+cli> machine.start sun3 --args "--screen=off --keyboard=typewriter"
 ```
 
 Navigation and control keys (arrows, function keys, Stop / L1,
@@ -260,6 +260,23 @@ These keys never reach the Sun-3 (the Cli runner intercepts them):
 `RetroCore.UI.TextOverlay`; the entry above is the only one that
 collides with a Sun scancode the user is likely to want.)
 
+## Screens
+
+A Sun-3/60 has two places for a screen, and both can be in use at the same time. Each screen has its own
+tab in the window.
+
+| Setting    | Values                                | Without the setting |
+|------------|---------------------------------------|---------------------|
+| `--screen` | `on`, `off`: the built-in screen      | `on`                |
+| `--p4`     | `empty`, `cgfour`, `cgsix`, `cgeight` | `empty`             |
+
+The boot PROM writes on the screen its EEPROM names (byte `0x01F`: `00` built-in, `12` CG4, `20` the P4
+card). When that screen is not there, RetroCore gives the PROM one that is, and does not save that. To have
+the console on a CG4 beside the built-in screen, stop the PROM with L1-A, then type
+`q 1f`, Return, `12`, Return, `q`, Return, and reset the machine.
+
+The setting `display` of older versions is not read any more.
+
 ## Console output routing — framebuffer vs serial
 
 The Sun-3 PROM reads the **`eed_console`** byte (EEPROM offset `0x01F`) at
@@ -294,10 +311,10 @@ That's correct behaviour. With `eed_console = EED_CONS_BW`:
 
 ### Getting boot output on the serial console
 
-Pass `--display=serial-a` (or `serial` / `none` / `ttya`) at attach:
+Pass `--screen=off` at attach:
 
 ```text
-cli> machine.start sun3 --args "--display=serial-a"
+cli> machine.start sun3 --args "--screen=off"
 cli> console.show ttya
 ```
 
@@ -330,16 +347,12 @@ All runtime configuration goes through `IConfigurableMachine.ConfigureFromArgs`
 at `machine.start` time:
 
 ```text
-cli> machine.start sun3 --args "--display=<mode> --keyboard=<mode>"
+cli> machine.start sun3 --args "--screen=<value> --p4=<value> --keyboard=<mode>"
 ```
 
-### `--display=<mode>`
+### `--screen=`, `--p4=`
 
-| Argument           | `eed_console` | Result                                                      |
-|--------------------|---------------|-------------------------------------------------------------|
-| `bw` / `bwtwo`     | `0x00`        | bwtwo framebuffer (default for Sun-3/60)                    |
-| `color` / `cgfour` | `0x12`        | Color framebuffer (color-capable variants only)             |
-| `serial-a` / `ttya` / `serial` / `none` | `0x10` | SCC zs0 channel A, bwtwo disabled                |
+See "Screens" above. With `--screen=off` and an empty P4 connector the console is serial port A.
 
 ### `--keyboard=<mode>`
 

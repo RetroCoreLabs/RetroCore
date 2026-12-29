@@ -76,6 +76,13 @@ namespace RetroCore.Abstractions.Tests
         {
         }
 
+        /// <summary>A variant that does not have the base class's option.</summary>
+        [MachineOption(Name = "FLOPPY", NotOnThisModel = true)]
+        [MachineOption(Name = "tape", Default = "none")]
+        private sealed class FakeVariantWithoutTheOption : FakeBaseMachine
+        {
+        }
+
         /// <summary>A variant that declares nothing and inherits the base class's option.</summary>
         private sealed class FakePlainVariant : FakeBaseMachine
         {
@@ -381,6 +388,23 @@ namespace RetroCore.Abstractions.Tests
             {
                 Assert.That(ram.ValueDescriptions[i], Is.EqualTo(""));
             }
+        }
+
+        [Test]
+        public void AnOptionNotOnThisModel_IsGone_WithTheBaseClassesDeclaration()
+        {
+            IReadOnlyList<MachineOptionDescriptor> options = MachineOptionParser.GetOptions(typeof(FakeVariantWithoutTheOption));
+            Assert.That(options, Has.Count.EqualTo(1));
+            Assert.That(options[0].Name, Is.EqualTo("tape"));
+            Assert.That(MachineOptionParser.GetOptions(typeof(FakeBaseMachine)), Has.Count.EqualTo(1), "the base class keeps it");
+        }
+
+        [Test]
+        public void UnknownNames_AreTheSavedNamesTheMachineHasNoOptionFor()
+        {
+            Dictionary<string, string> saved = new Dictionary<string, string> { ["Tape"] = "x", ["floppy"] = "chip", ["display"] = "cgsix" };
+            Assert.That(MachineOptionParser.UnknownNames(typeof(FakeVariantWithoutTheOption), saved), Is.EquivalentTo(new[] { "floppy", "display" }));
+            Assert.That(MachineOptionParser.UnknownNames(typeof(FakePlainVariant), new Dictionary<string, string> { ["floppy"] = "chip" }), Is.Empty);
         }
 
         // ── Helper ──

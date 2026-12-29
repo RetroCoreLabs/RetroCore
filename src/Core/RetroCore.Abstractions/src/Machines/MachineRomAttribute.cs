@@ -82,6 +82,18 @@ namespace RetroCore.Abstractions.Machines
         public int[] Sizes { get; set; }
 
         /// <summary>
+        /// The size in bytes of the file this slot was tested with, or 0. For the user only: unlike
+        /// <see cref="Sizes"/> it refuses no file, so another version of the ROM can still be tried.
+        /// </summary>
+        public int TestedSize { get; set; }
+
+        /// <summary>
+        /// The MD5 (lowercase hex) of the file this slot was tested with, or empty. For the user only:
+        /// unlike <see cref="Md5"/> it refuses no file.
+        /// </summary>
+        public string TestedMd5 { get; set; } = string.Empty;
+
+        /// <summary>
         /// When <c>true</c> (the default) a machine cannot boot without this
         /// slot; an unsatisfied required slot is a critical condition the host
         /// must surface. Set <c>false</c> for optional ROMs (e.g. an alternate

@@ -83,6 +83,7 @@ namespace RetroCore.Devices.IEC.Tests
         [TestCase("lle1571", "1571")]
         [TestCase("lle1541", "1541")]
         [TestCase("lle1581", "1581")]
+        [TestCase("cmdhd", "CMD HD")]
         public void Create_RealRomDrive_RomOfTheWrongSize_IsRefused(string kindId, string model)
         {
             IecDeviceOptions options = new IecDeviceOptions { RomBytes = new byte[1] };
@@ -107,7 +108,7 @@ namespace RetroCore.Devices.IEC.Tests
             try
             {
                 IecDeviceOptions options = new IecDeviceOptions();
-                options.RomBytes = new byte[1];     // wrong size: no ROM, and no look in the data folder
+                options.RomBytes = new byte[CmdHdDrive.RomImageSize];     // empty, so no look in the data folder
                 options.HardDiskPath = Path.Combine(folder, "disk" + CmdHdDiskImage.FileExtension);
                 options.HardDiskModel = "HD-20";
 
@@ -128,7 +129,7 @@ namespace RetroCore.Devices.IEC.Tests
                 }
 
                 // No path: a drive with no disk.
-                using (CmdHdDrive empty = (CmdHdDrive)IecDeviceFactory.Create("cmdhd", 12, new IecDeviceOptions { RomBytes = new byte[1] }))
+                using (CmdHdDrive empty = (CmdHdDrive)IecDeviceFactory.Create("cmdhd", 12, new IecDeviceOptions { RomBytes = new byte[CmdHdDrive.RomImageSize] }))
                 {
                     Assert.That(empty.Image, Is.Null);
                 }

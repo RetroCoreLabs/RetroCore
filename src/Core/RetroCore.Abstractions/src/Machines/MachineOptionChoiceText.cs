@@ -22,6 +22,8 @@ namespace RetroCore.Abstractions.Machines
     /// saved and loaded again comes back the same.</para>
     /// <para>The parameters after the first are read from the right, so the first one may itself
     /// hold a <c>:</c> (a host name written with one).</para>
+    /// <para>A value left out of the text takes the parameter's default
+    /// (<see cref="MachineOptionParameter.Default"/>): <c>listen</c> reads as <c>listen:3094</c>.</para>
     /// </remarks>
     public static class MachineOptionChoiceText
     {
@@ -104,18 +106,43 @@ namespace RetroCore.Abstractions.Machines
                 error = string.Empty;
                 return true;
             }
+            string[] values = new string[parameters.Count];
             if (colon < 0)
             {
-                error = "Option '" + option.Name + "': '" + option.Values[choiceIndex] + "' needs " + Labels(parameters) + ".";
-                return false;
+                for (int p = 0; p < parameters.Count; p++)
+                {
+                    values[p] = parameters[p].Default;
+                    if (values[p].Length == 0)
+                    {
+                        error = "Option '" + option.Name + "': '" + option.Values[choiceIndex] + "' needs " + Labels(parameters) + ".";
+                        return false;
+                    }
+                }
+                parameterValues = values;
+                error = string.Empty;
+                return true;
             }
 
             // The parameters after the first are read from the right; the first takes the rest.
             string rest = value.Substring(colon + 1);
-            string[] values = new string[parameters.Count];
             for (int p = parameters.Count - 1; p > 0; p--)
             {
                 int split = rest.LastIndexOf(':');
+                if (split < 0 && parameters[p].Default.Length > 0)
+                {
+                    // One value for two fields. It is the number when the first can be left out too
+                    // ("udp:4000" names the port), else the first ("tcp:gateway" names the host).
+                    if (p == 1 && parameters[0].Default.Length > 0 && parameters[p].IsNumber && parameters[p].Validate(rest, out _))
+                    {
+                        values[p] = rest;
+                        rest = parameters[0].Default;
+                    }
+                    else
+                    {
+                        values[p] = parameters[p].Default;
+                    }
+                    continue;
+                }
                 if (split < 0)
                 {
                     error = "Option '" + option.Name + "': '" + option.Values[choiceIndex] + "' needs " + Labels(parameters) + ".";

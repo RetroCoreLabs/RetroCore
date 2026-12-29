@@ -69,10 +69,11 @@ namespace RetroCore.Machines.Sun4c.Tests
             Assert.That(machine.FolderName, Is.EqualTo("Sun4c"), "all models share one media folder");
             Assert.That(machine.Mouse, Is.EqualTo(MouseType.SunMouseSystems));
 
-            MachineRomAttribute? rom = (MachineRomAttribute?)Attribute.GetCustomAttribute(type, typeof(MachineRomAttribute), inherit: false);
-            Assert.That(rom, Is.Not.Null, $"{type.Name} has no [MachineRom] of its own");
-            Assert.That(rom!.Required, Is.True);
-            Assert.That(rom.Files, Is.EqualTo(new[] { promFile }));
+            // The ROMs of the screen cards are listed too; the machine starts without them.
+            MachineRomAttribute[] roms = (MachineRomAttribute[])Attribute.GetCustomAttributes(type, typeof(MachineRomAttribute), inherit: false);
+            MachineRomAttribute[] required = Array.FindAll(roms, r => r.Required);
+            Assert.That(required, Has.Length.EqualTo(1), $"{type.Name} needs its own boot PROM and nothing else");
+            Assert.That(required[0].Files, Is.EqualTo(new[] { promFile }));
 
             // The host builds the machine with its parameterless constructor.
             Sun4cMachine built = (Sun4cMachine)Activator.CreateInstance(type)!;

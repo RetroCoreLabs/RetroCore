@@ -77,6 +77,18 @@ namespace RetroCore.Desktop.Controls
         /// <summary>How the side panel's machine list is grouped.</summary>
         private readonly ComboBox _grouping;
 
+        /// <summary>The machines whose help has opened by itself.</summary>
+        private readonly TextBlock _helpShown;
+
+        /// <summary>Ticked when no machine's help opens by itself.</summary>
+        private readonly CheckBox _helpOff;
+
+        /// <summary>The tick as it was stored when the page was filled. The help window has the same box.</summary>
+        private bool _storedHelpOff;
+
+        /// <summary>Show again was pressed for the machines' help.</summary>
+        private bool _clearHelpShown;
+
         /// <summary>True while the controls are filled from the settings, so that is not taken for a choice.</summary>
         private bool _refreshing;
 
@@ -100,6 +112,9 @@ namespace RetroCore.Desktop.Controls
 
         /// <summary>The NATS topic field.</summary>
         private readonly TextBox _natsSubject;
+
+        /// <summary>When the machine takes the mouse.</summary>
+        private readonly ComboBox _mouseTake;
 
         /// <summary>The memory limit box.</summary>
         private readonly NumericUpDown _memoryLimit;
@@ -207,6 +222,22 @@ namespace RetroCore.Desktop.Controls
                 _grouping,
                 null));
 
+            // Help at a machine's first start: the box of the help window, and the machines it has opened for.
+            _helpShown = Text(GlobalControlPrefix + nameof(GlobalConfig.HelpShownMachineIds));
+            _helpOff = new CheckBox
+            {
+                Name = GlobalControlPrefix + nameof(GlobalConfig.HelpAtStartOff),
+                Content = "Do not show help when a machine is started for the first time",
+                FontSize = 12,
+            };
+            _helpOff.IsCheckedChanged += OnHelpOffChanged;
+            Children.Add(Section(
+                "Help at the first start",
+                "A machine's help opens by itself the first time the machine is started (also the box in the help window, and the command 'ui.help.atstart'). "
+                    + "Show again makes it open once more for the machines named here.",
+                new StackPanel { Spacing = 6, Children = { _helpOff, _helpShown } },
+                Buttons(Button(GlobalControlPrefix + nameof(GlobalConfig.HelpShownMachineIds) + "-clear", "Show again", OnClearHelpShown))));
+
             // Window size and position.
             _window = Text(GlobalControlPrefix + nameof(GlobalConfig.Window));
             Children.Add(Section(
@@ -266,6 +297,19 @@ namespace RetroCore.Desktop.Controls
                     },
                 }));
 
+            // When the machine takes the mouse (preferences.txt mouse-capture), one line on each choice.
+            _mouseTake = new ComboBox { Name = PreferenceControlPrefix + RetroCore.Hosting.Machines.Input.MouseTakes.PreferenceKey, MinWidth = 300 };
+            string takeHelp = string.Empty;
+            for (int i = 0; i < RetroCore.Hosting.Machines.Input.MouseTakes.Count; i++)
+            {
+                RetroCore.Hosting.Machines.Input.MouseTake take = RetroCore.Hosting.Machines.Input.MouseTakes.At(i);
+                string label = RetroCore.Hosting.Machines.Input.MouseTakes.Label(take);
+                _mouseTake.Items.Add(label);
+                takeHelp += (i == 0 ? string.Empty : "\n") + label + ": " + RetroCore.Hosting.Machines.Input.MouseTakes.Explanation(take);
+            }
+            _mouseTake.SelectionChanged += OnMouseTakeChanged;
+            Children.Add(Section("When the machine takes the mouse", takeHelp, _mouseTake, null));
+
             // The memory limit (preferences.txt memory-limit-mb).
             _memoryLimit = new NumericUpDown
             {
@@ -319,6 +363,9 @@ namespace RetroCore.Desktop.Controls
             _forgetWindow = false;
             _clearInput = false;
             _clearDebug = false;
+            _clearHelpShown = false;
+            _storedHelpOff = _config.Global.HelpAtStartOff;
+            _helpOff.IsChecked = _storedHelpOff;
             _grouping.SelectedIndex = System.Array.IndexOf(MachineList.Groupings, _config.GetMachineGrouping());
 
             ThemeManager prefs = ThemeManager.Instance;
@@ -327,6 +374,10 @@ namespace RetroCore.Desktop.Controls
             _natsServer.Text = prefs.NatsServer;
             _natsSubject.Text = prefs.NatsSubject;
             _memoryLimit.Value = prefs.MemoryLimitMegabytes;
+            for (int i = 0; i < RetroCore.Hosting.Machines.Input.MouseTakes.Count; i++)
+            {
+                if (RetroCore.Hosting.Machines.Input.MouseTakes.At(i) == prefs.MouseTake) _mouseTake.SelectedIndex = i;
+            }
             _refreshing = false;
             _changed = false;
             Show();
@@ -370,6 +421,13 @@ namespace RetroCore.Desktop.Controls
                 _config.SetMachineGrouping(MachineList.Groupings[grouping]);
             }
 
+            // Only a tick changed here is stored, so that one set in the help window meanwhile stays.
+            bool helpOff = _helpOff.IsChecked == true;
+            if (helpOff != _storedHelpOff) _config.SetHelpAtStartOff(helpOff);
+            _storedHelpOff = helpOff;
+            if (_clearHelpShown) _config.ClearHelpShown();
+            _clearHelpShown = false;
+
             if (_forgetWindow) _config.ForgetWindow();
             if (_clearInput) _config.ClearGlobalJoysticks();
             if (_clearDebug) _config.ClearLegacyDebug();
@@ -380,6 +438,7 @@ namespace RetroCore.Desktop.Controls
             prefs.LogFile = (_logFile.Text ?? string.Empty).Trim();
             prefs.NatsServer = (_natsServer.Text ?? string.Empty).Trim();
             prefs.NatsSubject = (_natsSubject.Text ?? string.Empty).Trim();
+            if (_mouseTake.SelectedIndex >= 0) prefs.MouseTake = RetroCore.Hosting.Machines.Input.MouseTakes.At(_mouseTake.SelectedIndex);
             bool limitChanged = false;
             if (_memoryLimit.Value.HasValue && (int)_memoryLimit.Value.Value != prefs.MemoryLimitMegabytes)
             {
@@ -400,6 +459,14 @@ namespace RetroCore.Desktop.Controls
 
             FillMachines(_favourites, _favouriteIds);
             FillMachines(_recent, _recentIds);
+
+            string[]? shown = _clearHelpShown ? null : global.HelpShownMachineIds;
+            StringBuilder shownNames = new StringBuilder();
+            for (int i = 0; shown != null && i < shown.Length; i++)
+            {
+                shownNames.Append(i == 0 ? "Shown for: " : ", ").Append(NameOf(shown[i]));
+            }
+            _helpShown.Text = shownNames.Length == 0 ? "Not shown for any machine yet." : shownNames.Append('.').ToString();
 
             WindowConfig? window = _forgetWindow ? null : global.Window;
             _window.Text = window == null || !window.Width.HasValue
@@ -628,6 +695,17 @@ namespace RetroCore.Desktop.Controls
             MarkChanged();
         }
 
+        private void OnHelpOffChanged(object? sender, RoutedEventArgs e)
+        {
+            MarkChanged();
+        }
+
+        private void OnClearHelpShown(object? sender, RoutedEventArgs e)
+        {
+            _clearHelpShown = true;
+            MarkChanged();
+        }
+
         private void OnForgetWindow(object? sender, RoutedEventArgs e)
         {
             _forgetWindow = true;
@@ -676,6 +754,11 @@ namespace RetroCore.Desktop.Controls
             if (ReferenceEquals(box, _natsServer)) return prefs.NatsServer ?? string.Empty;
             if (ReferenceEquals(box, _natsSubject)) return prefs.NatsSubject ?? string.Empty;
             return null;
+        }
+
+        private void OnMouseTakeChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            MarkChanged();
         }
 
         private void OnMemoryLimitChanged(object? sender, NumericUpDownValueChangedEventArgs e)

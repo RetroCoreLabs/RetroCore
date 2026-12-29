@@ -76,6 +76,9 @@ namespace RetroCore.Machines.Sun4m
     // at run time (net.devices, net.pcap NUMBER, net.off, net.status).
     [MachineOption(Tab = MachineOptionTab.Ports, Name = RetroCore.Machines.Base.Network.HostNetworkOptions.Net, Default = "none",
         Values = RetroCore.Machines.Base.Network.HostNetworkOptions.NetValues,
+        ValueLabels = RetroCore.Machines.Base.Network.HostNetworkOptions.NetValueLabels,
+        ValueDescriptions = RetroCore.Machines.Base.Network.HostNetworkOptions.NetValueDescriptions,
+        ValueParameters = RetroCore.Machines.Base.Network.HostNetworkOptions.NetValueParameters,
         RequiresReset = false,
         Description = "Host networking for the 'le' Ethernet (AMD Am7990 LANCE): none = no wire (transmits dropped); pcap = bridge a real host adapter (needs a pcap driver; pick the adapter with net-device)."
             + RetroCore.Machines.Base.Network.HostNetworkOptions.PcapHelp)]
@@ -421,6 +424,7 @@ namespace RetroCore.Machines.Sun4m
             _dma2.Schedule(this, config.SbusClockHz);
             // No DVMA path: the only card fitted here, the GX, is no SBus master.
             _sbus.Connect(read: null, write: null, ReadEmulatedNanoseconds);
+            _sbus.FitScreenCards(_bus, space: 0);
             _sbus.Schedule(this);
 
             // The MK48T08 is battery backed: what the PROM keeps in it (its settings, such as
@@ -439,6 +443,11 @@ namespace RetroCore.Machines.Sun4m
         /// The SBus, for the model that plugged cards into it.
         /// </summary>
         private protected Sun4mSbus Sbus => _sbus;
+
+        /// <summary>
+        /// The missing FCode PROM of a screen card, without which the boot PROM uses ttya.
+        /// </summary>
+        public override string? MissingScreenRom => _sbus.Screens!.MissingProm;
 
         /// <summary>
         /// The SPARC CPU.
@@ -641,41 +650,13 @@ namespace RetroCore.Machines.Sun4m
             // The file this model's own [MachineRom("prom")] names: ss5.bin, ss4.bin.
             bool loaded = Sun4mBootProm.TryLoad(GetType(), romsRoot, _promData, _config.DisplayName, out System.Collections.Generic.IReadOnlyList<RomSlotResult> report);
             SetRomReport(report);
+            _sbus.FindCardProms(romsRoot);
             if (!loaded)
             {
                 return false;
             }
             _promLoaded = true;
-            LoadCardProms(report);
             return true;
-        }
-
-        /// <summary>
-        /// Gives the model's SBus cards their own PROMs, from the ROM slots the model declares.
-        /// </summary>
-        /// <param name="report">
-        /// What was found for each ROM slot.
-        /// </param>
-        private protected virtual void LoadCardProms(System.Collections.Generic.IReadOnlyList<RomSlotResult> report)
-        {
-        }
-
-        /// <summary>
-        /// Fits a GX card's own FCode PROM, on the CPU's view of the SBus slots.
-        /// </summary>
-        /// <param name="card">
-        /// The card.
-        /// </param>
-        /// <param name="image">
-        /// The PROM contents.
-        /// </param>
-        /// <param name="path">
-        /// The file it came from.
-        /// </param>
-        private protected void FitCardProm(Sun4mGxCard card, byte[] image, string? path)
-        {
-            card.FitProm(image, path ?? "image", _bus.GetSpaceMapper(0));
-            Logger.Log($"[Sun4m] {_config.DisplayName}: {card.Name} PROM loaded from {path}", Logger.LogLevel.Information);
         }
 
         /// <summary>
@@ -724,6 +705,17 @@ namespace RetroCore.Machines.Sun4m
 
             // The port forwards saved with the setup (net-forward), on the backend just chosen.
             RetroCore.Machines.Base.Network.PortForwardOptions.Apply(Ethernet, args);
+
+            // Last, because a refused card ends this method.
+            bool cardsChanged = _sbus.Screens!.ApplyOptions(args, out string? refused);
+            if (cardsChanged)
+            {
+                Reset();
+            }
+            if (refused != null)
+            {
+                throw new ArgumentException(refused);
+            }
         }
 
         /// <summary>
@@ -743,15 +735,17 @@ namespace RetroCore.Machines.Sun4m
             // Emulated time moves by the instruction's clocks plus its SBus waits: the boot PROM
             // byte cycles and the counter/timer reads.
             int cycles = _cpu.ExecuteOne();
-            if (_cpu.StopMode != StopMode.NONE)
+            if (_cpu.StopMode != StopMode.NONE && cycles == 0)
             {
-                // Stopped in front of an instruction by the debugger: nothing ran, time stands still.
+                // Stopped in front of an instruction by the debugger: nothing ran, time stands still. At a data
+                // breakpoint the instruction has run, and the chips get its clocks below.
                 return;
             }
             int waits = TakeSbusWaitClocks();
             _cpu.AddWaitClocks(waits);     // a host sizes a frame by the CPU's count
             cycles += waits;
-            if (_softwareResetPending)
+            // A reset would clear the stop of the debugger, so it waits until the CPU goes on.
+            if (_softwareResetPending && _cpu.StopMode == StopMode.NONE)
             {
                 ResetSystem();
                 _slavioMisc.MarkSoftwareReset();
@@ -1151,6 +1145,10 @@ namespace RetroCore.Machines.Sun4m
         /// <inheritdoc/>
         bool ISparcMemoryPath.Write(uint virtualAddress, int asi, int sizeBytes, uint value, out TranslationFault fault)
             => _cachePath.Write(virtualAddress, asi, sizeBytes, value, out fault);
+
+        /// <inheritdoc/>
+        void ISparcMemoryPath.UpdateCachesForDebugger(uint virtualAddress, uint physicalAddress, int space, byte value)
+            => _cachePath.UpdateByteForDebugger(virtualAddress, value);
 
         // A physical read for the cache path, as the CPU made it before the caches were built.
         private uint ReadPhysicalSized(uint physicalAddress, int sizeBytes)
@@ -1822,7 +1820,8 @@ namespace RetroCore.Machines.Sun4m
 
             /// <summary>
             /// 1 for STB and LDSTUB, 2 for STH, 4 for ST, STF, STFSR and SWAP, 8 for STD, STDF and
-            /// STDFQ, and the same for their alternate forms.
+            /// STDFQ, and the same for their alternate forms;
+            /// <see cref="MicroSparc2DramBank.DebuggerWrite"/> for a write of the debugger.
             /// </summary>
             /// <exception cref="NotSupportedException">
             /// The instruction is not a store this model can size.
@@ -1837,7 +1836,11 @@ namespace RetroCore.Machines.Sun4m
                 {
                     return 4;
                 }
-                uint instruction = Cpu!.State.IR;
+                if (Cpu!.IsDebuggerWriting)
+                {
+                    return MicroSparc2DramBank.DebuggerWrite;
+                }
+                uint instruction = Cpu.State.IR;
                 if ((instruction >> 30) == 3)
                 {
                     switch ((instruction >> 19) & 0x3F)

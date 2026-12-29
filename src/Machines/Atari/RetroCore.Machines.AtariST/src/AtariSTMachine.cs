@@ -35,6 +35,7 @@ using RetroCore.Chips.WesternDigital.Floppy.FD179X;
 using RetroCore.Common;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.MC68K;
+using RetroCore.Machines.Base.Help;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Scheduler;
 using RetroCore.Machines.Base.Storage;
@@ -100,7 +101,8 @@ namespace RetroCore.Machines.AtariST
     [MachineRom("os", Required = true,
         Description = "Operating-system ROM — EmuTOS (emutos.img, the bundled GPL default) or original Atari TOS (tos.img: 192 KB TOS 1.x / 256 KB TOS 2.x).",
         Files = new[] { "emutos.img", "etos256us.img", "etos256uk.img", "etos256.img", "tos.img", "tos206.img", "tos.rom", "tos206.rom" },
-        Sizes = new[] { 196608, 262144 })]
+        Sizes = new[] { 196608, 262144 },
+        TestedMd5 = "bbed709ea0828284ab1e9d8b23c89a53")]
     [MachineOption(Name = "rom", Default = "emutos", Values = "emutos|tos",
         Description = "OS ROM family: emutos (free GPL EmuTOS, bundled, the default) or tos (original Atari TOS from the ROMs folder).")]
     [MachineOption(Name = "monitor", Default = "monochrome", Values = "color|monochrome",
@@ -111,6 +113,7 @@ namespace RetroCore.Machines.AtariST
     // changes until the user asks.
     [MachineOption(Name = AbsolutePointerOptions.HostCursor, Kind = MachineOptionKind.Bool, Default = "true", RequiresReset = false,
         Description = "Keep the Windows mouse cursor visible over the ST screen. Turn OFF for GEM, which draws its own arrow: the host hides its cursor over the display, and the first click holds the mouse for the machine (Ctrl+Alt+G gives it back).")]
+    [MachineHelp("AtariST")]
     public class AtariSTMachine : MachineBase, IGraphicsMachine, IInputMachine, IConfigurableMachine, IPointerInputMachine, IAudioMachine, IHostCursorMachine,
         IPrinterMachine, IPrinterPortMachine, IDefaultMediaMachine
     {

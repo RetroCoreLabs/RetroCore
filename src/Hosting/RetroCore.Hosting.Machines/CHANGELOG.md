@@ -5,8 +5,35 @@ this file. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+### Added - help for each machine (2026-12-28)
+
+- `ui.help.open`, `ui.help.close` and `ui.help.atstart`, with `IShellWindow.OpenHelp`, `CloseHelp` and `SetHelpAtStart`.
+- `MachineHelpAtStart`: the rule for showing help by itself at a machine's first start, for both programs, and
+  `AppSettings.TakeHelpLine` for the line of retrocore-cli.
+
+### Changed — the machine takes the mouse on a click (2026-12-29)
+
+- `PointerCapture.Take` (`MouseTake`: Click, Move, Never) says when the mouse is captured; Click is the
+  default, where moving into the picture captured before. While a click is waited for
+  (`WaitsForClick`) nothing of the mouse goes to the machine, and neither does the click that
+  captures: the host reports it with `ButtonPressed`, `ButtonReleased` and `ClickInPicture`.
+- The choice is saved in preferences.txt as `mouse-capture=click|move|never`
+  (`AppSettings.SavedMouseTake`). `mouse.capture` takes the three words for one run, next to on and off
+  for the running machine; the mouse is captured only when both allow it.
+
+### Added - machine.option (2026-12-29)
+
+- `machine.option [NAME] [VALUE] [--restart]` shows the options of the selected machine or changes one, from the
+  command line, a startup script or MCP.
+
+### Added
+
+- `MachineStartSettings.KeepDisk` (2026-12-29), for `machine.mount`, `machine.unmount` and `media.mount`.
+
 ### Fixed
 
+- `machine.setup.save` and `saveas` also save the options given with `machine.start --args` or on the command line
+  (`MachineStartSettings.RememberGivenArguments`), and name the arguments a setup cannot hold.
 - "Save over" (`MachineConfigStore.SaveSetup`) writes into the setup this program uses, not into the one
   another program has put in use since; `MachineSetupStore.GetCurrentName` reads the choice on disk
   once per program (2026-12-28).

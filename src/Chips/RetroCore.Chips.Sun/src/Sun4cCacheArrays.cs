@@ -305,6 +305,28 @@ namespace RetroCore.Chips.Sun
         }
 
         /// <summary>
+        /// Puts a byte the debugger wrote to memory into the line a read at its address would hit,
+        /// whether the page may be written or not. A line not written since reset is left alone.
+        /// </summary>
+        /// <param name="virtualAddress">
+        /// The address the debugger wrote to.
+        /// </param>
+        /// <param name="context">
+        /// The context register.
+        /// </param>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
+        public void UpdateByteForDebugger(uint virtualAddress, int context, byte value)
+        {
+            int line = (int)((virtualAddress >> _lineShift) & _lineMask);
+            if (_lineState[line] == LineKnown && Hits(line, virtualAddress, supervisor: true, context))
+            {
+                WriteLanes(virtualAddress, 1, value);
+            }
+        }
+
+        /// <summary>
         /// Loads a line read from memory and sets its tag.
         /// </summary>
         /// <param name="virtualAddress">

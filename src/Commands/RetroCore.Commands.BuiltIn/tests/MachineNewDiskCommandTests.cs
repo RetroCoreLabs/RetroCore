@@ -63,6 +63,7 @@ namespace RetroCore.Commands.BuiltIn.Tests
             Assert.That(ctx.Sink.Errors, Is.Empty);
             Assert.That(text, Does.Contain("Type 17"));
             Assert.That(text, Does.Contain("977 cylinders, 5 heads, 17 sectors per track, 42519040 bytes"));
+            Assert.That(text, Does.Contain("CMD HD-20  (20000256 bytes)"), "a size that is only a number of sectors");
         }
 
         /// <summary>
@@ -145,6 +146,7 @@ namespace RetroCore.Commands.BuiltIn.Tests
                 {
                     new StorageImageSize("1", "Type 1, 10 MB", 306, 4, 17),
                     new StorageImageSize("17", "Type 17, 40 MB", 977, 5, 17),
+                    new StorageImageSize("HD-20", "CMD HD-20", 39063, ".dhd"),
                 });
             }
 

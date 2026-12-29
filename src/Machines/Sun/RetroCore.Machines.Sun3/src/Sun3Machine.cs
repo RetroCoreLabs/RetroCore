@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Collections.Generic;
 using RetroCore.Common;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Cpu;
@@ -13,6 +14,7 @@ using RetroCore.Abstractions.Input;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Machines.Console;
 using RetroCore.Abstractions.Printing;
+using RetroCore.Abstractions.Scheduling;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Buses.SCSI;
 using RetroCore.Devices.SCSI;
@@ -26,6 +28,7 @@ using RetroCore.Chips.Zilog.SCC.Z8530;
 using RetroCore.CPU.MC68K;
 using RetroCore.Chips.Amd;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Help;
 using RetroCore.Machines.Base.Scheduler;
 using RetroCore.Machines.Sun3.Devices;
 using RetroCore.Machines.Sun3.Mmu;
@@ -77,6 +80,7 @@ namespace RetroCore.Machines.Sun3
     /// noted in the legacy preservation block at the end of this file for
     /// the future SCSI-wiring commit.</para>
     /// </remarks>
+    [MachineHelp("Sun", "Sun3")]
     [Machine(
         // The Sun abort key, shown in a host's window title (text kept beside the key mapping).
         KeyHints = new[] { RetroCore.Chips.Sun.SunKeyboardMapper.AbortKeyHint },
@@ -85,7 +89,7 @@ namespace RetroCore.Machines.Sun3
         CpuClockHz = 16_670_000,
         FolderName = "Sun3",
         WindowTitle = "Sun-3 Workstation Emulator",
-        Description = "Sun-3 family (MC68020, Sun custom MMU). Seven within-family variants: 50, 60, 75, 110, 140, 160, 260.",
+        Description = "Sun-3/60 desktop workstation: 16.67 MHz MC68020, Sun-3 MMU, 24 MB RAM, black-and-white or colour screen, SCSI disk, tape and CD. SunOS 4.1.1 starts from its disk.",
         Id = "sun3",
         DisplayName = "Sun-3",
         Family = "MC68K",
@@ -110,34 +114,23 @@ namespace RetroCore.Machines.Sun3
         Files = new[] { Sun3_60PromFilename },
         Sizes = new[] { 65536 },
         Md5 = new[] { "28597f8a7f59b44395a398e152203505" })]
-    // User-configurable runtime option, surfaced by the generic config window +
-    // machine.info. Mirrors the --display= switch in ConfigureFromArgs, which patches
-    // the EEPROM eed_console byte and resets so the PROM re-reads it. Empty default =
-    // keep whatever the EEPROM already holds. (--keyboard= is a swallowed no-op now,
-    // so it is intentionally not declared.)
-    //
-    // The display value also chooses WHICH framebuffer card sits on the bus, the
-    // way the legacy MachineSun3 constructor / SetCpuConfigValue("display") did
-    // (Emulated.Machines/Sun/Sun3/MachineSun3.cs, display switch): bw/bwtwo = bwtwo
-    // only; color/cgtwo/cgfour = CG4 on the P4 bus instead of the bwtwo; cgsix/gx =
-    // CG6 on the P4 bus; none/serial = no framebuffer. The legacy "both" (bwtwo
-    // plus a cgtwo) is not offered: the cgtwo is a VME card and the 3/60 has no
-    // VME bus (SunOS sun3/mem.c). See DOCS/TODO-TWO-SCREENS.md.
-    [MachineOption(Name = "display", Default = "",
-        Values = "bw|bwtwo|color|cgtwo|cgfour|cgsix|gx|serial-a|ttya|serial|none",
+    // One option per place a screen can be in; Sun3Screens reads them.
+    [MachineOption(Name = Sun3Screens.BuiltInOption, Default = Sun3Screens.OnValue,
+        Values = Sun3Screens.OnValue + "|" + Sun3Screens.OffValue,
+        ValueLabels = Sun3Screens.OnValue + "=On|" + Sun3Screens.OffValue + "=Off",
         ValueDescriptions =
-            "bw=Black-and-white screen, 1152x900. The Sun-3/60's built-in display (Sun calls it bwtwo)." +
-            "|bwtwo=Same as bw: the black-and-white built-in screen." +
-            "|color=Colour screen, 256 colours at a time (Sun's CG4 colour card, also called cgfour). Replaces the black-and-white screen. SunView runs in colour." +
-            "|cgtwo=Same as color. The real cgtwo was a card for bigger Sun-3 models; the 3/60 cannot take it, so this gives the CG4 colour card." +
-            "|cgfour=Same as color: the CG4 colour card, 256 colours at a time." +
-            "|cgsix=Faster colour card with drawing hardware (Sun's GX, also called CG6). The boot PROM's screen works; SunOS on it is untried, and the card's copy (blit) hardware is not built yet." +
-            "|gx=Same as cgsix: the GX colour card." +
-            "|serial-a=No screen. The machine's text console runs on serial port A instead." +
-            "|ttya=Same as serial-a: no screen, text console on serial port A." +
-            "|serial=Same as serial-a: no screen, text console on serial port A." +
-            "|none=Same as serial-a: no screen, text console on serial port A.",
-        Description = "Framebuffer card and console device: bw/bwtwo = monochrome bwtwo; color/cgtwo/cgfour = CG4 8-bit colour card in the P4 slot instead of the bwtwo; cgsix/gx = CG6 colour card in the P4 slot; serial-a/ttya/serial/none = no framebuffer, console on ttya. Empty keeps the bwtwo and the current EEPROM setting. The machine is reset when it changes.")]
+            Sun3Screens.OnValue + "=The black-and-white screen on the board, 1152x900 (Sun calls it bwtwo)." +
+            "|" + Sun3Screens.OffValue + "=A board without a screen of its own. With an empty P4 connector too, the text console is on serial port A.",
+        Description = "The built-in screen. The boot PROM writes on it, unless its EEPROM names another screen. The machine is reset when this changes.")]
+    [MachineOption(Name = Sun3Screens.CardOption, Default = Sun3Screens.EmptyValue,
+        Values = Sun3Screens.EmptyValue + "|" + Sun3Screens.CgFourValue + "|" + Sun3Screens.CgSixValue + "|" + Sun3Screens.CgEightValue,
+        ValueLabels = Sun3Screens.EmptyValue + "=Empty|" + Sun3Screens.CgFourValue + "=CG4|" + Sun3Screens.CgSixValue + "=CG6 (GX)|" + Sun3Screens.CgEightValue + "=CG8",
+        ValueDescriptions =
+            Sun3Screens.EmptyValue + "=No card." +
+            "|" + Sun3Screens.CgFourValue + "=Colour screen, 1152x900, 256 colours at a time (cgfour)." +
+            "|" + Sun3Screens.CgSixValue + "=Colour screen, 1152x900, 256 colours at a time, with drawing hardware (cgsix). SunOS on it is untried." +
+            "|" + Sun3Screens.CgEightValue + "=Colour screen, 1152x900, 16.7 million colours (cgeight). SunOS on it is untried.",
+        Description = "The screen card in the P4 connector. It is a screen of its own beside the built-in one; the boot PROM writes on it when the built-in screen is off. The machine is reset when this changes.")]
     // Host Ethernet wiring for the OBIO "le" LANCE, surfaced by the generic config window +
     // machine.info, so the same option string works from the SDL2 CLI (--args "net=pcap")
     // and the Avalonia config UI. 'none' = no host networking (frames dropped). 'pcap'
@@ -145,6 +138,9 @@ namespace RetroCore.Machines.Sun3
     // (the machine carries no pcap dependency).
     [MachineOption(Tab = MachineOptionTab.Ports, Name = RetroCore.Machines.Base.Network.HostNetworkOptions.Net, Default = "none",
         Values = RetroCore.Machines.Base.Network.HostNetworkOptions.NetValues,
+        ValueLabels = RetroCore.Machines.Base.Network.HostNetworkOptions.NetValueLabels,
+        ValueDescriptions = RetroCore.Machines.Base.Network.HostNetworkOptions.NetValueDescriptions,
+        ValueParameters = RetroCore.Machines.Base.Network.HostNetworkOptions.NetValueParameters,
         RequiresReset = false,
         Description = "Host networking for the 'le' Ethernet: none = no wire (transmits dropped); pcap = bridge a real host adapter (needs a pcap driver; pick the adapter with net-device)."
             + RetroCore.Machines.Base.Network.HostNetworkOptions.PcapHelp)]
@@ -176,7 +172,7 @@ namespace RetroCore.Machines.Sun3
         ValueCheck = typeof(ModemPhoneBookEntryCheck),
         Description = ModemPhoneBookOptions.Help)]
     public sealed class Sun3Machine : MachineBase, IGraphicsMachine, IConsoleHost, IConfigurableMachine, IInputMachine, IPointerInputMachine, IHostCursorMachine,
-        IPrinterMachine, IPrinterPortMachine, IScreenOptionalMachine, IDisposable
+        IPrinterMachine, IPrinterPortMachine, IScreenOptionalMachine, IMultiDisplayMachine, IDisposable
     {
         /// <summary>Backing field for <see cref="ShowHostCursor"/>; set by the <c>host-cursor</c> option.</summary>
         private bool _showHostCursor = true;
@@ -227,41 +223,6 @@ namespace RetroCore.Machines.Sun3
         private const uint Sun3_OBIO_LANCE = 0x00120000;     // AMD Am7990 Ethernet
         private const uint Sun3_OBIO_SI = 0x00140000;        // NCR5380 SI SCSI host
 
-        // ── Framebuffer base addresses (from MachineSun3Memory.cs) ──
-        // bwtwo on Sun-3/60: P4 bus at PA 0xFF000000 (Sun3MemorySpace.OBMEM-equivalent
-        // via PTE PageType -- the PROM's MMU setup maps VA 0x0FE2E000 / 0x0FE20000
-        // to this range). For the Sun-3 NuGet machine the framebuffer + register
-        // window live directly in OBMEM at the legacy base addresses.
-        //   VRAM           at 0xFF000000 (128 KB, FB_SIZE)
-        //   P4 register    at 0xFF300000
-        //   Monitor sense  at 0xFF1C0000
-        // (Verified against Emulated.Machines/Sun/Sun3/MachineSun3Memory.cs line 213+648-660.)
-        private const uint Sun3_BwTwo_Base = 0xFF000000;     // bwtwo P4 bus base
-        private const uint Sun3_BwTwo_P4Reg = 0xFF300000;    // P4 register offset 0x300000
-        private const uint Sun3_BwTwo_MonSense = 0xFF1C0000; // monitor sense offset 0x1C0000
-
-        // ── Colour framebuffer base addresses (legacy MachineSun3Memory.cs lines 213-219, 575-626) ──
-        // CG4 Type B (Sun-3/60 P4 colour card). The card's base is the Bt458
-        // RAMDAC, NOT the bwtwo base, so PA 0xFF000000 stays unmapped and the
-        // PROM's bwtwo probe bus-errors (legacy comment: "This ensures 0xFF000000
-        // is unmapped -> bus error -> bwtwo probe fails"). Legacy mapped the card
-        // as ONE contiguous 0x700000-byte region from the RAMDAC base.
-        //   0xFF200000  Bt458 RAMDAC      (base + 0x000000)
-        //   0xFF300000  P4 register       (base + 0x100000)
-        //   0xFF400000  Overlay plane     (base + 0x200000)
-        //   0xFF600000  Enable plane      (base + 0x400000)
-        //   0xFF800000  Color planes      (base + 0x600000, ~1 MB)
-        private const uint Sun3_Cg4b_Cmap = 0xFF200000;
-        private const uint Sun3_Cg4b_Overlay = 0xFF400000;
-        private const uint Sun3_Cg4b_Enable = 0xFF600000;
-        private const uint Sun3_Cg4b_Color = 0xFF800000;
-        private const uint Sun3_Cg4b_WindowSize = 0x700000;
-        // CG6 (GX) on the P4 bus at the bwtwo base, one contiguous 0x900000-byte
-        // region in legacy: CMAP at +0x200000, FHC at +0x300000, THC at +0x301000,
-        // FBC at +0x700000, TEC at +0x701000, VRAM at +0x800000 (cg6reg.h).
-        private const uint Sun3_Cg6_Base = 0xFF000000;
-        private const uint Sun3_Cg6_WindowSize = 0x900000;
-
         private readonly Sun3MachineConfig _config;
         private readonly MC68KCpu _cpu;
         private readonly Sun3MMU _mmu;
@@ -301,34 +262,11 @@ namespace RetroCore.Machines.Sun3
         private readonly Sun3SIBoard _scsi;
         private readonly Sun3ObioPromMirror _obioPromMirror;
 
-        // ── OBMEM framebuffer ────────────────────────────────────────────
-        private readonly SunBwTwo _bwtwo;
-        private Sun3BwTwoWindowAbsorb? _bwtwoWindowAbsorb;
-
-        // ── Optional colour framebuffer cards (built the first time a display
-        //    mode asks for them; legacy MachineSun3Memory built exactly one set
-        //    per machine from the display mode) ──
-        private SunCgFour? _cgFour;
-        private Sun3BwTwoWindowAbsorb? _cgFourWindowAbsorb;
+        // ── Screens: the one on the board and the P4 card ────────────────
+        private readonly Sun3Screens _screens;
 
         // One bit per OBIO device slot (A<20..17>) that has a device installed.
         private int _obioOccupiedSlots;
-        private SunCgSix? _cgSix;
-        private Sun3BwTwoWindowAbsorb? _cgSixWindowAbsorb;
-
-        /// <summary>The bwtwo's video interrupt line, last state seen.</summary>
-        private bool _bwTwoVideoIrq;
-
-        /// <summary>The CG4's P4 retrace interrupt line, last state seen.</summary>
-        private bool _cgFourVideoIrq;
-
-        /// <summary>The framebuffer set currently on the OBMEM bus.</summary>
-        private Sun3DisplayMode _displayMode;
-
-        /// <summary>
-        /// The chip <see cref="Display"/> returns: the card the PROM uses as its console.
-        /// </summary>
-        private IDisplayChip _activeDisplay;
 
         // ── Console ports (IConsoleHost) ─────────────────────────────────
         // Sun-3 has two SCC chips: zs0 (console / mouse) and zs1 (keyboard /
@@ -422,28 +360,13 @@ namespace RetroCore.Machines.Sun3
         /// <summary>OBIO PROM alias at <c>0x100000</c>. Read-only mirror of the PROM image; PROM POST checksum reads route through this window.</summary>
         public Sun3ObioPromMirror ObioPromMirror => _obioPromMirror;
 
-        /// <summary>OBMEM SunBwTwo monochrome framebuffer at <c>0xFF000000</c> (P4 variant). 1152x900 @ 66 Hz.</summary>
-        public SunBwTwo Framebuffer => _bwtwo;
-
         /// <summary>
-        /// The CG4 Type B colour card, or <c>null</c> until a colour display
-        /// mode first selected it. On the bus only while
-        /// <see cref="DisplayMode"/> is <see cref="Sun3DisplayMode.CgFour"/>.
+        /// The screens: the one on the board and the card in the P4 connector.
         /// </summary>
-        public SunCgFour? CgFour => _cgFour;
-
-        /// <summary>
-        /// The CG6 (GX) colour card, or <c>null</c> until <c>display=cgsix</c>
-        /// first selected it. On the bus only while <see cref="DisplayMode"/>
-        /// is <see cref="Sun3DisplayMode.CgSix"/>.
-        /// </summary>
-        public SunCgSix? CgSix => _cgSix;
-
-        /// <summary>Which framebuffer card(s) are on the OBMEM bus right now.</summary>
-        public Sun3DisplayMode DisplayMode => _displayMode;
+        public Sun3Screens Screens => _screens;
 
         /// <inheritdoc />
-        public bool HasScreen => _displayMode != Sun3DisplayMode.None;
+        public bool HasScreen => _screens.Screens.Count != 0;
 
         /// <summary>
         /// Gets whether a keyboard is plugged in (false after <see cref="RemoveScreenAndKeyboard"/>).
@@ -461,20 +384,16 @@ namespace RetroCore.Machines.Sun3
         }
 
         /// <summary>
-        /// <see cref="IGraphicsMachine"/> implementation -- the primary display
-        /// chip the host UI (retrocore-cli / GraphicsMachineRunner / Avalonia)
-        /// blits to the screen: the console card, which is the CG6 when installed,
-        /// else the CG4, else the bwtwo. With no
-        /// framebuffer (display=serial / none) it stays the disabled bwtwo so
-        /// the host still has a surface.
+        /// The first screen: the one on the board, or the P4 card when the board has none.
         /// </summary>
         /// <remarks>
-        /// The chip can change when <see cref="TryApplyDisplayMode"/> runs. A
-        /// host that caches the display at attach time must read it again after
-        /// <see cref="ConfigureFromArgs"/> (the Avalonia host does, through
-        /// <c>EmulationEngine.RefreshMachineDisplays</c>).
+        /// Null without any screen; the host then shows no picture. It can change when the machine gets
+        /// its arguments, so a host reads it again after <see cref="ConfigureFromArgs"/>.
         /// </remarks>
-        public IDisplayChip Display => _activeDisplay;
+        public IDisplayChip Display => _screens.Screens.Count == 0 ? null! : _screens.Screens[0];
+
+        /// <inheritdoc/>
+        IReadOnlyList<IDisplayChip> IMultiDisplayMachine.Displays => _screens.Screens;
 
         /// <summary>Raw chip-side view of <c>ttya</c> (SCC zs0 channel A) -- the primary serial console. Sun-3 PROM banner / memory-test output / monitor "ok>" prompt all land here. For the history-buffered port a host should attach to, use <see cref="MachineBase.PrimaryConsolePort"/>.</summary>
         public IMachineConsole Ttya => _ttya;
@@ -829,33 +748,6 @@ namespace RetroCore.Machines.Sun3
 
             InstallObioChips(bundle.Bus);
 
-            // ── OBMEM framebuffer (SunBwTwo P4 at 0xFF000000) ─────────────
-            //
-            // Sun-3/60 uses the P4 bwtwo: 128 KB VRAM at 0xFF000000, P4
-            // register at +0x300000, monitor sense at +0x1C0000. Path C
-            // composes the chip's three IMemoryDevice windows into the
-            // OBMEM space mapper. Per MachineSun3Memory.cs lines 213+
-            // 648-660.
-            _bwtwo = new SunBwTwo(SunBwTwo.BwTwoType.P4, SunBwTwo.P4_ID_BWTWO, "BWTWO");
-            _bwtwo.SetVramBaseAddress(Sun3_BwTwo_Base);
-            _bwtwo.SetRegisterBaseAddress(Sun3_BwTwo_P4Reg);
-            _bwtwo.SetMonitorSenseBaseAddress(Sun3_BwTwo_MonSense);
-            InstallFramebufferOnObmem(bundle.Bus);
-            _displayMode = Sun3DisplayMode.BwTwo;
-            _activeDisplay = _bwtwo;
-
-            // ── VIDEO bit propagation (C1.4) ─────────────────────────────
-            //
-            // Subscribe the bwtwo's video-enable hook to the Enable
-            // register's VIDEO transition event. Verbatim port of legacy
-            // Emulated.Machines/Sun/Sun3/MachineSun3Memory.cs:2540-2544
-            // where any write to Enable that toggles bits forwards the new
-            // VIDEO state to the display adapter. The PROM writes Enable=
-            // 0xA8 (NOTBOOT|SDVMA|VIDEO) once display init completes; this
-            // wire-up ensures the bwtwo's _videoEnabled (and the P4 register
-            // VIDEO_ENABLE bit for P4 boards) tracks the system Enable bit.
-            _enable.OnVideoEnabledChanged += _bwtwo.SetVideoEnabled;
-
             // ── C2h.1: DMA callback wiring (SCSI + LANCE) ─────────────────
             //
             // Verbatim port of legacy
@@ -898,6 +790,23 @@ namespace RetroCore.Machines.Sun3
             // OnInterrupt / OnInterruptChanged event and drives
             // MC68KCpu.PendingInterruptLevel via its OnIplChanged event.
             WireSchedulerAndInterrupts(config);
+
+            // The screens register their own 66 Hz, so the scheduler must be there.
+            _screens = new Sun3Screens(bundle.Bus, bundle.Bus.GetSpaceMapper(SpaceObmem), RegisterScreenClock,
+                _intReg.SetVideoPending, ReadEmulatedNanoseconds);
+            // The PROM switches the built-in screen on with the VIDEO bit of the enable register.
+            _enable.OnVideoEnabledChanged += _screens.BuiltIn.SetVideoEnabled;
+
+            // Bring the machine up in a runnable state. The Cli host
+            // (MachineSession.Attach) does not call Reset() after
+            // Activator.CreateInstance -- the constructor must leave the
+            // CPU with the reset vector loaded so the very first
+            // machine.Run() can start fetching from PROM. Mirrors the
+            // pattern in Sun4mMachine.cs:688 + AppleIIMachine.cs:314.
+            // Without this call, PC stays at 0x0002 (the prefetch
+            // increment from the default-initialised CpuState) and
+            // machine.Run() makes no forward progress.
+            Reset();
         }
 
         /// <summary>
@@ -931,12 +840,6 @@ namespace RetroCore.Machines.Sun3
             // The network chip runs on the 10 MHz transmit clock of Ethernet, which it declares.
             RegisterDeviceByFrequency(_lance, ((IChip)_lance.Chip).GetChipMetadata()!.Frequency, "SunLance");
             RegisterDeviceByFrequency(_scsi, Sun3SIBoard.StepHz, "Sun3SIBoard (SCSI)");
-            // SunBwTwo ticks at its 66 Hz VSYNC rate -- one Tick() = one
-            // emulated VSYNC. Registering at cpuHz (16.67 MHz) would fire
-            // the VSYNC handler ~252 000x too often, exploding FrameCount
-            // by ~14 M/sec (visible in display.status). The chip self-
-            // declares its rate via `[Chip(66, ...)]` at SunBwTwo.cs:108.
-            RegisterDeviceByFrequency(_bwtwo, 66.0, "SunBwTwo (framebuffer, 66 Hz VSYNC)");
             // One Tick per 5-byte packet: 1200 baud 8N1 is 120 bytes/s = 24 packets/s,
             // the chip's declared [Chip(24)] rate.
             RegisterDeviceByFrequency(_mouse, 24.0, "SunSerialMouse (zs1 channel B, 1200 baud)");
@@ -989,10 +892,6 @@ namespace RetroCore.Machines.Sun3
             // Sun3SIBoard NCR5380 SCSI -- IPL 2 per legacy SiBoard_OnInterrupt.
             _scsi.OnInterrupt += SetScsiInterrupt;
 
-            // SunBwTwo VSYNC IRQ -- IPL 3 gated by IREG_VIDEO_ENAB per
-            // legacy MachineSun3Memory wiring; aggregator does the masking.
-            _bwtwo.OnIRQ += SetVideoInterrupt;
-
             // C2e.1: Memory parity-error interrupt -- IPL 7, gated by
             // IREG_INTS_ENAB like every other hardware source per legacy
             // MachineSun3Memory.IplCheck. Subscribed here so the
@@ -1024,17 +923,6 @@ namespace RetroCore.Machines.Sun3
             // so a still-asserted source can drive another OnIplChanged on
             // the next chip Tick.
             _cpu.OnInterruptAcknowledged += OnCpuInterruptAcknowledged;
-
-            // Bring the machine up in a runnable state. The Cli host
-            // (MachineSession.Attach) does not call Reset() after
-            // Activator.CreateInstance -- the constructor must leave the
-            // CPU with the reset vector loaded so the very first
-            // machine.Run() can start fetching from PROM. Mirrors the
-            // pattern in Sun4mMachine.cs:688 + AppleIIMachine.cs:314.
-            // Without this call, PC stays at 0x0002 (the prefetch
-            // increment from the default-initialised CpuState) and
-            // machine.Run() makes no forward progress.
-            Reset();
 
             // ── Symbol provider (DAP source-level debugging) ──────────────
             // Load the SunOS 4.1.1 vmunix symbol table (extracted
@@ -1206,23 +1094,7 @@ namespace RetroCore.Machines.Sun3
         private void SetSccKeyboardInterrupt(bool asserted) => _intReg.SetSccKeyboardPending(asserted);
         private void SetLanceInterrupt(bool asserted) => _intReg.SetLancePending(asserted);
         private void SetScsiInterrupt(bool asserted) => _intReg.SetScsiPending(asserted);
-        private void SetVideoInterrupt(bool asserted)
-        {
-            _bwTwoVideoIrq = asserted;
-            _intReg.SetVideoPending(_bwTwoVideoIrq || _cgFourVideoIrq);
-        }
-
-        /// <summary>
-        /// The CG4's P4 retrace interrupt. It shares the level-4 video interrupt with the bwtwo
-        /// (SunOS conf.common/master: both at <c>priority 4</c> on the 3/60), so the line the
-        /// interrupt register sees is the OR of the two cards' lines.
-        /// </summary>
-        /// <param name="asserted">The CG4's interrupt line.</param>
-        private void SetCgFourVideoInterrupt(bool asserted)
-        {
-            _cgFourVideoIrq = asserted;
-            _intReg.SetVideoPending(_bwTwoVideoIrq || _cgFourVideoIrq);
-        }
+        private void RegisterScreenClock(ISchedulableDevice chip, double hertz, string name) => RegisterDeviceByFrequency(chip, hertz, name);
         private void SetMemoryErrorInterrupt(bool asserted) => _intReg.SetMemoryErrorPending(asserted);
 
         // ── Sun keyboard protocol responder ───────────────────────────────
@@ -1708,56 +1580,6 @@ namespace RetroCore.Machines.Sun3
             bus.RegisterDevice(_obioPromMirror);
         }
 
-        /// <summary>
-        /// Install the SunBwTwo framebuffer's Path C windows (VRAM + monitor-sense)
-        /// into the OBMEM space mapper at the Sun-3/60 physical addresses
-        /// (PA 0xFF000000 + 0x1C0000) plus the 2 MiB board-window absorb stub
-        /// that catches the holes between them. See <see cref="Sun3BwTwoWindowAbsorb"/>
-        /// for why the absorb is mandatory -- the PROM's <c>init_bwtwo_mono</c>
-        /// screen-clear loop sweeps 256 KiB at PA <c>0xFF000000</c>+ and bus-errors
-        /// on the second 128 KiB without it.
-        ///
-        /// <para><b>P4 register is intentionally NOT installed on the bus.</b>
-        /// On a real Sun-3/60 the on-board bwtwo does NOT decode the P4
-        /// register window at PA 0xFF300000 -- that address is reserved for
-        /// the optional P4 expansion slot (where SunOS 4.x configures
-        /// <c>bwtwo1 at obmem 7 csr 0xff300000</c> per conf.common/master).
-        /// If we install the chip's P4 register surface there, SunOS's
-        /// <c>bwtwoprobe</c> succeeds (the ID bits read back read-only) and
-        /// the kernel reports a phantom <c>bwtwo1: resolution 1600 x 1280</c>.
-        /// Verbatim alignment with legacy
-        /// <c>Emulated.Machines/Sun/Sun3/MachineSun3Memory.cs</c> lines
-        /// 648-660, whose 0x200000-byte SunBwTwo region also excludes
-        /// 0xFF300000, causing the SunOS p4probe to bus-error and return
-        /// "no card" exactly as it does on real hardware. The chip's P4
-        /// register state is still maintained internally for VSYNC / IRQ
-        /// bookkeeping; only its IMemoryDevice surface is omitted from
-        /// the bus.</para>
-        /// </summary>
-        private void InstallFramebufferOnObmem(SystemBus.SystemBus bus)
-        {
-            MemoryMapper obmem = bus.GetSpaceMapper(SpaceObmem);
-            // Install real sub-devices first so MemoryMapper first-wins
-            // dispatch hands them their offsets before the absorb stub.
-            // NOTE: _bwtwo itself (P4 register window at 0xFF300000) is
-            // deliberately omitted -- see the method XML doc for why.
-            obmem.InstallDevice(_bwtwo.Vram, _bwtwo.Name + "_VRAM");
-            if (_bwtwo.MonitorSense != null)
-            {
-                obmem.InstallDevice(_bwtwo.MonitorSense, _bwtwo.Name + "_MONSENSE");
-            }
-            // Absorb stub covering the full 2 MiB P4 board window.
-            _bwtwoWindowAbsorb = new Sun3BwTwoWindowAbsorb(Sun3_BwTwo_Base, 0x0020_0000u);
-            obmem.InstallDevice(_bwtwoWindowAbsorb, _bwtwoWindowAbsorb.Name);
-
-            // Register the framebuffer chip for `chip.list` discovery
-            // (see InstallObioChips for the rationale). The VRAM device
-            // and the absorb stub are framework-infra rather than user-
-            // facing chips, so they're omitted -- only the SunBwTwo chip
-            // itself surfaces in `chip.list`.
-            bus.RegisterDevice(_bwtwo);
-        }
-
         // ── EEPROM seeding (verbatim port of MachineSun3Memory.InitializeEeprom) ──
         //
         // Port of Emulated.Machines/Sun/Sun3/MachineSun3Memory.cs lines
@@ -2055,19 +1877,8 @@ namespace RetroCore.Machines.Sun3
         /// <summary>
         /// Apply Cli-supplied runtime arguments. Used by
         /// <c>machine.start sun3 --args "k=v k=v"</c> and friends.
-        /// Supported display flags (see <see cref="TryApplyDisplayMode"/>):
-        /// <para><c>--display=bw</c> or <c>bwtwo</c> -- bwtwo framebuffer for console output (default for Sun-3/60).</para>
-        /// <para><c>--display=color</c>, <c>cgtwo</c>, <c>cgfour</c> or <c>cg4</c> -- the CG4 Type B colour card replaces the bwtwo in the P4 slot; console on the colour screen.</para>
-        /// <para><c>--display=cgsix</c> or <c>gx</c> -- the CG6 colour card replaces the bwtwo in the P4 slot.</para>
-        /// <para><c>--display=serial-a</c>, <c>ttya</c>, <c>serial</c> or <c>none</c> -- no framebuffer; SCC zs0 channel A (ttya) is the console -- banner / memory test / monitor prompt all land on the serial port. Use this when running headless or attaching a terminal via <c>console.show ttya</c> in retrocore-cli.</para>
-        /// <para>Changing the display swaps the framebuffer card(s) on the
-        /// OBMEM bus, patches the <c>eed_console</c> byte at
-        /// EEPROM offset <c>0x01F</c>, recomputes the diagnostic-section
-        /// XOR checksum the PROM POST validates, then calls
-        /// <see cref="Reset"/> so the next instruction fetch re-reads
-        /// EEPROM through the rebooted MMU. Safe to call at any time
-        /// (the Cli typically invokes it inside <c>machine.start</c>
-        /// before auto-tick begins).</para>
+        /// The screens are <c>--screen=on|off</c> and <c>--p4=</c> with a card (<see cref="Sun3Screens"/>);
+        /// a change of them resets the machine, because the PROM looks for its screens after a reset.
         /// </summary>
         /// <param name="args">Whitespace-split key=value flags. Unknown flags are silently ignored so the same arg list can target multiple machines.</param>
         public void ConfigureFromArgs(string[] args)
@@ -2095,17 +1906,7 @@ namespace RetroCore.Machines.Sun3
             for (int i = 0; i < args.Length; i++)
             {
                 string a = args[i];
-                if (a.StartsWith("--display=", StringComparison.OrdinalIgnoreCase))
-                {
-                    string value = a.Substring("--display=".Length).Trim().ToLowerInvariant();
-                    if (!TryApplyDisplayMode(value))
-                    {
-                        throw new ArgumentException(
-                            "Sun3Machine: unsupported --display value '" + value
-                                + "'. Use bw|bwtwo|color|cgtwo|cgfour|cgsix|gx|serial-a|ttya|serial|none.");
-                    }
-                }
-                else if (a.StartsWith("--keyboard=", StringComparison.OrdinalIgnoreCase))
+                if (a.StartsWith("--keyboard=", StringComparison.OrdinalIgnoreCase))
                 {
                     // Accepted for back-compat with prior scripts; the per-machine
                     // keyboard-mode field was removed in 2026-05-29. The host-level
@@ -2131,6 +1932,20 @@ namespace RetroCore.Machines.Sun3
 
             // The port forwards saved with the setup (net-forward), on the backend just chosen.
             RetroCore.Machines.Base.Network.PortForwardOptions.Apply(Ethernet, args);
+
+            // Last, because an unknown value ends this method.
+            if (_screens.ApplyOptions(args)) FinishScreenChange();
+        }
+
+        /// <inheritdoc/>
+        string? IMultiDisplayMachine.ScreenName(int index) => _screens.NameOfScreen(index);
+
+        // A screen put back brings its keyboard back (RemoveScreenAndKeyboard takes both out). The PROM
+        // looks for its screens once, after a reset.
+        private void FinishScreenChange()
+        {
+            if (HasScreen) _keyboardConnected = true;
+            Reset();
         }
 
         /// <summary>
@@ -2160,228 +1975,16 @@ namespace RetroCore.Machines.Sun3
 
         /// <inheritdoc />
         /// <remarks>
-        /// No framebuffer card on the bus and no keyboard on zs1: at the reset that follows, the PROM
-        /// finds no display and gets no answer to its keyboard probe, so it takes ttya (serial port A)
-        /// as its console, as a real Sun-3/60 does with nothing plugged in. The EEPROM console byte is
-        /// set to ttya too (<see cref="TryApplyDisplayMode"/> with none), so the EEPROM agrees.
+        /// At the reset that follows, the PROM finds no screen and gets no answer to its keyboard probe, so
+        /// it takes ttya (serial port A) as its console, as a real Sun-3/60 does with nothing plugged in.
+        /// The EEPROM's console byte says ttya too.
         /// </remarks>
         public void RemoveScreenAndKeyboard()
         {
             _keyboardConnected = false;
             _keys.Clear();
-            TryApplyDisplayMode("none");   // takes the cards off and resets
-        }
-
-        /// <summary>
-        /// Choose the framebuffer card(s) and the EEPROM <c>eed_console</c>
-        /// byte for <paramref name="mode"/>, recompute the diag-section
-        /// checksum, and <see cref="Reset"/> so the PROM re-reads it on the
-        /// next boot pass. Returns false on an unknown mode string (caller
-        /// decides whether to throw).
-        /// </summary>
-        /// <remarks>
-        /// <para>Port of the legacy display selection. The card set per value
-        /// comes from the <c>MachineSun3</c> constructor's display switch and
-        /// <c>MachineSun3Memory</c>'s adapter construction (lines 575-662); the
-        /// <c>eed_console</c> byte per value comes from legacy
-        /// <c>MachineSun3.SetCpuConfigValue("display", ...)</c>, which is the
-        /// legacy runtime option path this method stands for:</para>
-        /// <para><c>bw</c>, <c>bwtwo</c> -- bwtwo only; <c>eed_console</c> = 0x00 (EED_CONS_BW).</para>
-        /// <para><c>color</c>, <c>cgtwo</c>, <c>cgfour</c>, <c>cg4</c> -- CG4 Type B replaces the bwtwo; 0x12 (EED_CONS_COLOR).</para>
-        /// <para><c>cgsix</c>, <c>gx</c> -- CG6 replaces the bwtwo; 0x20 (EED_CONS_P4).</para>
-        /// <para><c>serial-a</c>, <c>ttya</c>, <c>serial</c>, <c>none</c> -- no framebuffer; 0x10 (EED_CONS_TTYA).</para>
-        /// </remarks>
-        /// <param name="mode">Lower-case mode string, one of the values listed above.</param>
-        /// <returns>True when the mode was known and applied.</returns>
-        public bool TryApplyDisplayMode(string mode)
-        {
-            Sun3DisplayMode cards;
-            byte consoleDevice;
-            switch (mode)
-            {
-                case "bw":
-                case "bwtwo":
-                    cards = Sun3DisplayMode.BwTwo;
-                    consoleDevice = EED_CONS_BW;
-                    break;
-                case "color":
-                case "cgtwo":
-                case "cgfour":
-                case "cg4":
-                    // Legacy "color"/"cgtwo": HasMonoDisplay=false, HasColorDisplay=true,
-                    // which MachineSun3Memory turns into the CG4 Type B on the P4 bus.
-                    cards = Sun3DisplayMode.CgFour;
-                    consoleDevice = EED_CONS_COLOR;
-                    break;
-                case "cgsix":
-                case "gx":
-                    cards = Sun3DisplayMode.CgSix;
-                    consoleDevice = EED_CONS_P4;
-                    break;
-                case "serial-a":
-                case "ttya":
-                case "serial":
-                case "none":
-                    cards = Sun3DisplayMode.None;
-                    consoleDevice = EED_CONS_TTYA;
-                    break;
-                default:
-                    return false;
-            }
-
-            // Mutate the live EEPROM byte and re-checksum the diag section
-            // (eed_console lives inside ee_diag at offset 0x01F; PROM POST
-            // validates the diag XOR checksum at EE_CHK_DIAG before trusting
-            // any of the diag-section values).
-            //
-            // Patch the live EEPROM, not the array it was made from: the PROM reads
-            // the device. The file keeps the byte software set, see ReplaceConsole.
-            _eeprom.ReplaceConsole(consoleDevice);
-            EepromUpdateChecksum(_eeprom.RawData, EE_SECT_DIAG, EE_CHK_DIAG);
-
-            // Legacy MachineSun3.SetCpuConfigValue("display", "serial") does
-            // THREE things: HasMonoDisplay=false, HasColorDisplay=false, and
-            // eed_console=TTYA. The display-disable flags are construction-
-            // time in legacy, but the equivalent post-construction lever
-            // for us is to disable the bwtwo's IMemoryDevice surfaces so
-            // the PROM's framebuffer probe (monitor sense at 0xFF1C0000
-            // + VRAM at 0xFF000000) returns "no display present" and the
-            // PROM honours eed_console=TTYA instead of overriding it.
-            // The P4 register at 0xFF300000 is not on the bus in the
-            // first place (see InstallFramebufferOnObmem) -- on a real
-            // Sun-3/60 that address is the optional P4 expansion slot,
-            // not the on-board bwtwo. The colour cards go on and off the
-            // bus the same way (see SelectDisplayCards).
-            SelectDisplayCards(cards);
-
-            // A screen put back brings its keyboard back (RemoveScreenAndKeyboard took both out).
-            if (cards != Sun3DisplayMode.None) _keyboardConnected = true;
-
-            // Reset so the PROM POST re-reads the EEPROM. The machine's own
-            // Reset() cascades to every chip and reloads the reset vector
-            // from PROM offset 0 / 4, so the next machine.Run() starts a
-            // clean boot with the new console mode honoured.
+            _screens.Fit(builtIn: false, Sun3P4Card.Empty);
             Reset();
-            return true;
-        }
-
-        /// <summary>
-        /// Put exactly the framebuffer card(s) of <paramref name="cards"/> on
-        /// the OBMEM bus and take every other card off it. A card that is off
-        /// has every one of its memory windows disabled, so the
-        /// <see cref="MemoryMapper"/> skips it and the access falls through to
-        /// the OBMEM bus-error policy -- the same as the card not being in the
-        /// slot, which is what legacy got by never constructing it. Its chip
-        /// is disabled too, so its scheduled <c>Tick</c> does nothing.
-        /// </summary>
-        /// <param name="cards">The card set to install.</param>
-        private void SelectDisplayCards(Sun3DisplayMode cards)
-        {
-            bool wantBwTwo = cards == Sun3DisplayMode.BwTwo;
-            bool wantCgFour = cards == Sun3DisplayMode.CgFour;
-            bool wantCgSix = cards == Sun3DisplayMode.CgSix;
-
-            _bwtwo.IsEnabled = wantBwTwo;
-            _bwtwo.Vram.IsEnabled = wantBwTwo;
-            if (_bwtwo.MonitorSense != null) _bwtwo.MonitorSense.IsEnabled = wantBwTwo;
-            if (_bwtwoWindowAbsorb != null) _bwtwoWindowAbsorb.IsEnabled = wantBwTwo;
-
-            if (wantCgFour && _cgFour == null) InstallCgFourOnObmem();
-            if (_cgFour != null)
-            {
-                _cgFour.IsEnabled = wantCgFour;
-                _cgFour.Overlay.IsEnabled = wantCgFour;
-                _cgFour.Enable.IsEnabled = wantCgFour;
-                _cgFour.Color.IsEnabled = wantCgFour;
-                _cgFourWindowAbsorb!.IsEnabled = wantCgFour;
-            }
-
-            if (wantCgSix && _cgSix == null) InstallCgSixOnObmem();
-            if (_cgSix != null)
-            {
-                _cgSix.IsEnabled = wantCgSix;
-                _cgSix.Vram.IsEnabled = wantCgSix;
-                _cgSixWindowAbsorb!.IsEnabled = wantCgSix;
-            }
-
-            _displayMode = cards;
-
-            // The screen the host shows is the card the PROM uses as its
-            // console. A 3/60 has one card in use at a time here; see
-            // DOCS/TODO-TWO-SCREENS.md for what two screens would take.
-            if (wantCgSix) _activeDisplay = _cgSix!;
-            else if (wantCgFour) _activeDisplay = _cgFour!;
-            else _activeDisplay = _bwtwo;
-        }
-
-        /// <summary>
-        /// Build the CG4 Type B card and put its windows on OBMEM at the legacy
-        /// Sun-3 addresses (<see cref="Sun3_Cg4b_Cmap"/> and up), followed by a
-        /// window absorb over the whole legacy 0x700000-byte region so the holes
-        /// between the planes read 0x00 and drop writes as the legacy single
-        /// region did. Registered with the bus (chip.list, lifecycle) and the
-        /// scheduler at its 66 Hz frame rate, like the bwtwo.
-        /// </summary>
-        /// <remarks>
-        /// The card's retrace interrupt (<c>OnIRQ</c>) goes to the level-4 video
-        /// interrupt. SunOS loads the CG4 colour map from that interrupt, so
-        /// without it sunview's colours never reach the Bt458 (measured in
-        /// Sun3_60_SunosCgFourColormapTraceTests).
-        /// </remarks>
-        private void InstallCgFourOnObmem()
-        {
-            SunCgFour cg4 = new SunCgFour("CGFOUR");
-            cg4.SetRegisterBaseAddress(Sun3_Cg4b_Cmap);
-            cg4.SetOverlayBaseAddress(Sun3_Cg4b_Overlay);
-            cg4.SetEnableBaseAddress(Sun3_Cg4b_Enable);
-            cg4.SetColorBaseAddress(Sun3_Cg4b_Color);
-
-            // Real sub-devices first so MemoryMapper first-wins dispatch hands
-            // them their offsets before the absorb stub catches the holes.
-            MemoryMapper obmem = _typedBus.GetSpaceMapper(SpaceObmem);
-            obmem.InstallDevice(cg4, cg4.Name);
-            obmem.InstallDevice(cg4.Overlay, cg4.Name + "_OVERLAY");
-            obmem.InstallDevice(cg4.Enable, cg4.Name + "_ENABLE");
-            obmem.InstallDevice(cg4.Color, cg4.Name + "_COLOR");
-            _cgFourWindowAbsorb = new Sun3BwTwoWindowAbsorb(Sun3_Cg4b_Cmap, Sun3_Cg4b_WindowSize,
-                0x00, "Sun-3 CG4 7MB Window Absorb");
-            obmem.InstallDevice(_cgFourWindowAbsorb, _cgFourWindowAbsorb.Name);
-
-            _typedBus.RegisterDevice(cg4);
-            RegisterDeviceByFrequency(cg4, 66.0, "SunCgFour (colour framebuffer, 66 Hz VSYNC)");
-            cg4.OnIRQ += SetCgFourVideoInterrupt;
-            _cgFour = cg4;
-        }
-
-        /// <summary>
-        /// Build the CG6 (GX) card and put it on OBMEM at the bwtwo base, the
-        /// way legacy did for Sun-3 (<c>cg6Base = Sun3_Bwtwo_Base</c>, size
-        /// 0x900000): register cluster from +0x200000, VRAM at +0x800000, and
-        /// a window absorb over the whole region whose holes read 0xFF, which
-        /// is what the legacy chip's <c>Read</c> returned outside its
-        /// sub-regions. Registered with the bus and the scheduler like the
-        /// bwtwo; <c>OnIRQ</c> is not wired (see <see cref="InstallCgFourOnObmem"/>).
-        /// </summary>
-        private void InstallCgSixOnObmem()
-        {
-            // cpuType 1 = MC68020, as legacy passed for both Sun-3 and Sun-3x.
-            SunCgSix cg6 = new SunCgSix(1, "CGSIX");
-            cg6.SetRegisterBaseAddress(Sun3_Cg6_Base + 0x200000);
-            cg6.SetVramBaseAddress(Sun3_Cg6_Base + 0x800000);
-            // The THC raster counters run from the machine's emulated clock, so VSYNC_ in
-            // HCMISC moves; the PROM waits on it before it turns the video on.
-            cg6.TimeSource = ReadEmulatedNanoseconds;
-
-            MemoryMapper obmem = _typedBus.GetSpaceMapper(SpaceObmem);
-            obmem.InstallDevice(cg6, cg6.Name);
-            obmem.InstallDevice(cg6.Vram, cg6.Name + "_VRAM");
-            _cgSixWindowAbsorb = new Sun3BwTwoWindowAbsorb(Sun3_Cg6_Base, Sun3_Cg6_WindowSize,
-                0xFF, "Sun-3 CG6 9MB Window Absorb");
-            obmem.InstallDevice(_cgSixWindowAbsorb, _cgSixWindowAbsorb.Name);
-
-            _typedBus.RegisterDevice(cg6);
-            RegisterDeviceByFrequency(cg6, 66.0, "SunCgSix (colour framebuffer, 66 Hz VSYNC)");
-            _cgSix = cg6;
         }
 
         /// <summary>
@@ -2626,9 +2229,11 @@ namespace RetroCore.Machines.Sun3
             _intReg.Reset();
             _lance.Reset();
             _scsi.Reset();
-            _bwtwo.Reset();
-            _cgFour?.Reset();
-            _cgSix?.Reset();
+            _screens.Reset();
+            // The console byte software chose, or, when its screen is not there, one that is. Here, because
+            // the PROM reads it after a reset and the saved EEPROM can come after the settings.
+            _eeprom.ReplaceConsole(_screens.ConsoleFor(_eeprom.ConsoleFromSoftware));
+            EepromUpdateChecksum(_eeprom.RawData, EE_SECT_DIAG, EE_CHK_DIAG);
             // Drop any latched pending IPL on the CPU before resetting it --
             // a Reset() during a wait-for-interrupt loop would otherwise
             // leave the CPU about to take a stale autovector exception on
@@ -2727,26 +2332,5 @@ namespace RetroCore.Machines.Sun3
         //  * DMA callbacks for LANCE (Chip.DmaIn / Chip.DmaOut) and SCSI
         //    (DmaRead / DmaWrite) are not wired; their PROM probes return
         //    register-level data only, not DMA-backed transfers.
-    }
-
-    /// <summary>
-    /// Which framebuffer card(s) a <see cref="Sun3Machine"/> has on its OBMEM
-    /// bus. Port of the legacy <c>Sun3MachineConfig</c> flags
-    /// <c>HasMonoDisplay</c> / <c>HasColorDisplay</c> / <c>HasCgSixDisplay</c>
-    /// as the legacy display switch set them.
-    /// </summary>
-    public enum Sun3DisplayMode
-    {
-        /// <summary>bwtwo monochrome only (legacy mono=true, color=false). The default.</summary>
-        BwTwo = 0,
-
-        /// <summary>CG4 Type B colour card in the P4 slot instead of the bwtwo (legacy mono=false, color=true).</summary>
-        CgFour = 1,
-
-        /// <summary>CG6 (GX) colour card in the P4 slot instead of the bwtwo (legacy cgsix=true).</summary>
-        CgSix = 2,
-
-        /// <summary>No framebuffer (legacy mono=false, color=false): serial console.</summary>
-        None = 4,
     }
 }

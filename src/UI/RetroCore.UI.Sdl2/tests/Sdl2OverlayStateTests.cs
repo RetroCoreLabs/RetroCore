@@ -8,7 +8,7 @@
 using System.Collections.Generic;
 using RetroCore.UI.TextOverlay;
 using NUnit.Framework;
-using SDL2;
+using SDL3;
 
 namespace RetroCore.UI.Sdl2.Tests
 {
@@ -19,7 +19,7 @@ namespace RetroCore.UI.Sdl2.Tests
         // exercise the same surface the SDL host uses: translate the SDL
         // keycode through Sdl2KeyTranslation and feed the resulting
         // HostKey to the overlay.
-        private static RetroCore.Abstractions.Input.HostKey Key(SDL.SDL_Keycode k)
+        private static RetroCore.Abstractions.Input.HostKey Key(SDL.Keycode k)
             => Sdl2KeyTranslation.Translate(k);
 
         [Test]
@@ -36,11 +36,11 @@ namespace RetroCore.UI.Sdl2.Tests
         {
             Sdl2OverlayState s = new Sdl2OverlayState();
 
-            OverlayKeyResult r1 = s.HandleKey(Key(SDL.SDL_Keycode.SDLK_F12));
+            OverlayKeyResult r1 = s.HandleKey(Key(SDL.Keycode.F12));
             Assert.That(r1, Is.EqualTo(OverlayKeyResult.ConsumedByOverlay));
             Assert.That(s.IsOpen, Is.True);
 
-            OverlayKeyResult r2 = s.HandleKey(Key(SDL.SDL_Keycode.SDLK_F12));
+            OverlayKeyResult r2 = s.HandleKey(Key(SDL.Keycode.F12));
             Assert.That(r2, Is.EqualTo(OverlayKeyResult.ConsumedByOverlay));
             Assert.That(s.IsOpen, Is.False);
         }
@@ -52,7 +52,7 @@ namespace RetroCore.UI.Sdl2.Tests
             s.Open();
             s.Editor.InsertString("partial text");
 
-            s.HandleKey(Key(SDL.SDL_Keycode.SDLK_F12));
+            s.HandleKey(Key(SDL.Keycode.F12));
 
             Assert.That(s.Editor.Text, Is.EqualTo(string.Empty),
                 "Closing the overlay wipes any in-progress edit so it doesn't reappear next time");
@@ -63,7 +63,7 @@ namespace RetroCore.UI.Sdl2.Tests
         {
             Sdl2OverlayState s = new Sdl2OverlayState();
 
-            OverlayKeyResult r = s.HandleKey(Key(SDL.SDL_Keycode.SDLK_a));
+            OverlayKeyResult r = s.HandleKey(Key(SDL.Keycode.A));
 
             Assert.That(r, Is.EqualTo(OverlayKeyResult.PassToMachine));
         }
@@ -102,7 +102,7 @@ namespace RetroCore.UI.Sdl2.Tests
             List<string> submitted = new List<string>();
             s.OnLineSubmitted += line => submitted.Add(line);
 
-            OverlayKeyResult r = s.HandleKey(Key(SDL.SDL_Keycode.SDLK_RETURN));
+            OverlayKeyResult r = s.HandleKey(Key(SDL.Keycode.Return));
 
             Assert.That(r, Is.EqualTo(OverlayKeyResult.ConsumedByOverlay));
             Assert.That(submitted, Is.EquivalentTo(new[] { "machine.list" }));
@@ -117,7 +117,7 @@ namespace RetroCore.UI.Sdl2.Tests
             s.Open();
             s.HandleTextInput("hello");
 
-            s.HandleKey(Key(SDL.SDL_Keycode.SDLK_BACKSPACE));
+            s.HandleKey(Key(SDL.Keycode.Backspace));
 
             Assert.That(s.Editor.Text, Is.EqualTo("hell"));
         }
@@ -129,13 +129,13 @@ namespace RetroCore.UI.Sdl2.Tests
             s.Open();
             s.HandleTextInput("ab");   // caret at 2
 
-            s.HandleKey(Key(SDL.SDL_Keycode.SDLK_LEFT));
+            s.HandleKey(Key(SDL.Keycode.Left));
             Assert.That(s.Editor.Caret, Is.EqualTo(1));
-            s.HandleKey(Key(SDL.SDL_Keycode.SDLK_LEFT));
+            s.HandleKey(Key(SDL.Keycode.Left));
             Assert.That(s.Editor.Caret, Is.EqualTo(0));
-            s.HandleKey(Key(SDL.SDL_Keycode.SDLK_HOME));
+            s.HandleKey(Key(SDL.Keycode.Home));
             Assert.That(s.Editor.Caret, Is.EqualTo(0));
-            s.HandleKey(Key(SDL.SDL_Keycode.SDLK_END));
+            s.HandleKey(Key(SDL.Keycode.End));
             Assert.That(s.Editor.Caret, Is.EqualTo(2));
             Assert.That(s.Editor.Text, Is.EqualTo("ab"));
         }
@@ -147,17 +147,17 @@ namespace RetroCore.UI.Sdl2.Tests
             s.Open();
 
             s.Editor.InsertString("first");
-            s.HandleKey(Key(SDL.SDL_Keycode.SDLK_RETURN));
+            s.HandleKey(Key(SDL.Keycode.Return));
             s.Editor.InsertString("second");
-            s.HandleKey(Key(SDL.SDL_Keycode.SDLK_RETURN));
+            s.HandleKey(Key(SDL.Keycode.Return));
             s.Editor.InsertString("third");
-            s.HandleKey(Key(SDL.SDL_Keycode.SDLK_RETURN));
+            s.HandleKey(Key(SDL.Keycode.Return));
 
-            s.HandleKey(Key(SDL.SDL_Keycode.SDLK_UP));
+            s.HandleKey(Key(SDL.Keycode.Up));
             Assert.That(s.Editor.Text, Is.EqualTo("third"));
-            s.HandleKey(Key(SDL.SDL_Keycode.SDLK_UP));
+            s.HandleKey(Key(SDL.Keycode.Up));
             Assert.That(s.Editor.Text, Is.EqualTo("second"));
-            s.HandleKey(Key(SDL.SDL_Keycode.SDLK_UP));
+            s.HandleKey(Key(SDL.Keycode.Up));
             Assert.That(s.Editor.Text, Is.EqualTo("first"));
         }
 
@@ -168,11 +168,11 @@ namespace RetroCore.UI.Sdl2.Tests
             s.Open();
 
             s.Editor.InsertString("only");
-            s.HandleKey(Key(SDL.SDL_Keycode.SDLK_RETURN));
+            s.HandleKey(Key(SDL.Keycode.Return));
 
-            s.HandleKey(Key(SDL.SDL_Keycode.SDLK_UP));
+            s.HandleKey(Key(SDL.Keycode.Up));
             Assert.That(s.Editor.Text, Is.EqualTo("only"));
-            s.HandleKey(Key(SDL.SDL_Keycode.SDLK_DOWN));
+            s.HandleKey(Key(SDL.Keycode.Down));
             Assert.That(s.Editor.Text, Is.EqualTo(string.Empty),
                 "Down past the newest entry clears the editor line");
         }
@@ -184,9 +184,9 @@ namespace RetroCore.UI.Sdl2.Tests
             s.Open();
 
             s.Editor.InsertString("help");
-            s.HandleKey(Key(SDL.SDL_Keycode.SDLK_RETURN));
+            s.HandleKey(Key(SDL.Keycode.Return));
             s.Editor.InsertString("help");
-            s.HandleKey(Key(SDL.SDL_Keycode.SDLK_RETURN));
+            s.HandleKey(Key(SDL.Keycode.Return));
 
             Assert.That(s.History.Count, Is.EqualTo(1));
         }
@@ -232,7 +232,7 @@ namespace RetroCore.UI.Sdl2.Tests
             Assume.That(s.ScrollOffset, Is.EqualTo(5));
 
             s.Editor.InsertString("cmd");
-            s.HandleKey(Key(SDL.SDL_Keycode.SDLK_RETURN));
+            s.HandleKey(Key(SDL.Keycode.Return));
 
             Assert.That(s.ScrollOffset, Is.EqualTo(0),
                 "Submitting a line snaps the viewport to the newest output");
@@ -258,7 +258,7 @@ namespace RetroCore.UI.Sdl2.Tests
             s.Open();
             s.HandleTextInput("mistake");
 
-            s.HandleKey(Key(SDL.SDL_Keycode.SDLK_ESCAPE));
+            s.HandleKey(Key(SDL.Keycode.Escape));
 
             Assert.That(s.Editor.Text, Is.EqualTo(string.Empty));
         }
@@ -277,7 +277,7 @@ namespace RetroCore.UI.Sdl2.Tests
             s.Open();
             s.HandleTextInput("mac");
 
-            s.HandleKey(Key(SDL.SDL_Keycode.SDLK_TAB));
+            s.HandleKey(Key(SDL.Keycode.Tab));
 
             Assert.That(completerInvoked, Is.True);
             Assert.That(s.Editor.Text, Is.EqualTo("machine."),
@@ -293,7 +293,7 @@ namespace RetroCore.UI.Sdl2.Tests
             s.Open();
             s.HandleTextInput("machine.");
 
-            s.HandleKey(Key(SDL.SDL_Keycode.SDLK_TAB));
+            s.HandleKey(Key(SDL.Keycode.Tab));
 
             Assert.That(s.LastCompletion.Kind, Is.EqualTo(CompletionActionKind.ShowList));
             Assert.That(s.LastCompletion.Candidates.Count, Is.EqualTo(2));
@@ -306,7 +306,7 @@ namespace RetroCore.UI.Sdl2.Tests
             s.Open();
             s.HandleTextInput("machine.");
 
-            Assert.DoesNotThrow(() => s.HandleKey(Key(SDL.SDL_Keycode.SDLK_TAB)));
+            Assert.DoesNotThrow(() => s.HandleKey(Key(SDL.Keycode.Tab)));
             Assert.That(s.Editor.Text, Is.EqualTo("machine."));
         }
 
@@ -324,13 +324,13 @@ namespace RetroCore.UI.Sdl2.Tests
             Assert.That(s.IsOpen, Is.True);
 
             // F11 (Sun L1) -- the canonical motivating case.
-            OverlayKeyResult r11 = s.HandleKey(Key(SDL.SDL_Keycode.SDLK_F11));
+            OverlayKeyResult r11 = s.HandleKey(Key(SDL.Keycode.F11));
             Assert.That(r11, Is.EqualTo(OverlayKeyResult.PassToMachine),
                 "F11 must reach the guest so Sun-3 Stop-A still aborts.");
             Assert.That(s.IsOpen, Is.True, "F11 must not close the overlay.");
 
             // F1..F10 also pass through (used by other machines).
-            for (SDL.SDL_Keycode k = SDL.SDL_Keycode.SDLK_F1; k <= SDL.SDL_Keycode.SDLK_F10; k++)
+            for (SDL.Keycode k = SDL.Keycode.F1; k <= SDL.Keycode.F10; k++)
             {
                 OverlayKeyResult r = s.HandleKey(Key(k));
                 Assert.That(r, Is.EqualTo(OverlayKeyResult.PassToMachine),
@@ -339,7 +339,7 @@ namespace RetroCore.UI.Sdl2.Tests
 
             // The configured ToggleKey (F12 by default) is still consumed,
             // not passed through -- it owns the overlay's open/close.
-            OverlayKeyResult r12 = s.HandleKey(Key(SDL.SDL_Keycode.SDLK_F12));
+            OverlayKeyResult r12 = s.HandleKey(Key(SDL.Keycode.F12));
             Assert.That(r12, Is.EqualTo(OverlayKeyResult.ConsumedByOverlay),
                 "ToggleKey (F12) is owned by the overlay, not passed through.");
             Assert.That(s.IsOpen, Is.False, "F12 closes the overlay as before.");
@@ -353,10 +353,10 @@ namespace RetroCore.UI.Sdl2.Tests
                 ToggleKey = RetroCore.Abstractions.Input.HostKey.F1,
             };
 
-            s.HandleKey(Key(SDL.SDL_Keycode.SDLK_F12));
+            s.HandleKey(Key(SDL.Keycode.F12));
             Assert.That(s.IsOpen, Is.False, "Default F12 should not toggle when remapped");
 
-            s.HandleKey(Key(SDL.SDL_Keycode.SDLK_F1));
+            s.HandleKey(Key(SDL.Keycode.F1));
             Assert.That(s.IsOpen, Is.True);
         }
 

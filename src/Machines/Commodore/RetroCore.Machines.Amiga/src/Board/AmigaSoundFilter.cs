@@ -26,6 +26,10 @@ namespace RetroCore.Machines.Amiga.Board
         // away the steady level a stopped channel leaves.
         public const double CouplingCornerHz = 5.1;
 
+        // The coupling lets a slow full wave swing past full height: a square wave of 50 Hz by 28 % in the
+        // first second, measured here. Our choice of level leaves room for that, so the host does not cut the tops off.
+        public const double Level = 0.75;
+
         private readonly Side _left;
         private readonly Side _right;
 
@@ -62,7 +66,7 @@ namespace RetroCore.Machines.Amiga.Board
                 double level = _fixed.Next(sample);
                 // It runs also when bridged, so that the switch gives no click.
                 double filtered = _switched.Next(level);
-                return (float)_coupling.Next(switchedFilterOn ? filtered : level);
+                return (float)(Level * _coupling.Next(switchedFilterOn ? filtered : level));
             }
         }
     }

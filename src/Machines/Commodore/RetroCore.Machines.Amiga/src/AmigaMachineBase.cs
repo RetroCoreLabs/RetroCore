@@ -10,16 +10,12 @@ using System.Collections.Generic;
 using System.IO;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Machines;
-using RetroCore.Buses.ATA;
 using RetroCore.Chips.Commodore.Agnus;
 using RetroCore.Chips.Commodore.Bus;
-using RetroCore.Chips.Commodore.Denise;
 using RetroCore.Chips.Commodore.Paula;
 using RetroCore.Chips.MOS.CIA.MOS6526;
 using RetroCore.CPU.MC68K;
 using RetroCore.Machines.Amiga.Board;
-using RetroCore.Machines.Amiga.Expansion;
-using RetroCore.Machines.Amiga.Ide;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Scheduler;
 using RetroCore.SystemBus;
@@ -27,30 +23,27 @@ using RetroCore.SystemBus;
 namespace RetroCore.Machines.Amiga
 {
     /// <summary>
-    /// The board every Amiga with a 68000 and the original chip set shares: memory map, the three
-    /// custom chips, two 8520 CIAs, interrupts and bus timing.
+    /// What every Amiga shares: the three custom chips, two 8520 CIAs, interrupts, drives, input, sound and
+    /// the ROM. The memory map of each model is in <c>AmigaBoard</c>.
     /// </summary>
     /// <remarks>
-    /// The 68000 tells the scheduler of each memory access, so the chips have moved to the exact clock
+    /// The processor tells the scheduler of each memory access, so the chips have moved to the exact clock
     /// when a register or a memory word is read or written, and Agnus can make the processor wait.
     /// </remarks>
     public abstract partial class AmigaMachineBase : MachineBase, IGraphicsMachine, IConfigurableMachine
     {
         /// <summary>
-        /// PAL processor clock: the 28.37516 MHz crystal divided by 4 (A500/A2000 Technical Reference
-        /// Manual, section 3.1).
+        /// PAL clock of the 68000: the 28.37516 MHz crystal divided by 4 (A500/A2000 Technical Reference
+        /// Manual, section 3.1). It is two colour clocks on every model.
         /// </summary>
         public const double PalClockHz = 7_093_790;
 
         private const string KickstartSlot = "kickstart";
-        private const string RomOverlay = "Kickstart at 0";
         private const string SlowRamName = "Slow RAM";
         private const uint SlowRamStart = 0xC00000;
-        private const int ChipRamBytes = 0x80000;
-        private const int RomBytes = 0x80000;
-        private const int OverlayBytes = 0x200000;
 
-        private readonly Board _board;
+        private readonly AmigaModel _model;
+        private readonly AmigaBoard _board;
         private readonly MC68KCpu _cpu;
         private readonly AmigaBusTiming _timing;
         private byte[] _slowRam = Array.Empty<byte>();
@@ -66,51 +59,6 @@ namespace RetroCore.Machines.Amiga
             CiaA = 1,
             Scsi = 2,
             Ide = 4,
-        }
-
-        // What is made before the base class can be called.
-        private sealed class Board
-        {
-            public readonly byte[] ChipRam = new byte[ChipRamBytes];
-            public readonly byte[] Rom = new byte[RomBytes];
-            public readonly byte[] RomAtZero = new byte[OverlayBytes];
-            public readonly MOS6526 CiaA = new MOS6526("CIA-A", DeviceType.CIA8520);
-            public readonly MOS6526 CiaB = new MOS6526("CIA-B", DeviceType.CIA8520);
-            public readonly Paula8364 Paula = new Paula8364();
-            public readonly Agnus8371 Agnus;
-            public readonly Denise8362 Denise;
-            public readonly AmigaRegisterBus Registers;
-            public readonly GayleIdePort Ide = new GayleIdePort(new AtaBus(), GayleIdePort.Gayle);
-            public readonly AutoconfigChain Expansion = new AutoconfigChain();
-            public readonly EmptyAddresses Empty = new EmptyAddresses();
-            public readonly SystemBus.SystemBus Bus;
-
-            public Board()
-            {
-                Agnus = new Agnus8371(ChipRam, (offset, value) => Registers!.WriteFromChip(offset, value));
-                Denise = new Denise8362(Agnus.Beam);
-                // $DE0000-$DFFFFF always; $C00000-$D7FFFF where no slow memory lies in front of it (the
-                // board logic selects the registers there; Kickstart uses that to find the memory).
-                Registers = new AmigaRegisterBus(
-                    new IAmigaRegisterTarget[] { Agnus, Denise, Paula },
-                    (0xDE0000, 0xDFFFFF),
-                    (SlowRamStart, 0xD7FFFF));
-
-                Bus = new MachineBuilder()
-                    .WithCpuType(CpuArchitecture.MC68000)
-                    .Memory()
-                        .ROM(0x000000, 0x1FFFFF, RomOverlay).LoadArrayAsOverlay(RomAtZero, enabledAtBoot: true, dropsWrites: true)
-                        .Ram(0x000000, 0x07FFFF, ChipRam, "Chip RAM")
-                        .Ram(0x080000, 0x1FFFFF, ChipRam, "Chip RAM, repeated")
-                        .Device(new AmigaCiaDecoder(CiaA, CiaB), "CIA-A and CIA-B")                 // $A00000-$BFFFFF
-                        .Device(Ide, "Gayle IDE port")                                             // $DA0000-$DBFFFF and $DD0000-$DEFFFF, when fitted
-                        .Device(Registers, "Custom chip registers")                                 // $C00000-$DFFFFF
-                        .Device(Expansion, "Expansion slot")                                        // $E80000-$EFFFFF, and where Kickstart puts a card
-                        .Device(Empty, "Nothing")                                                   // $200000-$F7FFFF, what is left; must be the last device
-                        .ROM(0xF80000, 0xFFFFFF, "Kickstart").LoadArray(Rom)
-                    .Build();
-                Bus.SetAddressBusMask(24);
-            }
         }
 
         // One 68000 instruction, and the RESET line the instruction of that name pulls.
@@ -134,27 +82,33 @@ namespace RetroCore.Machines.Amiga
         }
 
         /// <summary>
-        /// Builds the machine with the given amount of slow memory.
+        /// Builds the machine.
         /// </summary>
+        /// <param name="model">
+        /// Which Amiga it is.
+        /// </param>
         /// <param name="slowRamKilobytes">
-        /// 0, 512, 1024 or 1536.
+        /// Memory at <c>$C00000</c>: 0, 512, 1024 or 1536. Only the Amiga 500 has a place for it.
         /// </param>
         /// <param name="kickstart">
         /// A Kickstart image, or null to look for the file in the machine's ROM folder.
         /// </param>
-        protected AmigaMachineBase(int slowRamKilobytes, byte[]? kickstart)
-            : this(new Board(), slowRamKilobytes, kickstart)
+        private protected AmigaMachineBase(AmigaModel model, int slowRamKilobytes, byte[]? kickstart)
+            : this(new AmigaBoard(model), model, slowRamKilobytes, kickstart)
         {
         }
 
-        private AmigaMachineBase(Board board, int slowRamKilobytes, byte[]? kickstart)
-            : base(board.Bus, new MC68KCpu(board.Bus, CpuLevel.M68000))
+        private AmigaMachineBase(AmigaBoard board, AmigaModel model, int slowRamKilobytes, byte[]? kickstart)
+            : base(board.Bus, new MC68KCpu(board.Bus, model.Processor, model.AddressMask))
         {
+            _model = model;
             _board = board;
             _cpu = (MC68KCpu)Cpu;
-            CpuClockHz = PalClockHz;
+            CpuClockHz = PalClockHz / 2 * model.ClocksPerColorClock;
             _cpu.OnInterruptAcknowledged += OfferInterruptAgain;
             _board.Empty.Connect(board.Bus, _cpu);
+            _board.Registers.DataLines = _board.Agnus.DataLines;
+            _board.Registers.ProcessorWord = _board.Empty.FetchedFromChipBus;
 
             ConnectCias();
             ConnectChips();
@@ -164,7 +118,9 @@ namespace RetroCore.Machines.Amiga
             ConnectScsi();
             ConnectIde();
             RegisterScheduledDevices();
-            _timing = new AmigaBusTiming(DeviceScheduler!, board.Agnus);
+            if (!model.IsAdvanced) ConnectClock();
+            else FitIdePort(true);
+            _timing = new AmigaBusTiming(DeviceScheduler!, board.Agnus, model);
             _cpu.AttachAccessClock(new CpuAccessClock(DeviceScheduler!, _timing));
 
             InstallSlowRam(slowRamKilobytes);
@@ -183,7 +139,7 @@ namespace RetroCore.Machines.Amiga
 
         internal AmigaRegisterBus Registers => _board.Registers;
 
-        internal Agnus8371 Agnus => _board.Agnus;
+        internal AgnusBase Agnus => _board.Agnus;
 
         internal Paula8364 Paula => _board.Paula;
 
@@ -208,6 +164,7 @@ namespace RetroCore.Machines.Amiga
             Array.Clear(_slowRam);
             PowerOnInput();
             PowerOnScsi();
+            PowerOnClock();
             base.ColdReset();
         }
 
@@ -228,7 +185,7 @@ namespace RetroCore.Machines.Amiga
                     LoadKickstart(args[i].Substring("--rom=".Length).Trim());
                     changed = true;
                 }
-                else if (args[i].StartsWith("--slowram=", StringComparison.Ordinal))
+                else if (!_model.IsAdvanced && args[i].StartsWith("--slowram=", StringComparison.Ordinal))
                 {
                     string size = args[i].Substring("--slowram=".Length).Trim();
                     if (!int.TryParse(size, out int kilobytes)) throw new ArgumentException("--slowram must be a number of kilobytes, not " + size, nameof(args));
@@ -238,12 +195,15 @@ namespace RetroCore.Machines.Amiga
                 else
                 {
                     changed |= TakeFloppyOption(args[i]) || TakeInputOption(args[i]) || TakeSoundOption(args[i])
-                        || TakeScsiOption(args[i]) || TakeIdeOption(args[i]) || TakeKeyboardOption(args[i]);
+                        || TakeKeyboardOption(args[i]) || (!_model.IsAdvanced && TakeAmiga500PartOption(args[i]));
                 }
             }
             // The processor reads its first two addresses from the ROM, so it must start again.
             if (changed) ColdReset();
         }
+
+        // Parts that the Amiga 1200 has always or never.
+        private bool TakeAmiga500PartOption(string option) => TakeScsiOption(option) || TakeIdeOption(option) || TakeClockOption(option);
 
         // ── Wires ───────────────────────────────────────────────────────────
 
@@ -253,6 +213,7 @@ namespace RetroCore.Machines.Amiga
             _board.CiaA.OnPortRead += ReadCiaA;
             _board.CiaA.OnPortWrite += CiaAPortChanged;
             _board.CiaB.OnPortWrite += CiaBPortChanged;
+            if (_model.IsAdvanced) _board.Cias.OnCiaAWritten += () => SetRomAtZero(false);
             _board.CiaA.OnInterruptChanged += asserted => SetPortsSource(PortsSources.CiaA, asserted);
             _board.CiaB.OnInterruptChanged += _board.Paula.SetExternalLine;
         }
@@ -270,11 +231,11 @@ namespace RetroCore.Machines.Amiga
             _board.Agnus.ConnectPaula(_board.Paula);
             _board.Agnus.OnBlitterFinished += _board.Paula.BlitterFinished;
             _board.Paula.OnInterruptLevelChanged += level => _cpu.PendingInterruptLevel = level;
-            // Event counters: CIA-A counts pictures on the A500, CIA-B counts lines. The parts of the A500
+            // Event counters: CIA-A counts pictures, CIA-B counts lines. The parts of the A500
             // are the older ones, with the fault at the roll-over. A pin with nothing on it is high, so
             // the lines are put low here, or the first pulse would not be a rising edge.
-            _board.CiaA.TodRollOverFault = true;
-            _board.CiaB.TodRollOverFault = true;
+            _board.CiaA.TodRollOverFault = _model.HasTodRollOverFault;
+            _board.CiaB.TodRollOverFault = _model.HasTodRollOverFault;
             _board.CiaA.SetTodInput(false);
             _board.CiaB.SetTodInput(false);
             _board.Agnus.OnVerticalSync += () => Pulse(_board.CiaA);
@@ -301,7 +262,7 @@ namespace RetroCore.Machines.Amiga
         // pulled high, so the processor finds its start address in the ROM.
         private void CiaAPortChanged(PortType port, byte pins)
         {
-            if (port == PortType.PORT_A) SetRomAtZero((pins & 1) != 0);
+            if (port == PortType.PORT_A && !_model.IsAdvanced) SetRomAtZero((pins & 1) != 0);
         }
 
         private void CiaBPortChanged(PortType port, byte pins)
@@ -313,7 +274,7 @@ namespace RetroCore.Machines.Amiga
         {
             if (on == _romAtZero) return;
             _romAtZero = on;
-            _board.Bus.SetOverlayEnabled(RomOverlay, on);
+            _board.Bus.SetOverlayEnabled(AmigaBoard.RomOverlay, on);
             _board.Empty.RomAtZero = on;
             if (_timing != null) _timing.RomAtZero = on;
         }
@@ -326,12 +287,14 @@ namespace RetroCore.Machines.Amiga
         {
             EnableDeviceScheduler(CpuClockHz);
             // The colour clock is the crystal divided by 8 (Technical Reference Manual, section 3.1).
-            RegisterDeviceByFrequency(_board.Agnus, CpuClockHz / 2.0, "Agnus");
-            RegisterDeviceByFrequency(_board.Denise, CpuClockHz / 2.0, "Denise");
-            RegisterDeviceByFrequency(_board.Paula, CpuClockHz / 2.0, "Paula");
-            // The CIAs count the 68000's E clock (Hardware Reference Manual, appendix F, "Clock input").
-            RegisterDeviceByFrequency(_board.CiaA, CpuClockHz / 10.0, "CIA-A");
-            RegisterDeviceByFrequency(_board.CiaB, CpuClockHz / 10.0, "CIA-B");
+            const double colorClockHz = PalClockHz / 2.0;
+            RegisterDeviceByFrequency(_board.Agnus, colorClockHz, "Agnus");
+            RegisterDeviceByFrequency(_board.Denise, colorClockHz, "Denise");
+            RegisterDeviceByFrequency(_board.Paula, colorClockHz, "Paula");
+            // The CIAs count the E clock, a tenth of the 68000's clock (Hardware Reference Manual, appendix F,
+            // "Clock input"). The 68EC020 has no E clock; the board makes one of the same rate.
+            RegisterDeviceByFrequency(_board.CiaA, PalClockHz / 10.0, "CIA-A");
+            RegisterDeviceByFrequency(_board.CiaB, PalClockHz / 10.0, "CIA-B");
             RegisterFloppyClocks();
             RegisterInputClocks();
             RegisterSoundClocks();
@@ -448,7 +411,7 @@ namespace RetroCore.Machines.Amiga
         // is not started by the host.
         private void InstallKickstart(byte[] image)
         {
-            if (image.Length != 0 && image.Length != RomBytes && image.Length != RomBytes / 2)
+            if (image.Length != 0 && image.Length != AmigaBoard.RomBytes && image.Length != AmigaBoard.RomBytes / 2)
                 throw new ArgumentException("A Kickstart is 256 KB or 512 KB, not " + image.Length + " bytes.", nameof(image));
             Array.Clear(_board.Rom);
             if (image.Length > 0) Repeat(image, _board.Rom);

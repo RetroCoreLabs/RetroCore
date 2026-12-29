@@ -7,7 +7,14 @@ ELC / SLC on the canonical NuGet `SystemBus` + `MachineBuilder` stack.
 
 The SPARCstation 1, 1+ and 2 draw their banner on their cgthree card, the IPC
 on the bwtwo and the IPX on the GX they have on the board. The SPARCstation 1, 2 and IPX also draw
-on a TurboGX+ in slot 1. No operating system boots yet.
+on a TurboGX+ in slot 1. SunOS 4.1.4 installs on the SPARCstation 2 from its CD and starts from the hard
+disk to a login; the IPX starts from the same disk. On the other models it is not tried yet.
+
+**To set up a new machine and install SunOS on it, follow [INSTALL-SUNOS.md](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/INSTALL-SUNOS.md):** the
+ROM files, a new disk, the CD, the settings memory (NVRAM), the installation and the first login, step
+by step.
+
+**Network** (telnet, ftp, the internet, the real network): [NETWORK.md](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/NETWORK.md).
 
 ## Boot screens
 
@@ -19,8 +26,8 @@ The tests boot the real PROMs from the media folder (see [PROM images](#prom-ima
 by name.
 
 State on 2026-12-27: all these pictures are from the current code. The SS2 and IPX pass their
-power-on self-tests and start from the network, where nothing answers. Stop-A (F11 and A) leads to
-the `ok` prompt; the last picture is `banner` typed there. No operating system boots yet.
+power-on self-tests and, with empty settings, try to start from the network, where nothing answers. Stop-A
+(F11 and A) leads to the `ok` prompt; the last picture is `banner` typed there.
 
 | SPARCstation IPX, on its own GX (slot 1 empty) | SPARCstation 1, TurboGX+ in slot 1 |
 |---|---|
@@ -39,8 +46,7 @@ the `ok` prompt; the last picture is `banner` typed there. No operating system b
 | ![SS2 on the cgthree](screenshots/ss2-cgthree.png) | ![IPC on the bwtwo](screenshots/ipc-onboard-bwtwo.png) |
 
 A single [`Sun4cMachine`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun4c/src/Sun4cMachine.cs) class covers all seven
-within-family variants via a constructor `configId`. Default = SS2 (the
-variant the legacy emulator reaches `post_main_init` on).
+within-family variants via a constructor `configId`. Default = SS2.
 
 ## Variants
 
@@ -55,13 +61,13 @@ variant the legacy emulator reaches `post_main_init` on).
 | `slc`   | MB86900 v7    | 20 MHz | 16 MB | 0x54 | bwtwo   | SPARCstation SLC (4/20), diskless, mono. **Not tested yet, no boot ROM found** |
 
 The IDPROM values are `Sun4cMachineConfig.IdpromMachineType`, which `Sun4cMachineConfigTests`
-checks. The `display` option (`--display=cgsix|cgthree|bwtwo`) fits a card in slot 1; the IPX
-keeps its own GX whatever is fitted, and the PROM writes its console on the slot 1 card. The IPC
-keeps its bwtwo.
+checks. The settings `slot1`, `slot2` and `slot3` put a screen card in an SBus slot: `empty`,
+`cgthree` or `turbogx+`. The IPC and the IPX have no `slot3`: their own screen is there, and it stays
+whatever is in the others. Every card is a screen of its own with its own tab. The SPARCstation 1+
+takes no TurboGX+, because its boot PROM 1.3 cannot start one.
 
-Sun-4m (SS5 / SS4 / SS10 / SS20 / LX / Classic) is **permanently out of
-scope** for this package — the underlying SRMMU / IOMMU / SLAVIO / TCX
-chips do not exist in the legacy emulator. Constructing
+The Sun-4m machines (SS5 / SS4 / SS10 / SS20 / LX / Classic) have another board and another MMU, and a
+package of their own, [`RetroCore.Machines.Sun4m`](../RetroCore.Machines.Sun4m/README.md). Constructing
 `new Sun4cMachine("ss5")` throws `ArgumentException`.
 
 ## PROM images
@@ -82,7 +88,7 @@ sources state none.
 | `ss2-29.rom` | SPARCstation 2 | 262,144 | `c4235abf7ee26046a11892a2329aabf7` | `ef26afafa2800b8e2e5e994b3a76ca17ce1314b1` |
 | `ipc.bin` | SPARCstation IPC | 131,072 | `d73a2d2b27bc7254c4eb74794c8a8909` | `277936d32d168b74816ae80639a02a1b635b0700` |
 | `ipx-29.rom` | SPARCstation IPX | 262,144 | `4671385b96e3e9b4bc1bae7b6ac07939` | `7d8832fea8e299b89e6ec7137fcde497673c14f8` |
-| `sunw,501-2253.bin` | the TurboGX+ card's FCode PROM, loaded with `--display=cgsix` | 32,768 | `6b43b40d94ea67ef39c2ef5b6ce6e5a7` | `721fc378d4b952b5cbb271e16bd67bc02439efdc` |
+| `sunw,501-2253.bin` | the TurboGX+ card's FCode PROM, needed for `turbogx+` in a slot | 32,768 | `6b43b40d94ea67ef39c2ef5b6ce6e5a7` | `721fc378d4b952b5cbb271e16bd67bc02439efdc` |
 | `sunw,501-1415.bin` | the cgthree card's FCode PROM | 2,048 | `40ed1f26309a4584a19903f2120cdc44` | `9bef98b2784b6e70167337bb27cd07952b348b5a` |
 
 - The ID PROM is not a file: the MK48T02 NVRAM code builds it.

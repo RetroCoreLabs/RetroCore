@@ -15,6 +15,7 @@ using Avalonia.Threading;
 
 using RetroCore.Abstractions.Iec;
 using RetroCore.Abstractions.Machines;
+using RetroCore.Abstractions.Machines.OperatorPanel;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Desktop.Controls;
 using RetroCore.Machines.Base;
@@ -39,10 +40,18 @@ namespace RetroCore.Desktop
         // Picker extensions used when a drive kind advertises none of its own.
         private static readonly string[] DefaultImageExtensions = { ".d64", ".d71", ".d81" };
 
-        private readonly IIecBusMachine? _iec;
-        private readonly IStorageMountable? _mountable;
-        private readonly IIecTransportMachine? _transport;
-        private readonly IStorageChangeNotifier? _notifier;
+        // The machine shown, by what the window needs of it; ShowMachine sets them.
+        private IIecBusMachine? _iec;
+        private IStorageMountable? _mountable;
+        private IIecTransportMachine? _transport;
+        private IStorageChangeNotifier? _notifier;
+
+        // The lamps of the drives with a front panel, and the timer that draws them again.
+        private readonly List<OperatorPanelStrip> _lampStrips = new List<OperatorPanelStrip>();
+        private readonly DispatcherTimer _lampTimer = new DispatcherTimer { Interval = System.TimeSpan.FromMilliseconds(LampRefreshMilliseconds) };
+
+        // Fast enough to see the ACTIVITY lamp flicker.
+        private const int LampRefreshMilliseconds = 100;
 
         // The engine's Invoke: every change to the machine goes through it (MachineChange).
         private readonly System.Action<System.Action>? _invoke;
@@ -79,6 +88,8 @@ namespace RetroCore.Desktop
             _deviceInput = this.FindControl<ComboBox>("DeviceInput")!;
             _kindBox = this.FindControl<ComboBox>("KindBox")!;
             _kindBox.SelectionChanged += OnKindChanged;
+            _transportBox.Items.Add("Fast — KERNAL trap (default)");
+            _transportBox.Items.Add("Bit-level — authentic serial bus");
             _deviceList = this.FindControl<ItemsControl>("DeviceList")!;
             _status = this.FindControl<TextBlock>("Status")!;
             _errorPanel = this.FindControl<ErrorStrip>("ErrorPanel")!;
@@ -92,19 +103,45 @@ namespace RetroCore.Desktop
             : this()
         {
             _invoke = invoke;
+            _lampTimer.Tick += (_, _) => RefreshLamps();
+            Closed += (_, _) => LetGoOfMachine();
+            ShowMachine(machine);
+        }
+
+        /// <summary>The machine whose devices are shown, or <c>null</c>.</summary>
+        public object? ShownMachine { get; private set; }
+
+        /// <summary>
+        /// Shows another machine. Power off, power on and a changed setup build the machine again, and the
+        /// buttons of an open window must reach the drives of the one that runs.
+        /// </summary>
+        /// <param name="machine">The machine now attached, or <c>null</c>.</param>
+        public void ShowMachine(object? machine)
+        {
+            LetGoOfMachine();
+            ShownMachine = machine;
             _iec = machine as IIecBusMachine;
             _mountable = machine as IStorageMountable;
             _transport = machine as IIecTransportMachine;
             _notifier = machine as IStorageChangeNotifier;
-
-            BuildTransport();
-            BuildKinds();
-            BuildRows();
-
             if (_notifier != null)
             {
                 _notifier.StorageChanged += OnMachineStorageChanged;
-                Closed += (_, _) => _notifier.StorageChanged -= OnMachineStorageChanged;
+            }
+
+            _status.Text = string.Empty;
+            _errorPanel.Clear();
+            BuildKinds();
+            BuildRows();
+        }
+
+        private void LetGoOfMachine()
+        {
+            _lampTimer.Stop();
+            if (_notifier != null)
+            {
+                _notifier.StorageChanged -= OnMachineStorageChanged;
+                _notifier = null;
             }
         }
 
@@ -126,8 +163,10 @@ namespace RetroCore.Desktop
 
         // ── Transport ──
 
-        private void BuildTransport()
+        // Shows the way the bus works now. Attaching a drive with its real ROM changes it, so this runs with every change of the rows.
+        private void ShowTransport()
         {
+            _transportBox.SelectionChanged -= OnTransportChanged;
             if (_transport == null)
             {
                 _transportRow.IsVisible = false;
@@ -135,17 +174,15 @@ namespace RetroCore.Desktop
             }
             _transportRow.IsVisible = true;
 
+            _transportBox.IsVisible = _transport.SupportsFastKernalTrap;
+            _transportFixed.IsVisible = !_transport.SupportsFastKernalTrap;
             if (!_transport.SupportsFastKernalTrap)
             {
                 // Bit-level only (e.g. the Commodore LCD has no KERNAL LOAD trap).
-                _transportBox.IsVisible = false;
-                _transportFixed.IsVisible = true;
                 _transportFixed.Text = "Bit-level (authentic) — this machine has no KERNAL LOAD trap.";
                 return;
             }
 
-            _transportBox.Items.Add("Fast — KERNAL trap (default)");
-            _transportBox.Items.Add("Bit-level — authentic serial bus");
             _transportBox.SelectedIndex = _transport.IecTransportMode == IecTransportMode.BitLevel ? 1 : 0;
             _transportBox.SelectionChanged += OnTransportChanged;
         }
@@ -222,6 +259,7 @@ namespace RetroCore.Desktop
 
         private void BuildRows()
         {
+            ShowTransport();
             if (_iec == null)
             {
                 _deviceList.ItemsSource = null;
@@ -229,6 +267,7 @@ namespace RetroCore.Desktop
                 return;
             }
 
+            _lampStrips.Clear();
             IReadOnlyList<IecDeviceSlotInfo> devices = _iec.IecDevices;
             List<IecRow> rows = new List<IecRow>(devices.Count);
             for (int i = 0; i < devices.Count; i++)
@@ -236,6 +275,45 @@ namespace RetroCore.Desktop
                 rows.Add(BuildRow(devices[i]));
             }
             _deviceList.ItemsSource = rows;
+            _lampTimer.IsEnabled = _lampStrips.Count > 0;
+        }
+
+        /// <summary>Draws the lamps of the drives' front panels as they are now; the window's timer calls it.</summary>
+        public void RefreshLamps()
+        {
+            for (int i = 0; i < _lampStrips.Count; i++)
+            {
+                _lampStrips[i].RefreshLamps();
+            }
+        }
+
+        // The buttons in one row and the lamps in the next, with a line about the number the drive answers as.
+        private StackPanel BuildFrontPanel(int device, IIecFrontPanel panel)
+        {
+            OperatorPanelStrip buttons = new OperatorPanelStrip();
+            buttons.ShowDevice(panel.FrontPanel, lamps: false);
+            buttons.KeyClicked += (key, _) => PressButton(device, key);
+            OperatorPanelStrip lamps = new OperatorPanelStrip();
+            lamps.ShowDevice(panel.FrontPanel, lamps: true);
+            _lampStrips.Add(lamps);
+            TextBlock note = UiParts.Caption("The drive answers on the bus with the number kept on its own disk: 30 until its system is on it, "
+                + "then 12, until its program HD-TOOLS sets another one. A SWAP button makes it 8 or 9.");
+            note.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
+            return new StackPanel { Spacing = 6, Children = { buttons, lamps, note } };
+        }
+
+        /// <summary>Presses a button on the front of a drive, as <c>machine.iec.press</c> does.</summary>
+        /// <param name="device">The number the drive is attached on.</param>
+        /// <param name="key">The button.</param>
+        public void PressButton(int device, OperatorKey key)
+        {
+            string answer = string.Empty;
+            MachineChange.Run(_invoke, () =>
+            {
+                answer = key.Press(null);
+                return true;
+            });
+            ShowStatus("Device " + device + ": " + answer);
         }
 
         private IecRow BuildRow(IecDeviceSlotInfo dev)
@@ -248,9 +326,17 @@ namespace RetroCore.Desktop
             // directly — no disk-vs-folder menu.
             bool mountsFolder = kind != null && kind.SupportsFolderMount;
             string[] extensions = kind != null ? kind.FileExtensions : System.Array.Empty<string>();
+            IReadOnlyList<StorageImageSize> sizes = _mountable != null && media.TakesDisk && media.SlotId != null
+                ? _mountable.GetImageSizes(media.SlotId, media.Unit)
+                : System.Array.Empty<StorageImageSize>();
+            IIecFrontPanel? panel = _iec is MachineBase machine ? IecDeviceCard.FrontPanel(machine, dev.DeviceNumber) : null;
 
             return new IecRow
             {
+                NewDiskMenu = sizes.Count > 0
+                    ? NewDiskMenu.Build(sizes, size => OnNewDiskSizeChosen(media.SlotId!, media.Unit, dev.DeviceNumber, size))
+                    : null,
+                FrontPanel = panel != null ? BuildFrontPanel(dev.DeviceNumber, panel) : null,
                 Address = "#" + dev.DeviceNumber,
                 KindName = dev.DisplayName,
                 MediaText = media.Text,
@@ -433,6 +519,37 @@ namespace RetroCore.Desktop
             BuildRows();
         }
 
+        // Asks where the new disk goes, then makes it and puts it in.
+        private async void OnNewDiskSizeChosen(string slotId, int unit, int deviceNumber, StorageImageSize size)
+        {
+            string? path = await NewDiskMenu.AskPathAsync(StorageProvider, _mountable!, slotId, "New disk for device " + deviceNumber + ": " + size.DisplayName, size);
+            if (path != null)
+            {
+                MakeNewDisk(slotId, unit, deviceNumber, size, path);
+            }
+        }
+
+        /// <summary>Makes a new, empty disk file, puts it into a drive and tells the user how it went.</summary>
+        /// <param name="slotId">The drive's storage slot.</param>
+        /// <param name="unit">The unit within the slot.</param>
+        /// <param name="deviceNumber">The drive's address on the bus, for the message.</param>
+        /// <param name="size">One of the sizes the drive offers.</param>
+        /// <param name="path">The file to make; an existing one is never overwritten.</param>
+        public void MakeNewDisk(string slotId, int unit, int deviceNumber, StorageImageSize size, string path)
+        {
+            if (_mountable == null)
+            {
+                return;
+            }
+            string? problem = NewDiskMenu.Create(_mountable, slotId, unit, size, path);
+            if (problem != null)
+            {
+                ShowError(problem);
+                return;
+            }
+            MountInto(slotId, unit, deviceNumber, path, isFolder: false);
+        }
+
         private void OnEjectClicked(object? sender, RoutedEventArgs e)
         {
             IecRow? row = RowOf(sender);
@@ -497,6 +614,18 @@ namespace RetroCore.Desktop
 
             /// <summary>True when this drive's kind mounts a host folder (directory-floppy) instead of a disk image.</summary>
             public bool MountsFolder { get; init; }
+
+            /// <summary>The sizes for a new disk, or <c>null</c> for a drive that offers none.</summary>
+            public MenuFlyout? NewDiskMenu { get; init; }
+
+            /// <summary>True when the drive offers sizes for a new disk — shows the New disk button.</summary>
+            public bool OffersNewDisk => NewDiskMenu != null;
+
+            /// <summary>The buttons and lamps on the front of the drive, or <c>null</c>.</summary>
+            public Control? FrontPanel { get; init; }
+
+            /// <summary>True for a drive with buttons and lamps on its front.</summary>
+            public bool HasFrontPanel => FrontPanel != null;
 
             /// <summary>The disk-image extensions accepted by this drive's kind (for the file picker filter).</summary>
             public string[] FileExtensions { get; init; } = System.Array.Empty<string>();

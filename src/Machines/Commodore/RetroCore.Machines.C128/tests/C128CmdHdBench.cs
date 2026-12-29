@@ -23,6 +23,7 @@ using NUnit.Framework;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Iec;
 using RetroCore.Abstractions.Input;
+using RetroCore.Abstractions.Machines.OperatorPanel;
 using RetroCore.Abstractions.Paths;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Buses.IEC;
@@ -155,15 +156,7 @@ namespace RetroCore.Machines.C128.Tests
             // machine has nothing on 9, 10 and 11, so SWAP 9 does not put two drives on 9.
             IIecBusMachine iec = _machine;
 
-            // The CMD HD by its kind, on its disk file. The number given is the label in the
-            // machine's device list; the drive answers as 30 from its boot ROM or as the
-            // number stored on its disk.
-            IecDeviceOptions hdOptions = new IecDeviceOptions();
-            hdOptions.RomBytes = _hdRom;
-            hdOptions.HardDiskPath = _hdFile;
-            Assert.That(_machine.AttachIecDevice(CmdHdDrive.DefaultDeviceNumber, IecDeviceFactory.KindCmdHd, hdOptions), Is.True, "the CMD HD attaches by its kind");
-            _hd = _machine.CmdHardDrive;
-            Assert.That(_hd, Is.Not.Null, "the machine hands out no CMD HD after the attach");
+            _hd = AttachHardDisk(_machine, _hdRom, _hdFile);
             Assert.That(_machine.KernalTrapEnabled, Is.False, "the KERNAL talks to the drives over the bus");
             Hd.SetClockStart(new DateTime(1993, 3, 1, 8, 15, 30));
             Hd.ScsiDisk.OnCommand += OnScsiCommand;
@@ -175,10 +168,10 @@ namespace RetroCore.Machines.C128.Tests
             switch (start)
             {
                 case DriveStart.Install:
-                    Hd.ResetIntoInstallMode();
+                    Press(Hd, "install");
                     break;
                 case DriveStart.Configuration:
-                    Hd.ResetIntoConfigurationMode();
+                    Press(Hd, "configure");
                     break;
                 default:
                     break;
@@ -187,6 +180,36 @@ namespace RetroCore.Machines.C128.Tests
             _sniffer.Reset();
             _machine.IecBus.AttachMonitor(_sniffer);
             OsTestReport.Current?.Note("Power on: new C128, 1571 and CMD HD (" + start.ToString() + " start) on the same disk files.");
+        }
+
+        /// <summary>
+        /// Attaches a CMD HD as a user does it: by its kind on number 9, and then its disk file into the
+        /// drive slot. The number is only its place in the machine's list; the drive answers as 30 from its
+        /// boot ROM or as the number stored on its disk.
+        /// </summary>
+        /// <param name="machine">The machine.</param>
+        /// <param name="rom">The boot ROM.</param>
+        /// <param name="file">The disk file.</param>
+        /// <returns>The drive.</returns>
+        public static CmdHdDrive AttachHardDisk(C128Machine machine, byte[] rom, string file)
+        {
+            IecDeviceOptions options = new IecDeviceOptions();
+            options.RomBytes = rom;
+            Assert.That(machine.AttachIecDevice(9, IecDeviceFactory.KindCmdHd, options), Is.True, "the CMD HD attaches by its kind");
+            IStorageMountable mount = machine;
+            Assert.That(mount.MountFile("drive", 1, file, readOnly: false), Is.True, mount.MediaProblem("drive", 1, file));
+            Assert.That(machine.CmdHardDrive, Is.Not.Null, "the machine hands out no CMD HD after the attach");
+            return machine.CmdHardDrive!;
+        }
+
+        /// <summary>Presses a button on the front of the drive, as the window and the command do.</summary>
+        /// <param name="drive">The drive.</param>
+        /// <param name="button">The name of the button.</param>
+        public static void Press(CmdHdDrive drive, string button)
+        {
+            OperatorKey? key = OperatorPanels.FindKey(drive.FrontPanel, button);
+            Assert.That(key, Is.Not.Null, "the drive has no button '" + button + "'");
+            key!.Press(null);
         }
 
         /// <summary>

@@ -10,7 +10,10 @@ using RetroCore.Chips.MOS.CIA.MOS6526;
 
 namespace RetroCore.Machines.Amiga.Board
 {
-    // The two 8520s in $A00000-$BFFFFF. Address line 12 low selects CIA-A, on the low half of the data
+    // The board tells that a program has written a register of CIA-A.
+    internal delegate void CiaWritten();
+
+    // The two 8520s in $A00000-$BFFFFF, or only in $BF0000-$BFFFFF where Gayle selects them. Address line 12 low selects CIA-A, on the low half of the data
     // bus; line 13 low selects CIA-B, on the high half; both low selects both. Lines 11 to 8 give the
     // register. Amiga Hardware Reference Manual, appendix F; the decoding is the board's.
     internal sealed class AmigaCiaDecoder : IWordBusDevice
@@ -18,13 +21,16 @@ namespace RetroCore.Machines.Amiga.Board
         private readonly MOS6526 _ciaA;
         private readonly MOS6526 _ciaB;
 
-        public AmigaCiaDecoder(MOS6526 ciaA, MOS6526 ciaB)
+        public AmigaCiaDecoder(MOS6526 ciaA, MOS6526 ciaB, uint start)
         {
+            StartAddress = start;
             _ciaA = ciaA;
             _ciaB = ciaB;
             _ciaA.SetAddressRange(0, 15);
             _ciaB.SetAddressRange(0, 15);
         }
+
+        public event CiaWritten? OnCiaAWritten;
 
         public string Name => "CIA decoder";
 
@@ -32,7 +38,7 @@ namespace RetroCore.Machines.Amiga.Board
 
         public bool IsEnabled { get; set; } = true;
 
-        public uint StartAddress => 0xA00000;
+        public uint StartAddress { get; }
 
         public uint EndAddress => 0xBFFFFF;
 
@@ -58,7 +64,11 @@ namespace RetroCore.Machines.Amiga.Board
         public void Write16(uint address, ushort value, bool bigEndian)
         {
             uint register = Register(address);
-            if (SelectsA(address)) _ciaA.WriteByte(register, (byte)value);
+            if (SelectsA(address))
+            {
+                _ciaA.WriteByte(register, (byte)value);
+                OnCiaAWritten?.Invoke();
+            }
             if (SelectsB(address)) _ciaB.WriteByte(register, (byte)(value >> 8));
         }
 

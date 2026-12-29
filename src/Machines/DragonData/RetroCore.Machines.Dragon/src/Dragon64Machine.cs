@@ -24,6 +24,7 @@ using RetroCore.CPU.MC6809;
 using RetroCore.Machines.Base.Cassette;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Expansion;
+using RetroCore.Machines.Base.Help;
 using RetroCore.Machines.Dragon.Cartridge;
 using RetroCore.Machines.Dragon.Cassette;
 using RetroCore.Machines.Dragon.Floppy;
@@ -83,11 +84,13 @@ namespace RetroCore.Machines.Dragon
     [MachineRom("ic17", Required = true,
         Description = "Dragon 64 IC17 ROM — 32K-compat BASIC (16 KB).",
         Files = new[] { "dragon64ic17.rom", "d64ic17.rom", "dragon64_ic17.rom" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "5f0bee59710e55f5880e74890912ed78")]
     [MachineRom("ic18", Required = true,
         Description = "Dragon 64 IC18 ROM — 64K-mode BASIC (16 KB).",
         Files = new[] { "dragon64ic18.rom", "d64ic18.rom", "dragon64_ic18.rom" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "fd91edce7be5e7c2d88e46b76956a8aa")]
     // OPTIONAL DragonDOS slot: the ROM of the DragonDOS disk cartridge, 8 KB. The machine starts
     // without it; it is needed only to use the floppy drives. With no file, putting in the DragonDOS
     // cartridge or mounting a floppy fails and the log says which file is missing. The file is
@@ -95,7 +98,8 @@ namespace RetroCore.Machines.Dragon
     [MachineRom("dragondos", Required = false,
         Description = "DragonDOS disk cartridge ROM (8 KB) — needed to use the floppy drives.",
         Files = new[] { "dragondos-1.0.rom", "ddos10.rom" },
-        Sizes = new[] { 0x2000 })]
+        Sizes = new[] { 0x2000 },
+        TestedMd5 = "1c965da49b6c5459b8353630aa1482e7")]
     // Quick load for .cas tapes. OFF by default: the tape then loads at real speed through the ROM's own routines.
     [MachineOption(Tab = MachineOptionTab.Media, Name = "quick-load", Kind = MachineOptionKind.Bool, Default = "false",
         Description = "Quick load .cas tapes: the ROM's tape block read is done in one step from the tape data instead of timing the tape signal, so a tape loads far faster than real speed. Off by default.")]
@@ -114,6 +118,7 @@ namespace RetroCore.Machines.Dragon
     //   machine.start dragon64 --args "--becker"   or   --becker=HOST:PORT
     [MachineOption(Tab = MachineOptionTab.Ports, Name = "becker", RequiresReset = false,
         Description = "Becker port: connect $FF49 (status) and $FF4A (data) to a DriveWire server over TCP. Give HOST:PORT, a PORT, or nothing for 127.0.0.1:65504. Off by default.")]
+    [MachineHelp("Dragon")]
     public class Dragon64Machine : MachineBase, IGraphicsMachine, IInputMachine, IMatrixKeyboardMachine, IVirtualKeyboardMachine, IAudioMachine, ICartridgeMachine, IConfigurableMachine, ITapeDeckMachine,
         IPrinterMachine, IPrinterPortMachine, IScreenTextMachine
     {

@@ -18,6 +18,7 @@ using RetroCore.Chips.WesternDigital.HardDrive.WD1010;
 using RetroCore.Chips.Zilog;
 using RetroCore.Chips.Zilog.SIO;
 using RetroCore.CPU.Z80;
+using RetroCore.Machines.Base.Help;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Storage;
 using RetroCore.Machines.Tiki100.Keyboard;
@@ -85,7 +86,8 @@ namespace RetroCore.Machines.Tiki100
     [MachineRom("system", Required = true,
         Description = "KONTIKI boot ROM (8 KB), mapped at 0x0000-0x1FFF.",
         Files = new[] { "kontiki.rom", "tiki100.rom", "tiki.rom", "kontiki203w.rom", "kontiki130.rom" },
-        Sizes = new[] { 0x2000, 0x4000 })]
+        Sizes = new[] { 0x2000, 0x4000 },
+        TestedMd5 = "1549272878e212cf7a24fe50f904be08")]
     // REQUIRED PROM slot: the 256 bytes Reset copies to 0x0100, where the boot ROM reads them.
     [MachineRom("prom", Required = true,
         Description = "53LS140 PROM (256 bytes); copied to 0x0100 at reset, where the boot ROM reads it.",
@@ -123,6 +125,7 @@ namespace RetroCore.Machines.Tiki100
         Description = "What serial port 1 (SIO channel B) is connected to: " + RetroCore.Machines.Base.Console.SerialConnectionSetting.TerminalOrSharedHelp + ". In an .ini script: machine.start ID --args \"--serial1=shared\".")]
     [SerialPort("serial0", Baud = 9600, Label = "SIO channel A")]
     [SerialPort("serial1", Baud = 9600, Label = "SIO channel B")]
+    [MachineHelp("Tiki")]
     public sealed class Tiki100Machine : MachineBase, IConfigurableMachine, IGraphicsMachine, IInputMachine, IMatrixKeyboardMachine, IVirtualKeyboardMachine, IAudioMachine, IPrinterMachine, IPrinterPortMachine,
         RetroCore.Abstractions.Machines.Console.IConsoleHost
     {

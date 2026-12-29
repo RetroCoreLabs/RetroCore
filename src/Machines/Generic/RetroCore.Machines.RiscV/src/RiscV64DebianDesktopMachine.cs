@@ -10,6 +10,7 @@ using System.IO;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Paths;
 using RetroCore.CPU.RiscV;
+using RetroCore.Machines.Base.Help;
 
 namespace RetroCore.Machines.RiscV
 {
@@ -53,6 +54,7 @@ namespace RetroCore.Machines.RiscV
         Description = "Mount the disk as a snapshot: Linux reads and writes it as usual, the image file is only read, and what Linux writes is lost when the machine stops. Changing it starts the machine again from the firmware.")]
     [MachineOption(Name = RiscV64DebianMachine.RootPasswordOption, Default = "",
         Description = "Root's password for the login on the serial console (the desktop logs the user debian in on its own). A password here goes on the kernel command line as the systemd credential passwd.plaintext-password.root. Empty leaves root as the disk has it. No spaces or quotes. Changing it starts the machine again from the firmware.")]
+    [MachineHelp("RiscV")]
     public sealed class RiscV64DebianDesktopMachine : RiscVVirtDesktop
     {
         /// <summary>

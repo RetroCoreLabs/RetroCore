@@ -19,6 +19,8 @@ using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Persistence;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Network;
+using RetroIO.Network.Ethernet;
 
 using NUnit.Framework;
 
@@ -84,6 +86,7 @@ namespace RetroCore.Hosting.Machines.Tests
                 _stacks[i].Boot.Dispatcher.InvokeText("machine.stop", _stacks[i].Boot.Context);
             }
             _stacks.Clear();
+            EthernetBackends.Clear();
             MachineBase.NoBatteryInThisProcess = true;
             MachineBase.NvramDirectoryForProgram = _oldResolver;
             MachineConfigStore.RefuseUserSettingsFolder = _oldRefuse;
@@ -266,6 +269,41 @@ namespace RetroCore.Hosting.Machines.Tests
             Assert.That(machine.Storage.IsMounted(DiskTestMachine.Slot, 0), Is.True, "the setup's disk is still put in");
         }
 
+        // A disk mounted by command belongs to the setup in use like one mounted in the Media window: it is
+        // a change to save, it is in the drive at the next start, and an eject takes it out again.
+        [Test]
+        public void A_disk_mounted_by_command_is_saved_with_the_setup()
+        {
+            string image = MakeImage("HardDisks", "work.img");
+            Stack s = Build();
+            s.Boot.Dispatcher.InvokeText("machine.start " + BoardId, s.Boot.Context);
+            Assert.That(s.Settings.Store!.HasUnsavedChanges(Board), Is.False, "precondition: nothing to save");
+
+            s.Boot.Dispatcher.InvokeText("machine.mount " + DiskTestMachine.Slot + " \"" + image + "\"", s.Boot.Context);
+
+            Assert.That(s.Settings.Store.HasUnsavedChanges(Board), Is.True, "the disk is a change");
+            Assert.That(s.Settings.Store.SaveSetup(Board, out string? problem), Is.True, problem);
+            // Only one program may have a disk file open for writing.
+            ((DiskTestMachine)s.Boot.Session.Current!).Storage.Unmount(DiskTestMachine.Slot, 0);
+            Assert.That(DiskInAfterANewStart(), Is.True, "in the drive at the next start");
+
+            s.Boot.Dispatcher.InvokeText("machine.mount " + DiskTestMachine.Slot + " \"" + image + "\"", s.Boot.Context);
+            s.Boot.Dispatcher.InvokeText("machine.unmount " + DiskTestMachine.Slot, s.Boot.Context);
+            Assert.That(s.Settings.Store.SaveSetup(Board, out problem), Is.True, problem);
+            Assert.That(DiskInAfterANewStart(), Is.False, "taken out");
+        }
+
+        // Starts the machine in a second program on the same settings, says whether its disk is in, and ejects it.
+        private bool DiskInAfterANewStart()
+        {
+            Stack next = Build();
+            next.Boot.Dispatcher.InvokeText("machine.start " + BoardId, next.Boot.Context);
+            DiskTestMachine machine = (DiskTestMachine)next.Boot.Session.Current!;
+            bool isIn = machine.Storage.IsMounted(DiskTestMachine.Slot, 0);
+            machine.Storage.Unmount(DiskTestMachine.Slot, 0);
+            return isIn;
+        }
+
         /// <summary>
         /// Each setup keeps its own BIOS settings: loading another setup with <c>--restart</c>
         /// builds the machine again with that setup's, and the first setup's file is not touched.
@@ -396,6 +434,41 @@ namespace RetroCore.Hosting.Machines.Tests
         }
 
         /// <summary>
+        /// A disk mounted at the console is saved with the setup and is in the drive at the next start,
+        /// as a disk mounted in the window is; with <c>--keep false</c> it is in for this run only.
+        /// </summary>
+        /// <param name="option">What the user typed after the file.</param>
+        /// <param name="keep">Whether the disk is kept.</param>
+        [TestCase("", true)]
+        [TestCase(" --keep true", true)]
+        [TestCase(" --keep false", false)]
+        public void Mount_is_saved_with_the_setup_unless_keep_is_false(string option, bool keep)
+        {
+            string image = MakeImage("HardDisks", "new.img");
+            MakeSetup("A", "1", null, new byte[4]);
+            InUse("A");
+            Stack s = Build();
+            s.Boot.Dispatcher.InvokeText("machine.start " + BoardId, s.Boot.Context);
+            s.Boot.Dispatcher.InvokeText("machine.mount hd \"" + image + "\"" + option, s.Boot.Context);
+            Assert.That(((DiskTestMachine)s.Boot.Session.Current!).Storage.IsMounted(DiskTestMachine.Slot, 0), Is.True, "the command put it in");
+            s.Boot.Dispatcher.InvokeText("machine.setup.save", s.Boot.Context);
+            s.Boot.Dispatcher.InvokeText("machine.stop", s.Boot.Context);
+            Assert.That(s.Sink.Errors, Is.Empty);
+
+            Stack next = Build();
+            next.Boot.Dispatcher.InvokeText("machine.start " + BoardId, next.Boot.Context);
+            Assert.That(next.Run.DiskInAtPowerOn, Is.EqualTo(keep));
+            if (!keep) return;
+
+            next.Boot.Dispatcher.InvokeText("machine.unmount hd" + option, next.Boot.Context);
+            next.Boot.Dispatcher.InvokeText("machine.setup.save", next.Boot.Context);
+            next.Boot.Dispatcher.InvokeText("machine.stop", next.Boot.Context);
+            Stack last = Build();
+            last.Boot.Dispatcher.InvokeText("machine.start " + BoardId, last.Boot.Context);
+            Assert.That(last.Run.DiskInAtPowerOn, Is.False, "taken out for good");
+        }
+
+        /// <summary>
         /// The list, save as, rename and delete commands work on the selected board's setups.
         /// </summary>
         [Test]
@@ -415,6 +488,311 @@ namespace RetroCore.Hosting.Machines.Tests
             Assert.That(s.Sink.Errors, Is.Empty);
             Assert.That(list, Does.Contain("* Copy").And.Contain("  Old"));
             Assert.That(s.Settings.Store!.Setups.ReadSetup(Board, "Old"), Is.Null, "deleted");
+        }
+
+        /// <summary>
+        /// The network the machine runs with is part of what <c>machine.setup.save</c> saves, however it
+        /// was set: with a <c>net.*</c> command or with <c>machine.start --args</c>. The next start has it.
+        /// </summary>
+        /// <param name="start">What is added to <c>machine.start</c>.</param>
+        /// <param name="commands">The commands typed then, separated by <c>|</c>.</param>
+        /// <param name="saved">The options in the setup's file afterwards.</param>
+        [TestCase("", "net.link tap:Rc1", "net=tap:Rc1")]
+        [TestCase("", "net.link TCP:gateway:3094", "net=tcp:gateway:3094")]
+        [TestCase("", "net.pcap eth7", "net=pcap net-device=eth7")]
+        [TestCase("", "net.nat|net.forward add tcp:127.0.0.1:2423:10.0.2.15:23", "net=nat net-forward=tcp:127.0.0.1:2423:10.0.2.15:23")]
+        [TestCase(" --args \"--net=tap:Rc1\"", "", "net=tap:Rc1")]
+        [TestCase("", "net.nat|net.forward add tcp:2323:23|net.link tap:Rc1", "net=tap:Rc1")]
+        [TestCase("", "net.nat|net.off", "")]
+        public void Save_keeps_the_network_the_machine_runs_with(string start, string commands, string saved)
+        {
+            EthernetBackends.Register(spec => new CableStandIn());
+            MakeSetup("A", "1", null, new byte[4]);
+            Stack s = Build();
+            s.Boot.Dispatcher.InvokeText("machine.start " + BoardId + start, s.Boot.Context);
+            foreach (string command in commands.Split('|', StringSplitOptions.RemoveEmptyEntries))
+            {
+                s.Boot.Dispatcher.InvokeText(command, s.Boot.Context);
+            }
+
+            s.Boot.Dispatcher.InvokeText("machine.setup.save", s.Boot.Context);
+
+            Assert.That(s.Sink.Errors, Is.Empty);
+            Dictionary<string, string> options = new MachineConfigStore(_root).GetMachineOptions(Board);
+            List<string> network = new List<string>();
+            foreach (string name in new[] { "net", "net-device", "net-forward" })
+            {
+                if (options.TryGetValue(name, out string? value)) network.Add(name + "=" + value);
+            }
+            Assert.That(string.Join(" ", network), Is.EqualTo(saved));
+            Assert.That(options["memory"], Is.EqualTo("1"), "the other options stay");
+            if (saved.Length != 0) Assert.That(string.Join(" | ", s.Sink.Lines), Does.Contain(network[0].Replace("=", " = ")), "the answer names it");
+
+            Stack next = Build();
+            next.Boot.Dispatcher.InvokeText("machine.start " + BoardId, next.Boot.Context);
+            Assert.That(((DiskTestMachine)next.Boot.Session.Current!).Ethernet.Backend != null, Is.EqualTo(saved.Length != 0), "the next start");
+        }
+
+        /// <summary>
+        /// What <c>machine.print.setup</c> changed is part of what a save keeps, and the next start has it.
+        /// A port nobody set up is not written into the setup.
+        /// </summary>
+        /// <param name="save">The command that saves.</param>
+        [TestCase("machine.setup.save")]
+        [TestCase("machine.setup.saveas New")]
+        public void Save_keeps_the_printer_settings_the_machine_runs_with(string save)
+        {
+            MakeSetup("A", "1", null, new byte[4]);
+            Stack s = Build();
+            s.Boot.Dispatcher.InvokeText("machine.start " + BoardId, s.Boot.Context);
+            s.Boot.Dispatcher.InvokeText(save, s.Boot.Context);
+            Assert.That(new MachineConfigStore(_root).GetMachinePrinters(Board), Is.Null, "nothing was changed");
+
+            s.Boot.Dispatcher.InvokeText("machine.print.setup lpt pdf=on", s.Boot.Context);
+            s.Boot.Dispatcher.InvokeText(save.Replace("New", "Newer"), s.Boot.Context);
+
+            Assert.That(s.Sink.Errors, Is.Empty);
+            Assert.That(string.Join(" | ", s.Sink.Lines), Does.Contain("  machine.print.setup lpt"), "the answer names it");
+            Stack next = Build();
+            next.Boot.Dispatcher.InvokeText("machine.start " + BoardId, next.Boot.Context);
+            Assert.That(((DiskTestMachine)next.Boot.Session.Current!).PrinterPorts[0].Settings?.Pdf, Is.True, "the next start");
+        }
+
+        /// <summary>
+        /// Options given at the start are not in the setup. A save puts them there, says so, and names
+        /// what no setup can hold.
+        /// </summary>
+        [Test]
+        public void Save_keeps_the_options_given_at_the_start_and_names_the_rest()
+        {
+            MakeSetup("A", "1", null, new byte[4]);
+            Stack s = Build();
+            s.Boot.Dispatcher.InvokeText("machine.start " + BoardId + " --args \"--memory=8 --turbo --rom:boot=x.bin\"", s.Boot.Context);
+
+            s.Boot.Dispatcher.InvokeText("machine.setup.save", s.Boot.Context);
+
+            Assert.That(s.Sink.Errors, Is.Empty);
+            Dictionary<string, string> saved = new MachineConfigStore(_root).GetMachineOptions(Board);
+            Assert.That(saved["memory"], Is.EqualTo("8"));
+            string said = string.Join("\n", s.Sink.Lines);
+            Assert.That(said, Does.Contain("memory = 8"));
+            Assert.That(said, Does.Contain("Not saved: --turbo ").And.Contain("Not saved: --rom:boot=x.bin "));
+        }
+
+        /// <summary>What an earlier machine was given is not saved for the one that runs now.</summary>
+        [Test]
+        public void Save_leaves_out_what_an_earlier_machine_was_given()
+        {
+            MakeSetup("A", "1", null, new byte[4]);
+            Stack s = Build();
+            s.Boot.Dispatcher.InvokeText("machine.start " + BoardId + " --args \"--memory=8 --turbo\"", s.Boot.Context);
+            s.Boot.Dispatcher.InvokeText("machine.poweroff", s.Boot.Context);
+            s.Boot.Dispatcher.InvokeText("machine.poweron", s.Boot.Context);
+
+            s.Boot.Dispatcher.InvokeText("machine.setup.save", s.Boot.Context);
+
+            Assert.That(new MachineConfigStore(_root).GetMachineOptions(Board)["memory"], Is.EqualTo("1"));
+            Assert.That(string.Join("\n", s.Sink.Lines), Does.Not.Contain("Not saved:"));
+        }
+
+        /// <summary>machine.option changes one option of the running settings; the save keeps it, and the machine built next has it.</summary>
+        /// <param name="flag">The option of the command.</param>
+        /// <param name="next">What is typed after it.</param>
+        [TestCase(" --restart", "machine.setup.save")]
+        [TestCase("", "machine.setup.save|machine.poweroff|machine.poweron")]
+        public void Option_changes_the_setting_and_the_next_machine_has_it(string flag, string next)
+        {
+            MakeSetup("A", "1", null, new byte[4]);
+            Stack s = Build();
+            s.Boot.Dispatcher.InvokeText("machine.start " + BoardId, s.Boot.Context);
+            object first = s.Boot.Session.Current!;
+
+            s.Boot.Dispatcher.InvokeText("machine.option MEMORY 4" + flag, s.Boot.Context);
+            Assert.That(ReferenceEquals(first, s.Boot.Session.Current), Is.EqualTo(flag.Length == 0), "built again only with --restart");
+            Assert.That(new MachineConfigStore(_root).GetMachineOptions(Board)["memory"], Is.EqualTo("1"), "not in the setup before the save");
+            foreach (string command in next.Split('|')) s.Boot.Dispatcher.InvokeText(command, s.Boot.Context);
+
+            Assert.That(s.Sink.Errors, Is.Empty);
+            Assert.That(new MachineConfigStore(_root).GetMachineOptions(Board)["memory"], Is.EqualTo("4"));
+            Assert.That(((DiskTestMachine)s.Boot.Session.Current!).Args, Does.Contain("--memory=4"));
+        }
+
+        /// <summary>A later change wins over the value given at the start, and the other given options stay.</summary>
+        [Test]
+        public void Option_wins_over_the_value_given_at_the_start()
+        {
+            MakeSetup("A", "1", null, new byte[4]);
+            Stack s = Build();
+            s.Boot.Dispatcher.InvokeText("machine.start " + BoardId + " --args \"--memory=8 --screen=none\"", s.Boot.Context);
+
+            s.Boot.Dispatcher.InvokeText("machine.option memory 4", s.Boot.Context);
+            s.Boot.Dispatcher.InvokeText("machine.setup.save", s.Boot.Context);
+
+            Dictionary<string, string> saved = new MachineConfigStore(_root).GetMachineOptions(Board);
+            Assert.That(saved["memory"], Is.EqualTo("4"));
+            Assert.That(saved["screen"], Is.EqualTo("none"));
+        }
+
+        /// <summary>An option that needs no restart reaches the machine at once.</summary>
+        [Test]
+        public void Option_that_needs_no_restart_is_in_force_at_once()
+        {
+            MakeSetup("A", "1", null, new byte[4]);
+            Stack s = Build();
+            s.Boot.Dispatcher.InvokeText("machine.start " + BoardId, s.Boot.Context);
+
+            s.Boot.Dispatcher.InvokeText("machine.option speed 3", s.Boot.Context);
+            s.Boot.Dispatcher.InvokeText("machine.option memory 4", s.Boot.Context);
+
+            Assert.That(((DiskTestMachine)s.Boot.Session.Current!).Args, Does.Contain("--speed=3").And.Not.Contain("--memory=4"));
+        }
+
+        /// <summary>A wrong name or value changes nothing and says what is right.</summary>
+        /// <param name="command">The command.</param>
+        /// <param name="error">Part of the error.</param>
+        [TestCase("machine.option colour red", "no option 'colour'")]
+        [TestCase("machine.option screen card2", "card|none")]
+        [TestCase("machine.option speed 12", "out of range")]
+        [TestCase("machine.option screen --restart", "VALUE")]
+        public void Option_refuses_what_the_machine_does_not_have(string command, string error)
+        {
+            MakeSetup("A", "1", null, new byte[4]);
+            Stack s = Build();
+            s.Boot.Dispatcher.InvokeText("machine.start " + BoardId, s.Boot.Context);
+            object machine = s.Boot.Session.Current!;
+            s.Boot.Dispatcher.InvokeText("machine.option", s.Boot.Context);
+            string before = string.Join("\n", s.Sink.Lines);
+            s.Sink.Lines.Clear();
+
+            s.Boot.Dispatcher.InvokeText(command, s.Boot.Context);
+
+            Assert.That(string.Join("\n", s.Sink.Errors), Does.Contain(error));
+            Assert.That(s.Boot.Session.Current, Is.SameAs(machine));
+            s.Boot.Dispatcher.InvokeText("machine.option", s.Boot.Context);
+            Assert.That(before, Does.EndWith(string.Join("\n", s.Sink.Lines)).And.Contain("memory = 1").And.Contain("speed = 1"));
+        }
+
+        /// <summary>One option is shown with its default and everything it can be.</summary>
+        [Test]
+        public void Option_shows_what_it_can_be()
+        {
+            MakeSetup("A", "1", null, new byte[4]);
+            Stack s = Build();
+            s.Boot.Dispatcher.InvokeText("machine.start " + BoardId, s.Boot.Context);
+            s.Sink.Lines.Clear();
+
+            s.Boot.Dispatcher.InvokeText("machine.option screen", s.Boot.Context);
+
+            Assert.That(s.Sink.Lines, Is.EqualTo(new[] { "screen = card", "  A choice.", "  Default: card", "  card", "  none" }));
+        }
+
+        /// <summary>
+        /// A machine that is let go lets go of its network card too, so the next one can open it.
+        /// </summary>
+        /// <param name="commands">What puts another machine in its place, separated by <c>|</c>.</param>
+        [TestCase("machine.stop|machine.start " + BoardId)]
+        [TestCase("machine.stop|machine.create " + BoardId)]
+        [TestCase("machine.poweroff|machine.poweron")]
+        [TestCase("machine.switch " + BoardId)]
+        [TestCase("machine.reset")]
+        [TestCase("net.link tap:Rc1")]
+        [TestCase("machine.stop|machine.start " + BoardId + " --args \"--net=tap:Rc1\"")]
+        public void The_next_machine_gets_the_network_card_of_the_one_before(string commands)
+        {
+            List<CableStandIn> open = new List<CableStandIn>();
+            EthernetBackends.Register(spec => new CableStandIn(open));
+            MakeSetup("A", "1", null, new byte[4]);
+            Stack s = Build();
+            s.Boot.Dispatcher.InvokeText("machine.start " + BoardId, s.Boot.Context);
+            s.Boot.Dispatcher.InvokeText("net.link tap:Rc1", s.Boot.Context);
+            s.Boot.Dispatcher.InvokeText("machine.setup.save", s.Boot.Context);
+            Assert.That(open.Count, Is.EqualTo(1), "precondition: the first machine has the card");
+
+            foreach (string command in commands.Split('|'))
+            {
+                s.Boot.Dispatcher.InvokeText(command, s.Boot.Context);
+                if (command == "machine.stop") Assert.That(open, Is.Empty, "a stopped machine holds no card");
+            }
+
+            DiskTestMachine now = (DiskTestMachine)s.Boot.Session.Current!;
+            Assert.That(now.Ethernet.HostNetworkProblem, Is.Null);
+            Assert.That(open.Count, Is.EqualTo(1));
+            Assert.That(open[0], Is.SameAs(now.Ethernet.Backend), "the machine that is there now has the card");
+            Assert.That(s.Sink.Errors, Is.Empty);
+        }
+
+        /// <summary>
+        /// A saved setup with a line for an option the machine no longer has: the machine starts, the log
+        /// has one line, the disk and the network are there, and the setup's file is not touched.
+        /// </summary>
+        [Test]
+        public void A_saved_option_that_is_gone_is_left_out_and_the_rest_works()
+        {
+            string disk = MakeImage("HardDisks", "old.img");
+            MakeSetup("Old", "7", disk, new byte[4]);
+            string file = Path.Combine(_root, "Machines", DiskTestMachine.Folder, "Setups", BoardId, "Old", "setup.json");
+            string text = File.ReadAllText(file);
+            string withOldLine = text.Replace("\"memory\": \"7\"", "\"memory\": \"7\", \"display\": \"cgsix\", \"net\": \"nat\"");
+            Assert.That(withOldLine, Is.Not.EqualTo(text), "the old line is in the file");
+            File.WriteAllText(file, withOldLine);
+            byte[] before = File.ReadAllBytes(file);
+            InUse("Old");
+
+            List<string> logged = new List<string>();
+            RetroCore.Common.Logger.LogMessage collect = message =>
+            {
+                if (message.LogMessage.Contains("display=cgsix", StringComparison.Ordinal)) logged.Add(message.LogMessage);
+            };
+            bool wasOn = RetroCore.Common.Logger.IsDestinationEnabled(RetroCore.Common.Logger.LogDestination.Event);
+            RetroCore.Common.Logger.EnableDestination(RetroCore.Common.Logger.LogDestination.Event);
+            RetroCore.Common.Logger.OnLogDebugMessage += collect;
+            Stack s = Build();
+            try
+            {
+                s.Boot.Dispatcher.InvokeText("machine.start " + BoardId, s.Boot.Context);
+            }
+            finally
+            {
+                RetroCore.Common.Logger.OnLogDebugMessage -= collect;
+                if (!wasOn) RetroCore.Common.Logger.DisableDestination(RetroCore.Common.Logger.LogDestination.Event);
+            }
+
+            Assert.That(logged, Has.Count.EqualTo(1), "one line in the log");
+            Assert.That(logged[0], Does.Contain("no such option"));
+            DiskTestMachine machine = (DiskTestMachine)s.Boot.Session.Current!;
+            string args = string.Join(" ", machine.Args);
+            Assert.That(args, Does.Contain("--memory=7").And.Contain("--net=nat").And.Not.Contain("display"));
+            Assert.That(machine.MountedPath, Is.EqualTo(disk), "the disk");
+            Assert.That(s.Sink.Errors, Is.Empty);
+            Assert.That(s.Settings.Store!.HasUnsavedChanges(Board), Is.False);
+            Assert.That(File.ReadAllBytes(file), Is.EqualTo(before), "the saved file");
+        }
+
+        /// <summary>
+        /// A setup's own network is not touched by saving when nobody changed it, port forwards in their
+        /// short form included; a network that is taken away is taken out of the setup, with its forwards.
+        /// </summary>
+        [Test]
+        public void Save_leaves_the_saved_network_as_written_and_net_off_takes_it_out()
+        {
+            EthernetBackends.Register(spec => new CableStandIn());
+            MakeSetup("A", "1", null, new byte[4]);
+            MachineConfigStore store = new MachineConfigStore(_root);
+            store.SetMachineOptions(Board, new Dictionary<string, string> { ["memory"] = "1", ["net"] = "nat", ["net-forward"] = "tcp:2323:23" });
+            Assert.That(store.SaveSetup(Board, out string? problem), Is.True, problem);
+            Stack s = Build();
+            s.Boot.Dispatcher.InvokeText("machine.start " + BoardId, s.Boot.Context);
+
+            s.Boot.Dispatcher.InvokeText("machine.setup.save", s.Boot.Context);
+            Dictionary<string, string> same = new MachineConfigStore(_root).GetMachineOptions(Board);
+            Assert.That(same["net"] + " " + same["net-forward"], Is.EqualTo("nat tcp:2323:23"));
+
+            s.Boot.Dispatcher.InvokeText("net.off", s.Boot.Context);
+            s.Boot.Dispatcher.InvokeText("machine.setup.save", s.Boot.Context);
+            Dictionary<string, string> off = new MachineConfigStore(_root).GetMachineOptions(Board);
+            Assert.That(off.TryGetValue("net", out string? net) ? net : "none", Is.EqualTo("none"));
+            Assert.That(off.ContainsKey("net-forward"), Is.False, "forwards without the NAT would be refused at the next start");
+            Assert.That(s.Sink.Errors, Is.Empty);
         }
 
         /// <summary>
@@ -626,6 +1004,56 @@ namespace RetroCore.Hosting.Machines.Tests
             }
         }
 
+        /// <summary>A network that is always there and holds port forwards, as the NAT does.</summary>
+        private sealed class CableStandIn : IEthernetBackend, IEthernetPortForwarding
+        {
+            private readonly List<string> _rules = new List<string>();
+            private readonly List<CableStandIn>? _open;
+
+            /// <summary>Makes one.</summary>
+            /// <param name="open">Those that hold the card, when only one can at a time; or null.</param>
+            public CableStandIn(List<CableStandIn>? open = null)
+            {
+                _open = open;
+            }
+
+            public event EthernetFrameHandler? OnFrameReceived { add { } remove { } }
+
+            public bool IsRunning { get; private set; }
+
+            public void Start()
+            {
+                if (_open != null && _open.Count > 0) throw new InvalidOperationException("tap:Rc1: cannot attach - another program already has it open.");
+                IsRunning = true;
+                _open?.Add(this);
+            }
+
+            public void Stop()
+            {
+                IsRunning = false;
+                _open?.Remove(this);
+            }
+
+            public void Send(byte[] frame, int offset, int length) { }
+            public void Poll() { }
+
+            public bool AddForward(string rule, out string message)
+            {
+                _rules.Add(RetroIO.Network.Nat.NatPortForward.TryParse(rule, out RetroIO.Network.Nat.NatPortForward? read, out message) ? read!.ToString() : rule);
+                message = rule;
+                return true;
+            }
+
+            public bool RemoveForward(string rule, out string message)
+            {
+                message = rule;
+                return _rules.Remove(rule);
+            }
+
+            public string[] GetForwards() => _rules.ToArray();
+            public string[] DescribeForwards() => _rules.ToArray();
+        }
+
         /// <summary>Output that keeps every line.</summary>
         private sealed class RecordingSink : ICommandOutputSink
         {
@@ -697,7 +1125,12 @@ namespace RetroCore.Hosting.Machines.Tests
     /// </summary>
     [Machine(Id = "setuptest-disk", FolderName = DiskTestMachine.Folder, DisplayName = "Setup test board", Family = "Test")]
     [MachineOption(Name = "memory", Default = "1", Description = "Test option.")]
-    public sealed class DiskTestMachine : MachineBase, IConfigurableMachine
+    [MachineOption(Name = "screen", Default = "card", Values = "card|none", Description = "A choice.")]
+    [MachineOption(Name = "speed", Default = "1", Kind = MachineOptionKind.Int, Min = 1, Max = 9, RequiresReset = false, Description = "Needs no restart.")]
+    [MachineOption(Name = HostNetworkOptions.Net, Default = "none", Kind = MachineOptionKind.Text, Description = "Network.")]
+    [MachineOption(Name = HostNetworkOptions.NetDevice, Default = "", Kind = MachineOptionKind.Text, Description = "Network card.")]
+    [MachineOption(Name = HostNetworkOptions.NetForward, Default = "", Repeatable = true, Kind = MachineOptionKind.Text, Description = "Port forwards.")]
+    public sealed class DiskTestMachine : MachineBase, IConfigurableMachine, RetroCore.Abstractions.Printing.IPrinterPortMachine
     {
         /// <summary>The machine folder.</summary>
         public const string Folder = "SetupTest";
@@ -736,6 +1169,13 @@ namespace RetroCore.Hosting.Machines.Tests
         /// <summary>Gets the BIOS settings.</summary>
         public CmosRegion Cmos { get; } = new CmosRegion();
 
+        /// <summary>Gets the printer port, a text printer nobody has set up.</summary>
+        public IReadOnlyList<RetroCore.Abstractions.Printing.PortPrinter> PrinterPorts { get; } = new[]
+        {
+            new RetroCore.Abstractions.Printing.PortPrinter("lpt", "Test printer", RetroCore.Abstractions.Printing.PrinterConnection.Parallel,
+                new RetroCore.Abstractions.Printing.TextPrinterCapture()),
+        };
+
         /// <summary>Gets every option argument the machine was given.</summary>
         public List<string> Args { get; } = new List<string>();
 
@@ -746,6 +1186,8 @@ namespace RetroCore.Hosting.Machines.Tests
         public void ConfigureFromArgs(string[] args)
         {
             Args.AddRange(args);
+            if (HostNetworkOptions.TryReadAll(args, out string net, out string device)) Ethernet.ApplyHostNetworking(net, device);
+            PortForwardOptions.Apply(Ethernet, args);
         }
 
         /// <inheritdoc/>

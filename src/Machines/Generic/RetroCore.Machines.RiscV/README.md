@@ -1,5 +1,7 @@
 # RetroCore.Machines.RiscV
 
+**First start:** [the machine's help](src/Help/RiscV/about.md). In the program: `machine.help riscv64-linux`.
+
 RISC-V machines for the RetroCore ecosystem on the memory map of QEMU's virt board, so a
 program built for `qemu-system-riscv32 -machine virt -bios none` runs here unchanged.
 

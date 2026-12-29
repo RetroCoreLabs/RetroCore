@@ -18,6 +18,8 @@ namespace RetroCore.Machines.Amiga.Board
     internal sealed class EmptyAddresses : IMemoryDevice
     {
         private const uint RomStart = 0xF80000;
+        private const uint SlowRamStart = 0xC00000;
+        private const uint SlowRamEnd = 0xD80000;
 
         private SystemBus.SystemBus? _bus;
         private MC68KCpu? _cpu;
@@ -62,6 +64,16 @@ namespace RetroCore.Machines.Amiga.Board
 
         public void WriteByte(uint address, byte value)
         {
+        }
+
+        // The same word for a register nobody answers for, when it came over the chips' data lines: the
+        // program runs in chip memory or slow memory.
+        public bool FetchedFromChipBus(out ushort word)
+        {
+            uint at = _cpu == null ? RomStart : _cpu.State.PC & 0xFFFFFE;
+            bool chipBus = (at < StartAddress && !RomAtZero) || (at >= SlowRamStart && at < SlowRamEnd);
+            word = chipBus ? LastFetched() : (ushort)0;
+            return chipBus;
         }
 
         private ushort LastFetched()

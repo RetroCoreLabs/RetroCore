@@ -142,6 +142,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
             }
 
             ctx.Output.WriteLine("net: attached '" + spec + "'" + (backend.IsRunning ? " (running)." : " (NOT running — open failed).") + On(eth));
+            Remember(ctx, eth, HostNetworkOptions.Pcap, spec == HostNetworkOptions.Pcap ? string.Empty : spec.Substring(HostNetworkOptions.Pcap.Length + 1));
         }
 
         /// <summary>Attaches the machine's NIC to the built-in NAT.</summary>
@@ -187,6 +188,15 @@ namespace RetroCore.Commands.BuiltIn.Modules
             eth.SetBackend(backend, spec);
             eth.Start();
             ctx.Output.WriteLine("net: attached '" + spec + "'" + (backend.IsRunning ? " (running)." : " (NOT running).") + On(eth));
+            if (spec == HostNetworkOptions.Nat || option!.Trim().Equals("hostloopback=on", System.StringComparison.OrdinalIgnoreCase))
+            {
+                Remember(ctx, eth, HostNetworkOptions.Nat, string.Empty);
+            }
+            else
+            {
+                // Saved as plain nat it would open this computer's own ports to the guest.
+                ctx.Output.WriteLine("The setup has no place for " + option.Trim() + ": put net.nat " + option.Trim() + " in the machine's startup script to have it at every start.");
+            }
         }
 
         /// <summary>Joins the machine's Ethernet to other emulators.</summary>
@@ -243,6 +253,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
             ctx.Output.WriteLine("net: attached '" + s + "'" + (backend.IsRunning ? " (running)." : " (NOT running).") + On(eth));
+            Remember(ctx, eth, s, string.Empty);
         }
 
         /// <summary>Adds, removes or lists port forwards of the built-in NAT.</summary>
@@ -323,6 +334,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
             eth.Stop();
             eth.SetBackend(null);
             ctx.Output.WriteLine("net: detached (no host networking)." + On(eth));
+            Remember(ctx, eth, HostNetworkOptions.None, string.Empty);
         }
 
         /// <summary>Shows the current networking state for the attached machine.</summary>
@@ -351,6 +363,22 @@ namespace RetroCore.Commands.BuiltIn.Modules
         }
 
         // ── Private methods ──
+
+        // The network is part of the running settings, which machine.setup.save puts in the setup. The
+        // setup has one network for all cards without settings of their own.
+        private void Remember(ICommandContext ctx, EthernetConnection card, string net, string device)
+        {
+            card.RememberSetting(net, device);
+            if (_session?.Current is not MachineBase machine || !HostNetworkOptions.HasNetOption(machine))
+            {
+                return;
+            }
+            EthernetConnection? kept = machine.Ethernet.CardOfTheSetup;
+            bool isKept = kept != null && (ReferenceEquals(kept, card) || (machine.Ethernet.SettingsCard.Length == 0 && card.OwnSettings == null));
+            ctx.Output.WriteLine(isKept
+                ? "machine.setup.save keeps this network in the setup."
+                : "machine.setup.save does not keep the network of this one card.");
+        }
 
         /// <summary>
         /// Finds the card a command is for: the one named with <c>--card</c>, or the machine's only
@@ -385,6 +413,10 @@ namespace RetroCore.Commands.BuiltIn.Modules
             string backend = eth.Backend == null ? "none" : (eth.Backend.IsRunning ? "running" : "stopped");
             ctx.Output.WriteLine(head + "backend=" + backend + (eth.Spec.Length == 0 ? string.Empty : " (" + eth.Spec + ")")
                 + ", tx=" + eth.TxFrames + " rx=" + eth.RxFrames);
+            if (eth.HostNetworkProblem != null)
+            {
+                ctx.Output.WriteLine("  " + eth.HostNetworkProblem);
+            }
             if (eth.Controller != null)
             {
                 ctx.Output.WriteLine("  nic: " + eth.Name);

@@ -25,6 +25,17 @@ namespace RetroCore.Chips.Commodore.Bus
     public delegate void AmigaRegisterAccessed(int offset, ushort value, bool isWrite);
 
     /// <summary>
+    /// Gives the word the processor fetched last, when it came over the chips' data lines.
+    /// </summary>
+    /// <param name="word">
+    /// The word.
+    /// </param>
+    /// <returns>
+    /// False when the program runs somewhere else, for example in the ROM.
+    /// </returns>
+    public delegate bool ProcessorWordSource(out ushort word);
+
+    /// <summary>
     /// The window through which the processor sees the custom chip registers, and the path on which
     /// Agnus hands words to the other chips.
     /// </summary>
@@ -35,6 +46,7 @@ namespace RetroCore.Chips.Commodore.Bus
     public sealed class AmigaRegisterBus : IWordBusDevice
     {
         private const uint RegisterMask = 0x1FE;
+        private const ushort NothingDriven = 0xFFFF;
 
         private readonly IAmigaRegisterTarget[] _chips;
         private readonly uint[] _starts;
@@ -66,6 +78,16 @@ namespace RetroCore.Chips.Commodore.Bus
                 _ends[i] = ranges[i].End;
             }
         }
+
+        /// <summary>
+        /// The data lines of the chip memory; Agnus has them.
+        /// </summary>
+        public AmigaDataLines DataLines { get; set; } = new AmigaDataLines();
+
+        /// <summary>
+        /// Where the processor's last fetched word comes from; null when there is no processor.
+        /// </summary>
+        public ProcessorWordSource? ProcessorWord { get; set; }
 
         /// <inheritdoc/>
         public string Name => "Custom chip registers";
@@ -106,7 +128,7 @@ namespace RetroCore.Chips.Commodore.Bus
         }
 
         /// <inheritdoc/>
-        public ushort Read16(uint address, bool bigEndian) => ReadByProcessor(address);
+        public ushort Read16(uint address, bool bigEndian) => ReadByProcessor(address, isByte: false);
 
         /// <inheritdoc/>
         public void Write16(uint address, ushort value, bool bigEndian) => WriteByProcessor(address, value);
@@ -120,7 +142,7 @@ namespace RetroCore.Chips.Commodore.Bus
         /// <returns>
         /// The byte.
         /// </returns>
-        public byte ReadByte(uint address) => Half(ReadByProcessor(address), address);
+        public byte ReadByte(uint address) => Half(ReadByProcessor(address, isByte: true), address);
 
         /// <summary>
         /// Writes a byte. The 68000 puts a byte on both halves of its data bus and the chips have no
@@ -135,7 +157,7 @@ namespace RetroCore.Chips.Commodore.Bus
         public void WriteByte(uint address, byte value) => WriteByProcessor(address, (ushort)((value << 8) | value));
 
         /// <inheritdoc/>
-        public byte PeekByte(uint address) => Half(Read(address, peek: true), address);
+        public byte PeekByte(uint address) => Half(TryRead(address, peek: true, out ushort value) ? value : NothingDriven, address);
 
         /// <summary>
         /// Puts a word on the register bus for a chip: a fetch by Agnus is a write to a data register
@@ -154,31 +176,46 @@ namespace RetroCore.Chips.Commodore.Bus
 
         private static byte Half(ushort word, uint address) => (byte)((address & 1) == 0 ? word >> 8 : word);
 
-        private ushort ReadByProcessor(uint address)
+        private ushort ReadByProcessor(uint address, bool isByte)
         {
-            ushort value = Read(address, peek: false);
-            OnProcessorAccess?.Invoke((int)(address & RegisterMask), value, false);
+            int offset = (int)(address & RegisterMask);
+            if (TryRead(address, peek: false, out ushort value)) DataLines.Word = value;
+            else value = ReadWriteOnly(offset, isByte);
+            OnProcessorAccess?.Invoke(offset, value, false);
             return value;
         }
 
         private void WriteByProcessor(uint address, ushort value)
         {
             int offset = (int)(address & RegisterMask);
+            DataLines.Word = value;
             WriteFromChip(offset, value);
             OnProcessorAccess?.Invoke(offset, value, true);
         }
 
-        private ushort Read(uint address, bool peek)
+        private bool TryRead(uint address, bool peek, out ushort value)
         {
             int offset = (int)(address & RegisterMask);
             for (int i = 0; i < _chips.Length; i++)
             {
-                if (_chips[i].ReadRegister(offset, peek, out ushort value)) return value;
+                if (_chips[i].ReadRegister(offset, peek, out value)) return true;
             }
-            // No chip drives the bus for a write-only register, so its lines float high. On the real
-            // machine the read also acts as a write of whatever is on the bus (not in the Commodore
-            // manuals); that is not done here.
-            return 0xFFFF;
+            value = NothingDriven;
+            return false;
+        }
+
+        // No chip answers for a write-only register, and all take the access as a write of the word that is
+        // still on the data lines. The processor gets that word when a chip used the memory just before;
+        // else the lines float high. (Not in the Commodore manuals.) What the processor itself moves to
+        // and from chip memory is seen only as far as it is the instruction it fetched last.
+        private ushort ReadWriteOnly(int offset, bool isByte)
+        {
+            bool chip = DataLines.ChipHadSlotBefore;
+            if (!chip && ProcessorWord != null && ProcessorWord(out ushort fetched)) DataLines.Word = fetched;
+            ushort word = DataLines.Word;
+            // For a byte the 68000 has the low half on both halves.
+            WriteFromChip(offset, isByte ? (ushort)(((word & 0xFF) << 8) | (word & 0xFF)) : word);
+            return chip ? word : NothingDriven;
         }
     }
 }

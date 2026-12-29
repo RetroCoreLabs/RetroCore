@@ -1,5 +1,8 @@
 # RetroCore.Machines.AppleII
 
+**First start:** [the machine's help](src/Help/AppleII/about.md) has the ROM files, floppies, tapes. In the program:
+`machine.help appleii`.
+
 Minimal Apple II machine package — validator for the `CPU.MOS6502` NuGet port.
 
 See `src/docs/README.md` for usage, memory map, and port status.

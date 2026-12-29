@@ -15,6 +15,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- **A SCSI target lists the media of its kind** (2026-12-28). A target takes a hard disk, a tape or a
+  CD-ROM; the picker listed the hard disk folder whatever was chosen, called every CD-ROM release a hard
+  disk, and copied a downloaded CD-ROM to the hard disk folder, where the machine refused it.
+  `MediaPickRequest.ForSlot` takes the chosen kind; without one the request has the folders and extensions
+  of all kinds (`Categories`, `Takes`, `CategoryOf`, `DescribeKinds`).
 - `MediaCatalogueService.Ratings` no longer says "no ratings" to one thread while another is reading
   the ratings file, and a ratings import that ends meanwhile is not forgotten.
 

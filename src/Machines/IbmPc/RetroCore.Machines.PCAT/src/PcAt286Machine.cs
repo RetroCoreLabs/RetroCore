@@ -8,6 +8,7 @@
 using RetroCore.Abstractions.Machines;
 using RetroCore.Chips.Intel.Keyboard.I8042;
 using RetroCore.CPU.Intelx86;
+using RetroCore.Machines.Base.Help;
 
 namespace RetroCore.Machines.PCAT
 {
@@ -33,6 +34,7 @@ namespace RetroCore.Machines.PCAT
     [MediaDirectory(MachineMediaType.Firmware, "ROMs", "System BIOS ROM (AT BIOS image)")]
     [MediaDirectory(MachineMediaType.Disks, "Disks", "Floppy disk images (.img, .ima, .dsk)")]
     [MediaDirectory(MachineMediaType.HardDisks, "HardDisks", "Hard disk images (.img, .vhd)")]
+    [MediaDirectory(MachineMediaType.OpticalDisks, "CD", "CD-ROM images (.iso, .cue)")]
     [MediaDirectory(MachineMediaType.Programs, "Programs", "DOS programs (.com, .exe, .bat)")]
     // Memory above 1 MB. The 80286 has 24 address lines (16 MB in all), so an AT can hold up
     // to 15 MB above 1 MB. Default 4096 KB, so the MINIX 1.44 MB floppy can put its root file
@@ -58,9 +60,10 @@ namespace RetroCore.Machines.PCAT
     // "bios" entry at atbios.rom.
     [MachineRom("bios",
         Required = false,
-        Description = "286 AT system BIOS ROM — mapped ending at 0xFFFFF. Needs a real/clone 286 AT BIOS (Award / IBM 5170 / AMI etc.). SysVue (atbios.rom/openat.rom) is intentionally excluded — it is a diagnostic/PCMCIA-boot BIOS that does not boot a disk. The LGPL SeaBIOS is 386+ only and cannot POST on a 286.",
+        Description = "BIOS of a 286 AT board (Award, IBM 5170 or AMI). atbios.rom and openat.rom are not looked at: that BIOS starts no disk.",
         Files = new[] { "sweep_award286.rom", "award286.rom", "award.bin", "ibm5170_15NOV85.rom", "ibm5170_10JUN85.rom", "ibm5170.rom", "ami286.rom", "bios.rom", "BIOS.ROM" },
-        Sizes = new[] { 8192, 16384, 32768, 65536, 131072 })]
+        Sizes = new[] { 8192, 16384, 32768, 65536, 131072 },
+        TestedMd5 = "44e1dfa456043bed47a1a2907bd3bfee")]
     // The 286 deliberately does NOT declare a vgabios slot — VERIFIED (2026-06-27,
     // PcAtVgaDiagnosticTests.Diag_286_vgabios_init): installing the VGA option ROM at
     // 0xC0000 broke the (then-default) SysVue POST, and standard AT BIOSes that DO the
@@ -68,6 +71,7 @@ namespace RetroCore.Machines.PCAT
     // VGA *detection* is not achievable today; the VGA card instead powers up
     // CGA-text-compatible (font pre-loaded into plane 2) and the system BIOS drives it as CGA.
     // The VGA BIOS belongs only to the 386 variant.
+    [MachineHelp("Pcat", "Pc")]
     public sealed class PcAt286Machine : PcAtMachineBase
     {
         /// <summary>Intel 80286 AT clock — 6 MHz (original IBM 5170).</summary>

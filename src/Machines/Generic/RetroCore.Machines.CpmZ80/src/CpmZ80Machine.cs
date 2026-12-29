@@ -110,6 +110,7 @@ namespace RetroCore.Machines.CpmZ80
         Values = RetroCore.Machines.Base.Console.SerialConnectionSetting.TerminalOrSharedValues, ValueLabels = RetroCore.Machines.Base.Console.SerialConnectionSetting.TerminalOrSharedLabels,
         ValueDescriptions = RetroCore.Machines.Base.Console.SerialConnectionSetting.TerminalOrSharedDescriptions,
         Description = "What the console serial port is connected to: " + RetroCore.Machines.Base.Console.SerialConnectionSetting.TerminalOrSharedHelp + ". In an .ini script: machine.start ID --args \"--console=shared\".")]
+    [RetroCore.Machines.Base.Help.MachineHelp("CpmZ80")]
     public sealed class CpmZ80Machine : MachineBase, IConfigurableMachine, IConsoleHost
     {
         /// <summary>ROM slot of the cpuville ROM monitor (<c>monitor-v8-rom.bin</c>); required.</summary>

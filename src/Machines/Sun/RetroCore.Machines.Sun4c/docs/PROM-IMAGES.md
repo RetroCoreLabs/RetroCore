@@ -42,7 +42,7 @@ kernel's MMU translations made the address; that was wrong.
 
 A real SBus card carries its own FCode PROM at card offset 0. The boot PROM reads it to learn
 what the card is and how to draw on it; without one it prints "Unknown device in Sbus slot#1" and
-uses ttya. The machine's `display` option picks the card in slot 1 (`--display=cgsix`), and the
+uses ttya. The settings `slot1` to `slot3` pick the card in each slot (`--slot1=turbogx+`), and the
 card PROM is looked for in the same `Machines/Sun4c/ROMs` folder as the boot PROM.
 
 | File (media root `Machines/Sun4c/ROMs`, not in the repo) | Card | Where to find it | SHA1 | Size | State |

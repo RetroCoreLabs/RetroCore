@@ -5,6 +5,9 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System.Collections.Generic;
+using RetroCore.Abstractions.Chips;
+using RetroCore.Chips.Base;
 using RetroCore.Chips.Sun;
 using RetroCore.Machines.Base;
 using RetroCore.SystemBus;
@@ -31,6 +34,8 @@ namespace RetroCore.Machines.Sun4m
     {
         private readonly SunDbri _dbri;
         private readonly Cs4215Codec _codec;
+        private readonly SoundMixer _mixer = new SoundMixer(sampleRate: 44100, bufferSize: 512);
+        private readonly IAudioInputPort[] _inputs;
         private readonly string _name;
         // Where in the slot the register window is.
         private readonly uint _registersOffset;
@@ -87,6 +92,8 @@ namespace RetroCore.Machines.Sun4m
             _dbri = new SunDbri(slotBase + registersOffset, slotBase + idCodeOffset, "DBRI (on board)");
             _codec = new Cs4215Codec("CS4215 (on board)");
             _dbri.ChiDevice = _codec;
+            _mixer.AddChip(_codec);
+            _inputs = new IAudioInputPort[] { _codec.MicrophoneInput, _codec.LineInput };
             _dbri.OnPioWrite += OnPioWrite;
             _dbri.OnInterrupt += OnInterrupt;
             _name = name;
@@ -104,6 +111,16 @@ namespace RetroCore.Machines.Sun4m
         /// The codec on the DBRI's concentration highway.
         /// </summary>
         public Cs4215Codec Codec => _codec;
+
+        /// <summary>
+        /// The mixer the codec plays into.
+        /// </summary>
+        public ISoundMixer Mixer => _mixer;
+
+        /// <summary>
+        /// The codec's microphone and line input.
+        /// </summary>
+        public IReadOnlyList<IAudioInputPort> AudioInputs => _inputs;
 
         /// <inheritdoc/>
         public void Install(Sun4mSbusSlot slot, SpaceMemoryBuilder space0)
@@ -124,9 +141,10 @@ namespace RetroCore.Machines.Sun4m
         /// <inheritdoc/>
         public void Schedule(MachineBase machine)
         {
-            // One tick per CHI frame (8 kHz): the DBRI makes the frame sync in CHI master mode, the
-            // codec in slave mode.
-            machine.RegisterDeviceByFrequency(_dbri, SunDbri.ChiFrameRateHz, $"{_name} concentration highway (8 kHz frames)");
+            // The DBRI wakes once for each CHI frame: 8 kHz in CHI master mode, the codec's sample rate
+            // in slave mode. The codec's own tick keeps the host's sound going without frames.
+            machine.RegisterDeviceByFrequency(_dbri, SunDbri.SchedulerClockHz, $"{_name} concentration highway");
+            machine.RegisterDeviceByFrequency(_codec, Cs4215Codec.SoundTickHz, $"{_name} codec, sound for the host");
         }
 
         /// <inheritdoc/>

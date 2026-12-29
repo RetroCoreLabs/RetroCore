@@ -56,6 +56,23 @@ namespace RetroCore.Desktop.Hosting.Config
         public string[]? RecentMachineIds { get; set; }
 
         /// <summary>
+        /// Gets or sets the machines whose help has opened by itself, or <c>null</c> when none has.
+        /// </summary>
+        /// <value>
+        /// Catalogue ids.
+        /// </value>
+        public string[]? HelpShownMachineIds { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether "Do not show again" is ticked in the help window.
+        /// </summary>
+        /// <value>
+        /// <c>true</c> when no machine's help opens by itself. retrocore-cli reads it too.
+        /// </value>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool HelpAtStartOff { get; set; }
+
+        /// <summary>
         /// Gets or sets how the side panel's machine list is grouped, or <c>null</c> when unset (by CPU).
         /// </summary>
         /// <value>

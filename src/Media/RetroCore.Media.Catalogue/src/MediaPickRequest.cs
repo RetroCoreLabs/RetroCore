@@ -26,6 +26,17 @@ namespace RetroCore.Media.Catalogue
     public delegate string? MediaFitCheck(string path);
 
     /// <summary>
+    /// Says which kind of media a file on this computer is for a target that takes several kinds.
+    /// </summary>
+    /// <param name="path">
+    /// The file's path.
+    /// </param>
+    /// <returns>
+    /// The kind the target would take the file as.
+    /// </returns>
+    public delegate MachineMediaType MediaFileKind(string path);
+
+    /// <summary>
     /// What a file picker is choosing for: one storage slot or the cartridge port, with the media
     /// category and the file extensions that target takes.
     /// </summary>
@@ -36,6 +47,8 @@ namespace RetroCore.Media.Catalogue
     /// </remarks>
     public sealed class MediaPickRequest
     {
+        private readonly MediaFileKind? _kindOfFile;
+
         /// <summary>
         /// Creates a request.
         /// </summary>
@@ -86,8 +99,15 @@ namespace RetroCore.Media.Catalogue
         /// The target's check of one file, or null when every file with a right extension fits.
         /// </param>
         public MediaPickRequest(MachineMediaType category, string[] extensions, string description, MediaTypeMap? typeMap, MediaFitCheck? fitCheck)
+            : this(new[] { category }, extensions, description, typeMap, fitCheck, null)
         {
-            Category = category;
+        }
+
+        // The request for a target that may take several kinds of media (a SCSI target set to "Auto").
+        private MediaPickRequest(MachineMediaType[] categories, string[] extensions, string description, MediaTypeMap? typeMap, MediaFitCheck? fitCheck, MediaFileKind? kindOfFile)
+        {
+            Categories = categories;
+            _kindOfFile = kindOfFile;
             Description = description ?? string.Empty;
             Extensions = Normalize(extensions ?? throw new ArgumentNullException(nameof(extensions)));
             TypeMap = typeMap;
@@ -95,9 +115,15 @@ namespace RetroCore.Media.Catalogue
         }
 
         /// <summary>
-        /// The media category of the target.
+        /// The media category of the target; the first of <see cref="Categories"/> when it takes several.
         /// </summary>
-        public MachineMediaType Category { get; }
+        public MachineMediaType Category => Categories[0];
+
+        /// <summary>
+        /// Every media category the target takes, each once. One, except for a SCSI target whose kind of
+        /// device is not chosen: that one takes a hard disk, a tape or a CD-ROM, each with its own media folder.
+        /// </summary>
+        public MachineMediaType[] Categories { get; }
 
         /// <summary>
         /// The extensions the target takes: lowercase, no dot, no duplicates.
@@ -150,8 +176,8 @@ namespace RetroCore.Media.Catalogue
         {
             // The descriptor is a struct, so there is no null to refuse; a default one has no
             // extensions and so takes nothing.
-            return new MediaPickRequest(slot.MediaCategory, slot.FileExtensions ?? Array.Empty<string>(),
-                slot.Description + ", " + slot.LabelForUnit(unit));
+            return new MediaPickRequest(slot.MediaCategoriesFor(null), slot.FileExtensions ?? Array.Empty<string>(),
+                slot.Description + ", " + slot.LabelForUnit(unit), null, null, null);
         }
 
         /// <summary>
@@ -165,14 +191,50 @@ namespace RetroCore.Media.Catalogue
         /// <returns>The request.</returns>
         public static MediaPickRequest ForSlot(IStorageMountable machine, StorageSlotDescriptor slot, int unit)
         {
+            return ForSlot(machine, slot, unit, null);
+        }
+
+        /// <summary>
+        /// The request for one unit of a storage slot whose units hold a device of a chosen kind (a SCSI
+        /// target that is a hard disk, a tape or a CD-ROM).
+        /// </summary>
+        /// <remarks>
+        /// With a chosen kind the request has that kind's media folder and extensions only. Without one it
+        /// has those of every kind the slot offers, and the machine says per file which kind it is.
+        /// </remarks>
+        /// <param name="machine">
+        /// The machine the slot belongs to.
+        /// </param>
+        /// <param name="slot">
+        /// The slot.
+        /// </param>
+        /// <param name="unit">
+        /// The unit.
+        /// </param>
+        /// <param name="deviceType">
+        /// Id of the chosen <see cref="StorageDeviceType"/>, or <c>null</c> for "the machine picks it from the
+        /// file" and for a slot without device types.
+        /// </param>
+        /// <returns>
+        /// The request.
+        /// </returns>
+        public static MediaPickRequest ForSlot(IStorageMountable machine, StorageSlotDescriptor slot, int unit, string? deviceType)
+        {
             if (machine == null)
             {
                 throw new ArgumentNullException(nameof(machine));
             }
             string slotId = slot.SlotId;
-            return new MediaPickRequest(slot.MediaCategory, slot.FileExtensions ?? Array.Empty<string>(),
-                slot.Description + ", " + slot.LabelForUnit(unit), MediaTypeMap.FromMachine(machine),
-                path => machine.MediaProblem(slotId, unit, path));
+            string description = slot.Description + ", " + slot.LabelForUnit(unit);
+            MediaTypeMap map = MediaTypeMap.FromMachine(machine);
+            if (deviceType != null && slot.TryGetDeviceType(deviceType, out StorageDeviceType chosen))
+            {
+                return new MediaPickRequest(slot.MediaCategoriesFor(deviceType), chosen.FileExtensions, description + ", " + chosen.DisplayName, map,
+                    path => machine.MediaProblem(slotId, unit, path, chosen.Id), null);
+            }
+            return new MediaPickRequest(slot.MediaCategoriesFor(null), slot.FileExtensions ?? Array.Empty<string>(), description, map,
+                path => machine.MediaProblem(slotId, unit, path),
+                path => slot.TryGetDeviceType(machine.SuggestDeviceType(slotId, path) ?? string.Empty, out StorageDeviceType type) ? type.MediaCategory : slot.MediaCategory);
         }
 
         /// <summary>
@@ -191,6 +253,55 @@ namespace RetroCore.Media.Catalogue
                 throw new ArgumentNullException(nameof(cartridge));
             }
             return new MediaPickRequest(MachineMediaType.Cartridges, cartridge.CartridgeFileExtensions ?? Array.Empty<string>(), "cartridge", MediaTypeMap.FromMachine(cartridge));
+        }
+
+        /// <summary>
+        /// True when the target takes this kind of media.
+        /// </summary>
+        /// <param name="category">
+        /// The kind.
+        /// </param>
+        /// <returns>
+        /// True when it is one of <see cref="Categories"/>.
+        /// </returns>
+        public bool Takes(MachineMediaType category)
+        {
+            return Array.IndexOf(Categories, category) >= 0;
+        }
+
+        /// <summary>
+        /// The kind of media a file is for this target, which picks the media folder it is kept in.
+        /// </summary>
+        /// <param name="path">
+        /// The file on this computer.
+        /// </param>
+        /// <returns>
+        /// The target's one kind, or for a target that takes several the one the machine would mount the file as.
+        /// </returns>
+        public MachineMediaType CategoryOf(string path)
+        {
+            return Categories.Length == 1 || _kindOfFile == null ? Category : _kindOfFile(path);
+        }
+
+        /// <summary>
+        /// The kinds of media the target takes, for a sentence: "hard disk, tape or CD-ROM".
+        /// </summary>
+        /// <returns>
+        /// The words.
+        /// </returns>
+        public string DescribeKinds()
+        {
+            System.Text.StringBuilder text = new System.Text.StringBuilder();
+            for (int i = 0; i < Categories.Length; i++)
+            {
+                if (i > 0)
+                {
+                    text.Append(i == Categories.Length - 1 ? " or " : ", ");
+                }
+                string label = MediaTypeMap.Label(Categories[i]);
+                text.Append(Categories[i] == MachineMediaType.OpticalDisks ? label : label.ToLowerInvariant());
+            }
+            return text.ToString();
         }
 
         /// <summary>

@@ -14,23 +14,27 @@ using RetroCore.Chips.Commodore.Paula;
 namespace RetroCore.Chips.Commodore.Tests
 {
     /// <summary>
-    /// The three chips on one register bus with 512 KB of memory, stepped one colour clock at a time.
+    /// The three chips on one register bus, stepped one colour clock at a time: those of the original chip
+    /// set with 512 KB of memory, or those of the advanced one with 2 MB.
     /// </summary>
     internal sealed class ChipSet
     {
         public const uint Window = 0xDFF000;
 
-        public readonly byte[] Ram = new byte[0x80000];
-        public readonly Agnus8371 Agnus;
-        public readonly Denise8362 Denise;
+        public readonly byte[] Ram;
+        public readonly AgnusBase Agnus;
+        public readonly DeniseBase Denise;
         public readonly Paula8364 Paula;
         public readonly AmigaRegisterBus Bus;
 
-        public ChipSet()
+        public ChipSet(bool advanced = false)
         {
             AmigaRegisterBus? bus = null;
-            Agnus = new Agnus8371(Ram, (offset, value) => bus!.WriteFromChip(offset, value));
-            Denise = new Denise8362(Agnus.Beam);
+            Lisa? lisa = null;
+            RegisterWriter write = (offset, value) => bus!.WriteFromChip(offset, value);
+            Ram = new byte[advanced ? 0x200000 : 0x80000];
+            Agnus = advanced ? new Alice8374(Ram, write, (offset, data) => lisa!.WriteWide(offset, data)) : new Agnus8371(Ram, write);
+            Denise = advanced ? lisa = new Lisa(Agnus.Beam) : new Denise8362(Agnus.Beam);
             Paula = new Paula8364();
             bus = new AmigaRegisterBus(new IAmigaRegisterTarget[] { Agnus, Denise, Paula }, (Window, Window + 0xFFF));
             Bus = bus;
@@ -96,8 +100,8 @@ namespace RetroCore.Chips.Commodore.Tests
         public static uint Dot(uint[] picture, int line, int dot, int half = 0)
         {
             // The first dot of the buffer is dot $36 * 2 - 8 = 100 of the line.
-            int row = (line - Denise8362.FirstPictureLine) * 2;
-            return picture[(row * Denise8362.PictureWidth) + ((dot - 100) * 2) + half];
+            int row = (line - DeniseBase.FirstPictureLine) * 2;
+            return picture[(row * DeniseBase.PictureWidth) + ((dot - 100) * 2) + half];
         }
     }
 }

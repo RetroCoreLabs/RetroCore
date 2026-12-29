@@ -30,6 +30,7 @@ using RetroCore.Chips.TexasInstruments;
 using RetroCore.Chips.WesternDigital.Floppy.FD179X;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.MOS6502;
+using RetroCore.Machines.Base.Help;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Storage;
 using BusBuilder = RetroCore.SystemBus;
@@ -79,27 +80,33 @@ namespace RetroCore.Machines.BBCMicro
     [MachineRom("os", Required = true,
         Description = "BBC Micro OS ROM (16 KB) — OS 1.20.",
         Files = new[] { "os12.rom", "OS12.ROM", "os-1.20.rom", "bbc_os.rom", "OS120.ROM" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "0a59a5ba15fe8557b5f7fee32bbd393a")]
     [MachineRom("basic", Required = true,
         Description = "BBC BASIC ROM (16 KB) — BASIC II. Loaded into the highest-priority language slot.",
         Files = new[] { "basic2.rom", "BASIC2.ROM", "basic.rom", "Basic2.rom" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "2cc67be4624df4dc66617742571a8e3d")]
     [MachineRom("dfs", Required = false,
         Description = "Acorn 1770 DFS ROM (16 KB) — DFS 2.x for the WD1770 disc interface.",
         Files = new[] { "dfs.rom", "DFS.ROM", "dfs226.rom", "DNFS.ROM" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "f083f49d6fe66344c650d7e74249cb96")]
     [MachineRom("adfs", Required = false,
         Description = "Acorn ADFS ROM (16 KB) — Advanced Disc Filing System.",
         Files = new[] { "adfs.rom", "ADFS.ROM" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "ca5b3d96db9756f70f06e69401f286f5")]
     [MachineRom("anfs", Required = false,
         Description = "Acorn ANFS ROM (16 KB) — Advanced Network Filing System. NOTE: ANFS 4.x is a Master-128-era ROM and de-registers itself on a Model B; use the 'nfs' slot (DNFS) for Model B Econet.",
         Files = new[] { "anfs421.rom", "ANFS421.ROM", "anfs.rom", "ANFS.ROM" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "03371d224a8f048c129335682434d025")]
     [MachineRom("nfs", Required = false,
         Description = "Acorn DNFS / NFS ROM (16 KB) — the Model B Econet client (DFS + NET, *NET / *I AM). DNFS is what BeebEm loads for the Model B.",
         Files = new[] { "dnfs.rom", "DNFS.rom", "DNFS_8271_reference.rom", "nfs.rom", "NFS.ROM" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "5daed103918277e2065dd7e8d23e57a5")]
     [CartridgeSupport(SupportsHotSwap = false, RequiresReset = true, FileExtensions = ".rom")]
     // ── Econet networking (AUN over UDP). The machine OWNS the link as a device; every host
     // (Sdl2 / Avalonia / CLI) gets it for free via these generic options + ConfigureFromArgs. ──
@@ -115,6 +122,7 @@ namespace RetroCore.Machines.BBCMicro
     [MachineOption(Tab = MachineOptionTab.Ports, Name = "econet-format", Default = "aun", Values = "aun|raw",
         Description = "AUN wire format: 'aun' (RISC OS / BeebEm-AUN / PiEconetBridge / RetroFS) or 'raw' (BeebEm native).", RequiresReset = false)]
     // NOTE: unsealed so the per-variant subclasses in BBCMicroVariants.cs can extend it.
+    [MachineHelp("Bbc")]
     public class BBCMicroMachine : MachineBase, IGraphicsMachine, IAudioMachine, IInputMachine, IMatrixKeyboardMachine, IVirtualKeyboardMachine, ICartridgeMachine, IEconetMachine, IConfigurableMachine,
         IPrinterMachine, IPrinterPortMachine, IScreenTextMachine
     {
@@ -1800,7 +1808,10 @@ namespace RetroCore.Machines.BBCMicro
             {
                 bus = builder
                     .Memory()
-                        .Ram(0x0000, flatRamEnd, "Main RAM")
+                        // $0000-$7FFF is RAM on both. The 16 KB of a Model A is there twice: OS 1.20 finds
+                        // out how much there is by writing to $4001 and looking at $0001 ($D9EE), and
+                        // the MODE 7 screen it then puts at $3C00 is read by the video at $7C00.
+                        .Ram(0x0000, 0x7FFF, new byte[flatRamEnd + 1], "Main RAM")
                         .Chip(sidewaysRom, "SidewaysROM")
                         .Memory()
                         .ROM(0xC000, 0xFBFF, "OS_ROM_Low").LoadArray(osLow)

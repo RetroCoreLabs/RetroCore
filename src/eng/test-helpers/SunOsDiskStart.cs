@@ -45,6 +45,11 @@ namespace RetroCore.Testing
         private readonly string _name;
         private readonly string _disk;
         private readonly string _nvramFolder;
+
+        // The machine LogIn started, how its screen is read, and how many commands it was given.
+        private MachineBase? _machine;
+        private SunScreenText? _screen;
+        private int _commands;
         private readonly bool _onTtya;
 
         // What the machine that runs now has sent to ttya, without the carriage returns.
@@ -199,6 +204,154 @@ namespace RetroCore.Testing
             Assert.That(back.X, Is.LessThan(moved.X), $"{_name}: one step follows at once now");
             Assert.That(back.Y, Is.LessThan(moved.Y), $"{_name}: one step follows at once now");
             PowerOff(machine);
+        }
+
+        /// <summary>
+        /// Starts SunOS on a machine with two screens and SunView on the second one, while the first
+        /// keeps the console's text.
+        /// </summary>
+        /// <param name="secondsToTheNetwork">
+        /// How long after power-on a new machine is certain to be trying the network.
+        /// </param>
+        /// <param name="secondsToTheLogin">
+        /// The longest a start from the disk may take.
+        /// </param>
+        /// <param name="kernelLines">
+        /// What the kernel says about the two cards while it starts.
+        /// </param>
+        /// <param name="device">
+        /// The second screen's device, "cgthree0".
+        /// </param>
+        /// <param name="savePicture">
+        /// Saves a display's picture under a name.
+        /// </param>
+        public void CheckSunViewOnTheSecondScreen(double secondsToTheNetwork, double secondsToTheLogin, string[] kernelLines, string device, Action<IDisplayChip, string> savePicture)
+        {
+            const int DotsOfSunView = 200_000;      // its grey background alone lights half of 1152 x 900
+            SunScreenText screen = new SunScreenText();
+            SetTheNvram(screen, secondsToTheNetwork);
+
+            MachineBase machine = PowerOn();
+            IReadOnlyList<IDisplayChip> screens = ((IMultiDisplayMachine)machine).Displays;
+            Assert.That(screens, Has.Count.EqualTo(2), $"{_name}: the screens");
+            string start = RunUntil(machine, screen, "login:", secondsToTheLogin);
+            TestContext.Out.WriteLine(start);
+            for (int i = 0; i < kernelLines.Length; i++)
+            {
+                Assert.That(start, Does.Contain(kernelLines[i]), $"{_name}: what the kernel found");
+            }
+            TypeLine(machine, "root");
+            RunUntil(machine, screen, "# ", 60);
+            TypeLine(machine, "cd /dev; MAKEDEV cgsix0 cgsix1 cgthree0; cd /; echo made");
+            RunSeconds(machine, 10);
+            Assert.That(SunScreenSlotCheck.DrawnDots(screens[1]), Is.LessThan(DotsOfSunView), $"{_name}: the second screen before SunView");
+
+            TypeLine(machine, "sunview -d /dev/" + device);
+            long end = Now(machine) + 90_000_000_000L;
+            while (SunScreenSlotCheck.DrawnDots(screens[1]) < DotsOfSunView && Now(machine) < end)
+            {
+                RunSeconds(machine, 1);
+            }
+            RunSeconds(machine, 15);
+            string text = screen.Read(screens[0]);
+            TestContext.Out.WriteLine(text);
+            savePicture(screens[0], _name + "-two-screens-console");
+            savePicture(screens[1], _name + "-two-screens-sunview");
+            Assert.That(SunScreenSlotCheck.DrawnDots(screens[1]), Is.GreaterThan(DotsOfSunView), $"{_name}: SunView on the second screen");
+            Assert.That(text, Does.Contain("sunview -d /dev/" + device), $"{_name}: the first screen keeps the console");
+            PowerOff(machine);
+        }
+
+        /// <summary>
+        /// Starts the machine and logs in as root, for <see cref="Command"/>.
+        /// </summary>
+        /// <param name="secondsToTheNetwork">
+        /// How long after power-on a new machine is certain to be trying the network.
+        /// </param>
+        /// <param name="secondsToTheLogin">
+        /// The longest a start from the disk may take.
+        /// </param>
+        public void LogIn(double secondsToTheNetwork, double secondsToTheLogin)
+        {
+            _screen = new SunScreenText();
+            SetTheNvram(_screen, secondsToTheNetwork);
+            _machine = PowerOn();
+            LogInAtThePrompt(secondsToTheLogin);
+        }
+
+        /// <summary>
+        /// Types a command and waits for its end.
+        /// </summary>
+        /// <param name="line">
+        /// The command.
+        /// </param>
+        /// <param name="seconds">
+        /// The longest it may take. Not used when it is not waited for.
+        /// </param>
+        /// <param name="wait">
+        /// False for a line that a program reads, which has no end of its own.
+        /// </param>
+        /// <returns>
+        /// What was on the screen while it ran.
+        /// </returns>
+        public string Command(string line, double seconds, bool wait = true)
+        {
+            if (!wait)
+            {
+                TypeLine(_machine!, line);
+                return "";
+            }
+            // The quotes keep the typed line from looking like the answer.
+            int number = ++_commands;
+            TypeLine(_machine!, $"{line}; echo do''ne{number}");
+            return RunUntil(_machine!, _screen!, $"done{number}", seconds);
+        }
+
+        /// <summary>
+        /// Presses Control-D, the end of what a program reads.
+        /// </summary>
+        public void EndOfInput()
+        {
+            IInputMachine keys = (IInputMachine)_machine!;
+            keys.KeyDown(HostKey.LeftCtrl);
+            RunSeconds(_machine!, 0.1);
+            keys.KeyDown(HostKey.D);
+            RunSeconds(_machine!, 0.1);
+            keys.KeyUp(HostKey.D);
+            keys.KeyUp(HostKey.LeftCtrl);
+            RunSeconds(_machine!, 1);
+        }
+
+        /// <summary>
+        /// Restarts SunOS with its own command and logs in again.
+        /// </summary>
+        /// <param name="secondsToTheLogin">
+        /// The longest it may take.
+        /// </param>
+        public void Reboot(double secondsToTheLogin)
+        {
+            TypeLine(_machine!, "clear; reboot");
+            RunUntil(_machine!, _screen!, "rebooted by", 120);
+            RunSeconds(_machine!, 5);
+            LogInAtThePrompt(secondsToTheLogin);
+        }
+
+        /// <summary>
+        /// Halts SunOS and switches the machine off.
+        /// </summary>
+        public void Halt()
+        {
+            TypeLine(_machine!, "halt");
+            RunUntil(_machine!, _screen!, "Halted", 120);
+            RunSeconds(_machine!, 5);
+            PowerOff(_machine!);
+        }
+
+        private void LogInAtThePrompt(double secondsToTheLogin)
+        {
+            RunUntil(_machine!, _screen!, "login:", secondsToTheLogin);
+            TypeLine(_machine!, "root");
+            RunUntil(_machine!, _screen!, "# ", 60);
         }
 
         // The first power-on, with an empty settings memory.
@@ -450,7 +603,9 @@ namespace RetroCore.Testing
         // the border above the text: a blank.
         private static ulong Shape(uint[] pixels, int row, int column)
         {
-            uint background = pixels[0];
+            // Not the dot in the corner: after a reboot the PROM leaves the four bytes 01 23 45 67 of its
+            // test of the video memory there (LX, measured 2026-12-29).
+            uint background = pixels[Top / 2 * ScreenWidth];
             ulong shape = 14695981039346656037UL;
             int at = ((Top + (row * CellHeight)) * ScreenWidth) + Left + (column * CellWidth);
             for (int y = 0; y < CellHeight; y++)

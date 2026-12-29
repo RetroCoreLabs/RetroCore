@@ -297,5 +297,85 @@ namespace RetroCore.Chips.MOS.Tests
 
             Assert.That(rtc.Now, Is.EqualTo(s_start));
         }
+
+        /// <summary>
+        /// The battery keeps the difference to the time source, so a set clock goes on while the power is off.
+        /// </summary>
+        [Test]
+        public void Battery_KeepsTheTimeThatWasSet_AndTheControlBits()
+        {
+            HandClock clock = new HandClock(s_start);
+            RTC72421 rtc = NewChip(clock);
+            Assert.That(rtc.NvramDirty, Is.False, "a new chip");
+            rtc.Write(RTC72421.RegControlF, RTC72421.Hours24Bit);
+            rtc.Write(RTC72421.RegControlD, RTC72421.HoldBit);
+            rtc.Write(RTC72421.RegH1, 1);
+            rtc.Write(RTC72421.RegW, 3);
+            rtc.Write(RTC72421.RegControlD, 0);
+            rtc.Write(RTC72421.RegControlE, 0x5);
+            Assert.That(rtc.NvramDirty, Is.True);
+            byte[] image = rtc.GetNvramSnapshot();
+            Assert.That(image, Has.Length.EqualTo(rtc.NvramSize));
+
+            clock.Now = s_start.AddDays(2);
+            RTC72421 next = NewChip(clock);
+            next.LoadNvramSnapshot(image);
+            Assert.That(next.NvramDirty, Is.False);
+            Assert.That(next.Now, Is.EqualTo(new DateTime(2026, 12, 28, 11, 48, 39)));
+            Assert.That(next.Read(RTC72421.RegW), Is.EqualTo(5));
+            Assert.That(next.Read(RTC72421.RegControlF), Is.EqualTo(RTC72421.Hours24Bit));
+            Assert.That(next.Read(RTC72421.RegControlE), Is.EqualTo(0x5));
+        }
+
+        /// <summary>
+        /// A stopped clock stands at the same moment after the power was off.
+        /// </summary>
+        [Test]
+        public void Battery_KeepsAStoppedClockStopped()
+        {
+            HandClock clock = new HandClock(s_start);
+            RTC72421 rtc = NewChip(clock);
+            rtc.Write(RTC72421.RegControlF, RTC72421.StopBit);
+            byte[] image = rtc.GetNvramSnapshot();
+            clock.Now = s_start.AddDays(2);
+            RTC72421 next = NewChip(clock);
+            next.LoadNvramSnapshot(image);
+            Assert.That(next.Now, Is.EqualTo(s_start));
+        }
+
+        /// <summary>
+        /// A file that is not a saved clock changes nothing.
+        /// </summary>
+        [Test]
+        public void Battery_WrongImage_IsNotTaken()
+        {
+            HandClock clock = new HandClock(s_start);
+            RTC72421 rtc = NewChip(clock);
+            rtc.LoadNvramSnapshot(new byte[3]);
+            byte[] noise = new byte[rtc.NvramSize];
+            Array.Fill(noise, (byte)0x7F);
+            rtc.LoadNvramSnapshot(noise);
+            noise[16] = 0;
+            rtc.LoadNvramSnapshot(noise);
+            Assert.That(rtc.Now, Is.EqualTo(s_start));
+        }
+
+        /// <summary>
+        /// Years counted from 1900: the tens digit goes past 9, and a year written so comes back the same.
+        /// </summary>
+        [Test]
+        public void YearFrom1900_TensDigitGoesPastNine()
+        {
+            RTC72421 rtc = NewChip(new HandClock(s_start));
+            rtc.YearFrom1900 = true;
+            Assert.That(rtc.Read(RTC72421.RegY10), Is.EqualTo(12));
+            Assert.That(rtc.Read(RTC72421.RegY1), Is.EqualTo(6));
+            rtc.Write(RTC72421.RegY10, 10);
+            Assert.That(rtc.Now.Year, Is.EqualTo(2006));
+            Assert.That(rtc.Read(RTC72421.RegY10), Is.EqualTo(10));
+            rtc.Write(RTC72421.RegY10, 9);
+            Assert.That(rtc.Now.Year, Is.EqualTo(1996));
+            Assert.That(rtc.Read(RTC72421.RegY10), Is.EqualTo(9));
+        }
     }
 }

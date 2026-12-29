@@ -307,6 +307,30 @@ namespace RetroCore.Chips.Sun
         }
 
         /// <summary>
+        /// Puts a byte the debugger wrote to memory into the lines a load or a fetch at its address
+        /// would hit. The caches are tagged by virtual address, so a line filled through another
+        /// address of the same memory keeps the old byte, as after a store by the program.
+        /// </summary>
+        /// <param name="virtualAddr">
+        /// The address the debugger wrote to.
+        /// </param>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
+        public void UpdateByteForDebugger(uint virtualAddr, byte value)
+        {
+            uint word = virtualAddr & ~3u;
+            if (IsHit(_caches.ReadDataTag(virtualAddr), virtualAddr, DataTagMask))
+            {
+                _caches.WriteDataWord(word, Merge(_caches.ReadDataWord(word), virtualAddr, 1, value));
+            }
+            if (IsHit(_caches.ReadInstructionTag(virtualAddr), virtualAddr, InstructionTagMask))
+            {
+                _caches.WriteInstructionWord(word, Merge(_caches.ReadInstructionWord(word), virtualAddr, 1, value));
+            }
+        }
+
+        /// <summary>
         /// Whether an instruction fetch made now would stay off main memory: an instruction cache
         /// hit (which needs no translation), or a fetch from outside physical space 0 whose
         /// translation is in the TLB. No state changes.

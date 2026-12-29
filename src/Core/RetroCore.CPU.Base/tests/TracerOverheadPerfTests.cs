@@ -7,7 +7,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -17,6 +16,7 @@ using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Diagnostics;
 using RetroCore.Abstractions.Memory;
 using RetroCore.Common;
+using RetroCore.CPU.Base.Perf;
 using RetroCore.Debugger.Abstractions;
 using NUnit.Framework;
 
@@ -139,19 +139,11 @@ namespace RetroCore.CPU.Base.Tests
             Assert.That(ips, Is.GreaterThan(1_000_000));
         }
 
+        // By the processor time of the thread, so that other work on the computer does not fail the test.
         private static double MeasureInstructionsPerSecond(PerfCpu cpu, string scenario)
         {
-            // Warm-up — let the JIT tier up and the branch predictor settle.
-            for (int i = 0; i < WarmupIterations; i++) cpu.Step();
-
-            Stopwatch sw = Stopwatch.StartNew();
-            for (int i = 0; i < MeasureIterations; i++) cpu.Step();
-            sw.Stop();
-
-            double seconds = sw.Elapsed.TotalSeconds;
-            double ips = MeasureIterations / seconds;
-            double nsPerIter = sw.Elapsed.TotalMilliseconds * 1_000_000.0 / MeasureIterations;
-            TestContext.Out.WriteLine($"[{scenario}] {MeasureIterations:N0} iters in {sw.Elapsed.TotalMilliseconds:F2} ms = {ips:N0} iter/sec ({nsPerIter:F2} ns/iter)");
+            double ips = PerfHarness.MeasurePerSecond(() => cpu.Step(), MeasureIterations, WarmupIterations);
+            TestContext.Out.WriteLine($"[{scenario}] {MeasureIterations:N0} iter = {ips:N0} iter/sec by processor time ({1e9 / ips:F2} ns/iter)");
             return ips;
         }
 

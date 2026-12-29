@@ -26,7 +26,7 @@ namespace RetroCore.Machines.Amiga
         /// <returns>
         /// The keys, their print and their key codes.
         /// </returns>
-        public KeyboardLayout GetKeyboardLayout() => AmigaKeyboardLayout.Build(AmigaKeyboardModel.A500, _keyboardCountry);
+        public KeyboardLayout GetKeyboardLayout() => AmigaKeyboardLayout.Build(_model.Keyboard, _keyboardCountry);
 
         /// <summary>
         /// Finds the on-screen key a PC key presses.

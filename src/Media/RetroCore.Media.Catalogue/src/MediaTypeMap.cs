@@ -68,6 +68,13 @@ namespace RetroCore.Media.Catalogue
                 IReadOnlyList<StorageSlotDescriptor> slots = mountable.GetStorageSlots();
                 for (int i = 0; i < slots.Count; i++)
                 {
+                    // A SCSI slot takes disks, tapes and CD-ROMs: each device type says which extensions
+                    // are its own. The slot's list is all of them together under the slot's one category.
+                    StorageDeviceType[]? types = slots[i].DeviceTypes;
+                    for (int t = 0; types != null && t < types.Length; t++)
+                    {
+                        Add(map, types[t].FileExtensions, types[t].MediaCategory);
+                    }
                     Add(map, slots[i].FileExtensions, slots[i].MediaCategory);
                 }
             }
@@ -75,7 +82,7 @@ namespace RetroCore.Media.Catalogue
         }
 
         /// <summary>
-        /// The short word a host shows for a media category: "Disk", "Tape", "Cartridge", "Hard disk", "Program".
+        /// The short word a host shows for a media category: "Disk", "Tape", "Cartridge", "Hard disk", "CD-ROM", "Program".
         /// </summary>
         /// <param name="category">The category.</param>
         /// <returns>The word; the enum name for a category without a short word.</returns>
@@ -91,6 +98,8 @@ namespace RetroCore.Media.Catalogue
                     return "Cartridge";
                 case MachineMediaType.HardDisks:
                     return "Hard disk";
+                case MachineMediaType.OpticalDisks:
+                    return "CD-ROM";
                 case MachineMediaType.Programs:
                     return "Program";
                 default:

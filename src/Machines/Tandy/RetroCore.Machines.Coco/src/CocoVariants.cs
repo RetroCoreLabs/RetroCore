@@ -6,6 +6,7 @@
 //
 
 using RetroCore.Abstractions.Machines;
+using RetroCore.Machines.Base.Help;
 
 namespace RetroCore.Machines.Coco
 {
@@ -43,20 +44,24 @@ namespace RetroCore.Machines.Coco
     [MachineRom("basic", Required = true,
         Description = "Color BASIC ROM (8 KB) or a combined Extended+Color 16 KB image.",
         Files = new[] { "bas13.rom", "bas12.rom", "bas11.rom", "bas10.rom", "coco.rom", "colorbasic.rom", "COLORBAS.ROM" },
-        Sizes = new[] { 0x2000, 0x4000 })]
+        Sizes = new[] { 0x2000, 0x4000 },
+        TestedMd5 = "c2fc43556eb6b7b25bdf5955bd9df825")]
     [MachineRom("extbasic", Required = false,
         Description = "Extended Color BASIC ROM (8 KB). Optional — only present on Extended CoCos.",
         Files = new[] { "extbas11.rom", "extbas10.rom", "extbasic.rom", "EXTBAS.ROM" },
-        Sizes = new[] { 0x2000 })]
+        Sizes = new[] { 0x2000 },
+        TestedMd5 = "21070aa0496142b886c562bf76d7c113")]
     [MachineRom("disk", Required = false,
         Description = "Disk Extended Color BASIC ROM (8 KB) of the disk interface. Goes into the cartridge port with the first disk.",
         Files = new[] { "disk11.rom", "disk10.rom", "fd502.rom" },
-        Sizes = new[] { 0x2000 })]
+        Sizes = new[] { 0x2000 },
+        TestedMd5 = "8cab28f4b7311b8df63c07bb3b59bfd5")]
     // Cartridge ROM at $C000-$FEFF. No file names: a ROM in the shared Coco ROMs folder (disk11.rom is there for the
     // CoCo 3) must not change how this machine boots, so it is loaded only with --rom:cart=FILE or the ROM Manager.
     [MachineRom("cart", Required = false,
         Description = "Cartridge ROM (8 or 16 KB) at $C000-$FEFF, e.g. HDB-DOS for DriveWire over the Becker port (hdbdw3bck.rom, with --becker). Loaded only when given (--rom:cart=FILE).",
         Sizes = new[] { 0x2000, 0x4000 })]
+    [MachineHelp("Coco")]
     public sealed class Coco1Machine : Coco12MachineBase
     {
         /// <summary>Construct a TRS-80 Color Computer (CoCo 1).</summary>
@@ -86,20 +91,24 @@ namespace RetroCore.Machines.Coco
     [MachineRom("basic", Required = true,
         Description = "Color BASIC ROM (8 KB) or a combined Extended+Color 16 KB image.",
         Files = new[] { "bas13.rom", "bas12.rom", "coco2.rom", "coco2b.rom", "colorbasic.rom", "COLORBAS.ROM" },
-        Sizes = new[] { 0x2000, 0x4000 })]
+        Sizes = new[] { 0x2000, 0x4000 },
+        TestedMd5 = "c2fc43556eb6b7b25bdf5955bd9df825")]
     [MachineRom("extbasic", Required = false,
         Description = "Extended Color BASIC ROM (8 KB). Optional — folded into a 16 KB 'basic' image when supplied combined.",
         Files = new[] { "extbas11.rom", "extbas10.rom", "extbasic.rom", "EXTBAS.ROM" },
-        Sizes = new[] { 0x2000 })]
+        Sizes = new[] { 0x2000 },
+        TestedMd5 = "21070aa0496142b886c562bf76d7c113")]
     [MachineRom("disk", Required = false,
         Description = "Disk Extended Color BASIC ROM (8 KB) of the disk interface. Goes into the cartridge port with the first disk.",
         Files = new[] { "disk11.rom", "disk10.rom", "fd502.rom" },
-        Sizes = new[] { 0x2000 })]
+        Sizes = new[] { 0x2000 },
+        TestedMd5 = "8cab28f4b7311b8df63c07bb3b59bfd5")]
     // Cartridge ROM at $C000-$FEFF. No file names: a ROM in the shared Coco ROMs folder (disk11.rom is there for the
     // CoCo 3) must not change how this machine boots, so it is loaded only with --rom:cart=FILE or the ROM Manager.
     [MachineRom("cart", Required = false,
         Description = "Cartridge ROM (8 or 16 KB) at $C000-$FEFF, e.g. HDB-DOS for DriveWire over the Becker port (hdbdw3bck.rom, with --becker). Loaded only when given (--rom:cart=FILE).",
         Sizes = new[] { 0x2000, 0x4000 })]
+    [MachineHelp("Coco")]
     public sealed class Coco2Machine : Coco12MachineBase
     {
         /// <summary>Construct a TRS-80 Color Computer 2 (CoCo 2).</summary>

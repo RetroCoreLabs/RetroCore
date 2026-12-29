@@ -21,6 +21,7 @@ using RetroCore.Chips.MOS.VIA.MOS6522;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.MOS6502;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Help;
 using RetroCore.Machines.CommodoreLCD.Roms;
 using RetroCore.SystemBus;
 
@@ -97,6 +98,7 @@ namespace RetroCore.Machines.CommodoreLCD
     [MachineOption(Name = "app", Default = "monitor",
         Values = "basic|menu|wordproc|terminal|monitor",
         Description = "Built-in application to launch at boot: basic = BASIC 3.6, menu = the app picker, wordproc = word processor, terminal = the terminal, monitor = the recovery machine-language monitor (default cold-boot landing).")]
+    [MachineHelp("CommodoreLcd")]
     public sealed partial class CommodoreLcdMachine : MachineBase, IGraphicsMachine, IInputMachine, IMatrixKeyboardMachine, IVirtualKeyboardMachine, IConfigurableMachine, IPointerInputMachine, IAbsolutePointerMachine, IPersistentSessionMachine, IIecBusMachine, IIecTransportMachine, IPrinterMachine, IPrinterPortMachine
     {
         // ── Constants ──────────────────────────────────────────────────────
@@ -509,11 +511,13 @@ namespace RetroCore.Machines.CommodoreLCD
             if (_pendingLaunchPhase != LaunchPhase.Idle)
             {
                 spent += AdvancePendingLaunch(maxInstructions);
+                if (RunEnded) return spent;
             }
 
             if (_tapCount > 0 && spent < maxInstructions)
             {
                 spent += AdvancePendingTaps((int)(maxInstructions - spent));
+                if (RunEnded) return spent;
             }
 
             if (spent < maxInstructions)
@@ -523,6 +527,9 @@ namespace RetroCore.Machines.CommodoreLCD
 
             return spent;
         }
+
+        // After RunInstructions: the debugger or the host ended the run, so the next piece of it does not start.
+        private bool RunEnded => StopRequested || _cpu.StopMode != StopMode.NONE;
 
         /// <summary>
         /// Runs the processor for a budget of instructions, with no launch handling.
@@ -556,13 +563,13 @@ namespace RetroCore.Machines.CommodoreLCD
                         // this ROM's average instruction length.
                         DeviceScheduler?.ProcessTicks(cycles);
 
-                        executed++;
-
                         if (_cpu.StopMode != StopMode.NONE)
                         {
-                            EnterStoppedByCpu(_cpu.StopMode);
+                            EnterStoppedByCpu(_cpu.StopMode, _cpu.LastStopReason);
                             return executed;
                         }
+
+                        executed++;
                     }
 
                     // Saves a changed battery RAM; does nothing unless the host asked for it.
@@ -805,9 +812,10 @@ namespace RetroCore.Machines.CommodoreLCD
                 if (slice > _pendingLaunchRemaining) slice = _pendingLaunchRemaining;
                 if (slice < 1) slice = 1;
 
-                RunInstructions(slice);
-                _pendingLaunchRemaining -= slice;
-                spent += slice;
+                int ran = (int)RunInstructions(slice);
+                _pendingLaunchRemaining -= ran;
+                spent += ran;
+                if (RunEnded) return spent;
 
                 if (_pendingLaunchPhase == LaunchPhase.Establishing)
                 {
@@ -1311,8 +1319,8 @@ namespace RetroCore.Machines.CommodoreLCD
                 if (slice > TapSliceInstructions) slice = TapSliceInstructions;
                 if (slice < 1) slice = 1;
 
-                RunInstructions(slice);
-                spent += slice;
+                spent += RunInstructions(slice);
+                if (RunEnded) return spent;
 
                 long scansDone = _keyboard.ScanCount - _tapPhaseStartScan;
 

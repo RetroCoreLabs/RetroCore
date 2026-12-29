@@ -27,4 +27,10 @@
     <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
     <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
   </ItemGroup>
+
+  <!-- The machine's help (src/docs/architecture/machine-help.md). A set shared by several packages lies beside them. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Help\AtariST\*.md" LogicalName="MachineHelp/AtariST/%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

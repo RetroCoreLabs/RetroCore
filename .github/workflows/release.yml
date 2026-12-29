@@ -24,8 +24,9 @@ jobs:
       - name: version from tag
         shell: pwsh
         run: echo "VERSION=$($env:GITHUB_REF_NAME.TrimStart('v'))" >> $env:GITHUB_ENV
-      # The same publish as src/Apps/RetroCore.Desktop/build.bat. src/nuget.config reads the two
-      # values to log in to the RetroIO and RetroFrame packages on GitHub Packages.
+      # The settings are in src/Apps/RetroCore.Desktop/Properties/PublishProfiles/SingleFile.pubxml, the
+      # same as for build.sh and build.ps1. src/nuget.config reads the two values to log in to the
+      # RetroIO and RetroFrame packages on GitHub Packages.
       - name: publish the single exe
         working-directory: src
         env:
@@ -35,10 +36,8 @@ jobs:
           # (27 December 2026). The repository secret holds a login that may read those packages.
           RETROCORE_NUGET_TOKEN: ${{ secrets.RETROCORE_NUGET_TOKEN }}
         run: >
-          dotnet publish Apps/RetroCore.Desktop/RetroCore.Desktop.csproj -c Release -r win-x64 --self-contained true
-          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
-          -p:DebugType=none -p:DebugSymbols=false -p:TreatWarningsAsErrors=false
-          -p:Version=${{ env.VERSION }} -nodeReuse:false -o ${{ runner.temp }}/out
+          dotnet publish Apps/RetroCore.Desktop/RetroCore.Desktop.csproj -c Release -r win-x64
+          -p:PublishProfile=SingleFile -p:Version=${{ env.VERSION }} -nodeReuse:false -o ${{ runner.temp }}/out
       # The program ships as one file. Anything else in the folder is a fault in the publish, so the
       # release is not made.
       - name: check it is one file

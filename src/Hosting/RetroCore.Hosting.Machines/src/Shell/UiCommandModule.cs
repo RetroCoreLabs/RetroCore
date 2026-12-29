@@ -11,6 +11,7 @@ using System.Globalization;
 using RetroCore.Commands.Abstractions;
 using RetroCore.Hosting.Abstractions;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Help;
 
 namespace RetroCore.Hosting.Machines.Shell
 {
@@ -151,6 +152,51 @@ namespace RetroCore.Hosting.Machines.Shell
         public void SettingsCancel(ICommandContext ctx)
         {
             Answer(ctx, Window(ctx)?.CancelSettings());
+        }
+
+        /// <summary>Open the help window.</summary>
+        /// <param name="id">The catalogue id.</param>
+        /// <param name="chapter">The chapter.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.help.open", Description = "Open the help window: 'ui.help.open' for the machine that runs or is chosen, 'ui.help.open sun4m-lx install' for one chapter of a machine. Window app only (machine.help prints it in the console).")]
+        public void HelpOpen(
+            [Arg(Name = "id", Required = false, Description = "Catalogue id (see machine.list); empty for the machine that runs or is chosen")] string? id,
+            [Arg(Name = "chapter", Required = false, Description = "about, start, media, install, login, network, problems or reference")] string? chapter,
+            ICommandContext ctx)
+        {
+            string known = string.Empty;
+            if (!string.IsNullOrWhiteSpace(id) && !Known(ctx, id, out known)) return;
+            if (!string.IsNullOrWhiteSpace(chapter) && MachineHelpChapters.Find(chapter) == null)
+            {
+                ctx.Output.WriteError("ui: the help has no chapter '" + chapter + "'.");
+                return;
+            }
+
+            Answer(ctx, Window(ctx)?.OpenHelp(known, chapter ?? string.Empty));
+        }
+
+        /// <summary>Close the help window.</summary>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.help.close", Description = "Close the help window. Window app only.")]
+        public void HelpClose(ICommandContext ctx)
+        {
+            Answer(ctx, Window(ctx)?.CloseHelp());
+        }
+
+        /// <summary>Let the help open by itself, or not.</summary>
+        /// <param name="value">on or off.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.help.atstart", Description = "'off' ticks the help window's box \"Do not show again\": no machine's help opens by itself at its first start. 'on' takes the tick away. Saved. Window app only.")]
+        public void HelpAtStart([Arg(Name = "value", Description = "on or off")] string value, ICommandContext ctx)
+        {
+            bool on = string.Equals(value, "on", StringComparison.OrdinalIgnoreCase);
+            if (!on && !string.Equals(value, "off", StringComparison.OrdinalIgnoreCase))
+            {
+                ctx.Output.WriteError("ui: 'ui.help.atstart' takes on or off, not '" + value + "'.");
+                return;
+            }
+
+            Answer(ctx, Window(ctx)?.SetHelpAtStart(on));
         }
 
         /// <summary>Star a machine or take its star away.</summary>

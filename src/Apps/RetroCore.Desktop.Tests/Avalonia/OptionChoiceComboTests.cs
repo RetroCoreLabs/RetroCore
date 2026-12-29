@@ -7,8 +7,11 @@
 
 using System.Collections.Generic;
 
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.NUnit;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 using RetroCore.Abstractions.Machines;
 using RetroCore.Machines.Sun3;
@@ -98,6 +101,36 @@ namespace RetroCore.Desktop.Tests.Avalonia
             Assert.That(((TextBlock)panel.Children[0]).Text, Is.EqualTo("32"));
         }
 
+        /// <summary>
+        /// The closed dropdown shows the entry that is chosen, also after another one was chosen.
+        /// </summary>
+        [AvaloniaTest]
+        public void TheClosedDropdown_ShowsTheNewChoice()
+        {
+            ComboBox combo = OptionChoiceCombo.Build(Sun3Display(), "cgfour");
+            Window window = new Window { Content = combo, Width = 700, Height = 300 };
+            window.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                Assert.That(ShownTexts(combo), Does.Contain("cgfour"), "precondition: the first choice is drawn");
+
+                int next = -1;
+                for (int i = 0; i < combo.Items.Count; i++)
+                {
+                    if (((OptionChoiceCombo.OptionChoice)combo.Items[i]!).Value == "cgsix") next = i;
+                }
+                combo.SelectedIndex = next;
+                Dispatcher.UIThread.RunJobs();
+
+                Assert.That(ShownTexts(combo), Does.Contain("cgsix").And.Not.Contain("cgfour"));
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
         [AvaloniaTest]
         public void LongHelp_IsATooltip_AndShortHelpIsUnderTheSetting()
         {
@@ -116,6 +149,25 @@ namespace RetroCore.Desktop.Tests.Avalonia
             TextBlock tip = (TextBlock)ToolTip.GetTip(nameRow.Children[nameRow.Children.Count - 1])!;
             Assert.That(tip.Text, Is.EqualTo(page));
             Assert.That(((TextBlock)shortCard.Children[2]).Text, Is.EqualTo("Short help."));
+        }
+
+        /// <summary>
+        /// The texts drawn in the closed dropdown.
+        /// </summary>
+        /// <param name="combo">
+        /// The dropdown.
+        /// </param>
+        /// <returns>
+        /// The texts.
+        /// </returns>
+        private static List<string> ShownTexts(ComboBox combo)
+        {
+            List<string> texts = new List<string>();
+            foreach (Visual visual in combo.GetVisualDescendants())
+            {
+                if (visual is TextBlock text && text.IsVisible && !string.IsNullOrEmpty(text.Text)) texts.Add(text.Text);
+            }
+            return texts;
         }
 
         /// <summary>

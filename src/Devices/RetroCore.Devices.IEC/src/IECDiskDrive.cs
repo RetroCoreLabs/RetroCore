@@ -538,6 +538,17 @@ namespace RetroCore.Devices.IEC
             return true;
         }
 
+        /// <inheritdoc/>
+        protected override void OnTalkByteNotTaken()
+        {
+            // At 0 the channel was closed or opened again since; there is nothing to take back.
+            int c = _talkChannel & 0x0F;
+            if (_pos[c] > 0)
+            {
+                _pos[c]--;
+            }
+        }
+
         // ── Private methods ──
 
         // The line the drive's ROM leaves in the status after power-on and after the command

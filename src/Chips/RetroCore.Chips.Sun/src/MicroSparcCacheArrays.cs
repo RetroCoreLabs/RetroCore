@@ -225,6 +225,28 @@ namespace RetroCore.Chips.Sun
         }
 
         /// <summary>
+        /// Puts a byte the debugger wrote to main memory into the lines that hold its address.
+        /// </summary>
+        /// <param name="physicalAddress">
+        /// The address in main memory.
+        /// </param>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
+        public void UpdateByte(uint physicalAddress, byte value)
+        {
+            if (DataHit(physicalAddress))
+            {
+                WriteDataByte(physicalAddress, value);
+            }
+            if (InstructionHit(physicalAddress))
+            {
+                int shift = 8 * (3 - (int)(physicalAddress & 3));
+                WriteInstructionWord(physicalAddress, (ReadInstructionWord(physicalAddress) & ~(0xFFu << shift)) | ((uint)value << shift));
+            }
+        }
+
+        /// <summary>
         /// Marks the instruction cache line of a physical address as filled from it (6.0.3).
         /// </summary>
         /// <param name="physicalAddress">

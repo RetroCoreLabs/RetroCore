@@ -127,6 +127,9 @@ namespace RetroCore.Machines.PCAT
         Description = "The station (MAC) address in the NE2000's PROM: default (" + Ne2000DefaultMacText + "), or custom:XX:XX:XX:XX:XX:XX with six hex bytes. Changing it resets the machine.")]
     [MachineOption(Tab = MachineOptionTab.Ports, Name = RetroCore.Machines.Base.Network.HostNetworkOptions.Net, Default = "none",
         Values = RetroCore.Machines.Base.Network.HostNetworkOptions.NetValues,
+        ValueLabels = RetroCore.Machines.Base.Network.HostNetworkOptions.NetValueLabels,
+        ValueDescriptions = RetroCore.Machines.Base.Network.HostNetworkOptions.NetValueDescriptions,
+        ValueParameters = RetroCore.Machines.Base.Network.HostNetworkOptions.NetValueParameters,
         RequiresReset = false,
         Description = "Host networking for the NE2000 card: none = no wire (transmits dropped); pcap = bridge a real host adapter (needs a pcap driver; pick the adapter with net-device)."
             + RetroCore.Machines.Base.Network.HostNetworkOptions.PcapHelp)]
@@ -2342,6 +2345,11 @@ namespace RetroCore.Machines.PCAT
                     ? (byte)((cur & 0x0F) | (fmt << 4))
                     : (byte)((cur & 0xF0) | fmt);
                 _rtc.WriteRegisterDirect(0x10, cur);
+                // The equipment byte has the number of drives less one in bits 7-6. The 286's BIOS
+                // counts by it: with one drive there DOS takes A: for B: and asks for the diskette.
+                byte equipment = (byte)(_rtc.ReadRegisterDirect(0x14) & 0x3F);
+                if ((cur & 0x0F) != 0) equipment |= 0x40;
+                _rtc.WriteRegisterDirect(0x14, equipment);
                 _rtc.RecomputeChecksum();
 
                 // The CMOS now names a different drive, so fit that drive: a 360K drive has 40
@@ -3510,13 +3518,15 @@ namespace RetroCore.Machines.PCAT
                         // before.
                         int cycles = cpu.ExecuteOne();
 
-                        // A debugger breakpoint (or register watch) stopped the CPU in front
-                        // of an instruction: nothing ran, so the devices do not get a tick
-                        // and the run ends here, the way the other machines' run loops end
-                        // on CpuBase.StopMode. Without this the loop kept ticking the
-                        // devices with the CPU standing still at the breakpoint.
+                        // The debugger stopped the CPU: at a breakpoint in front
+                        // of an instruction, where nothing ran and cycles is 0, or right after the
+                        // instruction that hit a data breakpoint. The chips get what it took and the
+                        // run ends here, as in MachineBase.RunScheduled.
                         if (cpu.StopMode != RetroCore.CPU.Base.StopMode.NONE)
                         {
+                            scheduler.ProcessTicks(cycles);
+                            // A reset would clear the CPU's stop, so one that is due comes when the CPU goes on.
+                            if (_pendingPort92ResetClocks >= 0) _pendingPort92ResetClocks = Math.Max(0, _pendingPort92ResetClocks - cycles);
                             EnterStoppedByCpu(cpu.StopMode, cpu.LastStopReason);
                             return executed;
                         }

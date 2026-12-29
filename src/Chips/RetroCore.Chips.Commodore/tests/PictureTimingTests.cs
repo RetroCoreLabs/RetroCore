@@ -14,9 +14,18 @@ namespace RetroCore.Chips.Commodore.Tests
     /// At which dot of the line a register written in the middle of it is seen. The numbers are not in the
     /// Commodore manuals. H is the count (as in VHPOSR) in which Denise gets the word.
     /// </summary>
-    [TestFixture]
+    [TestFixture(false)]
+    [TestFixture(true)]
     public class PictureTimingTests
     {
+        // The same picture is asked of the original and of the advanced chip set.
+        private readonly bool _advanced;
+
+        public PictureTimingTests(bool advanced)
+        {
+            _advanced = advanced;
+        }
+
         private const int Line = 100;
         private const uint List = 0x1000;
         private const uint Black = 0xFF000000;
@@ -28,9 +37,9 @@ namespace RetroCore.Chips.Commodore.Tests
         private const int H = 0x54;
 
         // A black screen with a window, colour 1 white and sprite colour 17 red.
-        private static ChipSet Screen(int control)
+        private ChipSet Screen(int control)
         {
-            ChipSet set = new ChipSet();
+            ChipSet set = new ChipSet(_advanced);
             set.Set(AmigaRegister.BPLCON0, control);
             set.Set(AmigaRegister.BPLCON2, 0x24);
             set.Set(AmigaRegister.DIWSTRT, 0x2C81);
@@ -45,7 +54,7 @@ namespace RetroCore.Chips.Commodore.Tests
         }
 
         // Writes one register in count H of the line, by the copper, and gives back the picture.
-        private static uint[] WriteAtH(ChipSet set, int register, int value)
+        private uint[] WriteAtH(ChipSet set, int register, int value)
         {
             set.Poke(List,
                 AmigaRegister.BPL1PTH, (int)(Plane >> 16),
@@ -62,7 +71,7 @@ namespace RetroCore.Chips.Commodore.Tests
 
         private static uint Dot(uint[] picture, int dot) => ChipSet.Dot(picture, Line, dot);
 
-        private static void SpriteByHand(ChipSet set, int start, int wordA)
+        private void SpriteByHand(ChipSet set, int start, int wordA)
         {
             set.Set(AmigaRegister.SPR0POS, start >> 1);
             set.Set(AmigaRegister.SPR0POS + 2, start & 1);
@@ -70,7 +79,7 @@ namespace RetroCore.Chips.Commodore.Tests
             if (wordA != 0) set.Set(AmigaRegister.SPR0POS + 4, wordA);
         }
 
-        private static int LitDots(uint[] picture, int from, int to)
+        private int LitDots(uint[] picture, int from, int to)
         {
             int lit = 0;
             for (int dot = from; dot <= to; dot++)
@@ -85,7 +94,9 @@ namespace RetroCore.Chips.Commodore.Tests
         {
             uint[] picture = WriteAtH(Screen(0x0200), AmigaRegister.COLOR00, 0xF00);
             Assert.That(Dot(picture, (2 * H) - 9), Is.EqualTo(Black));
-            Assert.That(Dot(picture, (2 * H) - 8), Is.EqualTo(Red));
+            // Lisa shows it one high resolution dot later (not in the Commodore documents).
+            Assert.That(ChipSet.Dot(picture, Line, (2 * H) - 8, 0), Is.EqualTo(_advanced ? Black : Red));
+            Assert.That(ChipSet.Dot(picture, Line, (2 * H) - 8, 1), Is.EqualTo(Red));
         }
 
         // What a slot of the processor shows must be the same as a slot of the copper with the same count.
@@ -140,7 +151,7 @@ namespace RetroCore.Chips.Commodore.Tests
             Assert.That(seen != 0, Is.EqualTo(changes), "a colour changes in the two dots of the slot");
         }
 
-        private static uint[] RestOfThePicture(ChipSet set)
+        private uint[] RestOfThePicture(ChipSet set)
         {
             while (!set.Denise.HasNewFrame) set.Clock();
             return set.Denise.GetDisplayBuffer()!;
@@ -148,7 +159,7 @@ namespace RetroCore.Chips.Commodore.Tests
 
         // Every plane whose bit is set in the number is lit everywhere; all 32 colours differ. The beam is
         // at the end of the picture before, and the copper is on.
-        private static ChipSet PlaneScreen(int control, int planes, bool sprite)
+        private ChipSet PlaneScreen(int control, int planes, bool sprite)
         {
             ChipSet set = Screen(control);
             for (int i = 0; i < 32; i++) set.Set(AmigaRegister.COLOR00 + (i * 2), 0x123 + (i * 0x71));
@@ -232,7 +243,7 @@ namespace RetroCore.Chips.Commodore.Tests
         }
 
         // How many dots of the sprite are seen left of dot 250.
-        private static int MovedSprite(int before, int after)
+        private int MovedSprite(int before, int after)
         {
             ChipSet set = Screen(0x1200);
             SpriteByHand(set, before, 0xFFFF);
@@ -261,7 +272,7 @@ namespace RetroCore.Chips.Commodore.Tests
             Assert.That(LitDots(picture, 129, 448), Is.EqualTo(dots));
         }
 
-        private static void Fill(ChipSet set)
+        private void Fill(ChipSet set)
         {
             for (uint i = 0; i < 0x4000; i += 2) set.Poke(Plane + i, 0xFFFF);
         }

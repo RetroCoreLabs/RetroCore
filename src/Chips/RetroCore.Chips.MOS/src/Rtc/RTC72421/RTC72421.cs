@@ -6,7 +6,9 @@
 //
 
 using System;
+using System.Buffers.Binary;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Persistence;
 using RetroCore.Chips.Base;
 
 namespace RetroCore.Chips.MOS.Rtc.RTC72421
@@ -63,6 +65,10 @@ namespace RetroCore.Chips.MOS.Rtc.RTC72421
     /// The year in the chip line below is not from the manual, which carries no date for the
     /// part: it is the year the CMD HD, which has this chip, is said to have gone on sale.
     /// Not checked against a dated source.
+    ///
+    /// The battery (<see cref="IBatteryBackedMemory"/>): what is saved is not the time but how far the
+    /// clock is from the time source, with the control bits. A clock that was set goes on counting
+    /// while the machine is off. A stopped clock (STOP) keeps the moment it stopped at.
     /// </remarks>
     [Chip(32_768,
         Name = "RTC-72421",
@@ -70,7 +76,7 @@ namespace RetroCore.Chips.MOS.Rtc.RTC72421
         Manufacturer = "Epson",
         PartNumber = "RTC-72421",
         Year = 1990)]
-    public sealed class RTC72421 : ChipBase
+    public sealed class RTC72421 : ChipBase, IBatteryBackedMemory
     {
         // ── Fields ──
 
@@ -99,6 +105,9 @@ namespace RetroCore.Chips.MOS.Rtc.RTC72421
 
         // True when a digit was written since the digits were last taken from the count.
         private bool _digitsWritten;
+
+        // True when a program changed something the battery keeps.
+        private bool _batteryDirty;
 
         // ── Constants ──
 
@@ -194,6 +203,17 @@ namespace RetroCore.Chips.MOS.Rtc.RTC72421
         // last two digits of the year" (page 11).
         private const int CenturySplitYear = 80;
 
+        private const int FirstYear = 1900;
+
+        // The saved image: the offset and the stopped moment as 64-bit tick counts, low byte first, then
+        // the day-of-week shift, control register F and control register E.
+        private const int OffsetAt = 0;
+        private const int StoppedAt = 8;
+        private const int WeekdayAt = 16;
+        private const int ControlFAt = 17;
+        private const int ControlEAt = 18;
+        private const int BatteryImageSize = 19;
+
         // ── Constructors ──
 
         /// <summary>Makes the chip.</summary>
@@ -210,6 +230,25 @@ namespace RetroCore.Chips.MOS.Rtc.RTC72421
 
         /// <summary>The chip's own date and time now: the time source plus what was set.</summary>
         public DateTime Now => _stop ? _stoppedAt : _timeSource() + _offset;
+
+        /// <summary>
+        /// Gets or sets whether the year digits are the year minus 1900, with a tens digit that goes past
+        /// 9: 2026 is tens 12, ones 6. Off, they are the last two digits of the year.
+        /// </summary>
+        /// <remarks>
+        /// The tens register has four bits and the chip gives back what is written in it. The Amiga's
+        /// programs use it so: SetClock of Workbench 1.3 takes two plain digits below 78 for 1978.
+        /// </remarks>
+        public bool YearFrom1900 { get; set; }
+
+        /// <inheritdoc/>
+        public string NvramId => "rtc";
+
+        /// <inheritdoc/>
+        public int NvramSize => BatteryImageSize;
+
+        /// <inheritdoc/>
+        public bool NvramDirty => _batteryDirty;
 
         // ── Public methods ──
 
@@ -269,10 +308,7 @@ namespace RetroCore.Chips.MOS.Rtc.RTC72421
                 case RegControlE:
                     return _controlE;
                 default:
-                    return (byte)((_testBit ? TestBit : 0)
-                        | (_hours24 ? Hours24Bit : 0)
-                        | (_stop ? StopBit : 0)
-                        | (_resetBit ? ResetBit : 0));
+                    return ControlF();
             }
         }
 
@@ -306,6 +342,7 @@ namespace RetroCore.Chips.MOS.Rtc.RTC72421
                     WriteControlD(value);
                     break;
                 case RegControlE:
+                    _batteryDirty |= value != _controlE;
                     _controlE = value;
                     break;
                 default:
@@ -314,7 +351,77 @@ namespace RetroCore.Chips.MOS.Rtc.RTC72421
             }
         }
 
+        /// <inheritdoc/>
+        public byte[] GetNvramSnapshot()
+        {
+            byte[] image = new byte[BatteryImageSize];
+            BinaryPrimitives.WriteInt64LittleEndian(image.AsSpan(OffsetAt), _offset.Ticks);
+            BinaryPrimitives.WriteInt64LittleEndian(image.AsSpan(StoppedAt), _stoppedAt.Ticks);
+            image[WeekdayAt] = (byte)_weekdayShift;
+            image[ControlFAt] = ControlF();
+            image[ControlEAt] = _controlE;
+            return image;
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// An image of another length, or one that holds no possible date, is not taken.
+        /// </remarks>
+        public void LoadNvramSnapshot(ReadOnlySpan<byte> data)
+        {
+            if (data.Length != BatteryImageSize || data[WeekdayAt] > 6)
+            {
+                return;
+            }
+            long offset = BinaryPrimitives.ReadInt64LittleEndian(data.Slice(OffsetAt));
+            long stoppedAt = BinaryPrimitives.ReadInt64LittleEndian(data.Slice(StoppedAt));
+            // The chip counts a hundred years, so a true offset is never larger than that.
+            long limit = TimeSpan.TicksPerDay * 36525;
+            if (offset < -limit || offset > limit
+                || stoppedAt < DateTime.MinValue.Ticks || stoppedAt > DateTime.MaxValue.Ticks)
+            {
+                return;
+            }
+
+            _offset = new TimeSpan(offset);
+            _stoppedAt = new DateTime(stoppedAt);
+            _weekdayShift = data[WeekdayAt];
+            _controlE = (byte)(data[ControlEAt] & NibbleMask);
+            byte controlF = data[ControlFAt];
+            _testBit = (controlF & TestBit) != 0;
+            _hours24 = (controlF & Hours24Bit) != 0;
+            _stop = (controlF & StopBit) != 0;
+            // HOLD and RESET fall when the power goes: OKI data sheet of the MSM6242B, which has the same
+            // registers, pin CS1.
+            _hold = false;
+            _resetBit = false;
+            LoadDigits();
+        }
+
+        /// <inheritdoc/>
+        public void ClearNvramDirty()
+        {
+            _batteryDirty = false;
+        }
+
+        /// <inheritdoc/>
+        public void ClearClockBits(Span<byte> image)
+        {
+            if (image.Length == BatteryImageSize)
+            {
+                image.Slice(OffsetAt, ControlFAt - OffsetAt).Clear();
+            }
+        }
+
         // ── Private methods ──
+
+        private byte ControlF()
+        {
+            return (byte)((_testBit ? TestBit : 0)
+                | (_hours24 ? Hours24Bit : 0)
+                | (_stop ? StopBit : 0)
+                | (_resetBit ? ResetBit : 0));
+        }
 
         private static DateTime HostClock()
         {
@@ -350,6 +457,7 @@ namespace RetroCore.Chips.MOS.Rtc.RTC72421
             bool hours24 = (value & Hours24Bit) != 0;
             bool stop = (value & StopBit) != 0;
             bool reset = (value & ResetBit) != 0;
+            _batteryDirty |= value != ControlF();
 
             if (stop && !_stop)
             {
@@ -401,6 +509,7 @@ namespace RetroCore.Chips.MOS.Rtc.RTC72421
         // Makes the chip's time the given moment from now on.
         private void SetTime(DateTime moment)
         {
+            _batteryDirty = true;
             if (_stop)
             {
                 _stoppedAt = moment;
@@ -427,7 +536,7 @@ namespace RetroCore.Chips.MOS.Rtc.RTC72421
                     hour = 12;
                 }
             }
-            int year = now.Year % 100;
+            int year = YearFrom1900 ? now.Year - FirstYear : now.Year % 100;
 
             _digits[RegS1] = (byte)(now.Second % 10);
             _digits[RegS10] = (byte)(now.Second / 10);
@@ -440,7 +549,7 @@ namespace RetroCore.Chips.MOS.Rtc.RTC72421
             _digits[RegMo1] = (byte)(now.Month % 10);
             _digits[RegMo10] = (byte)(now.Month / 10);
             _digits[RegY1] = (byte)(year % 10);
-            _digits[RegY10] = (byte)(year / 10);
+            _digits[RegY10] = (byte)((year / 10) & NibbleMask);
             _digits[RegW] = (byte)(((int)now.DayOfWeek + _weekdayShift) % 7);
             _digitsWritten = false;
         }
@@ -480,7 +589,7 @@ namespace RetroCore.Chips.MOS.Rtc.RTC72421
                     hour += 12;
                 }
             }
-            year += year >= CenturySplitYear ? 1900 : 2000;
+            year += year >= CenturySplitYear ? FirstYear : 2000;
 
             if (second > 59 || minute > 59 || hour > 23 || month < 1 || month > 12
                 || day < 1 || day > DateTime.DaysInMonth(year, month) || _digits[RegW] > 6)

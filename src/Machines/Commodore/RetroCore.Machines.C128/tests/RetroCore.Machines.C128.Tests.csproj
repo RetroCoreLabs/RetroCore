@@ -18,6 +18,8 @@
     <Compile Include="..\..\..\..\eng\test-helpers\FakeCommodoreExpansionDevice.cs" Link="Helpers\FakeCommodoreExpansionDevice.cs" />
     <!-- An empty formatted 1541 disk image, kept in one place: the IEC device tests. -->
     <Compile Include="..\..\..\..\Devices\RetroCore.Devices.IEC\tests\BlankCbmDisk.cs" Link="Helpers\BlankCbmDisk.cs" />
+    <!-- GET# and INPUT# from BASIC: the same tests on the C64 and the C128. -->
+    <Compile Include="..\..\..\..\eng\test-helpers\BasicFileReadTests.cs" Link="Helpers\BasicFileReadTests.cs" />
     <!-- The PNG writer the GEOS bench saves its pictures with (one copy, shared with the Sun and PC tests). -->
     <Compile Include="..\..\..\Sun\RetroCore.Machines.Sun4m\tests\FrameProof.cs" Link="Helpers\FrameProof.cs" />
   </ItemGroup>

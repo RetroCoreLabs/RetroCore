@@ -7,6 +7,7 @@
 
 using RetroCore.Abstractions.Input;
 using RetroCore.Abstractions.Machines;
+using RetroCore.Machines.Base.Help;
 using RetroCore.Machines.Base;
 
 namespace RetroCore.Machines.AtariST
@@ -63,11 +64,13 @@ namespace RetroCore.Machines.AtariST
     [MachineRom("os", Required = true,
         Description = "Operating-system ROM — EmuTOS (emutos.img, the bundled GPL default) or original Atari TOS (tos.img: 192 KB TOS 1.x).",
         Files = new[] { "emutos.img", "etos256us.img", "etos256uk.img", "etos256.img", "tos.img", "tos206.img", "tos.rom", "tos206.rom" },
-        Sizes = new[] { 196608, 262144 })]
+        Sizes = new[] { 196608, 262144 },
+        TestedMd5 = "bbed709ea0828284ab1e9d8b23c89a53")]
     [MachineOption(Name = "rom", Default = "emutos", Values = "emutos|tos",
         Description = "OS ROM family: emutos (free GPL EmuTOS, bundled, the default) or tos (original Atari TOS from the ROMs folder).")]
     [MachineOption(Name = "monitor", Default = "monochrome", Values = "color|monochrome",
         Description = "Connected monitor (sensed on MFP GPIP7): monochrome boots 640x400 High; color boots 320x200x16 Low.")]
+    [MachineHelp("AtariST")]
     public sealed class AtariMegaSTMachine : AtariSTMachine
     {
         /// <summary>

@@ -90,7 +90,7 @@ namespace RetroCore.Abstractions.Machines
         /// <remarks>
         /// <para>Pipe-separated <c>value=parameters</c> pairs; the parameters of one choice are
         /// separated by <c>;</c>, each written <c>name:Label:int:MIN:MAX</c> or
-        /// <c>name:Label:text</c> (<see cref="MachineOptionParameter"/>). A choice with no entry needs
+        /// <c>name:Label:text</c>, with a default after it when it can be left out (<see cref="MachineOptionParameter"/>). A choice with no entry needs
         /// no values. Example:
         /// <c>"tcp-server=port:Port number:int:1:65535|tcp-client=host:Host name:text;port:Port number:int:1:65535"</c>.</para>
         /// <para>The setting's text is the choice and its values joined by <c>:</c>
@@ -163,6 +163,12 @@ namespace RetroCore.Abstractions.Machines
         /// options with <c>RequiresReset = false</c> live, without a reboot.
         /// </summary>
         public bool RequiresReset { get; init; } = true;
+
+        /// <summary>
+        /// True on a model that does not have the option its base class declares: a SPARCstation IPC
+        /// has two card slots where the SPARCstation 2 has three. The option is then not there at all.
+        /// </summary>
+        public bool NotOnThisModel { get; init; }
 
         /// <summary>
         /// The page of the settings window the option is shown on. Defaults to

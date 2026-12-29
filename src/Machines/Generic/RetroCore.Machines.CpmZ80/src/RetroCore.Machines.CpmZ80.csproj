@@ -17,4 +17,8 @@
     <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
     <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Help\CpmZ80\*.md" LogicalName="MachineHelp/CpmZ80/%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

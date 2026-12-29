@@ -19,6 +19,11 @@ namespace RetroCore.Machines.Base
     /// </summary>
     public sealed class IecDeviceMedia
     {
+        // The lowest number of a disk drive on the serial bus, and how many numbers the machines keep
+        // a disk for: 8 to 11.
+        private const int FirstDrive = 8;
+        private const int DrivesOnEveryMachine = 4;
+
         private IecDeviceMedia(IecDeviceKindInfo? kind)
         {
             Kind = kind;
@@ -28,8 +33,11 @@ namespace RetroCore.Machines.Base
         /// <summary>Gets what sort of device it is, or null when the machine does not list its kind.</summary>
         public IecDeviceKindInfo? Kind { get; }
 
-        /// <summary>Gets whether a disk can be put into it.</summary>
-        public bool TakesDisk => Kind != null && Kind.HasRemovableDisk;
+        /// <summary>
+        /// Gets whether a disk can be put into it: a drive on a number the machine keeps a disk for. A
+        /// CMD HD can sit on a higher number, where there is no place for its disk file.
+        /// </summary>
+        public bool TakesDisk { get; private set; }
 
         /// <summary>Gets whether a disk is in it.</summary>
         public bool IsMounted { get; private set; }
@@ -51,18 +59,27 @@ namespace RetroCore.Machines.Base
         public static IecDeviceMedia Of(IIecBusMachine bus, IStorageMountable? storage, IecDeviceSlotInfo device)
         {
             // The device KIND says what sits here, not the number: a CMD HD is a drive on any number
-            // from 8 to 30, with a disk of its own that is never put in or taken out.
+            // from 8 to 30.
+            StorageSlotDescriptor? slot = FindDiskSlot(storage);
             IecDeviceMedia media = new IecDeviceMedia(FindKind(bus, device.KindId))
             {
-                SlotId = FindDiskSlot(storage),
-                Unit = device.DeviceNumber - 8,
+                SlotId = slot?.SlotId,
+                Unit = device.DeviceNumber - FirstDrive,
             };
-            if (!media.TakesDisk)
+            if (media.Kind == null || media.Kind.Category != IecDeviceCategory.Drive)
             {
-                bool isDrive = media.Kind != null && media.Kind.Category == IecDeviceCategory.Drive;
-                media.Text = isDrive ? "its own hard disk, nothing to mount" : "captured output";
+                media.Text = "captured output";
                 return media;
             }
+            // A machine that lists no slot still lets its built-in drives be asked: they are empty then.
+            int places = slot?.MaxUnits ?? DrivesOnEveryMachine;
+            if (media.Unit >= places)
+            {
+                media.Text = "no disk file on this number; attach the drive on a number from "
+                    + FirstDrive + " to " + (FirstDrive + places - 1);
+                return media;
+            }
+            media.TakesDisk = true;
             MountedMediaInfo? mounted = media.SlotId != null ? storage!.GetMountInfo(media.SlotId, media.Unit) : null;
             media.IsMounted = mounted.HasValue;
             media.Text = mounted.HasValue ? mounted.Value.Name : "(empty)";
@@ -82,7 +99,7 @@ namespace RetroCore.Machines.Base
             return null;
         }
 
-        private static string? FindDiskSlot(IStorageMountable? storage)
+        private static StorageSlotDescriptor? FindDiskSlot(IStorageMountable? storage)
         {
             if (storage == null)
             {
@@ -93,7 +110,7 @@ namespace RetroCore.Machines.Base
             {
                 if (slots[i].MediaCategory == MachineMediaType.Disks)
                 {
-                    return slots[i].SlotId;
+                    return slots[i];
                 }
             }
             return null;

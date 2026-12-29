@@ -28,4 +28,11 @@
     <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
     <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
   </ItemGroup>
+
+  <!-- The machines' help (src/docs/architecture/machine-help.md). Sparcstation is shared with other
+       SPARCstations, also in other packages, so it lies in the Sun folder. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\Help\Sun\*.md" LogicalName="MachineHelp/Sun/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\Help\Sparcstation\*.md" LogicalName="MachineHelp/Sparcstation/%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

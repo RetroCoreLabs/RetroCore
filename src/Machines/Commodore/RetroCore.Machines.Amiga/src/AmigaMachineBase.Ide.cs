@@ -25,6 +25,9 @@ namespace RetroCore.Machines.Amiga
         private const string IdeSlot = "ide";
         private const string IdeOption = "--ide=";
 
+        // For each drive what Kickstart cannot read of its disk, in words for the user, or null.
+        private readonly string?[] _unreadEnds = new string?[2];
+
         internal GayleIdePort Ide => _board.Ide;
 
         private void ConnectIde()
@@ -66,6 +69,7 @@ namespace RetroCore.Machines.Amiga
                     mountFileHandler: MountIdeDiskFile,
                     unmountHandler: UnmountIdeDisk,
                     isMountedHandler: unit => _board.Ide.Bus.HasDevice(unit));
+                Storage.SetMountNote(IdeSlot, unit => _unreadEnds[unit]);
                 return;
             }
             for (int unit = 0; unit < 2; unit++) Storage.Unmount(IdeSlot, unit);
@@ -101,9 +105,11 @@ namespace RetroCore.Machines.Amiga
         private bool AttachIdeDisk(int unit, long diskBytes)
         {
             UnmountIdeDisk(unit);
-            AtaHardDisk disk = new AtaHardDisk(AtaDiskConfig.FromBytes(diskBytes, model: "RETROCORE IDE"), deviceId: unit);
+            AtaDiskConfig config = AtaDiskConfig.FromBytes(diskBytes, model: "RETROCORE IDE");
+            AtaHardDisk disk = new AtaHardDisk(config, deviceId: unit);
             if (!AddController(IdeController(unit), disk)) return false;
             _board.Ide.Bus.AttachDevice(disk, unit);
+            _unreadEnds[unit] = AmigaHardDiskImage.UnreadEndNote(diskBytes, config);
             return true;
         }
 
@@ -118,6 +124,7 @@ namespace RetroCore.Machines.Amiga
             StorageManager.Unmount(IdeController(unit), 0);
             RemoveController(IdeController(unit));
             _board.Ide.Bus.DetachDevice(unit);
+            _unreadEnds[unit] = null;
             return true;
         }
     }

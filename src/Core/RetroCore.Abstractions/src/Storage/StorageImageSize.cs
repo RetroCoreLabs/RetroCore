@@ -9,7 +9,8 @@ namespace RetroCore.Abstractions.Storage
 {
     /// <summary>
     /// One size of new, empty disk image a drive offers: an id, a name for a picker, and the exact
-    /// cylinders, heads and sectors per track of the disk the guest will see.
+    /// cylinders, heads and sectors per track of the disk the guest will see, or only its number of
+    /// sectors for a drive that has no other measure.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -53,6 +54,34 @@ namespace RetroCore.Abstractions.Storage
             Cylinders = cylinders;
             Heads = heads;
             SectorsPerTrack = sectorsPerTrack;
+            SectorCount = (long)cylinders * heads * sectorsPerTrack;
+            FileExtension = null;
+        }
+
+        /// <summary>
+        /// Creates an entry for a drive that knows its disk only as a row of sectors (the CMD HD).
+        /// </summary>
+        /// <param name="id">
+        /// The stable id a command names.
+        /// </param>
+        /// <param name="displayName">
+        /// What a picker shows.
+        /// </param>
+        /// <param name="sectorCount">
+        /// Sectors on the disk.
+        /// </param>
+        /// <param name="fileExtension">
+        /// The only file name ending the drive takes, with its dot.
+        /// </param>
+        public StorageImageSize(string id, string displayName, long sectorCount, string fileExtension)
+        {
+            Id = id;
+            DisplayName = displayName;
+            Cylinders = 0;
+            Heads = 0;
+            SectorsPerTrack = 0;
+            SectorCount = sectorCount;
+            FileExtension = fileExtension;
         }
 
         /// <summary>
@@ -64,6 +93,11 @@ namespace RetroCore.Abstractions.Storage
         /// Gets what a picker shows.
         /// </summary>
         public string DisplayName { get; }
+
+        /// <summary>
+        /// Gets whether the disk has cylinders, heads and sectors per track. Without them the three are 0.
+        /// </summary>
+        public bool HasGeometry => Cylinders > 0;
 
         /// <summary>
         /// Gets the cylinders.
@@ -81,8 +115,18 @@ namespace RetroCore.Abstractions.Storage
         public int SectorsPerTrack { get; }
 
         /// <summary>
-        /// Gets the size of the disk in bytes: cylinders times heads times sectors per track times 512.
+        /// Gets the number of sectors on the disk.
         /// </summary>
-        public long Bytes => (long)Cylinders * Heads * SectorsPerTrack * SectorBytes;
+        public long SectorCount { get; }
+
+        /// <summary>
+        /// Gets the ending the name of the file must have, or null when the drive takes any.
+        /// </summary>
+        public string? FileExtension { get; }
+
+        /// <summary>
+        /// Gets the size of the disk in bytes.
+        /// </summary>
+        public long Bytes => SectorCount * SectorBytes;
     }
 }

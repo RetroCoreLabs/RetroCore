@@ -105,8 +105,8 @@ public sealed class SPARCDisassembler : DisassemblerBase
     /// every PROM instruction.
     /// </para>
     /// <para>
-    /// The physical read is a normal bus read, so it is seen by bus access watchers and
-    /// would trigger a device side effect if the PC pointed into device space.
+    /// The physical read is a debugger's look (<c>PeekPhysical32</c>): no device is read for real,
+    /// and an address where nothing answers latches no fault.
     /// </para>
     /// </remarks>
     /// <param name="address">
@@ -135,7 +135,14 @@ public sealed class SPARCDisassembler : DisassemblerBase
         {
             // A peek, not ReadPhysical32: no device read, no streamer record, and no unmapped
             // handler, which may latch a fault register or throw out of the disassembler.
-            return cpu.PhysicalBus!.PeekPhysical32(pa, space);
+            uint word = cpu.PhysicalBus!.PeekPhysical32(pa, space);
+            for (int i = 0; i < 4 && cpu.MemoryPath != null; i++)
+            {
+                // Code the program has just stored may still be in a copy-back cache only; the four bytes are in one line.
+                if (!cpu.MemoryPath.TryReadStoredForDebugger(pa + (uint)i, space, out byte stored)) break;
+                word = (word << 8) | stored;
+            }
+            return word;
         }
         return 0xFFFF_FFFFu;
     }

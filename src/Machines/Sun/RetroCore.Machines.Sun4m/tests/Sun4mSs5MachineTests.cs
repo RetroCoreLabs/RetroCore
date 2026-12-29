@@ -1002,6 +1002,15 @@ namespace RetroCore.Machines.Sun4m.Tests
 
         // The PC or a data address is virtual: translate it without side effects, then read DRAM
         // or the PROM. DEADBEEF when it does not translate or is neither.
+        // The one ROM the model does not start without. The ROMs of the screen cards are listed too.
+        private static MachineRomAttribute OnlyRequiredRom(Type model)
+        {
+            MachineRomAttribute[] roms = (MachineRomAttribute[])Attribute.GetCustomAttributes(model, typeof(MachineRomAttribute), inherit: false);
+            MachineRomAttribute[] required = Array.FindAll(roms, r => r.Required);
+            Assert.That(required, Has.Length.EqualTo(1), model.Name + " needs its own boot PROM and nothing else");
+            return required[0];
+        }
+
         /// <summary>
         /// The SS5 is in the machine list, and the host's path works: built with no PROM, it
         /// loads ss5.bin from the ROMs folder and shows the PROM's output on its ttya console.
@@ -1013,12 +1022,7 @@ namespace RetroCore.Machines.Sun4m.Tests
             Assert.That(entry, Is.Not.Null, "no [Machine], so the host does not list it");
             Assert.That(entry!.Id, Is.EqualTo("sun4m-ss5"));
             Assert.That(entry.FolderName, Is.EqualTo("Sun4m"));
-            // Two ROM slots: the boot PROM, which it needs, and the screen card's own PROM.
-            Attribute[] slots = Attribute.GetCustomAttributes(typeof(Sun4mSs5Machine), typeof(MachineRomAttribute), inherit: false);
-            Assert.That(slots, Has.Length.EqualTo(2));
-            MachineRomAttribute rom = (MachineRomAttribute)slots[((MachineRomAttribute)slots[0]).Required ? 0 : 1];
-            Assert.That(rom.Files, Is.EqualTo(new[] { "ss5.bin" }));
-            Assert.That(rom.Required, Is.True);
+            Assert.That(OnlyRequiredRom(typeof(Sun4mSs5Machine)).Files, Is.EqualTo(new[] { "ss5.bin" }));
 
             // The host builds it with the parameterless constructor, then loads the PROM.
             Sun4mSs5Machine machine = (Sun4mSs5Machine)Activator.CreateInstance(typeof(Sun4mSs5Machine))!;
@@ -1057,9 +1061,7 @@ namespace RetroCore.Machines.Sun4m.Tests
             Assert.That(entry, Is.Not.Null, "no [Machine], so the host does not list it");
             Assert.That(entry!.Id, Is.EqualTo("sun4m-ss4"));
             Assert.That(entry.FolderName, Is.EqualTo("Sun4m"));
-            MachineRomAttribute? rom = (MachineRomAttribute?)Attribute.GetCustomAttribute(typeof(Sun4mSS4Machine), typeof(MachineRomAttribute), inherit: false);
-            Assert.That(rom, Is.Not.Null);
-            Assert.That(rom!.Files, Is.EqualTo(new[] { "ss4.bin" }));
+            Assert.That(OnlyRequiredRom(typeof(Sun4mSS4Machine)).Files, Is.EqualTo(new[] { "ss4.bin" }));
 
             Sun4mSS4Machine machine = (Sun4mSS4Machine)Activator.CreateInstance(typeof(Sun4mSS4Machine))!;
             Assert.That(machine.Config.ConfigId, Is.EqualTo("ss4"));

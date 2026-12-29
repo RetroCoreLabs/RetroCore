@@ -469,6 +469,32 @@ namespace RetroCore.CPU.MC68K
         /// </summary>
         public int WaitClocks;
 
+        /// <summary>
+        /// Clocks of one bus cycle without waits: 4 on a 68000 and 68010, 3 on a 68020.
+        /// </summary>
+        public int ClocksPerBusCycle;
+
+        /// <summary>
+        /// Word accesses a 68000 would have made so far in this instruction, also those a 68020 takes
+        /// from its cache. It splits the 68000 clock count in memory time and working time.
+        /// </summary>
+        public int WordsOf68000;
+
+        /// <summary>
+        /// The value of <see cref="FetchedAddress"/> when no long is held: no fetch is at an odd address.
+        /// </summary>
+        public const uint NothingFetched = 1;
+
+        /// <summary>
+        /// Address of the instruction long a 68020 fetched last, or <see cref="NothingFetched"/>.
+        /// </summary>
+        public uint FetchedAddress;
+
+        /// <summary>
+        /// The instruction long at <see cref="FetchedAddress"/>.
+        /// </summary>
+        public uint FetchedLong;
+
         // ── MMU plug-in (Option E architecture) ───────────────────────────
         // Translator: optional address-translation plug-in. When non-null,
         // MemoryAccess routes every access through it and dispatches the

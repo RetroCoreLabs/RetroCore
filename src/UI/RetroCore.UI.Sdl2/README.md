@@ -1,17 +1,17 @@
 # RetroCore.UI.Sdl2
 
-SDL2 glue between the `RetroCore.Cli.*` framework and runners
-that own an SDL window (`GraphicsMachineRunner` today, future
-SDL-hosted tools tomorrow). Thin classes — the heavy lifting lives in
+SDL3 glue between the `RetroCore.Cli.*` framework and a runner
+that owns an SDL window (`retrocore-cli`). The project and its classes
+keep the name `Sdl2` from the time they used SDL2. Thin classes — the heavy lifting lives in
 `RetroCore.UI.TextOverlay` (pure-C# state models) and
-`Emulated.SDL2Wrapper` (SDL2-CS P/Invoke).
+the package `SDL3-CS`.
 
 ## What it provides
 
 - `Sdl2DisplaySurface` — `IDisplaySurface` implementation that wraps an
   `IntPtr` SDL window handle owned by the runner. `Open` calls
-  `SDL.SDL_ShowWindow` / `SDL.SDL_RaiseWindow`; `Close` calls
-  `SDL.SDL_HideWindow`.
+  `SDL.ShowWindow` / `SDL.RaiseWindow`; `Close` calls
+  `SDL.HideWindow`.
 - `Sdl2OverlayState` — composes `ScrollbackBuffer` + `LineEditorState`,
   tracks the F12 toggle, classifies incoming SDL_Keycodes into
   "machine input" / "overlay navigation" / "text input". The runner
@@ -22,12 +22,13 @@ SDL-hosted tools tomorrow). Thin classes — the heavy lifting lives in
   into a `ScrollbackBuffer` with the appropriate `ScrollbackLineKind`
   tag. Pair it with `Sdl2OverlayState.Scrollback` so command output
   lands where the runner renders it.
+- `Sdl2TextPainter` — draws text with the terminal font inside the
+  program, so no font library and no font file is needed.
 
 ## What it does NOT do
 
-- **No pixel rendering.** No bitmap font, no SDL texture blits. The
-  runner paints the scrollback + line editor however it wants. That
-  avoids a hard choice between SDL_ttf / bitmap-font / SDL2_gfx.
+- **No layout of the overlay.** The runner paints the scrollback + line
+  editor where it wants, with `Sdl2TextPainter` for the text.
 - **No event pump.** The runner owns `SDL_PollEvent` and feeds
   keycodes / text input into `Sdl2OverlayState`.
 - **No prompter.** `ICommandPrompter` is runner-scoped UI; a
@@ -38,7 +39,8 @@ SDL-hosted tools tomorrow). Thin classes — the heavy lifting lives in
 - `RetroCore.Commands.Abstractions` — contracts.
 - `RetroCore.Hosting.Abstractions` — `IDisplaySurface`.
 - `RetroCore.UI.TextOverlay` — state models.
-- `Emulated.SDL2Wrapper` — SDL2-CS P/Invoke binding (local).
+- `RetroCore.Chips.Terminal` — the letters of `Sdl2TextPainter`.
+- `RetroCore.Hosting.Gamepads` — brings SDL3-CS and the SDL3 library.
 
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 

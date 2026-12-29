@@ -46,13 +46,17 @@ namespace RetroCore.Hosting.Machines.Input
     /// Windows were almost unusable that way.</para>
     /// <para><b>Rules.</b></para>
     /// <list type="bullet">
-    ///   <item><description>The mouse is captured as soon as the host pointer moves into the
-    ///   picture (no click), for every machine that takes a mouse, unless it places its pointer at
-    ///   the host position (an absolute pointer that is working), or <c>mouse.capture off</c>.</description></item>
+    ///   <item><description><see cref="Take"/> says when: on a click in the picture (the default,
+    ///   Ronny, 2026-12-29), when the pointer moves into it, or never. It counts for every machine
+    ///   that takes a mouse, unless the machine places its pointer at the host position (an absolute
+    ///   pointer that is working), or <c>mouse.capture off</c> was given for it.</description></item>
+    ///   <item><description>While a click is waited for (<see cref="WaitsForClick"/>) nothing of the
+    ///   mouse goes to the machine, and neither does the click that captures.</description></item>
     ///   <item><description>Ctrl+Alt+G (or Ctrl+Alt+End) releases it in both hosts; losing focus releases it
     ///   too.</description></item>
-    ///   <item><description>After a release it is captured again only when the pointer has left the
-    ///   picture and comes back in; otherwise it would be captured again at once.</description></item>
+    ///   <item><description>After a release only a new click captures again. With
+    ///   <see cref="MouseTake.Move"/> it is captured again when the pointer has left the picture and
+    ///   comes back in; otherwise it would be captured again at once.</description></item>
     /// </list>
     /// <para>Used on the host's UI thread only.</para>
     /// </remarks>
@@ -61,7 +65,12 @@ namespace RetroCore.Hosting.Machines.Input
         /// <summary>The text that tells the user how to get the mouse back.</summary>
         public const string ReleaseHint = "Ctrl+Alt+G releases the mouse";
 
+        /// <summary>The text that tells the user how to give the machine the mouse.</summary>
+        public const string ClickHint = "Click in the picture to use the mouse";
+
         private IHostPointerLock? _lock;
+        private MouseTake _take = MouseTake.Click;
+        private bool _clickBegun;
         private bool _captured;
         private bool _waitForLeave;
         private bool _enabled = true;
@@ -97,7 +106,26 @@ namespace RetroCore.Hosting.Machines.Input
         public bool IsCaptured => _captured;
 
         /// <summary>
-        /// Gets or sets a value indicating whether moving into the picture captures the mouse
+        /// Gets or sets when the mouse is captured: the program-wide choice. The host sets it from the
+        /// saved choice; <c>mouse.capture click|move|never</c> changes it for this run.
+        /// <see cref="MouseTake.Never"/> releases a captured mouse.
+        /// </summary>
+        public MouseTake Take
+        {
+            get
+            {
+                return _take;
+            }
+
+            set
+            {
+                _take = value;
+                if (value == MouseTake.Never) Release(waitForLeave: false);
+            }
+        }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the attached machine may capture the mouse at all
         /// (<c>mouse.capture on|off</c>, one line in a machine's .ini). On by default; set back to on
         /// when another machine is attached (<see cref="MachineChanged"/>), before its .ini runs.
         /// Turning it off releases a captured mouse.
@@ -162,18 +190,75 @@ namespace RetroCore.Hosting.Machines.Input
         }
 
         /// <summary>
+        /// Whether the machine gets the mouse on the next click in its picture. Until then the host
+        /// sends it no move and no button.
+        /// </summary>
+        /// <param name="machine">The attached machine, or null.</param>
+        /// <returns>True while a click is waited for.</returns>
+        public bool WaitsForClick(object? machine)
+        {
+            return _take == MouseTake.Click && MayCapture(machine);
+        }
+
+        /// <summary>
+        /// A button went down while <see cref="WaitsForClick"/>.
+        /// </summary>
+        /// <param name="inPicture">Whether the pointer is in the machine's picture.</param>
+        public void ButtonPressed(bool inPicture)
+        {
+            _clickBegun = inPicture;
+        }
+
+        /// <summary>
+        /// A button came up while <see cref="WaitsForClick"/>: says whether that was a click in the
+        /// picture. The host then calls <see cref="ClickInPicture"/>.
+        /// </summary>
+        /// <remarks>
+        /// The mouse is taken when the click is over, not when the button goes down: while a button is
+        /// down X11 gives the pointer to nobody else, and the release would reach the machine.
+        /// </remarks>
+        /// <param name="inPicture">Whether the pointer is in the machine's picture.</param>
+        /// <param name="buttonsStillDown">Whether another button is down.</param>
+        /// <returns>True when the click began and ended in the picture and no button is down.</returns>
+        public bool ButtonReleased(bool inPicture, bool buttonsStillDown)
+        {
+            if (buttonsStillDown) return false;
+            bool click = _clickBegun && inPicture;
+            _clickBegun = false;
+            return click;
+        }
+
+        /// <summary>
+        /// The user clicked in the machine's picture: captures the mouse when a click is waited for.
+        /// </summary>
+        /// <param name="machine">The attached machine, or null.</param>
+        /// <returns>True when the mouse was captured by this call.</returns>
+        public bool ClickInPicture(object? machine)
+        {
+            return WaitsForClick(machine) && Capture();
+        }
+
+        /// <summary>
         /// The host pointer moved into the machine's picture (or moves inside it): captures the
-        /// mouse when the rules allow.
+        /// mouse when the choice is <see cref="MouseTake.Move"/> and the rules allow.
         /// </summary>
         /// <param name="machine">The attached machine, or null.</param>
         /// <returns>True when the mouse was captured by this call.</returns>
         public bool PointerInPicture(object? machine)
         {
-            if (_captured || _waitForLeave || !_enabled || _lock == null || !AppliesTo(machine)) return false;
-            _captured = true;
-            _lock.Lock();
-            OnCaptureChanged?.Invoke(true);
-            return true;
+            return _take == MouseTake.Move && !_waitForLeave && MayCapture(machine) && Capture();
+        }
+
+        /// <summary>
+        /// Gets the line both hosts show when the mouse was released: how the machine gets it again.
+        /// </summary>
+        /// <returns>The line.</returns>
+        public string ReleasedText()
+        {
+            if (!_enabled || _take == MouseTake.Never) return "Mouse released.";
+            return _take == MouseTake.Click
+                ? "Mouse released. " + ClickHint + " again."
+                : "Mouse released. Move out of the picture and back in to capture it again.";
         }
 
         /// <summary>
@@ -186,8 +271,9 @@ namespace RetroCore.Hosting.Machines.Input
         }
 
         /// <summary>
-        /// The release key (<see cref="IsReleaseKey"/>): releases the mouse. Captured again only after the pointer has left the
-        /// picture and come back.
+        /// The release key (<see cref="IsReleaseKey"/>): releases the mouse. Captured again only by a
+        /// new click, or with <see cref="MouseTake.Move"/> after the pointer has left the picture and
+        /// come back.
         /// </summary>
         /// <returns>True when the mouse was captured and is released now.</returns>
         public bool ReleaseKeyPressed()
@@ -219,8 +305,22 @@ namespace RetroCore.Hosting.Machines.Input
             }
         }
 
+        private bool MayCapture(object? machine)
+        {
+            return !_captured && _enabled && _lock != null && AppliesTo(machine);
+        }
+
+        private bool Capture()
+        {
+            _captured = true;
+            _lock!.Lock();
+            OnCaptureChanged?.Invoke(true);
+            return true;
+        }
+
         private bool Release(bool waitForLeave)
         {
+            _clickBegun = false;
             if (!_captured) return false;
             _captured = false;
             _waitForLeave = waitForLeave;

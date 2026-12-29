@@ -332,6 +332,36 @@ namespace RetroCore.Desktop.Docking
         }
 
         /// <summary>
+        /// Gets which screen's tab is in front in the display dock: 0 the main display, 1 the first screen
+        /// tab and so on, -1 when another tab is.
+        /// </summary>
+        public int FrontScreen
+        {
+            get
+            {
+                IDockable? front = _displayDock?.ActiveDockable;
+                if (ReferenceEquals(front, _display)) return 0;
+                return front is ScreenTabViewModel tab ? _screenTabs.IndexOf(tab) + 1 : -1;
+            }
+        }
+
+        /// <summary>
+        /// Brings a screen's tab to the front, and its floating window when it has been floated.
+        /// </summary>
+        /// <param name="index">0 for the main display, 1 for the first screen tab; one that is not there gives the main display.</param>
+        public void BringScreenToFront(int index)
+        {
+            if (index < 1 || index > _screenTabs.Count)
+            {
+                BringDisplayToFront();
+                return;
+            }
+
+            SetActiveDockable(_screenTabs[index - 1]);
+            ActivateWindow(_screenTabs[index - 1]);
+        }
+
+        /// <summary>
         /// Gets the serial-port terminal tabs currently in the layout.
         /// </summary>
         public IReadOnlyList<TerminalTabViewModel> TerminalTabs

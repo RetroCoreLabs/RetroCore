@@ -124,9 +124,10 @@ Ctrl+Alt+J in both programs (never sent to the machine), and the `.ini` line
 - The window program: the pad thread writes only the inbox. The UI thread is the only writer
   of the engine's input queue; a claimed key goes into it as `ControllerKeyDown` /
   `ControllerKeyUp`, and the engine hands those to the router on the machine thread.
-- `retrocore-cli` has one thread: its SDL2 loop calls `SdlGamepadReader.Poll` and
+- `retrocore-cli` has one thread: its SDL3 loop calls `SdlGamepadReader.Poll` and
   `ControllerRouter.Update` once per frame, before the machine runs.
-- SDL3 is used for game pads only; the CLI's window, sound and keyboard stay on SDL2.
+- `retrocore-cli` uses SDL3 for its window, sound and keyboard too; the window program uses it for
+  game pads only.
 
 ## Settings
 

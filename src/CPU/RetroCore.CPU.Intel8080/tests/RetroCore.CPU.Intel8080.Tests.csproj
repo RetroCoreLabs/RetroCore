@@ -20,5 +20,7 @@
   <ItemGroup>
     <!-- Notes of what a CPU tells a debugger of its data accesses. -->
     <Compile Include="..\..\..\eng\test-helpers\LogicalAccessNotes.cs" Link="Helpers\LogicalAccessNotes.cs" />
+    <Compile Include="..\..\..\eng\test-helpers\LogicalAccessProgram.cs" Link="Helpers\LogicalAccessProgram.cs" />
+    <Compile Include="..\..\..\eng\test-helpers\LogicalDataBreakpointCheck.cs" Link="Helpers\LogicalDataBreakpointCheck.cs" />
   </ItemGroup>
 </Project>

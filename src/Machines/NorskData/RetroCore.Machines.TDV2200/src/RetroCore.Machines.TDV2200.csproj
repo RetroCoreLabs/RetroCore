@@ -24,4 +24,8 @@
     <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
     <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Motorola\src\RetroCore.Chips.Motorola.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Help\Tdv2200\*.md" LogicalName="MachineHelp/Tdv2200/%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

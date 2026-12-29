@@ -61,6 +61,9 @@ namespace RetroCore.Machines.Amiga.Keyboard
             HasFrontPrint = true,
         };
 
+        // Built in like the A500's, with the same keys. Print on the front of the pad keys: not known.
+        public static readonly AmigaKeyboardModel A1200 = new AmigaKeyboardModel("amiga1200", "Amiga 1200", s_a500American, s_a500Nordic);
+
         // The photograph has a pink tint. The step from the light keys to the dark ones is that of the
         // A500; whether the shade is the same is not known.
         public static readonly AmigaKeyboardModel A2000 = new AmigaKeyboardModel("amiga2000", "Amiga 2000", s_a500American, s_a500Nordic)

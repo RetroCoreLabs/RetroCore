@@ -35,8 +35,32 @@ the clock of the computer is: it counts the bus clocks as time
 | `1571cr-rom.318047-02.bin` (the C128D's built-in 1571) | 32,768 | `f9158328494b3e269f86ef419792c2e5` | `14ee7a0fb7e1c59c51fbf781f944387037daa3ee` | the same zimmers.net folder, which lists it at this size and calls that dump suspicious (the same as 318047-01) |
 
 Checksums measured 2026-11-16 on the files in the user's folder. Licence: not known (Commodore's
-copyright; the archive states none). The high-level drives (`IECDiskDrive`) need no ROM, and no
-1541 ROM is loaded anywhere.
+copyright; the archive states none). The high-level drives (`IECDiskDrive`) need no ROM.
+
+**CMD HD boot ROM** (used only by `CmdHdDrive`). The user supplies it; it is not in this package. It goes
+into the folder `Drives/CMDHD/ROMs` of the data folder under this name, and the size is checked. Without it
+no drive is attached, and the message names the file, the size and the folder.
+
+| File | Size | MD5 | SHA-1 |
+|---|---|---|---|
+| `cmd_hd_bootrom_v280.bin` | 32,768 | `d0d97a52d3455aac4e23afcfadaa3a59` | `defd8bc04a52904b8a3560f11c82126619513a10` |
+
+It is licensed software that is still sold.
+
+## The hard disk of a CMD HD
+
+The disk is a file with a name ending in `.dhd`: the sectors of the disk, 512 bytes each, and nothing else. On
+device 8 to 11 it goes in and out through the storage slot `drive`, like the disk of every other drive, and the
+drive offers four sizes for a new one (`HD-20`, `HD-40`, `HD-100`, `HD-200`). Every change of the disk turns the
+power of the drive off and on. One drive at a time can write to a file; a second one is refused.
+
+The number the drive is attached on is only its place in the list. On the bus it answers with the number kept
+on its own disk: 30 until its system is on the disk, 12 after CREATE SYS, until CMD's program HD-TOOLS sets
+another one (menu 1). A SWAP button makes it 8 or 9.
+
+`CmdHdDrive.FrontPanel` holds the buttons and lamps of its front; the IEC Devices window draws them and
+`machine.iec.press` presses them. Two of the buttons are RESET with others held: install mode (SWAP 8 and
+SWAP 9) and configuration mode (WRITE PROTECT).
 
 **Commodore MPS-803 printer** (`CommodoreMpsPrinter`): needs no ROM. Its own 7 x 6 dot font is not
 used yet; text is drawn in a Courier stand-in. No search for a dump of that font has been made.

@@ -61,5 +61,42 @@ namespace RetroCore.Hosting.Abstractions
         /// not on disk, a saved option the machine refused).
         /// </param>
         void ApplyToAttached(object machine, MachineCatalogueEntry? entry, List<string> notes);
+
+        /// <summary>
+        /// Notes in the setup in use which cartridge is in the machine, after a command put one in.
+        /// </summary>
+        /// <param name="machine">
+        /// The attached machine.
+        /// </param>
+        /// <param name="entry">
+        /// Its board, or null when it was attached without one.
+        /// </param>
+        /// <param name="path">
+        /// Full path of the cartridge file, or null when the port is empty now.
+        /// </param>
+        void RecordCartridge(object machine, MachineCatalogueEntry? entry, string? path);
+
+        /// <summary>
+        /// Remembers what a machine was given beside its saved settings (<c>machine.start --args</c>,
+        /// the program's command line), so that <c>machine.setup.save</c> can save it.
+        /// </summary>
+        /// <param name="machine">The machine. What it was given is forgotten when another machine is given something.</param>
+        /// <param name="args">The arguments, as the machine took them.</param>
+        void RememberGivenArguments(object machine, string[] args);
+
+        /// <summary>
+        /// Notes the disk in one drive in the running settings, so the machine has it again at its next
+        /// start. As with every other setting, the setup on disk changes only when it is saved.
+        /// </summary>
+        /// <param name="machine">The running machine.</param>
+        /// <param name="entry">Its board, or null when it was attached without one.</param>
+        /// <param name="slotId">The storage slot.</param>
+        /// <param name="unit">The unit within the slot.</param>
+        /// <param name="path">The image file or folder, or null when the drive is empty now.</param>
+        /// <param name="readOnly">Whether it was mounted read-only.</param>
+        /// <param name="deviceType">The device type the unit holds on a slot with device types, else null.</param>
+        /// <param name="driveModel">The drive model of that type, else null.</param>
+        /// <returns>False when this host keeps no settings.</returns>
+        bool KeepDisk(object machine, MachineCatalogueEntry? entry, string slotId, int unit, string? path, bool readOnly, string? deviceType, string? driveModel);
     }
 }

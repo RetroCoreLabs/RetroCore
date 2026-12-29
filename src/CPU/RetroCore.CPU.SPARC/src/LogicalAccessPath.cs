@@ -84,6 +84,17 @@ internal sealed class LogicalAccessPath : ISparcMemoryPath
         return done;
     }
 
+    /// <inheritdoc/>
+    public void UpdateCachesForDebugger(uint virtualAddress, uint physicalAddress, int space, byte value)
+        => _path?.UpdateCachesForDebugger(virtualAddress, physicalAddress, space, value);
+
+    /// <inheritdoc/>
+    public bool TryReadStoredForDebugger(uint physicalAddress, int space, out byte value)
+    {
+        value = 0;
+        return _path != null && _path.TryReadStoredForDebugger(physicalAddress, space, out value);
+    }
+
     // The accesses of MemoryAccess when the machine has no memory path: through the translator, or straight on the bus.
     private bool ReadWithoutPath(uint address, AccessKind kind, int asi, int sizeBytes, out uint value, out TranslationFault fault)
     {

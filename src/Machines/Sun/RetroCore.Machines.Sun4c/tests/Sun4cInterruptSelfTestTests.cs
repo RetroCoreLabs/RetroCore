@@ -57,7 +57,7 @@ namespace RetroCore.Machines.Sun4c.Tests
         {
             Sun4cMachine m = new Sun4cMachine("ss2");
             string root = RetroCorePaths.GetMachineHome("Sun4c");
-            m.ConfigureFromArgs(new[] { "--display=cgsix" });
+            m.ConfigureFromArgs(new[] { "--slot1=turbogx+" });
             // The SS2 PROM is not kept in the repository; it is in the machine's ROM folder in the
             // data folder. Require fails the test, naming the file and the folder, when it is missing.
             TestRoms.Require(typeof(Sun4cMachine));

@@ -20,7 +20,7 @@ namespace RetroCore.Cli
     /// <c>System.IO.Hashing</c> package is pulled in.
     /// </summary>
     /// <remarks>
-    /// This lives in the SDL2 host (not the cross-host Cli framework) because
+    /// This lives in the SDL3 host (not the cross-host Cli framework) because
     /// it exists solely to serialise <c>SDL_RenderReadPixels</c> output for the
     /// <c>host.screenshot</c> debug command. It is debug / test infrastructure.
     /// </remarks>

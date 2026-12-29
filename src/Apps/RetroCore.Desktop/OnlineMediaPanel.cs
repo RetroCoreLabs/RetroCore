@@ -658,7 +658,7 @@ namespace RetroCore.Desktop
             {
                 Text = "OK downloads the file and uses it. Every download stays in " + _service.DownloadsRoot
                     + " exactly as the site sent it; Save to media folder also keeps a copy in this machine's own "
-                    + MediaTypeMap.Label(_request.Category).ToLowerInvariant() + " folder.",
+                    + _request.DescribeKinds() + " folder.",
                 Foreground = Themes.ThemeBrushes.SecondaryText,
                 TextWrapping = TextWrapping.Wrap,
                 FontSize = 11,
@@ -1100,7 +1100,7 @@ namespace RetroCore.Desktop
                 : (shown.Count == total
                     ? total.ToString("N0", CultureInfo.InvariantCulture) + " release(s)"
                     : shown.Count.ToString("N0", CultureInfo.InvariantCulture) + " of " + total.ToString("N0", CultureInfo.InvariantCulture) + " release(s) shown")
-                  + "  ·  full colour = takes " + MediaTypeMap.Label(_request.Category).ToLowerInvariant() + " images";
+                  + "  ·  full colour = takes " + _request.DescribeKinds() + " images";
             _clearFilters.IsVisible = !_filter.IsEmpty;
             _empty.IsVisible = shown.Count == 0;
             if (shown.Count == 0 && _empty.Children.Count >= 3 && _empty.Children[1] is TextBlock head && _empty.Children[2] is TextBlock hint)
@@ -1699,7 +1699,7 @@ namespace RetroCore.Desktop
             }
             try
             {
-                string saved = _service.SaveToMediaFolder(localPath, _request.Category);
+                string saved = _service.SaveToMediaFolder(localPath, _request.CategoryOf(localPath));
                 SetStatus("Saved to " + saved + ".");
                 FileSaved?.Invoke(saved);
             }

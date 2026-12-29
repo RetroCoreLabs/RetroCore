@@ -14,6 +14,8 @@
     <None Include="TestPrograms\*.tsv" CopyToOutputDirectory="PreserveNewest" />
     <!-- The empty disk image the drive tests make; one source for both test projects. -->
     <Compile Include="..\..\..\..\Devices\RetroCore.Devices.IEC\tests\BlankCbmDisk.cs" Link="BlankCbmDisk.cs" />
+    <!-- GET# and INPUT# from BASIC: the same tests on the C64 and the C128. -->
+    <Compile Include="..\..\..\..\eng\test-helpers\BasicFileReadTests.cs" Link="Helpers\BasicFileReadTests.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- The made-up expansion port device both Commodore machines' port tests use. -->

@@ -292,6 +292,44 @@ namespace RetroCore.Desktop.Hosting.Config
         }
 
         /// <summary>
+        /// Says whether a machine's help shall open by itself now, and remembers that it did.
+        /// </summary>
+        /// <param name="machineId">
+        /// The catalogue id of the machine that started.
+        /// </param>
+        /// <returns>
+        /// <see langword="true"/> the first time, unless "Do not show again" is ticked.
+        /// </returns>
+        public bool TakeHelpAtStart(string machineId)
+        {
+            if (_global.HelpAtStartOff) return false;
+            _global.HelpShownMachineIds = MachineHelpAtStart.Add(_global.HelpShownMachineIds, machineId, out bool isFirst);
+            if (isFirst) SaveGlobal();
+            return isFirst;
+        }
+
+        /// <summary>
+        /// Remembers the box "Do not show again" of the help window, and saves.
+        /// </summary>
+        /// <param name="off">
+        /// True when no machine's help shall open by itself.
+        /// </param>
+        public void SetHelpAtStartOff(bool off)
+        {
+            _global.HelpAtStartOff = off;
+            SaveGlobal();
+        }
+
+        /// <summary>
+        /// Forgets which machines' help has opened by itself, and saves: each opens it again at its next start.
+        /// </summary>
+        public void ClearHelpShown()
+        {
+            _global.HelpShownMachineIds = null;
+            SaveGlobal();
+        }
+
+        /// <summary>
         /// Forgets the machine used last, and saves.
         /// </summary>
         public void ClearLastMachine()

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Fixed
+- A breakpoint at the BDOS entry `0x0005` stops the machine in front of the call (2026-12-29). Before, the
+  machine did the call without a look at the breakpoints.
+
 ### Added — initial (diagnostic-runner) release
 
 - Package scaffolded from `src\eng\_template`.

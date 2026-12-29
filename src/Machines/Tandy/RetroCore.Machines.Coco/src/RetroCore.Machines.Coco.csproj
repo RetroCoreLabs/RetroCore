@@ -24,4 +24,10 @@
     <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
     <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
   </ItemGroup>
+
+  <!-- The machine's help (src/docs/architecture/machine-help.md). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Help\Coco\*.md" LogicalName="MachineHelp/Coco/%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

@@ -7,6 +7,7 @@
 
 using System;
 using RetroCore.Abstractions.Chips;
+using RetroCore.SystemBus.Memory;
 using RetroCore.SystemBus.Paging;
 using NUnit.Framework;
 
@@ -86,6 +87,36 @@ namespace RetroCore.SystemBus.Tests
             // The device answers at $D000 because it was promoted to I/O priority; with the
             // default $FF00 threshold it would have been left to base RAM instead.
             Assert.That(builder.PagedMemory!.ReadByte(0xD000), Is.EqualTo((byte)0x5A));
+        }
+
+        /// <summary>
+        /// The RAM behind the paging is empty after the bus is told to forget, as after a power cycle.
+        /// The ROM that lies over it keeps its contents.
+        /// </summary>
+        [Test]
+        public void ClearVolatileMemory_EmptiesTheRamBehindThePaging_AndKeepsTheRom()
+        {
+            FakeBankController controller = new FakeBankController();
+            byte[] rom = new byte[0x1000];
+            rom[0] = 0xA9;
+
+            MachineBuilder builder = new MachineBuilder();
+            builder.WithCpuType(CpuArchitecture.MOS6502);
+            builder.Memory()
+                .Ram(0x0000, 0x1FFFF, "RAM")
+                .BankedRegion("ROM", 0xE000, 0xEFFF).Rom(rom).OrRam().ControlledBy(controller);
+
+            SystemBus bus = builder.Build();
+            RAM ram = (RAM)builder.PagedMemory!.GetBaseRAM()!;
+            bus.WriteMemory(0x1234, 0x55);
+            ram.RawData[0x1FFFF] = 0x66;
+            Assert.That(bus.ReadMemory(0x1234), Is.EqualTo((byte)0x55));
+
+            bus.ClearVolatileMemory();
+
+            Assert.That(bus.ReadMemory(0x1234), Is.Zero);
+            Assert.That(ram.RawData[0x1FFFF], Is.Zero, "The part the processor reaches only through a bank must be empty too.");
+            Assert.That(rom[0], Is.EqualTo((byte)0xA9));
         }
 
         private sealed class FakeBankController : IBankController

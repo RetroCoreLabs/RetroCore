@@ -10,6 +10,7 @@ using System.IO;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Paths;
 using RetroCore.CPU.RiscV;
+using RetroCore.Machines.Base.Help;
 
 namespace RetroCore.Machines.RiscV
 {
@@ -44,6 +45,7 @@ namespace RetroCore.Machines.RiscV
         Tags = new[] { "risc-v", "riscv", "rv64", "rv64gc", "qemu-virt", "linux", "debian", "opensbi" })]
     [MachineOption(Name = RootPasswordOption, Default = "",
         Description = "Root's password for the login on the console. Root is locked in Debian's image; a password here goes on the kernel command line as the systemd credential passwd.plaintext-password.root, which systemd-firstboot sets at boot. Empty keeps root locked. No spaces or quotes. Changing it starts the machine again from the firmware.")]
+    [MachineHelp("RiscV")]
     public sealed class RiscV64DebianMachine : RiscVVirt
     {
         /// <summary>

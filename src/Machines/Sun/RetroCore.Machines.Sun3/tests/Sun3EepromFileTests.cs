@@ -93,7 +93,7 @@ namespace RetroCore.Machines.Sun3.Tests
         public void TheConsoleOfTheDisplaySetting_IsNotSaved()
         {
             Sun3Machine first = new Sun3Machine("60", LoopProm()) { NvramDirectoryOverride = _folder };
-            first.ConfigureFromArgs(new[] { "--display=none" });
+            first.ConfigureFromArgs(new[] { "--screen=off" });
             Assert.That(Read(first, Console), Is.EqualTo(OnSerialPortA));
             Write(first, MemoryToTest, 4);
             first.Stop();
@@ -109,7 +109,7 @@ namespace RetroCore.Machines.Sun3.Tests
         public void TheConsoleSoftwareChose_IsSaved()
         {
             Sun3Machine first = new Sun3Machine("60", LoopProm()) { NvramDirectoryOverride = _folder };
-            first.ConfigureFromArgs(new[] { "--display=bw" });
+            first.ConfigureFromArgs(new[] { "--screen=on" });
             Write(first, Console, OnSerialPortA);
             first.Stop();
 

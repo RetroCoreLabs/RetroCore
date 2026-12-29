@@ -7,6 +7,7 @@
 
 using RetroCore.Abstractions.Machines;
 using RetroCore.CPU.RiscV;
+using RetroCore.Machines.Base.Help;
 
 namespace RetroCore.Machines.RiscV
 {
@@ -17,6 +18,7 @@ namespace RetroCore.Machines.RiscV
     /// Load an ELF file built for qemu-system-riscv32 -machine virt -bios none (entry in RAM at
     /// 0x8000_0000 or above). The console is the UART at 0x1000_0000.
     /// </remarks>
+    [MediaDirectory(MachineMediaType.HardDisks, "HardDisks", RiscVVirt.HardDiskFolderDescription)]
     [Machine(
         Id = "riscv32-bare",
         DisplayName = "RISC-V 32 (bare metal)",
@@ -27,6 +29,7 @@ namespace RetroCore.Machines.RiscV
         WindowTitle = "RISC-V 32 (bare metal)",
         CpuClockHz = RiscVVirt.ClockHz,
         Tags = new[] { "risc-v", "riscv", "rv32", "qemu-virt", "bare-metal" })]
+    [MachineHelp("RiscV")]
     public sealed class RiscV32BareMachine : RiscVVirt
     {
         /// <summary>

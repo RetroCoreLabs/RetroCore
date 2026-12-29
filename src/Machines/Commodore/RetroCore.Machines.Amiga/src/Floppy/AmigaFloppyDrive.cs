@@ -14,7 +14,7 @@ namespace RetroCore.Machines.Amiga.Floppy
     // The motor of a drive started or stopped.
     internal delegate void FloppyMotorChanged(int drive, bool on);
 
-    // The processor clocks since power-on.
+    // The clocks of a 68000 (two in a colour clock) since power-on.
     internal delegate long ProcessorClocks();
 
     // One 3.5 inch double density drive as the board sees it: control lines from CIA-B port B, status
@@ -53,6 +53,7 @@ namespace RetroCore.Machines.Amiga.Floppy
         private readonly int _select;
         private readonly FloppyMotorChanged _motorChanged;
         private readonly ProcessorClocks _clocks;
+        private readonly bool _hasIdentity;
         private long _readyHeldUntil;
         private byte _lines = 0xFF;
 
@@ -68,8 +69,9 @@ namespace RetroCore.Machines.Amiga.Floppy
         private int _position;
         private bool _written;
 
-        public AmigaFloppyDrive(int number, FloppyMotorChanged motorChanged, ProcessorClocks clocks)
+        public AmigaFloppyDrive(int number, FloppyMotorChanged motorChanged, ProcessorClocks clocks, bool hasIdentity)
         {
+            _hasIdentity = hasIdentity;
             _clocks = clocks;
             _motorChanged = motorChanged;
             _number = number;
@@ -117,8 +119,8 @@ namespace RetroCore.Machines.Amiga.Floppy
             if (_disk == null || _disk.IsReadOnly) lines &= ~Protected;
             if (Cylinder == 0) lines &= ~TrackZero;
             // With the motor off this line carries the identity of the drive: always low for a 3.5 inch
-            // drive on the plug. The inside drive has no identity and goes high after a moment.
-            if (MotorOn ? IsReady : _number != 0 || _clocks() < _readyHeldUntil) lines &= ~Ready;
+            // drive. The inside drive of the A500 has no identity and goes high after a moment.
+            if (MotorOn ? IsReady : _hasIdentity || _clocks() < _readyHeldUntil) lines &= ~Ready;
             return (byte)lines;
         }
 

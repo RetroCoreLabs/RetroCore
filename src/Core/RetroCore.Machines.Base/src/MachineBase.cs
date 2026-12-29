@@ -1989,7 +1989,11 @@ namespace RetroCore.Machines.Base
         /// because another writer has it (the one-writer rule, DiskImageFile).
         /// </remarks>
         public string? MediaProblem(string slotId, int unit, string path)
-            => Storage.MediaProblem(slotId, unit, path) ?? StorageManager.OpenProblem(path);
+            => MediaProblem(slotId, unit, path, null);
+
+        /// <inheritdoc/>
+        public string? MediaProblem(string slotId, int unit, string path, string? deviceType)
+            => Storage.MediaProblem(slotId, unit, path, deviceType) ?? StorageManager.OpenProblem(path);
 
         /// <inheritdoc/>
         public string? MountNote(string slotId, int unit)

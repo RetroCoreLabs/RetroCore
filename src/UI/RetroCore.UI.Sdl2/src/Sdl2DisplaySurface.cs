@@ -7,15 +7,15 @@
 
 using System;
 using RetroCore.Hosting.Abstractions;
-using SDL2;
+using SDL3;
 
 namespace RetroCore.UI.Sdl2
 {
     /// <summary>
     /// <see cref="IDisplaySurface"/> implementation for an SDL window owned by
     /// the runner. Holds the <see cref="IntPtr"/> SDL window handle and uses
-    /// <see cref="SDL.SDL_ShowWindow"/> / <see cref="SDL.SDL_HideWindow"/> to
-    /// toggle visibility; <see cref="SDL.SDL_RaiseWindow"/> brings the window
+    /// <see cref="SDL.ShowWindow"/> / <see cref="SDL.HideWindow"/> to
+    /// toggle visibility; <see cref="SDL.RaiseWindow"/> brings the window
     /// to the front on <see cref="Open"/>.
     /// </summary>
     /// <remarks>
@@ -35,7 +35,7 @@ namespace RetroCore.UI.Sdl2
         private bool _isOpen;
 
         /// <summary>Construct a surface backed by an existing SDL window.</summary>
-        /// <param name="window">Handle returned by <see cref="SDL.SDL_CreateWindow"/>. Must not be <see cref="IntPtr.Zero"/>.</param>
+        /// <param name="window">Handle returned by <see cref="SDL.CreateWindow"/>. Must not be <see cref="IntPtr.Zero"/>.</param>
         /// <param name="startOpen">When <see langword="true"/>, the surface reports <see cref="IsOpen"/> = <see langword="true"/> at construction (i.e. the window was created visible).</param>
         public Sdl2DisplaySurface(IntPtr window, bool startOpen = true)
         {
@@ -71,9 +71,9 @@ namespace RetroCore.UI.Sdl2
         {
             if (machine == null) throw new ArgumentNullException(nameof(machine));
             if (_window == IntPtr.Zero) return;   // no window (yet): nothing to show
-            if (_isOpen) { SDL.SDL_RaiseWindow(_window); return; }
-            SDL.SDL_ShowWindow(_window);
-            SDL.SDL_RaiseWindow(_window);
+            if (_isOpen) { SDL.RaiseWindow(_window); return; }
+            SDL.ShowWindow(_window);
+            SDL.RaiseWindow(_window);
             _isOpen = true;
             SurfaceOpened? h = OnOpened;
             if (h != null) h(this, machine);
@@ -83,7 +83,7 @@ namespace RetroCore.UI.Sdl2
         /// Hands over the window, for a surface made with no window.
         /// </summary>
         /// <param name="window">
-        /// Handle returned by <see cref="SDL.SDL_CreateWindow"/>. Must not be <see cref="IntPtr.Zero"/>.
+        /// Handle returned by <see cref="SDL.CreateWindow"/>. Must not be <see cref="IntPtr.Zero"/>.
         /// </param>
         /// <param name="open">
         /// Whether the window counts as shown from now on.
@@ -106,7 +106,7 @@ namespace RetroCore.UI.Sdl2
         public void Close()
         {
             if (!_isOpen) return;
-            SDL.SDL_HideWindow(_window);
+            SDL.HideWindow(_window);
             _isOpen = false;
             SurfaceClosed? h = OnClosed;
             if (h != null) h(this);
@@ -118,7 +118,7 @@ namespace RetroCore.UI.Sdl2
             get
             {
                 if (_window == IntPtr.Zero) return 0;
-                SDL.SDL_GetWindowSize(_window, out int w, out _);
+                SDL.GetWindowSize(_window, out int w, out _);
                 return w;
             }
         }
@@ -129,7 +129,7 @@ namespace RetroCore.UI.Sdl2
             get
             {
                 if (_window == IntPtr.Zero) return 0;
-                SDL.SDL_GetWindowSize(_window, out _, out int h);
+                SDL.GetWindowSize(_window, out _, out int h);
                 return h;
             }
         }

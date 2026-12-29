@@ -101,6 +101,27 @@ namespace RetroCore.Hosting.Machines.Tests
             Assert.That(window.Calls, Is.EqualTo(new[] { "theme nosuch" }), "only the theme list is the window's own");
         }
 
+        /// <summary>The help window's commands reach the window, with the machine and the chapter checked first.</summary>
+        [Test]
+        public void Help_commands_reach_the_window()
+        {
+            FakeWindow window = new FakeWindow();
+            CliBootstrapResult r = Boot(window, out TestSink sink);
+
+            string[] lines = { "ui.help.open", "ui.help.open FAKEZ80", "ui.help.open fakez80 install", "ui.help.close", "ui.help.atstart off", "ui.help.atstart on" };
+            for (int i = 0; i < lines.Length; i++) r.Dispatcher.InvokeText(lines[i], r.Context);
+            Assert.That(sink.Errors, Is.Empty);
+            Assert.That(string.Join("|", window.Calls), Is.EqualTo("help  |help fakez80 |help fakez80 install|help close|help at start False|help at start True"));
+
+            string[] wrong = { "ui.help.open nosuch", "ui.help.open fakez80 nosuch", "ui.help.atstart maybe" };
+            for (int i = 0; i < wrong.Length; i++)
+            {
+                int before = sink.Errors.Count;
+                r.Dispatcher.InvokeText(wrong[i], r.Context);
+                Assert.That(sink.Errors.Count, Is.EqualTo(before + 1), wrong[i]);
+            }
+        }
+
         /// <summary>The Settings buttons, the favourite star and the question windows reach the window; a wrong word reaches nothing.</summary>
         [Test]
         public void Settings_favourites_and_dialogs_reach_the_window()
@@ -245,6 +266,12 @@ namespace RetroCore.Hosting.Machines.Tests
             public string? CancelSettings() => Note("cancel");
 
             public string? SetFavourite(string machineId, bool favourite) => Note("favourite " + machineId + " " + favourite);
+
+            public string? OpenHelp(string machineId, string chapterKey) => Note("help " + machineId + " " + chapterKey);
+
+            public string? CloseHelp() => Note("help close");
+
+            public string? SetHelpAtStart(bool on) => Note("help at start " + on);
 
             public IReadOnlyList<string> OpenDialogs()
             {

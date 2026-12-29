@@ -156,7 +156,7 @@ namespace RetroCore.Machines.Amiga.Tests
         }
 
         // One number for the whole picture, so that a failure does not print every dot.
-        private static int ScreenSum(Amiga500Machine machine)
+        private static int ScreenSum(AmigaMachineBase machine)
         {
             uint[] picture = machine.Display.GetDisplayBuffer()!;
             HashCode sum = default;
@@ -164,12 +164,12 @@ namespace RetroCore.Machines.Amiga.Tests
             return sum.ToHashCode();
         }
 
-        internal static (int X, int Y) Pointer(Amiga500Machine machine, uint intuition)
+        internal static (int X, int Y) Pointer(AmigaMachineBase machine, uint intuition)
         {
             return ((short)machine.Bus.ReadMemory16(intuition + PointerX), (short)machine.Bus.ReadMemory16(intuition + PointerY));
         }
 
-        internal static uint FindLibrary(Amiga500Machine machine, string name)
+        internal static uint FindLibrary(AmigaMachineBase machine, string name)
         {
             uint exec = machine.Bus.ReadMemory32(4);
             uint node = machine.Bus.ReadMemory32(exec + LibraryList);
@@ -181,7 +181,7 @@ namespace RetroCore.Machines.Amiga.Tests
             throw new InvalidOperationException(name + " is not in the system's list of libraries.");
         }
 
-        private static bool HasName(Amiga500Machine machine, uint address, string name)
+        private static bool HasName(AmigaMachineBase machine, uint address, string name)
         {
             for (int i = 0; i < name.Length; i++)
             {

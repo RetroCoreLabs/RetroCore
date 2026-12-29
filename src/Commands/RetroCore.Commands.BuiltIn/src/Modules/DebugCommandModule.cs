@@ -245,7 +245,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
             [Opt(Name = "count", Description = "Byte count (default 64).")] string count,
             ICommandContext ctx)
         {
-            if (!TryParseReadAddr(addr, out uint start, out bool physical)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
+            if (!TryParseMemoryAddr(addr, out uint start, out bool physical)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
             int n = ClampCount(TryParseIntOr(count, 64), min: 1, max: 65536);
             if (!SendOk<ReadMemoryResponseBody>(ctx, DapCommands.ReadMemory, MakeReadMemory(start, n, physical), "readMemory", out ReadMemoryResponseBody? body)) return;
             if (body == null) { ctx.Output.WriteLine("(no data)"); return; }
@@ -266,7 +266,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
             [Opt(Name = "words", Description = "The values are 16-bit words in the current number base, not hex bytes.")] bool words,
             ICommandContext ctx)
         {
-            if (!TryParseReadAddr(addr, out uint start, out bool physicalPrefix)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
+            if (!TryParseMemoryAddr(addr, out uint start, out bool physicalPrefix)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
             if (string.IsNullOrWhiteSpace(bytes)) { ctx.Output.WriteError(words ? "mem.write --words requires one or more words." : "mem.write requires a hex byte stream."); return; }
             // The values are the rest of the line as it was typed, the quotes too.
             bytes = bytes.Trim().Trim('"', '\'');
@@ -302,7 +302,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
             [Opt(Name = "as", Description = "write: print mem.write lines that can be run again, not a dump.")] string form,
             ICommandContext ctx)
         {
-            if (!TryParseReadAddr(addr, out uint start, out bool physical)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
+            if (!TryParseMemoryAddr(addr, out uint start, out bool physical)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
             physical |= physicalOption;
             bool asWrite = string.Equals(form, "write", StringComparison.OrdinalIgnoreCase);
             if (!asWrite && !string.IsNullOrWhiteSpace(form)) { ctx.Output.WriteError("mem.dump --as takes 'write', not '" + form + "'."); return; }
@@ -504,13 +504,14 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <summary>Set a data breakpoint / watchpoint (DAP <c>setDataBreakpoints</c>, merge with current list).</summary>
         [Command("watch.set", Description = "Set a data breakpoint (watchpoint). --mode read|write|readwrite (default: readwrite).", Aliases = new[] { "w", "wp" }, RequiresMachineThread = true)]
         public void WatchSet(
-            [Arg(Name = "addr", Description = "Watch address — any Numeric-parseable form.")] string addr,
+            [Arg(Name = "addr", Description = "Watch address — any Numeric-parseable form; 'phys:' in front watches the address on the bus.")] string addr,
             [Opt(Name = "mode", Description = "read | write | readwrite (default: readwrite).")] string mode,
             [Opt(Name = "if", Description = "Stop only when this holds, for example \"VALUE == 5\".")] string condition,
             [Opt(Name = "hits", Description = "Stop by the count of accesses: 3 (from the third), ==3, >3, %3 (every third).")] string hits,
             ICommandContext ctx)
         {
-            if (!TryParseAddr(addr, out uint a)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
+            if (!TryParseMemoryAddr(addr, out uint a, out bool physical)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
+            string prefix = physical ? PhysicalPrefix : string.Empty;
             if (!TryParseAccessMode(mode, out DapDataAccessType at, out string modeText))
             {
                 ctx.Output.WriteError("Unknown mode: " + mode + "  (use read | write | readwrite)");
@@ -520,17 +521,17 @@ namespace RetroCore.Commands.BuiltIn.Modules
             List<DataBreakpoint> existing = ListDataBreakpointsOrEmpty();
             existing.Add(new DataBreakpoint
             {
-                DataId = FormatAddr(a),
+                DataId = prefix + FormatAddr(a),
                 AccessType = at,
                 Condition = NullWhenEmpty(condition),
                 HitCondition = NullWhenEmpty(hits),
             });
             if (!SendOk<SetBreakpointsResponseBody>(ctx, DapCommands.SetDataBreakpoints, new SetDataBreakpointsRequest { Breakpoints = existing }, "setDataBreakpoints", out SetBreakpointsResponseBody? answer)) return;
-            if (!LastWasTaken(ctx, answer)) return;
-            ctx.Output.WriteLine("Watch set at " + Numeric.Num2Str(a, 4, false) + " (" + modeText + ")" + DescribeRules(condition, hits));
+            if (!LastWasTaken(ctx, answer, "No watch at " + prefix + Numeric.Num2Str(a, 4, false) + ": ")) return;
+            ctx.Output.WriteLine("Watch set at " + prefix + Numeric.Num2Str(a, 4, false) + " (" + modeText + ")" + DescribeRules(condition, hits));
         }
 
-        /// <summary>Clear all watchpoints (DAP <c>setDataBreakpoints</c> with empty list), or those at one address.</summary>
+        /// <summary>Clear all watchpoints (DAP <c>setDataBreakpoints</c> with empty list), or those at one address (with <c>phys:</c> in front only the physical one).</summary>
         [Command("watch.clear", Description = "Clear one (--addr X) or every data breakpoint (watchpoint).", Aliases = new[] { "wc" }, RequiresMachineThread = true)]
         public void WatchClear(
             [Opt(Name = "addr", Description = "Address to remove. Omit to clear all.")] string addr,
@@ -538,12 +539,13 @@ namespace RetroCore.Commands.BuiltIn.Modules
         {
             if (!string.IsNullOrWhiteSpace(addr))
             {
-                if (!TryParseAddr(addr, out uint a)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
+                if (!TryParseMemoryAddr(addr, out uint a, out bool onlyPhysical)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
                 List<DataBreakpoint> kept = ListDataBreakpointsOrEmpty();
                 int before = kept.Count;
                 for (int i = kept.Count - 1; i >= 0; i--)
                 {
-                    if (TryParseAddr(kept[i].DataId ?? "", out uint at) && at == a) kept.RemoveAt(i);
+                    if (TryParseMemoryAddr(kept[i].DataId ?? "", out uint at, out bool physical) && at == a
+                        && (!onlyPhysical || physical || kept[i].AddressSpace == DapDataAddressSpace.Physical)) kept.RemoveAt(i);
                 }
                 if (kept.Count == before)
                 {
@@ -1226,12 +1228,12 @@ namespace RetroCore.Commands.BuiltIn.Modules
 
         // The new breakpoint is the last one sent. The server refuses one it cannot set (an
         // unknown register, a condition it cannot read) and says why; the others are set.
-        private static bool LastWasTaken(ICommandContext ctx, SetBreakpointsResponseBody? answer)
+        private static bool LastWasTaken(ICommandContext ctx, SetBreakpointsResponseBody? answer, string what = "Not set: ")
         {
             if (answer?.Breakpoints == null || answer.Breakpoints.Count == 0) return true;
             Breakpoint last = answer.Breakpoints[answer.Breakpoints.Count - 1];
             if (last.Verified) return true;
-            ctx.Output.WriteError("Not set: " + (string.IsNullOrEmpty(last.Message) ? "the debugger server refused it" : last.Message));
+            ctx.Output.WriteError(what + (string.IsNullOrEmpty(last.Message) ? "the debugger server refused it" : last.Message));
             return false;
         }
 
@@ -1415,18 +1417,19 @@ namespace RetroCore.Commands.BuiltIn.Modules
 
         /// <summary>
         /// What stands in front of a physical address in a DAP memory reference (see
-        /// <see cref="ReadMemoryRequest.MemoryReference"/>), and in <c>mem.read</c> and <c>mem.dump</c>.
+        /// <see cref="ReadMemoryRequest.MemoryReference"/>), and in <c>mem.read</c>, <c>mem.dump</c>
+        /// and <c>watch.set</c>.
         /// </summary>
         private const string PhysicalPrefix = "phys:";
 
         /// <summary>
-        /// Parses the address of a memory look: as the program sees it, or physical with <c>phys:</c> in front.
+        /// Parses the address of a memory look or a watch: as the program sees it, or physical with <c>phys:</c> in front.
         /// </summary>
         /// <param name="s">The text typed.</param>
         /// <param name="value">The address.</param>
         /// <param name="physical">True when it is a physical address.</param>
         /// <returns>True when the text is an address.</returns>
-        private static bool TryParseReadAddr(string s, out uint value, out bool physical)
+        private static bool TryParseMemoryAddr(string s, out uint value, out bool physical)
         {
             physical = s.StartsWith(PhysicalPrefix, StringComparison.OrdinalIgnoreCase);
             return TryParseAddr(physical ? s.Substring(PhysicalPrefix.Length) : s, out value);

@@ -148,6 +148,16 @@ namespace RetroCore.Desktop
                 Environment.ExitCode = 1;
                 return;
             }
+            if (OperatingSystem.IsLinux())
+            {
+                System.Collections.Generic.IReadOnlyList<string> missing = MissingLibraries.Problems(MissingLibraries.IsThere);
+                if (missing.Count > 0)
+                {
+                    ShowStartProblems(missing);
+                    Environment.ExitCode = 1;
+                    return;
+                }
+            }
             StartupScript = startup.Script;
             StartupMachineId = startup.MachineId;
             FullSpeedRequested = startup.FullSpeed;

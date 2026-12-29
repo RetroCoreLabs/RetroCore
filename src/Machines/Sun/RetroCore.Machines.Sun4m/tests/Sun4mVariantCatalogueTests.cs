@@ -41,7 +41,9 @@ namespace RetroCore.Machines.Sun4m.Tests
             Assert.That(built.Config.CpuClockHz, Is.EqualTo((uint)machine.CpuClockHz));
 
             // The PROM list the catalogue shows is the one the model probes.
-            MachineRomAttribute? rom = (MachineRomAttribute?)Attribute.GetCustomAttribute(type, typeof(MachineRomAttribute), inherit: false);
+            // A model with a screen card also lists the card's ROM.
+            MachineRomAttribute[] roms = (MachineRomAttribute[])Attribute.GetCustomAttributes(type, typeof(MachineRomAttribute), inherit: false);
+            MachineRomAttribute? rom = Array.Find(roms, r => r.Slot == "prom");
             Assert.That(rom, Is.Not.Null, $"{type.Name} has no [MachineRom] of its own");
             Assert.That(rom!.Files, Is.EqualTo(built.Config.PromFileNames));
         }

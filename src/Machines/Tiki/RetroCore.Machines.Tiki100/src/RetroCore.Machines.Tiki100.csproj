@@ -22,4 +22,10 @@
     <ProjectReference Include="..\..\..\..\Hosting\RetroCore.Adapters.Console.Zilog\src\RetroCore.Adapters.Console.Zilog.csproj" />
     <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.WesternDigital\src\RetroCore.Chips.WesternDigital.csproj" />
   </ItemGroup>
+
+  <!-- The machine's help (src/docs/architecture/machine-help.md). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Help\Tiki\*.md" LogicalName="MachineHelp/Tiki/%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

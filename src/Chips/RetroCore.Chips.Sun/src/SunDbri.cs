@@ -7,6 +7,7 @@
 
 using System;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Base;
 using RetroCore.Common;
 
@@ -113,21 +114,22 @@ namespace RetroCore.Chips.Sun
     /// system memory through <see cref="DvmaReadWord"/>. REG8 shows the command being executed.
     /// Modelled commands:
     ///  - WAIT: clears P and stops.
-    ///  - PAUSE: it serves the long pipes, and no long pipe is modelled, so it continues at once.
+    ///  - PAUSE: it serves the long pipes; they are served as their commands run, so it continues at once.
     ///  - JMP: the second word is the new command pointer.
     ///  - IIQ: the second word is the new interrupt queue pointer; NULL disables interrupts.
     ///  - REX: reports its value; a no-op when I is clear.
-    ///  - SDP for a short pipe, DTS, SSP, CHI, NT, TE, CDEC, CDM and CDP: the chip stores what
+    ///  - SDP and CDP for a long pipe: see <see cref="SunDbriLongPipe"/>.
+    ///  - SDP for a short pipe, DTS, SSP, CHI, NT, TE, CDEC and CDM: the chip stores what
     ///    the command carries (the TEST 7 read-back on page 35 shows it does). DTS also keeps the
     ///    time-slot lists linked through the previous pipe it names (page 29), and CHI with bit 15
     ///    reports the CHI status at once (CHIL, page 42).
     /// <para><b>The CHI serial engine</b></para>
-    /// In CHI master mode with C set in REG0, <see cref="Tick"/> runs one 125 us frame: the
-    /// output time slots of short pipes sending fixed data go out on CHIDX, the
-    /// <see cref="ChiDevice"/> answers on CHIDR, and the input time slots of short pipes receiving
-    /// fixed data come in and report FXDT interrupts. CHI slave mode, long pipes (DMA), serial to
-    /// serial pipes and the TE and NT interfaces are not modelled; reaching one throws. Listed in
-    /// BUGS.md.
+    /// With C set in REG0 <see cref="Tick"/> runs one frame, at 8 kHz in CHI master mode and at the
+    /// rate of the <see cref="ChiDevice"/> in slave mode: the output time slots go out on CHIDX, from
+    /// short pipes sending fixed data and from long pipes, the device answers on CHIDR, and the input
+    /// time slots come in, to long pipes and as FXDT interrupts of short pipes receiving fixed data.
+    /// Serial to serial pipes and the TE and NT interfaces are not modelled. Listed in BUGS.md.
+    /// <para><b>Interrupts of a command</b></para>
     /// Bit 27 (I) of any command makes a CMDI interrupt on channel 38, with the opcode in
     /// bits 19 to 16 of the interrupt field and bits 15 to 0 of the command in 15 to 0 (page 40).
     /// <para><b>Interrupt queue (pages 38, 39)</b></para>
@@ -144,7 +146,7 @@ namespace RetroCore.Chips.Sun
     /// within <see cref="MaxCommandsPerRun"/> commands throws instead of looping for ever.
     /// <para><b>Not modelled, each failing loudly</b></para>
     /// Not modelled:
-    ///  - SDP for a long pipe (0 to 15), CDP for a short pipe, TEST, and the reserved opcode 0xF
+    ///  - CDP for a short pipe, TEST, and the reserved opcode 0xF
     ///    (page 22). Reaching one throws, naming the command and its address.
     ///  - the PIO pins: a REG2 read takes the PIO bits from the pins (page 20). A bit whose
     ///    enable is set reads what was written. A bit whose enable is clear reads what the
@@ -168,7 +170,7 @@ namespace RetroCore.Chips.Sun
         Manufacturer = "AT&T",
         PartNumber = "T5900FC")]
     [ChipRegisterMap(typeof(SunDbriRegister))]
-    public sealed class SunDbri : ChipBase, IMemoryDevice
+    public sealed class SunDbri : ChipBase, IMemoryDevice, IWakeableDevice, ISunDbriPipeHost
     {
         private readonly SunDbriIdCode _idCode;
 
@@ -205,6 +207,18 @@ namespace RetroCore.Chips.Sun
         private uint _cdec;
         private uint _cdm;
 
+        // Pipes 0 to 15.
+        private readonly SunDbriLongPipe[] _longPipes = new SunDbriLongPipe[16];
+
+        // The clock the machine drives the chip with, and how many of its clocks are left to the next
+        // CHI frame. Whole frames are counted when nothing gives a rate, so a machine or test that calls
+        // Tick itself gets one frame for each call.
+        private double _clockHz = ChiFrameRateHz;
+        private double _clocksToFrame = 1.0;
+
+        // One bit for each long pipe whose mode has been reported as not modelled.
+        private uint _reportedModes;
+
         // The CHI serial engine. Per short pipe that receives fixed data: the last value taken in,
         // the value before it, and whether one has been taken in since the pipe was set up; they
         // decide which values an FXDT interrupt reports (SDP bits 19 and 18, page 42).
@@ -235,6 +249,13 @@ namespace RetroCore.Chips.Sun
         /// The CHI frame rate in master mode: CHIFS is an 8 kHz output (Table 25, page 31).
         /// </summary>
         public const double ChiFrameRateHz = 8000.0;
+
+        /// <summary>
+        /// The clock a machine registers the chip with. It is the 24.576 MHz crystal of the codec the CHI
+        /// is made for: the frames of every rate made from that crystal then fall on a whole clock. The
+        /// chip sleeps from frame to frame.
+        /// </summary>
+        public const double SchedulerClockHz = 24_576_000.0;
 
         /// <summary>
         /// Interrupt channel of the CHI status (CHIL): channel 36 (page 38).
@@ -470,6 +491,10 @@ namespace RetroCore.Chips.Sun
             Name = name;
             _registerBase = registerBase;
             _idCode = new SunDbriIdCode(idCodeBase, name + " ID code");
+            for (int i = 0; i < _longPipes.Length; i++)
+            {
+                _longPipes[i] = new SunDbriLongPipe(this, (uint)i);
+            }
             Reset();
         }
 
@@ -713,20 +738,41 @@ namespace RetroCore.Chips.Sun
             }
         }
 
+        /// <inheritdoc/>
+        public void AttachWake(DeviceWake wake, double clockHz)
+        {
+            // The wake is not used: a sleep is never longer than a frame, and nothing the host does
+            // makes the next frame come sooner.
+            _clockHz = clockHz;
+            _clocksToFrame = clockHz / ChiFrameRateHz;
+        }
+
+        /// <inheritdoc/>
+        public long ClocksUntilWork() => Math.Max(0L, (long)Math.Ceiling(_clocksToFrame) - 1);
+
+        /// <inheritdoc/>
+        public override void Clock(in SchedulerTick tick)
+        {
+            _clocksToFrame -= tick.Clocks;
+            while (_clocksToFrame <= 0.0)
+            {
+                Tick();
+                _clocksToFrame += _clockHz / FrameRateHz();
+            }
+        }
+
         /// <summary>
-        /// One CHI frame (125 us): the output time slots go out on CHIDX, the CHI device answers on
+        /// One CHI frame (125 us in master mode): the output time slots go out on CHIDX, the CHI device answers on
         /// CHIDR, and the input time slots are taken in.
         /// </summary>
         /// <remarks>
         /// <para><b>When a frame runs</b></para>
         /// Only with C set in REG0 ("permit activation of the CHI interface", page 18) and the CHI
         /// in master mode (CHICM 3 or more, Table 25, page 31): the DBRI then makes CHICK and the
-        /// 8 kHz CHIFS itself, and the machine calls this at <see cref="ChiFrameRateHz"/>. Slave
+        /// 8 kHz CHIFS itself (<see cref="ChiFrameRateHz"/>). Slave
         /// mode (CHICM 0 or 1) takes CHICK and CHIFS from the CHI device: a frame runs when the
         /// device drives them (<see cref="ISunChiDevice.TryGetClock"/>), with the device's bit
-        /// times per frame, and nothing happens while it does not. The machine calls this at the
-        /// fixed <see cref="ChiFrameRateHz"/>, so a device frame rate other than 8 kHz throws: the
-        /// tick would run frames at the wrong rate.
+        /// times per frame and at its rate, and nothing happens while it does not.
         /// <para><b>Bit times per frame</b></para>
         /// 12.288 MHz divided by CHICM, over 8 kHz: CHICM 6 gives 256. BPF + 1 is the number of
         /// CHICK pulses when that is fewer (page 31). BPF 0 is taken as the whole frame: an
@@ -736,12 +782,13 @@ namespace RetroCore.Chips.Sun
         /// <para><b>Output</b></para>
         /// With XEN set in CDM, each time slot of the CHI output list (from the anchor pipe 16, by
         /// the next-pipe fields) sends LEN bits of its pipe, low-order bit first ("Short pipes
-        /// transmit LSB first", page 26). Only a short pipe sending fixed data (SDP mode 6, D set,
-        /// the data from SSP) is modelled; any other pipe throws.
+        /// transmit LSB first", page 26), or the next bits of a long pipe in transparent mode. A
+        /// short pipe must send fixed data (SDP mode 6, D set, the data from SSP); any other mode of
+        /// one throws. A long pipe in an HDLC mode drives nothing, which is written to the log.
         /// <para><b>Input</b></para>
         /// With REN set in CDM, each time slot of the CHI input list takes LEN bits, the first bit
-        /// received as the low-order bit (page 42). Only a short pipe receiving fixed data (SDP
-        /// mode 6, D clear) is modelled: its value goes to the FXDT interrupt as SDP bits 19 and 18
+        /// received as the low-order bit (page 42), or gives them to a long pipe in transparent mode.
+        /// A short pipe must receive fixed data (SDP mode 6, D clear): its value goes to the FXDT interrupt as SDP bits 19 and 18
         /// say (page 42). A bit time nobody drives reads 1, an ASSUMPTION: no document available
         /// here gives the CHIDR level, and the drivers treat a codec version read as 0xFF as "no
         /// codec", which is what a line pulled high gives. Each such bit counts in
@@ -758,14 +805,9 @@ namespace RetroCore.Chips.Sun
             if (chicm < 3)
             {
                 // Slave mode: CHICK and CHIFS come from the CHI device (Table 25, page 31).
-                if (ChiDevice == null || !ChiDevice.TryGetClock(out bits, out double frameRateHz))
+                if (ChiDevice == null || !ChiDevice.TryGetClock(out bits, out _))
                 {
                     return;
-                }
-                if (frameRateHz != ChiFrameRateHz)
-                {
-                    throw new NotSupportedException(
-                        $"{Name}: the CHI device clocks frames at {frameRateHz} Hz; the frame tick here runs at {ChiFrameRateHz} Hz only.");
                 }
                 if (bits > MaxChiBitsPerFrame)
                 {
@@ -845,10 +887,26 @@ namespace RetroCore.Chips.Sun
             _te = 0;
             _cdec = 0;
             _cdm = 0;
+            for (int i = 0; i < _longPipes.Length; i++)
+            {
+                _longPipes[i].Reset();
+            }
             Array.Clear(_fixedReceived);
             Array.Clear(_fixedReported);
             Array.Clear(_fixedHasValue);
             Array.Clear(_fixedHasReport);
+        }
+
+        // The rate of the CHI frames now. A slave without a clock has none: the DBRI then looks again
+        // after the time of an 8 kHz frame.
+        private double FrameRateHz()
+        {
+            if ((_reg0 & Reg0C) != 0 && ((_chi >> 16) & 0xFFu) < 3
+                && ChiDevice != null && ChiDevice.TryGetClock(out _, out double rate))
+            {
+                return rate;
+            }
+            return ChiFrameRateHz;
         }
 
         // Sends each time slot of the CHI output list (pages 29, 30).
@@ -866,7 +924,6 @@ namespace RetroCore.Chips.Sun
                 {
                     throw new NotSupportedException($"{Name}: CHI output time slot of pipe {pipe} has mode {(tsd >> 10) & 7u} (Table 23, page 29); only mode 0 is modelled.");
                 }
-                uint data = OutputData(pipe);
                 int length = (int)(tsd >> 24);
                 int cycle = (int)((tsd >> 14) & 0x3FFu);
                 // Transmit cycle n is the first bit time of the frame, cycle k (1 to n - 1) the k-th
@@ -878,9 +935,20 @@ namespace RetroCore.Chips.Sun
                     throw new NotSupportedException(
                         $"{Name}: CHI output time slot of pipe {pipe} at cycle {cycle}, {length} bits, does not fit a frame of {bits} bit times.");
                 }
-                for (int k = 0; k < length; k++)
+                if (pipe < 16)
                 {
-                    chidx[start + k] = (byte)((data >> k) & 1u);
+                    if (LongPipeMoves(pipe, sends: true))
+                    {
+                        _longPipes[pipe].Send(chidx.Slice(start, length));
+                    }
+                }
+                else
+                {
+                    uint data = OutputData(pipe);
+                    for (int k = 0; k < length; k++)
+                    {
+                        chidx[start + k] = (byte)((data >> k) & 1u);
+                    }
                 }
                 pipe = NextOutputPipe(pipe);
             }
@@ -909,6 +977,7 @@ namespace RetroCore.Chips.Sun
                     throw new NotSupportedException(
                         $"{Name}: CHI input time slot of pipe {pipe} at cycle {cycle}, {length} bits, does not fit a frame of {bits} bit times.");
                 }
+                bool toMemory = pipe < 16 && LongPipeMoves(pipe, sends: false);
                 uint value = 0;
                 for (int k = 0; k < length; k++)
                 {
@@ -918,14 +987,42 @@ namespace RetroCore.Chips.Sun
                         UndrivenChiBitReads++;
                         bit = 1;
                     }
-                    value |= (uint)bit << k;
+                    if (toMemory)
+                    {
+                        _longPipes[pipe].Receive(bit);
+                    }
+                    else
+                    {
+                        value |= (uint)bit << k;
+                    }
                 }
-                ReceiveFixed(pipe, value);
+                if (pipe >= 16)
+                {
+                    ReceiveFixed(pipe, value);
+                }
                 pipe = NextInputPipe(pipe);
             }
         }
 
-        // The data an output pipe sends: only a short pipe in fixed data mode is modelled.
+        // Whether a long pipe with a CHI time slot moves data in that direction. A pipe that is not set
+        // up yet does not, and one in an HDLC mode is not modelled; the SunOS driver uses HDLC on the
+        // ISDN interfaces only.
+        private bool LongPipeMoves(uint pipe, bool sends)
+        {
+            SunDbriLongPipe longPipe = _longPipes[pipe];
+            if (longPipe.IsTransparent && longPipe.Sends == sends)
+            {
+                return true;
+            }
+            if ((_reportedModes & (1u << (int)pipe)) == 0)
+            {
+                _reportedModes |= 1u << (int)pipe;
+                Logger.Log($"{Name}: long pipe {pipe} has a CHI time slot and its SDP {longPipe.Command:X8} does not fit it (not set up, the other direction, or a mode other than transparent); no data moves.", Logger.LogLevel.Warning);
+            }
+            return false;
+        }
+
+        // The data a short output pipe sends: only fixed data is modelled.
         private uint OutputData(uint pipe)
         {
             if (pipe >= 16 && _sdpValid[pipe - 16])
@@ -1122,7 +1219,7 @@ namespace RetroCore.Chips.Sun
                         _reg0 &= ~Reg0P;
                         break;
                     case OpPause:
-                        // Nothing to serve while no data pipe is modelled (SDP is not).
+                        // The long pipes are served when an SDP or CDP comes and in every frame.
                         _reg8 = pointer + 4;
                         break;
                     case OpRex:
@@ -1149,17 +1246,17 @@ namespace RetroCore.Chips.Sun
                         {
                             return;
                         }
-                        SetupDataPipe(command, operand1, pointer);
+                        SetupDataPipe(command, operand1);
                         _reg8 = pointer + 8;
                         break;
                     case OpCdp:
-                        // Page 27: valid for the long pipes 0 to 15 only. A pipe that has not met a
-                        // NULL pointer ignores it; no long pipe runs here (SDP refuses them).
+                        // Page 27: valid for the long pipes 0 to 15 only.
                         if ((command & 0x10u) != 0)
                         {
                             throw new NotSupportedException(
                                 $"{Name}: CDP {command:X8} at {pointer:X8} names short pipe {command & 0x1Fu}; it is valid for pipes 0 to 15 only (data sheet page 27).");
                         }
+                        _longPipes[command & 0xFu].Continue();
                         _reg8 = pointer + 4;
                         break;
                     case OpDts:
@@ -1224,15 +1321,15 @@ namespace RetroCore.Chips.Sun
             }
         }
 
-        // SDP (page 24 to 26): the pipe's parameters are stored. A long pipe moves data by DMA
-        // from its descriptor list; that is not modelled, so a long pipe fails loudly.
-        private void SetupDataPipe(uint command, uint descriptorPointer, uint at)
+        // SDP (page 24 to 26): the pipe's parameters are stored. A long pipe also starts on its list.
+        private void SetupDataPipe(uint command, uint descriptorPointer)
         {
             uint pipe = command & 0x1Fu;
             if (pipe < 16)
             {
-                throw new NotSupportedException(
-                    $"{Name}: SDP {command:X8} at {at:X8} sets up long pipe {pipe}; the DMA descriptor lists of the long pipes are not modelled.");
+                _reportedModes &= ~(1u << (int)pipe);
+                _longPipes[pipe].Setup(command, descriptorPointer);
+                return;
             }
             _sdp[pipe - 16] = command;
             _sdpPointer[pipe - 16] = descriptorPointer;
@@ -1310,6 +1407,32 @@ namespace RetroCore.Chips.Sun
             _reg1 |= Reg1MRR;
             SetInterruptLine(true);
         }
+
+        /// <inheritdoc/>
+        bool ISunDbriPipeHost.PipesMayRun => (_reg0 & (Reg0D | Reg0H)) == 0;
+
+        /// <inheritdoc/>
+        bool ISunDbriPipeHost.LittleEndianData => (_reg1 & Reg1BO) != 0;
+
+        /// <inheritdoc/>
+        bool ISunDbriPipeHost.TryReadWord(uint address, string what, out uint value)
+            => TryReadMasterWord(address, what, out value);
+
+        /// <inheritdoc/>
+        bool ISunDbriPipeHost.TryWriteWord(uint address, string what, uint value)
+        {
+            SunDbriDvmaWriteWord write = DvmaWriteWord
+                ?? throw new InvalidOperationException($"{Name}: no SBus write path (DvmaWriteWord) is connected.");
+            if (write(address, value) || write(address, value))
+            {
+                return true;
+            }
+            StopOnSbusError(address, what);
+            return false;
+        }
+
+        /// <inheritdoc/>
+        void ISunDbriPipeHost.PostPipeInterrupt(uint pipe, uint code, uint field) => PostInterrupt(pipe, code, field);
 
         // Writes one interrupt word into the queue and raises INTR* (pages 38, 39).
         private void PostInterrupt(uint channel, uint code, uint field)

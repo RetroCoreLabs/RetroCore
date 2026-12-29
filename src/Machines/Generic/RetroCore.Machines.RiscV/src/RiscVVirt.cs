@@ -79,6 +79,9 @@ namespace RetroCore.Machines.RiscV
     /// </remarks>
     [MachineOption(Tab = MachineOptionTab.Ports, Name = HostNetworkOptions.Net, Default = "none",
         Values = HostNetworkOptions.NetValues,
+        ValueLabels = HostNetworkOptions.NetValueLabels,
+        ValueDescriptions = HostNetworkOptions.NetValueDescriptions,
+        ValueParameters = HostNetworkOptions.NetValueParameters,
         RequiresReset = false,
         Description = "Host networking for the virtio-net card eth0: none = no wire (transmits dropped); pcap = bridge a real host adapter (needs a pcap driver; pick the adapter with net-device)."
             + HostNetworkOptions.PcapHelp)]
@@ -175,6 +178,12 @@ namespace RetroCore.Machines.RiscV
         /// PLIC source of the first virtio-mmio slot; slot n uses this plus n.
         /// </summary>
         public const int VirtioIrq = 1;
+
+        /// <summary>
+        /// What the hard disk folder of the machines without a disk of their own is for. The two Debian
+        /// machines declare the folder of their own disk instead.
+        /// </summary>
+        internal const string HardDiskFolderDescription = "Hard disk images for the virtio-blk disk vda (.img, .raw)";
 
         /// <summary>
         /// Storage slot and controller ID of the virtio-blk disk in the first virtio-mmio slot.
@@ -877,15 +886,19 @@ namespace RetroCore.Machines.RiscV
                         long room = Room((ulong)_cpu.TotalCycles, batch - i);
                         if (room <= 1) CountDeadlineStep();
                         i += room > 1 ? _cpu.ExecuteBlock((int)room) : _cpu.ExecuteOne();
-                        // A debugger breakpoint (or pause) stops the CPU before the instruction:
-                        // leave the loop so the host sees the stop, as every machine's Run does.
-                        if (_cpu.StopMode != StopMode.NONE) { executed += i; return executed; }
                         ulong now = (ulong)_cpu.TotalCycles;
                         // CLINT, UART and Sstc deadlines are in timebase ticks, the RTC's in nanoseconds.
                         if (now >= CyclesOf(_clint.NextDeadline)) _clint.Update();
                         if (now >= CyclesOf(_uart.NextDeadline)) _uart.Update();
                         if (now * _nsPerCycle >= _rtc.NextDeadline) _rtc.Update();
                         if (now >= CyclesOf(_cpu.State.Csrs.SupervisorTimerDeadline())) _cpu.State.Csrs.UpdateSupervisorTimer();
+                        // The debugger, as in MachineBase.RunScheduled. After the devices: a data breakpoint
+                        // stops after its instruction, and a deadline may have come with it.
+                        if (_cpu.StopMode != StopMode.NONE)
+                        {
+                            EnterStoppedByCpu(_cpu.StopMode, _cpu.LastStopReason);
+                            return executed + i;
+                        }
                         if (_cpu.State.stopMode == StopMode.WAIT)
                         {
                             i += (int)_cpu.SkipIdle(IdleGap(now, batch - i));
@@ -900,7 +913,7 @@ namespace RetroCore.Machines.RiscV
                 {
                     EnterHalted(_finish == SiFiveTestRequest.Pass ? "powered off" : "powered off, exit code " + _exitCode);
                 }
-                else
+                else if (RunState == MachineRunState.Running)
                 {
                     EnterStopped();
                 }

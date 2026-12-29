@@ -11,14 +11,19 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />
+    <None Include="..\licenses\*.txt" Pack="true" PackagePath="licenses\" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- SDL3 for the game pads only: the reader initialises the gamepad subsystem and nothing
-         else (no window, no video, no audio). SDL3-CS.Windows carries SDL3.dll for Windows. -->
+         else (no window, no video, no audio). The other three carry the SDL3 library itself. A
+         program that publishes for one system imports eng/build/OneSdlLibrary.targets. -->
     <PackageReference Include="SDL3-CS" />
     <PackageReference Include="SDL3-CS.Windows" />
+    <PackageReference Include="SDL3-CS.Linux" />
+    <PackageReference Include="SDL3-CS.MacOS" />
   </ItemGroup>
 </Project>

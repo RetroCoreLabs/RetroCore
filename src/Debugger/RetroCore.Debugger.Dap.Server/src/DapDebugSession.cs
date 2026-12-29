@@ -1553,7 +1553,7 @@ namespace RetroCore.Debugger.Dap.Server
                     // libdap-aligned parse: pulls (addr, space, pil) from the dataId
                     // string. Structured fields on the DataBreakpoint then take
                     // priority when present (non-default).
-                    if (!TryParseMemoryReference(bp.DataId, out uint addr, out var parsedSpace, out sbyte parsedPil))
+                    if (!TryParseDataRange(bp.DataId, out uint addr, out uint last, out var parsedSpace, out sbyte parsedPil))
                     {
                         result.Add(new Protocol.Types.Breakpoint { Verified = false, Message = "Bad dataId: " + bp.DataId });
                         continue;
@@ -1625,17 +1625,17 @@ namespace RetroCore.Debugger.Dap.Server
                     switch (effectiveSpace)
                     {
                         case Protocol.Enums.DapDataAddressSpace.Physical:
-                            id = wm.AddPhysical(addr, WatchpointSpace.Any, access);
+                            id = wm.AddPhysicalRange(addr, last, WatchpointSpace.Any, access);
                             break;
                         case Protocol.Enums.DapDataAddressSpace.DSpace:
                             // Encoded space-id will be resolved by the machine-aware
                             // wm subclass (Nd100WatchpointManager) when the ND-100
                             // port lands. For now treat as virtual with the libdap
                             // ordinal as the space hint so the manager can filter.
-                            id = wm.AddVirtual(addr, (int)effectiveSpace, access);
+                            id = wm.AddVirtualRange(addr, last, (int)effectiveSpace, access);
                             break;
                         default: // Virtual
-                            id = wm.AddVirtual(addr, WatchpointSpace.Any, access);
+                            id = wm.AddVirtualRange(addr, last, WatchpointSpace.Any, access);
                             break;
                     }
                     if (effectiveSpace != Protocol.Enums.DapDataAddressSpace.Physical && !RefreshLogicalWatch())
@@ -1691,6 +1691,14 @@ namespace RetroCore.Debugger.Dap.Server
                 case Protocol.Enums.DapDataAccessType.Write: return MemoryAccessType.Write;
                 default: return MemoryAccessType.Read | MemoryAccessType.Write;
             }
+        }
+
+        private static Protocol.Enums.DapDataAccessType MapAccessType(MemoryAccessType a)
+        {
+            bool read = (a & MemoryAccessType.Read) != 0;
+            bool write = (a & MemoryAccessType.Write) != 0;
+            if (read == write) return Protocol.Enums.DapDataAccessType.ReadWrite;
+            return read ? Protocol.Enums.DapDataAccessType.Read : Protocol.Enums.DapDataAccessType.Write;
         }
 
         private void HandleDataBreakpointInfo(DapRequest req, DapResponse resp)
@@ -2843,13 +2851,28 @@ namespace RetroCore.Debugger.Dap.Server
                 });
                 _watchpointUses.TryGetValue(kv.Key, out DapBreakpointUse? use);
                 FillBreakpointUse(list[list.Count - 1], use);
-                list[list.Count - 1].DataBreakpoint = DataBreakpointAsSent(kv.Key);
+                list[list.Count - 1].DataBreakpoint = DataBreakpointAsSent(kv.Key) ?? new Protocol.Types.DataBreakpoint
+                {
+                    // Set through the interface, not by a client: written as a client would send it.
+                    DataId = range,
+                    AccessType = MapAccessType(wp.AccessType),
+                    AddressSpace = MapAddressSpace(in wp),
+                };
             }
             AddLevelBreakpointsToList(list);
             // Armed CPU register watches live outside the memory-watchpoint table — append them.
             AppendArmedRegisterWatches(list);
             resp.Success = true;
             resp.Body = new Protocol.Responses.ListDataBreakpointsResponseBody { Breakpoints = list };
+        }
+
+        // The opposite of what HandleSetDataBreakpoints does with the address space of a request.
+        private static Protocol.Enums.DapDataAddressSpace MapAddressSpace(in WatchpointEntry wp)
+        {
+            if (!wp.IsVirtual) return Protocol.Enums.DapDataAddressSpace.Physical;
+            return wp.Space == (int)Protocol.Enums.DapDataAddressSpace.DSpace
+                ? Protocol.Enums.DapDataAddressSpace.DSpace
+                : Protocol.Enums.DapDataAddressSpace.Virtual;
         }
 
         private void HandleSetCpuTracing(DapRequest req, DapResponse resp)
@@ -3252,6 +3275,51 @@ namespace RetroCore.Debugger.Dap.Server
                 pil = (sbyte)p;
             }
             return true;
+        }
+
+        /// <summary>
+        /// Parses the data id of a data breakpoint: a memory reference, or a range <c>first..last</c> with the
+        /// last address in it, as in <c>phys:0x2000..0x20FF</c>.
+        /// </summary>
+        /// <param name="s">
+        /// The data id.
+        /// </param>
+        /// <param name="first">
+        /// The first address.
+        /// </param>
+        /// <param name="last">
+        /// The last address: the first one again when it is no range.
+        /// </param>
+        /// <param name="space">
+        /// The address space the prefix names.
+        /// </param>
+        /// <param name="pil">
+        /// The interrupt level after <c>@</c>, or -1.
+        /// </param>
+        /// <returns>
+        /// True when it is an address or a range that does not go backwards.
+        /// </returns>
+        internal static bool TryParseDataRange(
+            string? s,
+            out uint first,
+            out uint last,
+            out Protocol.Enums.DapDataAddressSpace space,
+            out sbyte pil)
+        {
+            int dots = s == null ? -1 : s.IndexOf("..", StringComparison.Ordinal);
+            if (dots < 0)
+            {
+                bool ok = TryParseMemoryReference(s, out first, out space, out pil);
+                last = first;
+                return ok;
+            }
+
+            last = 0;
+            return TryParseMemoryReference(s!.Substring(0, dots), out first, out space, out pil)
+                && pil == -1   // the level stands at the end of the range
+                && TryParseMemoryReference(s.Substring(dots + 2), out last, out Protocol.Enums.DapDataAddressSpace second, out pil)
+                && second == Protocol.Enums.DapDataAddressSpace.Virtual   // the prefix stands in front of the range only
+                && last >= first;
         }
 
         // ── CPU event plumbing ────────────────────────────────────────────

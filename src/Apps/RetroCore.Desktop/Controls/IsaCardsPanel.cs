@@ -235,7 +235,7 @@ namespace RetroCore.Desktop.Controls
                 Name = prefix + "-card",
                 MinWidth = 380,
                 MaxWidth = 560,
-                ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<OptionChoiceCombo.OptionChoice>(OptionChoiceCombo.BuildItem, true),
+                ItemTemplate = OptionChoiceCombo.BuildItemTemplate(),
             };
             card.Items.Add(new OptionChoiceCombo.OptionChoice("", "No card in this slot.", "(empty)"));
             int selected = setup.IsEmpty(slot) ? 0 : -1;
@@ -359,7 +359,7 @@ namespace RetroCore.Desktop.Controls
                 Name = prefix + "-" + jumper.Name,
                 MinWidth = 220,
                 MaxWidth = 560,
-                ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<OptionChoiceCombo.OptionChoice>(OptionChoiceCombo.BuildItem, true),
+                ItemTemplate = OptionChoiceCombo.BuildItemTemplate(),
             };
             string[] choices = jumper.GetChoices();
             int selected = 0;

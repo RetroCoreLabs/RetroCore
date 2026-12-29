@@ -1,5 +1,7 @@
 # RetroCore.Machines.M68000
 
+**First start:** [the machine's help](src/Help/TinyBasic68k/about.md). In the program: `machine.help tinybasic68k`.
+
 Generic Motorola 68000 test-bench machine — 16 MB RAM, polled UART at $20-$23, runs Gordon Brandly's MC68000 Tiny BASIC v1.2 from a ROM file the user puts in the machine's ROMs folder (no ROM bytes in the package). Built on the canonical SystemBus + MachineBuilder. The minimal Nuget host that proves the MC68K stack runs end-to-end through MachineBase + the CLI runner. Pattern reference for porting larger 68K machines (Mac IIci, Atari ST, Sun-2/3) into Nuget.
 
 ## ROMs

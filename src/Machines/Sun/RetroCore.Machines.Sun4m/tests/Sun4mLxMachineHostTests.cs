@@ -39,7 +39,9 @@ namespace RetroCore.Machines.Sun4m.Tests
         public void Machine_IsInTheCatalogue_WithASunMouseAndARequiredPromSlot()
         {
             MachineAttribute? machine = (MachineAttribute?)Attribute.GetCustomAttribute(typeof(Sun4mLxMachine), typeof(MachineAttribute));
-            MachineRomAttribute? rom = (MachineRomAttribute?)Attribute.GetCustomAttribute(typeof(Sun4mLxMachine), typeof(MachineRomAttribute));
+            // The screen cards have ROM entries of their own beside the boot PROM's.
+            MachineRomAttribute[] roms = (MachineRomAttribute[])Attribute.GetCustomAttributes(typeof(Sun4mLxMachine), typeof(MachineRomAttribute));
+            MachineRomAttribute? rom = Array.Find(roms, r => r.Slot == "prom");
 
             Assert.That(machine, Is.Not.Null);
             Assert.That(machine!.Id, Is.EqualTo("sun4m-lx"));

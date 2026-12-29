@@ -162,7 +162,7 @@
                     <MenuItem Header="Show key _names on hover" ToggleType="CheckBox" IsChecked="{Binding IsKeyNamesOnHover, Mode=TwoWay}" />
                 </MenuItem>
                 <MenuItem Header="_Help">
-                    <MenuItem Header="About This _Machine…" Command="{Binding OpenMachineAboutCommand}" />
+                    <MenuItem Header="Help for This _Machine…" Command="{Binding OpenMachineHelpCommand}" />
                     <Separator />
                     <MenuItem Header="_About RetroCore…" Command="{Binding OpenAboutCommand}" />
                 </MenuItem>
@@ -238,6 +238,9 @@
                     <!-- Says which keys drive the joystick while the keyboard joystick is on; empty while off. -->
                     <TextBlock Name="KeyboardJoystickStatus" Text="{Binding KeyboardJoystickText}"
                                VerticalAlignment="Center" Foreground="{DynamicResource WarningBrush}" />
+                    <!-- "Click in the picture to use the mouse" while the machine has a mouse and it is free. -->
+                    <TextBlock Name="MouseStatus" Text="{Binding MouseText}"
+                               VerticalAlignment="Center" Foreground="{DynamicResource SecondaryTextBrush}" />
                     <!-- Disk-activity LEDs are added here in code-behind, fed by the DeviceActivity hub. -->
                     <Border Name="LedHost" VerticalAlignment="Center" />
                     <!-- Effective CPU speed | measured FPS, refreshed on the status timer. The machine

@@ -21,6 +21,7 @@ using RetroCore.Chips.Sinclair;
 using RetroCore.CPU.Z80;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Console;
+using RetroCore.Machines.Base.Help;
 using RetroCore.Machines.ZXSpectrum.IO;
 using RetroCore.Machines.ZXSpectrum.Joystick;
 using RetroCore.Machines.ZXSpectrum.Keyboard;
@@ -107,6 +108,7 @@ namespace RetroCore.Machines.ZXSpectrum
     // CoCo / Apple II family pattern. See ZXSpectrumVariants.cs. The host attaches
     // machines via Activator.CreateInstance, so every catalogue card needs its own
     // concrete type. This base class is itself the 48K catalogue entry.
+    [MachineHelp("Spectrum")]
     public class ZXSpectrumMachine : MachineBase,
         IGraphicsMachine, IAudioMachine, IInputMachine, IMatrixKeyboardMachine, IVirtualKeyboardMachine, IConfigurableMachine, IProgramLoadable,
         IScreenTextMachine

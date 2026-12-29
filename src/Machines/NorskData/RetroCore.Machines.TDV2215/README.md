@@ -1,5 +1,7 @@
 # RetroCore.Machines.TDV2215
 
+**First start:** [the machine's help](src/Help/Tdv2215/about.md). In the program: `machine.help tdv2215`.
+
 Tandberg TDV-2215 terminal (TDV-2200 family; the ND-320 console of Norsk Data machines) on the
 RetroCore NuGet stack. It runs the real TDV-2215 firmware (U31 + U32, checksummed by the power-on
 test) on an Intel 8085.

@@ -8,6 +8,7 @@
 using RetroCore.Abstractions.Machines;
 using RetroCore.Chips.Intel.Keyboard.I8042;
 using RetroCore.CPU.Intelx86;
+using RetroCore.Machines.Base.Help;
 
 namespace RetroCore.Machines.PCAT
 {
@@ -49,6 +50,7 @@ namespace RetroCore.Machines.PCAT
     [MediaDirectory(MachineMediaType.Firmware, "ROMs", "System BIOS ROM (AT BIOS image)")]
     [MediaDirectory(MachineMediaType.Disks, "Disks", "Floppy disk images (.img, .ima, .dsk)")]
     [MediaDirectory(MachineMediaType.HardDisks, "HardDisks", "Hard disk images (.img, .vhd)")]
+    [MediaDirectory(MachineMediaType.OpticalDisks, "CD", "CD-ROM images (.iso, .cue)")]
     [MediaDirectory(MachineMediaType.Programs, "Programs", "DOS programs (.com, .exe, .bat)")]
     [MachineOption(Tab = MachineOptionTab.Controllers, Name = "mouse", Default = MouseCom1, RequiresReset = false,
         Values = MouseOptionValues, ValueLabels = MouseOptionLabels, ValueDescriptions = MouseOptionDescriptions,
@@ -59,14 +61,17 @@ namespace RetroCore.Machines.PCAT
         Description = FpuOptionHelp)]
     [MachineRom("bios",
         Required = true,
-        Description = "The board's AMI BIOS for the CS4031 chipset (AMIBIOS 11/11/92, 64 KB), reached through the chipset's ROM chip select. 86Box's ROM set has it as machines/cs4031/CHIPS_1.AMI.",
+        Description = "The board's own AMI BIOS for the CS4031 chipset, of 11 November 1992.",
         Files = new[] { "CHIPS_1.AMI", "ami486-cs4031.rom" },
-        Sizes = new[] { 65536 })]
+        Sizes = new[] { 65536 },
+        TestedMd5 = "58661a6bdbaf22f3e4c2e27b146bc56d")]
     [MachineRom("vgabios",
         Required = false,
         Description = "VGA option-ROM (INT 10h provider) on the VGA card at 0xC0000-0xC7FFF. IBM's own VGA BIOS (IBM-VGA.rom, the PS/2 Display Adapter ROM of 1986-10-27, 24 KB) is used when present; the LGPL VGABIOS (VGABIOS-lgpl-latest.bin) otherwise.",
         Files = new[] { "IBM-VGA.rom", "VGABIOS-lgpl-latest.bin", "vgabios.bin", "vga.rom" },
-        Sizes = new[] { 24576, 32768, 40960 })]
+        Sizes = new[] { 24576, 32768, 40960 },
+        TestedMd5 = "2c8a4e1db93d2cbe148b66122747e4f2")]
+    [MachineHelp("Pcat", "Pc")]
     public sealed class PcAt486Cs4031Machine : PcAtMachineBase
     {
         /// <summary>

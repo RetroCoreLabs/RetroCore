@@ -156,6 +156,28 @@ namespace RetroCore.Abstractions.Storage
         string? MediaProblem(string slotId, int unit, string path) => null;
 
         /// <summary>
+        /// Says, before a mount as a chosen kind of device, why a file cannot go into a unit;
+        /// <c>null</c> when it can.
+        /// </summary>
+        /// <param name="slotId">
+        /// Slot identifier.
+        /// </param>
+        /// <param name="unit">
+        /// Unit number within the slot, 0-based.
+        /// </param>
+        /// <param name="path">
+        /// Path to the image file.
+        /// </param>
+        /// <param name="deviceType">
+        /// Id of one of the slot's <see cref="StorageDeviceType"/>s, or <c>null</c> to let the machine
+        /// choose from the file, as the mount itself does.
+        /// </param>
+        /// <returns>
+        /// The reason in plain sentences, or <c>null</c>.
+        /// </returns>
+        string? MediaProblem(string slotId, int unit, string path, string? deviceType) => MediaProblem(slotId, unit, path);
+
+        /// <summary>
         /// A warning about the media now in a unit, for the user to see after a mount that worked;
         /// <c>null</c> when there is nothing to say.
         /// </summary>

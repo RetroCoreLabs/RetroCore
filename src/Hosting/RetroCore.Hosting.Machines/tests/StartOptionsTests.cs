@@ -310,9 +310,9 @@ namespace RetroCore.Hosting.Machines.Tests
             // taken out, as one line of words).
             string windowWords = System.Text.RegularExpressions.Regex.Replace(window, @"\s+", " ");
             string cliWords = System.Text.RegularExpressions.Regex.Replace(cli, @"\s+", " ");
-            Assert.That(windowWords, Does.Contain("retrocore: accepted and has no effect"), "--font in the window app");
+            Assert.That(windowWords, Does.Contain("retrocore: accepted and has no effect in the window app"), "--console-tcp in the window app");
             Assert.That(cliWords, Does.Contain("retrocore-cli: accepted; retrocore-cli has no online media catalogue"), "--demozoo-key in retrocore-cli");
-            Assert.That(cliWords, Does.Not.Contain("retrocore-cli: accepted and has no effect"), "--font is used here");
+            Assert.That(cliWords, Does.Contain("Has no effect in either program"), "--font: the letters are inside the programs");
             // The help names the pointer file that names the data folder (settled 2026-12-04).
             Assert.That(window, Does.Contain("%USERPROFILE%\\RetroCore\\data-root.json"));
             Assert.That(window, Does.Not.Contain("RetroCore Labs\\"));

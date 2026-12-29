@@ -93,7 +93,7 @@ namespace RetroCore.Machines.S370
                     // The stopped state is an operator state, not a halt (see Run).
                     if (_cpu.Stopped) return executed;
                     LogCpuHalt();
-                    EnterStoppedByCpu(_cpu.StopMode);
+                    EnterStoppedByCpu(_cpu.StopMode, _cpu.LastStopReason);
                     return executed;
                 }
 

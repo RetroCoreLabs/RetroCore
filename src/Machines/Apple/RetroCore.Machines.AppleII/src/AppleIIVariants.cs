@@ -6,6 +6,7 @@
 //
 
 using RetroCore.Abstractions.Machines;
+using RetroCore.Machines.Base.Help;
 
 namespace RetroCore.Machines.AppleII
 {
@@ -29,10 +30,13 @@ namespace RetroCore.Machines.AppleII
         Family = "6502", Vendor = "Apple Computer", Tags = new[] { "micro", "6502", "1977" })]
     [MachineRom("system", Required = true, Description = "Integer BASIC + Monitor.",
         Files = new[] { "apple2o.rom", "apple2.rom", "appleII.rom", "intbasic.rom" },
-        Sizes = new[] { 0x0800, 0x2800, 0x3000 })]
+        Sizes = new[] { 0x0800, 0x2800, 0x3000 },
+        TestedMd5 = "2a68f049d44e326574b95c0ec638c1ca")]
     [MachineRom("video", Required = false, Description = "Uppercase character generator (341-0036 / a2.chr).",
         Files = new[] { "a2.chr", "341-0036.chr", "3410036.bin", "APPLE2E_VIDEO.ROM" },
-        Sizes = new[] { 0x0800, 0x1000 })]
+        Sizes = new[] { 0x0800, 0x1000 },
+        TestedMd5 = "9123fff3442c0e688cc6816be88dd4ab")]
+    [MachineHelp("AppleII")]
     public sealed class AppleIIOriginalMachine : AppleIIMachine
     {
         /// <summary>Construct an original Apple ][.</summary>
@@ -46,10 +50,13 @@ namespace RetroCore.Machines.AppleII
         Family = "6502", Vendor = "Apple Computer", Tags = new[] { "micro", "6502", "1979" })]
     [MachineRom("system", Required = true, Description = "Applesoft + Autostart Monitor.",
         Files = new[] { "apple.rom", "apple2plus.rom", "appleII+.rom", "appleii+.rom", "apple2p.rom" },
-        Sizes = new[] { 0x2800, 0x3000 })]
+        Sizes = new[] { 0x2800, 0x3000 },
+        TestedMd5 = "5be2fd85a99905d57785390b8b6c4ed6")]
     [MachineRom("video", Required = false, Description = "Uppercase character generator (341-0036 / a2.chr).",
         Files = new[] { "a2.chr", "341-0036.chr", "3410036.bin", "APPLE2E_VIDEO.ROM" },
-        Sizes = new[] { 0x0800, 0x1000 })]
+        Sizes = new[] { 0x0800, 0x1000 },
+        TestedMd5 = "9123fff3442c0e688cc6816be88dd4ab")]
+    [MachineHelp("AppleII")]
     public sealed class AppleIIPlusMachine : AppleIIMachine
     {
         /// <summary>Construct an Apple ][+.</summary>
@@ -63,10 +70,12 @@ namespace RetroCore.Machines.AppleII
         Family = "6502", Vendor = "Apple Computer", Tags = new[] { "micro", "6502", "japan" })]
     [MachineRom("system", Required = true, Description = "J-Plus Applesoft + Monitor.",
         Files = new[] { "apple2jp.rom", "a2jp.rom", "apple.rom" },
-        Sizes = new[] { 0x2800, 0x3000 })]
+        Sizes = new[] { 0x2800, 0x3000 },
+        TestedMd5 = "5be2fd85a99905d57785390b8b6c4ed6")]
     [MachineRom("video", Required = false, Description = "Katakana character generator (a2jp.chr).",
         Files = new[] { "a2jp.chr", "apple2jp.chr", "3410070.bin" },
         Sizes = new[] { 0x0800, 0x1000 })]
+    [MachineHelp("AppleII")]
     public sealed class AppleIIJPlusMachine : AppleIIMachine
     {
         /// <summary>Construct an Apple ][ J-Plus.</summary>
@@ -80,10 +89,13 @@ namespace RetroCore.Machines.AppleII
         Family = "6502", Vendor = "Apple Computer", Tags = new[] { "micro", "6502", "1983", "diskii" })]
     [MachineRom("system", Required = true, Description = "Apple //e 16K ROM (CD + EF).",
         Files = new[] { "apple2e.rom", "APPLE2E.ROM", "appleIIe.rom" },
-        Sizes = new[] { 0x4000, 0x8000 })]
+        Sizes = new[] { 0x4000, 0x8000 },
+        TestedMd5 = "003a780b461c96ae3e72861ed0f4d3d9")]
     [MachineRom("video", Required = false, Description = "//e character generator with lowercase (342-0133).",
         Files = new[] { "342-0133.bin", "3420133.bin", "APPLE2E_VIDEO.ROM", "apple2e_video.rom", "342-0265-A.bin", "3420265A.bin" },
-        Sizes = new[] { 0x0800, 0x1000 })]
+        Sizes = new[] { 0x0800, 0x1000 },
+        TestedMd5 = "9123fff3442c0e688cc6816be88dd4ab")]
+    [MachineHelp("AppleII")]
     public sealed class AppleIIeMachine : AppleIIMachine
     {
         /// <summary>Construct an Apple //e.</summary>
@@ -97,10 +109,13 @@ namespace RetroCore.Machines.AppleII
         Family = "6502", Vendor = "Apple Computer", Tags = new[] { "micro", "65c02", "1985", "diskii" })]
     [MachineRom("system", Required = true, Description = "Enhanced //e 16K ROM (65C02).",
         Files = new[] { "apple2e.rom", "APPLE2E.ROM", "apple2ee.rom", "appleIIe.rom" },
-        Sizes = new[] { 0x4000, 0x8000 })]
+        Sizes = new[] { 0x4000, 0x8000 },
+        TestedMd5 = "003a780b461c96ae3e72861ed0f4d3d9")]
     [MachineRom("video", Required = false, Description = "Enhanced //e character generator with MouseText (342-0265-A).",
         Files = new[] { "APPLE2E_VIDEO.ROM", "apple2e_video.rom", "342-0265-A.bin", "342-0265.bin", "3420265A.bin" },
-        Sizes = new[] { 0x0800, 0x1000 })]
+        Sizes = new[] { 0x0800, 0x1000 },
+        TestedMd5 = "9123fff3442c0e688cc6816be88dd4ab")]
+    [MachineHelp("AppleII")]
     public sealed class AppleIIeEnhancedMachine : AppleIIMachine
     {
         /// <summary>Construct an Enhanced Apple //e.</summary>
@@ -114,10 +129,13 @@ namespace RetroCore.Machines.AppleII
         Family = "6502", Vendor = "Clone", Tags = new[] { "micro", "6502", "clone" })]
     [MachineRom("system", Required = true, Description = "Clone system ROM (any supported Apple II size).",
         Files = new[] { "apple2e.rom", "apple.rom", "clone.rom" },
-        Sizes = new[] { 0x0800, 0x2800, 0x3000, 0x4000, 0x8000 })]
+        Sizes = new[] { 0x0800, 0x2800, 0x3000, 0x4000, 0x8000 },
+        TestedMd5 = "003a780b461c96ae3e72861ed0f4d3d9")]
     [MachineRom("video", Required = false, Description = "Clone character generator ROM.",
         Files = new[] { "clone.chr", "APPLE2E_VIDEO.ROM", "a2.chr", "342-0265-A.bin", "3420265A.bin" },
-        Sizes = new[] { 0x0800, 0x1000 })]
+        Sizes = new[] { 0x0800, 0x1000 },
+        TestedMd5 = "9123fff3442c0e688cc6816be88dd4ab")]
+    [MachineHelp("AppleII")]
     public sealed class AppleIICloneMachine : AppleIIMachine
     {
         /// <summary>Construct a generic Apple II clone.</summary>

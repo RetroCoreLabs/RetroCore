@@ -70,6 +70,36 @@ namespace RetroCore.Machines.C128.Tests
         }
 
         /// <summary>
+        /// A power cycle empties both 64 KB blocks; a reset empties neither. Without the first, a
+        /// program that hooks the reset (GEOS 128 does, through the "CBM" mark in block 1) is still
+        /// there after the power was off.
+        /// </summary>
+        [Test]
+        public void PowerCycle_EmptiesBothRamBlocks_ResetKeepsThem()
+        {
+            C128Machine c128 = NewMachine();
+            c128.Poke(0xFF00, AllRamBlock0);
+            c128.Poke(0x3000, 0x11);
+            c128.Poke(0xFF00, AllRamBlock1);
+            c128.Poke(0x3000, 0x22);
+
+            c128.Reset();
+            Assert.That(ReadBlocks(c128), Is.EqualTo(new byte[] { 0x11, 0x22 }), "after a reset");
+
+            c128.ColdReset();
+            Assert.That(ReadBlocks(c128), Is.EqualTo(new byte[] { 0x00, 0x00 }), "after a power cycle");
+        }
+
+        // The byte at $3000 in RAM block 0 and in RAM block 1.
+        private static byte[] ReadBlocks(C128Machine c128)
+        {
+            c128.Poke(0xFF00, AllRamBlock0);
+            byte block0 = c128.Peek(0x3000);
+            c128.Poke(0xFF00, AllRamBlock1);
+            return new byte[] { block0, c128.Peek(0x3000) };
+        }
+
+        /// <summary>
         /// Item a: with <c>$D506</c> bits 6-7 = 01 the VIC reads block 1, with 00 block 0, whatever
         /// block the processor is in.
         /// </summary>

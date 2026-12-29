@@ -1,5 +1,8 @@
 # RetroCore.Machines.Tiki100
 
+**First start:** [the machine's help](src/Help/Tiki/about.md) has the ROM files, a system floppy, hard disks. In the program:
+`machine.help tiki100`.
+
 TIKI-100 emulation on the new NuGet stack — the Norwegian Z80 CP/M machine launched in 1984. 4 MHz Z80, 64 KB RAM + 32 KB graphics RAM + 8 KB ROM. Uses RetroCore.CPU.Z80 with peripheral chips from Chips.GeneralInstruments (AY-3-8912 sound), Chips.Zilog (Z80CTC timers + Z80PIO parallel I/O), and Chips.WesternDigital (WD1797 floppy + optional WD1010 hard disk). Machine-local glue includes the discrete TTL video logic (TikiDisplay), the Tiki keyboard matrix, and the optional 8088 expansion card.
 
 ## ROMs

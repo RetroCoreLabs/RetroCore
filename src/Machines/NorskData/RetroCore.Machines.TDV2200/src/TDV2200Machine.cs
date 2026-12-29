@@ -12,6 +12,7 @@ using RetroCore.Abstractions.Input;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Machines.OperatorPanel;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Help;
 using RetroCore.Machines.TdvFamily;
 
 namespace RetroCore.Machines.TDV2200
@@ -50,6 +51,8 @@ namespace RetroCore.Machines.TDV2200
         ScreenHeight = Tdv2200CombinedDisplay.PixelHeight,
         XFactor = 2,
         YFactor = 2,
+        // F11 is HJELP on this terminal, and MODE with Ctrl. Without this the window takes it for full screen.
+        ClaimedHostKeys = new[] { RetroCore.Abstractions.Input.HostKey.F11 },
         Id = "tdv2200",
         DisplayName = "Tandberg TDV 2200/9 S",
         Family = "8085",
@@ -126,6 +129,7 @@ namespace RetroCore.Machines.TDV2200
         Description = "The set-up the terminal starts with when it has no saved set-up of its own (no set-up file yet, or the factory set-up restored). A saved set-up (Make Switches Permanent) always wins. In an .ini script: machine.start ID --args \"--setup=tdv2115\".")]
     [SerialPort("serial0", Baud = 9600, Label = "Host line, SIO channel A")]
     [SerialPort("serial1", Baud = 9600, Label = "SIO channel B")]
+    [MachineHelp("Tdv2200")]
     public sealed class TDV2200Machine : TdvTerminalMachine, IVirtualKeyboardMachine, IMultiCpuDebugMachine, IPointerInputMachine, IAbsolutePointerMachine, IOperatorPanelMachine
     {
         // 8085 cycles run, the clock the keyboard lamps blink by (see LampLit).

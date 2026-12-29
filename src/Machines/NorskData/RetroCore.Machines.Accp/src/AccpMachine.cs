@@ -19,6 +19,7 @@ using RetroCore.CPU.Base;
 using RetroCore.CPU.MC68K;
 using RetroCore.Machines.Accp.Devices;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Help;
 using RetroCore.SystemBus;
 
 namespace RetroCore.Machines.Accp
@@ -75,6 +76,7 @@ namespace RetroCore.Machines.Accp
         Files = new[] { "octo.bin" },
         Sizes = new[] { RomSize },
         Md5 = new[] { "39a21c86a74bfedfc0b996de7f5adb63" })]
+    [MachineHelp("Accp")]
     public sealed class AccpMachine : MachineBase, IConsoleHost
     {
         /// <summary>

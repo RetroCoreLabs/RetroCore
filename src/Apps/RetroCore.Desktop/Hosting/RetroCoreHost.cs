@@ -114,6 +114,9 @@ namespace RetroCore.Desktop.Hosting
         /// <summary>Which of a multi-display machine's screens is currently shown; backs <c>display.list/next/show</c>.</summary>
         private readonly DisplaySelectionState _displaySelection = new DisplaySelectionState();
 
+        /// <summary>Gets which screen the <c>display.*</c> commands work on.</summary>
+        public DisplaySelectionState DisplaySelection => _displaySelection;
+
         /// <summary>Avalonia implementation of the host-control services behind <c>host.*</c>.</summary>
         private readonly AvaloniaHostControl _hostControl;
 
@@ -798,6 +801,7 @@ namespace RetroCore.Desktop.Hosting
             string[] switches = options.MachineSwitches();
             if (switches.Length > 0 && machine is RetroCore.Machines.Base.IConfigurableMachine)
             {
+                _startSettings.RememberGivenArguments(machine, switches);
                 if (!ConfigureCurrentMachine(switches) && LastOptionError != null)
                 {
                     notes.Add(LastOptionError);

@@ -8,6 +8,7 @@
 using RetroCore.Abstractions.Machines;
 using RetroCore.Chips.Intel.Keyboard.I8042;
 using RetroCore.CPU.Intelx86;
+using RetroCore.Machines.Base.Help;
 
 namespace RetroCore.Machines.PCAT
 {
@@ -55,6 +56,7 @@ namespace RetroCore.Machines.PCAT
     [MediaDirectory(MachineMediaType.Firmware, "ROMs", "System BIOS ROM (AT BIOS image)")]
     [MediaDirectory(MachineMediaType.Disks, "Disks", "Floppy disk images (.img, .ima, .dsk)")]
     [MediaDirectory(MachineMediaType.HardDisks, "HardDisks", "Hard disk images (.img, .vhd)")]
+    [MediaDirectory(MachineMediaType.OpticalDisks, "CD", "CD-ROM images (.iso, .cue)")]
     [MediaDirectory(MachineMediaType.Programs, "Programs", "DOS programs (.com, .exe, .bat)")]
     [MachineOption(Name = "ext-ram", Default = "4096", Kind = MachineOptionKind.Int, Min = 0, Max = 65535,
         Description = "Memory above 1 MB, in KB (0 to 65535, the size the CMOS memory field can hold). Changing it resets the machine.")]
@@ -67,14 +69,17 @@ namespace RetroCore.Machines.PCAT
     // The Bochs rombios is deliberately NOT listed: it needs CPUID (486+), see the class remarks.
     [MachineRom("bios",
         Required = false,
-        Description = "386 AT system BIOS ROM — mapped ending at 0xFFFFF. Needs a real/clone 386 AT BIOS without CPUID dependence (DTK 3cto001.bin, ASUS ISA-386C, Micronics ...). The LGPL Bochs rombios uses CPUID and belongs to pcat486.",
+        Description = "BIOS of a 386 AT board, such as DTK, ASUS or Micronics. BIOS-bochs-latest.rom does not work here: it needs a 486.",
         Files = new[] { "3cto001.bin", "dtk386.rom", "ASUS_ISA-386C_BIOS.bin", "asus386.rom", "award386.rom", "ami386.rom", "bios386.rom" },
-        Sizes = new[] { 32768, 65536, 131072 })]
+        Sizes = new[] { 32768, 65536, 131072 },
+        TestedMd5 = "9db3481d8fb338e9e79ec0b743a832e3")]
     [MachineRom("vgabios",
         Required = false,
-        Description = "VGA option-ROM (INT 10h provider) — mapped at 0xC0000-0xC7FFF. The LGPL VGABIOS (VGABIOS-lgpl-latest.bin); a real 386 BIOS does the standard C0000 video-BIOS handoff.",
+        Description = "BIOS of the VGA card. The free one of the LGPL VGABIOS project works.",
         Files = new[] { "VGABIOS-lgpl-latest.bin", "vgabios.bin", "vga.rom" },
-        Sizes = new[] { 32768, 40960 })]
+        Sizes = new[] { 32768, 40960 },
+        TestedMd5 = "dbccba2bc33e19f917ea94cab6a54141")]
+    [MachineHelp("Pcat", "Pc")]
     public sealed class PcAt386Machine : PcAtMachineBase
     {
         /// <summary>

@@ -28,4 +28,11 @@
     <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
     <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base.Scheduler\src\RetroCore.Machines.Base.Scheduler.csproj" />
   </ItemGroup>
+
+  <!-- The machine's help (src/docs/architecture/machine-help.md). A set shared by several packages lies beside them. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\Help\Macintosh\*.md" LogicalName="MachineHelp/Macintosh/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Help\MacIIci\*.md" LogicalName="MachineHelp/MacIIci/%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

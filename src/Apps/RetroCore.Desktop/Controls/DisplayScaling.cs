@@ -232,7 +232,13 @@ namespace RetroCore.Desktop.Controls
                 // Whole steps only, and never below one: a window smaller than the machine shows
                 // the machine clipped rather than a zero-sized image.
                 scale = System.Math.Floor(fit);
-                if (scale < 1.0) scale = 1.0;
+                if (scale < 1.0)
+                {
+                    // Factors with a common part (2x2) also make the picture larger. A window too small
+                    // for that gets as many of those steps as fit, down to the native size.
+                    int common = CommonPart(xf, yf);
+                    scale = System.Math.Max(1.0, System.Math.Floor(fit * common)) / common;
+                }
             }
             else
             {
@@ -251,6 +257,18 @@ namespace RetroCore.Desktop.Controls
             offsetX = (boundsWidth - drawWidth) / 2.0;
             offsetY = (boundsHeight - drawHeight) / 2.0;
             return true;
+        }
+
+        // The greatest whole number both factors can be divided by.
+        private static int CommonPart(int a, int b)
+        {
+            while (b != 0)
+            {
+                int rest = a % b;
+                a = b;
+                b = rest;
+            }
+            return a;
         }
     }
 }

@@ -89,7 +89,7 @@ namespace RetroCore.Desktop.Audio
             bool initialized = false;
             try
             {
-                PortAudio.LoadNativeLibrary();
+                PortAudioLibrary.Prepare();
                 PortAudio.Initialize();
                 initialized = true;
                 int count = PortAudio.DeviceCount;
@@ -178,7 +178,7 @@ namespace RetroCore.Desktop.Audio
                 _lastError = null;
                 try
                 {
-                    PortAudio.LoadNativeLibrary();
+                    PortAudioLibrary.Prepare();
                     PortAudio.Initialize();
                     _initialized = true;
                     StreamParameters inParams = new StreamParameters

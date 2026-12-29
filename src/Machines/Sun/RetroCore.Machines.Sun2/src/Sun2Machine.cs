@@ -29,6 +29,7 @@ using RetroCore.CPU.Base;
 using RetroCore.CPU.MC68K;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Console;
+using RetroCore.Machines.Base.Help;
 using RetroCore.Machines.Base.Network;
 using RetroCore.Machines.Base.Scheduler;
 using RetroCore.Machines.Sun2.Mmu;
@@ -68,6 +69,7 @@ namespace RetroCore.Machines.Sun2
     /// system-enable register, future commits will toggle Translator over
     /// to <see cref="Sun2MMU"/>.</para>
     /// </remarks>
+    [MachineHelp("Sun", "Sun2")]
     [Machine(
         // The Sun abort key, shown in a host's window title (text kept beside the key mapping).
         KeyHints = new[] { RetroCore.Chips.Sun.SunKeyboardMapper.AbortKeyHint },
@@ -76,7 +78,7 @@ namespace RetroCore.Machines.Sun2
         CpuClockHz = 10_000_000,
         FolderName = "Sun2",
         WindowTitle = "Sun-2 Workstation Emulator",
-        Description = "Sun-2 family (MC68010 + Sun-2 MMU, 24-bit VA). Variants: 50 (VMEbus desktop), 120 (Multibus deskside).",
+        Description = "Sun-2/120, Multibus deskside: 10 MHz MC68010, Sun-2 MMU, black-and-white screen, SCSI disk and tape, 3Com Ethernet.",
         Id = "sun2",
         DisplayName = "Sun-2",
         Family = "MC68K",
@@ -91,6 +93,7 @@ namespace RetroCore.Machines.Sun2
     // floppies, so a disk image can never be mounted in the wrong kind of drive.
     [MediaDirectory(MachineMediaType.HardDisks, "HardDisks", "Sun-2 SCSI disk images")]
     [MediaDirectory(MachineMediaType.Tapes, "Tapes", "Sun-2 SCSI QIC tape images")]
+    [MediaDirectory(MachineMediaType.OpticalDisks, "CD", "Sun-2 SCSI CD-ROM images (.iso)")]
     [MediaDirectory(MachineMediaType.Firmware, "ROMs", "Sun-2 PROM images")]
     // The boot PROM is REQUIRED and there are no bytes of it in the code: it is a file in the ROMs
     // folder (or one picked in the ROM Manager). This class is the Sun-2/120 (Multibus), which
@@ -110,6 +113,9 @@ namespace RetroCore.Machines.Sun2
         Description = "The Ethernet board of the Multibus models: 3com = 3Com 3C400 (ec0); none = no board. With the board and no bootable disk, the boot PROM waits for a server on the network and does not try the tape.")]
     [MachineOption(Tab = MachineOptionTab.Ports, Name = HostNetworkOptions.Net, Default = "none",
         Values = HostNetworkOptions.NetValues,
+        ValueLabels = HostNetworkOptions.NetValueLabels,
+        ValueDescriptions = HostNetworkOptions.NetValueDescriptions,
+        ValueParameters = HostNetworkOptions.NetValueParameters,
         RequiresReset = false,
         Description = "Host networking for the 3Com Ethernet board (ec0) of the Multibus models: none = no wire (transmits dropped); pcap = bridge a real host adapter (needs a pcap driver; pick the adapter with net-device)."
             + HostNetworkOptions.PcapHelp)]

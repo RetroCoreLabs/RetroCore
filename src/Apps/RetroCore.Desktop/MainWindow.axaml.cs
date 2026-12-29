@@ -153,6 +153,9 @@ namespace RetroCore.Desktop
             get { return _host; }
         }
 
+        /// <summary>Does what the status timer does; the timer never fires under the tests' headless clock.</summary>
+        public void StatusTickForTests() => OnStatusTick(null, EventArgs.Empty);
+
         /// <summary>
         /// Gets a value indicating whether the keys typed in this window go to an emulated terminal, for the tests.
         /// </summary>
@@ -162,7 +165,7 @@ namespace RetroCore.Desktop
         private VirtualKeyboardWindow? _virtualKeyboardWindow;
 
         /// <summary>The machine About page, when open.</summary>
-        private MachineAboutWindow? _machineAboutWindow;
+        private MachineHelpWindow? _machineHelpWindow;
 
         /// <summary>The log-message window while open, or <c>null</c> when closed.</summary>
         private LogWindow? _logWindow;
@@ -191,9 +194,6 @@ namespace RetroCore.Desktop
         /// <summary>The IEC devices window while open, or <c>null</c> when closed (single instance).</summary>
         private IecDevicesWindow? _iecDevicesWindow;
 
-        /// <summary>The machine that window was opened for; it shows no other.</summary>
-        private object? _iecDevicesMachine;
-
         /// <summary>
         /// The MMU inspector window while open, or <c>null</c> when closed (single instance).
         /// </summary>
@@ -204,6 +204,12 @@ namespace RetroCore.Desktop
 
         /// <summary>Open secondary-display windows for the current multi-display machine (C128 VDC etc.).</summary>
         private readonly System.Collections.Generic.List<SecondaryDisplayWindow> _secondaryWindows = new System.Collections.Generic.List<SecondaryDisplayWindow>();
+
+        /// <summary>The pictures of the extra screens now shown, to see when they are another machine's.</summary>
+        private readonly System.Collections.Generic.List<RetroCore.Hosting.FrameBufferExchange> _extraScreens = new System.Collections.Generic.List<RetroCore.Hosting.FrameBufferExchange>();
+
+        /// <summary>Whether the extra screens now shown are tabs; else windows.</summary>
+        private bool _extraScreensAreTabs;
 
         /// <summary>Status-bar device-activity LEDs (drives + serial), fed by the machine's hub on the status timer.</summary>
         private readonly Controls.DeviceActivityLedBar _deviceLeds = new Controls.DeviceActivityLedBar();
@@ -385,10 +391,12 @@ namespace RetroCore.Desktop
             _host.OnMachineChanged += () => Dispatcher.UIThread.Post(() =>
             {
                 RefreshTerminalTabsIfStale();
+                RefreshExtraScreensIfStale();
                 RefreshMachineCapabilities();
                 RefreshStorageLeds();
                 ShowRunningMachine();
                 _vm.ConsolePanel.ShowMachine(_host.Session);
+                RefreshIecDevicesWindow();
             });
             _vm.ConsolePanel.ShowMachine(_host.Session);
 
@@ -445,11 +453,15 @@ namespace RetroCore.Desktop
 
             // Say on screen when the machine has taken the pointer, and how to get it back.
             _display.PointerGrabChanged += OnPointerGrabChanged;
-            // The shared mouse capture (TODO item 16): moving into the picture captures the mouse.
+            // The shared mouse capture (TODO item 16): when the machine takes the mouse is the saved
+            // choice, and Settings changes it at once.
             RetroCore.Hosting.Machines.Input.PointerCapture? pointerCapture = _host.PointerCapture;
             if (pointerCapture != null)
             {
                 _display.UsePointerCapture(pointerCapture);
+                pointerCapture.Take = Themes.ThemeManager.Instance.MouseTake;
+                Themes.ThemeManager.Instance.MouseTakeChanged += OnMouseTakeChanged;
+                Closed += (_, _) => Themes.ThemeManager.Instance.MouseTakeChanged -= OnMouseTakeChanged;
             }
             // TextInput carries the layout-correct character (Nordic, AltGr, dead keys) — the
             // machine keyboard relies on this, not on US-synthesized characters.
@@ -514,6 +526,9 @@ namespace RetroCore.Desktop
                         _config.SetLastMachine(requested!);
                         _config.RecordMachineUsed(requested!);
                         RefreshMachineMenu();
+
+                        // This runs before the window is on screen, and the help window needs its owner there.
+                        Opened += (sender, e) => ShowHelpAtFirstStart(requested!);
                     }
 
                     // After the machine is attached: --dap with --machine tells its debug session
@@ -1200,6 +1215,24 @@ namespace RetroCore.Desktop
             Title = title;
         }
 
+        // Settings changed when the machine takes the mouse.
+        private void OnMouseTakeChanged(RetroCore.Hosting.Machines.Input.MouseTake take)
+        {
+            RetroCore.Hosting.Machines.Input.PointerCapture? capture = _host.PointerCapture;
+            if (capture == null) return;
+            capture.Take = take;
+            UpdateMouseText();
+        }
+
+        // The bottom row's line on how to give the machine the mouse.
+        private void UpdateMouseText()
+        {
+            RetroCore.Hosting.Machines.Input.PointerCapture? capture = _host.PointerCapture;
+            _vm.MouseText = capture != null && capture.WaitsForClick(_host.Engine.CurrentMachine)
+                ? RetroCore.Hosting.Machines.Input.PointerCapture.ClickHint
+                : string.Empty;
+        }
+
         /// <summary>Says the grab or capture state in the title and the status line.</summary>
         /// <param name="grabbed">True when the machine has the mouse.</param>
         private void OnPointerGrabChangedCore(bool grabbed)
@@ -1208,7 +1241,8 @@ namespace RetroCore.Desktop
             UpdateWindowTitle();
             SetStatus(grabbed
                 ? "Mouse captured by the machine. " + RetroCore.Hosting.Machines.Input.PointerCapture.ReleaseHint + "."
-                : "Mouse released. Move out of the picture and back in to capture it again.");
+                : _host.PointerCapture?.ReleasedText() ?? "Mouse released.");
+            UpdateMouseText();
             ShowMouseHint(grabbed);
         }
 
@@ -1677,12 +1711,20 @@ namespace RetroCore.Desktop
             // A console added or replaced after the machine attached gets its tab.
             if (_host.RefreshTerminalsIfStale()) RefreshTerminalTabsIfStale();
 
+            // A machine made by a typed command gets its saved options after it attached: the screens
+            // option is followed here.
+            RefreshExtraScreensIfStale();
+            FollowDisplayCommands();
+
             // So do the console keys under the terminal tabs.
             System.Collections.Generic.IReadOnlyList<RetroCore.Desktop.ViewModels.TerminalTabViewModel> terminalTabs = _vm.Docking.TerminalTabs;
             for (int i = 0; i < terminalTabs.Count; i++) terminalTabs[i].KeyBar.Refresh();
 
             // A notice takes the Display tab from the panel, and gives it back.
             UpdateMainDisplay();
+
+            // The machine, its mouse option and mouse.capture can all change from the console.
+            UpdateMouseText();
 
             // The keyboard joystick switch can also change from the console
             // (machine.controller.keyboard), so the status text follows it here.
@@ -2360,33 +2402,6 @@ namespace RetroCore.Desktop
         {
             _mmuInspectorWindow = null;
             _display.Focus();
-        }
-
-        /// <summary>Opens the attached machine's own About page.</summary>
-        /// <remarks>
-        /// Built fresh each time rather than cached: the page describes the machine that is
-        /// running NOW, and the user switches machines without closing this.
-        /// </remarks>
-        public void OpenMachineAbout()
-        {
-            if (_machineAboutWindow != null)
-            {
-                _machineAboutWindow.Close();
-                _machineAboutWindow = null;
-            }
-
-            string name = _host.Session.CurrentEntry?.DisplayName ?? string.Empty;
-            _machineAboutWindow = new MachineAboutWindow(_host.Engine.CurrentMachine, name);
-            _machineAboutWindow.Closed += OnMachineAboutClosed;
-            _machineAboutWindow.Show(this);
-        }
-
-        /// <summary>Forgets the machine About window once the user closes it.</summary>
-        /// <param name="sender">The closing window.</param>
-        /// <param name="e">Event data.</param>
-        private void OnMachineAboutClosed(object? sender, EventArgs e)
-        {
-            _machineAboutWindow = null;
         }
 
         #endregion
@@ -3106,23 +3121,30 @@ namespace RetroCore.Desktop
         /// <param name="e">Routed event data.</param>
         private void OnIecDevicesClicked(object? sender, RoutedEventArgs e)
         {
-            object? machine = _host.Engine.CurrentMachine;
-            if (_iecDevicesWindow != null && ReferenceEquals(_iecDevicesMachine, machine))
+            if (_iecDevicesWindow != null)
             {
+                RefreshIecDevicesWindow();
                 _iecDevicesWindow.Activate();
                 return;
             }
-            // One that shows a machine that is gone makes room for this one's.
-            _iecDevicesWindow?.Close();
 
             // The window degrades gracefully when the machine has no IEC bus.
-            IecDevicesWindow window = new IecDevicesWindow(machine, _host.Engine.Invoke);
+            IecDevicesWindow window = new IecDevicesWindow(_host.Engine.CurrentMachine, _host.Engine.Invoke);
             // Disk mounts done here persist through the same path as the Storage window.
             window.MediaChanged += RecordDiskMount;
             window.Closed += OnIecDevicesClosed;
             _iecDevicesWindow = window;
-            _iecDevicesMachine = machine;
             window.Show(this);
+        }
+
+        // An open IEC devices window goes on with the machine that is attached now.
+        private void RefreshIecDevicesWindow()
+        {
+            object? machine = _host.Engine.CurrentMachine;
+            if (_iecDevicesWindow != null && !ReferenceEquals(_iecDevicesWindow.ShownMachine, machine))
+            {
+                _iecDevicesWindow.ShowMachine(machine);
+            }
         }
 
         /// <summary>Forgets the IEC devices window once it is closed, and hands focus back to the display.</summary>
@@ -3131,7 +3153,6 @@ namespace RetroCore.Desktop
         private void OnIecDevicesClosed(object? sender, EventArgs e)
         {
             _iecDevicesWindow = null;
-            _iecDevicesMachine = null;
             _display.Focus();
         }
 
@@ -3239,7 +3260,9 @@ namespace RetroCore.Desktop
             RetroCore.Hosting.Machines.Config.MachineConfigKey folder = CurrentMachineFolder();
             Dictionary<string, string> saved = !folder.IsValid
                 ? new Dictionary<string, string>()
-                : _config.Machines.GetMachineOptions(folder);
+                : new Dictionary<string, string>(_config.Machines.GetMachineOptions(folder), StringComparer.OrdinalIgnoreCase);
+            _host.StartSettings.PutGivenOptionsOver(machine, saved);
+            RetroCore.Machines.Base.Network.HostNetworkOptions.PutRunningOver(machine, saved);
 
             string displayName = _host.Session.CurrentEntry?.DisplayName ?? _host.Session.CurrentEntry?.Id ?? machine.GetType().Name;
 
@@ -3260,7 +3283,8 @@ namespace RetroCore.Desktop
             // A machine with printer ports also gets its Printers section: model and outputs per port.
             if (machine is RetroCore.Abstractions.Printing.IPrinterPortMachine printerPorts)
             {
-                List<RetroCore.Abstractions.Printing.PrinterPortSettings>? savedPrinters = !folder.IsValid ? null : _config.Machines.GetMachinePrinters(folder);
+                List<RetroCore.Abstractions.Printing.PrinterPortSettings>? savedPrinters = RetroCore.Abstractions.Printing.PrinterPortSettings.PutRunningOver(machine,
+                    !folder.IsValid ? null : _config.Machines.GetMachinePrinters(folder), out _);
                 _machineConfigWindow.AddPrinters(printerPorts, savedPrinters, OnMachinePrintersSaved);
             }
             // A machine with serial ports gets the shared serial server section on its Ports
@@ -3294,6 +3318,7 @@ namespace RetroCore.Desktop
             {
                 RetroCore.Desktop.Controls.MachineSetupsPanel setups = new RetroCore.Desktop.Controls.MachineSetupsPanel(
                     _config.Machines, folder, displayName, FlushRunningMachineNvram, OnSetupPicked);
+                setups.BeforeSave = () => _host.StartSettings.TakeRunning(_host.Engine.CurrentMachine, _config.Machines, folder);
                 _machineConfigWindow.AddSetups(setups, _config.Machines.CurrentSetupName(folder), OnSetupChosen,
                     DiskLines(machine, _config.Machines.GetMachine(folder)));
                 // The hard disks of the setup get a Convert... button (raw <-> fixed VHD), shown
@@ -3971,6 +3996,19 @@ namespace RetroCore.Desktop
         }
 
         /// <summary>
+        /// Shows in the red strip why the machine's network is not there (a TAP card that does not
+        /// exist, a port in use) and what to do about it; takes the strip away when nothing is wrong.
+        /// </summary>
+        /// <remarks>
+        /// The strip and not the status line: the text holds commands to copy, and the next status
+        /// message would replace it.
+        /// </remarks>
+        private void ShowNetworkProblem()
+        {
+            _frame.ErrorMessage = _host.Engine.CurrentMachine?.Ethernet.HostNetworkProblem;
+        }
+
+        /// <summary>
         /// Opens (or re-focuses) the audio volume/mute window.
         /// </summary>
         /// <param name="sender">
@@ -4260,6 +4298,7 @@ namespace RetroCore.Desktop
             RefreshMachineCapabilities();
             UpdatePoweredOffState();
             _display.Focus();
+            if (ok) ShowHelpAtFirstStart(machineId);
         }
 
         /// <summary>
@@ -4362,6 +4401,7 @@ namespace RetroCore.Desktop
                         SetStatus(commandLineNotes[i]);
                     }
                 }
+                ShowNetworkProblem();
 
                 // The machine's own startup.cli, after everything saved for it is back in place.
                 RunMachineStartupScript();
@@ -4463,6 +4503,16 @@ namespace RetroCore.Desktop
         /// </summary>
         private void ClearScreens()
         {
+            ClearExtraScreens();
+            _vm.Docking.ClearTerminalTabs();
+        }
+
+        /// <summary>
+        /// Takes down the machine's extra screens, tabs or windows.
+        /// </summary>
+        private void ClearExtraScreens()
+        {
+            _extraScreens.Clear();
             for (int i = 0; i < _secondaryWindows.Count; i++)
             {
                 _secondaryWindows[i].Close();
@@ -4470,7 +4520,6 @@ namespace RetroCore.Desktop
 
             _secondaryWindows.Clear();
             _vm.Docking.ClearScreenTabs();
-            _vm.Docking.ClearTerminalTabs();
             _vm.DisplayPanel.Title = MainScreenTitle;
         }
 
@@ -4580,16 +4629,50 @@ namespace RetroCore.Desktop
             // Serial-port terminals go in for every machine with console ports, single-screen or not.
             RefreshTerminalTabs();
 
+            ShowExtraScreens();
+
+            // Keyboard focus belongs to the primary surface, not the secondary windows.
+            _display.Focus();
+        }
+
+        /// <summary>
+        /// Shows the extra screens again when they are not those of the machine now attached, or not
+        /// in the layout its <c>screens</c> option asks for.
+        /// </summary>
+        /// <remarks>
+        /// A machine started with a typed command, in a script or over MCP does not pass
+        /// <see cref="RefreshScreens"/>: the C128 then had only its 40-column screen. Screens already
+        /// right stay where the user put them, and the keyboard stays where it is.
+        /// </remarks>
+        private void RefreshExtraScreensIfStale()
+        {
+            MachineBase? machine = _host.Engine.CurrentMachine;
+            int count = machine == null ? 0 : _host.Engine.SecondaryDisplayCount;
+            bool same = count == _extraScreens.Count && (count == 0 || _extraScreensAreTabs == WantsScreenTabs(machine!));
+            for (int i = 0; same && i < count; i++) same = ReferenceEquals(_extraScreens[i], _host.Engine.SecondaryFrames(i));
+            if (same) return;
+            ClearExtraScreens();
+            ShowExtraScreens();
+        }
+
+        private static bool WantsScreenTabs(MachineBase machine)
+        {
+            return string.Equals(machine.ScreenLayoutName,
+                RetroCore.Machines.Base.ScreenLayoutOption.Tabs, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Puts up a tab or a window for each extra screen of the machine; the old ones are gone already.
+        private void ShowExtraScreens()
+        {
             MachineBase? machine = _host.Engine.CurrentMachine;
             int count = _host.Engine.SecondaryDisplayCount;
             if (machine == null || count == 0)
             {
-                _display.Focus();
                 return;
             }
 
-            bool tabs = string.Equals(machine.ScreenLayoutName,
-                RetroCore.Machines.Base.ScreenLayoutOption.Tabs, StringComparison.OrdinalIgnoreCase);
+            bool tabs = WantsScreenTabs(machine);
+            _extraScreensAreTabs = tabs;
             string machineName = _host.Session.CurrentEntry?.DisplayName ?? "Machine";
 
             System.Collections.Generic.List<RetroCore.Desktop.ViewModels.ScreenTabViewModel> tabList =
@@ -4602,9 +4685,10 @@ namespace RetroCore.Desktop
                 {
                     continue;
                 }
+                _extraScreens.Add(frames);
 
                 RetroCore.Abstractions.Chips.DisplayCapabilities caps = chip.Capabilities;
-                string screenName = ScreenName(caps, i + 2);
+                string screenName = ScreenName(machine, chip, i + 2);
 
                 if (tabs)
                 {
@@ -4627,24 +4711,24 @@ namespace RetroCore.Desktop
                     machine as RetroCore.Machines.Base.IGraphicsMachine;
                 if (graphics != null)
                 {
-                    _vm.DisplayPanel.Title = ScreenName(graphics.Display.Capabilities, 1);
+                    _vm.DisplayPanel.Title = ScreenName(machine, graphics.Display, 1);
                 }
                 _vm.Docking.SetScreenTabs(tabList);
             }
 
             // The new surfaces take the same scaling and smoothing as the main display.
             ApplyDisplayScaling();
-
-            // Keyboard focus belongs to the primary surface, not the secondary windows.
-            _display.Focus();
         }
 
         /// <summary>
-        /// The name a screen is shown under: its own display name when the chip gives one, else
-        /// its number.
+        /// The name a screen is shown under: the machine's own name for it, else the display chip's,
+        /// else its number.
         /// </summary>
-        /// <param name="caps">
-        /// The screen's capabilities.
+        /// <param name="machine">
+        /// The machine the screen belongs to.
+        /// </param>
+        /// <param name="chip">
+        /// The chip that draws the screen.
         /// </param>
         /// <param name="number">
         /// The screen's number, counting the main display as 1.
@@ -4652,9 +4736,19 @@ namespace RetroCore.Desktop
         /// <returns>
         /// The tab or window title for the screen.
         /// </returns>
-        private static string ScreenName(RetroCore.Abstractions.Chips.DisplayCapabilities caps, int number)
+        private static string ScreenName(MachineBase machine, RetroCore.Abstractions.Chips.IDisplayChip chip, int number)
         {
-            return string.IsNullOrWhiteSpace(caps.DisplayName) ? "Screen " + number : caps.DisplayName;
+            if (machine is RetroCore.Machines.Base.IMultiDisplayMachine multi)
+            {
+                for (int i = 0; i < multi.Displays.Count; i++)
+                {
+                    if (!ReferenceEquals(multi.Displays[i], chip)) continue;
+                    string? name = multi.ScreenName(i);
+                    if (name != null) return name;
+                }
+            }
+            string? chipName = chip.Capabilities.DisplayName;
+            return string.IsNullOrWhiteSpace(chipName) ? "Screen " + number : chipName;
         }
 
         /// <summary>

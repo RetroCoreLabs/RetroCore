@@ -34,7 +34,7 @@ namespace RetroCore.Machines.Sun2
         CpuClockHz = 10_000_000,
         FolderName = "Sun2",
         WindowTitle = "Sun-2/50 Workstation Emulator (does not boot)",
-        Description = "Sun-2/50, VMEbus desktop: MC68010 at 10 MHz, Sun-2 MMU, bwtwo console. DOES NOT BOOT: stalls early in POST; deprioritised, see the Sun-2 TODO.md. Needs Sun2_vme_bootrom.bin.",
+        Description = "Sun-2/50, VMEbus desktop: 10 MHz MC68010, Sun-2 MMU, black-and-white screen. Does not start: it stops early in the self test of its boot ROM.",
         Id = "sun2-50",
         DisplayName = "Sun-2/50 (does not boot)",
         Family = "MC68K",
@@ -52,6 +52,11 @@ namespace RetroCore.Machines.Sun2
         Files = new[] { VmePromFilename },
         Sizes = new[] { 32768 },
         Md5 = new[] { "7c3c88f21e215bb41c88abd8b70e2d9e" })]
+    // The /50 has no SCSI board here (see the board set-up in Sun2Machine), so nothing can use the disk,
+    // tape and CD folders its base class declares.
+    [NoMediaDirectory(MachineMediaType.HardDisks)]
+    [NoMediaDirectory(MachineMediaType.Tapes)]
+    [NoMediaDirectory(MachineMediaType.OpticalDisks)]
     public sealed class Sun2Model50Machine : Sun2Machine
     {
         /// <summary>

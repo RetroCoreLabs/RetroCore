@@ -6,6 +6,7 @@
 //
 
 using RetroCore.Abstractions.Machines;
+using RetroCore.Machines.Base.Help;
 
 namespace RetroCore.Machines.ZXSpectrum
 {
@@ -65,6 +66,7 @@ namespace RetroCore.Machines.ZXSpectrum
         Files = new[] { "128-1.rom", "128-english-1.rom", "zxs128_1.rom" },
         Sizes = new[] { 0x4000 },
         Md5 = new[] { "6e09e5d3c4aef166601669feaaadc01c" })]
+    [MachineHelp("Spectrum")]
     public sealed class ZXSpectrum128Machine : ZXSpectrumMachine
     {
         /// <summary>
@@ -101,6 +103,7 @@ namespace RetroCore.Machines.ZXSpectrum
         Files = new[] { "48.rom", "48k.rom", "spectrum.rom", "48-english.rom" },
         Sizes = new[] { 0x4000 },
         Md5 = new[] { "4c42a2f075212361c3117015b107ff68" })]
+    [MachineHelp("Spectrum")]
     public sealed class ZXSpectrumPlusMachine : ZXSpectrumMachine
     {
         /// <summary>

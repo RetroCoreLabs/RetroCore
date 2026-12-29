@@ -27,4 +27,8 @@
     <!-- The board parts the TDV 2200 family shares: control latches, display, memory map, printer line. -->
     <ProjectReference Include="..\..\RetroCore.Machines.TdvFamily\src\RetroCore.Machines.TdvFamily.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Help\Tdv2215\*.md" LogicalName="MachineHelp/Tdv2215/%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

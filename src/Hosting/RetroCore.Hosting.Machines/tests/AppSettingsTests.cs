@@ -59,6 +59,42 @@ namespace RetroCore.Hosting.Machines.Tests
             Assert.That(text, Does.Contain("\"MachineGrouping\": \"brand\""));
         }
 
+        // The line about the help: once per machine, never after "Do not show again", and the window app's own keys stay.
+        [Test]
+        public void TakeHelpLine_IsTrueOnce_AndNeverAfterDoNotShowAgain()
+        {
+            string config = Path.Combine(_home, "config.json");
+            File.WriteAllText(config, "{ \"HelpShownMachineIds\": [\"c64\"], \"LastMachineId\": \"c64\" }");
+
+            Assert.That(new AppSettings(_home).TakeHelpLine("c64"), Is.True, "shown in the window app, but not here");
+            Assert.That(new AppSettings(_home).TakeHelpLine("C64"), Is.False, "remembered in the file");
+            Assert.That(new AppSettings(_home).TakeHelpLine("c128"), Is.True);
+            Assert.That(File.ReadAllText(config), Does.Contain("HelpShownMachineIds").And.Contain("LastMachineId"));
+
+            File.WriteAllText(config, "{ \"HelpAtStartOff\": true }");
+            Assert.That(new AppSettings(_home).TakeHelpLine("vic20"), Is.False);
+        }
+
+        // Help nobody asked for is not shown when something else than a person drives the program.
+        [TestCase(true, new string[0])]
+        [TestCase(true, new[] { "--machine", "c64", "--window" })]
+        [TestCase(false, new[] { "--mcp" })]
+        [TestCase(false, new[] { "--mcp=45000" })]
+        [TestCase(false, new[] { "--dap" })]
+        [TestCase(false, new[] { "--console" })]
+        public void HelpAtStart_IsForAPersonAtTheWindow(bool allowed, string[] arguments)
+        {
+            Assert.That(MachineHelpAtStart.IsAllowed(StartOptions.Parse(arguments)), Is.EqualTo(allowed));
+        }
+
+        [Test]
+        public void HelpAtStart_IsNotShown_WithAScript()
+        {
+            string script = Path.Combine(_home, "run.ini");
+            File.WriteAllText(script, "machine.list");
+            Assert.That(MachineHelpAtStart.IsAllowed(StartOptions.Parse(new[] { "--script", script })), Is.False);
+        }
+
         // config.json stays at the top of the data root, where it always was (house UI guide section
         // 17, settled 2026-12-04: nothing is moved): read there, saved there, no Settings folder.
         [Test]

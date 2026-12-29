@@ -18,8 +18,7 @@ using RetroCore.Testing;
 namespace RetroCore.Machines.Sun4m.Tests
 {
     /// <summary>
-    /// Every Sun-4m starts SunOS 4.1.4 from its hard disk by itself, on its own screen, or on ttya
-    /// while the machine has no screen (SS10, SS20).
+    /// Every Sun-4m starts SunOS 4.1.4 from its hard disk by itself, on its own screen.
     /// </summary>
     /// <remarks>
     /// The disk is the one SunOS was installed on with the SPARCstation LX; the others start from a
@@ -58,25 +57,66 @@ namespace RetroCore.Machines.Sun4m.Tests
         public void SunOs_StartsFromDiskByItself_AndHaltsClean(string model, double secondsToTheNetwork, double secondsToTheLogin)
         {
             _disk = SunDiskImages.CopyOf(Sun4mDiskImages.Require(Sun4mDiskImages.LxClean));
-            SunOsDiskStart start = new SunOsDiskStart(model, () => Make(model), _disk, _nvramFolder, onTtya: model is "ss10" or "ss20");
+            SunOsDiskStart start = new SunOsDiskStart(model, () => Make(model), _disk, _nvramFolder);
             start.Check(secondsToTheNetwork, secondsToTheLogin,
                 (display, name) => FrameProof.AssertShowsSomething(display, name, 0.01, screenshot: name));
         }
 
-        [Test]
+        [TestCase("lx")]
+        [TestCase("ss10")]
+        [TestCase("ss20")]
         [Explicit("Starts SunOS and SunView from a 2 GB disk; many minutes")]
-        public void SunView_ThePointerFollowsAHand()
+        public void SunView_ThePointerFollowsAHand(string model)
         {
             _disk = SunDiskImages.CopyOf(Sun4mDiskImages.Require(Sun4mDiskImages.LxSunView));
-            SunOsDiskStart start = new SunOsDiskStart("lx", () => Make("lx"), _disk, _nvramFolder);
+            SunOsDiskStart start = new SunOsDiskStart(model, () => Make(model), _disk, _nvramFolder);
             start.CheckSunViewPointer(45, 180, CursorOf, (display, name) => FrameProof.AssertShowsSomething(display, name, 0.01, screenshot: name));
+        }
+
+        /// <summary>
+        /// Two screen cards in SunOS: the kernel finds both, the console stays on the first and SunView
+        /// runs on the second.
+        /// </summary>
+        /// <param name="model">The model.</param>
+        /// <param name="cards">The slot options.</param>
+        /// <param name="gx">What the kernel says about the GX.</param>
+        /// <param name="cg3">What it says about the cgthree.</param>
+        [TestCase("ss5", "--slot2=cgthree", "cgsix0 at  SBus slot 1", "cgthree0 at  SBus slot 2")]
+        [TestCase("ss20", "--slot2=cgthree", "cgsix0 at  SBus slot 0", "cgthree0 at  SBus slot 2")]
+        [TestCase("lx", "--slot1=turbogx+ --slot0=empty", "cgsix0 at  SBus slot 1", "cgsix1 at  SBus slot 3")]
+        [Explicit("Starts SunOS and SunView from a 2 GB disk; many minutes")]
+        public void SunView_OnTheSecondScreen_WhileTheConsoleStaysOnTheFirst(string model, string cards, string gx, string cg3)
+        {
+            _disk = SunDiskImages.CopyOf(Sun4mDiskImages.Require(Sun4mDiskImages.LxSunView));
+            using Sun4mMediaFolder media = new Sun4mMediaFolder(model switch { "ss5" => "ss5.bin", "lx" => "lx.bin", _ => "ss20_v2.25_rom" });
+            media.Copy("Sun4c", SunSbusScreenSlots.TurboGxPlusPromFile);
+            media.Copy("Sun4c", SunSbusScreenSlots.CgThreePromFile);
+            SunOsDiskStart start = new SunOsDiskStart(model, () => MakeWith(model, cards, media.Path), _disk, _nvramFolder);
+            start.CheckSunViewOnTheSecondScreen(60, 200, new[] { gx, cg3 }, cg3.Substring(0, cg3.IndexOf(' ')),
+                (display, name) => FrameProof.AssertShowsSomething(display, name, 0.001, screenshot: name));
+        }
+
+        private static MachineBase MakeWith(string model, string cards, string mediaFolder)
+        {
+            MachineBase machine = model switch
+            {
+                "lx" => new Sun4mLxMachine(),
+                "ss5" => new Sun4mSs5Machine(),
+                _ => new Sun4mSS20Machine(mediaFolder),
+            };
+            if (model != "ss20")
+            {
+                Assert.That(((IDeferredRomMachine)machine).TryLoadRomFromDirectory(mediaFolder), Is.True);
+            }
+            ((IConfigurableMachine)machine).ConfigureFromArgs(cards.Split(' '));
+            return machine;
         }
 
         // The cursor position register of the GX: the tip of the arrow, x in the upper half.
         private static (int X, int Y) CursorOf(MachineBase machine)
         {
             const uint cursorPosition = 0x1018FC;
-            SunCgSix gx = ((Sun4mLxMachine)machine).Gx;
+            SunCgSix gx = (SunCgSix)((IGraphicsMachine)machine).Display;
             uint at = gx.StartAddress + cursorPosition;
             return ((gx.PeekByte(at) << 8) | gx.PeekByte(at + 1), (gx.PeekByte(at + 2) << 8) | gx.PeekByte(at + 3));
         }
@@ -89,25 +129,21 @@ namespace RetroCore.Machines.Sun4m.Tests
                 case "lx": return WithRoms(new Sun4mLxMachine(), "lx.bin");
                 case "ss5": return WithRoms(new Sun4mSs5Machine(), "ss5.bin");
                 case "ss4": return WithRoms(new Sun4mSS4Machine(), "ss4.bin");
-                case "ss10": return FromRomFolder(model, typeof(Sun4mSS10Machine), "ss10_v2.25_rom");
-                case "ss20": return FromRomFolder(model, typeof(Sun4mSS20Machine), "ss20_v2.25_rom");
+                case "ss10": return new Sun4mSS10Machine(MediaFolder(typeof(Sun4mSS10Machine), "ss10_v2.25_rom"));
+                case "ss20": return new Sun4mSS20Machine(MediaFolder(typeof(Sun4mSS20Machine), "ss20_v2.25_rom"));
                 default: throw new ArgumentException("no such model", nameof(model));
             }
         }
 
-        // The SS10 and SS20 take their PROM when they are built.
-        private static MachineBase FromRomFolder(string model, Type machineType, string prom)
+        // The machine's own folder, the one that holds ROMs. The SS10 and SS20 take it when they are built.
+        private static string MediaFolder(Type machineType, string prom)
         {
-            string folder = Path.GetDirectoryName(TestRoms.MachineRomFolder(machineType, prom))!;
-            Sun4mMachine machine = Sun4mMachine.FromRomDirectory(model, folder, out string loaded);
-            Assert.That(Path.GetFileName(loaded), Is.EqualTo(prom), folder);
-            return machine;
+            return Path.GetDirectoryName(TestRoms.MachineRomFolder(machineType, prom))!;
         }
 
         private static MachineBase WithRoms(MachineBase machine, string prom)
         {
-            // The machine takes its own folder, the one that holds ROMs.
-            string folder = Path.GetDirectoryName(TestRoms.MachineRomFolder(machine.GetType(), prom))!;
+            string folder = MediaFolder(machine.GetType(), prom);
             Assert.That(((IDeferredRomMachine)machine).TryLoadRomFromDirectory(folder), Is.True, $"{prom} from {folder}");
             return machine;
         }

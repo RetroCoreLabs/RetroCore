@@ -768,6 +768,58 @@ namespace RetroCore.Commands.BuiltIn.Tests
         }
 
         /// <summary>
+        /// <c>phys:</c> in front of the address goes on to the debugger: a breakpoint on the address on the bus.
+        /// </summary>
+        [Test]
+        public void WatchSet_PhysicalPrefix_IsPassedOn()
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            sink.Handlers[DapCommands.ListDataBreakpoints] = _ => new DapResponse { Success = true, Body = new ListDataBreakpointsResponseBody() };
+            sink.Handlers[DapCommands.SetDataBreakpoints] = _ => new DapResponse { Success = true };
+
+            d.InvokeText("watch.set phys:0xC000 --mode=write", ctx);
+
+            Assert.That(ctx.Sink.Errors, Is.Empty);
+            SetDataBreakpointsRequest args = (SetDataBreakpointsRequest)sink.FirstFor(DapCommands.SetDataBreakpoints)!.Arguments!;
+            Assert.That(args.Breakpoints, Has.Count.EqualTo(1));
+            Assert.That(args.Breakpoints![0].DataId, Is.EqualTo("phys:0xC000"));
+            Assert.That(ctx.Sink.Lines, Has.Some.Contains("phys:"));
+        }
+
+        /// <summary>
+        /// The request replaces the whole list, so the earlier ones go with it exactly as the debugger gave them.
+        /// </summary>
+        [Test]
+        public void WatchSet_SendsTheEarlierOnesUnchanged()
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            DataBreakpoint physical = new DataBreakpoint
+            {
+                DataId = "0x2000..0x20FF",
+                AccessType = RetroCore.Debugger.Dap.Protocol.Enums.DapDataAccessType.Read,
+                AddressSpace = RetroCore.Debugger.Dap.Protocol.Enums.DapDataAddressSpace.Physical,
+            };
+            DataBreakpoint register = new DataBreakpoint { DataId = "reg:A", Condition = "== 0x42" };
+            sink.Handlers[DapCommands.ListDataBreakpoints] = _ => new DapResponse
+            {
+                Success = true,
+                Body = new ListDataBreakpointsResponseBody
+                {
+                    Breakpoints = { new Breakpoint { DataBreakpoint = physical }, new Breakpoint { DataBreakpoint = register } },
+                },
+            };
+            sink.Handlers[DapCommands.SetDataBreakpoints] = _ => new DapResponse { Success = true };
+
+            d.InvokeText("watch.set 0xC000", ctx);
+
+            SetDataBreakpointsRequest args = (SetDataBreakpointsRequest)sink.FirstFor(DapCommands.SetDataBreakpoints)!.Arguments!;
+            Assert.That(args.Breakpoints, Has.Count.EqualTo(3));
+            Assert.That(args.Breakpoints![0], Is.SameAs(physical));
+            Assert.That(args.Breakpoints[1], Is.SameAs(register));
+            Assert.That(args.Breakpoints[2].DataId, Is.EqualTo("0xC000"));
+        }
+
+        /// <summary>
         /// A watchpoint the debugger refuses is an error with its reason, and not "Watch set".
         /// </summary>
         [Test]
@@ -824,6 +876,32 @@ namespace RetroCore.Commands.BuiltIn.Tests
             SetDataBreakpointsRequest args = (SetDataBreakpointsRequest)req!.Arguments!;
             Assert.That(args.Breakpoints, Has.Count.EqualTo(1));
             Assert.That(args.Breakpoints![0].DataId, Is.EqualTo(left));
+        }
+
+        /// <summary>
+        /// A watch on a physical address goes away with its number alone too; with <c>phys:</c> in front
+        /// only the physical one goes.
+        /// </summary>
+        [TestCase("0xC000", new[] { "0xD000" })]
+        [TestCase("phys:0xC000", new[] { "0xC000", "0xD000" })]
+        public void WatchClear_APhysicalAddress(string address, string[] left)
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            ListDataBreakpointsResponseBody watches = new ListDataBreakpointsResponseBody();
+            watches.Breakpoints.Add(new Breakpoint { Id = 1, DataBreakpoint = new DataBreakpoint { DataId = "0xC000" } });
+            watches.Breakpoints.Add(new Breakpoint { Id = 2, DataBreakpoint = new DataBreakpoint { DataId = "phys:0xC000" } });
+            watches.Breakpoints.Add(new Breakpoint { Id = 3, DataBreakpoint = new DataBreakpoint { DataId = "0xD000" } });
+            sink.Handlers[DapCommands.ListDataBreakpoints] = _ => new DapResponse { Success = true, Body = watches };
+            sink.Handlers[DapCommands.SetDataBreakpoints] = _ => new DapResponse { Success = true };
+
+            d.InvokeText("watch.clear --addr " + address, ctx);
+
+            SetDataBreakpointsRequest args = (SetDataBreakpointsRequest)sink.FirstFor(DapCommands.SetDataBreakpoints)!.Arguments!;
+            Assert.That(args.Breakpoints, Has.Count.EqualTo(left.Length));
+            for (int i = 0; i < left.Length; i++)
+            {
+                Assert.That(args.Breakpoints![i].DataId, Is.EqualTo(left[i]));
+            }
         }
 
         // ── Evaluate / inspection ────────────────────────────────────────

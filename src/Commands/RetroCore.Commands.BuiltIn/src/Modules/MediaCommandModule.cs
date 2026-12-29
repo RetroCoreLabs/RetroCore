@@ -14,6 +14,7 @@ using RetroCore.Commands.Abstractions;
 using RetroCore.Commands.Abstractions.Models;
 using RetroCore.Hosting.Abstractions;
 using RetroCore.Abstractions.Media;
+using RetroCore.Abstractions.Storage;
 using RetroCore.Media.Catalogue;
 using RetroCore.Media.Catalogue.Ratings;
 
@@ -43,6 +44,9 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// Every machine the host knows, for <c>media.pack</c>; null when the host gave none.
         /// </summary>
         private readonly IMachineCatalogue? _catalogue;
+
+        // The setup in use is told what media.mount put in; null in a host without saved settings.
+        private readonly IMachineSavedSettings? _savedSettings;
 
         private MediaCatalogueService? _service;
 
@@ -79,11 +83,13 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <param name="session">The machine session.</param>
         /// <param name="registry">The site providers.</param>
         /// <param name="catalogue">Every machine the host knows; null leaves <c>media.pack</c> without machines.</param>
-        public MediaCommandModule(IMachineSession session, MediaCatalogueRegistry registry, IMachineCatalogue? catalogue)
+        /// <param name="savedSettings">The host's saved settings, or null when it keeps none.</param>
+        public MediaCommandModule(IMachineSession session, MediaCatalogueRegistry registry, IMachineCatalogue? catalogue, IMachineSavedSettings? savedSettings = null)
         {
             _session = session ?? throw new ArgumentNullException(nameof(session));
             _registry = registry ?? throw new ArgumentNullException(nameof(registry));
             _catalogue = catalogue;
+            _savedSettings = savedSettings;
         }
 
         /// <summary>Lists the archives the attached machine declares.</summary>
@@ -329,7 +335,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 List<Type> types = new List<Type>(entries.Count);
                 for (int i = 0; i < entries.Count; i++)
                 {
-                    Type? type = MachineCommandModule.ResolveMachineType(entries[i]);
+                    Type? type = MachineTypes.Find(entries[i]);
                     if (type == null)
                     {
                         ctx.Output.WriteError("Machine '" + entries[i].Id + "': its type " + entries[i].MachineTypeFullName + " is not loaded; skipped.");
@@ -548,6 +554,8 @@ namespace RetroCore.Commands.BuiltIn.Modules
                     {
                         ctx.Output.WriteLine("Writable copy: " + mountedPath);
                     }
+                    if (chosen.Kind == MediaMountKind.StorageSlot) RecordMount(machine, chosen, mountedPath, ro, ctx);
+                    else if (chosen.Kind == MediaMountKind.Cartridge) _savedSettings?.RecordCartridge(machine, _session.CurrentEntry, mountedPath);
                 }
                 else
                 {
@@ -558,6 +566,20 @@ namespace RetroCore.Commands.BuiltIn.Modules
             {
                 ctx.Output.WriteError("Mount failed: " + ex.Message);
             }
+        }
+
+        private void RecordMount(object machine, MediaMountTarget target, string path, bool readOnly, ICommandContext ctx)
+        {
+            if (machine is not IStorageMountable mountable) return;
+            string? note = null;
+            MountedMediaInfo? mounted = null;
+            ctx.InvokeOnMachineThread(() =>
+            {
+                note = mountable.MountNote(target.SlotId, target.Unit);
+                mounted = mountable.GetMountInfo(target.SlotId, target.Unit);
+            });
+            if (note != null) ctx.Output.WriteLine("Note: " + note);
+            _savedSettings?.KeepDisk(machine, _session.CurrentEntry, target.SlotId, target.Unit, path, readOnly, mounted?.DeviceType, mounted?.DriveModel);
         }
 
         /// <summary>Drops the cached indexes so the next search walks the sites again.</summary>

@@ -17,8 +17,10 @@ using RetroCore.Abstractions.Machines.Console;
 using RetroCore.Buses.SCSI;
 using EspRegisters = RetroCore.Chips.Ncr.SCSI.NCR53C90.Registers;
 using RetroCore.Chips.Sun;
+using RetroCore.CPU.Base;
 using RetroCore.CPU.SPARC;
 using RetroCore.Devices.SCSI;
+using RetroCore.Machines.Base;
 using RetroCore.Testing;
 using NUnit.Framework;
 
@@ -151,6 +153,36 @@ namespace RetroCore.Machines.Sun4m.Tests
             Assert.That(machine.Sparc.State.PSR & 0xA0u, Is.EqualTo(0x80u), "supervisor, traps off");
             Assert.That(machine.SlavioMisc.ReadSysCtrl(peek: true) & 0x3u, Is.EqualTo(0x2u), "RS set, SR reads 0");
             Assert.That(bus.ReadPhysical(NvramByte, 0), Is.EqualTo(0x5A), "the NVRAM is battery-backed");
+        }
+
+        /// <summary>
+        /// The debugger stops at the store that resets the machine: the machine stays stopped behind it, and the reset
+        /// comes when it goes on.
+        /// </summary>
+        [Test]
+        public void SoftwareReset_WaitsWhileTheDebuggerHasStoppedTheCpu()
+        {
+            Sun4mLxMachine machine = new Sun4mLxMachine(MakeProm(
+                0x051C_7C00u,   // sethi %hi(0x71F00000), %g2
+                0x8210_2001u,   // mov 1, %g1
+                0xC2A0_8400u,   // sta %g1, [%g2] 0x20   (MMU bypass: PA = VA)
+                0x0100_0000u, 0x0100_0000u));
+            CpuState.AsiWriteDelegate store = machine.Sparc.State.AsiWrite!;
+            machine.Sparc.State.AsiWrite = (address, asi, size, value) =>
+            {
+                machine.Cpu.EnterStopMode(StopMode.PAUSED, "data breakpoint");
+                store(address, asi, size, value);
+            };
+
+            machine.Run(10);
+
+            Assert.That(machine.RunState, Is.EqualTo(MachineRunState.Paused));
+            Assert.That(machine.Sparc.State.PC, Is.EqualTo(12u), "behind the store");
+            Assert.That(machine.DeviceScheduler!.CurrentTick, Is.EqualTo(machine.Cpu.TotalCycles));
+
+            machine.Cpu.ClearStopMode();
+            machine.Run(1);
+            Assert.That(machine.Sparc.State.PC, Is.EqualTo(0u), "the CPU restarts at the reset vector");
         }
 
         // The scsi0 slot picks the device from the file: an .iso is a CD-ROM (the PROM's cdrom

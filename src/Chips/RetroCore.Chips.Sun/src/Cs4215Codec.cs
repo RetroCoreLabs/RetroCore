@@ -8,13 +8,14 @@
 using System;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Base;
+using RetroCore.Common;
 
 namespace RetroCore.Chips.Sun
 {
     /// <summary>
     /// The Crystal CS4215 16-bit multimedia audio codec on a DBRI's concentration highway: its
-    /// control mode, in which the host loads the control registers through time slots 1 to 8,
-    /// and the clocking and settings of its data mode.
+    /// control mode, in which the host loads the control registers through time slots 1 to 8, and its
+    /// data mode, in which it plays and records.
     /// </summary>
     /// <remarks>
     /// <para><b>Source</b></para>
@@ -47,27 +48,42 @@ namespace RetroCore.Chips.Sun
     /// With XCLK set in control register 3 the codec is the master: it drives SCLK and FSYNC
     /// (<see cref="TryGetClock"/>), with 64, 128 or 256 bit times per frame from BSEL and the
     /// frame rate from the clock source (MCK: XTAL1 24.576 MHz or XTAL2 16.9344 MHz) and DFR, the
-    /// table on page 18. The output and input settings in time slots 5 to 8 are stored as they
-    /// arrive. The audio samples in time slots 1 to 4 are taken in and dropped: there is no
-    /// sound output yet (see below).
+    /// table on page 18. In every frame time slots 1 to 4 bring the samples for the D/A converters and
+    /// 5 to 8 the output and input settings. With XEN clear ("enable the serial data output", page 19)
+    /// the codec sends the samples of its A/D converters in the same slots, and the settings as they
+    /// were before the frame. The SunOS 4.1.4 driver needs those: before it goes to control mode it
+    /// mutes the outputs and waits until time slots 5 and 6 come back with HE, LE and SE clear
+    /// (_dbri_fxdt_intr in its kernel); without them it says "Unable to communicate with speakerbox".
+    /// <para><b>Calibration (page 11)</b></para>
+    /// For 194 frames after D/C goes high ADI (time slot 6, bit 7) is set, the samples sent are zero and
+    /// of the settings received only IS is taken. The outputs are silent here meanwhile, an ASSUMPTION.
+    /// <para><b>Sound</b></para>
+    /// The samples go through a low-pass to the rate of the host's mixer. OVR, the gains, the
+    /// attenuators, the mutes and the monitor path work as pages 9, 10, 22 and 23 say; a change takes
+    /// effect at once, not at the next zero crossing.
+    /// <para><b>A time slot nobody drives</b></para>
+    /// The SunOS 4.1.4 driver starts the frames (the DBRI's CHI command) 6.2 us before it turns the
+    /// DBRI's transmitter on (CDM with XEN), at every start of the system (measured on the LX,
+    /// 2026-12-29). About one start in twenty has a frame in between, with nothing on SDIN: "DBRI does
+    /// not drive CHIDX or CHIDR when XEN is 0" (T5900FC data sheet, page 37). What level SDIN has then
+    /// is in no document available here. ASSUMPTION: the codec keeps the register that time slot would
+    /// have loaded, and an undriven status slot does not set CLB. With that the driver finds the codec
+    /// wherever the frame falls; read as ones, the frame would set CLB and the codec would ignore the
+    /// registers that follow (test TheSunOsDriver_FindsTheCodec_WhereverTheFrameTickFalls).
+    /// <see cref="UndrivenSlots"/> counts them and the first one is written to the log.
     /// <para><b>Not modelled, each failing loudly</b></para>
     /// Not modelled:
-    ///  - the conversions: audio data received is not played and nothing is recorded; with XEN
-    ///    set in control register 3 (the serial data output on) a data mode frame throws, since
-    ///    the A/D samples, the settings read-back and the offset calibration (ADI) are not built.
-    ///  - CLKIN or SCLK as the clock source, and the frame rates the table marks NA: asking for the
-    ///    clock throws.
-    ///  - a settings time slot 5 to 8 that the DBRI leaves undriven in part: the frame throws.
-    ///  - a control time slot 1 to 4 that the DBRI leaves undriven in part: the level the codec
-    ///    would latch is not known here, so the frame throws.
+    ///  - CLKIN or SCLK as the clock source of a codec that is the master: asking for the clock throws.
+    ///  - the loopback tests (ENL, page 20): asking for one is written to the log.
+    ///  - the high-pass filter (HPF): the converters here have no offset to take out.
     ///  - more than one codec on the bus (TSOUT), and the 50 ms settling time after power up.
     /// </remarks>
     [Chip(0,
         Name = "CS4215",
-        Description = "16-bit multimedia audio codec: control mode registers on the DBRI concentration highway",
+        Description = "16-bit multimedia audio codec: play and record on the DBRI concentration highway",
         Manufacturer = "Crystal Semiconductor",
         PartNumber = "CS4215")]
-    public sealed class Cs4215Codec : ChipBase, ISunChiDevice
+    public sealed partial class Cs4215Codec : ChipBase, ISunChiDevice, ISoundChip
     {
         private readonly byte[] _control = new byte[8];
 
@@ -101,9 +117,11 @@ namespace RetroCore.Chips.Sun
         // The reset values of data registers 5 to 8 (pages 22, 23).
         private static readonly byte[] s_settingsResetValues = { 0x3F, 0xBF, 0xC0, 0xF0 };
 
-        // Frame rates in Hz for DFR 0 to 7 (page 18); 0 where the table says NA.
-        private static readonly double[] s_xtal1Rates = { 8000.0, 16000.0, 27428.57, 32000.0, 0.0, 0.0, 48000.0, 9600.0 };
-        private static readonly double[] s_xtal2Rates = { 5512.5, 11025.0, 18900.0, 22050.0, 37800.0, 44100.0, 33075.0, 6615.0 };
+        // What a crystal's clock is divided by for DFR 0 to 7 (page 18).
+        private static readonly int[] s_rateDivisors = { 3072, 1536, 896, 768, 448, 384, 512, 2560 };
+        private const double Xtal1Hz = 24_576_000.0;
+        private const double Xtal2Hz = 16_934_400.0;
+        private bool _unlistedRateReported;
 
         // Control register 3 (page 19): XEN bit 0, XCLK bit 1, BSEL bits 3 and 2, MCK bits 6 to 4.
         private const byte SerialXen = 1 << 0;
@@ -118,6 +136,8 @@ namespace RetroCore.Chips.Sun
         public Cs4215Codec(string name = "CS4215")
         {
             Name = name;
+            _lineInput = new Cs4215Input(name + " line input");
+            _microphoneInput = new Cs4215Input(name + " microphone");
             Reset();
         }
 
@@ -135,6 +155,11 @@ namespace RetroCore.Chips.Sun
         /// How many frames the codec took part in.
         /// </summary>
         public long Frames { get; private set; }
+
+        /// <summary>
+        /// How many time slots the codec listened to while nobody drove all their bits.
+        /// </summary>
+        public long UndrivenSlots { get; private set; }
 
         /// <summary>
         /// Data register 5 to 8 (the output and input settings) as last received.
@@ -155,6 +180,7 @@ namespace RetroCore.Chips.Sun
             s_resetValues.CopyTo(_control, 0);
             s_settingsResetValues.CopyTo(_settings, 0);
             _latch = 0;
+            _overrange = false;
         }
 
         /// <summary>
@@ -175,6 +201,8 @@ namespace RetroCore.Chips.Sun
             {
                 // Leaving control mode or entering it again ends the latch (Figure 11, page 17).
                 _latch = 0;
+                // Page 11: a calibration follows every change from control mode to data mode.
+                _calibration = dataMode ? CalibrationFrames : 0;
             }
             _dataMode = dataMode;
             _resetLow = resetLow;
@@ -205,7 +233,7 @@ namespace RetroCore.Chips.Sun
             }
             if (_dataMode)
             {
-                DataModeFrame(bitsPerFrame, chidx);
+                DataModeFrame(bitsPerFrame, chidx, chidr);
                 return;
             }
             if (bitsPerFrame < 64)
@@ -222,11 +250,7 @@ namespace RetroCore.Chips.Sun
             // Send every register in its time slot, most significant bit first.
             for (int slot = 0; slot < 8; slot++)
             {
-                byte value = ReadBack(slot);
-                for (int bit = 0; bit < 8; bit++)
-                {
-                    chidr[(slot * 8) + bit] = (byte)((value >> (7 - bit)) & 1);
-                }
+                PutSlot(chidr, slot, ReadBack(slot));
             }
             if (_latch == 1)
             {
@@ -235,22 +259,17 @@ namespace RetroCore.Chips.Sun
             }
 
             // Take in time slots 1 to 4; 5 to 8 are read only in control mode.
+            bool statusTaken = false;
             for (int slot = 0; slot < 4; slot++)
             {
-                int value = 0;
-                for (int bit = 0; bit < 8; bit++)
+                if (!TryTakeSlot(chidx, slot, out byte value))
                 {
-                    byte level = chidx[(slot * 8) + bit];
-                    if (level == ISunChiDevice.Undriven)
-                    {
-                        throw new NotSupportedException(
-                            $"{Name}: control time slot {slot + 1} bit {7 - bit} undriven on SDIN; the level the codec would latch is not known here.");
-                    }
-                    value = (value << 1) | level;
+                    continue;
                 }
-                _control[slot] = (byte)value;
+                _control[slot] = value;
+                statusTaken |= slot == 0;
             }
-            if ((_control[0] & StatusClb) != 0)
+            if (statusTaken && (_control[0] & StatusClb) != 0)
             {
                 _latch = 1;
             }
@@ -272,54 +291,54 @@ namespace RetroCore.Chips.Sun
             {
                 throw new NotSupportedException($"{Name}: BSEL 3 is reserved (page 19).");
             }
-            int mck = (serial >> 4) & 7;
-            int dfr = (_control[1] >> 3) & 7;
-            double rate = mck switch
-            {
-                1 => s_xtal1Rates[dfr],
-                2 => s_xtal2Rates[dfr],
-                _ => throw new NotSupportedException(
-                    $"{Name}: master mode with MCK {mck}; only the crystals XTAL1 and XTAL2 are modelled as the clock source (page 19)."),
-            };
+            double rate = CrystalRate();
             if (rate == 0.0)
             {
-                throw new NotSupportedException($"{Name}: DFR {dfr} with MCK {mck} is marked NA (page 18).");
+                throw new NotSupportedException(
+                    $"{Name}: master mode with MCK {(serial >> 4) & 7}; only the crystals XTAL1 and XTAL2 are modelled as the clock source (page 19).");
             }
             bitsPerFrame = 64 << bsel;
             frameRateHz = rate;
             return true;
         }
 
-        // One frame in data mode: the settings in time slots 5 to 8 are stored, the audio in time
-        // slots 1 to 4 is dropped (no sound output is modelled).
-        private void DataModeFrame(int bitsPerFrame, ReadOnlySpan<byte> chidx)
+        // The rate the crystal MCK names gives with DFR (page 18); 0 when MCK names no crystal.
+        private double CrystalRate()
         {
-            if ((_control[2] & SerialXen) != 0)
+            int mck = (_control[2] >> 4) & 7;
+            if (mck != 1 && mck != 2)
             {
-                throw new NotSupportedException(
-                    $"{Name}: a data mode frame with XEN set (serial data output on); the A/D samples, settings read-back and calibration are not modelled.");
+                return 0.0;
             }
-            if (bitsPerFrame < 64)
+            int dfr = (_control[1] >> 3) & 7;
+            if (mck == 1 && (dfr == 4 || dfr == 5) && !_unlistedRateReported)
             {
-                throw new NotSupportedException(
-                    $"{Name}: a CHI frame of {bitsPerFrame} bit times; the codec needs 64 for its 8 time slots (page 21).");
+                _unlistedRateReported = true;
+                Logger.Log($"{Name}: DFR {dfr} with XTAL1 is marked NA (page 18); the codec runs at the divided clock (assumed).", Logger.LogLevel.Warning);
             }
-            Frames++;
-            for (int slot = 4; slot < 8; slot++)
+            return (mck == 1 ? Xtal1Hz : Xtal2Hz) / s_rateDivisors[dfr];
+        }
+
+        // One time slot of SDIN, most significant bit first. False when a bit of it is undriven.
+        private bool TryTakeSlot(ReadOnlySpan<byte> chidx, int slot, out byte value)
+        {
+            int taken = 0;
+            for (int bit = 0; bit < 8; bit++)
             {
-                int value = 0;
-                for (int bit = 0; bit < 8; bit++)
+                byte level = chidx[(slot * 8) + bit];
+                if (level == ISunChiDevice.Undriven)
                 {
-                    byte level = chidx[(slot * 8) + bit];
-                    if (level == ISunChiDevice.Undriven)
+                    if (UndrivenSlots++ == 0)
                     {
-                        throw new NotSupportedException(
-                            $"{Name}: data time slot {slot + 1} bit {7 - bit} undriven on SDIN; the level the codec would latch is not known here.");
+                        Logger.Log($"{Name}: time slot {slot + 1} was undriven on SDIN; its register keeps its value (assumed).", Logger.LogLevel.Information);
                     }
-                    value = (value << 1) | level;
+                    value = 0;
+                    return false;
                 }
-                _settings[slot - 4] = (byte)value;
+                taken = (taken << 1) | level;
             }
+            value = (byte)taken;
+            return true;
         }
 
         // A register as sent: the fixed status bits, reserved bits as 0.

@@ -124,6 +124,9 @@ namespace RetroCore.Machines.Sun4m
     // at run time (net.devices, net.pcap NUMBER, net.off, net.status).
     [MachineOption(Tab = MachineOptionTab.Ports, Name = RetroCore.Machines.Base.Network.HostNetworkOptions.Net, Default = "none",
         Values = RetroCore.Machines.Base.Network.HostNetworkOptions.NetValues,
+        ValueLabels = RetroCore.Machines.Base.Network.HostNetworkOptions.NetValueLabels,
+        ValueDescriptions = RetroCore.Machines.Base.Network.HostNetworkOptions.NetValueDescriptions,
+        ValueParameters = RetroCore.Machines.Base.Network.HostNetworkOptions.NetValueParameters,
         RequiresReset = false,
         Description = "Host networking for the 'le' Ethernet (AMD Am7990 LANCE): none = no wire (transmits dropped); pcap = bridge a real host adapter (needs a pcap driver; pick the adapter with net-device)."
             + RetroCore.Machines.Base.Network.HostNetworkOptions.PcapHelp)]
@@ -478,6 +481,7 @@ namespace RetroCore.Machines.Sun4m
             _dma2.Schedule(this, SbusClockHz);
             _slavio.Schedule(this);
             // Each SBus card at its own rate.
+            _sbus.FitScreenCards(_bus, space: 0);
             _sbus.Schedule(this);
 
             // The MK48T08 is battery backed: what the PROM keeps in it (its settings, such as
@@ -609,6 +613,11 @@ namespace RetroCore.Machines.Sun4m
         /// </summary>
         private protected Sun4mSbus Sbus => _sbus;
 
+        /// <summary>
+        /// The missing FCode PROM of a screen card, without which the boot PROM uses ttya.
+        /// </summary>
+        public override string? MissingScreenRom => _sbus.Screens!.MissingProm;
+
         // ── Public methods ───────────────────────────────────────────────
 
         /// <summary>
@@ -644,6 +653,17 @@ namespace RetroCore.Machines.Sun4m
                 // --ttyb=terminal or --ttyb=printer.
                 _serialPrinters.TryConfigure(args[i]);
             }
+
+            // Last, because a refused card ends this method.
+            bool cardsChanged = _sbus.Screens!.ApplyOptions(args, out string? refused);
+            if (cardsChanged)
+            {
+                Reset();
+            }
+            if (refused != null)
+            {
+                throw new ArgumentException(refused);
+            }
         }
 
         /// <summary>
@@ -675,6 +695,7 @@ namespace RetroCore.Machines.Sun4m
             // lets the host say on the screen which file is missing.
             bool loaded = Sun4mBootProm.TryLoad(GetType(), romsRoot, _promData, _config.DisplayName, out IReadOnlyList<RomSlotResult> report);
             SetRomReport(report);
+            _sbus.FindCardProms(romsRoot);
             if (!loaded)
             {
                 return false;
@@ -788,9 +809,10 @@ namespace RetroCore.Machines.Sun4m
             // Emulated time moves by the instruction's cycles (MicroSparcTiming), plus its waits:
             // PROM byte cycles, counter/timer reads, memory reads.
             int cycles = _cpu.ExecuteOne();
-            if (_cpu.StopMode != StopMode.NONE)
+            if (_cpu.StopMode != StopMode.NONE && cycles == 0)
             {
-                // Stopped in front of an instruction by the debugger: nothing ran, time stands still.
+                // Stopped in front of an instruction by the debugger: nothing ran, time stands still. At a data
+                // breakpoint the instruction has run, and the chips get its clocks below.
                 return;
             }
             int waits = TakeWaitClocks();
@@ -799,7 +821,8 @@ namespace RetroCore.Machines.Sun4m
                 _cpu.AddWaitClocks(waits);     // a host sizes a frame by the CPU's count
                 cycles += waits;
             }
-            if (_softwareResetPending)
+            // A reset would clear the stop of the debugger, so it waits until the CPU goes on.
+            if (_softwareResetPending && _cpu.StopMode == StopMode.NONE)
             {
                 DoSoftwareReset();
             }
@@ -837,6 +860,16 @@ namespace RetroCore.Machines.Sun4m
             }
             WritePhysical(pa, space, sizeBytes, value);
             return true;
+        }
+
+        /// <inheritdoc/>
+        void ISparcMemoryPath.UpdateCachesForDebugger(uint virtualAddress, uint physicalAddress, int space, byte value)
+        {
+            // Only main memory is cached, and the tags do not hold the address bits that say so.
+            if (physicalAddress < MemorySpaceEnd)
+            {
+                _caches.UpdateByte(physicalAddress, value);
+            }
         }
 
         // ── Private methods ──────────────────────────────────────────────

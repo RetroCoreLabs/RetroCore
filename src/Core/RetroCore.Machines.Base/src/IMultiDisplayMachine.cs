@@ -47,5 +47,16 @@ namespace RetroCore.Machines.Base
         /// The machine's displays; never empty for a correctly-composed multi-display machine.
         /// </value>
         IReadOnlyList<IDisplayChip> Displays { get; }
+
+        /// <summary>
+        /// Gets what the user calls one of the screens, for its tab or window.
+        /// </summary>
+        /// <param name="index">
+        /// The place of the screen in <see cref="Displays"/>.
+        /// </param>
+        /// <returns>
+        /// The name, or null to show the name of the display chip.
+        /// </returns>
+        string? ScreenName(int index) => null;
     }
 }

@@ -117,6 +117,26 @@ namespace RetroCore.Devices.IEC.Tests
         }
 
         /// <summary>
+        /// The head belongs to the drive, not to the disk: it moves in an empty drive too, and a disk that is
+        /// put in finds the head where the last one left it.
+        /// </summary>
+        [Test]
+        public void Head_StaysWhereItIs_WhenTheDiskIsChanged()
+        {
+            Lle1541Drive drive = NewDrive();
+            Assert.That(drive.CurrentTrack, Is.EqualTo(18), "where the head is in a new drive");
+            StepTwoTracksIn(drive);
+            drive.MountDisk(null);
+            drive.MountDisk(NewDisk());
+            Assert.That(drive.CurrentTrack, Is.EqualTo(20), "another disk");
+
+            drive.MountDisk(null);
+            StepTwoTracksIn(drive);
+            drive.MountDisk(NewDisk());
+            Assert.That(drive.CurrentTrack, Is.EqualTo(22), "moved while the drive was empty");
+        }
+
+        /// <summary>
         /// On a disk with 35 tracks the head goes on to track 42, over an unformatted surface that can be
         /// written; the image has no place for it and stays as it was.
         /// </summary>
@@ -185,6 +205,16 @@ namespace RetroCore.Devices.IEC.Tests
             drive.Poke(PortB, MotorOn);
             RunCycles(drive, 2 * GcrDriveMechanism.HeadMoveMicroseconds);
             return drive;
+        }
+
+        // The coil pairs in turn, each with power for 3 ms; the round ends where it began.
+        private static void StepTwoTracksIn(Lle1541Drive drive)
+        {
+            for (int step = 1; step <= HalfStepsOfTwoTracks; step++)
+            {
+                drive.Poke(PortB, (byte)(MotorOn | (step & 3)));
+                RunCycles(drive, 3_000);
+            }
         }
 
         private static void RunCycles(Lle1541Drive drive, int cycles)

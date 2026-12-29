@@ -109,6 +109,56 @@ namespace RetroCore.Hosting.Tests
             Assert.That(engine.ActiveDisplay, Is.SameAs(colour));
         }
 
+        /// <summary>A machine with several screens, as a Sun with a card in each slot.</summary>
+        private sealed class ManyScreens : MachineBase, IGraphicsMachine, IMultiDisplayMachine
+        {
+            public ManyScreens(params IDisplayChip[] screens)
+                : base(new Fakes.NullBus(), new Fakes.StubCpu(new Fakes.NullBus()))
+            {
+                Screens = screens;
+            }
+
+            public IDisplayChip[] Screens { get; set; }
+
+            public IDisplayChip Display => Screens[0];
+
+            public System.Collections.Generic.IReadOnlyList<IDisplayChip> Displays => Screens;
+
+            public override long Run(int maxInstructions) => 0;
+
+            public override void Reset()
+            {
+            }
+        }
+
+        /// <summary>
+        /// A second card put in or taken out behind the same first screen: the engine follows, and it
+        /// keeps the exchange a host window holds as long as nothing changed.
+        /// </summary>
+        [Test]
+        public void ASecondScreen_ComesAndGoes_WhileTheFirstStays()
+        {
+            FakeDisplay first = new FakeDisplay();
+            FakeDisplay second = new FakeDisplay();
+            ManyScreens machine = new ManyScreens(first);
+            EmulationEngine engine = new EmulationEngine();
+            engine.AttachMachine(machine);
+            Assert.That(engine.SecondaryDisplayCount, Is.Zero);
+
+            machine.Screens = new IDisplayChip[] { first, second };
+            engine.TickFrame();
+            Assert.That(engine.SecondaryDisplayCount, Is.EqualTo(1));
+            Assert.That(engine.SecondaryDisplay(0), Is.SameAs(second));
+
+            FrameBufferExchange? held = engine.SecondaryFrames(0);
+            engine.TickFrame();
+            Assert.That(engine.SecondaryFrames(0), Is.SameAs(held));
+
+            machine.Screens = new IDisplayChip[] { first };
+            engine.TickFrame();
+            Assert.That(engine.SecondaryDisplayCount, Is.Zero);
+        }
+
         [Test]
         public void WithNoMachineAttached_RefreshDoesNothing()
         {

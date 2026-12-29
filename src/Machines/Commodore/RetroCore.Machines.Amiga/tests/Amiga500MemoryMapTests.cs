@@ -73,12 +73,30 @@ namespace RetroCore.Machines.Amiga.Tests
             Amiga500Machine machine = Machine();
             machine.Bus.WriteMemory(0xBFE201, 0x03);
             machine.Bus.WriteMemory(0xBFE001, 0x02);
+            return RunRead(machine, address, instruction, before);
+        }
+
+        private static uint RunRead(Amiga500Machine machine, int address, int instruction, uint before)
+        {
             int[] program = { instruction, address >> 16, address & 0xFFFF, 0x4E75 };
             for (int i = 0; i < program.Length; i++) machine.Bus.WriteMemory16(0x1000 + (uint)(i * 2), (ushort)program[i]);
             machine.Processor.State.PC = 0x1000;
             machine.Processor.State.D0 = before;
             machine.Run(1);
             return machine.Processor.State.D0;
+        }
+
+        // Not in the Commodore manuals.
+        [Test]
+        public void ReadOfAWriteOnlyRegister_WritesTheWordAfterTheInstructionInIt()
+        {
+            // MOVE.W INTENA,D0. The last fetched word is the RTS, $4E75; as a write to INTENA it clears those bits.
+            Amiga500Machine machine = Machine();
+            machine.Bus.WriteMemory(0xBFE201, 0x03);
+            machine.Bus.WriteMemory(0xBFE001, 0x02);
+            machine.Bus.WriteMemory16(0xDFF09A, 0xFFFF);
+            Assert.That(RunRead(machine, 0xDFF09A, 0x3039, 0), Is.EqualTo(0xFFFFu));
+            Assert.That(machine.Bus.ReadMemory16(0xDFF01C), Is.EqualTo(0x7FFF & ~0x4E75));
         }
 
         [Test]

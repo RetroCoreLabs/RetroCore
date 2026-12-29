@@ -313,6 +313,76 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
         }
 
         /// <summary>
+        /// What the list gives can be sent back and sets the same breakpoints again: address space, range,
+        /// kind of access, and the condition of a register.
+        /// </summary>
+        [Test]
+        public void ListDataBreakpoints_CanBeSentBack()
+        {
+            SetBreakpointsResponseBody set = _client.SetDataBreakpoints(
+                new DataBreakpoint { DataId = "phys:0x3000", AccessType = DapDataAccessType.Write },
+                new DataBreakpoint { DataId = "phys:0x2000..0x20FF", AccessType = DapDataAccessType.Read },
+                new DataBreakpoint { DataId = "0x4000..0x4001", AccessType = DapDataAccessType.ReadWrite },
+                new DataBreakpoint { DataId = "dspace:0x5000", AccessType = DapDataAccessType.Read },
+                new DataBreakpoint { DataId = "reg:PC" },
+                new DataBreakpoint { DataId = "reg:PC", Condition = "!= 0x42" },
+                new DataBreakpoint { DataId = "reg:PC", Condition = "& 0xFF >= 7" },
+                new DataBreakpoint { DataId = "reg:PC", Condition = "bit 3 -> 1" },
+                new DataBreakpoint { DataId = "reg:PC", Condition = "bit 3 changed" });
+            for (int i = 0; i < set.Breakpoints.Count; i++)
+            {
+                Assert.That(set.Breakpoints[i].Verified, Is.True, "breakpoint " + i + ": " + set.Breakpoints[i].Message);
+            }
+            ListDataBreakpointsResponseBody first = List();
+            Assert.That(first.Breakpoints, Has.Count.EqualTo(9));
+            Assert.That(first.Breakpoints[0].Message, Is.EqualTo("Write physical"));
+            Assert.That(first.Breakpoints[1].InstructionReference, Is.EqualTo("0x2000..0x20FF"));
+            Assert.That(first.Breakpoints[1].Message, Is.EqualTo("Read physical"));
+            Assert.That(first.Breakpoints[2].Message, Is.EqualTo("Read+Write virtual"));
+            Assert.That(first.Breakpoints[3].DataBreakpoint!.DataId, Is.EqualTo("dspace:0x5000"));
+            Assert.That(first.Breakpoints[6].Message, Is.EqualTo("Register PC & 0xFF >= 0x7"));
+            Assert.That(first.Breakpoints[8].Message, Is.EqualTo("Register PC bits 0x8 changed"));
+
+            DataBreakpoint[] again = new DataBreakpoint[first.Breakpoints.Count];
+            for (int i = 0; i < again.Length; i++)
+            {
+                again[i] = first.Breakpoints[i].DataBreakpoint!;
+            }
+            _client.SetDataBreakpoints(again);
+
+            ListDataBreakpointsResponseBody second = List();
+            Assert.That(second.Breakpoints, Has.Count.EqualTo(9));
+            for (int i = 0; i < 9; i++)
+            {
+                Assert.That(second.Breakpoints[i].InstructionReference, Is.EqualTo(first.Breakpoints[i].InstructionReference));
+                Assert.That(second.Breakpoints[i].Message, Is.EqualTo(first.Breakpoints[i].Message));
+                Assert.That(second.Breakpoints[i].DataBreakpoint!.DataId, Is.EqualTo(again[i].DataId));
+            }
+        }
+
+        /// <summary>
+        /// A range is one prefix, two addresses in order, and the interrupt level at the end.
+        /// </summary>
+        /// <param name="dataId">
+        /// A data id that is none.
+        /// </param>
+        [TestCase("0x20FF..0x2000")]
+        [TestCase("0x2000..")]
+        [TestCase("..0x2000")]
+        [TestCase("0x2000..phys:0x20FF")]
+        [TestCase("0x2000@3..0x20FF")]
+        public void SetDataBreakpoints_ABadRange_IsRefused(string dataId)
+        {
+            SetBreakpointsResponseBody body = _client.SetDataBreakpoints(new DataBreakpoint { DataId = dataId });
+
+            Assert.That(body.Breakpoints[0].Verified, Is.False);
+            Assert.That(body.Breakpoints[0].Message, Does.Contain(dataId));
+        }
+
+        private ListDataBreakpointsResponseBody List()
+            => (ListDataBreakpointsResponseBody)_client.SendRequest(DapCommands.ListDataBreakpoints, new ListDataBreakpointsRequest()).Body!;
+
+        /// <summary>
         /// Only data accesses are reported, so a data breakpoint in the instruction space would never stop.
         /// </summary>
         [Test]

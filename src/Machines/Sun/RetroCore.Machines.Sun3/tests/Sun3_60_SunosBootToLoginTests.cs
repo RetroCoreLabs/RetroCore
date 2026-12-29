@@ -56,7 +56,7 @@ namespace RetroCore.Machines.Sun3.Tests
             }
 
             Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
-            Assert.That(machine.TryApplyDisplayMode("serial-a"), Is.True);
+            machine.ConfigureFromArgs(new[] { "--screen=off" });
             using Sun3TempDiskCopy disk = Sun3TempDiskCopy.Mount(machine, imagePath);
             machine.Reset();
 
@@ -144,7 +144,7 @@ namespace RetroCore.Machines.Sun3.Tests
                 + "\n---- kernel msgbuf ----\n" + msgbuf;
             string dir = TestContext.CurrentContext.TestDirectory;
             File.WriteAllText(Path.Combine(dir, "Sun3_SunOS_BwTwo_msgbuf.txt"), report);
-            uint[]? pixels = machine.Framebuffer.GetDisplayBuffer();
+            uint[]? pixels = machine.Screens.BuiltIn.GetDisplayBuffer();
             if (pixels != null)
             {
                 Sun3ScreenPng.Write(Path.Combine(dir, "Sun3_SunOS_BwTwo_screen.png"), pixels, 1152, 900);
@@ -154,7 +154,7 @@ namespace RetroCore.Machines.Sun3.Tests
         }
 
         /// <summary>
-        /// Sun-3/60 with display=color (CG4 Type B in the P4 slot), SunOS 4.1.1 on
+        /// Sun-3/60 with only a CG4 (CG4 Type B in the P4 slot), SunOS 4.1.1 on
         /// sd0. Runs the same budget as the ttya test, writes the kernel message
         /// buffer and a PNG of the CG4 screen next to the test binary, and requires
         /// the kernel to start and attach the colour card as cgfour0.
@@ -171,7 +171,7 @@ namespace RetroCore.Machines.Sun3.Tests
             }
 
             Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
-            Assert.That(machine.TryApplyDisplayMode("color"), Is.True);
+            machine.ConfigureFromArgs(new[] { "--screen=off", "--p4=cgfour" });
             using Sun3TempDiskCopy disk = Sun3TempDiskCopy.Mount(machine, imagePath);
             machine.Reset();
 
@@ -193,7 +193,7 @@ namespace RetroCore.Machines.Sun3.Tests
                 + "\n---- kernel msgbuf ----\n" + msgbuf;
             string dir = TestContext.CurrentContext.TestDirectory;
             File.WriteAllText(Path.Combine(dir, "Sun3_SunOS_CgFour_msgbuf.txt"), report);
-            uint[]? pixels = machine.CgFour!.GetDisplayBuffer();
+            uint[]? pixels = machine.Screens.CgFour!.GetDisplayBuffer();
             if (pixels != null)
             {
                 Sun3ScreenPng.Write(Path.Combine(dir, "Sun3_SunOS_CgFour_screen.png"), pixels, 1152, 900);

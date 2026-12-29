@@ -35,6 +35,7 @@ using RetroCore.Devices.CommodoreExpansion;
 using RetroCore.Devices.IEC;
 using RetroCore.Devices.IEC.Lle;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Help;
 using RetroCore.Machines.Base.Expansion;
 using RetroCore.Machines.C128.Keyboard;
 using RetroCore.SystemBus;
@@ -92,6 +93,7 @@ namespace RetroCore.Machines.C128
     /// The BASIC / KERNAL / CHARGEN ROMs are Commodore copyright and are not
     /// embedded; inert placeholder ROMs are used unless real images are supplied.
     /// </remarks>
+    [MachineHelp("C128", "Commodore")]
     [Machine(
         CpuClockHz = 985_248,
         FolderName = "C128",
@@ -107,23 +109,23 @@ namespace RetroCore.Machines.C128
         // Commodore 1351 mouse in a control port (see the mouse option and _mouse).
         Mouse = MouseType.Commodore1351)]
     [MediaDirectory(MachineMediaType.Firmware, "ROMs", "C128 BASIC / KERNAL / CHARGEN ROM images")]
-    [MediaDirectory(MachineMediaType.Disks, "Disks", "Disk images (.d64, .d71, .d81, .g64)")]
+    [MediaDirectory(MachineMediaType.Disks, "Disks", "Disk images (.d64, .d71, .d81, .g64) and CMD HD hard disk files (.dhd)")]
     [MediaDirectory(MachineMediaType.Programs, "Programs", "Programs (.prg)")]
     // Declarative ROM slots so the host ROM Manager lists + can override the (Commodore-copyright,
     // not-shipped) ROM images. The parameterless ctor resolves these via RomManager
     // (override-aware), falling back to the legacy filename auto-load.
     [MachineRom("basic-lo", Required = true,
         Description = "C128 BASIC LOW ROM (16 KB, mapped at $4000).",
-        Files = new[] { "basic-4000-lo-part.bin" }, Sizes = new[] { 0x4000 })]
+        Files = new[] { "basic-4000-lo-part.bin" }, Sizes = new[] { 0x4000 }, TestedMd5 = "b86ce827c9108fbc7b9e02c690e81a23")]
     [MachineRom("basic-hi", Required = true,
         Description = "C128 BASIC HIGH ROM (16 KB, mapped at $8000).",
-        Files = new[] { "basic-8000-hi-part.bin" }, Sizes = new[] { 0x4000 })]
+        Files = new[] { "basic-8000-hi-part.bin" }, Sizes = new[] { 0x4000 }, TestedMd5 = "87bb251707d0a2c915d6e0c69fdb0fed")]
     [MachineRom("kernal", Required = true,
         Description = "C128 KERNAL/editor ROM (16 KB, mapped at $C000-$FFFF).",
-        Files = new[] { "kernal.bin" }, Sizes = new[] { 0x4000 })]
+        Files = new[] { "kernal.bin" }, Sizes = new[] { 0x4000 }, TestedMd5 = "01f6903033b90cd506cde7802ec743c3")]
     [MachineRom("chargen", Required = true,
         Description = "C128 character generator ROM (8 KB).",
-        Files = new[] { "characters.bin" }, Sizes = new[] { 0x2000 })]
+        Files = new[] { "characters.bin" }, Sizes = new[] { 0x2000 }, TestedMd5 = "46b3cb2140f244c0ed1150c819e7bdc4")]
     // The character ROM versions the machine knows, recognised by SHA-1 in any 8 KB file of the ROM
     // folder. Each is listed on the zimmers.net C128 firmware page under the file name given; the
     // checksums were measured on those files 2026-11-17. A version not listed here can still be
@@ -160,6 +162,10 @@ namespace RetroCore.Machines.C128
         Description = "Swiss C128D ASCII/DIN character set (zimmers.net characters.swiss.325173-01D.bin).")]
     [MachineOption(Name = "character-rom", RomVariants = "chargen", Default = RomVariantCatalogue.DefaultChoice,
         Description = "Which character ROM the machine uses: the usual characters.bin, or another version found in the ROMs folder (recognised by its checksum, or named characters.NAME.bin). Applied at start; the machine restarts when the ROM changes. In an .ini script: machine.start c128 --args \"--character-rom=norwegian\".")]
+    // The 40/80 DISPLAY key. It is read when the machine starts, so a change restarts it.
+    [MachineOption(Name = "column", Kind = MachineOptionKind.Enum, Default = "40", Values = "40|80",
+        ValueLabels = "40=40 columns (key up)|80=80 columns (key down)",
+        Description = "The 40/80 DISPLAY key when the machine starts: which screen BASIC, CP/M and GEOS come on.")]
     // The 80-column chip. The plain C128 has an 8563 with 16 KB of video RAM; the C128DCR, and
     // a C128 with the RAM upgrade, has 64 KB. GEOS 128 reads both: it uses its colour modes 2-4
     // only with 64 KB, and writes another value to register 25 when the version is not 0 (GEOS
@@ -177,10 +183,10 @@ namespace RetroCore.Machines.C128
     // C64 mode — native mode does not use it — so it is not marked Required.
     [MachineRom("c64rom", Required = false,
         Description = "C128 built-in C64-mode ROM (16 KB = C64 BASIC at $A000 + C64 KERNAL at $E000).",
-        Files = new[] { "c128_c64part.kernal.bin" }, Sizes = new[] { 0x4000 })]
+        Files = new[] { "c128_c64part.kernal.bin" }, Sizes = new[] { 0x4000 }, TestedMd5 = "37868cedfa759f586cc22edf31f2e121")]
     [MachineRom("z80bios", Required = false,
-        Description = "C128 Z80 BIOS ROM (4 KB) — deferred CP/M support.",
-        Files = new[] { "z80bios.bin" }, Sizes = new[] { 0x1000 })]
+        Description = "C128 Z80 BIOS ROM (4 KB), for CP/M.",
+        Files = new[] { "z80bios.bin" }, Sizes = new[] { 0x1000 }, TestedMd5 = "894dad6f8fc898dd4c1174163ed1838a")]
     // What is in the expansion port (CommodoreExpansionDevices has the names and makes the device).
     [MachineOption(Name = CommodoreExpansionDevices.OptionName, Kind = MachineOptionKind.Enum,
         Tab = MachineOptionTab.Cards, Default = CommodoreExpansionDevices.None,
@@ -1094,6 +1100,9 @@ namespace RetroCore.Machines.C128
 
         /// <summary>Both display heads, primary (VIC-IIe) first, then the secondary VDC.</summary>
         IReadOnlyList<IDisplayChip> IMultiDisplayMachine.Displays => _displays;
+
+        /// <summary>The screens are called what the 40/80 DISPLAY key calls them, not by their chips.</summary>
+        string? IMultiDisplayMachine.ScreenName(int index) => ReferenceEquals(_displays[index], _vic) ? "40 columns" : "80 columns";
 
         /// <summary>
         /// The C128 standard keyboard matrix — call <see cref="IInputMachine.KeyDown"/> /
@@ -2733,7 +2742,7 @@ namespace RetroCore.Machines.C128
             // CP/M over burst), the directory floppy and MPS printers.
             _bay = new IecDriveBay(
                 _iecBus, FirstDriveDevice, DriveCount, DriveSlotId,
-                "Commodore disk drives (devices 8-11)", new[] { ".d64", ".d71", ".d81", ".g64" },
+                "Commodore disk drives (devices 8-11)", new[] { ".d64", ".d71", ".d81", ".g64", ".dhd" },
                 () => IecDeviceFactory.Catalogue, OnIecChanged, () => PrintersChanged?.Invoke(), hooks, DrivesAtStart);
             _realRomDrives.UseBay(_bay);
             // The drives answer storage through MachineBase like every other machine's slots: one

@@ -1,5 +1,8 @@
 # RetroCore.Machines.PCAT
 
+**First start:** [the machine's help](src/Help/Pcat/about.md) has the ROM files, the BIOS settings, disks, operating systems,
+network. In the program: `machine.help pcat386`.
+
 IBM **PC/AT**-class machine (Intel **80286 / 80386 / 80486**) for the RetroCore emulation
 framework. This is the **AT** platform with AT-type peripherals — distinct from the
 PC/XT 8086/8088 box in `RetroCore.Machines.PCXT`.
@@ -188,8 +191,8 @@ Two points that differ from the text above: the 286 no longer looks for `atbios.
 | `sweep_deskmaster.rom` | none | 65,536 | `c7eb7c51258f541128fc3c1b378c4159` | `214a933d8fa86bfdb633fb5e8595a18a58cdba7d` | 86Box ROM set, `machines/deskmaster286/SAMSUNG-DESKMASTER-28612-ROM.BIN` |
 | `sweep_gw286ct.rom` | none | 65,536 | `b29a31f57d499555055f2916b331c33b` | `a4898e8c9bc3e2f7fe82d1e0c7550a22f9d41914` | 86Box ROM set, `machines/gw286ct/2ctc001.bin` |
 | `3cto001.bin` | `bios`, pcat386 | 65,536 | `9db3481d8fb338e9e79ec0b743a832e3` | `94aefc745b51015426a73015ab7892b88e7c8bcf` | 86Box ROM set, `machines/dtk386/3cto001.bin` (the code comment says to copy 386 BIOSes from that set) |
-| `BIOS-bochs-latest.rom` | `bios`, pcat486 | 131,072 | `67a53f67e7f0def84e283ad4a560bf8a` | `d32078fb57caddb6039a4e9af1c8f25b4b212f26` | the Bochs link above (not compared byte for byte); licence LGPL |
-| `CHIPS_1.AMI` | `bios`, pcat486-cs4031 (required) | 65,536 | `58661a6bdbaf22f3e4c2e27b146bc56d` | `b88d09be66905ed2deddc26a6f8522e7d2d6f9a8` | 86Box ROM set, `machines/cs4031/CHIPS_1.AMI` (also named in the slot description) |
+| `BIOS-bochs-latest.rom` | `bios`, pcat486 | 131,072 | `67a53f67e7f0def84e283ad4a560bf8a` | `d32078fb57caddb6039a4e9af1c8f25b4b212f26` | the Bochs link above; the file there changes: on 28 December 2026 it had MD5 `90151fc9b854f3072cf68bb5c895533c`, and PC-DOS 3.30 starts with it too; licence LGPL |
+| `CHIPS_1.AMI` | `bios`, pcat486-cs4031 (required) | 65,536 | `58661a6bdbaf22f3e4c2e27b146bc56d` | `b88d09be66905ed2deddc26a6f8522e7d2d6f9a8` | 86Box ROM set, `machines/cs4031/CHIPS_1.AMI` |
 | `VGABIOS-lgpl-latest.bin` | `vgabios`, pcat386, pcat486, pcat486-cs4031 | 32,768 | `dbccba2bc33e19f917ea94cab6a54141` | `85d118f2382fe33f567d3704bdd55eb31d397e60` | the Bochs VGABIOS link above (not compared byte for byte); its ID string says "github-current", and `VGABIOS-lgpl-README.txt` beside it lists that build as of 29 August 2025; licence LGPL |
 | `IBM-VGA.rom` | `vgabios`, pcat486-cs4031 (first choice) | 24,576 | `2c8a4e1db93d2cbe148b66122747e4f2` | `c0156607100e377c6c9563f23967409dab3ab92b` | IBM's PS/2 Display Adapter VGA BIOS of 1986-10-27. The same bytes are `ROMs/ibm-vga.bin` in <https://github.com/joncampbell123/dosbox-x> (added there 2022-04-29), and bytes 8,192 to 32,767 of `video/vga/ibm_vga.bin` in the 86Box ROM set; where this copy was downloaded from is not recorded |
 

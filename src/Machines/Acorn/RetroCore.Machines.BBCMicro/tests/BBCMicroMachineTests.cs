@@ -41,6 +41,24 @@ namespace RetroCore.Machines.BBCMicro.Tests
             Assert.That(m.Config.RamSizeBytes, Is.EqualTo(16u * 1024));
         }
 
+        /// <summary>
+        /// The 16 KB of a Model A answers again at $4000. OS 1.20 counts the memory by that: it clears
+        /// it page by page, and stops when the write to $4001 comes out at $0001 (its code at $D9EE).
+        /// </summary>
+        [Test]
+        public void ModelA_ItsRamAnswersAgainAt4000_TheModelBHas32Kb()
+        {
+            BBCMicroMachine a = new BBCMicroMachine("a");
+            a.Bus.WriteMemory(0x4001, 0x5A);
+            a.Bus.WriteMemory(0x3FFF, 0xA5);
+            Assert.That(a.Bus.ReadMemory(0x0001), Is.EqualTo(0x5A));
+            Assert.That(a.Bus.ReadMemory(0x7FFF), Is.EqualTo(0xA5));
+
+            BBCMicroMachine b = new BBCMicroMachine("b");
+            b.Bus.WriteMemory(0x4001, 0x5A);
+            Assert.That(b.Bus.ReadMemory(0x0001), Is.Zero);
+        }
+
         [Test]
         public void ModelA_HasNoUserPortVia_WhileModelBDoes()
         {

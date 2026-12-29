@@ -156,7 +156,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
 
 
             // Detect special extensions ?
-            if ((extensionName == ".DSK") || (extensionName == ".VDK") || (extensionName == ".DMK"))
+            if ((extensionName == ".DSK") || (extensionName == ".JVC") || (extensionName == ".VDK") || (extensionName == ".DMK"))
             {
                 return SetDragonDiskConfig();
             }
@@ -345,6 +345,8 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
 
                     if (hdr.Initialize(new MemoryStream(hdrBuf)))
                     {
+                        // The first sector is after the header, which says itself how long it is.
+                        headerSize = hdr.Header_size;
                         setConfig(hdr.Number_of_tracks, (byte)(hdr.Number_of_sides - 1), sectorsPerTrack, sectorSize << 1);
 
                         // If disk image says write protected, force the write protect to be true

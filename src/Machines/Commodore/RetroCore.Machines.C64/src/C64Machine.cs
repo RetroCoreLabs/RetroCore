@@ -27,6 +27,7 @@ using RetroCore.Devices.CommodoreExpansion;
 using RetroCore.Devices.IEC;
 using RetroCore.Devices.IEC.Lle;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Help;
 using RetroCore.Machines.Base.Expansion;
 using RetroCore.Machines.C64.Keyboard;
 using RetroCore.SystemBus;
@@ -49,6 +50,7 @@ namespace RetroCore.Machines.C64
     /// This class is the machine as the host sees it: running, reset, settings, screen, keyboard, sound,
     /// disk drives and printers.
     /// </remarks>
+    [MachineHelp("C64", "Commodore")]
     [Machine(
         CpuClockHz = 985_248,
         FolderName = "C64",
@@ -64,7 +66,7 @@ namespace RetroCore.Machines.C64
         // Commodore 1351 mouse in a control port (see the mouse option).
         Mouse = MouseType.Commodore1351)]
     [MediaDirectory(MachineMediaType.Firmware, "ROMs", "BASIC / KERNAL / CHARGEN ROM images")]
-    [MediaDirectory(MachineMediaType.Disks, "Disks", "Disk images (.d64, .d71, .d81, .g64)")]
+    [MediaDirectory(MachineMediaType.Disks, "Disks", "Disk images (.d64, .d71, .d81, .g64) and CMD HD hard disk files (.dhd)")]
     [MediaDirectory(MachineMediaType.Programs, "Programs", "Programs (.prg)")]
     [MediaDirectory(MachineMediaType.Cartridges, "Cartridges", "Cartridge images (.crt)")]
     [CartridgeSupport(SupportsHotSwap = false, RequiresReset = true, FileExtensions = ".crt")]
@@ -73,13 +75,13 @@ namespace RetroCore.Machines.C64
     // RomManager (override-aware), falling back to the legacy filename auto-load.
     [MachineRom("basic", Required = true,
         Description = "Commodore 64 BASIC V2 ROM (8 KB).",
-        Files = new[] { "c64-basic.rom", "basic.901226-01.bin" }, Sizes = new[] { 0x2000 })]
+        Files = new[] { "c64-basic.rom", "basic.901226-01.bin" }, Sizes = new[] { 0x2000 }, TestedMd5 = "57af4ae21d4b705c2991d98ed5c1f7b8")]
     [MachineRom("kernal", Required = true,
         Description = "Commodore 64 KERNAL ROM (8 KB).",
-        Files = new[] { "c64-kernal.rom", "kernal.901227-03.bin" }, Sizes = new[] { 0x2000 })]
+        Files = new[] { "c64-kernal.rom", "kernal.901227-03.bin" }, Sizes = new[] { 0x2000 }, TestedMd5 = "39065497630802346bce17963f13c092")]
     [MachineRom("chargen", Required = true,
         Description = "Commodore 64 character generator ROM (4 KB).",
-        Files = new[] { "c64-chargen.rom", "characters.901225-01.bin" }, Sizes = new[] { 0x1000 })]
+        Files = new[] { "c64-chargen.rom", "characters.901225-01.bin" }, Sizes = new[] { 0x1000 }, TestedMd5 = "12a4202f5331d45af846af6c58fba946")]
     // The character ROM versions the machine knows, recognised by SHA-1 in any 4 KB file of the ROM
     // folder. The Commodore ones are listed on the zimmers.net C64 firmware page under the file name
     // given; the checksums were measured on those files 2026-11-17. The free replacement is the copy
@@ -238,7 +240,7 @@ namespace RetroCore.Machines.C64
             };
             _bay = new IecDriveBay(
                 board.SerialBus, FirstDriveDevice, DriveCount, DriveSlotId,
-                "Commodore disk drives (devices 8-11)", new[] { ".d64", ".d71", ".d81", ".g64" },
+                "Commodore disk drives (devices 8-11)", new[] { ".d64", ".d71", ".d81", ".g64", ".dhd" },
                 () => IecDeviceFactory.Catalogue, OnIecChanged, () => PrintersChanged?.Invoke(), realRomHooks, DrivesAtStart);
             _realRomDrives.UseBay(_bay);
             Storage.RegisterSlots(_bay);

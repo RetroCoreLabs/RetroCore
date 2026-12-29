@@ -216,6 +216,20 @@ namespace RetroCore.Commands.BuiltIn.Tests
             Assert.That(ctx.Sink.Errors[0], Does.Contain("requires <id> or --dll"));
         }
 
+        /// <summary>
+        /// Switches given to a machine that is already there do nothing, and the command says so.
+        /// </summary>
+        [Test]
+        public void Start_When_Already_Attached_Says_That_Args_Are_Not_Used()
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeCatalogue cat, _) = Setup();
+            cat.Add(Entry("tiki100", "Tiki-100"));
+            d.InvokeText("machine.start tiki100", ctx);
+            Assert.That(ctx.Sink.Errors, Is.Empty);
+            d.InvokeText("machine.start tiki100 --args \"--a=1 --b=2\"", ctx);
+            Assert.That(string.Join('\n', ctx.Sink.Errors), Does.Contain("--args is not used"));
+        }
+
         [Test]
         public void Start_When_Already_Attached_Does_Not_Re_Attach_And_Confirms_Running()
         {

@@ -34,6 +34,7 @@
     <!-- The DeviceScheduler owns each VIA's Tick() — HARD RULE #0 (no hand-ticking). The
          scheduler package is standalone (depends only on Common), so the LLE drive can use it
          without dragging in the full Machines.Base runtime (the drive is a board, not a MachineBase). -->
+    <ProjectReference Include="..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
     <ProjectReference Include="..\..\..\Core\RetroCore.Machines.Base.Scheduler\src\RetroCore.Machines.Base.Scheduler.csproj" />
     <!-- The CMD HD board (CmdHdDrive) has an 8255 and works a SCSI hard disk by moving the
          SCSI lines from VIA and 8255 pins. Both packages are in lower layers (chips, buses)

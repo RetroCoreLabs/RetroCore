@@ -107,6 +107,12 @@ namespace RetroCore.Desktop.Controls
         // ── Constructors ──
 
         /// <summary>
+        /// Gets or sets what runs before a setup is saved: it puts what the machine runs with into the
+        /// running settings.
+        /// </summary>
+        public FlushHandler? BeforeSave { get; set; }
+
+        /// <summary>
         /// Builds the page.
         /// </summary>
         /// <param name="store">The settings of every model, with their setups.</param>
@@ -375,6 +381,7 @@ namespace RetroCore.Desktop.Controls
         private void SaveOver(string name)
         {
             _flush();
+            BeforeSave?.Invoke();
             if (_store.SaveSetupOver(_machine, name, out string? problem))
             {
                 Refresh(name);
@@ -393,6 +400,7 @@ namespace RetroCore.Desktop.Controls
         {
             string name = (_name.Text ?? string.Empty).Trim();
             _flush();
+            BeforeSave?.Invoke();
             if (_store.SaveSetupAs(_machine, name, out string? problem))
             {
                 _name.Text = string.Empty;

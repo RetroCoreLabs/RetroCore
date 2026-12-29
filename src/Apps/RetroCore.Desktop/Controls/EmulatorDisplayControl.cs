@@ -79,6 +79,9 @@ namespace RetroCore.Desktop.Controls
         /// <summary>The buttons a lock that reports moves gave last: left, middle, right.</summary>
         private (bool Left, bool Middle, bool Right) _heldButtons;
 
+        /// <summary>Whether the last event of the free or put-back pointer had a button down.</summary>
+        private bool _buttonSent;
+
         /// <summary>The centre of the control in control pixels while <see cref="_realLock"/> holds.</summary>
         private Point _lockCentre;
 
@@ -140,8 +143,8 @@ namespace RetroCore.Desktop.Controls
         }
 
         /// <summary>
-        /// Uses the shared mouse capture: moving into the picture captures the mouse for a machine
-        /// that takes one, and this control holds the pointer for it (<see cref="Lock"/>).
+        /// Uses the shared mouse capture: it decides when the machine takes the mouse, and this
+        /// control holds the pointer for it (<see cref="Lock"/>).
         /// </summary>
         /// <param name="capture">The capture from the host's services.</param>
         public void UsePointerCapture(RetroCore.Hosting.Machines.Input.PointerCapture capture)
@@ -218,7 +221,7 @@ namespace RetroCore.Desktop.Controls
         }
 
         /// <summary>
-        /// Whether moving into the picture may capture the mouse now.
+        /// Whether the picture may capture the mouse now.
         /// </summary>
         /// <returns>
         /// False for a lock that takes the pointer over while another window has the keyboard: the
@@ -226,6 +229,7 @@ namespace RetroCore.Desktop.Controls
         /// </returns>
         private bool MayCaptureNow()
         {
+            if (!HasPicture) return false;
             IRealPointerLock? hold = PointerHold();
             return hold == null || !hold.ReportsMoves
                    || _pointerHoldWindow is not global::Avalonia.Controls.Window window || window.IsActive;
@@ -315,8 +319,34 @@ namespace RetroCore.Desktop.Controls
             }
             _grabPointer = null;
             _lastPointer = null;
+            LetGoOfSentButtons();
             Cursor = Cursor.Default;
             ApplyCursorForMachine();
+        }
+
+        // A button the machine saw go down must come up there: what the pointer does while it is
+        // free may not reach the machine any more.
+        private void LetGoOfSentButtons()
+        {
+            if (!_buttonSent) return;
+            _buttonSent = false;
+            _engine?.Input.TryEnqueue(HostInputEvent.Pointer(0, 0, false, false, false));
+        }
+
+        // The machine gets the mouse on the next click, and nothing of it before that.
+        private bool WaitsForClick()
+        {
+            return _capture != null && _capture.WaitsForClick(_engine?.CurrentMachine);
+        }
+
+        private bool InPicture(PointerEventArgs e)
+        {
+            return HasPicture && new Rect(Bounds.Size).Contains(e.GetPosition(this));
+        }
+
+        private static bool AnyButtonDown(PointerPointProperties properties)
+        {
+            return properties.IsLeftButtonPressed || properties.IsRightButtonPressed || properties.IsMiddleButtonPressed;
         }
 
         /// <summary>Carried sub-pixel horizontal remainder so slow mouse moves still register.</summary>
@@ -565,6 +595,10 @@ namespace RetroCore.Desktop.Controls
                 PointerGrabChanged?.Invoke(true);
             }
 
+            if (WaitsForClick())
+            {
+                _capture!.ButtonPressed(InPicture(e));
+            }
             EnqueuePointer(e, 0, 0);
 
             base.OnPointerPressed(e);
@@ -613,8 +647,22 @@ namespace RetroCore.Desktop.Controls
         /// </param>
         protected override void OnPointerReleased(PointerReleasedEventArgs e)
         {
+            bool clicked = WaitsForClick()
+                && _capture!.ButtonReleased(InPicture(e), AnyButtonDown(e.GetCurrentPoint(this).Properties));
             EnqueuePointer(e, 0, 0);
             base.OnPointerReleased(e);
+            if (clicked)
+            {
+                // After this event: the window lets go of the pointer at its end, which would look
+                // as if a dialog had taken it (OnPointerCaptureLost).
+                _lastIPointer = e.Pointer;
+                Dispatcher.UIThread.Post(TakeAfterClick, DispatcherPriority.Input);
+            }
+        }
+
+        private void TakeAfterClick()
+        {
+            if (_capture != null && MayCaptureNow()) _capture.ClickInPicture(_engine?.CurrentMachine);
         }
 
         /// <summary>
@@ -627,8 +675,8 @@ namespace RetroCore.Desktop.Controls
         {
             Point position = e.GetPosition(this);
             _lastIPointer = e.Pointer;
-            // Moving into the picture captures the mouse (TODO item 16: no click needed).
-            if (_capture != null && !_capture.IsCaptured && HasPicture && new Rect(Bounds.Size).Contains(position) && MayCaptureNow())
+            // Moving into the picture captures the mouse when the user chose that (MouseTake.Move).
+            if (_capture != null && !_capture.IsCaptured && new Rect(Bounds.Size).Contains(position) && MayCaptureNow())
             {
                 _capture.PointerInPicture(_engine?.CurrentMachine);
             }
@@ -707,6 +755,12 @@ namespace RetroCore.Desktop.Controls
             bool button1 = properties.IsLeftButtonPressed;
             bool button2 = properties.IsRightButtonPressed;
             bool button3 = properties.IsMiddleButtonPressed;
+            if (WaitsForClick())
+            {
+                LetGoOfSentButtons();
+                return;
+            }
+            _buttonSent = AnyButtonDown(properties);
 
             // A machine that can place its pointer absolutely gets the position AS WELL AS the
             // delta, and the dispatcher decides which to use. The delta still travels because the
@@ -828,7 +882,9 @@ namespace RetroCore.Desktop.Controls
         /// </remarks>
         private void ApplyCursorForMachine()
         {
-            bool hide = (_pointerIsOver && HostCursorPolicy.HidesHostCursor(_engine?.CurrentMachine))
+            // While a click is waited for, the machine's own arrow does not follow: the user needs
+            // the computer's.
+            bool hide = (_pointerIsOver && !WaitsForClick() && HostCursorPolicy.HidesHostCursor(_engine?.CurrentMachine))
                         || (_capture != null && _capture.IsCaptured);
 
             Cursor = hide ? new Cursor(StandardCursorType.None) : Cursor.Default;

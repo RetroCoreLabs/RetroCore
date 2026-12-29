@@ -6,10 +6,16 @@
 //
 
 using System;
+using System.Collections.Generic;
 using RetroCore.Commands.Abstractions;
 using RetroCore.Commands.BuiltIn.Modules;
 using RetroCore.Hosting.Abstractions;
 using RetroCore.Hosting.Machines.Bootstrap;
+using RetroCore.Debugger.Dap.Protocol.Constants;
+using RetroCore.Debugger.Dap.Protocol.Messages;
+using RetroCore.Debugger.Dap.Protocol.Requests;
+using RetroCore.Debugger.Dap.Protocol.Responses;
+using RetroCore.Debugger.Dap.Protocol.Types;
 using RetroCore.Debugger.Dap.Server;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Dragon;
@@ -411,6 +417,29 @@ public sealed class Dragon32IntegrationTests
         h.Sink.Clear();
         Assert.That(h.Dispatch("watch.clear").Success, Is.True);
         Assert.That(h.Sink.Errors, Is.Empty);
+    }
+
+    /// <summary>
+    /// A second <c>watch.set</c> keeps the breakpoints that are there: a physical one, a range and a register.
+    /// </summary>
+    [Test]
+    public void Debug_WatchSet_KeepsTheEarlierOnes()
+    {
+        using Harness h = new Harness();
+        h.StartDragon();
+        RetroCore.Debugger.Abstractions.IWatchpointManager watch = h.Dap;
+        watch.AddPhysical(0x0400, RetroCore.Abstractions.Memory.MemoryAccessType.Write);
+        watch.AddPhysicalRange(0x2000, 0x20FF, RetroCore.Abstractions.Memory.MemoryAccessType.Read);
+
+        h.Dispatch("watch.set 0x0500 --mode write");
+        h.Dispatch("watch.set 0x0600 --mode read");
+        h.Dispatch("watch.set phys:0x0700 --mode write");
+
+        DapResponse answer = h.Dap.SendRequest(new DapRequest { Command = DapCommands.ListDataBreakpoints, Arguments = new ListDataBreakpointsRequest() });
+        List<Breakpoint> kept = ((ListDataBreakpointsResponseBody)answer.Body!).Breakpoints;
+        string[] texts = new string[kept.Count];
+        for (int i = 0; i < texts.Length; i++) texts[i] = kept[i].InstructionReference + " " + kept[i].Message;
+        Assert.That(texts, Is.EqualTo(new[] { "0x400 Write physical", "0x2000..0x20FF Read physical", "0x500 Write virtual", "0x600 Read virtual", "0x700 Write physical" }));
     }
 
     // ─── Debug — eval / modules / sources ─────────────────────────────────

@@ -24,6 +24,7 @@ using RetroCore.CPU.S370;
 using RetroCore.Devices.S370.Console;
 using RetroCore.Devices.S370.Dasd;
 using RetroCore.Devices.S370.Display3270;
+using RetroCore.Machines.Base.Help;
 using SystemBusType = RetroCore.SystemBus.SystemBus;
 
 namespace RetroCore.Machines.S370
@@ -1216,16 +1217,17 @@ namespace RetroCore.Machines.S370
 
                         DeviceScheduler!.ProcessTicks(ticks);
                         _cpu.NoteTick(_machineTime!.Ticks);
-                        executed++;
                         if (_cpu.StopMode != StopMode.NONE)
                         {
                             // The stopped state is the operator state above, not a halt: the next
                             // slice keeps the channels and devices going.
                             if (_cpu.Stopped) return executed;
                             LogCpuHalt();
-                            EnterStoppedByCpu(_cpu.StopMode);
+                            EnterStoppedByCpu(_cpu.StopMode, _cpu.LastStopReason);
                             return executed;
                         }
+
+                        executed++;
                     }
 
                     PanelBatchDone(batch);
@@ -1758,6 +1760,7 @@ namespace RetroCore.Machines.S370
         Family = "IBM System/360",
         Vendor = "IBM",
         Tags = new[] { "ibm", "mainframe", "system360", "s360", "cpu-validation" })]
+    [MachineHelp("S370")]
     public sealed class System360Machine : S370MachineBase
     {
         /// <summary>Parameterless constructor for the machine catalogue.</summary>
@@ -1777,6 +1780,7 @@ namespace RetroCore.Machines.S370
         Family = "IBM System/370",
         Vendor = "IBM",
         Tags = new[] { "ibm", "mainframe", "system370", "s370", "cpu-validation" })]
+    [MachineHelp("S370")]
     public sealed class System370Machine : S370MachineBase
     {
         /// <summary>Parameterless constructor for the machine catalogue.</summary>

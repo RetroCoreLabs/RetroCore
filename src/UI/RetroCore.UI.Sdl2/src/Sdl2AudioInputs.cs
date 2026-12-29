@@ -7,9 +7,10 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using RetroCore.Hosting.Abstractions;
-using SDL2;
+using SDL3;
 
 namespace RetroCore.UI.Sdl2
 {
@@ -19,7 +20,7 @@ namespace RetroCore.UI.Sdl2
     /// whatever the device records).
     /// </summary>
     /// <remarks>
-    /// Needs SDL's audio part started (<c>SDL_Init</c> with <c>SDL_INIT_AUDIO</c>), which
+    /// Needs SDL's audio part started (<c>SDL_Init</c> with its audio part), which
     /// retrocore-cli does for its sound output. Nothing is opened until the person chooses a
     /// device (<c>audio.input</c>).
     /// </remarks>
@@ -36,7 +37,7 @@ namespace RetroCore.UI.Sdl2
         // ── Properties ──
 
         /// <inheritdoc/>
-        public string? Unavailable => (SDL.SDL_WasInit(SDL.SDL_INIT_AUDIO) & SDL.SDL_INIT_AUDIO) == 0
+        public string? Unavailable => SDL.WasInit(SDL.InitFlags.Audio) == 0
             ? "SDL's sound part is not started, so no recording device can be opened."
             : null;
 
@@ -47,10 +48,10 @@ namespace RetroCore.UI.Sdl2
         {
             List<string> names = new List<string>();
             if (Unavailable != null) return names;
-            int count = SDL.SDL_GetNumAudioDevices(1);
-            for (int i = 0; i < count; i++)
+            uint[]? devices = SDL.GetAudioRecordingDevices(out int count);
+            for (int i = 0; devices != null && i < count; i++)
             {
-                string? name = SDL.SDL_GetAudioDeviceName(i, 1);
+                string? name = SDL.GetAudioDeviceName(devices[i]);
                 if (!string.IsNullOrEmpty(name)) names.Add(name);
             }
             return names;
@@ -77,6 +78,17 @@ namespace RetroCore.UI.Sdl2
             return true;
         }
 
+        // The number SDL gives the recording device with a name now, or 0 when it is gone.
+        private static uint Find(string name)
+        {
+            uint[]? devices = SDL.GetAudioRecordingDevices(out int count);
+            for (int i = 0; devices != null && i < count; i++)
+            {
+                if (string.Equals(SDL.GetAudioDeviceName(devices[i]), name, StringComparison.Ordinal)) return devices[i];
+            }
+            return 0;
+        }
+
         // ── Nested types ──
 
         // One SDL capture device; opened at Start, closed at Stop.
@@ -85,10 +97,10 @@ namespace RetroCore.UI.Sdl2
             private readonly string _name;
 
             // Held in a field so the collector cannot free it while SDL calls it.
-            private SDL.SDL_AudioCallback? _sdlCallback;
+            private SDL.AudioStreamCallback? _sdlCallback;
             private AudioCaptureCallback? _callback;
             private float[] _block = Array.Empty<float>();
-            private uint _id;
+            private IntPtr _stream;
             private string? _lastError;
 
             public Device(string name)
@@ -98,43 +110,43 @@ namespace RetroCore.UI.Sdl2
 
             public int SampleRate => CaptureSampleRate;
 
-            public bool IsRunning => _id != 0;
+            public bool IsRunning => _stream != IntPtr.Zero;
 
             public string? LastError => _lastError;
 
             public void Start(AudioCaptureCallback callback)
             {
-                if (_id != 0) return;
+                if (_stream != IntPtr.Zero) return;
                 _callback = callback ?? throw new ArgumentNullException(nameof(callback));
                 _sdlCallback = OnCapture;
-                SDL.SDL_AudioSpec want = new SDL.SDL_AudioSpec
+                SDL.AudioSpec want = new SDL.AudioSpec
                 {
-                    freq = CaptureSampleRate,
-                    format = SDL.AUDIO_F32,
-                    channels = 1,
-                    samples = CaptureFrames,
-                    callback = _sdlCallback,
+                    Freq = CaptureSampleRate,
+                    Format = SDL.AudioFormat.AudioF32LE,
+                    Channels = 1,
                 };
                 _block = new float[CaptureFrames * 4];
-                _id = SDL.SDL_OpenAudioDevice(_name, 1, ref want, out _, 0);
-                if (_id == 0)
+                SDL.SetHint(SDL.Hints.AudioDeviceSampleFrames, CaptureFrames.ToString(CultureInfo.InvariantCulture));
+                uint device = Find(_name);
+                _stream = device == 0 ? IntPtr.Zero : SDL.OpenAudioDeviceStream(device, in want, _sdlCallback, IntPtr.Zero);
+                if (_stream == IntPtr.Zero)
                 {
-                    _lastError = "SDL could not open the recording device '" + _name + "': " + SDL.SDL_GetError();
+                    _lastError = "SDL could not open the recording device '" + _name + "': " + SDL.GetError();
                     _callback = null;
                     _sdlCallback = null;
                     return;
                 }
-                SDL.SDL_PauseAudioDevice(_id, 0);
+                SDL.ResumeAudioStreamDevice(_stream);
             }
 
             public void Stop()
             {
-                uint id = _id;
-                _id = 0;
-                if (id != 0)
+                IntPtr stream = _stream;
+                _stream = IntPtr.Zero;
+                if (stream != IntPtr.Zero)
                 {
-                    // Closing waits for a callback that is running to end.
-                    SDL.SDL_CloseAudioDevice(id);
+                    // Closes the device too, and waits for a callback that is running to end.
+                    SDL.DestroyAudioStream(stream);
                 }
                 _callback = null;
                 _sdlCallback = null;
@@ -146,14 +158,16 @@ namespace RetroCore.UI.Sdl2
             }
 
             // SDL's capture thread: the stream holds what was recorded.
-            private void OnCapture(IntPtr userdata, IntPtr stream, int lenBytes)
+            private void OnCapture(IntPtr userdata, IntPtr stream, int additionalBytes, int totalBytes)
             {
                 AudioCaptureCallback? callback = _callback;
                 if (callback == null) return;
-                int count = lenBytes / sizeof(float);
-                if (count > _block.Length) count = _block.Length;
-                Marshal.Copy(stream, _block, 0, count);
-                callback(_block, count);
+                while (true)
+                {
+                    int bytes = SDL.GetAudioStreamData(stream, MemoryMarshal.AsBytes(_block.AsSpan()), _block.Length * sizeof(float));
+                    if (bytes <= 0) return;
+                    callback(_block, bytes / sizeof(float));
+                }
             }
         }
     }

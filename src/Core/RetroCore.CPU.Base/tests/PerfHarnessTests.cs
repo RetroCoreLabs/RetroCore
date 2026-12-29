@@ -208,6 +208,9 @@ namespace RetroCore.CPU.Base.Tests
             PerfRunOutcome outcome = RunSteps(100, () => Thread.Sleep(2));
             Assert.That(outcome.Result.InstructionsPerSecond, Is.LessThanOrEqualTo(500), "the wall clock has the sleep");
             Assert.That(outcome.MiddlePerSecond, Is.GreaterThan(outcome.Result.InstructionsPerSecond * 3));
+            Assert.That(PerfHarness.MeasurePerSecond(() => Thread.Sleep(2), 100, 0), Is.GreaterThan(1500));
+            Assert.That(PerfHarness.MeasureWork(() => Thread.Sleep(200), 100, out TimeSpan wall), Is.GreaterThan(1500));
+            Assert.That(wall.TotalMilliseconds, Is.GreaterThanOrEqualTo(199));
         }
 
         /// <summary>

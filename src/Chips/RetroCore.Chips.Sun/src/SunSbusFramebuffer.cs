@@ -65,6 +65,9 @@ namespace RetroCore.Chips.Sun
         /// </summary>
         public const uint S4VideoMemoryOffset = 0x0080_0000;
 
+        // 1 MB, enough for one 1152x900 picture of 8 bits. Sun's manual of the GX cards (800-5114-10,
+        // section 6.1) lists cards with 1, 2 and 4 MB. ASSUMPTION: which of them the TurboGX+ 501-2253
+        // is, was not found. Its FCode's 1280x1024 and 1600x1280 modes need more and are not tried.
         private const uint DefaultVideoMemoryBytes = 0x0010_0000;
 
         private readonly uint _slotBase;

@@ -80,7 +80,7 @@ namespace RetroCore.Hosting.Gamepads.Tests
         /// <summary>
         /// The real SDL3 library loads and its gamepad part starts and stops without a window,
         /// and every pad it opens gets a number in the inbox. (With no pad attached, which is how
-        /// this was written, no pad opens; the test still proves SDL3.dll is found and starts.)
+        /// this was written, no pad opens; the test still proves the SDL3 library is found and starts.)
         /// </summary>
         [Test]
         public void Reader_StartsAndStopsSdl3()
@@ -95,6 +95,44 @@ namespace RetroCore.Hosting.Gamepads.Tests
             reader.Stop();
             Assert.That(reader.IsStarted, Is.False);
             Assert.That(inbox.ConnectedCount, Is.EqualTo(0), "stopping lets every pad go");
+        }
+
+        /// <summary>
+        /// A real pad that is pulled out and plugged in again while the reader runs goes away
+        /// and comes back. Needs a person: plug a pad in, start the test, pull the cable out and
+        /// plug it in again within ten minutes.
+        /// </summary>
+        [Test]
+        [Explicit("Needs a real game pad and somebody who pulls its cable out and plugs it in again.")]
+        public void Reader_SeesARealPadComeAndGo()
+        {
+            GamepadInbox inbox = new GamepadInbox();
+            using SdlGamepadReader reader = new SdlGamepadReader(inbox);
+            reader.Log += message => TestContext.Progress.WriteLine(System.DateTime.Now.ToString("HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture) + " " + message);
+            Assert.That(reader.Start(out string problem), Is.True, problem);
+            Assert.That(reader.OpenCount, Is.GreaterThan(0), "no game pad is plugged in");
+            int before = reader.OpenCount;
+
+            Assert.That(PollUntil(reader, before - 1), Is.True, "the reader did not see the pad go");
+            Assert.That(inbox.ConnectedCount, Is.EqualTo(before - 1));
+            Assert.That(PollUntil(reader, before), Is.True, "the reader did not see the pad come back");
+            Assert.That(inbox.ConnectedCount, Is.EqualTo(before));
+        }
+
+        // Polls as the window program does until so many pads are open; false after ten minutes.
+        private static bool PollUntil(SdlGamepadReader reader, int openCount)
+        {
+            System.Diagnostics.Stopwatch waited = System.Diagnostics.Stopwatch.StartNew();
+            while (reader.OpenCount != openCount)
+            {
+                if (waited.Elapsed.TotalMinutes > 10)
+                {
+                    return false;
+                }
+                reader.Poll();
+                System.Threading.Thread.Sleep(GamepadPollThread.PollIntervalMs);
+            }
+            return true;
         }
     }
 }

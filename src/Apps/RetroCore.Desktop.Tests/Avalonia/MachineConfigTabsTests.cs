@@ -219,7 +219,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
 
                 Assert.That(PageOf(Find<ComboBox>(found, "option-ttyb")), Is.EqualTo("tab-ports"));
                 Assert.That(PageOf(Find<ComboBox>(found, "option-net")), Is.EqualTo("tab-ports"));
-                Assert.That(PageOf(Find<ComboBox>(found, "option-display")), Is.EqualTo("tab-general"));
+                Assert.That(PageOf(Find<ComboBox>(found, "option-p4")), Is.EqualTo("tab-general"));
             }
             finally
             {
@@ -345,8 +345,8 @@ namespace RetroCore.Desktop.Tests.Avalonia
         }
 
         /// <summary>
-        /// The .ini page follows the other pages: a Sun-3 left at its defaults names only the screen
-        /// the window shows, and once ttyb is set to printer the line carries it.
+        /// The .ini page follows the other pages: a Sun-3 left at its defaults names no
+        /// option, and once ttyb is set to printer the line carries it.
         /// </summary>
         [AvaloniaTest]
         public void IniPage_FollowsAChangedOption()
@@ -356,13 +356,11 @@ namespace RetroCore.Desktop.Tests.Avalonia
             {
                 window.Show();
                 List<Control> found = Controls(window);
-                // The screen's default is empty ("the machine picks"); the window shows, and Save
-                // writes, the first screen in its list, so the line names it.
-                Assert.That(IniText(window, found), Is.EqualTo("machine.start sun3 --args \"--display=bw\""),
+                Assert.That(IniText(window, found), Is.EqualTo("machine.start sun3"),
                     "every other option at its default");
 
                 Select(Find<ComboBox>(found, "option-ttyb"), "printer");
-                Assert.That(IniText(window, found), Is.EqualTo("machine.start sun3 --args \"--display=bw --ttyb=printer\""));
+                Assert.That(IniText(window, found), Is.EqualTo("machine.start sun3 --args \"--ttyb=printer\""));
             }
             finally
             {

@@ -9,13 +9,17 @@ using System;
 using System.Collections.Generic;
 
 using RetroCore.Commands.Abstractions;
+using RetroCore.Abstractions.Machines;
 using RetroCore.Hosting.Abstractions;
+using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Network;
 
 namespace RetroCore.Hosting.Machines.Config
 {
     /// <summary>
     /// The <c>machine.setup.*</c> commands: list, show, load, save, save as, rename and delete the
-    /// setups of the selected machine's board, from the command line, a startup script or MCP.
+    /// setups of the selected machine's board, from the command line, a startup script or MCP, and
+    /// <c>machine.option</c>, which shows and changes the options a setup holds.
     /// </summary>
     /// <remarks>
     /// <para>A setup is a saved, named version of one board: options, cards, ports, printers,
@@ -166,17 +170,64 @@ namespace RetroCore.Hosting.Machines.Config
         }
 
         /// <summary>
+        /// Shows the options of the selected machine, or gives one a new value.
+        /// </summary>
+        /// <param name="name">The option; empty lists them all.</param>
+        /// <param name="value">The new value; empty shows the option.</param>
+        /// <param name="restart">Build the machine again with it at once.</param>
+        /// <param name="ctx">Context.</param>
+        [Command("machine.option", Description = "Show the options of the selected machine, or change one: machine.option NAME VALUE. The change is in the running settings; machine.setup.save keeps it. The machine gets it when it is built again (add --restart), or at once for an option that needs no restart.")]
+        public void Option(
+            [Arg(Name = "name", Description = "The option. Omit to list every option with its value.", Required = false)] string name,
+            [Arg(Name = "value", Description = "The new value. Omit to show the option and what it can be.", Required = false)] string value,
+            [Opt(Name = "restart", Description = "Build the machine again with the new value now and power it on (machine.poweroff, then machine.poweron), also when it was powered off.")] bool restart,
+            ICommandContext ctx)
+        {
+            if (!TryBoard(ctx, out MachineConfigStore store, out MachineConfigKey key)) return;
+            if (_session.Current is not MachineBase machine)
+            {
+                ctx.Output.WriteError(NoMachine);
+                return;
+            }
+            IReadOnlyList<MachineOptionDescriptor> options = MachineOptionParser.GetOptions(machine.GetType());
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                ListOptions(ctx, options, _settings.RunningOptions(_session.Current, store, key, out List<string> _), key);
+                return;
+            }
+            MachineOptionDescriptor? option = null;
+            for (int i = 0; i < options.Count; i++)
+            {
+                if (string.Equals(options[i].Name, name.Trim(), StringComparison.OrdinalIgnoreCase)) option = options[i];
+            }
+            if (option == null)
+            {
+                ctx.Output.WriteError(key.MachineId + " has no option '" + name.Trim() + "'. machine.option lists them.");
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                if (restart) ctx.Output.WriteError("Give the new value too: machine.option " + option.Name + " VALUE --restart.");
+                else ShowOption(ctx, option, _settings.RunningOptions(_session.Current, store, key, out List<string> _));
+                return;
+            }
+            SetOption(ctx, store, key, machine, option, value.Trim(), restart);
+        }
+
+        /// <summary>
         /// Saves the running settings and BIOS settings into the setup in use.
         /// </summary>
         /// <param name="ctx">Context.</param>
-        [Command("machine.setup.save", Description = "Save the selected board's running settings into the setup in use (the Setups tab's Save over on the setup in use). BIOS settings are saved by themselves.")]
+        [Command("machine.setup.save", Description = "Save the selected board's running settings, with the options given at the start, the network and the printer settings it runs with, into the setup in use (the Setups tab's Save over on the setup in use). BIOS settings are saved by themselves.")]
         public void Save(ICommandContext ctx)
         {
             if (!TryBoard(ctx, out MachineConfigStore store, out MachineConfigKey key)) return;
             _settings.FlushRunningNvram();
+            List<string> taken = _settings.TakeRunning(_session.Current, store, key);
             if (store.SaveSetup(key, out string? problem))
             {
                 ctx.Output.WriteLine("Saved into setup '" + store.CurrentSetupName(key) + "' of " + key.MachineId + ".");
+                WriteTaken(ctx, taken);
             }
             else
             {
@@ -189,16 +240,18 @@ namespace RetroCore.Hosting.Machines.Config
         /// </summary>
         /// <param name="name">The new setup's name.</param>
         /// <param name="ctx">Context.</param>
-        [Command("machine.setup.saveas", Description = "Save the selected board's running settings and BIOS settings as a new setup, which is then the one in use.")]
+        [Command("machine.setup.saveas", Description = "Save the selected board's running settings, with the options given at the start, the network and the printer settings it runs with, and BIOS settings as a new setup, which is then the one in use.")]
         public void SaveAs(
             [Arg(Name = "name", Description = "The new setup's name (unique for this board).", Required = true)] string name,
             ICommandContext ctx)
         {
             if (!TryBoard(ctx, out MachineConfigStore store, out MachineConfigKey key)) return;
             _settings.FlushRunningNvram();
+            List<string> taken = _settings.TakeRunning(_session.Current, store, key);
             if (store.SaveSetupAs(key, name, out string? problem))
             {
                 ctx.Output.WriteLine("Saved as the new setup '" + name.Trim() + "' of " + key.MachineId + ", now in use.");
+                WriteTaken(ctx, taken);
             }
             else
             {
@@ -250,6 +303,93 @@ namespace RetroCore.Hosting.Machines.Config
             }
         }
 
+
+        // Says what a save took from the running machine, and what it could not take.
+        private void WriteTaken(ICommandContext ctx, List<string> taken)
+        {
+            for (int i = 0; i < taken.Count; i++) ctx.Output.WriteLine("  " + taken[i]);
+            if (_session.Current == null) return;
+            IReadOnlyList<string> others = _settings.GivenWithoutAnOption(_session.Current);
+            for (int i = 0; i < others.Count; i++)
+            {
+                ctx.Output.WriteLine("  Not saved: " + others[i] + " (not an option of this machine; machine.option lists them)");
+            }
+        }
+
+        private static void ListOptions(ICommandContext ctx, IReadOnlyList<MachineOptionDescriptor> options, Dictionary<string, string> values, MachineConfigKey key)
+        {
+            if (options.Count == 0)
+            {
+                ctx.Output.WriteLine(key.MachineId + " has no options.");
+                return;
+            }
+            ctx.Output.WriteLine("Options of " + key.MachineId + " (machine.option NAME shows what one can be):");
+            for (int i = 0; i < options.Count; i++) ctx.Output.WriteLine("  " + options[i].Name + " = " + ValueText(options[i], values));
+        }
+
+        private static void ShowOption(ICommandContext ctx, MachineOptionDescriptor option, Dictionary<string, string> values)
+        {
+            ctx.Output.WriteLine(option.Name + " = " + ValueText(option, values));
+            if (option.Description.Length > 0) ctx.Output.WriteLine("  " + option.Description);
+            if (option.Default.Length > 0) ctx.Output.WriteLine("  Default: " + option.Default);
+            for (int i = 0; i < option.Values.Count; i++)
+            {
+                string meaning = i < option.ValueDescriptions.Count ? option.ValueDescriptions[i] : string.Empty;
+                ctx.Output.WriteLine("  " + option.Values[i] + (meaning.Length > 0 ? "  " + meaning : string.Empty));
+            }
+        }
+
+        // The value an option has: the one in the settings, or the default, which the settings leave out.
+        private static string ValueText(MachineOptionDescriptor option, Dictionary<string, string> values)
+        {
+            if (values.TryGetValue(option.Name, out string? value) && value.Length > 0)
+            {
+                return value.Replace(MachineOptionParser.RepeatableSeparator.ToString(), ", ");
+            }
+            return option.Default.Length > 0 ? option.Default : "(not set)";
+        }
+
+        private void SetOption(ICommandContext ctx, MachineConfigStore store, MachineConfigKey key, MachineBase machine, MachineOptionDescriptor option, string value, bool restart)
+        {
+            Dictionary<string, string> one = new Dictionary<string, string> { [option.Name] = value };
+            string[] args = MachineOptionParser.BuildArgs(machine.GetType(), one, out IReadOnlyList<string> errors);
+            if (errors.Count > 0)
+            {
+                ctx.Output.WriteError(errors[0]);
+                return;
+            }
+            bool now = !option.RequiresReset && !restart;
+            if (now)
+            {
+                _settings.Apply(machine, args, out string? refused);
+                if (refused == null && string.Equals(option.Name, HostNetworkOptions.Net, StringComparison.OrdinalIgnoreCase))
+                {
+                    refused = machine.Ethernet.HostNetworkProblem;
+                }
+                if (refused != null)
+                {
+                    ctx.Output.WriteError(refused);
+                    return;
+                }
+            }
+            // With the other options the machine runs with: it keeps them when it is built again.
+            Dictionary<string, string> options = _settings.RunningOptions(_session.Current, store, key, out List<string> _);
+            string before = ValueText(option, options);
+            options[option.Name] = value;
+            store.SetMachineOptions(key, options);
+            _settings.ForgetGivenOptions();
+            ctx.Output.WriteLine(option.Name + " = " + value + "   (was " + before + ")");
+            ctx.Output.WriteLine("machine.setup.save keeps it in the setup.");
+            if (restart)
+            {
+                ICommandResult off = _dispatcher.InvokeText("machine.poweroff", ctx);
+                if (off.Success) _dispatcher.InvokeText("machine.poweron", ctx);
+                return;
+            }
+            ctx.Output.WriteLine(now
+                ? "The machine has it now."
+                : "The machine gets it when it is built again: machine.poweroff, then machine.poweron (or add --restart).");
+        }
 
         /// <summary>
         /// Gets the settings and the board of the selected machine, or says why there are none.

@@ -34,4 +34,10 @@
     <PackageReference Include="RetroIO.Storage.Core" />
     <PackageReference Include="RetroIO.Storage.Local" />
   </ItemGroup>
+
+  <!-- The machine's help (src/docs/architecture/machine-help.md). A set shared by several packages lies beside them. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Help\Amiga\*.md" LogicalName="MachineHelp/Amiga/%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

@@ -7,6 +7,8 @@
 
 using RetroCore.Abstractions.Machines;
 using RetroCore.Chips.Commodore.Denise;
+using RetroCore.Machines.Amiga.Board;
+using RetroCore.Machines.Base.Help;
 
 namespace RetroCore.Machines.Amiga
 {
@@ -69,6 +71,8 @@ namespace RetroCore.Machines.Amiga
         Description = "Which Kickstart the machine uses: the usual file, or another version found in the ROMs folder. In an .ini script: machine.start amiga500 --args \"--rom=1.3\".")]
     [MachineOption(Name = "slowram", Values = "0|512|1024|1536", ValueLabels = "0=None|512=512 KB|1024=1 MB|1536=1.5 MB", Default = "1536",
         Description = "Memory in the trapdoor, at $C00000. In an .ini script: machine.start amiga500 --args \"--slowram=512\".")]
+    [MachineOption(Name = "clock", Values = "on|off", ValueLabels = "on=Fitted|off=Not fitted", Default = "on",
+        Description = "Battery clock, as on the A501 memory card: the Amiga knows the date and time when it starts. In an .ini script: machine.start amiga500 --args \"--clock=off\".")]
     [MachineOption(Name = FloppyDrivesOption, Values = "1|2|3|4", ValueLabels = "1=DF0|2=DF0 and DF1|3=DF0 to DF2|4=DF0 to DF3", Default = "1", Tab = MachineOptionTab.Media,
         Description = "How many floppy drives the machine has. In an .ini script: machine.start amiga500 --args \"--floppy-drives=2\".")]
     [MachineOption(Name = "a590", Values = "off|on|7.0|6.6|6.0", ValueLabels = "off=Not fitted|on=Fitted|7.0=Fitted, ROM 7.0|6.6=Fitted, ROM 6.6|6.0=Fitted, ROM 6.0", Default = "off", Tab = MachineOptionTab.Cards,
@@ -80,6 +84,7 @@ namespace RetroCore.Machines.Amiga
     [MachineOption(Name = "keyboard", Values = "us|gb|no|dk|se",
         ValueLabels = "us=American|gb=British|no=Norwegian|dk=Danish|se=Swedish and Finnish", Default = "us",
         Description = "Which keyboard the on-screen keyboard shows. In an .ini script: machine.start amiga500 --args \"--keyboard=no\".")]
+    [MachineHelp("Amiga")]
     public sealed class Amiga500Machine : AmigaMachineBase
     {
         /// <summary>
@@ -106,7 +111,7 @@ namespace RetroCore.Machines.Amiga
         /// A Kickstart image, or null for the file from the ROM folder.
         /// </param>
         public Amiga500Machine(int slowRamKilobytes, byte[]? kickstart = null)
-            : base(slowRamKilobytes, kickstart)
+            : base(AmigaModel.A500, slowRamKilobytes, kickstart)
         {
         }
     }

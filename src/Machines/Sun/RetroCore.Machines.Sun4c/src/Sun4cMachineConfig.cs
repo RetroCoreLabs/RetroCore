@@ -242,9 +242,33 @@ namespace RetroCore.Machines.Sun4c
         /// own. The IPC's boot PROM carries the FCode driver of the bwtwo "SUNW,501-1561" and reads its
         /// status register at slot 3 + 0x400011 without looking whether it is there; with nothing at
         /// that address the PROM stops in "Data Access Exception". The framebuffer stays on the board
-        /// whatever card the <c>display</c> option fits in slot 1.
+        /// whatever cards are in the slots.
         /// </remarks>
         public bool DisplayOnBoard { get; init; }
+
+        /// <summary>
+        /// The SBus slots for screen cards, slot 1 first, as the boot PROM looks at them.
+        /// </summary>
+        /// <remarks>
+        /// Three slots, or two on a model with its screen on the board, which is slot 3 to the PROM
+        /// (Sun Field Engineer Handbook, 12/90, SLOT-60 to SLOT-63). <see cref="DefaultDisplay"/> is
+        /// the standard card of slot 1 on the others.
+        /// </remarks>
+        public SunSbusScreenSlot[] ScreenSlots
+        {
+            get
+            {
+                const uint Slot1 = 0xFA00_0000;
+                const uint Window = 0x0200_0000;
+                SunSbusScreenSlot[] slots = new SunSbusScreenSlot[DisplayOnBoard ? 2 : 3];
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    slots[i] = new SunSbusScreenSlot(i + 1, Slot1 + (uint)i * Window,
+                        i != 0 || DisplayOnBoard ? SunSbusScreenCard.Empty : StandardCard(DefaultDisplay));
+                }
+                return slots;
+            }
+        }
 
         /// <summary>IDPROM machine-type byte (stored at IDPROM[1]; PROM reads it during POST).</summary>
         public byte IdpromMachineType { get; init; }
@@ -402,6 +426,17 @@ namespace RetroCore.Machines.Sun4c
                 "elc" or "4/25" => Sun4cMachineVariant.ELC,
                 "slc" or "4/20" => Sun4cMachineVariant.SLC,
                 _ => throw new ArgumentException($"Unknown Sun-4c configId '{configId}'.", nameof(configId)),
+            };
+        }
+
+        private static SunSbusScreenCard StandardCard(Sun4cDisplayType display)
+        {
+            return display switch
+            {
+                Sun4cDisplayType.CgThree => SunSbusScreenCard.CgThree,
+                Sun4cDisplayType.CgSix => SunSbusScreenCard.TurboGxPlus,
+                Sun4cDisplayType.BwTwo => SunSbusScreenCard.BwTwo,
+                _ => SunSbusScreenCard.Empty,
             };
         }
 

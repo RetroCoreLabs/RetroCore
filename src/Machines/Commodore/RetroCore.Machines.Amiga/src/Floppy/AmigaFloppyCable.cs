@@ -26,18 +26,20 @@ namespace RetroCore.Machines.Amiga.Floppy
         private readonly MOS6526 _ciaB;
         private readonly FloppyMotorChanged _motorChanged;
         private readonly ProcessorClocks _clocks;
+        private readonly bool _insideHasIdentity;
         private AmigaFloppyDrive[] _drives;
         private DeviceWake? _wake;
         // The drive whose cells reach Paula, or null.
         private AmigaFloppyDrive? _active;
         private bool _writing;
 
-        public AmigaFloppyCable(Paula8364 paula, MOS6526 ciaB, FloppyMotorChanged motorChanged, ProcessorClocks clocks)
+        public AmigaFloppyCable(Paula8364 paula, MOS6526 ciaB, FloppyMotorChanged motorChanged, ProcessorClocks clocks, bool insideHasIdentity)
         {
             _paula = paula;
             _ciaB = ciaB;
             _motorChanged = motorChanged;
             _clocks = clocks;
+            _insideHasIdentity = insideHasIdentity;
             _drives = NewDrives(1);
         }
 
@@ -57,7 +59,7 @@ namespace RetroCore.Machines.Amiga.Floppy
         private AmigaFloppyDrive[] NewDrives(int count)
         {
             AmigaFloppyDrive[] drives = new AmigaFloppyDrive[count];
-            for (int i = 0; i < count; i++) drives[i] = new AmigaFloppyDrive(i, _motorChanged, _clocks);
+            for (int i = 0; i < count; i++) drives[i] = new AmigaFloppyDrive(i, _motorChanged, _clocks, i > 0 || _insideHasIdentity);
             return drives;
         }
 

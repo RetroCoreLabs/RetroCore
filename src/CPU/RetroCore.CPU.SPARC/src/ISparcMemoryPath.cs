@@ -78,4 +78,46 @@ public interface ISparcMemoryPath
     /// <c>false</c> when the access faulted.
     /// </returns>
     bool Write(uint virtualAddress, int asi, int sizeBytes, uint value, out TranslationFault fault);
+
+    /// <summary>
+    /// The debugger has changed a byte of memory: every cache line that a load or a fetch of the
+    /// running program would take that byte from gets it too. Nothing else changes: no line is
+    /// filled, dropped or marked, and no time passes.
+    /// </summary>
+    /// <param name="virtualAddress">
+    /// The address the debugger wrote to.
+    /// </param>
+    /// <param name="physicalAddress">
+    /// Where it lies in memory.
+    /// </param>
+    /// <param name="space">
+    /// The bus space of <paramref name="physicalAddress"/>.
+    /// </param>
+    /// <param name="value">
+    /// The new byte.
+    /// </param>
+    void UpdateCachesForDebugger(uint virtualAddress, uint physicalAddress, int space, byte value);
+
+    /// <summary>
+    /// A byte the program has stored that is in a cache and not in memory yet, for the debugger.
+    /// Nothing changes and no time passes.
+    /// </summary>
+    /// <param name="physicalAddress">
+    /// Where it lies in memory.
+    /// </param>
+    /// <param name="space">
+    /// The bus space of <paramref name="physicalAddress"/>.
+    /// </param>
+    /// <param name="value">
+    /// The byte, or 0.
+    /// </param>
+    /// <returns>
+    /// <c>false</c> when memory has the byte, which it always has behind a write-through cache: that
+    /// is the answer of a path that does not say otherwise.
+    /// </returns>
+    bool TryReadStoredForDebugger(uint physicalAddress, int space, out byte value)
+    {
+        value = 0;
+        return false;
+    }
 }

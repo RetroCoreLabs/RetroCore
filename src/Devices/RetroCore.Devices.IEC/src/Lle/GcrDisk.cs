@@ -164,6 +164,9 @@ namespace RetroCore.Devices.IEC.Lle
             }
         }
 
+        /// <summary>Where the head is, in half tracks from track 1.</summary>
+        internal int HeadHalfTrack => _headHalfTrack;
+
         /// <summary>Get a track of side 0 by 1-based number (1..<see cref="LastHeadTrack"/>).</summary>
         /// <param name="track">1-based track number.</param>
         /// <returns>The GCR track.</returns>
@@ -265,8 +268,15 @@ namespace RetroCore.Devices.IEC.Lle
             {
                 throw new ArgumentOutOfRangeException(nameof(track), track, "track outside disk geometry");
             }
-            _currentTrack = track;
-            _headHalfTrack = (track - 1) * 2;   // keep the half-track accumulator in sync
+            PlaceHead((track - 1) * 2);
+        }
+
+        /// <summary>Puts the head of the drive over the disk at a half track, at the start of the track there.</summary>
+        /// <param name="halfTrack">Half tracks from track 1.</param>
+        internal void PlaceHead(int halfTrack)
+        {
+            _headHalfTrack = halfTrack;
+            _currentTrack = (halfTrack >> 1) + 1;
             CurrentTrackData.ResetHead();
         }
 

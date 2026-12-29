@@ -23,6 +23,7 @@ using RetroCore.Chips.Zilog.SIO;
 using RetroCore.Common;
 using RetroCore.CPU.Intel8080;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Help;
 using RetroCore.SystemBus;
 using RetroCore.Transports.Tcp;
 using RetroCore.Machines.TdvFamily;
@@ -118,6 +119,7 @@ namespace RetroCore.Machines.TDV2215
         Description = "What serial port 1 (SIO channel B) is connected to: " + RetroCore.Machines.Base.Console.SerialConnectionSetting.TerminalOrSharedHelp + ". In an .ini script: machine.start ID --args \"--serial1=shared\".")]
     [SerialPort("serial0", Baud = 9600, Label = "Host line, SIO channel A")]
     [SerialPort("serial1", Baud = 9600, Label = "SIO channel B")]
+    [MachineHelp("Tdv2215")]
     public sealed class TDV2215Machine : TdvTerminalMachine
     {
         /// <summary>

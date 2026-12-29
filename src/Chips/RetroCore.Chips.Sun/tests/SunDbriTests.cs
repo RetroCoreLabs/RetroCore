@@ -409,10 +409,10 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(rig.Dbri.GetShortPipeData(19), Is.EqualTo(0u));
         }
 
-        // Pages 24 to 26: SDP of a short pipe is stored with its descriptor pointer; a long pipe
-        // needs the DMA lists, which are not modelled.
+        // Pages 24 to 26: SDP of a short pipe is stored with its descriptor pointer. The long pipes are in
+        // SunDbriSoundTests.
         [Test]
-        public void Sdp_StoresAShortPipe_AndALongPipeFailsLoudly()
+        public void Sdp_StoresAShortPipe()
         {
             QueueRig rig = new QueueRig();
             // MODE 6 (fixed data), D 0, pipe 17.
@@ -420,10 +420,6 @@ namespace RetroCore.Chips.Sun.Tests
             WriteWord(rig.Dbri, RegBase + 0x20, Cmd);
             Assert.That(rig.Dbri.GetShortPipeSetup(17, out uint pointer), Is.EqualTo(0x5000_C011u));
             Assert.That(pointer, Is.EqualTo(0u));
-
-            QueueRig longRig = new QueueRig();
-            longRig.Put(Cmd, 0x5000_0002u, 0u, Wait(false, 0));
-            Assert.Throws<NotSupportedException>(() => WriteWord(longRig.Dbri, RegBase + 0x20, Cmd));
         }
 
         // Tables 25 to 29: CHI, NT, TE, CDEC and CDM keep the bits the command carries.
@@ -603,7 +599,7 @@ namespace RetroCore.Chips.Sun.Tests
         }
 
         // Slave mode: CHICK and CHIFS come from the CHI device (Table 25, page 31). No clock, no
-        // frame; a device clock at 8 kHz runs frames of its length; another rate is not modelled.
+        // frame; a device clock runs frames of its length, at any rate.
         [Test]
         public void ChiFrame_InSlaveMode_RunsOnTheDevicesClock()
         {
@@ -627,7 +623,9 @@ namespace RetroCore.Chips.Sun.Tests
 
             probe.ClockBits = 256;
             probe.ClockHz = 48000.0;
-            Assert.Throws<NotSupportedException>(() => rig.Dbri.Tick());
+            long before = rig.Dbri.ChiFrames;
+            rig.Dbri.Tick();
+            Assert.That(rig.Dbri.ChiFrames, Is.EqualTo(before + 1));
         }
 
         // A CHI device that records what the DBRI sent and answers with a fixed value in the

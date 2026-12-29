@@ -16,6 +16,7 @@ using RetroCore.Abstractions.Paths;
 using RetroCore.Abstractions.Printing;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Network;
 
 namespace RetroCore.Hosting.Machines.Config
 {
@@ -49,6 +50,15 @@ namespace RetroCore.Hosting.Machines.Config
 
         /// <summary>The machine the last <see cref="ApplyToAttached"/> was for (the one running).</summary>
         private object? _applied;
+
+        /// <summary>The machine that was given arguments beside its saved settings, or null.</summary>
+        private object? _givenTo;
+
+        /// <summary>The options among those arguments, by name.</summary>
+        private readonly Dictionary<string, string> _givenOptions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Those arguments that are no option of the machine, as given.</summary>
+        private readonly List<string> _givenOthers = new List<string>();
 
         /// <summary>
         /// Creates the start settings with the host's printer and controller keepers.
@@ -225,6 +235,144 @@ namespace RetroCore.Hosting.Machines.Config
             _printers.Detach();
             _controllers.Detach();
             _applied = null;
+            ForgetGiven(null);
+        }
+
+        /// <inheritdoc/>
+        public void RememberGivenArguments(object machine, string[] args)
+        {
+            if (machine == null) throw new ArgumentNullException(nameof(machine));
+            if (args == null) throw new ArgumentNullException(nameof(args));
+            if (!ReferenceEquals(machine, _givenTo)) ForgetGiven(machine);
+            Dictionary<string, string> options = MachineOptionParser.ReadArgs(machine.GetType(), args);
+            Dictionary<string, string>.Enumerator e = options.GetEnumerator();
+            while (e.MoveNext()) _givenOptions[e.Current.Key] = e.Current.Value;
+            for (int i = 0; i < args.Length; i++)
+            {
+                int equals = args[i].IndexOf('=');
+                bool isOption = equals > 2 && args[i].StartsWith("--", StringComparison.Ordinal)
+                    && options.ContainsKey(args[i].Substring(2, equals - 2));
+                if (!isOption && !_givenOthers.Contains(args[i])) _givenOthers.Add(args[i]);
+            }
+        }
+
+        /// <summary>
+        /// Puts the options a machine was given beside its saved settings over the saved ones, so that
+        /// they are what the machine runs with.
+        /// </summary>
+        /// <param name="machine">The machine; one that was given nothing leaves the options alone.</param>
+        /// <param name="options">The saved options by name; changed in place.</param>
+        /// <returns>The options that changed, one <c>name = value</c> each.</returns>
+        public List<string> PutGivenOptionsOver(object machine, Dictionary<string, string> options)
+        {
+            if (options == null) throw new ArgumentNullException(nameof(options));
+            List<string> changed = new List<string>();
+            if (!ReferenceEquals(machine, _givenTo)) return changed;
+            Dictionary<string, string>.Enumerator e = _givenOptions.GetEnumerator();
+            while (e.MoveNext())
+            {
+                if (options.TryGetValue(e.Current.Key, out string? saved) && saved == e.Current.Value) continue;
+                options[e.Current.Key] = e.Current.Value;
+                changed.Add(e.Current.Key + " = " + e.Current.Value.Replace(MachineOptionParser.RepeatableSeparator.ToString(), ", "));
+            }
+            return changed;
+        }
+
+        /// <summary>
+        /// Gets the options a machine runs with: the saved ones, over them those given at the start, over
+        /// them the network, which a <c>net.*</c> command can have changed since.
+        /// </summary>
+        /// <param name="running">The machine, or null for the saved options only.</param>
+        /// <param name="store">The saved settings.</param>
+        /// <param name="key">The machine's board.</param>
+        /// <param name="changed">Gets the options that differ from the saved ones, one <c>name = value</c> each.</param>
+        /// <returns>A new list of the options by name.</returns>
+        public Dictionary<string, string> RunningOptions(object? running, MachineConfigStore store, MachineConfigKey key, out List<string> changed)
+        {
+            Dictionary<string, string> options = new Dictionary<string, string>(store.GetMachineOptions(key), StringComparer.OrdinalIgnoreCase);
+            changed = new List<string>();
+            if (running is MachineBase machine)
+            {
+                changed = PutGivenOptionsOver(machine, options);
+                List<string> network = HostNetworkOptions.PutRunningOver(machine, options);
+                for (int i = 0; i < network.Count; i++)
+                {
+                    string name = network[i].Substring(0, network[i].IndexOf(" = ", StringComparison.Ordinal) + 3);
+                    for (int c = changed.Count - 1; c >= 0; c--)
+                    {
+                        if (changed[c].StartsWith(name, StringComparison.OrdinalIgnoreCase)) changed.RemoveAt(c);
+                    }
+                    changed.Add(network[i]);
+                }
+            }
+            return options;
+        }
+
+        /// <summary>
+        /// Puts what a machine runs with and the settings do not hold into the settings, before a setup is
+        /// saved: options given at the start, a network set with a <c>net.*</c> command and printers set up
+        /// with <c>machine.print.setup</c>.
+        /// </summary>
+        /// <param name="running">The machine, or null.</param>
+        /// <param name="store">The settings.</param>
+        /// <param name="key">The machine's board.</param>
+        /// <returns>What changed, one line each, for the user.</returns>
+        public List<string> TakeRunning(object? running, MachineConfigStore store, MachineConfigKey key)
+        {
+            if (running is not MachineBase machine) return new List<string>();
+            Dictionary<string, string> options = RunningOptions(machine, store, key, out List<string> changed);
+            if (changed.Count > 0) store.SetMachineOptions(key, options);
+            List<PrinterPortSettings>? printers = PrinterPortSettings.PutRunningOver(machine, store.GetMachinePrinters(key), out List<string> changedPrinters);
+            if (changedPrinters.Count > 0) store.SetMachinePrinters(key, printers);
+            changed.AddRange(changedPrinters);
+            ForgetGivenOptions();
+            return changed;
+        }
+
+        /// <summary>
+        /// Gets the arguments a machine was given that no setup can hold, because they are no option of it.
+        /// </summary>
+        /// <param name="machine">The machine.</param>
+        /// <returns>The arguments as given; empty when there are none.</returns>
+        public IReadOnlyList<string> GivenWithoutAnOption(object machine)
+        {
+            return ReferenceEquals(machine, _givenTo) ? _givenOthers : Array.Empty<string>();
+        }
+
+        /// <summary>
+        /// Gives a running machine arguments, on the machine's own thread, as the start does.
+        /// </summary>
+        /// <param name="machine">The machine.</param>
+        /// <param name="args">The arguments.</param>
+        /// <param name="refused">The machine's own words when it refused one, or null.</param>
+        public void Apply(MachineBase machine, string[] args, out string? refused)
+        {
+            if (ApplyOptions != null)
+            {
+                // The host's own applier reaches the machine's thread itself (the desktop app's
+                // also refreshes its screens, which must not happen inside the engine lock).
+                ApplyOptions(machine, args, out refused);
+                return;
+            }
+            string? answer = null;
+            Run(() => ApplyOptionsDirectly(machine, args, out answer));
+            refused = answer;
+        }
+
+        /// <summary>
+        /// Forgets the options a machine was given, once they are in the settings: a later change of the
+        /// settings must win over them.
+        /// </summary>
+        public void ForgetGivenOptions()
+        {
+            _givenOptions.Clear();
+        }
+
+        private void ForgetGiven(object? next)
+        {
+            _givenTo = next;
+            _givenOptions.Clear();
+            _givenOthers.Clear();
         }
 
         /// <inheritdoc/>
@@ -284,6 +432,15 @@ namespace RetroCore.Hosting.Machines.Config
         }
 
         /// <inheritdoc/>
+        public bool KeepDisk(object machine, MachineCatalogueEntry? entry, string slotId, int unit, string? path, bool readOnly, string? deviceType, string? driveModel)
+        {
+            MachineConfigKey key = KeyFor(machine, entry);
+            if (Store == null || !key.IsValid) return false;
+            Store.RecordMount(key, slotId, unit, path, readOnly, deviceType, driveModel);
+            return true;
+        }
+
+        /// <inheritdoc/>
         public void ApplyToAttached(object machine, MachineCatalogueEntry? entry, List<string> notes)
         {
             if (notes == null) throw new ArgumentNullException(nameof(notes));
@@ -306,6 +463,12 @@ namespace RetroCore.Hosting.Machines.Config
             ApplyPortConnections(store, key, running);
             PutMediaIn(store, key, running, _lastNotes);
             notes.AddRange(_lastNotes);
+        }
+
+        /// <inheritdoc/>
+        public void RecordCartridge(object machine, MachineCatalogueEntry? entry, string? path)
+        {
+            Store?.SetMachineCartridge(KeyFor(machine, entry), path);
         }
 
         /// <summary>
@@ -333,6 +496,12 @@ namespace RetroCore.Hosting.Machines.Config
             }
             if (saved.Count == 0 && savedCards == null) return;
 
+            IReadOnlyList<string> unknown = MachineOptionParser.UnknownNames(machine.GetType(), saved);
+            for (int i = 0; i < unknown.Count; i++)
+            {
+                RetroCore.Common.Logger.Log($"[{key.MachineId}] the saved setting {unknown[i]}={saved[unknown[i]]} is left out: this machine has no such option",
+                    RetroCore.Common.Logger.LogLevel.Warning);
+            }
             string[] args = MachineOptionParser.BuildArgs(machine.GetType(), saved, out IReadOnlyList<string> _);
             if (savedCards != null && cardMachine != null)
             {
@@ -352,23 +521,16 @@ namespace RetroCore.Hosting.Machines.Config
             }
             if (args.Length == 0) return;
 
-            string? refused = null;
-            MachineOptionsApplier? hostApply = ApplyOptions;
-            if (hostApply != null)
-            {
-                // The host's own applier reaches the machine's thread itself (the desktop app's
-                // also refreshes its screens, which must not happen inside the engine lock).
-                hostApply(machine, args, out refused);
-            }
-            else
-            {
-                Run(() => ApplyOptionsDirectly(machine, args, out refused));
-            }
+            Apply(machine, args, out string? refused);
             if (refused != null)
             {
                 notes.Add("The machine refused a saved option: " + refused);
                 RetroCore.Common.Logger.Log("[" + machine.GetType().Name + "] refused a saved option: " + refused,
                     RetroCore.Common.Logger.LogLevel.Error);
+            }
+            if (machine.Ethernet.HostNetworkProblem != null)
+            {
+                notes.Add(machine.Ethernet.HostNetworkProblem);
             }
         }
 

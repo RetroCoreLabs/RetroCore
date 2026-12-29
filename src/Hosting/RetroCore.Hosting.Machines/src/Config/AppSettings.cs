@@ -35,6 +35,13 @@ namespace RetroCore.Hosting.Machines.Config
         /// <summary>Gets or sets the recently started machine ids, newest first, or null.</summary>
         public string[]? RecentMachineIds { get; set; }
 
+        /// <summary>Gets or sets the machines for which retrocore-cli has printed its line about the help.</summary>
+        public string[]? HelpLineShownMachineIds { get; set; }
+
+        /// <summary>Gets or sets a value indicating whether "Do not show again" is ticked in the help window. It holds for both programs.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool HelpAtStartOff { get; set; }
+
         /// <summary>Gets or sets every other setting of the file, kept as it was.</summary>
         [JsonExtensionData]
         public Dictionary<string, JsonElement>? Extra { get; set; }
@@ -220,6 +227,20 @@ namespace RetroCore.Hosting.Machines.Config
         }
 
         /// <summary>
+        /// Says whether retrocore-cli shall print its line about the help for a machine, and remembers that it did.
+        /// </summary>
+        /// <param name="machineId">The catalogue id of the machine that started.</param>
+        /// <returns><see langword="true"/> the first time, unless "Do not show again" is ticked.</returns>
+        public bool TakeHelpLine(string machineId)
+        {
+            MachineListSettings list = LoadMachineList();
+            if (list.HelpAtStartOff) return false;
+            list.HelpLineShownMachineIds = MachineHelpAtStart.Add(list.HelpLineShownMachineIds, machineId, out bool isFirst);
+            if (isFirst) MachineConfigStore.Save(ConfigPath, list);
+            return isFirst;
+        }
+
+        /// <summary>
         /// Records a machine that was just started, as the window app does: it becomes the machine
         /// used last and moves to the front of the recent list. Saves.
         /// </summary>
@@ -354,6 +375,16 @@ namespace RetroCore.Hosting.Machines.Config
         public int? SavedMcpPort()
         {
             return SavedPort(McpPortKey);
+        }
+
+        /// <summary>
+        /// Gets the saved choice of when the machine takes the mouse.
+        /// </summary>
+        /// <returns>The choice; on a click when none is saved.</returns>
+        public Input.MouseTake SavedMouseTake()
+        {
+            Input.MouseTakes.TryParse(ReadPreference(Input.MouseTakes.PreferenceKey), out Input.MouseTake take);
+            return take;
         }
 
         /// <summary>

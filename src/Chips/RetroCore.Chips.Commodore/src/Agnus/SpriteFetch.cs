@@ -33,6 +33,7 @@ namespace RetroCore.Chips.Commodore.Agnus
 
         private readonly ChipMemory _memory;
         private readonly RegisterWriter _write;
+        private readonly WideRegisterWriter? _writeWide;
         private readonly AmigaBeam _beam;
         private readonly uint[] _pointers = new uint[Sprites];
         private readonly ushort[] _position = new ushort[Sprites];
@@ -40,19 +41,34 @@ namespace RetroCore.Chips.Commodore.Agnus
 
         // One bit for each sprite whose lines are being fetched.
         private int _running;
+
+        // SPRxCTL bits 6 and 5, the tenth bits of the lines, or 0 on a chip that has none.
+        private readonly int _tenthBits;
+        private int _bytes = 2;
+        private bool _fullLong;
         private Words _words;
 
-        public SpriteFetch(ChipMemory memory, RegisterWriter write, AmigaBeam beam)
+        public SpriteFetch(ChipMemory memory, RegisterWriter write, WideRegisterWriter? writeWide, AmigaBeam beam, AgnusModel model)
         {
             _memory = memory;
             _write = write;
+            _writeWide = writeWide;
             _beam = beam;
+            _tenthBits = model.Enhanced ? 0x60 : 0;
         }
 
         public void Reset()
         {
             _running = 0;
             _words = Words.None;
+            SetFetchMode(0);
+        }
+
+        // FMODE bits 3 and 2: how many bits one slot fetches.
+        public void SetFetchMode(int mode)
+        {
+            _bytes = mode == 0 ? 2 : mode == 3 ? 8 : 4;
+            _fullLong = mode != 2;
         }
 
         // One sprite slot (an odd count from FirstSlot to LastSlot). True when a word was fetched.
@@ -69,8 +85,11 @@ namespace RetroCore.Chips.Commodore.Agnus
             int offset = AmigaRegister.SPR0POS + (sprite * RegistersOfOneSprite) + (second ? 2 : 0);
             if (_words == Words.Data) offset += DataWords;
             uint pointer = _pointers[sprite];
-            _pointers[sprite] = _memory.Add(pointer, 2);
-            _write(offset, _memory.Read(pointer));
+            _pointers[sprite] = _memory.Step(pointer, _bytes, 0);
+            // Of wide control words only the first 16 bits count (not in the Commodore documents).
+            if (_bytes == 2) _write(offset, _memory.Read(pointer));
+            else if (_words == Words.Data) _writeWide!(offset, _memory.ReadWide(pointer, _bytes, _fullLong));
+            else _write(offset, (ushort)(_memory.ReadWide(pointer, _bytes, _fullLong) >> 48));
             return true;
         }
 
@@ -114,9 +133,10 @@ namespace RetroCore.Chips.Commodore.Agnus
             int line = _beam.Line;
             if (line < AmigaBeam.LastBlankLine) return false;
             int control = _control[sprite];
+            int tenth = control & _tenthBits;
             // The ninth bits of the lines are bits 2 (start) and 1 (stop) of SPRxCTL.
-            if (line == ((_position[sprite] >> 8) | ((control & 4) << 6))) _running |= 1 << sprite;
-            if (line != ((control >> 8) | ((control & 2) << 7)) && line != AmigaBeam.LastBlankLine) return false;
+            if (line == ((_position[sprite] >> 8) | ((control & 4) << 6) | ((tenth & 0x40) << 3))) _running |= 1 << sprite;
+            if (line != ((control >> 8) | ((control & 2) << 7) | ((tenth & 0x20) << 4)) && line != AmigaBeam.LastBlankLine) return false;
             _running &= ~(1 << sprite);
             return true;
         }

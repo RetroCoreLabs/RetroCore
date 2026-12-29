@@ -39,11 +39,11 @@ namespace RetroCore.Machines.Amiga
 
         private void ConnectFloppy()
         {
-            _floppy = new AmigaFloppyCable(_board.Paula, _board.CiaB, ShowDriveLight, () => DeviceScheduler?.CurrentTick ?? 0);
+            _floppy = new AmigaFloppyCable(_board.Paula, _board.CiaB, ShowDriveLight, () => (DeviceScheduler?.CurrentTick ?? 0) * 2 / _model.ClocksPerColorClock, _model.InsideDriveHasIdentity);
             RegisterFloppySlot();
         }
 
-        private void RegisterFloppyClocks() => RegisterDeviceByFrequency(_floppy, CpuClockHz / AmigaFloppyCable.CpuClocksPerCell, "Floppy drives");
+        private void RegisterFloppyClocks() => RegisterDeviceByFrequency(_floppy, PalClockHz / AmigaFloppyCable.CpuClocksPerCell, "Floppy drives");
 
         // The RESET line of the board: all motors stop.
         private void ResetFloppy() => _floppy.Reset();

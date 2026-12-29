@@ -27,11 +27,12 @@ namespace RetroCore.Machines.BBCMicro.Tests
         private const uint Mode7Base = 0x7C00;
         private const uint Mode7End = 0x7FFF;
 
-        [Test]
+        [TestCase("a", "BBC Computer 16K")]
+        [TestCase("b", "BBC Computer 32K")]
         [Timeout(60_000)]
-        public void ModelB_Boot_ProducesBannerAndPrompt()
+        public void ModelAAndB_Boot_ProducesBannerAndPrompt(string model, string banner)
         {
-            BBCMicroMachine m = new BBCMicroMachine("b");
+            BBCMicroMachine m = new BBCMicroMachine(model);
             if (m.HasMissingRequiredRoms)
             {
                 Assert.Ignore("BBC OS 1.20 + BASIC II ROMs not present in the ROMs/ folder — " +
@@ -42,7 +43,6 @@ namespace RetroCore.Machines.BBCMicro.Tests
 
             m.Reset();
 
-            const string Banner = "BBC Computer 32K";
             const string Prompt = ">";
             bool sawBanner = false;
             bool sawPrompt = false;
@@ -52,11 +52,11 @@ namespace RetroCore.Machines.BBCMicro.Tests
             {
                 m.Run(40_000);   // ~one 50 Hz frame of 2 MHz CPU
                 string screen = ScanMode7Text(m);
-                if (!sawBanner && screen.Contains(Banner)) sawBanner = true;
+                if (!sawBanner && screen.Contains(banner)) sawBanner = true;
                 if (sawBanner && screen.Contains(Prompt)) sawPrompt = true;
             }
 
-            Assert.That(sawBanner, Is.True, "MODE 7 screen never showed the 'BBC Computer 32K' banner");
+            Assert.That(sawBanner, Is.True, "MODE 7 screen never showed the '" + banner + "' banner");
             Assert.That(sawPrompt, Is.True, "MODE 7 screen never showed the '>' prompt after the banner");
         }
 

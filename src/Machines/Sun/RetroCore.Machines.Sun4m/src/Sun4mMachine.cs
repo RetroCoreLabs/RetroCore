@@ -60,7 +60,7 @@ namespace RetroCore.Machines.Sun4m
         CpuClockHz = 85_000_000,
         FolderName = "Sun4m",
         WindowTitle = "Sun-4m with OpenBIOS (WIP)",
-        Description = "Sun-4m with OpenBIOS (openbios-sparc32), the free boot PROM, on a board with the SPARCstation 5's addresses. It is no real Sun; the Suns with their own PROMs have their own entries. Without the cgthree FCode ROM the console is ttya. WORK IN PROGRESS; see TODO.md.",
+        Description = "Sun-4m with OpenBIOS (openbios-sparc32), the free boot PROM, on a board with the SPARCstation 5's addresses. It is no real Sun; the Suns with their own PROMs have their own entries. Without the cgthree FCode ROM the console is ttya.",
         Id = "sun4m",
         DisplayName = "Sun-4m with OpenBIOS (WIP)",
         Family = "SPARC",
@@ -78,7 +78,9 @@ namespace RetroCore.Machines.Sun4m
     // The same file as the OpenBios row of Sun4mMachineConfig. No Sizes: OpenBIOS builds vary in length.
     [MachineRom("prom", Required = true,
         Description = "OpenBIOS for SPARC (openbios-sparc32).",
-        Files = new[] { "openbios-sparc32" })]
+        Files = new[] { "openbios-sparc32" },
+        TestedSize = 382_080,
+        TestedMd5 = "8f04b918cf639ee150dae47a231bc4ce")]
     // ── User-configurable runtime options (machine.start --args "k=v") ──
     // Surfaced by `machine.info sun4m` so users discover the knobs.
     // Each maps to a firmware-config (fw_cfg) or NVRAM key OpenBIOS reads;
@@ -86,11 +88,6 @@ namespace RetroCore.Machines.Sun4m
     // Note: validation + actual ConfigureFromArgs wiring lands in a
     // follow-up — these attributes are currently doc-only / discovery.
     // The exception is net / net-device below: ConfigureFromArgs applies those.
-    [MachineOption(Name = "display", Default = "1024x768", Values = "1024x768|off",
-        ValueDescriptions =
-            "1024x768=Colour screen, 1024 by 768 pixels (Sun's cgthree colour card)." +
-            "|off=No screen. The machine's text console runs on serial port A instead.",
-        Description = "Framebuffer resolution. '1024x768' = the size OpenBIOS's card driver maps; Sun's own card is 1152x900. 'off' forces FW_CFG_NOGRAPHIC so OpenBIOS routes output to ttya serial only.")]
     [MachineOption(Name = "ram", Default = "32", Values = "16|32|64|128|256",
         Description = "Main memory size in megabytes (FW_CFG_RAM_SIZE).")]
     [MachineOption(Tab = MachineOptionTab.Media, Name = "boot", Default = "disk", Values = "disk|disk:a|net|cdrom",
@@ -103,6 +100,9 @@ namespace RetroCore.Machines.Sun4m
     // at run time (net.devices, net.pcap NUMBER, net.off, net.status).
     [MachineOption(Tab = MachineOptionTab.Ports, Name = RetroCore.Machines.Base.Network.HostNetworkOptions.Net, Default = "none",
         Values = RetroCore.Machines.Base.Network.HostNetworkOptions.NetValues,
+        ValueLabels = RetroCore.Machines.Base.Network.HostNetworkOptions.NetValueLabels,
+        ValueDescriptions = RetroCore.Machines.Base.Network.HostNetworkOptions.NetValueDescriptions,
+        ValueParameters = RetroCore.Machines.Base.Network.HostNetworkOptions.NetValueParameters,
         RequiresReset = false,
         Description = "Host networking for the 'le' Ethernet (AMD Am7990 LANCE): none = no wire (transmits dropped); pcap = bridge a real host adapter (needs a pcap driver; pick the adapter with net-device)."
             + RetroCore.Machines.Base.Network.HostNetworkOptions.PcapHelp)]
@@ -206,6 +206,13 @@ namespace RetroCore.Machines.Sun4m
         private const int SuperSparcDbriSlotSs10 = 15;
         private const uint SuperSparcDbriRegistersSs10 = 0x0801_0000u;
         private const uint SuperSparcDbriIdCodeSs10 = 0x0800_0000u;
+
+        // SS10 / SS20: the standard screen, a TurboGX+ card (Sun 501-2253). The real boards have a
+        // cgfourteen, which is not built; the card stands in until it is (Ronny, 2026-12-29). Which
+        // of the four card slots it is in is a choice, not a fact.
+        private static readonly SunSbusScreenCard[] s_standardCards =
+            { SunSbusScreenCard.TurboGxPlus, SunSbusScreenCard.Empty, SunSbusScreenCard.Empty, SunSbusScreenCard.Empty };
+        private static readonly SunSbusScreenCard[] s_noCards = new SunSbusScreenCard[4];
 
         // SS10 / SS20: the ECC memory controller registers at PA 0xF_00000000 (the reg property
         // of the eccmemctl node in the real machines' prtconfs).
@@ -489,6 +496,51 @@ namespace RetroCore.Machines.Sun4m
             _keys.Type(code, needsShift);
         }
 
+        /// <summary>
+        /// Host mouse movement and buttons into the Sun mouse of the SPARCstation 10 and 20, on SCC0
+        /// channel B. The OpenBIOS board has no mouse and does not offer this
+        /// (<see cref="IPointerInputMachine"/> is on the two models).
+        /// </summary>
+        /// <param name="deltaX">
+        /// Horizontal movement in host pixels; positive is right.
+        /// </param>
+        /// <param name="deltaY">
+        /// Vertical movement in host pixels; positive is down.
+        /// </param>
+        /// <param name="button1">
+        /// Left button held.
+        /// </param>
+        /// <param name="button2">
+        /// Right button held.
+        /// </param>
+        /// <param name="button3">
+        /// Middle button held.
+        /// </param>
+        public void MoveThreeButtonPointer(int deltaX, int deltaY, bool button1, bool button2, bool button3)
+        {
+            _slavio?.MoveThreeButtonPointer(deltaX, deltaY, button1, button2, button3);
+        }
+
+        /// <summary>
+        /// Host mouse movement with two buttons; see <see cref="MoveThreeButtonPointer"/>.
+        /// </summary>
+        /// <param name="deltaX">
+        /// Horizontal movement in host pixels; positive is right.
+        /// </param>
+        /// <param name="deltaY">
+        /// Vertical movement in host pixels; positive is down.
+        /// </param>
+        /// <param name="button1">
+        /// Left button held.
+        /// </param>
+        /// <param name="button2">
+        /// Right button held.
+        /// </param>
+        public void MovePointer(int deltaX, int deltaY, bool button1, bool button2)
+        {
+            MoveThreeButtonPointer(deltaX, deltaY, button1, button2, false);
+        }
+
         /// <summary>NCR 53C90 ESP board, or null on netboot/diskless construction.</summary>
         public SunESPBoard? EspBoard => _espBoard;
 
@@ -500,18 +552,16 @@ namespace RetroCore.Machines.Sun4m
 
         /// <inheritdoc/>
         /// <remarks>
-        /// Always non-null on a correctly-composed Sun-4m — the cgthree
-        /// framebuffer is always installed (placeholder for TCX). The
-        /// generic GraphicsMachineRunner / retrocore-cli queries this to find
-        /// the primary display chip and binds an SDL2 surface to its
-        /// framebuffer.
+        /// The screen with the boot PROM's text. Null on an SS10 or SS20 with every slot empty: the host then
+        /// shows no picture, and the text is on ttya.
         /// </remarks>
-        public IDisplayChip Display => (IDisplayChip)_displayChip!;
+        public IDisplayChip Display => _sbus?.Screens!.First ?? (IDisplayChip)_displayChip!;
 
         /// <summary>
-        /// The missing card ROM of the OpenBIOS board, without which OpenBIOS uses ttya.
+        /// The missing card ROM, without which the boot PROM uses ttya: the cgthree's on the OpenBIOS
+        /// board, a screen card's on the SS10 and SS20.
         /// </summary>
-        public override string? MissingScreenRom => _missingScreenRom;
+        public override string? MissingScreenRom => _sbus?.Screens!.MissingProm ?? _missingScreenRom;
 
         /// <summary>Resolved variant configuration.</summary>
         public Sun4mMachineConfig Config => _config;
@@ -533,10 +583,30 @@ namespace RetroCore.Machines.Sun4m
         /// <param name="variant">
         /// The model to build. Its PROM is the first file of its <see cref="Sun4mMachineConfig.PromFileNames"/> that exists.
         /// </param>
-        protected Sun4mMachine(Sun4mMachineVariant variant)
-            : this(AutoResolveFromMyDocuments(Sun4mMachineConfig.ForVariant(variant).ConfigId))
+        /// <param name="mediaFolder">
+        /// The machine's media folder, which holds the ROMs folder; null for the user's own.
+        /// </param>
+        protected Sun4mMachine(Sun4mMachineVariant variant, string? mediaFolder = null)
+            : this(AutoResolveFromMyDocuments(Sun4mMachineConfig.ForVariant(variant).ConfigId, mediaFolder))
         {
+            if (_sbus != null)
+            {
+                ReportCardProms(mediaFolder);
+            }
         }
+
+        // The screens of an SS10 or SS20, for the two models (IMultiDisplayMachine).
+        private protected SunSbusScreenSlots Screens => _sbus!.Screens!;
+
+        /// <summary>
+        /// The DBRI and codec of a SPARCstation 10 or 20.
+        /// </summary>
+        private protected Sun4mDbriCard Sound => _sbus!.Dbri!;
+
+        /// <summary>
+        /// The DBRI on the board of a SPARCstation 10 or 20; null on the board for OpenBIOS.
+        /// </summary>
+        public SunDbri? Dbri => _sbus?.Dbri?.Dbri;
 
         /// <summary>
         /// Construct a Sun-4m machine for <c>openbios</c>, <c>ss10</c> or <c>ss20</c> with a
@@ -576,14 +646,18 @@ namespace RetroCore.Machines.Sun4m
             {
                 Config = config; Prom = prom; Cg3Fcode = cg3Fcode; RomsRoot = romsRoot; PromPath = promPath;
             }
+
+            // The model as the user starts it has the standard screen card (SS10 / SS20).
+            public bool WithScreenCard => RomsRoot != null;
         }
 
         private Sun4mMachine(AutoResolved resolved)
-            : this(resolved.Config, BuildBundle(resolved.Config, resolved.Prom, resolved.Cg3Fcode))
+            : this(resolved.Config, BuildBundle(resolved.Config, resolved.Prom, resolved.Cg3Fcode, resolved.WithScreenCard))
         {
             if (resolved.RomsRoot != null)
             {
                 SetRomReport(new[] { PromSlotReport(GetType(), resolved.Prom, resolved.PromPath, resolved.RomsRoot) });
+                _sbus?.FindCardProms(resolved.RomsRoot);
                 if (resolved.Config.Variant == Sun4mMachineVariant.OpenBios && resolved.Cg3Fcode == null)
                 {
                     _missingScreenRom = NoCardDriver;
@@ -660,10 +734,10 @@ namespace RetroCore.Machines.Sun4m
             return config;
         }
 
-        private static AutoResolved AutoResolveFromMyDocuments(string configId)
+        private static AutoResolved AutoResolveFromMyDocuments(string configId, string? mediaFolder = null)
         {
             Sun4mMachineConfig cfg = ConfigOf(configId);
-            string root = RetroCore.Abstractions.Paths.RetroCorePaths.GetMachineHome("Sun4m");
+            string root = mediaFolder ?? RetroCore.Abstractions.Paths.RetroCorePaths.GetMachineHome("Sun4m");
 
             byte[]? prom = null;
             string promPath = string.Empty;
@@ -721,7 +795,7 @@ namespace RetroCore.Machines.Sun4m
         }
 
         private Sun4mMachine(Sun4mMachineConfig config, byte[]? promImage)
-            : this(config, BuildBundle(config, promImage, cg3Fcode: null))
+            : this(config, BuildBundle(config, promImage, cg3Fcode: null, withScreenCard: false))
         {
         }
 
@@ -1220,7 +1294,8 @@ namespace RetroCore.Machines.Sun4m
                 _slavio.Schedule(this);
                 _slavio.SetCounterReadSampleTime(SuperSparcCounterSampleTime);
                 _dma2!.Schedule(this, config.SbusClockHz);
-                _sbus!.Schedule(this);
+                _sbus!.FitScreenCards((SystemBus.SystemBus)Bus, SuperSparcSbusSpace);
+                _sbus.Schedule(this);
             }
             else
             {
@@ -1388,7 +1463,7 @@ namespace RetroCore.Machines.Sun4m
                 describeUnitHandler: _scsiSlot.Describe);
         }
 
-        private static Sun4mBootBundle BuildBundle(Sun4mMachineConfig config, byte[]? promImage, byte[]? cg3Fcode)
+        private static Sun4mBootBundle BuildBundle(Sun4mMachineConfig config, byte[]? promImage, byte[]? cg3Fcode, bool withScreenCard)
         {
             byte[] ramData = new byte[config.RamSizeBytes];
             bool superSparc = IsSuperSparc(config);
@@ -1476,6 +1551,7 @@ namespace RetroCore.Machines.Sun4m
                 // 0x08000000 (measured: PA 0xE_F8000000); that the ID code answers there is read
                 // from the PROM, not from a board document.
                 sbus = new Sun4mSbus(slavio, Sun4mSbusLayout.SuperSparc);
+                sbus.DeclareScreenSlots(0, withScreenCard ? s_standardCards : s_noCards);
                 if (config.Variant == Sun4mMachineVariant.SS20)
                 {
                     sbus.Slot(SuperSparcDbriSlotSs20).Plug(new Sun4mDbriCard(sbus.Layout.SlotBase(SuperSparcDbriSlotSs20), "On-board DBRI"));
@@ -2262,6 +2338,18 @@ namespace RetroCore.Machines.Sun4m
             return _superSparcCachePath!.Write(virtualAddress, asi, sizeBytes, value, out fault);
         }
 
+        /// <inheritdoc/>
+        void ISparcMemoryPath.UpdateCachesForDebugger(uint virtualAddress, uint physicalAddress, int space, byte value)
+        {
+            _superSparcCachePath!.UpdateByteForDebugger(physicalAddress, space, value);
+        }
+
+        /// <inheritdoc/>
+        bool ISparcMemoryPath.TryReadStoredForDebugger(uint physicalAddress, int space, out byte value)
+        {
+            return _superSparcCachePath!.TryReadStoredForDebugger(physicalAddress, space, out value);
+        }
+
         // A 1-, 2- or 4-byte read of PA space:pa on the space-aware bus.
         private uint ReadPhysicalSized(uint pa, int space, int sizeBytes)
         {
@@ -2716,6 +2804,30 @@ namespace RetroCore.Machines.Sun4m
             {
                 _serialPrinters.TryConfigure(args[i]);
             }
+            if (_sbus == null) return;
+
+            // Last, because a refused card ends this method.
+            bool cardsChanged = Screens.ApplyOptions(args, out string? refused);
+            if (cardsChanged)
+            {
+                Reset();
+            }
+            if (refused != null)
+            {
+                throw new ArgumentException(refused);
+            }
+        }
+
+        // Adds the card PROMs to the ROM report, for the host's list of ROMs.
+        private void ReportCardProms(string? mediaFolder)
+        {
+            IReadOnlyList<RomSlotResult> found = RomManager.Resolve(GetType(), overrides: null, romsRootOverride: mediaFolder);
+            List<RomSlotResult> report = new List<RomSlotResult>(RomReport);
+            for (int i = 0; i < found.Count; i++)
+            {
+                if (found[i].Slot is Sun4mSbus.CgThreePromSlot or Sun4mSbus.TurboGxPlusPromSlot) report.Add(found[i]);
+            }
+            SetRomReport(report);
         }
 
         /// <summary>Hardware-reset the machine.</summary>
@@ -2774,12 +2886,14 @@ namespace RetroCore.Machines.Sun4m
         public void Step()
         {
             int cycles = _cpu.ExecuteOne();
-            if (_cpu.StopMode != StopMode.NONE)
+            if (_cpu.StopMode != StopMode.NONE && cycles == 0)
             {
-                // Stopped in front of an instruction by the debugger: nothing ran, time stands still.
+                // Stopped in front of an instruction by the debugger: nothing ran, time stands still. At a data
+                // breakpoint the instruction has run, and the chips get its clocks below.
                 return;
             }
-            if (_softwareResetPending)
+            // A reset would clear the stop of the debugger, so it waits until the CPU goes on.
+            if (_softwareResetPending && _cpu.StopMode == StopMode.NONE)
             {
                 DoSuperSparcSoftwareReset();
             }

@@ -23,10 +23,11 @@ namespace RetroCore.Desktop.Tests.Avalonia
 {
     /// <summary>
     /// Mouse capture in the desktop app (Nuget/TODO.md item 16, Ronny's decisions of 2026-11-22),
-    /// on the PC/AT the item is about: moving into the picture captures the mouse with no click;
+    /// on the PC/AT the item is about: a click in the picture captures the mouse, moving over it does
+    /// not (Ronny, 2026-12-29), and the bottom row says so;
     /// the user is shown "Ctrl+Alt+G releases the mouse" in the title, the status line and on
-    /// the picture; Ctrl+Alt+G and Ctrl+Alt+End release; moving inside the picture after that does not capture
-    /// again, leaving it and coming back does; losing focus releases.
+    /// the picture; Ctrl+Alt+G and Ctrl+Alt+End release; only a new click captures again; losing
+    /// focus releases.
     /// </summary>
     /// <remarks>
     /// Headless: the window is not a real Windows window, so the control never moves or clips the
@@ -37,14 +38,15 @@ namespace RetroCore.Desktop.Tests.Avalonia
     public class MouseCaptureTests
     {
         /// <summary>
-        /// The whole round: in, captured and told how to release; the release key; no recapture
-        /// inside; out and back in; captured again; focus lost; released.
+        /// The whole round: in and still free; a click; captured and told how to release; the release
+        /// key; no recapture by moving; a new click; captured again; focus lost; released. Then Never,
+        /// chosen in Settings: a click does nothing.
         /// </summary>
         /// <param name="releaseKey">The key pressed with Ctrl and Alt.</param>
         [AvaloniaTest]
         [TestCase(PhysicalKey.G)]
         [TestCase(PhysicalKey.End)]
-        public void MovingIn_Captures_TheHintShows_AndTheReleaseKey_Releases(PhysicalKey releaseKey)
+        public void AClick_Captures_TheHintShows_AndTheReleaseKey_Releases(PhysicalKey releaseKey)
         {
             using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("RetroCoreMouseCapture");
             MainWindow window = new MainWindow((string?)null);
@@ -80,7 +82,14 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 Border hint = window.FindControl<Border>("MouseHint")!;
                 PumpUntil(() => capture.IsCaptured && window.DisplayForTests.PointerGrabbed && hint.IsVisible && window.Title!.Contains(PointerCapture.ReleaseHint));
 
-                Assert.That(capture.IsCaptured, Is.True, "moving into the picture captures, no click");
+                window.StatusTickForTests();
+                TextBlock mouseStatus = window.FindControl<TextBlock>("MouseStatus")!;
+                Assert.That(capture.IsCaptured, Is.False, "moving into the picture leaves the mouse free");
+                Assert.That(mouseStatus.Text, Is.EqualTo("Click in the picture to use the mouse"));
+                Click(picture, inside);
+
+                Assert.That(capture.IsCaptured, Is.True, "a click captures");
+                Assert.That(mouseStatus.Text, Is.Empty);
                 Assert.That(window.DisplayForTests.PointerGrabbed, Is.True);
                 Assert.That(window.Title, Does.Contain(PointerCapture.ReleaseHint), "the title says how to release");
                 Assert.That(hint.IsVisible, Is.True, "and the picture shows it");
@@ -96,28 +105,41 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 Assert.That(capture.IsCaptured, Is.False, "Ctrl+Alt and the key release");
                 Assert.That(window.DisplayForTests.PointerGrabbed, Is.False);
                 Assert.That(hint.IsVisible, Is.False);
-
-                picture.MouseMove(inside + new Point(8, 8));
-                PumpFor(50);
-                Assert.That(capture.IsCaptured, Is.False, "still inside: not captured again at once");
+                Assert.That(mouseStatus.Text, Is.EqualTo(PointerCapture.ClickHint), "and the bottom row says how to give it back");
 
                 picture.MouseMove(outside);
                 picture.MouseMove(inside);
                 picture.MouseMove(inside + new Point(1, 1));
-                PumpUntil(() => capture.IsCaptured);
-                Assert.That(capture.IsCaptured, Is.True, "out and back in: captured again");
+                PumpFor(50);
+                Assert.That(capture.IsCaptured, Is.False, "out and back in: still free");
+                Click(picture, inside);
+                Assert.That(capture.IsCaptured, Is.True, "a new click: captured again");
 
                 capture.FocusLost();
                 PumpUntil(() => !window.DisplayForTests.PointerGrabbed);
                 Assert.That(window.DisplayForTests.PointerGrabbed, Is.False, "losing focus releases");
+
+                RetroCore.Desktop.Themes.ThemeManager.Instance.MouseTake = MouseTake.Never;
+                Assert.That(mouseStatus.Text, Is.Empty, "Never: nothing to click for");
+                Click(picture, inside);
+                Assert.That(capture.IsCaptured, Is.False);
                 frame.Child = null;
                 picture.Close();
             }
             finally
             {
+                RetroCore.Desktop.Themes.ThemeManager.Instance.MouseTake = MouseTake.Click;
                 window.Close();
                 PumpFor(100);
             }
+        }
+
+        /// <summary>One click with the left button.</summary>
+        private static void Click(Window window, Point at)
+        {
+            window.MouseDown(at, MouseButton.Left);
+            window.MouseUp(at, MouseButton.Left);
+            PumpFor(100);
         }
 
         /// <summary>The centre of the machine's picture, in window coordinates.</summary>

@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [0.1.0] - Unreleased
 
 ### Fixed
+- `listDataBreakpoints` gives each entry also as `setDataBreakpoints` takes it (`dataBreakpoint`), and a
+  data id can be a range, `0x2000..0x20FF`. Before, the command `watch.set` read the earlier ones back
+  from the texts of the answer: a physical one came back as an address of the program, and a range and a
+  register watch were lost.
 - A breakpoint stop on a segmented CPU (the x86) now names its breakpoint, and stack frame 0 is
   the instruction's linear address. The session took both from `CpuRegisters.PC`, which on the
   x86 is the 16-bit IP, while breakpoints are kept by `CpuBase.BreakpointAddress` (the linear

@@ -90,7 +90,32 @@ The packages are not on nuget.org. To use one, build it from this source.
 
 ## Build from the source code
 
-You need the .NET 11 SDK. From the `src` folder:
+You need the .NET 11 SDK.
+
+### Build and install the RetroCore program (one file)
+
+Two scripts in the root of the repository build the program as one file that needs no .NET on the
+computer that runs it. Both take the same words.
+
+| | Linux, macOS | Windows |
+|---|---|---|
+| Show the help | `./build.sh --help` | `.\build.ps1 --help` |
+| Build | `./build.sh` | `.\build.ps1` |
+| Build, and put it in the program menu | `./build.sh --install` | `.\build.ps1 --install` |
+| The same, and pin it to the toolbar or Dock | `./build.sh --pin` | not possible from a script |
+| Remove the installed program | `./build.sh --uninstall` | `.\build.ps1 --uninstall` |
+
+Run `--install` again to update. Your machines, setups and disks are never touched.
+
+- **Linux:** `--pin` works on GNOME. On other desktops, pin RetroCore from the program menu.
+- **Windows:** if running scripts is disabled, use
+  `powershell -ExecutionPolicy Bypass -File build.ps1 --install`. To pin the program, right-click
+  RetroCore in the Start menu and choose "Pin to taskbar".
+- **Tried:** Linux with GNOME. Installing on Windows and on macOS is not tested yet.
+
+### Build everything
+
+From the `src` folder:
 
 ```
 dotnet build RetroCore.slnx -c Release
@@ -99,7 +124,7 @@ dotnet build RetroCore.slnx -c Release
 Some packages RetroCore uses (RetroIO and RetroFrame) are on GitHub Packages, which asks for a
 login even to read: set the environment variables `RETROCORE_NUGET_USER` (a GitHub user name) and
 `RETROCORE_NUGET_TOKEN` (a personal access token with the `read:packages` scope) before the first
-build.
+build, or log in with `gh auth login --scopes read:packages`. This goes for the two scripts too.
 
 Tests are NUnit projects beside each package (`tests` folder):
 
@@ -112,7 +137,7 @@ which file is missing when it is not there.
 
 ## Repository layout
 
-The root holds this README, the licence and the GitHub files. Everything else is under `src`:
+The root holds this README, the licence, the GitHub files and the two build scripts. Everything else is under `src`:
 the solution `RetroCore.slnx`, the packages in the folders above, the programs in `src/Apps`,
 guides in `src/docs`, the documentation site in `src/docfx`, and build files in `src/eng`.
 

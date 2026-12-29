@@ -145,8 +145,18 @@
     </ItemGroup>
   </Target>
 
+  <!-- A Linux publish uses .NET's own culture rules, not the ICU library of the system: without libicu
+       .NET stops the program before its first line, also for a run in the terminal (measured 2026-12-29
+       in a Debian image without it). The program asks for no country's formats by name; numbers and dates
+       are written the same on every computer. Windows and macOS bring ICU with the system. -->
+  <PropertyGroup Condition="$(RuntimeIdentifier.StartsWith('linux'))">
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
   <!-- The list of bundled machine DLLs written into the exe: see the shared file. -->
   <Import Project="../../eng/build/RetroCoreBundledAssemblies.targets" />
+  <!-- SDL3 (the game pads) is inside the program on every system, once. -->
+  <Import Project="../../eng/build/OneSdlLibrary.targets" />
 
   <!-- Application icon and window icon live here; Avalonia loads them by avares:// URI. -->
   <ItemGroup>
@@ -187,10 +197,11 @@
   </ItemGroup>
 
   <!--
-       PortAudioSharp ships no native binary, so the platform library must sit next to the app.
-       The Windows x64 portaudio.dll is bundled here; on Linux/macOS install the system PortAudio
-       package (libportaudio) — PortAudio.LoadNativeLibrary() picks it up and audio degrades to
-       silence (with a status-bar note) if it is missing.
+       PortAudioSharp 0.3.0 carries the native library inside its DLL: libportaudio.so (Linux x64),
+       libportaudio.dylib and portaudio.dll. Audio/PortAudioLibrary.cs unpacks it into the cache
+       folder. On Windows the program's own portaudio.dll below is used first. The Linux file needs
+       libasound and libjack of the system; without them the program is silent, with a note in the
+       status bar.
   -->
   <ItemGroup>
     <None Include="NativeLibs\portaudio.dll">

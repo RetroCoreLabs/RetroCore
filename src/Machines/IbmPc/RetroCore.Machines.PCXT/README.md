@@ -1,5 +1,8 @@
 # RetroCore.Machines.PCXT
 
+**First start:** [the machine's help](src/Help/Pcxt/about.md) has the ROM files, disks, operating systems, network. In the
+program: `machine.help pcxt`.
+
 The IBM PC/XT-class machine: the Intel 8086 CPU with the 8259 PIC, 8253 PIT, 8255
 PPI, 8237A DMA, a uPD765 floppy controller, the PC speaker and a POST diagnostic port on the
 board, and the display on an ISA card (CGA or MDA). This is the PC/XT (machine pcxt).

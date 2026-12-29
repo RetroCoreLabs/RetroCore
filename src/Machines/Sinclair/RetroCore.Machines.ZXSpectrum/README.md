@@ -1,5 +1,8 @@
 # RetroCore.Machines.ZXSpectrum
 
+**First start:** [the machine's help](src/Help/Spectrum/about.md) has the ROM files, the keys, tapes. In the program:
+`machine.help zxspectrum`.
+
 📖 **[Read the full API docs on GitHub Pages](https://retrocorelabs.github.io/RetroCore.Machines.ZXSpectrum/)** — auto-generated from the package XML docs by the workflow in `.github/workflows/docs.yml` (lights up after the package moves to its own GitHub repo and Pages is enabled).
 
 Sinclair ZX Spectrum on the RetroCoreLabs NuGet stack.

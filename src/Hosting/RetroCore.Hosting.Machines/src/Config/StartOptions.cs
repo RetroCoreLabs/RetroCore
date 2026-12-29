@@ -212,9 +212,7 @@ namespace RetroCore.Hosting.Machines.Config
             {
                 Name = "--font", Kind = OptionKind.ExistingFile, ValueHint = "<path.ttf>",
                 ValueWhat = "the path of a .ttf font file",
-                Help = "The font of retrocore-cli's command line. The file must exist. Without it: the first .ttf in a fonts folder beside the program, else Consolas or Lucida Console.",
-                Hosts = CommandLineOnly,
-                IgnoredNote = "accepted and has no effect: the window app uses its own fonts.",
+                Help = "Has no effect in either program; it is accepted so that old scripts go on working. Both draw their text with letters of their own.",
             },
             new OptionSpec
             {

@@ -7,7 +7,6 @@
 
 using System;
 using RetroCore.Abstractions.Chips;
-using RetroCore.Chips.Base;
 using RetroCore.Chips.Commodore.Agnus;
 using RetroCore.Chips.Commodore.Bus;
 
@@ -19,9 +18,7 @@ namespace RetroCore.Chips.Commodore.Denise
     /// </summary>
     /// <remarks>
     /// One <see cref="Tick"/> is one colour clock: two low resolution or four high resolution dots.
-    /// The picture buffer holds high resolution dots and both lines of an interlaced picture; a
-    /// picture without interlace has each line twice. Sources: Amiga Hardware Reference Manual, chapters
-    /// 3, 4 and 7 and appendix A.
+    /// Sources: Amiga Hardware Reference Manual, chapters 3, 4 and 7 and appendix A.
     /// </remarks>
     [Chip(7093790,
         Name = "Denise 8362",
@@ -29,39 +26,8 @@ namespace RetroCore.Chips.Commodore.Denise
         Manufacturer = "Commodore",
         PartNumber = "8362",
         Year = 1985)]
-    public sealed partial class Denise8362 : DisplayChipBase, IAmigaRegisterTarget
+    public sealed class Denise8362 : DeniseBase
     {
-        /// <summary>
-        /// Width of the picture in high resolution dots, border included.
-        /// </summary>
-        public const int PictureWidth = (LastClock - FirstClock + 1) * 4;
-
-        /// <summary>
-        /// Height of the picture in lines, both halves of an interlaced picture.
-        /// </summary>
-        public const int PictureHeight = (AmigaBeam.ShortFrameLines - FirstPictureLine) * 2;
-
-        /// <summary>
-        /// The first line shown: the one after the vertical blank.
-        /// </summary>
-        public const int FirstPictureLine = AmigaBeam.LastBlankLine + 1;
-
-        // The horizontal blank covers counts $0F to $35 (manual, chapter 2). A line on the screen runs
-        // from the end of one blank to the start of the next, so it goes on into the next count from 0.
-        private const int FirstClock = 0x36;
-        private const int LastClock = AmigaBeam.LineClocks + 0x0E;
-
-        // In count H the dots 2H - 8 and 2H - 7 are drawn. A colour written in H is seen from the first of
-        // them on; the other registers work one colour clock later (see _late), from dot 2H - 6 on. A plane
-        // word is loaded at the end of a dot, so the word whose last plane arrives in slot $43 begins at
-        // dot $81, the normal window start, as the manual's "Telling the System How to Fetch and Display
-        // Data" asks for. The other numbers are not in the Commodore manuals.
-        private const int DotOffset = 8;
-
-        // The dot counter goes from 455 to 2, not to 0, after the strobe of the new line (not in the
-        // Commodore manuals). So a window or a sprite at 0 or 1 never starts.
-        private const int CounterRestartsAt = 5;
-
         // See _dotsBefore.
         private const int WindowDot = 1 << 28;
 
@@ -77,16 +43,14 @@ namespace RetroCore.Chips.Commodore.Denise
         // Eight bits of a plane with three empty bits before each.
         private static readonly uint[] s_spread = MakeSpread();
 
-        private readonly AmigaBeam _beam;
-        private readonly uint[] _drawing = new uint[PictureWidth * PictureHeight];
         private readonly ushort[] _colors = new ushort[32];
         private readonly uint[] _palette = new uint[64];
         private readonly ushort[] _data = new ushort[6];
         private readonly ushort[] _waiting = new ushort[6];
 
-        private ushort _control0;
-        private ushort _control1;
-        private ushort _control2;
+        // Sprites have colours 16 to 31, four for each pair.
+        private const int FirstSpriteColor = 16;
+
         private ColorMode _colorMode;
 
         // The shift registers of planes 1, 3, 5 and of 2, 4, 6: four bits for each dot, the next dot in the
@@ -96,15 +60,9 @@ namespace RetroCore.Chips.Commodore.Denise
         private ulong _evenDots;
         private int _windowStart;
         private int _windowStop;
-        private bool _windowOpen;
-        private bool _lineHasData;
         private bool _oddWaiting;
         private bool _evenWaiting;
-        private int _row;
         private uint _heldColor;
-
-        // The last dot drawn, as the dot counter counts.
-        private int _lastDot;
 
         // What the two dots of this clock were made of: plane numbers in bits 0 to 5 and 6 to 11, sprite
         // dots in bits 12 to 27, bit 28 for a dot of the window. And the held colour before them.
@@ -112,136 +70,30 @@ namespace RetroCore.Chips.Commodore.Denise
         private int _dotsLast;
         private uint _heldBefore;
 
-        // The one register write that still has to take effect, and the count in which it came. A slot
-        // carries one word, so there is never more than one.
-        private bool _late;
-        private int _lateClock;
-        private int _lateRegister;
-        private ushort _lateValue;
-
         /// <summary>
         /// Creates the chip.
         /// </summary>
         /// <param name="beam">
         /// The beam position from Agnus.
         /// </param>
-        public Denise8362(AmigaBeam beam) : base(0xDFF000, 0x200, "Denise 8362")
+        public Denise8362(AmigaBeam beam) : base("Denise 8362", beam, spriteRing: 32)
         {
-            _beam = beam ?? throw new ArgumentNullException(nameof(beam));
-            Framebuffer = new uint[PictureWidth * PictureHeight];
-            _capabilities = new DisplayCapabilities
-            {
-                Width = PictureWidth,
-                Height = PictureHeight,
-                XFactor = 1,
-                YFactor = 1,
-                ScaleFactor = 1,
-                RefreshRate = 50,
-                ColorDepth = 32,
-                DisplayName = "Amiga",
-                Type = DisplayType.Primary,
-                IsActive = true,
-                VideoMode = "PAL",
-                RenderingMode = DisplayRenderingMode.Pixel
-            };
             Reset();
         }
 
         /// <inheritdoc/>
         public override void Reset()
         {
-            _control0 = 0;
-            _control1 = 0;
-            _control2 = 0;
+            base.Reset();
             ChooseColorMode();
-            _windowOpen = false;
-            _lineHasData = false;
             _oddWaiting = false;
             _evenWaiting = false;
-            _row = -1;
             _oddDots = 0;
             _evenDots = 0;
-            _late = false;
-            _lastDot = 0;
             // The colour registers hold no known value after power-on; black is as good as any.
             Array.Clear(_colors);
             for (int i = 0; i < _palette.Length; i++) _palette[i] = 0xFF000000;
-            ResetSprites();
-            ResetPorts();
             _heldColor = 0xFF000000;
-        }
-
-        /// <summary>
-        /// Not used: the registers are reached through <see cref="AmigaRegisterBus"/>.
-        /// </summary>
-        /// <param name="address">
-        /// The address.
-        /// </param>
-        /// <returns>
-        /// Always <c>$FF</c>.
-        /// </returns>
-        public override byte Read(uint address) => 0xFF;
-
-        /// <summary>
-        /// Not used: the registers are reached through <see cref="AmigaRegisterBus"/>.
-        /// </summary>
-        /// <param name="address">
-        /// The address.
-        /// </param>
-        /// <param name="value">
-        /// The byte.
-        /// </param>
-        public override void Write(uint address, byte value)
-        {
-        }
-
-        /// <inheritdoc/>
-        public void WriteRegister(int offset, ushort value)
-        {
-            if (offset >= AmigaRegister.COLOR00 && offset <= AmigaRegister.COLOR31)
-            {
-                SetColor((offset - AmigaRegister.COLOR00) >> 1, value);
-                // The processor writes after this chip's Tick, the copper before it. Both have the same slot.
-                if (_lastDot == DotOf(_beam.Horizontal) + 1) PaintAgain();
-                return;
-            }
-            // The write of an earlier slot comes first.
-            if (_late) TakeEffect();
-            if (offset > AmigaRegister.BPL1DAT && offset <= AmigaRegister.BPL6DAT)
-            {
-                // Seen only when the word of plane 1 comes, so there is nothing to wait for.
-                _data[(offset - AmigaRegister.BPL1DAT) >> 1] = value;
-                return;
-            }
-            switch (offset)
-            {
-                case AmigaRegister.BPL1DAT:
-                case AmigaRegister.BPLCON0:
-                case AmigaRegister.BPLCON1:
-                case AmigaRegister.BPLCON2:
-                case AmigaRegister.DIWSTRT:
-                case AmigaRegister.DIWSTOP:
-                case AmigaRegister.CLXCON:
-                case >= AmigaRegister.SPR0POS and <= AmigaRegister.SPR7DATB:
-                    _late = true;
-                    _lateClock = _beam.Horizontal;
-                    _lateRegister = offset;
-                    _lateValue = value;
-                    break;
-                case AmigaRegister.CLXDAT:
-                    // Using the address is enough: a write clears it as a read does (not in the Commodore manuals).
-                    _collisions = 0;
-                    break;
-                default:
-                    WritePortRegister(offset, value);
-                    break;
-            }
-        }
-
-        /// <inheritdoc/>
-        public bool ReadRegister(int offset, bool peek, out ushort value)
-        {
-            return ReadPortRegister(offset, out value) || ReadSpriteRegister(offset, peek, out value);
         }
 
         /// <summary>
@@ -249,18 +101,7 @@ namespace RetroCore.Chips.Commodore.Denise
         /// </summary>
         public override void Tick()
         {
-            int clock = _beam.Horizontal;
-            if (_late && clock != _lateClock) TakeEffect();
-            if (clock == FirstClock) StartRow();
-            if (clock == LastClock - AmigaBeam.LineClocks + 1)
-            {
-                // In the blank Denise forgets that there were plane words (not in the Commodore manuals).
-                _lineHasData = false;
-                // The right edge of the last line is drawn in the first clocks of line 0.
-                FinishRow();
-                if (_beam.Line == 0) FinishPicture();
-            }
-
+            int clock = BeginClock();
             int dot = DotOf(clock);
             int target = TargetOf(clock);
             _heldBefore = _heldColor;
@@ -271,19 +112,47 @@ namespace RetroCore.Chips.Commodore.Denise
             EndDot(_lastDot);
         }
 
-        // The first of the two dots of a count.
-        private static int DotOf(int clock)
+        private protected override void WriteColor(int index, ushort value)
         {
-            int dot = (clock << 1) - DotOffset;
-            return clock < CounterRestartsAt ? dot + (AmigaBeam.LineClocks * 2) : dot;
+            SetColor(index, value);
+            // The processor writes after this chip's Tick, the copper before it. Both have the same slot.
+            if (_lastDot == DotOf(_beam.Horizontal) + 1) PaintAgain();
         }
 
-        // Its place in the picture, or -1 when it is not on the screen.
-        private int TargetOf(int clock)
+        private protected override void WritePlaneWord(int plane, ushort value)
         {
-            if (_row < 0) return -1;
-            if (clock >= FirstClock) return (_row * PictureWidth) + ((clock - FirstClock) << 2);
-            return clock <= LastClock - AmigaBeam.LineClocks ? (_row * PictureWidth) + ((clock + AmigaBeam.LineClocks - FirstClock) << 2) : -1;
+            if (plane < _data.Length) _data[plane] = value;
+        }
+
+        private protected override void StartDots(ushort plane1)
+        {
+            _data[0] = plane1;
+            for (int plane = 0; plane < _data.Length; plane++) _waiting[plane] = plane < _planesOnLine ? _data[plane] : (ushort)0;
+            _oddWaiting = true;
+            _evenWaiting = true;
+        }
+
+        private protected override void WriteControl(int offset, ushort value)
+        {
+            switch (offset)
+            {
+                case AmigaRegister.BPLCON0:
+                    _control0 = value;
+                    // Seven planes: Agnus fetches four, Denise shows six. More than four in high resolution: none
+                    // (neither is in the Commodore manuals).
+                    int planes = (value >> 12) & 7;
+                    SetPlaneCount((value & 0x8000) != 0 && planes > 4 ? 0 : planes);
+                    ChooseColorMode();
+                    break;
+                case AmigaRegister.BPLCON1: _control1 = value; break;
+                case AmigaRegister.BPLCON2:
+                    _control2 = value;
+                    ChooseColorMode();
+                    break;
+                // The ninth bit of the column is 0 for the start and 1 for the stop.
+                case AmigaRegister.DIWSTRT: _windowStart = value & 0xFF; break;
+                case AmigaRegister.DIWSTOP: _windowStop = (value & 0xFF) | 0x100; break;
+            }
         }
 
         // The two dots of this clock once more, with a colour that came after they were drawn.
@@ -298,8 +167,7 @@ namespace RetroCore.Chips.Commodore.Denise
             Paint(target + 2, _dotsLast);
         }
 
-        // The 12 bits of a colour register; programs cannot read them back.
-        internal int ColorRegister(int index) => _colors[index];
+        internal override int ColorRegister(int index) => _colors[index];
 
         private static uint ToRgb(int color)
         {
@@ -332,42 +200,6 @@ namespace RetroCore.Chips.Commodore.Denise
             _palette[index + 32] = ToRgb((value >> 1) & 0x777);
         }
 
-        // The waiting register write takes effect.
-        private void TakeEffect()
-        {
-            _late = false;
-            ushort value = _lateValue;
-            switch (_lateRegister)
-            {
-                case AmigaRegister.BPL1DAT:
-                    _data[0] = value;
-                    // Plane 1 always comes last: its word starts all six.
-                    StartDots();
-                    break;
-                case AmigaRegister.BPLCON0:
-                    _control0 = value;
-                    ChooseColorMode();
-                    break;
-                case AmigaRegister.BPLCON1: _control1 = value; break;
-                case AmigaRegister.BPLCON2:
-                    _control2 = value;
-                    ChooseColorMode();
-                    break;
-                // The ninth bit of the column is 0 for the start and 1 for the stop.
-                case AmigaRegister.DIWSTRT: _windowStart = value & 0xFF; break;
-                case AmigaRegister.DIWSTOP: _windowStop = (value & 0xFF) | 0x100; break;
-                case AmigaRegister.CLXCON: SetCollisionControl(value); break;
-                default: WriteSpriteRegister(_lateRegister, value); break;
-            }
-        }
-
-        private void StartDots()
-        {
-            Array.Copy(_data, _waiting, _data.Length);
-            _oddWaiting = true;
-            _evenWaiting = true;
-        }
-
         // What the dot counter meets at a dot is seen from the next dot on.
         private void EndDot(int dot)
         {
@@ -376,7 +208,7 @@ namespace RetroCore.Chips.Commodore.Denise
                 _lineHasData = true;
                 LoadShifters(dot);
             }
-            if (_spritesBusy && _spriteStarts[dot] != 0) LoadSprites(_spriteStarts[dot]);
+            if (_spritesBusy) StartSprites(dot);
         }
 
         // The scroll value of BPLCON1 is compared with the low bits of the dot counter; the words wait
@@ -405,7 +237,9 @@ namespace RetroCore.Chips.Commodore.Denise
             // The window is a switch; start and stop turn it on and off when the counter meets them.
             if (dot == _windowStart)
             {
-                if (_spritesBusy && !_windowOpen) CollideAtWindowStart();
+                // A sprite dot just left of the window is compared once with planes that are all 0 (not in the
+                // Commodore manuals).
+                if (_spritesBusy && !_windowOpen && _spriteDotsBefore != 0) CollideSprites(0, _spriteDotsBefore, _colorMode == ColorMode.DualPlayfield);
                 _windowOpen = true;
                 _heldColor = _palette[0];
             }
@@ -423,7 +257,7 @@ namespace RetroCore.Chips.Commodore.Denise
             // Once the bit is set it stays until the register is read, so there is nothing more to find.
             if ((_collisions & PlanesCollided) == 0) CollidePlanes(first, second);
             // In high resolution only the first of the two dots is looked at (not in the Commodore manuals).
-            if (sprites != 0) CollideSprites(first, sprites);
+            if (sprites != 0) CollideSprites(first, sprites, _colorMode == ColorMode.DualPlayfield);
             return made;
         }
 
@@ -503,31 +337,25 @@ namespace RetroCore.Chips.Commodore.Denise
             return _heldColor;
         }
 
-        private void StartRow()
+        // One low resolution dot of sprites over the one or two dots of the planes. The colour kept for
+        // hold-and-modify is that of the planes, so it is not touched here.
+        private void DrawSprites(int target, int first, int second, int sprites)
         {
-            int line = _beam.Line - FirstPictureLine;
-            if (line < 0 || _beam.Line >= AmigaBeam.ShortFrameLines)
-            {
-                _row = -1;
-                return;
-            }
-            // The long picture holds the upper line of each pair.
-            _row = (line << 1) + (_beam.Interlace && !_beam.LongFrame ? 1 : 0);
+            int front = FrontSprite(PlaceOfPlanes(first), sprites);
+            if (front != 0) _drawing[target] = _palette[FirstSpriteColor + (front & SpriteColorBits)];
+            if (second != first) front = FrontSprite(PlaceOfPlanes(second), sprites);
+            if (front != 0) _drawing[target + 1] = _palette[FirstSpriteColor + (front & SpriteColorBits)];
         }
 
-        private void FinishRow()
+        // How many sprite pairs are in front of the planes at this dot. One playfield uses the place of
+        // playfield 2; with two, the one that is seen there counts.
+        private int PlaceOfPlanes(int pixel)
         {
-            if (_row < 0) return;
-            if (!_beam.Interlace) Array.Copy(_drawing, _row * PictureWidth, _drawing, (_row + 1) * PictureWidth, PictureWidth);
-            _row = -1;
-        }
-
-        private void FinishPicture()
-        {
-            Array.Copy(_drawing, Framebuffer!, _drawing.Length);
-            HasFrame();
-            VSync();
-            RecordFrameRendered();
+            if (pixel == 0) return 4;
+            if (_colorMode != ColorMode.DualPlayfield) return PlaceOfPlayfield2;
+            bool twoInFront = (_control2 & 0x40) != 0;
+            bool two = (pixel & EvenPlanes) != 0 && (twoInFront || (pixel & OddPlanes) == 0);
+            return two ? PlaceOfPlayfield2 : PlaceOfPlayfield1;
         }
     }
 }
