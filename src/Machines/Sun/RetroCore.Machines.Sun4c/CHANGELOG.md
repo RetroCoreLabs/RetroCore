@@ -153,8 +153,7 @@ Each fix was found by decoding the next SS2 OpenBoot 2.9 POST failure in the PRO
   time when a halt starts (ST M48T02 datasheet). Fixes "TOD Oscillator NOT Running" and
   "TOD (f20007f9) Bit Failure".
 - POST now stops at the cache test (PROM 0xFFE8B8F8), which needs cache line fills; not
-  modelled, it throws, and `OpenBoot29_Ss2_PassesTheLevel14InterruptTest` is red with a BUGS.md
-  row. That test now prints its log and the console when the machine throws.
+  modelled, it throws, and `OpenBoot29_Ss2_PassesTheLevel14InterruptTest` is red. That test now prints its log and the console when the machine throws.
 
 ### EPROM byte cycles cost bus time (2026-10-29)
 
@@ -166,7 +165,7 @@ Each fix was found by decoding the next SS2 OpenBoot 2.9 POST failure in the PRO
   clocks (S4-MMU EPROM read diagram, PDF page 240), turned into CPU clocks by the new
   `Sun4cMachineConfig.SbusClockHz`: 20 MHz SS1, 25 MHz SS1+ (inferred), 20 MHz SS2 and IPX
   (Microprocessor Report 7(9) Figure 1). IPC, ELC and SLC have no documented bus clock and add
-  nothing. With the cache on nothing is added (cache not modelled, BUGS.md).
+  nothing. With the cache on nothing is added (cache not modelled).
 - This fixed the SS2 POST "FAILURE: INTR (f3000000) Interrupt Level 14 Failure". The test runs
   its wait loop from the EPROM with the cache off and needs it to last 262 ms; at one clock per
   instruction it lasted 9.8 ms. New test `OpenBoot29_Ss2_PassesTheLevel14InterruptTest`
@@ -257,7 +256,7 @@ Two fixes in the shared `CPU.SPARC` core, found by booting the SS2 and IPX:
   "The counter-timer is not working." (TODO step 5).
 - Both Z8530 SCCs are on the device scheduler at 4.9152 MHz (S4 Chip Set, S4-Clock page 8). The
   SS1+ boot text is unchanged by it.
-- The cause of the counter-timer complaint is found and is in Nuget/BUGS.md: the PROM wants more
+- The cause of the counter-timer complaint is found: the PROM wants more
   than 10 µs to pass in 217 instructions, and emulated time moves one CPU clock per instruction.
   New red test `SS1Plus_FromReset_CounterTimerTestPasses`. `Sun4cSS1PlusResetBootTests` now also
   dumps every counter-timer page access, the timer and interrupt register changes, and a Forth

@@ -830,7 +830,7 @@ Absolute one-way rule:
 - Consumers pick **one side** of the boundary per binary. Mixing is not
   supported and never will be.
 
-See `DOCS/DAP_TEST_COVERAGE_TODO.md` for the full context.
+
 
 ---
 
@@ -848,7 +848,7 @@ All paths are repo-relative from the root.
 | Path | Purpose |
 |------|---------|
 | `DOCS/DAP.md` | **This file — ecosystem overview.** |
-| `DOCS/DAP_TEST_COVERAGE_TODO.md` | Deep-dive coverage analysis + remaining TODO items. |
+
 | `DOCS/DAP_VSCODE_COMPLIANCE.md` | VS Code adapter integration recipe. |
 | `src/Debugger/RetroCore.Debugger.Dap.Protocol/src/docs/README.md` | Packed into `.nupkg`. |
 | `src/Debugger/RetroCore.Debugger.Dap.Server/src/docs/README.md` | Packed into `.nupkg`. |

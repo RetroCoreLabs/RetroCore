@@ -22,7 +22,7 @@ exploration test that runs the installer and stops where it fails. Nothing on th
 The cause is open. What was measured: every CD sector the guest read for the failing archive is byte for
 byte the same as the ISO, so the CD path delivers the right data; the "Write Error" boxes point
 at the writes to the hard disk. The TCP/IP Runtime licence key on the media is not taken by the
-licence box, so there is no QNX TCP/IP either (a problem of the media; see the BUGS.md row).
+licence box, so there is no QNX TCP/IP either (a problem of the media).
 
 ## Media
 
@@ -78,5 +78,5 @@ None is kept: no install has finished.
 
 ## Known problems
 
-- The install stops on OS Patch Level E (see Status and the BUGS.md row).
+- The install stops on OS Patch Level E (see Status).
 - No QNX TCP/IP: the TCP/IP Runtime licence key on the media is refused.

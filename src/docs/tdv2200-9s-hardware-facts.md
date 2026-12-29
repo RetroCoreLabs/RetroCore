@@ -572,8 +572,7 @@ pulsing NMI every 20000 Z80 cycles (a test signal, not the hardware's):
 
 ### The boards joined, RUN (2026-12-05, `Tdv2200GraphicsLinkTests`)
 
-Two ASSUMPTIONS, chosen 2026-12-05 until the board is photographed (BUGS.md row "TDV 2200/9 S
-graphics board"): the board's NMI is the main board's frame tick (the TMS9927 VSYNC edge that
+Two ASSUMPTIONS, chosen 2026-12-05 until the board is photographed: the board's NMI is the main board's frame tick (the TMS9927 VSYNC edge that
 also raises RST 7.5), and the Z80 runs at 4 MHz. With those:
 
 - Option `graphics=fitted` programs set-up byte 0Bh to `G`; after reset the main board has `G`

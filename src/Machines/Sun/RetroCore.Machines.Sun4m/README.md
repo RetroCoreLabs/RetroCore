@@ -198,11 +198,11 @@ them, and the code checks no checksum). PROMs are read from `Sun4m/ROMs`, frame 
 | `ss5.bin` | SPARCstation 5 (required) | 262,144 | `6364e9a6f5368e2ecc4e9c1d915a93ae` | `c44e1359b8cc9e01cbfc507c3d9d24fc821324b5` | the same | not known |
 | `sunw,501-2253.bin` | the TurboGX+ card in the SPARCstation 5, Sun 501-2253 (not required; without it the SS5 has no screen and uses ttya) | 32,768 | `6b43b40d94ea67ef39c2ef5b6ce6e5a7` | `721fc378d4b952b5cbb271e16bd67bc02439efdc` | see the Sun-4c package's `docs/PROM-IMAGES.md`; the same file goes in both machines' ROMs folders | not known |
 | `ss4.bin` | SPARCstation 4 (required) | 524,288 | `1e21573908f36f2318a0bc658bd920ca` | `469ed3e5692aa160bf09bb5fc7851df340353d0d` | the same (listed in NeXTSPARC `ROMs/SPARC/` at this size) | not known |
-| `ss20_v2.25_rom` | `prom`, the SPARCstation 20 (first choice since 2026-11-17; it comes to its banner and the network start, BUGS.md "Sun-4m SS20 on the real Sun PROM") | 524,288 | `910bd7306fcec38361fc4c3a2be50fa0` | `ee78312069522094950884d5bcb21f691eb6f31e` | the same | not known |
-| `ss10_v2.25_rom` | `prom`, the SPARCstation 10 (first choice since 2026-11-17; it comes to its banner and the network start, BUGS.md "Sun-4m SS10 on the real Sun PROM") | 524,288 | `6ff6507deb8badc25d54d76615e0b167` | `db13d85b02f181eb7fce4c38b11996ff64116619` | the same | not known |
+| `ss20_v2.25_rom` | `prom`, the SPARCstation 20 (first choice since 2026-11-17; it comes to its banner and the network start) | 524,288 | `910bd7306fcec38361fc4c3a2be50fa0` | `ee78312069522094950884d5bcb21f691eb6f31e` | the same | not known |
+| `ss10_v2.25_rom` | `prom`, the SPARCstation 10 (first choice since 2026-11-17; it comes to its banner and the network start) | 524,288 | `6ff6507deb8badc25d54d76615e0b167` | `db13d85b02f181eb7fce4c38b11996ff64116619` | the same | not known |
 | `classic.bin` | SPARCclassic (required) | 262,144 (801-3137-10: one 256 KB boot PROM) | - | - | **not found**; the machine is not tested yet and does not start without it | - |
 | `openbios-sparc32` | the entry "Sun-4m with OpenBIOS" (required). Not used by the SS10 and SS20: since 2026-11-17 those boards have the SuperSPARC map that OpenBIOS was not built for, and their PROM slot is required and lists only the real Sun PROM, so without it they show the missing-ROM notice | 382,080 | `8f04b918cf639ee150dae47a231bc4ce` | `cd873f0073ba135a553af15ceb6b07837bf1661a` | downloaded 2026-05-17 from <https://raw.githubusercontent.com/qemu/qemu/master/pc-bios/openbios-sparc32> (recorded with this SHA-1 in the ROM sources list (kept outside this repository)) | GPL version 2 |
-| `QEMU,cgthree.bin` (or `cgthree-fcode.bin`) in `Fcode` | the cgthree frame buffer's FCode under OpenBIOS | 850 | `99133378a8a9e141e133773f6d2480b0` | `619b86fb02faf8f682474be3f0653b58015008ba` | **source not recorded** (checked the READMEs, `TODO.md`, `BUGS.md`, the shared docs and the code comments); a file of this name is in the same QEMU `pc-bios` folder, not compared | not known |
+| `QEMU,cgthree.bin` (or `cgthree-fcode.bin`) in `Fcode` | the cgthree frame buffer's FCode under OpenBIOS | 850 | `99133378a8a9e141e133773f6d2480b0` | `619b86fb02faf8f682474be3f0653b58015008ba` | **source not recorded** (checked the READMEs, the shared docs and the code comments); a file of this name is in the same QEMU `pc-bios` folder, not compared | not known |
 | `QEMU,tcx.bin` in `Fcode` | nothing loads it today | 1,402 | `cc4d512c65fb42a0ac5d0fa38747d310` | `5f1792a73ee47d78b2160191ecb2c92f353f93ad` | source not recorded; the same name is in QEMU `pc-bios`, not compared | not known |
 
 The `ROMs` folder also holds `cpu10.bin`, `cpu24.bin`, `lx564.bin`, `ross225r.bin`, `ss5-170.bin`,
@@ -240,7 +240,6 @@ media/
     Disks/                    SunOS / Solaris hard-disk images (gitignored)
     ROMs/                     PROM images (gitignored)
     Fcode/                    SBus FCode device ROMs
-TODO.md       phased plan + status block
 README.md     this file
 CHANGELOG.md
 ```

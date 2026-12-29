@@ -68,7 +68,7 @@ wrappers that bolt those generic chips onto a Sun bus.
 The package loads no ROM file: `BytewideEprom` holds whatever image the machine hands it, and
 `SunIdpromBlob` builds the 32-byte ID PROM in code. The one piece of ROM data in the source is the
 48-byte identification FCode of the DBRI audio chip in `SunDbri.cs`, typed in from the AT&T T5900FC
-data sheet (pages 17 and 53); `Nuget/BUGS.md` records it as Brent Baccala's transcription
+data sheet (pages 17 and 53); it is Brent Baccala's transcription
 (`dbrispec.pdf`) with the FCode checksum 0x09EA. Licence: not known. The boot PROMs are described
 in the Sun machine READMEs.
 

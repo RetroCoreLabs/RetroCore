@@ -19,8 +19,7 @@ signals, and what is at the far end. Used by the type 2 scanner in `RetroCore.De
   machine's shared 3270 server (named like `660-020-02`: the 3705, the line, the LU); a connected client
   is a display with its power on. The outbound 3270 data stream is checked by RetroIO's screen model, the
   same one the channel 3270 uses, before it goes to the client; a bad one gets sense X'1005'. Requests it
-  does not carry out get a negative response and a problem message; the list is in `Nuget\BUGS.md`, rows
-  `IBM 3274 SNA`.
+  does not carry out get a negative response and a problem message.
 - `TcpLineStation`: the far end over TCP, one connection at a time: it listens on a port, or calls the
   far end (`call=HOST:PORT`) and calls again every second while the far end is not there.
   `LineTcpConnection` is that listening or calling, for every far end over TCP; `ITcpLineEnd` is what

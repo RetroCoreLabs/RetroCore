@@ -75,8 +75,7 @@ Floppy Drive A: to 1.44 MB.
    ("Starting MS-DOS"). This far is the test.
 6. The rest was done by hand on 2026-11-09 (a live session, not a test), and its steps were not
    written down. What MS-DOS 6.22 Setup normally asks after the restart (format C:, Disks 2 and
-   3, take the floppy out) is general knowledge, not checked here. A full install test is in
-   TODO.md.
+   3, take the floppy out) is general knowledge, not checked here. There is no full install test yet.
 
 ## Drivers
 

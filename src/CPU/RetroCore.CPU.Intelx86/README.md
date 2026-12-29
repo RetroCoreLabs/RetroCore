@@ -9,8 +9,7 @@ cases — **zero unresolved failures**; remaining 21 K cases are
 legacy-parity DIV / IDIV undefined-flag tolerance), and re-run
 instructions. **Protected-mode architecture** (segmentation,
 paging, gates, task switching) is documented in
-`docs/protected-mode.md`. See `CHANGELOG.md` for release history
-and `TODO.md` for outstanding work.
+`docs/protected-mode.md`. See `CHANGELOG.md` for release history.
 
 **Phase C v2 (2026-05-19) COMPLETE — 714 tests passing.**
 Protected mode now covers descriptor-walking segmentation
@@ -26,8 +25,7 @@ the 80-bit format through `RetroCore.Common.SoftFloat`, never through a host
 `double`. An unmasked overflow or underflow with a register destination writes the result
 with its exponent biased by 24576 and sets ES, the fault following at the next math
 instruction (i486 Programmer's Reference Manual 1992, 16.2.5). Code in `src/MathUnit/`, tests
-in `tests/Instructions/X87MathUnitTests.cs`, open points in `Nuget/BUGS.md` (the "Intel x87"
-rows).
+in `tests/Instructions/X87MathUnitTests.cs`.
 
 > Renamed from `RetroCore.CPU.Intel8086` in Phase 8
 > (2026-05-18). The original 8086 port was the first deliverable;

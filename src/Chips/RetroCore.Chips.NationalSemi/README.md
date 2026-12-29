@@ -24,8 +24,7 @@ The chip's local bus (the card's buffer RAM and station address PROM) is reached
 delegates the card supplies. `Dp8390EthernetController` puts the chip on a machine's Ethernet
 manager, so frames reach the host network the same way as for every other network chip.
 
-Things the chip does not do yet fail loudly with an exception; they are listed in
-`Nuget/BUGS.md`.
+Things the chip does not do yet fail loudly with an exception.
 
 ## MM58167B real-time clock
 

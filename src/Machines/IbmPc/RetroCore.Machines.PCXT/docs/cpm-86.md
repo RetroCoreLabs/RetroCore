@@ -49,7 +49,7 @@ Both were fixed at their cause, each with a failing unit test first:
   code tested the floppy for that mark and fell to ROM BASIC; IBM's fixed-disk BIOS (XT
   Technical Reference, April 1983, BOOT_STRAP) tests only the hard disk. Test:
   `XtFloppyBootSignatureTests.Floppy_without_the_55AA_mark_still_boots`. That boot code is a
-  stand-in for IBM's real fixed-disk ROM and is listed in `Nuget/BUGS.md`.
+  stand-in for IBM's real fixed-disk ROM.
 
 ## The hard-disk trap
 

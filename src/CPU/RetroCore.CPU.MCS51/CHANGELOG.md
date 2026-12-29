@@ -8,5 +8,5 @@
   spaces, timers 0 and 1 in modes 0 to 3, the two-level interrupt system, port latches and
   pins, the serial port, Idle and Power Down.
 - Timer 2 of the 8052 and the cases the manual leaves undefined throw
-  `Mcs51NotModeledException`; see `Nuget/BUGS.md`.
+  `Mcs51NotModeledException`.
 - Registers for the debugger, a disassembler, call-stack reporting for DAP, and the perf gate.

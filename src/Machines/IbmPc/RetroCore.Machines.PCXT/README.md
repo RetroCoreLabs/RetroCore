@@ -2,8 +2,7 @@
 
 The IBM PC/XT-class machine: the Intel 8086 CPU with the 8259 PIC, 8253 PIT, 8255
 PPI, 8237A DMA, a uPD765 floppy controller, the PC speaker and a POST diagnostic port on the
-board, and the display on an ISA card (CGA or MDA). The status and the open work are in
-`TODO.md`. This is the PC/XT (machine pcxt).
+board, and the display on an ISA card (CGA or MDA). This is the PC/XT (machine pcxt).
 
 ## BIOS choice
 
@@ -111,7 +110,7 @@ checks no checksum. Checksums below are of the user's files, measured 2026-11-16
 | `ibm-1986-05-u19`, `-u18`, `ibm-1986-01-u19`, `-u18`, `ibm-1982-u19`, `-u18` | IBM's 5160 BIOS chips (see "BIOS choice") | the file names in the table above | 32,768 each | U19 05/09/86 `df9f29de490d7f269a6405df1fed69b7`, U18 05/09/86 `9696472098999c02217bf922786c1f4a`, U19 01/10/86 `f051b4bbc3b60c3a14df94a0e4ee720f`, U18 01/10/86 `fd9ff9cbe0a8f154746ccb0a33f6d3e7`, U19 11/08/82 `e816a89768a1bf4b8d52b454d5c9d1e1`, U18 11/08/82 `1a2ac1ae0fe0f7783197e78da8b3126c` | see the plan, section 3.2 (SHA-256) | minuszerodegrees.net, `/bios/BIOS_5160_*.zip` | IBM copyright; never shipped |
 | `turbo-xt` | Turbo XT BIOS 3.1 (10/28/2017), at FE000h; used with `bios=turbo-xt` | `pcxtbios.rom` (`PCXTBIOS.ROM`, `_alt_turbo-xt-bios.bin`; 8 KB) | 8,192 | `f9d736cc996c4fcb66d89088b009d0f3` | `5848065f9b40e504c02e6930d3602965b2b1bfad` | built from <https://github.com/virtualxt/pcxtbios> | public domain (that project's `readme.txt`) |
 | `bios` | your own BIOS; used with `bios=own` | `bios.rom` (`BIOS.ROM`; 8, 32 or 64 KB) | - | - | - | the user's | - |
-| `xtide` | XT-IDE hard-disk option ROM: XTIDE Universal BIOS, "XUB210 (XT) r631 (2025-02-01)"; used only with `--hdd-bios=rom` | `ide_xt.bin` (`xtide.bin`, `idexub.bin`, and upper-case forms; 8, 12 or 16 KB) | 8,192 | `21110ceb683d33154de3c55e7be5190c` | `f7cc6fea4a310666d40e2098d48795208fccc269` | the same bytes as `hdd/xtide/ide_xt.bin` in the 86Box ROM set, <https://github.com/86Box/roms> (named in `TODO.md`); the project's home is <https://www.xtideuniversalbios.org/> | GPL version 2 or later (stated on the project's site) |
+| `xtide` | XT-IDE hard-disk option ROM: XTIDE Universal BIOS, "XUB210 (XT) r631 (2025-02-01)"; used only with `--hdd-bios=rom` | `ide_xt.bin` (`xtide.bin`, `idexub.bin`, and upper-case forms; 8, 12 or 16 KB) | 8,192 | `21110ceb683d33154de3c55e7be5190c` | `f7cc6fea4a310666d40e2098d48795208fccc269` | the same bytes as `hdd/xtide/ide_xt.bin` in the 86Box ROM set, <https://github.com/86Box/roms>; the project's home is <https://www.xtideuniversalbios.org/> | GPL version 2 or later (stated on the project's site) |
 
 One more BIOS file is in the folder under a name no slot uses (only reached by an override):
 

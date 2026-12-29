@@ -169,7 +169,7 @@
 - `SunProm_ReachesOkPrompt_OnTheSs5Board` now does what an owner does once the network boot
   retries with no network attached ("Timeout waiting for ARP/RARP packet"): it presses Stop-A
   (L1-A) on the Sun keyboard. `ss5.bin` is then at ok on ttya, 704 M instructions from power-on,
-  about 1 minute. The ss4 case is red, with a BUGS.md entry: `ss4.bin` stops reading the memory
+  about 1 minute. The ss4 case is red: `ss4.bin` stops reading the memory
   fault address register, where the order of two requests is not given by the manual.
 - The SS5 diagnostic takes SS5_MODEL=ss4, and its stop dump shows l0 to l3.
 
@@ -229,8 +229,7 @@
   2,536,767,488, inside what `LxSunOs_BootsToLoginAndRootShell` allows.
 - The PROM reaches `ok` after 710,934,528 instructions instead of 1,204,813,824, because its
   waits are in emulated time. The SS5 and SS4 are not changed: their microSPARC-II is not the
-  part the guide describes. What is still not counted is in BUGS.md, "microSPARC memory read
-  time (LX)".
+  part the guide describes. The memory read time of the LX is still not counted.
 
 ### Fixed — the time-of-day clock counts emulated time
 
@@ -562,7 +561,7 @@
 - IDPROM seeded from `SunIdpromBlob.Format(IdpromMachineType)` into the first 32 bytes of NVRAM at construction and after `Reset()`.
 - 33 unit tests: variant config round-trip (8 configId aliases → 6 variants), Sun-4c-id rejection (10 cases throw with guidance), unknown-id rejection, IDPROM byte uniqueness across variants, SS10 / SS20 multi-CPU flag, six-variant construction smoke + Reset + Run.
 
-### Not yet — see `TODO.md`
+### Not yet
 
 - SRMMU 3-level page walk (Phase 2)
 - Sun4mIommu (Phase 3)

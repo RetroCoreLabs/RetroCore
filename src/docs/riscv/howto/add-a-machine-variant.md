@@ -51,5 +51,4 @@ Images are built by `src/eng/scripts/riscv/build-guests.ps1`, never committed.
 - Add the new `Id` to the list in `RiscVCatalogueTests`.
 - A gate test that runs the guest and compares its console with a transcript taken from the
   same image elsewhere.
-- Update the status fence in the package's `TODO.md` and run
-  `pwsh src/eng/scripts/sync-port-status.ps1`.
+

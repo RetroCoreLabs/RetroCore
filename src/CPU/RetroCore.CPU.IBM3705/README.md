@@ -50,8 +50,7 @@ R=0 and B=0, which saves register 0 (still the address of level 2) before X'0012
 
 An IPL without read-only storage, the DIAGNOSTIC CONTROL test positions, Output X'78' in test mode, the storage diagnostic mode of Output X'79', the reserved diagnostic bits of
 Output X'77', a first instruction of level 1 other than the store, Input and Output X'7A' on a model
-without the counter when the manual does not say what happens. What the manuals leave open is in
-`BUGS.md`.
+without the counter when the manual does not say what happens. 
 
 ## Chosen
 

@@ -29,7 +29,7 @@ which runs its own 8051 firmware.
   bit rejection and the SM2 rules.
 - Idle and Power Down on the CHMOS parts.
 
-What it does not model is in `Nuget/BUGS.md`. Those cases throw `Mcs51NotModeledException`
+The cases it does not model throw `Mcs51NotModeledException`
 ("not modeled yet") instead of returning a value; timer 2 of the 8052 is the main one.
 
 ## Using it

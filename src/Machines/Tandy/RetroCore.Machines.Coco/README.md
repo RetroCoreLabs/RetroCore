@@ -107,10 +107,7 @@ Western-Digital floppy core and the same DriveWire and 65SPI/SD card designs).
 | **CF / IDE hard disk** (Glenside cart, NitrOS-9 / HDB-DOS) | `$FF50-$FF58` (Glenside, 8↔16-bit latch) | raw `.img` / `.vhd` via `StorageManager` | ✅ Implemented — reusable **`Buses.ATA`** (channel + task file + `AtaDevice`) + **`Devices.ATA`** (`AtaHardDisk` / `AtaCompactFlash`), mapped by `Cartridge/CocoIdeCartridge.cs`. Mount via `Coco3Machine.MountIdeDisk`. Base address is configurable so a SuperIDE profile can be added. The NitrOS-9 "Ease of Use" IDE image boots through HDB-DOS to a working shell (`tests/Coco3NitrOs9BootTests.cs`). Dragon reuses `Buses.ATA`. |
 | **SD / SPI (65SPI) mass storage** | `$FF6C-$FF6F` (65SPI) | SD image, 512-byte LBA | ⏳ Not modelled. The Dragon NX32 / MOOH cartridges use the **same** 65SPI `$FF6C` controller; the agreed plan (Dragon `README.md` → "shared Spinx 65SPI + SD-card model across Dragon and the CoCo 1/2/3 machines") is to build **one** SD/65SPI model and reuse it here. |
 
-Full design (packages, namespaces, tiers, verification gates) for the reusable
-ATA + DriveWire subsystems:
-`src\docs\architecture\coco-storage-expansion-plan.md`
-(tracked as CoCo `TODO.md` Phases 8-9).
+
 
 Notes for the overlapping (Dragon) work:
 
@@ -131,13 +128,13 @@ cite these before guessing register behaviour:
 
 ### Status
 
-In development — see `TODO.md` for the current phase.
+In development.
 
 ## Controller ports
 
 Joysticks: every model has controller ports `right` and `left` (right first, SEL 2 low) through the shared controller code; the CoCo 1 and 2 have one button per joystick (FF00 bits 0 and 1), the CoCo 3 two (bits 0-3, Color Computer 3 Service Manual section 1.4). The stick is a voltage compared with the DAC, as on the real machine (`CocoJoystick`, `AnalogJoystick`). See `src/docs/architecture/controller-input-design.md`.
 
-`machine.screen.text` prints the 32 x 16 text screen on the CoCo 1 and 2 (the MC6847's display RAM read as its internal character set). The CoCo 3 cannot read its GIME screen back yet (Nuget/BUGS.md row "CoCo 3: no screen text").
+`machine.screen.text` prints the 32 x 16 text screen on the CoCo 1 and 2 (the MC6847's display RAM read as its internal character set). The CoCo 3 cannot read its GIME screen back yet.
 
 ## Test reports
 

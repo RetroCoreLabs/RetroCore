@@ -78,8 +78,7 @@ disk, from the six floppies; the steps were not written down. One step stopped o
 Setup's graphics part ran in standard mode and stopped with "Standard Mode: Fault outside of
 MS-DOS Extender"; a CPU fault in LAR was fixed and Setup then finished. The disk Setup left at
 that point is kept as `win311-stage2.img` (SHA-256
-`e2d8021c73747b164ee56ddf5404cff962eb2192b0e44f5ef76ec2f9ce1b9ef8`) for the diagnostic tests. A
-full install test is in TODO.md.
+`e2d8021c73747b164ee56ddf5404cff962eb2192b0e44f5ef76ec2f9ce1b9ef8`) for the diagnostic tests. There is no full install test yet.
 
 ## Drivers
 

@@ -147,8 +147,7 @@ already loaded, works unchanged without IBM's NCP load modules. The 3705's proce
   IBM's read-only storage program never sets it. The text on page 9-320 says the program "must also set
   INCWAR valid"; the logic page and IBM's program are followed.
 - Data transfer in the diagnostic wrap state, the RESET key, a second adapter, the type 1, 3 and 4 adapters
-  and the type 1 and 3 scanners are not built; a program that uses the wrap tags stops the 3705 loudly. What the
-  manuals leave open is in `BUGS.md`.
+  and the type 1 and 3 scanners are not built; a program that uses the wrap tags stops the 3705 loudly.
 
 ## Tests
 

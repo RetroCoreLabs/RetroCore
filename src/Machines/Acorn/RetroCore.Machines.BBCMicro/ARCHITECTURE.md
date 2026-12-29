@@ -270,4 +270,4 @@ Key facts (faithful to b-em `video.c`, the authoritative reference):
   by Video ULA control bits 5-7 + the R8 bits 6-7 skew, gated by the blink phase) and the
   R8 bits 0-1 = 3 interlace-sync video addressing (`((sc & 3) << 1) | interlline`).
 
-See `README.md` (ROM requirements; Model B vs Master DFS) and `TODO.md` (status).
+See `README.md` (ROM requirements; Model B vs Master DFS).

@@ -80,8 +80,7 @@ Installed by hand on 2026-11-10 and 2026-11-11 in a visible window, on the CS403
 16 MB and `--cdrom=true`: boot disk 0 in A:, then disk 1 when asked ("Insert the OS/2 Diskette
 1"), the CD in the drive. The installer started, showed its welcome screen (Enter goes on, test
 `PcAtOtherOsBootTests.Os2Warp3_Cd_OnAmi486Board_EnterOnTheWelcomeScreenStartsTheInstall`), set
-up the partition and copied the system. The individual answers were not written down. A full
-install test is in TODO.md.
+up the partition and copied the system. The individual answers were not written down. There is no full install test yet.
 
 Two faults in the emulator stopped the install on the way and were fixed on 2026-11-10: a far
 CALL through a call gate to a segment marked not present raised the wrong fault (OS/2 showed
@@ -169,8 +168,7 @@ BIOS 1.41 is the screen). Before the driver OS/2 runs on the card as a plain VGA
 **The card with 2 MB, red.** BIOS 1.41 stays the card's default with 2 MB too; nothing switches
 by itself. With `--isa5=gd5428,memory=2M` and BIOS 1.41 OS/2 sees 1 MB (that
 BIOS never looks for the second megabyte). With BIOS 1.21, which finds it, OS/2 falls back to
-plain VGA after the driver install, also on a 1 MB card. What was measured and what is still
-open is in BUGS.md (Nuget folder), row "OS/2 Warp 3 drops to VGA with BIOS 1.21".
+plain VGA after the driver install, also on a 1 MB card. The cause is open.
 
 **The card with 2 MB and IBM's driver v0.41, green.** IBM's later driver "Cirrus Logic 5426, 5428,
 5430, 5434 (IBM BBS)", version 0.41 of 1996 (`CL_54xx_041.zip` from the Hobbes OS/2 archive), works
@@ -179,8 +177,7 @@ with BIOS 1.21 where the driver on the Warp 3 CD drops to VGA. Cards:
 The test, on a copy of the installed disk:
 
 1. The zip's files are copied into `C:\CIR041` (the package is meant for a diskette labelled
-   "CIRRUS 1"; on a diskette in A: OS/2 answered "The A: device is not ready", see BUGS.md row
-   "OS/2 Warp 3 cannot read a diskette in A:").
+   "CIRRUS 1"; on a diskette in A: OS/2 answered "The A: device is not ready", an open fault).
 2. A STARTUP.CMD runs the README's unattended install once: `C:\CIR041\SETUP.CMD C:\CIR041 C: CID`,
    then `C:\OS2\INSTALL\DSPINSTL.EXE /pd:C:\OS2\INSTALL\CL54XBB.DSC /S:C:\CIR041 /T:C: /res:640x480x256 /u`.
 3. Shut down and restart: the desktop runs on the Cirrus driver at 640 x 480 in 256 colours.
@@ -209,14 +206,12 @@ The test, on a copy of the installed disk:
 the explicit test `PcAtNe2000Os2Tests` installs MPTS and TCP/IP from the Warp Connect CD onto a
 copy of this disk, with the NE2000 at port 300h and IRQ 9. The driver prints "NE2000 NDIS Driver
 initialization successful", but TCP/IP gets no `lan0` interface and ping says "Network is
-unreachable". This is open (BUGS.md in the Nuget folder, row "OS/2 Warp Connect NE2000: TCP/IP
-has no lan0").
+unreachable". This is open.
 
 ## Known problems
 
 - After the start-up screen 8 text characters are damaged ("snow"), because the LGPL VGA BIOS
-  answers an empty alternate-font table (BUGS.md, "OS/2 Warp 3 damages 8 text characters after
-  its start-up screen ("snow") on the 486 CS4031 board"; test
+  answers an empty alternate-font table ( test
   `PcAtOtherOsBootTests.Os2Warp3_HardDisk_OnAmi486Board_TheTextFontSurvivesTheBootScreen`, red on
   purpose). The CS4031 board loads IBM's VGA BIOS (`IBM-VGA.rom`) first when that file is in
   its ROMs folder (see the package README); the installed disk was seen reaching the desktop

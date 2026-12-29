@@ -31,9 +31,7 @@ Jumpers: I/O 220h or 240h, IRQ 2, 3, 5 or 7 (default 7), and JP1, the joystick p
 on). The card also answers at 380h-38Fh, as the board's second address decoder does. With JP1 on
 the joystick port answers at 200h-207h: it is the PC game port of `RetroCore.Buses.Isa`
 (`PcGamePort`), the same code as the IBM Game Control Adapter, measured on the machine's time
-(`IIsaSlot.Nanoseconds`). What is not built fails loudly, and each gap is a row in
-`Nuget/BUGS.md` "Sound Blaster 2.0 ..." (the C/MS chips themselves, the microphone amplifier, the
-analog side).
+(`IIsaSlot.Nanoseconds`). What is not built fails loudly: the C/MS chips themselves, the microphone amplifier, the analog side.
 
 ### The DSP program is not included
 

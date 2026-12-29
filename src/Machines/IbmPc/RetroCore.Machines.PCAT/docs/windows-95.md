@@ -83,8 +83,7 @@ Installed by hand on 2026-11-10 in a visible window, on the CS4031 board with 16
 hard disk of 133 693 440 bytes, from the CD with `windows-95-oem-boot-cdrom.img` in A: and
 `--cdrom=true`. Setup ran from the CD into its graphical part, took the Product ID above,
 copied its files, restarted from the hard disk, ran "Setting up Hardware" and reached the
-desktop with the Welcome window. The individual answers were not written down. A full install
-test is in TODO.md.
+desktop with the Welcome window. The individual answers were not written down. There is no full install test yet.
 
 ## Drivers
 

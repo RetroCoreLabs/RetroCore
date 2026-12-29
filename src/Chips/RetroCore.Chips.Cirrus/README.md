@@ -46,12 +46,11 @@ What is built:
 - **BitBLT engine.** GR20-GR39 (appendix D8): copies both ways, the 16 raster operations,
   colour expansion, 8 x 8 patterns, transparency, and the CPU as source or destination. A
   display-to-display operation runs on the chip's clock with GR31 showing it busy, at an
-  estimated rate (a BUGS.md row).
+  estimated rate.
 
 What is not built yet stops the machine with `CirrusNotModeledException` instead of drawing a
 wrong picture: write-mode and BitBLT forms the manual does not describe, the linear memory
-window (SR7 bits 7:4) and the signature generator (SR18). Each gap, and each value the manual
-leaves open, is a row in `Nuget/BUGS.md` under "Cirrus CL-GD5428".
+window (SR7 bits 7:4) and the signature generator (SR18). Each gap, and each value the manual leaves open, fails loudly.
 
 The ISA card that carries this chip and Cirrus Logic's video BIOS is `gd5428`
 (`CirrusGd5428Card`) in `RetroCore.Devices.Isa`.

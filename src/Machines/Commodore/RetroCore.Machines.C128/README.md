@@ -2,7 +2,7 @@
 
 The Commodore 128 — 8502 (+ Z80 for CP/M) with the MOS 8722 MMU banking, the
 40-column VIC-IIe and the 80-column VDC, twin SIDs path, dual CIAs and the IEC
-serial bus. (Package in progress — see `TODO.md`.)
+serial bus. (Package in progress.)
 
 ## ROMs
 
@@ -135,7 +135,7 @@ Place a downloaded image under the machine's media folder
 boots by reading the boot sector from the drive and handing control to the Z80.
 
 Note: full CP/M boot also requires the disk drive (1571, ideally in burst mode) and
-the Z80 I/O map + the KERNAL↔Z80 hand-off — see `TODO.md` for the current status.
+the Z80 I/O map + the KERNAL↔Z80 hand-off.
 
 ## 2 MHz and the picture
 
@@ -153,7 +153,7 @@ Bit 1 of `$D030` (the test bit) moves the raster one line on in every clock.
 
 These rules were read off the public C128 test programs: `2mhztest` (four photos of a real C128D, all four
 come out the same), `2mhzVIC` (four pictures, no dot differs) and `d030tester` (clocks in a frame and
-lines cut). What is not known is in `src/BUGS.md`, "C128 at 2 MHz".
+lines cut).
 
 ## Disk drives
 
@@ -188,7 +188,7 @@ Mouse: a Commodore 1351 is part of the machine. Option `mouse` = `none`, `port1`
 - `vdc-ram` = `16` (default) or `64`: the VDC's video RAM in KB. Changing it restarts the machine, because the KERNAL sizes the video RAM at start-up.
 - `vdc-version` = `0` (default), `1` or `2`: the chip version the VDC's status register shows in bits 0-2.
 
-`machine.screen.text` reads the 40-column VIC screen (not the 80-column VDC screen). Known defect: a typed `;` arrives as `[` and `:` as the pound sign (Nuget/BUGS.md row "C128 typed ; and :").
+`machine.screen.text` reads the 40-column VIC screen (not the 80-column VDC screen). Known defect: a typed `;` arrives as `[` and `:` as the pound sign.
 
 ## Test reports
 

@@ -1,7 +1,6 @@
 # Controller input: game pads, the keyboard joystick and the machines' controller ports
 
-Built 2026-11-18 (steps 1 and 2 of 3, and the virtual pads). What is left is item 15 of
-`Nuget/TODO.md`.
+Built 2026-11-18 (steps 1 and 2 of 3, and the virtual pads). 
 
 This is how a joystick, paddle or other controller reaches an emulated machine, in both
 programs (the RetroCore window program and `retrocore-cli`). It follows the same plan as the
@@ -87,7 +86,7 @@ An analog machine turns an axis into its own number through ONE shared conversio
 `Microvolts` for a stick voltage, `Digitise` for an analog-to-digital converter's count, and
 `TimerNanoseconds` for the time a 558 timer runs (the shared `Ne558QuadTimer` in Chips.Base uses
 it). No machine keeps its own scaling code. Which end of a real stick is which is a fact about the
-machine; where a manual does not say, that is a row in `Nuget/BUGS.md`.
+machine; where a manual does not say, the table below says so.
 
 ## Mapping a pad onto a port
 
@@ -153,13 +152,13 @@ default pad is P+1, and it gets the old pad (`LegacyJoystickSettings`).
 
 | Machine | Ports | Source of the facts |
 |---|---|---|
-| C64, C128 | `control1` (CIA #1 port B, $DC01), `control2` (port A, $DC00); five switches, active low | C64 Programmer's Reference Guide p.328, p.343-344; C128 Programmer's Reference Guide p.390-391, p.552 (a conflict in the C128 guide is a BUGS.md row). Code: `Chips.MOS/src/CIA/MOS6526/CommodoreControlPorts.cs` |
-| Atari ST | `joystick0` (mouse socket), `joystick1`; pad 1 and the keypad go to `joystick1`, the stick the IKBD reports after a reset | Atari ikbd protocol document, 26 February 1985 (sections 8 and 9: port 0 shared with the mouse, the fire buttons as the mouse buttons, all joystick modes); socket pins from Atari ST Internals 2.1.1 and the Concise Atari ST 68K Programmer's Reference Guide p.1.16. The direction bit order is in no Atari document found: BUGS.md row. Code: `Chips.Atari/src/IKBD/IKBDController.cs` |
-| ZX Spectrum | one of three interfaces, chosen by the `joystick` setting: `kempston` (port 31), `sinclair1` + `sinclair2` (ZX Interface 2, keys 6-0 and 1-5), `cursor` (keys 5-8, 0); the +2/+3 sockets are the Interface 2 | Kempston Joystick Interface instructions; ZX Interface 2 manual; Protek Switchable Joystick Interface manual; +3 manual chapters 8 and 10 (a label mix-up in chapter 8 is explained in `ZXSpectrumConfig.HasJoystickSockets`). The keyboard interfaces close matrix contacts like keys. BUGS.md rows for the Kempston address decode and the Protek top-row keys. Code: `Machines.ZXSpectrum/src/Joystick/ZXSpectrumJoystick.cs` |
-| BBC Micro (A, B, B+, Master) | `joystick1`, `joystick2` (until 2026-11-18 `joystick0`, `joystick1`; saved settings with the old names load onto the same stick and are written with the new ones); each axis a voltage, 0 to 1.8 V, on a uPD7002 channel; one fire button each on system VIA PB4 / PB5 | Advanced User Guide chapter 26 and p.418; Master Reference Manual F.4, F.6 (the converter at SHEILA &18, 8 ms 8-bit conversions). BUGS.md row "BBC Micro analogue port". Code: `Machines.BBCMicro/src/Upd7002Adc.cs` |
-| Apple II | `gameport`: PDL0 / PDL1 as one stick, 0 to 150K, three buttons; the NE558 counted in CPU cycles | Apple IIe Technical Reference Manual pp.39-42, 190-191. BUGS.md row "Apple II paddles". Code: `Machines.AppleII/src/AppleIISoftSwitches.cs`, `Chips.Base/src/Ne558QuadTimer.cs` |
-| Dragon 32, Dragon 64, CoCo 1, 2, 3 | `left`, `right`; each axis a voltage, 0 to 5 V, compared with the 6-bit DAC on $FF00 bit 7; one button per stick (two on the CoCo 3) | Dragon BASIC manual p.86; 1981 Color Computer Technical Reference; CoCo 3 service manual. BUGS.md row "CoCo and Dragon joysticks". Code: `Chips.Motorola/src/Input/AnalogJoystick.cs` |
-| PC/AT | `joystickA`, `joystickB`, two buttons each, while an IBM game control adapter or a Sound Blaster with JP1 on is fitted; one game port (`PcGamePort`) used by both cards | IBM Technical Reference Options and Adapters Vol. 2, Game Control Adapter pp.1-7; Sound Blaster 1.5 user manual. BUGS.md rows 125 and 190. Code: `Buses.Isa/src/GamePort/PcGamePort.cs` |
+| C64, C128 | `control1` (CIA #1 port B, $DC01), `control2` (port A, $DC00); five switches, active low | C64 Programmer's Reference Guide p.328, p.343-344; C128 Programmer's Reference Guide p.390-391, p.552 (the C128 guide contradicts itself here). Code: `Chips.MOS/src/CIA/MOS6526/CommodoreControlPorts.cs` |
+| Atari ST | `joystick0` (mouse socket), `joystick1`; pad 1 and the keypad go to `joystick1`, the stick the IKBD reports after a reset | Atari ikbd protocol document, 26 February 1985 (sections 8 and 9: port 0 shared with the mouse, the fire buttons as the mouse buttons, all joystick modes); socket pins from Atari ST Internals 2.1.1 and the Concise Atari ST 68K Programmer's Reference Guide p.1.16. The direction bit order is in no Atari document found. Code: `Chips.Atari/src/IKBD/IKBDController.cs` |
+| ZX Spectrum | one of three interfaces, chosen by the `joystick` setting: `kempston` (port 31), `sinclair1` + `sinclair2` (ZX Interface 2, keys 6-0 and 1-5), `cursor` (keys 5-8, 0); the +2/+3 sockets are the Interface 2 | Kempston Joystick Interface instructions; ZX Interface 2 manual; Protek Switchable Joystick Interface manual; +3 manual chapters 8 and 10 (a label mix-up in chapter 8 is explained in `ZXSpectrumConfig.HasJoystickSockets`). The keyboard interfaces close matrix contacts like keys. The Kempston address decode and the Protek top-row keys are not settled by a document. Code: `Machines.ZXSpectrum/src/Joystick/ZXSpectrumJoystick.cs` |
+| BBC Micro (A, B, B+, Master) | `joystick1`, `joystick2` (until 2026-11-18 `joystick0`, `joystick1`; saved settings with the old names load onto the same stick and are written with the new ones); each axis a voltage, 0 to 1.8 V, on a uPD7002 channel; one fire button each on system VIA PB4 / PB5 | Advanced User Guide chapter 26 and p.418; Master Reference Manual F.4, F.6 (the converter at SHEILA &18, 8 ms 8-bit conversions). Code: `Machines.BBCMicro/src/Upd7002Adc.cs` |
+| Apple II | `gameport`: PDL0 / PDL1 as one stick, 0 to 150K, three buttons; the NE558 counted in CPU cycles | Apple IIe Technical Reference Manual pp.39-42, 190-191. Code: `Machines.AppleII/src/AppleIISoftSwitches.cs`, `Chips.Base/src/Ne558QuadTimer.cs` |
+| Dragon 32, Dragon 64, CoCo 1, 2, 3 | `left`, `right`; each axis a voltage, 0 to 5 V, compared with the 6-bit DAC on $FF00 bit 7; one button per stick (two on the CoCo 3) | Dragon BASIC manual p.86; 1981 Color Computer Technical Reference; CoCo 3 service manual. Code: `Chips.Motorola/src/Input/AnalogJoystick.cs` |
+| PC/AT | `joystickA`, `joystickB`, two buttons each, while an IBM game control adapter or a Sound Blaster with JP1 on is fitted; one game port (`PcGamePort`) used by both cards | IBM Technical Reference Options and Adapters Vol. 2, Game Control Adapter pp.1-7; Sound Blaster 1.5 user manual. Code: `Buses.Isa/src/GamePort/PcGamePort.cs` |
 
 Behaviour that changed in step 2: on the Atari ST the fire button of joystick 1 is the right mouse button until the program sends a joystick command, as the IKBD document says, and a pad no longer drives joystick 0 while port 0 is read as a mouse; on the ZX Spectrum the Interface 2 has its second joystick, and the cursor interface is new.
 
@@ -169,5 +168,4 @@ a reset; a d-pad press wins over the stick on its axis; a centred stick is deliv
 
 ## Not verified
 
-No pad was plugged in while this was built. See the BUGS.md row "Game pads, nothing tested
-with a real pad".
+Nothing here was tested with a real pad.

@@ -152,7 +152,7 @@ modelled at the level of its commands.
 |---|---|---|---|---|---|---|
 | EmuTOS 1.4, 256 KB, English (UK, PAL) | `emutos.img` (a copy of `etos256uk.img`) | 262,144 | `bbed709ea0828284ab1e9d8b23c89a53` | `b9dba5346cdd237fe4ba8d89d04bc4d82e4eec72` | `emutos-256k-1.4.zip` from <https://downloads.sourceforge.net/project/emutos/emutos/1.4/emutos-256k-1.4.zip> (recorded in `docs/emutos-1.4-evaluation.md`) | GPL version 2 (`doc/license.txt` in the zip) |
 | EmuTOS 1.4, 256 KB, US (NTSC) | `emutos-us.img` (a copy of `etos256us.img`); only used under one of the slot's names, e.g. `etos256us.img` | 262,144 | `c99f94cf706047e3e4966aad3fa0f434` | `2e0a0160d14e5340913b330aa7fe817adcf62365` | the same zip | GPL version 2 |
-| Atari TOS 2.06 (UK) | `tos.img` | 262,144 | `e690bec90d902024beed549d22150755` | `2400ea95f547d6ea754a99d05d8530c03f8b28e3` | source not recorded (checked this README, `TODO.md`, `docs/` and the code comments) | not known; Atari's copyright, so it is never shipped |
+| Atari TOS 2.06 (UK) | `tos.img` | 262,144 | `e690bec90d902024beed549d22150755` | `2400ea95f547d6ea754a99d05d8530c03f8b28e3` | source not recorded (checked this README, `docs/` and the code comments) | not known; Atari's copyright, so it is never shipped |
 
 The checksums are of the files in the RetroCore machines folder, measured 2026-11-16; they were
 not compared with the files inside the upstream zip.

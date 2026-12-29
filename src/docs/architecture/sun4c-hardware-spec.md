@@ -3,10 +3,9 @@
 What the Sun-4c machine package must do, taken from the original Sun documents. This is the
 spec the clean-room rebuild in `Machines.Sun4c` is written against. MAME and TME are read only to
 fill gaps the documents leave open, and every such fact is marked **[gap, from source]**; they are
-never copied as code (see the package `TODO.md`, "Ground rules").
+never copied as code.
 
-**Status:** step 1 of the Sun-4c plan, complete. Points still open are marked **open** and are
-carried in the package `TODO.md`.
+Points still open are marked **open**.
 
 ## Sources and how they are cited
 

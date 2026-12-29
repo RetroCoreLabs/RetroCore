@@ -550,7 +550,7 @@ IM and on IMC (310 official runs).
   about 30 before, 32 after) because their 1M-instruction window, about 30 ms,
   runs before the runtime has produced optimised code: a JIT dump of the run holds
   only Tier0 code for `ExecuteOne`. The extra C lines cost about 7% there, in
-  unoptimised code only. That harness fault is in `Nuget/BUGS.md`.
+  unoptimised code only. That is a fault of the harness.
 
 ## 0.8.0 — RV64I and RV64M
 
@@ -662,8 +662,7 @@ All 70 rv32ui/um/mi riscv-tests pass, and all 349 package tests.
   ELFs (commit 3df703cd52d5): load at 0x80000000, run to the `tohost` write, pass
   on 1. Four ELFs are committed in `tests/assets/riscv-tests` (with the
   riscv-tests licence); the full set comes from the RiscV media root, and a
-  missing media root is a failing test, not a skip. 67 of 70 pass. Red, and in
-  `Nuget/BUGS.md`: `rv32mi-p-pmpaddr` (no PMP entries), `rv32mi-p-breakpoint`
+  missing media root is a failing test, not a skip. 67 of 70 pass. Red: `rv32mi-p-pmpaddr` (no PMP entries), `rv32mi-p-breakpoint`
   (no Sdtrig triggers), `rv32ui-p-ma_data` (misaligned accesses trap).
 - `RiscVTracer` (from `CreateDisassemblyTracer`): one line per instruction with
   PC, instruction word, disassembly, the registers it changed, any trap it took

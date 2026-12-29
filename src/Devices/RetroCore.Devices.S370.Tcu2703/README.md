@@ -73,7 +73,7 @@ characters in the bit stream and is then in character phase (page 48). The block
 
 What the manuals leave open, and what is not built (Wrap, Poll on IBM Type I, LRC), is answered
 by the one line that meets it, as the 2703 answers a command it cannot carry out; the other lines go
-on, and the machine's run is never stopped. See the rows `IBM 2703` in `Nuget/BUGS.md`.
+on, and the machine's run is never stopped.
 
 - **At initial selection** (Wrap, Poll on an IBM Type I line, Break on a 2741 Break line, a binary
   synchronous Enable before Set Mode): Unit Check alone, sense Command Reject (X'80'). Page 30: a

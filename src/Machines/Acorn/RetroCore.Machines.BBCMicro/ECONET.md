@@ -264,4 +264,4 @@ is the bridge still to build, alongside the HLE file server.
 2. **Host wiring** — a way to connect two running RetroCore machines to one bus, or to
    AUN peers over the network, from the desktop rather than in code.
 
-See `TODO.md` for the current Econet status fence.
+

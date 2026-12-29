@@ -212,8 +212,7 @@ The COM2 test was shown to fail: without `stty inton=3` the COM2 tab never shows
   says QNX2 and QNX3 are the same software, QNX3 being the protected-mode version and QNX2 the
   real-mode one. So "QNX 3" is QNX 2 in protected mode, not a separate release.
 - The other boards (286 hard disk, 486) were not tried with the hard disk install.
-- The PC/XT cannot start from its hard disk at all yet (the XT-IDE gap in the package's
-  TODO.md), so QNX 2.15C was not installed on the XT's disk.
+- The PC/XT cannot start from its hard disk at all yet, so QNX 2.15C was not installed on the XT's disk.
 
 ## Pictures
 

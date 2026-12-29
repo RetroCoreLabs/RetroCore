@@ -29,8 +29,7 @@ that is not in the folder is reported as missing; no other ROM is used in its pl
 | (slot `prom`) | the 53LS140 PROM, copied to 0x0100 | 256 | `91e34be8926e5d1a95c5ceb27bafe8aa` | `429e10de0e0e749246895801b18186ff514c12bc` |
 | `hd` | Frank Fugledal's Monitor v2.00 (2016) for his HD floppy design; 16 KB, of which only the first 8 KB is mapped, and it does not work in this emulator yet | 16,384 | `0760922059ccba204ca9b80c47d82171` | `a3045039d4d5a50fb9e7bdb3355e9a7173f2f0f2` |
 
-**Where they came from:** for the four Tandberg/Tiki images, **source not recorded** (checked this
-README, `TODO.md`, the comments beside the byte arrays this package held until the ROM bytes were
+**Where they came from:** for the four Tandberg/Tiki images, **source not recorded** (checked this README, the comments beside the byte arrays this package held until the ROM bytes were
 taken out of the source code, the old machine's copy, and the git history, which goes back only to
 a 2021 folder rename). For the HD monitor that comment pointed to
 <https://archive.sundby.com/files/tiki-100/tikihd/>; that folder was not opened to confirm the file.

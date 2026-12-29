@@ -179,7 +179,7 @@ Programmer's Reference Manual:
  - otherwise the LDTR selector, base, limit and access are loaded.
 
 Real mode keeps the old behaviour (store the selector). A real CPU raises #UD
-there instead; that gap is recorded in `Nuget/BUGS.md`. New tests are in
+there instead; that gap is open. New tests are in
 `tests/Instructions/LldtProtectedModeTests.cs`.
 
 ### Phase C v2 COMPLETE — protected-mode finish line (2026-05-19)
@@ -210,8 +210,7 @@ mode target machine.
 C-1 through C-10 landed earlier: descriptor parser, GDT/LDT walk,
 `ProtectedModeSegmenter`, 32-bit page walk with software TLB,
 real fault delivery with #DF detection, IDT-based interrupt
-delivery, CPL transitions, 32-bit gate push width. See `TODO.md`
-ledger for the per-phase commit table.
+delivery, CPL transitions, 32-bit gate push width.
 
 ### Phase 8 — Package rename `CPU.Intel8086` → `CPU.Intelx86` (2026-05-18)
 

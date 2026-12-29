@@ -28,7 +28,7 @@ Status 2026-11-02. The IIci is in its own package (`RetroCore.Machines.MacIIci`)
 
 **boots** = a test in the default suite watches the screen reach the Finder.
 (1) internal upper bay + external; the lower-bay select line is modelled, no second internal drive fitted.
-(2) System 1.1 (Finder 1.1g) from a 400K floppy, with the machine's own 64 KB ROM (28BA61CE / 28BA4E50). The 400K drive has no speed control of its own: the board reads the low byte of one sound-buffer word per scan line and powers the motor with that pulse train, the ROM sets a speed per track zone and measures it back on the tachometer. That pulse path is modelled (`MacDiskSpeedControl`); the motor's speed for a given pulse width is an assumption anchored on the ROM's two calibration probes, see `Nuget/BUGS.md`.
+(2) System 1.1 (Finder 1.1g) from a 400K floppy, with the machine's own 64 KB ROM (28BA61CE / 28BA4E50). The 400K drive has no speed control of its own: the board reads the low byte of one sound-buffer word per scan line and powers the motor with that pulse train, the ROM sets a speed per track zone and measures it back on the tachometer. That pulse path is modelled (`MacDiskSpeedControl`); the motor's speed for a given pulse width is an assumption anchored on the ROM's two calibration probes.
 (3) the 64 KB ROM has no driver header the patch knows, so the 128K and 512K refuse `floppy=patched-rom` and run the chip path only.
 The 128K and 512K read 400K single-sided MFS disks only: an 800K image is double-sided HFS, which the real machine answers with "This is not a Macintosh disk: Do you want to initialize it?". The machine says so before the mount (`IStorageMountable.MediaProblem`, answered from the file size): the mount dialog lists only the disks the drive reads ("Fits this drive" chip, on by default; off shows the others greyed with the reason), a browsed or dropped 800K file is refused with the same words, and the mount itself refuses it too with the reason in the log.
 
@@ -88,8 +88,7 @@ the licence of each is not known - they are Apple's copyright):
 - `342s0440-b.bin` (the ADB transceiver chip's firmware, used by the SE and the IIci): its bytes
   match the CRC32 `cffb33eb` named in `Chips.Apple/DOCS/ADB_Transceiver_Protocol.md`, and the code
   that runs it cites the disassembly at <https://github.com/lampmerchant/macseadb88>. Where the
-  file itself was downloaded from is **not recorded** (checked this README, the MacIIci README,
-  `TODO.md`, the Chips.Apple docs and test folder, and the code comments).
+  file itself was downloaded from is **not recorded** (checked this README, the MacIIci README, the Chips.Apple docs and test folder, and the code comments).
 - Not present and not needed by any model: Plus v1 and v2, SE FDHD, Classic. The folder also holds
   `97221136 - Mac II FDHD & IIx & IIcx.ROM` and `420DBFF3 - Quadra 700&900 & PB140&170.ROM` from
   the same archive; no machine here uses them.

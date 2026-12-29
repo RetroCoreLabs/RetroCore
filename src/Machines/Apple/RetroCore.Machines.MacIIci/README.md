@@ -297,7 +297,7 @@ not known (Apple's copyright).
 | ROM | Files | Size | MD5 | SHA-1 | Where it came from |
 |---|---|---|---|---|---|
 | Mac IIci main ROM (slot `rom`, required) | any name: the machine scans the folder for the checksum `368CADFE` in the first four bytes; the slot also names `MacIIci.ROM`, `maciici.rom`, `368CADFE.ROM`, `MacIIci.bin`; the file present is `368CADFE - Mac IIci.ROM` | 524,288 | `aaca403bed2b3870b2327b42d298b5a3` | `b54f9d2ed16b63c49ed55adbe4685ebe73eb6e80` | the Macintosh ROM Archive on the Internet Archive, <https://archive.org/details/mac_rom_archive_-_as_of_8-19-2011>, which lists this file name |
-| ADB transceiver chip firmware | `342s0440-b.bin`, looked for in the machine home and its `ROMs`, `Firmware` and `Adb` folders | 1,024 | `862b8598cecdbc934658c4cb599a8142` | `4a35a44605073ae6076a0292e2056ee4d938d1bd` | **source not recorded** (checked this README, the MacClassic README, `TODO.md`, the Chips.Apple docs and test folder, and the code comments); its bytes match the CRC32 `cffb33eb` named in `Chips.Apple/DOCS/ADB_Transceiver_Protocol.md` |
+| ADB transceiver chip firmware | `342s0440-b.bin`, looked for in the machine home and its `ROMs`, `Firmware` and `Adb` folders | 1,024 | `862b8598cecdbc934658c4cb599a8142` | `4a35a44605073ae6076a0292e2056ee4d938d1bd` | **source not recorded** (checked this README, the MacClassic README, the Chips.Apple docs and test folder, and the code comments); its bytes match the CRC32 `cffb33eb` named in `Chips.Apple/DOCS/ADB_Transceiver_Protocol.md` |
 
 Checksums measured 2026-11-16 on the files in the machines folder. A copy of the main ROM in a
 `MacIIci/Roms` folder is never read. No video card ROM is needed.

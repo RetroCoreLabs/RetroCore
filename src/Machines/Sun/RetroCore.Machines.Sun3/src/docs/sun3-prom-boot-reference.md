@@ -208,8 +208,7 @@ return prom[promOffset & (promSize - 1)]
 ```
 
 This back-references `Sun3MMU` from the chip — an Abstractions-tier
-layering inversion that's documented as a deferred concern in
-`TODO.md` (Option B: plumb VA via a per-access `BusAccessContext`
+layering inversion that's a known concern (Option B: plumb VA via a per-access `BusAccessContext`
 side-channel). For now (one machine, one mirror) the per-machine
 workaround is the right cost.
 

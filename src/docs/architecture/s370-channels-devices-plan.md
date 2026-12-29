@@ -1,8 +1,7 @@
 # System/360 and System/370 channels and devices: detailed plan
 
 Built: the channel package (`RetroCore.Buses.S370Channel`) and every device of section 6, on the
-device list of `RetroCore.Machines.S370`; MVS 3.8J (TK5) IPLs to its master console. This file is
-kept as the design record; what is still to do is in `src/Machines/Ibm/RetroCore.Machines.S370/TODO.md`.
+device list of `RetroCore.Machines.S370`; MVS 3.8J (TK5) IPLs to its master console. This file describes the design.
 
 This is the detailed design behind the channel, device and IPL steps of `s370-io-plan.md` (same folder). The CPU side is
 in `s370-cpu-plan.md`. **Goal: IPL MVS 3.8J to the master console prompt.**
@@ -137,8 +136,7 @@ These run on the machine thread inside the CPU instruction; nothing waits on ano
 - With nothing running, `ClocksUntilWork` returns `NoWorkUntilWoken`; SIO wakes it.
 - `S370MachineBase.Run` gains a `DeviceScheduler.ProcessTicks(cycles)` call after each
   instruction batch, using the CPU's cycle count (CPU cycle counts per instruction are a CPU-plan
-  item; until they exist, each instruction counts one clock and the code says so as a known
-  timing gap in BUGS.md, not as a hidden default).
+  item; until they exist, each instruction counts one clock and the code says so as a known timing gap, not as a hidden default).
 
 ### 3.6 I/O interruptions
 

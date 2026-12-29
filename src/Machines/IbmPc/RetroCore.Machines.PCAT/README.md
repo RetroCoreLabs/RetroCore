@@ -448,9 +448,7 @@ system-control latches, **IDE/ATA hard disks** (IDENTIFY + sector read/write ver
 the 0x1F0-0x1F7 ports), the uPD765 floppy, and the PC speaker.
 
 To install DOS: create/mount a hard-disk image (`CreateHardDiskImage` / the `hdd` storage
-slot), boot a DOS install floppy, then `FDISK` / `FORMAT` the IDE disk and install. See
-`TODO.md` for the remaining work (file-persistent IDE images; the 486 IDE boot; a real
-386 BIOS for `pcat386`).
+slot), boot a DOS install floppy, then `FDISK` / `FORMAT` the IDE disk and install. Not built yet: file-persistent IDE images; the 486 IDE boot; a real 386 BIOS for `pcat386`.
 
 ### Licence
 

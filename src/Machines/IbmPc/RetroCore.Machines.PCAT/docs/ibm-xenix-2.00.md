@@ -77,8 +77,7 @@ None.
 
 ## Known problems
 
-- Stops at maintenance mode on the 286, and earlier on the other boards; the open work is
-  item 5 of `src/docs/pcat386-boot-plan.md`. No BUGS.md row yet.
+- Stops at maintenance mode on the 286, and earlier on the other boards; the cause is open.
 
 ## Pictures
 

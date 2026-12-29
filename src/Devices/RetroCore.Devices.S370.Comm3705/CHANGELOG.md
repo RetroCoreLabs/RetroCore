@@ -8,8 +8,7 @@
   channel programs and answers as an already loaded local NCP and the remote NCP behind it (ACTPU, SDT,
   SETCV, ACTLINK, ACTCONNIN, CONTACT, CONTACTED, REQCONT, ANA, DACTPU, INOP; negative responses with
   sense X'8008', X'8004', X'0801', X'1003'). A switched 3274 (the CommLines 3274 SNA code) dials in
-  when a TN3270 client connects. Choices that come from running TK5 and not from a manual are rows in
-  `Nuget\BUGS.md` (`IBM 3705 NCP high-level emulation`). Tests: `NcpHleTests` (21).
+  when a TN3270 client connects. Some choices come from running TK5 and not from a manual. Tests: `NcpHleTests` (21).
 
 - The controller is an `IRunBehindDevice`: with the machine's coprocessor-run-behind setting it may run
   up to 32 us behind (`Ibm3705Controller.RunBehindLimitNanoseconds`; GA22-6974-4 page 28, a control unit

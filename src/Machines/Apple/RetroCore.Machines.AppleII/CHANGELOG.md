@@ -33,8 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   never made up; without it a `.woz` is refused with a plain message. `LoadWoz`, the `disk`
   storage slot, `--disk=` and a dropped file all take a `.woz` (found by its header). A WOZ disk
   is mounted write protected. Tests: `DiskIIWozTests`, among them the real DOS 3.3 System Master
-  written as a WOZ bit stream booting through the real P5 and P6 chips. What is not modelled is
-  listed in `Nuget/BUGS.md` (two Apple II Disk II rows).
+  written as a WOZ bit stream booting through the real P5 and P6 chips. 
 
 - The cassette port is a `tape` storage slot (`.wav`, `.cas`), so the Storage window can insert and
   eject a tape. `AppleCassette.Eject` takes the tape out and keeps what the guest recorded.
