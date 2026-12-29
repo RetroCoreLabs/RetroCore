@@ -1,5 +1,5 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - the Norsk Data package is on `main` and in the solution (93 copied files hand-edited, checker 0 errors); GitHub's commits up to `f25d714f` are merged locally, nothing is pushed. ND-100 tests 1282 passed / 0 failed / 10 skipped, bus card tests 721 / 0 / 4, ND-500 processor tests 2615 / 0 / 10 (2026-12-29). SINTRAN III boots from an SMD image in `retrocore-cli`, on three CPU types in the tests, and runs a program on an ND-5000 with 1, 2 or 4 processors on the Octobus and on an ND-500. 10 copied test files of these two projects are not in the build yet
+STATUS: open - the Norsk Data package is on `main` and in the solution (106 copied files hand-edited, checker 0 errors); GitHub's commits up to `f25d714f` are merged locally, nothing is pushed. ND-100 tests 1286 passed / 0 failed / 10 skipped, bus card tests 721 / 0 / 4, ND-500 processor tests 2623 / 0 / 10 (2026-12-29). SINTRAN III boots from an SMD image in `retrocore-cli`, on three CPU types in the tests, and runs a program on an ND-5000 with 1, 2 or 4 processors on the Octobus and on an ND-500. 9 copied test files of these two projects are not in the build, by decision
 
 # Norsk Data code: move from the old repository into this one
 
@@ -447,6 +447,12 @@ compiler's count.
 | 143 | `Nd500MachineShell.cs`: a program that ends on a trap nobody handles gives the PROGRAM STOPPED line and the next program can run. Before, also in the old code, the trap went on up and ended the whole program |
 | 144 | `CpuND500.MMU.cs`: a look from the debugger adds no page and no segment |
 | 145 | `TestND500_DemandSegments.cs`, `Nd500GenerationContractTests.cs`: memory added on first touch is tested with the program's own access, not with a look |
+| 146 | `CommandTableBuildsTests.cs`: the test builds the command registry of a host program with every module in it; the test is in the build again |
+| 147 | `CpuND500.ProcessControl.cs`, `Nd500CpuProcessBridge.cs`: a process that is started or resumed runs only when all of its state is in place. A fault, also in the old code: see 148 |
+| 148 | `CpuND500.ProcessControl.cs`, `.IndirectSegments.cs`, `.Trap.cs`, `Nd500MicrocodeServicer.cs`, `Nd500CpuProcessBridge.cs`: SINTRAN's next message waits until the instruction that stopped has ended. 147 and 148 are two gaps between the ND-100's thread and the ND-500's thread: one process's registers and faults could end up with another process |
+| 149 | `SintranPath.cs`, `OpenFileTable.cs`, `SintranEmulation.cs`, `MON_221_CRALF.cs`, `MON_256_DEABF.cs`, `MON_54_MDLFI.cs`, `Nd500Shell.cs`, `Nd500MachineShell.cs`, five test files: the current SINTRAN user belongs to one processor's file table. It was one value for the whole program, so a login on one machine changed the file area of every other |
+| 150 | four test files: a note at the comments that say the user is shared |
+| 151 | the test that places a program ten times in one start of SINTRAN checks its result; it passed also when no program ran |
 | 079 | Section 8.2. The three copied code analysis files that did not compile as copied (all in `src/CPU/RetroCore.CPU.ND100/src/OldFramework/CPU`). `CodeAnalyzer.cs`: the disassembler type of this repository, and the ND-100 machine where the old machine base class stood. `MemoryStreamAnalyzer.cs`: one using line. `ControlledExecutionAnalyzer.cs`: the ND-100 machine; the cycle total of the CPU base here; the memory recorder taken from the bus; and the analysis' own stop addresses kept in a small debugger host of its own, which sits in front of the debugger attached before and is taken away again after the run (the old code put temporary entries into the break point manager, which is not in this repository). No comment removed (checker: 0 errors). |
 | (no hand edit) | Section 8.2. `PROG`, `DUMP` and `DIR` are written new in `ND100CommandModule.Files.cs` with the old lines; 15 tests in `tests/Rebuilt/ND100FileCommandTests.cs` (the two-bank test turns paging on with two different page tables; `DIR` runs against the TPE test floppy of the test data folder). Where they differ from the old commands, on purpose: `PROG` stops with an error when the file ends inside the second bank (the old one wrote 177777 for each missing word); `DUMP` without a file to write prints the text (the old one always failed there, it read a word that was not given) and a file it writes holds the new text only; `DIR` takes the file to write a copy to (the old one wrote into one fixed folder of one PC) and opens the image for reading only. Question 50 asks about one old oddity kept in `DUMP` |
 | 018 | the cards' interrupt lines into the CPU without the old per-tick loop | `NDBusDeviceBase.cs`; new `NDBusInterruptLines.cs`, `CpuND100.InterruptLines.cs` | 474 |
@@ -796,9 +802,9 @@ Each part gets tests in the shared debugger's test project, shown to fail first.
 
 | Test project | Here: passed / failed / skipped | Old |
 |---|---|---|
-| First: `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (old folders ND100, ND110, NDBusDevices, Ethernet, Telnet; 101 files, 92 compile) | **1129 / 5 / 10 (1144)**; the second red test is `ND100_DeviceManagerTests.StartupScript_CommandParser_StartupMode_Default_False`, an old test of a switch that is not built here (question 48, point 2; named in `src/BUGS.md`). Before the device manager file came into the build: 854 / 1 / 10 (865), 145 of them new tests for rebuilt parts; the one red test is new (`ND100StepOverTests.AJplInTheLastWord_ComesBackToAddressZero`, row in `src/BUGS.md`) | old folders together: 569 / 0 / 10 for ND100, 197 for NDBusDevices, 25 for Telnet |
-| Second: `Buses/RetroCore.Buses.NDBus/tests/RetroCore.Buses.NDBus.Tests.csproj` (old card test project; 64 files, 63 compile) | **682 / 0 / 4 (686)**, 2 of them new tests | 703 / 0 / 4 (707) |
-| Third: `CPU/RetroCore.CPU.ND500/tests/RetroCore.CPU.ND500.Tests.csproj` (old ND-500 test project; all files but the six for the microcode processors) | **2559 / 0 / 10 (2569)** (2026-12-29) | 2576 / 0 / 16 (2592), 26 of them for the microcode processors. Here 3 more: the run through all 38,822 recorded cases is four tests, so they can run side by side |
+| First: `Machines/NorskData/RetroCore.Machines.ND100/tests/RetroCore.Machines.ND100.Tests.csproj` (old folders ND100, ND110, NDBusDevices, Ethernet, Telnet; all files but 8) | **1286 / 0 / 10 (1296)** (2026-12-29), many of them new tests for rebuilt parts | old folders together: 569 / 0 / 10 for ND100, 197 for NDBusDevices, 25 for Telnet |
+| Second: `Buses/RetroCore.Buses.NDBus/tests/RetroCore.Buses.NDBus.Tests.csproj` (old card test project; 64 files, 63 compile) | **721 / 0 / 4 (725)** (2026-12-29) | 703 / 0 / 4 (707) |
+| Third: `CPU/RetroCore.CPU.ND500/tests/RetroCore.CPU.ND500.Tests.csproj` (old ND-500 test project; all files but the six for the microcode processors) | **2623 / 0 / 10 (2633)** (2026-12-29) | 2576 / 0 / 16 (2592), 26 of them for the microcode processors. Here 3 more: the run through all 38,822 recorded cases is four tests, so they can run side by side |
 
 **Red tests in a normal run: none.** The two tests that were red for the missing ND-5000 microcode image pass since the tests take that image, and the TPE test floppy, from the test data folder (decision 28).
 
@@ -808,11 +814,44 @@ Each part gets tests in the shared debugger's test project, shown to fail first.
 
 | File | Misses | Way forward |
 |---|---|---|
-| `ND100/Nd100SintranNd500BootHarnessTests.cs` (46) | write-watch members and an instance number on the old RAM class; the old plain memory class; stop state, instruction count, last fault address as members of the register set; CPU trace file range and trace header; `cpu.SystemBus` | this is an ND-500 boot harness (SINTRAN with the ND-500 monitor): with the ND-500 work, later. Then: read each against this repository's bus (it has a memory write watch of its own) and plan 7.7 |
 | `ND110/MicrocodeGenerator/OpcodeMicrocodeGenerator.cs`, `ND110/ND110_CompareOpcodes.cs`, `ND110/ND110_CompareProgOpcodes.cs`, `ND110/ND110_FloatingPoint32.cs`, `ND110/ND110_GroupVectorTests.cs` | the old ND-110 test helper and its client for the remote ND-110 check (old folder `Emulated.Debugger`, not copied) | stays out (decision 25); named in `src/BUGS.md` |
 | `ND100/Nd100FlomonAutostartTests.cs` | the ND file system package of RetroIO | stays out (decision 24); named in `src/BUGS.md` |
 | `Telnet/TelnetPerformanceTests.cs` | the measuring package BenchmarkDotNet | stays out (decision 22); named in `src/BUGS.md` |
 | second project: `Dap/TestDapMemoryReference.cs` | tests the old debugger's own address parser, which was not copied | stays out (decision 27): its checks are in the shared debugger's test project; named in `src/BUGS.md` |
+
+### 7.13 The package cuts (step 7): what ties the folders together (measured 2026-12-29)
+
+Read out of the built library: every use of a type in one folder by code in another (base types,
+fields, parameters, method bodies). Constants the compiler writes in are not seen this way. "Old
+helpers" is `CPU/RetroCore.CPU.ND100/src/OldFramework`.
+
+| From | To | Uses | What it is |
+|---|---|---:|---|
+| ND-100 CPU | cards | 0 | only empty import lines |
+| ND-100 CPU | ND-500 CPU | 1 | `CpuND100.cs`: every 512 instructions it calls the ND-500 side to look at pages it waits for |
+| ND-100 CPU | old helpers | 14 | I/O port object, listing line, data width, decoder interface |
+| ND-500 CPU | cards | 106 | the trace of the shared memory and its RAM (23), the reader of old environment settings (7); `CpuND500UCAdapter` (55) and `SimulatedND500` (21), which are card-side code in the wrong folder |
+| ND-500 CPU | ND-100 CPU | 5 | the ND date helper (4), the ND-100's instruction count for a log line (1) |
+| ND-500 CPU | old helpers | 11 | symbol kind, data width, decoder interface |
+| cards | ND-100 CPU | 37 | interrupt lines, the two ND-500 interfaces, the names of the XMSG functions |
+| cards | ND-500 CPU | 247 | the two ND-500 interfaces |
+| cards | old helpers | 47 | line, character and I/O event types, memory type |
+| old helpers | cards | 57 | the TCP line manager uses the modem, Telnet and network classes |
+| old helpers | ND-100 machine | 7 | the two code analysis classes that run the machine |
+| ND-500 machine | ND-100 machine | 17 | the a.out loader, the operator's console and keyboard |
+| ND-100 machine | ND-500 machine | 1 | the interface that lists the ND-500 processors |
+
+No loop is left when these are cut. The order, and what each cut moves:
+
+1. **ND-100 CPU** (`RetroCore.CPU.ND100`): the call every 512 instructions becomes a scheduled call of the card
+   that owns the ND-500; the TCP line manager with its line types goes to the cards folder, the code analysis
+   classes to the ND-100 machine; the other old helpers stay with the CPU.
+2. **ND-500 CPU** (`RetroCore.CPU.ND500`): the shared memory trace and the settings reader move in; the two
+   card-side classes move out to the cards folder. It then refers to the ND-100 CPU package for the date helper
+   and three small types.
+3. **Cards** (`RetroCore.Buses.NDBus`): refers to both CPUs.
+4. **The two machines**: the ND-100 machine refers to the ND-500 machine; the a.out loader goes to the ND-500
+   CPU, the operator's console to the cards folder.
 
 ### 7.7 The joins of the ND-100 CPU class, member by member (read 2026-12-27, nothing edited)
 

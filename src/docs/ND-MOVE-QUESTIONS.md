@@ -57,6 +57,7 @@ Paths are from the repository root. "Old:" means a path in the old repository (A
 | Disk commands and the virus scanner | a disk file that was just written is tried again for up to 2 seconds before the command says it is in use; without that a test failed now and then | 1 new test |
 | ND-500 machine | `machine.create nd500` makes it in `retrocore-cli` and the desktop program; `nd500.shell.serve` gives its SINTRAN command line, on the console or on a TCP port | tried by hand in the real `retrocore-cli`: login, LIST-FILES, HELP, EXIT; 5 tests |
 | ND-500 and ND-5000 commands | 31 commands (`nd500.*`) in place of the 28 old ones, for the processors behind an ND-100 and for the stand-alone ND-500 | ND-500 processor tests 2615 passed, 0 failed, 10 skipped (2559 / 0 / 10 before); 19 of 49 tests seen red with eleven faults put in on purpose |
+| One SINTRAN user per ND-500 processor | the logged-in user was one for the whole program: a login on one machine changed the file area of every other. Now it belongs to one processor | 2 new tests, red before the change; ND-500 processor tests 2623 / 0 / 10 |
 | Faults found on the way, also in the old code | capabilities of domains 8 and up read at the wrong place on the ND-500; a program that ended on a trap took the whole host program down; a debugger look at memory added memory to the program; the guest's open files stayed open on the PC after the machine was let go | each with a test |
 | Console and terminals on a TCP port (decision 75) | each terminal line, the console too, can be given the port others connect to: at the start, while it runs, in the settings window and in a set-up file; it is saved | committed (`2a0d3100`); ND-100 set 1203 passed, 0 failed, 10 skipped, cards 708 / 0 / 4 |
 | The console as text or as a TDV 2200 terminal (decision 74) | `console.terminal tdv2200` puts a real TDV 2200, with its own ROM and keyboard, on the ND-100's console line; `console.terminal text` is the text screen. `retrocore-cli` and the desktop program | in the real `retrocore-cli` SINTRAN's whole start came up on the TDV 2200 screen; in the desktop window keys typed on it reached the ND-100. 19 new tests; ND-100 set 1206 passed, 1 failed, 10 skipped; that one was a wrong terminal name taken without a word, now refused, and its test passes. The graphics window of `retrocore-cli` was not looked at by hand |
@@ -140,13 +141,14 @@ reasoning, not a test run.
 
 ## 2. What is red, and why
 
-The Norsk Data package compiles: 0 errors. **A normal run of the three test projects is green (2026-12-29): ND-100 1282 / 0 / 10, cards 721 / 0 / 4, ND-500 processor 2559 / 0 / 10 (old: 2576 / 0 / 16; the difference is in plan 7.12).** Of the tests that run only on request, two of the TPE floppy are red: CONFIGURATION (one error, on the HDLC card, left out by decision 72) and the Ethernet program (its tests 12 and 22). Its MEMORY program is not run unless Ronny asks: five of six parts end without an error, the sixth had not ended after 30 minutes. Each is named in `src/BUGS.md`.
+The Norsk Data package compiles: 0 errors. **A normal run of the three test projects is green (2026-12-29): ND-100 1286 / 0 / 10, cards 721 / 0 / 4, ND-500 processor 2623 / 0 / 10 (old: 2576 / 0 / 16; the difference is in plan 7.12).** Of the tests that run only on request, two of the TPE floppy are red: CONFIGURATION (one error, on the HDLC card, left out by decision 72) and the Ethernet program (its tests 12 and 22). Its MEMORY program is not run unless Ronny asks: five of six parts end without an error, the sixth had not ended after 30 minutes. Each is named in `src/BUGS.md`.
 
-Red only among the tests that run on request, and **red the same way in the old repository** (run there the same day). So these are not faults of the move; the move did not make them. All three are named in `src/BUGS.md`:
+Red only among the tests that run on request, and **red the same way in the old repository** (run there the same day). So these are not faults of the move; the move did not make them. All are named in `src/BUGS.md`:
 
 - **Sync modem test program, 1 test**: the floppy's program reports an unexpected internal interrupt at the instruction that asks which card interrupts on level 12, then `wrong ident code`.
 - **ND-5000 start with a capture, 1 test**: nine kinds of console line are not in its list of known lines. The start itself passes.
 - **SINTRAN with a TCP/IP start file, 1 test**: SINTRAN answers `NO SUCH FILE NAME` - the command file `TCP-BOOT:MODE` is not on `D:\BIGDISK0-L.IMG` as it is today.
+- **SINTRAN with an ND-500, 7 tests** of the start-up file that came into the build on 2026-12-29: a program is not found, not placed, or does not get to its first line. The cause is not known.
 
 **Not in the build:** 10 of the first project's 101 copied test files and 1 of the card project's 64. Each is named in its project file and in `src/BUGS.md`; what each misses is in plan 7.12. Eight are out by Ronny's decisions (the five of the remote ND-110 check, the autostart file, the Telnet speed file, the old address reader's file), two are ND-500 boot harnesses (later work), two wait for the start-up script runner (plan step 6a).
 
@@ -172,6 +174,8 @@ Media: the ND-5000 microcode image and the TPE test floppy are in `E:\Dev\RCL\re
 ## 4. Questions
 
 **Open: none.** Questions 42 to 53 were answered by Ronny on 2026-12-28; the answers are decisions 47 to 58 in section 9 of the plan (`E:\Dev\RCL\RetroCore\src\docs\ND-LEGACY-TO-NUGET-PORT-PLAN.md`). In short: 42 three ways to write a number and switchable output; 43 source line break points come with the program loaders; 44 follow Microsoft's debug protocol standard; 45 one shared set of program loaders for all machines (ND BPUN, PROG, a.out with debug info, DOM for the ND-500, S-record and Intel HEX), researched first; 46 refuse, as built; 47 a break point keeps its count and off switch; 48 the network card menu is built, the boot command is analysed and asked again; 49 a word too many is an error and old scripts are brought up to date; 50 the SINTRAN name with a colon and no dot; 51 symbols get a kind and several names per address; 52 the commands are looked at one by one after the move, the GNU debugger server goes; 53 real READ and WRITE stops are wanted, with no slowing of the CPU when none is set.
+
+**Open: questions 71 and 72** (nine lines on SINTRAN's console that a person must judge; a switched-off trial with ND-500 page faults), at the end of this file.
 
 **Open: question 55** (booting from a SCSI disk or a second drive, at the end of this file). Question 54 (how `boot` should work) was answered on 2026-12-28: plan section 9, decisions 59 to 61.
 
@@ -1634,3 +1638,60 @@ costs no time that can be noticed.
 ### Question 69 - ANSWERED 2026-12-29: a machine with two network cards on two different networks, saved from the settings window; plan section 9, decision 73
 
 ### Question 70 - ANSWERED 2026-12-29: the timer chip the Ethernet card does not have goes out; plan section 9, decision 77
+
+### Question 71 - nine lines on SINTRAN's console that nobody has judged yet
+
+**What it is.** One start-up test of SINTRAN with an ND-5000 reads every line on the console and looks it up in
+a table where a person has written "normal" or "a fault" with a reason. A line that is not in the table makes the
+test red, on purpose: nobody may skip a line unread. Nine lines are not in the table, so the test is red, here and
+in the old repository. The start itself works. Claude did not fill in the table, because its rule is that a
+person does it.
+
+**Where.** The table: `E:\Dev\RCL\RetroCore-TestData\Nd100\console-lines.tsv`, and the same file in
+`E:\Dev\RCL\retrocore-media\NorskData\test-data\nd100-test-files\console-lines.tsv`. The test:
+`E:\Dev\RCL\RetroCore\src\Machines\NorskData\RetroCore.Machines.ND100\tests\ND100\Nd100SintranNd5000OctobusBootHarnessTests.cs`,
+line 8092, `ClassifyConsoleAndReport`.
+
+**The lines, and what they were held against.** Eight come from Norsk Data's program CPU-STAT, which prints what
+the monitor call GetSystemInfo (262B) answers; the values are in the manual ND-860228-2 EN, page 286.
+
+| Line on the console | Held against | Fits |
+|---|---|---|
+| `CPU type : 2 (ND-100 48-bit floating)` | manual: 2 = ND-100 with 48-bit floating point; the test's machine is an ND-100/CX with 48-bit floating point | yes |
+| `Instruction set : 2 (/CX with 4 pits)` | manual: 2 = ND-100/CX with 4 page tables | yes |
+| `Micro prog vers. : 0` | manual: this field is the microprogram version of an ND-110 or ND-120; this is an ND-100 | yes |
+| `System type : 110` | SINTRAN's own start text: `CPU TYPE: 110` (chosen when the system was made) | yes |
+| `Operating system : 5 (Sintran III VSX-500)` | manual: 5 = VSX-500; start text: `SINTRAN III - VSX/500 L` | yes |
+| `Version : L` | start text: `VSX/500 L` | yes |
+| `Revision : 0b` | start text: `REVISION (PATCH FILE NO.): 0B` | yes |
+| `Generated : 16 December 1988 9:34` | start text: `GENERATED: 09.34.00 16 DECEMBER 1988` | yes |
+| `03.19.36 29 DECEMBER 1998` | the date line at the start. The table has it for September only, the month it was written; it goes red again every new month | yes |
+
+The table also has a fault, B1, "CPU type : with nothing after it". That no longer happens: all fields are printed.
+
+**Choices.**
+
+1. **Claude writes all nine as normal with these reasons, and the date line for all twelve months (Claude's
+   recommendation).** The test goes green if nothing else is wrong. Cost: Ronny takes Claude's reading of the manual.
+2. **Ronny writes them.** Cost: Ronny's time; the test is red until then.
+
+### Question 72 - an old experiment with ND-500 page faults that is switched off
+
+**What it is.** When an ND-500 program touches a page that is not in memory, it stops, SINTRAN fetches the page,
+and the program goes on. In September 2026 a program went on before its page had arrived. As a trial, code was
+added that holds the program back until the page is there, and lets it go after a number of tries if the page never comes.
+The real machine has no such hold. It is off unless the environment setting `RETROCORE_ND500_PAGEIN_COUPLE` is
+set; no test and no set-up file here sets it. For this trial the ND-100 processor calls the ND-500 code once
+every 512 instructions, also when it is off. It is the only line that ties the two processors together.
+
+**Where.** `E:\Dev\RCL\RetroCore\src\CPU\RetroCore.CPU.ND500\src\Servicer\Nd500CpuProcessBridge.cs`, from line 1309;
+the call: `E:\Dev\RCL\RetroCore\src\CPU\RetroCore.CPU.ND100\src\CpuND100.cs`, line 1863.
+
+**Choices.**
+
+1. **Take the trial out (Claude's recommendation).** The two processors no longer know each other, and nothing changes in
+   a normal run. Cost: if the old fault comes back, the trial cannot be switched on again; it stays in the old repository.
+2. **Keep it, called another way.** The ND-500 interface card makes the call, from the shared clock, only when
+   the trial is on. Cost: about 250 lines of code that nobody uses stay.
+
+Until there is an answer Claude does choice 2: nothing is removed.
