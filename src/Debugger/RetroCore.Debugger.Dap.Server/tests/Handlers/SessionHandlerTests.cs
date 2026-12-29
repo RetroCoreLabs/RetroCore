@@ -121,15 +121,19 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
             => Assert.That(_client.SendRequest(DapCommands.Terminate, new { }).Success, Is.True);
 
         [Test]
-        public void Restart_ResetsMachineAndClearsBreakpoints()
+        public void Restart_KeepsTheUsersBreakpoints_AndDropsTheHiddenStopOfAStep()
         {
             _client.Initialize("session-test");
             _client.SetInstructionBreakpoints(new Protocol.Types.InstructionBreakpoint { InstructionReference = "0x500" });
-            Assert.That(_session.Breakpoints.HasAny, Is.True);
+            int id = _session.Breakpoints.GetId(0x500);
+            _session.Breakpoints.AddOneShot(0x600);
 
             var resp = _client.SendRequest(DapCommands.Restart, new { });
+
             Assert.That(resp.Success, Is.True);
-            Assert.That(_session.Breakpoints.HasAny, Is.False);
+            Assert.That(_session.Breakpoints.IsUserBreakpoint(0x500), Is.True);
+            Assert.That(_session.Breakpoints.GetId(0x500), Is.EqualTo(id), "the client knows it by this number");
+            Assert.That(_session.Breakpoints.Contains(0x600), Is.False, "a step under way ends with the restart");
         }
 
         [Test]

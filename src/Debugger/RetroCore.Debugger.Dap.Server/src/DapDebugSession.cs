@@ -1158,7 +1158,9 @@ namespace RetroCore.Debugger.Dap.Server
                 return;
             }
             m.Reset();
-            _breakpoints.Clear();
+            // The user's break points stay (decided by Ronny, 2026-12-29); the Debug Adapter Protocol says
+            // nothing about them. A step that was under way ends, and its hidden stop with it.
+            _breakpoints.ClearOneShots();
             _callStack.Clear();
             resp.Success = true;
             // The client sends its launch or attach settings again; "stop at entry" among them counts.
