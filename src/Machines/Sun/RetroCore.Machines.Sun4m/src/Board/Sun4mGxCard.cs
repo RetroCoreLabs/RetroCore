@@ -31,6 +31,9 @@ namespace RetroCore.Machines.Sun4m
         /// </summary>
         public const double RefreshHz = 66.0;
 
+        // The GX drives SBIRQ5* (Single Chip GX/TGX Theory of Operations, Sun, July 1993).
+        private const int InterruptLevel = 5;
+
         /// <summary>
         /// Builds the GX.
         /// </summary>
@@ -70,6 +73,7 @@ namespace RetroCore.Machines.Sun4m
         public void Install(Sun4mSbusSlot slot, SpaceMemoryBuilder space0)
         {
             _gx.TimeSource = slot.ReadEmulatedNanoseconds;
+            _gx.OnIRQ += asserted => slot.SetLevel(InterruptLevel, asserted);
             space0
                 .Chip(_gx, _name)
                 .Device(_card.VideoMemory, $"{_name} video memory");
