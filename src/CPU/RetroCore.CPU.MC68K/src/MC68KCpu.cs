@@ -4,6 +4,7 @@
 
 using System.Runtime.CompilerServices;
 using RetroCore.Abstractions;
+using RetroCore.Abstractions.Bus;
 using RetroCore.Abstractions.Cpu;
 using RetroCore.Abstractions.Memory;
 using RetroCore.CPU.Base;
@@ -41,6 +42,7 @@ namespace RetroCore.CPU.MC68K
         private int _tail;
         private MC68KDisassembler? _disassembler;
         private readonly MC68KRegisters _regs;
+        private readonly object _watchGate = new object();
 
         /// <summary>
         /// True when this build of the core counts cycles per instruction (the CYCLE_ACCURATE
@@ -192,8 +194,8 @@ namespace RetroCore.CPU.MC68K
         /// <remarks>
         /// <para>
         /// When the MMU is disabled the logical address is returned unchanged. The translation is
-        /// performed on a COPY of the CPU state, so calling this never mutates live registers,
-        /// the ATC, or <c>MMUSR</c> — it is safe to call from a debugger between instructions.
+        /// performed without any effect on the machine: no register, no kept translation and no
+        /// <c>MMUSR</c> changes — it is safe to call from a debugger between instructions.
         /// </para>
         /// <para>
         /// This is the supported way for a host to read CPU-visible memory under an active page
@@ -208,18 +210,7 @@ namespace RetroCore.CPU.MC68K
         /// <returns><c>true</c> if translation succeeded; <c>false</c> if it faulted (no valid mapping).</returns>
         public bool TryTranslateLogicalToPhysical(uint logical, bool isRead, out uint physical)
         {
-            // Operate on a struct copy so the walk cannot mutate live CPU/MMU state (MMUSR, ATC).
-            CpuState probe = _state;
-            try
-            {
-                physical = MmuTranslator.TranslateAddress(ref probe, logical, isRead);
-                return true;
-            }
-            catch (Cpu68KTrapException)
-            {
-                physical = 0;
-                return false;
-            }
+            return MmuTranslator.TryLook(ref _state, logical, out physical);
         }
 
         /// <summary>
@@ -237,9 +228,8 @@ namespace RetroCore.CPU.MC68K
         /// unmapped address returns the <c>0xFF</c> sentinel. The current data-space function
         /// code (supervisor data 5 / user data 1) is passed as the side channel and the
         /// current translation context is used (<c>contextOverride = -1</c>). This is
-        /// deliberately NOT routed through <see cref="TryTranslateLogicalToPhysical"/>, which
-        /// walks the LEGACY 68030 PMMU (<c>MmuTranslator</c>) rather than the active Option-E
-        /// translator and would miss the translator these machines actually install.
+        /// not routed through <see cref="TryTranslateLogicalToPhysical"/> when a translator is
+        /// installed: that one knows the CPU's own MMU (<c>MmuTranslator</c>) only.
         /// <para>Honours the full <see cref="CpuBase.ReadByteForDebugger"/> override contract
         /// (cold, non-throwing, no live-state mutation, current context).</para>
         /// </remarks>
@@ -247,7 +237,7 @@ namespace RetroCore.CPU.MC68K
         /// <returns>The byte at <paramref name="address"/>, translated when a translator is installed; <c>0xFF</c> when unmapped.</returns>
         public override byte ReadByteForDebugger(uint address)
         {
-            IAddressTranslator? translator = _state.Translator;
+            IAddressTranslator? translator = LogicalAccessWatch.Without(_state.Translator);
             if (translator != null)
             {
                 int fc = _state.SupervisorFlag != 0 ? 5 : 1; // supervisor / user DATA space
@@ -262,16 +252,18 @@ namespace RetroCore.CPU.MC68K
                 return 0xFF; // unmapped — sentinel, never throw (flat bus is meaningless here)
             }
 
-            // No translator → flat bus, identical to the CpuBase default (a peek, so devices are
-            // not changed by being looked at).
-            return _state.Bus.ReadMemory(address, ReadFlags.Debugger);
+            // No translator: the CPU's own MMU (68030 and later; the Mac IIci), and with that off the
+            // address itself. A peek, so devices are not changed by being looked at.
+            return MmuTranslator.TryLook(ref _state, address, out uint own)
+                ? _state.Bus.ReadMemory(own, ReadFlags.Debugger)
+                : (byte)0xFF;
         }
 
         /// <summary>
         /// Cold-path debugger write (see <see cref="CpuBase.WriteByteForDebugger"/>): the
         /// write counterpart of <see cref="ReadByteForDebugger"/>. Translates the LOGICAL
         /// address through the active Option-E translator and writes the physical byte; an
-        /// unmapped address drops the write (never throws). Falls back to the flat bus when
+        /// unmapped address drops the write (never throws). Goes through the CPU's own MMU when
         /// no translator is installed. Uses the COLD verb
         /// <see cref="IAddressTranslator.TranslateAtContext"/> (no ref/mod/ATC mutation),
         /// the current data-space function code, and the current context — honouring the
@@ -281,7 +273,7 @@ namespace RetroCore.CPU.MC68K
         /// <param name="value">The byte to store; dropped when the address is unmapped.</param>
         public override void WriteByteForDebugger(uint address, byte value)
         {
-            IAddressTranslator? translator = _state.Translator;
+            IAddressTranslator? translator = LogicalAccessWatch.Without(_state.Translator);
             if (translator != null)
             {
                 int fc = _state.SupervisorFlag != 0 ? 5 : 1; // supervisor / user DATA space
@@ -293,7 +285,31 @@ namespace RetroCore.CPU.MC68K
                 return; // unmapped — drop the write
             }
 
-            _state.Bus.WriteMemory(address, value);
+            if (MmuTranslator.TryLook(ref _state, address, out uint own)) _state.Bus.WriteMemory(own, value);
+        }
+
+        /// <summary>
+        /// Tells a debugger of the program's data accesses, by logical address.
+        /// </summary>
+        /// <remarks>
+        /// Costs nothing while there is no handler: see <see cref="LogicalAccessWatch"/>. After the handler is taken
+        /// away the CPU goes back to its own way to memory at its next instruction.
+        /// </remarks>
+        /// <param name="handler">
+        /// Told of each byte, or null to end it.
+        /// </param>
+        /// <returns>
+        /// True: every CPU of the family can.
+        /// </returns>
+        public override bool WatchLogicalAccesses(MemoryAccessedHandler? handler)
+        {
+            lock (_watchGate)
+            {
+                if (_state.Translator is LogicalAccessWatch watch) watch.SetHandler(handler);
+                else if (handler != null) _state.Translator = new LogicalAccessWatch(_state.Translator, handler, _watchGate);
+            }
+
+            return true;
         }
 
         /// <summary>

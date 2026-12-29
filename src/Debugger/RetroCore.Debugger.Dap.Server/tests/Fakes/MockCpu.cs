@@ -43,6 +43,23 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Fakes
         /// </summary>
         public override uint BreakpointAddress => _breakpointAddress ?? base.BreakpointAddress;
 
+        /// <summary>
+        /// False makes it a CPU that cannot report the program's data accesses.
+        /// </summary>
+        public bool ReportsLogicalAccesses { get; set; } = true;
+
+        /// <inheritdoc/>
+        public override bool WatchLogicalAccesses(RetroCore.Abstractions.Bus.MemoryAccessedHandler? handler) => ReportsLogicalAccesses;
+
+        /// <summary>
+        /// When set, the byte every instruction read of the debugger gives, as on a CPU that translates fetches in
+        /// another way than loads.
+        /// </summary>
+        public byte? CodeByte { get; set; }
+
+        /// <inheritdoc/>
+        public override byte ReadCodeByteForDebugger(uint address) => CodeByte ?? base.ReadCodeByteForDebugger(address);
+
         /// <summary>Test helper — install a disassembler used to populate trace-ring mnemonics.</summary>
         public void SetDisassembler(DisassemblerBase? disassembler) => _disassembler = disassembler;
 

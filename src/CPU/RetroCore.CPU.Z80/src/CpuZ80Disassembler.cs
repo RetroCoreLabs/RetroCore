@@ -33,6 +33,7 @@ namespace RetroCore.CPU.Z80
         private readonly CpuZ80 _cpu;
         private readonly Z80Registers _regs;
         private readonly ISystemBus _bus;
+        private CpuZ80? _decoder;
 
         /// <summary>Construct a disassembler bound to <paramref name="cpu"/>. Strongly-typed parameters per §6.12.</summary>
         public CpuZ80Disassembler(CpuZ80 cpu, Z80Registers regs, ISystemBus bus)
@@ -40,6 +41,14 @@ namespace RetroCore.CPU.Z80
             _cpu = cpu ?? throw new ArgumentNullException(nameof(cpu));
             _regs = regs ?? throw new ArgumentNullException(nameof(regs));
             _bus = bus ?? throw new ArgumentNullException(nameof(bus));
+        }
+
+        // The instruction at address, from the CPU's own decoder but with no effect on the machine: a second CPU on a
+        // bus that only looks does the fetch. It is made at the first listing; most machines never need it.
+        private Z80FetchedInstruction? Look(uint address)
+        {
+            _decoder ??= new CpuZ80(new CodeLookBus(_cpu));
+            return _decoder.FetchInstruction(address);
         }
 
         /// <summary>Walk <paramref name="startAddress"/>..<paramref name="endAddress"/> and return an address→mnemonic map.</summary>
@@ -50,7 +59,7 @@ namespace RetroCore.CPU.Z80
             uint address = startAddress;
             while (address < endAddress)
             {
-                Z80FetchedInstruction? di = _cpu.FetchInstruction(address);
+                Z80FetchedInstruction? di = Look(address);
                 if (di == null) break;
 
                 string decoded = FormatInstruction(di, address);
@@ -66,7 +75,7 @@ namespace RetroCore.CPU.Z80
         /// <summary>Disassemble exactly one instruction at <paramref name="address"/>.</summary>
         public override string DisassembleSingleInstruction(uint address)
         {
-            Z80FetchedInstruction? di = _cpu.FetchInstruction(address);
+            Z80FetchedInstruction? di = Look(address);
             if (di == null) return string.Empty;
             return FormatInstruction(di, address);
         }
@@ -76,7 +85,7 @@ namespace RetroCore.CPU.Z80
         {
             // Z80 OpCodeName carries operands/placeholders (e.g. "LD A,n", "JR nn"),
             // so the first whitespace-delimited token is the bare mnemonic.
-            Z80FetchedInstruction? di = _cpu.FetchInstruction(address);
+            Z80FetchedInstruction? di = Look(address);
             if (di == null || di.Instruction == null) return string.Empty;
             return ExtractMnemonic(di.Instruction.OpCodeName);
         }

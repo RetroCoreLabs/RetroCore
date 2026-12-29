@@ -12,6 +12,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using RetroCore.Abstractions.Bus;
 using RetroCore.Abstractions.Cpu;
 using RetroCore.Abstractions.Memory;
 using RetroCore.CPU.Base;
@@ -150,7 +151,27 @@ namespace RetroCore.CPU.RiscV
         public override byte ReadByteForDebugger(uint address)
         {
             // ReadFlags.Debugger: the bus peeks, so a device register is not changed by being looked at.
-            return TryDebugPhysical(address, out uint pa) ? Bus.ReadMemory(pa, ReadFlags.Debugger) : (byte)0xFF;
+            return TryDebugPhysical(address, TranslatesData(ref _regs.State), out uint pa) ? Bus.ReadMemory(pa, ReadFlags.Debugger) : (byte)0xFF;
+        }
+
+        /// <summary>
+        /// Reads the instruction byte a fetch would see at <paramref name="address"/> right now.
+        /// </summary>
+        /// <param name="address">
+        /// The virtual address, zero-extended.
+        /// </param>
+        /// <returns>
+        /// The byte, or <c>0xFF</c> when no page maps the address.
+        /// </returns>
+        /// <remarks>
+        /// Not <see cref="ReadByteForDebugger"/>: mstatus.MPRV changes loads and stores only, a fetch goes by the
+        /// hart's own privilege (Vol II "Memory Privilege in mstatus Register").
+        /// </remarks>
+        public override byte ReadCodeByteForDebugger(uint address)
+        {
+            ref CpuStateRiscV s = ref _regs.State;
+            bool translated = s.Csrs.PagingMode != 0 && s.PrivMode != CpuStateRiscV.PRIV_M;
+            return TryDebugPhysical(address, translated, out uint pa) ? Bus.ReadMemory(pa, ReadFlags.Debugger) : (byte)0xFF;
         }
 
         /// <summary>
@@ -165,15 +186,46 @@ namespace RetroCore.CPU.RiscV
         /// </param>
         public override void WriteByteForDebugger(uint address, byte value)
         {
-            if (TryDebugPhysical(address, out uint pa)) Bus.WriteMemory(pa, value);
+            if (TryDebugPhysical(address, TranslatesData(ref _regs.State), out uint pa)) Bus.WriteMemory(pa, value);
         }
 
-        // The physical address a load at this virtual address reaches now; false when unmapped
-        // or above the 32-bit physical space.
-        private bool TryDebugPhysical(uint address, out uint pa)
+        /// <inheritdoc/>
+        /// <remarks>
+        /// <para>
+        /// The address is the virtual one, as in <see cref="ReadByteForDebugger"/>, without the upper 32 bits. Page table
+        /// walks are not told.
+        /// </para>
+        /// <para>
+        /// A watched hart runs without the decoded runs and the generated code, one instruction after the other, and every
+        /// access goes over the bus. Refused while <see cref="CpuStateRiscV.Translator"/> is set: its accesses go to
+        /// another bus. No machine sets one.
+        /// </para>
+        /// </remarks>
+        public override bool WatchLogicalAccesses(MemoryAccessedHandler? handler)
+        {
+            if (handler != null && _regs.State.Translator != null) return false;
+            _dataWatch = handler != null ? new LogicalAccessWatch(this, handler) : null;
+            ConnectMemory();
+            return true;
+        }
+
+        // The ways to memory. While a debugger watches the data the RAM window is closed, so every access goes over the
+        // bus, and loads and stores go through the object that reports them.
+        private void ConnectMemory()
         {
             ref CpuStateRiscV s = ref _regs.State;
-            if (!TranslatesData(ref s))
+            s.Bus = Bus;
+            s.Csrs.DataWatch = _dataWatch;
+            s.DataBus = DataBusFor(_dataWatch != null ? _dataWatch.Report : null);
+            s.DirectRam = _dataWatch == null ? _directRam : null;
+        }
+
+        // The physical address this virtual address reaches now, through the page table when
+        // translated is true; false when unmapped or above the 32-bit physical space.
+        private bool TryDebugPhysical(uint address, bool translated, out uint pa)
+        {
+            ref CpuStateRiscV s = ref _regs.State;
+            if (!translated)
             {
                 pa = address;
                 return true;

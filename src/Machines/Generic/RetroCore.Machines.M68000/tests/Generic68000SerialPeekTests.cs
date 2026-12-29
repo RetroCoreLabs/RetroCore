@@ -7,6 +7,7 @@
 
 using NUnit.Framework;
 using RetroCore.Abstractions.Chips;
+using RetroCore.CPU.Base;
 
 namespace RetroCore.Machines.M68000.Tests
 {
@@ -31,6 +32,27 @@ namespace RetroCore.Machines.M68000.Tests
             Assert.That(port.ReadByte(0x23), Is.EqualTo((byte)'A'));
             Assert.That(port.PeekByte(0x22), Is.Zero, "the program's read took it");
             Assert.That(port.PeekByte(0x23), Is.Zero);
+        }
+
+        /// <summary>
+        /// The same through the machine, with the windows of the debugger: the memory and watch windows
+        /// read through <see cref="CpuBase.ReadByteForDebugger"/>, the disassembly window decodes the
+        /// registers as if they were code.
+        /// </summary>
+        /// <param name="disassembly">
+        /// True for the disassembly window.
+        /// </param>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TheDebuggersWindowsOnTheSerialPort_LeaveTheCharacter(bool disassembly)
+        {
+            Machine68000 machine = new Machine68000();
+            machine.Serial.PushKey((byte)'A');
+
+            if (disassembly) DisassemblyWindow.Build(machine.Cpu, 0x20, 2, 4, 0);
+            else machine.Cpu.ReadByteForDebugger(0x23);
+
+            Assert.That(machine.Bus.ReadMemory(0x23), Is.EqualTo((byte)'A'));
         }
     }
 }

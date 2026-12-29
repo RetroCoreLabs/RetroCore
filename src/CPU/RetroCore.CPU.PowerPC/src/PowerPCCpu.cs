@@ -42,7 +42,7 @@ public partial class PowerPCCpu : PPCBase
     /// <summary>
     /// CPU-agnostic disassembler used by the debugger UI, listing generator, and the
     /// unified execution-trace ring. Wraps the static <see cref="PowerPCDisassembler"/>
-    /// formatter and fetches instruction words through <see cref="RetroCore.CPU.Base.CpuBase.Bus"/>.
+    /// formatter and reads instruction words with <see cref="RetroCore.CPU.Base.CpuBase.ReadCode32ForDebugger"/>.
     /// </summary>
     public override RetroCore.CPU.Base.DisassemblerBase? DebuggerDisassembler => _disassembler;
 
@@ -82,7 +82,7 @@ public partial class PowerPCCpu : PPCBase
         // always shows live values without any copy.
         CpuRegisters = new PowerPCRegisters(this);
 
-        _disassembler = new PowerPCDisassembler(Bus);
+        _disassembler = new PowerPCDisassembler(this);
     }
 
     /// <summary>
@@ -101,7 +101,7 @@ public partial class PowerPCCpu : PPCBase
         DispatchTable.Build(_level);
         CpuRegisters = new PowerPCRegisters(this);
 
-        _disassembler = new PowerPCDisassembler(Bus);
+        _disassembler = new PowerPCDisassembler(this);
     }
 
     /// <summary>

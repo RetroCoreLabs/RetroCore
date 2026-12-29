@@ -6,6 +6,7 @@
 //
 
 using NUnit.Framework;
+using RetroCore.CPU.Base;
 
 namespace RetroCore.Machines.AppleII.Tests
 {
@@ -39,8 +40,13 @@ namespace RetroCore.Machines.AppleII.Tests
         /// Looking at the whole I/O page, twice, leaves every video and memory switch, the keyboard
         /// strobe, the paddle timers and the card as they were.
         /// </summary>
-        [Test]
-        public void LookingAtTheWholeIoPage_WorksNoSwitch()
+        /// <param name="disassembly">
+        /// True for the disassembly window, false for the memory and watch windows, which both read
+        /// through <see cref="CpuBase.ReadByteForDebugger"/>.
+        /// </param>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void LookingAtTheWholeIoPage_WorksNoSwitch(bool disassembly)
         {
             AppleIIeMachine machine = new AppleIIeMachine();
             CountingCard card = new CountingCard();
@@ -55,7 +61,8 @@ namespace RetroCore.Machines.AppleII.Tests
             {
                 for (uint address = 0xC000; address <= 0xC0FF; address++)
                 {
-                    Look(machine, address);
+                    if (disassembly) DisassemblyWindow.Build(machine.Cpu, address, 2, 2, 0);
+                    else Look(machine, address);
                 }
             }
 

@@ -6,7 +6,6 @@
 //
 
 using System.Collections.Generic;
-using RetroCore.Abstractions;
 using RetroCore.CPU.Base;
 
 namespace RetroCore.CPU.MC6809
@@ -21,7 +20,7 @@ namespace RetroCore.CPU.MC6809
     /// </summary>
     /// <remarks>
     /// <para>Uses the CPU's own <see cref="CpuMC6809.FetchInstruction"/>
-    /// pipeline as the single source of truth for instruction length and
+    /// pipeline on a <see cref="CodeLookBus"/>, so without the effects a read has on a chip, as the single source of truth for instruction length and
     /// operand decoding — so the listing the disassembler produces always
     /// matches what the execute pipeline actually ran.</para>
     /// </remarks>
@@ -29,14 +28,21 @@ namespace RetroCore.CPU.MC6809
     {
         private readonly CpuMC6809 _cpu;
         private readonly MC6809Registers _regs;
-        private readonly ISystemBus _bus;
+        private CpuMC6809? _decoder;
 
         /// <summary>Construct with typed references — no casts, no base-surface indirection.</summary>
-        public CpuMC6809Disassembler(CpuMC6809 cpu, MC6809Registers regs, ISystemBus bus)
+        public CpuMC6809Disassembler(CpuMC6809 cpu, MC6809Registers regs)
         {
             _cpu = cpu;
             _regs = regs;
-            _bus = bus;
+        }
+
+        // The instruction at address, from the CPU's own decoder but with no effect on the machine: a second CPU on a
+        // bus that only looks does the fetch. It is made at the first listing; most machines never need it.
+        private MC6809FetchedInstruction? Look(uint address)
+        {
+            _decoder ??= new CpuMC6809(new CodeLookBus(_cpu));
+            return _decoder.FetchInstruction(address);
         }
 
         /// <summary>
@@ -54,7 +60,7 @@ namespace RetroCore.CPU.MC6809
                 result[pc] = line;
                 // Walk PC forward by the instruction's actual length — fetch
                 // without dispatch, re-read from the pooled record.
-                MC6809FetchedInstruction? fetched = _cpu.FetchInstruction(pc);
+                MC6809FetchedInstruction? fetched = Look(pc);
                 byte size = fetched?.InstructionSize ?? 1;
                 if (size == 0) size = 1; // safety
                 pc += size;
@@ -65,10 +71,10 @@ namespace RetroCore.CPU.MC6809
         /// <summary>Disassemble exactly one instruction at <paramref name="address"/>.</summary>
         public override string DisassembleSingleInstruction(uint address)
         {
-            MC6809FetchedInstruction? fetched = _cpu.FetchInstruction(address);
+            MC6809FetchedInstruction? fetched = Look(address);
             if (fetched == null || fetched.Instruction == null)
             {
-                byte raw = _bus.ReadMemory(address);
+                byte raw = _cpu.ReadByteForDebugger(address);
                 return $"???  $${raw:X2}";
             }
             return FormatInstruction(fetched);
@@ -79,7 +85,7 @@ namespace RetroCore.CPU.MC6809
         {
             // 6809 OpCodeName is the bare mnemonic (e.g. "LDA"); operands are appended
             // separately during formatting, so return it directly.
-            MC6809FetchedInstruction? fetched = _cpu.FetchInstruction(address);
+            MC6809FetchedInstruction? fetched = Look(address);
             if (fetched == null || fetched.Instruction == null) return string.Empty;
             return fetched.Instruction.OpCodeName;
         }

@@ -7,6 +7,7 @@
 
 using System.Runtime.CompilerServices;
 using RetroCore.Abstractions;
+using RetroCore.Abstractions.Bus;
 using RetroCore.Abstractions.Memory;
 using RetroCore.CPU.Base;
 
@@ -244,9 +245,23 @@ namespace RetroCore.CPU.MOS6502
             CpuRegisters = _regs;               // implicit upcast, not a runtime cast
             // Endian flows automatically from [CpuDescription] in CpuBase ctor.
             AddressMask = 0xFFFFu;              // 16-bit address bus on NMOS / 65C02
+            _dataBus = systemBus;
 
             _inst = new MOS6502Instructionset(this, _regs, systemBus, cpuLevel);
-            _disasm = new CpuMOS6502Disassembler(this, _inst, systemBus);
+            _disasm = new CpuMOS6502Disassembler(this, _inst);
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Reported are the reads and writes the instruction is there for, the stack and the interrupt vectors. The
+        /// clocks a 6502 fills with an access it has no use for are not: the read of an indexed address before the
+        /// carry, and the write back of the old value by an instruction like INC.
+        /// </remarks>
+        public override bool WatchLogicalAccesses(MemoryAccessedHandler? handler)
+        {
+            _dataBus = DataBusFor(handler);
+            _inst.SetDataBus(_dataBus);
+            return true;
         }
 
         /// <summary>

@@ -8,6 +8,7 @@
 using NUnit.Framework;
 using RetroCore.Abstractions.Input;
 using RetroCore.Abstractions.Memory;
+using RetroCore.CPU.Base;
 
 namespace RetroCore.Machines.C128.Tests
 {
@@ -36,6 +37,29 @@ namespace RetroCore.Machines.C128.Tests
             Assert.That(Look(c128, flags) & timerAFlag, Is.EqualTo(timerAFlag), "the second look");
             Assert.That(c128.Peek(flags) & timerAFlag, Is.EqualTo(timerAFlag), "the processor's read");
             Assert.That(Look(c128, flags) & timerAFlag, Is.Zero, "after the processor's read");
+        }
+
+        /// <summary>
+        /// The same for the disassembly window while the Z80 runs: with I/O in its memory map, a listing over the
+        /// CIA's registers decodes them as if they were code.
+        /// </summary>
+        [Test]
+        public void ADisassemblyOfTheZ80OverTheInterruptFlags_LeavesThemSet()
+        {
+            using C128Machine c128 = AtTheBasicPrompt();
+            const uint mode = 0xD505, timerA = 0xDD04, flags = 0xDD0D, control = 0xDD0E;
+            const byte timerAFlag = 0x01, startOneShotLoad = 0x19;
+            c128.Peek(flags);
+            c128.Poke(timerA, 0x20);
+            c128.Poke(timerA + 1, 0x00);
+            c128.Poke(control, startOneShotLoad);
+            c128.Run(100);
+            c128.Poke(mode, 0x00);
+            Assert.That(c128.IsZ80Active, Is.True, "the Z80 runs");
+
+            DisassemblyWindow.Build(c128.Z80, flags, 2, 4, 0);
+
+            Assert.That(c128.Peek(flags) & timerAFlag, Is.EqualTo(timerAFlag), "the processor's read after the listing");
         }
 
         /// <summary>

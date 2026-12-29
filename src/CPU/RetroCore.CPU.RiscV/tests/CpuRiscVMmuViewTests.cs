@@ -131,6 +131,44 @@ public class CpuRiscVMmuViewTests
         Assert.That(_cpu.ReadByteForDebugger(Va + 0x10), Is.EqualTo((byte)0x44));
     }
 
+    /// <summary>
+    /// A listing shows the instructions the hart would fetch at the virtual addresses now, sets no A bit, fills no
+    /// TLB slot and raises no trap; an address no page maps reads as all ones.
+    /// </summary>
+    [Test]
+    public void Disassembly_InSMode_ShowsThePage_AndChangesNothing()
+    {
+        _cpu.State.PrivMode = CpuStateRiscV.PRIV_S;
+        _bus.WriteMemory32(DataPage + 0x20, 0x0102_B383);
+        _bus.WriteMemory16(DataPage + 0x24, 0x0001);
+
+        string wide = _cpu.Disassembler.DisassembleSingleInstruction(Va + 0x20);
+        string narrow = _cpu.Disassembler.DisassembleSingleInstruction(Va + 0x24);
+        string unmapped = _cpu.Disassembler.DisassembleSingleInstruction(Va + 0x1000);
+
+        Assert.That(wide, Is.EqualTo(_cpu.Disassembler.DisassembleSingleInstruction(Va + 0x20, 0x0102_B383)));
+        Assert.That(narrow, Is.EqualTo(_cpu.Disassembler.DisassembleSingleInstruction(Va + 0x24, 0x0001)));
+        Assert.That(unmapped, Is.EqualTo(_cpu.Disassembler.DisassembleSingleInstruction(Va + 0x1000, 0xFFFF_FFFF)));
+        Assert.That(_bus.ReadMemory32(Level0Table + 8) & A, Is.EqualTo(0u), "no A bit set");
+        Assert.That(((IMmuInspectable)_cpu).GetMmuMappings().Count, Is.EqualTo(0), "no TLB slot filled");
+        Assert.That(_cpu.State.TrapPending, Is.EqualTo(0u));
+    }
+
+    /// <summary>
+    /// mstatus.MPRV changes loads and stores, not instruction fetches (Vol II "Memory Privilege in mstatus
+    /// Register"): a listing in M-mode stays physical while the debugger's data read is translated.
+    /// </summary>
+    [Test]
+    public void Disassembly_InMMode_IsPhysical_AlsoWithMprv()
+    {
+        _bus.WriteMemory32(Va + 0x20, 0x0102_B383);
+        _cpu.State.Csrs.Mstatus |= CSRFile.MSTATUS_MPRV | (1u << CSRFile.MSTATUS_MPP_SHIFT);
+
+        Assert.That(_cpu.Disassembler.DisassembleSingleInstruction(Va + 0x20),
+            Is.EqualTo(_cpu.Disassembler.DisassembleSingleInstruction(Va + 0x20, 0x0102_B383)));
+        Assert.That(_cpu.ReadByteForDebugger(Va + 0x20), Is.EqualTo(_bus.ReadMemory(DataPage + 0x20)), "a load goes to the page");
+    }
+
     [Test]
     public void Map_ListsTheTlb_InVirtualOrder_AndSfenceEmptiesIt()
     {

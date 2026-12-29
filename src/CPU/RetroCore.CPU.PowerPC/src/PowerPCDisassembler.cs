@@ -5,7 +5,6 @@
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Text;
-using RetroCore.Abstractions;
 using RetroCore.CPU.Base;
 
 namespace RetroCore.CPU.PowerPC;
@@ -23,18 +22,18 @@ namespace RetroCore.CPU.PowerPC;
 /// </remarks>
 public class PowerPCDisassembler : DisassemblerBase
 {
-    private readonly ISystemBus _bus;
+    private readonly CpuBase _cpu;
 
     /// <summary>
-    /// Construct a disassembler that fetches instruction words through
-    /// <paramref name="bus"/>.
+    /// Construct a disassembler that reads instruction words with
+    /// <see cref="CpuBase.ReadCode32ForDebugger"/>, so a chip at the address is not changed.
     /// </summary>
-    /// <param name="bus">
-    /// The system bus used to read 32-bit instruction words.
+    /// <param name="cpu">
+    /// The CPU whose memory is listed.
     /// </param>
-    public PowerPCDisassembler(ISystemBus bus)
+    public PowerPCDisassembler(CpuBase cpu)
     {
-        _bus = bus;
+        _cpu = cpu;
     }
 
     /// <summary>
@@ -43,14 +42,14 @@ public class PowerPCDisassembler : DisassemblerBase
     /// </summary>
     public string Disassemble(uint address)
     {
-        uint instr = _bus.ReadMemory32(address);
+        uint instr = _cpu.ReadCode32ForDebugger(address);
         return DisassembleInstruction(instr, address);
     }
 
     /// <inheritdoc/>
     public override string DisassembleSingleInstruction(uint address)
     {
-        return DisassembleInstruction(_bus.ReadMemory32(address), address);
+        return DisassembleInstruction(_cpu.ReadCode32ForDebugger(address), address);
     }
 
     /// <inheritdoc/>

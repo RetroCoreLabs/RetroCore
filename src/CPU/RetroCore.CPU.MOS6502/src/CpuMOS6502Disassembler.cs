@@ -7,7 +7,6 @@
 
 using System.Collections.Generic;
 using System.Globalization;
-using RetroCore.Abstractions;
 using RetroCore.CPU.Base;
 
 namespace RetroCore.CPU.MOS6502
@@ -19,19 +18,20 @@ namespace RetroCore.CPU.MOS6502
     /// <c>($nn),Y</c> for indexed-indirect, <c>$nnnn</c> for absolute, etc. — so
     /// disassembly output matches what a human reading the legacy Kowalski / Commodore
     /// assembler files would expect.
+    ///
+    /// <para>It reads through <see cref="CpuBase.ReadByteForDebugger"/>, as the memory window does: a listing of
+    /// addresses where chips are must not work their registers.</para>
     /// </summary>
     public sealed class CpuMOS6502Disassembler : DisassemblerBase
     {
         private readonly CpuMOS6502 _cpu;
         private readonly MOS6502Instructionset _inst;
-        private readonly ISystemBus _bus;
 
-        /// <summary>Construct the disassembler bound to <paramref name="cpu"/>'s instruction set and bus.</summary>
-        public CpuMOS6502Disassembler(CpuMOS6502 cpu, MOS6502Instructionset inst, ISystemBus bus)
+        /// <summary>Construct the disassembler bound to <paramref name="cpu"/>'s instruction set.</summary>
+        public CpuMOS6502Disassembler(CpuMOS6502 cpu, MOS6502Instructionset inst)
         {
             _cpu = cpu;
             _inst = inst;
-            _bus = bus;
         }
 
         /// <summary>
@@ -50,7 +50,7 @@ namespace RetroCore.CPU.MOS6502
                 string line = DisassembleSingleInstruction(address);
                 results[address] = line;
 
-                byte opcode = _bus.ReadMemory(address);
+                byte opcode = _cpu.ReadByteForDebugger(address);
                 MOS6502Instruction? instr = _inst.Lookup(opcode);
                 int size = (instr != null) ? InstructionSize(instr.AddressingMode) : 1;
                 address = (uint)((address + size) & 0xFFFF);
@@ -69,7 +69,7 @@ namespace RetroCore.CPU.MOS6502
         /// </summary>
         public override string DisassembleSingleInstruction(uint address)
         {
-            byte opcode = _bus.ReadMemory(address);
+            byte opcode = _cpu.ReadByteForDebugger(address);
             MOS6502Instruction? instr = _inst.Lookup(opcode);
             if (instr == null)
             {
@@ -84,7 +84,7 @@ namespace RetroCore.CPU.MOS6502
         {
             // 6502 OpCodeName is the bare mnemonic (e.g. "LDA"); operands are formatted
             // separately, so return it directly.
-            byte opcode = _bus.ReadMemory(address);
+            byte opcode = _cpu.ReadByteForDebugger(address);
             MOS6502Instruction? instr = _inst.Lookup(opcode);
             return instr != null ? instr.OpCodeName : string.Empty;
         }
@@ -129,16 +129,16 @@ namespace RetroCore.CPU.MOS6502
                     return "A";
 
                 case AddressingMode.Immediate:
-                    return $"#${_bus.ReadMemory(address + 1):X2}";
+                    return $"#${_cpu.ReadByteForDebugger(address + 1):X2}";
 
                 case AddressingMode.ZeroPage:
-                    return $"${_bus.ReadMemory(address + 1):X2}";
+                    return $"${_cpu.ReadByteForDebugger(address + 1):X2}";
 
                 case AddressingMode.ZeroPageX:
-                    return $"${_bus.ReadMemory(address + 1):X2},X";
+                    return $"${_cpu.ReadByteForDebugger(address + 1):X2},X";
 
                 case AddressingMode.ZeroPageY:
-                    return $"${_bus.ReadMemory(address + 1):X2},Y";
+                    return $"${_cpu.ReadByteForDebugger(address + 1):X2},Y";
 
                 case AddressingMode.Absolute:
                     return $"${ReadOperand16(address):X4}";
@@ -151,7 +151,7 @@ namespace RetroCore.CPU.MOS6502
 
                 case AddressingMode.Relative:
                 {
-                    sbyte offset = (sbyte)_bus.ReadMemory(address + 1);
+                    sbyte offset = (sbyte)_cpu.ReadByteForDebugger(address + 1);
                     // Target = address + 2 (opcode + operand) + signed offset.
                     uint target = (uint)((address + 2 + offset) & 0xFFFF);
                     return $"${target.ToString("X4", CultureInfo.InvariantCulture)}";
@@ -161,13 +161,13 @@ namespace RetroCore.CPU.MOS6502
                     return $"(${ReadOperand16(address):X4})";
 
                 case AddressingMode.IndirectX:
-                    return $"(${_bus.ReadMemory(address + 1):X2},X)";
+                    return $"(${_cpu.ReadByteForDebugger(address + 1):X2},X)";
 
                 case AddressingMode.IndirectY:
-                    return $"(${_bus.ReadMemory(address + 1):X2}),Y";
+                    return $"(${_cpu.ReadByteForDebugger(address + 1):X2}),Y";
 
                 case AddressingMode.ZeroPageIndirect:
-                    return $"(${_bus.ReadMemory(address + 1):X2})";
+                    return $"(${_cpu.ReadByteForDebugger(address + 1):X2})";
 
                 case AddressingMode.AbsoluteIndirectX:
                     return $"(${ReadOperand16(address):X4},X)";
@@ -177,8 +177,8 @@ namespace RetroCore.CPU.MOS6502
 
         private ushort ReadOperand16(uint address)
         {
-            byte lo = _bus.ReadMemory(address + 1);
-            byte hi = _bus.ReadMemory(address + 2);
+            byte lo = _cpu.ReadByteForDebugger(address + 1);
+            byte hi = _cpu.ReadByteForDebugger(address + 2);
             return (ushort)(lo | (hi << 8));
         }
     }

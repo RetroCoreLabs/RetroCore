@@ -76,6 +76,31 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
                 "A VIA0 interrupt must assert the CPU IRQ line.");
         }
 
+        /// <summary>
+        /// A read of the VIA's timer 1 counter takes its interrupt away (R6522 data sheet, IFR bit 6).
+        /// The memory, watch and disassembly windows on that address must leave it up.
+        /// </summary>
+        /// <param name="disassembly">
+        /// True for the disassembly window, false for the memory and watch windows, which both read
+        /// through <see cref="CpuBase.ReadByteForDebugger"/>.
+        /// </param>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ADebuggersLookAtVia0_LeavesTheInterruptUp(bool disassembly)
+        {
+            const uint timer1CounterLow = 0xF804;
+            CommodoreLcdMachine machine = new CommodoreLcdMachine();
+            machine.Via0.WriteByte(0xF80E, 0x80 | (byte)IrqFlags.Timer1);
+            machine.Via0.TriggerIrq(IrqFlags.Timer1);
+
+            if (disassembly) DisassemblyWindow.Build(machine.Cpu65C02, timer1CounterLow, 4, 4, 0);
+            else machine.Cpu65C02.ReadByteForDebugger(timer1CounterLow);
+
+            Assert.That(machine.Cpu65C02.CpuRegisters!.ReadIrqFlag(IrqType.IRQ), Is.True, "after a look");
+            machine.Bus.ReadMemory(timer1CounterLow);
+            Assert.That(machine.Cpu65C02.CpuRegisters!.ReadIrqFlag(IrqType.IRQ), Is.False, "after the program's read");
+        }
+
         [Test]
         public void ViaIrq_Releases_WhenBothDeassert()
         {

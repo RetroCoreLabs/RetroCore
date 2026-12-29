@@ -39,6 +39,8 @@ namespace RetroCore.CPU.MC68K
     /// no translator is installed, or a word fails to translate, the read falls back to the
     /// flat bus (an unmapped word reads as open bus → ILLEGAL, which is the right thing to
     /// render for unmapped code).</para>
+    /// <para>With no translator installed the CPU's own MMU translates, as it does for the program
+    /// (<see cref="MmuTranslator.TryLook"/>); a word no page maps reads as ones.</para>
     /// <para>This is a <c>readonly struct</c> passed by value: zero heap allocation, no
     /// virtual dispatch, and the disassembler is a cold path so the copies are free.</para>
     /// </remarks>
@@ -80,7 +82,7 @@ namespace RetroCore.CPU.MC68K
             if (cpu != null)
             {
                 ref CpuState s = ref cpu.State;
-                IAddressTranslator? t = s.Translator;
+                IAddressTranslator? t = LogicalAccessWatch.Without(s.Translator);
                 // The COLD verb and a peek: disassembling must not fill the ATC, set a
                 // referenced bit, call the unmapped handler or read a device register. The
                 // hot Translate and ReadPhysical16 did all four.
@@ -89,6 +91,13 @@ namespace RetroCore.CPU.MC68K
                                                       out uint pa, out int space, out _))
                 {
                     return s.PhysicalBus!.PeekPhysical16(pa, space);
+                }
+                if (t == null)
+                {
+                    // The CPU's own MMU (68030 and later; the Mac IIci), or the address itself with it off.
+                    return MmuTranslator.TryLook(ref s, address, out uint own)
+                        ? _bus.ReadMemory16(own, ReadFlags.Debugger)
+                        : (ushort)0xFFFF;
                 }
             }
             return _bus.ReadMemory16(address, ReadFlags.Debugger);
@@ -104,7 +113,7 @@ namespace RetroCore.CPU.MC68K
             if (cpu != null)
             {
                 ref CpuState s = ref cpu.State;
-                if (s.Translator != null)
+                if (s.Translator != null || s.MmuEnabled != 0)
                 {
                     // Two words, each translated: the long may straddle a page boundary, and the
                     // MMU can map the two pages anywhere (see MemoryAccess.LongNeedsTwoCycles).

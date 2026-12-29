@@ -37,14 +37,15 @@ namespace RetroCore.CPU.Intel8080
         private readonly Cpu8080 _cpu;
         private readonly Intel8080Registers _regs;
         private readonly ISystemBus _bus;
+        private Cpu8080? _decoder;
 
         /// <summary>
         /// Construct a disassembler bound to <paramref name="cpu"/>. Uses the CPU's
-        /// fetch pipeline to decode each instruction — same source of truth as the
+        /// decoder on a <see cref="CodeLookBus"/> — same source of truth as the
         /// execute loop, so the disassembly always matches what the CPU will actually
-        /// run.
+        /// run, and no chip at the address is read.
         /// </summary>
-        /// <param name="cpu">CPU whose fetch pipeline + instruction table drives decoding. Must not be null.</param>
+        /// <param name="cpu">CPU whose decoder + instruction table drives decoding. Must not be null.</param>
         /// <param name="regs">Register file — unused today, held for symmetry with the construction pattern (§6.12) so future relative-addressing extensions can consult current state without refactoring.</param>
         /// <param name="bus">System bus the disassembler reads memory through.</param>
         public Cpu8080Disassembler(Cpu8080 cpu, Intel8080Registers regs, ISystemBus bus)
@@ -52,6 +53,14 @@ namespace RetroCore.CPU.Intel8080
             _cpu = cpu ?? throw new ArgumentNullException(nameof(cpu));
             _regs = regs ?? throw new ArgumentNullException(nameof(regs));
             _bus = bus ?? throw new ArgumentNullException(nameof(bus));
+        }
+
+        // The instruction at address, from the CPU's own decoder but with no effect on the machine: a second CPU on a
+        // bus that only looks does the fetch. It is made at the first listing; most machines never need it.
+        private Intel8080FetchedInstruction? Look(uint address)
+        {
+            _decoder ??= new Cpu8080(new CodeLookBus(_cpu), _cpu.Variant);
+            return _decoder.FetchInstruction(address);
         }
 
         /// <summary>
@@ -67,7 +76,7 @@ namespace RetroCore.CPU.Intel8080
             uint address = startAddress;
             while (address < endAddress)
             {
-                Intel8080FetchedInstruction? di = _cpu.FetchInstruction(address);
+                Intel8080FetchedInstruction? di = Look(address);
                 if (di == null) break;
 
                 string decoded = FormatInstruction(di);
@@ -88,7 +97,7 @@ namespace RetroCore.CPU.Intel8080
         /// </summary>
         public override string DisassembleSingleInstruction(uint address)
         {
-            Intel8080FetchedInstruction? di = _cpu.FetchInstruction(address);
+            Intel8080FetchedInstruction? di = Look(address);
             if (di == null) return string.Empty;
             return FormatInstruction(di);
         }
@@ -98,7 +107,7 @@ namespace RetroCore.CPU.Intel8080
         {
             // The 8080 instruction table bakes register operands into OpCodeName
             // (e.g. "MOV A,B", "MVI A,"), so the first token is the bare mnemonic.
-            Intel8080FetchedInstruction? di = _cpu.FetchInstruction(address);
+            Intel8080FetchedInstruction? di = Look(address);
             if (di == null || di.instruction == null) return string.Empty;
             return ExtractMnemonic(di.instruction.OpCodeName);
         }
