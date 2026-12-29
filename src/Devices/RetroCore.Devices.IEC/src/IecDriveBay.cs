@@ -14,6 +14,8 @@ using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Printing;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Buses.IEC;
+using RetroCore.Common;
+using RetroCore.Devices.IEC.Lle;
 
 namespace RetroCore.Devices.IEC
 {
@@ -244,6 +246,15 @@ namespace RetroCore.Devices.IEC
             {
                 return false;
             }
+            if (G64Disk.HasItsName(path))
+            {
+                string? problem = G64Disk.Problem(_iecAtUnit[unit], path);
+                if (problem != null)
+                {
+                    Logger.Log("Device " + (_firstDevice + unit) + " did not take " + path + ": " + problem, Logger.LogLevel.Warning);
+                    return false;
+                }
+            }
 
             bool ok;
             if (_hooks.IsSpecialUnit != null && _hooks.IsSpecialUnit(unit) && _hooks.MountSpecialUnit != null)
@@ -388,6 +399,11 @@ namespace RetroCore.Devices.IEC
             using MemoryStream ms = new MemoryStream();
             image.CopyTo(ms);
             byte[] bytes = ms.ToArray();
+            if (G64Disk.IsG64(bytes) && _iecAtUnit[unit] is not LleGcrDriveBoard)
+            {
+                Logger.Log("Device " + (_firstDevice + unit) + " did not take " + name + ": " + G64Disk.Problem(null, name), Logger.LogLevel.Warning);
+                return false;
+            }
 
             if (_hooks.IsSpecialUnit != null && _hooks.IsSpecialUnit(unit) && _hooks.MountSpecialStream != null)
             {
@@ -417,6 +433,18 @@ namespace RetroCore.Devices.IEC
         /// <param name="readOnly">Mount the disk write protected (see <see cref="MountDrive(int, string, bool)"/>).</param>
         /// <returns><c>true</c> when mounted.</returns>
         public bool MountFile(string slotId, int unit, string path, bool readOnly = false) => slotId == _slotId && MountDrive(unit, path, readOnly);
+
+        /// <summary>Why the drive in a unit cannot use a file: a <c>.g64</c> needs a real-ROM 1541 or 1571.</summary>
+        /// <param name="slotId">The slot id (must match this bay's slot).</param>
+        /// <param name="unit">Drive unit index.</param>
+        /// <param name="path">The file.</param>
+        /// <returns>The reason, in words for the user, or <c>null</c> when none is known.</returns>
+        public string? MediaProblem(string slotId, int unit, string path)
+        {
+            return slotId == _slotId && IsValidUnit(unit) && !_unitEmpty[unit] && G64Disk.HasItsName(path)
+                ? G64Disk.Problem(_iecAtUnit[unit], path)
+                : null;
+        }
 
         /// <summary>
         /// Whether the disk in a unit was mounted write protected: mounted read-only, or, in a

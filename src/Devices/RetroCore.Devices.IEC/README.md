@@ -66,6 +66,16 @@ cannot have, are kept as PC64 files (`NAME.S00`), which hold the type and the na
 rename work on the real files of the folder. Two things protect them: a file marked read-only on the
 host is not deleted, and a folder is never formatted (answer 26).
 
+## `.g64` disks
+
+A `.g64` file holds the raw bytes of each track and the speed they were written at, so it can hold
+disks with copy protection, which a `.d64` cannot. The real-ROM 1541 and 1571 read it (`G64Disk`; the
+file itself is read by RetroIO's `G64Image`): tracks of any length, half tracks, tracks up to 42 and a
+speed that changes inside a track. What the drive writes goes into the file as soon as the head stops
+writing (`G64WriteBack`). Mount a copy, or mount read-only, to keep an original as it is. The file has one
+side, so a 1571 cannot write side two. The built-in drives, the 1581 and the CMD HD
+refuse the file, and `IecDriveBay.MediaProblem` gives the reason for the user.
+
 ## A `.d64` disk written on side two by the real-ROM 1571
 
 A `.d64` file holds one side of a disk. The real-ROM 1571 in 1571 mode writes both sides
@@ -102,7 +112,7 @@ dotnet test src/Devices/RetroCore.Devices.IEC/tests -c Release --filter "TestCat
 dotnet test src/Devices/RetroCore.Devices.IEC/tests -c Release --filter "TestCategory=SlowDriveRom"
 ```
 
-The first is the everyday run (488 tests on 2026-12-28). The others run a slow group alone (about a
+The first is the everyday run (498 tests on 2026-12-28). The others run a slow group alone (about a
 minute, and about five minutes); run them before a merge and whenever the drive code changes. A run
 with `--filter` is not narrowed by the settings file (measured 2026-12-26 with the two
 commands above), so a filter that names a slow test runs it.

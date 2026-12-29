@@ -262,7 +262,8 @@ namespace RetroCore.Machines.Base
                     suggestDeviceTypeHandler: descriptor.HasDeviceTypes
                         ? path => provider.SuggestDeviceType(id, path) ?? descriptor.DeviceTypes![0].Id
                         : null,
-                    describeUnitHandler: unit => provider.DescribeUnit(id, unit));
+                    describeUnitHandler: unit => provider.DescribeUnit(id, unit),
+                    mediaProblemHandler: (unit, path) => provider.MediaProblem(id, unit, path));
             }
         }
 

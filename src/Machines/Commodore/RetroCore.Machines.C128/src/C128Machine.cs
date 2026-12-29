@@ -107,7 +107,7 @@ namespace RetroCore.Machines.C128
         // Commodore 1351 mouse in a control port (see the mouse option and _mouse).
         Mouse = MouseType.Commodore1351)]
     [MediaDirectory(MachineMediaType.Firmware, "ROMs", "C128 BASIC / KERNAL / CHARGEN ROM images")]
-    [MediaDirectory(MachineMediaType.Disks, "Disks", "Disk images (.d64, .d71, .d81)")]
+    [MediaDirectory(MachineMediaType.Disks, "Disks", "Disk images (.d64, .d71, .d81, .g64)")]
     [MediaDirectory(MachineMediaType.Programs, "Programs", "Programs (.prg)")]
     // Declarative ROM slots so the host ROM Manager lists + can override the (Commodore-copyright,
     // not-shipped) ROM images. The parameterless ctor resolves these via RomManager
@@ -2733,7 +2733,7 @@ namespace RetroCore.Machines.C128
             // CP/M over burst), the directory floppy and MPS printers.
             _bay = new IecDriveBay(
                 _iecBus, FirstDriveDevice, DriveCount, DriveSlotId,
-                "Commodore disk drives (devices 8-11)", new[] { ".d64", ".d71", ".d81" },
+                "Commodore disk drives (devices 8-11)", new[] { ".d64", ".d71", ".d81", ".g64" },
                 () => IecDeviceFactory.Catalogue, OnIecChanged, () => PrintersChanged?.Invoke(), hooks, DrivesAtStart);
             _realRomDrives.UseBay(_bay);
             // The drives answer storage through MachineBase like every other machine's slots: one

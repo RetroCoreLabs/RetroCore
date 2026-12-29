@@ -71,7 +71,7 @@ namespace RetroCore.Devices.IEC.Lle
         private readonly CpuMOS6502 _cpu;
 
         private GcrDisk? _disk;
-        private GcrImageWriteBack? _writeBack;
+        private IGcrWriteBack? _writeBack;
 
         // Time owed to the head, in quarter microseconds (the unit in which every zone's bit
         // cell is a whole number).
@@ -105,7 +105,7 @@ namespace RetroCore.Devices.IEC.Lle
         // Quarter microseconds since the head last wrote; starts at the limit (never wrote).
         private long _sinceLastWrite = WritePauseQuarterMicroseconds;
 
-        // True once the refusal to write side two of a disk of more than 35 tracks was logged for this disk.
+        // True once the refusal to write side two was logged for this disk.
         private bool _secondSideRefusalLogged;
 
         // Quarter microseconds left of the write-protect sensor's "disk edge passing" pulse.
@@ -183,8 +183,8 @@ namespace RetroCore.Devices.IEC.Lle
         /// </summary>
         public event Action<string, string>? ImageFileChanged;
 
-        /// <summary>The link to the image file of the mounted disk, or <c>null</c> when the disk has none.</summary>
-        public GcrImageWriteBack? WriteBack => _writeBack;
+        /// <summary>The link to the image of the mounted disk, or <c>null</c> when it has none or is a <c>.g64</c>.</summary>
+        public GcrImageWriteBack? WriteBack => _writeBack as GcrImageWriteBack;
 
         /// <summary>
         /// Whether the drive's light is lit (VIA2 port B bit 3, 1 = lit). Both ROMs clear it and set it
@@ -241,22 +241,32 @@ namespace RetroCore.Devices.IEC.Lle
         /// </param>
         public void Mount(GcrDisk? disk, CbmDiskImage? image)
         {
+            GcrImageWriteBack? writeBack = disk != null && image != null ? new GcrImageWriteBack(disk, image) : null;
+            Mount(disk, writeBack, writeProtected: writeBack != null && image!.IsReadOnly);
+        }
+
+        /// <summary>The same, with the link to the disk's file already made.</summary>
+        /// <param name="disk">The GCR disk, or <c>null</c> to eject.</param>
+        /// <param name="writeBack">Where written tracks go, or <c>null</c> when they stay in memory.</param>
+        /// <param name="writeProtected">Whether the write-protect notch is covered.</param>
+        public void Mount(GcrDisk? disk, IGcrWriteBack? writeBack, bool writeProtected)
+        {
             SaveCurrentTrack();
             _writeBack?.SaveAll();
 
             _disk = disk;
-            if (_writeBack != null)
+            if (_writeBack is GcrImageWriteBack old)
             {
-                _writeBack.ImageFileChanged -= OnImageFileChanged;
+                old.ImageFileChanged -= OnImageFileChanged;
             }
-            _writeBack = disk != null && image != null ? new GcrImageWriteBack(disk, image) : null;
-            if (_writeBack != null)
+            _writeBack = writeBack;
+            if (_writeBack is GcrImageWriteBack now)
             {
-                _writeBack.ImageFileChanged += OnImageFileChanged;
+                now.ImageFileChanged += OnImageFileChanged;
             }
             _secondSideRefusalLogged = false;
             _sinceLastWrite = WritePauseQuarterMicroseconds;
-            _writeProtected = disk != null && image != null && image.IsReadOnly;
+            _writeProtected = disk != null && writeProtected;
             if (disk != null)
             {
                 int parkTrack = disk.TrackCount >= DirectoryTrack ? DirectoryTrack : disk.TrackCount;
@@ -391,7 +401,7 @@ namespace RetroCore.Devices.IEC.Lle
             }
             else
             {
-                // Side two of a disk whose image can never hold it (more than 35 tracks) is not written:
+                // Side two of a disk whose file can never hold it (a .g64, or more than 35 tracks) is not written:
                 // the surface stays as it is, so the ROM's own check after a write fails and
                 // it reports an error, where the write would otherwise be lost at the eject.
                 bool noSecondSide = disk.Side == 1 && _writeBack != null && _writeBack.SecondSideCannotBeWritten;
@@ -399,8 +409,8 @@ namespace RetroCore.Devices.IEC.Lle
                 {
                     _secondSideRefusalLogged = true;
                     RetroCore.Common.Logger.Log(
-                        $"GCR disk: the drive tried to write side two of a disk of more than 35 tracks, '{_writeBack!.Image.BackingPath ?? "(no file)"}'. "
-                        + "A two-sided image file holds 35 tracks per side, so this disk is one-sided: side two is not written.",
+                        $"GCR disk: the drive tried to write side two of '{_writeBack!.FilePath ?? "(no file)"}'. "
+                        + "That file holds one side and cannot become a two-sided one (which is made from 35 tracks of sectors), so side two is not written.",
                         RetroCore.Common.Logger.LogLevel.Warning);
                 }
                 bool surfaceCanChange = !_writeProtected && !noSecondSide;

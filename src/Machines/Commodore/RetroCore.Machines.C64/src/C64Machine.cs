@@ -64,7 +64,7 @@ namespace RetroCore.Machines.C64
         // Commodore 1351 mouse in a control port (see the mouse option).
         Mouse = MouseType.Commodore1351)]
     [MediaDirectory(MachineMediaType.Firmware, "ROMs", "BASIC / KERNAL / CHARGEN ROM images")]
-    [MediaDirectory(MachineMediaType.Disks, "Disks", "Disk images (.d64, .d71, .d81)")]
+    [MediaDirectory(MachineMediaType.Disks, "Disks", "Disk images (.d64, .d71, .d81, .g64)")]
     [MediaDirectory(MachineMediaType.Programs, "Programs", "Programs (.prg)")]
     [MediaDirectory(MachineMediaType.Cartridges, "Cartridges", "Cartridge images (.crt)")]
     [CartridgeSupport(SupportsHotSwap = false, RequiresReset = true, FileExtensions = ".crt")]
@@ -238,7 +238,7 @@ namespace RetroCore.Machines.C64
             };
             _bay = new IecDriveBay(
                 board.SerialBus, FirstDriveDevice, DriveCount, DriveSlotId,
-                "Commodore disk drives (devices 8-11)", new[] { ".d64", ".d71", ".d81" },
+                "Commodore disk drives (devices 8-11)", new[] { ".d64", ".d71", ".d81", ".g64" },
                 () => IecDeviceFactory.Catalogue, OnIecChanged, () => PrintersChanged?.Invoke(), realRomHooks, DrivesAtStart);
             _realRomDrives.UseBay(_bay);
             Storage.RegisterSlots(_bay);

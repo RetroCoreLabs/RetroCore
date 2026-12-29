@@ -148,6 +148,10 @@ namespace RetroCore.Devices.IEC
                     // The 1581 opens its .d81 file itself and writes changed sectors into it.
                     drive1581.MountFile(path, writeProtected);
                 }
+                else if (G64Disk.HasItsName(path))
+                {
+                    ((LleGcrDriveBoard)drive).MountG64(File.ReadAllBytes(path), path, writeProtected);
+                }
                 else
                 {
                     byte[] bytes = File.ReadAllBytes(path);
@@ -189,6 +193,11 @@ namespace RetroCore.Devices.IEC
             {
                 // No file to write to, so write protected, as for the other real-ROM drives.
                 drive1581.MountBytes(bytes, readOnly: true);
+                return true;
+            }
+            if (G64Disk.IsG64(bytes))
+            {
+                ((LleGcrDriveBoard)drive).MountG64(bytes, path: null, writeProtected: true);
                 return true;
             }
             CbmDiskImage image = new CbmDiskImage(bytes);

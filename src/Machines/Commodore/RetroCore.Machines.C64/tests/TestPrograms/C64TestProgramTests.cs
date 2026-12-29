@@ -31,7 +31,7 @@ namespace RetroCore.Machines.C64.Tests.TestPrograms
     /// <c>--filter "TestCategory=C64ProgramsFailing"</c>, or some programs by name, for example
     /// <c>--filter "FullyQualifiedName~VICII/spritesteal"</c>.</para>
     /// <para>A program that needs hardware the machine lacks (NTSC, a memory expansion, the later CIA
-    /// and SID, a G64 or P64 disk) is not a test here; <see cref="ListProgramsNotRun"/> prints those with the reason.</para>
+    /// and SID, a P64 disk) is not a test here; <see cref="ListProgramsNotRun"/> prints those with the reason.</para>
     /// </remarks>
     [TestFixture]
     [Explicit("Long: about 960 programs. Run some by name.")]

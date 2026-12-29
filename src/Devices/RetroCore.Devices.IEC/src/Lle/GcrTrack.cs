@@ -64,6 +64,10 @@ namespace RetroCore.Devices.IEC.Lle
         // of the head-wrap test).
         private readonly int _bitLength;
 
+        // The bit cell time of each byte, in quarter microseconds; null when the whole track has _cell.
+        private readonly byte[]? _cellOfByte;
+        private readonly int _cell;
+
         // ── Read-head state ──
         private int _timeInCell;           // quarter microseconds into the cell, for AdvanceAtOtherRate
         private int _headBit;              // current bit offset into the stream (0.._bitLength-1)
@@ -86,7 +90,32 @@ namespace RetroCore.Devices.IEC.Lle
                 throw new ArgumentException("a GCR track must have at least one byte", nameof(rawGcr));
             }
             _bitLength = _data.Length * 8;
-            CellQuarterMicroseconds = (GcrSpeedZone.RotationMicroseconds * 4 + _bitLength / 2) / _bitLength;
+            _cell = (GcrSpeedZone.RotationMicroseconds * 4 + _bitLength / 2) / _bitLength;
+        }
+
+        /// <summary>
+        /// Construct a track whose bytes were written at known speeds. One turn then takes the time its bits
+        /// take, which can differ a little from <see cref="GcrSpeedZone.RotationMicroseconds"/>: the drive that
+        /// wrote the disk turned faster or slower.
+        /// </summary>
+        /// <param name="rawGcr">The track's GCR bytes (the head wraps around this circularly).</param>
+        /// <param name="cellOfByte">
+        /// For each byte the time of one of its bits in quarter microseconds (<see cref="GcrSpeedZone.CellQuarterMicroseconds"/>).
+        /// </param>
+        /// <exception cref="ArgumentException"><paramref name="cellOfByte"/> has another length than <paramref name="rawGcr"/>.</exception>
+        public GcrTrack(byte[] rawGcr, byte[] cellOfByte)
+            : this(rawGcr)
+        {
+            ArgumentNullException.ThrowIfNull(cellOfByte);
+            if (cellOfByte.Length != rawGcr.Length)
+            {
+                throw new ArgumentException("every byte of the track needs its speed", nameof(cellOfByte));
+            }
+            _cell = cellOfByte[0];
+            if (cellOfByte.AsSpan().ContainsAnyExcept(cellOfByte[0]))
+            {
+                _cellOfByte = cellOfByte;
+            }
         }
 
         /// <summary>The raw GCR bytes of the whole track (read-only view; the head wraps around this).</summary>
@@ -196,10 +225,18 @@ namespace RetroCore.Devices.IEC.Lle
         }
 
         /// <summary>
-        /// The time one bit cell is under the head, in quarter microseconds. The disk turns at one speed, so
-        /// it follows from the number of cells on the track.
+        /// The time the bit cell under the head takes to go by, in quarter microseconds. The disk turns at one
+        /// speed, so it follows from the number of cells on the track, unless the track was made with known speeds.
         /// </summary>
-        public int CellQuarterMicroseconds { get; }
+        public int CellQuarterMicroseconds => _cellOfByte == null ? _cell : _cellOfByte[_headBit >> 3];
+
+        /// <summary>Whether every byte of the track was written at the same speed.</summary>
+        public bool HasOneSpeed => _cellOfByte == null;
+
+        /// <summary>The time of one bit of a byte, wherever the head is.</summary>
+        /// <param name="index">The place of the byte in <see cref="RawData"/>.</param>
+        /// <returns>The time in quarter microseconds.</returns>
+        public int CellOfByte(int index) => _cellOfByte == null ? _cell : _cellOfByte[index];
 
         /// <summary>
         /// One bit as a drive reads it that is set to another bit rate than the track has: a 1 when a flux

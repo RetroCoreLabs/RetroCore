@@ -151,6 +151,9 @@ the data folder; without it the drive is not attached and the message names the 
 to such a drive always go over the serial bus. The 1541, 1571 and 1581 are tested on the C64
 (`C64RealRomDriveTests`); the CMD HD is tested on the C128 only.
 
+The real-ROM 1541 and 1571 also take `.g64` files, copies of the raw tracks that keep the copy
+protection of an original disk. SAVE writes into the file, as with a `.d64`. The other drives refuse them and say why.
+
 ### Folder as a disk
 
 Point a drive at a host folder (the **Folder…** button, or mount a directory path)
