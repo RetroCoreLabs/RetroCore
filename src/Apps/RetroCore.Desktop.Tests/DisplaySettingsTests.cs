@@ -339,13 +339,13 @@ namespace RetroCore.Desktop.Tests
 
         /// <summary>
         /// The screens option reaches exactly the machines with more than one screen, through the
-        /// interface that says so: the C128, never a single-screen machine. The Sun-3/60 has one
-        /// screen in use at a time (Sun-3 DOCS/TODO-TWO-SCREENS.md).
+        /// interface that says so: the C128 and the Sun-3/60, never a single-screen machine. The
+        /// Sun-3/60 shows its built-in screen and the card in its P4 connector at the same time.
         /// </summary>
         /// <param name="machineType">The machine class.</param>
         /// <param name="expected">How many times the option must be listed.</param>
         [TestCase(typeof(RetroCore.Machines.C128.C128Machine), 1)]
-        [TestCase(typeof(RetroCore.Machines.Sun3.Sun3Machine), 0)]
+        [TestCase(typeof(RetroCore.Machines.Sun3.Sun3Machine), 1)]
         [TestCase(typeof(RetroCore.Machines.Sun2.Sun2Machine), 0)]
         [TestCase(typeof(RetroCore.Machines.MacClassic.MacClassicMachine), 0)]
         public void ScreensOption_IsOnMultiScreenMachinesOnly(System.Type machineType, int expected)

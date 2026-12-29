@@ -14,7 +14,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 using RetroCore.Abstractions.Machines;
-using RetroCore.Machines.Sun3;
+using RetroCore.Machines.MacIIci;
 using RetroCore.Desktop.Controls;
 
 using NUnit.Framework;
@@ -26,7 +26,8 @@ namespace RetroCore.Desktop.Tests.Avalonia
     /// hands the machine the bare value.
     /// </summary>
     /// <remarks>
-    /// Uses the real Sun-3 <c>display</c> option, the one the descriptions were asked for.
+    /// Uses the real <c>monitor</c> option of the Macintosh IIci: its values have descriptions and no
+    /// plain-words names, so an entry must show the value itself.
     /// </remarks>
     [TestFixture]
     public class OptionChoiceComboTests
@@ -34,20 +35,20 @@ namespace RetroCore.Desktop.Tests.Avalonia
         [AvaloniaTest]
         public void ChosenValue_IsTheBareValue_NotTheDescription()
         {
-            MachineOptionDescriptor display = Sun3Display();
-            ComboBox combo = OptionChoiceCombo.Build(display, "cgfour");
+            MachineOptionDescriptor monitor = MacIIciMonitor();
+            ComboBox combo = OptionChoiceCombo.Build(monitor, MacIIciMachine.Monitor12InchColour);
 
-            Assert.That(OptionChoiceCombo.ReadValue(combo), Is.EqualTo("cgfour"));
+            Assert.That(OptionChoiceCombo.ReadValue(combo), Is.EqualTo("12-inch-colour"));
 
             combo.SelectedIndex = 0;
-            Assert.That(OptionChoiceCombo.ReadValue(combo), Is.EqualTo(display.Values[0]));
+            Assert.That(OptionChoiceCombo.ReadValue(combo), Is.EqualTo(monitor.Values[0]));
         }
 
         [AvaloniaTest]
         public void UnknownCurrentValue_SelectsTheFirstEntry()
         {
-            MachineOptionDescriptor display = Sun3Display();
-            ComboBox combo = OptionChoiceCombo.Build(display, "not-a-card");
+            MachineOptionDescriptor monitor = MacIIciMonitor();
+            ComboBox combo = OptionChoiceCombo.Build(monitor, "not-a-monitor");
 
             Assert.That(combo.SelectedIndex, Is.EqualTo(0));
         }
@@ -75,17 +76,17 @@ namespace RetroCore.Desktop.Tests.Avalonia
         [AvaloniaTest]
         public void Entry_ShowsTheValue_AndItsDescriptionUnderIt()
         {
-            MachineOptionDescriptor display = Sun3Display();
-            ComboBox combo = OptionChoiceCombo.Build(display, "cgsix");
+            MachineOptionDescriptor monitor = MacIIciMonitor();
+            ComboBox combo = OptionChoiceCombo.Build(monitor, MacIIciMachine.Monitor15InchPortraitMono);
 
             int index = combo.SelectedIndex;
             Control? drawn = combo.ItemTemplate!.Build(combo.SelectedItem);
             StackPanel panel = (StackPanel)drawn!;
 
             Assert.That(panel.Children.Count, Is.EqualTo(2));
-            Assert.That(((TextBlock)panel.Children[0]).Text, Is.EqualTo("cgsix"));
-            Assert.That(((TextBlock)panel.Children[1]).Text, Is.EqualTo(display.ValueDescriptions[index]));
-            Assert.That(((TextBlock)panel.Children[1]).Text, Does.Contain("colour card"));
+            Assert.That(((TextBlock)panel.Children[0]).Text, Is.EqualTo("15-inch-portrait-mono"));
+            Assert.That(((TextBlock)panel.Children[1]).Text, Is.EqualTo(monitor.ValueDescriptions[index]));
+            Assert.That(((TextBlock)panel.Children[1]).Text, Does.Contain("640 x 870"));
         }
 
         [AvaloniaTest]
@@ -107,23 +108,23 @@ namespace RetroCore.Desktop.Tests.Avalonia
         [AvaloniaTest]
         public void TheClosedDropdown_ShowsTheNewChoice()
         {
-            ComboBox combo = OptionChoiceCombo.Build(Sun3Display(), "cgfour");
+            ComboBox combo = OptionChoiceCombo.Build(MacIIciMonitor(), MacIIciMachine.Monitor12InchColour);
             Window window = new Window { Content = combo, Width = 700, Height = 300 };
             window.Show();
             try
             {
                 Dispatcher.UIThread.RunJobs();
-                Assert.That(ShownTexts(combo), Does.Contain("cgfour"), "precondition: the first choice is drawn");
+                Assert.That(ShownTexts(combo), Does.Contain("12-inch-colour"), "precondition: the first choice is drawn");
 
                 int next = -1;
                 for (int i = 0; i < combo.Items.Count; i++)
                 {
-                    if (((OptionChoiceCombo.OptionChoice)combo.Items[i]!).Value == "cgsix") next = i;
+                    if (((OptionChoiceCombo.OptionChoice)combo.Items[i]!).Value == MacIIciMachine.Monitor15InchPortraitMono) next = i;
                 }
                 combo.SelectedIndex = next;
                 Dispatcher.UIThread.RunJobs();
 
-                Assert.That(ShownTexts(combo), Does.Contain("cgsix").And.Not.Contain("cgfour"));
+                Assert.That(ShownTexts(combo), Does.Contain("15-inch-portrait-mono").And.Not.Contain("12-inch-colour"));
             }
             finally
             {
@@ -171,19 +172,19 @@ namespace RetroCore.Desktop.Tests.Avalonia
         }
 
         /// <summary>
-        /// The Sun-3 machine's <c>display</c> option, as the config window receives it.
+        /// The Macintosh IIci's <c>monitor</c> option, as the config window receives it.
         /// </summary>
         /// <returns>
         /// The descriptor.
         /// </returns>
-        private static MachineOptionDescriptor Sun3Display()
+        private static MachineOptionDescriptor MacIIciMonitor()
         {
-            IReadOnlyList<MachineOptionDescriptor> options = MachineOptionParser.GetOptions(typeof(Sun3Machine));
+            IReadOnlyList<MachineOptionDescriptor> options = MachineOptionParser.GetOptions(typeof(MacIIciMachine));
             for (int i = 0; i < options.Count; i++)
             {
-                if (options[i].Name == "display") return options[i];
+                if (options[i].Name == MacIIciMachine.MonitorOption) return options[i];
             }
-            Assert.Fail("The Sun-3 has no display option.");
+            Assert.Fail("The Macintosh IIci has no monitor option.");
             return null!;
         }
     }
