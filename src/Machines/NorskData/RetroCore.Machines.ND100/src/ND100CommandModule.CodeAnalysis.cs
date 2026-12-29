@@ -45,7 +45,7 @@ namespace RetroCore.Machines.ND100
         /// <param name="execute">Also run the code, as the old ANALYZEH did.</param>
         /// <param name="max">With <paramref name="execute"/>: the most instructions to run.</param>
         /// <param name="ctx">Context.</param>
-        [Command("analysis.run", Description = "Read the code in an address range without running it: 'analysis.run START END'. With --execute it then RUNS the code from START to find more; only the program counter is put back after the run.", RequiresMachineThread = true)]
+        [Command("analysis.run", Category = CommandCategories.Debugger, Description = "Read the code in an address range without running it: 'analysis.run START END'. With --execute it then RUNS the code from START to find more; only the program counter is put back after the run.", RequiresMachineThread = true)]
         public void AnalyzeStatic(
             [Arg(Name = "start", Description = "First address of the range.", Required = false)] string? start,
             [Arg(Name = "end", Description = "Last address of the range.", Required = false)] string? end,
@@ -193,7 +193,7 @@ namespace RetroCore.Machines.ND100
         /// CFG command - Display control flow graph
         /// </summary>
         /// <param name="ctx">Context.</param>
-        [Command("analysis.flow", Description = "Show where control goes from each place, from the last analysis.", RequiresMachineThread = true)]
+        [Command("analysis.flow", Category = CommandCategories.Debugger, Description = "Show where control goes from each place, from the last analysis.", RequiresMachineThread = true)]
         public void ShowCfg(ICommandContext ctx)
         {
             AnalysisState? state = AnalysisWithResult(ctx);
@@ -249,7 +249,7 @@ namespace RetroCore.Machines.ND100
         /// </summary>
         /// <param name="address">The address.</param>
         /// <param name="ctx">Context.</param>
-        [Command("analysis.xref", Description = "Show which places refer to an address and what it refers to, from the last analysis: 'analysis.xref ADDRESS'.", RequiresMachineThread = true)]
+        [Command("analysis.xref", Category = CommandCategories.Debugger, Description = "Show which places refer to an address and what it refers to, from the last analysis: 'analysis.xref ADDRESS'.", RequiresMachineThread = true)]
         public void ShowCrossRefs(
             [Arg(Name = "address", Description = "The address.", Required = false)] string? address,
             ICommandContext ctx)
@@ -320,7 +320,7 @@ namespace RetroCore.Machines.ND100
         /// SYMBOLS command - List all discovered symbols
         /// </summary>
         /// <param name="ctx">Context.</param>
-        [Command("analysis.symbols", Description = "List the symbols the last analysis found.", RequiresMachineThread = true)]
+        [Command("analysis.symbols", Category = CommandCategories.Debugger, Description = "List the symbols the last analysis found.", RequiresMachineThread = true)]
         public void ShowAnalysisSymbols(ICommandContext ctx)
         {
             AnalysisState? state = AnalysisWithResult(ctx);
@@ -354,7 +354,7 @@ namespace RetroCore.Machines.ND100
         /// COVERAGE command - Show code coverage from hybrid analysis
         /// </summary>
         /// <param name="ctx">Context.</param>
-        [Command("analysis.coverage", Description = "Show how much of the analysed code the last 'analysis.run --execute' reached.", RequiresMachineThread = true)]
+        [Command("analysis.coverage", Category = CommandCategories.Debugger, Description = "Show how much of the analysed code the last 'analysis.run --execute' reached.", RequiresMachineThread = true)]
         public void ShowCoverage(ICommandContext ctx)
         {
             ND100Machine? machine = Machine(ctx);
@@ -397,7 +397,7 @@ namespace RetroCore.Machines.ND100
         /// </summary>
         /// <param name="threshold">How often a place must have run to be listed; 100 when not given.</param>
         /// <param name="ctx">Context.</param>
-        [Command("analysis.hotspots", Description = "Show the places the last 'analysis.run --execute' went through most often: 'analysis.hotspots [THRESHOLD]'.", RequiresMachineThread = true)]
+        [Command("analysis.hotspots", Category = CommandCategories.Debugger, Description = "Show the places the last 'analysis.run --execute' went through most often: 'analysis.hotspots [THRESHOLD]'.", RequiresMachineThread = true)]
         public void ShowHotspots(
             [Arg(Name = "threshold", Description = "How often a place must have run. 100 when not given.", Required = false)] string? threshold,
             ICommandContext ctx)
@@ -449,7 +449,7 @@ namespace RetroCore.Machines.ND100
         /// </summary>
         /// <param name="address">The address of one indirect instruction; nothing lists all.</param>
         /// <param name="ctx">Context.</param>
-        [Command("analysis.indirect", Description = "Show where indirect jumps and calls went in the last 'analysis.run --execute': 'analysis.indirect [ADDRESS]'.", RequiresMachineThread = true)]
+        [Command("analysis.indirect", Category = CommandCategories.Debugger, Description = "Show where indirect jumps and calls went in the last 'analysis.run --execute': 'analysis.indirect [ADDRESS]'.", RequiresMachineThread = true)]
         public void ResolveIndirect(
             [Arg(Name = "address", Description = "The address of one indirect instruction. Nothing: all.", Required = false)] string? address,
             ICommandContext ctx)
@@ -522,7 +522,7 @@ namespace RetroCore.Machines.ND100
         /// DEADCODE command - Find unreachable code
         /// </summary>
         /// <param name="ctx">Context.</param>
-        [Command("analysis.deadcode", Description = "List code in the analysed range that nothing reaches.", RequiresMachineThread = true)]
+        [Command("analysis.deadcode", Category = CommandCategories.Debugger, Description = "List code in the analysed range that nothing reaches.", RequiresMachineThread = true)]
         public void FindDeadCode(ICommandContext ctx)
         {
             AnalysisState? state = AnalysisWithResult(ctx);
@@ -596,7 +596,7 @@ namespace RetroCore.Machines.ND100
         /// STRINGS command - Find string literals
         /// </summary>
         /// <param name="ctx">Context.</param>
-        [Command("analysis.strings", Description = "List the text strings the last analysis found in data.", RequiresMachineThread = true)]
+        [Command("analysis.strings", Category = CommandCategories.Debugger, Description = "List the text strings the last analysis found in data.", RequiresMachineThread = true)]
         public void FindStrings(ICommandContext ctx)
         {
             AnalysisState? state = AnalysisWithResult(ctx);
@@ -643,7 +643,7 @@ namespace RetroCore.Machines.ND100
         /// BLOCKS command - Show basic blocks
         /// </summary>
         /// <param name="ctx">Context.</param>
-        [Command("analysis.blocks", Description = "List the code blocks the last analysis found.", RequiresMachineThread = true)]
+        [Command("analysis.blocks", Category = CommandCategories.Debugger, Description = "List the code blocks the last analysis found.", RequiresMachineThread = true)]
         public void ShowBasicBlocks(ICommandContext ctx)
         {
             AnalysisState? state = AnalysisWithResult(ctx);
@@ -699,7 +699,7 @@ namespace RetroCore.Machines.ND100
         /// AOPTS command - Show/set analysis options
         /// </summary>
         /// <param name="ctx">Context.</param>
-        [Command("analysis.options", Description = "Show the state of the code analysis and its commands.", RequiresMachineThread = true)]
+        [Command("analysis.options", Category = CommandCategories.Debugger, Description = "Show the state of the code analysis and its commands.", RequiresMachineThread = true)]
         public void AnalysisOptions(ICommandContext ctx)
         {
             ND100Machine? machine = Machine(ctx);

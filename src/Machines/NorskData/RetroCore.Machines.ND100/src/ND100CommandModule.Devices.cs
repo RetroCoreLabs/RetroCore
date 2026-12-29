@@ -22,7 +22,7 @@ namespace RetroCore.Machines.ND100
         /// </summary>
         /// <param name="ctx">Context.</param>
         /// <remarks>As the old command, this needs no machine.</remarks>
-        [Command("device.types", Description = "List the card types 'device.add' takes for the ND-100.")]
+        [Command("device.types", Category = CommandCategories.Media, Description = "List the card types 'device.add' takes for the ND-100.")]
         public void DeviceTypes(ICommandContext ctx)
         {
             ctx.Output.WriteLine("");
@@ -59,7 +59,7 @@ namespace RetroCore.Machines.ND100
         /// Command: device list
         /// </summary>
         /// <param name="ctx">Context.</param>
-        [Command("device.list", Description = "List the cards of the ND-100: index, name, address, interrupt level, ident code, type.", RequiresMachineThread = true)]
+        [Command("device.list", Category = CommandCategories.Media, Description = "List the cards of the ND-100: index, name, address, interrupt level, ident code, type.", RequiresMachineThread = true)]
         public void DeviceList(ICommandContext ctx)
         {
             ND100Machine? machine = Machine(ctx);
@@ -107,7 +107,7 @@ namespace RetroCore.Machines.ND100
         /// As in the old program, a card cannot be taken out of a machine that is built: the
         /// command says so as an error and changes nothing.
         /// </remarks>
-        [Command("device.remove", Description = "Take a card out of the ND-100. Not possible: cards can only be added. The command says so.")]
+        [Command("device.remove", Category = CommandCategories.Media, Description = "Take a card out of the ND-100. Not possible: cards can only be added. The command says so.")]
         public void DeviceRemove(
             [Arg(Name = "index", Description = "The card's index in the list of 'device.list'.", Required = false)] string index,
             ICommandContext ctx)

@@ -32,7 +32,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
     /// The host supplies the <see cref="IMachineSession"/> and
     /// <see cref="IMachineCatalogue"/> via constructor injection.
     /// </summary>
-    [CommandModule(Name = "machine", Description = "Machine catalogue + lifecycle — list, info, start, stop, switch, current, rescan.")]
+    [CommandModule(Name = "machine", Category = CommandCategories.Machine, Description = "Machine catalogue + lifecycle — list, info, start, stop, switch, current, rescan.")]
     public sealed class MachineCommandModule
     {
         // The device numbers each sort of IEC device may take, for the machine.iec help texts
@@ -846,7 +846,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
 
         /// <summary>List every storage slot the attached machine exposes, with current mount status.</summary>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("machine.slots", Description = "List storage slots (floppy / hdd / cart / tape / etc.) on the attached machine, with mount status.")]
+        [Command("machine.slots", Category = CommandCategories.Media, Description = "List storage slots (floppy / hdd / cart / tape / etc.) on the attached machine, with mount status.")]
         public void Slots(ICommandContext ctx)
         {
             if (!_session.IsAttached || _session.Current is not IStorageMountable mountable)
@@ -942,7 +942,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
 
         /// <summary>List the IEC device catalogue and the current bus occupants.</summary>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("machine.iec.list",
+        [Command("machine.iec.list", Category = CommandCategories.Media,
             Description = "List the IEC device catalogue and the current bus occupants (device -> kind). Disk images are still mounted with machine.mount.",
             DetailedHelp =
                 "Shows two tables for the attached Commodore machine:\n" +
@@ -990,7 +990,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <param name="device">The IEC device number (drives 8-11, the CMD HD 8-30, printers 4-7).</param>
         /// <param name="kind">The device kind id (see <c>machine.iec.list</c>).</param>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("machine.iec.attach",
+        [Command("machine.iec.attach", Category = CommandCategories.Media,
             Description = "Attach an IEC device kind at a bus address (e.g. machine.iec.attach 8 lle1571). Mount a disk afterwards with machine.mount.",
             DetailedHelp =
                 "Places a device kind on the Commodore serial bus at <device>. Attaching a\n" +
@@ -1076,7 +1076,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <summary>Detach the IEC device at a bus address; the number is empty afterwards.</summary>
         /// <param name="device">The IEC device number to detach.</param>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("machine.iec.detach",
+        [Command("machine.iec.detach", Category = CommandCategories.Media,
             Description = "Detach the IEC device at a bus address; the number is empty afterwards.",
             DetailedHelp =
                 "Takes away whatever kind sits at <device>. Nothing takes its place: a program\n" +
@@ -1112,7 +1112,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <param name="device">The device, or empty for all.</param>
         /// <param name="json">True to answer in JSON.</param>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("machine.iec.state",
+        [Command("machine.iec.state", Category = CommandCategories.Media,
             Description = "Show each device on the IEC bus as it is now: its disk, and for a drive with its real ROM the track and side of the head, the motor and the lights. machine.iec.state 8 shows one.",
             DetailedHelp =
                 "Read at the moment the command runs. The built-in drives (1541, 1571, 1581, dir)\n" +
@@ -1208,7 +1208,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <param name="device">The IEC device number.</param>
         /// <param name="button">The button's id; empty to list them.</param>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("machine.iec.press",
+        [Command("machine.iec.press", Category = CommandCategories.Media,
             Description = "Press a button on the front of a drive that has some (the CMD HD: reset, swap8, swap9, writeprotect, install, configure). With no button: list them and the lamps.",
             DetailedHelp =
                 "The device number is the one the drive is attached on, as machine.iec.list shows it,\n" +
@@ -1281,7 +1281,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <summary>Show or set how the machine moves bytes over its IEC bus (fast trap vs bit-level).</summary>
         /// <param name="mode">Empty to show the current mode, or <c>fast</c> / <c>bitlevel</c> to set it.</param>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("machine.iec.mode",
+        [Command("machine.iec.mode", Category = CommandCategories.Media,
             Description = "Show or set the IEC transport: 'fast' (KERNAL LOAD trap) or 'bitlevel' (authentic bit-banged serial bus).",
             DetailedHelp =
                 "With no argument, prints the current IEC transport mode.\n" +
@@ -1341,7 +1341,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
 
         /// <summary>List the captured printer devices the attached machine exposes.</summary>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("machine.print.list",
+        [Command("machine.print.list", Category = CommandCategories.Media,
             Description = "List the captured printer devices on the attached machine (index -> name, captured lines).",
             DetailedHelp =
                 "Transport-neutral: shows every printer the machine exposes regardless of how\n" +
@@ -1375,7 +1375,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <param name="index">Printer index (see <c>machine.print.list</c>).</param>
         /// <param name="path">Destination file path.</param>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("machine.print.save",
+        [Command("machine.print.save", Category = CommandCategories.Media,
             Description = "Save a captured printer's output to a file (.pdf -> PDF, otherwise plain text).",
             DetailedHelp =
                 "The file extension picks the format: a path ending in .pdf renders the captured\n" +
@@ -1426,7 +1426,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <summary>Clear a captured printer's output.</summary>
         /// <param name="index">Printer index (see <c>machine.print.list</c>).</param>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("machine.print.clear", Description = "Clear a captured printer's output (see machine.print.list for the index).")]
+        [Command("machine.print.clear", Category = CommandCategories.Media, Description = "Clear a captured printer's output (see machine.print.list for the index).")]
         public void PrintClear(
             [Arg(Name = "index", Description = "Printer index (see machine.print.list).")] string index,
             ICommandContext ctx)
@@ -1540,7 +1540,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <param name="ctx">
         /// Dispatch context.
         /// </param>
-        [Command("machine.print.models", Description = "List the printer models (id, name, the cables it can be on) for machine.print.setup model=ID.")]
+        [Command("machine.print.models", Category = CommandCategories.Media, Description = "List the printer models (id, name, the cables it can be on) for machine.print.setup model=ID.")]
         public void PrintModels(ICommandContext ctx)
         {
             PrinterModelCatalogue catalogue = PrinterModelCatalogue.FromLoadedAssemblies();
@@ -1683,7 +1683,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <param name="ctx">
         /// Dispatch context.
         /// </param>
-        [Command("machine.controller.ports",
+        [Command("machine.controller.ports", Category = CommandCategories.Input,
             Description = "List the attached machine's controller ports: what each is (switches, analog stick, paddle; fire buttons; range), its input source, and what the machine sees on it now.",
             DetailedHelp =
                 "One line per port:\n" +
@@ -1733,7 +1733,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <param name="ctx">
         /// Dispatch context.
         /// </param>
-        [Command("machine.cartridge.press",
+        [Command("machine.cartridge.press", Category = CommandCategories.Media,
             Description = "Press a button on the inserted cartridge, such as Freeze on a C64 Action Replay. With no name: list its buttons.",
             RequiresMachineThread = true)]
         public void PressCartridgeButton(
@@ -1770,7 +1770,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <param name="ctx">
         /// Dispatch context.
         /// </param>
-        [Command("machine.screen.text",
+        [Command("machine.screen.text", Category = CommandCategories.ScreenAndSound,
             Description = "Show the text on the attached machine's screen, row by row, read from its display memory (a debug read: the machine does not notice). For scripts, tests and MCP.",
             DetailedHelp =
                 "Prints one line per text row, top first, between two lines of dashes.\n" +
@@ -1870,7 +1870,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <param name="slot">Optional slot id to override (e.g. <c>system</c>, <c>video</c>).</param>
         /// <param name="path">File path to load into <paramref name="slot"/>. Required when <paramref name="slot"/> is given.</param>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("machine.rom", Description = "List the attached machine's ROM slots + state, or load a file into a slot: machine.rom <slot> <path>.")]
+        [Command("machine.rom", Category = CommandCategories.Media, Description = "List the attached machine's ROM slots + state, or load a file into a slot: machine.rom <slot> <path>.")]
         public void Rom(
             [Arg(Name = "slot", Description = "Slot id to override (e.g. system, video). Omit to just list slots.", Required = false)] string slot,
             [Arg(Name = "path", Description = "File to load into the slot. Required when <slot> is given.", Required = false)] string path,
@@ -1957,7 +1957,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// </summary>
         /// <param name="controller">The one controller to show. Omit for all.</param>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("machine.controllers", Description = "List storage controllers on the attached machine and their units / mount status.")]
+        [Command("machine.controllers", Category = CommandCategories.Media, Description = "List storage controllers on the attached machine and their units / mount status.")]
         public void Controllers(
             [Arg(Name = "controller", Description = "Show this controller only. Omit for all.", Required = false)] string controller,
             ICommandContext ctx)
@@ -2083,7 +2083,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <param name="model">Drive model for a device type that comes in several (a SCSI disk: Sun3Disk, Micropolis1375, ...); empty for the type's default.</param>
         /// <param name="keep">False: for this run only. Else the disk is noted in the running settings, as a mount in the window is; machine.setup.save saves them.</param>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("machine.mount", Description = "Mount a file into a storage slot on the attached machine (floppy / hdd / cart / tape / ROM).", RequiresMachineThread = true)]
+        [Command("machine.mount", Category = CommandCategories.Media, Description = "Mount a file into a storage slot on the attached machine (floppy / hdd / cart / tape / ROM).", RequiresMachineThread = true)]
         public void Mount(
             [Arg(Name = "slot", Description = "Slot id — see machine.slots.")] string slot,
             [Arg(Name = "path", Description = "Path to the media file, or a file name alone to take it from the machine's media folder for that kind of device.")] string path,
@@ -2224,7 +2224,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// </remarks>
         /// <param name="path">Absolute or working-directory-relative path to the file.</param>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("machine.load", Description = "Load a file with the attached machine's own loader: a program, snapshot, tape or disk, by file type. Nothing is typed; to type a text file use kb.load.", RequiresMachineThread = true)]
+        [Command("machine.load", Category = CommandCategories.Media, Description = "Load a file with the attached machine's own loader: a program, snapshot, tape or disk, by file type. Nothing is typed; to type a text file use kb.load.", RequiresMachineThread = true)]
         public void Load(
             [Arg(Name = "path", Description = "Path to the file to load.")] string path,
             ICommandContext ctx)
@@ -2294,7 +2294,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <param name="size">Size id from the list (for the PC/AT, the drive type number).</param>
         /// <param name="vhd">true: a fixed VHD (the disk bytes plus a 512-byte trailer with the geometry). Default: a raw image.</param>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("machine.newdisk", Description = "Create a new, empty disk image at exactly a size the drive offers (it never grows afterwards). Without --size, list the sizes.")]
+        [Command("machine.newdisk", Category = CommandCategories.Media, Description = "Create a new, empty disk image at exactly a size the drive offers (it never grows afterwards). Without --size, list the sizes.")]
         public void NewDisk(
             [Arg(Name = "slot", Description = "Slot id — see machine.slots.")] string slot,
             [Arg(Name = "path", Description = "The new file, or a bare file name for the slot's media folder. Omit to list the sizes.", Required = false)] string path,
@@ -2382,7 +2382,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <param name="unit">Unit number within the slot (default 0).</param>
         /// <param name="keep">False: for this run only. Else the running settings note that the drive is empty.</param>
         /// <param name="ctx">Dispatch context.</param>
-        [Command("machine.unmount", Description = "Unmount a storage slot on the attached machine.", RequiresMachineThread = true)]
+        [Command("machine.unmount", Category = CommandCategories.Media, Description = "Unmount a storage slot on the attached machine.", RequiresMachineThread = true)]
         public void Unmount(
             [Arg(Name = "slot", Description = "Slot id — see machine.slots.")] string slot,
             [Opt(Name = "unit", Description = "Unit number within the slot (default 0).")] string unit,

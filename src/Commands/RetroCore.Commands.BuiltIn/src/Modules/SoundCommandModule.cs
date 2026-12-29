@@ -40,6 +40,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
     /// </remarks>
     [CommandModule(
         Name = "sound",
+        Category = CommandCategories.ScreenAndSound,
         Description = "Generic sound-chip commands (active when the attached machine has any ISoundChip).",
         RequireCapabilities = new[] { "chip:ISoundChip" })]
     public sealed class SoundCommandModule

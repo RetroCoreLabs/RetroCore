@@ -17,7 +17,7 @@ namespace RetroCore.Hosting.Machines.Input
     /// machine, for example <c>mouse.capture off</c> in the .ini of a machine whose software follows
     /// the free host pointer better.
     /// </summary>
-    [CommandModule(Name = "mouse.capture", Description = "When the machine takes the mouse: on a click in its picture, when the pointer moves into it, or never; Ctrl+Alt+G gives it back.")]
+    [CommandModule(Name = "mouse.capture", Category = CommandCategories.Input, Description = "When the machine takes the mouse: on a click in its picture, when the pointer moves into it, or never; Ctrl+Alt+G gives it back.")]
     public sealed class MouseCaptureCommandModule
     {
         private readonly PointerCapture _capture;

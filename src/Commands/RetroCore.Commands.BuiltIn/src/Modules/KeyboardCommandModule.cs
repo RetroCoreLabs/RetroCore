@@ -29,7 +29,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
     ///  - TEXT (characters): <c>kb.queue</c>/<c>kb.type</c>, <c>kb.enter</c>, <c>kb.paste</c>, <c>kb.load</c> (a text file) — typewriter-style, routed via <see cref="MachineInputHelper"/> (matrix → <c>QueueChar</c>, latch → <see cref="PasteQueue"/>).
     ///  - KEY CHORDS (physical keys held together): <c>kb.keys</c>/<c>kb.chord</c> — driven straight through <see cref="IInputMachine.KeyDown"/> / <see cref="IInputMachine.KeyUp"/> so firmware hot-keys (CTRL+ALT+ESC, CTRL+ALT+DEL) reach the guest even when the host OS would intercept the live keystrokes.
     /// </remarks>
-    [CommandModule(Name = "kb", Description = "Keyboard injection — type text or paste the clipboard into the attached machine from the CLI overlay.")]
+    [CommandModule(Name = "kb", Category = CommandCategories.Input, Description = "Keyboard injection — type text or paste the clipboard into the attached machine from the CLI overlay.")]
     public sealed class KeyboardCommandModule
     {
         private readonly IMachineSession? _session;

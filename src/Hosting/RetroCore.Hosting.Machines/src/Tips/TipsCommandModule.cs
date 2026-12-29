@@ -14,7 +14,7 @@ namespace RetroCore.Hosting.Machines.Tips
     /// that used to flood the overlay at startup. Now hidden behind a
     /// command so the opening prompt stays readable.
     /// </summary>
-    [CommandModule(Name = "tips", Description = "Hints on keyboard, clipboard, drag-drop, debugging, and machine quirks.")]
+    [CommandModule(Name = "tips", Category = CommandCategories.Program, Description = "Hints on keyboard, clipboard, drag-drop, debugging, and machine quirks.")]
     public sealed class TipsCommandModule
     {
         /// <summary>Print the tips block.</summary>

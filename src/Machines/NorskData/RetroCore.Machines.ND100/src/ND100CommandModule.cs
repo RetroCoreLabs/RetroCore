@@ -41,6 +41,7 @@ namespace RetroCore.Machines.ND100
     /// </remarks>
     [CommandModule(
         Name = "nd100",
+        Category = CommandCategories.ThisMachine,
         Description = "Norsk Data ND-100 set-up: CPU type and memory, cards, TCP lines, drives and boot (active only when an ND-100 is attached).",
         RequireContextType = typeof(ND100Machine))]
     public sealed partial class ND100CommandModule
@@ -180,7 +181,7 @@ namespace RetroCore.Machines.ND100
         /// Enter is pressed. The question is asked before the work goes to the machine's thread, so
         /// the machine does not stand still while the menu waits.
         /// </remarks>
-        [Command("device.add", Description = "Put a card in the ND-100: device.add TERM 8 --port=9000 | HDLC 1 --listen=1360 | HDLC 2 --connect=host:4000 | HDLC 1 --serial=COM10[:baud] | SYNCMODEM 0 --listen=2780 --bitrate=4800 | ETH 0 --net=... | SMD 0 | FX 0 | HD 0 | SCSI 0 | ND5000 0 --cpus=1 | ND500 0 --cpus=1. TERM also takes --baud= --txfifo= --rxfifo=. ETH --net=select shows a menu of the network cards.")]
+        [Command("device.add", Category = CommandCategories.Media, Description = "Put a card in the ND-100: device.add TERM 8 --port=9000 | HDLC 1 --listen=1360 | HDLC 2 --connect=host:4000 | HDLC 1 --serial=COM10[:baud] | SYNCMODEM 0 --listen=2780 --bitrate=4800 | ETH 0 --net=... | SMD 0 | FX 0 | HD 0 | SCSI 0 | ND5000 0 --cpus=1 | ND500 0 --cpus=1. TERM also takes --baud= --txfifo= --rxfifo=. ETH --net=select shows a menu of the network cards.")]
         public void DeviceAdd(
             [Arg(Name = "type", Description = "Card type: TERM, HDLC, SYNCMODEM, SMD, HD, FX, SCSI, ETH, ND500, ND5000 and the others the machine knows.", Required = true)] string type,
             [Arg(Name = "number", Description = "The card's number (which one of its kind).", Required = true)] string number,
@@ -439,7 +440,7 @@ namespace RetroCore.Machines.ND100
         /// <param name="port">The TCP port.</param>
         /// <param name="name">A name for the server.</param>
         /// <param name="ctx">Context.</param>
-        [Command("connection.serve", Description = "Start a TCP (Telnet) server on a port and give it a name. Not needed for a terminal: device.add TERM n --port=P, connection.port and console.serve open the port themselves.", RequiresMachineThread = true)]
+        [Command("connection.serve", Category = CommandCategories.Console, Description = "Start a TCP (Telnet) server on a port and give it a name. Not needed for a terminal: device.add TERM n --port=P, connection.port and console.serve open the port themselves.", RequiresMachineThread = true)]
         public void TcpStart(
             [Arg(Name = "port", Description = "TCP port, 1 to 65535.", Required = true)] string port,
             [Opt(Name = "name", Description = "A name for the server (shown in lists).")] string name,
@@ -469,7 +470,7 @@ namespace RetroCore.Machines.ND100
         /// <summary>Puts the console terminal on a TCP port.</summary>
         /// <param name="port">The TCP port, or <c>off</c>.</param>
         /// <param name="ctx">Context.</param>
-        [Command("console.serve", Description = "Make the console terminal (IOX 0300) reachable on a TCP port, move it to another port, or take it off with console.serve off.", RequiresMachineThread = true)]
+        [Command("console.serve", Category = CommandCategories.Console, Description = "Make the console terminal (IOX 0300) reachable on a TCP port, move it to another port, or take it off with console.serve off.", RequiresMachineThread = true)]
         public void TcpConsole(
             [Arg(Name = "port", Description = "TCP port, 1 to 65535, or off.", Required = true)] string port,
             ICommandContext ctx)
@@ -481,7 +482,7 @@ namespace RetroCore.Machines.ND100
         /// <param name="terminal">The terminal's number, as <c>device.add TERM</c> takes it.</param>
         /// <param name="port">The TCP port, or <c>off</c>.</param>
         /// <param name="ctx">Context.</param>
-        [Command("connection.port", Description = "Put a terminal of the ND-100 on a TCP port, move it to another port, or take it off: connection.port 5 9005 | connection.port 5 off. Terminal 1 is the console. A caller on the old port is hung up.", RequiresMachineThread = true)]
+        [Command("connection.port", Category = CommandCategories.Console, Description = "Put a terminal of the ND-100 on a TCP port, move it to another port, or take it off: connection.port 5 9005 | connection.port 5 off. Terminal 1 is the console. A caller on the old port is hung up.", RequiresMachineThread = true)]
         public void ConnectionPort(
             [Arg(Name = "terminal", Description = "The terminal's number, as device.add TERM takes it. 1 is the console.", Required = true)] string terminal,
             [Arg(Name = "port", Description = "TCP port, 1 to 65535, or off.", Required = true)] string port,
@@ -526,7 +527,7 @@ namespace RetroCore.Machines.ND100
         /// <param name="device">The drive, by its ND name.</param>
         /// <param name="file">The file; for a SCSI unit it may start with what the unit is.</param>
         /// <param name="ctx">Context.</param>
-        [Command("device.attach", Description = "Put a file in a drive by the drive's ND name: device.attach HD0 disk.img | FD0 floppy.img | SMD0 pack.img | SI0 tape:backup.tap. The card must be in the machine first (device.add).", RequiresMachineThread = true)]
+        [Command("device.attach", Category = CommandCategories.Media, Description = "Put a file in a drive by the drive's ND name: device.attach HD0 disk.img | FD0 floppy.img | SMD0 pack.img | SI0 tape:backup.tap. The card must be in the machine first (device.add).", RequiresMachineThread = true)]
         public void Attach(
             [Arg(Name = "device", Description = "Drive name: FD0, HD0, WD0, BD0, SMD0, SI0 and so on.", Required = true)] string device,
             [Arg(Name = "file", Description = "The file. For a SCSI unit a prefix says what the unit is, e.g. tape:backup.tap.", Required = true, Rest = true)] string file,
@@ -588,7 +589,7 @@ namespace RetroCore.Machines.ND100
         /// The card must be in the machine and a file must be in the drive; several drives can
         /// hold a file, and this command picks one. It works only while the ND-100 is not started.
         /// </remarks>
-        [Command("device.boot", Description = "Start the machine from a drive: device.boot BD0 | HD0 | FD0 | SI0. The card (device.add) and the file (device.attach) must be in place, and the ND-100 must not be started already.", RequiresMachineThread = true)]
+        [Command("device.boot", Category = CommandCategories.Media, Description = "Start the machine from a drive: device.boot BD0 | HD0 | FD0 | SI0. The card (device.add) and the file (device.attach) must be in place, and the ND-100 must not be started already.", RequiresMachineThread = true)]
         public void Boot(
             [Arg(Name = "drive", Description = "Drive name: FD0, HD0, WD0, BD0, SMD0, SI0 and so on.", Required = true)] string drive,
             ICommandContext ctx)

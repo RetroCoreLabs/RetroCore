@@ -16,7 +16,7 @@ namespace RetroCore.Hosting.Machines.Session
     /// The <c>memory.limit</c> command: shows or sets how much memory RetroCore may use before the
     /// running machine is paused (<see cref="MemoryLimitGuard"/>).
     /// </summary>
-    [CommandModule(Name = ModuleName, Description = "Memory limit: the running machine is paused when RetroCore uses this much memory.")]
+    [CommandModule(Name = ModuleName, Category = CommandCategories.Program, Description = "Memory limit: the running machine is paused when RetroCore uses this much memory.")]
     public sealed class MemoryLimitCommandModule
     {
         private readonly MemoryLimitMonitor _monitor;

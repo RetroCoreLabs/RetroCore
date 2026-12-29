@@ -39,6 +39,7 @@ namespace RetroCore.Machines.Generic8080
     /// </remarks>
     [CommandModule(
         Name = "generic8080",
+        Category = CommandCategories.ThisMachine,
         Description = "Generic8080 machine commands (active only when the generic8080 machine is attached).",
         RequireContextType = typeof(Generic8080Machine))]
     public sealed class Generic8080CommandModule

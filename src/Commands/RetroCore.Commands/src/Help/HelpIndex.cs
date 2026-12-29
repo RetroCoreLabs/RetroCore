@@ -37,7 +37,7 @@ namespace RetroCore.Commands.Help
         /// <summary>
         /// Return all active commands grouped by category. Commands with no
         /// category fall under the module's category; commands with no module
-        /// category are listed under <c>&quot;General&quot;</c>.
+        /// category are listed under <see cref="CommandCategories.Other"/>.
         /// </summary>
         public Dictionary<string, List<ICommandDescriptor>> GroupByCategory()
         {
@@ -49,7 +49,7 @@ namespace RetroCore.Commands.Help
             {
                 ICommandDescriptor c = active[i];
                 if (c.Hidden) continue;
-                string key = string.IsNullOrWhiteSpace(c.Category) ? "General" : c.Category!;
+                string key = string.IsNullOrWhiteSpace(c.Category) ? CommandCategories.Other : c.Category!;
                 if (!groups.TryGetValue(key, out List<ICommandDescriptor>? list))
                 {
                     list = new List<ICommandDescriptor>();
@@ -57,6 +57,26 @@ namespace RetroCore.Commands.Help
                 }
                 list.Add(c);
             }
+            return groups;
+        }
+
+        /// <summary>
+        /// Gives the groups of the help in the order they are shown, each with its commands sorted by name.
+        /// </summary>
+        /// <returns>The groups that have a command now.</returns>
+        public List<HelpGroup> Groups()
+        {
+            Dictionary<string, List<ICommandDescriptor>> byCategory = GroupByCategory();
+            List<string> titles = new List<string>(byCategory.Keys);
+            titles.Sort(CommandCategories.Compare);
+            List<HelpGroup> groups = new List<HelpGroup>(titles.Count);
+            for (int i = 0; i < titles.Count; i++)
+            {
+                List<ICommandDescriptor> commands = byCategory[titles[i]];
+                commands.Sort((a, b) => string.CompareOrdinal(a.Path, b.Path));
+                groups.Add(new HelpGroup(titles[i], commands));
+            }
+
             return groups;
         }
 

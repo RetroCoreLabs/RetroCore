@@ -32,7 +32,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
     /// current terminal can render one.
     /// </para>
     /// </remarks>
-    [CommandModule(Name = "core", Description = "Baseline commands — help, exit, echo, clear, version.")]
+    [CommandModule(Name = "core", Category = CommandCategories.Program, Description = "Baseline commands — help, exit, echo, clear, version.")]
     public sealed class CoreCommandModule
     {
         /// <summary>Delegate the host uses to signal that the REPL should stop.</summary>
@@ -67,9 +67,9 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <summary>Show help for all active commands, or details for a specific command.</summary>
         /// <param name="command">Optional command path to focus on.</param>
         /// <param name="ctx">Context.</param>
-        [Command("help", Description = "Show help for all active commands, or for a specific command.")]
+        [Command("help", Description = "Show the groups of commands, the commands of one group (help 2), those that start with a word (help machine), or one command (help machine.run). Typed at the command line, help alone opens a menu.")]
         public void Help(
-            [Arg(Name = "command", Description = "Command path to describe (optional)", Required = false)] string command,
+            [Arg(Name = "command", Description = "A command, the start of one, or the number of a group (optional)", Required = false)] string command,
             ICommandContext ctx)
         {
             HelpIndex index = new HelpIndex(_registry);
@@ -86,32 +86,20 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
 
+            if (int.TryParse(command, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int groupNumber))
+            {
+                string? group = renderer.RenderGroup(groupNumber);
+                if (group != null) ctx.Output.WriteText(group);
+                else ctx.Output.WriteError("help: there is no group " + groupNumber + ". 'help' shows the groups.");
+                return;
+            }
+
             CompiledCommand? cmd = _registry.FindCommand(command);
             if (cmd == null)
             {
                 // The argument is not an exact command — treat it as a PREFIX FILTER and list every
                 // active command whose path starts with it (e.g. "help ma" lists machine.* etc.).
-                string needle = command.Trim();
-                TableModel table = new TableModel("Command", "Description");
-                int matches = 0;
-                System.Collections.Generic.IReadOnlyList<ICommandDescriptor> active = _registry.GetActiveCommands();
-                for (int i = 0; i < active.Count; i++)
-                {
-                    ICommandDescriptor c = active[i];
-                    if (c.Hidden) continue;
-                    if (c.Path.StartsWith(needle, System.StringComparison.OrdinalIgnoreCase))
-                    {
-                        table.AddRow(c.Path, c.Description);
-                        matches++;
-                    }
-                }
-
-                if (matches > 0)
-                {
-                    ctx.Output.WriteLine("Commands starting with '" + needle + "':");
-                    ctx.Output.WriteTable(table);
-                    return;
-                }
+                if (WriteCommandsStartingWith(command.Trim(), ctx)) return;
 
                 // Nothing starts with the filter — fall back to a fuzzy search for suggestions.
                 ctx.Output.WriteText(renderer.RenderSearch(command));
@@ -124,6 +112,32 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
             ctx.Output.WriteText(renderer.RenderCommand(cmd.Descriptor));
+
+            // "console" is a short name of one command and the first word of many others: show those too.
+            WriteCommandsStartingWith(command.Trim() + ".", ctx);
+        }
+
+        // Lists the active commands that start with a text; false when there are none.
+        private bool WriteCommandsStartingWith(string needle, ICommandContext ctx)
+        {
+            TableModel table = new TableModel("Command", "Description");
+            int matches = 0;
+            System.Collections.Generic.IReadOnlyList<ICommandDescriptor> active = _registry.GetActiveCommands();
+            for (int i = 0; i < active.Count; i++)
+            {
+                ICommandDescriptor c = active[i];
+                if (c.Hidden) continue;
+                if (c.Path.StartsWith(needle, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    table.AddRow(c.Path, HelpText.Short(c.Description, HelpRenderer.NoteWidth));
+                    matches++;
+                }
+            }
+
+            if (matches == 0) return false;
+            ctx.Output.WriteLine("Commands starting with '" + needle + "':");
+            ctx.Output.WriteTable(table);
+            return true;
         }
 
         /// <summary>Exit the REPL.</summary>

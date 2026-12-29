@@ -59,7 +59,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
     /// modern 8-bit → Hex).
     /// </para>
     /// </remarks>
-    [CommandModule(Name = "debug", Description = "Unified debugger — step/continue, disassembly, memory, breakpoints, watchpoints, registers, tracing. DAP-routed.")]
+    [CommandModule(Name = "debug", Category = CommandCategories.Debugger, Description = "Unified debugger — step/continue, disassembly, memory, breakpoints, watchpoints, registers, tracing. DAP-routed.")]
     public sealed class DebugCommandModule
     {
         private const int MainThreadId = 1;

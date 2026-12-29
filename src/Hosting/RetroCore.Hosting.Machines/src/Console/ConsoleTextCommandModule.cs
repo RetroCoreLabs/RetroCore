@@ -26,7 +26,7 @@ namespace RetroCore.Hosting.Machines.Console
     /// "wait for this, then type that" in a script is <c>console.auto-reply</c>, because a script's lines
     /// run while the machine stands still.
     /// </remarks>
-    [CommandModule(Name = ModuleName, Description = "What a machine console printed, as text: wait for a text, show the end of it, copy it to a file.")]
+    [CommandModule(Name = ModuleName, Category = CommandCategories.Console, Description = "What a machine console printed, as text: wait for a text, show the end of it, copy it to a file.")]
     public sealed class ConsoleTextCommandModule
     {
         /// <summary>

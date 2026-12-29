@@ -28,7 +28,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
     /// <para>The text comes from the shared card list model, the same text the configuration
     /// window shows, so the window and the command line never disagree (ISA design, phase 2).</para>
     /// </remarks>
-    [CommandModule(Name = "isa", Description = "ISA cards — the cards in the machine's slots with their jumpers, serial ports and clashes, and the cards it can build.")]
+    [CommandModule(Name = "isa", Category = CommandCategories.Media, Description = "ISA cards — the cards in the machine's slots with their jumpers, serial ports and clashes, and the cards it can build.")]
     public sealed class IsaCommandModule
     {
         private readonly IMachineSession? _session;

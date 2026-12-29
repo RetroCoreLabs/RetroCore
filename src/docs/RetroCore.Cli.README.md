@@ -415,13 +415,27 @@ metadata — no second source of truth.
 HelpIndex    index    = new HelpIndex(registry);
 HelpRenderer renderer = new HelpRenderer(index);
 
-string overview = renderer.RenderOverview();             // all commands grouped by category
+string overview = renderer.RenderOverview();             // the groups, one line each; every command when there are at most 25
+string group    = renderer.RenderGroup(2);                // the commands of group 2, null when there is none
 string detail   = renderer.RenderCommand(descriptor);     // single-command usage
 string search   = renderer.RenderSearch("mount");         // ranked search hits
 ```
 
 Search ranks exact-name > alias > name-substring > description >
 parameter-description.
+
+### Groups
+
+A module names its group in `[CommandModule(Category = ...)]`; one command may name another in
+`[Command(Category = ...)]`. `CommandCategories` holds the groups of RetroCore and the order they are
+shown in. A group of your own comes after them, and commands without one stand under "Other".
+
+### The menu
+
+`HelpMenu` is the menu without any drawing: groups, commands of a group, text of a command, moved by keys
+and numbers. retrocore-cli draws it as text (`TextHelpMenu`), RetroCore in a window. `TypedHelp` is the
+`IInteractiveHelp` of both: it opens the menu for a line a person typed and leaves `help` from a script or
+over MCP to the flat text.
 
 ### Interactive browser (Spectre)
 
@@ -592,7 +606,7 @@ reflection.
 
 | Command                          | What it does                                                                                         |
 |----------------------------------|------------------------------------------------------------------------------------------------------|
-| `help [command]`                 | Render help — overview or per-command. Spectre browser when available.                               |
+| `help [command]`                 | Render help — the groups, one group (`help 2`), or one command. A menu when the program has one.     |
 | `exit`                           | Stop the REPL.                                                                                       |
 | `echo <text>`                    | Echo text back.                                                                                      |
 | `clear` / `cls`                  | Clear the screen.                                                                                    |

@@ -25,7 +25,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
     /// live host motion. <see cref="IPointerInputMachine.MovePointer"/> is called directly (the SDL host does
     /// the same from its event loop); the delta accumulation is additive, so cross-thread use is benign.
     /// </remarks>
-    [CommandModule(Name = "mouse", Description = "Mouse injection — move the pointer and press/release buttons on the attached machine (scriptable; IPointerInputMachine).")]
+    [CommandModule(Name = "mouse", Category = CommandCategories.Input, Description = "Mouse injection — move the pointer and press/release buttons on the attached machine (scriptable; IPointerInputMachine).")]
     public sealed class MouseCommandModule
     {
         private readonly IMachineSession? _session;

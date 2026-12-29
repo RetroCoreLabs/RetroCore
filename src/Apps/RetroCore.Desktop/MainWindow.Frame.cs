@@ -343,6 +343,7 @@ namespace RetroCore.Desktop
                 "bus activity window: " + (_busActivityWindow?.StateText ?? "closed"),
                 "IEC bus window: " + (_iecBusWindow?.StateText ?? "closed"),
                 "help window: " + (_machineHelpWindow?.StateText ?? "closed"),
+                "command help window: " + (_commandHelpWindow?.StateText ?? "closed"),
             };
         }
 

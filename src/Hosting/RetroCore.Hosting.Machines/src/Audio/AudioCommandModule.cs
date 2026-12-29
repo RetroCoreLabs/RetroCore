@@ -21,7 +21,7 @@ namespace RetroCore.Hosting.Machines.Audio
     /// machine's startup script to have them at every start; the desktop app's settings window
     /// writes those lines (Ports page, Sound section). With no line nothing is opened.
     /// </remarks>
-    [CommandModule(Name = "audio", Description = "Host sound devices for the machine's MIDI port and sound input (microphone). Nothing is opened unless chosen.")]
+    [CommandModule(Name = "audio", Category = CommandCategories.ScreenAndSound, Description = "Host sound devices for the machine's MIDI port and sound input (microphone). Nothing is opened unless chosen.")]
     public sealed class AudioCommandModule
     {
         // ── Fields ──

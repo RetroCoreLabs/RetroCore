@@ -31,7 +31,7 @@ namespace RetroCore.Machines.ND100
         /// Command: connection.list
         /// </summary>
         /// <param name="ctx">Context.</param>
-        [Command("connection.list", Description = "Show all terminal connections of the ND-100 with their counters.")]
+        [Command("connection.list", Category = CommandCategories.Console, Description = "Show all terminal connections of the ND-100 with their counters.")]
         public void ConnectionList(ICommandContext ctx)
         {
             ND100Machine? machine = Machine(ctx);
@@ -79,7 +79,7 @@ namespace RetroCore.Machines.ND100
         /// Command: connection.servers
         /// </summary>
         /// <param name="ctx">Context.</param>
-        [Command("connection.servers", Description = "Show the TCP servers of the ND-100: port, name, connections, lines.")]
+        [Command("connection.servers", Category = CommandCategories.Console, Description = "Show the TCP servers of the ND-100: port, name, connections, lines.")]
         public void ConnectionServers(ICommandContext ctx)
         {
             ND100Machine? machine = Machine(ctx);
@@ -115,7 +115,7 @@ namespace RetroCore.Machines.ND100
         /// </summary>
         /// <param name="deviceId">The number of the device, as <c>connection.list</c> shows it.</param>
         /// <param name="ctx">Context.</param>
-        [Command("connection.drop", Description = "Close one terminal connection of the ND-100 by force.")]
+        [Command("connection.drop", Category = CommandCategories.Console, Description = "Close one terminal connection of the ND-100 by force.")]
         public void ConnectionDrop(
             [Arg(Name = "deviceId", Description = "The number of the device, as 'connection.list' shows it.", Required = false)] string? deviceId,
             ICommandContext ctx)
@@ -172,7 +172,7 @@ namespace RetroCore.Machines.ND100
         /// The trace lines come while the machine runs, long after this command is done, so they
         /// go where the old debugger's lines went: to the debugger output of the log.
         /// </remarks>
-        [Command("connection.trace", Description = "Show the bytes of one terminal connection of the ND-100 live, in hex and as text.")]
+        [Command("connection.trace", Category = CommandCategories.Console, Description = "Show the bytes of one terminal connection of the ND-100 live, in hex and as text.")]
         public void ConnectionTrace(
             [Arg(Name = "deviceId", Description = "The number of the device, as 'connection.list' shows it.", Required = false)] string? deviceId,
             [Arg(Name = "onOff", Description = "'on' or 'off'. Without it the trace is switched over.", Required = false)] string? onOff,

@@ -46,6 +46,8 @@ namespace RetroCore.Hosting.Machines.Console
         private int _row;
         private int _shown;
         private volatile bool _waiting;
+        // True as long as the help menu is shown, also between two keys.
+        private volatile bool _helpShown;
 
         // ── Delegates ──
 
@@ -127,7 +129,7 @@ namespace RetroCore.Hosting.Machines.Console
         /// </returns>
         public bool TryKey(HostKey key)
         {
-            if (!_waiting) return false;
+            if (!_waiting && !_helpShown) return false;
             switch (key)
             {
                 case HostKey.Up: _keys.Add(new ConsoleKeyInfo('\0', ConsoleKey.UpArrow, false, false, false)); break;
@@ -135,6 +137,11 @@ namespace RetroCore.Hosting.Machines.Console
                 case HostKey.Return: _keys.Add(new ConsoleKeyInfo('\r', ConsoleKey.Enter, false, false, false)); break;
                 case HostKey.Escape: _keys.Add(new ConsoleKeyInfo('\u001b', ConsoleKey.Escape, false, false, false)); break;
                 case HostKey.Back: _keys.Add(new ConsoleKeyInfo('\b', ConsoleKey.Backspace, false, false, false)); break;
+                case HostKey.PageUp: _keys.Add(new ConsoleKeyInfo('\0', ConsoleKey.PageUp, false, false, false)); break;
+                case HostKey.PageDown: _keys.Add(new ConsoleKeyInfo('\0', ConsoleKey.PageDown, false, false, false)); break;
+                case HostKey.Home: _keys.Add(new ConsoleKeyInfo('\0', ConsoleKey.Home, false, false, false)); break;
+                case HostKey.End: _keys.Add(new ConsoleKeyInfo('\0', ConsoleKey.End, false, false, false)); break;
+                case HostKey.F12: _keys.Add(new ConsoleKeyInfo('\0', ConsoleKey.F12, false, false, false)); break;
             }
 
             return true;
@@ -151,10 +158,39 @@ namespace RetroCore.Hosting.Machines.Console
         /// </returns>
         public bool TryText(string text)
         {
-            if (!_waiting) return false;
+            if (!_waiting && !_helpShown) return false;
             string typed = text ?? string.Empty;
             for (int i = 0; i < typed.Length; i++) _keys.Add(new ConsoleKeyInfo(typed[i], (ConsoleKey)0, false, false, false));
             return true;
+        }
+
+        /// <summary>
+        /// Shows the help menu in the command line's text until it is left.
+        /// </summary>
+        /// <param name="menu">
+        /// The menu.
+        /// </param>
+        /// <param name="columns">
+        /// The characters in a line of the window.
+        /// </param>
+        /// <param name="lines">
+        /// The lines of the window.
+        /// </param>
+        /// <returns>
+        /// The command wanted on the command line, or null.
+        /// </returns>
+        public ICommandDescriptor? ShowHelp(RetroCore.Commands.Help.HelpMenu menu, int columns, int lines)
+        {
+            StartQuestion();
+            _helpShown = true;
+            try
+            {
+                return new TextHelpMenu(WaitForKey, Write, columns, lines).Run(menu);
+            }
+            finally
+            {
+                _helpShown = false;
+            }
         }
 
         // ── Private methods ──

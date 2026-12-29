@@ -35,7 +35,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
     /// <para>A bus is named by its id (its registered name in lower case without spaces or
     /// <c>#</c>, as <c>bus.list</c> shows it: <c>isa</c>, <c>ide2</c>) or by its registered name.</para>
     /// </remarks>
-    [CommandModule(Name = "bus", Description = "Bus traces — list the machine's buses, switch a trace on or off, filter what is recorded, dump and clear it. Works in .ini scripts.")]
+    [CommandModule(Name = "bus", Category = CommandCategories.Hardware, Description = "Bus traces — list the machine's buses, switch a trace on or off, filter what is recorded, dump and clear it. Works in .ini scripts.")]
     public sealed partial class BusCommandModule
     {
         private readonly IMachineSession? _session;

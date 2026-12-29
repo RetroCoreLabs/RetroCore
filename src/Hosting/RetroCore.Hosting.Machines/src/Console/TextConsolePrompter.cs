@@ -258,7 +258,7 @@ namespace RetroCore.Hosting.Machines.Console
                     continue;
                 }
 
-                switch (nav.HandleKey(ReadArrow(key.Value)))
+                switch (nav.HandleKey(ReadArrow(key.Value, _waitForKey)))
                 {
                     case MenuStep.Chosen:
                         DrawMenu(title, keys, captions, nav, first: false);
@@ -307,12 +307,12 @@ namespace RetroCore.Hosting.Machines.Console
         // A raw ESC character (piped input or a telnet terminal, where nothing turned the bytes into
         // a key) may start a VT100 arrow: ESC [ A is up, ESC [ B down. The two bytes after it come
         // at once; when they do not, it was the Esc key itself.
-        private ConsoleKeyInfo ReadArrow(ConsoleKeyInfo key)
+        internal static ConsoleKeyInfo ReadArrow(ConsoleKeyInfo key, KeyWaiter waitForKey)
         {
             if (key.Key != (ConsoleKey)0 || key.KeyChar != Esc) return key;
-            ConsoleKeyInfo? bracket = _waitForKey(TimeSpan.FromMilliseconds(EscapeFollowMs));
+            ConsoleKeyInfo? bracket = waitForKey(TimeSpan.FromMilliseconds(EscapeFollowMs));
             if (bracket == null || bracket.Value.KeyChar != '[') return new ConsoleKeyInfo(Esc, ConsoleKey.Escape, false, false, false);
-            ConsoleKeyInfo? final = _waitForKey(TimeSpan.FromMilliseconds(EscapeFollowMs));
+            ConsoleKeyInfo? final = waitForKey(TimeSpan.FromMilliseconds(EscapeFollowMs));
             if (final == null) return new ConsoleKeyInfo(Esc, ConsoleKey.Escape, false, false, false);
             switch (final.Value.KeyChar)
             {

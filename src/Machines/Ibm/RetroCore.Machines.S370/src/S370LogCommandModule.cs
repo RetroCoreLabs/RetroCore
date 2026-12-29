@@ -24,7 +24,7 @@ namespace RetroCore.Machines.S370
     /// switches are process-wide (<see cref="S370Log"/>). Both hosts (retrocore-cli and the
     /// window app) find it when they scan the loaded assemblies.
     /// </remarks>
-    [CommandModule(Name = "s370-log", Description = "IBM System/360 and System/370 log parts: which parts of the emulator write lines to the emulator log.")]
+    [CommandModule(Name = "s370-log", Category = CommandCategories.ThisMachine, Description = "IBM System/360 and System/370 log parts: which parts of the emulator write lines to the emulator log.")]
     public sealed class S370LogCommandModule
     {
         /// <summary>Create the module.</summary>

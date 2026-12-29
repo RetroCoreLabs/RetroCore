@@ -166,6 +166,7 @@ namespace RetroCore.Desktop
 
         /// <summary>The machine About page, when open.</summary>
         private MachineHelpWindow? _machineHelpWindow;
+        private CommandHelpWindow? _commandHelpWindow;
 
         /// <summary>The log-message window while open, or <c>null</c> when closed.</summary>
         private LogWindow? _logWindow;
@@ -419,6 +420,9 @@ namespace RetroCore.Desktop
 
             // panel.window (typed, in a script, over MCP) does the same as View, Operator Panel and the PANEL button.
             _host.PanelWindowHandler = OpenPanelWindowCommand;
+
+            // help typed in the console opens a window.
+            _host.CommandHelpHandler = ShowCommandHelp;
 
             // Fill the Machine menu with one entry per discovered machine (catalogue-driven). The
             // generated items route through SwitchMachine (the IShellInteraction operation).
@@ -1833,7 +1837,7 @@ namespace RetroCore.Desktop
         private async void OnConsoleCommand(string commandLine)
         {
             await RefreshClipboardAsync();
-            _host.RunCommand(commandLine);
+            _host.Help.RunTyped(commandLine, line => _host.RunCommand(line));
         }
 
         #region IShellInteraction

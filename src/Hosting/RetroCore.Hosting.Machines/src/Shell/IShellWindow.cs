@@ -80,7 +80,12 @@ namespace RetroCore.Hosting.Machines.Shell
         /// <returns>The answer line, or null.</returns>
         string? OpenHelp(string machineId, string chapterKey);
 
-        /// <summary>Closes the help window.</summary>
+        /// <summary>Opens the window with the help of the commands, or brings it to the front.</summary>
+        /// <param name="command">The command to show, or empty for the groups.</param>
+        /// <returns>The answer line, or null.</returns>
+        string? OpenCommandHelp(string command);
+
+        /// <summary>Closes the help windows: a machine's and the commands'.</summary>
         /// <returns>The answer line, or null.</returns>
         string? CloseHelp();
 

@@ -23,7 +23,7 @@ namespace RetroCore.Hosting.Machines.Config
     /// <c>%USERPROFILE%\RetroCore\data-root.json</c>, which is read before anything else starts (a
     /// machine's .ini script runs long after the folders are chosen).
     /// </remarks>
-    [CommandModule(Name = ModuleName, Description = "Storage: where RetroCore keeps its files (the data folder named by %USERPROFILE%\\RetroCore\\data-root.json, with config.json, Machines, Themes, Exports and Cache; the hidden folder with the logs), and moving the data folder.")]
+    [CommandModule(Name = ModuleName, Category = CommandCategories.Program, Description = "Storage: where RetroCore keeps its files (the data folder named by %USERPROFILE%\\RetroCore\\data-root.json, with config.json, Machines, Themes, Exports and Cache; the hidden folder with the logs), and moving the data folder.")]
     public sealed class StorageCommandModule
     {
         /// <summary>The module's name; the bootstrap registers it itself and skips it in the scan.</summary>

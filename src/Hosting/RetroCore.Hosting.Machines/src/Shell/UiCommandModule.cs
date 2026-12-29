@@ -23,7 +23,7 @@ namespace RetroCore.Hosting.Machines.Shell
     /// <c>ui.machines.list</c> works in every host; the others need a window
     /// (<see cref="IShellWindow"/>) and say so in a host without one.
     /// </remarks>
-    [CommandModule(Name = "ui", Description = "The window: side panel, machine list, settings, theme.")]
+    [CommandModule(Name = "ui", Category = CommandCategories.Program, Description = "The window: side panel, machine list, settings, theme.")]
     public sealed class UiCommandModule
     {
         private const string NoWindow = "ui: this program has no window.";
@@ -175,9 +175,20 @@ namespace RetroCore.Hosting.Machines.Shell
             Answer(ctx, Window(ctx)?.OpenHelp(known, chapter ?? string.Empty));
         }
 
-        /// <summary>Close the help window.</summary>
+        /// <summary>Open the window with the help of the commands.</summary>
+        /// <param name="command">The command to show.</param>
         /// <param name="ctx">Context.</param>
-        [Command("ui.help.close", Description = "Close the help window. Window app only.")]
+        [Command("ui.help.commands", Description = "Open the window with the help of the commands: 'ui.help.commands' for the groups, 'ui.help.commands device.boot' for one command. Window app only (help prints it as text).")]
+        public void HelpCommands(
+            [Arg(Name = "command", Required = false, Description = "The command to show; empty for the groups")] string? command,
+            ICommandContext ctx)
+        {
+            Answer(ctx, Window(ctx)?.OpenCommandHelp((command ?? string.Empty).Trim()));
+        }
+
+        /// <summary>Close the help windows.</summary>
+        /// <param name="ctx">Context.</param>
+        [Command("ui.help.close", Description = "Close the help windows: a machine's and the commands'. Window app only.")]
         public void HelpClose(ICommandContext ctx)
         {
             Answer(ctx, Window(ctx)?.CloseHelp());

@@ -35,7 +35,7 @@ namespace RetroCore.Hosting.Machines.Config
     /// (<see cref="MachineStartSettings"/> in its services); a host without them has no
     /// <c>machine.setup.*</c> commands.</para>
     /// </remarks>
-    [CommandModule(Name = "setup", Description = "Machine setups: saved, named versions of a board (settings, disks, BIOS settings).")]
+    [CommandModule(Name = "setup", Category = CommandCategories.Machine, Description = "Machine setups: saved, named versions of a board (settings, disks, BIOS settings).")]
     public sealed class MachineSetupCommandModule
     {
         /// <summary>The host's machine session: the selected machine names the board.</summary>

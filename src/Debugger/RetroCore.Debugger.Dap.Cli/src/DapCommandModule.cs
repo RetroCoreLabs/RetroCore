@@ -30,7 +30,7 @@ namespace RetroCore.Debugger.Dap.Cli
     /// the listener.
     /// </para>
     /// </summary>
-    [CommandModule(Name = "dap", Description = "DAP debug-adapter server control.")]
+    [CommandModule(Name = "dap", Category = CommandCategories.Debugger, Description = "DAP debug-adapter server control.")]
     public sealed class DapCommandModule : IDisposable
     {
         /// <summary>Default DAP TCP port (mirrors <c>DapSessionOptions.DefaultTcpPort</c>).</summary>

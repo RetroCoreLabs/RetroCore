@@ -55,7 +55,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
     /// <summary>
     /// <c>input.*</c> commands — flip the host-scoped <see cref="InputModeState"/>.
     /// </summary>
-    [CommandModule(Name = "input", Description = "Host input routing — toggle between text (layout-correct chars to machine) and matrix (physical keys only) modes.")]
+    [CommandModule(Name = "input", Category = CommandCategories.Input, Description = "Host input routing — toggle between text (layout-correct chars to machine) and matrix (physical keys only) modes.")]
     public sealed class InputCommandModule
     {
         private readonly InputModeState? _state;

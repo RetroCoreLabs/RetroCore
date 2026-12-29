@@ -27,7 +27,7 @@ namespace RetroCore.Hosting.Machines.Console
     /// them puts the lines in its startup script. Design note:
     /// <c>src/docs/architecture/console-auto-reply-design.md</c>.
     /// </remarks>
-    [CommandModule(Name = ModuleName, Description = "Console auto-reply: wait for a text on a machine console and type a reply into it (unattended boots and logins).")]
+    [CommandModule(Name = ModuleName, Category = CommandCategories.Console, Description = "Console auto-reply: wait for a text on a machine console and type a reply into it (unattended boots and logins).")]
     public sealed class ConsoleAutoReplyCommandModule
     {
         private readonly IMachineSession? _session;

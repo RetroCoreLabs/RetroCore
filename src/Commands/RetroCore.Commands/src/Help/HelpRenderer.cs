@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using RetroCore.Commands.Abstractions;
 
@@ -24,6 +25,12 @@ namespace RetroCore.Commands.Help
     /// </remarks>
     public sealed class HelpRenderer
     {
+        /// <summary>The longest description in a list; the whole text is in the help of the command itself.</summary>
+        public const int NoteWidth = 80;
+
+        // So many commands fit on one screen, with their groups.
+        private const int FewCommands = 25;
+
         private readonly HelpIndex _index;
 
         /// <summary>Construct a renderer.</summary>
@@ -33,38 +40,67 @@ namespace RetroCore.Commands.Help
             _index = index ?? throw new ArgumentNullException(nameof(index));
         }
 
-        /// <summary>Render a category-grouped overview of all active commands.</summary>
+        /// <summary>
+        /// Render the start page of the help: the groups, one line each. A program with few commands gets
+        /// them all, since they fit on one screen.
+        /// </summary>
         public string RenderOverview()
         {
-            Dictionary<string, List<ICommandDescriptor>> groups = _index.GroupByCategory();
-            StringBuilder sb = new StringBuilder();
-            sb.AppendLine("Available commands:");
-            sb.AppendLine();
+            List<HelpGroup> groups = _index.Groups();
+            int total = 0;
+            for (int i = 0; i < groups.Count; i++) total += groups[i].Commands.Count;
 
-            List<string> keys = new List<string>(groups.Keys);
-            keys.Sort(StringComparer.OrdinalIgnoreCase);
-            for (int k = 0; k < keys.Count; k++)
+            StringBuilder sb = new StringBuilder();
+            if (total <= FewCommands)
             {
-                string cat = keys[k];
-                List<ICommandDescriptor> commands = groups[cat];
-                sb.Append("== ").Append(cat).Append(" (").Append(commands.Count).AppendLine(")");
-                commands.Sort(CompareByPath);
-                int width = MaxPathWidth(commands);
-                for (int i = 0; i < commands.Count; i++)
+                sb.AppendLine("Available commands:");
+                for (int i = 0; i < groups.Count; i++)
                 {
-                    ICommandDescriptor c = commands[i];
-                    sb.Append("  ");
-                    sb.Append(c.Path.PadRight(width + 2));
-                    sb.AppendLine(c.Description);
+                    sb.AppendLine();
+                    AppendGroup(sb, i + 1, groups[i]);
                 }
-                sb.AppendLine();
+
+                return sb.ToString();
             }
+
+            sb.Append("Available commands: ").Append(total).AppendLine(", in these groups:");
+            sb.AppendLine();
+            int width = 0;
+            for (int i = 0; i < groups.Count; i++) width = Math.Max(width, groups[i].Title.Length);
+            for (int i = 0; i < groups.Count; i++)
+            {
+                sb.Append(NumberOf(i + 1)).Append(groups[i].Title.PadRight(width + 2)).AppendLine(groups[i].Words);
+            }
+
+            sb.AppendLine();
+            sb.AppendLine("help 2            the commands of group 2");
+            sb.AppendLine("help machine      the commands that start with 'machine'");
+            sb.AppendLine("help machine.run  one command");
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// Render the commands of one group, one line each.
+        /// </summary>
+        /// <param name="number">The group's number in the overview, counted from 1.</param>
+        /// <returns>The list, or <see langword="null"/> when there is no such group.</returns>
+        public string? RenderGroup(int number)
+        {
+            List<HelpGroup> groups = _index.Groups();
+            if (number < 1 || number > groups.Count) return null;
+            StringBuilder sb = new StringBuilder();
+            AppendGroup(sb, number, groups[number - 1]);
             return sb.ToString();
         }
 
         /// <summary>Render detailed help for a single command descriptor.</summary>
         /// <param name="c">The descriptor to render.</param>
-        public string RenderCommand(ICommandDescriptor c)
+        public string RenderCommand(ICommandDescriptor c) => CommandText(c);
+
+        /// <summary>Gives the detailed help for a single command.</summary>
+        /// <param name="c">The command.</param>
+        /// <returns>The text.</returns>
+        public static string CommandText(ICommandDescriptor c)
         {
             if (c == null) throw new ArgumentNullException(nameof(c));
             StringBuilder sb = new StringBuilder();
@@ -171,15 +207,25 @@ namespace RetroCore.Commands.Help
             for (int i = 0; i < hits.Count; i++)
             {
                 ICommandDescriptor c = hits[i].Descriptor;
-                sb.Append("  ").Append(c.Path.PadRight(width + 2)).AppendLine(c.Description);
+                sb.Append("  ").Append(c.Path.PadRight(width + 2)).AppendLine(HelpText.Short(c.Description, NoteWidth));
             }
             return sb.ToString();
         }
 
-        private static int CompareByPath(ICommandDescriptor a, ICommandDescriptor b)
-            => string.CompareOrdinal(a.Path, b.Path);
+        private static string NumberOf(int number) => number.ToString(CultureInfo.InvariantCulture).PadLeft(4) + "  ";
 
-        private static int MaxPathWidth(List<ICommandDescriptor> list)
+        private static void AppendGroup(StringBuilder sb, int number, HelpGroup group)
+        {
+            sb.Append(NumberOf(number)).Append(group.Title).Append(" (").Append(group.Commands.Count).AppendLine(")");
+            int width = MaxPathWidth(group.Commands);
+            for (int i = 0; i < group.Commands.Count; i++)
+            {
+                ICommandDescriptor c = group.Commands[i];
+                sb.Append("      ").Append(c.Path.PadRight(width + 2)).AppendLine(HelpText.Short(c.Description, NoteWidth));
+            }
+        }
+
+        private static int MaxPathWidth(IReadOnlyList<ICommandDescriptor> list)
         {
             int w = 0;
             for (int i = 0; i < list.Count; i++)

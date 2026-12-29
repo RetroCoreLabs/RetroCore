@@ -160,11 +160,32 @@ namespace RetroCore.Desktop.Controls
         }
 
         /// <summary>
+        /// Gets what stands on the command line now.
+        /// </summary>
+        public string InputText => _input.Text ?? string.Empty;
+
+        /// <summary>
+        /// Puts a text on the command line, with the cursor after it, and focuses it.
+        /// </summary>
+        /// <param name="text">
+        /// The text.
+        /// </param>
+        public void SetInput(string text)
+        {
+            _input.Text = text;
+            _input.CaretIndex = text.Length;
+            FocusInput();
+        }
+
+        /// <summary>
         /// Focuses the command input.
         /// </summary>
         public void FocusInput()
         {
-            _input.Focus();
+            if (_input.Focus()) return;
+
+            // The panel was opened just now and is not on the screen yet, so it cannot have the focus.
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => _input.Focus(), Avalonia.Threading.DispatcherPriority.Loaded);
         }
 
         /// <summary>

@@ -31,7 +31,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
     /// mountable files of the last <c>media.get</c>. Each later command takes a number from the
     /// list before it.
     /// </remarks>
-    [CommandModule(Name = "media", Description = "Online media catalogue — search web archives for tapes, disks and cartridges, download and mount them.")]
+    [CommandModule(Name = "media", Category = CommandCategories.Media, Description = "Online media catalogue — search web archives for tapes, disks and cartridges, download and mount them.")]
     public sealed class MediaCommandModule
     {
         private const int DefaultMaxResults = 50;

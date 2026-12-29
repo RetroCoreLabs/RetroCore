@@ -57,6 +57,8 @@ namespace RetroCore.Hosting.Machines.Console
         private readonly StringBuilder _line = new StringBuilder();
         private readonly ConsoleByteOutput _onByte;
         private IMachineConsole? _console;
+        // What stands on the next command line before anything is typed (a command chosen in the help).
+        private string _nextLine = string.Empty;
         private bool _commandMode;
         private long _written;
         private long _read;
@@ -204,6 +206,18 @@ namespace RetroCore.Hosting.Machines.Console
             _line.Clear();
             _out.Write("\r\n" + Prompt);
             _out.Flush();
+        }
+
+        /// <summary>
+        /// Puts a text on the next command line, to be finished or deleted by the user. For a command
+        /// that is running from the command line now.
+        /// </summary>
+        /// <param name="text">
+        /// The text, such as "device.attach ".
+        /// </param>
+        public void FillNextLine(string text)
+        {
+            _nextLine = text ?? string.Empty;
         }
 
         /// <summary>
@@ -396,7 +410,13 @@ namespace RetroCore.Hosting.Machines.Console
                     _runCommand(line);
                     PrintCommandOutput();
                 }
-                if (_commandMode && !Stopped) _out.Write(Prompt);
+                if (_commandMode && !Stopped)
+                {
+                    _line.Append(_nextLine);
+                    _out.Write(Prompt + _nextLine);
+                }
+
+                _nextLine = string.Empty;
                 return;
             }
             if (key.Key == ConsoleKey.Backspace || key.KeyChar == '\b' || key.KeyChar == '\u007F')

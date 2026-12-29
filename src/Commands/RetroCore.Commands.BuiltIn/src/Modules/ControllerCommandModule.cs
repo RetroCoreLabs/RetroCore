@@ -26,7 +26,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
     /// <para>Pads are named as in the settings: <c>pad1</c> is the first pad plugged in, real or
     /// virtual. A command takes <c>2</c> or <c>pad2</c>.</para>
     /// </remarks>
-    [CommandModule(Name = "controller", Description = "Game pads: list them, and plug in, press and move virtual pads (for scripts, tests and MCP).")]
+    [CommandModule(Name = "controller", Category = CommandCategories.Input, Description = "Game pads: list them, and plug in, press and move virtual pads (for scripts, tests and MCP).")]
     public sealed class ControllerCommandModule
     {
         // ── Fields ──
