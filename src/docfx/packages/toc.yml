@@ -215,6 +215,8 @@
     href: ../../Machines/Apple/RetroCore.Machines.MacIIci/README.md
   - name: RetroCore.Machines.ND100
     href: ../../Machines/NorskData/RetroCore.Machines.ND100/README.md
+  - name: RetroCore.Machines.ND500
+    href: ../../Machines/NorskData/RetroCore.Machines.ND500/README.md
   - name: RetroCore.Machines.PCAT
     href: ../../Machines/IbmPc/RetroCore.Machines.PCAT/README.md
   - name: RetroCore.Machines.PCXT

@@ -2,7 +2,8 @@
 
 Norsk Data ND-100 minicomputer, alone or with the ND-500 and ND-5000 processors that can share its bus.
 The parts are packages of their own: `RetroCore.CPU.ND100` (ND-100, ND-100/CE, ND-100/CX, ND-110 and
-ND-120 types), `RetroCore.CPU.ND500`, and `RetroCore.Buses.NDBus` with the cards.
+ND-120 types), `RetroCore.CPU.ND500`, and `RetroCore.Buses.NDBus` with the cards. An ND-500 that runs
+programs without an ND-100 is `RetroCore.Machines.ND500`.
 
 The machine starts as an ND-100/CX with 2 MB of memory. It has no screen of its own: the operator's
 console is a serial port, and the host program shows it in a terminal window.

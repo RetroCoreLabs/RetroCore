@@ -25,6 +25,7 @@
     <InternalsVisibleTo Include="RetroCore.CPU.ND500" />
     <InternalsVisibleTo Include="RetroCore.Buses.NDBus" />
     <InternalsVisibleTo Include="RetroCore.Machines.ND100" />
+    <InternalsVisibleTo Include="RetroCore.Machines.ND500" />
     <InternalsVisibleTo Include="RetroCore.Machines.ND100.Tests" />
     <InternalsVisibleTo Include="RetroCore.Buses.NDBus.Tests" />
     <InternalsVisibleTo Include="RetroCore.CPU.ND500.Tests" />

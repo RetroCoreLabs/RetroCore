@@ -11,7 +11,7 @@ using RetroCore.CPU.Base; using RetroCore.CPU.Base.Registers; using RetroCore.Ab
 using RetroCore.Abstractions.Memory; using RetroCore.SystemBus;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
-namespace RetroCore.Machines.ND100.Utilities.FileLoader
+namespace RetroCore.CPU.ND500.FileLoader
 {
     /// <summary>
     /// ND-500 a.out file format loader

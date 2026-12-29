@@ -15,7 +15,7 @@ using RetroCore.CPU.Base; using RetroCore.CPU.Base.Registers; using RetroCore.Ab
 using RetroCore.Abstractions.Memory; using RetroCore.SystemBus;
 using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory; using RetroCore.CPU.ND500.SharedMemory;
 using RetroCore.CPU.ND500;
-using RetroCore.Machines.ND100.Utilities.FileLoader;
+using RetroCore.CPU.ND500.FileLoader;
 using NUnit.Framework;
 
 namespace RetroCore.CPU.ND500.Tests

@@ -7,6 +7,7 @@
 
 using System.Collections.Generic;
 using RetroCore.Abstractions.Machines.Console;
+using RetroCore.Buses.NDBus;
 using RetroCore.Buses.NDBus.OldFramework.Machine;
 using RetroCore.Machines.ND100;
 

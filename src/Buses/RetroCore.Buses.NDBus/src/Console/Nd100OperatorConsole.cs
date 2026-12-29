@@ -10,7 +10,7 @@ using System.Text;
 using RetroCore.Abstractions.Machines.Console;
 using RetroCore.Machines.Base.Console;
 
-namespace RetroCore.Machines.ND100
+namespace RetroCore.Buses.NDBus
 {
     /// <summary>
     /// What a machine gives the operator console port so typed characters reach it: the
@@ -42,7 +42,7 @@ namespace RetroCore.Machines.ND100
     ///
     /// <para>In: bytes written to the port wait in a ring and are typed into the machine when
     /// the machine thread asks (<see cref="DeliverQueuedInput"/>), through the same method the
-    /// old window keyboard used (<see cref="ND100Machine.SerialDataOutput"/>), which adds the
+    /// old window keyboard used (<see cref="INdOperatorKeyboard.SerialDataOutput"/>), which adds the
     /// parity bit SINTRAN wants.</para>
     /// </remarks>
     public sealed class Nd100OperatorConsole : IMachineConsole, IConsoleInputActivity, IQueuedInputConsole

@@ -12,7 +12,7 @@ using RetroCore.Commands.Abstractions;
 using RetroCore.CPU.ND500;
 using RetroCore.CPU.ND500.Helpers;
 using RetroCore.CPU.ND500.Helpers.Headers;
-using RetroCore.Machines.ND100.Utilities.FileLoader;
+using RetroCore.CPU.ND500.FileLoader;
 
 namespace RetroCore.Machines.ND500
 {
