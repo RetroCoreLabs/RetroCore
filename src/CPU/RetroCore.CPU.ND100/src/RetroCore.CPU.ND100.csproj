@@ -23,6 +23,7 @@
   <!-- The machine and its cards were one project with this CPU and use internal members of it. -->
   <ItemGroup>
     <InternalsVisibleTo Include="RetroCore.CPU.ND500" />
+    <InternalsVisibleTo Include="RetroCore.Buses.NDBus" />
     <InternalsVisibleTo Include="RetroCore.Machines.ND100" />
     <InternalsVisibleTo Include="RetroCore.Machines.ND100.Tests" />
     <InternalsVisibleTo Include="RetroCore.Buses.NDBus.Tests" />

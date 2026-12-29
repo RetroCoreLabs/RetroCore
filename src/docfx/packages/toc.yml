@@ -129,6 +129,8 @@
     href: ../../Buses/RetroCore.Buses.IEC/README.md
   - name: RetroCore.Buses.Isa
     href: ../../Buses/RetroCore.Buses.Isa/README.md
+  - name: RetroCore.Buses.NDBus
+    href: ../../Buses/RetroCore.Buses.NDBus/README.md
   - name: RetroCore.Buses.S370Channel
     href: ../../Buses/RetroCore.Buses.S370Channel/README.md
   - name: RetroCore.Buses.SCSI

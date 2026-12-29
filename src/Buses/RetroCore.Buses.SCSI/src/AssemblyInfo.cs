@@ -20,4 +20,4 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("RetroCore.Chips.Sun.Tests")]
 [assembly: InternalsVisibleTo("RetroCore.Chips.WesternDigital")]
 [assembly: InternalsVisibleTo("RetroCore.Chips.WesternDigital.Tests")]
-[assembly: InternalsVisibleTo("RetroCore.Machines.ND100")]
+[assembly: InternalsVisibleTo("RetroCore.Buses.NDBus")]

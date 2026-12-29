@@ -20,6 +20,7 @@
     <Project Path="Buses/RetroCore.Buses.IEC/tests/RetroCore.Buses.IEC.Tests.csproj" />
     <Project Path="Buses/RetroCore.Buses.Isa/src/RetroCore.Buses.Isa.csproj" />
     <Project Path="Buses/RetroCore.Buses.Isa/tests/RetroCore.Buses.Isa.Tests.csproj" />
+    <Project Path="Buses/RetroCore.Buses.NDBus/src/RetroCore.Buses.NDBus.csproj" />
     <Project Path="Buses/RetroCore.Buses.NDBus/tests/RetroCore.Buses.NDBus.Tests.csproj" />
     <Project Path="Buses/RetroCore.Buses.S370Channel/src/RetroCore.Buses.S370Channel.csproj" />
     <Project Path="Buses/RetroCore.Buses.S370Channel/tests/RetroCore.Buses.S370Channel.Tests.csproj" />

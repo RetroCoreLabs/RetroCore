@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
     The Norsk Data ND-100 machine - and, for the time being, ALL the Norsk Data code that came
-    over from the old repository except the two CPUs, in this ONE package (docs/ND-LEGACY-TO-NUGET-PORT-PLAN.md,
+    over from the old repository except the two CPUs and the bus cards, in this ONE package (docs/ND-LEGACY-TO-NUGET-PORT-PLAN.md,
     section 7.2: "one package first, split later").
 
     Why one package: in the old repository the ND-100 CPU, the ND-500 CPU, the bus cards and the
@@ -38,7 +38,6 @@
 
   <!-- The folders of the later packages, compiled into this one until their cut (see above). -->
   <ItemGroup>
-    <Compile Include="..\..\..\..\Buses\RetroCore.Buses.NDBus\src\**\*.cs" LinkBase="Buses.NDBus" />
     <Compile Include="..\..\RetroCore.Machines.ND500\src\**\*.cs" LinkBase="Machines.ND500" />
   </ItemGroup>
 
@@ -71,23 +70,12 @@
     <!-- The LANCE Ethernet chip of the Ethernet II card (plan decision 43: one chip model for all machines). -->
     <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Amd\src\RetroCore.Chips.Amd.csproj" />
     <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.MC68K\src\RetroCore.CPU.MC68K.csproj" />
+    <ProjectReference Include="..\..\..\..\Buses\RetroCore.Buses.NDBus\src\RetroCore.Buses.NDBus.csproj" />
     <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.ND100\src\RetroCore.CPU.ND100.csproj" />
     <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.ND500\src\RetroCore.CPU.ND500.csproj" />
     <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.ND500.Common\src\RetroCore.CPU.ND500.Common.csproj" />
     <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.Microcode.ND5000UC\src\RetroCore.CPU.Microcode.ND5000UC.csproj" />
     <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.Microcode.ND500UC\src\RetroCore.CPU.Microcode.ND500UC.csproj" />
     <ProjectReference Include="..\..\RetroCore.Machines.Accp\src\RetroCore.Machines.Accp.csproj" />
-  </ItemGroup>
-
-  <!-- The packages the old project used. The three RetroIO ones have their version in the shared
-       version file. The other three are used by this code only, so their version is stated here
-       (the same versions the old project named). -->
-  <ItemGroup>
-    <PackageReference Include="RetroIO.Network.Ethernet" />
-    <PackageReference Include="RetroIO.Network.Nat" />
-    <PackageReference Include="RetroIO.Network.Pcap" />
-    <PackageReference Include="SharpPcap" VersionOverride="6.3.1" />
-    <PackageReference Include="PacketDotNet" VersionOverride="1.4.8" />
-    <PackageReference Include="System.IO.Ports" VersionOverride="9.0.0" />
   </ItemGroup>
 </Project>
