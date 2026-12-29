@@ -29,7 +29,7 @@ namespace RetroCore.CPU.ND500.Servicer
     /// calls on the servicer's (CPU's) thread. Cross-thread synchronization is the
     /// mailbox protocol itself (X5SEM/N5STA/doorbells), owned by the hosts.
     /// </summary>
-    public sealed class Nd500MicrocodeServicer
+    public sealed partial class Nd500MicrocodeServicer
     {
         private readonly IServicerHost host;
 
@@ -517,26 +517,10 @@ namespace RetroCore.CPU.ND500.Servicer
             return sb.Length == 0 ? "(none)" : sb.ToString();
         }
 
-        /// <summary>
-        /// DIAGNOSTIC: full census of the page-fault records we posted, keyed by the fields that
-        /// decide how the fault is classified.
-        /// </summary>
-        /// <remarks>
-        /// <para><b>Why a census and not a counter</b></para>
-        /// The question this answers - "is subtype 7 behaving differently from the subtypes that
-        /// ARE serviced" - cannot be answered by any single number. It needs the whole
-        /// distribution, on a failing run and on a passing one, because the last time a subtype was
-        /// blamed here the actual discriminator turned out to be the fault COUNT per instruction
-        /// and the subtype was innocent. A census shows both at once; a counter shows neither.
-        /// <para>
-        /// Key is <c>subtype|sideBit</c>, MMWHERE nibble and psn. Per key it holds the number of
-        /// faults, the number of DISTINCT fault addresses, and the worst repeat count for a single
-        /// address - that last one is what separates "many pages faulting once" (normal demand
-        /// paging) from "one page faulting forever" (the symptom).
-        /// </para>
-        /// </remarks>
-        private readonly System.Collections.Generic.Dictionary<string, PageFaultCensusEntry>
-            _pageFaultCensus = new System.Collections.Generic.Dictionary<string, PageFaultCensusEntry>();
+        // The logs, each a class of its own in the file named after it.
+        private readonly PageFaultLog _pageFaults = new PageFaultLog();
+        private readonly ChainLog _chain = new ChainLog();
+        private readonly DataReadLog _dataReads = new DataReadLog();
 
         /// <summary>
         /// Every monitor call number posted as a stop, with how many times it was posted.
@@ -554,219 +538,16 @@ namespace RetroCore.CPU.ND500.Servicer
         public readonly System.Collections.Generic.Dictionary<ushort, int> MonCallsByNumber
             = new System.Collections.Generic.Dictionary<ushort, int>();
 
-        /// <summary>Total 46B page-fault records posted - the census denominator.</summary>
-        private int _pageFaultRecordsPosted;
+        /// <summary>Number of page-fault records posted to SINTRAN, on either generation.</summary>
+        public int PageFaultRecordsPosted => _pageFaults.PageFaultRecordsPosted;
 
-        /// <summary>
-        /// Total 46B page-fault records posted, on either generation.
-        /// </summary>
-        /// <remarks>
-        /// Public so a harness can CHECK it against <see cref="TrapStopsPosted"/> instead of
-        /// reading the rendered census text. Until 2026-09-04 only the ND-500 arm incremented it,
-        /// so on the octobus lane it was zero by construction and the census printed a confident
-        /// "none" that was quoted as evidence for weeks. Both arms increment it now, which is what
-        /// makes an automated cross-check meaningful rather than decorative.
-        /// </remarks>
-        public int PageFaultRecordsPosted
-        {
-            get { return _pageFaultRecordsPosted; }
-        }
-
-        /// <summary>
-        /// ORDERED tail of posted page-fault records - what the census cannot answer.
-        /// </summary>
-        /// <remarks>
-        /// <para>
-        /// The census above aggregates by subtype/psn, so it says WHAT KINDS of fault occurred and
-        /// can never say WHICH ONE CAME LAST. Measured 2026-08-28: a run posted 74 fault records
-        /// and SINTRAN printed exactly one "Illegal physical segment", and nothing in the capture
-        /// linked the two. 71 of the 74 were ordinary segment-22 code faults; the outlier was a
-        /// single psn=5 at 0xBDD21319 - segment 23, offset ~93 MB into a segment with 1.1 MB
-        /// mapped. Which of them the swapper actually refused was not answerable.
-        /// </para>
-        /// <para>
-        /// A RING, not a first-N cap. The interesting event is LATE - a cap fills during the
-        /// swapper boot and then records nothing of the failure it was added for.
-        /// </para>
-        /// <para>
-        /// Every field is kept per record, not just the newest value. A "last one wins" field has
-        /// both caused a bug in this project and blinded the diagnostic built to find it.
-        /// </para>
-        /// </remarks>
-        private readonly PageFaultRecord[] _pageFaultRing = new PageFaultRecord[128];
-
-        /// <summary>Next write slot in <see cref="_pageFaultRing"/>; also the count until it wraps.</summary>
-        private int _pageFaultRingNext;
-
-        /// <summary>One posted page-fault record, in order. Sequence is explicit, never inferred.</summary>
-        private struct PageFaultRecord
-        {
-            /// <summary>1-based posting order - matches the census denominator.</summary>
-            public int Seq;
-
-            /// <summary>
-            /// Position on the SHARED <see cref="Nd500EventClock"/>, so this fault can be
-            /// ordered against the MON trail, the trap records and the watch hits.
-            /// </summary>
-            /// <remarks>
-            /// <see cref="Seq"/> above is a LOCAL index (which fault this is); it cannot be
-            /// compared with anything outside this ring. MEASURED 2026-08-29: with only local
-            /// counters, "did the loader error first, or did our bad resume earn the error"
-            /// could not be answered from a capture that contained both events - the console is
-            /// live while every ring is dumped at test end, so LINE ORDER means nothing.
-            /// </remarks>
-            public long EventSeq;
-
-            /// <summary>The faulting address SINTRAN was told about.</summary>
-            public uint TrapAddress;
-
-            /// <summary>Physical segment number carried in the record.</summary>
-            public uint Psn;
-
-            /// <summary>ND-500 subtype OR'd with the side bit, as posted.</summary>
-            public ushort SubtypeWithSide;
-
-            /// <summary>True when the fault was on the instruction side.</summary>
-            public bool IsInstruction;
-
-            /// <summary>MMWHERE nibble, kept so an unmapped value stays visible as itself.</summary>
-            public uint Where;
-
-            /// <summary>
-            /// The faulting instruction's P as posted (HW 0o12-0o13). The swapper's 22B handler
-            /// probes the instruction bytes at THIS address (swapper-k01-pseg 1000020324) to decide
-            /// "is this a write" when the status halfword's write bit is clear, so a wrong P here
-            /// changes the answer to a fault whose address is right. Added 2026-09-23 for B4.
-            /// </summary>
-            public uint TrappingPc;
-
-            /// <summary>True when bit 9 (0x0200) of the posted status halfword was set = a WRITE fault.</summary>
-            public bool WriteBit;
-        }
-
-        /// <summary>One census bucket: how many, how spread out, and how badly repeated.</summary>
-        private sealed class PageFaultCensusEntry
-        {
-            /// <summary>Number of faults posted in this bucket.</summary>
-            public int Count;
-
-            /// <summary>Fault address -> how many times that exact address faulted.</summary>
-            public readonly System.Collections.Generic.Dictionary<uint, int> Addresses
-                = new System.Collections.Generic.Dictionary<uint, int>();
-        }
-
-        /// <summary>
-        /// Renders the page-fault census, with the reconciliation that makes it checkable.
-        /// </summary>
-        /// <returns>
-        /// A multi-line report, or a line saying no page-fault records were posted.
-        /// </returns>
-        /// <summary>
-        /// Renders the ORDERED tail of posted page-fault records, newest last.
-        /// </summary>
-        /// <remarks>
-        /// Read this against the console transcript: the LAST line here is the fault SINTRAN was
-        /// told about most recently before whatever the console shows. That is the link the census
-        /// cannot provide, because it aggregates.
-        /// <para>
-        /// The header states whether the ring WRAPPED. A ring that has dropped older records looks
-        /// exactly like a short run otherwise, and "the fault is not in this list" would then be a
-        /// statement about the ring rather than about the machine.
-        /// </para>
-        /// </remarks>
+        /// <summary>The last page-fault records posted, in order, newest last.</summary>
         /// <returns>A multi-line report, or a line saying nothing was posted.</returns>
-        public string PageFaultRingReport()
-        {
-            System.Text.StringBuilder sb = new System.Text.StringBuilder();
-            if (_pageFaultRingNext == 0)
-                return "page-fault ring: EMPTY - no 46B records were posted.";
+        public string PageFaultRingReport() => _pageFaults.PageFaultRingReport();
 
-            bool wrapped = _pageFaultRingNext > _pageFaultRing.Length;
-            int shown = wrapped ? _pageFaultRing.Length : _pageFaultRingNext;
-            sb.Append("page-fault ring: ").Append(shown).Append(" of ").Append(_pageFaultRingNext)
-              .Append(" posted, oldest first");
-            if (wrapped)
-                sb.Append(" - WRAPPED, so the first ").Append(_pageFaultRingNext - _pageFaultRing.Length)
-                  .Append(" record(s) are GONE and absence from this list proves nothing about them");
-            sb.Append(System.Environment.NewLine);
-
-            int start = wrapped ? _pageFaultRingNext % _pageFaultRing.Length : 0;
-            for (int i = 0; i < shown; i++)
-            {
-                int slot = (start + i) % _pageFaultRing.Length;
-                PageFaultRecord r = _pageFaultRing[slot];
-                uint segment = (r.TrapAddress >> 27) & 0x1F;
-                sb.Append("  #").Append(r.Seq).Append(" @[").Append(r.EventSeq).Append(']')
-                  .Append(" addr=0x").Append(r.TrapAddress.ToString("X8"))
-                  .Append(" seg=").Append(segment)
-                  .Append(" offset=0x").Append((r.TrapAddress & 0x07FFFFFFu).ToString("X7"))
-                  .Append(" psn=").Append(r.Psn)
-                  .Append(" subtype=").Append(System.Convert.ToString(r.SubtypeWithSide, 8)).Append('B')
-                  .Append(" side=").Append(r.IsInstruction ? "inst" : "data")
-                  .Append(" where=0x").Append(r.Where.ToString("X"))
-                  .Append(" pc=0x").Append(r.TrappingPc.ToString("X8"))
-                  .Append(r.WriteBit ? " WRITE" : " read")
-                  .Append(System.Environment.NewLine);
-            }
-            return sb.ToString();
-        }
-
-        public string PageFaultCensusReport()
-        {
-            System.Text.StringBuilder sb = new System.Text.StringBuilder();
-            sb.Append("page-fault records posted: ").Append(_pageFaultRecordsPosted);
-
-            if (_pageFaultRecordsPosted == 0)
-            {
-                // NAME THE GENERATION. Until 2026-09-04 only the ND-500 arm censused, so on the
-                // ND-5000 lane this printed a confident 0 that could not have been anything else -
-                // and it was read as "no page faults happened" for weeks (BUGS.md B16). Both arms
-                // census now, so a 0 here is a real 0; saying which generation produced it is what
-                // lets the next reader check that claim instead of trusting it.
-                sb.Append(" - none posted, on generation ").Append(Generation)
-                  .Append(". Both the ND-500 (46B subtype-mapped) and ND-5000 (raw MMS) arms ")
-                  .Append("census since 2026-09-04, so this is a real zero and not a blind one: ")
-                  .Append("either the run never page-faulted, or the trap never reached the ")
-                  .Append("trap-stop poster at all. The trap-stop log says which.");
-                return sb.ToString();
-            }
-
-            // THE DENOMINATOR CHECK. A census that silently dropped a fault would still print a
-            // confident-looking table, so make the buckets reconcile against the independent
-            // total. This is the fix for taxonomy failure 7 - a single number can only be
-            // believed, never checked.
-            int bucketed = 0;
-            foreach (System.Collections.Generic.KeyValuePair<string, PageFaultCensusEntry> kv in _pageFaultCensus)
-                bucketed += kv.Value.Count;
-            sb.Append(bucketed == _pageFaultRecordsPosted
-                ? "  [buckets reconcile]"
-                : "  [MISMATCH - buckets sum to " + bucketed + ", census is INCOMPLETE and must not be read as one]");
-            sb.AppendLine();
-
-            foreach (System.Collections.Generic.KeyValuePair<string, PageFaultCensusEntry> kv in _pageFaultCensus)
-            {
-                int worstRepeat = 0;
-                uint worstAddress = 0;
-                foreach (System.Collections.Generic.KeyValuePair<uint, int> a in kv.Value.Addresses)
-                {
-                    if (a.Value <= worstRepeat) continue;
-                    worstRepeat = a.Value;
-                    worstAddress = a.Key;
-                }
-                sb.Append("  ").Append(kv.Key)
-                  .Append(" faults=").Append(kv.Value.Count)
-                  .Append(" distinctAddr=").Append(kv.Value.Addresses.Count)
-                  .Append(" worstRepeat=").Append(worstRepeat)
-                  .Append(" @0x").Append(worstAddress.ToString("X8"));
-                // The discriminator, spelled out so the reader does not have to do the division:
-                // demand paging walks forward (many addresses, each once); a stuck fault does not.
-                sb.Append(kv.Value.Addresses.Count == 1 && kv.Value.Count > 1
-                    ? "   <- ONE address, refaulting"
-                    : "");
-                sb.AppendLine();
-            }
-            return sb.ToString();
-        }
+        /// <summary>The posted page-fault records counted by kind.</summary>
+        /// <returns>A multi-line report, or a line saying nothing was posted.</returns>
+        public string PageFaultCensusReport() => _pageFaults.PageFaultCensusReport(Generation);
 
         /// <summary>DIAGNOSTIC: TRAPN of the most recent trap stop we posted (46B = page fault).</summary>
         public ushort LastTrapNumber { get; private set; }
@@ -1818,7 +1599,7 @@ namespace RetroCore.CPU.ND500.Servicer
                 // not-served cases apart - see NoteChainVisit.
                 ushort afterSta = host.ReadNd100Word(msgBase + (uint)(N5MessageOffsets.N5STA * 2));
 
-                NoteChainVisit(n, msgBase, visitSta, visitMicfu, link, served, afterSta);
+                _chain.NoteChainVisit(n, msgBase, visitSta, visitMicfu, link, served, afterSta);
 
                 if (link == 0xFFFFFFFF)
                     return any; // -1 = end of chain [V microcode 017456-57]
@@ -2240,142 +2021,9 @@ namespace RetroCore.CPU.ND500.Servicer
                 _lastDeclineReason = line.Trim();
         }
 
-        /// <summary>
-        /// Every node the mailbox chain walk VISITS, whether or not it was served.
-        /// </summary>
-        /// <remarks>
-        /// <para><b>The question it exists to answer</b></para>
-        /// On the octobus lane <c>recover-domain</c> prints "&gt; Loading Swapper" and never
-        /// returns, while the servicer's own message log shows only two message slots all run and
-        /// a separate queue walk reports a third node carrying <c>MICFU=0o23</c> (3START). Those
-        /// two accounts cannot both be complete, and the difference matters: a node VISITED AND
-        /// DECLINED is a servicer defect, a node NEVER IN THE CHAIN is a SINTRAN-side or linking
-        /// defect, and they need opposite fixes.
-        /// <para>
-        /// Nothing recorded that difference. <see cref="ProcessMessage"/> returns false without a
-        /// trace when <c>N5STA</c> is not <c>ToNd500</c> - its only account of the decision is
-        /// behind <c>DEBUG_DETAIL</c>, a compile-time flag no ordinary run defines. So a skipped
-        /// node and an absent node produced identical output, and three separate attempts to tell
-        /// them apart from the existing dumps produced three different wrong answers.
-        /// </para>
-        /// <para><b>A RING, and always on</b></para>
-        /// Same reasoning as <see cref="MessageLog"/>: the interesting event is LATE, so a
-        /// first-N cap fills with the healthy bring-up and records nothing of the stall. Kept
-        /// unconditional rather than behind a switch because the whole point is that the failure
-        /// leaves no trace by default - a diagnostic you have to enable in advance cannot catch
-        /// the run you did not know would fail.
-        /// </remarks>
-        public readonly System.Collections.Generic.List<string> ChainVisitLog =
-            new System.Collections.Generic.List<string>();
-
-        /// <summary>Cap on <see cref="ChainVisitLog"/>, kept as a RING.</summary>
-        private const int ChainVisitLogMax = 400;
-
-        /// <summary>Nodes visited by the chain walk, in total, across the whole run.</summary>
-        private int _chainNodesVisited;
-
-        /// <summary>Nodes the walk visited that <see cref="ProcessMessage"/> did NOT serve.</summary>
-        private int _chainNodesDeclined;
-
-        /// <summary>
-        /// Nodes ACCEPTED and left WAITING(2) for the started process's next stop to answer.
-        /// </summary>
-        /// <remarks>
-        /// Counted separately from a refusal because the two look identical from
-        /// <see cref="ProcessMessage"/>'s return value and mean opposite things. A run where this
-        /// is non-zero and never falls back to zero has a process that was started and never
-        /// stopped - which is a CPU-side stall, not a servicer one.
-        /// </remarks>
-        private int _chainNodesTakenPendingStop;
-
-        /// <summary>
-        /// Records one visited chain node.
-        /// </summary>
-        /// <param name="hop">Zero-based position in this walk.</param>
-        /// <param name="msgBase">Byte address of the node.</param>
-        /// <param name="sta">N5STA as READ BEFORE the node was served.</param>
-        /// <param name="micfu">MICFU as read before the node was served.</param>
-        /// <param name="link">The node's link word.</param>
-        /// <param name="served">Whether <see cref="ProcessMessage"/> accepted it.</param>
-        private void NoteChainVisit(
-            int hop, uint msgBase, ushort sta, ushort micfu, uint link, bool served, ushort afterSta)
-        {
-            _chainNodesVisited++;
-            if (!served)
-                _chainNodesDeclined++;
-
-            NoteChainNodeState(msgBase, sta, micfu);
-
-            // `served` IS NOT ENOUGH, AND THE FIRST VERSION OF THIS LOG GOT IT WRONG.
-            //
-            // ProcessMessage returns FALSE for two OPPOSITE outcomes. One is a refusal. The other
-            // is the 3START answer-at-stop model: when a ProcessHost takes the start, the servicer
-            // deliberately leaves the message WAITING(2) and returns false meaning "nothing
-            // ANSWERED yet" - the process's next stop answers it (see the StartProcess arm, "Return
-            // FALSE = nothing ANSWERED"). Labelling that a refusal points the reader at the
-            // servicer when the truth is that the CPU was started and never stopped.
-            //
-            // The machine's own state separates them, so ask it rather than guessing: read N5STA
-            // again AFTER the call. A taken start has moved it to WAITING(2); a refusal leaves it
-            // at ToNd500(1), untouched.
-            string why;
-            if (served)
-            {
-                why = "SERVED";
-            }
-            else if ((N5MessageStatus)(sta & 0x1FFF) != N5MessageStatus.ToNd500)
-            {
-                why = "SKIPPED - N5STA is not ToNd500(1), so this node is not addressed to us";
-            }
-            else if ((N5MessageStatus)(afterSta & 0x1FFF) == N5MessageStatus.Waiting)
-            {
-                _chainNodesTakenPendingStop++;
-                why = "TAKEN - accepted and left WAITING(2) on purpose; it is answered by the "
-                    + "process's next STOP, so if it never leaves WAITING the CPU never stopped";
-            }
-            else
-            {
-                why = $"REFUSED - it WAS ours and the servicer did not take it (N5STA still {afterSta:X4})";
-            }
-
-            ChainVisitLog.Add(
-                $"hop {hop} @0x{msgBase:X8} N5STA={sta:X4} MICFU={micfu:X4} link=0x{link:X8} {why}");
-            if (ChainVisitLog.Count > ChainVisitLogMax)
-                ChainVisitLog.RemoveAt(0);
-        }
-
-        /// <summary>
-        /// One-line census of the chain walk, plus the visit ring.
-        /// </summary>
+        /// <summary>What the walk along the message chain met: the counts, then the last visits.</summary>
         /// <returns>A multi-line report for a harness transcript.</returns>
-        /// <remarks>
-        /// The counts come FIRST and are a pair on purpose: a single "nodes visited" number can
-        /// only be believed, never checked. Visited-against-declined can be read against the
-        /// servicer's own message count, and the three have to agree.
-        /// </remarks>
-        public string ChainWalkReport()
-        {
-            System.Text.StringBuilder sb = new System.Text.StringBuilder();
-            sb.Append("chain nodes visited: ").Append(_chainNodesVisited)
-              .Append(", not-answered: ").Append(_chainNodesDeclined)
-              .Append(" (of which TAKEN-pending-stop: ").Append(_chainNodesTakenPendingStop)
-              .Append("), served: ").Append(_chainNodesVisited - _chainNodesDeclined);
-
-            if (_chainNodesVisited == 0)
-            {
-                sb.Append(" - THE WALK NEVER RAN. No mailbox chain was walked at all, so every ")
-                  .Append("statement below about which nodes were skipped is vacuous. Look at the ")
-                  .Append("doorbell/activation path, not at the servicer.");
-                return sb.ToString();
-            }
-
-            AppendChainNodeHistogram(sb);
-
-            for (int i = 0; i < ChainVisitLog.Count; i++)
-                sb.Append("\n  ").Append(ChainVisitLog[i]);
-
-            return sb.ToString();
-        }
+        public string ChainWalkReport() => _chain.ChainWalkReport();
 
         /// <summary>ABUFA - halfword offset of the inline user buffer in the message (140B).</summary>
         private const uint ABUFA_WORD_OFFSET = 0x60;   // 0o140
@@ -2411,223 +2059,9 @@ namespace RetroCore.CPU.ND500.Servicer
         /// <summary>Microcode's documented ceiling for the inline buffer: 4000B bytes.</summary>
         private const int InlineBufferMaxBytes = 2048;   // 0o4000
 
-        // ── PER-NODE STATE HISTOGRAM ───────────────────────────────────────────
-        // WHY THIS EXISTS, AND WHAT IT FIXES ABOUT THE RING ABOVE.
-        //
-        // The ring answers "what was the chain doing at the end". It cannot answer "did this node
-        // EVER hold state X", because it keeps only the last ChainVisitLogMax entries - and that
-        // is exactly the question the octobus swapper standoff turned on (2026-08-28): the node at
-        // SWPINFO sits at SWPPING(6) carrying 3SWMESS, and whether it ever passed through ANSWER(3)
-        // decides whether SINTRAN's MSWSTART tail completed once and stalled on a LATER attempt, or
-        // never completed at all. The run that raised the question visited 609 nodes and the ring
-        // held 400, so the first ~50 walks - the only place the transition could be - were gone.
-        //
-        // A bigger ring is the wrong fix: it makes the blind spot smaller without removing it, and
-        // the answer would still be "none of the visits I happened to keep". A histogram is
-        // UNCAPPED and answers "ever" exactly, in fixed space. Same reasoning as the DMEMRD ends
-        // below, arriving at a different shape because the question is different: DMEMRD needs the
-        // onset and the tail of a sequence, this needs set membership over the whole run.
-        //
-        // Fixed slots, linear scan, no allocation and no dictionary: the chain has four nodes.
-        // If a run ever exceeds the slots the overflow is REPORTED rather than silently dropped,
-        // because a histogram that quietly stopped counting is worse than no histogram.
-        private const int ChainNodeSlots = 8;
-
-        /// <summary>Distinct node addresses seen by the walk, in first-seen order.</summary>
-        private readonly uint[] _chainNodeAddr = new uint[ChainNodeSlots];
-
-        /// <summary>Per node, how often each low N5STA value (0-15) was observed.</summary>
-        private readonly int[,] _chainNodeStaCounts = new int[ChainNodeSlots, 16];
-
-        /// <summary>Per node, observations whose N5STA fell outside 0-15.</summary>
-        private readonly int[] _chainNodeStaOther = new int[ChainNodeSlots];
-
-        /// <summary>Per node, the MICFU seen on its most recent visit.</summary>
-        private readonly ushort[] _chainNodeLastMicfu = new ushort[ChainNodeSlots];
-
-        /// <summary>How many node slots are in use.</summary>
-        private int _chainNodeCount;
-
-        /// <summary>Set when the walk saw more distinct nodes than there are slots.</summary>
-        private bool _chainNodeSlotsOverflowed;
-
-        /// <summary>
-        /// Record one observation of a chain node's status, uncapped.
-        /// </summary>
-        /// <param name="msgBase">Byte address of the node.</param>
-        /// <param name="sta">N5STA as read before the node was served.</param>
-        /// <param name="micfu">MICFU as read before the node was served.</param>
-        private void NoteChainNodeState(uint msgBase, ushort sta, ushort micfu)
-        {
-            int slot = -1;
-            for (int i = 0; i < _chainNodeCount; i++)
-            {
-                if (_chainNodeAddr[i] == msgBase)
-                {
-                    slot = i;
-                    break;
-                }
-            }
-
-            if (slot < 0)
-            {
-                if (_chainNodeCount >= ChainNodeSlots)
-                {
-                    _chainNodeSlotsOverflowed = true;
-                    return;
-                }
-                slot = _chainNodeCount++;
-                _chainNodeAddr[slot] = msgBase;
-            }
-
-            _chainNodeLastMicfu[slot] = micfu;
-
-            int value = sta & 0x1FFF;
-            if (value < 16)
-                _chainNodeStaCounts[slot, value]++;
-            else
-                _chainNodeStaOther[slot]++;
-        }
-
-        /// <summary>
-        /// Name one N5STA value across BOTH status spaces that share the field.
-        /// </summary>
-        /// <param name="value">The masked N5STA value.</param>
-        /// <returns>A short name, or the number when nothing claims it.</returns>
-        /// <remarks>
-        /// 0-4 are the ND-500 statuses the microcode understands. 5, 6, 7 and 0o15 are SINTRAN's
-        /// OWN swapper states, written and read only on the ND-100 side - carved from
-        /// MP-P2-N500.NPL, where SWPPING has three writers (133645, 134107, 145022, all into a
-        /// process message) and PSWWAIT exactly one (135747 SWPD4, into SWMSG). Naming them here
-        /// is what stops a reader seeing "N5STA=6" and hunting for a microcode arm that does not
-        /// exist.
-        /// </remarks>
-        private static string ChainStatusName(int value)
-        {
-            switch (value)
-            {
-                case 0: return "free";
-                case 1: return "ToNd500";
-                case 2: return "WAITING";
-                case 3: return "ANSWER";
-                case 4: return "ERRANSWER";
-                case 5: return "SWPWAIT(nd100)";
-                case 6: return "SWPPING(nd100)";
-                case 7: return "PSWWAIT(nd100)";
-                case 13: return "PSW1WAIT(nd100)";
-                default: return value.ToString();
-            }
-        }
-
-        /// <summary>
-        /// Render the per-node status histogram.
-        /// </summary>
-        /// <param name="sb">Destination.</param>
-        private void AppendChainNodeHistogram(System.Text.StringBuilder sb)
-        {
-            sb.Append("\n  per-node N5STA histogram (UNCAPPED - this is what answers \"did it EVER\"):");
-            for (int i = 0; i < _chainNodeCount; i++)
-            {
-                sb.Append("\n    @0x").Append(_chainNodeAddr[i].ToString("X8"))
-                  .Append(" lastMICFU=0o")
-                  .Append(System.Convert.ToString(_chainNodeLastMicfu[i], 8))
-                  .Append(" :");
-
-                int distinct = 0;
-                for (int v = 0; v < 16; v++)
-                {
-                    int c = _chainNodeStaCounts[i, v];
-                    if (c == 0)
-                        continue;
-                    distinct++;
-                    sb.Append(' ').Append(ChainStatusName(v)).Append('=').Append(c);
-                }
-                if (_chainNodeStaOther[i] != 0)
-                    sb.Append(" other=").Append(_chainNodeStaOther[i]);
-
-                // A node observed in exactly ONE state for the whole run never moved. That is the
-                // single most useful thing this histogram says, so it says it in words rather than
-                // leaving the reader to notice a list of length one.
-                if (distinct == 1 && _chainNodeStaOther[i] == 0)
-                    sb.Append("   <- NEVER CHANGED for the whole run");
-            }
-
-            if (_chainNodeSlotsOverflowed)
-            {
-                sb.Append("\n    WARNING: more than ").Append(ChainNodeSlots)
-                  .Append(" distinct nodes were walked, so some are MISSING from this histogram. ")
-                  .Append("Raise ChainNodeSlots - do not read the list above as complete.");
-            }
-        }
-
-        // ── DMEMRD ENDS ────────────────────────────────────────────────────────
-        // Deliberately NOT a ring and NOT a first-N cap - both were wrong here before. A ring
-        // holds the tail and cannot show the onset; a first-N cap fills during boot and never
-        // reaches the failure. Keeping the first three AND the last three costs six slots and
-        // answers both ends, and the COUNT says how much was skipped between them so the gap is
-        // never mistaken for "that is all there was".
-        private const int DmemrdEnds = 3;
-        private readonly uint[] _dmemrdFirstSrc = new uint[DmemrdEnds];
-        private readonly uint[] _dmemrdFirstDst = new uint[DmemrdEnds];
-        private readonly ushort[] _dmemrdFirstLen = new ushort[DmemrdEnds];
-        private readonly uint[] _dmemrdLastSrc = new uint[DmemrdEnds];
-        private readonly uint[] _dmemrdLastDst = new uint[DmemrdEnds];
-        private readonly ushort[] _dmemrdLastLen = new ushort[DmemrdEnds];
-        private long _dmemrdCount;
-        // Distinct source addresses seen, capped. If this stays at 1 across a six-figure count,
-        // "stuck pointer" is settled without reading the ends at all.
-        private uint _dmemrdFirstEverSrc;
-        private bool _dmemrdAllSameSrc = true;
-
-        /// <summary>Record one serviced ND500 DMEMRD. Six slots, no allocation, no growth.</summary>
-        private void NoteDmemrd(uint src, uint dst, ushort len)
-        {
-            if (_dmemrdCount == 0) _dmemrdFirstEverSrc = src;
-            else if (src != _dmemrdFirstEverSrc) _dmemrdAllSameSrc = false;
-
-            if (_dmemrdCount < DmemrdEnds)
-            {
-                int i = (int)_dmemrdCount;
-                _dmemrdFirstSrc[i] = src; _dmemrdFirstDst[i] = dst; _dmemrdFirstLen[i] = len;
-            }
-            // Rolling last-three: shift down, newest at the end.
-            for (int i = 0; i < DmemrdEnds - 1; i++)
-            {
-                _dmemrdLastSrc[i] = _dmemrdLastSrc[i + 1];
-                _dmemrdLastDst[i] = _dmemrdLastDst[i + 1];
-                _dmemrdLastLen[i] = _dmemrdLastLen[i + 1];
-            }
-            _dmemrdLastSrc[DmemrdEnds - 1] = src;
-            _dmemrdLastDst[DmemrdEnds - 1] = dst;
-            _dmemrdLastLen[DmemrdEnds - 1] = len;
-            _dmemrdCount++;
-        }
-
-        /// <summary>
-        /// Whole-run DMEMRD report: how many, whether the source ever moved, and both ends.
-        /// </summary>
-        public string DmemrdReport()
-        {
-            if (_dmemrdCount == 0)
-                return "DMEMRD (whole run): none serviced";
-
-            var sb = new System.Text.StringBuilder(192);
-            sb.Append("DMEMRD (whole run): ").Append(_dmemrdCount).Append(" serviced");
-            sb.Append(_dmemrdAllSameSrc
-                ? "  *** SOURCE NEVER MOVED - one address for every request ***"
-                : "  source varies");
-            int shown = (int)(_dmemrdCount < DmemrdEnds ? _dmemrdCount : DmemrdEnds);
-            sb.Append(" | first:");
-            for (int i = 0; i < shown; i++)
-                sb.Append($" src=0x{_dmemrdFirstSrc[i]:X8}->dst=0x{_dmemrdFirstDst[i]:X8}/{_dmemrdFirstLen[i]}");
-            if (_dmemrdCount > DmemrdEnds * 2)
-                sb.Append(" | ...").Append(_dmemrdCount - DmemrdEnds * 2).Append(" not shown...");
-            sb.Append(" | last:");
-            int from = (int)(_dmemrdCount < DmemrdEnds ? DmemrdEnds - _dmemrdCount : 0);
-            for (int i = from; i < DmemrdEnds; i++)
-                sb.Append($" src=0x{_dmemrdLastSrc[i]:X8}->dst=0x{_dmemrdLastDst[i]:X8}/{_dmemrdLastLen[i]}");
-            return sb.ToString();
-        }
+        /// <summary>The "read data memory" messages of the whole run: how many, the first and the last.</summary>
+        /// <returns>A report on one line.</returns>
+        public string DmemrdReport() => _dataReads.DmemrdReport();
 
         /// <summary>Queued messages a walk reached that were assigned to another CPU and left alone.</summary>
         public long MessagesLeftForAnotherCpu;
@@ -2949,7 +2383,7 @@ namespace RetroCore.CPU.ND500.Servicer
                         // one pointer; if it walks, the swapper believes it is progressing and
                         // something downstream discards the result. Those need different fixes
                         // and three samples at each end distinguish them.
-                        NoteDmemrd(drSrc, drDst, drBytes);
+                        _dataReads.NoteDmemrd(drSrc, drDst, drBytes);
 
                         // NEWCNTXT first [V MSG_DMEMRD 015336]: the address is logical in the process
                         // the message NAMES. A false return is logged by the host and the read goes
@@ -5541,36 +4975,12 @@ namespace RetroCore.CPU.ND500.Servicer
                     // actually receives, after the nibble-to-ND500-code mapping. A census taken
                     // before the mapping would describe our internal nibble and could not answer
                     // the question it exists for.
-                    _pageFaultRecordsPosted++;
                     string censusKey = "subtype=" + System.Convert.ToString(subtype | sideBit, 8) + "B"
                         + " side=" + (isInstructionSide ? "inst" : "data")
                         + " where=0x" + where.ToString("X")
                         + " psn=" + physicalSegment;
-                    PageFaultCensusEntry bucket;
-                    if (!_pageFaultCensus.TryGetValue(censusKey, out bucket))
-                    {
-                        bucket = new PageFaultCensusEntry();
-                        _pageFaultCensus[censusKey] = bucket;
-                    }
-                    bucket.Count++;
-                    int seen;
-                    bucket.Addresses.TryGetValue(trapAddress, out seen);
-                    bucket.Addresses[trapAddress] = seen + 1;
-
-                    // ORDERED copy of the same record - see _pageFaultRing. Written here, beside
-                    // the census and for the same reason: this is post-mapping, the value SINTRAN
-                    // actually receives.
-                    int slot = _pageFaultRingNext % _pageFaultRing.Length;
-                    _pageFaultRing[slot].Seq = _pageFaultRecordsPosted;
-                    _pageFaultRing[slot].EventSeq = Nd500EventClock.Peek();
-                    _pageFaultRing[slot].TrapAddress = trapAddress;
-                    _pageFaultRing[slot].Psn = physicalSegment;
-                    _pageFaultRing[slot].SubtypeWithSide = (ushort)(subtype | sideBit);
-                    _pageFaultRing[slot].IsInstruction = isInstructionSide;
-                    _pageFaultRing[slot].Where = where;
-                    _pageFaultRing[slot].TrappingPc = trappingPc;
-                    _pageFaultRing[slot].WriteBit = isWriteFault;
-                    _pageFaultRingNext++;
+                    _pageFaults.Note(censusKey, trapAddress, physicalSegment, (ushort)(subtype | sideBit),
+                        isInstructionSide, where, trappingPc, isWriteFault);
                 }
                 else if (trapNumber == 0x24)
                 {
@@ -5675,43 +5085,21 @@ namespace RetroCore.CPU.ND500.Servicer
                 // so keying it as "subtype=" would label a raw nibble with a mapped name and
                 // invite exactly the wrong comparison between the two lanes. It says `raw where=`
                 // because that is what the ND-5000 report carries.
-                _pageFaultRecordsPosted++;
                 uint where5000 = mmsStatus & 0x0Fu;                 // MMWHERE nibble
                 uint sideBit5000 = mmsStatus & 0x40u;               // MM_INST
                 bool isInstructionSide5000 = sideBit5000 != 0;
                 string censusKey5000 = "ND5000 raw where=0x" + where5000.ToString("X")
                     + " side=" + (isInstructionSide5000 ? "inst" : "data")
                     + " psn=" + physicalSegment;
-                PageFaultCensusEntry bucket5000;
-                if (!_pageFaultCensus.TryGetValue(censusKey5000, out bucket5000))
-                {
-                    bucket5000 = new PageFaultCensusEntry();
-                    _pageFaultCensus[censusKey5000] = bucket5000;
-                }
-                bucket5000.Count++;
-                int seen5000;
-                bucket5000.Addresses.TryGetValue(trapAddress, out seen5000);
-                bucket5000.Addresses[trapAddress] = seen5000 + 1;
-
-                int slot5000 = _pageFaultRingNext % _pageFaultRing.Length;
-                _pageFaultRing[slot5000].Seq = _pageFaultRecordsPosted;
-                _pageFaultRing[slot5000].EventSeq = Nd500EventClock.Peek();
-                _pageFaultRing[slot5000].TrapAddress = trapAddress;
-                _pageFaultRing[slot5000].Psn = physicalSegment;
-                // No subtype exists on this path - store the raw nibble with the side bit so the
-                // ring cannot be misread as carrying a mapped ND-500 subtype.
-                _pageFaultRing[slot5000].SubtypeWithSide = (ushort)(where5000 | sideBit5000);
-                _pageFaultRing[slot5000].IsInstruction = isInstructionSide5000;
-                _pageFaultRing[slot5000].Where = where5000;
-                _pageFaultRing[slot5000].TrappingPc = trappingPc;
                 // The raw MMS word carries the access class in bits 31-29 (100 read / 101 write);
                 // the write classes are 1,2,5,7 - same rule as the ND-500 arm.
-                {
-                    uint accessClass5000 = (mmsStatus >> 29) & 7u;
-                    _pageFaultRing[slot5000].WriteBit =
-                        accessClass5000 == 1 || accessClass5000 == 2 || accessClass5000 == 5 || accessClass5000 == 7;
-                }
-                _pageFaultRingNext++;
+                uint accessClass5000 = (mmsStatus >> 29) & 7u;
+                bool isWriteFault5000 =
+                    accessClass5000 == 1 || accessClass5000 == 2 || accessClass5000 == 5 || accessClass5000 == 7;
+                // No subtype exists on this path - store the raw nibble with the side bit so the
+                // ring cannot be misread as carrying a mapped ND-500 subtype.
+                _pageFaults.Note(censusKey5000, trapAddress, physicalSegment, (ushort)(where5000 | sideBit5000),
+                    isInstructionSide5000, where5000, trappingPc, isWriteFault5000);
             }
             else
             {
