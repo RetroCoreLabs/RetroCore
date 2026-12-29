@@ -135,6 +135,11 @@ namespace RetroCore.Common.Format
         public ulong? EntryPoint { get; set; }
 
         /// <summary>
+        /// The code segment of the start, for the x86: an Intel HEX file can name it. Null when the file does not say.
+        /// </summary>
+        public ushort? EntrySegment { get; set; }
+
+        /// <summary>
         /// The parts, in the order they are written to memory.
         /// </summary>
         public IReadOnlyList<ProgramPart> Parts

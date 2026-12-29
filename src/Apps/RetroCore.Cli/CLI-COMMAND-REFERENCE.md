@@ -1775,11 +1775,18 @@ List every machine the catalogue has discovered.
 
 ### `machine.load`
 
-Load a file with the attached machine's own loader: a program, snapshot, tape or disk, by file type. Nothing is typed; to type a text file use kb.load.
+Load a file into the attached machine: its own programs, snapshots, tapes and disks by file type, and on every machine Motorola S-record and Intel HEX. With --address any file goes in as plain bytes. Nothing is typed; to type a text file use kb.load.
 
 Arguments:
 
  - `path` (optional) — Path to the file to load.
+
+Options:
+
+ - `--address` — Take the file as plain bytes and put them at this address, counted as the machine counts.
+ - `--length` — With --address: how many bytes to load (default: the rest of the file).
+ - `--offset` — With --address: how many bytes of the file to pass over first (default 0).
+ - `--start` — With --address: set the program counter to this address.
 
 ### `machine.mount`
 

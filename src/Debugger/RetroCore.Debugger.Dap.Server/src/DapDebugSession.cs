@@ -771,7 +771,7 @@ namespace RetroCore.Debugger.Dap.Server
                     HandleLoadedSources(resp);
                     return;
                 case DapCommands.Source:
-                    HandleSource(resp);
+                    HandleSource(request, resp);
                     return;
                 case DapCommands.ExceptionInfo:
                     HandleExceptionInfo(resp);
@@ -844,7 +844,7 @@ namespace RetroCore.Debugger.Dap.Server
             bool programLoaded = false;
             if (launch != null && !string.IsNullOrEmpty(launch.Program))
             {
-                if (!TryLoadLaunchProgram(launch.Program, launch.StopOnEntry, out string loadProblem))
+                if (!TryLoadLaunchProgram(launch.Program, launch.TextStart, launch.StopOnEntry, out string loadProblem))
                 {
                     resp.Success = false;
                     resp.Message = loadProblem;
@@ -2625,14 +2625,6 @@ namespace RetroCore.Debugger.Dap.Server
             // so existing tests pin the contract.
             resp.Success = true;
             resp.Body = new Protocol.Responses.ModulesResponseBody();
-        }
-
-        private void HandleSource(DapResponse resp)
-        {
-            // No real source content until ISymbolProvider lands. Return
-            // empty success so the IDE doesn't error.
-            resp.Success = true;
-            resp.Body = new Protocol.Responses.SourceResponseBody { Content = "" };
         }
 
         private void HandleExceptionInfo(DapResponse resp)

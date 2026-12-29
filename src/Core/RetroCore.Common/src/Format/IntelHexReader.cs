@@ -184,6 +184,7 @@ namespace RetroCore.Common.Format
                         uint high = (uint)((ParseHexByte(line, 9, lineNum) << 8) | ParseHexByte(line, 11, lineNum));
                         uint low = (uint)((ParseHexByte(line, 13, lineNum) << 8) | ParseHexByte(line, 15, lineNum));
                         image.EntryPoint = type == 0x03 ? (high << 4) + low : (high << 16) | low;
+                        image.EntrySegment = type == 0x03 ? (ushort)high : null;
                         break;
                     }
                     default:

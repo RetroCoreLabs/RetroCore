@@ -54,14 +54,14 @@ user's own files.
 ## Debug a program
 
 `dap.start 4711` opens a port for a debugger that speaks the Debug Adapter Protocol, such as Visual Studio
-Code. Its `launch` loads a program straight into memory:
+Code. Its `launch` loads a program straight into memory, and so does the command `machine.load`:
 
 | File | Loaded as |
 |---|---|
 | a.out of the linker `nd100-ld`, code and data in one space or apart | the program with its names |
 | BPUN, Norsk Data's boot format | the program, started where its own loader starts it |
 | a name that ends in PROG | a SINTRAN program file |
-| Motorola S-record, Intel HEX | the program |
+| Motorola S-record, Intel HEX | the program; its data addresses count bytes, its start address counts words |
 | anything else | memory content from address 0 |
 
 Break points on a source line need the program linked with `nd100-ld -m` and its C files compiled with

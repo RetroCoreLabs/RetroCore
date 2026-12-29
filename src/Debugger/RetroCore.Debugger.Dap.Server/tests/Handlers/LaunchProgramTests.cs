@@ -142,5 +142,69 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
             Assert.That(answer.Success, Is.False);
             Assert.That(answer.Message, Is.EqualTo("This machine cannot load a program file: test.bin"));
         }
+
+        /// <summary>
+        /// An Intel HEX and a Motorola S-record file go into a machine that has no loader of its own.
+        /// </summary>
+        /// <param name="content">
+        /// The file: bytes 12 34 at 1000 hex, start at 1001 hex.
+        /// </param>
+        [TestCase(":021000001234A8\n:0400000500001001E6\n:00000001FF\n")]
+        [TestCase("S10510001234A4\nS9031001EB\n")]
+        public void Launch_WithATextFormat_GoesIntoAnyMachine(string content)
+        {
+            MockMachine machine = MockMachine.Create();
+            Connect(machine);
+
+            DapResponse answer = LaunchFile(System.Text.Encoding.ASCII.GetBytes(content), null);
+
+            Assert.That(answer.Success, Is.True, answer.Message);
+            Assert.That(machine.Bus.Peek(0x1000), Is.EqualTo(0x12));
+            Assert.That(machine.Bus.Peek(0x1001), Is.EqualTo(0x34));
+            Assert.That(machine.MockCpu.BreakpointAddress, Is.EqualTo(0x1001u));
+            Assert.That(machine.MockCpu.StopMode, Is.EqualTo(StopMode.PAUSED));
+        }
+
+        /// <summary>
+        /// With "textStart" any file is plain bytes for that hexadecimal address, and starts there.
+        /// </summary>
+        [Test]
+        public void Launch_WithTextStart_LoadsPlainBytesThere()
+        {
+            MockProgramMachine machine = MockProgramMachine.Create();
+            Connect(machine);
+
+            DapResponse answer = LaunchFile(new byte[] { 0x56, 0x78 }, "0x2000");
+
+            Assert.That(answer.Success, Is.True, answer.Message);
+            Assert.That(machine.Paths, Is.Empty, "the machine's own loader is not asked");
+            Assert.That(machine.MockCpu.ReadByteForDebugger(0x2001), Is.EqualTo(0x78));
+            Assert.That(machine.MockCpu.BreakpointAddress, Is.EqualTo(0x2000u));
+        }
+
+        [Test]
+        public void Launch_WithATextStartThatIsNoAddress_IsRefused()
+        {
+            Connect(MockMachine.Create());
+
+            DapResponse answer = LaunchFile(new byte[] { 0x56 }, "here");
+
+            Assert.That(answer.Success, Is.False);
+            Assert.That(answer.Message, Does.Contain("'textStart'").And.Contain("'here'"));
+        }
+
+        private DapResponse LaunchFile(byte[] content, string? textStart)
+        {
+            string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "launch-" + System.Guid.NewGuid().ToString("N") + ".bin");
+            System.IO.File.WriteAllBytes(path, content);
+            try
+            {
+                return _client.SendRequest(DapCommands.Launch, new LaunchRequest { Program = path, StopOnEntry = true, TextStart = textStart });
+            }
+            finally
+            {
+                System.IO.File.Delete(path);
+            }
+        }
     }
 }

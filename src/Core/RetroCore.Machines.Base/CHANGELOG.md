@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [0.1.0] - Unreleased
 
 ### Added
+- `ProgramFileLoader` (2026-12-29) loads a program file into any machine: the machine's own formats its own way,
+  S-record, Intel HEX and plain bytes through the debugger's memory writes. A load that fails leaves memory as it was.
 - `IProgramLoadable.TryLoadProgramFile` (2026-12-29) loads a program file and tells why when it cannot.
 - `IecDeviceCard.FrontPanel` (2026-12-29) finds the front panel of a drive.
 

@@ -383,6 +383,35 @@ namespace RetroCore.CPU.Base
         }
 
         /// <summary>
+        /// Sets the program counter to the start of a program that was just loaded.
+        /// </summary>
+        /// <remarks>
+        /// The same as <see cref="TryGotoAddress"/>, with one check more: an address that is too big for the
+        /// program counter is refused.
+        /// </remarks>
+        /// <param name="address">
+        /// The start, as <see cref="BreakpointAddress"/> names code.
+        /// </param>
+        /// <param name="codeSegment">
+        /// The code segment when the program file names one. Only the x86 uses it.
+        /// </param>
+        /// <param name="error">
+        /// Why the start was refused; null on success.
+        /// </param>
+        /// <returns>
+        /// True when the program counter was set.
+        /// </returns>
+        public virtual bool TryStartAddress(uint address, ushort? codeSegment, out string? error)
+        {
+            uint old = CpuRegisters?.PC ?? 0;
+            if (!TryGotoAddress(address, out error)) return false;
+            if (BreakpointAddress == address) return true;
+            CpuRegisters!.PC = old;
+            error = "the program counter does not reach that far";
+            return false;
+        }
+
+        /// <summary>
         /// Tells a debugger of every byte of data the program reads or writes, by the address the program uses. For
         /// data breakpoints on logical addresses.
         /// </summary>

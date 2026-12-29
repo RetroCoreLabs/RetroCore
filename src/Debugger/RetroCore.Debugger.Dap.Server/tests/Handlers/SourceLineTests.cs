@@ -243,6 +243,43 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
             return DapClient.DeserializeBody<SetBreakpointsResponseBody>(resp);
         }
 
+        /// <summary>
+        /// The text of a file the symbols name is given; any other file of the computer is not.
+        /// </summary>
+        [Test]
+        public void Source_GivesTheTextOfAFileTheSymbolsName_AndNoOther()
+        {
+            string known = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "source-" + System.Guid.NewGuid().ToString("N") + ".c");
+            string other = known + ".other";
+            System.IO.File.WriteAllText(known, "int main() { return 0; }");
+            System.IO.File.WriteAllText(other, "secret");
+            try
+            {
+                _machine.MockCpu.SymbolProvider = new LineTable(new SymbolTableBuilder().Freeze(), known);
+
+                Assert.That(_client.Source(new Source { Path = known }).Content, Is.EqualTo("int main() { return 0; }"));
+                DapResponse refused = _client.SendRequest(DapCommands.Source, new SourceRequest { Source = new Source { Path = other } });
+                Assert.That(refused.Success, Is.False);
+                Assert.That(refused.Message, Does.Contain(other));
+            }
+            finally
+            {
+                System.IO.File.Delete(known);
+                System.IO.File.Delete(other);
+            }
+        }
+
+        /// <summary>
+        /// A file the symbols name that is not there any more: the reason, not an empty page.
+        /// </summary>
+        [Test]
+        public void Source_OfAFileThatIsGone_SaysSo()
+        {
+            DapResponse gone = _client.SendRequest(DapCommands.Source, new SourceRequest { Source = new Source { Path = "main.c" } });
+            Assert.That(gone.Success, Is.False);
+            Assert.That(gone.Message, Does.Contain("cannot be read"));
+        }
+
         private static SymbolEntry Function(string name, uint address)
         {
             return new SymbolEntry(name, address, 0u, SymbolKind.Function, SymbolAttributes.None, SymbolBinding.Global,
@@ -252,10 +289,10 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
         // Symbols with lines, as a reader of debug information makes them.
         private sealed class LineTable : FrozenTableSymbolProviderBase
         {
-            public LineTable(FrozenSymbolTable table)
+            public LineTable(FrozenSymbolTable table, string mainPath = "main.c")
                 : base(table, new SymbolModule[0], new[]
                 {
-                    new SourceFileEntry("main.c", "main.c", 0, "test"),
+                    new SourceFileEntry("main.c", mainPath, 0, "test"),
                     new SourceFileEntry("util.c", "util.c", 0, "test"),
                 })
             {

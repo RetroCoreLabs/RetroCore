@@ -58,10 +58,11 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
         }
 
         [Test]
-        public void Source_EmptyContentInBaseImpl()
+        public void Source_WithoutAFile_IsRefused()
         {
             var resp = _client.SendRequest(DapCommands.Source, new Protocol.Requests.SourceRequest());
-            Assert.That(resp.Success, Is.True);
+            Assert.That(resp.Success, Is.False);
+            Assert.That(resp.Message, Does.Contain("no source file"));
         }
 
         [Test]

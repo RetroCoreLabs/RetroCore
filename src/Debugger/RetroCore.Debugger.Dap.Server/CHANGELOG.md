@@ -7,12 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [0.1.0] - Unreleased
 
 ### Added
+- `launch` takes Motorola S-record and Intel HEX files on every machine. With `textStart` the file is plain bytes for
+  that address and starts there.
 - Source lines, for every CPU whose symbols have line numbers: `setBreakpoints` places a breakpoint on a
   line (or on the next line with code, up to ten lines down), a stack frame carries its file and line,
   and `loadedSources` and `breakpointLocations` answer from the symbols. A line that cannot be placed
   comes back unverified with the reason.
 
 ### Changed
+- `source` gives the text of a file the loaded symbols name, or says why it cannot. It gave an empty text.
 - A `launch` whose program file is refused says why, when the machine tells.
 - `setInstructionBreakpoints` no longer removes breakpoints set by `setFunctionBreakpoints`. An address
   that more than one list names keeps its breakpoint until the last of them lets go.

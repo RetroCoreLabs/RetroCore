@@ -189,6 +189,42 @@ namespace RetroCore.Debugger.Dap.Server
             resp.Body = new LoadedSourcesResponseBody { Sources = sources };
         }
 
+        // The text of a source file, for a client that cannot open it itself. Only a file the loaded
+        // symbols name is read: a client has no business with the other files of this computer.
+        private void HandleSource(DapRequest req, DapResponse resp)
+        {
+            SourceRequest? args = DeserialiseArgs<SourceRequest>(req.Arguments);
+            string asked = !string.IsNullOrEmpty(args?.Source?.Path) ? args.Source.Path : args?.Source?.Name ?? string.Empty;
+            int reference = args?.Source?.SourceReference ?? args?.SourceReference ?? 0;
+
+            string? path = null;
+            bool known = false;
+            IReadOnlyList<SourceFileEntry> files = DebugCpu?.SymbolProvider?.EnumerateSourceFiles() ?? Array.Empty<SourceFileEntry>();
+            for (int i = 0; i < files.Count && !known; i++)
+            {
+                known = reference != 0
+                    ? files[i].SourceReference == reference
+                    : asked.Length > 0 && (string.Equals(files[i].Path, asked, StringComparison.Ordinal) || string.Equals(files[i].Name, asked, StringComparison.Ordinal));
+                if (known) path = files[i].Path;
+            }
+
+            resp.Success = false;
+            if (path == null)
+            {
+                resp.Message = "The loaded symbols have no source file " + (reference != 0 ? "number " + reference : "'" + asked + "'") + ".";
+                return;
+            }
+            try
+            {
+                resp.Body = new SourceResponseBody { Content = File.ReadAllText(path) };
+                resp.Success = true;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                resp.Message = "The source file cannot be read: " + ex.Message;
+            }
+        }
+
         // Writes file and line into a stack frame when they are known. A symbol far below the address
         // says nothing about it, and neither does that symbol's line (MaxRenderedSymbolOffset).
         private static void FillFrameSource(Protocol.Types.StackFrame frame, uint pc, ISymbolProvider? symbols)
