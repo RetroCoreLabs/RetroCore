@@ -12,8 +12,8 @@ using RetroCore.Machines.Amiga.Board;
 namespace RetroCore.Machines.Amiga
 {
     /// <summary>
-    /// Commodore Amiga 1200, PAL, advanced chip set, as it left the factory: 2 MB of memory, and an IDE port
-    /// for a hard disk.
+    /// Commodore Amiga 1200, PAL, advanced chip set, 2 MB of chip memory, up to 8 MB of fast
+    /// memory on a card, and an IDE port for a hard disk.
     /// </summary>
     [Machine(
         Id = "amiga1200",
@@ -50,6 +50,8 @@ namespace RetroCore.Machines.Amiga
         Description = "Hyperion's Kickstart 3.1.4 for the A1200. 512 KB.")]
     [MachineOption(Name = "rom", RomVariants = "kickstart", Default = RomVariantCatalogue.DefaultChoice,
         Description = "Which Kickstart the machine uses: the usual file, or another version found in the ROMs folder. In an .ini script: machine.start amiga1200 --args \"--rom=3.0\".")]
+    [MachineOption(Name = "fastram", Values = "0|1024|2048|4096|6144|8192", ValueLabels = "0=None|1024=1 MB|2048=2 MB|4096=4 MB|6144=6 MB|8192=8 MB", Default = "0",
+        Description = "Fast memory on a card in the trapdoor, which the chips cannot reach. In an .ini script: machine.start amiga1200 --args \"--fastram=8192\".")]
     [MachineOption(Name = FloppyDrivesOption, Values = "1|2|3|4", ValueLabels = "1=DF0|2=DF0 and DF1|3=DF0 to DF2|4=DF0 to DF3", Default = "1", Tab = MachineOptionTab.Media,
         Description = "How many floppy drives the machine has. In an .ini script: machine.start amiga1200 --args \"--floppy-drives=2\".")]
     [MachineOption(Name = "keyboard", Values = "us|gb|no|dk|se",

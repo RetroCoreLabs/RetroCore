@@ -56,12 +56,12 @@ namespace RetroCore.Machines.Amiga.Board
             _slotAsked = false;
         }
 
-        // The chip memory and the ROM have 32 data lines on the boards with a 68020; the registers and the
-        // CIAs have not.
+        // The chip memory, the ROM and the memory of a card in the trapdoor ($200000-$9FFFFF) have 32 data lines on
+        // the boards with a 68020; the registers and the CIAs have not.
         public bool Is32BitsWide(uint address)
         {
             uint bank = (address >> 16) & 0xFF;
-            return _is32Bits && (bank < 0x20 || bank >= 0xF8 || (bank >= 0xE0 && bank < 0xE8) || (bank >= 0xA8 && bank < 0xB8));
+            return _is32Bits && (bank < 0xA0 || bank >= 0xF8 || (bank >= 0xE0 && bank < 0xE8) || (bank >= 0xA8 && bank < 0xB8));
         }
 
         public int RequestBus(uint address, bool isWrite)

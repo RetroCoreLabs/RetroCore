@@ -19,6 +19,7 @@ namespace RetroCore.Machines.Amiga.Tests
         // Crystal of 28.37516 MHz divided by 2.
         private const long ClocksPerSecond = 14_187_580;
 
+        private const uint Slot = 0xE80000;
         private const uint CiaADirection = 0xBFE201;
         private const uint CiaBPortB = 0xBFD100;
         private const uint CiaBDirection = 0xBFD300;
@@ -64,6 +65,90 @@ namespace RetroCore.Machines.Amiga.Tests
             Assert.That(machine.Bus.ReadMemory32(0x000100), Is.EqualTo(0x11111111u));
             Assert.That(machine.Bus.ReadMemory32(0x080100), Is.EqualTo(0x22222222u));
             Assert.That(machine.Bus.ReadMemory32(0x1FFFFC), Is.EqualTo(0x33333333u));
+        }
+
+        [TestCase(1024, new[] { 0xE5 }, new[] { 0x200000u })]
+        [TestCase(2048, new[] { 0xE6 }, new[] { 0x200000u })]
+        [TestCase(4096, new[] { 0xE7 }, new[] { 0x400000u })]
+        [TestCase(6144, new[] { 0xE7, 0xE6 }, new[] { 0x400000u, 0x200000u })]
+        [TestCase(8192, new[] { 0xE0 }, new[] { 0x200000u })]
+        public void FastMemory_ShowsItselfAsCards_AndWorksWhereItIsPut(int kilobytes, int[] types, uint[] places)
+        {
+            // Type byte: Zorro II, "add to the free memory", and the size code (Amiga Hardware Reference Manual,
+            // appendix K).
+            Amiga1200Machine machine = Machine();
+            machine.ConfigureFromArgs(new[] { "--fastram=" + kilobytes });
+            int bytes = 0;
+            for (int card = 0; card < types.Length; card++)
+            {
+                int type = (machine.Bus.ReadMemory(Slot) & 0xF0) | (machine.Bus.ReadMemory(Slot + 2) >> 4);
+                Assert.That(type, Is.EqualTo(types[card]), "card " + card);
+                int size = (type & 7) == 0 ? 0x800000 : 0x8000 << (type & 7);
+                Assert.That(machine.Bus.ReadMemory32(places[card]), Is.Zero, "not there yet");
+                machine.Bus.WriteMemory(Slot + 0x4A, (byte)(places[card] >> 12));
+                machine.Bus.WriteMemory(Slot + 0x48, (byte)(places[card] >> 16));
+
+                uint last = places[card] + (uint)size - 4;
+                machine.Bus.WriteMemory32(places[card], 0x12345678);
+                machine.Bus.WriteMemory32(last, 0x9ABCDEF0);
+                Assert.That(machine.Bus.ReadMemory32(places[card]), Is.EqualTo(0x12345678u));
+                Assert.That(machine.Bus.ReadMemory32(last), Is.EqualTo(0x9ABCDEF0u));
+                bytes += size;
+            }
+            Assert.That(bytes, Is.EqualTo(kilobytes * 1024));
+            Assert.That(machine.Expansion.IsMappedAddress(Slot), Is.False, "no more cards");
+
+            machine.ConfigureFromArgs(new[] { "--fastram=0" });
+            Assert.That(machine.Bus.ReadMemory32(places[0]), Is.Zero, "the card is out");
+        }
+
+        [TestCase("512")]
+        [TestCase("3072")]
+        [TestCase("16384")]
+        [TestCase("much")]
+        public void FastMemory_OfAnotherSize_IsRefused(string size)
+            => Assert.Throws<System.ArgumentException>(() => Machine().ConfigureFromArgs(new[] { "--fastram=" + size }));
+
+        [Test]
+        public void FastMemory_IsEmptyAfterPowerOff_AndKeptOverAReset()
+        {
+            Amiga1200Machine machine = Machine();
+            machine.ConfigureFromArgs(new[] { "--fastram=2048" });
+            PlaceAt200000(machine);
+            machine.Bus.WriteMemory32(0x200000, 0x12345678);
+            machine.Reset();
+            PlaceAt200000(machine);
+            Assert.That(machine.Bus.ReadMemory32(0x200000), Is.EqualTo(0x12345678u));
+            // The bus clears only memory that has an address. After this reset the card has none, so the card must be
+            // emptied by itself.
+            machine.Reset();
+            machine.ColdReset();
+            PlaceAt200000(machine);
+            Assert.That(machine.Bus.ReadMemory32(0x200000), Is.Zero);
+        }
+
+        [Test]
+        public void ProgramInFastMemory_DoesNotWaitForTheChips()
+        {
+            // The same MOVEM.L as in LongsFromChipMemory_FollowEachOtherEvery8Clocks, with the program and the data in
+            // fast memory. A 68020 takes 3 clocks for an access without waits (MC68020 User's Manual).
+            Amiga1200Machine machine = WithMemoryAtZero();
+            machine.ConfigureFromArgs(new[] { "--fastram=8192" });
+            PlaceAt200000(machine);
+            machine.Bus.WriteMemory16(0x201000, 0x4CD0);
+            machine.Bus.WriteMemory16(0x201002, 0x7EFF);
+            machine.Bus.WriteMemory16(0x201004, 0x4CD0);
+            machine.Bus.WriteMemory16(0x201006, 0x0001);
+            long all = ClocksAt(machine, 0x201000, 0x202000);
+            long one = ClocksAt(machine, 0x201004, 0x202000);
+            TestContext.Out.WriteLine("14 longs " + all + " clocks, 1 long " + one);
+            Assert.That(all - one, Is.LessThanOrEqualTo(13 * 4));
+        }
+
+        private static void PlaceAt200000(Amiga1200Machine machine)
+        {
+            machine.Bus.WriteMemory(Slot + 0x4A, 0);
+            machine.Bus.WriteMemory(Slot + 0x48, 0x20);
         }
 
         [TestCase(0xF80004u)]
@@ -202,10 +287,10 @@ namespace RetroCore.Machines.Amiga.Tests
             Assert.That(all - one, Is.EqualTo(13 * 8).Within(8));
         }
 
-        private static long ClocksAt(Amiga1200Machine machine, uint address)
+        private static long ClocksAt(Amiga1200Machine machine, uint address, uint data = 0x2000)
         {
             machine.Processor.State.PC = address;
-            machine.Processor.State.A0 = 0x2000;
+            machine.Processor.State.A0 = data;
             long before = machine.Cpu.TotalCycles;
             machine.Run(1);
             return machine.Cpu.TotalCycles - before;
