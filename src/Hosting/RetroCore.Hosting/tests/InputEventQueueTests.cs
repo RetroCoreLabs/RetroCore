@@ -83,7 +83,7 @@ namespace RetroCore.Hosting.Tests
         {
             InputEventQueue queue = new InputEventQueue(8);
 
-            queue.TryEnqueue(HostInputEvent.Pointer(5, -3, button1: true, button2: false));
+            queue.TryEnqueue(HostInputEvent.Pointer(5, -3, button1: true, button2: false, button3: false));
             queue.TryEnqueue(HostInputEvent.ControllerKeyDown(HostKey.NumPad8));
 
             Assert.That(queue.TryDequeue(out HostInputEvent pointer), Is.True);

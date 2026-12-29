@@ -60,6 +60,7 @@ namespace RetroCore.Chips.Sun
         // ── Protocol constants (verbatim from legacy) ──
         private const byte BUTTON_IDLE = 0x87;  // All buttons released: 0x80 | 0x04 | 0x02 | 0x01
         private const int MAX_DELTA = 127;
+        private const int BitsPerSecond = 1200;
 
         // ── Hardware reference ──
         private readonly Z8530SCC _scc;
@@ -200,13 +201,13 @@ namespace RetroCore.Chips.Sun
             int dx2 = Math.Clamp(dxRemain, -MAX_DELTA, MAX_DELTA);
             int dy2 = Math.Clamp(-dyRemain, -MAX_DELTA, MAX_DELTA);
 
-            // Queue 5 bytes to SCC Channel B. The new NuGet Z8530 surfaces
-            // QueueReceiveData(bool channelA, byte data); pass false for B.
-            _scc.QueueReceiveData(channelA: false, data: buttons);
-            _scc.QueueReceiveData(channelA: false, data: EncodeDelta(dx1));
-            _scc.QueueReceiveData(channelA: false, data: EncodeDelta(dy1));
-            _scc.QueueReceiveData(channelA: false, data: EncodeDelta(dx2));
-            _scc.QueueReceiveData(channelA: false, data: EncodeDelta(dy2));
+            // SunOS opens the line at 9600 and goes down to the speed of the mouse by the breaks it
+            // then sees, so the receiver has to know at what speed the bytes come.
+            _scc.ReceiveCharacter(channelA: false, data: buttons, BitsPerSecond);
+            _scc.ReceiveCharacter(channelA: false, data: EncodeDelta(dx1), BitsPerSecond);
+            _scc.ReceiveCharacter(channelA: false, data: EncodeDelta(dy1), BitsPerSecond);
+            _scc.ReceiveCharacter(channelA: false, data: EncodeDelta(dx2), BitsPerSecond);
+            _scc.ReceiveCharacter(channelA: false, data: EncodeDelta(dy2), BitsPerSecond);
 
             // Consume the deltas that were sent
             _pendingDx -= (dx1 + dx2);

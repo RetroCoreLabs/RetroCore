@@ -469,8 +469,7 @@ namespace RetroCore.Machines.Sun4m
         }
 
         /// <summary>
-        /// Host mouse movement and buttons into the Sun mouse. The host gives two buttons; they
-        /// are the Sun mouse's left and right, and the middle one stays up.
+        /// Host mouse movement and buttons into the Sun mouse.
         /// </summary>
         /// <param name="deltaX">
         /// Horizontal movement in host pixels; positive is right.
@@ -485,10 +484,13 @@ namespace RetroCore.Machines.Sun4m
         /// <param name="button2">
         /// Right button held.
         /// </param>
-        public void MovePointer(int deltaX, int deltaY, bool button1, bool button2)
+        /// <param name="button3">
+        /// Middle button held.
+        /// </param>
+        public void MoveThreeButtonPointer(int deltaX, int deltaY, bool button1, bool button2, bool button3)
         {
             _mouse.AccumulateDeltas(deltaX, deltaY);
-            _mouse.UpdateButtons(button1, false, button2);
+            _mouse.UpdateButtons(button1, button3, button2);
         }
 
         /// <summary>

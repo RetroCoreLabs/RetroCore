@@ -167,6 +167,40 @@ namespace RetroCore.Chips.Zilog.Tests
             Assert.That(ReadReg(chip, AddrChAControl, 0) & (Rr0Break | Rr0RxAvailable), Is.Zero);
         }
 
+        // What SunOS 4.1.4 sets for its mouse: WR3 0xC1, WR4 0x44, WR11 0x50, WR14 0x03; the time
+        // constant is 0x0E for 9600, 0x1E for 4800 and 0x7E for 1200 bits per second.
+        // 0x87 at 1200, one line bit being 8 or 4 receiver bits. At 9600: 8 at 0 and 24 at 1 give start,
+        // 00000001 and stop, so 0x80; then 32 at 0 are a break. At 4800: 4 at 0 and 12 at 1 give start,
+        // 0001 1111 and stop, so 0xF8; then 16 at 0 are a break. A break leaves a null character.
+        [TestCase((byte)0x7E, new byte[] { 0x87 }, false, TestName = "ReceiveCharacter_AtTheSameSpeed")]
+        [TestCase((byte)0x0E, new byte[] { 0x80, 0x00 }, true, TestName = "ReceiveCharacter_OfAReceiverEightTimesAsFast")]
+        [TestCase((byte)0x1E, new byte[] { 0xF8, 0x00 }, true, TestName = "ReceiveCharacter_OfAReceiverFourTimesAsFast")]
+        public void ReceiveCharacter_ReadsTheLineAtTheReceiversSpeed(byte timeConstant, byte[] expected, bool isBreak)
+        {
+            Z8530SCC chip = NewChipForBreak(wr15: 0x80);
+            WriteReg(chip, AddrChAControl, 11, 0x50);
+            WriteReg(chip, AddrChAControl, 12, timeConstant);
+            WriteReg(chip, AddrChAControl, 14, 0x03);
+
+            chip.ReceiveCharacter(channelA: true, 0x87, 1200);
+
+            Assert.That((ReadReg(chip, AddrChAControl, 0) & Rr0Break) != 0, Is.EqualTo(isBreak));
+            for (int i = 0; i < expected.Length; i++)
+            {
+                Assert.That(ReadReg(chip, AddrChAControl, 0) & Rr0RxAvailable, Is.Not.Zero, "character " + i);
+                Assert.That(chip.ReadByte(AddrChAData), Is.EqualTo(expected[i]), "character " + i);
+            }
+            Assert.That(ReadReg(chip, AddrChAControl, 0) & Rr0RxAvailable, Is.Zero, "no more");
+        }
+
+        [Test]
+        public void ReceiveCharacter_WithoutABaudRateGenerator_IsTakenAsSent()
+        {
+            Z8530SCC chip = NewChipForBreak(wr15: 0x80);
+            chip.ReceiveCharacter(channelA: true, 0x87, 1200);
+            Assert.That(chip.ReadByte(AddrChAData), Is.EqualTo(0x87));
+        }
+
         // A PROM may set the port up again while the BREAK key is still down.
         [Test]
         public void ABreakWhoseEndComesWithTheReceiverOff_DoesNotHideTheNextOne()

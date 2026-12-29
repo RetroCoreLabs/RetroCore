@@ -104,6 +104,11 @@ namespace RetroCore.Machines.Sun4m.Tests
 
             Assert.That(machine.Mouse.HasPendingState, Is.False, "the scheduler never ticked the mouse");
             Assert.That(machine.Mouse.LastButtonByte, Is.EqualTo((byte)0x83));
+
+            // The middle button is bit 1 of the header. SunView moves windows with it.
+            machine.MoveThreeButtonPointer(0, 0, button1: false, button2: false, button3: true);
+            for (int i = 0; i < 80 && machine.Mouse.HasPendingState; i++) machine.Run(65536);
+            Assert.That(machine.Mouse.LastButtonByte, Is.EqualTo((byte)0x85));
         }
 
         [Test]

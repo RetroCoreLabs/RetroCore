@@ -110,7 +110,7 @@ namespace RetroCore.Machines.AtariST
     // packets, so the Windows arrow and the GEM arrow drift apart. On by default so nothing
     // changes until the user asks.
     [MachineOption(Name = AbsolutePointerOptions.HostCursor, Kind = MachineOptionKind.Bool, Default = "true", RequiresReset = false,
-        Description = "Keep the Windows mouse cursor visible over the ST screen. Turn OFF for GEM, which draws its own arrow: the host hides its cursor over the display, and the first click holds the mouse for the machine (Ctrl+Alt+End gives it back).")]
+        Description = "Keep the Windows mouse cursor visible over the ST screen. Turn OFF for GEM, which draws its own arrow: the host hides its cursor over the display, and the first click holds the mouse for the machine (Ctrl+Alt+G gives it back).")]
     public class AtariSTMachine : MachineBase, IGraphicsMachine, IInputMachine, IConfigurableMachine, IPointerInputMachine, IAudioMachine, IHostCursorMachine,
         IPrinterMachine, IPrinterPortMachine, IDefaultMediaMachine
     {

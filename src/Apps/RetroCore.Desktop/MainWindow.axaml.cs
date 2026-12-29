@@ -251,6 +251,9 @@ namespace RetroCore.Desktop
         /// <summary>Whether putting that setup in use changes anything a restart picks up.</summary>
         private bool _setupSwitchNeedsRestart;
 
+        /// <summary>Why the last machine asked for did not start, or null when it did.</summary>
+        private string? _startRefusal;
+
         /// <summary>Whether the settings window's pages were edited after that setup was loaded into it.</summary>
         private bool _setupSwitchEdited;
 
@@ -265,7 +268,7 @@ namespace RetroCore.Desktop
         /// one was named with <c>--machine</c> on the command line.
         /// </summary>
         public MainWindow()
-            : this(Program.StartupMachineId, Program.StartupScript)
+            : this(Program.StartupMachineId, Program.StartupScript, Program.StartupLog.Options)
         {
         }
 
@@ -277,7 +280,7 @@ namespace RetroCore.Desktop
         /// The machine to start, or <c>null</c> to open the window with no machine running.
         /// </param>
         public MainWindow(string? startupMachineId)
-            : this(startupMachineId, null)
+            : this(startupMachineId, null, null)
         {
         }
 
@@ -293,6 +296,25 @@ namespace RetroCore.Desktop
         /// <c>null</c> for none.
         /// </param>
         public MainWindow(string? startupMachineId, string? startupScript)
+            : this(startupMachineId, startupScript, null)
+        {
+        }
+
+        /// <summary>
+        /// Initializes the window and wires the engine to the display, starting the named machine
+        /// with everything the command line asks of it, or none.
+        /// </summary>
+        /// <param name="startupMachineId">
+        /// The machine to start, or <c>null</c> to open the window with no machine running.
+        /// </param>
+        /// <param name="startupScript">
+        /// The CLI script to run once start-up is done, or <c>null</c> for none.
+        /// </param>
+        /// <param name="startupOptions">
+        /// What the command line asks of that machine (<c>--setup</c>, <c>--machine-args</c>, the
+        /// Mac IIci options, <c>--dap-cpu</c>), or <c>null</c> for nothing.
+        /// </param>
+        public MainWindow(string? startupMachineId, string? startupScript, RetroCore.Hosting.Machines.Config.StartOptions? startupOptions)
         {
             InitializeComponent();
 
@@ -468,12 +490,9 @@ namespace RetroCore.Desktop
                     // (the SDL host does the same). cpu.continue runs it.
                     bool holdForDebugger = Program.StartupDebugger != null;
                     // With what the command line asks of the machine (--setup, --machine-args, the
-                    // Mac IIci options, --dap-cpu), as retrocore-cli does. Only when this window was
-                    // made from the command line's --machine (a test may name another machine).
-                    RetroCore.Hosting.Machines.Config.StartOptions? fromCommandLine =
-                        string.Equals(requested, Program.StartupMachineId, StringComparison.Ordinal) ? Program.StartupLog.Options : null;
+                    // Mac IIci options, --dap-cpu), as retrocore-cli does.
                     // --script runs inside, while the machine is still paused (as in retrocore-cli).
-                    bool started = StartMachine(requested!, holdForDebugger, fromCommandLine, startupScript);
+                    bool started = StartMachine(requested!, holdForDebugger, startupOptions, startupScript);
                     startupScriptRan = true;
                     if (started)
                     {
@@ -516,6 +535,15 @@ namespace RetroCore.Desktop
                 if (themeProblems.Count > 0)
                 {
                     SetStatus("Some user themes could not be read and were skipped: " + string.Join("; ", themeProblems));
+                }
+
+                // Why the machine of the command line did not start (a --setup the board does not
+                // have). Posted, because error lines reach the status line the same way (OnHostOutput):
+                // the debugger's "port in use" would otherwise be written over it a moment later.
+                if (_startRefusal != null)
+                {
+                    string refusal = _startRefusal;
+                    Dispatcher.UIThread.Post(() => SetStatus("⚠ " + refusal));
                 }
 
                 // Last, so the later status lines above do not hide it.
@@ -567,7 +595,8 @@ namespace RetroCore.Desktop
         /// <summary>
         /// Asks "save changes?" when the running machine's setup has changes that are not saved
         /// (Ronny's decision 2, 2026-11-18): settings changed or mounted disks since the setup was
-        /// loaded, or BIOS settings changed. Before that, changes not saved in the Settings tab are
+        /// loaded. BIOS settings are saved by themselves and never asked about (Ronny, 2026-12-28);
+        /// the last change is written when the machine stops. Before that, changes not saved in the Settings tab are
         /// asked about with "Save changes before closing?" (Ronny, 2026-12-03), and after it a running
         /// machine is asked about with "Stop ... and close?".
         /// </summary>
@@ -590,7 +619,6 @@ namespace RetroCore.Desktop
                 }
 
                 RetroCore.Hosting.Machines.Config.MachineConfigKey folder = CurrentMachineFolder();
-                FlushRunningMachineNvram();
                 if (folder.IsValid && _config.Machines.HasUnsavedChanges(folder))
                 {
                     e.Cancel = true;
@@ -662,8 +690,8 @@ namespace RetroCore.Desktop
         }
 
         /// <summary>
-        /// Has the running machine write its battery-backed memory (BIOS settings) now, so a
-        /// check for unsaved changes or a save sees the last change.
+        /// Has the running machine write its battery-backed memory (BIOS settings) now, so a new
+        /// setup made from it, or a comparison with another setup, has the last change.
         /// </summary>
         private void FlushRunningMachineNvram()
         {
@@ -1117,7 +1145,7 @@ namespace RetroCore.Desktop
         private DispatcherTimer? _mouseHintTimer;
 
         /// <summary>
-        /// Shows "Ctrl+Alt+End releases the mouse" on the picture for three seconds when the mouse
+        /// Shows "Ctrl+Alt+G releases the mouse" on the picture for three seconds when the mouse
         /// is captured, and hides it on release (TODO item 16: the user must see how to get out).
         /// </summary>
         /// <param name="captured">True when the mouse was just captured.</param>
@@ -1202,19 +1230,6 @@ namespace RetroCore.Desktop
             if (f11ForWindow || ctrlAltEnter)
             {
                 ToggleFullScreenInternal();
-                e.Handled = true;
-                return true;
-            }
-
-            // Ctrl+Alt+End gives the pointer back — the convention every virtual machine uses,
-            // and the one the legacy front end used. It must be handled here rather than by the
-            // machine, or the guest eats it and the pointer can never be released.
-            bool ctrlAltEnd = e.Key == Key.End
-                              && e.KeyModifiers.HasFlag(KeyModifiers.Control)
-                              && e.KeyModifiers.HasFlag(KeyModifiers.Alt);
-            if (ctrlAltEnd && _display.PointerGrabbed)
-            {
-                _display.ReleasePointerGrab();
                 e.Handled = true;
                 return true;
             }
@@ -1315,6 +1330,15 @@ namespace RetroCore.Desktop
 
         private void OnWindowKeyDown(object? sender, KeyEventArgs e)
         {
+            // The release key (Ctrl+Alt+G) gives the mouse back. Before everything else: the machine
+            // would eat it, and so would a text box that still has the keyboard when the mouse is
+            // moved into the picture.
+            if (_display.TryReleaseMouseWithKey(e.Key, e.PhysicalKey, e.KeyModifiers))
+            {
+                e.Handled = true;
+                return;
+            }
+
             if (IsTextEditorFocused())
             {
                 return;
@@ -2401,7 +2425,7 @@ namespace RetroCore.Desktop
             {
                 _vm.MetricsText = string.Empty;
                 _vm.MachineNameText = string.Empty;
-                _vm.NoMachineText = NoMachineText;
+                _vm.NoMachineText = TextWithoutMachine();
                 return;
             }
 
@@ -4271,7 +4295,21 @@ namespace RetroCore.Desktop
             // so the window stayed black until the machine printed something (2026-12-02).
             _display.ClearSurface();
 
-            bool ok = fromCommandLine != null ? _host.PrepareStartupMachine(fromCommandLine) : _host.PrepareMachine(machineId);
+            // The command says what went wrong as an error line; the last one is kept, so it can be
+            // shown where a machine that did not start leaves the user: the empty screen area.
+            _startRefusal = null;
+            string? lastError = null;
+            OutputLineEmitted listen = (line, isError) => { if (isError) lastError = line; };
+            _host.Output.LineEmitted += listen;
+            bool ok;
+            try
+            {
+                ok = fromCommandLine != null ? _host.PrepareStartupMachine(fromCommandLine) : _host.PrepareMachine(machineId);
+            }
+            finally
+            {
+                _host.Output.LineEmitted -= listen;
+            }
 
             // The old machine's extra screens go now; the new machine's are built once its saved
             // options are applied (below), because the screens option picks tabs or windows.
@@ -4331,14 +4369,25 @@ namespace RetroCore.Desktop
             }
             else
             {
-                // Leave the command's error (flashed by OnHostOutput) visible; do not mask it.
-                SetStatus("Could not start " + machineId + " — see error above.");
+                _startRefusal = "Could not start " + machineId + ": " + (lastError ?? "see the console.");
+                SetStatus(_startRefusal);
+                UpdateNoMachineText();
             }
 
             // Tear down the previous machine's Econet link and join the new one if configured. Runs
             // unconditionally so a failed switch still releases the old machine's UDP socket + hook.
             ApplyEconetConfig();
             return ok;
+        }
+
+        /// <summary>
+        /// The text of the screen area while no machine is attached: why the last start failed, when
+        /// it did, and how to pick a machine.
+        /// </summary>
+        /// <returns>The text.</returns>
+        private string TextWithoutMachine()
+        {
+            return _startRefusal == null ? NoMachineText : _startRefusal + "\n\n" + NoMachineText;
         }
 
         /// <summary>
@@ -4349,7 +4398,7 @@ namespace RetroCore.Desktop
         {
             if (_host.Engine.CurrentMachine == null)
             {
-                _vm.NoMachineText = NoMachineText;
+                _vm.NoMachineText = TextWithoutMachine();
             }
             else if (IsPoweredOff)
             {

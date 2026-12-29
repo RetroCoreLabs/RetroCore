@@ -136,7 +136,7 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
     // command uses to read any RRn on either channel without disturbing the
     // live register pointer. (The plain `chip.read SCC <offset>` still returns
     // whatever register the guest last pointed to.)
-    [Chip(4_915_200,
+    [Chip(PclkHz,
         Name = "Z8530 SCC",
         Description = "Serial Communications Controller — dual-channel async/SDLC UART",
         Manufacturer = "Zilog",
@@ -549,6 +549,92 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
             {
                 RaiseRxInterruptIfEnabled(cs);
             }
+        }
+
+        // The clock on the PCLK pin of the Sun boards: there SunOS gets 1200 bits per second with 0x7E.
+        private const int PclkHz = 4_915_200;
+
+        // One start bit, eight data bits and one stop bit.
+        private const int LineCharacterBits = 10;
+
+        /// <summary>
+        /// A character comes in on a channel's receive line at the speed of its sender: eight data
+        /// bits, no parity, one stop bit.
+        /// </summary>
+        /// <param name="channelA">
+        /// <c>true</c> for channel A; <c>false</c> for channel B.
+        /// </param>
+        /// <param name="data">
+        /// The character sent.
+        /// </param>
+        /// <param name="bitsPerSecond">
+        /// The sender's speed.
+        /// </param>
+        /// <remarks>
+        /// A receiver set to another speed samples the line at its own bit times, so it reads other
+        /// characters, and a break where the line stays at 0 for longer than its character. SunOS
+        /// finds the speed of the mouse by those breaks.
+        /// The receiver starts at the falling edge, samples the middle of each bit, checks one stop
+        /// bit, and waits half a bit more after a framing error (Zilog SCC Technical Manual,
+        /// September 1986, section 5.1.1 and RR1 bit 6).
+        /// The character goes in as it is, as <see cref="QueueReceiveData"/> does, when the receiver
+        /// is not set up for eight bits without parity from its own baud rate generator on PCLK:
+        /// its speed is not known then. A character with a framing error that is not a break goes in
+        /// without its error bit, because the receive FIFO here holds no error bits.
+        /// </remarks>
+        public void ReceiveCharacter(bool channelA, byte data, int bitsPerSecond)
+        {
+            int receiver = (channelA ? regs.ChannelA : regs.ChannelB).ReceiverBitsPerSecond(PclkHz);
+            if (receiver == 0)
+            {
+                QueueReceiveData(channelA, data);
+                return;
+            }
+
+            // Time in units that make both kinds of bit a whole number of them.
+            long lineBit = 2L * receiver;
+            long halfReceiverBit = bitsPerSecond;
+            int line = (data << 1) | (1 << (LineCharacterBits - 1));
+            long now = 0;
+            while (now < LineCharacterBits * lineBit)
+            {
+                if (LineLevel(line, now, lineBit) != 0)
+                {
+                    now = ((now / lineBit) + 1) * lineBit;
+                    continue;
+                }
+                int received = 0;
+                for (int bit = 0; bit < 8; bit++)
+                {
+                    received |= LineLevel(line, now + (halfReceiverBit * ((2 * bit) + 3)), lineBit) << bit;
+                }
+                now += halfReceiverBit * ((2 * LineCharacterBits) - 1);
+                if (LineLevel(line, now, lineBit) != 0)
+                {
+                    QueueReceiveData(channelA, (byte)received);
+                }
+                else if (received != 0)
+                {
+                    QueueReceiveData(channelA, (byte)received);
+                    now += halfReceiverBit;
+                }
+                else
+                {
+                    SetReceiveBreak(channelA, true);
+                    while (LineLevel(line, now, lineBit) == 0)
+                    {
+                        now = ((now / lineBit) + 1) * lineBit;
+                    }
+                    SetReceiveBreak(channelA, false);
+                }
+            }
+        }
+
+        // The level of the line at a time; after the character it rests at 1.
+        private static int LineLevel(int line, long time, long lineBit)
+        {
+            long bit = time / lineBit;
+            return bit >= LineCharacterBits ? 1 : (line >> (int)bit) & 1;
         }
 
         /// <summary>

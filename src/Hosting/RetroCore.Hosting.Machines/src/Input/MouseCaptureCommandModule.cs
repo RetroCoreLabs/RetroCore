@@ -16,7 +16,7 @@ namespace RetroCore.Hosting.Machines.Input
     /// (<see cref="PointerCapture"/>). Put in a machine's .ini, for example <c>mouse.capture off</c>
     /// for a machine whose software follows the free host pointer better without it.
     /// </summary>
-    [CommandModule(Name = "mouse.capture", Description = "Mouse capture: the mouse is captured when the pointer moves into the machine's picture; Ctrl+Alt+End releases it.")]
+    [CommandModule(Name = "mouse.capture", Description = "Mouse capture: the mouse is captured when the pointer moves into the machine's picture; Ctrl+Alt+G releases it.")]
     public sealed class MouseCaptureCommandModule
     {
         private readonly PointerCapture _capture;
@@ -36,7 +36,7 @@ namespace RetroCore.Hosting.Machines.Input
         /// </summary>
         /// <param name="mode"><c>on</c>, <c>off</c>, or empty to show the setting.</param>
         /// <param name="ctx">Context.</param>
-        [Command("mouse.capture", Description = "mouse.capture on|off: with on (the default) the mouse is captured as soon as the pointer moves into the machine's picture, for every machine that takes a mouse and does not place its pointer at the host position; Ctrl+Alt+End or leaving the window releases it. Off leaves the host pointer free. Without a value: show the setting. Goes back to on when another machine is attached; put the line in the machine's .ini to keep it.")]
+        [Command("mouse.capture", Description = "mouse.capture on|off: with on (the default) the mouse is captured as soon as the pointer moves into the machine's picture, for every machine that takes a mouse and does not place its pointer at the host position; Ctrl+Alt+G or leaving the window releases it. Off leaves the host pointer free. Without a value: show the setting. Goes back to on when another machine is attached; put the line in the machine's .ini to keep it.")]
         public void Capture(
             [Arg(Name = "mode", Description = "on or off; empty shows the setting.", Required = false)] string? mode,
             ICommandContext ctx)

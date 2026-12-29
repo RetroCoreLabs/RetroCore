@@ -53,5 +53,30 @@ namespace RetroCore.Machines.Base
         /// by single-button protocols such as the classic Apple/ADB mouse).
         /// </param>
         void MovePointer(int deltaX, int deltaY, bool button1, bool button2);
+
+        /// <summary>
+        /// Deliver relative pointer movement and the state of three buttons. This is the one the
+        /// host calls; a machine whose mouse has a middle button implements it.
+        /// </summary>
+        /// <param name="deltaX">
+        /// Horizontal movement since the last event, in host pixels; positive = right.
+        /// </param>
+        /// <param name="deltaY">
+        /// Vertical movement since the last event, in host pixels; positive = down.
+        /// </param>
+        /// <param name="button1">
+        /// <see langword="true"/> while the primary (left) button is held.
+        /// </param>
+        /// <param name="button2">
+        /// <see langword="true"/> while the secondary (right) button is held.
+        /// </param>
+        /// <param name="button3">
+        /// <see langword="true"/> while the middle button is held. A machine that does not
+        /// implement this method never hears of it.
+        /// </param>
+        void MoveThreeButtonPointer(int deltaX, int deltaY, bool button1, bool button2, bool button3)
+        {
+            MovePointer(deltaX, deltaY, button1, button2);
+        }
     }
 }

@@ -115,6 +115,38 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
             return 2 + (((int)WriteRegister13 << 8) | (int)WriteRegister12);
         }
 
+        /// <summary>
+        /// The speed the receiver is set to.
+        /// </summary>
+        /// <param name="pclk">
+        /// The clock on the PCLK pin, in Hz.
+        /// </param>
+        /// <returns>
+        /// Bits per second, or 0 when it is not set up for asynchronous characters of eight bits
+        /// without parity with its clock from the baud rate generator on PCLK.
+        /// </returns>
+        /// <remarks>
+        /// Zilog SCC Technical Manual, September 1986: WR3 bits 7-6 = 11 eight bits, WR4 bit 0
+        /// parity, bits 3-2 stop bits (00 synchronous), bits 7-6 the clock factor 1, 16, 32 or 64,
+        /// WR11 bits 6-5 = 10 receive clock from the generator. The generator gives
+        /// PCLK / (2 * (time constant + 2)).
+        /// </remarks>
+        internal int ReceiverBitsPerSecond(int pclk)
+        {
+            int wr4 = (int)WriteRegister4;
+            const WR14Flags generator = WR14Flags.BRGEnable | WR14Flags.BRGSource;
+            if ((WriteRegister3 & WR3Flags.MASK_BITS) != WR3Flags.FUNC_BITS_8
+                || (wr4 & 0x01) != 0
+                || (wr4 & 0x0C) == 0
+                || ((int)WriteRegister11 & 0x60) != 0x40
+                || (WriteRegister14 & generator) != generator)
+            {
+                return 0;
+            }
+            int factor = (wr4 >> 6) == 0 ? 1 : 8 << (wr4 >> 6);
+            return pclk / (2 * BrgReload() * factor);
+        }
+
         internal Channel(string channelName)
         {
             name = channelName;

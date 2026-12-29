@@ -7,6 +7,7 @@
 
 using System;
 
+using RetroCore.Abstractions.Input;
 using RetroCore.Machines.Base;
 
 namespace RetroCore.Hosting.Machines.Input
@@ -48,7 +49,7 @@ namespace RetroCore.Hosting.Machines.Input
     ///   <item><description>The mouse is captured as soon as the host pointer moves into the
     ///   picture (no click), for every machine that takes a mouse, unless it places its pointer at
     ///   the host position (an absolute pointer that is working), or <c>mouse.capture off</c>.</description></item>
-    ///   <item><description>Ctrl+Alt+End releases it in both hosts; losing focus releases it
+    ///   <item><description>Ctrl+Alt+G (or Ctrl+Alt+End) releases it in both hosts; losing focus releases it
     ///   too.</description></item>
     ///   <item><description>After a release it is captured again only when the pointer has left the
     ///   picture and comes back in; otherwise it would be captured again at once.</description></item>
@@ -58,7 +59,7 @@ namespace RetroCore.Hosting.Machines.Input
     public sealed class PointerCapture
     {
         /// <summary>The text that tells the user how to get the mouse back.</summary>
-        public const string ReleaseHint = "Ctrl+Alt+End releases the mouse";
+        public const string ReleaseHint = "Ctrl+Alt+G releases the mouse";
 
         private IHostPointerLock? _lock;
         private bool _captured;
@@ -133,15 +134,31 @@ namespace RetroCore.Hosting.Machines.Input
         }
 
         /// <summary>
-        /// Whether a key press is the release key, Ctrl+Alt+End.
+        /// Whether a key press is the release key: Ctrl+Alt+G, or Ctrl+Alt+End.
         /// </summary>
-        /// <param name="isEnd">True when the key is End.</param>
+        /// <remarks>
+        /// <para>G because a laptop may have End only behind Fn, or on a key it shares with a
+        /// function key, and Ctrl+Alt with a function key changes the login screen on Linux. End is
+        /// still taken; the texts name G only.</para>
+        /// <para>G is found by its letter. A keyboard for another alphabet has no letter G; there it
+        /// is the key on the place where G stands. A key on that place with another Latin letter
+        /// (Dvorak: I) is that letter.</para>
+        /// <para>Windows reports AltGr as Ctrl and Alt together. The Norwegian layout has no sign on
+        /// AltGr+G (KBDNO, scan code 22: g and G only), so nothing is lost there. A few layouts have
+        /// one, the Hungarian "]" (KBDHU): typed while the mouse is captured, it releases the
+        /// mouse.</para>
+        /// </remarks>
+        /// <param name="key">The key by its letter or name; None when the host has no name for it.</param>
+        /// <param name="placeOfG">True when it is the key on the place of G on a US keyboard.</param>
         /// <param name="control">True while Ctrl is held.</param>
         /// <param name="alt">True while Alt is held.</param>
-        /// <returns>True for Ctrl+Alt+End.</returns>
-        public static bool IsReleaseKey(bool isEnd, bool control, bool alt)
+        /// <returns>True for the release key.</returns>
+        public static bool IsReleaseKey(HostKey key, bool placeOfG, bool control, bool alt)
         {
-            return isEnd && control && alt;
+            if (!control || !alt) return false;
+            if (key == HostKey.G || key == HostKey.End) return true;
+            bool latinLetter = key >= HostKey.A && key <= HostKey.Z;
+            return placeOfG && !latinLetter;
         }
 
         /// <summary>
@@ -169,7 +186,7 @@ namespace RetroCore.Hosting.Machines.Input
         }
 
         /// <summary>
-        /// Ctrl+Alt+End: releases the mouse. Captured again only after the pointer has left the
+        /// The release key (<see cref="IsReleaseKey"/>): releases the mouse. Captured again only after the pointer has left the
         /// picture and come back.
         /// </summary>
         /// <returns>True when the mouse was captured and is released now.</returns>
