@@ -51,6 +51,22 @@ Ctrl-E on that line stops the machine; what is typed there then is taken as Retr
 No Norsk Data software is in the package. SINTRAN III, the test programs and the floppies are the
 user's own files.
 
+## Debug a program
+
+`dap.start 4711` opens a port for a debugger that speaks the Debug Adapter Protocol, such as Visual Studio
+Code. Its `launch` loads a program straight into memory:
+
+| File | Loaded as |
+|---|---|
+| a.out of the linker `nd100-ld`, code and data in one space or apart | the program with its names |
+| BPUN, Norsk Data's boot format | the program, started where its own loader starts it |
+| a name that ends in PROG | a SINTRAN program file |
+| Motorola S-record, Intel HEX | the program |
+| anything else | memory content from address 0 |
+
+Break points on a source line need the program linked with `nd100-ld -m` and its C files compiled with
+`-g`. The linker then writes a file with the ending `.srcmap`; keep it beside the program.
+
 ## The date
 
 SINTRAN III without corrections does not take years from 2000 on, so the clock of the operator's

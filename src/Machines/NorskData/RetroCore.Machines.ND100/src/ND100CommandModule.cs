@@ -644,8 +644,8 @@ namespace RetroCore.Machines.ND100
         /// <param name="ctx">Context.</param>
         /// <remarks>
         /// As the old command: the binary part of the file goes into memory at the address the
-        /// file names, and the program counter is set to the start address the file's text part
-        /// names. A checksum that does not match is told, and the program stays loaded.
+        /// file names, and the program counter is set to the address the file's text part jumps to
+        /// when the program is in memory. A checksum that does not match is told, and the program stays loaded.
         /// </remarks>
         [Command("nd100.bpun", Description = "Load a program in ND boot format (BPUN) from a file into memory and set the program counter to the start address the file names.", Aliases = new[] { "bpun" }, RequiresMachineThread = true)]
         public void Bpun(
@@ -704,10 +704,12 @@ namespace RetroCore.Machines.ND100
                 counter++;
             }
 
-            machine.cpu.CpuRegisters.PC = bpun.Start;
+            // (old: PC = bpun.Start; - that is where the loader in the file's text part goes, which is
+            // not put in memory here. The word it jumps to is bpun.Boot.)
+            machine.cpu.CpuRegisters.PC = bpun.Boot;
 
             ctx.Output.WriteLine("BPUN loaded: " + (counter / 2).ToString(CultureInfo.InvariantCulture) + " words at " + Numeric.Num2Str(bpun.Address, 2)
-                + ", start " + Numeric.Num2Str(bpun.Start, 2) + ", boot " + Numeric.Num2Str(bpun.Boot, 2));
+                + ", start " + Numeric.Num2Str(bpun.Boot, 2));
             if (bpun.Checksum != bpun.CalculatedChecksum)
             {
                 ctx.Output.WriteError("BPUN checksum does not match: the file says " + Numeric.Num2Str(bpun.Checksum, 2)

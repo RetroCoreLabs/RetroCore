@@ -95,5 +95,45 @@ namespace RetroCore.Machines.Base
 
             return LoadProgram(data, autoRun);
         }
+
+        /// <summary>
+        /// Loads a program file as <see cref="LoadProgramFile"/> does, and tells why when it cannot.
+        /// </summary>
+        /// <remarks>
+        /// A machine that knows the reason (a wrong check sum, a program for another processor, no memory at the
+        /// address) gives it by overriding this, or by an <see cref="InvalidDataException"/> or a
+        /// <see cref="System.InvalidOperationException"/> from the load.
+        /// </remarks>
+        /// <param name="path">
+        /// Path to the program file.
+        /// </param>
+        /// <param name="autoRun">
+        /// <c>true</c> to start the program after loading (when the format allows it).
+        /// </param>
+        /// <param name="problem">
+        /// Why the file was not loaded; empty when it was.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> when the file was loaded.
+        /// </returns>
+        bool TryLoadProgramFile(string path, bool autoRun, out string problem)
+        {
+            problem = string.Empty;
+            string reason = string.Empty;
+            try
+            {
+                if (LoadProgramFile(path, autoRun)) return true;
+            }
+            catch (InvalidDataException ex)
+            {
+                reason = ". " + ex.Message;
+            }
+            catch (System.InvalidOperationException ex)
+            {
+                reason = ". " + ex.Message;
+            }
+            problem = "Failed to load program: " + path + reason;
+            return false;
+        }
     }
 }

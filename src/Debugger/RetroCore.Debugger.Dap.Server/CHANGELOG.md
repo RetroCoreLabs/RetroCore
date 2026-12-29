@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   comes back unverified with the reason.
 
 ### Changed
+- A `launch` whose program file is refused says why, when the machine tells.
 - `setInstructionBreakpoints` no longer removes breakpoints set by `setFunctionBreakpoints`. An address
   that more than one list names keeps its breakpoint until the last of them lets go.
 

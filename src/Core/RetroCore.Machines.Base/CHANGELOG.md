@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [0.1.0] - Unreleased
 
 ### Added
+- `IProgramLoadable.TryLoadProgramFile` (2026-12-29) loads a program file and tells why when it cannot.
 - `IecDeviceCard.FrontPanel` (2026-12-29) finds the front panel of a drive.
 
 ### Fixed

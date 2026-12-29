@@ -118,12 +118,7 @@ namespace RetroCore.Debugger.Dap.Server
                 problem = "This machine cannot load a program file: " + program;
                 return false;
             }
-            if (!loadable.LoadProgramFile(program, !stopOnEntry))
-            {
-                problem = "Failed to load program: " + program;
-                return false;
-            }
-            return true;
+            return loadable.TryLoadProgramFile(program, !stopOnEntry, out problem);
         }
 
         // The launch loaded a program and the client did not ask to stand at entry: a machine
