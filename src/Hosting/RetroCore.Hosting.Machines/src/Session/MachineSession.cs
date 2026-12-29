@@ -48,7 +48,7 @@ namespace RetroCore.Hosting.Machines.Session
         /// <param name="shutdown">Optional shutdown hook. When <see langword="null"/>, detach disposes a machine that is <see cref="IDisposable"/> and otherwise only releases the reference.</param>
         public MachineSession(MachineFactory? factory = null, MachineShutdown? shutdown = null)
         {
-            _factory = factory ?? DefaultFactory;
+            _factory = factory ?? CreateMachine;
             _shutdown = shutdown ?? DisposeShutdown;
             _swapLock = new object();
         }
@@ -209,7 +209,7 @@ namespace RetroCore.Hosting.Machines.Session
             if (attachHandler != null) attachHandler(attached, attachedEntry);
         }
 
-        private static object DefaultFactory(MachineCatalogueEntry entry)
+        internal static object CreateMachine(MachineCatalogueEntry entry)
         {
             if (string.IsNullOrWhiteSpace(entry.MachineTypeFullName))
             {

@@ -3,7 +3,7 @@ STATUS: open - the Norsk Data package is on `main` and in the solution (70 copie
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** decisions 74 and 73. Waiting for Ronny's answers: question 66 (the question why a start program is sent byte by byte is answered there; nothing is removed). Own jobs after the move: the shared program loaders with source line break points (50, 48), real register READ and WRITE stops (58), the look at the eight commands not about the ND-100 (57), the ND-500 tests, the microcode CPU tests, the rest of step 5a. Fetch from GitHub again before the next change to a shared file. (The year 1998 on the console in 2026 is on purpose, from the old code: the operator panel's clock is set 28 years back because SINTRAN without patches does not take years from 2000 on; `src/CPU/RetroCore.CPU.ND100/src/ControlPanel.cs`, `UpdateMachineTime`. 28 years back keeps the weekdays right.)
+**Next:** decision 73. Waiting for Ronny's answers: question 66 (the question why a start program is sent byte by byte is answered there; nothing is removed). Own jobs after the move: the shared program loaders with source line break points (50, 48), real register READ and WRITE stops (58), the look at the eight commands not about the ND-100 (57), the ND-500 tests, the microcode CPU tests, the rest of step 5a. Fetch from GitHub again before the next change to a shared file. (The year 1998 on the console in 2026 is on purpose, from the old code: the operator panel's clock is set 28 years back because SINTRAN without patches does not take years from 2000 on; `src/CPU/RetroCore.CPU.ND100/src/ControlPanel.cs`, `UpdateMachineTime`. 28 years back keeps the weekdays right.)
 
 Rewritten 2026-12-27. It replaces the plan of 2026-09-09, which was written before this repository
 existed in its present form. Every number here was measured on 2026-12-27 on the old repository
@@ -1318,7 +1318,13 @@ Answers of 2026-12-29, second round:
    only ask about network for network controllers".
 74. **The ND-100's console works as text and as a TDV 2200** (2026-12-29): "nd-100 must work from
    retrocore-cli also, as console TEXT not graphics. bit also as console graphics aka TDV 2200 both in
-   retrocore-cli and full retrocore".
+   retrocore-cli and full retrocore". Built 2026-12-29: `console.terminal tdv2200` (or `tdv2215`) and the
+   machine setting `console-terminal`. The terminal is the TDV 2200 machine itself with its real firmware,
+   on a thread of its own, with a cable to the console port; the text screen and the TCP port keep working
+   beside it. Checked in the real `retrocore-cli`: the whole SINTRAN start is on the terminal's screen, the
+   same text as on the text console. Checked in the desktop window by a test: keys typed in the window go
+   through the terminal to the ND-100, and its answer is on the terminal's screen. The window of
+   `retrocore-cli` was not tried by hand.
 75. **The TCP port of the console and of every terminal can be set** (2026-12-29): "and console and
    terminals must be configurable for what TCP port they are connected to". Built 2026-12-29:
    `console.serve`, `connection.port`, and the machine settings `console-port` and `terminal`. Checked in

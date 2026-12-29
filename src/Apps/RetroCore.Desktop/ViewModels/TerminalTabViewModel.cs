@@ -32,6 +32,11 @@ namespace RetroCore.Desktop.ViewModels
     public sealed class TerminalTabViewModel : Document
     {
         /// <summary>
+        /// Gets the engine of the emulated terminal this tab shows, or <c>null</c> for a text terminal.
+        /// </summary>
+        public EmulationEngine? TerminalEngine { get; private init; }
+
+        /// <summary>
         /// The surface drawing this terminal's frames.
         /// </summary>
         private readonly FrameSurfaceControl _surface;
@@ -113,6 +118,19 @@ namespace RetroCore.Desktop.ViewModels
                     tab.KeyBar.Refresh();
                 };
                 tabs.Add(tab);
+            }
+
+            // The emulated terminal on the console comes last: it is a machine of its own, so it draws
+            // from its own engine and takes the keys there.
+            RetroCore.Hosting.Machines.Console.EmulatedConsoleTerminal emulated = host.EmulatedTerminal;
+            EmulationEngine? engine = emulated.Engine;
+            IMachineConsole? console = engine == null ? null : host.Console.FindPort(emulated.PortName);
+            if (engine != null && console != null)
+            {
+                tabs.Add(new TerminalTabViewModel("EmulatedTerminal", emulated.TerminalName + " (" + emulated.PortName + ")", engine.Frames, console)
+                {
+                    TerminalEngine = engine,
+                });
             }
 
             return tabs;

@@ -29,6 +29,20 @@ while the ND-100 is not running, and needs the card and the file to be in place.
 | `BD1` to `BD3`, `HD1` and up, `SI0` and up | the other drives, SCSI disks | the start block is read straight from the image |
 | `FD0` | floppy | the start program is read straight from the image |
 
+## The console
+
+The operator's console is shown as text, in the window or in the command line itself (`--console`).
+It can also be shown on a complete emulated Tandberg terminal, with its own firmware, screen and
+keyboard:
+
+```
+console.terminal tdv2200
+```
+
+This needs the ROM files of the TDV 2200 in that machine's `ROMs` folder. `console.show` brings the text
+screen back in front, `console.terminal text` takes the terminal away. The setting `console-terminal`
+does the same each time the machine starts. `console.serve 9001` puts the console on a TCP port as well.
+
 ## Disk images and programs
 
 No Norsk Data software is in the package. SINTRAN III, the test programs and the floppies are the

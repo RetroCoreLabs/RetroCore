@@ -62,6 +62,9 @@ namespace RetroCore.Hosting.Machines.Engine
         /// <summary>The saved settings and setups the machine start path uses; may be null.</summary>
         private readonly Config.MachineStartSettings? _startSettings;
 
+        /// <summary>The emulated terminal on the machine's console, when one is asked for.</summary>
+        private readonly EmulatedConsoleTerminal _terminal;
+
         /// <summary>Where the host's own messages go: the program's output.</summary>
         private readonly RetroCore.Commands.Abstractions.ICommandOutputSink _sink;
 
@@ -179,6 +182,8 @@ namespace RetroCore.Hosting.Machines.Engine
             services.Add(_engine.PasteQueue);
             services.Add(dapSession);
             services.Add(consoleAttach);
+            _terminal = new EmulatedConsoleTerminal(_engine, consoleAttach, _sink);
+            services.Add(_terminal);
             if (startSettings != null)
             {
                 services.Add(startSettings);
@@ -225,6 +230,18 @@ namespace RetroCore.Hosting.Machines.Engine
         public EngineRunControl RunControl
         {
             get { return _runControl; }
+        }
+
+        /// <summary>
+        /// Gets the emulated terminal on the machine's console: its engine has the terminal's screen
+        /// and keyboard while one is connected.
+        /// </summary>
+        /// <value>
+        /// The holder; it has no terminal until the settings or <c>console.terminal</c> ask for one.
+        /// </value>
+        public EmulatedConsoleTerminal Terminal
+        {
+            get { return _terminal; }
         }
 
         /// <summary>
@@ -381,6 +398,9 @@ namespace RetroCore.Hosting.Machines.Engine
             _engine.SetFallbackDisplay(_consoleAttach.CurrentSurface);
             _engine.SetFallbackConsole(_consoleAttach.CurrentConsole);
 
+            // The emulated terminal its settings ask for goes on the console port next to it.
+            _terminal.OnMachineAttached(machineBase);
+
             // A battery-backed laptop (the Commodore LCD) saves and resumes its whole session.
             if (machineBase is IPersistentSessionMachine persistent)
             {
@@ -421,6 +441,9 @@ namespace RetroCore.Hosting.Machines.Engine
                     _startSettings?.LetGo();
                 });
             }
+
+            // The emulated terminal goes first: its cable is still in the machine's port.
+            _terminal.OnMachineDetached();
 
             // Also closes every TCP, null and stdio transport put on the machine's ports, so a
             // machine.stop then machine.start does not leave a listener on the old port.

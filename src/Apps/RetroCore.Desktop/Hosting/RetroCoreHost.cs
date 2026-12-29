@@ -465,6 +465,17 @@ namespace RetroCore.Desktop.Hosting
         }
 
         /// <summary>
+        /// Gets the emulated terminal on the machine's console, such as a TDV 2200.
+        /// </summary>
+        /// <value>
+        /// The shared holder; its engine has the terminal's screen and keyboard while one is connected.
+        /// </value>
+        public EmulatedConsoleTerminal EmulatedTerminal
+        {
+            get { return _engineHost.Terminal; }
+        }
+
+        /// <summary>
         /// Gets the emulation engine driving the attached machine.
         /// </summary>
         /// <value>

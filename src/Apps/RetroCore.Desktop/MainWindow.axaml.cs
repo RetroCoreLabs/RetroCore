@@ -43,6 +43,9 @@ namespace RetroCore.Desktop
     /// </remarks>
     public partial class MainWindow : Window, IShellInteraction
     {
+        // True while the terminal tabs are being made again.
+        private bool _buildingTerminalTabs;
+
         /// <summary>
         /// The catalogue id of the machine that is powered off (selected, built, not run), or
         /// <c>null</c> while it runs or when no machine is selected.
@@ -149,6 +152,11 @@ namespace RetroCore.Desktop
         {
             get { return _host; }
         }
+
+        /// <summary>
+        /// Gets a value indicating whether the keys typed in this window go to an emulated terminal, for the tests.
+        /// </summary>
+        public bool TerminalTakesKeysForTests => _display.TerminalInFront;
 
         /// <summary>The on-screen virtual keyboard window while open, or <c>null</c> when closed.</summary>
         private VirtualKeyboardWindow? _virtualKeyboardWindow;
@@ -347,6 +355,11 @@ namespace RetroCore.Desktop
             {
                 guestPowerOff.OnPowerOffDue += () => Dispatcher.UIThread.Post(OnGuestPowerOffDue);
             }
+            _host.EmulatedTerminal.OnChanged += () => Dispatcher.UIThread.Post(() =>
+            {
+                RefreshTerminalTabsIfStale();
+                ShowTerminalInFront();
+            });
             _host.OnMachineChanged += () => Dispatcher.UIThread.Post(() =>
             {
                 RefreshTerminalTabsIfStale();
@@ -4428,8 +4441,33 @@ namespace RetroCore.Desktop
             // Without the boot ROM there is no text either, and the notice on the display says so.
             MachineBase? machine = _host.Engine.CurrentMachine;
             string? missingScreenRom = machine == null || machine.HasMissingRequiredRoms ? null : machine.MissingScreenRom;
-            _vm.Docking.SetTerminalTabs(RetroCore.Desktop.ViewModels.TerminalTabViewModel.ForHost(_host), missingScreenRom != null);
+            // Taking the old tabs out puts the display in front for a moment; that is not the user's choice.
+            _buildingTerminalTabs = true;
+            try
+            {
+                _vm.Docking.SetTerminalTabs(RetroCore.Desktop.ViewModels.TerminalTabViewModel.ForHost(_host), missingScreenRom != null);
+            }
+            finally
+            {
+                _buildingTerminalTabs = false;
+            }
+            ShowTerminalInFront();
             _host.Terminals.SayOnce(missingScreenRom);
+        }
+
+        /// <summary>
+        /// Brings the emulated terminal's tab in front, or the display when the text screen was asked for
+        /// (<c>console.terminal</c>, <c>console.show</c>).
+        /// </summary>
+        private void ShowTerminalInFront()
+        {
+            System.Collections.Generic.IReadOnlyList<RetroCore.Desktop.ViewModels.TerminalTabViewModel> tabs = _vm.Docking.TerminalTabs;
+            RetroCore.Desktop.ViewModels.TerminalTabViewModel? tab = tabs.Count == 0 ? null : tabs[tabs.Count - 1];
+            if (tab?.TerminalEngine == null) return;
+
+            bool inFront = _display.TerminalInFront;
+            if (_host.EmulatedTerminal.InFront && !inFront) _vm.Docking.SetActiveDockable(tab);
+            else if (!_host.EmulatedTerminal.InFront && inFront) _vm.Docking.SetActiveDockable(_vm.DisplayPanel);
         }
 
         /// <summary>
@@ -4445,8 +4483,11 @@ namespace RetroCore.Desktop
         private void RefreshTerminalTabsIfStale()
         {
             System.Collections.Generic.IReadOnlyList<RetroCore.Desktop.ViewModels.TerminalTabViewModel> tabs = _vm.Docking.TerminalTabs;
-            bool same = tabs.Count == _host.Terminals.Count;
-            for (int i = 0; same && i < tabs.Count; i++) same = ReferenceEquals(tabs[i].Port, _host.Terminals.Port(i));
+            RetroCore.Hosting.EmulationEngine? terminalEngine = _host.EmulatedTerminal.Engine;
+            int textTerminals = _host.Terminals.Count;
+            bool same = tabs.Count == textTerminals + (terminalEngine == null ? 0 : 1);
+            for (int i = 0; same && i < textTerminals; i++) same = ReferenceEquals(tabs[i].Port, _host.Terminals.Port(i));
+            if (same && terminalEngine != null) same = ReferenceEquals(tabs[textTerminals].TerminalEngine, terminalEngine);
             if (!same) RefreshTerminalTabs();
         }
 
@@ -4459,7 +4500,10 @@ namespace RetroCore.Desktop
         /// </param>
         private void OnFrontTerminalChanged(RetroCore.Desktop.ViewModels.TerminalTabViewModel? terminal)
         {
-            _host.Engine.SetInputConsole(terminal?.Port);
+            RetroCore.Hosting.EmulationEngine? terminalEngine = terminal?.TerminalEngine;
+            _host.Engine.SetInputConsole(terminalEngine == null ? terminal?.Port : null);
+            _display.SetTerminalInFront(terminalEngine);
+            if (!_buildingTerminalTabs) _host.EmulatedTerminal.InFront = terminalEngine != null;
         }
 
         /// <summary>

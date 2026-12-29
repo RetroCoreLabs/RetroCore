@@ -41,6 +41,7 @@ not in this table (`GOTO`, `GOSUB`, `RETURN`, `VAR`, `UNSET`, `IF`, `INCLUDE`, `
 | `tcp start 9001` | `connection.serve 9001` | not needed any more: `device.add TERM n --port=P` and `console.serve P` open the port themselves |
 | `tcp console 9001` | `console.serve 9001` | `console.serve off` takes it off; `connection.port 5 9005` does the same for terminal 5 |
 | `tcp status` | `connection.servers` | |
+| (a TDV 2200 connected to the console port) | `console.terminal tdv2200` | new: the terminal runs in the same program. The TCP port still works beside it |
 | `console autologin SYSTEM` | `nd100.console.autologin SYSTEM` | |
 | `console send DATCL\r` | `console.queue "DATCL\r"` | types into the console that is shown (`console.show`) |
 | `console wait ENTER 30000` | `console.wait --timeout 30000 ENTER` | options go before the text. In a set-up file, use `console.auto-reply` for "wait for this, then type that" |

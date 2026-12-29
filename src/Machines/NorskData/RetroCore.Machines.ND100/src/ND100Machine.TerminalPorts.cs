@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using RetroCore.Abstractions.Machines;
+using RetroCore.Abstractions.Machines.Console;
 using RetroCore.Buses.NDBus;
 using RetroCore.Machines.Base;
 using RetroCore.Abstractions.Chips;
@@ -25,10 +26,17 @@ namespace RetroCore.Machines.ND100
     [MachineOption(Tab = MachineOptionTab.Ports, Name = TerminalOption, Default = "", Repeatable = true, RequiresReset = true,
         ValueCheck = typeof(Nd100TerminalPortCheck),
         Description = "Terminals and their TCP ports, one a line: the terminal's number (2 to 51), a colon and the port, for example 5:9005. A terminal the machine does not have is added. Several terminals can share a port: each caller gets the next free one. The command connection.port does the same.")]
-    public partial class ND100Machine : IConfigurableMachine
+    [MachineOption(Tab = MachineOptionTab.Ports, Name = ConsoleTerminalOption, Default = TextScreen, Values = TextScreen + "|" + Tdv2200 + "|" + Tdv2215, RequiresReset = false,
+        ValueLabels = "text=Text screen|tdv2200=Tandberg TDV 2200|tdv2215=Tandberg TDV 2215",
+        Description = "What the operator's console is shown on: the plain text screen, or a complete emulated terminal with its own firmware and keyboard, which needs that terminal's ROM files. The command console.terminal does the same.")]
+    public partial class ND100Machine : IConfigurableMachine, IConsoleTerminalChoice
     {
         private const string ConsolePortOption = "console-port";
         private const string TerminalOption = "terminal";
+        private const string ConsoleTerminalOption = "console-terminal";
+        private const string TextScreen = "text";
+        private const string Tdv2200 = "tdv2200";
+        private const string Tdv2215 = "tdv2215";
 
         /// <summary>The highest terminal number the terminal card takes.</summary>
         internal const int LastTerminalNumber = 51;
@@ -36,6 +44,12 @@ namespace RetroCore.Machines.ND100
         // The terminals of the settings, by number. A CPU that is built again starts without cards,
         // so they are added again then.
         private readonly SortedDictionary<byte, int> _terminalsOfSettings = new SortedDictionary<byte, int>();
+
+        /// <inheritdoc/>
+        public string ConsoleTerminal { get; private set; } = string.Empty;
+
+        /// <inheritdoc/>
+        public event ConsoleTerminalChanged? OnConsoleTerminalChanged;
 
         /// <summary>Takes the machine's own settings; words it does not know are left alone.</summary>
         /// <param name="args">The settings, each <c>--name=value</c>.</param>
@@ -46,6 +60,7 @@ namespace RetroCore.Machines.ND100
 
             const string consolePrefix = "--" + ConsolePortOption + "=";
             const string terminalPrefix = "--" + TerminalOption + "=";
+            const string consoleTerminalPrefix = "--" + ConsoleTerminalOption + "=";
             string problems = string.Empty;
             for (int i = 0; i < args.Length; i++)
             {
@@ -71,12 +86,30 @@ namespace RetroCore.Machines.ND100
                         AddTerminalOfSettings(number, port, out problem);
                     }
                 }
+                else if (arg.StartsWith(consoleTerminalPrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    problem = ChooseConsoleTerminal(arg.Substring(consoleTerminalPrefix.Length).Trim());
+                }
 
                 // One wrong setting does not keep the others from being used.
                 if (problem.Length > 0) problems += (problems.Length > 0 ? " " : string.Empty) + problem;
             }
 
             if (problems.Length > 0) throw new ArgumentException(problems, nameof(args));
+        }
+
+        // Gives what is wrong with the choice, or an empty text.
+        private string ChooseConsoleTerminal(string choice)
+        {
+            string terminal = choice.ToLowerInvariant();
+            if (terminal == TextScreen) terminal = string.Empty;
+            else if (terminal != Tdv2200 && terminal != Tdv2215)
+                return ConsoleTerminalOption + " must be " + TextScreen + ", " + Tdv2200 + " or " + Tdv2215 + ", not '" + choice + "'.";
+
+            if (terminal == ConsoleTerminal) return string.Empty;
+            ConsoleTerminal = terminal;
+            OnConsoleTerminalChanged?.Invoke(terminal);
+            return string.Empty;
         }
 
         /// <summary>

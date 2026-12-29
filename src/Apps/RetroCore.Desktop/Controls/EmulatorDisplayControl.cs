@@ -54,6 +54,9 @@ namespace RetroCore.Desktop.Controls
         /// <summary>The engine receiving input, or <c>null</c> until attached.</summary>
         private EmulationEngine? _engine;
 
+        /// <summary>The engine the typed keys go to: <see cref="_engine"/>, or an emulated terminal's.</summary>
+        private EmulationEngine? _keyEngine;
+
         /// <summary>Host text-input mode (drives char-producing-key suppression), or <c>null</c>.</summary>
         private InputModeState? _inputMode;
 
@@ -193,6 +196,32 @@ namespace RetroCore.Desktop.Controls
         {
             _engine = engine;
             SetSource(engine?.Frames);
+            KeysGoTo(engine);
+        }
+
+        /// <summary>
+        /// Sends the typed keys to another engine than the one whose screen this control shows, for as
+        /// long as an emulated terminal's tab is in front.
+        /// </summary>
+        /// <param name="terminal">
+        /// The engine that runs the terminal, or <c>null</c> to give the keys back to the machine.
+        /// </param>
+        public void SetTerminalInFront(EmulationEngine? terminal)
+        {
+            EmulationEngine? wanted = terminal ?? _engine;
+            if (ReferenceEquals(wanted, _keyEngine)) return;
+
+            // A key held down now would never be let go in the machine it went down in.
+            _keyboard?.ReleaseAll();
+            KeysGoTo(wanted);
+        }
+
+        /// <summary>Gets a value indicating whether the typed keys go to an emulated terminal.</summary>
+        public bool TerminalInFront => _keyEngine != null && !ReferenceEquals(_keyEngine, _engine);
+
+        private void KeysGoTo(EmulationEngine? engine)
+        {
+            _keyEngine = engine;
             _keyboard = engine == null
                 ? null
                 : new KeyboardRouter(engine.Input, () => _inputMode == null || _inputMode.TextInputEnabled, engine.Controllers);

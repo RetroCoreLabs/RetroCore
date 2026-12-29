@@ -255,6 +255,15 @@ namespace RetroCore.Hosting.Machines.Bootstrap
                     opts.ExitRequested?.Invoke();
                 },
                 interactiveHelp: opts.InteractiveHelp));
+            // console.terminal - only for a program that can run a terminal beside the machine. It also
+            // knows which of the two pictures the user sees, so display.save asks it first.
+            Console.EmulatedConsoleTerminal? emulatedTerminal = services.Get<Console.EmulatedConsoleTerminal>();
+            if (emulatedTerminal != null)
+            {
+                emulatedTerminal.Catalogue = catalogue;
+                registry.AddModule(new Console.ConsoleTerminalCommandModule(emulatedTerminal));
+            }
+
             // display.* — pass BOTH optional host services. This is pre-registered, so the
             // reflection discoverer never sees the module and its longer constructors could not be
             // selected: the 2-arg form used here meant the active-display selector (which
@@ -264,7 +273,8 @@ namespace RetroCore.Hosting.Machines.Bootstrap
                 displaySurface,
                 session,
                 services.Get<IActiveDisplayProvider>(),
-                services.Get<RetroCore.Abstractions.Chips.IRenderedDisplayProvider>()));
+                (RetroCore.Abstractions.Chips.IRenderedDisplayProvider?)emulatedTerminal
+                    ?? services.Get<RetroCore.Abstractions.Chips.IRenderedDisplayProvider>()));
             // MachineCommandModule: pre-register with the run-control gate when
             // the runner exposes one. Without this, the reflection discoverer
             // picks the 2-arg ctor (no gate) and `machine.create` cannot
@@ -301,6 +311,7 @@ namespace RetroCore.Hosting.Machines.Bootstrap
             System.Collections.Generic.HashSet<string> scanSkip =
                 new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
             scanSkip.Add("setup");
+            scanSkip.Add(Console.ConsoleTerminalCommandModule.ModuleName);
             if (dapSink != null)
             {
                 registry.AddModule(new DebugCommandModule(dapSink));

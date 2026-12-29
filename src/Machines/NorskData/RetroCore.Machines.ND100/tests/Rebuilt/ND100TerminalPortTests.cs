@@ -270,6 +270,25 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             AssertPorts(five);
         }
 
+        [TestCase("tdv2200", "tdv2200")]
+        [TestCase("tdv2215", "tdv2215")]
+        [TestCase("text", "")]
+        public void TheConsolesTerminal_IsASetting_AndIsToldWhenItChanges(string value, string terminal)
+        {
+            string told = "nothing";
+            _machine.ConfigureFromArgs(new[] { "--console-terminal=" + (value == "text" ? "tdv2200" : "text") });
+            _machine.OnConsoleTerminalChanged += id => told = id;
+            Dictionary<string, string> saved = new Dictionary<string, string> { ["console-terminal"] = value };
+
+            string[] args = MachineOptionParser.BuildArgs(typeof(ND100Machine), saved, out IReadOnlyList<string> errors);
+            _machine.ConfigureFromArgs(value == "text" ? new[] { "--console-terminal=text" } : args);
+
+            Assert.That(errors, Is.Empty);
+            Assert.That(_machine.ConsoleTerminal, Is.EqualTo(terminal));
+            Assert.That(told, Is.EqualTo(terminal));
+        }
+
+        [TestCase("console-terminal", "vt100")]
         [TestCase("console-port", "70000")]
         [TestCase("terminal", "1:9005")]
         [TestCase("terminal", "52:9005")]

@@ -53,6 +53,20 @@ namespace RetroCore.Hosting.Machines.Console
         /// <summary>Current renderer's framebuffer surface — null when nothing is auto-attached.</summary>
         public IDisplayChip? CurrentSurface => _renderer?.Surface;
 
+        /// <summary>Told that <see cref="ShowConsole"/> put the text screen on a port.</summary>
+        public delegate void ConsoleShown();
+
+        /// <summary>Raised when the text screen is asked for, also when it was on that port already.</summary>
+        public event ConsoleShown? OnConsoleShown;
+
+        /// <summary>Finds a console port of the attached machine, the one that remembers its output when there is one.</summary>
+        /// <param name="portName">The port's name, or null or empty for the machine's first console.</param>
+        /// <returns>The port, or null when there is no machine or no such port.</returns>
+        public IMachineConsole? FindPort(string? portName)
+        {
+            return _currentMachine is IConsoleHost host ? ResolvePort(host, portName) : null;
+        }
+
         /// <summary>Current console port — null when nothing is auto-attached.</summary>
         public IMachineConsole? CurrentConsole => _console;
 
@@ -340,6 +354,8 @@ namespace RetroCore.Hosting.Machines.Console
 
             IMachineConsole? target = ResolvePort(host, portName);
             if (target == null) return null;
+
+            OnConsoleShown?.Invoke();
 
             // Already showing this exact port — no-op.
             if (_console != null && object.ReferenceEquals(_console, target)) return target.Name;

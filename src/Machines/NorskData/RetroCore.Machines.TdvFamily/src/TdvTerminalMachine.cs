@@ -59,7 +59,7 @@ namespace RetroCore.Machines.TdvFamily
     /// power-on test table and the checksum rule are in DOCS/TDV2215_ER3400_EAROM_ANALYSIS_2026-09-02.md.
     /// </remarks>
     public abstract class TdvTerminalMachine : MachineBase, IGraphicsMachine, IInputMachine, IKeyCodeMachine, IVirtualKeyboardMachine, IAudioMachine, IConsoleHost, IConfigurableMachine,
-        IPrinterMachine, IPrinterPortMachine, IScreenTextMachine
+        IPrinterMachine, IPrinterPortMachine, IScreenTextMachine, IHostLineTerminal
     {
         /// <summary>
         /// The TDV 2215's CPU clock: 2.4576 MHz.
@@ -452,6 +452,19 @@ namespace RetroCore.Machines.TdvFamily
         /// set-up), false when the terminal started from the factory contents.
         /// </summary>
         public bool SetupMemoryRestored { get; private set; }
+
+        // Set-up byte 3 bit 1 is the Online switch on both firmwares: set means the terminal starts in
+        // local mode, clear that it starts on its line (23h and 21h, measured with the set-up menu in
+        // Tdv2200BootTests; docs/tdv2200-9s-hardware-facts.md).
+        private const int OnlineSwitchByte = 3;
+        private const byte StartsLocalBit = 0x02;
+
+        /// <inheritdoc/>
+        public void SwitchOnline()
+        {
+            byte switches = _parts.Earom.ReadPackedByte(OnlineSwitchByte);
+            _parts.Earom.ProgramPackedByte(OnlineSwitchByte, (byte)(switches & ~StartsLocalBit));
+        }
 
         /// <summary>
         /// The factory parameter bytes from 0 that <see cref="ProgramFactorySetupMemory"/> programs:

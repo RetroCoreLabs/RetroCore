@@ -1291,6 +1291,12 @@ while (windowed && running && !exitRequested)
         inputConsoleSet = shownConsole;
     }
 
+    // An emulated terminal in front (console.terminal) has a screen and a keyboard of its own, on an
+    // engine of its own: the keys go there as to any machine with a keyboard, and its screen is drawn.
+    RetroCore.Hosting.EmulationEngine? terminalEngine = engineHost.Terminal.InFront ? engineHost.Terminal.Engine : null;
+    if (terminalEngine != null) shownConsole = null;
+    RetroCore.Hosting.EmulationEngine keyEngine = terminalEngine ?? engine;
+
     windowStalls.Enter(StepMessages);
     while (SDL.SDL_PollEvent(out SDL.SDL_Event e) != 0)
     {
@@ -1397,7 +1403,7 @@ while (windowed && running && !exitRequested)
                 // (SINTRAN / NOTIS use them as ROLL UP / ROLL DOWN), and this
                 // matches the xterm convention users already know.
                 bool shiftDown = (mod & (SDL.SDL_Keymod.KMOD_LSHIFT | SDL.SDL_Keymod.KMOD_RSHIFT)) != 0;
-                if (shiftDown && !overlay.IsOpen && consoleAttach.HasConsole)
+                if (shiftDown && !overlay.IsOpen && consoleAttach.HasConsole && terminalEngine == null)
                 {
                     if (sym == SDL.SDL_Keycode.SDLK_PAGEUP)
                     {
@@ -1471,7 +1477,7 @@ while (windowed && running && !exitRequested)
                         {
                             charKeysDownPassed[(int)hkDown & 0xFF] = true;
                         }
-                        engine.Input.TryEnqueue(RetroCore.Hosting.HostInputEvent.KeyDown(hkDown));
+                        keyEngine.Input.TryEnqueue(RetroCore.Hosting.HostInputEvent.KeyDown(hkDown));
                     }
                 }
                 break;
@@ -1503,7 +1509,7 @@ while (windowed && running && !exitRequested)
                         && HostKeyClassification.IsCharProducing(hkUp);
                     if (!suppress)
                     {
-                        engine.Input.TryEnqueue(RetroCore.Hosting.HostInputEvent.KeyUp(hkUp));
+                        keyEngine.Input.TryEnqueue(RetroCore.Hosting.HostInputEvent.KeyUp(hkUp));
                     }
                 }
                 break;
@@ -1542,7 +1548,7 @@ while (windowed && running && !exitRequested)
                 {
                     for (int i = 0; i < textInput.Length; i++)
                     {
-                        engine.Input.TryEnqueue(RetroCore.Hosting.HostInputEvent.Text(textInput[i]));
+                        keyEngine.Input.TryEnqueue(RetroCore.Hosting.HostInputEvent.Text(textInput[i]));
                     }
                 }
                 break;
@@ -1632,7 +1638,7 @@ while (windowed && running && !exitRequested)
                         string clip = SDL.SDL_GetClipboardText();
                         if (!string.IsNullOrEmpty(clip))
                         {
-                            if (consoleAttach.CurrentConsole != null)
+                            if (consoleAttach.CurrentConsole != null && terminalEngine == null)
                             {
                                 // Drip-fed from this thread (TickPaste below): each byte only queues
                                 // on the console port, and the engine hands it to the chip.
@@ -1642,8 +1648,10 @@ while (windowed && running && !exitRequested)
                             {
                                 string norm = clip.Replace("\r\n", "\r", StringComparison.Ordinal).Replace('\n', '\r');
                                 // Under the engine lock: it presses keys on the machine.
-                                object pasteTarget = boot.Session.Current;
-                                engine.Invoke(() => MachineInputHelper.InjectBatch(pasteTarget, norm, pasteQueue));
+                                // With an emulated terminal in front the text is typed at its keyboard.
+                                object pasteTarget = (object?)terminalEngine?.CurrentMachine ?? boot.Session.Current;
+                                PasteQueue pasteInto = terminalEngine != null ? terminalEngine.PasteQueue : pasteQueue;
+                                keyEngine.Invoke(() => MachineInputHelper.InjectBatch(pasteTarget, norm, pasteInto));
                             }
                         }
                     }
@@ -1778,7 +1786,7 @@ while (windowed && running && !exitRequested)
                     if (e.wheel.y > 0) overlay.ScrollUp(e.wheel.y * WheelLinesPerNotch);
                     else if (e.wheel.y < 0) overlay.ScrollDown(-e.wheel.y * WheelLinesPerNotch);
                 }
-                else if (consoleAttach.HasConsole)
+                else if (consoleAttach.HasConsole && terminalEngine == null)
                 {
                     if (e.wheel.y > 0) consoleAttach.ScrollUp(e.wheel.y * WheelLinesPerNotch);
                     else if (e.wheel.y < 0) consoleAttach.ScrollDown(-e.wheel.y * WheelLinesPerNotch);
@@ -1860,6 +1868,7 @@ while (windowed && running && !exitRequested)
             }
         }
     }
+    if (terminalEngine != null) frames = terminalEngine.Frames;
     if (!boot.Session.IsAttached) frames = null;
     bool sourceChanged = !ReferenceEquals(frames, framesShown);
     framesShown = frames;

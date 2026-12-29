@@ -1788,6 +1788,8 @@ namespace RetroCore.Machines.Base
         /// <c>&lt;machine-home&gt;/Nvram</c> derived from the machine's
         /// <see cref="MachineAttribute.FolderName"/>.
         /// </summary>
+        public string NvramDirectory => ResolveNvramDirectory();
+
         private string ResolveNvramDirectory()
         {
             if (!string.IsNullOrEmpty(NvramDirectoryOverride)) return NvramDirectoryOverride!;
