@@ -376,7 +376,7 @@ namespace RetroCore.CPU.ND500.Servicer
             // later resume proceeds. No-op unless the coupling env var is set and this exact process
             // is registered waiting (PageinGateHoldsResume returns false otherwise).
             if (micfu == (ushort)N5MicroFunction.TrapContinue && (cpu.StopMode & StopMode.WAIT) != 0
-                && PageinGateHoldsResume(servicer.ReadMessageX5Cpu(msgByteAddress)))
+                && PageinGateHoldsResume(servicer.Messages.ReadMessageX5Cpu(msgByteAddress)))
             {
                 return true;   // answered; the process stays parked until its PTE is present
             }
@@ -437,7 +437,7 @@ namespace RetroCore.CPU.ND500.Servicer
                 // (The switch itself returns at once when the named process is loaded AND this
                 // CPU was the last to execute it; a copy another CPU has run since is reloaded.)
                 && (_loadedX5Cpu < 0
-                    || SwitchToProcessIfNeeded(servicer.ReadMessageX5Cpu(msgByteAddress))))
+                    || SwitchToProcessIfNeeded(servicer.Messages.ReadMessageX5Cpu(msgByteAddress))))
             {
                 // The process becomes active: a trap already pending and enabled in its status
                 // is taken before its next instruction. Armed before the WAIT bit is cleared
@@ -947,12 +947,12 @@ namespace RetroCore.CPU.ND500.Servicer
         {
             if (!cpu.RunThreadActive || cpu.StopMode != StopMode.NONE || _loadedX5Cpu < 0)
                 return false;
-            if (servicer.ReadMessageX5Cpu(msgByteAddress) == _loadedX5Cpu)
+            if (servicer.Messages.ReadMessageX5Cpu(msgByteAddress) == _loadedX5Cpu)
                 return false;
             if (!_deferredMessages.Contains(msgByteAddress))
                 _deferredMessages.Add(msgByteAddress);
             DeferredMessages++;
-            NoteMonCall($"  MESSAGE 0x{msgByteAddress:X8} for X5CPU={servicer.ReadMessageX5Cpu(msgByteAddress)} "
+            NoteMonCall($"  MESSAGE 0x{msgByteAddress:X8} for X5CPU={servicer.Messages.ReadMessageX5Cpu(msgByteAddress)} "
                 + $"WAITS - the CPU is executing X5CPU={_loadedX5Cpu} ({_deferredMessages.Count} waiting)");
             return true;
         }
@@ -1058,7 +1058,7 @@ namespace RetroCore.CPU.ND500.Servicer
         /// <returns>True when the message was for a preempted process and it now runs.</returns>
         private bool TryResumePreempted(uint msgByteAddress)
         {
-            ushort process = servicer.ReadMessageX5Cpu(msgByteAddress);
+            ushort process = servicer.Messages.ReadMessageX5Cpu(msgByteAddress);
             if (process + 1 >= _preemptedByProcess.Length || !_preemptedByProcess[process + 1])
                 return false;
             if ((cpu.StopMode & StopMode.WAIT) == 0)
@@ -1144,7 +1144,7 @@ namespace RetroCore.CPU.ND500.Servicer
                 // (The switch itself returns at once when the named process is loaded AND this
                 // CPU was the last to execute it; a copy another CPU has run since is reloaded.)
                 && (_loadedX5Cpu < 0
-                    || SwitchToProcessIfNeeded(servicer.ReadMessageX5Cpu(msgByteAddress))))
+                    || SwitchToProcessIfNeeded(servicer.Messages.ReadMessageX5Cpu(msgByteAddress))))
             {
                 // The process becomes active: a trap already pending and enabled in its status
                 // is taken before its next instruction. Armed before the WAIT bit is cleared
@@ -1272,7 +1272,7 @@ namespace RetroCore.CPU.ND500.Servicer
             // NOT fixed by making -1 decline: that tolerance is deliberate and is pinned by
             // SamsonTrapContinue_OnParkedProcess_ResumesInPlace_NoStaleReload. The point is to
             // stop -1 ARISING here, so the tolerance still covers genuinely-unknown cases.
-            NoteLoadedProcess(servicer.ReadMessageX5Cpu(msgByteAddress));
+            NoteLoadedProcess(servicer.Messages.ReadMessageX5Cpu(msgByteAddress));
             NoteExecuting();
 
             // The process becomes active: a trap already pending and enabled in the status the
@@ -1996,7 +1996,7 @@ namespace RetroCore.CPU.ND500.Servicer
                 return false;
 
             // 011473B: bring the NAMED process's context in before resuming it.
-            if (!SwitchToProcessIfNeeded(servicer.ReadMessageX5Cpu(msgByteAddress)))
+            if (!SwitchToProcessIfNeeded(servicer.Messages.ReadMessageX5Cpu(msgByteAddress)))
                 return false;
 
             ApplyRestartWriteBack(writeBackAddresses, writeBackValues);
@@ -2021,8 +2021,8 @@ namespace RetroCore.CPU.ND500.Servicer
                     $"  RESTART K={(kFlag ? 1 : 0)} FUNCV=0x{funcv:X8}");
                 if (msgByteAddress != 0)
                 {
-                    sb.Append($" SWPFU=0x{servicer.ReadMessageSwpfu(msgByteAddress):X4}"
-                        + $" SWPST=0x{servicer.ReadMessageSwpst(msgByteAddress):X4}");
+                    sb.Append($" SWPFU=0x{servicer.Messages.ReadMessageSwpfu(msgByteAddress):X4}"
+                        + $" SWPST=0x{servicer.Messages.ReadMessageSwpst(msgByteAddress):X4}");
 
                     // THE RAW RESTART-RECORD HALFWORDS, OFF THE WIRE.
                     //
@@ -2044,9 +2044,9 @@ namespace RetroCore.CPU.ND500.Servicer
                     // re-used - SIX unions live in this block, so the arm depends on the message
                     // KIND), the write-back MASK @ 0o12 (NUMPA re-used), FUNCV 32-bit across
                     // 0o13/0o14 (MCNO/MSWMC re-used).
-                    sb.Append($" | RAW kflip@0o11=0x{servicer.ReadMessageStopr(msgByteAddress):X4}"
-                        + $" mask@0o12=0x{servicer.ReadMessageNumpa(msgByteAddress):X4}"
-                        + $" funcvHi@0o13=0x{servicer.ReadMessageMcno(msgByteAddress):X4}");
+                    sb.Append($" | RAW kflip@0o11=0x{servicer.Messages.ReadMessageStopr(msgByteAddress):X4}"
+                        + $" mask@0o12=0x{servicer.Messages.ReadMessageNumpa(msgByteAddress):X4}"
+                        + $" funcvHi@0o13=0x{servicer.Messages.ReadMessageMcno(msgByteAddress):X4}");
 
                     // THE MESSAGE BASE ITSELF, so the slot addresses can be WATCHED rather than
                     // derived.
@@ -2524,7 +2524,7 @@ namespace RetroCore.CPU.ND500.Servicer
         private void AppendSwapperFnCells(System.Text.StringBuilder sb, uint msgByteAddress)
         {
             if (msgByteAddress != 0)
-                sb.Append(" | X5CPU=").Append(servicer.ReadMessageX5Cpu(msgByteAddress));
+                sb.Append(" | X5CPU=").Append(servicer.Messages.ReadMessageX5Cpu(msgByteAddress));
             else
                 sb.Append(" | X5CPU=?");
             AppendOneCell(sb, " FN@0x240B0=", SwapperFnCellVirtual);
@@ -2968,7 +2968,7 @@ namespace RetroCore.CPU.ND500.Servicer
             // loaded. Without the switch the write-back, FUNCV/K and the input copy all landed in
             // process 2, process 2 was resumed from its page-fault park, and process 1 never ran
             // again - the first user's LED hung for good.
-            if (!SwitchToProcessIfNeeded(servicer.ReadMessageX5Cpu(msgByteAddress)))
+            if (!SwitchToProcessIfNeeded(servicer.Messages.ReadMessageX5Cpu(msgByteAddress)))
                 return false;
 
             // 1. Write-back FIRST [V MSG_CONMC_0 @015706]
@@ -3623,8 +3623,8 @@ namespace RetroCore.CPU.ND500.Servicer
                     uint active = servicer.ActiveProcessMessageAddress;
                     uint used = owned != 0 ? owned : active;
                     if (used != 0)
-                        sb.Append($" | SWMSG@0x{used:X8} SWPFU=0x{servicer.ReadMessageSwpfu(used):X4}"
-                            + $" SWPST=0x{servicer.ReadMessageSwpst(used):X4}"
+                        sb.Append($" | SWMSG@0x{used:X8} SWPFU=0x{servicer.Messages.ReadMessageSwpfu(used):X4}"
+                            + $" SWPST=0x{servicer.Messages.ReadMessageSwpst(used):X4}"
                             + (owned != 0 && active != owned ? $" (global was 0x{active:X8})" : ""));
                     else
                         sb.Append(" | SWMSG=(none)");
@@ -3640,23 +3640,23 @@ namespace RetroCore.CPU.ND500.Servicer
                     {
                         uint pmsg = servicer.GetProcessMessageAddress((ushort)px);
                         if (pmsg != 0)
-                            sb.Append($" | x5={px}@0x{pmsg:X8} TRAPN=0x{servicer.ReadMessageTrapn(pmsg):X4}"
-                                + $" N5STAraw=0x{servicer.ReadMessageN5StaRaw(pmsg):X4}"
+                            sb.Append($" | x5={px}@0x{pmsg:X8} TRAPN=0x{servicer.Messages.ReadMessageTrapn(pmsg):X4}"
+                                + $" N5STAraw=0x{servicer.Messages.ReadMessageN5StaRaw(pmsg):X4}"
                                 // MICFU decides WHICH arm of SINTRAN swapper activation runs
                                 // (MP-P2-N500.NPL:145040) and only ONE of the two arms self-clears,
                                 // so it belongs on the SAME line as TRAPN rather than in a separate
                                 // dump - the point is to compare them per call. See ReadMessageMicfu.
-                                + $" MICFU=0x{servicer.ReadMessageMicfu(pmsg):X4}"
+                                + $" MICFU=0x{servicer.Messages.ReadMessageMicfu(pmsg):X4}"
                                 // SPFLA vectors DECOMESS PAST the STOPR dispatch when non-zero
                                 // (135161-135165 "A=:P"), so it outranks STOPR as an explanation
                                 // for a monitor-call stop being handled as a trap. Both printed.
-                                + $" STOPR=0x{servicer.ReadMessageStopr(pmsg):X4}"
-                                + $" SPFLA=0x{servicer.ReadMessageSpfla(pmsg):X4}"
+                                + $" STOPR=0x{servicer.Messages.ReadMessageStopr(pmsg):X4}"
+                                + $" SPFLA=0x{servicer.Messages.ReadMessageSpfla(pmsg):X4}"
                                 // NUMPA sits at 0o12, immediately after STOPR, and N100A is stored
                                 // as a DOUBLE across both - so NUMPA says whether a 32-bit address
                                 // write landed on the pair or only STOPR was disturbed.
-                                + $" NUMPA=0x{servicer.ReadMessageNumpa(pmsg):X4}"
-                                + $" MCNO=0x{servicer.ReadMessageMcno(pmsg):X4}"
+                                + $" NUMPA=0x{servicer.Messages.ReadMessageNumpa(pmsg):X4}"
+                                + $" MCNO=0x{servicer.Messages.ReadMessageMcno(pmsg):X4}"
                                 + (px == 1 && servicer.StopRecordTrace.Length > 0
                                     ? " | " + servicer.StopRecordTrace : "")
                                 // HSWPI is zeroed ONLY by LNEWSWAP error arm (135551), so non-zero
@@ -3675,9 +3675,9 @@ namespace RetroCore.CPU.ND500.Servicer
                                 // message in the MPM. The LOW half is the discriminator, and the
                                 // resolved byte address is what CSWPM actually points at, which is
                                 // where MICFU/N5STA are read from at 135601 and 145035.
-                                + $" HSWPI=0x{servicer.ReadMessageSwpinfo(pmsg):X4}"
-                                + $"{servicer.ReadMessageSwpinfoLow(pmsg):X4}"
-                                + $"->0x{(((uint)servicer.ReadMessageSwpinfo(pmsg) << 16) | servicer.ReadMessageSwpinfoLow(pmsg)) * 2u:X8}");
+                                + $" HSWPI=0x{servicer.Messages.ReadMessageSwpinfo(pmsg):X4}"
+                                + $"{servicer.Messages.ReadMessageSwpinfoLow(pmsg):X4}"
+                                + $"->0x{(((uint)servicer.Messages.ReadMessageSwpinfo(pmsg) << 16) | servicer.Messages.ReadMessageSwpinfoLow(pmsg)) * 2u:X8}");
                     }
 
                     // ONE-SHOT swap-fifo header scan. The ND500 host returns
@@ -3688,7 +3688,7 @@ namespace RetroCore.CPU.ND500.Servicer
                     if (!_fifoScanned)
                     {
                         _fifoScanned = true;
-                        try { sb.Append(servicer.ScanForSwapFifoHeader()); }
+                        try { sb.Append(servicer.Messages.ScanForSwapFifoHeader()); }
                         catch (System.Exception ex)
                         {
                             // A diagnostic must never turn a measurable failure into a crash.
@@ -3715,7 +3715,7 @@ namespace RetroCore.CPU.ND500.Servicer
                       .Append(" n5sta0=0x").Append(servicer.DoorbellN5Sta0.ToString("X4"))
                       .Append(" n5sta1=0x").Append(servicer.DoorbellN5Sta1.ToString("X4"));
 
-                    try { sb.Append(servicer.ReadSwapFifoState()); }
+                    try { sb.Append(servicer.Messages.ReadSwapFifoState()); }
                     catch (System.Exception)
                     {
                         // deliberately silent: never let a diagnostic break the run
