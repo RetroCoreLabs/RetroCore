@@ -1178,7 +1178,7 @@ Aliases: `w`, `wp`
 
 Arguments:
 
- - `addr` (optional) — Watch address — any Numeric-parseable form; 'phys:' in front watches the address on the bus.
+ - `addr` (optional) — Watch address — any Numeric-parseable form; 'phys:' in front watches the address on the bus, 'io:' an I/O port.
 
 Options:
 

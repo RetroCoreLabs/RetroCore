@@ -76,6 +76,24 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Assert.That(_cpu.CpuRegisters.PC, Is.EqualTo(stoppedAt));
         }
 
+        // IOX 10 reads the clock card, IOX 13 writes its control register: an even address reads, an odd one writes.
+        [TestCase("watch.set io:010", true)]
+        [TestCase("watch.set io:010 --mode=read", true)]
+        [TestCase("watch.set io:010 --mode=write", false)]
+        [TestCase("watch.set io:013 --mode=write", true)]
+        [TestCase("watch.set io:011", false)]
+        [TestCase("watch.set 010", false)]
+        public void AStopOnAnIoAddress_PausesTheMachine_WhenIoxUsesIt(string command, bool stops)
+        {
+            _run.RunText("mem.write --physical --words 1000 164010 164013 124000");
+            _run.RunText(command);
+            Assert.That(_run.Errors, Is.Empty);
+
+            _machine.Run(100);
+
+            Assert.That(_cpu.StopMode, Is.EqualTo(stops ? StopMode.PAUSED : StopMode.NONE), command);
+        }
+
         [TestCase("watch.reg.set A == 5")]
         [TestCase("watch.reg.set A > 040502")]
         [TestCase("watch.reg.set A >= 040503")]

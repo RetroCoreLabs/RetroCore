@@ -787,6 +787,36 @@ namespace RetroCore.Commands.BuiltIn.Tests
         }
 
         /// <summary>
+        /// A watch on memory and one on the I/O port with the same number are two different ones.
+        /// </summary>
+        [TestCase("io:0x1C0", "0x1C0")]
+        [TestCase("0x1C0", "io:0x1C0")]
+        public void WatchClear_TakesTheOneOnTheIoPort_OrTheOneInMemory(string cleared, string stays)
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            sink.Handlers[DapCommands.ListDataBreakpoints] = _ => new DapResponse
+            {
+                Success = true,
+                Body = new ListDataBreakpointsResponseBody
+                {
+                    Breakpoints =
+                    {
+                        new Breakpoint { DataBreakpoint = new DataBreakpoint { DataId = "0x1C0" } },
+                        new Breakpoint { DataBreakpoint = new DataBreakpoint { DataId = "io:0x1C0" } },
+                    },
+                },
+            };
+            sink.Handlers[DapCommands.SetDataBreakpoints] = _ => new DapResponse { Success = true };
+
+            d.InvokeText("watch.clear --addr " + cleared, ctx);
+
+            Assert.That(ctx.Sink.Errors, Is.Empty);
+            SetDataBreakpointsRequest args = (SetDataBreakpointsRequest)sink.FirstFor(DapCommands.SetDataBreakpoints)!.Arguments!;
+            Assert.That(args.Breakpoints, Has.Count.EqualTo(1));
+            Assert.That(args.Breakpoints![0].DataId, Is.EqualTo(stays));
+        }
+
+        /// <summary>
         /// The request replaces the whole list, so the earlier ones go with it exactly as the debugger gave them.
         /// </summary>
         [Test]

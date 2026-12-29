@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added - a stop on an I/O port at the command line
+- `watch.set io:0x1C0 --mode read|write|readwrite` stops when the program uses the port, and
+  `watch.clear --addr io:0x1C0` takes it away. Before, only a debugger outside the program could set one.
+
 ### Added - stops on a register being used
 - `watch.reg.set A read`, `write` and `readwrite` stop when an instruction uses the register. `write` meant the same as
   `change` before; it still does on a processor that does not report the use.

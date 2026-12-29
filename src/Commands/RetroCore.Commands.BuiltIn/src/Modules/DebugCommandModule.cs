@@ -504,14 +504,13 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <summary>Set a data breakpoint / watchpoint (DAP <c>setDataBreakpoints</c>, merge with current list).</summary>
         [Command("watch.set", Description = "Set a data breakpoint (watchpoint). --mode read|write|readwrite (default: readwrite).", Aliases = new[] { "w", "wp" }, RequiresMachineThread = true)]
         public void WatchSet(
-            [Arg(Name = "addr", Description = "Watch address — any Numeric-parseable form; 'phys:' in front watches the address on the bus.")] string addr,
+            [Arg(Name = "addr", Description = "Watch address — any Numeric-parseable form; 'phys:' in front watches the address on the bus, 'io:' an I/O port.")] string addr,
             [Opt(Name = "mode", Description = "read | write | readwrite (default: readwrite).")] string mode,
             [Opt(Name = "if", Description = "Stop only when this holds, for example \"VALUE == 5\".")] string condition,
             [Opt(Name = "hits", Description = "Stop by the count of accesses: 3 (from the third), ==3, >3, %3 (every third).")] string hits,
             ICommandContext ctx)
         {
-            if (!TryParseMemoryAddr(addr, out uint a, out bool physical)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
-            string prefix = physical ? PhysicalPrefix : string.Empty;
+            if (!TryParseWatchAddr(addr, out uint a, out string prefix)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
             if (!TryParseAccessMode(mode, out DapDataAccessType at, out string modeText))
             {
                 ctx.Output.WriteError("Unknown mode: " + mode + "  (use read | write | readwrite)");
@@ -531,7 +530,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
             ctx.Output.WriteLine("Watch set at " + prefix + Numeric.Num2Str(a, 4, false) + " (" + modeText + ")" + DescribeRules(condition, hits));
         }
 
-        /// <summary>Clear all watchpoints (DAP <c>setDataBreakpoints</c> with empty list), or those at one address (with <c>phys:</c> in front only the physical one).</summary>
+        /// <summary>Clear all watchpoints (DAP <c>setDataBreakpoints</c> with empty list), or those at one address (with <c>phys:</c> in front only the physical one, with <c>io:</c> the one on that I/O port).</summary>
         [Command("watch.clear", Description = "Clear one (--addr X) or every data breakpoint (watchpoint).", Aliases = new[] { "wc" }, RequiresMachineThread = true)]
         public void WatchClear(
             [Opt(Name = "addr", Description = "Address to remove. Omit to clear all.")] string addr,
@@ -539,21 +538,24 @@ namespace RetroCore.Commands.BuiltIn.Modules
         {
             if (!string.IsNullOrWhiteSpace(addr))
             {
-                if (!TryParseMemoryAddr(addr, out uint a, out bool onlyPhysical)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
+                if (!TryParseWatchAddr(addr, out uint a, out string asked)) { ctx.Output.WriteError("Cannot parse address: " + addr); return; }
+                bool onlyPhysical = asked == PhysicalPrefix;
                 List<DataBreakpoint> kept = ListDataBreakpointsOrEmpty();
                 int before = kept.Count;
                 for (int i = kept.Count - 1; i >= 0; i--)
                 {
-                    if (TryParseMemoryAddr(kept[i].DataId ?? "", out uint at, out bool physical) && at == a
-                        && (!onlyPhysical || physical || kept[i].AddressSpace == DapDataAddressSpace.Physical)) kept.RemoveAt(i);
+                    // Memory and I/O ports have the same numbers: a watch on one is not one on the other.
+                    if (TryParseWatchAddr(kept[i].DataId ?? "", out uint at, out string prefix) && at == a
+                        && (prefix == IoPrefix) == (asked == IoPrefix)
+                        && (!onlyPhysical || prefix == PhysicalPrefix || kept[i].AddressSpace == DapDataAddressSpace.Physical)) kept.RemoveAt(i);
                 }
                 if (kept.Count == before)
                 {
-                    ctx.Output.WriteLine("No watch at " + Numeric.Num2Str(a, 4, false));
+                    ctx.Output.WriteLine("No watch at " + asked + Numeric.Num2Str(a, 4, false));
                     return;
                 }
                 if (!SendOk(ctx, DapCommands.SetDataBreakpoints, new SetDataBreakpointsRequest { Breakpoints = kept }, "setDataBreakpoints")) return;
-                ctx.Output.WriteLine("Cleared watch at " + Numeric.Num2Str(a, 4, false));
+                ctx.Output.WriteLine("Cleared watch at " + asked + Numeric.Num2Str(a, 4, false));
                 return;
             }
             if (!SendOk(ctx, DapCommands.SetDataBreakpoints, new SetDataBreakpointsRequest { Breakpoints = new List<DataBreakpoint>() }, "setDataBreakpoints")) return;
@@ -1442,6 +1444,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// and <c>watch.set</c>.
         /// </summary>
         private const string PhysicalPrefix = "phys:";
+        private const string IoPrefix = "io:";
 
         /// <summary>
         /// Parses the address of a memory look or a watch: as the program sees it, or physical with <c>phys:</c> in front.
@@ -1454,6 +1457,28 @@ namespace RetroCore.Commands.BuiltIn.Modules
         {
             physical = s.StartsWith(PhysicalPrefix, StringComparison.OrdinalIgnoreCase);
             return TryParseAddr(physical ? s.Substring(PhysicalPrefix.Length) : s, out value);
+        }
+
+        /// <summary>
+        /// Parses the address of a watch: memory, physical memory with <c>phys:</c> in front, or an I/O port with <c>io:</c>.
+        /// </summary>
+        /// <param name="s">
+        /// The text typed.
+        /// </param>
+        /// <param name="value">
+        /// The address or the port.
+        /// </param>
+        /// <param name="prefix">
+        /// What stood in front, as the debugger takes it; empty for memory as the program sees it.
+        /// </param>
+        /// <returns>
+        /// True when the text is an address.
+        /// </returns>
+        private static bool TryParseWatchAddr(string s, out uint value, out string prefix)
+        {
+            prefix = s.StartsWith(PhysicalPrefix, StringComparison.OrdinalIgnoreCase) ? PhysicalPrefix
+                : s.StartsWith(IoPrefix, StringComparison.OrdinalIgnoreCase) ? IoPrefix : string.Empty;
+            return TryParseAddr(s.Substring(prefix.Length), out value);
         }
 
         /// <summary>Canonical wire-format for a DAP address reference.</summary>
