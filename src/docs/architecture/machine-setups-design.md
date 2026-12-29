@@ -50,8 +50,10 @@ This section describes the program BEFORE setups were built. It is kept because 
 (section 7) reads these files. What is saved now:
 
 - the settings of each setup in `Machines/<folder>/Setups/<board id>/<setup name>/setup.json`;
-- its BIOS settings and network card address in `Setups/<board id>/<setup name>/Nvram/`, and those
-  of the running machine in `Setups/<board id>/.in-use/Nvram/` until the setup is saved;
+- its BIOS settings and network card address in `Setups/<board id>/<setup name>/Nvram/`. The running
+  machine reads and writes these files itself (decision 10). Until 2026-12-28 it had a folder of its
+  own, `Setups/<board id>/.in-use/Nvram/`, copied into the setup by "Save over"; section 7 says what
+  happens to that folder;
 - which setup is in use in `Machines/<folder>/setups-<board id>.json`;
 - the code in `RetroCore.Hosting.Machines/src/Config/` (`MachineSetupStore`, `MachineConfigStore`,
   `MachineStartSettings`), used by the desktop app, retrocore-cli and the tests;
@@ -216,16 +218,17 @@ setup's settings. Nothing is applied yet:
 in use and leaves the machine as it is; the machine gets the setup when it is built again. To do
 that at once, add `--restart`, or type `machine.poweroff` and then `machine.poweron`. The command
 is refused while the setup in use has changes that are not saved, unless `--discard` is given
-(decision 2).
+(decision 2). A change of BIOS settings is not such a change (decision 10).
 
 A running machine cannot change board, BIOS, memory or cards while it runs, and swapping the CMOS
 under a running BIOS is not what the hardware does, so a setup always reaches the machine through
 a new build. What happens when the setup is put in use and the machine is built again:
 
-1. The running machine's BIOS settings are written to the `.in-use` folder first, so they are not
-   lost and the old machine cannot write them over the new setup's later.
-2. `Current` is set to the new name and the setup's `Nvram/` is copied into `.in-use/Nvram/`
-   when the next machine is built.
+1. `Current` is set to the new name. The running machine still belongs to its own setup: what it
+   writes until it is let go goes into that setup's `Nvram/`, never into the new one's. The store
+   remembers the setup of each machine it was asked for (`MachineSetupStore.NvramFolderOf`).
+2. The running machine writes what it changed (`IMachineSavedSettings.SaveBatteryMemory`), and the
+   next machine, when it is built, reads the `Nvram/` files of the setup that is current then.
 3. The machine is built through the shared start path (`MachineStartSettings`, the same in the
    desktop app and retrocore-cli): options and cards, printers, controllers, port connections,
    cartridge and disks from `setup.json`, all before its CPU runs one instruction.
@@ -250,6 +253,34 @@ For each `config-<model>.json`:
 5. write `setups-<model>.json` with `Current` = that setup;
 6. rename the old file to `config-<model>.json.converted` (kept, not deleted - "do not delete
    unless allowed"). The old `Nvram` files are left where they are.
+
+**The folder `.in-use` (2026-12-28).** A program from before decision 10 left the running machine's
+BIOS settings in `Setups/<model>/.in-use/Nvram/`. The first time the model's setups are asked for,
+each file there that is newer than the choice of setup (`setups-<model>.json`) goes into the setup
+in use: it is the machine's last memory. An older file may belong to another setup and is left out.
+The folder is then renamed to `.in-use.converted` and kept.
+
+**An older program started after that (2026-12-28).** It does not find `.in-use` and makes it again
+from the files of the setup in use, so it starts with everything the newer program saved. Its own
+changes go into `.in-use`, and into the setup only with its "Save over". The next newer program
+converts the folder again:
+
+- A file the older program changed is newer than the setup's own: it goes into the setup, and the
+  setup's file it replaces is kept in `.in-use.converted/Replaced/`.
+- A file the older program did not change is a copy with the time of its original. When a newer
+  program saved the setup's file meanwhile, that one is newer and stays. (Until this was checked the
+  copy replaced it: only the time of the choice of setup was looked at.)
+- The folder of an earlier conversion is no longer deleted; the next ones are called
+  `.in-use.converted-2`, `-3` and so on.
+
+Tried with a real older `retrocore-cli` and a new one in turn on one data folder (PC/AT 286, five
+starts): each start had the memory of the one before, and no file was lost.
+
+Two things only the older program could do better. When both run at the same time, "Save over" in the
+older one replaces all battery-backed memory of the setup with its own, also what the newer one saved
+since. And an older program that loaded another setup and was closed before the machine was built
+again can leave the first setup's memory in `.in-use` with a newer time than the choice; it then goes
+into the other setup, whose own file is kept in `Replaced/`.
 
 A model with no old file gets an empty "Default" setup the first time it starts (built from the
 machine's defaults, a fresh network address).
@@ -313,7 +344,7 @@ gives an error that names the board searched and lists its setups.
 | `machine.setup.list` | lists the setups of the selected board; `*` marks the one in use, and a setup whose disk image is not on disk says so |
 | `machine.setup.show [name]` | prints what a setup holds: description, BIOS ROM, options, disks (no name: the one in use) |
 | `machine.setup.load <name> [--restart] [--discard]` | puts it in use; the machine gets it when it is built again, at once with `--restart` (section 6) |
-| `machine.setup.save` | saves the running machine's settings and BIOS settings into the current setup now |
+| `machine.setup.save` | saves the running machine's settings into the current setup now (BIOS settings are there already) |
 | `machine.setup.saveas <name>` | copies the current settings and BIOS settings into a new setup and makes it current |
 | `machine.setup.rename <old> <new>` | renames |
 | `machine.setup.delete <name>` | see Q6 |
@@ -451,7 +482,7 @@ Q8. **Where the Setups tab sits.**
 These answer the open questions above and replace the recommendations where they differ.
 
 1. Setups are listed per board: `Setups/<board>/<name>/`. A 286 setup never shows on the 486.
-2. Changes are saved into a setup ONLY when "Save over" is pressed. Loading another setup or closing the program with unsaved changes asks "save changes?".
+2. Changes are saved into a setup ONLY when "Save over" is pressed. Loading another setup or closing the program with unsaved changes asks "save changes?". (For battery-backed memory replaced by decision 10.)
 3. A setup names its own BIOS ROM file (the file stays in the ROMs folder).
 4. "Save as" keeps the same network card address. Separately, the network card's settings get a field to view and edit its address, and a button to make a new random one (keeping the card maker's prefix).
 5. The converted first setup is called "Default".
@@ -460,3 +491,29 @@ These answer the open questions above and replace the recommendations where they
 8. When the saved BIOS settings do not match a mounted disk (drive type, floppy size), the status line says so in plain words and says how to change it in BIOS setup. The settings are not changed for the user, as on a real board.
 
 9. The Setups tab sits just before .ini (Ronny, 2026-11-18).
+10. Battery-backed memory (NVRAM, CMOS, PRAM, EEPROM, clock settings) is always saved into the setup in use by itself, without a question and without "Save over", like the real battery (Ronny, 2026-12-28). This replaces decision 2 for battery-backed memory only: hardware, media and options still change only with "Save over", and still ask.
+
+What decision 10 means in the program:
+
+- The running machine reads and writes the `Nvram/` files of its setup. It writes them within about
+  a second of the machine's time after a change, when it is paused, and when it stops or the program
+  closes. Nothing is written when nothing changed.
+- The Commodore LCD, whose whole RAM is battery-backed and changes all the time, compares its RAM
+  once a second with what was saved, without the machine's own counters and the screen. A change is
+  in the file in under two seconds, with at least five seconds between two writes. The image is made
+  a piece at a time beside the running machine, so no picture is late for it.
+- A file is replaced in one step (`WholeFile.Write`), so a program that is killed leaves the old
+  file or the new one, never half of one.
+- A change of battery-backed memory is no "unsaved change": closing the program does not ask,
+  `machine.setup.load` and `--setup` are not refused because of it, and "Throw them away" leaves it
+  as it is.
+- "Save over" on another setup gives that setup the running machine's battery-backed memory, and
+  "Save as" copies it into the new one. The machine saves into that setup from then on.
+- Two programs running the same setup write the same files and do not see each other's changes:
+  the last change written is what the next start reads. Two programs with different setups of one
+  board do not touch each other's files.
+- A program keeps the setup it started with, also when another program puts another one in use:
+  "Save over", the mark in the list and "unsaved changes" mean that setup. The choice of the other
+  program holds for the next start. When the ROM choice on disk is the other setup's, "Save over"
+  keeps the ROMs the program's own setup had. A setup another program renamed or deleted is not
+  written; "Save over" says that it is not there, and "Save as" makes a new one.

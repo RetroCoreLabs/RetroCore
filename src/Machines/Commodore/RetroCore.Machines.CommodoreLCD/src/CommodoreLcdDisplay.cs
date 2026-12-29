@@ -134,6 +134,20 @@ namespace RetroCore.Machines.CommodoreLCD
             }
         }
 
+        /// <summary>
+        /// Gets the part of the RAM the panel shows now.
+        /// </summary>
+        /// <param name="start">The first byte.</param>
+        /// <param name="length">
+        /// How many bytes: 128 lines of 64 in graphics mode, else 16 lines of 128 moved by the
+        /// horizontal scroll.
+        /// </param>
+        public void GetScreenMemory(out int start, out int length)
+        {
+            start = _scrollY * 128;
+            length = (_mode & LcdModeGraph) != 0 ? ScreenHeight * 64 : (ScreenHeight / 8 * 128) + (_scrollX & 0x7F);
+        }
+
         /// <inheritdoc/>
         public override void Tick()
         {

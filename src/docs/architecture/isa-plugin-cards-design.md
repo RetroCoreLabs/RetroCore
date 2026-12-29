@@ -66,7 +66,7 @@ the old-named one that held the NS16550; on 2026-12-22 the two were merged into
 2026-11-16: the card's own factory settings are 300h and IRQ 3; the PC/AT's default card list
 fits it on IRQ 2 (IRQ 9 on the AT) so it does not clash with COM2; the station address is
 Novell's prefix 00:00:1B and three random bytes, made once per machine and kept with the machine:
-in the desktop app it is kept with the setup (`Setups/<board>/.in-use/Nvram/` for the running machine, `Setups/<board>/<setup name>/Nvram/` for a saved setup); retrocore-cli keeps it in `Nvram/ne2000-mac-ID.bin` in the machine's home folder. A second NE2000 gets bytes of its own.
+in the setup (`Setups/<board>/<setup name>/Nvram/ne2000-mac-ID.bin`), in both programs. A second NE2000 gets bytes of its own.
 `EthernetManager` gained `Unregister` for a card taken out. Operating systems ping the test gateway through it: Slackware 3.3
 and ELKS 0.9.2 (`PcAtNe2000OsTests`, commit 8141f72fe) and Windows 95 (commit 3f80b68d0). The
 NE1000 is built 2026-11-19 (`Ne1000Card`, card `ne1000`, the same code in

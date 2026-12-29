@@ -113,6 +113,37 @@ namespace RetroCore.Desktop.Tests.Avalonia
         }
 
         /// <summary>
+        /// A launch with <c>--setup</c> naming a setup the board does not have starts nothing and
+        /// says why in the screen area and on the status line, also after the debugger's own
+        /// start-up line. Before 2026-12-28 the status line held only the debugger's line, and the
+        /// machine went on the Recent list as if it had started.
+        /// </summary>
+        [AvaloniaTest]
+        public void LaunchWithASetupThatIsNotThere_SaysWhyInPlainSight()
+        {
+            using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("RetroCoreStartup");
+            StartupArguments startup = StartupArguments.Parse(new[] { "--machine", TerminalId, "--setup", "Nothing" });
+            MainWindow window = new MainWindow(startup.MachineId, null, startup.Options);
+            try
+            {
+                window.Show();
+                PumpFor(500);
+
+                Assert.That(window.HostForTests.Session.IsAttached, Is.False, "no machine starts");
+                string line = window.FindControl<TextBlock>("NoMachineLine")!.Text ?? string.Empty;
+                Assert.That(line, Does.Contain("'Nothing'").And.Contain(TerminalId), "the screen area says why");
+                Assert.That(line, Does.Contain(MainWindow.NoMachineText), "and how to pick a machine");
+                Assert.That(((RetroCore.Desktop.ViewModels.MainWindowViewModel)window.DataContext!).StatusText, Does.Contain("'Nothing'"), "the status line says why");
+                Assert.That(window.ConfigForTests.Global.LastMachineId, Is.Null.Or.Empty, "not remembered as a machine that was used");
+            }
+            finally
+            {
+                window.Close();
+                PumpFor(100);
+            }
+        }
+
+        /// <summary>
         /// A machine started while none runs has its saved disk in the drive before its first
         /// instruction.
         /// </summary>

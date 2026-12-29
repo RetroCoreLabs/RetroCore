@@ -2083,6 +2083,9 @@ namespace RetroCore.Machines.PCXT
                 {
                     EnterStopped();
                 }
+                // Writes the network card addresses made for this machine to their file (the
+                // framework looks at most once per autosave interval).
+                ServiceNonVolatileMemory(executed);
             }
             return executed;
         }

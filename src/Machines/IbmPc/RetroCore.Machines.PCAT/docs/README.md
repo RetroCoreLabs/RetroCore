@@ -333,9 +333,9 @@ under the RetroCore root):
 
 | File | What |
 |---|---|
-| `Setups/<board>/.in-use/Nvram/cmos-<board>.bin` | desktop app: the CMOS of the running machine, for example `Setups/pcat486-cs4031/.in-use/Nvram/cmos-pcat486-cs4031.bin`. The machine reads and writes this one. |
-| `Setups/<board>/<setup name>/Nvram/cmos-<board>.bin` | desktop app: the CMOS kept in a saved setup. Saving the setup copies the running one here; loading the setup copies it back. A change made in the BIOS setup reaches a saved setup only when the setup is saved. |
-| `Nvram/cmos-<board>.bin` | `retrocore-cli`: the CMOS of the running machine. Also where the desktop app kept it before there were setups (until 2026-11-18); its first start with setups copies it into the setup "Default" and leaves the file where it is. |
+| `Setups/<board>/<setup name>/Nvram/cmos-<board>.bin` | the CMOS of the setup, for example `Setups/pcat486-cs4031/Default/Nvram/cmos-pcat486-cs4031.bin`. The machine running with the setup reads and writes this file itself, in both programs, so a change made in the BIOS setup is in the setup about a second later, without Save over (since 2026-12-28). |
+| `Setups/<board>/.in-use.converted/` | what a program from before 2026-12-28 kept for the running machine, taken over into the setup and kept. |
+| `Nvram/cmos-<board>.bin` | where the CMOS was before there were setups (until 2026-11-18). The first start with setups copies it into the setup "Default" and leaves the file where it is. |
 
 `<board>` is the machine id of the table at the top (`pcat286`, `pcat386`, `pcat486`,
 `pcat486-cs4031`). The network card's address is kept beside it the same way, in

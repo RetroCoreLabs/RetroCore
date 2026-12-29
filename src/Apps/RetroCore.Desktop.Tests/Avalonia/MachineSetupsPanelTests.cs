@@ -195,12 +195,12 @@ namespace RetroCore.Desktop.Tests.Avalonia
         }
 
         /// <summary>
-        /// TODO item 17: a PC/AT's battery-backed clock writes the time into its CMOS every
-        /// second, so after Save the running CMOS soon differs from the saved one by the clock
-        /// bytes alone. Load must not call that an unsaved change; a changed BIOS setting still is.
+        /// A PC/AT's CMOS changes while the machine runs: its clock ticks (TODO item 17) and the
+        /// user changes BIOS settings. Both are saved into the setup by themselves, so Load asks
+        /// about neither (Ronny, 2026-12-28).
         /// </summary>
         [AvaloniaTest]
-        public void Load_AfterSave_DoesNotWarn_WhenOnlyTheClockMoved()
+        public void Load_DoesNotAsk_WhenOnlyTheBatteryMemoryChanged()
         {
             using TempRetroCoreRoot root = TempRetroCoreRoot.Create("RetroCoreSetupsPanelTest");
             RetroCoreConfigService config = new RetroCoreConfigService(root.Path);
@@ -233,17 +233,18 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 // One second later: only the clock moved.
                 cmos[0x00] = 0x11;
                 cmos[0x0A] |= 0x80;  // update in progress
+                inUse = Path.Combine(config.Machines.Setups.InUseNvramFolder(board), cmosFile);   // now of "Second"
                 File.WriteAllBytes(inUse, cmos);
                 Assert.That(panel.Select("Default"), Is.True);
                 Click(window, "setups-load");
                 Assert.That(Find<Border>(window, "setups-question").IsVisible, Is.False, "the clock ticking is no change to save");
                 Assert.That(names, Is.EqualTo(new[] { "Default" }));
 
-                // A BIOS setting changed: that is a change to save.
+                // A BIOS setting changed: already in the setup.
                 cmos[0x10] = 0x44;
                 File.WriteAllBytes(inUse, cmos);
                 Click(window, "setups-load");
-                Assert.That(Find<Border>(window, "setups-question").IsVisible, Is.True, "a changed BIOS setting asks first");
+                Assert.That(Find<Border>(window, "setups-question").IsVisible, Is.False, "a changed BIOS setting is saved already");
             }
             finally
             {

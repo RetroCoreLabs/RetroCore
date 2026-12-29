@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added - files that are always whole (2026-12-28)
+- **`WholeFile.Write`** replaces a file in one step: a program killed while it writes leaves the old
+  file or the new one, never half of one.
+
 ### Changed — the default log file is in the hidden folder (2026-12-04)
 - **`Logger`**: with no log file set, the file destination writes `file-trace.txt` in RetroCore's
   hidden folder's `Logs` (`RetroCorePaths.GetLogsRoot`, `%LOCALAPPDATA%\RetroCore\Logs`), not

@@ -30,9 +30,9 @@ namespace RetroCore.Machines.AtariST
     /// <see langword="true"/>, which makes the base constructor construct, install,
     /// decode, and interrupt-wire the BLiTTER (the address decoder acknowledges the
     /// <c>$FF8A00</c> window, so TOS detects the blitter and GEM routes blits
-    /// through it). The RTC and expansion connector are not modelled yet (the RTC
-    /// is the next Phase-1 sub-task; see
-    /// <c>src\docs\architecture\atari-successor-machines-plan.md</c>).
+    /// through it). It overrides <see cref="HasRtc"/> the same way, which fits the
+    /// RP5C15 real-time clock at <c>$FFFC21-$FFFC3F</c>; the chip gives the date and
+    /// time of the host. The expansion connector is not modelled.
     /// </para>
     /// <para>
     /// The Mega ST shipped with TOS 1.02/1.04, but EmuTOS (the bundled default ROM)

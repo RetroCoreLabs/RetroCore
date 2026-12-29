@@ -159,6 +159,155 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
             Assert.That(machine.TryResumeSavedState(), Is.False, "With no saved image, resume must report cold boot.");
         }
 
+        /// <summary>
+        /// A change of the user's is in the file soon after it is made, and the file written while
+        /// the machine runs brings the change back.
+        /// </summary>
+        [Test]
+        public void AFileSavedInTheMachine_IsWrittenWhileTheMachineRuns()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "clcd-autosave-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                CommodoreLcdMachine first = ResumedBasic(dir);
+                Type(first, "10 PRINT\"HELLO\"\r");
+                File.Delete(Path.Combine(dir, "nvram.bin"));
+                Tap(first, HostKey.F5);     // DSAVE"
+                Type(first, "T\r");          // runs on for about 15 seconds after the last key
+                Assert.That(File.Exists(Path.Combine(dir, "nvram.bin")), Is.True, "written by itself");
+
+                CommodoreLcdMachine second = Persistent(dir);
+                Assert.That(second.TryResumeSavedState(), Is.True);
+                second.Run(8_000_000);
+                Tap(second, HostKey.F3);
+                second.Run(6_000_000);
+                Assert.That(ScreenContains(second, "PRG"), Is.True, "the file is in the directory");
+            }
+            finally
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+        }
+
+        /// <summary>
+        /// The change is written within two seconds of the machine's time: a second until it is
+        /// seen, and the time the second machine needs to stamp the image.
+        /// </summary>
+        [Test]
+        public void AChange_IsWrittenWithinTwoSecondsOfMachineTime()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "clcd-autosave-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                CommodoreLcdMachine machine = ResumedBasic(dir);
+                RunFor(machine, 30);
+                File.Delete(Path.Combine(dir, "nvram.bin"));
+
+                machine.Mmu.Ram[0x9000] ^= 0xFF;
+                RunFor(machine, 2);
+
+                Assert.That(File.Exists(Path.Combine(dir, "nvram.bin")), Is.True);
+            }
+            finally
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+        }
+
+        /// <summary>
+        /// A resumed machine nobody touches writes nothing, neither while it runs nor when the
+        /// program closes: its own counters, the clock and the blinking cursor are no change.
+        /// </summary>
+        /// <param name="app">The application in use.</param>
+        [TestCase(CommodoreLcdApp.Basic)]
+        [TestCase(CommodoreLcdApp.Menu)]
+        [TestCase(CommodoreLcdApp.TShell)]
+        [TestCase(CommodoreLcdApp.WordProcessor)]
+        [TestCase(CommodoreLcdApp.Terminal)]
+        public void AMachineNobodyTouches_WritesNothing(CommodoreLcdApp app)
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "clcd-autosave-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                CommodoreLcdMachine machine = Resumed(dir, app);
+                File.Delete(Path.Combine(dir, "nvram.bin"));
+
+                Assert.That(machine.SaveNonVolatileMemory(), Is.Zero, "closed at once");
+                RunFor(machine, 60);
+                Assert.That(machine.SaveNonVolatileMemory(), Is.Zero, "closed after a minute");
+
+                Assert.That(File.Exists(Path.Combine(dir, "nvram.bin")), Is.False);
+            }
+            finally
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+        }
+
+        /// <summary>
+        /// A program that changes the memory all the time is saved again and again, but with some
+        /// seconds of the machine's time between two writes.
+        /// </summary>
+        [Test]
+        public void AMemoryThatChangesAllTheTime_IsWrittenEveryFewSeconds()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "clcd-autosave-" + Guid.NewGuid().ToString("N"));
+            string file = Path.Combine(dir, "nvram.bin");
+            try
+            {
+                CommodoreLcdMachine machine = ResumedBasic(dir);
+                RunFor(machine, 20);
+                File.Delete(file);
+                int writes = 0;
+                for (int tenth = 0; tenth < 300; tenth++)
+                {
+                    machine.Mmu.Ram[0x9000]++;
+                    RunFor(machine, 0.1);
+                    if (!File.Exists(file)) continue;
+                    writes++;
+                    File.Delete(file);
+                }
+                Assert.That(writes, Is.InRange(4, 7), "in 30 seconds");
+            }
+            finally
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+        }
+
+        // A machine that keeps its session in a folder, with a fixed clock.
+        private static CommodoreLcdMachine Persistent(string dir)
+        {
+            CommodoreLcdMachine machine = new CommodoreLcdMachine
+            {
+                NvramDirectoryOverride = dir,
+                PersistStateAcrossSessions = true,
+            };
+            machine.Rtc.SetTimeProvider(() => new DateTime(2025, 3, 14, 15, 9, 26, DateTimeKind.Local));
+            return machine;
+        }
+
+        // The next start of a machine that was closed with BASIC in use.
+        private static CommodoreLcdMachine ResumedBasic(string dir) => Resumed(dir, CommodoreLcdApp.Basic);
+
+        // The next start of a machine that was closed with an application in use.
+        private static CommodoreLcdMachine Resumed(string dir, CommodoreLcdApp app)
+        {
+            CommodoreLcdMachine before = Persistent(dir);
+            before.BootToApp(app);
+            before.SaveNonVolatileMemory(force: true);
+            CommodoreLcdMachine machine = Persistent(dir);
+            Assert.That(machine.TryResumeSavedState(), Is.True);
+            return machine;
+        }
+
+        // Runs for a time of the machine's own clock.
+        private static void RunFor(CommodoreLcdMachine m, double seconds)
+        {
+            long end = m.DeviceScheduler!.CurrentTime.Nanoseconds + (long)(seconds * 1e9);
+            while (m.DeviceScheduler.CurrentTime.Nanoseconds < end) m.Run(4096);
+        }
+
         private static void Type(CommodoreLcdMachine m, string s)
         {
             for (int i = 0; i < s.Length; i++) m.Keyboard.QueueChar(s[i]);

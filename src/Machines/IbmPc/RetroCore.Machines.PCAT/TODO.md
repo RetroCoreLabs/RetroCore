@@ -182,7 +182,7 @@ those fixes are committed.
   address, and `net` / `net-device` choose the host
   network (with `net` at none the card is simply not connected). The default station address
   is Novell's 00:00:1B and three random bytes, made once per machine (`Ne2000StationAddresses`):
-  in the desktop app it is kept with the setup (`Setups/<board>/.in-use/Nvram/` for the running machine, `Setups/<board>/<setup name>/Nvram/` for a saved setup); retrocore-cli keeps it in `Nvram/ne2000-mac-ID.bin` in the machine's home folder; the window
+  it is kept with the setup (`Setups/<board>/<setup name>/Nvram/ne2000-mac-ID.bin`), in both programs; the window
   and `isa.slots` show it. Slackware 3.3, ELKS 0.9.2 (commit 8141f72fe) and Windows 95 (commit
   3f80b68d0) ping the test gateway through it (`PcAtNe2000OsTests`). Open:
   - The readings AN-887 leaves open (PROM bytes 6-13, the reset port's read value, RESET DRV

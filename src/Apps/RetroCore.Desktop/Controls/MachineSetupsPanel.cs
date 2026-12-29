@@ -132,7 +132,7 @@ namespace RetroCore.Desktop.Controls
             {
                 Text = "A setup is a saved version of this machine: its options, cards, ports, printers, controllers, "
                      + "disk images and its own BIOS settings and network address. Changes are kept while the program "
-                     + "runs and go into a setup only with Save over or Save as. Disk images stay where they are; a setup only names them.",
+                     + "runs and go into a setup only with Save over or Save as; BIOS settings are saved by themselves. Disk images stay where they are; a setup only names them.",
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = Themes.ThemeBrushes.SecondaryText,
             });
@@ -563,13 +563,13 @@ namespace RetroCore.Desktop.Controls
                 sb.Append("Cartridge: ").Append(Path.GetFileName(config.Cartridge)).Append('\n');
             }
             string nvram = Path.Combine(_store.Setups.ModelFolder(_machine), setup.FolderName, MachineSetupStore.NvramFolderName);
-            string[] files = Directory.Exists(nvram) ? Directory.GetFiles(nvram) : Array.Empty<string>();
+            List<string> files = MachineSetupStore.NvramFilesIn(nvram);
             sb.Append("Saved BIOS settings and addresses: ");
-            if (files.Length == 0)
+            if (files.Count == 0)
             {
                 sb.Append("none yet");
             }
-            for (int k = 0; k < files.Length; k++)
+            for (int k = 0; k < files.Count; k++)
             {
                 if (k > 0) sb.Append(", ");
                 sb.Append(Path.GetFileName(files[k]));

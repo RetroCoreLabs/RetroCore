@@ -185,6 +185,11 @@ namespace RetroCore.Hosting
         /// </summary>
         private Abstractions.Chips.IAudioStatistics? _audioStats;
 
+        // How often a paused machine is asked for changed battery-backed memory, and when next
+        // (on _clock; 0 = as soon as it pauses).
+        private const double PauseSaveIntervalMs = 1000;
+        private double _pauseSaveDueMs;
+
         /// <summary>The attached machine's sound mixer, told how fast the sound plays; null without one.</summary>
         private Abstractions.Chips.ISoundMixer? _soundMixer;
 
@@ -1873,6 +1878,8 @@ namespace RetroCore.Hosting
                     }
                 }
 
+                SaveBatteryMemoryWhilePaused(machine);
+
                 // Per-frame host services (e.g. an Econet UDP link Poll): on the emulation thread,
                 // inside the state lock, so any frames they inject stay serialised with the CPU.
                 EnterPhase(PhaseHooks);
@@ -1892,6 +1899,30 @@ namespace RetroCore.Hosting
                 PublishFrame();
                 EnterPhase(PhaseIdle);
             }
+        }
+
+        /// <summary>
+        /// Writes changed battery-backed memory when the machine pauses, and looks once a second for
+        /// a later change (a debugger's) as long as it stands.
+        /// </summary>
+        /// <param name="machine">The attached machine; the state lock is held.</param>
+        /// <remarks>
+        /// A running machine saves its own changes about once a second of its own time, which does
+        /// not pass while it stands. The program may be killed in the pause, or the machine never
+        /// run again.
+        /// </remarks>
+        private void SaveBatteryMemoryWhilePaused(MachineBase machine)
+        {
+            if (_autoRun && machine.RunState != MachineRunState.Halted)
+            {
+                _pauseSaveDueMs = 0;
+                return;
+            }
+
+            double nowMs = _clock.NowMs;
+            if (nowMs < _pauseSaveDueMs) return;
+            _pauseSaveDueMs = nowMs + PauseSaveIntervalMs;
+            machine.SaveNonVolatileMemory();
         }
 
         /// <summary>
@@ -2782,7 +2813,7 @@ namespace RetroCore.Hosting
 
             Common.Logger.Log(
                 "[EmulationEngine] " + machineName + " faulted in Run(): "
-                    + ex.GetType().Name + ": " + ex.Message,
+                    + ex,
                 Common.Logger.LogLevel.Error);
 
             System.Collections.Generic.List<string> lines = new System.Collections.Generic.List<string>();

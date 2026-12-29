@@ -5,6 +5,10 @@ All notable changes to `RetroCore.Machines.Sun3`.
 ## [Unreleased]
 
 ### Fixed
+- **The EEPROM keeps its settings** (2026-12-28). It is written to a file of its own per model
+  (`Nvram/sun3-60-eeprom.bin` for the 3/60) while the machine runs and when it stops. Before, it was
+  filled with the factory settings at each start, so what the PROM monitor's `q` command or the
+  `eeprom` program had set was lost. With no file it holds the same factory settings as before.
 - **Keys typed faster than the machine reads them are no longer lost** (2026-12-27). The keyboard waits
   for room in the serial chip and sends its bytes in order. Before, the bytes after the first 17 were
   lost: "banner" and Return typed in one go lost the Return.

@@ -20,7 +20,7 @@ specifics but is too concrete to live in a zero-dep abstractions package.
   calls (steps 2–7 and step 9 of the startup flow).
 - `Config/MachineSetupStore`, `Config/MachineConfigStore` — saved machine
   settings as named setups per board (`Setups/<board>/<setup>/`), each with
-  its own BIOS settings.
+  its own BIOS settings, which the running machine reads and writes there itself.
 - `Config/MachineStartSettings` — the one start path both programs use: a
   machine that `machine.start` / `create` / `switch` / `poweroff` attaches gets
   its setup's options, cards, printers, controllers, port connections,

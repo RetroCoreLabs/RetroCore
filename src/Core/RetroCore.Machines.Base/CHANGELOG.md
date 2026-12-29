@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [0.1.0] - Unreleased
 
 ### Fixed
+- Battery-backed memory (2026-12-28) is written to its file within a second of the machine's time after a
+  change, also on a slow machine: 25 million instructions, the only measure before, are over 25 seconds at
+  1 MHz. The file is replaced in one step, so a killed program never leaves half of one.
 - `DiskImageFile.Open` gives `DiskImageInUseException` on Linux too when another program keeps the
   image to itself (`FileShare.None`); it passed on the system's own error.
 
