@@ -879,8 +879,7 @@ namespace RetroCore.SystemBus
         {
             address &= _addressMask;
 
-            // The banked-window intercept reads its own memory array: no side effect.
-            if (_memoryIntercept != null && _memoryIntercept.TryReadMemory(address, out byte interceptValue))
+            if (_memoryIntercept != null && _memoryIntercept.TryPeekMemory(address, out byte interceptValue))
             {
                 return interceptValue;
             }

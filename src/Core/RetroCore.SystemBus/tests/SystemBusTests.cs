@@ -534,6 +534,41 @@ namespace RetroCore.SystemBus.Tests
             Assert.That(bus.ReadIO(0x10), Is.EqualTo((byte)0xFF), "Detached device leaves port unmapped.");
         }
 
+        [Test]
+        public void PeekMemory_AsksTheInterceptForALook_NotForARead()
+        {
+            SystemBus bus = new SystemBus();
+            CountingIntercept intercept = new CountingIntercept();
+            bus.SetMemoryIntercept(intercept);
+
+            Assert.That(bus.PeekMemory(0x10), Is.EqualTo((byte)0x5A));
+            Assert.That(intercept.Reads, Is.Zero, "a look is not a read");
+
+            Assert.That(bus.ReadMemory(0x10), Is.EqualTo((byte)0x5A));
+            Assert.That(intercept.Reads, Is.EqualTo(1));
+        }
+
+        // An intercept whose read has an effect, so it answers a look by itself.
+        private sealed class CountingIntercept : IMemoryIntercept
+        {
+            public int Reads;
+
+            public bool TryReadMemory(uint address, out byte value)
+            {
+                Reads++;
+                value = 0x5A;
+                return true;
+            }
+
+            public bool TryPeekMemory(uint address, out byte value)
+            {
+                value = 0x5A;
+                return true;
+            }
+
+            public bool TryWriteMemory(uint address, byte value) => false;
+        }
+
         // ── Minimal IMemoryDevice for the slow-path test ──
         // An intercept that takes nothing: installing it is enough to close a direct window.
         private sealed class NothingIntercept : IMemoryIntercept

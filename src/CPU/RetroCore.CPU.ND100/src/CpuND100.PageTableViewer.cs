@@ -233,7 +233,7 @@ namespace RetroCore.CPU.ND100
 
             try
             {
-                return (ushort)Bus.ReadMemory16(physicalAddress << 1);
+                return (ushort)Bus.ReadMemory16(physicalAddress << 1, RetroCore.Abstractions.Memory.ReadFlags.Debugger);
             }
             catch
             {

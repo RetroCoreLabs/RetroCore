@@ -752,6 +752,25 @@ namespace RetroCore.Machines.ND100
         }
 
         /// <summary>
+        /// The bus's intercept, the debugger's look: the byte in the card's memory, without what
+        /// a read of the octobus and Ethernet windows sets going.
+        /// </summary>
+        /// <param name="address">Byte address.</param>
+        /// <param name="value">The byte, when a card's memory is there.</param>
+        /// <returns>False for main memory and for an address with nothing behind it.</returns>
+        public bool TryPeekMemory(uint address, out byte value)
+        {
+            RetroCore.Abstractions.Chips.IMemoryDevice? mem = FindMemoryBank(address);
+            if (mem == null || mem == _ram)
+            {
+                value = 0;
+                return false;
+            }
+            value = mem.PeekByte(address);
+            return true;
+        }
+
+        /// <summary>
         /// The bus's intercept, write side; see <see cref="TryReadMemory"/>.
         /// </summary>
         /// <param name="address">Byte address.</param>

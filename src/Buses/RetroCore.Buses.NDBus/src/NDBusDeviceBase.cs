@@ -633,17 +633,22 @@ namespace RetroCore.Buses.NDBus
         /// <returns>16-bit word read, or -1 if no memory access available</returns>
         public int DMARead(uint coreAddress)
         {
-            if (DMABus != null)
+            DeviceDmaDepth++;
+            try
             {
-                return DMABus.ReadMemory16(coreAddress << 1);
-            }
+                if (DMABus != null)
+                {
+                    return DMABus.ReadMemory16(coreAddress << 1);
+                }
 
-            int data = -1;
-            if (OnReadWordByVirtualAddress != null)
-            {
-                OnReadWordByVirtualAddress(coreAddress, out data);
+                int data = -1;
+                if (OnReadWordByVirtualAddress != null)
+                {
+                    OnReadWordByVirtualAddress(coreAddress, out data);
+                }
+                return data;
             }
-            return data;
+            finally { DeviceDmaDepth--; }
         }
 
         #endregion DMA Memory Access

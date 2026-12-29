@@ -398,6 +398,8 @@ namespace RetroCore.Machines.ND100
                     ethernetIndex++;
                     if (HasController(controllerId)) continue;
                     AddController(controllerId, device);
+                    if (device is NDBusEthernetII parityCard)
+                        ConnectBusParity(parityCard);
                     // On the machine's list of network cards, for the net.* commands.
                     Ethernet.Adopt(device is NDBusEthernetII firmwareCard
                         ? firmwareCard.NetworkConnection

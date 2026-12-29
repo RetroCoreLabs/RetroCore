@@ -45,6 +45,28 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 
         private void CountBusError(uint localAddress) => _busErrors++;
 
+        [Test]
+        public void TheDebuggerLooksAtABadByte_NoErrorIsCaught()
+        {
+            _card.Write(3, ControlHalt | ControlCheckBitOff);
+            WriteWord(Cell, 0x0301);
+            _card.Write(3, ControlHalt);
+
+            Assert.That(_card.MemoryMap.Bus.PeekMemory(Cell + 1), Is.EqualTo((byte)0x01));
+            Assert.That(_card.MemoryMap.Bus.PeekMemory(0xF8_0000 + Cell), Is.EqualTo((byte)0x03), "the ND-100's window");
+            Assert.That(ReadWord(ErrorStatus), Is.Zero);
+        }
+
+        [Test]
+        public void TheDebuggerLooksWhereNothingIs_NoBusError()
+        {
+            int busErrors = 0;
+            _card.MemoryMap.OnBusError += (uint address, bool isRead) => busErrors++;
+
+            Assert.That(_card.MemoryMap.Bus.PeekMemory(0xC0_0000), Is.EqualTo((byte)0xFF));
+            Assert.That(busErrors, Is.Zero);
+        }
+
         // 0x0301 has an even number of ones in the high byte and an odd number in the low byte;
         // the word before it, 0x0000, has none. So only the low byte's stored bit is wrong.
         // Status: PARITY1 (bit 14), PARITYDIS0 (10), NGACK0 and BGACK0 (7, 6), PERRL (2).

@@ -49,6 +49,42 @@ namespace RetroCore.Buses.NDBus
         }
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// No parity check, no protection stop, no bus error and no trace. The card's I/O registers
+        /// (<c>ETH_IOMem</c>) have no look of their own, so a look at one of them is a read.
+        /// </remarks>
+        public bool TryPeekMemory(uint address, out byte value)
+        {
+            if ((address & 0xFF_FFE1) == 0xEF_0021) // MODCR, as in ReadMemory
+            {
+                value = _modeBits[(address >> 1) & 3] ? (byte)1 : (byte)0;
+                return true;
+            }
+
+            bool mirrored = address >= 0xEF_0100 && address <= 0xEF_01FF;
+            uint resolved = mirrored ? address & 0xFF_FEFF : address;
+            Abstractions.Chips.IMemoryDevice? device = FindMemoryBank(resolved);
+            if (device == null)
+            {
+                value = 0xFF;
+            }
+            else if (device is RetroCore.SystemBus.Memory.RAM bank)
+            {
+                uint cell = address >= 0xF8_0000 && address <= 0xFF_FFFF ? address - 0xF8_0000 : address;
+                value = cell < bank.Length ? bank.RawData[cell] : bank == ram ? (byte)0xFF : (byte)0;
+            }
+            else if (device == ethIoMem)
+            {
+                value = ReadMemory(address);
+            }
+            else
+            {
+                value = device.PeekByte(resolved);
+            }
+            return true;
+        }
+
+        /// <inheritdoc/>
         public bool TryWriteMemory(uint address, byte value)
         {
             WriteMemory(address, value);

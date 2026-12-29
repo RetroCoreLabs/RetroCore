@@ -953,12 +953,12 @@ namespace RetroCore.CPU.ND100
                     if (hasOctalInput)
                     {
                         // Deposit and advance (microcode DEPOS at CS 002716 → CR6)
-                        _cpu.WritePhysicalMemory(currentAddress, octalNumber);
+                        _cpu.DepositPhysicalMemory(currentAddress, octalNumber);
                     }
                     // Advance to next address and display
                     SendNewline();
                     currentAddress++;
-                    int memVal = _cpu.ReadPhysicalMemory(currentAddress);
+                    int memVal = _cpu.ExaminePhysicalMemory(currentAddress);
                     PrintOctal(currentAddress);
                     SendCharToConsole('/');
                     PrintOctal((uint)memVal);
@@ -1032,7 +1032,7 @@ namespace RetroCore.CPU.ND100
                 {
                     currentAddress = octalNumber;
                 }
-                int memVal = _cpu.ReadPhysicalMemory(currentAddress);
+                int memVal = _cpu.ExaminePhysicalMemory(currentAddress);
                 PrintOctal((uint)memVal);
                 SendCharToConsole(' ');
                 depositType = DepositType.Memory;
@@ -2056,7 +2056,7 @@ namespace RetroCore.CPU.ND100
             // and currentAddress is the address from the last examine
             if (hasOctalInput && depositType == DepositType.Memory)
             {
-                _cpu.WritePhysicalMemory(currentAddress, octalNumber);
+                _cpu.DepositPhysicalMemory(currentAddress, octalNumber);
                 PrintPrompt();
             }
             else if (hasOctalInput && depositType == DepositType.Register)

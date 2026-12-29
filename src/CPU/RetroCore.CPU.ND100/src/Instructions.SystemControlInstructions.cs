@@ -465,11 +465,11 @@ namespace RetroCore.CPU.ND100
         //Examine and Deposit
         public void EXAM()
         {
-            regs.currentRegisters.T = (ushort)cpu.ReadPhysicalMemory((uint)((regs.currentRegisters.A & 0xFF) << 16 | regs.currentRegisters.D), true);
+            regs.currentRegisters.T = (ushort)cpu.ExaminePhysicalMemory((uint)((regs.currentRegisters.A & 0xFF) << 16 | regs.currentRegisters.D), true);
         }
         public void DEPO()
         {
-            cpu.WritePhysicalMemory((uint)((regs.currentRegisters.A & 0xFF) << 16 | regs.currentRegisters.D), (ushort)regs.currentRegisters.T, true);
+            cpu.DepositPhysicalMemory((uint)((regs.currentRegisters.A & 0xFF) << 16 | regs.currentRegisters.D), (ushort)regs.currentRegisters.T, true);
         }
         #endregion Physical memory access EXAM and DEPO
 

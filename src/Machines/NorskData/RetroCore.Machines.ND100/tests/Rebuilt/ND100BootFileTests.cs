@@ -6,6 +6,7 @@
 //
 
 using System.IO;
+using RetroCore.Abstractions.Storage;
 using RetroCore.Machines.ND100.Utilities.FileLoader;
 
 namespace RetroCore.Machines.ND100.Tests.Rebuilt
@@ -21,6 +22,9 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             File.WriteAllBytes(path, new byte[64]);
             try
             {
+                // The virus scanner may hold a file that was just written. Wait for it here, so that
+                // a file that is held below is held by the loader.
+                WaitUntilNobodyHolds(path);
                 new BPUN().LoadBPUN(path);
 
                 // Nobody else may have it open for this to work.
@@ -32,6 +36,23 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
                 System.GC.Collect();
                 System.GC.WaitForPendingFinalizers();
                 File.Delete(path);
+            }
+        }
+
+        private static void WaitUntilNobodyHolds(string path)
+        {
+            System.Diagnostics.Stopwatch waited = System.Diagnostics.Stopwatch.StartNew();
+            while (true)
+            {
+                try
+                {
+                    using FileStream alone = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+                    return;
+                }
+                catch (IOException error) when (HeldFile.IsHeldByAnother(error) && waited.ElapsedMilliseconds < 2000)
+                {
+                    System.Threading.Thread.Sleep(20);
+                }
             }
         }
     }

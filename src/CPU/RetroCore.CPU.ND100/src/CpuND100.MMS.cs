@@ -154,6 +154,8 @@ namespace RetroCore.CPU.ND100
 
                 int PEA = (ushort)(physicalAddress & 0xFFFF); // Lower 16 bits of physical memory
                 int PES = (ushort)(physicalAddress >> 16 & 0xFF); // Upper 8 bits of physical memory
+                if (am == AccessMode.FETCH)
+                    PES |= PesFetch;
 
                 // Set and LOCK regs
                 regs.SetPEA((ushort)PEA); //  set 16 least significant address bits 
@@ -681,7 +683,7 @@ namespace RetroCore.CPU.ND100
             }
 
 
-            return ReadPhysicalMemory((uint)pa);
+            return ExaminePhysicalMemory((uint)pa); // a memory error sets the fetch bit in PES
         }
 
 
@@ -872,7 +874,7 @@ namespace RetroCore.CPU.ND100
             physicalAddress = physicalAddress & ((1 << 24) - 1); // limit address to max 24 bits
 
             // Check ECCR and trigger interrupt if needed (only for local RAM)
-            CheckECCR(physicalAddress, AccessMode.READ);
+            CheckECCR(physicalAddress, _fetchCycle ? AccessMode.FETCH : AccessMode.READ);
 
             if (IsAddressShadowMemory(physicalAddress, privileged))
             {
@@ -1013,6 +1015,8 @@ namespace RetroCore.CPU.ND100
 
             ushort PEA = (ushort)(physicalAddress & 0xFFFF); // Lower 16 bits of physical memory
             ushort PES = (ushort)(physicalAddress >> 16 & 0xFF); // Upper 8 bits of physical memory
+            if (_fetchCycle)
+                PES |= PesFetch;
 
             // Set and LOCK regs
             regs.SetPEA(PEA); //  set 16 least significant address bits

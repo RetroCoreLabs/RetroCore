@@ -33,6 +33,19 @@ namespace RetroCore.SystemBus
         bool TryReadMemory(uint address, out byte value);
 
         /// <summary>
+        /// The debugger's look at <paramref name="address"/> (<see cref="SystemBus.PeekMemory"/>):
+        /// the byte a read would give, without anything happening.
+        /// </summary>
+        /// <remarks>
+        /// By default it is the read itself, which is right for a window on a plain memory array.
+        /// An intercept whose read does more than that must answer here without doing it.
+        /// </remarks>
+        /// <param name="address">The (already address-masked) address.</param>
+        /// <param name="value">The byte there, when the intercept has the address.</param>
+        /// <returns><c>true</c> when the intercept has the address.</returns>
+        bool TryPeekMemory(uint address, out byte value) => TryReadMemory(address, out value);
+
+        /// <summary>
         /// Observe and optionally consume a write to <paramref name="address"/>.
         /// </summary>
         /// <param name="address">The (already address-masked) write address.</param>

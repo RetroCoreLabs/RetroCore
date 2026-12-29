@@ -2197,7 +2197,7 @@ namespace RetroCore.Buses.NDBus
         /// This class detects ND-100 writes by checking a suppress flag that the 68000
         /// memory path sets around its own accesses.
         /// </summary>
-        internal class InstrumentedRAM : RAM
+        internal class InstrumentedRAM : RAM, IMemoryDevice
         {
             private readonly Dictionary<uint, string> _mailboxNames;
 
@@ -2432,6 +2432,9 @@ namespace RetroCore.Buses.NDBus
                     Logger.Log($"[MBOXH]   PARAM ptr 0x{nxpar:X} OUT OF RANGE", Logger.LogLevel.Device);
                 }
             }
+
+            /// <summary>The debugger's look at a byte: no parity check, no log.</summary>
+            public byte PeekByte(uint address) => base.Read(address);
 
             public override byte Read(uint address)
             {
@@ -3644,6 +3647,12 @@ namespace RetroCore.Buses.NDBus
         /// </summary>
         /// <param name="localAddress">Address in the card's memory.</param>
         internal delegate void BusParityErrorHandler(uint localAddress);
+
+        /// <summary>
+        /// The code the card puts on data lines 21-16 with it: lines 21, 17 and 16, always all three
+        /// (sheet 2, buffer 3A, inputs tied high).
+        /// </summary>
+        internal const int BusParityErrorCode = 1 << 5 | 1 << 1 | 1 << 0;
 
         /// <summary>Raised when the card signals a parity error on the ND-100 bus.</summary>
         internal event BusParityErrorHandler? BusParityError;
