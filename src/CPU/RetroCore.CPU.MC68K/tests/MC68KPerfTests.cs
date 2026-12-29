@@ -98,24 +98,24 @@ namespace RetroCore.CPU.MC68K.Tests
             cpu.TracingEnabled = true;
             cpu.EnableTraceRingBuffer(capacity: 500);
 
-            for (int i = 0; i < 50_000; i++)
-            {
-                cpu.ExecuteOneSafe();
-                if (cpu.State.PC >= 0x2000 || cpu.State.PC < 0x1000) cpu.State.PC = 0x1000;
-            }
+            const string Benchmark = "Overhead_RealGenericTracer_Ring500";
+            string perfFolder = ResolvePerfFolder();
+            PerfRunOutcome outcome = PerfHarness.RunAndRecord(
+                cpuPackage: CpuPackage,
+                cpuLevel: CpuLevelName,
+                benchmarkName: Benchmark,
+                perfFolder: perfFolder,
+                executeOne: () =>
+                {
+                    cpu.ExecuteOneSafe();
+                    if (cpu.State.PC >= 0x2000 || cpu.State.PC < 0x1000) cpu.State.PC = 0x1000;
+                },
+                instructionCount: InstructionCount,
+                warmupIterations: 50_000);
 
-            System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
-            for (int i = 0; i < InstructionCount; i++)
-            {
-                cpu.ExecuteOneSafe();
-                if (cpu.State.PC >= 0x2000 || cpu.State.PC < 0x1000) cpu.State.PC = 0x1000;
-            }
-            sw.Stop();
+            ReportOutcome(Benchmark, outcome, perfFolder);
 
-            double ips = InstructionCount / sw.Elapsed.TotalSeconds;
-            TestContext.Out.WriteLine(
-                $"[MC68K perf] Overhead_RealGenericTracer_Ring500: {InstructionCount:N0} instr in {sw.Elapsed.TotalMilliseconds:F1} ms = {ips:N0} instr/sec ({sw.Elapsed.TotalMilliseconds * 1_000_000.0 / InstructionCount:F2} ns/instr)");
-            Assert.That(ips, Is.GreaterThan(300_000),
+            Assert.That(outcome.MiddlePerSecond, Is.GreaterThan(300_000),
                 "Generic tracer + 500-ring debug path must clear 300K instr/sec; falling below signals per-line reflection crept back in.");
         }
 
@@ -137,7 +137,8 @@ namespace RetroCore.CPU.MC68K.Tests
                 : "no processor-local history yet";
             TestContext.Out.WriteLine(
                 $"[MC68K perf] {benchmark}: {InstructionCount:N0} instr in {outcome.Result.ElapsedMilliseconds:F1} ms = " +
-                $"{outcome.Result.InstructionsPerSecond:N0} instr/sec ({outcome.Result.NanosecondsPerInstruction:F2} ns/instr)");
+                $"{outcome.Result.InstructionsPerSecond:N0} instr/sec ({outcome.Result.NanosecondsPerInstruction:F2} ns/instr) by the wall clock; " +
+                $"{outcome.MiddlePerSecond:N0} instr/sec by processor time");
             TestContext.Out.WriteLine(
                 $"[MC68K perf] {benchmark}: outcome = {outcome.Outcome}  (baseline: {medianText})");
             TestContext.Out.WriteLine(
