@@ -159,8 +159,12 @@ namespace RetroCore.CPU.ND500
         /// </summary>
         /// <param name="firstRegister">First register number (21B message word 7; live: 0).</param>
         /// <param name="rawImage">regCount x 2 ND-100 words, exactly as captured by the servicer.</param>
+        /// <param name="run">
+        /// True: the CPU may run as soon as this returns. False: the registers are in place and the CPU is
+        /// left stopped; the caller lets it run when the rest of the start is done.
+        /// </param>
         /// <returns>false when the image is null/odd-length (nothing loaded).</returns>
-        public bool StartProcessFromRegisterImage(ushort firstRegister, ushort[] rawImage)
+        public bool StartProcessFromRegisterImage(ushort firstRegister, ushort[] rawImage, bool run = true)
         {
             if (rawImage == null || rawImage.Length < 2 || (rawImage.Length & 1) != 0)
                 return false;
@@ -209,7 +213,7 @@ namespace RetroCore.CPU.ND500
             else
                 Logger.Log($"[ND-500] StartProcess: 21B image firstReg={firstRegister} count={regCount} - P not in image, kept pending", Logger.LogLevel.CPU);
 
-            SetStopMode(StopMode.NONE); // armed
+            SetStopMode(run ? StopMode.NONE : StopMode.WAIT); // armed
             return true;
         }
 
@@ -631,7 +635,24 @@ namespace RetroCore.CPU.ND500
             return sb.ToString();
         }
 
-        public bool StartProcessFromContextBlock(uint ctxByteAddress)
+        /// <summary>Loads a process's registers from its context block.</summary>
+        /// <param name="ctxByteAddress">ND-500 byte address of the block.</param>
+        /// <param name="run">
+        /// True: the CPU may run as soon as this returns. False: the registers are in place and the CPU is
+        /// left stopped; the caller lets it run when the rest of the start is done.
+        /// </param>
+        /// <returns>False when the block holds no P; nothing is loaded then.</returns>
+        /// <remarks>
+        /// LOAD AND RUN CAN BE TWO STEPS (<paramref name="run"/>). On the 3022 interface SINTRAN's
+        /// message is handled on the ND-100's thread, while this CPU's own thread looks every
+        /// millisecond whether it may run. When the load itself set the CPU running, the first
+        /// instruction could run - and fault - before the bridge had noted WHICH process it loaded,
+        /// put in the answer of the monitor call, or installed the segment table; the fault was then
+        /// written into another process's message. Measured 29 December 2026: "ND-500(0) error:
+        /// Illegal physical segment" at the first program placed, in one start of about thirty. The
+        /// microcode has no such gap: EXECUTE is the last thing it does (MSG_CONMC, 015706 and on).
+        /// </remarks>
+        public bool StartProcessFromContextBlock(uint ctxByteAddress, bool run = true)
         {
             uint p = ReadPhysical32(ctxByteAddress + 0x00);
             if (p == 0)
@@ -819,7 +840,7 @@ namespace RetroCore.CPU.ND500
 
             Logger.Log($"[ND-500] StartProcess (SAMSON): context block @0x{ctxByteAddress:X6} loaded - P=0x{p:X8} PS={regs.PS} CED={regs.CED} CAD={regs.CAD} THA=0x{regs.THA:X8} (translation ON)", Logger.LogLevel.CPU);
 
-            SetStopMode(StopMode.NONE); // armed - EXECUTE resumes at loaded P
+            SetStopMode(run ? StopMode.NONE : StopMode.WAIT); // armed - EXECUTE resumes at loaded P
             return true;
         }
 
@@ -1068,6 +1089,45 @@ namespace RetroCore.CPU.ND500
         /// <summary>Runs on the run thread when <see cref="PreemptRequested"/> was set.</summary>
         public Action OnPreempt { get; set; }
 
+        /// <summary>
+        /// The lock under which SINTRAN's messages are carried out; the bridge gives it. The run thread
+        /// takes it when an instruction is about to stop with a monitor call or a fault, and gives it
+        /// back when that instruction has ended.
+        /// </summary>
+        /// <remarks>
+        /// On the 3022 interface the messages are carried out on the ND-100's thread. The stop is
+        /// answered in the middle of the instruction, and SINTRAN can answer at once with a message that
+        /// loads another process. The rest of the instruction then wrote its return address and cleared
+        /// its call in the registers of that other process. The machine does one thing at a time: the
+        /// microprogram reaches its idle loop, where it takes the next message, after the instruction.
+        /// </remarks>
+        internal object MessageLock { get; set; }
+
+        /// <summary>The lock the run thread holds now, or null. Used by the run thread only.</summary>
+        private object _heldMessageLock;
+
+        /// <summary>The run thread is about to stop: no message is carried out until <see cref="EndStop"/>.</summary>
+        private void BeginStop()
+        {
+            // On any other thread the caller is inside a message already, or there is only one thread.
+            if (_heldMessageLock != null || MessageLock == null
+                || !ReferenceEquals(System.Threading.Thread.CurrentThread, _runThread))
+                return;
+            object messageLock = MessageLock;
+            System.Threading.Monitor.Enter(messageLock);
+            _heldMessageLock = messageLock;
+        }
+
+        /// <summary>The instruction has ended: messages may be carried out again.</summary>
+        private void EndStop()
+        {
+            object messageLock = _heldMessageLock;
+            if (messageLock == null)
+                return;
+            _heldMessageLock = null;
+            System.Threading.Monitor.Exit(messageLock);
+        }
+
         /// <summary>True while the run thread is alive.</summary>
         public bool RunThreadActive => _runThread != null && _runThread.IsAlive;
 
@@ -1164,7 +1224,18 @@ namespace RetroCore.CPU.ND500
                     OnRunThreadPark?.Invoke();
                     if (StopMode != StopMode.NONE && !_runThreadStopRequested)
                     {
-                        OnRunThreadStillParked?.Invoke();
+                        // Looked at once more under the lock: a message may have started a process
+                        // since, and "nothing is executing" would then be written after it.
+                        BeginStop();
+                        try
+                        {
+                            if (StopMode != StopMode.NONE)
+                                OnRunThreadStillParked?.Invoke();
+                        }
+                        finally
+                        {
+                            EndStop();
+                        }
                         _wake.WaitOne(ParkPollIntervalMs);
                     }
                     continue;
@@ -1186,6 +1257,10 @@ namespace RetroCore.CPU.ND500
                 {
                     // CRASHED + reason already recorded by TickCpu; the next
                     // loop iteration parks on the stop bit.
+                }
+                finally
+                {
+                    EndStop();   // only when this instruction stopped; see MessageLock
                 }
             }
         }

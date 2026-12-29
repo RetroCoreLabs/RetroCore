@@ -1584,6 +1584,9 @@ namespace RetroCore.CPU.ND500.Servicer
         /// </summary>
         private readonly object _engineLock = new object();
 
+        /// <summary>The same lock, for the CPU's own thread; see <see cref="CpuND500.MessageLock"/>.</summary>
+        internal object MessageLock => _engineLock;
+
         /// <summary>
         /// Which MON numbers this run has seen, and what the microcode owes each one.
         /// Reports the first sighting of every number and can summarise the run afterwards -

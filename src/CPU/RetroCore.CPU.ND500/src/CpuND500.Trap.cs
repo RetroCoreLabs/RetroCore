@@ -1045,6 +1045,7 @@ namespace RetroCore.CPU.ND500
                     // PARK BEFORE THE SINK ANSWERS (bus R2-2, same reasoning as
                     // the MON hook): the answer + interrupt precede the park
                     // otherwise, and a fast 3TRACO could race the WAIT bit.
+                    BeginStop();   // and the 3TRACO waits until this instruction has ended
                     SetStopMode(StopMode | StopMode.WAIT);
                     // The sink writes the trap stop record into the process's activation
                     // message (AnswerTrapStop -> WriteVirtualMemory). That write TRANSLATES,

@@ -67,6 +67,7 @@ namespace RetroCore.CPU.ND500.Servicer
             servicer.ProcessHost = this;
             cpu.MonitorCallSink = this;
             cpu.TrapSink = this;
+            cpu.MessageLock = servicer.MessageLock;
             cpu.OnRunThreadStillParked = () =>
             {
                 this.servicer.WriteCurrentProcess(-1);
@@ -443,6 +444,8 @@ namespace RetroCore.CPU.ND500.Servicer
                 // below. (When SwitchToProcessIfNeeded loaded another process just above,
                 // StartProcessFromContextBlock has already set the stop mode to NONE.) See
                 // CpuND500.TakePendingTrapAtActivation.
+                // (Not any more: the switch leaves the CPU stopped - run: false -
+                // so clearing WAIT below is what lets it run in both cases.)
                 cpu.ArmActivationTrapCheck();
                 NoteExecuting();
                 cpu.SetStopMode(cpu.StopMode & ~StopMode.WAIT);
@@ -506,7 +509,7 @@ namespace RetroCore.CPU.ND500.Servicer
             }
 
             if (servicer.LastStartContextAddress != 0
-                && cpu.StartProcessFromContextBlock(servicer.LastStartContextAddress))
+                && cpu.StartProcessFromContextBlock(servicer.LastStartContextAddress, run: false))
             {
                 // PS IS THE ONE THAT DECIDES WHETHER TRANSLATION CAN WORK, so record it with the
                 // source. MEASURED 2026-08-24 across seven CPU-STAT runs on the real-SINTRAN path:
@@ -532,7 +535,7 @@ namespace RetroCore.CPU.ND500.Servicer
                     return false;
 
                 ushort firstReg = servicer.ProcessZeroFirstRegister ?? 0;
-                if (!cpu.StartProcessFromRegisterImage(firstReg, image))
+                if (!cpu.StartProcessFromRegisterImage(firstReg, image, run: false))
                     return false;
 
                 // Print the RAW reg-18 halfwords this PS was decoded from, not just the result.
@@ -590,6 +593,9 @@ namespace RetroCore.CPU.ND500.Servicer
             // register of the started process is in place. See
             // CpuND500.TakePendingTrapAtActivation.
             cpu.ArmActivationTrapCheck();
+
+            // The last step: from here on the CPU's own thread may run the process.
+            cpu.SetStopMode(StopMode.NONE);
 
             // Threaded mode: ring the doorbell so the parked run thread starts
             // executing. Non-threaded (deterministic test) mode: RunThreadActive
@@ -1145,6 +1151,8 @@ namespace RetroCore.CPU.ND500.Servicer
                 // below. (When SwitchToProcessIfNeeded loaded another process just above,
                 // StartProcessFromContextBlock has already set the stop mode to NONE.) See
                 // CpuND500.TakePendingTrapAtActivation.
+                // (Not any more: the switch leaves the CPU stopped - run: false -
+                // so clearing WAIT below is what lets it run in both cases.)
                 cpu.ArmActivationTrapCheck();
                 NoteExecuting();
                 cpu.SetStopMode(cpu.StopMode & ~StopMode.WAIT);
@@ -1196,7 +1204,7 @@ namespace RetroCore.CPU.ND500.Servicer
                     + $" ctx=0x{ctxNd500ByteAddress:X8} block[P=0x{bp:X8} L=0x{bl:X8} B=0x{bb:X8} R=0x{br:X8}]"
                     + $" cpu-before[P=0x{cpu.regs.PC:X8}] -> StartProcessFromContextBlock");
             }
-            if (!cpu.StartProcessFromContextBlock(ctxNd500ByteAddress))
+            if (!cpu.StartProcessFromContextBlock(ctxNd500ByteAddress, run: false))
                 return false;
 
             // LOAD THE LIMITS AND THE TRAP HANDLER THIS PROCESS WAS GIVEN. [standoff 271]
@@ -1272,6 +1280,9 @@ namespace RetroCore.CPU.ND500.Servicer
             // every register of the started process is in place. See
             // CpuND500.TakePendingTrapAtActivation.
             cpu.ArmActivationTrapCheck();
+
+            // The last step: from here on the CPU's own thread may run the process.
+            cpu.SetStopMode(StopMode.NONE);
 
             if (cpu.RunThreadActive)
                 cpu.WakeRunThread();
@@ -1906,7 +1917,8 @@ namespace RetroCore.CPU.ND500.Servicer
                 // Before the load below re-declares the table base for the wanted process.
                 cpu.StoreOwnTrapEnablesInDIT();
             }
-            if (!cpu.StartProcessFromContextBlock(servicer.GetProcessContextAddress(wantedX5Cpu)))
+            // (Loaded, and left stopped: every caller lets the CPU run when it is done.)
+            if (!cpu.StartProcessFromContextBlock(servicer.GetProcessContextAddress(wantedX5Cpu), run: false))
             {
                 NoteMonCall($"  CONTEXT SWITCH FAILED - X5CPU={_loadedX5Cpu} -> {wantedX5Cpu}, "
                     + "wanted block has no P");
@@ -1951,6 +1963,8 @@ namespace RetroCore.CPU.ND500.Servicer
             // then "MSG-RESCUE MON 144B: ActiveProcessMessageAddress was 0" 2256 instructions
             // later, and SINTRAN's "Fatal internal system error". It needs a second process
             // to happen, because with one user the loaded process is the named one.
+            // (The load itself no longer arms the CPU, run: false. The stop mode
+            // is still put back: it may hold more than WAIT.)
             StopMode parkedAs = cpu.StopMode;
             bool loaded = SwitchToProcessIfNeeded(processNumber);
             cpu.SetStopMode(parkedAs);

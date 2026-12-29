@@ -202,6 +202,7 @@ namespace RetroCore.CPU.ND500
                     // park, so a fast 3MONCO restart could arrive, hit the
                     // bridge's "not WAIT-parked" guard, get declined into a
                     // placeholder answer, and hang the process forever.
+                    BeginStop();   // and the restart waits until this instruction has ended
                     SetStopMode(StopMode | StopMode.WAIT);
 
                     if (MonitorCallSink.OnMonitorCall(realMonNumber, PendingCallArgCount, PendingCallArgAddresses, PendingCallReturnAddress))
