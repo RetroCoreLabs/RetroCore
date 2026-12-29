@@ -51,7 +51,7 @@ Paths are from the repository root. "Old:" means a path in the old repository (A
 | Old commands | `cpu.step 5`, `cpu.reset --run`, `watch.clear --addr`, `cpu.regs` says what each register is, `cpu.disasm --file`, `machine.controllers <name>`; 20 of 70 rows of the old table left | same |
 | The clock while the machine stands still | time at a break, a break point or after a step is no longer counted as clock pulses owed | the two red tests are green |
 | The debugger and the page tables | at the top of the address space the debugger now reads and writes the page tables, as the CPU does | the red test is green, 1 new |
-| Ethernet II card (Norsk Data's own test program on the TPE floppy, tests 1 to 28 in one run) | 16 of 19 tests end without an error. New: the card's processor can reset the card's timer chip and network chip, the card's protect table stops a program that touches protected memory, and the card finds parity errors in its memory. Three still fail: 12 and 22 (the card's processor runs too slowly, own job after the move; on the real machine 12 prints the same error, with the right speed) and 26 (question 64) | 14 new tests; Norsk Data's tests 24 and 25 went from red to green; the program's own printout read |
+| Ethernet II card (Norsk Data's own test program on the TPE floppy, tests 1 to 28 in one run) | 17 of 19 tests end without an error (2026-12-29, after the 68000 was mended for question 64: test 26 too). New: the card's processor can reset the card's timer chip and network chip, the card's protect table stops a program that touches protected memory, and the card finds parity errors in its memory. Two still fail, 12 and 22: the card's processor runs too slowly, own job after the move (on the real machine 12 prints the same error, with the right speed) | 14 new tests; Norsk Data's tests 24 and 25 went from red to green; the program's own printout read |
 | Memory commands for every machine | `mem.dump` and `mem.write` have `--physical` and `--words`; `mem.dump --as write` prints lines that put the memory back. **A fault found on the way: on the ND-100 every line of `mem.dump` after the first showed the wrong address (it counted bytes, an ND-100 address is a word); mended** | 13 new tests |
 | ND disks in the shared disk commands | `disk.dir` and `disk.get` read SINTRAN disks (they cannot change them) | 10 new tests, one with the TPE floppy |
 | Disk commands and the virus scanner | a disk file that was just written is tried again for up to 2 seconds before the command says it is in use; without that a test failed now and then | 1 new test |
@@ -61,6 +61,8 @@ Paths are from the repository root. "Old:" means a path in the old repository (A
 | ND-100 with 0 to 4 ND-500 processors in an ND-5000 set-up (decision 76) | works from `retrocore-cli` with your ND-5000 set-up, converted to the new commands; the set-up folder with the script is `F:\RC\RonnyTest\ND-5000-retrocore-cli` | committed (`eb0f4ba9`); done in the real program |
 | Network settings for each card (decision 73) | on the PC/XT and PC/AT the settings window asks each network card, and no other card, what its network is; it is saved with the card (`--isa3.net=nat`). Older saved settings go to the cards by themselves. **A fault found on the way: a card moved to another slot lost its network; mended before it was given out** | 5 new tests, shown to fail with the code broken on purpose; ISA bus 69 / 0, PC/AT 409 / 0, PC/XT 54 / 0, machine base 510 / 0, commands 372 / 0, settings window tests 193 / 0 |
 | Ctrl-E on the console's TCP line (decision 35) | stops the machine; what is typed on that line then is run as the program's commands, until `cont` or `machine.run`. Both programs. **Found in the real program and mended: a stopped machine was reported as paused again and again, and `machine.run` said "Running" while it stood still** | the two old tests are in the build again and green, 4 new; ND-100 set 1213 passed, 0 failed, 10 skipped, cards 708 / 0 / 4; tried over Telnet in the real `retrocore-cli` |
+| Telnet line of the old code (nothing on the ND-100 uses it, only tests) | the server now closes the connection of a caller it is done with, and the line keeps the order of the bytes when its send queue is full | 4 new tests, all red before the change |
+| Settings window, Suns and RISC-V | a network link typed on the command line (`--net=tcp:HOST:PORT`) was changed to the first entry of the list when the settings window was opened and saved; it is kept now | 1 new test, shown to fail without the change |
 | Break points in `retrocore-cli`, every machine | **A fault found in the real program and mended:** a machine that stopped at a break point was run again and again on the same spot and reported "paused" each time (28 186 lines in a few seconds). It is now reported once, and `machine.run` and the desktop's Continue button go on from the break point. `break.list`, `watch.list` and `cpu.disasm` show addresses in the number base set with `radix` | 8 new tests, shown to fail with the code broken on purpose for the stop; debugger server 521 / 0, command tests 377 / 0, engine 162 / 0; tried again in the real program |
 | Start from the floppy as the real card does (LOAD) | the floppy card hands the start-up program to the CPU byte by byte, in the steps and times of the program in the card's ROM (the ROM itself is not run); before, it was copied into memory. SINTRAN, INSTRUCTION, PAGING and the Ethernet program start that way | TPE floppy: SINTRAN 3 of 3 CPU types, PAGING 11 of 11, INSTRUCTION passed |
 | The ND-100's double commands (your answer to question 59) | sixteen commands that every machine has now are taken out of the ND-100. `src/docs/OLD-TO-NEW-COMMANDS.md` has a table that turns each line of an old set-up file into the new line. Found on the way: the old program never used the name after `ND` (`ND ND-100-HDLC` was the same as `ND`) | ND-100 tests 1153 / 0 / 10 (95 tests of the old commands gone, 3 new; 2 more on the shared disk commands); every new line run in the real `retrocore-cli` |
@@ -125,7 +127,7 @@ reasoning, not a test run.
 
 ## 2. What is red, and why
 
-The Norsk Data package compiles: 0 errors. **A normal run of both test projects is green (2026-12-29): ND-100 1213 / 0 / 10, cards 708 / 0 / 4.** Of the tests that run only on request, two of the TPE floppy are red: CONFIGURATION (one error, on the HDLC card, left out by decision 72) and the Ethernet program (its tests 12, 22 and 26). Its MEMORY program is not run unless Ronny asks: five of six parts end without an error, the sixth had not ended after 30 minutes. Each is named in `src/BUGS.md`.
+The Norsk Data package compiles: 0 errors. **A normal run of both test projects is green (2026-12-29): ND-100 1219 / 0 / 10, cards 708 / 0 / 4.** Of the tests that run only on request, two of the TPE floppy are red: CONFIGURATION (one error, on the HDLC card, left out by decision 72) and the Ethernet program (its tests 12 and 22). Its MEMORY program is not run unless Ronny asks: five of six parts end without an error, the sixth had not ended after 30 minutes. Each is named in `src/BUGS.md`.
 
 Red only among the tests that run on request, and **red the same way in the old repository** (run there the same day). So these are not faults of the move; their cause is not found. All eight are named in `src/BUGS.md`:
 
@@ -1617,3 +1619,22 @@ costs no time that can be noticed.
 ### Question 68 - SETTLED 2026-12-29: another session on this PC committed the line and merged GitHub's commits (`90d93337`)
 
 ### Question 69 - ANSWERED 2026-12-29: a machine with two network cards on two different networks, saved from the settings window; plan section 9, decision 73
+
+### Question 70 - may the timer chip that the Ethernet card does not have go out?
+
+**What it is about.** The emulated Ethernet II card answers a few addresses as if a separate timer chip sat
+there. The drawing of the card (ND-324534) shows no such chip; it is on an older card. On the real card those
+addresses are a second copy of the card's other registers. One of them is the data port of the network chip:
+a program that uses the network chip through the copy starts the invented timer instead, and the timer then
+interrupts the card's processor.
+
+**Where.** `E:\Dev\RCL\RetroCore\src\Buses\RetroCore.Buses.NDBus\src\NDBusEthernetII.cs`, class `ETH_IOMem`,
+the parts named "Timer Controller", from line 4244 and from line 4627. About 300 lines.
+
+**Choices.**
+
+1. **Take it out (Claude's recommendation).** The copy addresses then answer as on the real card. Cost: about 300
+   lines go, and the old unit tests of the invented timer with them or rewritten. Claude first runs Norsk Data's
+   test program and SINTRAN's network start with it out, and tells what changed.
+2. **Leave it.** Nothing to do. Cost: a program that uses the second copy of the network chip's port gets the
+   wrong chip. None is known today.

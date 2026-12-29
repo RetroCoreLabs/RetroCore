@@ -107,6 +107,8 @@ Read in the code, not fixed, and not seen to fail. Also listed in `Nuget/BUGS.md
 
 - **`TelnetModemV2.SendByte` / `SendBytes`:** when the send queue is full they start a `Task.Run`
   to send later. Two such tasks can finish in either order, so buffers can go out reordered.
+  Mended in this repository 2026-12-29; the old repository still has it.
 - **`TelnetServerV2`:** never closes the socket of a client it has accepted.
+  Mended in this repository 2026-12-29; the old repository still has it.
 - **`DMA_BLAST_MultiBuffer_LargeTransfer(TCP_LEGACY)`:** uses a fixed tick budget for a transfer
   that goes over TCP (same kind of fault as entry 6). It passed in 20 of 20 runs; not changed.
