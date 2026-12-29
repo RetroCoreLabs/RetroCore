@@ -114,8 +114,7 @@ machine.start sun4m --args "scsi0=…/HD0_SunOS-4-1-4.img"
 ## Sources and references
 
 The documents below are the authority for how this package behaves. Where a
-document leaves something open, the code fails loudly and the gap is listed in
-[`TODO.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun4m/TODO.md) or `Nuget/BUGS.md`; it is never filled with a guess.
+document leaves something open, the code fails loudly; it is never filled with a guess.
 Earlier SS-5 work on OpenBIOS was also compared with another emulator's
 source. Such a comparison catches regressions; it does not show that the
 behaviour is right.

@@ -110,7 +110,7 @@ on 2026-11-23 `ec7f654e2018338eb23d151baf67f1d693a2c6518d31dbb03a89ccd97d9004c3`
   SCO's kernel sends the printer port an INIT pulse of 2.3 us each time it starts (port 37Ah
   written 08h then 0Ch, 13 instructions apart). The printer behind the port asks for more than
   50 us and the book does not say what it does with less, so the emulator stops with "not
-  modeled yet" ([BUGS.md](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/BUGS.md), parallel printer row, item 6). Just after power-on
+  modeled yet". Just after power-on
   the port already holds INIT low, so the first start after switching on is not affected; a
   restart without switching off is. Switch the machine off at "Safe to Power Off" rather than
   pressing a key to restart.

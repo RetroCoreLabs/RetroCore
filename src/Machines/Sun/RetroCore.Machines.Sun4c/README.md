@@ -5,9 +5,9 @@
 Sun-4c family workstation emulator — SPARCstation 1 / 1+ / 2 / IPC / IPX /
 ELC / SLC on the canonical NuGet `SystemBus` + `MachineBuilder` stack.
 
-State (2026-12-28): the SPARCstation 1, 1+ and 2 draw their banner on their cgthree card, the IPC
+The SPARCstation 1, 1+ and 2 draw their banner on their cgthree card, the IPC
 on the bwtwo and the IPX on the GX they have on the board. The SPARCstation 1, 2 and IPX also draw
-on a TurboGX+ in slot 1. No operating system boots yet. What is left is in [`TODO.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun4c/TODO.md).
+on a TurboGX+ in slot 1. No operating system boots yet.
 
 ## Boot screens
 

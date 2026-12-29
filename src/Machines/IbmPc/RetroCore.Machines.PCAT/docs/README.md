@@ -22,8 +22,7 @@ The ROM files and where they come from are listed in the package [README](../REA
 the CPUID instruction the Bochs BIOS runs while it starts, so the BIOS starts again and PC-DOS
 3.30 boots from its 360 KB floppy and from the hard disk. A 1.44 MB or 1.2 MB floppy does not
 boot on this board: the Bochs BIOS never sets the floppy data rate, and the floppy controller
-refuses a disk read at the wrong rate ([BUGS.md](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/BUGS.md), row
-"PC/AT 486, Bochs BIOS: a 1.44 MB or 1.2 MB floppy cannot be read"). Every other
+refuses a disk read at the wrong rate. Every other
 test on that board is red for that reason. Use the CS4031 board for a 486 with those systems.
 
 ## Index: every OS on every board
@@ -314,7 +313,7 @@ hard disk type in those tables against the board's own BIOS.
 
 | Board | Setup program | How to open it |
 |---|---|---|
-| `pcat286` | Award "CMOS SETUP" | Ctrl+Alt+Esc while the BIOS shows "<PRESS CTRL-ALT-ESC FOR SETUP>". On the board as it comes this stops on a printer port defect today ([BUGS.md](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/BUGS.md), row "Parallel printer card on the PC/AT and its printer", case 4); it works with the printer card taken out (`--isa3=empty`). F10 saves, F1 leaves. |
+| `pcat286` | Award "CMOS SETUP" | Ctrl+Alt+Esc while the BIOS shows "<PRESS CTRL-ALT-ESC FOR SETUP>". On the board as it comes this stops on a printer port defect today; it works with the printer card taken out (`--isa3=empty`). F10 saves, F1 leaves. |
 | `pcat386` | DTK "ROM SETUP PROGRAM VERSION 2.0" | F1 when the BIOS stops with "Press F1 key to enter SETUP program" (it does so on a setup problem, such as a bad CMOS checksum). No key that opens it at any start was found in the BIOS (not verified that there is none). Item 1 holds the drives. |
 | `pcat486` | none (the Bochs BIOS has none) | - |
 | `pcat486-cs4031` | AMI "AMIBIOS SETUP PROGRAM" | F1 at "Press <F1> to RESUME" (a blank or bad CMOS), as the tests do; the steps are below. The BIOS also says "Hit <DEL>, If you want to run SETUP" while it starts (read from the BIOS file; not tried by a test). |

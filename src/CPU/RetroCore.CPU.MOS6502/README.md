@@ -10,11 +10,7 @@ See `src/docs/README.md` (the packed NuGet readme) for current port status and v
 
 ## Cycle / bus-trace accuracy
 
-[`cycle-fix.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/CPU/RetroCore.CPU.MOS6502/cycle-fix.md) — status and plan for per-cycle bus accuracy against
-the Tom Harte SingleStepTests corpus. **Final state is 256/256 opcodes correct**
-(~2.56M cases); the per-cycle bus trace is exact for **96/256** opcodes. The doc maps
-the 160 diverging opcodes by root cause (missing internal "dummy" cycles), describes
-the bus-validation test harness, and lays out the fix approaches with value/risk.
+Measured against the Tom Harte SingleStepTests corpus: **256/256 opcodes correct** (~2.56M cases); the per-cycle bus trace is exact for **96/256** opcodes. The other 160 differ by missing internal "dummy" cycles.
 Current decision: measure + document only — no in-tree machine needs sub-instruction
 bus timing yet.
 

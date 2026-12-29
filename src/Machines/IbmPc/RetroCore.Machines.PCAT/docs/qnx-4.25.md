@@ -19,8 +19,7 @@ exploration test that runs the installer and stops where it fails. Nothing on th
 | 486 plain | not tested (the Bochs BIOS starts no OS today, see the index) | |
 | 486 CS4031 | red: the installer finds the disks, the CD-ROM drive and the NE2000 (300h, IRQ 9) by itself, makes the QNX partition and installs the base archive `qnx-4.25-01.tarx`; it then stops on the next part, OS Patch Level E (`qnx-4.25-01E.tarx`), with "Error reading archive", and after Continue shows "Write Error" again and again (measured 2026-11-19) | `PcAtNe2000QnxTests.Explore_Qnx425Boot` (an exploration test, run by name) |
 
-The cause is open: [BUGS.md](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/BUGS.md), row "QNX 4.25 install from its CD on the PC/AT".
-What was measured there: every CD sector the guest read for the failing archive is byte for
+The cause is open. What was measured: every CD sector the guest read for the failing archive is byte for
 byte the same as the ISO, so the CD path delivers the right data; the "Write Error" boxes point
 at the writes to the hard disk. The TCP/IP Runtime licence key on the media is not taken by the
 licence box, so there is no QNX TCP/IP either (a problem of the media; see the BUGS.md row).
