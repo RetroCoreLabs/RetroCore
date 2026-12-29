@@ -481,7 +481,7 @@ namespace RetroCore.Buses.NDBus
     /// Implementation is based on the document "ND-12.055.1 EN Ethernet II Controller.pdf"
     /// https://www.ndwiki.org/wiki/3094
 
-    public class NDBusEthernetII : NDBusDeviceBase, IDisposable
+    public partial class NDBusEthernetII : NDBusDeviceBase, IDisposable
     {
         private bool _disposed;
         RAM _deviceRam;
@@ -668,6 +668,7 @@ namespace RetroCore.Buses.NDBus
 
             //cpu = new Cpu68KM(mem, Cpu68KM.CpuType.MC68010); // Needs to be a 010 because Musashi 68k emulator's bus-error logic
             cpu = new Cpu68K(bus, CpuLevel.M68000); // Needs to be a 010 because Musashi 68k emulator's bus-error logic
+            memoryMap.RegisterClocks(_cardScheduler);
 
             cpu.OnInterruptAck += Cpu_OnInterruptAck;
             // NOTE: Do NOT connect cpu.OnReset to ResetPeripherals() — the RESET instruction
@@ -1029,39 +1030,17 @@ namespace RetroCore.Buses.NDBus
             }
         }
 
-        // Internal InterruptInfo for clocking embedded 68K chips (MFP, LANCE, etc.)
-        // These chips don't use InterruptInfo values, but MachineMemory.Clock requires it
-        private readonly InterruptInfo _internalInterruptInfo = new InterruptInfo();
-
-        /// <summary>
-        /// 68000 clock cycles executed per ND-100 Clock() tick.
-        /// One Clock() call = one ND-100 clock tick (CpuND100.ExecuteOneClockCycleImpl
-        /// clocks the bus per microcycle). With a 40 MHz ND clock model and a 10 MHz
-        /// 68000, the physically correct ratio is one 68K cycle per FOUR ND ticks -
-        /// so values above 1 make the 68K unrealistically fast relative to the ND-100.
-        /// A 2026-07-07 experiment with 10 broke TPE ETHERNET-TWO test 6 (sw. int.,
-        /// "Level 3.13"): the overclocked 68K won handshake races against the ND-100.
-        /// Kept at 1 (slightly fast but known-good for TPE tests 1-11). The separate
-        /// "3 RETRIES done, PIOC did not start" seen when running test 12 alone is
-        /// under investigation and was NOT fixed by overclocking.
-        /// </summary>
-        private const int CPU68K_CYCLES_PER_ND100_TICK = 1;
-
         public override void Clock()
         {
             base.Clock();
             _traceTick++;
-
-            // Clock internal peripherals every tick (MFP timers need accurate timing)
-            memoryMap.Clock(_internalInterruptInfo);
 
             // Host network: hand queued received frames to the LANCE on this (emulation) thread,
             // every LanceHostLink.PollIntervalClocks clocks. The LANCE takes them from its queue on
             // its next clock.
             _hostLink?.Clock();
 
-            // Execute 68000 CPU at ~10 MHz relative to the ND-100 tick
-            // (see CPU68K_CYCLES_PER_ND100_TICK - the old 1:1 ratio starved the 68K ~10x)
+            // The 68000 and the chips around it: EthernetII/NDBusEthernetII.CardClock.cs
             // CRITICAL: gate the CPU on BOTH halt AND reset. Previously only `halt` was passed, so
             // when reset==true && halt==false the else-branch ExecuteOneClockCycle() ran on a CPU
             // whose HaltedFlag was 0 -> it fetched/executed uninitialised DRAM as opcodes and ran
@@ -1072,19 +1051,7 @@ namespace RetroCore.Buses.NDBus
             // drops reset the next SetHalt(false) resumes normal execution. Matches the correct
             // predicate already used by Is68KRunning => !halt && !reset.
             cpu.SetHalt(halt || reset);
-            if (!halt && !reset)
-            {
-                for (int i = 0; i < CPU68K_CYCLES_PER_ND100_TICK; i++)
-                {
-                    cpu.ExecuteOneClockCycle(false);
-                    Watch68KPc();
-                }
-            }
-            else
-            {
-                cpu.ExecuteOneClockCycle(false);
-                Watch68KPc();
-            }
+            RunCardForOneClock();
 
             // [RX-INJECT] one-shot ROOT-CAUSE VALIDATION: the agents concluded ENNS0's LU-2240B
             // read is woken only by a LANCE RX frame -> RCVCOMPLETE(0x5C42) -> message layer ->

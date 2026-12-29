@@ -73,7 +73,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             WriteWord(0xEF_0100, 10);
             WriteWord(0xEF_0102, 0xFF09);
 
-            for (int i = 0; i < 5000; i++) _card.MemoryMap.Clock(new RetroCore.Abstractions.Chips.InterruptInfo());
+            for (int i = 0; i < 5000; i++) _card.Clock();
 
             Assert.That(_level5, Is.Zero);
         }

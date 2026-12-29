@@ -29,7 +29,6 @@ namespace RetroCore.Buses.NDBus
 
         MC68901MFP mfp;
         Am7990Lance lance;
-        RetroCore.Buses.NDBus.Network.LanceClock lanceClock;
 
         public MC68901MFP MFP => mfp;
         public Am7990Lance Lance => lance;
@@ -429,7 +428,6 @@ namespace RetroCore.Buses.NDBus
             // carries it, without the 4-byte FCS (the copied chip model handed it over so; the
             // shared chip does when this is off).
             lance.TransmitEventIncludesFcs = false;
-            lanceClock = new RetroCore.Buses.NDBus.Network.LanceClock(lance);
             lance.OnLANCEIRQ += Lance_OnIRQ;
             // (old: lance.OnReadDMA += Lance_OnReadDMA; lance.OnWriteDMA += Lance_OnWriteDMA; - two
             // events of the old chip base class. The LANCE never raised them: it reads and writes
@@ -777,13 +775,15 @@ namespace RetroCore.Buses.NDBus
             Logger.Log($"USART TX: 0x{data:X2} '{ascii}'", Logger.LogLevel.Device);
         }
 
-        public void Clock(InterruptInfo ii)
+        /// <summary>Gives the card's timer chip and network chip their own clocks.</summary>
+        /// <param name="cardClock">The card's scheduler.</param>
+        public void RegisterClocks(RetroCore.Machines.Base.Scheduler.DeviceScheduler cardClock)
         {
-            mfp.Tick();
+            cardClock.RegisterDeviceByFrequency(mfp, NDBusEthernetII.TimerChipHz, "MC68901");
             // (old: lance.Clock(ii) - the old chip base class's clock call; the LANCE never used the
             // interrupt record it was handed. The shared chip's clock call is Tick.)
             // The chip gets its own 10 MHz here, not one clock for each call of the card.
-            lanceClock.Clock();
+            cardClock.RegisterDeviceByFrequency(lance, NDBusEthernetII.NetworkChipHz, "Am7990");
         }
 
         public MemoryBase LoadRom(RetroCore.Buses.NDBus.OldFramework.Machine.MemoryType type, byte[] bytes)

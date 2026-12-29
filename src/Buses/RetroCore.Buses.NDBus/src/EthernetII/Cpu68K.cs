@@ -25,14 +25,9 @@ namespace RetroCore.Buses.NDBus
     /// its tests keep calling the names they called before. Only members that the card or a test
     /// uses are here.</para>
     ///
-    /// <para>Clocks: the old emulator had a clock count on one instruction only (NOP: 4) and
-    /// none on any other, and entering an interrupt cost none. So one call of
-    /// <see cref="ExecuteOneClockCycle"/> ran one whole instruction, and a NOP held the CPU for
-    /// 4 calls. That is kept here as it was, because the card is clocked by the ND-100 side at
-    /// the rate the old code clocked it and the card's tests count those calls. This
-    /// repository's 68000 does count real clocks per instruction; they are not used by this
-    /// class. Giving the card's 68000 its real clock is an open question of the move (question
-    /// 37 in the questions file of the move).</para>
+    /// <para>Clocks: <see cref="ExecuteOne"/> runs one instruction and says how many clocks of the
+    /// 68000 it took. The card gives its other chips the same time
+    /// (NDBusEthernetII.CardClock.cs).</para>
     ///
     /// <para>Difference from the old emulator that stays: the old "runaway guard" (halt after
     /// many traps in a row) is not carried over.</para>
@@ -46,19 +41,6 @@ namespace RetroCore.Buses.NDBus
 
         /// <summary>The registers, under the names of the old emulator. Card: 4 uses; tests: 61.</summary>
         public readonly Cpu68KRegisterView regs;
-
-        // Clocks still to pass before the instruction that ran last is over. Old emulator:
-        // regs.Cycles.
-        private int _clocksLeft;
-
-        // The old emulator's instruction table gave NOP a clock count of 4 ("cycles: 4") and
-        // every other instruction none.
-        private const ushort NopOpcode = 0x4E71;
-        private const int OldClocksOfNop = 4;
-
-        // Set when the 68000 asks for an interrupt vector: the step that is running enters an
-        // interrupt and runs no instruction.
-        private bool _interruptEntered;
 
         // The halt line (old emulator: the HALT bit of its stop mode).
         private bool _halted;
@@ -81,54 +63,25 @@ namespace RetroCore.Buses.NDBus
         #region System clock ticker
 
         /// <summary>
-        /// One clock of the 68000. When the last instruction's clocks are used up: look for an
-        /// interrupt, then run the next instruction and take its clock count (the old emulator's
-        /// count: 4 for NOP, none for all others). Then one clock passes.
+        /// Looks for an interrupt, then runs the next instruction or enters the interrupt.
         /// </summary>
-        /// <param name="IsStepping">Not used (old signature).</param>
-        /// <returns>The program counter.</returns>
-        public uint ExecuteOneClockCycle(bool IsStepping)
+        /// <returns>The clocks it took; 0 when the 68000 stands still (halt line, no code after a reset).</returns>
+        public int ExecuteOne()
         {
             //Handle waiting Interrupts and NMI (but only between instructions)
-            if (_clocksLeft == 0)
+            CheckAndHandleInterrupts();
+            if (_halted || _stoppedNoCode) return 0;
+
+            int clocks = _core.ExecuteOneSafe();
+
+            // The RESET instruction ran: reset the devices around the cpu.
+            if (_core.State.ResetPending != 0)
             {
-                CheckAndHandleInterrupts();
+                _core.State.ResetPending = 0;
+                ExecuteResetAck();
             }
 
-            if (!_halted && !_stoppedNoCode)
-            {
-                if (_clocksLeft == 0)
-                {
-                    // Cycles == 0 means we are starting a new opcode
-                    long finishedBefore = _core.TotalInstructionsExecuted;
-                    _interruptEntered = false;
-                    _core.ExecuteOneSafe();
-                    if (_interruptEntered)
-                    {
-                        // Old emulator: entering the interrupt and the first instruction of
-                        // its handler happened in the same clock.
-                        _core.ExecuteOneSafe();
-                    }
-
-                    // Old emulator: regs.Cycles = the instruction's count from the table.
-                    if (_core.TotalInstructionsExecuted != finishedBefore && _core.State.IR == NopOpcode)
-                        _clocksLeft = OldClocksOfNop;
-                    else
-                        _clocksLeft = 0;
-
-                    // The RESET instruction ran: reset the devices around the cpu.
-                    if (_core.State.ResetPending != 0)
-                    {
-                        _core.State.ResetPending = 0;
-                        ExecuteResetAck();
-                    }
-                }
-
-                if (_clocksLeft > 0)
-                    _clocksLeft--;
-            }
-
-            return _core.State.PC;
+            return clocks;
         }
 
         #endregion System clock ticker
@@ -208,7 +161,6 @@ namespace RetroCore.Buses.NDBus
 
                     // Clear the cpu; it reads the initial SP and the initial PC from the vectors
                     _core.Reset();
-                    _clocksLeft = 0;
                     _halted = false;
 
                     if (_core.State.PC == 0)
@@ -393,7 +345,6 @@ namespace RetroCore.Buses.NDBus
         /// <returns>The vector number.</returns>
         private int AnswerInterruptVector(int level)
         {
-            _interruptEntered = true;
             byte pendingInterruptLevel = (byte)level;
 
             // vector number = 24 + interrupt priority level
