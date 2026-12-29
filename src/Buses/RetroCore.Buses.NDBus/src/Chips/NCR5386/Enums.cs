@@ -631,7 +631,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
         /// </summary>
         Reserved = 1 << 5,
 
-        /// </summary>
+        /// <summary>
         /// Single byte transfer
         /// Bit 6
         /// 

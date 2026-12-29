@@ -56,7 +56,7 @@ namespace RetroCore.CPU.ND500.Helpers.Headers
     /// - Data Section (variable size)
     ///
     /// Reference: ND-860289-2-EN ND Linker Manual, pages 239-251 (SEGMENT format)
-    /// Reference: E:\Dev\Ronny\NDInsight\Developer\Workflow\LINKING-GUIDE-500-DEEP-DIVE.md Section 3.2 & 8.2
+    /// Reference: E:\Dev\Ronny\NDInsight\Developer\Workflow\LINKING-GUIDE-500-DEEP-DIVE.md Section 3.2 &amp; 8.2
     /// Reference: domain_segment_layout.md (Appendix E - The New Domain Format)
     /// </summary>
 

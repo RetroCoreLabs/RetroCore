@@ -43,7 +43,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// The CPU's disassembler.
         /// Old base class: a field of the same name (of the old disassembler interface type). The base
-        /// class here asks each CPU for its disassembler through <see cref="DebuggerDisassembler"/>.
+        /// class here asks each CPU for its disassembler through <c>DebuggerDisassembler</c>.
         /// </summary>
         public DisassemblerBase? disassembler;
 

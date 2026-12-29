@@ -1187,9 +1187,9 @@ namespace RetroCore.CPU.ND100
         /// Code: 140501
         /// 
         /// Initialize global pointers.
-        /// (T) <=  bank number of segment table (STBNK)
-        /// (A) <= start address within bank(STSRT) <=  must be divisible by 8
-        /// (D) <= bank number of core map table(CMBUK)
+        /// (T) &lt;=  bank number of segment table (STBNK)
+        /// (A) &lt;= start address within bank(STSRT) &lt;=  must be divisible by 8
+        /// (D) &lt;= bank number of core map table(CMBUK)
         /// </summary>
         /// Reference ND-06.026.1 EN, Page 196 (ND-110 Functional Description)
         void RGLOB()
@@ -1206,9 +1206,9 @@ namespace RetroCore.CPU.ND100
         /// Octal code: 140500
         /// 
         /// Initialize global pointers.
-        /// (T) =>  bank number of segment table (STBNK)
-        /// (A) =>  start address within bank(STSRT) <=  must be divisible by 8
-        /// (D) =>  bank number of core map table(CMBUK)
+        /// (T) =&gt;  bank number of segment table (STBNK)
+        /// (A) =&gt;  start address within bank(STSRT) &lt;=  must be divisible by 8
+        /// (D) =&gt;  bank number of core map table(CMBUK)
         /// </summary>
         /// Reference ND-06.026.1 EN, Page 196 (ND-110 Functional Description)
         void WGLOB()

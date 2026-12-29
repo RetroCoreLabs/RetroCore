@@ -16,10 +16,10 @@ namespace RetroCore.CPU.ND500
         /// <summary>
         /// PSHIFTR - Packed Shift Right
         /// 
-        /// Format: PSHIFTR <operand>, <shift_count>
+        /// Format: PSHIFTR &lt;operand&gt;, &lt;shift_count&gt;
         /// 
         /// Assembly:
-        ///   PSHIFTR <operand>, <count>  Hex 0xFE87-0xFFF5
+        ///   PSHIFTR &lt;operand&gt;, &lt;count&gt;  Hex 0xFE87-0xFFF5
         /// 
         /// Operation:
         ///   Shift operand right by shift_count bits (packed/parallel operation)

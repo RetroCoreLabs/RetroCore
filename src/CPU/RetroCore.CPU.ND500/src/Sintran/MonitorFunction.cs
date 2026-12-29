@@ -284,8 +284,8 @@ namespace RetroCore.CPU.ND500.Sintran
             MonitorFunctionType functionType,
             string description,
             string brf,
-            MonitorDelegate handler = null,
-            MonitorDelegate traceHandler = null)
+            MonitorDelegate? handler = null,
+            MonitorDelegate? traceHandler = null)
         {
             Id = id;
             OctalString = Convert.ToString(id, 8) + "B";
@@ -319,8 +319,8 @@ namespace RetroCore.CPU.ND500.Sintran
             MonImplStatus status,
             int paramCount,
             string paramsDescription,
-            MonitorDelegate handler = null,
-            MonitorDelegate traceHandler = null,
+            MonitorDelegate? handler = null,
+            MonitorDelegate? traceHandler = null,
             bool nd100Compatible = true,
             bool nd500Compatible = true)
         {

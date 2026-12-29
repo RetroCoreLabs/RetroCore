@@ -93,7 +93,7 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
         /// <param name="result">Analysis result to report on</param>
         /// <param name="outputPath">Path to write markdown file</param>
         /// <param name="options">Report generation options (null for defaults)</param>
-        public static void WriteReport(AnalysisResult result, string outputPath, ReportOptions options = null)
+        public static void WriteReport(AnalysisResult result, string outputPath, ReportOptions? options = null)
         {
             if (result == null)
                 throw new ArgumentNullException(nameof(result));
@@ -112,7 +112,7 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
         /// <param name="result">Analysis result to report on</param>
         /// <param name="options">Report generation options (null for defaults)</param>
         /// <returns>Complete markdown report</returns>
-        public static string GenerateReport(AnalysisResult result, ReportOptions options = null)
+        public static string GenerateReport(AnalysisResult result, ReportOptions? options = null)
         {
             if (result == null)
                 throw new ArgumentNullException(nameof(result));

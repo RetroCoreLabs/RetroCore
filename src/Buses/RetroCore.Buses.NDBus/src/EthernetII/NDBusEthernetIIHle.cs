@@ -370,7 +370,7 @@ namespace RetroCore.Buses.NDBus
             private bool _awaitDoorbell;   // true = hold the next post until the ND->card doorbell strobes
             private int _doorbellFallback; // ticks until we post anyway (guards against a missed doorbell)
 
-            public MboxhReplay(MboxhStep[] table, ushort[][] bufs, int max, string tag, PortReg[] portRegs = null,
+            public MboxhReplay(MboxhStep[] table, ushort[][] bufs, int max, string tag, PortReg[]? portRegs = null,
                                bool loop = false, int repollTicks = INTER_POST_SETTLE_TICKS)
             {
                 _table = table; _bufs = bufs; _max = max; _tag = tag; _portRegs = portRegs;

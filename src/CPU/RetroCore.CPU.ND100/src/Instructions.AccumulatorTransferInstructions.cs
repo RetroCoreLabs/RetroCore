@@ -72,11 +72,11 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         ///  TRA - Transfer to A register
         ///  Code: 150 000
-        ///  Format: TRA<register name>
+        ///  Format: TRA&lt;register name&gt;
         ///
         /// The registers which may be transferred to the A register with the TRA instruction are shown in the table on top.
         /// 
-        /// The contents of the register specified by the<register name> are copied into the A register.
+        /// The contents of the register specified by the&lt;register name&gt; are copied into the A register.
         ///
         /// The operator’s panel and the paging systems are optional and without these options a TRA instruction,
         /// which tries to read a non-implemented register, will cause the A register to be cleared.
@@ -98,9 +98,9 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// TRR - Transfer to register
         /// Code: 150 100
-        /// Format: TRR <register name>
+        /// Format: TRR &lt;register name&gt;
         ///
-        /// The contents of the A register are copied in the register specfiied by <register name>
+        /// The contents of the A register are copied in the register specfiied by &lt;register name&gt;
         /// The registers which TRR may operate on are shown in the table on top.
         ///
         /// The TRR instruction is privileged.
@@ -121,9 +121,9 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// MCL - Masked clear
         /// Code: 150 200
-        /// Format: MCL<register name>
+        /// Format: MCL&lt;register name&gt;
         ///
-        /// For each bit which is a one in the A register the corresponding bit specified by <register name> will be set to zero.
+        /// For each bit which is a one in the A register the corresponding bit specified by &lt;register name&gt; will be set to zero.
         /// The registers which MCL may operate on are shown in the table on top.
         ///
         /// The MCL instruction is privileged.
@@ -173,9 +173,9 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// Masked set
         /// Code: 150 300
-        /// Format: MST<register name>
+        /// Format: MST&lt;register name&gt;
         ///
-        /// For each bit which is a one in the A register the corresponding bit in the register specified by, <register name> will be set to one.
+        /// For each bit which is a one in the A register the corresponding bit in the register specified by, &lt;register name&gt; will be set to one.
         /// The registers which MST may operate on are shown in the table on top.
         ///
         /// The MST instruction is privileged.

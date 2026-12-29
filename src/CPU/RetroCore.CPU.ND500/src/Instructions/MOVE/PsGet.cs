@@ -11,7 +11,7 @@ namespace RetroCore.CPU.ND500
     {
         /// <summary>
         /// PsGet (ps=:) - Store PS register
-        /// Operation: PS -> <dest>
+        /// Operation: PS -&gt; &lt;dest&gt;
         /// Reference: ND-500 Reference Manual, Chapter 10
         /// </summary>
         void PsGet()

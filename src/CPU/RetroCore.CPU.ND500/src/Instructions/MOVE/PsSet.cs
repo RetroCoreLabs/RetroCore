@@ -11,7 +11,7 @@ namespace RetroCore.CPU.ND500
     {
         /// <summary>
         /// PsSet (ps:=) - Load PS register
-        /// Operation: <source> -> PS
+        /// Operation: &lt;source&gt; -&gt; PS
         /// Reference: ND-500 Reference Manual, Chapter 10
         /// </summary>
         void PsSet()

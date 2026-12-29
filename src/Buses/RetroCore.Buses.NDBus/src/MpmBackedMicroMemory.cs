@@ -18,7 +18,7 @@ namespace RetroCore.Buses.NDBus
     /// and every other address to a local backing for the process's own code/data.
     /// </summary>
     /// <remarks>
-    /// <para><b>Why this exists</b></para>
+    /// <para><b>Why this exists</b>
     /// <see cref="OctobusND5000Station.AttachMicrocodeCpu"/> deliberately does NOT wire the CPU's
     /// memory (it takes an <c>IMicroMemory</c> the microword CPU implements, not the transport
     /// <c>IND500Cpu</c> the functional path uses); its doc states plainly that "sharing one
@@ -30,7 +30,7 @@ namespace RetroCore.Buses.NDBus
     /// that is silently unshared reads back as a CPU that sees zeros (the "13B zero-readback"
     /// lesson - one backing array, two ports).
     /// </para>
-    /// <para><b>Addressing</b></para>
+    /// <para><b>Addressing</b>
     /// Byte addresses are absolute emulator addresses (NOT the functional CPU's bit-31 Port-B
     /// form): the bridge computes mailbox addresses as <c>_mpm.Start + offset</c> with no top-bit
     /// set, and the microword CPU addresses memory in plain bytes. An access is routed to the
@@ -38,7 +38,7 @@ namespace RetroCore.Buses.NDBus
     /// rule as <see cref="MpmWindow.ContainsRange"/>); a straddling access is a real error, so it
     /// falls through to <see cref="_local"/> rather than being split silently.
     /// </para>
-    /// <para><b>Byte order</b></para>
+    /// <para><b>Byte order</b>
     /// Big-endian, widths 1/2/4 - matching both <see cref="IMicroMemory"/> and the window's
     /// big-endian byte pairs (<see cref="MpmWindow.ReadWord"/>). The most significant byte is at
     /// the lowest address.

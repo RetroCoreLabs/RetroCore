@@ -13,18 +13,18 @@ namespace RetroCore.CPU.ND500
     public partial class Instructionset
     {
         /// <summary>
-        /// IF << GO - Conditional jump if less (unsigned)
+        /// IF &lt;&lt; GO - Conditional jump if less (unsigned)
         ///
-        /// Format: IF << GO displacement
+        /// Format: IF &lt;&lt; GO displacement
         /// Alternate: IF -C GO displacement
         ///
         /// Assembly:
-        ///   IF << GO:B (jump if less magnitude byte)     Hex 0x00D8
-        ///   IF << GO:H (jump if less magnitude halfword) Hex 0x00D9
+        ///   IF &lt;&lt; GO:B (jump if less magnitude byte)     Hex 0x00D8
+        ///   IF &lt;&lt; GO:H (jump if less magnitude halfword) Hex 0x00D9
         ///
         /// Operation:
-        ///   if C = 0 then (ND-500 convention: C=0 means borrow, A < B)
-        ///     P + displacement -> P
+        ///   if C = 0 then (ND-500 convention: C=0 means borrow, A &lt; B)
+        ///     P + displacement -&gt; P
         ///   endif
         ///
         /// Description:

@@ -1383,7 +1383,7 @@ namespace RetroCore.CPU.ND500
         /// 4. RETT restores context and returns
         ///
         /// Reference: ND-500 Reference Manual, Chapter 6.4
-        /// Reference: COMPLETE_TRAP_SYSTEM_IMPLEMENTATION_ROADMAP.md Feature 1 & Feature 4
+        /// Reference: COMPLETE_TRAP_SYSTEM_IMPLEMENTATION_ROADMAP.md Feature 1 &amp; Feature 4
         /// </summary>
         /// <param name="trapBit">The trap bit that triggered</param>
         /// <param name="trappingP">Address of instruction that caused trap</param>
@@ -2137,12 +2137,12 @@ namespace RetroCore.CPU.ND500
 
         /// <summary>
         /// Get TrapCondition enum from trap bit
-        /// Converts bit pattern (1 << N) back to TrapCondition enum value
+        /// Converts bit pattern (1 &lt;&lt; N) back to TrapCondition enum value
         /// Helper method for trap propagation
         /// Reference: COMPLETE_TRAP_SYSTEM_IMPLEMENTATION_ROADMAP.md Feature 2
         /// Reference: COMPLETE_TRAP_SYSTEM_IMPLEMENTATION_ROADMAP.md Feature 4 (accessed by ENTT)
         /// </summary>
-        /// <param name="trapBit">Trap bit (e.g., 1 << 38 for PGF)</param>
+        /// <param name="trapBit">Trap bit (e.g., 1 &lt;&lt; 38 for PGF)</param>
         /// <returns>TrapCondition enum value</returns>
         public TrapCondition GetTrapConditionFromBit(ulong trapBit)
         {

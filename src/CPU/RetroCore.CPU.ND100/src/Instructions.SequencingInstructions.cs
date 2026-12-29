@@ -27,7 +27,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// Jump
         /// Code: 124 000
-        /// Format: JMP<address mode> <disp.>
+        /// Format: JMP&lt;address mode&gt; &lt;disp.&gt;
         /// 
         /// The next instruction is taken from the effective address of the JMP instruction(the effective address is ioaded into the program counter).
         ///
@@ -58,7 +58,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// JPL - Transfer P to L and jump
         /// Code: 134 000
-        /// Format; JPL<address mode> <disp.>
+        /// Format; JPL&lt;address mode&gt; &lt;disp.&gt;
         ///
         /// The contents of the program counter are transferred to the L register and the next instruction is taken from the effective address of the JPL instruction.
         /// Note that the L register points to the instruction after the jump(the program counter incremented before transfer to the L register).
@@ -117,7 +117,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// JAP - Jump if A register is positive or zero, A bit 15 = 0.
         /// Code: 130 000
-        /// Format: JAP <disp.>
+        /// Format: JAP &lt;disp.&gt;
         ///
         /// Affected: (P)
         /// </summary>
@@ -129,7 +129,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// JAN - Jump if A register is negative, A bit 15 = 1.
         /// Code: 130 400
-        /// Format: JAN <disp.>
+        /// Format: JAN &lt;disp.&gt;
         ///
         /// Affected: (P)
         /// </summary>
@@ -141,7 +141,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// JAZ - Jump if A register is zero.
         /// Code: 131 000
-        /// Format: JAZ<disp>
+        /// Format: JAZ&lt;disp&gt;
         ///
         /// Affected: (P)
         /// </summary>
@@ -163,7 +163,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// JAF - Jump if A register is filled (not zero)
         /// Code: 131 400
-        /// Format: JAF<disp. >
+        /// Format: JAF&lt;disp. &gt;
         ///
         /// Affected: (P)
         /// </summary>
@@ -176,7 +176,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// JXN - Jump if X register is negative. X bit 15 = 1.
         /// Code: 133 400
-        /// Format: JXN <disp. >
+        /// Format: JXN &lt;disp. &gt;
         ///
         /// Affected: (P)
         /// </summary>
@@ -188,7 +188,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// JXZ - Jump if X register is zero.
         /// Code: 133 000
-        /// Format: JXZ <disp. >_
+        /// Format: JXZ &lt;disp. &gt;_
         ///
         /// Affected: (P)
         /// </summary>
@@ -200,7 +200,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// JPC - Count and jump if X register is positive or zero.
         /// Code: 132000
-        /// Format: JPC<disp. >
+        /// Format: JPC&lt;disp. &gt;
         /// 
         /// X is incremented by one, and if the X bit 15 equals zero after the incrementation, the jump takes place.
         /// Affected: (P) and (X) 
@@ -215,7 +215,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// JNC - Count and jump if X register is negative.
         /// Code: 132 400
-        /// Format: JNC<disp.>
+        /// Format: JNC&lt;disp.&gt;
         /// X is incremented by one; if then the X bit 15 equals one, the jump takes place.
         /// 
         /// Affected: (P) and(X) 

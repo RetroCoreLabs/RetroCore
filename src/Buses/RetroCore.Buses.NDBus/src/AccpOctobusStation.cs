@@ -24,7 +24,7 @@ namespace RetroCore.Buses.NDBus
     /// <see cref="HandleFrame"/> always returns null. A modelled station computes its reply
     /// inside the call; a real card takes the frame into its receive FIFO, and its firmware
     /// transmits an answer some number of instructions later - which arrives here as
-    /// <see cref="NDOBCON.OnFrameTransmitted"/> and goes out through the fabric. Any caller
+    /// <c>NDOBCON.OnFrameTransmitted</c> and goes out through the fabric. Any caller
     /// expecting a reply value from HandleFrame is assuming the modelled shape.
     /// <para><b>Something must run the CPU</b></para>
     /// A real card runs continuously; this one only advances when <see cref="Run"/> is called.

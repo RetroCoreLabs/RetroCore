@@ -68,6 +68,7 @@ namespace RetroCore.Buses.NDBus
 
         #region Device Identification
 
+        /// <summary>
         /// Find the first NDBus device that has an active interrupt on 'level'
         /// The IDENT() function should clear "InterruptActive" flag for the level, and hence clearing its interrupt flag
         /// </summary>

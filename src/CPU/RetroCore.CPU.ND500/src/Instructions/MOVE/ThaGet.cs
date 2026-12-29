@@ -11,7 +11,7 @@ namespace RetroCore.CPU.ND500
     {
         /// <summary>
         /// ThaGet (tha=:) - Store THA register
-        /// Operation: THA -> <dest>
+        /// Operation: THA -&gt; &lt;dest&gt;
         /// Reference: ND-500 Reference Manual, Chapter 10
         /// </summary>
         void ThaGet()

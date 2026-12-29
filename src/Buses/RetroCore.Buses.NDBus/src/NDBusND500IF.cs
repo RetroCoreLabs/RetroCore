@@ -262,7 +262,7 @@ namespace RetroCore.Buses.NDBus
             ReadStatusRegister,
 
             /// <summary>
-            /// Load status register (only in Not locked & Test mode)
+            /// Load status register (only in Not locked &amp; Test mode)
             ///
             /// IOX +3 (063)
             /// </summary>

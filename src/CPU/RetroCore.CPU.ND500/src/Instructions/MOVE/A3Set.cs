@@ -11,7 +11,7 @@ namespace RetroCore.CPU.ND500
     {
         /// <summary>
         /// A3Set (a3:=) - Load A3 register
-        /// Operation: <source> -> regs.A3
+        /// Operation: &lt;source&gt; -&gt; regs.A3
         /// Reference: ND-500 Reference Manual, Chapter 10
         /// </summary>
         void A3Set()

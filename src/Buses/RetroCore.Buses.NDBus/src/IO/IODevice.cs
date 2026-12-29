@@ -245,7 +245,7 @@ namespace RetroCore.Buses.NDBus.IO
         /// Seek need to be run before this!!
         /// </summary>
         /// <param name="blockSize">The number of bytes to read into the block</param>
-        /// <returns>Returns a byte array if read was successull, if not NULL/returns>
+        /// <returns>Returns a byte array if read was successull, if not NULL</returns>
         internal byte[]? ReadBlock(int blockSize)
         {
             try

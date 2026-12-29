@@ -988,8 +988,8 @@ namespace RetroCore.CPU.ND500.Sintran
             MonitorFunctionType functionType,
             string description,
             string brf,
-            MonitorDelegate handler = null,
-            MonitorDelegate traceHandler = null)
+            MonitorDelegate? handler = null,
+            MonitorDelegate? traceHandler = null)
         {
             // Infer status from handler presence
             MonImplStatus status = handler != null ? MonImplStatus.InProgress : MonImplStatus.NotImplemented;
@@ -1008,7 +1008,7 @@ namespace RetroCore.CPU.ND500.Sintran
             string brf,
             MonImplStatus status,
             MonitorDelegate handler,
-            MonitorDelegate traceHandler = null)
+            MonitorDelegate? traceHandler = null)
         {
             int num = ParseOctal(octNum);
             if (num < 0)
@@ -1037,8 +1037,8 @@ namespace RetroCore.CPU.ND500.Sintran
             MonImplStatus status,
             int paramCount,
             string paramsDescription,
-            MonitorDelegate handler = null,
-            MonitorDelegate traceHandler = null,
+            MonitorDelegate? handler = null,
+            MonitorDelegate? traceHandler = null,
             bool nd100Compatible = true,
             bool nd500Compatible = true)
         {
@@ -1353,7 +1353,7 @@ namespace RetroCore.CPU.ND500.Sintran
         public int ArgCount { get; }
         public uint[] ArgAddresses { get; }
 
-        public NotImplementedMonitorCallException(int monNumber, string name, int argCount = 0, uint[] argAddresses = null)
+        public NotImplementedMonitorCallException(int monNumber, string name, int argCount = 0, uint[]? argAddresses = null)
             : base(FormatMessage(monNumber, name, argCount, argAddresses))
         {
             MonNumber = monNumber;

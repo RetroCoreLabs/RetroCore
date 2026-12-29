@@ -217,7 +217,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// RADD - Register addition
         /// 
-        /// dr <- +sr
+        /// dr &lt;- +sr
         /// 
         /// Code: 146 000
         /// </summary>
@@ -229,7 +229,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// RSUB - Register subtraction,
         ///
-        /// dr <- —dr — sr
+        /// dr &lt;- —dr — sr
         /// 
         /// Code: 146 600
         /// </summary>
@@ -241,7 +241,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// RAND - Register logical AND
         ///
-        /// dr <- dr sr
+        /// dr &lt;- dr sr
         /// 
         /// Code: 144 400
         /// </summary>
@@ -252,7 +252,7 @@ namespace RetroCore.CPU.ND100
 
         /// <summary>
         /// RORA
-        /// Register logical OR, dr <- dr V sr
+        /// Register logical OR, dr &lt;- dr V sr
         /// Code: 145 500
         /// </summary>
         void RORA()
@@ -263,7 +263,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// REXO - Register logical exclusive OR
         /// 
-        /// dr < dr V sr
+        /// dr &lt; dr V sr
         /// [V REXO]
         /// 
         /// Code: 145000
@@ -276,7 +276,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// SWAP - Register exchange
         /// 
-        /// sr <— dr and dr <- sr
+        /// sr &lt;— dr and dr &lt;- sr
         /// 
         /// Code: 144 000
         /// </summary>
@@ -535,13 +535,13 @@ namespace RetroCore.CPU.ND100
 
         /// <summary>
         /// RMPY - Integer inter-register multiply
-        /// AD <- dr * sr
+        /// AD &lt;- dr * sr
         ///
-        /// Format: RMPY<sr><dr>
+        /// Format: RMPY&lt;sr&gt;&lt;dr&gt;
         /// 
         /// Code: 141 200
         ///
-        /// The <sr> and <dr> fields are used to specify the two operands to be mutiplied (represented as two’s complement integers), the codes are the same as for ROP.
+        /// The &lt;sr&gt; and &lt;dr&gt; fields are used to specify the two operands to be mutiplied (represented as two’s complement integers), the codes are the same as for ROP.
         /// The result is a 32 bit signed integer which will be placed in the A and D registers with the 16 most significant bits in the A register and the 16 least significant bits in the D register.
         ///
         /// Multiply source with destination.Result in double accumulator
@@ -607,14 +607,14 @@ namespace RetroCore.CPU.ND100
 
         /// <summary>
         /// RDIV - Integer inter-register divide
-        /// AD/<sr> —> A<- (Quotient) and D<- (Remainder)
+        /// AD/&lt;sr&gt; —&gt; A&lt;- (Quotient) and D&lt;- (Remainder)
         ///
-        /// Format: RDIV<sr>
+        /// Format: RDIV&lt;sr&gt;
         /// 
         /// Code: 141 600
         ///
-        /// The 32 bit signed integer contained in the double accumulator AD is divided by the contents of the register in the<sr> fieid, with the quotient in the A register
-        /// and the remainder in the D register, i.e., AD/sr = A< (quotient) and D<(remainder).
+        /// The 32 bit signed integer contained in the double accumulator AD is divided by the contents of the register in the&lt;sr&gt; fieid, with the quotient in the A register
+        /// and the remainder in the D register, i.e., AD/sr = A&lt; (quotient) and D&lt;(remainder).
         /// The sign of the remainder is always equal to the sign of the dividend (AD). The destination field of the instruction is not used.
         ///
         /// If the division causes overflow, the error indicator Z is set to one.
@@ -622,8 +622,8 @@ namespace RetroCore.CPU.ND100
         ///
         /// Divide double accumulator with source register.Quotient in A, remainder in D (AD= A*(sr)+ D)
         /// A:= AD/(sr)
-
-
+        ///
+        ///
         /// Affected: (A), (D), Z,C, O, Q
         /// </summary>
         void RDIV()
@@ -709,14 +709,14 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// EXR - Execute register
         ///
-        /// Instruction register <- sr
-        /// Format: EXR<sr>
+        /// Instruction register &lt;- sr
+        /// Format: EXR&lt;sr&gt;
         /// 
         /// Code: 140 600
-        /// The contents of the register specified in the <sr> field of the instruction are transferred to the instruction register, and the contents are then executed as an instruction.
-        /// Note: If the instruction specified by the contents of <sr> is a memory reference instruction with relative addressing, the address will be relative to the EXR <sr> instruction.
-        /// If the instruction specified by the contents of <sr>is a JPL instruction, the L register will point to the instruction after the EXR<sr>.
-        /// Note also that it is illegal to have an EXR<sr> where the contents of<sr> is a new EXR<sr>.
+        /// The contents of the register specified in the &lt;sr&gt; field of the instruction are transferred to the instruction register, and the contents are then executed as an instruction.
+        /// Note: If the instruction specified by the contents of &lt;sr&gt; is a memory reference instruction with relative addressing, the address will be relative to the EXR &lt;sr&gt; instruction.
+        /// If the instruction specified by the contents of &lt;sr&gt;is a JPL instruction, the L register will point to the instruction after the EXR&lt;sr&gt;.
+        /// Note also that it is illegal to have an EXR&lt;sr&gt; where the contents of&lt;sr&gt; is a new EXR&lt;sr&gt;.
         /// If this is attempted, the error indicator Z is set to one.
         ///
         /// Affected: (IR), registers changed by the specified instruction.
@@ -757,14 +757,14 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// MIX3 - Multiply index by 3
         /// 
-        /// X <- ((A) — 1) *3
+        /// X &lt;- ((A) — 1) *3
         /// 
         /// Format: MIX3
         /// 
         /// Code: 143 200
         ///
         /// Multiply index by 3
-        /// The X register is set equal to the contents of the A register minus one multiplied by three, i.e., (X) <- [(A) - 1] *3
+        /// The X register is set equal to the contents of the A register minus one multiplied by three, i.e., (X) &lt;- [(A) - 1] *3
         ///
         /// Affected: (X)
         /// </summary>

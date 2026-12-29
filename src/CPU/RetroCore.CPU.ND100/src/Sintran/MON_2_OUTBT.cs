@@ -23,7 +23,7 @@ namespace RetroCore.CPU.ND100.Sintran
         /// </summary>
         /// <returns></returns>
 
-        /// See also MBOUT and BBOUT See also related INBT M&INB B8INB and BA4INW
+        /// See also MBOUT and BBOUT See also related INBT M&amp;INB B8INB and BA4INW
         /// 
         /// Write one byte to a device or a tile It the device is a data link or word oriented internal device.write ane word
         ///

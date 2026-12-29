@@ -49,20 +49,20 @@ namespace RetroCore.CPU.ND500
         ///   1. If exact size available, unlink from FLOG[logSize]
         ///   2. If not, find larger block and split in half repeatedly
         ///   3. Link unused halves back to appropriate free lists
-        ///   4. If no blocks available or logSize > MAXL, raise STO trap
+        ///   4. If no blocks available or logSize &gt; MAXL, raise STO trap
         ///
         /// Trap conditions: Addressing traps, Stack overflow (STO), Instruction sequence error (ISE)
         ///
         /// Data status bits: Unaffected
         ///
         /// Initializations performed:
-        /// - address of heap element -> B
-        /// - oldB -> B.PREVB
-        /// - oldB.SP -> B.SP
-        /// - return address -> B.RETA, L
-        /// - <log size> -> B.AUX/LOG
-        /// - argument count -> B.N
-        /// - argument addresses -> B.20+
+        /// - address of heap element -&gt; B
+        /// - oldB -&gt; B.PREVB
+        /// - oldB.SP -&gt; B.SP
+        /// - return address -&gt; B.RETA, L
+        /// - &lt;log size&gt; -&gt; B.AUX/LOG
+        /// - argument count -&gt; B.N
+        /// - argument addresses -&gt; B.20+
         ///
         /// Reference: ND-500 Reference Manual, Chapter 3.3, Page 223
         /// </summary>

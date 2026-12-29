@@ -11,7 +11,7 @@ namespace RetroCore.CPU.ND500
     {
         /// <summary>
         /// PGet (p=:) - Store PC register
-        /// Operation: PC -> <dest>
+        /// Operation: PC -&gt; &lt;dest&gt;
         /// Reference: ND-500 Reference Manual, Chapter 10
         /// </summary>
         void PGet()

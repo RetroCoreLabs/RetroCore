@@ -11,7 +11,7 @@ namespace RetroCore.CPU.ND500
     {
         /// <summary>
         /// A3Get (a3=:) - Store A3 register
-        /// Operation: regs.A3 -> <dest>
+        /// Operation: regs.A3 -&gt; &lt;dest&gt;
         /// Reference: ND-500 Reference Manual, Chapter 10
         /// </summary>
         void A3Get()

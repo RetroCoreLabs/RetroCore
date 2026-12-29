@@ -199,7 +199,7 @@ namespace RetroCore.Buses.NDBus.Telnet
         /// No longer needed - all I/O is handled by dedicated thread
         /// Maintained for backward compatibility
         /// </summary>
-        public void Tick()
+        public override void Tick()
         {
             // Phase 2: This method is now a no-op since all operations are thread-driven
             // Maintained for backward compatibility with existing code
@@ -228,7 +228,7 @@ namespace RetroCore.Buses.NDBus.Telnet
         }
 
         // Keep SendData for backward compatibility - calls base class implementation
-        public bool SendData(byte[] data)
+        public new bool SendData(byte[] data)
         {
             return SendBytes(data);
         }
@@ -255,7 +255,7 @@ namespace RetroCore.Buses.NDBus.Telnet
         }
 
         // Keep SendDataAsync for backward compatibility
-        public async Task<bool> SendDataAsync(byte[] data)
+        public override async Task<bool> SendDataAsync(byte[] data)
         {
             return await SendBytesAsync(data);
         }

@@ -104,11 +104,11 @@ namespace RetroCore.CPU.ND500.Servicer
     /// ONE chain; it cannot rule out a compare somewhere else in the store. So every word of
     /// all 8192 was scanned for an immediate in the MON range 0o400-0o777 taking part in a
     /// compare. The whole result:
-    ///     000643  ALU,ADIR A,XD,SARG D,TE      0o400   <- a plain LOAD into TE, not a compare
-    ///     010511  ALU,XOR A,XD,SARG B,AL#35    0o504   <- the screen
-    ///     010657  ALU,XOR A,XD,SARG B,AL#35    0o511   <- the screen
-    ///     010660  ALU,XOR A,XD,SARG B,AL#35    0o512   <- the screen
-    ///     011212  ALU,ADIR A,XD,SARG D,AL#20   0o400   <- a plain LOAD into AL#20, not a compare
+    ///     000643  ALU,ADIR A,XD,SARG D,TE      0o400   &lt;- a plain LOAD into TE, not a compare
+    ///     010511  ALU,XOR A,XD,SARG B,AL#35    0o504   &lt;- the screen
+    ///     010657  ALU,XOR A,XD,SARG B,AL#35    0o511   &lt;- the screen
+    ///     010660  ALU,XOR A,XD,SARG B,AL#35    0o512   &lt;- the screen
+    ///     011212  ALU,ADIR A,XD,SARG D,AL#20   0o400   &lt;- a plain LOAD into AL#20, not a compare
     /// And ALU,XOR-against-an-immediate occurs 19 times in the entire store; only those three
     /// use AL#35, which is where 010505 puts the MON number (AL#35 := AM#31 as a halfword - the
     /// low halfword of the segment-31 trampoline target, exactly as the mailbox spec says).

@@ -383,7 +383,7 @@ namespace RetroCore.CPU.ND500.Servicer
         /// When set, the mailbox walk does NOT claim the process-activation MICFUs 23B 3START, 24B
         /// 3MONCO, 25B 3TRACO and 26B 3WMONCO: they are left at N5STA = 1 for the microword CPU's
         /// own IDLE poll, which claims them and runs MSG_START / MSG_CONMC / MSG_CONWR natively.
-        /// Set by <c>Nd5000CpuProcessBridge</c> together with <see cref="CpuND5000UC.NativeMonitorCallExit"/>:
+        /// Set by <c>Nd5000CpuProcessBridge</c> together with <c>CpuND5000UC.NativeMonitorCallExit</c>:
         /// with no C# park there is nothing for a C# restart to un-park, and serving a 3MONCO here
         /// would either race the microcode's claim or fall back to the canned answer that SINTRAN
         /// cannot tell from a real restart (ND5000UC rung 10, run672).
@@ -877,12 +877,12 @@ namespace RetroCore.CPU.ND500.Servicer
         /// IF 3SWMESS=D"). 3SWMESS is MICFU 5.
         ///
         /// The two arms are NOT symmetric, and that asymmetry is the whole point:
-        ///   MICFU == 5  -> "message to swapper": the function comes from SWFUN. SWFUN has THREE
+        ///   MICFU == 5  -&gt; "message to swapper": the function comes from SWFUN. SWFUN has THREE
         ///                  references in the entire NPL (133640, 135607, 145043) and ALL THREE are
         ///                  LDATX loads - there is no store to it anywhere. SINTRAN never clears it;
         ///                  the ND-500 side owns it and is expected to write a fresh one per message.
         ///                  So this arm has NO self-clear.
-        ///   otherwise   -> trap arm (145045-145054): loads TRAPN, takes SWPST from its HIGH byte,
+        ///   otherwise   -&gt; trap arm (145045-145054): loads TRAPN, takes SWPST from its HIGH byte,
         ///                  then stores TRAPN back masked to its LOW byte. That masked store IS the
         ///                  close - serving a message erases its own reason, so a second activation
         ///                  reads a zero high byte and yields fn 0 instead of repeating.
@@ -911,9 +911,9 @@ namespace RetroCore.CPU.ND500.Servicer
         /// (135470 "*AAX HSWPI; LDDTX", 135474 "IF D&gt;&lt;0 THEN" = "any proc currently served?").
         ///
         /// So it reads directly:
-        ///   HSWPI == 0  -> the error branch has run at least once, and LNEWSWAP is now entering its
+        ///   HSWPI == 0  -&gt; the error branch has run at least once, and LNEWSWAP is now entering its
         ///                  "no proc currently served" arm (self-reinforcing once it fires).
-        ///   HSWPI != 0  -> the error branch has NEVER run, and whatever is spinning is elsewhere.
+        ///   HSWPI != 0  -&gt; the error branch has NEVER run, and whatever is spinning is elsewhere.
         ///
         /// Measured to settle whether LNEWSWAP's error arm is the LED-FORTRAN-A01 MON 50B spin. It is
         /// worth having because SWPST is BIDIRECTIONAL - written at 145054 as the reason going TO the
@@ -954,7 +954,7 @@ namespace RetroCore.CPU.ND500.Servicer
         /// address INSIDE the MPM window. A wrong base decodes to garbage and is rejected.
         ///
         /// CAUTION - there are TWO fifos in this header and they must not be confused:
-        ///   swap-wait fifo        X5SWH@0o50 X5SWF@0o51 X5SWB@0o52   <- THIS one (the swapper stall)
+        ///   swap-wait fifo        X5SWH@0o50 X5SWF@0o51 X5SWB@0o52   &lt;- THIS one (the swapper stall)
         ///   message-comm fifo     X5HEN@0o3  X5FYL@0o4  X5FIF@0o6-7
         /// Both draw their capacity from the same X5MXF cell, so capacity alone cannot tell them
         /// apart. Note also X5MXF@5 lives in this GLOBAL header while X5ACT@5 lives in the PER-CPU
@@ -973,9 +973,9 @@ namespace RetroCore.CPU.ND500.Servicer
         /// WHY A SEPARATE SAMPLING POINT. SINTRAN routes the whole swapper decode on N5STA read at
         /// ONE moment - MP-P2-N500.NPL:135012, inside CHN5STATUS, entered from the doorbell:
         ///
-        ///   135013  IF A=ANSWER THEN ... CALL DECOMESS   -> MCHANDEL -> 137241 -> SWPDECODER
+        ///   135013  IF A=ANSWER THEN ... CALL DECOMESS   -&gt; MCHANDEL -&gt; 137241 -&gt; SWPDECODER
         ///   135052  ELSE IF A=MSGN500 OR A=WAITING THEN
-        ///   135061     CALL XTER500; GO LREG             <- message DROPPED, silently
+        ///   135061     CALL XTER500; GO LREG             &lt;- message DROPPED, silently
         ///
         /// DECOMESS - and therefore the entire swapper decode - is reachable ONLY when N5STA reads
         /// ANSWER(3) AT THAT INSTANT. Every cell this emulator prints on the MON 377B trail is
@@ -1157,8 +1157,8 @@ namespace RetroCore.CPU.ND500.Servicer
         /// </para>
         /// <para>
         /// MEASURED 2026-08-24, CPU-STAT under real SINTRAN, two faults at one PC one byte apart:
-        ///   addr=0x08001800 faultSeq=74 took=True    <- posted, answered, pointer CLEARED
-        ///   addr=0x08001801 faultSeq=75 took=False   <- nothing left to post on
+        ///   addr=0x08001800 faultSeq=74 took=True    &lt;- posted, answered, pointer CLEARED
+        ///   addr=0x08001801 faultSeq=75 took=False   &lt;- nothing left to post on
         /// and because PGF is classified Fatal, that refusal CRASHED the CPU
         /// ("FATAL TRAP: PGF ... The Swapper stopped") rather than re-parking. The process had a
         /// perfectly good message; the servicer had simply forgotten which one was its.
@@ -4405,7 +4405,7 @@ namespace RetroCore.CPU.ND500.Servicer
         /// message and returns. It does NOT write N5STA := ANSWER, does not touch the answer ring,
         /// the semaphore or the doorbell, and does not clear the active message: the microword CPU
         /// continues in the real microcode at LOCK_QUE -> CALL_END9 -> MSG_END0 -> GIVEINT ->
-        /// CNTXTSAVE -> IDLE and does all of that itself (<see cref="CpuND5000UC.NativeMonitorCallExit"/>,
+        /// CNTXTSAVE -> IDLE and does all of that itself (<c>CpuND5000UC.NativeMonitorCallExit</c>,
         /// ND5000UC rung 10, 2026-09-09). Its 3MONCO restart is then claimed by IDLE and run by
         /// MSG_CONMC, which is why the address array must be in the message - that is the
         /// microcode's private note of where each returned value goes (reference §5.3).
@@ -4419,21 +4419,6 @@ namespace RetroCore.CPU.ND500.Servicer
             }
         }
 
-        /// <summary>
-        /// DIAGNOSTIC: render the argument VALUES a monitor-call answer is about to write.
-        /// </summary>
-        /// <param name="argCount">Number of arguments the call carries.</param>
-        /// <param name="argValues">The values, or null when the caller supplied none.</param>
-        /// <returns>
-        /// A short trace fragment such as <c> argv[0]=00000001 1=00000000</c>, or a fragment
-        /// naming the null case.
-        /// </returns>
-        /// <remarks>
-        /// A missing array and an array of zeros produce the same bytes in the message but mean
-        /// different things - one is "the caller passed nothing", the other is "the caller passed
-        /// zero". Sections 245 and 246 turn on exactly that distinction, so they render
-        /// differently here.
-        /// </remarks>
         /// <summary>
         /// DIAGNOSTIC: render the operand ADDRESSES a monitor-call answer was handed.
         /// </summary>
@@ -4457,6 +4442,21 @@ namespace RetroCore.CPU.ND500.Servicer
             return sb.ToString();
         }
 
+        /// <summary>
+        /// DIAGNOSTIC: render the argument VALUES a monitor-call answer is about to write.
+        /// </summary>
+        /// <param name="argCount">Number of arguments the call carries.</param>
+        /// <param name="argValues">The values, or null when the caller supplied none.</param>
+        /// <returns>
+        /// A short trace fragment such as <c> argv[0]=00000001 1=00000000</c>, or a fragment
+        /// naming the null case.
+        /// </returns>
+        /// <remarks>
+        /// A missing array and an array of zeros produce the same bytes in the message but mean
+        /// different things - one is "the caller passed nothing", the other is "the caller passed
+        /// zero". Sections 245 and 246 turn on exactly that distinction, so they render
+        /// differently here.
+        /// </remarks>
         private static string BuildArgValueTrace(uint argCount, uint[] argValues)
         {
             if (argValues == null)
@@ -5092,7 +5092,7 @@ namespace RetroCore.CPU.ND500.Servicer
         /// (135601/135604 via CSWPM, 145035 via MSGTOSW) compare against 3SWMESS=5 - so neither
         /// test currently mis-fires because of it. Remove or keep it on MEASUREMENT, not on this
         /// comment. [D]
-        /// </summary>
+        /// </remarks>
         private void TakeRestartTail(uint msgBase, ushort micfu)
         {
             host.WriteNd100Word(msgBase + (uint)(N5MessageOffsets.MICFU * 2), 0x13 /* 23B */);
@@ -5795,7 +5795,7 @@ namespace RetroCore.CPU.ND500.Servicer
         /// slot[X5FYL] := the answered message's ND-100 WORD address (4-byte slots,
         /// same stride as ITOFIFOQ's activation inserts); X5FYL := (X5FYL+1) mod
         /// X5MXF with wrap to 0; ring-FULL check against X5HEN skips the insert
-        /// but still lets the interrupt fire (GIVEINT 025435: full -> GIVEINT1).
+        /// but still lets the interrupt fire (GIVEINT 025435: full -&gt; GIVEINT1).
         /// The X5FIF ring is a SHARED notification FIFO - two producers (ND-100 at
         /// activation via ITOFIFOQ, this path at answer) under one X5SEM; XN500's
         /// X5HEN walk is the status-driven consumer, so duplicates are harmless.
@@ -5809,8 +5809,8 @@ namespace RetroCore.CPU.ND500.Servicer
         /// ringbase = srf[2002] (FIFOB) and uses it DIRECTLY as a byte address in the
         /// flat 5MPM window (slot = ringbase + fill*4), and stores the message's byte
         /// address into the slot [V vs the microword CpuND5000UC - MailboxIdleTests asserts
-        /// RingBase slot0 == the message byte address, X5FYL -> 1]. So ND500 3022 keeps
-        /// word<<1 (ResolveMailboxLink/ToMailboxLink) while octobus is byte-identity.
+        /// RingBase slot0 == the message byte address, X5FYL -&gt; 1]. So ND500 3022 keeps
+        /// word&lt;&lt;1 (ResolveMailboxLink/ToMailboxLink) while octobus is byte-identity.
         /// [finding #3 reconciled 2026-07-21]
         /// </summary>
         private void AnswerRingInsert(uint headerBase, uint msgBase)

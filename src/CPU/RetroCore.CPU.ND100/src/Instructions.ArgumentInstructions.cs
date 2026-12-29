@@ -59,7 +59,7 @@ namespace RetroCore.CPU.ND100
         /// SAA - Set argument to A register
         /// Code: 170400
         ///
-        /// Format: SAA<number>
+        /// Format: SAA&lt;number&gt;
         /// </summary>
         public void SAA()
         {
@@ -70,7 +70,7 @@ namespace RetroCore.CPU.ND100
         /// AAA - Add argument to A register
         /// Code: 172400
         /// 
-        /// Format: AAA<number>
+        /// Format: AAA&lt;number&gt;
         /// </summary>
         public void AAA()
         {
@@ -81,7 +81,7 @@ namespace RetroCore.CPU.ND100
         /// SAX - Set argument to X register
         /// Code: 171400
         ///
-        /// Format: SAX<number>
+        /// Format: SAX&lt;number&gt;
         /// </summary>
         public void SAX()
         {
@@ -92,7 +92,7 @@ namespace RetroCore.CPU.ND100
         /// AAX - Add argument to X register
         /// Code: 173 400
         /// 
-        /// Format: AAX<number>
+        /// Format: AAX&lt;number&gt;
         /// </summary>
         public void AAX()
         {
@@ -103,7 +103,7 @@ namespace RetroCore.CPU.ND100
         /// SAT - Set argument to T register
         /// Code: 171 000
         ///
-        /// Format: SAT<number>
+        /// Format: SAT&lt;number&gt;
         /// </summary>
         public void SAT()
         {
@@ -114,7 +114,7 @@ namespace RetroCore.CPU.ND100
         /// AAT - Add argument to T register
         /// Code: 173 000
         /// 
-        /// Format: AAT<number>
+        /// Format: AAT&lt;number&gt;
         /// </summary>
         public void AAT()
         {
@@ -125,7 +125,7 @@ namespace RetroCore.CPU.ND100
         /// SAB - Set argument to B register
         /// Code: 170 000
         /// 
-        /// Format: SAB<number>
+        /// Format: SAB&lt;number&gt;
         /// </summary>
         public void SAB()
         {
@@ -137,7 +137,7 @@ namespace RetroCore.CPU.ND100
         /// AAB - Add argument to B register
         /// Code: 172000
         /// 
-        /// Format: AAB<number>
+        /// Format: AAB&lt;number&gt;
         /// </summary>
         public void AAB()
         {

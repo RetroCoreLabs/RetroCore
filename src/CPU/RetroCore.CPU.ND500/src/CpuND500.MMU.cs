@@ -19,7 +19,7 @@ namespace RetroCore.CPU.ND500
     /// - Process Control Blocks (PCB): Per-domain capability tables (256 domains)
     /// - Physical Segment Table (PST): Maps segments to physical memory (8192 entries)
     /// - Two-level page tables: First and second level indirection
-    /// - Separate I&D spaces: Independent instruction and data address spaces
+    /// - Separate I&amp;D spaces: Independent instruction and data address spaces
     ///
     /// Translation Flow:
     /// Level 1: Virtual Address → Capability (via PCB[domain].pcb_dc[segment] or pcb_pc[segment])
@@ -1543,7 +1543,7 @@ namespace RetroCore.CPU.ND500
         /// </summary>
         public int FaultsDuringForeignInspection;
 
-        private void TriggerProtectionViolation(uint address, bool isWrite, string reason = null)
+        private void TriggerProtectionViolation(uint address, bool isWrite, string? reason = null)
         {
             string description = isWrite
                 ? $"MMU write protection violation at 0x{address:X8}"
@@ -1605,7 +1605,7 @@ namespace RetroCore.CPU.ND500
         /// </summary>
         public string LastRiomDecode = null;
 
-        private void TriggerPageFault(uint address, string reason = null)
+        private void TriggerPageFault(uint address, string? reason = null)
         {
             string description = $"MMU page fault at 0x{address:X8}";
             // The TRAPPING P, not regs.PC - see the note in TriggerProtectionViolation.
@@ -1784,11 +1784,12 @@ namespace RetroCore.CPU.ND500
             return PCBTable[domain];
         }
 
-        /// <summary>
-        /// Get Physical Segment Table Entry (debugger access)
-        /// </summary>
-        /// <param name="psn">Physical Segment Number (0-8191)</param>
-        /// <returns>PST entry for the specified PSN</returns>
+        // <summary>
+        // Get Physical Segment Table Entry (debugger access)
+        // </summary>
+        // <param name="psn">Physical Segment Number (0-8191)</param>
+        // <returns>PST entry for the specified PSN</returns>
+
         /// <summary>
         /// Fetches one physical-segment-table entry, from SINTRAN's real table when
         /// <see cref="PSTP"/> is set and from the emulator-built array otherwise.
@@ -1990,7 +1991,7 @@ namespace RetroCore.CPU.ND500
         /// <returns>
         /// False when this CPU has no guest tables to read (no PSTP or no PS), so the caller
         /// keeps its previous shadow-table behaviour. True when a capability was produced OR a
-        /// fault was raised - check <see cref="TrapOccurred"/>-equivalent state via the returned
+        /// fault was raised - check <c>TrapOccurred</c>-equivalent state via the returned
         /// capability being 0 together with a raised page fault.
         /// </returns>
         /// <remarks>

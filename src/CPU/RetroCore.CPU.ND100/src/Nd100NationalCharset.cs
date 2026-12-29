@@ -36,7 +36,7 @@ namespace RetroCore.CPU.ND100
     /// IMPORTANT: this is a PRESENTATION layer for the native local console
     /// (screen + physical keyboard) ONLY. The telnet/TCP path is NEVER routed
     /// through here — those bytes stay raw 7-bit. That separation is enforced by
-    /// where this is called: only <see cref="ND100Machine"/>'s local
+    /// where this is called: only <c>ND100Machine</c>'s local
     /// <c>ConsoleOutput</c> / <c>ConsoleKeyPressed</c> chokepoints invoke it;
     /// telnet devices go straight through ConnectionManager's TCP path.
     ///

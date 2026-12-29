@@ -433,7 +433,7 @@ namespace RetroCore.Buses.NDBus.HDLC
         /// This command is always used to start transmission of data.
         /// As for RECEIVER START, an address is written to the interface when the transmitter is started.
         ///
-        /// To enable the transfer, the Transmitter Control register(10X<device no.> +13) has to be loaded.
+        /// To enable the transfer, the Transmitter Control register(10X&lt;device no.&gt; +13) has to be loaded.
         /// </summary>
         private void CommandTransmitterStart()
         {

@@ -2696,7 +2696,7 @@ namespace RetroCore.CPU.ND500.Servicer
         /// <summary>
         /// Operand addresses captured at MON-call time, with the physical addresses they
         /// translated to in the CALLING process's mapping. Parallel arrays, index-matched,
-        /// <see cref="_writeBackCount"/> entries in use. See the note in OnMonitorCall for why
+        /// <c>_writeBackCount</c> entries in use. See the note in OnMonitorCall for why
         /// the translation has to happen there rather than at restart.
         ///
         /// ONE TABLE PER PROCESS (2026-09-19). These were single arrays, overwritten by whichever

@@ -13,22 +13,22 @@ namespace RetroCore.CPU.ND500
     public partial class Instructionset
     {
         /// <summary>
-        /// IF <<= GO - Conditional jump if less or equal (unsigned)
+        /// IF &lt;&lt;= GO - Conditional jump if less or equal (unsigned)
         ///
-        /// Format: IF <<= GO displacement
+        /// Format: IF &lt;&lt;= GO displacement
         ///
         /// Assembly:
-        ///   IF <<= GO:B (jump if less or equal magnitude byte)     Hex 0x00DA
-        ///   IF <<= GO:H (jump if less or equal magnitude halfword) Hex 0x00DB
+        ///   IF &lt;&lt;= GO:B (jump if less or equal magnitude byte)     Hex 0x00DA
+        ///   IF &lt;&lt;= GO:H (jump if less or equal magnitude halfword) Hex 0x00DB
         ///
         /// Operation:
-        ///   if C = 0 or Z = 1 then (ND-500 convention: C=0 means borrow, A < B; Z=1 means equal)
-        ///     P + displacement -> P
+        ///   if C = 0 or Z = 1 then (ND-500 convention: C=0 means borrow, A &lt; B; Z=1 means equal)
+        ///     P + displacement -&gt; P
         ///   endif
         ///
         /// Description:
         ///   Conditional jump if carry is clear (borrow) or zero flag is set (equal).
-        ///   ND-500: C=0 means borrow occurred (A < B), C=1 means no borrow (A >= B).
+        ///   ND-500: C=0 means borrow occurred (A &lt; B), C=1 means no borrow (A &gt;= B).
         ///
         /// Trap conditions:
         ///   - Addressing traps

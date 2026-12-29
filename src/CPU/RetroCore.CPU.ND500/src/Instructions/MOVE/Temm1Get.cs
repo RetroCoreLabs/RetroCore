@@ -11,7 +11,7 @@ namespace RetroCore.CPU.ND500
     {
         /// <summary>
         /// Temm1Get (temm1=:) - Store TEMM1 register
-        /// Operation: TEMM1 -> <dest>
+        /// Operation: TEMM1 -&gt; &lt;dest&gt;
         /// Reference: ND-500 Reference Manual, Chapter 10
         /// </summary>
         void Temm1Get()

@@ -11,7 +11,7 @@ namespace RetroCore.CPU.ND500
     {
         /// <summary>
         /// ThaSet (tha:=) - Load THA register
-        /// Operation: <source> -> THA
+        /// Operation: &lt;source&gt; -&gt; THA
         /// Reference: ND-500 Reference Manual, Chapter 10
         /// </summary>
         void ThaSet()

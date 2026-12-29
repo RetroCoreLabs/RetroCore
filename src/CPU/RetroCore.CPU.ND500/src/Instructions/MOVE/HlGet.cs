@@ -11,7 +11,7 @@ namespace RetroCore.CPU.ND500
     {
         /// <summary>
         /// HlGet (hl=:) - Store HL register
-        /// Operation: HL -> <dest>
+        /// Operation: HL -&gt; &lt;dest&gt;
         /// Reference: ND-500 Reference Manual, Chapter 10
         /// </summary>
         void HlGet()

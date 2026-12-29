@@ -45,10 +45,10 @@ namespace RetroCore.CPU.ND100
 
         /// <summary>
         /// MON - Monitor Call
-        /// Format: MON<number>
+        /// Format: MON&lt;number&gt;
         ///
         /// The instruction is used for monitor calls, and causes an internal interrupt to program level 14.
-        /// The parameter<number> following MON must be specified between —200, and 177,
+        /// The parameter&lt;number&gt; following MON must be specified between —200, and 177,
         /// 
         /// This provides for 256 different monitor calls.
         /// This parameter, sign extended, is also loaded into the T register on program level 14. (for MON calls below level 14)
@@ -411,7 +411,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// Wait
         /// Code: 151 000
-        /// Format: WAIT<number>
+        /// Format: WAIT&lt;number&gt;
         ///
         /// The WAIT instruction will cause the computer to stop if the interrupt system is not on.
         /// The program counter will point to the instruction after the WAIT.
@@ -500,9 +500,9 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// IOX - Input/Output Execute
         /// Code: 164 000
-        /// Format: I0X <device register address>
+        /// Format: I0X &lt;device register address&gt;
         ///
-        /// The <device register address> is 11 bit. Bit 0 gives the direction of the transfer:
+        /// The &lt;device register address&gt; is 11 bit. Bit 0 gives the direction of the transfer:
         ///			if 0 - input (from device to CPU)
         ///			if 1 - output (from CPU to device)
         ///
@@ -510,7 +510,7 @@ namespace RetroCore.CPU.ND100
         /// The IOX instruction is loaded into the instruction register, IR, of the CPU.
         ///
         /// The CPU in its turn generates the Input/Output timing and enables the selection of the appropriate device,
-        /// which is specified by its device register address, <device register address>, bits 0-10.
+        /// which is specified by its device register address, &lt;device register address&gt;, bits 0-10.
         ///
         /// These 11 bits define an upper limit of 2048 device register addresses to the number of registers that may be addressed.
         /// Different devices will, however, require different numbers of device register addresses.
@@ -669,7 +669,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// GECO - Undocumented
         /// Code: 0142700
-        /// Format: GECO  <??>
+        /// Format: GECO  &lt;??&gt;
         /// </summary>
         void GECO()
         {
@@ -689,7 +689,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// GECOX - Undocumented
         /// Code: 0142100 
-        /// Format: GECOX  <??>
+        /// Format: GECOX  &lt;??&gt;
         /// </summary>
         void GECOX()
         {

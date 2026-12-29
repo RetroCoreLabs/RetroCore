@@ -11,7 +11,7 @@ namespace RetroCore.CPU.ND500
     {
         /// <summary>
         /// Cte2Get (cte2=:) - Store CTE2 register
-        /// Operation: CTE2 -> <dest>
+        /// Operation: CTE2 -&gt; &lt;dest&gt;
         /// Reference: ND-500 Reference Manual, Chapter 10
         /// </summary>
         void Cte2Get()

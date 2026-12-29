@@ -314,7 +314,7 @@ namespace RetroCore.Buses.NDBus.HDLC
         /// Note that List Empty (Receiver Transfer Status, Bit 11) always gives a DMA Module Request (Bit 4).
         ///
         /// SINTRAN Usage: CRITICAL - EMTY test causes IMMEDIATE receiver shutdown
-        /// Logic: IF HASTA/"EMTY" >< 0 THEN 0=:ACTSW (force device inactive)
+        /// Logic: IF HASTA/"EMTY" &gt;&lt; 0 THEN 0=:ACTSW (force device inactive)
         /// Meaning: NO receive buffers available in DMA list
         /// Impact: FATAL CONDITION - Forces receiver shutdown, stops all processing
         /// WARNING: Setting this bit SHUTS DOWN the entire receiver until manual restart
@@ -336,7 +336,7 @@ namespace RetroCore.Buses.NDBus.HDLC
         /// BIT 13 set to 1 means that the transfer just completed is in error.
         ///
         /// SINTRAN Usage: Part of HX21M mask (0x6000) for X.21 error detection
-        /// Logic: IF A/\ HX21M >< 0 THEN CALL X21ERR (triggers X.21 error handling)
+        /// Logic: IF A/\ HX21M &gt;&lt; 0 THEN CALL X21ERR (triggers X.21 error handling)
         /// Meaning: X.21 protocol data indication problem
         /// Impact: Triggers protocol error handling, may terminate connection
         ///
@@ -348,7 +348,7 @@ namespace RetroCore.Buses.NDBus.HDLC
         /// X21S - X.21 Call Setup/Clear Indication Error (bit 14)
         ///
         /// SINTRAN Usage: Part of HX21M mask (0x6000) for X.21 error detection
-        /// Logic: IF A/\ HX21M >< 0 THEN CALL X21ERR (triggers X.21 error handling)
+        /// Logic: IF A/\ HX21M &gt;&lt; 0 THEN CALL X21ERR (triggers X.21 error handling)
         /// Meaning: X.21 protocol call setup/clear indication problem
         /// Impact: Triggers connection termination procedures
         /// NOTE: This is NOT just "X.21 Clear" - indicates setup/clear problems
@@ -879,7 +879,7 @@ namespace RetroCore.Buses.NDBus.HDLC
 
 
         /// <summary>			
-        /// WRITE CHARACTER LENGTH (CL)  <= WRITE ?? This is READ address
+        /// WRITE CHARACTER LENGTH (CL)  &lt;= WRITE ?? This is READ address
         /// IOX+4
         ///
         /// The high byte of the Parameter Control Register (PCRH) is used to specify

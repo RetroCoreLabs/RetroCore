@@ -900,7 +900,7 @@ namespace RetroCore.CPU.ND500
         /// <summary>
         /// LL - Low Limit (32-bit)
         /// Lower bound for memory access checks
-        /// Hardware checks: Memory access < LL → Trap
+        /// Hardware checks: Memory access &lt; LL → Trap
         /// </summary>
         [Register("LL", Group = "Special", DisplayOrder = 51, Description = "Low Limit - Memory lower bound", BitWidth = 32, IsAddressRegister = true)]
         public uint LL { get; set; }
@@ -991,7 +991,7 @@ namespace RetroCore.CPU.ND500
         /// True once a Domain Information Table base has been DECLARED, whatever its value.
         /// </summary>
         /// <remarks>
-        /// <para><b>Why a flag and not a magic base value</b></para>
+        /// <para><b>Why a flag and not a magic base value</b>
         /// The DIT accessors used to treat <c>DITBASE == 0</c> as "no DIT configured". **Zero is a
         /// valid base**: on the octobus lane SINTRAN puts the table at ND-500 physical 0 - it
         /// writes <c>pcb_ote1..pcb_hl</c> at <c>0x96..0xC7</c>, which is PCB base <c>0x00</c>,

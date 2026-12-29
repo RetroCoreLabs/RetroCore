@@ -11,7 +11,7 @@ namespace RetroCore.CPU.ND500
     {
         /// <summary>
         /// Mte1Get (mte1=:) - Store MTE1 register
-        /// Operation: MTE1 -> <dest>
+        /// Operation: MTE1 -&gt; &lt;dest&gt;
         /// Reference: ND-500 Reference Manual, Chapter 10
         /// </summary>
         void Mte1Get()

@@ -11,7 +11,7 @@ namespace RetroCore.CPU.ND500
     {
         /// <summary>
         /// St1Get (st1=:) - Store ST.ST1 register
-        /// Operation: ST.ST1 -> <dest>
+        /// Operation: ST.ST1 -&gt; &lt;dest&gt;
         /// Reference: ND-500 Reference Manual, Chapter 10
         /// </summary>
         void St1Get()

@@ -839,7 +839,7 @@ namespace RetroCore.Buses.NDBus
         /// The wiring mirrors <see cref="AttachRealCpu"/> step for step, including the invariant
         /// that <c>DrainDoorbells</c> runs ONLY on the CPU's own thread at park time.
         /// </para>
-        /// <para><b>What is deliberately NOT wired</b></para>
+        /// <para><b>What is deliberately NOT wired</b>
         /// <c>AttachCpu</c> (TagWritten + MPM Port B) is not called: it takes an
         /// <c>IND500Cpu</c>, a transport-oriented interface the microword CPU does not
         /// implement, and the microword CPU reaches memory through its own

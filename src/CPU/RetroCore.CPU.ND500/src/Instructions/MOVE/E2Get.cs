@@ -11,7 +11,7 @@ namespace RetroCore.CPU.ND500
     {
         /// <summary>
         /// E2Get (e2=:) - Store E2 register
-        /// Operation: regs.E2 -> <dest>
+        /// Operation: regs.E2 -&gt; &lt;dest&gt;
         /// Reference: ND-500 Reference Manual, Chapter 10
         /// </summary>
         void E2Get()

@@ -11,7 +11,7 @@ namespace RetroCore.CPU.ND500
     {
         /// <summary>
         /// CadGet (cad=:) - Store CAD register
-        /// Operation: CAD -> <dest>
+        /// Operation: CAD -&gt; &lt;dest&gt;
         /// Reference: ND-500 Reference Manual, Chapter 10
         /// </summary>
         void CadGet()

@@ -11,7 +11,7 @@ namespace RetroCore.CPU.ND500
     {
         /// <summary>
         /// TosGet (tos=:) - Store TOS register
-        /// Operation: TOS -> <dest>
+        /// Operation: TOS -&gt; &lt;dest&gt;
         /// Reference: ND-500 Reference Manual, Chapter 10
         /// </summary>
         void TosGet()

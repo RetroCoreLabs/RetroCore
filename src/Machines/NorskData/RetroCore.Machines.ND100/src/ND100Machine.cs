@@ -23,7 +23,7 @@ using RetroCore.Abstractions.Chips; using RetroCore.SystemBus; using RetroCore.C
 using RetroCore.CPU.Base; using RetroCore.CPU.Base.Registers; using RetroCore.Abstractions; using RetroCore.Abstractions.Bus; using RetroCore.Debugger.Abstractions; using RetroCore.Debugger.Symbols; using RetroCore.CPU.ND100.OldFramework.CPU;
 using RetroCore.Chips.Terminal.Terminals;
 using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using RetroCore.Abstractions.Machines; using RetroCore.Abstractions.Storage; using RetroCore.CPU.ND100.OldFramework.Machine;
-using RetroCore.SystemBus.Memory; using RetroCore.Abstractions.Chips; using RetroCore.Buses.NDBus.Memory;
+using RetroCore.SystemBus.Memory; using RetroCore.Buses.NDBus.Memory;
 using RetroCore.CPU.ND100;
 using RetroCore.Abstractions.Scheduling;
 using RetroCore.Buses.NDBus;
@@ -447,7 +447,7 @@ namespace RetroCore.Machines.ND100
         /// <param name="lineBitRate">SYNCMODEM --bitrate= line clock in bits per second for a
         /// --listen= / --connect= line (0 = not specified, the card's default).</param>
         /// <returns>Created device, or null on failure</returns>
-        public NDBusDeviceBase CreateAndRegisterDevice(string deviceType, byte deviceParam, int tcpPort = 0, int listenPort = 0, string connectEndpoint = null, string netSpec = null, string serialSpec = null, int lineBitRate = 0)
+        public NDBusDeviceBase CreateAndRegisterDevice(string deviceType, byte deviceParam, int tcpPort = 0, int listenPort = 0, string? connectEndpoint = null, string? netSpec = null, string? serialSpec = null, int lineBitRate = 0)
         {
             NDBusDeviceBase device = null;
             string busDeviceType = "";
@@ -818,7 +818,7 @@ private void ClockIODevice(int i, in SchedulerTick tick)
 
         /// <summary>
         /// Device indices whose <c>Clock()</c> has already been reported as throwing, so the
-        /// isolation log in <see cref="ClockIODevices"/> fires once per device rather than
+        /// isolation log in <c>ClockIODevices</c> fires once per device rather than
         /// every tick. Null until the first fault, to keep the normal path allocation-free.
         /// </summary>
         private HashSet<int>? _clockFaultLogged;
@@ -865,7 +865,7 @@ private void ClockIODevice(int i, in SchedulerTick tick)
         private readonly List<string> _clockFaults = new();
 
         /// <summary>
-        /// IO devices whose <c>Clock()</c> threw and was isolated by <see cref="ClockIODevices"/>,
+        /// IO devices whose <c>Clock()</c> threw and was isolated by <c>ClockIODevices</c>,
         /// one entry per device. EMPTY means no device ever threw.
         /// </summary>
         /// <remarks>

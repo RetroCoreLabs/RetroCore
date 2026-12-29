@@ -20,7 +20,7 @@ namespace RetroCore.CPU.ND500.Assembler
 		/// <summary>
 		/// Encode operand to address code + data bytes
 		/// </summary>
-		public static void EncodeOperand(ParsedOperand operand, DataType instructionDataType, List<byte> output, Dictionary<string, ulong> symbolTable = null)
+		public static void EncodeOperand(ParsedOperand operand, DataType instructionDataType, List<byte> output, Dictionary<string, ulong>? symbolTable = null)
 		{
 			// Emit prefix bytes first
 			if (operand.HasAltPrefix)

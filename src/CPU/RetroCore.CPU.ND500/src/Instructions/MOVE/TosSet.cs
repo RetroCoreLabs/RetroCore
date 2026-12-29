@@ -11,7 +11,7 @@ namespace RetroCore.CPU.ND500
     {
         /// <summary>
         /// TosSet (tos:=) - Load TOS register
-        /// Operation: <source> -> TOS
+        /// Operation: &lt;source&gt; -&gt; TOS
         /// Reference: ND-500 Reference Manual, Chapter 10
         /// </summary>
         void TosSet()

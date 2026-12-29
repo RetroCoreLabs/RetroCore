@@ -47,9 +47,9 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// SRB - Store Register Block
         /// Code: 152 4n2
-        /// Format: SRB <level* 10B>
+        /// Format: SRB &lt;level* 10B&gt;
         ///
-        /// The instruction SRB <level * 10> (octal) stores the contents of the register block on the program level specified in the level field of the instruction.
+        /// The instruction SRB &lt;level * 10&gt; (octal) stores the contents of the register block on the program level specified in the level field of the instruction.
         /// The specified register block is stored in succeeding memory locations starting at the location specified by the contents of the X register.
         ///
         /// If the current program level is specified, the stored P register points to the instruction following SRB.
@@ -85,9 +85,9 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// LRB - Load register Block
         /// Code: 152 6n2
-        /// Format: SRB <level* 10>
+        /// Format: SRB &lt;level* 10&gt;
         /// 
-        /// The instruction <LRB level * 10B> loads the contents  of the register block on program level specified in the
+        /// The instruction &lt;LRB level * 10B&gt; loads the contents  of the register block on program level specified in the
         /// level field of the instruction.
         ///
         /// The specified register block is  loaded by the contents of succeeding memory locations starting at the location

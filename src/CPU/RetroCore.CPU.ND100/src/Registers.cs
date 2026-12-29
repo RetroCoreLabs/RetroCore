@@ -1077,7 +1077,7 @@ namespace RetroCore.CPU.ND100
 
 
         /// <summary>
-        /// ACTL - Active Level  (1<<PIL)
+        /// ACTL - Active Level  (1&lt;&lt;PIL)
         /// </summary>
         public int ACTL { get; set; }
 
@@ -1244,6 +1244,7 @@ namespace RetroCore.CPU.ND100
         }
 
 
+        /// <summary>
         /// IIE - Internal Interrupt Enable
         /// Internal hardware status interrupts are individually enabled by an 11 bit (10-0) register called IIE, Internal Interrupt Enable.
         /// IIE is set by the "TRR IIE" instruction.

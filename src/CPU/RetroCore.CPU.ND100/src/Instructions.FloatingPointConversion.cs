@@ -50,7 +50,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// NLZ - Normalize
         /// Code: 151 400
-        /// Format: NLZ<scaling>
+        /// Format: NLZ&lt;scaling&gt;
         ///
         /// Converts the number in the A register to a standard form floating number in the floating accumulator, using the scaling of the NLZ instruction as a scaling factor.
         /// For integers, a scaling factor of + 16 will give a floating point number with the same value as the integer.
@@ -125,7 +125,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// DNZ - Denormalize
         /// Code: 152 000
-        /// Format: DNZ<scaling>
+        /// Format: DNZ&lt;scaling&gt;
         ///
         /// The number in the floating point accumulator (A and D registers) is converted to its single precision fixed point equivalent in the A register using the scaling factor given.		
         ///

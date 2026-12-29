@@ -15,10 +15,10 @@ namespace RetroCore.CPU.ND500
         /// <summary>
         /// TSET - Test and Set (Atomic Synchronization)
         /// 
-        /// Format: BY TSET <operand/BY>
+        /// Format: BY TSET &lt;operand/BY&gt;
         /// 
         /// Assembly:
-        ///   BY TSET <operand>  (test and set byte)  Hex 0xFD40-0xFDBB
+        ///   BY TSET &lt;operand&gt;  (test and set byte)  Hex 0xFD40-0xFDBB
         /// 
         /// Operation:
         ///   Read operand value (test)

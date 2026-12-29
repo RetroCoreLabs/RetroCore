@@ -11,7 +11,7 @@ namespace RetroCore.CPU.ND500
     {
         /// <summary>
         /// St1Set (st1:=) - Load ST.ST1 register
-        /// Operation: <source> -> ST.ST1
+        /// Operation: &lt;source&gt; -&gt; ST.ST1
         /// Reference: ND-500 Reference Manual, Chapter 10
         /// </summary>
         void St1Set()

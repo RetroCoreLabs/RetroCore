@@ -35,7 +35,7 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
         /// <param name="endAddress">Ending address (exclusive)</param>
         /// <param name="existingSymbols">Optional pre-existing symbol table to use for resolution</param>
         /// <returns>Complete analysis results including instructions, symbols, CFG, and cross-references</returns>
-        AnalysisResult Analyze(uint startAddress, uint endAddress, Dictionary<uint, SymbolInfo> existingSymbols = null);
+        AnalysisResult Analyze(uint startAddress, uint endAddress, Dictionary<uint, SymbolInfo>? existingSymbols = null);
 
         /// <summary>
         /// Analyze single instruction and populate analysis result.
@@ -44,7 +44,7 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
         /// <param name="address">Address of instruction to analyze</param>
         /// <param name="existingSymbols">Optional symbol table for resolution</param>
         /// <returns>Analyzed instruction with metadata</returns>
-        AnalyzedInstruction AnalyzeSingleInstruction(uint address, Dictionary<uint, SymbolInfo> existingSymbols = null);
+        AnalyzedInstruction AnalyzeSingleInstruction(uint address, Dictionary<uint, SymbolInfo>? existingSymbols = null);
 
         /// <summary>
         /// Format analyzed instruction for display using specified formatting options.

@@ -79,7 +79,7 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
         /// Analyze a range of memory addresses and return structured analysis results.
         /// Performs deep analysis including CFG, symbols, cross-references, and segmentation.
         /// </summary>
-        public AnalysisResult Analyze(uint startAddress, uint endAddress, Dictionary<uint, SymbolInfo> existingSymbols = null)
+        public AnalysisResult Analyze(uint startAddress, uint endAddress, Dictionary<uint, SymbolInfo>? existingSymbols = null)
         {
             var result = new AnalysisResult
             {
@@ -116,7 +116,7 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
         /// Analyze single instruction and populate analysis result.
         /// Lighter-weight than full Analyze() - useful for incremental analysis.
         /// </summary>
-        public AnalyzedInstruction AnalyzeSingleInstruction(uint address, Dictionary<uint, SymbolInfo> existingSymbols = null)
+        public AnalyzedInstruction AnalyzeSingleInstruction(uint address, Dictionary<uint, SymbolInfo>? existingSymbols = null)
         {
             FetchedInstructionBase fetched = _decoder.FetchInstruction(address);
             if (fetched == null)
@@ -933,7 +933,7 @@ using RetroCore.CPU.Base; using RetroCore.Debugger.Abstractions; namespace Retro
             RetroCore.Machines.ND100.ND100Machine machine,
             uint startAddress,
             uint endAddress,
-            AnalysisExecutionOptions executionOptions = null)
+            AnalysisExecutionOptions? executionOptions = null)
         {
             // Use default options if not provided
             if (executionOptions == null)

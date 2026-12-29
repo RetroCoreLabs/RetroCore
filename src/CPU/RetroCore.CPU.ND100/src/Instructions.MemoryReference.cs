@@ -37,7 +37,7 @@ namespace RetroCore.CPU.ND100
 
         /// <summary>
         /// STZ - Store zero (Code: 000 000)
-        /// Format: STZ <address mode> <disp.>
+        /// Format: STZ &lt;address mode&gt; &lt;disp.&gt;
         /// 
         /// The effective location is cleared.
         /// 
@@ -51,7 +51,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// STA  - Store A register
         /// Code: 004 000
-        /// Format: STA <address mode> <disp.>
+        /// Format: STA &lt;address mode&gt; &lt;disp.&gt;
         /// 
         /// The contents of the A register are stored in the effective location.
         /// 
@@ -65,7 +65,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// STT - Store T register
         /// Code: 010 000
-        /// Format: STT <address mode> <disp.>
+        /// Format: STT &lt;address mode&gt; &lt;disp.&gt;
         /// 
         /// The contents of the T register is stored in the effective location.
         /// 
@@ -79,7 +79,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// STX - Store X register
         /// Code: 014 000
-        /// Format: STX <address mode> <disp.>
+        /// Format: STX &lt;address mode&gt; &lt;disp.&gt;
         /// 
         /// The contents of the X register are stored in the effective location.The address of this instruction may be modified by the contents of the X register.
         /// 
@@ -93,7 +93,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// STD - Store double word
         /// Code: 020 000
-        /// Format: STD <address mode> <disp.>
+        /// Format: STD &lt;address mode&gt; &lt;disp.&gt;
         ///
         /// The contents of the A register are stored in the effected location, and the contents of the D register are stored in the effective location plus one.
         /// 
@@ -108,7 +108,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// STF - Store floating accumulator
         /// Code: 030 000
-        /// Format: STF <address mode> <disp>
+        /// Format: STF &lt;address mode&gt; &lt;disp&gt;
         /// 
         /// The contents of the floating accumulator is stored in three memory Jocations, starting with exponent part in effective location.
         /// 
@@ -127,7 +127,7 @@ namespace RetroCore.CPU.ND100
         /// MIN - Increment memory and skip if zero
         /// Code: 040 000
         ///
-        /// Format: MIN <address mode> <disp.>
+        /// Format: MIN &lt;address mode&gt; &lt;disp.&gt;
         /// 
         /// Effective word is read and incremented by one and then stored in the effective location.If the result becomes zero, the next instruction is skipped.
         /// 
@@ -154,7 +154,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// LDA - Load A register
         /// Code: 044 000
-        /// Format: LDA<address mode> <disp.>
+        /// Format: LDA&lt;address mode&gt; &lt;disp.&gt;
         /// 
         /// The effective word is loaded into the A register.
         /// 
@@ -168,7 +168,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// LDT - Load T register
         /// Code: 050 000
-        /// Format: LDT<address mode> <disp.>
+        /// Format: LDT&lt;address mode&gt; &lt;disp.&gt;
         ///
         /// The effective word is loaded into the T register.
         /// 
@@ -183,7 +183,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// LDX - Load X register
         /// Code: 054 000
-        /// Format: LDX<address mode> <disp.>
+        /// Format: LDX&lt;address mode&gt; &lt;disp.&gt;
         ///
         /// The effective word is loaded into the T register.
         /// 
@@ -198,7 +198,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// LDD - Load double word
         /// Code: 024 000
-        /// Format: LDD<address mode> <disp.>
+        /// Format: LDD&lt;address mode&gt; &lt;disp.&gt;
         /// 
         /// The contents of the effective location are loaded into the A register, and the contents of the effective location plus one are loaded into the D register.
         /// 
@@ -213,7 +213,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// LDF - Load floating accumulator
         /// Code: 034 000
-        /// Format: LDF<address mode> <disp.>
+        /// Format: LDF&lt;address mode&gt; &lt;disp.&gt;
         ///
         /// The contents of the effective location and the two following locations are loaded into the floating accumuiator, i.e., T, A and D registers.
         /// 
@@ -445,7 +445,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// ADD - Add to A register
         /// Code: 060 000
-        /// Format: ADD<address mode> <disp>
+        /// Format: ADD&lt;address mode&gt; &lt;disp&gt;
         /// 
         /// The effective word is added to the A register with the result in the A register.
         ///
@@ -467,7 +467,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// SUB - Subtract from A register
         /// Code: 064 000
-        /// Format: SUB<address mode> <disp.>
+        /// Format: SUB&lt;address mode&gt; &lt;disp.&gt;
         ///
         /// The 2's complement of the effective word is formed and added to the contents of the A register with the result in the A register.
         /// The same ruies as for ADD apply for the setting of the overflow and carry indicatttors.
@@ -484,7 +484,7 @@ namespace RetroCore.CPU.ND100
 
         /// <summary>
         /// AND - Logical AND
-        /// Format: AND<address mode> <disp.>
+        /// Format: AND&lt;address mode&gt; &lt;disp.&gt;
         ///
         /// The logical product of the effective word and the contents of the A register are formed, with the result in the A register.
         /// The logical product contains a one in each bit position for which there is a corresponding one in both the A register and the effective word, otherwise the bit position contains a zero.
@@ -502,7 +502,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// ORA - Logical inclusive OR
         /// Code: 074 000
-        /// Format: OR<address mode> <disp.>
+        /// Format: OR&lt;address mode&gt; &lt;disp.&gt;
         ///
         /// Logical inclusive OR is formed between the effective word and the contents of the A register, with the result in the A register.
         /// Logical inclusive OR contains a zero in each bit position for which there is a corresponding zero in both the A register and the effective word, otherwise the bit position contains a one.
@@ -520,7 +520,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// Muitiply integer
         /// Code: 120000
-        /// Format: MPY<address mode> <disp.>
+        /// Format: MPY&lt;address mode&gt; &lt;disp.&gt;
         ///
         /// The effective word and the A register are multiplied and the result is placed in the A register.
         /// Both numbers are regarded as signed integers and the result as a 16 bit signed integer.

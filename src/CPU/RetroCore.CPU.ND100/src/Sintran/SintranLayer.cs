@@ -398,7 +398,7 @@ namespace RetroCore.CPU.ND100.Sintran
             /// <summary>
             /// INPUT AND QUTPUT MONITOR CALLS
             /// This section lists the monitor calls for input and output to files, printers, and terminals.
-
+            ///
             /// </summary>
             InputAndOutput,
 
@@ -466,7 +466,7 @@ namespace RetroCore.CPU.ND100.Sintran
 
         }
 
-        void AddMonitorFunction(string octNum, string name, string longName, MonitorFunctionType functionType, string description, string brf, MonoitorDelegate monitorDelegate = null, MonoitorDelegate monitorTraceDelegate = null)
+        void AddMonitorFunction(string octNum, string name, string longName, MonitorFunctionType functionType, string description, string brf, MonoitorDelegate? monitorDelegate = null, MonoitorDelegate? monitorTraceDelegate = null)
         {
 
 
@@ -832,7 +832,7 @@ namespace RetroCore.CPU.ND100.Sintran
 
         public MonoitorDelegate MonitorTraceDelegate { get; }
 
-        public MonitorFunction(ushort numId, string name, string longName, MonitorFunctionType functionType, string description, string brf, MonoitorDelegate monitorDelegate, MonoitorDelegate monitorTraceDelegate = null)
+        public MonitorFunction(ushort numId, string name, string longName, MonitorFunctionType functionType, string description, string brf, MonoitorDelegate monitorDelegate, MonoitorDelegate? monitorTraceDelegate = null)
         {
             id = numId;
             Name = name;

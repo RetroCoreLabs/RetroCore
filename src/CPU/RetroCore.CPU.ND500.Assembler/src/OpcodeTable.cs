@@ -2712,7 +2712,7 @@ namespace RetroCore.CPU.ND500.Assembler
 			byte regVariant,
 			byte totalVariants,
 			byte directOperandMask = 0,
-			byte[] directOperandSizes = null)
+			byte[]? directOperandSizes = null)
 		{
 			_instructions.Add(new InstructionDefinition
 			{

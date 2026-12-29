@@ -23,7 +23,7 @@ namespace RetroCore.CPU.ND500
     /// the C# servicer model that the microcode REPLACES. This class implements only the five
     /// lifecycle members.
     /// </para>
-    /// <para><b>How "park" differs from the functional CPU</b></para>
+    /// <para><b>How "park" differs from the functional CPU</b>
     /// The functional CPU parks by setting <c>StopMode.WAIT</c> in its register file; the
     /// microword CPU has no such bit. Here "park" means the tick loop stops calling
     /// <see cref="CpuND5000UC.Tick"/> and waits on a doorbell. The loop also parks by itself when

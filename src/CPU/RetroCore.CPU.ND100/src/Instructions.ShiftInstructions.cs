@@ -132,9 +132,9 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// SHT - Shift the T register (register field 00)
         /// Code: 154 000
-        /// Format: SHT<type><number>
+        /// Format: SHT&lt;type&gt;&lt;number&gt;
         ///
-        /// The T register is shifted as specified by the <type> and<number>.
+        /// The T register is shifted as specified by the &lt;type&gt; and&lt;number&gt;.
         ///
         /// Affected: (T}, M
         /// </summary>
@@ -146,9 +146,9 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// SHD - Shift the D register (register field 01)
         /// Code: 154 200
-        /// Format: SHD<type><number>
+        /// Format: SHD&lt;type&gt;&lt;number&gt;
         ///
-        /// The D register is shifted as specified by the <type> and<number>
+        /// The D register is shifted as specified by the &lt;type&gt; and&lt;number&gt;
         ///
         /// Affected: (D), M
         /// </summary>
@@ -160,9 +160,9 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// SHA - Shift the A register (register field 10)
         /// Code: 154 400
-        /// Format: SHA<type> <number>
+        /// Format: SHA&lt;type&gt; &lt;number&gt;
         ///
-        /// The A register is shifted as specified by the <type> and<number>.
+        /// The A register is shifted as specified by the &lt;type&gt; and&lt;number&gt;.
         ///
         /// Affected: (A), M
         /// </summary>
@@ -175,7 +175,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// SAD -Shift the A and D registers connected (register field 11) .
         /// Code: 154 600
-        /// Format: SAD<type> <number>
+        /// Format: SAD&lt;type&gt; &lt;number&gt;
         ///
         /// Bit O of the A register is connected to bit 15 of the D register.
         ///

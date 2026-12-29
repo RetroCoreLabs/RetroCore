@@ -1684,7 +1684,7 @@ namespace RetroCore.Buses.NDBus
         /// <summary>
         /// All device operation codes will be activated when the code and bit 3 (activate device) is loaded, except for M6 where no activation should be made.
         ///
-        /// Before activation, except for MS,M6 & M7, the following parameters must be loaded:
+        /// Before activation, except for MS,M6 &amp; M7, the following parameters must be loaded:
         ///		The memory address register, the block address register and the word count.
         ///
         /// Unit and head numbers are given with the command.

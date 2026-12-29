@@ -106,7 +106,7 @@ namespace RetroCore.CPU.ND100
             STOP,
 
             /// <summary>
-            /// This push button has the same effect as writing $ or & to MOPC. lts exact effect is determined by the setting of the ALD thumb-wheel switch on the CPU board.
+            /// This push button has the same effect as writing $ or &amp; to MOPC. lts exact effect is determined by the setting of the ALD thumb-wheel switch on the CPU board.
             /// </summary>
             LOAD,
 

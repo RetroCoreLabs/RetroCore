@@ -1145,27 +1145,6 @@ namespace RetroCore.CPU.ND500
         }
 
         /// <summary>
-        /// Set up Domain Information Table in memory
-        /// This should be called by the bootloader or OS initialization code
-        /// </summary>
-        /// <param name="ditBaseAddress">Physical address of DIT (typically in Domain 0)</param>
-        /// <summary>
-        /// Declares where the Domain Information Table lives WITHOUT touching its contents.
-        /// </summary>
-        /// <param name="ditBaseAddress">
-        /// Physical base address of the DIT. Zero is legal and is what the octobus lane uses.
-        /// </param>
-        /// <remarks>
-        /// <para><b>Use this when the GUEST owns the table, and <see cref="SetupDIT"/> when we do.</b></para>
-        /// <see cref="SetupDIT"/> zeroes every 256-byte PCB after setting the base. That is right
-        /// for a lane where the emulator builds the table and DESTRUCTIVE for one where the guest
-        /// wrote it: on the octobus lane SINTRAN writes twelve trap-config words during
-        /// place-domain, and clearing them reproduces the exact <c>THA=0</c> symptom this whole
-        /// change exists to remove - which would read as "the fix did nothing" rather than as a new
-        /// bug. Pinned by
-        /// <c>TestND500_DitBaseZeroIsAValidBase.DeclaringTheBase_DoesNotEraseATableTheGuestWrote</c>.
-        /// </remarks>
-        /// <summary>
         /// Loads this process's domain state (TOS, LL, HL, THA and the trap configuration) from the
         /// domain information table on its OWN process segment, the way the microcode does at
         /// context load.
@@ -1223,12 +1202,33 @@ namespace RetroCore.CPU.ND500
             return true;
         }
 
+        /// <summary>
+        /// Declares where the Domain Information Table lives WITHOUT touching its contents.
+        /// </summary>
+        /// <param name="ditBaseAddress">
+        /// Physical base address of the DIT. Zero is legal and is what the octobus lane uses.
+        /// </param>
+        /// <remarks>
+        /// <para><b>Use this when the GUEST owns the table, and <see cref="SetupDIT"/> when we do.</b></para>
+        /// <see cref="SetupDIT"/> zeroes every 256-byte PCB after setting the base. That is right
+        /// for a lane where the emulator builds the table and DESTRUCTIVE for one where the guest
+        /// wrote it: on the octobus lane SINTRAN writes twelve trap-config words during
+        /// place-domain, and clearing them reproduces the exact <c>THA=0</c> symptom this whole
+        /// change exists to remove - which would read as "the fix did nothing" rather than as a new
+        /// bug. Pinned by
+        /// <c>TestND500_DitBaseZeroIsAValidBase.DeclaringTheBase_DoesNotEraseATableTheGuestWrote</c>.
+        /// </remarks>
         public void DeclareDitBase(uint ditBaseAddress)
         {
             regs.DITBASE = ditBaseAddress;
             regs.DitConfigured = true;
         }
 
+        /// <summary>
+        /// Set up Domain Information Table in memory
+        /// This should be called by the bootloader or OS initialization code
+        /// </summary>
+        /// <param name="ditBaseAddress">Physical address of DIT (typically in Domain 0)</param>
         public void SetupDIT(uint ditBaseAddress)
         {
             regs.DITBASE = ditBaseAddress;

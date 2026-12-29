@@ -363,60 +363,62 @@ namespace RetroCore.CPU.ND500
             }
         }
 
-        /// <summary>
-        /// R2b: the ND-5000/SAMSON process start - the microcode's NEWCNTXT /
-        /// CNTXTLOAD made explicit. Loads the per-process CONTEXT BLOCK from
-        /// ND-500 physical memory (RD,POF space; the emulator's physical path
-        /// routes low addresses to the MPM window) per the word-by-word decode
-        /// in CNTXT-BLOCK-DECODE-2026-07-17.md (load 014751-015015, save
-        /// 014702-014736 symmetric):
-        ///   0x00 P, 0x04 L, 0x08 B, 0x0C R,
-        ///   0x10-0x1C X1-X4 (= I1-I4), 0x20-0x2C A1-A4, 0x30-0x3C E1-E4,
-        ///   0x5C CED (-&gt; MM,DOM), 0x60 CAD (-&gt; MM,ADOM)   [all V]
-        ///   0x40 ST1, 0x44 ST2, 0x48 PS (-&gt; MM,PS + MM,PHS), 0x4C TOS,
-        ///   0x50 LL, 0x54 HL, 0x58 THA,
-        ///   0x5C CED (-&gt; MM,DOM), 0x60 CAD (-&gt; MM,ADOM)   [all V]
-        /// The register order and the byte offsets are the manual's own:
-        /// ND-05.017.01 Appendix A.1 "Context block (Register block)" lists the
-        /// context displacements (P 0B, L 1B, ..., ST1 20B, ST2 21B, PS 22B,
-        /// TOS 23B, LL 24B, HL 25B, THA 26B, CED 27B, CAD 30B), and
-        /// ND-05.009.4 section 16.27 gives the conversion: "Register number*4
-        /// gives displacement relative to the start of the save area". That
-        /// reproduces the anchors exactly (CED 27B -&gt; 0x5C, CAD 30B -&gt; 0x60).
-        /// <para><b>PS is the one that mattered</b> (fixed 2026-07-27)</para>
-        /// PS is the process's index into the physical segment table. Without it
-        /// the started process has no segment at all, so its very first
-        /// instruction fetch has nothing to translate through. The microcode
-        /// loads it at the end of CNTXTLOAD - 015043 NEW_PS_1
-        /// "ALU,A TYP,HW A,SC13 B,X1 D,MM,PS" then 015044 "... D,MM,PHS" - right
-        /// before NEW_CED/NEW_CAD, which we already had. Note TYP,HW: the
-        /// microcode moves a HALFWORD, matching ND-05.020.01 section 6.6, where
-        /// PS and PHS are 13-bit registers.
-        /// <para><b>There is no "enable translation" step - by design</b></para>
-        /// Translation on the ND-5000 is UNCONDITIONAL. ND-05.020.01 section 6.2:
-        /// "The address translation part of the MMS is controlled by the ND-5000
-        /// MMS baby card itself, and not, as in the ND-500/2, by the microprogram.
-        /// The microprogram is only involved by page fault, protect violation,
-        /// memory error, etc." Neither manual documents any MMU-enable bit - not
-        /// in the context block, not in the MMS status register (A.12), and the
-        /// microcode sets none anywhere in NEWCNTXT/CNTXTLOAD/EXECUTE. So a
-        /// process started from a context block runs TRANSLATED from its first
-        /// instruction, which is why this method turns the emulator's separate
-        /// program/data MMU flags on rather than waiting for a step that does not
-        /// exist. Those flags model the ND-500/2 microprogram-controlled case and
-        /// stay meaningful for the ND500 lane; this start path is ND-5000.
-        /// <para>DELIBERATELY NOT loaded (evidence-graded in the decode doc):</para>
-        ///   0x6C/0x70 SC1/SC2 (scratch, SC1 = MON write-back mask observed);
-        ///   0x94-0xBA trap park area; the DIT-based trap enables TRAPSET loads
-        ///   afterwards (DIT @0x80+CED*256 [V offsets, layout beyond decoded
-        ///   cells [?]]). CES (31B) and CAS (32B) have no register in this
-        ///   emulator's file, so they are not loaded either.
-        /// </summary>
-        /// <param name="ctxByteAddress">ND-500 physical BYTE address of the context
-        /// block (NEWCNTXT: 0o4000 + 0o400*(X5CPU+1), computed by the servicer).</param>
-        /// <returns>false when the block is obviously uninitialized (P == 0) -
-        /// emulator guard [D]: the microcode would happily execute at 0; declining
-        /// lets the servicer fall back to the visible placeholder answer.</returns>
+        // About StartProcessFromContextBlock:
+        // <summary>
+        // R2b: the ND-5000/SAMSON process start - the microcode's NEWCNTXT /
+        // CNTXTLOAD made explicit. Loads the per-process CONTEXT BLOCK from
+        // ND-500 physical memory (RD,POF space; the emulator's physical path
+        // routes low addresses to the MPM window) per the word-by-word decode
+        // in CNTXT-BLOCK-DECODE-2026-07-17.md (load 014751-015015, save
+        // 014702-014736 symmetric):
+        //   0x00 P, 0x04 L, 0x08 B, 0x0C R,
+        //   0x10-0x1C X1-X4 (= I1-I4), 0x20-0x2C A1-A4, 0x30-0x3C E1-E4,
+        //   0x5C CED (-> MM,DOM), 0x60 CAD (-> MM,ADOM)   [all V]
+        //   0x40 ST1, 0x44 ST2, 0x48 PS (-> MM,PS + MM,PHS), 0x4C TOS,
+        //   0x50 LL, 0x54 HL, 0x58 THA,
+        //   0x5C CED (-> MM,DOM), 0x60 CAD (-> MM,ADOM)   [all V]
+        // The register order and the byte offsets are the manual's own:
+        // ND-05.017.01 Appendix A.1 "Context block (Register block)" lists the
+        // context displacements (P 0B, L 1B, ..., ST1 20B, ST2 21B, PS 22B,
+        // TOS 23B, LL 24B, HL 25B, THA 26B, CED 27B, CAD 30B), and
+        // ND-05.009.4 section 16.27 gives the conversion: "Register number*4
+        // gives displacement relative to the start of the save area". That
+        // reproduces the anchors exactly (CED 27B -> 0x5C, CAD 30B -> 0x60).
+        // <para><b>PS is the one that mattered</b> (fixed 2026-07-27)</para>
+        // PS is the process's index into the physical segment table. Without it
+        // the started process has no segment at all, so its very first
+        // instruction fetch has nothing to translate through. The microcode
+        // loads it at the end of CNTXTLOAD - 015043 NEW_PS_1
+        // "ALU,A TYP,HW A,SC13 B,X1 D,MM,PS" then 015044 "... D,MM,PHS" - right
+        // before NEW_CED/NEW_CAD, which we already had. Note TYP,HW: the
+        // microcode moves a HALFWORD, matching ND-05.020.01 section 6.6, where
+        // PS and PHS are 13-bit registers.
+        // <para><b>There is no "enable translation" step - by design</b></para>
+        // Translation on the ND-5000 is UNCONDITIONAL. ND-05.020.01 section 6.2:
+        // "The address translation part of the MMS is controlled by the ND-5000
+        // MMS baby card itself, and not, as in the ND-500/2, by the microprogram.
+        // The microprogram is only involved by page fault, protect violation,
+        // memory error, etc." Neither manual documents any MMU-enable bit - not
+        // in the context block, not in the MMS status register (A.12), and the
+        // microcode sets none anywhere in NEWCNTXT/CNTXTLOAD/EXECUTE. So a
+        // process started from a context block runs TRANSLATED from its first
+        // instruction, which is why this method turns the emulator's separate
+        // program/data MMU flags on rather than waiting for a step that does not
+        // exist. Those flags model the ND-500/2 microprogram-controlled case and
+        // stay meaningful for the ND500 lane; this start path is ND-5000.
+        // <para>DELIBERATELY NOT loaded (evidence-graded in the decode doc):</para>
+        //   0x6C/0x70 SC1/SC2 (scratch, SC1 = MON write-back mask observed);
+        //   0x94-0xBA trap park area; the DIT-based trap enables TRAPSET loads
+        //   afterwards (DIT @0x80+CED*256 [V offsets, layout beyond decoded
+        //   cells [?]]). CES (31B) and CAS (32B) have no register in this
+        //   emulator's file, so they are not loaded either.
+        // </summary>
+        // <param name="ctxByteAddress">ND-500 physical BYTE address of the context
+        // block (NEWCNTXT: 0o4000 + 0o400*(X5CPU+1), computed by the servicer).</param>
+        // <returns>false when the block is obviously uninitialized (P == 0) -
+        // emulator guard [D]: the microcode would happily execute at 0; declining
+        // lets the servicer fall back to the visible placeholder answer.</returns>
+
         /// <summary>
         /// Renders one context block as text, field by field, reading ND-500 physical memory.
         /// </summary>
@@ -878,7 +880,6 @@ namespace RetroCore.CPU.ND500
         /// </para>
         /// </remarks>
         /// <param name="ctxByteAddress">ND-500 PHYSICAL byte address of the context block.</param>
-        /// <param name="ctxByteAddress">Physical byte address of the context block.</param>
         /// <param name="overrideP">
         /// When set, written to the P slot instead of <c>regs.PC</c>. This exists for ONE reason:
         /// a process that parked on a RETRYABLE fault must resume ON the faulting instruction, and

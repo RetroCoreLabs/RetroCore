@@ -11,7 +11,7 @@ namespace RetroCore.CPU.ND500
     {
         /// <summary>
         /// CedGet (ced=:) - Store CED register
-        /// Operation: CED -> <dest>
+        /// Operation: CED -&gt; &lt;dest&gt;
         /// Reference: ND-500 Reference Manual, Chapter 10
         /// </summary>
         void CedGet()

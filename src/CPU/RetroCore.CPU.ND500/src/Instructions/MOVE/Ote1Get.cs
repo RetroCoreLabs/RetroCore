@@ -11,7 +11,7 @@ namespace RetroCore.CPU.ND500
     {
         /// <summary>
         /// Ote1Get (ote1=:) - Store OTE1 register
-        /// Operation: OTE1 -> <dest>
+        /// Operation: OTE1 -&gt; &lt;dest&gt;
         /// Reference: ND-500 Reference Manual, Chapter 10
         /// </summary>
         void Ote1Get()

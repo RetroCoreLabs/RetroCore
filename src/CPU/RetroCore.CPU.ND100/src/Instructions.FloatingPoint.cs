@@ -150,7 +150,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// FAD - Add to floating accumulator
         /// Code: 100 000
-        /// Format: FAD<address mode> <disp.>
+        /// Format: FAD&lt;address mode&gt; &lt;disp.&gt;
         ///
         /// The contents of the effective location and the two following locations are added to the floating accumulator with the result in the floating accumulator.
         ///
@@ -194,7 +194,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// FSB - Subtract from floating accumulator (REG - MEM)
         /// Code: 104 000
-        /// Format: FSB<address mode> <disp>
+        /// Format: FSB&lt;address mode&gt; &lt;disp&gt;
         ///
         /// The contents of the effective location and the two following locations are subtracted from the floating accumulator with the result in the floating accumulator.
         /// 
@@ -238,7 +238,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// FMU  - Multiply floating accumulator
         /// Code: 110000
-        /// Format: FMU<address mode> <disp.>
+        /// Format: FMU&lt;address mode&gt; &lt;disp.&gt;
         ///
         /// The contents of the floating accumulator are multiplied with the number in the effective floating word locations with the result in the floating accumulator.
         ///
@@ -282,7 +282,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// FDV - Divide floating accumulator
         /// Code: 114000
-        /// Format: FDV<address mode> <disp.>
+        /// Format: FDV&lt;address mode&gt; &lt;disp.&gt;
         ///
         /// The contents of the floating accumulator are divided by the number in the effective floating word locations.Result in floating accumulator.
         /// If division by zero is attempted, the error indicator Z is set to one.

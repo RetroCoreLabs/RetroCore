@@ -278,10 +278,10 @@ namespace RetroCore.CPU.ND100
 
 
     /// <summary>
-    /// The SkipCondition field specifies one of sight conditions between the registers<dr> and<sr>.
+    /// The SkipCondition field specifies one of sight conditions between the registers&lt;dr&gt; and&lt;sr&gt;.
     /// If the specified condition is true, the next instruction is skipped.If not, the next instruction is not skipped.
     /// 
-    /// The registers <dr> (destination register) and <sr> (source register) are specified as for register operation registers.
+    /// The registers &lt;dr&gt; (destination register) and &lt;sr&gt; (source register) are specified as for register operation registers.
     /// 
     /// The SKP conditions test the result of the arithmetic
     /// 
@@ -340,7 +340,7 @@ namespace RetroCore.CPU.ND100
 
         /// <summary>
         /// Less than.
-        /// (dr) — (sr) < 0.
+        /// (dr) — (sr) &lt; 0.
         /// The contents of the source and destination registers are treated as signed numbers.
         /// Overflow is not taken care of.
         ///
@@ -350,7 +350,7 @@ namespace RetroCore.CPU.ND100
 
         /// <summary>
         /// Less than.
-        /// (dr) — (sr) < 0.
+        /// (dr) — (sr) &lt; 0.
         /// The contents of the destination and source registers are treated as signed numbers.
         /// Overflow is taken care of.
         ///
@@ -360,7 +360,7 @@ namespace RetroCore.CPU.ND100
 
         /// <summary>
         /// Magnitude less than.
-        /// (dr) — (sr) < 0.
+        /// (dr) — (sr) &lt; 0.
         /// The contents of the source and destination registers are treated as unsigned magnitudes, where 000 000 is the lowest number and 177 777 is the highest number.
         /// Overflow is taken care of.
         ///

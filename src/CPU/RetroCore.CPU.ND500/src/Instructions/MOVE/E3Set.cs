@@ -11,7 +11,7 @@ namespace RetroCore.CPU.ND500
     {
         /// <summary>
         /// E3Set (e3:=) - Load E3 register
-        /// Operation: <source> -> regs.E3
+        /// Operation: &lt;source&gt; -&gt; regs.E3
         /// Reference: ND-500 Reference Manual, Chapter 10
         /// </summary>
         void E3Set()

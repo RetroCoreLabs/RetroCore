@@ -61,7 +61,7 @@ namespace RetroCore.Machines.ND100.Utilities.FileLoader
 
 
         /// <summary>
-        /// Stream containing <Count> 16-bit words. Big endian format.
+        /// Stream containing &lt;Count&gt; 16-bit words. Big endian format.
         /// </summary>
         public MemoryStream Code;
         

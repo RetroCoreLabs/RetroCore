@@ -11,7 +11,7 @@ namespace RetroCore.CPU.ND500
     {
         /// <summary>
         /// Ote1Set (ote1:=) - Load OTE1 register
-        /// Operation: <source> -> OTE1
+        /// Operation: &lt;source&gt; -&gt; OTE1
         /// Reference: ND-500 Reference Manual, Chapter 10
         /// </summary>
         void Ote1Set()

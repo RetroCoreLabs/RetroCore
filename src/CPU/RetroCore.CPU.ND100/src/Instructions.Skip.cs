@@ -45,11 +45,11 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// SKP - Skip next instruction if specified condition is true. 
         /// Code: 140 000
-        /// Format: SKP<dr> <cond.> <sr>
+        /// Format: SKP&lt;dr&gt; &lt;cond.&gt; &lt;sr&gt;
         /// 
-        /// The cond.field specifies one of sight conditions between the registers <dr> and<sr>.
+        /// The cond.field specifies one of sight conditions between the registers &lt;dr&gt; and&lt;sr&gt;.
         /// If the specified condition is true, the next instruction is skipped. If not, the next instruction is not skipped. 
-        /// The registers <dr> (destination register) and <sr> (source register) are specified as for register operation registers.
+        /// The registers &lt;dr&gt; (destination register) and &lt;sr&gt; (source register) are specified as for register operation registers.
         /// 
         /// Note that bits 6 and 7 are both zero.Otherwise, the instruction would belong to the EXTended instructions. See Section 3.2.2.3.2.
         ///

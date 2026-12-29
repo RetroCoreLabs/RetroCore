@@ -636,7 +636,7 @@ namespace RetroCore.Buses.NDBus
         // and it was off-by-one anyway (ushort[BUFFER_MAX] with a mask allowing index 1023).
 
         int _clockspeed = 0;
-        SCSIHDDMicropolis[] SCSIDisks;
+        SCSIFullDevice[] SCSIDisks;
 
         /// <summary>
         /// The Tandberg TDC 3600 streamers, one per unit made a tape with
@@ -811,7 +811,7 @@ namespace RetroCore.Buses.NDBus
             {
                 // Take the power-on disk off the bus first: two targets on one id would
                 // both answer its selection.
-                SCSIHDDMicropolis hdd = SCSIDisks[unit];
+                SCSIFullDevice hdd = SCSIDisks[unit];
                 if (hdd != null)
                 {
                     scsi_bus.RemoveDevice(hdd);
@@ -908,7 +908,7 @@ namespace RetroCore.Buses.NDBus
             _clockspeed = clockSpeed;
 
             // Create array to keep pointers to the SCSI disks
-            SCSIDisks = new SCSIHDDMicropolis[maxunits];
+            SCSIDisks = new SCSIFullDevice[maxunits];
             // ... and to the streamers, and the type set for each unit (all "not set")
             SCSITapes = new SCSITapeTandbergTDC3600[maxunits];
             _unitType = new ScsiUnitType[maxunits];
@@ -952,7 +952,7 @@ namespace RetroCore.Buses.NDBus
         {
             for (int u = 0; u < SCSIDisks.Length; u++)
             {
-                SCSIHDDMicropolis hdd = SCSIDisks[u];
+                SCSIFullDevice hdd = SCSIDisks[u];
                 if (hdd == null) continue;
                 hdd.BlockReadCallback = BlockReadCallback;
                 hdd.BlockWriteCallback = BlockWriteCallback;

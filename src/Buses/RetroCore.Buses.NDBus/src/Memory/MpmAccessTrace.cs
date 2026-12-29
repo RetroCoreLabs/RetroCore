@@ -216,7 +216,7 @@ namespace RetroCore.Buses.NDBus.Memory
         public delegate void Nd100RegsSupplier(out uint xb, out uint al);
 
         /// <summary>
-        /// Optional register stamper. Null (the default) leaves <see cref="Entry.HasRegs"/> false
+        /// Optional register stamper. Null (the default) leaves <c>Entry.HasRegs</c> false
         /// and both packed words 0 - the behaviour before this existed.
         ///
         /// WHY: the PC names WHO wrote a cell. For a block-copy loop that is not the question -
@@ -288,7 +288,7 @@ namespace RetroCore.Buses.NDBus.Memory
         /// Requested ring size (kept small by default - "the last ~100"). Rounded UP
         /// to the next power of two so the slot index is a cheap AND, not a modulo.
         /// </param>
-        public MpmAccessTrace(int capacity = 128, string label = null)
+        public MpmAccessTrace(int capacity = 128, string? label = null)
         {
             Label = label;
             int cap = RoundUpPow2(capacity < 8 ? 8 : capacity);

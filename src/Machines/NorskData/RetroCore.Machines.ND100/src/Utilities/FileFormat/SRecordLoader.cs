@@ -4,8 +4,6 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
-using System;
-using System.Collections.Generic;
 using System.IO;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 using static System.Runtime.InteropServices.JavaScript.JSType;

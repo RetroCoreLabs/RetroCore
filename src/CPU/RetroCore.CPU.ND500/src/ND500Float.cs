@@ -203,10 +203,10 @@ namespace RetroCore.CPU.ND500
         }
 
         /// <summary>
-        /// Full-range host double -> ND-500 NATIVE single. Mirrors the C reference
+        /// Full-range host double -&gt; ND-500 NATIVE single. Mirrors the C reference
         /// nd500_native_single_from_double(). Reports FU/FO by the native exponent
-        /// range (e_field > 511 => overflow -> max magnitude; e_field < 1 => underflow
-        /// -> zero, keeping sign). Reference: ND-500 Reference Manual section 2.5.1.4
+        /// range (e_field &gt; 511 =&gt; overflow -&gt; max magnitude; e_field &lt; 1 =&gt; underflow
+        /// -&gt; zero, keeping sign). Reference: ND-500 Reference Manual section 2.5.1.4
         /// and the FU/FO trap definitions.
         /// </summary>
         public static ND500Float FromDoubleNative(double value, out bool overflow, out bool underflow)
@@ -437,9 +437,9 @@ namespace RetroCore.CPU.ND500
         }
 
         /// <summary>
-        /// Full-range host double -> ND-500 NATIVE double. Mirrors the C reference
+        /// Full-range host double -&gt; ND-500 NATIVE double. Mirrors the C reference
         /// nd500_native_double_from_double(). Reports FU/FO by the native exponent range
-        /// (e_field > 511 => overflow -> max magnitude; e_field < 1 => underflow -> zero,
+        /// (e_field &gt; 511 =&gt; overflow -&gt; max magnitude; e_field &lt; 1 =&gt; underflow -&gt; zero,
         /// keeping sign). Reference: ND-500 Reference Manual section 2.5.3.6.
         /// </summary>
         public static ND500Double FromDoubleNative(double value, out bool overflow, out bool underflow)

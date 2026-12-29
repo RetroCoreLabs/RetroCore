@@ -128,7 +128,7 @@ namespace RetroCore.CPU.ND500
 
         /// <summary>
         /// Read byte from MPM via Port B (ND-500 side).
-        /// Address should have bit 31 set; offset is address & 0x7FFFFFFF.
+        /// Address should have bit 31 set; offset is address &amp; 0x7FFFFFFF.
         /// </summary>
         /// <param name="offset">Offset into MPM (0 to mpmSize-1)</param>
         /// <returns>Byte value at offset</returns>
@@ -136,7 +136,7 @@ namespace RetroCore.CPU.ND500
 
         /// <summary>
         /// Write byte to MPM via Port B (ND-500 side).
-        /// Address should have bit 31 set; offset is address & 0x7FFFFFFF.
+        /// Address should have bit 31 set; offset is address &amp; 0x7FFFFFFF.
         /// </summary>
         /// <param name="offset">Offset into MPM (0 to mpmSize-1)</param>
         /// <param name="value">Value to write</param>

@@ -79,7 +79,7 @@ namespace RetroCore.Buses.NDBus.Telnet
         /// No longer needed - connections are handled automatically by dedicated threads
         /// Maintained for backward compatibility
         /// </summary>
-        public void ClockTick()
+        public override void ClockTick()
         {
             // Phase 2: This method is now a no-op since all operations are thread-driven
             // Maintained for backward compatibility with existing code
@@ -88,7 +88,7 @@ namespace RetroCore.Buses.NDBus.Telnet
         /// <summary>
         /// Send single byte - uses high-performance Channel communication
         /// </summary>
-        public bool SendByte(byte data)
+        public override bool SendByte(byte data)
         {
             return SendBytes(new byte[] { data });
         }

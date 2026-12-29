@@ -11,7 +11,7 @@ namespace RetroCore.CPU.ND500
     {
         /// <summary>
         /// LGet (l=:) - Store L register
-        /// Operation: L -> <dest>
+        /// Operation: L -&gt; &lt;dest&gt;
         /// Reference: ND-500 Reference Manual, Chapter 10
         /// </summary>
         void LGet()

@@ -1013,8 +1013,8 @@ namespace RetroCore.CPU.ND500.Sintran.FileSystem
 
         /// <summary>
         /// Adjust a DateTime to be within the valid ND date range (1950-2013).
-        /// Subtracts 10 years repeatedly for dates > 2013.
-        /// Adds 10 years repeatedly for dates < 1950.
+        /// Subtracts 10 years repeatedly for dates &gt; 2013.
+        /// Adds 10 years repeatedly for dates &lt; 1950.
         /// </summary>
         private static DateTime AdjustYearForNDDate(DateTime dt)
         {

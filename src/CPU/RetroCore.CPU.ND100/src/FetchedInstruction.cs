@@ -53,7 +53,7 @@ namespace RetroCore.CPU.ND100
         public SkipCondition skpCondition;
 
         // Bit Operation Instruction
-        public byte bopBN; /// The specified bit to be manipulated is specified by the <bn> field 
+        public byte bopBN; /// The specified bit to be manipulated is specified by the &lt;bn&gt; field 
 		public BOPStatusRegister bopStatusRegister; // Used when roDst == INVALID
 
         // Register Block and Inter-Level Register instructions

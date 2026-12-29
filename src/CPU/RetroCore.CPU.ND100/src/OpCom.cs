@@ -440,7 +440,7 @@ namespace RetroCore.CPU.ND100
 
         /// <summary>
         /// Delegate for device boot operations.
-        /// Called by the $ / & load command when a device address is specified.
+        /// Called by the $ / &amp; load command when a device address is specified.
         ///
         /// The machine layer should wire this up to route to the correct device controller
         /// (floppy, SMD, SCSI, HDLC, paper tape, etc.) based on the load code.
@@ -475,7 +475,7 @@ namespace RetroCore.CPU.ND100
 
         /// <summary>
         /// Set by the machine layer to handle device boot requests.
-        /// If null, device boot is not available and $ / & prints '?'.
+        /// If null, device boot is not available and $ / &amp; prints '?'.
         /// </summary>
         public DeviceBootDelegate OnDeviceBoot { get; set; }
 
@@ -1217,7 +1217,7 @@ namespace RetroCore.CPU.ND100
         }
 
         /// <summary>
-        /// '<' handler — start memory dump (set lower address).
+        /// '&lt;' handler — start memory dump (set lower address).
         ///
         /// Microcode ANGBR at CS 002632-002636:
         ///   1. Check SCRAM (CS 002632): "AB,SCRAM ALUF,PASSD ALUD,NONE COND,F=0"
@@ -1230,7 +1230,7 @@ namespace RetroCore.CPU.ND100
         ///   5. Clear OCTNR = 0 (CS 002636): "AB,OCTNR ALUF,ZERO COMM,EWRF JMP CONT"
         ///      Resets OCTNR so the next typed number becomes the upper bound.
         ///
-        /// The upper address is entered after '<' and before CR.
+        /// The upper address is entered after '&lt;' and before CR.
         /// When CR is received, the CR handler (CS 002641) checks DUMPF and starts the dump.
         /// </summary>
         private void HandleAngleBracket()
@@ -1376,7 +1376,7 @@ namespace RetroCore.CPU.ND100
         }
 
         /// <summary>
-        /// '$' or '&' handler — binary/bootstrap load.
+        /// '$' or '&amp;' handler — binary/bootstrap load.
         ///
         /// Microcode DOLOA/ETLOA at CS 002205:
         ///   Reads OCTNR as load code. If 0 (no number entered), uses ALD register.
@@ -1944,10 +1944,10 @@ namespace RetroCore.CPU.ND100
 
         /// <summary>
         /// RD command: dump working registers for program levels.
-        /// Format: xx<yyRD — dump levels xx through yy.
+        /// Format: xx&lt;yyRD — dump levels xx through yy.
         /// If no range given, dump level 0.
         /// Prints STS, D, P, B, L, A, T, X for each level.
-        /// Ref: OPCOM-COMMAND-REFERENCE.md "Register Dump (xx<yyRD)"
+        /// Ref: OPCOM-COMMAND-REFERENCE.md "Register Dump (xx&lt;yyRD)"
         /// </summary>
         private void HandleRegisterDump()
         {
@@ -2010,9 +2010,9 @@ namespace RetroCore.CPU.ND100
 
         /// <summary>
         /// RDE command: dump scratch registers for program levels.
-        /// Format: xx<yyRDE — dump levels xx through yy.
+        /// Format: xx&lt;yyRDE — dump levels xx through yy.
         /// Intended for microprogram debugging.
-        /// Ref: OPCOM-COMMAND-REFERENCE.md "Scratch Register Dump (xx<yyRDE)"
+        /// Ref: OPCOM-COMMAND-REFERENCE.md "Scratch Register Dump (xx&lt;yyRDE)"
         /// </summary>
         private void HandleScratchRegisterDump()
         {

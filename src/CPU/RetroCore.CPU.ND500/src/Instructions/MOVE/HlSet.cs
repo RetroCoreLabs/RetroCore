@@ -11,7 +11,7 @@ namespace RetroCore.CPU.ND500
     {
         /// <summary>
         /// HlSet (hl:=) - Load HL register
-        /// Operation: <source> -> HL
+        /// Operation: &lt;source&gt; -&gt; HL
         /// Reference: ND-500 Reference Manual, Chapter 10
         /// </summary>
         void HlSet()

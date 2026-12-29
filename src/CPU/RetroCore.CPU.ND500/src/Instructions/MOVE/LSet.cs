@@ -11,7 +11,7 @@ namespace RetroCore.CPU.ND500
     {
         /// <summary>
         /// LSet (l:=) - Load L register
-        /// Operation: <source> -> L
+        /// Operation: &lt;source&gt; -&gt; L
         /// Reference: ND-500 Reference Manual, Chapter 10
         /// </summary>
         void LSet()

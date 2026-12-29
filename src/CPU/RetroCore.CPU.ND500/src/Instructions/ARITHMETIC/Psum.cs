@@ -16,7 +16,7 @@ namespace RetroCore.CPU.ND500
         /// <summary>
         /// PSUM - Sum of products
         /// 
-        /// Format: tn PSUM <x/r/t>, <y/r/t>
+        /// Format: tn PSUM &lt;x/r/t&gt;, &lt;y/r/t&gt;
         /// 
         /// Assembly:
         ///   BYn PSUM (byte add and multiply)         Hex 0xFCF8+(n-1)
@@ -26,10 +26,10 @@ namespace RetroCore.CPU.ND500
         ///   Dn  PSUM (double float add and multiply) Hex 0xFD08+(n-1)
         /// 
         /// Operation:
-        ///   <x> * <y> + Rn → Rn
+        ///   &lt;x&gt; * &lt;y&gt; + Rn → Rn
         /// 
         /// Description:
-        ///   The <x> operand is multiplied by the <y> operand and the product 
+        ///   The &lt;x&gt; operand is multiplied by the &lt;y&gt; operand and the product 
         ///   is added to the contents of the specified register.
         ///   This is useful for computing dot products and accumulating sums.
         /// 

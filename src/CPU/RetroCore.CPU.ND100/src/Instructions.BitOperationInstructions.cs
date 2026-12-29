@@ -55,7 +55,7 @@ namespace RetroCore.CPU.ND100
         // Four sub-instructions are available to test the setting of the specified bit.
 
         /// <summary>
-        /// BSKP ZRO <bn> <dr>
+        /// BSKP ZRO &lt;bn&gt; &lt;dr&gt;
         /// Skip next instruction if bit = O.
         /// </summary>
         public void BSKP_ZRO()
@@ -78,7 +78,7 @@ namespace RetroCore.CPU.ND100
 
 
         /// <summary>
-        /// BSKP ONE <bn> <dr>
+        /// BSKP ONE &lt;bn&gt; &lt;dr&gt;
         /// Skip next instruction if bit = I
         /// </summary>
         public void BSKP_ONE()
@@ -99,7 +99,7 @@ namespace RetroCore.CPU.ND100
         }
 
         /// <summary>
-        /// BSKP BCM <bn> <dr>
+        /// BSKP BCM &lt;bn&gt; &lt;dr&gt;
         /// Skip next instruction if bito = K 
         /// </summary>
         public void BSKP_BCM()
@@ -121,7 +121,7 @@ namespace RetroCore.CPU.ND100
         }
 
         /// <summary>
-        /// BSKP BAC <bn> <dr>
+        /// BSKP BAC &lt;bn&gt; &lt;dr&gt;
         /// Skip next instruction if bit = K
         /// </summary>
         public void BSKP_BAC()
@@ -149,8 +149,8 @@ namespace RetroCore.CPU.ND100
 
 
         /// <summary>
-        /// BSET ZRO <bn> <dr>
-        /// bit <- 0
+        /// BSET ZRO &lt;bn&gt; &lt;dr&gt;
+        /// bit &lt;- 0
         /// </summary>
         public void BSET_ZRO()
         {
@@ -169,8 +169,8 @@ namespace RetroCore.CPU.ND100
 
 
         /// <summary>
-        /// BSET ONE <bn><dr>
-        /// bit <- 1
+        /// BSET ONE &lt;bn&gt;&lt;dr&gt;
+        /// bit &lt;- 1
         /// </summary>
         public void BSET_ONE()
         {
@@ -188,8 +188,8 @@ namespace RetroCore.CPU.ND100
         }
 
         /// <summary>
-        /// BSET BCM <bn> <dr>
-        /// bit <- bito, complement bit
+        /// BSET BCM &lt;bn&gt; &lt;dr&gt;
+        /// bit &lt;- bito, complement bit
         /// </summary>
         public void BSET_BCM()
         {
@@ -209,8 +209,8 @@ namespace RetroCore.CPU.ND100
         }
 
         /// <summary>
-        /// BSET BAC <bn> <dr>
-        /// bit <- K
+        /// BSET BAC &lt;bn&gt; &lt;dr&gt;
+        /// bit &lt;- K
         /// </summary>
         public void BSET_BAC()
         {
@@ -239,8 +239,8 @@ namespace RetroCore.CPU.ND100
 
 
         /// <summary>
-        /// BSTA <bn> <dr>
-        /// bit <- k , K = 0/false
+        /// BSTA &lt;bn&gt; &lt;dr&gt;
+        /// bit &lt;- k , K = 0/false
         /// Store and clear K
         /// </summary>
         public void BSTA()
@@ -263,7 +263,7 @@ namespace RetroCore.CPU.ND100
 
 
         /// <summary>
-        /// BSTC <bn> <dr>
+        /// BSTC &lt;bn&gt; &lt;dr&gt;
         /// bit = /K, K = 1/true
         /// Store and complement and set K
         /// </summary>
@@ -284,8 +284,8 @@ namespace RetroCore.CPU.ND100
 
         }
         /// <summary>
-        /// BLDA <bn> <dr>
-        /// K <-bit
+        /// BLDA &lt;bn&gt; &lt;dr&gt;
+        /// K &lt;-bit
         /// Load
         /// </summary>
         public void BLDA()
@@ -303,7 +303,7 @@ namespace RetroCore.CPU.ND100
         }
 
         /// <summary>
-        /// BLDC <bn> <dr>
+        /// BLDC &lt;bn&gt; &lt;dr&gt;
         /// K = /bit
         /// Load complement
         /// </summary>
@@ -321,8 +321,8 @@ namespace RetroCore.CPU.ND100
         }
 
         /// <summary>
-        /// BANC <bn> <dr>
-        /// K <- (/bit AND K)
+        /// BANC &lt;bn&gt; &lt;dr&gt;
+        /// K &lt;- (/bit AND K)
         /// 
         /// Logical AND complement
         /// </summary>
@@ -344,8 +344,8 @@ namespace RetroCore.CPU.ND100
         }
 
         /// <summary>
-        /// BORC <bn> <dr>
-        /// K <- (/bit OR K)
+        /// BORC &lt;bn&gt; &lt;dr&gt;
+        /// K &lt;- (/bit OR K)
         /// 
         /// Logical OR complement
         /// </summary>
@@ -367,8 +367,8 @@ namespace RetroCore.CPU.ND100
         }
 
         /// <summary>
-        /// BAND <bn> <dr>
-        /// K <- (bit AND K)
+        /// BAND &lt;bn&gt; &lt;dr&gt;
+        /// K &lt;- (bit AND K)
         /// Logical AND
         /// </summary>
         public void BAND()
@@ -390,8 +390,8 @@ namespace RetroCore.CPU.ND100
         }
 
         /// <summary>
-        /// BORA <bn> <dr>
-        /// K <- bit V K
+        /// BORA &lt;bn&gt; &lt;dr&gt;
+        /// K &lt;- bit V K
         /// Logical OR
         /// </summary>
         public void BORA()

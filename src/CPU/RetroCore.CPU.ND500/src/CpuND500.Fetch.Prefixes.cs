@@ -27,7 +27,7 @@ namespace RetroCore.CPU.ND500
         /// - Bytes 4-7: Base address (element 0)
         /// - Index from I1-I4 register (specified by DescRegister)
         /// - Final address = base + (index * element_size)
-        /// - Bounds check: if (index < 0 || index >= length) → DR trap
+        /// - Bounds check: if (index &lt; 0 || index &gt;= length) → DR trap
         ///
         /// Reference: instructions.md - "A descriptor is used for addressing arrays and strings"
         /// </summary>

@@ -73,7 +73,7 @@ namespace RetroCore.CPU.ND100.Lib
             return dt;
         }
 
-        // <summary>
+        /// <summary>
         /// Convert DateTime to ndtime (packed 32-bit datetime format)
         /// 
         /// NDTime Format (32-bit packed integer):

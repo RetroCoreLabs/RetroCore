@@ -765,7 +765,7 @@ namespace RetroCore.CPU.ND500
         /// program never touched are not written, which is what keeps a sparsely-written output
         /// file honest.
         /// </remarks>
-        public int WriteBackFileSegment(byte domain, uint segment, string hostPath = null)
+        public int WriteBackFileSegment(byte domain, uint segment, string? hostPath = null)
         {
             GrowableSegment g = GrowableFind(domain, segment);
             if (g == null || !g.Writable) return 0;   // not ours, or read-only: nothing to flush

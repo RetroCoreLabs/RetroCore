@@ -11,7 +11,7 @@ namespace RetroCore.CPU.ND500
     {
         /// <summary>
         /// LlGet (ll=:) - Store LL register
-        /// Operation: LL -> <dest>
+        /// Operation: LL -&gt; &lt;dest&gt;
         /// Reference: ND-500 Reference Manual, Chapter 10
         /// </summary>
         void LlGet()

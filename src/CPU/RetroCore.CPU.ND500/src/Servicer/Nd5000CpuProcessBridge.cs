@@ -18,7 +18,7 @@ namespace RetroCore.CPU.ND500.Servicer
     /// CPU is answered by the REAL octobus mailbox transport instead of a hand-written stub.
     /// </summary>
     /// <remarks>
-    /// <para><b>What this replaces</b></para>
+    /// <para><b>What this replaces</b>
     /// The swapper diagnostic used to answer MON 377B by poking two words
     /// (message control word + source address) straight into memory. That stub encodes an
     /// ASSUMPTION about the answer shape. This bridge instead builds the MOCALL stop record
@@ -368,7 +368,7 @@ namespace RetroCore.CPU.ND500.Servicer
         /// <returns><c>true</c> - the start is taken, so the servicer leaves the message WAITING
         /// and the process's next stop answers it.</returns>
         /// <remarks>
-        /// <para><b>Why the poll, and not the carved dispatch slot</b></para>
+        /// <para><b>Why the poll, and not the carved dispatch slot</b>
         /// The carve (see <c>MsgDispatchCarveTests</c>) establishes that <c>MSG_00</c> at
         /// 0o15224 is indexed by MICFU, that MSG_START 0o15671 reaches NEWCNTXT 0o14660 and
         /// CNTXTLOAD 0o14742, and that the pre-dispatch words address the message through
@@ -390,7 +390,7 @@ namespace RetroCore.CPU.ND500.Servicer
         /// </description></item>
         /// </list>
         /// </para>
-        /// <para><b>What the poll needs</b></para>
+        /// <para><b>What the poll needs</b>
         /// Only that the message is claimable. The servicer sets <c>N5STA = 2</c> (WAITING,
         /// "in process") when it takes the message off the chain, and the microcode's IDLE poll
         /// only picks up a message at <c>N5STA = 1</c> - so without restoring it the CPU spins
@@ -521,16 +521,6 @@ namespace RetroCore.CPU.ND500.Servicer
         }
 
         /// <summary>
-        /// 24B 3MONCO: apply SINTRAN's answer to the parked process - write-back pairs into
-        /// process memory, FUNCV into X1, KFLIP into K - and flag the resume.
-        /// </summary>
-        /// <param name="msgByteAddress">The activation message address.</param>
-        /// <param name="funcv">FUNCV value, delivered in X1.</param>
-        /// <param name="kFlag">KFLIP value, delivered in the K flag.</param>
-        /// <param name="writeBackAddresses">Addresses to write back into process memory.</param>
-        /// <param name="writeBackValues">Values matching <paramref name="writeBackAddresses"/>.</param>
-        /// <returns><c>true</c> when the parked CPU was armed to resume.</returns>
-        /// <summary>
         /// Reads a run of bytes out of the running process's DATA space, through its MMU.
         /// </summary>
         /// <param name="logicalAddress">ND-500 data-space logical address of the first byte.</param>
@@ -552,7 +542,7 @@ namespace RetroCore.CPU.ND500.Servicer
         /// console printed structured garbage, because our engine plays the microcode's role on
         /// this lane and filling ABUFA is therefore our obligation.
         /// </para>
-        /// <para><b>Per byte, deliberately</b></para>
+        /// <para><b>Per byte, deliberately</b>
         /// Same discipline as the classic bridge: a buffer is an arbitrary byte range that may
         /// straddle a page, so translating once for the whole range works until it does not. The
         /// translation used is the one this bridge ALREADY relies on to read monitor-call argument
@@ -579,6 +569,16 @@ namespace RetroCore.CPU.ND500.Servicer
             return true;
         }
 
+        /// <summary>
+        /// 24B 3MONCO: apply SINTRAN's answer to the parked process - write-back pairs into
+        /// process memory, FUNCV into X1, KFLIP into K - and flag the resume.
+        /// </summary>
+        /// <param name="msgByteAddress">The activation message address.</param>
+        /// <param name="funcv">FUNCV value, delivered in X1.</param>
+        /// <param name="kFlag">KFLIP value, delivered in the K flag.</param>
+        /// <param name="writeBackAddresses">Addresses to write back into process memory.</param>
+        /// <param name="writeBackValues">Values matching <paramref name="writeBackAddresses"/>.</param>
+        /// <returns><c>true</c> when the parked CPU was armed to resume.</returns>
         public bool OnMonitorCallRestart(uint msgByteAddress, uint funcv, bool kFlag,
             uint[] writeBackAddresses, uint[] writeBackValues)
         {

@@ -798,9 +798,9 @@ namespace RetroCore.Buses.NDBus
     /// At the same address, the disk can be one of 4 different devices
     /// 
     /// SMD 10 MHZ DISC CONTR.   1   1540   1547     17    Overlaps with (Cards 3018 and 3019)
-    /// SMD 15 MHZ DISC CONTR.   1   1540   1547     17  <== This is the controller it currently identifies as "NEW" (Cards 3043 and 3044)
-    /// ECC DISC CONTR, Nord-10  1   1540   1547     17  <== This is the controller it currently identifies as "OLD"
-    /// BIG DISC CONTR, Nord-10  1   1540   1547     17  <== 
+    /// SMD 15 MHZ DISC CONTR.   1   1540   1547     17  &lt;== This is the controller it currently identifies as "NEW" (Cards 3043 and 3044)
+    /// ECC DISC CONTR, Nord-10  1   1540   1547     17  &lt;== This is the controller it currently identifies as "OLD"
+    /// BIG DISC CONTR, Nord-10  1   1540   1547     17  &lt;== 
     ///
     /// SMD, Storage Module Driver, one of the types of disks used by ND computers.
     /// 

@@ -36,10 +36,10 @@ namespace RetroCore.Machines.ND500.Shell
     public partial class Nd500MachineShell
     {
         /// <summary>Reported when MODE is given no file name.</summary>
-        public const string MsgFileNameMissing = "FILE NAME MISSING";
+        public new const string MsgFileNameMissing = "FILE NAME MISSING";
 
         /// <summary>Reported when the named script does not exist.</summary>
-        public const string MsgNoSuchFileName = "NO SUCH FILE NAME";
+        public new const string MsgNoSuchFileName = "NO SUCH FILE NAME";
 
         /// <summary>Reported when the script exists but cannot be read.</summary>
         public const string MsgCannotReadFile = "CANNOT READ FILE";

@@ -208,7 +208,6 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
         /// The transfer counter must be loaded prior to issuing the command. If the transfer counter  is loaded with all zeros, the timeout logic in the chip is disabled, and the chip will not automatically
         /// abort the command due to no response
         /// </summary>
-        /// </summary>
         public uint TransferCounter;
         internal SCSIControl phase;
         internal bool sbx;

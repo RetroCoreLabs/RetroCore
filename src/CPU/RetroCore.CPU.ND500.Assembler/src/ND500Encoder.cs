@@ -20,7 +20,7 @@ namespace RetroCore.CPU.ND500.Assembler
 		/// <summary>
 		/// Encode a parsed statement to machine code bytes
 		/// </summary>
-		public static byte[] Encode(ParsedStatement parsed, Dictionary<string, ulong> symbolTable = null)
+		public static byte[] Encode(ParsedStatement parsed, Dictionary<string, ulong>? symbolTable = null)
 		{
 			// Find instruction definition in opcode table
 			var instruction = OpcodeTable.FindInstruction(parsed.Mnemonic, parsed.DataType, parsed.RegisterNumber);
