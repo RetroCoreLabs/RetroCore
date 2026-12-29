@@ -65,6 +65,8 @@
     href: ../../Chips/RetroCore.Chips.Atari/README.md
   - name: RetroCore.Chips.Cirrus
     href: ../../Chips/RetroCore.Chips.Cirrus/README.md
+  - name: RetroCore.Chips.Commodore
+    href: ../../Chips/RetroCore.Chips.Commodore/README.md
   - name: RetroCore.Chips.Creative
     href: ../../Chips/RetroCore.Chips.Creative/README.md
   - name: RetroCore.Chips.GeneralInstruments
@@ -133,6 +135,8 @@
   items:
   - name: RetroCore.Devices.ATA
     href: ../../Devices/RetroCore.Devices.ATA/README.md
+  - name: RetroCore.Devices.CommodoreExpansion
+    href: ../../Devices/RetroCore.Devices.CommodoreExpansion/README.md
   - name: RetroCore.Devices.IEC
     href: ../../Devices/RetroCore.Devices.IEC/README.md
   - name: RetroCore.Devices.Isa
@@ -163,6 +167,8 @@
   items:
   - name: RetroCore.Machines.Accp
     href: ../../Machines/NorskData/RetroCore.Machines.Accp/README.md
+  - name: RetroCore.Machines.Amiga
+    href: ../../Machines/Commodore/RetroCore.Machines.Amiga/README.md
   - name: RetroCore.Machines.AppleI
     href: ../../Machines/Apple/RetroCore.Machines.AppleI/README.md
   - name: RetroCore.Machines.AppleII
@@ -201,6 +207,8 @@
     href: ../../Machines/Apple/RetroCore.Machines.MacClassic/README.md
   - name: RetroCore.Machines.MacIIci
     href: ../../Machines/Apple/RetroCore.Machines.MacIIci/README.md
+  - name: RetroCore.Machines.ND100
+    href: ../../Machines/NorskData/RetroCore.Machines.ND100/README.md
   - name: RetroCore.Machines.PCAT
     href: ../../Machines/IbmPc/RetroCore.Machines.PCAT/README.md
   - name: RetroCore.Machines.PCXT
