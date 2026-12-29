@@ -61,7 +61,7 @@ namespace RetroCore.Machines.Sun3.Tests
         {
             Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
             machine.RemoveScreenAndKeyboard();
-            Assert.That(machine.TryApplyDisplayMode("bw"), Is.True);
+            machine.ConfigureFromArgs(new[] { "--screen=on" });
             Assert.That(machine.HasScreen, Is.True);
             Assert.That(machine.KeyboardConnected, Is.True);
         }

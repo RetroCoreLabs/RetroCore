@@ -21,6 +21,7 @@ using Avalonia.Platform.Storage;
 
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Paths;
+using RetroCore.Common;
 using RetroCore.Media.Catalogue;
 using RetroCore.Desktop.Controls;
 
@@ -432,8 +433,8 @@ namespace RetroCore.Desktop
             right.Children.Add(browse);
             right.Children.Add(_saveLocalButton);
             Button openFolder = MediaPickerParts.ToolButton("Open media folder");
-            openFolder.Click += (_, _) => OpenFolder(MediaFolder());
-            ToolTip.SetTip(openFolder, MediaFolder());
+            openFolder.Click += (_, _) => OpenFolder(StartFolder());
+            ToolTip.SetTip(openFolder, StartFolder());
             right.Children.Add(openFolder);
             Grid toolbar = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(0, 0, 0, 12) };
             Grid.SetColumn(left, 0);
@@ -443,7 +444,7 @@ namespace RetroCore.Desktop
 
             TextBlock folderLine = new TextBlock
             {
-                Text = "Media folder for this kind: " + MediaFolder(),
+                Text = (_request.Categories.Length == 1 ? "Media folder for this kind: " : "Media folders for these kinds: ") + string.Join("   ·   ", MediaFolders()),
                 Foreground = Themes.ThemeBrushes.SecondaryText,
                 FontSize = 11,
                 Margin = new Thickness(0, 8, 0, 0),
@@ -488,9 +489,27 @@ namespace RetroCore.Desktop
             return "." + string.Join("  .", _request.Extensions);
         }
 
-        private string MediaFolder()
+        // The media folder of each kind the target takes.
+        private string[] MediaFolders()
         {
-            return RetroCorePaths.GetDeclaredMediaPath(_service.MachineType, _request.Category);
+            string[] folders = new string[_request.Categories.Length];
+            for (int i = 0; i < folders.Length; i++)
+            {
+                folders[i] = RetroCorePaths.GetDeclaredMediaPath(_service.MachineType, _request.Categories[i]);
+            }
+            return folders;
+        }
+
+        /// <summary>
+        /// The folder Browse… and "Open media folder" start in.
+        /// </summary>
+        /// <returns>
+        /// The media folder of the one kind the target takes, or the machine's Media folder, which holds
+        /// them all, for a target that takes several kinds.
+        /// </returns>
+        public string StartFolder()
+        {
+            return _request.Categories.Length == 1 ? MediaFolders()[0] : RetroCorePaths.GetMachineMediaRoot(_service.MachineType);
         }
 
         private bool OnlineInFront()
@@ -631,7 +650,7 @@ namespace RetroCore.Desktop
             {
                 return MediaTypeMap.Label(category);
             }
-            return MediaTypeMap.Label(_request.Category);
+            return MediaTypeMap.Label(_request.CategoryOf(path));
         }
 
         private LocalMediaFile? SelectedLocal()
@@ -664,8 +683,17 @@ namespace RetroCore.Desktop
 
         private bool IsInMediaFolder(string path)
         {
-            string folder = Path.GetFullPath(MediaFolder()).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            return Path.GetFullPath(path).StartsWith(folder, StringComparison.OrdinalIgnoreCase);
+            string full = Path.GetFullPath(path);
+            string[] folders = MediaFolders();
+            for (int i = 0; i < folders.Length; i++)
+            {
+                string folder = Path.GetFullPath(folders[i]).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                if (full.StartsWith(folder, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private void UseSelectedLocal()
@@ -686,7 +714,7 @@ namespace RetroCore.Desktop
             }
             try
             {
-                string saved = _service.SaveToMediaFolder(file.Path, _request.Category);
+                string saved = _service.SaveToMediaFolder(file.Path, _request.CategoryOf(file.Path));
                 RefreshLocal();
                 _localStatus = "Saved to " + saved + ".";
             }
@@ -710,12 +738,20 @@ namespace RetroCore.Desktop
             {
                 Title = "Choose " + _request.Description,
                 AllowMultiple = false,
-                FileTypeFilter = FilePickerFilters.Build(_request.Category + " images", dotted),
+                FileTypeFilter = FilePickerFilters.Build(_request.DescribeKinds() + " images", dotted),
             };
-            string folder = MediaFolder();
-            if (Directory.Exists(folder))
+            string folder = StartFolder();
+            try
             {
+                // A machine's media folders are made when something first needs them. Without the folder
+                // the dialog would open somewhere else, and the user would have to look for it.
+                Directory.CreateDirectory(folder);
                 options.SuggestedStartLocation = await StorageProvider.TryGetFolderFromPathAsync(folder);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                // The dialog still opens, just somewhere else.
+                Logger.Log("[Storage] The media folder could not be opened for the file dialog: " + ex.Message, Logger.LogLevel.Warning);
             }
             IReadOnlyList<IStorageFile> picked = await StorageProvider.OpenFilePickerAsync(options);
             if (picked.Count == 0)

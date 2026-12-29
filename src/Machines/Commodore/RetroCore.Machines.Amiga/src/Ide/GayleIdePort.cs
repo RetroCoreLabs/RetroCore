@@ -22,6 +22,8 @@ namespace RetroCore.Machines.Amiga.Ide
 
         private const uint PortStart = 0xDA0000;
         private const uint PortEnd = 0xDBFFFF;
+        // The Gayle of the A1200 holds the whole area; on the Amiga 500 other parts lie there.
+        private const uint EmptyStart = 0xD80000;
         private const uint IdentityStart = 0xDD0000;
         private const uint IdentityEnd = 0xDEFFFF;
 
@@ -70,7 +72,7 @@ namespace RetroCore.Machines.Amiga.Ide
         public ushort MemoryType { get; set; }
 
         public bool IsMappedAddress(uint address) =>
-            (address >= PortStart && address <= PortEnd) || IsIdentity(address);
+            (address >= PortStart && address <= PortEnd) || IsIdentity(address) || IsEmpty(address);
 
         // Only the request and enable registers are known to be cleared by a reset.
         public void Reset()
@@ -83,10 +85,11 @@ namespace RetroCore.Machines.Amiga.Ide
         }
 
         public ushort Read16(uint address, bool bigEndian) =>
-            IsDrive(address) ? _cable.ReadWord(address & 0xFFFF) : (ushort)(ReadByte(address) << 8);
+            !IsEmpty(address) && IsDrive(address) ? _cable.ReadWord(address & 0xFFFF) : (ushort)(ReadByte(address) << 8);
 
         public void Write16(uint address, ushort value, bool bigEndian)
         {
+            if (IsEmpty(address)) return;
             if (IsDrive(address)) _cable.WriteWord(address & 0xFFFF, value);
             else WriteByte(address, (byte)(value >> 8));
         }
@@ -102,6 +105,7 @@ namespace RetroCore.Machines.Amiga.Ide
 
         public void WriteByte(uint address, byte value)
         {
+            if (IsEmpty(address)) return;
             if (IsIdentity(address))
             {
                 _identityBitsRead = 0;
@@ -123,12 +127,16 @@ namespace RetroCore.Machines.Amiga.Ide
             Update();
         }
 
+        private bool IsEmpty(uint address) =>
+            _identity == AaGayle && address >= EmptyStart && address < IdentityStart && (address < PortStart || address > PortEnd);
+
         private static bool IsIdentity(uint address) => address >= IdentityStart && address <= IdentityEnd;
 
         private static bool IsDrive(uint address) => !IsIdentity(address) && (address & 0xFFFF) < AmigaIdeCable.WindowBytes;
 
         private byte Read(uint address, bool peek)
         {
+            if (IsEmpty(address)) return 0;
             uint offset = address & 0xFFFF;
             // One bit for each read, the highest first, in bit 7.
             if (IsIdentity(address)) return offset == Identity ? (byte)((_identity << _identityBitsRead) & 0x80) : (byte)0;

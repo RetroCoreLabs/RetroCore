@@ -9,6 +9,7 @@ using System.IO;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Paths;
 using RetroCore.CPU.RiscV;
+using RetroCore.Machines.Base.Help;
 
 namespace RetroCore.Machines.RiscV
 {
@@ -28,6 +29,7 @@ namespace RetroCore.Machines.RiscV
     /// </para>
     /// </remarks>
     [MediaDirectory(MachineMediaType.Programs, "nuttx", "NuttX 13.1.0 rv-virt:nsh64 image: nuttx (build-guests.ps1 -Only nuttx)")]
+    [MediaDirectory(MachineMediaType.HardDisks, "HardDisks", RiscVVirt.HardDiskFolderDescription)]
     [Machine(
         Id = "riscv64-nuttx",
         DisplayName = "RISC-V 64 (NuttX)",
@@ -38,6 +40,7 @@ namespace RetroCore.Machines.RiscV
         WindowTitle = "RISC-V 64 (NuttX)",
         CpuClockHz = RiscVVirt.ClockHz * RiscV64DebianMachine.CoreCyclesPerTick,
         Tags = new[] { "risc-v", "riscv", "rv64", "qemu-virt", "nuttx", "rtos", "nsh" })]
+    [MachineHelp("RiscV")]
     public sealed class RiscV64NuttxMachine : RiscVVirt
     {
         /// <summary>

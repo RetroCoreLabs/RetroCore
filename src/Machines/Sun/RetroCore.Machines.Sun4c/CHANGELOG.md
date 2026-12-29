@@ -4,7 +4,25 @@ All notable changes to `RetroCore.Machines.Sun4c`.
 
 ## [Unreleased]
 
+### Changed
+- A screen card in every free SBus slot: the settings `slot1`, `slot2` and `slot3` take `empty`, `cgthree` or
+  `turbogx+`. Every card is a screen of its own with its own tab. The option `display` is gone; a saved setup that has
+  it starts with the standard card, and the log says that the line is left out.
+
+### Fixed
+- A debugger write reaches the line the cache holds. Before, the program went on with the old data or instruction
+  until the line left the cache.
+
 ### Added
+- The machine's own help: first start, disks, installation of SunOS, network and problems (`machine.help`, or ? in the window).
+- Configure, Ports, `net`: a TAP card with its name (`tap`) and a TCP link with its computer and port (`tcp`). A card
+  that does not exist is said in a red line, with the commands that make it; the machine starts without a network.
+- The GX of the IPX draws lines, triangles and quadrilaterals, has its cursor and its vertical blanking interrupt
+  (level 7). SunView on it: not tried.
+- The middle mouse button arrives, and the machine sees at what speed the mouse sends.
+- A new empty disk made in the program: "New disk..." in the Disks window, or `machine.newdisk scsi0`, on targets
+  0 to 5. It is a SUN2.1G, a drive the `format` of SunOS 4.1.4 knows by that name.
+- `INSTALL-SUNOS.md`, one folder up: from the ROM files to the first login, for the Sun-4c and the Sun-4m.
 - A CD-ROM on the SCSI bus: mount an `.iso` on target 6, where the PROM's `boot cdrom` looks for it. The
   drive reads 512-byte blocks, as the drives Sun sold did.
 - The IPC has its network chip, the LANCE at slot 0 + 0xC00000 on level 5. Before, its PROM stopped

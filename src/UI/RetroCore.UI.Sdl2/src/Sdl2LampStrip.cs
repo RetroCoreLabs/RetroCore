@@ -8,7 +8,7 @@
 using System;
 using System.Collections.Generic;
 using RetroCore.Abstractions.Machines.OperatorPanel;
-using SDL2;
+using SDL3;
 
 namespace RetroCore.UI.Sdl2
 {
@@ -121,8 +121,8 @@ namespace RetroCore.UI.Sdl2
         /// <param name="renderer">
         /// The SDL renderer.
         /// </param>
-        /// <param name="font">
-        /// The TTF font for the labels.
+        /// <param name="text">
+        /// Draws the labels, on the same renderer.
         /// </param>
         /// <param name="windowW">
         /// Window width in pixels.
@@ -130,15 +130,15 @@ namespace RetroCore.UI.Sdl2
         /// <param name="windowH">
         /// Window height in pixels; the strip takes its bottom <see cref="Height"/> pixels.
         /// </param>
-        public void Draw(IntPtr renderer, IntPtr font, int windowW, int windowH)
+        public void Draw(IntPtr renderer, Sdl2TextPainter text, int windowW, int windowH)
         {
             _drawnLit = LitNow();
             _drawnCount = _lamps.Count;
             if (!_shown) return;
             int top = windowH - StripHeight;
-            SDL.SDL_Rect bar = new SDL.SDL_Rect { x = 0, y = top, w = windowW, h = StripHeight };
-            SDL.SDL_SetRenderDrawColor(renderer, 0x20, 0x20, 0x24, 0xFF);
-            SDL.SDL_RenderFillRect(renderer, ref bar);
+            SDL.FRect bar = new SDL.FRect { X = 0, Y = top, W = windowW, H = StripHeight };
+            SDL.SetRenderDrawColor(renderer, 0x20, 0x20, 0x24, 0xFF);
+            SDL.RenderFillRect(renderer, in bar);
 
             int x = LeftMargin;
             for (int i = 0; i < _lamps.Count; i++)
@@ -153,15 +153,15 @@ namespace RetroCore.UI.Sdl2
                 {
                     // A lamp that cannot be read is drawn dark and says why in its label, never hidden.
                     lit = false;
-                    x = DrawLabel(renderer, font, lamp.Label + " (" + ex.GetType().Name + ")", x, top);
+                    x = DrawLabel(text, lamp.Label + " (" + ex.GetType().Name + ")", x, top);
                     continue;
                 }
                 LampColour(lamp.Colour, lit, out byte r, out byte g, out byte b);
-                SDL.SDL_Rect dot = new SDL.SDL_Rect { x = x, y = top + (StripHeight - DotSize) / 2, w = DotSize, h = DotSize };
-                SDL.SDL_SetRenderDrawColor(renderer, r, g, b, 0xFF);
-                SDL.SDL_RenderFillRect(renderer, ref dot);
+                SDL.FRect dot = new SDL.FRect { X = x, Y = top + (StripHeight - DotSize) / 2, W = DotSize, H = DotSize };
+                SDL.SetRenderDrawColor(renderer, r, g, b, 0xFF);
+                SDL.RenderFillRect(renderer, in dot);
                 x += DotSize + GapAfterDot;
-                x = DrawLabel(renderer, font, lamp.Label, x, top);
+                x = DrawLabel(text, lamp.Label, x, top);
             }
         }
 
@@ -240,18 +240,11 @@ namespace RetroCore.UI.Sdl2
             return lit;
         }
 
-        private static int DrawLabel(IntPtr renderer, IntPtr font, string text, int x, int top)
+        private static int DrawLabel(Sdl2TextPainter painter, string label, int x, int top)
         {
-            SDL.SDL_Color colour = new SDL.SDL_Color { r = 0xD0, g = 0xD0, b = 0xD8, a = 0xFF };
-            IntPtr surface = SDL_ttf.TTF_RenderUTF8_Blended(font, text, colour);
-            if (surface == IntPtr.Zero) return x + GapAfterLabel;
-            IntPtr texture = SDL.SDL_CreateTextureFromSurface(renderer, surface);
-            SDL.SDL_QueryTexture(texture, out _, out _, out int w, out int h);
-            SDL.SDL_Rect dst = new SDL.SDL_Rect { x = x, y = top + (StripHeight - h) / 2, w = w, h = h };
-            SDL.SDL_RenderCopy(renderer, texture, IntPtr.Zero, ref dst);
-            SDL.SDL_DestroyTexture(texture);
-            SDL.SDL_FreeSurface(surface);
-            return x + w + GapAfterLabel;
+            SDL.Color colour = new SDL.Color { R = 0xD0, G = 0xD0, B = 0xD8, A = 0xFF };
+            painter.Draw(label, colour, x, top + (StripHeight - Sdl2TextPainter.CharHeight) / 2);
+            return x + Sdl2TextPainter.Measure(label) + GapAfterLabel;
         }
     }
 }

@@ -46,7 +46,7 @@ namespace RetroCore.Machines.Amiga.Tests
         /// <summary>
         /// Runs until the processor has counted this many clocks.
         /// </summary>
-        public static void RunClocks(Amiga500Machine machine, long clocks)
+        public static void RunClocks(AmigaMachineBase machine, long clocks)
         {
             long end = machine.Cpu.TotalCycles + clocks;
             while (machine.Cpu.TotalCycles < end)

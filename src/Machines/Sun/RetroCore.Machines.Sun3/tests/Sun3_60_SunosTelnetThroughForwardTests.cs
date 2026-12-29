@@ -61,7 +61,7 @@ namespace RetroCore.Machines.Sun3.Tests
             EthernetBackends.Clear();
             NatEthernetBackend.RegisterFactory();
             Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
-            Assert.That(machine.TryApplyDisplayMode("serial-a"), Is.True);
+            machine.ConfigureFromArgs(new[] { "--screen=off" });
             using Sun3TempDiskCopy disk = Sun3TempDiskCopy.Mount(machine, imagePath);
             machine.ConfigureFromArgs(new[] { "--net=nat" });
             IEthernetPortForwarding? forwards = machine.Ethernet.Backend as IEthernetPortForwarding;

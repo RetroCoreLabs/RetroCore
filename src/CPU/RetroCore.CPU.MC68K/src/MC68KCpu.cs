@@ -124,7 +124,11 @@ namespace RetroCore.CPU.MC68K
         /// </summary>
         /// <param name="bus">System bus for memory access.</param>
         /// <param name="level">CPU level (68000, 68010, etc.).</param>
-        public MC68KCpu(ISystemBus bus, CpuLevel level = CpuLevel.M68000)
+        /// <param name="addressMask">
+        /// The address lines the chip has, or 0 for the usual ones of its level. A 68EC020 is a 68020
+        /// with 24 of them: <c>0x00FFFFFF</c>.
+        /// </param>
+        public MC68KCpu(ISystemBus bus, CpuLevel level = CpuLevel.M68000, uint addressMask = 0)
             : base(bus)
         {
             // Endian flows automatically from [CpuDescription] in CpuBase ctor.
@@ -135,6 +139,7 @@ namespace RetroCore.CPU.MC68K
 
             // Set address mask and feature flags based on CPU level
             _state.AddressMask = level >= CpuLevel.M68020 ? 0xFFFFFFFF : 0x00FFFFFF;
+            if (addressMask != 0) _state.AddressMask = addressMask;
             _state.Is060 = level >= CpuLevel.M68060 ? 1 : 0;
             _state.Is040Plus = level >= CpuLevel.M68040 ? 1 : 0;
             _state.Is020Plus = level >= CpuLevel.M68020 ? 1 : 0;
@@ -426,6 +431,13 @@ namespace RetroCore.CPU.MC68K
             _state.TC &= 0x7FFFFFFFu;
             _state.MmuEnabled = 0;
 
+            // A reset empties the instruction cache and switches it off (MC68020 User's Manual,
+            // "Reset": the cache control register is cleared). A machine that puts its ROM at 0 for
+            // the reset would otherwise run old instructions from the cache.
+            _state.CACR = 0;
+            const uint ClearCache = 8;
+            MemoryAccess.UpdateInstructionCacheControl(ref _state, ClearCache);
+
             // Read initial SSP ($0) and PC ($4) from the reset vector exactly as the 68000
             // reset sequence does: point PC at 0 and fetch both longs from the INSTRUCTION
             // STREAM. Musashi's m68k_pulse_reset is literally:
@@ -453,6 +465,7 @@ namespace RetroCore.CPU.MC68K
             _state.OverlapClocks = 0;
             _state.ReportedClocks = 0;
             _state.WaitClocks = 0;
+            _state.WordsOf68000 = 0;
 
             // Clear VBR (68010+), initialize SFC/DFC to UserDataSpace.
             // Motorola spec says SFC/DFC are "unaffected" by reset (undefined on power-up).
@@ -663,7 +676,7 @@ namespace RetroCore.CPU.MC68K
 #if CYCLE_ACCURATE
                 _state.Cycles = _state.AccessClock != null ? WaitForInterrupt(_state.AccessClock) : 1;
 #endif
-                return EndWithoutInstruction();
+                return EndWithoutInstruction(waited: true);
             }
 
             _state.PPC = _state.PC;
@@ -938,13 +951,17 @@ namespace RetroCore.CPU.MC68K
         /// Ends a step that retired no instruction (interrupt entry, trap, waiting in STOP): its
         /// clocks count, so <see cref="CpuBase.TotalCycles"/> is always the sum of what was returned.
         /// </summary>
+        /// <param name="waited">
+        /// True when the step was only waiting for an interrupt: its clocks are clocks that passed, not
+        /// a count from the 68000's tables.
+        /// </param>
         /// <returns>
         /// The clocks of the step; 1 in the fast build, which counts none.
         /// </returns>
-        private int EndWithoutInstruction()
+        private int EndWithoutInstruction(bool waited = false)
         {
 #if CYCLE_ACCURATE
-            if (_state.AccessClock != null) ReportEnd();
+            if (_state.AccessClock != null) ReportEnd(waited ? _state.Cycles : ClocksOfStep());
             AccountCycles(_state.Cycles);
             _state.TotalCycles += _state.Cycles;
             return _state.Cycles;
@@ -956,13 +973,20 @@ namespace RetroCore.CPU.MC68K
         // The end of an instruction that ran to its end. The 68000 fetches the next word before the last
         // clocks it works without the bus, and it gets the bus in steps of four clocks, so what is left
         // over of such a step is counted after that fetch. A branch has its fetches last.
+        // A 68020 fetches by longs and has no table of clocks here: its time is estimated.
         private void ReportEndOfInstruction()
         {
+            if (_state.Is020Plus != 0)
+            {
+                ReportEnd(ClocksOfStep());
+                return;
+            }
+
             int cycles = _state.Cycles + _state.OverlapClocks;
             if (_state.FlowChangeFlag != 0)
             {
                 if (cycles - _state.BusCycleClocks >= ClocksPerFetch) MemoryAccess.ReportTargetFetch(ref _state);
-                ReportEnd();
+                ReportEnd(ClocksOfStep());
                 return;
             }
 
@@ -975,11 +999,11 @@ namespace RetroCore.CPU.MC68K
         /// Gives the clock what is left of this step and adds the waits to its length. After it the
         /// clock and <see cref="CpuState.Cycles"/> agree.
         /// </summary>
-        private void ReportEnd()
+        /// <param name="cycles">
+        /// The length of the step without waits.
+        /// </param>
+        private void ReportEnd(int cycles)
         {
-            // A trap in the middle of an instruction starts its own count, and a wrong entry in the
-            // cycle table can be too low: the bus cycles that were done are the least it can be.
-            int cycles = System.Math.Max(_state.Cycles + _state.OverlapClocks, _state.BusCycleClocks);
             _state.OverlapClocks = 0;
             ReportClocks(cycles);
         }
@@ -991,6 +1015,24 @@ namespace RetroCore.CPU.MC68K
             _state.BusCycleClocks = 0;
             _state.ReportedClocks = 0;
             _state.WaitClocks = 0;
+            _state.WordsOf68000 = 0;
+        }
+
+        // The length of a step without waits, from the 68000 clock count in CpuState.Cycles.
+        private int ClocksOfStep()
+        {
+            if (_state.Is020Plus == 0)
+            {
+                // A trap in the middle of an instruction starts its own count, and a wrong entry in the
+                // cycle table can be too low: the bus cycles that were done are the least it can be.
+                return System.Math.Max(_state.Cycles + _state.OverlapClocks, _state.BusCycleClocks);
+            }
+
+            // ASSUMPTION: what a 68000 spends beside its memory accesses, a 68020 does in half as many
+            // clocks. There are no 68020 tables here. The User's Manual gives 2 clocks for the shortest
+            // instructions when they come from the cache, so no step is shorter.
+            int working = System.Math.Max(0, _state.Cycles - (_state.WordsOf68000 * 4)) / 2;
+            return System.Math.Max(2, _state.BusCycleClocks + working);
         }
 
         /// <summary>
@@ -998,27 +1040,33 @@ namespace RetroCore.CPU.MC68K
         /// instruction, or stops it when <paramref name="clock"/> is null.
         /// </summary>
         /// <remarks>
-        /// For a 68000 or 68010: every long is two word bus cycles of four clocks. With an address
-        /// translator each cycle is reported with its physical address. The later CPUs have other bus cycles and no cycle tables here.
+        /// On a 68000 or 68010 every long is two word bus cycles of four clocks. With an address translator
+        /// each cycle is reported with its physical address. On a 68020 a bus cycle is three clocks, a long
+        /// that lies right in 32-bit memory is one of them, and the time beside the accesses is estimated
+        /// from the 68000's. The later CPUs have a data cache or other bus cycles.
         /// </remarks>
         /// <param name="clock">
         /// Receives the clocks. It moves the chips itself, so the machine's run loop must not.
         /// </param>
         /// <exception cref="System.NotSupportedException">
-        /// Thrown for a 68020 or later, or in the fast build.
+        /// Thrown for a 68030 or later, for a 68020 with an address translator, or in the fast build.
         /// </exception>
         public void AttachAccessClock(RetroCore.Abstractions.Scheduling.ICpuAccessClock? clock)
         {
-            if (clock != null && (!CountsCycles || _state.Is020Plus != 0))
+            bool isTranslated020 = _state.Is020Plus != 0 && LogicalAccessWatch.Without(_state.Translator) != null;
+            if (clock != null && (!CountsCycles || _level > CpuLevel.M68020 || isTranslated020))
             {
                 throw new System.NotSupportedException(
-                    "Reporting each access needs a 68000 or 68010, in the build that counts cycles.");
+                    "Reporting each access needs a 68000, a 68010, or a 68020 without address translation, in the build that counts cycles.");
             }
             _state.AccessClock = clock;
+            _state.ClocksPerBusCycle = _level >= CpuLevel.M68020 ? 3 : 4;
+            _state.FetchedAddress = CpuState.NothingFetched;
             _state.BusCycleClocks = 0;
             _state.OverlapClocks = 0;
             _state.ReportedClocks = 0;
             _state.WaitClocks = 0;
+            _state.WordsOf68000 = 0;
         }
 
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]

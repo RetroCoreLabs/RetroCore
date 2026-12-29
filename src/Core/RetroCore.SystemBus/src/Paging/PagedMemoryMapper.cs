@@ -175,6 +175,21 @@ namespace RetroCore.SystemBus.Paging
         public void SetBaseRAM(IMemoryDevice ram) => _baseRAM = ram;
 
         /// <summary>
+        /// Empties the base RAM, all banks of it, as a power cycle does. ROM and I/O devices are left alone.
+        /// </summary>
+        public void ClearBaseRam()
+        {
+            if (_baseRAM is Memory.RAM ram)
+            {
+                ram.ClearMemory();
+            }
+            else if (_baseRAM is Memory.RAM32 ram32)
+            {
+                ram32.ClearMemory();
+            }
+        }
+
+        /// <summary>
         /// Install the RAM-bank selector (C128 MOS 8722). Base-RAM accesses not
         /// claimed by a page-relocation region are then routed through
         /// <see cref="IRamBankController.MapRamAddress"/>, so the active RAM bank

@@ -26,5 +26,16 @@ namespace RetroCore.Abstractions.Scheduling
         /// wait before asking again.
         /// </returns>
         int RequestBus(uint address, bool isWrite);
+
+        /// <summary>
+        /// Tells how wide the memory at an address is, for a CPU with a 32-bit data bus.
+        /// </summary>
+        /// <param name="address">
+        /// The address on the bus.
+        /// </param>
+        /// <returns>
+        /// True when a long there moves in one access; false when it takes two words.
+        /// </returns>
+        bool Is32BitsWide(uint address) => false;
     }
 }

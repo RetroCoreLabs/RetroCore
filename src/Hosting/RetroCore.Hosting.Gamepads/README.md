@@ -13,8 +13,12 @@ The design is `src/docs/architecture/controller-input-design.md`.
   gives each pad the lowest free number (pad 1, pad 2, ...).
 - `GamepadPollThread`: runs a reader on a background thread every 8 ms.
 
-Only SDL3's gamepad subsystem is started: no window, no video, no audio. The console program's
-window, sound and keyboard stay on SDL2.
+Only SDL3's gamepad subsystem is started: no window, no video, no audio. The console program starts
+the other parts of SDL3 itself, for its window, sound and keyboard.
+
+The project brings the SDL3 library for Windows, Linux and macOS (the packages SDL3-CS.Windows,
+.Linux and .MacOS), so nothing has to be installed. The licence texts of SDL3 and SDL3-CS (both zlib)
+are in `licenses`. macOS is not tried.
 
 ## What it does not do
 

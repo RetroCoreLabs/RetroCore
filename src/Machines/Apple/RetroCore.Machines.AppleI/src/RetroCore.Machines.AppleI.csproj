@@ -19,4 +19,10 @@
     <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
     <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
   </ItemGroup>
+
+  <!-- The machine's help (src/docs/architecture/machine-help.md). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Help\AppleI\*.md" LogicalName="MachineHelp/AppleI/%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

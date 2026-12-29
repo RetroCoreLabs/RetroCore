@@ -11,6 +11,7 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
+using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Paths;
 
 namespace RetroCore.Hosting.Machines.Config

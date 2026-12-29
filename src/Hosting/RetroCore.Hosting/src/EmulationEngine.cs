@@ -2504,14 +2504,15 @@ namespace RetroCore.Hosting
 
                 IGraphicsMachine? graphics = machine as IGraphicsMachine;
                 IDisplayChip? display = graphics?.Display;
-                if (ReferenceEquals(display, _display))
+                bool sameFirst = ReferenceEquals(display, _display);
+                if (sameFirst && HasTheSecondaryDisplaysOf(machine as IMultiDisplayMachine))
                 {
-                    // Same chip: leave the secondary exchanges alone. A host window may already
+                    // Same chips: leave the secondary exchanges alone. A host window may already
                     // hold them (C128 VDC), and rebuilding would hand it dead objects.
                     return;
                 }
 
-                FollowDisplay(machine, display);
+                if (!sameFirst) FollowDisplay(machine, display);
                 BuildSecondaryDisplays(machine as IMultiDisplayMachine, _display);
             }
         }
@@ -2843,6 +2844,10 @@ namespace RetroCore.Hosting
         {
             lock (_stateLock)
             {
+                // The notice says the machine is stopped, so it is. Until 29 December 2026 it ran on
+                // behind the notice: an LX came to its login while the window said "stopped".
+                // Continue and Reset start it again (ClearFault).
+                SetRunFlag(false);
                 if (_faultReported) return;
                 _faultReported = true;
             }
@@ -2857,8 +2862,8 @@ namespace RetroCore.Hosting
             System.Collections.Generic.List<string> lines = new System.Collections.Generic.List<string>();
             lines.Add("Machine: " + machineName);
             lines.Add(string.Empty);
-            lines.Add("The emulated CPU raised a fault the machine did not handle, so it has not");
-            lines.Add("produced any output. The host keeps running; the machine does not.");
+            lines.Add("A part of the emulated machine met something it cannot handle, so the");
+            lines.Add("machine has been stopped where it was. RetroCore itself keeps running.");
             lines.Add(string.Empty);
             lines.Add(ex.GetType().Name + ":");
             lines.Add("  " + ex.Message);
@@ -2868,7 +2873,7 @@ namespace RetroCore.Hosting
             lines.Add(string.Empty);
             lines.Add("Press Continue (toolbar or Machine menu) to try to carry on, or Reset.");
 
-            ShowNotice("Machine stopped with a CPU fault", lines);
+            ShowNotice("Machine stopped by an error", lines);
         }
 
         /// <summary>
@@ -3154,6 +3159,30 @@ namespace RetroCore.Hosting
 
             _secondaryDisplays = displays;
             _secondaryFrames = frames;
+        }
+
+        /// <summary>
+        /// Tells whether the extra screens shown now are still those of the machine.
+        /// </summary>
+        /// <param name="multi">
+        /// The multi-display capability, or <c>null</c> when the machine drives a single screen.
+        /// </param>
+        /// <returns>
+        /// False when a card was put in or taken out since.
+        /// </returns>
+        private bool HasTheSecondaryDisplaysOf(IMultiDisplayMachine? multi)
+        {
+            if (multi == null) return _secondaryDisplays.Length == 0;
+            System.Collections.Generic.IReadOnlyList<IDisplayChip> all = multi.Displays;
+            int found = 0;
+            for (int i = 0; i < all.Count; i++)
+            {
+                IDisplayChip chip = all[i];
+                if (chip == null || ReferenceEquals(chip, _display)) continue;
+                if (found == _secondaryDisplays.Length || !ReferenceEquals(chip, _secondaryDisplays[found])) return false;
+                found++;
+            }
+            return found == _secondaryDisplays.Length;
         }
 
         /// <summary>

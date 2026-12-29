@@ -61,6 +61,66 @@ namespace RetroCore.Abstractions.Tests
             Assert.That(line.ValueParameters[2][1].Name, Is.EqualTo("port"));
         }
 
+        /// <summary>A network option, whose links have values that can be left out.</summary>
+        [MachineOption(Name = "net", Default = "none", Values = "none|tap|tcp|listen|udp",
+            ValueParameters = "tap=card:Card:text|tcp=host:Computer:text;port:Port:int:1:65535:3094|listen=port:Port:int:1:65535:3094|udp=group:Group:text:239.3.9.4;port:Port:int:1:65535:3094",
+            Description = "The network.")]
+        [MachineOption(Name = "forward", Default = "", Repeatable = true, Description = "Rules.")]
+        private sealed class NetMachine
+        {
+        }
+
+        /// <summary>
+        /// A value the text leaves out takes its default, so the short forms of the command line
+        /// (<c>listen</c>, <c>tcp:gateway</c>, <c>udp:4000</c>) fill the right fields.
+        /// </summary>
+        [TestCase("listen", 3, new[] { "3094" })]
+        [TestCase("listen:4000", 3, new[] { "4000" })]
+        [TestCase("tcp:gateway", 2, new[] { "gateway", "3094" })]
+        [TestCase("tcp:gateway:4000", 2, new[] { "gateway", "4000" })]
+        [TestCase("udp", 4, new[] { "239.3.9.4", "3094" })]
+        [TestCase("udp:4000", 4, new[] { "239.3.9.4", "4000" })]
+        [TestCase("udp:239.1.2.3", 4, new[] { "239.1.2.3", "3094" })]
+        [TestCase("tap:Rc0", 1, new[] { "Rc0" })]
+        public void AValueLeftOut_TakesItsDefault(string text, int choice, string[] fields)
+        {
+            MachineOptionDescriptor net = MachineOptionParser.GetOptions(typeof(NetMachine))[0];
+
+            Assert.That(MachineOptionChoiceText.TryDecompose(net, text, out int read, out string[] values, out string error), Is.True, error);
+            Assert.That(read, Is.EqualTo(choice));
+            Assert.That(values, Is.EqualTo(fields));
+        }
+
+        /// <summary>
+        /// A value with no default is still asked for.
+        /// </summary>
+        [TestCase("tap", "Card")]
+        [TestCase("tcp", "Computer")]
+        [TestCase("tcp:", "Computer")]
+        public void AValueWithNoDefault_MustBeGiven(string text, string named)
+        {
+            MachineOptionDescriptor net = MachineOptionParser.GetOptions(typeof(NetMachine))[0];
+
+            Assert.That(MachineOptionChoiceText.TryDecompose(net, text, out _, out _, out string error), Is.False);
+            Assert.That(error, Does.Contain(named));
+        }
+
+        /// <summary>
+        /// The switches of a command line read back as option values: the last one wins, the values
+        /// of a repeatable option are kept together, and what is no option of the machine is left out.
+        /// </summary>
+        [Test]
+        public void ReadArgs_GivesTheValuesByName()
+        {
+            string[] args = { "--net=nat", "--NET=tap:Rc0", "--forward=a", "--forward=b", "--other=1", "file.img" };
+
+            Dictionary<string, string> values = MachineOptionParser.ReadArgs(typeof(NetMachine), args);
+
+            Assert.That(values.Count, Is.EqualTo(2));
+            Assert.That(values["net"], Is.EqualTo("tap:Rc0"));
+            Assert.That(values["forward"], Is.EqualTo("a" + MachineOptionParser.RepeatableSeparator + "b"));
+        }
+
         /// <summary>
         /// Fields to text to fields: every choice, with its fields filled in, comes back the same.
         /// </summary>

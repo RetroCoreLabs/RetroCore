@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using RetroCore.Abstractions.Controllers;
+using RetroCore.Common;
 using SDL3;
 
 namespace RetroCore.Hosting.Gamepads
@@ -36,10 +37,11 @@ namespace RetroCore.Hosting.Gamepads
     /// the inbox, which gives it the lowest free pad number; a vanished id is closed and
     /// disconnected. Any number of pads.</para>
     /// <para><b>Only the gamepad subsystem</b> is started: no window, no video, no audio, so the
-    /// reader sits beside the console program's SDL2 window without touching it. The hint
+    /// reader sits beside the console program's own SDL3 window without touching it. The hint
     /// <c>SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS</c> keeps the pads read while another window has
     /// the focus, as the machine window may.</para>
-    /// <para>Not verified on a real pad when written: no pad was attached.</para>
+    /// <para>Verified with a real Xbox Series X controller over USB on Linux: found at the start,
+    /// pulled out and plugged in again while running. Its buttons and sticks are not checked yet.</para>
     /// </remarks>
     public sealed class SdlGamepadReader : IDisposable
     {
@@ -61,6 +63,12 @@ namespace RetroCore.Hosting.Gamepads
         public event GamepadReaderLogHandler? Log;
 
         // ── Constructors ──
+
+        // Before the first SDL call: on Linux the library package holds only the name with the version.
+        static SdlGamepadReader()
+        {
+            SystemLibrary.AlsoTry(typeof(SDL).Assembly, "SDL3", "libSDL3.so.0");
+        }
 
         /// <summary>
         /// Builds a reader that publishes into an inbox.
@@ -118,7 +126,7 @@ namespace RetroCore.Hosting.Gamepads
             {
                 // Not a fallback: the reader reports it and stays off, so no pad works and the
                 // user is told why.
-                problem = "Game pads are not available: SDL3.dll was not found (" + ex.Message + ").";
+                problem = "Game pads are not available: the library SDL3 was not found (" + ex.Message + ").";
             }
             if (problem.Length > 0)
             {
@@ -140,7 +148,9 @@ namespace RetroCore.Hosting.Gamepads
             {
                 return;
             }
-            SDL.UpdateGamepads();
+            // Not UpdateGamepads: on Linux SDL3 hears of a pad plugged in or pulled out only while it
+            // pumps events (SDL_PumpEventMaintenance in SDL_events.c). Pumping reads the pads too.
+            SDL.PumpEvents();
             uint[]? listed = SDL.GetGamepads(out int count);
             SdlGamepadMapping.Compare(listed, count, _openIds, _added, _removed);
             for (int i = 0; i < _removed.Count; i++)

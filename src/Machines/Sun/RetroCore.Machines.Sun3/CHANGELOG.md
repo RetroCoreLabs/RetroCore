@@ -4,6 +4,16 @@ All notable changes to `RetroCore.Machines.Sun3`.
 
 ## [Unreleased]
 
+### Added
+- **The cgeight** (CG8, 2026-12-29), Sun's 24-bit colour card, for the P4 connector: `--p4=cgeight`. The
+  boot PROM finds it and writes on it. SunOS on it is untried.
+- The machine's own help: first start, disks, network and problems (`machine.help`, or ? in the window).
+
+### Changed
+- **The built-in screen and a P4 card at the same time** (2026-12-29). The settings `screen` (on, off) and
+  `p4` (empty, cgfour, cgsix) take the place of `display`, which is not read any more. Each screen has its
+  own tab. The PROM writes on the screen its EEPROM names.
+
 ### Fixed
 - **The EEPROM keeps its settings** (2026-12-28). It is written to a file of its own per model
   (`Nvram/sun3-60-eeprom.bin` for the 3/60) while the machine runs and when it stops. Before, it was
@@ -27,6 +37,9 @@ All notable changes to `RetroCore.Machines.Sun3`.
   keeps hard disks and floppies in folders of their own, and a mount from the wrong one is refused.
 
 ### Added
+- Configure, Ports, `net`: a TAP card with its name (`tap`) and a TCP link with its computer and port (`tcp`), and
+  fields for the ports of `listen`, `hub` and `udp`. A card that does not exist is said in a red line, with the
+  commands that make it; the machine starts without a network.
 - **SCSI drive models** — the SCSI slot is now the shared `Devices.SCSI.ScsiStorageSlot`: a
   target can be any hard disk, tape or CD-ROM preset, chosen per mount (Storage window, or
   `machine.mount --model`), with Sun3Disk, EmulexMT02 and GenericCDROM as the defaults. The

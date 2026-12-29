@@ -33,7 +33,7 @@ namespace RetroCore.Machines.Sun3.Tests
         public void ColdReset_AfterPromBoot_PrintsBannerAgain()
         {
             Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
-            Assert.That(machine.TryApplyDisplayMode("serial-a"), Is.True);
+            machine.ConfigureFromArgs(new[] { "--screen=off" });
             StringBuilder ttya = Capture(machine);
 
             Assert.That(RunUntilCount(machine, ttya, Banner, 1), Is.True,
@@ -54,7 +54,7 @@ namespace RetroCore.Machines.Sun3.Tests
         public void Reset_AfterPromBoot_PrintsBannerAgain()
         {
             Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
-            Assert.That(machine.TryApplyDisplayMode("serial-a"), Is.True);
+            machine.ConfigureFromArgs(new[] { "--screen=off" });
             StringBuilder ttya = Capture(machine);
 
             Assert.That(RunUntilCount(machine, ttya, Banner, 1), Is.True,

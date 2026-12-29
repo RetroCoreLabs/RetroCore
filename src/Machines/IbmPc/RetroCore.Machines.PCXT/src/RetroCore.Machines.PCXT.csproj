@@ -29,4 +29,11 @@
     <ProjectReference Include="..\..\..\..\Devices\RetroCore.Devices.Isa\src\RetroCore.Devices.Isa.csproj" />
     <ProjectReference Include="..\..\RetroCore.Machines.PcFamily\src\RetroCore.Machines.PcFamily.csproj" />
   </ItemGroup>
+
+  <!-- The machine's help (src/docs/architecture/machine-help.md). A set shared by several packages lies beside them. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\Help\Pc\*.md" LogicalName="MachineHelp/Pc/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Help\Pcxt\*.md" LogicalName="MachineHelp/Pcxt/%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

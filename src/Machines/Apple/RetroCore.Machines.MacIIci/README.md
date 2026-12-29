@@ -1,5 +1,8 @@
 # RetroCore.Machines.MacIIci
 
+**First start:** [the machine's help](src/Help/MacIIci/about.md) has the ROM files, a System floppy, hard disks. In the
+program: `machine.help macIIci`.
+
 Macintosh IIci emulator (MC68030 @ 25 MHz + 68882 FPU, RBV video,
 NCR5380 SCSI, ASC sound, IWM floppy, ADB Modem).
 

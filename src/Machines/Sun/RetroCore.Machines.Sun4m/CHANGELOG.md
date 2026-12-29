@@ -2,6 +2,69 @@
 
 ## Unreleased
 
+### Added: sound on the LX, SPARCstation 10 and 20
+
+- The DBRI plays and records from memory, and the CS4215 codec turns it into sound in every rate and format it has.
+  The codec's microphone and line input take the host's sound inputs.
+- The codec's setting for its data output was read the wrong way round, so it never answered SunOS: the first
+  `cat > /dev/audio` said "Unable to communicate with speakerbox".
+- The second one stopped the emulated machine: the long pipes were not built.
+
+### Fixed: the SPARCstation 10 and 20 have a mouse
+
+- The mouse was not connected, so SunView had no pointer. It is on channel B of the keyboard serial chip, as on the
+  LX and the SPARCstation 5. Click in the screen to give it to the machine.
+
+### Added: the SPARCstation 10 and 20 have a screen
+
+- A new machine has a TurboGX+ card (Sun 501-2253, ROM `sunw,501-2253.bin`) in SBus slot 0, and its boot PROM
+  draws on it. The real machines have a cgfourteen, which is not built; the card is the standard until it is.
+- `slot0=empty` takes the card out, and the text comes on Terminal 1 (ttya) as before.
+
+### Added: a screen card in every free SBus slot
+
+- The settings `slot0` to `slot3` put a TurboGX+ or a cgthree in a slot or leave it empty. Every card is a screen of
+  its own with its own tab, beside the screen on the board of the LX and the SPARCstation 4.
+- The option `display` of the SPARCstation 10 and 20 is gone. A saved setup that has it starts with the standard card,
+  and the log says that the line is left out; the disks and the network stay.
+
+### Added: help for every SPARCstation
+
+- First start, disks, installation of SunOS, network and problems (`machine.help`, or ? in the window). The LX had it
+  before without the network.
+
+### Fixed: the debugger writes memory on the SPARCstation 4 and 5
+
+- A write by the debugger stopped with an exception unless the last instruction was a store. It now changes the one
+  byte, and leaves the memory's parity and data lines alone.
+- All models: a debugger write reaches the lines the caches hold. Before, the program went on with the old data or
+  instruction until the line left the cache.
+- SPARCstation 10 and 20: the debugger's memory view and disassembly show what the program stored while it is still
+  in the data cache only. Before, they showed the old bytes from memory.
+
+### Added: a TAP card and a TCP link in the network setting, and a word when the network is not there
+
+- Configure, Ports, `net`: "Network card made on Linux (tap)" with the name of the card, and "Connect to another
+  emulator (tcp)" with the computer and the port. `listen`, `hub` and `udp` have fields for their port and group too.
+- The window shows the network given on the command line with `--net`.
+- When the card does not exist, the machine starts without a network and a red line says so, with the commands that
+  make the card. Before, the options after `net` were skipped and the message was gone at once.
+
+### Added: windows and the network in SunOS 4.1.4 on the LX
+
+- SunView and OpenWindows run on the GX: lines, triangles and quadrilaterals, the transformation part of the TEC,
+  the vertical blanking interrupt and the hardware cursor are built, and copies reach the memory below the picture.
+- The mouse: the machine sees at what speed the mouse sends, and the middle button arrives.
+- telnet, ftp and finger both ways: the LANCE sees a descriptor filled just before a transmit, gives the host a frame
+  without its check bytes, takes frames at the speed of the cable, and is looked at every millisecond.
+- A table walk of the MMU writes the memory and leaves a line in the cache as it was.
+
+### Added: a new empty disk made in the program, and a guide to install SunOS
+
+- The Disks window has "New disk..." on targets 0 to 5: SUN2.1G, a drive the `format` of SunOS 4.1.4 knows by that
+  name. `machine.newdisk scsi0 --unit=3 --size SUN2.1G <name>` does the same.
+- `INSTALL-SUNOS.md`, one folder up: from the ROM files to the first login, for the Sun-4c and the Sun-4m.
+
 ### Fixed: the LX, SS5 and SS4 write their settings to the file while they run
 
 - About a second after a change, as the SS10 and SS20 already did. Before, only an orderly stop wrote them, so a

@@ -17,9 +17,18 @@ namespace RetroCore.Chips.Commodore.Tests
     /// $38 to $D0 (low resolution) or $3C to $D4 (high resolution). Amiga Hardware Reference Manual,
     /// chapter 3.
     /// </summary>
-    [TestFixture]
+    [TestFixture(false)]
+    [TestFixture(true)]
     public class BitplaneTests
     {
+        // The same picture is asked of the original and of the advanced chip set.
+        private readonly bool _advanced;
+
+        public BitplaneTests(bool advanced)
+        {
+            _advanced = advanced;
+        }
+
         private const uint Plane1 = 0x10000;
         private const uint Plane2 = 0x18000;
         private const uint Black = 0xFF000000;
@@ -28,9 +37,9 @@ namespace RetroCore.Chips.Commodore.Tests
         private const uint Blue = 0xFF0000FF;
 
         // The pointers are not put back by the chip, so a small copper list does it, as programs do.
-        private static ChipSet Display(int control, bool high = false)
+        private ChipSet Display(int control, bool high = false)
         {
-            ChipSet set = new ChipSet();
+            ChipSet set = new ChipSet(_advanced);
             int[] list = new int[(6 * 4) + 2];
             for (int plane = 0; plane < 6; plane++)
             {
@@ -167,7 +176,7 @@ namespace RetroCore.Chips.Commodore.Tests
             ChipSet set = Display(0x6200);
             set.Poke(Plane1, 0x8000);
             set.Poke(0x20000 + (5 * 0x4000), 0x8000);
-            Assert.That(ChipSet.Dot(set.WholePicture(), 0x2C, 0x81), Is.EqualTo(0xFF777777));
+            Assert.That(ChipSet.Dot(set.WholePicture(), 0x2C, 0x81), Is.EqualTo(_advanced ? 0xFF7F7F7F : 0xFF777777), "4 or 8 bits for each part");
         }
 
         [Test]
@@ -218,7 +227,16 @@ namespace RetroCore.Chips.Commodore.Tests
             Assert.That(lost, Is.EqualTo(expected));
         }
 
-        private static int CountLit(uint[] picture)
+        // A word that is left in the data register of plane 2 from an earlier screen with more planes.
+        [Test]
+        public void PlaneThatIsSwitchedOff_IsNotSeen()
+        {
+            ChipSet set = Display(0x1200);
+            set.Set(AmigaRegister.BPL1DAT + 2, 0xFFFF);
+            Assert.That(CountLit(set.WholePicture()), Is.Zero);
+        }
+
+        private int CountLit(uint[] picture)
         {
             int lit = 0;
             for (int i = 0; i < Denise8362.PictureWidth * Denise8362.PictureHeight; i++)

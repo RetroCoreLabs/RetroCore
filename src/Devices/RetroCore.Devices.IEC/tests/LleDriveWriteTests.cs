@@ -114,6 +114,32 @@ namespace RetroCore.Devices.IEC.Tests
             Assert.That(_drive.Mechanism.WriteBack, Is.Null, "the disk is out");
         }
 
+        /// <summary>
+        /// A drive that was asked to read while it was empty, as the C128 does when it is switched on, reads the
+        /// disk that is put in afterwards. The ROM moved the head while it looked for a disk, and counts from there.
+        /// </summary>
+        [Test]
+        public void Load_WorksFromADiskPutInAfterTheDriveLookedForOne()
+        {
+            Start(BlankCbmDisk.Build35(), "late.d64");
+            byte[] program = Pattern(600, 3);
+            _host.Save("LATE", program);
+            _drive.MountDisk(null);
+            _drive.Reset();
+            _host.Run(LleDriveTestRig.PowerOnMicroseconds);
+            _host.Status();
+            _host.Open(2, "#");
+            _host.Command("U1:2 0 1 0");   // track 1, sector 0: the boot sector
+            string empty = _host.Status();
+            _host.Close(2);
+            Assert.That(empty, Does.Not.StartWith("00,"), "no disk");
+
+            _drive.MountD64(new CbmDiskImage(File.ReadAllBytes(_path), _path));
+
+            Assert.That(_host.Load("LATE"), Is.EqualTo(program));
+            Assert.That(_host.Status(), Is.EqualTo(StatusOk));
+        }
+
         [Test]
         public void Scratch_FreesTheBlocks_InTheImageFile()
         {

@@ -20,10 +20,13 @@ using RetroCore.Abstractions.Machines;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.RiscV;
 using RetroCore.Desktop.Controls;
+using RetroCore.Desktop.ViewModels;
 
 using NUnit.Framework;
 
 using RetroCore.Machines.PCXT;
+
+using RetroIO.Network.Ethernet;
 
 namespace RetroCore.Desktop.Tests.Avalonia
 {
@@ -164,6 +167,58 @@ namespace RetroCore.Desktop.Tests.Avalonia
         }
 
         /// <summary>
+        /// The network card of the running machine: Configure shows the one it runs with, however it
+        /// was set, and Save + reboot, Power Cycle, Power Off and closing the window let go of it.
+        /// </summary>
+        [AvaloniaTest]
+        public void TheNetworkCard_IsShownInConfigure_AndGoesToTheNextMachine()
+        {
+            using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("RetroCoreNetCard");
+            List<OneCard> open = new List<OneCard>();
+            EthernetBackends.Clear();
+            EthernetBackends.Register(spec => spec == "tap:rc1" ? new OneCard(open) : null);
+            MainWindow window = new MainWindow();
+            window.Show();
+            PumpFor(200);
+            try
+            {
+                window.SwitchMachine("riscv32-bare");
+                Assert.That(PumpUntil(() => window.HostForTests.Engine.CurrentMachine != null, 5000), Is.True, "the machine starts");
+                MachineBase first = window.HostForTests.Engine.CurrentMachine!;
+                window.HostForTests.Engine.Invoke(() => first.Ethernet.ApplyHostNetworking("tap:rc1", string.Empty));
+                Assert.That(open.Count, Is.EqualTo(1), "precondition: the first machine has the card");
+
+                window.OpenMachineConfig();
+                MachineConfigWindow settings = window.MachineConfigWindowForTests!;
+                List<Control> found = Controls(settings);
+                Assert.That(OptionChoiceCombo.ReadValue(Find<ComboBox>(found, "option-net")), Is.EqualTo("tap"), "Configure shows the running network");
+                Press(settings, "Save + reboot");
+                Assert.That(PumpUntil(() => window.HostForTests.Engine.CurrentMachine != null
+                    && !ReferenceEquals(window.HostForTests.Engine.CurrentMachine, first), 10000), Is.True, "the machine restarts");
+                PumpFor(300);
+                AssertHasTheCard(window, open, "Save + reboot");
+
+                ((MainWindowViewModel)window.DataContext!).HardResetCommand.Execute(null);
+                PumpFor(500);
+                AssertHasTheCard(window, open, "Power Cycle");
+
+                window.PowerOff();
+                PumpFor(300);
+                AssertHasTheCard(window, open, "Power Off");
+                window.PowerOn();
+                PumpFor(300);
+                AssertHasTheCard(window, open, "Power On");
+            }
+            finally
+            {
+                window.Close();
+                PumpFor(200);
+                EthernetBackends.Clear();
+            }
+            Assert.That(open, Is.Empty, "a closed window holds no card");
+        }
+
+        /// <summary>
         /// The PC/XT declares the same network settings as the PC/AT, so its settings window shows
         /// the network dropdown and the forward table, on the Ports page.
         /// </summary>
@@ -198,6 +253,46 @@ namespace RetroCore.Desktop.Tests.Avalonia
         }
 
         // ── Helpers ──
+
+        private static void AssertHasTheCard(MainWindow window, List<OneCard> open, string after)
+        {
+            MachineBase machine = window.HostForTests.Engine.CurrentMachine!;
+            Assert.That(machine.Ethernet.HostNetworkProblem, Is.Null, after);
+            Assert.That(open.Count, Is.EqualTo(1), after);
+            Assert.That(open[0], Is.SameAs(machine.Ethernet.Backend), after);
+        }
+
+        /// <summary>A network card that one machine at a time can have, as a Linux tap card.</summary>
+        private sealed class OneCard : IEthernetBackend
+        {
+            private readonly List<OneCard> _open;
+
+            public OneCard(List<OneCard> open)
+            {
+                _open = open;
+            }
+
+            public event EthernetFrameHandler? OnFrameReceived { add { } remove { } }
+
+            public bool IsRunning { get; private set; }
+
+            public void Start()
+            {
+                if (_open.Count > 0) throw new InvalidOperationException("tap:rc1: cannot attach - another program already has it open.");
+                IsRunning = true;
+                _open.Add(this);
+            }
+
+            public void Stop()
+            {
+                IsRunning = false;
+                _open.Remove(this);
+            }
+
+            public void Send(byte[] frame, int offset, int length) { }
+
+            public void Poll() { }
+        }
 
         private static MachineOptionDescriptor ForwardOption()
         {

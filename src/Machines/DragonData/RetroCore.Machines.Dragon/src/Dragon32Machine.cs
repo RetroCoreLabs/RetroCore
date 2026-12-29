@@ -23,6 +23,7 @@ using RetroCore.CPU.MC6809;
 using RetroCore.Machines.Base.Cassette;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Expansion;
+using RetroCore.Machines.Base.Help;
 using RetroCore.Machines.Dragon.Cartridge;
 using RetroCore.Machines.Dragon.Cassette;
 using RetroCore.Machines.Dragon.Joystick;
@@ -94,7 +95,8 @@ namespace RetroCore.Machines.Dragon
     [MachineRom("system", Required = true,
         Description = "Dragon 32 BASIC ROM (16 KB).",
         Files = new[] { "dragon32.rom", "d32.rom", "dragon.rom", "dragon32.bin" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "3420b96031078a4ef408cad7bf21a33f")]
     // OPTIONAL DragonDOS slot: the ROM of the DragonDOS disk cartridge, 8 KB. The machine starts
     // without it; it is needed only to use the floppy drives. With no file, putting in the DragonDOS
     // cartridge or mounting a floppy fails and the log says which file is missing. The file is
@@ -102,7 +104,8 @@ namespace RetroCore.Machines.Dragon
     [MachineRom("dragondos", Required = false,
         Description = "DragonDOS disk cartridge ROM (8 KB) — needed to use the floppy drives.",
         Files = new[] { "dragondos-1.0.rom", "ddos10.rom" },
-        Sizes = new[] { 0x2000 })]
+        Sizes = new[] { 0x2000 },
+        TestedMd5 = "1c965da49b6c5459b8353630aa1482e7")]
     // Quick load for .cas tapes. OFF by default: the tape then loads at real speed through the ROM's own routines.
     [MachineOption(Tab = MachineOptionTab.Media, Name = "quick-load", Kind = MachineOptionKind.Bool, Default = "false",
         Description = "Quick load .cas tapes: the ROM's tape block read is done in one step from the tape data instead of timing the tape signal, so a tape loads far faster than real speed. Off by default.")]
@@ -111,6 +114,7 @@ namespace RetroCore.Machines.Dragon
     //   machine.start dragon32 --args "--becker"   or   --becker=HOST:PORT
     [MachineOption(Tab = MachineOptionTab.Ports, Name = "becker", RequiresReset = false,
         Description = "Becker port: connect $FF49 (status) and $FF4A (data) to a DriveWire server over TCP. Give HOST:PORT, a PORT, or nothing for 127.0.0.1:65504. Off by default.")]
+    [MachineHelp("Dragon")]
     public class Dragon32Machine : MachineBase, IGraphicsMachine, IInputMachine, IMatrixKeyboardMachine, IVirtualKeyboardMachine, IAudioMachine, ICartridgeMachine, IConfigurableMachine, ITapeDeckMachine,
         IPrinterMachine, IPrinterPortMachine, IScreenTextMachine
     {

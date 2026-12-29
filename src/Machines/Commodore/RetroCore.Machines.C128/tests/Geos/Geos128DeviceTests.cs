@@ -1412,7 +1412,7 @@ namespace RetroCore.Machines.C128.Tests.Geos
             }
             Assert.That(bench.CmdHd.RomSwitchedIn, Is.False, "the CMD HD did not start its DOS from the disk");
             bench.RunTicks(5 * Geos128Bench.TicksPerSecond);
-            bench.CmdHd.PressSwap9();
+            C128CmdHdBench.Press(bench.CmdHd, "swap9");
             bench.RunTicks(5 * Geos128Bench.TicksPerSecond);
             OsTestReport.Current?.Note("CMD HD: DOS started from the disk, SWAP 9 pressed.");
         }

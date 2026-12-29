@@ -9,6 +9,7 @@ using System.IO;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Paths;
 using RetroCore.CPU.RiscV;
+using RetroCore.Machines.Base.Help;
 
 namespace RetroCore.Machines.RiscV
 {
@@ -28,6 +29,7 @@ namespace RetroCore.Machines.RiscV
     /// </para>
     /// </remarks>
     [MediaDirectory(MachineMediaType.Programs, "xv6", "xv6 kernel (kernel) and its file system (fs.img), upstream commit e93dabe (build-guests.ps1 -Only xv6)")]
+    [MediaDirectory(MachineMediaType.HardDisks, "HardDisks", RiscVVirt.HardDiskFolderDescription)]
     [Machine(
         Id = "riscv64-xv6",
         DisplayName = "RISC-V 64 (xv6)",
@@ -38,6 +40,7 @@ namespace RetroCore.Machines.RiscV
         WindowTitle = "RISC-V 64 (xv6)",
         CpuClockHz = RiscVVirt.ClockHz * RiscV64DebianMachine.CoreCyclesPerTick,
         Tags = new[] { "risc-v", "riscv", "rv64", "qemu-virt", "xv6", "unix", "virtio" })]
+    [MachineHelp("RiscV")]
     public sealed class RiscV64Xv6Machine : RiscVVirt
     {
         /// <summary>

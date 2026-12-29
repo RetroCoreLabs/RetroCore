@@ -89,6 +89,39 @@ namespace RetroCore.Machines.MacClassic.Tests
         }
 
         /// <summary>
+        /// With Apple's ROM and one whose floppy driver was changed beside it, Apple's is used,
+        /// whichever the folder gives first. The changed driver asks the program for the sectors
+        /// and never turns the floppy chip, so with <c>floppy=chip</c> the Plus stayed at the
+        /// floppy with the question mark.
+        /// </summary>
+        /// <param name="changedName">The file with the changed driver.</param>
+        /// <param name="appleName">The file as Apple made it.</param>
+        [TestCase("a.rom", "b.rom")]
+        [TestCase("b.rom", "a.rom")]
+        public void ApplesRom_GoesBeforeOneWithAChangedFloppyDriver(string changedName, string appleName)
+        {
+            byte[] apple = PlusRom(marker: 0x11);
+            byte[] changed = PlusRom(marker: 0x22);
+            new byte[] { 0x00, 0xC0, 0x00, 0x69 }.CopyTo(changed, 0x2000);
+            File.WriteAllBytes(Path.Combine(_home, "ROMs", changedName), changed);
+            File.WriteAllBytes(Path.Combine(_home, "ROMs", appleName), apple);
+
+            MacClassicMachine machine = new MacClassicMachine();
+            LoadFrom(machine);
+
+            Assert.That(machine.Bus.ReadMemory(0x401000), Is.EqualTo(0x11));
+        }
+
+        // 128 KB that starts with the checksum of the Plus ROM version 3, and one byte to know it by.
+        private static byte[] PlusRom(byte marker)
+        {
+            byte[] rom = new byte[128 * 1024];
+            new byte[] { 0x4D, 0x1F, 0x81, 0x72 }.CopyTo(rom, 0);
+            rom[0x1000] = marker;
+            return rom;
+        }
+
+        /// <summary>
         /// What the machine session does with a machine that gets its ROM after it is built.
         /// </summary>
         private void LoadFrom(MacClassicMachine machine)

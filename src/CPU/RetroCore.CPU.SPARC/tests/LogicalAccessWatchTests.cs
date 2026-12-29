@@ -192,6 +192,11 @@ public sealed class LogicalAccessWatchTests
             fault = Faults ? TranslationFault.PageFault : TranslationFault.None;
             return !Faults;
         }
+
+        public void UpdateCachesForDebugger(uint virtualAddress, uint physicalAddress, int space, byte value)
+        {
+            // No cache here.
+        }
     }
 
     private sealed class UpBy4000 : IAddressTranslator

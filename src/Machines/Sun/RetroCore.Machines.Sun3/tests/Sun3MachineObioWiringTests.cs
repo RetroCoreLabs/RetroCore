@@ -33,7 +33,7 @@ namespace RetroCore.Machines.Sun3.Tests
             Assert.That(m.InterruptRegister, Is.Not.Null);
             Assert.That(m.Lance, Is.Not.Null);
             Assert.That(m.Scsi, Is.Not.Null);
-            Assert.That(m.Framebuffer, Is.Not.Null);
+            Assert.That(m.Screens.BuiltIn, Is.Not.Null);
             Assert.That(m.DiagLed, Is.Not.Null);
         }
 

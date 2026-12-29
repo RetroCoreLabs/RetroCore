@@ -6,6 +6,7 @@
 //
 
 using RetroCore.Abstractions.Machines;
+using RetroCore.Machines.Base.Help;
 
 namespace RetroCore.Machines.BBCMicro
 {
@@ -49,27 +50,34 @@ namespace RetroCore.Machines.BBCMicro
     [MachineRom("os", Required = true,
         Description = "BBC Micro OS ROM (16 KB) — OS 1.20.",
         Files = new[] { "os12.rom", "OS12.ROM", "os-1.20.rom", "bbc_os.rom", "OS120.ROM" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "0a59a5ba15fe8557b5f7fee32bbd393a")]
     [MachineRom("basic", Required = true,
         Description = "BBC BASIC ROM (16 KB) — BASIC II. Loaded into the highest-priority language slot.",
         Files = new[] { "basic2.rom", "BASIC2.ROM", "basic.rom", "Basic2.rom" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "2cc67be4624df4dc66617742571a8e3d")]
     [MachineRom("dfs", Required = false,
         Description = "Acorn 1770 DFS ROM (16 KB) — DFS 2.x for the WD1770 disc interface.",
         Files = new[] { "dfs.rom", "DFS.ROM", "dfs226.rom", "DNFS.ROM" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "f083f49d6fe66344c650d7e74249cb96")]
     [MachineRom("adfs", Required = false,
         Description = "Acorn ADFS ROM (16 KB) — Advanced Disc Filing System.",
         Files = new[] { "adfs.rom", "ADFS.ROM" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "ca5b3d96db9756f70f06e69401f286f5")]
     [MachineRom("anfs", Required = false,
         Description = "Acorn ANFS ROM (16 KB) — Advanced Network Filing System. NOTE: ANFS 4.x is a Master-128-era ROM and de-registers itself on a Model B; use the 'nfs' slot (DNFS) for Model B Econet.",
         Files = new[] { "anfs421.rom", "ANFS421.ROM", "anfs.rom", "ANFS.ROM" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "03371d224a8f048c129335682434d025")]
     [MachineRom("nfs", Required = false,
         Description = "Acorn DNFS / NFS ROM (16 KB) — the Model B Econet client (DFS + NET, *NET / *I AM). DNFS is what BeebEm loads for the Model B.",
         Files = new[] { "dnfs.rom", "DNFS.rom", "DNFS_8271_reference.rom", "nfs.rom", "NFS.ROM" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "5daed103918277e2065dd7e8d23e57a5")]
+    [MachineHelp("Bbc")]
     public sealed class BbcModelAMachine : BBCMicroMachine
     {
         /// <summary>Constructs a Model A BBC Micro.</summary>
@@ -102,19 +110,24 @@ namespace RetroCore.Machines.BBCMicro
     [MachineRom("os", Required = true,
         Description = "BBC Micro B+ MOS ROM (16 KB) — the Model B+ operating system (OS 2.x).",
         Files = new[] { "bpos.rom", "B+MOS.rom", "bplus_mos.rom", "BPOS.ROM" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "978370cc7ab8589a137ada34388a6e32")]
     [MachineRom("basic", Required = true,
         Description = "BBC BASIC ROM (16 KB) — BASIC II. Loaded into the highest-priority language slot.",
         Files = new[] { "basic2.rom", "BASIC2.ROM", "basic.rom", "Basic2.rom" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "2cc67be4624df4dc66617742571a8e3d")]
     [MachineRom("dfs", Required = false,
         Description = "Acorn 1770 DFS ROM (16 KB) — the B+ uses WDFS / DFS 2.26 for the WD1770 disc interface.",
         Files = new[] { "dfs226_bplus.rom", "wdfs_1770_dfs.rom", "wdfs.rom", "dfs.rom", "DFS.ROM" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "f083f49d6fe66344c650d7e74249cb96")]
     [MachineRom("adfs", Required = false,
         Description = "Acorn ADFS ROM (16 KB) — Advanced Disc Filing System (ADFS 1.30 on the B+).",
         Files = new[] { "adfs130_bplus.rom", "adfs.rom", "ADFS.ROM" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "831ee90ac5d49ba5507252faf0c12536")]
+    [MachineHelp("Bbc")]
     public sealed class BbcModelBPlus64Machine : BBCMicroMachine
     {
         /// <summary>Constructs a Model B+ 64K BBC Micro.</summary>
@@ -145,19 +158,24 @@ namespace RetroCore.Machines.BBCMicro
     [MachineRom("os", Required = true,
         Description = "BBC Micro B+ MOS ROM (16 KB) — the Model B+ operating system (OS 2.x).",
         Files = new[] { "bpos.rom", "B+MOS.rom", "bplus_mos.rom", "BPOS.ROM" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "978370cc7ab8589a137ada34388a6e32")]
     [MachineRom("basic", Required = true,
         Description = "BBC BASIC ROM (16 KB) — BASIC II. Loaded into the highest-priority language slot.",
         Files = new[] { "basic2.rom", "BASIC2.ROM", "basic.rom", "Basic2.rom" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "2cc67be4624df4dc66617742571a8e3d")]
     [MachineRom("dfs", Required = false,
         Description = "Acorn 1770 DFS ROM (16 KB) — the B+ uses WDFS / DFS 2.26 for the WD1770 disc interface.",
         Files = new[] { "dfs226_bplus.rom", "wdfs_1770_dfs.rom", "wdfs.rom", "dfs.rom", "DFS.ROM" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "f083f49d6fe66344c650d7e74249cb96")]
     [MachineRom("adfs", Required = false,
         Description = "Acorn ADFS ROM (16 KB) — Advanced Disc Filing System (ADFS 1.30 on the B+).",
         Files = new[] { "adfs130_bplus.rom", "adfs.rom", "ADFS.ROM" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "831ee90ac5d49ba5507252faf0c12536")]
+    [MachineHelp("Bbc")]
     public sealed class BbcModelBPlus128Machine : BBCMicroMachine
     {
         /// <summary>Constructs a Model B+ 128K BBC Micro.</summary>
@@ -192,39 +210,49 @@ namespace RetroCore.Machines.BBCMicro
     [MachineRom("os", Required = true,
         Description = "BBC Master 128 MOS ROM (16 KB) — MOS 3.20.",
         Files = new[] { "mos320_master.rom", "mos320.rom", "MOS.rom", "mos.rom" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "9087f772447038a00178488b3591347b")]
     [MachineRom("basic", Required = true,
         Description = "BBC BASIC IV ROM (16 KB) — the Master's integral language.",
         Files = new[] { "basic4_master.rom", "basic4.rom", "BASIC4.rom" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "63a6f43cbf491533cb03ceca2d2728d4")]
     [MachineRom("dfs", Required = false,
         Description = "Acorn 1770 DFS ROM (16 KB) — the Master's integral DFS (accesses the 1770 at $FE24/$FE28).",
         Files = new[] { "dfs_master.rom", "DFS.rom" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "865a0f7a5d6f10f48798801bf514d761")]
     [MachineRom("adfs", Required = false,
         Description = "Acorn ADFS ROM (16 KB) — the Master's integral Advanced Disc Filing System.",
         Files = new[] { "adfs_master.rom", "ADFS.rom" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "10f08b255d6a6e3e888631946b628f1a")]
     [MachineRom("terminal", Required = false,
         Description = "Acorn Terminal ROM (16 KB) — the Master's integral serial-terminal emulator (sideways bank 15).",
         Files = new[] { "terminal_master.rom", "Terminal.rom" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "7e053353b78b4631c274280931d96f02")]
     [MachineRom("view", Required = false,
         Description = "Acornsoft View ROM (16 KB) — the Master's integral word processor (sideways bank 14).",
         Files = new[] { "view_master.rom", "View.rom" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "178d09285727d596f8863f94a2fc8dad")]
     [MachineRom("edit", Required = false,
         Description = "Acornsoft Edit ROM (16 KB) — the Master's integral text editor (sideways bank 11).",
         Files = new[] { "edit_master.rom", "Edit.rom" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "cb3d762eaab6130d1360e1ac575589de")]
     [MachineRom("viewsheet", Required = false,
         Description = "Acornsoft ViewSheet ROM (16 KB) — the Master's integral spreadsheet (sideways bank 10).",
         Files = new[] { "viewsheet_master.rom", "ViewSheet.rom" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "7d5a80a8ce929d0a0f6ca8626cb9f436")]
     [MachineRom("anfs", Required = false,
         Description = "Acorn ANFS ROM (16 KB) — the Master's Advanced Network Filing System (sideways bank 8).",
         Files = new[] { "anfs425_master.rom", "anfs421.rom", "ANFS.rom" },
-        Sizes = new[] { 0x4000 })]
+        Sizes = new[] { 0x4000 },
+        TestedMd5 = "306cb8ff6622dbfc79dc487ac4e407e1")]
+    [MachineHelp("Bbc")]
     public sealed class BbcMaster128Machine : BBCMicroMachine
     {
         /// <summary>Constructs a Master 128 BBC Micro (best-effort until the Master hardware lands).</summary>

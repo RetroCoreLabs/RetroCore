@@ -6,7 +6,6 @@
 //
 
 using System;
-using System.Diagnostics;
 using System.IO;
 using RetroCore.Abstractions.Scheduling;
 using RetroCore.CPU.Base.Perf;
@@ -158,13 +157,14 @@ namespace RetroCore.CPU.S370.Tests
 
             RunBatches(cpu);
             TimeSpan best = TimeSpan.MaxValue;
+            double fastest = 0;
             for (int round = 0; round < Rounds; round++)
             {
-                Stopwatch watch = Stopwatch.StartNew();
-                long done = RunBatches(cpu);
-                watch.Stop();
+                long done = 0;
+                double speed = PerfHarness.MeasureWork(() => done = RunBatches(cpu), Instructions, out TimeSpan wall);
                 Assert.That(done, Is.EqualTo((long)Instructions), name + ": every instruction ran");
-                if (watch.Elapsed < best) best = watch.Elapsed;
+                if (wall < best) best = wall;
+                if (speed > fastest) fastest = speed;
             }
 
             Assert.That(cpu.LastProgramInterruption, Is.EqualTo(S370ProgramInterruption.None), name + ": no program interruption");
@@ -172,7 +172,8 @@ namespace RetroCore.CPU.S370.Tests
             string folder = PerfRecorder.ResolvePerfFolder(Path.GetFullPath(Path.Combine(TestContext.CurrentContext.TestDirectory, "..", "..", "..", "..")));
             PerfRecorder.Record(result, folder, PerfRecorder.DefaultRegressionTolerance, out PerfOutcome outcome);
             TestContext.Out.WriteLine($"[S370 perf] {name}: {result.InstructionsPerSecond:N0} instr/s ({result.NanosecondsPerInstruction:F2} ns), {outcome}");
-            Assert.That(result.InstructionsPerSecond, Is.GreaterThan(Floor), name + " keeps above 1M instructions/second");
+            // The history has the wall clock; the floor is for the processor time, whatever else the computer does.
+            Assert.That(fastest, Is.GreaterThan(Floor), name + " keeps above 1M instructions/second");
         }
 
         /// <summary>Run the instructions in batches of 64, as a machine at host speed does.</summary>

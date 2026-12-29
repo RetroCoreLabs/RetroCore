@@ -195,7 +195,7 @@ namespace RetroCore.Desktop.Controls
                 {
                     MachineOptionParameter parameter = parameters[p];
                     string name = namePrefix + "-" + desc.Values[c] + "-" + parameter.Name;
-                    string initialText = c == currentChoice && p < currentFields.Length ? currentFields[p] : "";
+                    string initialText = c == currentChoice && p < currentFields.Length ? currentFields[p] : parameter.Default;
                     TextBlock problem = new TextBlock { Foreground = BadBrush, TextWrapping = TextWrapping.Wrap };
                     TextBlock label = new TextBlock
                     {
@@ -371,8 +371,7 @@ namespace RetroCore.Desktop.Controls
                     Name = name,
                     MinWidth = 380,
                     MaxWidth = 560,
-                    ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<OptionChoiceCombo.OptionChoice>(
-                        OptionChoiceCombo.BuildItem, true),
+                    ItemTemplate = OptionChoiceCombo.BuildItemTemplate(),
                 };
                 int selected = -1;
                 if (desc.Default.Length == 0)

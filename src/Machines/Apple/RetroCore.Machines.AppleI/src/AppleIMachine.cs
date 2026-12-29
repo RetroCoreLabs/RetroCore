@@ -14,6 +14,7 @@ using RetroCore.CPU.Base;
 using RetroCore.CPU.MOS6502;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Cassette;
+using RetroCore.Machines.Base.Help;
 using RetroCore.SystemBus;
 
 namespace RetroCore.Machines.AppleI
@@ -62,11 +63,13 @@ namespace RetroCore.Machines.AppleI
     [MachineRom("system", Required = true,
         Description = "Apple I $E000-$FFFF ROM (Integer BASIC + Krusader + WozMon, 8 KB).",
         Files = new[] { "apple1.rom", "appleI.rom", "applei.rom", "apple1.bin" },
-        Sizes = new[] { 0x2000 })]
+        Sizes = new[] { 0x2000 },
+        TestedMd5 = "e9f588cb81aa771b6fa3feb70653e392")]
     [MachineRom("cassette", Required = false,
         Description = "Program of the Apple-1 Cassette Interface at $C100 (256 bytes). Without it the machine cannot use tapes.",
         Files = new[] { "aci.rom", "apple1aci.rom" },
         Sizes = new[] { AppleICassetteInterface.ProgramBytes })]
+    [MachineHelp("AppleI")]
     public sealed class AppleIMachine : MachineBase, IGraphicsMachine, IInputMachine
     {
         // ROM region — the image covers $E000..$FFFF (8 KB) and

@@ -59,7 +59,7 @@ namespace RetroCore.Machines.Sun3.Tests
 
             RunUntilEnableActiveOrBudget(machine, budget: 100_000_000);
 
-            int pixels = machine.Framebuffer.CountNonFFVramBytes();
+            int pixels = machine.Screens.BuiltIn.CountNonFFVramBytes();
 
             TestContext.Out.WriteLine($"Enable register   : 0x{machine.EnableRegister.Register:X2}");
             TestContext.Out.WriteLine($"zs0 ttya TX bytes : {zs0ChA.Length}");
@@ -96,11 +96,11 @@ namespace RetroCore.Machines.Sun3.Tests
             Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
 
             // Switch console mode via the IConfigurableMachine surface --
-            // same path the Cli's `machine.start sun3 --args "--display=serial-a"`
+            // same path the Cli's `machine.start sun3 --args "--screen=off"`
             // uses. ConfigureFromArgs patches eed_console + recomputes the
             // diag-section checksum + Reset()s the machine so the PROM
             // re-reads the EEPROM on the next boot pass.
-            machine.ConfigureFromArgs(new[] { "--display=serial-a" });
+            machine.ConfigureFromArgs(new[] { "--screen=off" });
 
             StringBuilder ttya = new StringBuilder();
             StringBuilder ttyb = new StringBuilder();
@@ -122,7 +122,7 @@ namespace RetroCore.Machines.Sun3.Tests
             // and SDVMA (0x20) still get set the same way as the BW path, so
             // a successful boot lands on 0xA0 instead of 0xA8.
             Assert.That(machine.EnableRegister.Register, Is.EqualTo((byte)0xA0),
-                "Cold boot with --display=serial-a must reach Enable = 0xA0 "
+                "Cold boot with --screen=off must reach Enable = 0xA0 "
                 + "(NOTBOOT | SDVMA, no VIDEO since bwtwo is disabled).");
 
             // With eed_console=TTYA the PROM directs banner / memory test
@@ -130,7 +130,7 @@ namespace RetroCore.Machines.Sun3.Tests
             // payload (more than just one stray byte) is enough evidence
             // the routing flipped correctly.
             Assert.That(ttya.Length, Is.GreaterThan(16),
-                "With --display=serial-a the PROM must emit banner / memory test bytes on ttya. "
+                "With --screen=off the PROM must emit banner / memory test bytes on ttya. "
                 + "Zero (or near-zero) bytes here means ConfigureFromArgs didn't patch eed_console, "
                 + "the diag-section checksum is wrong (PROM POST rejects EEPROM as invalid), or "
                 + "Reset() wasn't called to re-read the new value.");

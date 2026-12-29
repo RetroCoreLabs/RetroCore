@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The machines without a disk of their own (bare metal, FreeRTOS, NuttX, xv6 and the two Linux ones)
+  declare the folder `Media/HardDisks` for the disk `vda`, so it is made and the disk picker opens it.
+- Configure, Ports, `net`: a TAP card with its name (`tap`) and a TCP link with its computer and port (`tcp`), and
+  fields for the ports of `listen`, `hub` and `udp`. A card that does not exist is said in a red line, with the
+  commands that make it; the machine starts without a network.
 - RISC-V 64 (Linux), RISC-V 64 (Linux, screen), xv6 and NuttX run a 1 GHz core on the 10 MHz
   timer (`RiscV64DebianMachine.CoreCyclesPerTick`, 100 cycles a tick), as the Debian machines
   already did. Before, they declared a 10 MHz core, one instruction per timer tick, and the host

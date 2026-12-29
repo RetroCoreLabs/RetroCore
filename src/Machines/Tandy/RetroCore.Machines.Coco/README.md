@@ -1,5 +1,8 @@
 # RetroCore.Machines.Coco
 
+**First start:** [the machine's help](src/Help/Coco/about.md) has the ROM files, tapes, floppies, NitrOS-9. In the program:
+`machine.help coco3`.
+
 Tandy / Radio Shack **Color Computer** family (CoCo 1 / 2 / 3) for the RetroCore
 emulation framework.
 

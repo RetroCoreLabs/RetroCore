@@ -9,6 +9,7 @@ using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Chips.Sun;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Help;
 
 namespace RetroCore.Machines.Sun4m
 {
@@ -25,8 +26,8 @@ namespace RetroCore.Machines.Sun4m
         ClaimedHostKeys = new[] { RetroCore.Abstractions.Input.HostKey.F11 },
         CpuClockHz = 50_000_000,
         FolderName = "Sun4m",
-        WindowTitle = "SPARCstation LX Emulator (bring-up)",
-        Description = "Sun SPARCstation LX (4/30), Sun-4m: 50 MHz microSPARC-I with its own MMU, run from the real Sun boot PROM (lx.bin). Bring-up: the PROM runs into OpenBoot; the console is ttya. See TODO.md.",
+        WindowTitle = "SPARCstation LX Emulator",
+        Description = "Sun SPARCstation LX (4/30), Sun-4m: 50 MHz microSPARC, 32 MB RAM, colour screen on the board (GX). SunOS 4.1.4 installs from its CD and starts from its disk.",
         Id = "sun4m-lx",
         DisplayName = "Sun SPARCstation LX",
         Family = "SPARC",
@@ -36,9 +37,28 @@ namespace RetroCore.Machines.Sun4m
         // other Sun machines (see Sun4mSlavio).
         Mouse = MouseType.SunMouseSystems)]
     [MachineRom("prom", Required = true,
-        Description = "SPARCstation LX boot PROM (256 KB).",
-        Files = new[] { "lx.bin" })]
-    public sealed class Sun4mLxMachine : Sun4mMicroSparcMachine, IGraphicsMachine
+        Description = "SPARCstation LX boot PROM.",
+        Files = new[] { "lx.bin" },
+        TestedSize = 262_144,
+        TestedMd5 = "3e25c8dd05581324492e0b9c128435b6")]
+    [MachineRom(Sun4mSbus.CgThreePromSlot, Required = false,
+        Description = "cgthree card FCode PROM, Sun 501-1415 (2 KB). Without it the boot PROM does not find the card.",
+        Files = new[] { SunSbusScreenSlots.CgThreePromFile },
+        TestedSize = 2_048,
+        TestedMd5 = "40ed1f26309a4584a19903f2120cdc44")]
+    [MachineRom(Sun4mSbus.TurboGxPlusPromSlot, Required = false,
+        Description = "TurboGX+ card FCode PROM, Sun 501-2253 (32 KB). Without it the boot PROM does not find the card.",
+        Files = new[] { SunSbusScreenSlots.TurboGxPlusPromFile },
+        TestedSize = 32_768,
+        TestedMd5 = "6b43b40d94ea67ef39c2ef5b6ce6e5a7")]
+    [MachineOption(Name = SunSbusScreenSlots.Slot0, Default = SunSbusScreenSlots.EmptyValue, Values = SunSbusScreenSlots.Values,
+        ValueLabels = SunSbusScreenSlots.ValueLabels, ValueDescriptions = SunSbusScreenSlots.ValueDescriptions,
+        Description = SunSbusScreenSlots.DescriptionBesideTheBoardsScreen)]
+    [MachineOption(Name = SunSbusScreenSlots.Slot1, Default = SunSbusScreenSlots.EmptyValue, Values = SunSbusScreenSlots.Values,
+        ValueLabels = SunSbusScreenSlots.ValueLabels, ValueDescriptions = SunSbusScreenSlots.ValueDescriptions,
+        Description = SunSbusScreenSlots.DescriptionBesideTheBoardsScreen)]
+    [MachineHelp("Sun", "Sparcstation")]
+    public sealed class Sun4mLxMachine : Sun4mMicroSparcMachine, IGraphicsMachine, IMultiDisplayMachine, IAudioMachine, IAudioPortsMachine
     {
         // The SBus slots of the on-board devices: the GX in slot 3 (0x60000000), the DBRI in slot 2 (0x50000000).
         private const int GxSlot = 3;
@@ -79,18 +99,36 @@ namespace RetroCore.Machines.Sun4m
         public SunCgSix Gx => _gx;
 
         /// <summary>
-        /// The screen: the on-board GX.
+        /// The screen with the boot PROM's text; null when there is none.
         /// </summary>
-        public IDisplayChip Display => _gx;
+        public IDisplayChip Display => Sbus.Screens!.First!;
+
+        /// <inheritdoc/>
+        IReadOnlyList<IDisplayChip> IMultiDisplayMachine.Displays => Sbus.Screens!.Screens;
+
+        /// <inheritdoc/>
+        string? IMultiDisplayMachine.ScreenName(int index) => Sbus.Screens!.NameOfScreen(index);
 
         /// <summary>
         /// The on-board DBRI in SBus slot 2: registers at <c>0x50010000</c>, ID code at <c>0x50001000</c>.
         /// </summary>
         public SunDbri Dbri => _dbri;
 
+        /// <inheritdoc/>
+        public ISoundMixer Mixer => Sbus.Dbri!.Mixer;
+
+        /// <inheritdoc/>
+        IReadOnlyList<IMidiPort> IAudioPortsMachine.MidiPorts => System.Array.Empty<IMidiPort>();
+
+        /// <inheritdoc/>
+        IReadOnlyList<IAudioInputPort> IAudioPortsMachine.AudioInputPorts => Sbus.Dbri!.AudioInputs;
+
         private static void PlugCards(Sun4mSbus sbus)
         {
-            sbus.Slot(GxSlot).Plug(new Sun4mGxCard(Sun4mSbus.SlotBase(GxSlot), GxVramBytes, "On-board GX"));
+            Sun4mGxCard gx = new Sun4mGxCard(Sun4mSbus.SlotBase(GxSlot), GxVramBytes, "On-board GX");
+            sbus.Slot(GxSlot).Plug(gx);
+            // The LX has two free slots, 0 and 1.
+            sbus.DeclareScreenSlots(0, new[] { SunSbusScreenCard.Empty, SunSbusScreenCard.Empty }, gx.Gx, "GX (on board)");
             sbus.Slot(DbriSlot).Plug(new Sun4mDbriCard(Sun4mSbus.SlotBase(DbriSlot), "On-board DBRI"));
         }
     }

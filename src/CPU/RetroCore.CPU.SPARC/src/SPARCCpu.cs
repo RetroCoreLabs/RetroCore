@@ -289,7 +289,10 @@ public partial class SPARCCpu : CpuBase
                 // A PEEK, not a guest read: no device register is read for real, the memory
                 // streamer sees nothing, and an unclaimed address gives the space's default byte
                 // instead of calling its unmapped handler (2026-11-22; the 68K got the same fix).
-                return cpu.PhysicalBus!.PeekPhysical(pa, space);
+                // What the program stored may still be in a copy-back cache only.
+                return cpu.MemoryPath != null && cpu.MemoryPath.TryReadStoredForDebugger(pa, space, out byte stored)
+                    ? stored
+                    : cpu.PhysicalBus!.PeekPhysical(pa, space);
             }
             return 0xFF; // unmapped — sentinel, never throw (flat bus is meaningless here)
         }
@@ -299,6 +302,13 @@ public partial class SPARCCpu : CpuBase
     }
 
     /// <summary>
+    /// Gets whether the write on the physical bus now is the debugger's and not a store of the
+    /// machine. Memory that asks the instruction for the size of a store must not do so then: the
+    /// instruction in <see cref="CpuState.IR"/> has nothing to do with the write.
+    /// </summary>
+    public bool IsDebuggerWriting { get; private set; }
+
+    /// <summary>
     /// Cold-path debugger write (see <see cref="CpuBase.WriteByteForDebugger"/>): the write
     /// counterpart of <see cref="ReadByteForDebugger"/>. Translates the LOGICAL address through
     /// the active Option-E translator using the COLD verb
@@ -306,6 +316,8 @@ public partial class SPARCCpu : CpuBase
     /// <see cref="CpuState.ActiveASI"/> change) and writes the resulting physical byte; an
     /// unmapped address drops the write. Falls back to the flat bus when no translator is
     /// installed. Honours the <see cref="CpuBase.WriteByteForDebugger"/> override contract.
+    /// <see cref="IsDebuggerWriting"/> is set while the byte is written. A cache that holds the
+    /// address gets the byte too, or the program would go on reading the old one.
     /// </summary>
     /// <param name="address">Logical (CPU-visible) address to write.</param>
     /// <param name="value">The byte to store; dropped when the address is unmapped.</param>
@@ -322,7 +334,16 @@ public partial class SPARCCpu : CpuBase
             if (translator.TranslateAtContext(address, AccessKind.Write, asi, -1,
                                               out uint pa, out int space, out _))
             {
-                cpu.PhysicalBus!.WritePhysical(pa, space, value);
+                IsDebuggerWriting = true;
+                try
+                {
+                    cpu.PhysicalBus!.WritePhysical(pa, space, value);
+                    cpu.MemoryPath?.UpdateCachesForDebugger(address, pa, space, value);
+                }
+                finally
+                {
+                    IsDebuggerWriting = false;
+                }
             }
             return; // unmapped — drop the write
         }

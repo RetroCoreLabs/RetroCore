@@ -8,6 +8,7 @@
 using System;
 using NUnit.Framework;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Machines.Amiga.Board;
 using RetroCore.Machines.Base;
 
 namespace RetroCore.Machines.Amiga.Tests
@@ -54,7 +55,7 @@ namespace RetroCore.Machines.Amiga.Tests
             machine.Bus.WriteMemory(0xBFE001, (byte)(bright ? 0x00 : 0x02));
             (float[] left, _) = Hear(machine);
             // Half of full output: one of the two channels of the side, sample 127 of 128.
-            double expected = 0.5 * 127 / 128 * height;
+            double expected = 0.5 * 127 / 128 * height * AmigaSoundFilter.Level;
             Assert.That(ToneHeight(left, 3546895.0 / (8 * 126)), Is.EqualTo(expected).Within(expected * 0.06));
         }
 
@@ -67,7 +68,7 @@ namespace RetroCore.Machines.Amiga.Tests
             Set(machine, 0x0A8, 64);
             Set(machine, 0x0AA, 0x7F7F);
             (float[] left, _) = Hear(machine);
-            Assert.That(Peak(left), Is.GreaterThan(0.4));
+            Assert.That(Peak(left), Is.GreaterThan(0.4 * AmigaSoundFilter.Level));
             Assert.That(Math.Abs(left[SampleRate - 1]), Is.LessThan(0.001));
         }
 
@@ -80,6 +81,26 @@ namespace RetroCore.Machines.Amiga.Tests
             Assert.That(Peak(Hear(machine).Left), Is.EqualTo(full / 2).Within(0.02));
             machine.Paula.SoundState.Muted = true;
             Assert.That(Peak(Hear(machine, expectSamples: false).Left), Is.Zero);
+        }
+
+        // Two channels together, at full height: a square wave of 3546895 / (560 x 128) = 49.5 Hz.
+        [Test]
+        public void LoudestSlowWave_IsNotCutOff()
+        {
+            Amiga500Machine machine = Start();
+            machine.Bus.WriteMemory(0xBFE201, 0x03);
+            machine.Bus.WriteMemory(0xBFE001, 0x02);
+            for (uint i = 0; i < 128; i++) machine.Bus.WriteMemory(0x20000 + i, (byte)(i < 64 ? 0x7F : 0x80));
+            for (uint group = 0x0A0; group <= 0x0D0; group += 0x30)
+            {
+                Set(machine, group, 0x0002);
+                Set(machine, group + 2, 0x0000);
+                Set(machine, group + 4, 64);
+                Set(machine, group + 6, 560);
+                Set(machine, group + 8, 64);
+            }
+            Set(machine, 0x096, 0x8209);
+            Assert.That(Peak(Hear(machine).Left), Is.InRange(0.85, 1.0));
         }
 
         // ── Helpers ────────────────────────────────────────────────────────

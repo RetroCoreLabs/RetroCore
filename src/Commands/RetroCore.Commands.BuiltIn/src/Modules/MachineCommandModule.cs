@@ -16,9 +16,11 @@ using RetroCore.Hosting.Abstractions;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Controllers;
 using RetroCore.Abstractions.Iec;
+using RetroCore.Abstractions.Machines.OperatorPanel;
 using RetroCore.Abstractions.Printing;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Help;
 using RetroCore.Machines.Base.Storage;
 
 namespace RetroCore.Commands.BuiltIn.Modules
@@ -40,6 +42,12 @@ namespace RetroCore.Commands.BuiltIn.Modules
             "    and dir, a host folder) : 8-11.\n" +
             "  - The CMD HD hard drive (cmdhd) : 8-30.\n" +
             "  - Printers (printer-mps803) : 4-7.\n";
+
+        // The word that asks machine.help for every chapter.
+        private const string AllChapters = "all";
+
+        // Where the titles stand in machine.help's list: past the longest "machine.help <id> <chapter>" in use.
+        private const int HelpCommandColumn = 38;
 
         private readonly IMachineSession _session;
         private readonly IMachineCatalogue _catalogue;
@@ -158,84 +166,88 @@ namespace RetroCore.Commands.BuiltIn.Modules
         }
 
         /// <summary>
-        /// Print a machine's own "About this machine" page.
+        /// Print what a machine is: the first chapter of its help.
         /// </summary>
-        /// <param name="id">
-        /// Catalogue id of the machine.
-        /// </param>
-        /// <param name="ctx">
-        /// Command context supplying the output sink.
-        /// </param>
-        /// <remarks>
-        /// The page is a markdown document embedded in the machine's own assembly, so it travels
-        /// with the machine rather than living in the host. Not every machine has one yet; those
-        /// that do not say so rather than printing nothing.
-        /// </remarks>
-        [Command("machine.about", Description = "Show a machine's own About page — history, keyboard quirks and gotchas.")]
+        /// <param name="id">Catalogue id of the machine.</param>
+        /// <param name="ctx">Command context.</param>
+        [Command("machine.about", Description = "Say what a machine is: the chapter 'about' of its help. 'machine.help' has the other chapters.")]
         public void About(
             [Arg(Name = "id", Description = "Catalogue id (see machine.list)")] string id,
             ICommandContext ctx)
         {
-            MachineCatalogueEntry? e = _catalogue.FindById(id);
-            if (e == null)
-            {
-                ctx.Output.WriteError("No machine with id '" + id + "'. Run 'machine.list' to see available ids.");
-                return;
-            }
-
-            Type? machineType = ResolveMachineType(e);
-            if (machineType == null)
-            {
-                ctx.Output.WriteError("Could not load the machine type for '" + id + "'.");
-                return;
-            }
-
-            string? about = RetroCore.Machines.Base.MachineHelpText.TryRead(machineType);
-            if (about == null)
-            {
-                ctx.Output.WriteLine(e.DisplayName + " does not ship an About page yet.");
-                return;
-            }
-
-            ctx.Output.WriteLine(about);
+            Help(id, MachineHelpChapters.About.Key, ctx);
         }
 
         /// <summary>
-        /// Find a catalogue entry's machine type among the already-loaded assemblies.
+        /// Print the help of a machine, which need not run.
         /// </summary>
-        /// <param name="e">
-        /// The catalogue entry naming the type.
-        /// </param>
-        /// <returns>
-        /// The machine type, or <see langword="null"/> when it cannot be found.
-        /// </returns>
-        /// <remarks>
-        /// The catalogue scanner has already loaded the assembly, so this is a lookup rather than
-        /// a load. Was inline in RenderMachineOptions until machine.about needed the same thing.
-        /// </remarks>
-        internal static System.Type? ResolveMachineType(MachineCatalogueEntry e)
+        /// <param name="first">A chapter of the machine that runs, or the catalogue id of any machine; empty for the list of chapters.</param>
+        /// <param name="second">The chapter, when the first word is a machine.</param>
+        /// <param name="ctx">Command context.</param>
+        [Command("machine.help", Description = "Show a machine's help. 'machine.help' lists the chapters of the machine that runs, 'machine.help install' shows one, 'machine.help sun4m-lx install' shows one of a machine that need not run, and 'all' shows every chapter.")]
+        public void Help(
+            [Arg(Name = "machine-or-chapter", Required = false, Description = "A chapter (about, start, media, install, login, network, problems, reference, all), or a catalogue id")] string? first,
+            [Arg(Name = "chapter", Required = false, Description = "The chapter, when the first word is a catalogue id")] string? second,
+            ICommandContext ctx)
         {
-            System.Reflection.Assembly[] loaded = System.AppDomain.CurrentDomain.GetAssemblies();
-            for (int i = 0; i < loaded.Length; i++)
+            bool isChapter = string.IsNullOrWhiteSpace(first) || IsHelpWord(first);
+            MachineCatalogueEntry? entry = isChapter ? _session.CurrentEntry : _catalogue.FindById(first!);
+            if (entry == null)
             {
-                try
-                {
-                    System.Type? t = loaded[i].GetType(e.MachineTypeFullName, throwOnError: false);
-                    if (t != null) return t;
-                }
-                catch
-                {
-                    // Skip dynamic / reflection-only assemblies.
-                }
+                ctx.Output.WriteError(isChapter
+                    ? "No machine is running. Name one: 'machine.help c64'. 'machine.list' shows them."
+                    : "'" + first + "' is not a chapter and not a machine. 'machine.list' shows the machines.");
+                return;
             }
 
-            return null;
+            Type? machineType = MachineTypes.Find(entry);
+            if (machineType == null)
+            {
+                ctx.Output.WriteError("Could not load the machine type for '" + entry.Id + "'.");
+                return;
+            }
+
+            MachineHelp help = new MachineHelp(machineType, _session.Current as MachineBase);
+            string? word = isChapter ? first : second;
+            if (string.IsNullOrWhiteSpace(word))
+            {
+                WriteHelpChapters(ctx, help, isChapter ? string.Empty : entry.Id + " ");
+                return;
+            }
+
+            MachineHelpChapter? chapter = MachineHelpChapters.Find(word);
+            string text = IsHelpWord(word) ? help.ToPlainText(chapter) : string.Empty;
+            if (text.Length == 0)
+            {
+                ctx.Output.WriteError(help.Name + " has no chapter '" + word + "'.");
+                WriteHelpChapters(ctx, help, isChapter ? string.Empty : entry.Id + " ");
+                return;
+            }
+
+            string[] lines = text.TrimEnd().Split(Environment.NewLine);
+            for (int i = 0; i < lines.Length; i++) ctx.Output.WriteLine(lines[i]);
+        }
+
+        // Whether a word asks for a chapter rather than for a machine.
+        private static bool IsHelpWord(string word)
+        {
+            return string.Equals(word, AllChapters, StringComparison.OrdinalIgnoreCase) || MachineHelpChapters.Find(word) != null;
+        }
+
+        private static void WriteHelpChapters(ICommandContext ctx, MachineHelp help, string machine)
+        {
+            ctx.Output.WriteLine("Help for " + help.Name + ":");
+            for (int i = 0; i < help.Chapters.Count; i++)
+            {
+                MachineHelpChapter chapter = help.Chapters[i];
+                ctx.Output.WriteLine("  " + ("machine.help " + machine + chapter.Key).PadRight(HelpCommandColumn) + chapter.Title);
+            }
         }
 
         /// <summary>Reflect [MachineOption] attributes on the machine class and render them as a discoverability table.</summary>
         private static void RenderMachineOptions(ICommandContext ctx, MachineCatalogueEntry e)
         {
-            System.Type? machineType = ResolveMachineType(e);
+            System.Type? machineType = MachineTypes.Find(e);
             if (machineType == null) return;
 
             // Through the shared parser, the list the Configure window shows: a setting a model
@@ -336,6 +348,11 @@ namespace RetroCore.Commands.BuiltIn.Modules
                     ctx.Output.WriteError("A machine is already selected. To change its setup: machine.setup.load \"" + setup.Trim()
                         + "\" --restart. To start another board with a setup: machine.stop, then machine.start <board> --setup=\"NAME\".");
                     return;
+                }
+
+                if (!string.IsNullOrWhiteSpace(args))
+                {
+                    ctx.Output.WriteError("A machine is already selected, so --args is not used. To start with these switches: machine.stop, then machine.start again.");
                 }
 
                 // Gate the resume path too — a machine whose required ROM is still
@@ -979,6 +996,8 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 "Places a device kind on the Commodore serial bus at <device>. Attaching a\n" +
                 "kind does NOT insert media — after attaching a drive, load a disk with\n" +
                 "  machine.mount drive <path> --unit <n>   (unit 0 = device 8, 1 = 9, ...).\n" +
+                "The hard disk of a CMD HD is a .dhd file and goes in the same way, on 8-11 only;\n" +
+                "machine.newdisk makes a new one, and machine.iec.press presses the drive's buttons.\n" +
                 "\n" +
                 "Valid <device> numbers depend on <kind>:\n" + IecAddressHelp +
                 "Run machine.iec.list to see the kinds this machine supports and their ranges.\n" +
@@ -1098,7 +1117,8 @@ namespace RetroCore.Commands.BuiltIn.Modules
             DetailedHelp =
                 "Read at the moment the command runs. The built-in drives (1541, 1571, 1581, dir)\n" +
                 "answer with whole files and have no head, motor or light to show; the forms with\n" +
-                "their real ROM (lle1541, lle1571, lle1581) and the CMD HD have.\n" +
+                "their real ROM (lle1541, lle1571, lle1581) and the CMD HD have. Of the CMD HD every\n" +
+                "lamp on its front is shown; machine.iec.press presses its buttons.\n" +
                 "The track is the one the head stands on, counted from 1. bus.lines iec shows which\n" +
                 "device pulls which line, and bus.transfers iec what went over the bus.",
             RequiresMachineThread = true)]
@@ -1132,15 +1152,18 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 }
                 IecDeviceMedia media = IecDeviceMedia.Of(iec, iec as IStorageMountable, slot);
                 IecDriveState? state = iec is MachineBase machine ? IecDeviceCard.DriveState(machine, slot.DeviceNumber) : null;
+                IIecFrontPanel? panel = PanelOf(iec, slot.DeviceNumber);
                 if (json)
                 {
                     answer.Append(found > 0 ? "," : string.Empty);
-                    AppendStateJson(answer, slot, media, state);
+                    AppendStateJson(answer, slot, media, state, panel);
                 }
                 else
                 {
+                    // A front panel has every lamp the state has, by the name that stands on the drive.
                     answer.Append(found > 0 ? "\n" : string.Empty).Append(slot.DeviceNumber).Append("  ").Append(slot.DisplayName)
-                        .Append(": ").Append(media.Text).Append("; ").Append(state?.ToString() ?? "no head, motor or light to show");
+                        .Append(": ").Append(media.Text).Append("; ")
+                        .Append(panel != null ? LitLamps(panel) : state?.ToString() ?? "no head, motor or light to show");
                 }
                 found++;
             }
@@ -1153,7 +1176,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         }
 
         // What a device does not have is null, so a reader need not know every kind.
-        private static void AppendStateJson(System.Text.StringBuilder answer, IecDeviceSlotInfo slot, IecDeviceMedia media, IecDriveState? state)
+        private static void AppendStateJson(System.Text.StringBuilder answer, IecDeviceSlotInfo slot, IecDeviceMedia media, IecDriveState? state, IIecFrontPanel? panel)
         {
             answer.Append("{\"device\":").Append(slot.DeviceNumber)
                 .Append(",\"kind\":").Append(JsonText(slot.KindId))
@@ -1163,7 +1186,92 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 .Append(",\"side\":").Append(state?.Side?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "null")
                 .Append(",\"motor\":").Append(JsonFlag(state?.MotorOn))
                 .Append(",\"light\":").Append(JsonFlag(state?.LightOn))
-                .Append(",\"errorLight\":").Append(JsonFlag(state?.ErrorLightOn)).Append('}');
+                .Append(",\"errorLight\":").Append(JsonFlag(state?.ErrorLightOn));
+            if (panel == null)
+            {
+                answer.Append(",\"lamps\":null}");
+                return;
+            }
+            answer.Append(",\"lamps\":{");
+            int shown = 0;
+            for (int i = 0; i < panel.FrontPanel.Count; i++)
+            {
+                if (panel.FrontPanel[i] is OperatorLamp lamp)
+                {
+                    answer.Append(shown++ > 0 ? "," : string.Empty).Append(JsonText(lamp.Label)).Append(':').Append(JsonFlag(lamp.IsLit));
+                }
+            }
+            answer.Append("}}");
+        }
+
+        /// <summary>Press a button on the front of a drive, or list its buttons and lamps.</summary>
+        /// <param name="device">The IEC device number.</param>
+        /// <param name="button">The button's id; empty to list them.</param>
+        /// <param name="ctx">Dispatch context.</param>
+        [Command("machine.iec.press",
+            Description = "Press a button on the front of a drive that has some (the CMD HD: reset, swap8, swap9, writeprotect, install, configure). With no button: list them and the lamps.",
+            DetailedHelp =
+                "The device number is the one the drive is attached on, as machine.iec.list shows it,\n" +
+                "also while the drive answers another number on the bus: a CMD HD answers as 30 until\n" +
+                "its system is on its disk, then as the number kept there (12 from CREATE SYS), and as\n" +
+                "8 or 9 after swap8 or swap9.\n" +
+                "The drive lets go of the button by itself, a quarter of a second of its own time later.\n" +
+                "  machine.iec.press 9            list the buttons and the lamps\n" +
+                "  machine.iec.press 9 install    RESET with SWAP 8 and SWAP 9 held",
+            RequiresMachineThread = true)]
+        public void IecPress(
+            [Arg(Name = "device", Description = "IEC device number.")] string device,
+            [Arg(Name = "button", DefaultValue = "", Description = "Button to press, upper or lower case (empty: list the buttons).")] string button,
+            ICommandContext ctx)
+        {
+            if (!_session.IsAttached || _session.Current is not IIecBusMachine iec)
+            {
+                ctx.Output.WriteError("No machine attached, or the attached machine has no IEC bus.");
+                return;
+            }
+            if (!int.TryParse(device, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int number))
+            {
+                ctx.Output.WriteError("Device must be a number (e.g. 9).");
+                return;
+            }
+            IIecFrontPanel? panel = PanelOf(iec, number);
+            if (panel == null)
+            {
+                ctx.Output.WriteError("Device " + number + " has no buttons. The CMD HD hard drive (cmdhd) has.");
+                return;
+            }
+            OperatorKey? key = OperatorPanels.FindKey(panel.FrontPanel, button.Trim());
+            if (key != null)
+            {
+                ctx.Output.WriteLine("Device " + number + ": " + key.Press(null));
+                return;
+            }
+            if (!string.IsNullOrWhiteSpace(button))
+            {
+                ctx.Output.WriteError("Device " + number + " has no button '" + button.Trim() + "'. machine.iec.press " + number + " lists its buttons.");
+                return;
+            }
+            for (int i = 0; i < panel.FrontPanel.Count; i++)
+            {
+                if (panel.FrontPanel[i] is OperatorKey one) ctx.Output.WriteLine("  " + one.Name.PadRight(13) + one.Label + ": " + one.Help);
+            }
+            ctx.Output.WriteLine("Now: " + LitLamps(panel) + ".");
+        }
+
+        private static IIecFrontPanel? PanelOf(IIecBusMachine iec, int device)
+        {
+            return iec is MachineBase machine ? IecDeviceCard.FrontPanel(machine, device) : null;
+        }
+
+        // The lamps that are lit, by their names on the drive.
+        private static string LitLamps(IIecFrontPanel panel)
+        {
+            string lit = string.Empty;
+            for (int i = 0; i < panel.FrontPanel.Count; i++)
+            {
+                if (panel.FrontPanel[i] is OperatorLamp lamp && lamp.IsLit) lit += (lit.Length > 0 ? ", " : string.Empty) + lamp.Label;
+            }
+            return lit.Length > 0 ? "lamps lit: " + lit : "no lamp lit";
         }
 
         private static string JsonFlag(bool? value) => value.HasValue ? (value.Value ? "true" : "false") : "null";
@@ -1973,15 +2081,17 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <param name="readOnly">When <see langword="true"/>, mount as read-only so the guest can't write back to the host file.</param>
         /// <param name="type">Device type for a slot whose units take a device of a chosen type (a SCSI target: disk, tape, cdrom); empty to let the machine pick from the file.</param>
         /// <param name="model">Drive model for a device type that comes in several (a SCSI disk: Sun3Disk, Micropolis1375, ...); empty for the type's default.</param>
+        /// <param name="keep">False: for this run only. Else the disk is noted in the running settings, as a mount in the window is; machine.setup.save saves them.</param>
         /// <param name="ctx">Dispatch context.</param>
         [Command("machine.mount", Description = "Mount a file into a storage slot on the attached machine (floppy / hdd / cart / tape / ROM).", RequiresMachineThread = true)]
         public void Mount(
             [Arg(Name = "slot", Description = "Slot id — see machine.slots.")] string slot,
-            [Arg(Name = "path", Description = "Path to the media file.")] string path,
+            [Arg(Name = "path", Description = "Path to the media file, or a file name alone to take it from the machine's media folder for that kind of device.")] string path,
             [Opt(Name = "unit", Description = "Unit number within the slot (default 0).")] string unit,
             [Opt(Name = "readonly", Description = "Mount read-only (default false).")] string readOnly,
             [Opt(Name = "type", Description = "Device type for a slot whose units take any device, e.g. a SCSI target: disk, tape, cdrom (default: picked from the file). See machine.slots.")] string type,
             [Opt(Name = "model", Description = "Drive model for a device type that comes in several, e.g. a SCSI disk: Sun3Disk, Micropolis1375 (default: the type's default). See machine.slots.")] string model,
+            [Opt(Name = "keep", DefaultValue = true, Description = "false: the disk is in for this run only. Default: it is noted in the machine's settings, as a mount in the window is, and machine.setup.save keeps it for the next start.")] bool keep,
             ICommandContext ctx)
         {
             if (!_session.IsAttached || _session.Current is not IStorageMountable mountable)
@@ -2007,7 +2117,8 @@ namespace RetroCore.Commands.BuiltIn.Modules
             if (!File.Exists(absPath))
             {
                 // Not an existing absolute/relative path → treat <path> as a BARE FILENAME and
-                // resolve it against the attached machine's media folder for THIS slot's category
+                // resolve it against the attached machine's media folder for what THIS slot takes: the
+                // chosen device type's kind, or without --type every kind the slot offers, its own first
                 // (RetroCorePaths convention: ROOT/Machines/<FolderName>/Media/<Disks|HardDisks|...>).
                 // So `machine.mount floppy "System 7.0 Install 1.img"` finds it under Media/Disks.
                 StorageSlotDescriptor? matched = null;
@@ -2017,24 +2128,29 @@ namespace RetroCore.Commands.BuiltIn.Modules
                     if (string.Equals(all[i].SlotId, slot, StringComparison.OrdinalIgnoreCase)) { matched = all[i]; break; }
                 }
                 string? mediaCandidate = null;
+                string looked = string.Empty;
                 if (matched.HasValue && _session.Current != null)
                 {
                     try
                     {
                         System.Type machineType = _session.Current.GetType();
-                        // Honour the machine's [MediaDirectory] declaration (e.g. HardDisks => "Disks")
-                        // FIRST, then fall back to the bare enum-name folder.
-                        string declaredDir = RetroCore.Abstractions.Paths.RetroCorePaths.GetDeclaredMediaPath(
-                            machineType, matched.Value.MediaCategory);
-                        string declaredCandidate = Path.Combine(declaredDir, path);
-                        string enumDir = RetroCore.Abstractions.Paths.RetroCorePaths.GetMediaPath(
-                            machineType, matched.Value.MediaCategory);
-                        string enumCandidate = Path.Combine(enumDir, path);
-                        mediaCandidate = File.Exists(declaredCandidate) ? declaredCandidate : enumCandidate;
+                        RetroCore.Abstractions.Machines.MachineMediaType[] kinds = matched.Value.MediaCategoriesFor(deviceType);
+                        for (int i = 0; i < kinds.Length && mediaCandidate == null; i++)
+                        {
+                            // Honour the machine's [MediaDirectory] declaration (e.g. HardDisks => "Disks")
+                            // FIRST, then fall back to the bare enum-name folder.
+                            string declared = Path.Combine(
+                                RetroCore.Abstractions.Paths.RetroCorePaths.GetDeclaredMediaPath(machineType, kinds[i]), path);
+                            string byName = Path.Combine(
+                                RetroCore.Abstractions.Paths.RetroCorePaths.GetMediaPath(machineType, kinds[i]), path);
+                            if (File.Exists(declared)) mediaCandidate = declared;
+                            else if (File.Exists(byName)) mediaCandidate = byName;
+                            looked += (looked.Length == 0 ? string.Empty : ", ") + declared;
+                        }
                     }
                     catch { /* folder-name resolution failed — fall through to not-found */ }
                 }
-                if (mediaCandidate != null && File.Exists(mediaCandidate))
+                if (mediaCandidate != null)
                 {
                     absPath = mediaCandidate;
                 }
@@ -2046,7 +2162,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 else
                 {
                     ctx.Output.WriteError("File not found: '" + path + "'"
-                        + (mediaCandidate != null ? " (also looked in the slot's media folder: " + mediaCandidate + ")" : "")
+                        + (looked.Length > 0 ? " (also looked for: " + looked + ")" : "")
                         + ". Use machine.slots to see the slot, or pass a full path.");
                     return;
                 }
@@ -2073,6 +2189,9 @@ namespace RetroCore.Commands.BuiltIn.Modules
                         + (mountedType != null ? " as " + mountedType : string.Empty)
                         + (mountedModel != null ? " (" + mountedModel + ")" : string.Empty)
                         + (ro ? " (read-only)." : "."));
+                    string? note = mountable.MountNote(slot, unitNum);
+                    if (note != null) ctx.Output.WriteLine("Note: " + note);
+                    KeepDisk(keep, slot, unitNum, absPath, ro, mountedType, mountedModel);
                 }
                 else
                 {
@@ -2180,7 +2299,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
             [Arg(Name = "slot", Description = "Slot id — see machine.slots.")] string slot,
             [Arg(Name = "path", Description = "The new file, or a bare file name for the slot's media folder. Omit to list the sizes.", Required = false)] string path,
             [Opt(Name = "unit", Description = "Unit number within the slot (default 0).")] string unit,
-            [Opt(Name = "size", Description = "Size id from the list, e.g. a PC/AT drive type number. Omit to list the sizes.")] string size,
+            [Opt(Name = "size", Description = "Size id from the list, e.g. a PC/AT drive type number, or HD-20 for a CMD HD. Omit to list the sizes.")] string size,
             [Opt(Name = "vhd", Description = "true: a fixed VHD file (the disk plus a 512-byte trailer with the geometry). Default: a raw image.")] string vhd,
             ICommandContext ctx)
         {
@@ -2216,7 +2335,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 {
                     StorageImageSize z = sizes[i];
                     ctx.Output.WriteLine("  " + z.Id.PadLeft(4) + "  " + z.DisplayName + "  ("
-                        + z.Cylinders + " cylinders, " + z.Heads + " heads, " + z.SectorsPerTrack + " sectors per track, "
+                        + (z.HasGeometry ? z.Cylinders + " cylinders, " + z.Heads + " heads, " + z.SectorsPerTrack + " sectors per track, " : string.Empty)
                         + z.Bytes.ToString(System.Globalization.CultureInfo.InvariantCulture) + " bytes)");
                 }
                 return;
@@ -2261,11 +2380,13 @@ namespace RetroCore.Commands.BuiltIn.Modules
         /// <summary>Unmount whatever is currently mounted on <paramref name="slot"/> / <paramref name="unit"/>.</summary>
         /// <param name="slot">Slot id (see <c>machine.slots</c>).</param>
         /// <param name="unit">Unit number within the slot (default 0).</param>
+        /// <param name="keep">False: for this run only. Else the running settings note that the drive is empty.</param>
         /// <param name="ctx">Dispatch context.</param>
         [Command("machine.unmount", Description = "Unmount a storage slot on the attached machine.", RequiresMachineThread = true)]
         public void Unmount(
             [Arg(Name = "slot", Description = "Slot id — see machine.slots.")] string slot,
             [Opt(Name = "unit", Description = "Unit number within the slot (default 0).")] string unit,
+            [Opt(Name = "keep", DefaultValue = true, Description = "false: the drive is empty for this run only. Default: that is noted in the machine's settings, and machine.setup.save keeps it for the next start.")] bool keep,
             ICommandContext ctx)
         {
             if (!_session.IsAttached || _session.Current is not IStorageMountable mountable)
@@ -2289,6 +2410,15 @@ namespace RetroCore.Commands.BuiltIn.Modules
             ctx.Output.WriteLine(ok
                 ? "Unmounted slot '" + slot + "' unit " + unitNum + "."
                 : "Slot '" + slot + "' unit " + unitNum + " was not mounted — no change.");
+            KeepDisk(keep, slot, unitNum, null, false, null, null);
+        }
+
+        // The disk goes into the running settings the way the window's mounts do, unless --keep false.
+        // A program without saved settings has nowhere to note it.
+        private void KeepDisk(bool keep, string slot, int unit, string? path, bool readOnly, string? deviceType, string? driveModel)
+        {
+            if (!keep) return;
+            _savedSettings?.KeepDisk(_session.Current!, _session.CurrentEntry, slot, unit, path, readOnly, deviceType, driveModel);
         }
 
         private static string FormatExtensions(string[] exts)
@@ -2415,7 +2545,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
             }
         }
 
-        private static void ApplyMachineArgs(object machine, string[] args, ICommandContext ctx)
+        private void ApplyMachineArgs(object machine, string[] args, ICommandContext ctx)
         {
             // display-scaling, screens and toolbar-panel belong to the host, not to the machine's own code.
             if (machine is MachineBase based) based.ApplyGivenHostDisplayOptions(args);
@@ -2426,7 +2556,11 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 if (iface.Name != "IConfigurableMachine") continue;
                 MethodInfo? m = iface.GetMethod("ConfigureFromArgs", new[] { typeof(string[]) });
                 if (m == null) continue;
-                try { m.Invoke(machine, new object[] { args }); }
+                try
+                {
+                    m.Invoke(machine, new object[] { args });
+                    _savedSettings?.RememberGivenArguments(machine, args);
+                }
                 catch (TargetInvocationException ex) when (ex.InnerException != null)
                 {
                     // Invoke wraps the machine's own error; the wrapper's message says nothing.

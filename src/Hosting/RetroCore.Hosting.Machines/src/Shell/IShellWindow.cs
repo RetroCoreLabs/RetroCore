@@ -17,7 +17,7 @@ namespace RetroCore.Hosting.Machines.Shell
     /// <remarks>
     /// Called on whatever thread the command runs on; the host moves the work to its UI thread itself
     /// and must not wait for it, because the UI thread may be waiting for the machine lock the
-    /// command holds. Each method returns the answer line, or null when the host could not do it.
+    /// command holds: both would then wait for ever. Each method returns the answer line, or null when the host could not do it.
     /// </remarks>
     public interface IShellWindow
     {
@@ -73,6 +73,21 @@ namespace RetroCore.Hosting.Machines.Shell
         /// <param name="favourite">True to star it.</param>
         /// <returns>The answer line, or null.</returns>
         string? SetFavourite(string machineId, bool favourite);
+
+        /// <summary>Opens the help window, or brings it to the front.</summary>
+        /// <param name="machineId">The catalogue id (already checked), or empty for the machine that runs or is chosen.</param>
+        /// <param name="chapterKey">The chapter (already checked), or empty for the first one.</param>
+        /// <returns>The answer line, or null.</returns>
+        string? OpenHelp(string machineId, string chapterKey);
+
+        /// <summary>Closes the help window.</summary>
+        /// <returns>The answer line, or null.</returns>
+        string? CloseHelp();
+
+        /// <summary>Sets the help window's box "Do not show again", and saves it.</summary>
+        /// <param name="on">True when a machine's help shall open by itself at its first start.</param>
+        /// <returns>The answer line, or null.</returns>
+        string? SetHelpAtStart(bool on);
 
         /// <summary>The blocking question windows open now, one line each: the question and its buttons.</summary>
         /// <returns>The lines; empty when none is open.</returns>

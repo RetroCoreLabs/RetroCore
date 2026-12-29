@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
@@ -67,6 +68,64 @@ namespace RetroCore.Machines.Sun4m.Tests
             Assert.That(step.Success, Is.True, step.Message);
             Assert.That(Register(client, "PC"), Is.EqualTo(0x44u));
             Assert.That(machine.DeviceScheduler.CurrentTick, Is.GreaterThan(ticks));
+        }
+
+        /// <summary>
+        /// The debugger writes one byte whatever instruction the machine ran last, and leaves the
+        /// bytes around it alone. The SPARCstation 4 and 5 took the size of the last store for it,
+        /// and stopped with an exception when the last instruction was no store.
+        /// </summary>
+        [Test]
+        public void ADebuggerWrite_StoresOneByte_WhateverRanLast(
+            [Values("ss5", "ss4", "lx", "ss10", "ss20")] string model, [Values] bool afterAStore)
+        {
+            // SPARC Version 8 manual, appendix B: set %g1 = 0x2000 and %g2 = 0x11223344, st %g2, [%g1].
+            uint[] program = { 0x0300_0008u, 0x0500_0000u | (0x1122_3344u >> 10), 0x8410_A344u, 0xC420_6000u };
+            MachineBase machine = MachineOfNops(model, program);
+            machine.Run(afterAStore ? program.Length : program.Length + 3);
+            CpuBase cpu = (CpuBase)machine.Cpu;
+            Assert.That(PeekWord(cpu, 0x2000), Is.EqualTo(0x1122_3344u), "the program ran");
+
+            Assert.DoesNotThrow(() => cpu.WriteByteForDebugger(0x2001, 0xAB));
+
+            Assert.That(PeekWord(cpu, 0x2000), Is.EqualTo(0x11AB_3344u));
+        }
+
+        /// <summary>
+        /// The CPU sees the debugger's byte in data and in an instruction its caches already hold.
+        /// </summary>
+        [Test]
+        public void ADebuggerWrite_ReachesTheLinesInTheCaches(
+            [Values("ss5", "ss4", "lx", "classic", "ss10", "ss20")] string model, [Values] bool watched)
+        {
+            const uint contextTable = 0x0010_1000;
+            const uint cacheablePage = 0x8E;           // C, ACC 3 (all rights), a page: SPARC V8, Figure H-8
+            const uint cachesAndMmuOn = 0x0301;        // IE, DE and E, the same bits on all three processors
+            MachineBase machine = MachineOfNops(model);
+            SPARCCpu cpu = (SPARCCpu)machine.Cpu;
+            cpu.State.IR = 0xC020_0000u;   // a word store: the SPARCstation 5's memory takes the size from it
+            WriteWord(machine, contextTable, 0x0001_0201u);
+            WriteWord(machine, 0x0010_2000, 0x0001_0301u);
+            WriteWord(machine, 0x0010_3000, 0x0001_0401u);
+            WriteWord(machine, 0x0010_4000, cacheablePage);
+            for (int i = 0; i < SunCachedLoop.Words.Length; i++) WriteWord(machine, 4 * (uint)i, SunCachedLoop.Words[i]);
+            if (model is "ss10" or "ss20")
+            {
+                // Tags, use bits and lock bits are undefined until a flash clear (Viking manual 4.7.6.1, 4.8.6.1).
+                foreach (uint type in new uint[] { 0, 0x8000_0000u })
+                {
+                    cpu.State.AsiWrite!(type, 0x36, 4, 0);
+                    cpu.State.AsiWrite!(type, 0x37, 4, 0);
+                }
+            }
+            if (model is "ss5" or "ss4")
+            {
+                cpu.State.AsiWrite!(0x1000, 0x04, 4, 63u << 7);   // TRCR, WP 63: its reset value is not given (page 89)
+            }
+            cpu.State.AsiWrite!(0x100, 0x04, 4, contextTable >> 4);
+            cpu.State.AsiWrite!(0, 0x04, 4, cachesAndMmuOn);
+
+            SunCachedLoop.SeesDebuggerWrites(machine, cpu, watched);
         }
 
         [TestCase("ss5")]
@@ -216,11 +275,13 @@ namespace RetroCore.Machines.Sun4m.Tests
             Assert.That(mmu["MFAR"], Is.EqualTo("0x01FC1660"));
         }
 
-        // A machine whose PROM is all NOPs: the CPU runs up from address 0 in boot mode.
-        private static MachineBase MachineOfNops(string model)
+        // A machine whose PROM is all NOPs, after the given program: the CPU runs up from address 0
+        // in boot mode.
+        private static MachineBase MachineOfNops(string model, params uint[] program)
         {
             byte[] prom = new byte[512 * 1024];
             for (int i = 0; i < prom.Length; i += 4) prom[i] = (byte)(Nop >> 24);
+            for (int i = 0; i < program.Length; i++) BinaryPrimitives.WriteUInt32BigEndian(prom.AsSpan(4 * i), program[i]);
             return model switch
             {
                 "ss5" => new Sun4mSs5Machine(prom.AsSpan(0, 256 * 1024).ToArray()),
@@ -270,6 +331,10 @@ namespace RetroCore.Machines.Sun4m.Tests
         private static void WriteWord(MachineBase machine, uint address, uint value) => machine.Bus.WriteMemory32(address, value);
 
         private static uint ReadWord(MachineBase machine, uint address) => machine.Bus.ReadMemory32(address);
+
+        private static uint PeekWord(CpuBase cpu, uint address)
+            => ((uint)cpu.ReadByteForDebugger(address) << 24) | ((uint)cpu.ReadByteForDebugger(address + 1) << 16)
+                | ((uint)cpu.ReadByteForDebugger(address + 2) << 8) | cpu.ReadByteForDebugger(address + 3);
 
         private static DapClient Connect(DapDebugSession session, MachineBase machine)
         {

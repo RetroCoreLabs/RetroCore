@@ -322,20 +322,23 @@ namespace RetroCore.Devices.IEC
         // serial only. The device number given is only the label in the machine's device
         // list: the drive itself answers as 30 from its boot ROM, or as the number stored on
         // its disk once its system is installed (12 after CREATE SYS; measured by the CMD HD
-        // tests). Its disk is the file of IecDeviceOptions.HardDiskPath, not something
-        // mounted later. The machine must have the SCSI disk model registered before the
+        // tests). Its disk file is the one of IecDeviceOptions.HardDiskPath, or is put in later
+        // through the drive slot (IecRealRomDrives.Mount). The machine must have the SCSI disk model registered before the
         // drive is made (the drive makes its disk through the SCSI bus factory).
         private static IecDeviceKind CmdHdKind()
         {
             return new IecDeviceKind(
                 new IecDeviceKindInfo(KindCmdHd, "CMD HD hard drive (real boot ROM)", IecDeviceCategory.Drive,
-                    DriveMinAddress, HighestDriveAddress, DiskExtsCmdHd, supportsFolderMount: false, hasRemovableDisk: false),
+                    DriveMinAddress, HighestDriveAddress, DiskExtsCmdHd, supportsFolderMount: false),
                 CreateCmdHd,
                 needsBurstWiring: false);
         }
 
         private static IECDevice CreateCmdHd(int deviceNumber, IecDeviceOptions options)
         {
+            // As for the other real-ROM drives: the caller's ROM bytes, else the ROM file of the drive's folder.
+            byte[] rom = GoodRom(options.RomBytes ?? CmdHdDrive.FindRom(),
+                CmdHdDrive.DriveDisplayName, CmdHdDrive.RomImageSize, CmdHdDrive.DescribeMissingRom(), "CMD HD");
             CmdHdModel model;
             if (!CmdHdDiskImage.TryParseModel(options.HardDiskModel, out model))
             {
@@ -344,7 +347,7 @@ namespace RetroCore.Devices.IEC
             CmdHdDiskImage? image = string.IsNullOrEmpty(options.HardDiskPath)
                 ? null
                 : CmdHdDiskImage.OpenOrCreate(options.HardDiskPath!, model);
-            return new CmdHdDrive(options.RomBytes ?? CmdHdDrive.FindRom(), image, deviceNumber);
+            return new CmdHdDrive(rom, image, deviceNumber);
         }
 
         // The real-ROM 1541: a drive processor running the 1541 ROM, slow serial only, so no

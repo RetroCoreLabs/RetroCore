@@ -100,7 +100,37 @@ namespace RetroCore.Abstractions.Machines
                 }
             }
 
+            // Only now: until here the entry kept the base class's declaration of the name out.
+            for (int i = result.Count - 1; i >= 0; i--)
+            {
+                if (result[i].NotOnThisModel) result.RemoveAt(i);
+            }
             return result;
+        }
+
+        /// <summary>
+        /// Finds the saved names that are no option of a machine, as when an option has gone since
+        /// the setup was saved.
+        /// </summary>
+        /// <param name="machineType">
+        /// The machine class.
+        /// </param>
+        /// <param name="values">
+        /// The saved values by option name.
+        /// </param>
+        /// <returns>
+        /// The names; empty when the machine has them all.
+        /// </returns>
+        public static IReadOnlyList<string> UnknownNames(Type machineType, IReadOnlyDictionary<string, string> values)
+        {
+            List<string> unknown = new List<string>();
+            IReadOnlyList<MachineOptionAttribute> options = GetOptionAttributes(machineType);
+            using IEnumerator<KeyValuePair<string, string>> saved = values.GetEnumerator();
+            while (saved.MoveNext())
+            {
+                if (!ContainsName(options, saved.Current.Key)) unknown.Add(saved.Current.Key);
+            }
+            return unknown;
         }
 
         /// <summary>
@@ -364,6 +394,39 @@ namespace RetroCore.Abstractions.Machines
             return args.ToArray();
         }
 
+        /// <summary>
+        /// Reads the declared options out of an argument list, the other way round from
+        /// <see cref="BuildArgs"/>: what a configuration window shows for a machine that was
+        /// started with switches on the command line.
+        /// </summary>
+        /// <param name="machineType">The machine class whose options are looked for.</param>
+        /// <param name="args">The arguments; tokens that are not an option of the machine are left out.</param>
+        /// <returns>
+        /// The option values by name. A later argument wins over an earlier one; the values of a
+        /// repeatable option are joined with <see cref="RepeatableSeparator"/>.
+        /// </returns>
+        public static Dictionary<string, string> ReadArgs(Type machineType, string[]? args)
+        {
+            Dictionary<string, string> values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (machineType == null || args == null || args.Length == 0) return values;
+
+            IReadOnlyList<MachineOptionDescriptor> options = GetOptions(machineType);
+            for (int o = 0; o < options.Count; o++)
+            {
+                MachineOptionDescriptor option = options[o];
+                string prefix = "--" + option.Name + "=";
+                for (int a = 0; a < args.Length; a++)
+                {
+                    if (args[a] == null || !args[a].StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                    string value = args[a].Substring(prefix.Length).Trim();
+                    values[option.Name] = option.Repeatable && values.TryGetValue(option.Name, out string? before)
+                        ? before + RepeatableSeparator + value
+                        : value;
+                }
+            }
+            return values;
+        }
+
         // ── Private methods ──
 
         /// <summary>Splits a pipe-separated value list into a trimmed, non-empty array.</summary>
@@ -427,7 +490,7 @@ namespace RetroCore.Abstractions.Machines
         /// <returns>
         /// <c>true</c> when the name is already there.
         /// </returns>
-        private static bool ContainsName(List<MachineOptionAttribute> list, string name)
+        private static bool ContainsName(IReadOnlyList<MachineOptionAttribute> list, string name)
         {
             for (int i = 0; i < list.Count; i++)
             {

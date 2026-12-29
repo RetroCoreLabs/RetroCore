@@ -174,6 +174,28 @@ namespace RetroCore.Desktop.Tests
         }
 
         /// <summary>
+        /// A text machine declared 2x2 in a window too small for that is drawn at its native size, whole:
+        /// the left part of its lines was cut off. The shape of the pixels stays.
+        /// </summary>
+        /// <param name="xFactor">Horizontal factor.</param>
+        /// <param name="yFactor">Vertical factor.</param>
+        /// <param name="wantedX">The scale wanted across.</param>
+        /// <param name="wantedY">The scale wanted down.</param>
+        [TestCase(2, 2, 1.0, 1.0)]
+        [TestCase(2, 4, 1.0, 2.0)]
+        [TestCase(3, 3, 1.0, 1.0)]
+        public void AWindowTooSmallForTheFactors_ShowsTheWholePicture(int xFactor, int yFactor, double wantedX, double wantedY)
+        {
+            Assert.That(DisplayScaling.Compute(640, 300, xFactor, yFactor, 860.0, 620.0, DisplayScalingMode.Integer,
+                            out double scaleX, out double scaleY, out double offsetX, out double offsetY),
+                        Is.True);
+            Assert.That(scaleX, Is.EqualTo(wantedX).Within(0.001));
+            Assert.That(scaleY, Is.EqualTo(wantedY).Within(0.001));
+            Assert.That(offsetX, Is.GreaterThanOrEqualTo(0.0), "nothing cut off at the left");
+            Assert.That(offsetY, Is.GreaterThanOrEqualTo(0.0), "nothing cut off at the top");
+        }
+
+        /// <summary>
         /// Nothing to draw is reported rather than divided by.
         /// </summary>
         /// <param name="sourceWidth">Framebuffer width.</param>

@@ -46,7 +46,7 @@ namespace RetroCore.Desktop.Controls
             {
                 MinWidth = 220,
                 MaxWidth = 560,
-                ItemTemplate = new FuncDataTemplate<OptionChoice>(BuildItem, true),
+                ItemTemplate = BuildItemTemplate(),
             };
 
             int selected = -1;
@@ -111,7 +111,7 @@ namespace RetroCore.Desktop.Controls
             {
                 MinWidth = 220,
                 MaxWidth = 560,
-                ItemTemplate = new FuncDataTemplate<OptionChoice>(BuildItem, true),
+                ItemTemplate = BuildItemTemplate(),
             };
 
             int selected = -1;
@@ -125,6 +125,21 @@ namespace RetroCore.Desktop.Controls
             }
             combo.SelectedIndex = selected >= 0 ? selected : (choices.Count > 0 ? 0 : -1);
             return combo;
+        }
+
+        /// <summary>
+        /// Gives the template that draws an <see cref="OptionChoice"/>, for every dropdown of choices.
+        /// </summary>
+        /// <returns>
+        /// The template.
+        /// </returns>
+        /// <remarks>
+        /// It must not reuse a drawn entry: <see cref="BuildItem"/> writes the texts in when it draws, so
+        /// a reused one keeps the texts of the choice before, and the closed box shows the old choice.
+        /// </remarks>
+        internal static FuncDataTemplate<OptionChoice> BuildItemTemplate()
+        {
+            return new FuncDataTemplate<OptionChoice>(BuildItem, false);
         }
 
         /// <summary>

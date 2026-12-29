@@ -6,6 +6,7 @@
 //
 
 using System;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Sun;
 using RetroCore.Machines.Base;
 using RetroCore.SystemBus;
@@ -76,6 +77,14 @@ namespace RetroCore.Machines.Sun4m
     /// </remarks>
     public sealed class Sun4mSbus
     {
+        /// <summary>
+        /// The ROM entries of the screen cards.
+        /// </summary>
+        internal const string CgThreePromSlot = "cgthree-prom";
+
+        /// <inheritdoc cref="CgThreePromSlot"/>
+        internal const string TurboGxPlusPromSlot = "turbogx-prom";
+
         private readonly SlavioIntCtl _intCtl;
         private readonly Sun4mSbusLayout _layout;
         private readonly Sun4mSbusSlot[] _slots;
@@ -84,6 +93,12 @@ namespace RetroCore.Machines.Sun4m
         private SbusDvmaWordRead? _dvmaRead;
         private SbusDvmaWordWrite? _dvmaWrite;
         private SbusEmulatedTime? _time;
+        private SunSbusScreenCard[] _standardCards = Array.Empty<SunSbusScreenCard>();
+        private int _firstSlotNumber;
+        private IDisplayChip? _boardScreen;
+        private string _boardScreenName = string.Empty;
+        private Sun4mScreenBoard? _screenBoard;
+        private SunSbusScreenSlots? _screens;
 
         /// <summary>
         /// The number of SBus slots, 0 to 4.
@@ -172,6 +187,87 @@ namespace RetroCore.Machines.Sun4m
         public Sun4mSbusSlot Slot(int slot) => _slots[slot];
 
         /// <summary>
+        /// The on-board DBRI with its codec, or null on a board without one.
+        /// </summary>
+        public Sun4mDbriCard? Dbri
+        {
+            get
+            {
+                for (int i = 0; i < _slots.Length; i++)
+                {
+                    if (_slots[i].Card is Sun4mDbriCard dbri)
+                    {
+                        return dbri;
+                    }
+                }
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// The slots for screen cards, and the cards in them; null until <see cref="FitScreenCards"/>.
+        /// </summary>
+        public SunSbusScreenSlots? Screens => _screens;
+
+        /// <summary>
+        /// Says which slots take screen cards, from slot 0 up, before the machine is built.
+        /// </summary>
+        /// <param name="firstNumber">
+        /// The boot PROM's number for slot 0: 1 on the SPARCstation 5, whose PROM counts the local
+        /// graphics space below it as slot 0, and 0 on the others.
+        /// </param>
+        /// <param name="standard">
+        /// The card a new machine has in each slot.
+        /// </param>
+        /// <param name="boardScreen">
+        /// The screen on the board, or null.
+        /// </param>
+        /// <param name="boardScreenName">
+        /// The name of that screen for its tab.
+        /// </param>
+        public void DeclareScreenSlots(int firstNumber, SunSbusScreenCard[] standard, IDisplayChip? boardScreen = null, string boardScreenName = "")
+        {
+            _firstSlotNumber = firstNumber;
+            _standardCards = standard;
+            _boardScreen = boardScreen;
+            _boardScreenName = boardScreenName;
+        }
+
+        /// <summary>
+        /// Puts the standard screen cards in their slots, on a bus that is built. Call it after
+        /// <see cref="Connect"/> and before <see cref="Schedule"/>.
+        /// </summary>
+        /// <param name="bus">
+        /// The machine's bus.
+        /// </param>
+        /// <param name="space">
+        /// The CPU's physical space that holds the slots.
+        /// </param>
+        public void FitScreenCards(RetroCore.SystemBus.SystemBus bus, int space)
+        {
+            _screenBoard = new Sun4mScreenBoard(bus, space, this, _firstSlotNumber);
+            SunSbusScreenSlot[] slots = new SunSbusScreenSlot[_standardCards.Length];
+            for (int i = 0; i < slots.Length; i++)
+            {
+                slots[i] = new SunSbusScreenSlot(_firstSlotNumber + i, _layout.SlotBase(i), _standardCards[i]);
+            }
+            _screens = new SunSbusScreenSlots(_screenBoard, slots, _boardScreen, _boardScreenName);
+        }
+
+        /// <summary>
+        /// Gives the screen cards their FCode PROMs from the machine's ROMs folder.
+        /// </summary>
+        /// <param name="mediaFolder">
+        /// The machine's media folder, which holds the ROMs folder.
+        /// </param>
+        public void FindCardProms(string mediaFolder)
+        {
+            if (_screenBoard == null || string.IsNullOrWhiteSpace(mediaFolder)) return;
+            _screenBoard.MediaFolder = mediaFolder;
+            _screens!.FitProms();
+        }
+
+        /// <summary>
         /// Pulls or releases an interrupt level for one slot.
         /// </summary>
         /// <param name="slot">
@@ -244,6 +340,10 @@ namespace RetroCore.Machines.Sun4m
             {
                 _slots[i].Card?.Schedule(machine);
             }
+            if (_screens != null && _screens.Count != 0)
+            {
+                machine.RegisterDeviceByFrequency(_screens, SunSbusScreenSlots.RefreshHz, "Screen cards (66 Hz vertical sync)");
+            }
         }
 
         /// <summary>
@@ -255,6 +355,7 @@ namespace RetroCore.Machines.Sun4m
             {
                 _slots[i].Card?.Reset();
             }
+            _screens?.Reset();
             for (int level = 1; level <= LevelCount; level++)
             {
                 if (_levelPullers[level] != 0)
@@ -283,6 +384,16 @@ namespace RetroCore.Machines.Sun4m
                 throw new InvalidOperationException($"SBus: {master.Describe()} writes DVMA 0x{dvma:X8}, but the machine gave the SBus no DVMA path.");
             }
             return write(dvma, value);
+        }
+
+        internal long ReadEmulatedNanoseconds()
+        {
+            SbusEmulatedTime? time = _time;
+            if (time == null)
+            {
+                throw new InvalidOperationException("SBus: a screen card asks for the time, but the machine gave the SBus no time source.");
+            }
+            return time();
         }
 
         internal long ReadEmulatedNanoseconds(Sun4mSbusSlot reader)

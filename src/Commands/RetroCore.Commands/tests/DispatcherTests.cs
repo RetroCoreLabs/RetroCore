@@ -215,6 +215,23 @@ namespace RetroCore.Commands.Tests
             Assert.That(r.Kind, Is.EqualTo(CommandResultKind.Inactive));
         }
 
+        // Before 2026-12-29 the value was dropped without a word and "--readonly false" meant true.
+        [TestCase("disk.mount c 0 --readonly", true)]
+        [TestCase("disk.mount c 0 --readonly true", true)]
+        [TestCase("disk.mount c 0 --readonly false", false)]
+        [TestCase("disk.mount --readonly false c 0", false)]
+        [TestCase("disk.mount c 0 --readonly=false", false)]
+        [TestCase("disk.mount c 0 --readonly=no", false)]
+        [TestCase("disk.mount c 0", false)]
+        [TestCase("disk.mount --readonly c 0", true)]
+        public void YesNoOption_TakesItsValue(string line, bool expected)
+        {
+            ICommandResult r = _dispatcher.InvokeText(line, _ctx);
+            Assert.That(r.Success, Is.True);
+            Assert.That(_module.LastString, Is.EqualTo("c:0"));
+            Assert.That(_module.LastFlag, Is.EqualTo(expected));
+        }
+
         [Test]
         public void Resolve_Distinguishes_NotFound_Inactive_Active()
         {

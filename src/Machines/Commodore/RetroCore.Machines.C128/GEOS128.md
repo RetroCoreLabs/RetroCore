@@ -1,6 +1,7 @@
-# GEOS 128 on the RetroCore Commodore 128
+# GEOS 128 on the RetroCore Commodore 128: technical notes
 
-How to get, install and start GEOS 128, and what the boot disk does step by step.
+These are the technical notes: what the boot disk does step by step, and what was measured. How to use GEOS, from the
+first start to a printed page: [GEOS.md](GEOS.md).
 
 Every statement names where it comes from:
 
@@ -405,6 +406,69 @@ the configuration, close the machine; next time start with the same `--expansion
 type `BOOT"128 RBOOT"`. The boot disk must be in drive 8 (GEOS loads the deskTop from it).
 Test: `Geos128_ExpansionFile_ARamDiskWithACopiedFile_IsThereInANewMachine`.
 
+## A hard disk (CMD HD)
+
+The guide for users, with a faster way to copy `CONHD128.CVT`: [GEOS.md](GEOS.md#4-hard-disk).
+
+Done on 2026-12-29 with the window and the console of the desktop program only, on the 40-column screen,
+real-ROM 1571 as device 8, 1750 RAM expansion. The explicit tests `C128CmdHdInstallTests`,
+`C128CmdHdDosTests` and `Geos128_CmdHd_AsDevice9_*` do the same on the 80-column screen.
+
+GEOS uses a partition of the type 1581 on the hard disk as drive B: 790 Kbytes. The hard disk must be
+device 9, and GEOS starts from the floppy on device 8 (CMD HD manual, section 5).
+
+**What it needs.** Nothing of it comes with RetroCore; all of it is licensed software for own use.
+
+| File | Where it goes | From |
+|---|---|---|
+| `cmd_hd_bootrom_v280.bin`, 32,768 bytes, the ROM of the drive | `Drives/CMDHD/ROMs` in the data folder | sold with the drive and by its present makers |
+| `cmd-hard.d64`, CMD's utilities disk with LLFORMAT, CREATE SYS and HD-TOOLS | `Machines/C128/Disks` | `https://retro-bobbel.de/zimmers/cbm/demodisks/cmd/cmd-hard.d64.gz` |
+| `CONHD128.CVT`, 23,414 bytes, the CONFIGURE that knows a CMD HD | a folder of its own | `https://cbmfiles.com/geos/geosfiles/CONHD128.CVT` |
+| a copy of `GEOS128.D64` | `Machines/C128/Disks` | see "Where the disks come from" |
+
+**The drive.** Machine > IEC Devices: the kind `lle1571` on 8 and `cmdhd` on 9. **New disk…** at number 9
+makes a disk file of 19, 38, 95 or 191 MB and puts it in.
+
+**The drive's system.** Put `cmd-hard.d64` in drive 8. Then:
+
+1. Button **Install mode** at number 9. Wait until the ACTIVITY lamp stays off.
+2. `RUN"LLFORMAT"`: RETURN, RETURN, `Y` RETURN, `Y` RETURN. It ends with FORMAT SUCCESSFUL.
+3. `RUN"CREATE SYS"`: RETURN, RETURN, `N`. It ends with PRESS RESET ON HD TO REBOOT DOS.
+4. Button **Configuration mode**. Wait until ACTIVITY stays off.
+5. `RUN"HD-TOOLS.128"`, RETURN. In its menu:
+   - `4`: a new partition. `+` changes the type until it says 1581, RETURN, a name, RETURN, `Y`.
+   - `2`: the default partition is the 1581 one: `Y`, `+` or `-`, RETURN, `Y`.
+   - `1`: the default device number is 9: `Y`, `-` three times (from 12), RETURN, `Y`.
+   - `6`: the end.
+6. Button **RESET**. About 25 seconds of machine time later `DIRECTORY U9` shows the partition.
+
+**CONFIGURE.** The CONFIGURE on the GEOS disk does not know the drive.
+
+1. Attach the kind `dir` on 10 and mount the folder with `CONHD128.CVT` in it. Copy the file onto the GEOS
+   disk in drive 8:
+
+   ```
+   10 OPEN 2,10,2,"CONHD128.CVT,P,R"
+   20 OPEN 3,8,3,"CONHD128.CVT,P,W"
+   30 B$="":FOR I=1 TO 100:GET#2,A$:S=ST
+   35 IF A$="" THEN A$=CHR$(0)
+   40 B$=B$+A$:IF S THEN I=100
+   45 NEXT:PRINT#3,B$;:IF S=0 THEN 30
+   50 CLOSE 3:CLOSE 2:PRINT "COPIED ";S;DS$
+   ```
+
+   The file is 93 blocks long on both disks. Then eject the folder and detach number 10: GEOS with a RAM
+   expansion waits for ever on a drive there that cannot run its code (see "GEOS and the drives of the machine").
+2. Machine > Configure, Cards: `expansion` = 1750 REU. Save it in the setup (`machine.setup.save`).
+3. Start GEOS. Drop `128 CONFIGURE` (2.0) in the waste basket; without that there is no room to convert.
+4. Open `CONVERT`, choose `CONHD128.CVT`, `Convrt`, `YES`. The file is now `128 CONFIGURE` 2.1.
+5. Open it. Drive B: 1581. File menu: `save configuration`, then `quit`.
+6. Click the drive B icon: "This is a NON-GEOS disk. Convert it?" YES. The window shows 790 Kbytes free.
+
+Do not press SWAP or RESET on the drive while GEOS runs (CMD HD manual, section 5).
+
+A file copied onto drive B was there after the program was closed and the C128 started from its setup.
+
 ## Keys that work without a mouse
 
 From the manual (addendum, "Step 2", "Step 3", "Keyboard Shortcuts" and Appendix B; GEOS 2.0
@@ -595,10 +659,13 @@ Facts these runs settled:
   `scr80colors` ($88BD) is $34: the stored values, so the saved file is read back when the
   manager ends (inferred from the values; that path was not followed in the code). This is
   the program's own doing as far as its bytes show; a real C128 was not compared.
-- **Note on the printed page.** The page holds the line as two bit image rows of 7 dots with a
-  white gap between them: the printer model was in text mode at the carriage return, so it fed
-  12 points, not 7. Whether GEOS's driver sends that, or the model leaves bit image mode too
-  early, was not looked into.
+- **Note on the printed page.** GEOS prints a line as bit image rows of 7 dots, and the printer
+  model feeds 7 dots after each, so the rows meet. A white gap that an earlier PDF had between
+  them came from the drawing of the PDF, not from the printer, and is fixed; the test checks
+  that the rows are whole steps of 7 dots apart.
 
-Not tried: geoPaint, the desk accessories, "select printer", the spell checker and write
-utility disks, a boot with the 1581 as the only drive (there is no GEOS boot `.d81`), geoRAM.
+Tried later, with the tests named in [GEOS.md](GEOS.md#11-what-was-tested): geoPaint, the desk
+accessories, the spell checker and write utility disks, a 512 KB geoRAM, the CMD HD.
+
+Not tried: "select printer", a boot with the 1581 as the only drive (there is no GEOS boot `.d81`
+on these disks).

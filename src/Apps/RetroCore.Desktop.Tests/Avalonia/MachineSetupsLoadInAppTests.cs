@@ -268,6 +268,65 @@ namespace RetroCore.Desktop.Tests.Avalonia
             }
         }
 
+        /// <summary>
+        /// The settings window shows the printer settings the machine runs with, also those typed in the
+        /// console, and Save + reboot keeps them.
+        /// </summary>
+        [AvaloniaTest]
+        public void SaveAndReboot_KeepsThePrinterSettingsTypedInTheConsole()
+        {
+            using TempRetroCoreRoot temp = TempRetroCoreRoot.CreateWithRoms("RetroCoreSetupsInApp", typeof(RetroCore.Machines.TDV2215.TDV2215Machine));
+            MainWindow window = Start(out _, out _);
+            try
+            {
+                MachineBase running = window.HostForTests.Engine.CurrentMachine!;
+                window.HostForTests.RunCommand("machine.print.setup printer pdf=on");
+                window.OpenMachineConfig();
+                MachineConfigWindow settings = window.MachineConfigWindowForTests!;
+                Assert.That(Find<CheckBox>(Controls(settings), "printer-printer-pdf").IsChecked, Is.True, "the window shows it");
+
+                Press(settings, "Save + reboot");
+                Assert.That(PumpUntil(() => window.HostForTests.Engine.CurrentMachine != null
+                    && !ReferenceEquals(window.HostForTests.Engine.CurrentMachine, running), 5000), Is.True, "the machine restarts");
+                RetroCore.Abstractions.Printing.IPrinterPortMachine next = (RetroCore.Abstractions.Printing.IPrinterPortMachine)window.HostForTests.Engine.CurrentMachine!;
+                Assert.That(next.PrinterPorts[0].Settings?.Pdf, Is.True, "the new machine has it");
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
+        /// <summary>
+        /// Save as on the Setups page keeps what the console changed: the printer settings and an option
+        /// given at the start.
+        /// </summary>
+        [AvaloniaTest]
+        public void SaveAs_KeepsWhatWasGivenAtTheStartAndInTheConsole()
+        {
+            using TempRetroCoreRoot temp = TempRetroCoreRoot.CreateWithRoms("RetroCoreSetupsInApp", typeof(RetroCore.Machines.TDV2215.TDV2215Machine));
+            MainWindow window = Start(out MachineConfigKey key, out _);
+            try
+            {
+                window.HostForTests.RunCommand("machine.stop");
+                window.HostForTests.RunCommand("machine.start tdv2215 --args \"--display-scaling=fill\"");
+                Assert.That(((MachineBase)window.HostForTests.Engine.CurrentMachine!).DisplayScalingModeName, Is.EqualTo("fill").IgnoreCase, "the option was given");
+                window.HostForTests.RunCommand("machine.print.setup printer pdf=on");
+                window.OpenMachineConfig();
+                MachineConfigWindow settings = window.MachineConfigWindowForTests!;
+                Find<TextBox>(Controls(settings), "setups-name").Text = "Mine";
+                Click(settings, "setups-save-as");
+
+                MachineConfig saved = new RetroCoreConfigService(temp.Path).Machines.Setups.ReadSetup(key, "Mine")!;
+                Assert.That(saved.Printers![0].Pdf, Is.True);
+                Assert.That(saved.Options!["display-scaling"], Is.EqualTo("fill"));
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
         /// <summary>Set once something happened.</summary>
         private sealed class Flag
         {

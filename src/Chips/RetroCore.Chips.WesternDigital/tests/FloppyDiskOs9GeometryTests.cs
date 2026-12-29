@@ -36,7 +36,7 @@ namespace RetroCore.Chips.WesternDigital.Tests
         /// sector the controller fetched. With <paramref name="os9Format"/> set, LSN 0 is an
         /// OS-9 identification sector with that DD.FMT byte.
         /// </summary>
-        private static byte[] MakeImage(int totalSectors, int? os9Format)
+        internal static byte[] MakeImage(int totalSectors, int? os9Format)
         {
             byte[] image = new byte[totalSectors * SectorBytes];
             for (int lsn = 0; lsn < totalSectors; lsn++)
@@ -58,12 +58,12 @@ namespace RetroCore.Chips.WesternDigital.Tests
         }
 
         /// <summary>Seeks to <paramref name="track"/>, reads sector 1 on side 0, and returns the LSN stamped in it.</summary>
-        private static int ReadLsnAt(byte[] image, int track)
+        internal static int ReadLsnAt(byte[] image, int track, string name = "nitros9.dsk")
         {
             WD17XXFDC fdc = new WD17XXFDC(startPort: 0, length: 4, name: "FDC");
             fdc.SetReady(true);
             fdc.Reset();
-            FloppyTestHarness.WireInMemory(fdc, image, "nitros9.dsk", writeProtected: true);
+            FloppyTestHarness.WireInMemory(fdc, image, name, writeProtected: true);
 
             fdc.Write(0, 0x08);              // Restore
             fdc.Write(3, (byte)track);       // data register = target track

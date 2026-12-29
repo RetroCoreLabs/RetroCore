@@ -35,6 +35,7 @@ using RetroCore.Devices.SCSI;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Apple;
 using RetroCore.Machines.Base.Console;
+using RetroCore.Machines.Base.Help;
 using RetroCore.Machines.Base.Storage;
 using RetroCore.Machines.MacClassic.Sound;
 using RetroCore.SystemBus;
@@ -258,8 +259,9 @@ namespace RetroCore.Machines.MacClassic
     // goes before that search.
     [MachineRom("rom", Required = true,
         Description = "Macintosh Plus ROM, 128 KB (checksum 4D1F8172). Found by its contents under any name; pick a file here to force one.",
-        Files = new[] { "4D1F8172 - MacPlus v3 PV-patched.ROM", "4D1F8172 - MacPlus v3.ROM", "MacPlus.ROM", "macplus.rom", "4D1F8172.ROM", "4d1f8172.rom" },
-        Sizes = new[] { 131072 })]
+        Files = new[] { "4D1F8172 - MacPlus v3.ROM", "MacPlus.ROM", "macplus.rom", "4D1F8172.ROM", "4d1f8172.rom", "4D1F8172 - MacPlus v3 PV-patched.ROM" },
+        Sizes = new[] { 131072 },
+        TestedMd5 = "8a41e0754ffd1bb00d8183875c55164c")]
     // NOTE: unsealed so the per-variant subclasses in MacClassicVariants.cs can extend it.
     // IDeferredRomMachine: like the Mac IIci this machine ships no embedded ROM ("ROM must be
     // provided externally — call LoadRom"), so the shared attach path has to supply one. Without
@@ -289,6 +291,7 @@ namespace RetroCore.Machines.MacClassic
         Repeatable = true, Kind = MachineOptionKind.PhoneBook, RequiresReset = false,
         ValueCheck = typeof(ModemPhoneBookEntryCheck),
         Description = ModemPhoneBookOptions.Help)]
+    [MachineHelp("CompactMac", "Macintosh")]
     public class MacClassicMachine : MachineBase, IGraphicsMachine, IInputMachine, IPointerInputMachine, IAbsolutePointerMachine, IConfigurableMachine, IDeferredRomMachine, IAudioMachine,
         IConsoleHost, IPrinterMachine, IPrinterPortMachine, IDisposable
     {
@@ -2286,13 +2289,12 @@ namespace RetroCore.Machines.MacClassic
         public bool IsRomLoaded => _romLoaded;
 
         /// <summary>
-        /// Trap-write signature identifying a patched Mac Plus ROM.
+        /// The bytes that tell a ROM file whose floppy driver was changed from the one Apple made.
         /// </summary>
         /// <remarks>
-        /// The stock ROM installs but does not reach the Finder in this emulator; the patched
-        /// image does, which is why it is preferred here. The same signature is what
-        /// <c>MacClassicBootTests</c> selects on, so the host boots the machine with exactly the ROM
-        /// the boot tests prove works.
+        /// Such a driver asks the program for the sectors and never turns the floppy chip, so it
+        /// finds no disk with <c>floppy=chip</c>. Apple's ROM works with both settings: for
+        /// <c>patched-rom</c> the machine changes it when it is loaded. So Apple's goes first.
         /// </remarks>
         private static readonly byte[] HostCallSignature = { 0x00, 0xC0, 0x00, 0x69 };
 
@@ -2340,7 +2342,7 @@ namespace RetroCore.Machines.MacClassic
         /// Searches the machine's ROM folder, then <c>unsorted</c>, then the machine home — the same
         /// order, and for the same reason, as the boot tests: a user's ROM dumps commonly land in
         /// <c>unsorted</c> and the machine should still find them rather than showing a black window.
-        /// A patched image anywhere in that search wins over a stock one found earlier.
+        /// Apple's own ROM anywhere in that search goes before one with a changed floppy driver.
         /// </remarks>
         public bool TryLoadRomFromDirectory(string romsRoot)
         {
@@ -2377,11 +2379,10 @@ namespace RetroCore.Machines.MacClassic
                 romsRoot,
             };
 
-            byte[]? stockFallback = null;
-
-            // Ranked fallbacks, best first: an image whose checksum is this model's, then any
-            // patched image of the right size, then any image of the right size at all.
+            // Second choices, best first: this model's checksum but a changed floppy driver, then
+            // Apple's ROM with another checksum, then anything else of the right size.
             byte[]? checksumFallback = null;
+            byte[]? stockFallback = null;
             byte[]? pvFallback = null;
 
             // Every ROM-shaped file considered, with its size, so a failure can say what it DID
@@ -2451,58 +2452,36 @@ namespace RetroCore.Machines.MacClassic
                     // fault than the one being fixed, because those cases are silent too.
                     //
                     // A checksum match therefore wins immediately, and anything else is only
-                    // remembered as a fallback for when no match turns up anywhere. The
-                    // host-call-signature preference below still chooses between two images that SHARE a
-                    // checksum, which is exactly the stock and patched Mac Plus pair.
+                    // remembered as a fallback for when no match turns up anywhere. Two files can
+                    // have the same checksum: Apple's Mac Plus ROM, and that ROM with a changed
+                    // floppy driver. The second one waits: see HostCallSignature.
                     uint expected = MacRomLoader.GetExpectedChecksum(_configId);
                     bool checksumMatches = expected != 0 && MacRomLoader.ComputeChecksum(data) == expected;
 
-                    if (checksumMatches && ContainsSignature(data, HostCallSignature))
+                    bool driverChanged = ContainsSignature(data, HostCallSignature);
+                    if (checksumMatches && !driverChanged)
                     {
-                        Logger.Log($"[MacClassic] Using patched ROM {files[f]} (checksum match)", Logger.LogLevel.Machine);
+                        Logger.Log($"[MacClassic] Using ROM {files[f]} (checksum match)", Logger.LogLevel.Machine);
                         return LoadRom(data);
                     }
 
-                    if (checksumMatches && checksumFallback == null)
-                    {
-                        checksumFallback = data;
-                        continue;
-                    }
-
-                    if (ContainsSignature(data, HostCallSignature))
-                    {
-                        if (pvFallback == null) pvFallback = data;
-                        continue;
-                    }
-
-                    // Keep the first stock image in case nothing better turns up anywhere.
-                    if (stockFallback == null) stockFallback = data;
+                    // The first of each kind is kept in case nothing better turns up anywhere.
+                    if (checksumMatches) checksumFallback ??= data;
+                    else if (driverChanged) pvFallback ??= data;
+                    else stockFallback ??= data;
                 }
             }
 
-            // Best available, in order. A checksum match beats a host-call signature: the right ROM for
-            // this model matters more than a patch meant for a different one.
-            if (checksumFallback != null)
+            byte[]? fallback = checksumFallback ?? stockFallback ?? pvFallback;
+            if (fallback != null)
             {
-                Logger.Log("[MacClassic] Using the ROM whose checksum matches the " + _model
-                    + ", though it carries no driver patch.", Logger.LogLevel.Machine);
-                return LoadRom(checksumFallback);
-            }
-
-            if (pvFallback != null)
-            {
-                Logger.Log("[MacClassic] No checksum match; using a patched " + (wanted / 1024)
-                    + " KB ROM.", Logger.LogLevel.Warning);
-                return LoadRom(pvFallback);
-            }
-
-            if (stockFallback != null)
-            {
-                Logger.Log("[MacClassic] No patched ROM found; falling back to a stock "
-                    + (wanted / 1024) + " KB ROM. The machine will start but is not expected to "
-                    + "reach the Finder.",
+                // A file of the right size and nothing more: it may start, so it is not refused.
+                Logger.Log("[MacClassic] No untouched ROM with the checksum of the " + _model + ". Using "
+                    + (ReferenceEquals(fallback, stockFallback)
+                        ? "another " + (wanted / 1024) + " KB ROM."
+                        : "one with a changed floppy driver: it reads floppies only with " + FloppyOption + "=patched-rom."),
                     Logger.LogLevel.Warning);
-                return LoadRom(stockFallback);
+                return LoadRom(fallback);
             }
 
             // Say so, loudly, and say what was actually there. Silently starting with no ROM is

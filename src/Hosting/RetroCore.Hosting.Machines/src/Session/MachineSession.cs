@@ -169,7 +169,7 @@ namespace RetroCore.Hosting.Machines.Session
 
             MachineDetached? handler = OnDetached;
             if (handler != null && detached != null) handler(detached, detachedEntry);
-            ReleaseMedia(detached);
+            ReleaseHostResources(detached);
         }
 
         /// <inheritdoc/>
@@ -202,7 +202,7 @@ namespace RetroCore.Hosting.Machines.Session
             if (detachHandler != null && detached != null) detachHandler(detached, detachedEntry);
             // Before the new machine is attached: its disks go in when it is, and a rebuilt machine
             // of the same board takes the same image files.
-            ReleaseMedia(detached);
+            ReleaseHostResources(detached);
             (attached as IDefaultMediaMachine)?.MountDefaultMedia();
 
             MachineAttached? attachHandler = OnAttached;
@@ -282,9 +282,10 @@ namespace RetroCore.Hosting.Machines.Session
         /// until the program ended, so the file could not be deleted or replaced (seen with the
         /// xv6 disk in the desktop app's tests).
         /// </remarks>
-        private static void ReleaseMedia(object? detached)
+        private static void ReleaseHostResources(object? detached)
         {
             if (detached is not MachineBase machine) return;
+            ReleaseNetwork(machine);
             try
             {
                 machine.ReleaseMedia();
@@ -293,6 +294,21 @@ namespace RetroCore.Hosting.Machines.Session
             {
                 // The machine is gone either way; say what could not be closed, do not stop the host.
                 Logger.Log("[MachineSession] " + machine.GetType().Name + " could not take its media out: "
+                    + ex.GetType().Name + ": " + ex.Message, Logger.LogLevel.Error);
+            }
+        }
+
+        // The machine's network card, or the NAT's listening ports. A Linux tap card has one user at a
+        // time, so the next machine could not open it while the old one still held it.
+        private static void ReleaseNetwork(MachineBase machine)
+        {
+            try
+            {
+                machine.Ethernet.CloseAll();
+            }
+            catch (Exception ex) when (ex is IOException || ex is InvalidOperationException || ex is System.Net.Sockets.SocketException)
+            {
+                Logger.Log("[MachineSession] " + machine.GetType().Name + " could not close its network: "
                     + ex.GetType().Name + ": " + ex.Message, Logger.LogLevel.Error);
             }
         }

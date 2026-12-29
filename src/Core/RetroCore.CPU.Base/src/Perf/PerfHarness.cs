@@ -75,22 +75,7 @@ namespace RetroCore.CPU.Base.Perf
             string gitCommit = "")
             where TRunner : struct, IPerfRunner
         {
-            if (instructionCount <= 0) throw new ArgumentOutOfRangeException(nameof(instructionCount));
-
-            // Warm-up — prime the JIT and any first-call paths so the measured window
-            // measures steady-state throughput, not JIT compilation.
-            for (int i = 0; i < warmupIterations; i++) runner.Step();
-
-            // The count is shared out over the windows, so the history's wall clock figure is over the
-            // same number of instructions as before.
-            Span<double> speeds = stackalloc double[WindowCount];
-            long wallTicks = 0;
-            for (int w = 0; w < WindowCount; w++)
-            {
-                int steps = (int)(((long)instructionCount * (w + 1) / WindowCount) - ((long)instructionCount * w / WindowCount));
-                speeds[w] = MeasureWindow(ref runner, steps, ref wallTicks);
-            }
-            speeds.Sort();
+            double middle = MiddleOfWindows(ref runner, instructionCount, warmupIterations, out long wallTicks);
 
             PerfResult result = PerfRecorder.BuildResult(
                 cpuPackage,
@@ -102,7 +87,66 @@ namespace RetroCore.CPU.Base.Perf
 
             PerfRecorder.Record(result, perfFolder, tolerance, out PerfOutcome outcome, out double machineLocalMedian);
 
-            return new PerfRunOutcome(result, outcome, machineLocalMedian, speeds[WindowCount / 2]);
+            return new PerfRunOutcome(result, outcome, machineLocalMedian, middle);
+        }
+
+        /// <summary>
+        /// Measures as <see cref="RunAndRecord(string, string, string, string, Action, int, int, double, string)"/>
+        /// does, and writes nothing in the history: for a test that only compares the speed with a floor.
+        /// </summary>
+        /// <param name="executeOne">Runs one instruction.</param>
+        /// <param name="instructionCount">How many to measure.</param>
+        /// <param name="warmupIterations">How many to run before that.</param>
+        /// <returns>What <see cref="PerfRunOutcome.MiddlePerSecond"/> gives.</returns>
+        public static double MeasurePerSecond(
+            Action executeOne,
+            int instructionCount = DefaultInstructionCount,
+            int warmupIterations = DefaultWarmupIterations)
+        {
+            if (executeOne == null) throw new ArgumentNullException(nameof(executeOne));
+            ActionRunner runner = new ActionRunner(executeOne);
+            return MiddleOfWindows(ref runner, instructionCount, warmupIterations, out _);
+        }
+
+        /// <summary>
+        /// Measures one piece of work that runs many instructions by itself, such as a machine's run.
+        /// </summary>
+        /// <param name="work">The work. It is done more than once where the thread's time moves in coarse steps.</param>
+        /// <param name="instructionCount">The instructions it runs each time.</param>
+        /// <param name="wall">The wall clock time of the first time, for the history.</param>
+        /// <returns>Instructions per second by the processor time of the thread, or by the wall clock where that
+        /// time cannot be read.</returns>
+        public static double MeasureWork(Action work, int instructionCount, out TimeSpan wall)
+        {
+            if (work == null) throw new ArgumentNullException(nameof(work));
+            ActionRunner runner = new ActionRunner(work);
+            long wallTicks = 0;
+            double perSecond = MeasureWindow(ref runner, 1, ref wallTicks) * instructionCount;
+            wall = Stopwatch.GetElapsedTime(0, wallTicks);
+            return perSecond;
+        }
+
+        // Warms up, and gives the speed of the middle window.
+        private static double MiddleOfWindows<TRunner>(ref TRunner runner, int instructionCount, int warmupIterations, out long wallTicks)
+            where TRunner : struct, IPerfRunner
+        {
+            if (instructionCount <= 0) throw new ArgumentOutOfRangeException(nameof(instructionCount));
+
+            // Warm-up — prime the JIT and any first-call paths so the measured window
+            // measures steady-state throughput, not JIT compilation.
+            for (int i = 0; i < warmupIterations; i++) runner.Step();
+
+            // The count is shared out over the windows, so the history's wall clock figure is over the
+            // same number of instructions as before.
+            Span<double> speeds = stackalloc double[WindowCount];
+            wallTicks = 0;
+            for (int w = 0; w < WindowCount; w++)
+            {
+                int steps = (int)(((long)instructionCount * (w + 1) / WindowCount) - ((long)instructionCount * w / WindowCount));
+                speeds[w] = MeasureWindow(ref runner, steps, ref wallTicks);
+            }
+            speeds.Sort();
+            return speeds[WindowCount / 2];
         }
 
         /// <summary>

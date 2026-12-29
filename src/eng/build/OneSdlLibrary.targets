@@ -1,0 +1,14 @@
+<Project>
+  <!--
+    Imported by the programs that ship SDL3 (retrocore-cli and the desktop app). The packages
+    SDL3-CS.Linux and SDL3-CS.MacOS hold the same library file under three and two names
+    (libSDL3.so, .so.0, .so.0.4.20; libSDL3.dylib, libSDL3.0.dylib). .NET asks for the name without
+    a version, so a publish for one system takes only that one: the others are 4.6 MB each and were
+    all put inside the program.
+  -->
+  <Target Name="KeepOneSdlLibrary" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(RuntimeIdentifier)' != ''">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="$([System.String]::new('%(Filename)%(Extension)').StartsWith('libSDL3.so.')) Or '%(Filename)%(Extension)' == 'libSDL3.0.dylib'" />
+    </ItemGroup>
+  </Target>
+</Project>

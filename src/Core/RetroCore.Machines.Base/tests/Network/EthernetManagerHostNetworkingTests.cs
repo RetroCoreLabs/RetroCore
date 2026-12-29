@@ -218,6 +218,101 @@ namespace RetroCore.Machines.Base.Tests.Network
             Assert.That(mode, Is.EqualTo("tap:Rc0"));
         }
 
+        /// <summary>
+        /// A TAP card that is not there stops neither the machine nor its other options: the
+        /// machine runs without a network, and the manager says what is missing and how to make it.
+        /// </summary>
+        [Test]
+        [Platform("Linux")]
+        public void ApplyHostNetworking_ACardThatIsNotThere_IsSaidAndDoesNotThrow()
+        {
+            EthernetBackends.Register(spec => new PushBackend { StartError = new InvalidOperationException(spec + ": cannot attach (error 1).") });
+            EthernetManager mgr = new EthernetManager();
+
+            Assert.DoesNotThrow(() => mgr.ApplyHostNetworking("tap:NoSuchCard7", ""));
+
+            Assert.That(mgr.Backend, Is.Null, "no wire");
+            Assert.That(mgr.HostNetworkProblem, Does.Contain("NoSuchCard7 does not exist"));
+            Assert.That(mgr.HostNetworkProblem, Does.Contain("sudo ip tuntap add dev NoSuchCard7 mode tap user $USER"));
+            Assert.That(mgr.HostNetworkProblem, Does.Contain("sudo ip link set NoSuchCard7 up"));
+        }
+
+        /// <summary>
+        /// A card that is there but cannot be opened keeps the reason the backend gives, with no
+        /// advice to make it. Every Linux computer has the card <c>lo</c>.
+        /// </summary>
+        [Test]
+        [Platform("Linux")]
+        public void ApplyHostNetworking_ACardThatIsInUse_KeepsTheReason()
+        {
+            EthernetBackends.Register(spec => new PushBackend { StartError = new InvalidOperationException("another program already has it open.") });
+            EthernetManager mgr = new EthernetManager();
+
+            mgr.ApplyHostNetworking("tap:lo", "");
+
+            Assert.That(mgr.HostNetworkProblem, Is.EqualTo("No network. another program already has it open."));
+        }
+
+        /// <summary>
+        /// The problem goes away with the next network that works.
+        /// </summary>
+        [Test]
+        public void HostNetworkProblem_IsClearedByAWorkingNetwork()
+        {
+            EthernetBackends.Register(spec => spec == "nat" ? new PushBackend() : new PushBackend { StartError = new InvalidOperationException("no card") });
+            EthernetManager mgr = new EthernetManager();
+            mgr.ApplyHostNetworking("tcp:gateway:3094", "");
+            Assert.That(mgr.HostNetworkProblem, Does.Contain("no card"));
+
+            mgr.ApplyHostNetworking("nat", "");
+
+            Assert.That(mgr.HostNetworkProblem, Is.Null);
+        }
+
+        /// <summary>
+        /// A setup has one network for all cards without settings of their own: it holds the network only
+        /// while the cards agree, and it holds port forwards only for one card.
+        /// </summary>
+        [Test]
+        public void CardOfTheSetup_IsThereWhileTheCardsAgree()
+        {
+            EthernetBackends.Register(spec => new PushBackend());
+            EthernetManager mgr = new EthernetManager();
+            EthernetConnection one = mgr.Register(new RecordingController());
+            Assert.That(mgr.HasOneCardForTheSetup, Is.True);
+            EthernetConnection two = mgr.Register(new RecordingController());
+            mgr.ApplyHostNetworking("nat", "");
+            Assert.That(mgr.CardOfTheSetup, Is.SameAs(one));
+            Assert.That(mgr.CardOfTheSetup!.NetSetting, Is.EqualTo("nat"));
+            Assert.That(mgr.HasOneCardForTheSetup, Is.False);
+
+            two.ApplyHostNetworking("none", "");
+            Assert.That(mgr.CardOfTheSetup, Is.Null, "one option cannot say nat and none");
+
+            mgr.SettingsCard = "2";
+            Assert.That(mgr.CardOfTheSetup, Is.SameAs(two));
+            Assert.That(mgr.HasOneCardForTheSetup, Is.True);
+        }
+
+        /// <summary>
+        /// The network set before there was a card goes over to a card that brings its own connection,
+        /// with the reason why it is not there.
+        /// </summary>
+        [Test]
+        public void Adopt_TakesTheSettingAndTheProblemOver()
+        {
+            EthernetBackends.Register(spec => new PushBackend { StartError = new InvalidOperationException("no card") });
+            EthernetManager mgr = new EthernetManager();
+            mgr.ApplyHostNetworking("tcp:gateway:3094", "");
+            // Adopt is for a card that is on its connection already.
+            EthernetConnection own = new EthernetManager().Register(new RecordingController());
+            mgr.Adopt(own, "own");
+
+            Assert.That(mgr.First, Is.SameAs(own));
+            Assert.That(own.NetSetting, Is.EqualTo("tcp:gateway:3094"));
+            Assert.That(mgr.HostNetworkProblem, Does.Contain("no card"));
+        }
+
         [Test]
         public void ApplyHostNetworking_ALinkWithNoFactory_IsRefusedByName()
         {
@@ -330,7 +425,14 @@ namespace RetroCore.Machines.Base.Tests.Network
                 if (frame != null) Push(frame, 0, frame.Length);
             }
 
-            public void Start() => IsRunning = true;
+            // What a card that cannot be opened answers.
+            public Exception? StartError { get; set; }
+
+            public void Start()
+            {
+                if (StartError != null) throw StartError;
+                IsRunning = true;
+            }
 
             public void Stop() => IsRunning = false;
 

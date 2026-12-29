@@ -6,7 +6,7 @@
 //
 
 using RetroCore.Hosting.Abstractions;
-using SDL2;
+using SDL3;
 
 namespace RetroCore.UI.Sdl2
 {
@@ -27,12 +27,12 @@ namespace RetroCore.UI.Sdl2
     public sealed class Sdl2ClipboardSource : IClipboardSource
     {
         /// <inheritdoc/>
-        public bool HasText => SDL.SDL_HasClipboardText() == SDL.SDL_bool.SDL_TRUE;
+        public bool HasText => SDL.HasClipboardText();
 
         /// <inheritdoc/>
         public string GetText()
         {
-            string? text = SDL.SDL_GetClipboardText();
+            string? text = SDL.GetClipboardText();
             return text ?? string.Empty;
         }
 
@@ -40,7 +40,7 @@ namespace RetroCore.UI.Sdl2
         public void SetText(string text)
         {
             if (text == null) text = string.Empty;
-            SDL.SDL_SetClipboardText(text);
+            SDL.SetClipboardText(text);
         }
     }
 }

@@ -4,6 +4,18 @@ Modular NuGet package ecosystem for hardware emulation. Each package emulates a 
 
 Every package in this folder is self-contained and designed to eventually become its own GitHub repository under `github.com/RetroCoreLabs/`.
 
+## Build and install RetroCore
+
+```bash
+./build.sh --install       # Linux, macOS
+```
+```powershell
+.\build.ps1 --install      # Windows
+```
+
+This builds the program as one file and puts it in the program menu. `--help` shows the other choices. What you
+need first, and how to pin it to the toolbar: [Build the RetroCore program](#build-the-retrocore-program-one-file).
+
 ## Folder Structure
 
 ```
@@ -134,6 +146,30 @@ dotnet restore --force-evaluate
 
 When the folder is missing or empty, the restore stops with a message that says the same
 (`src/eng/build/RetroIoLocalFeed.targets`). The Azure build needs the same step.
+
+### Build the RetroCore program (one file)
+
+Two scripts in the root of the repository build the program as one file that needs no .NET on the computer
+that runs it. Both take the same words.
+
+| | Linux, macOS | Windows |
+|---|---|---|
+| Show the help | `./build.sh --help` | `.\build.ps1 --help` |
+| Build | `./build.sh` | `.\build.ps1` |
+| Build, and put it in the program menu | `./build.sh --install` | `.\build.ps1 --install` |
+| The same, and pin it to the toolbar or Dock | `./build.sh --pin` | not possible from a script |
+| Remove the installed program | `./build.sh --uninstall` | `.\build.ps1 --uninstall` |
+
+Run `--install` again to update. Your machines, setups and disks are never touched.
+
+- **Linux:** `--pin` works on GNOME. On other desktops, pin RetroCore from the program menu.
+- **Windows:** if running scripts is disabled, use
+  `powershell -ExecutionPolicy Bypass -File build.ps1 --install`. To pin the program, right-click RetroCore in
+  the Start menu and choose "Pin to taskbar".
+- **Tried:** Linux with GNOME. Installing on Windows and on macOS is not tested yet.
+
+The build fetches the RetroIO and RetroFrame packages from GitHub Packages, which needs a GitHub login that may
+read them: `gh auth login --scopes read:packages`, or set `RETROCORE_NUGET_USER` and `RETROCORE_NUGET_TOKEN`.
 
 ### Running every test in the repo
 

@@ -29,6 +29,26 @@ namespace RetroCore.Machines.C128.Tests
             return c128;
         }
 
+        /// <summary>
+        /// The 40/80 DISPLAY key is an option of the machine, so a setup keeps it: $D505 bit 7 is 0 with
+        /// the key down.
+        /// </summary>
+        /// <param name="value">The option.</param>
+        /// <param name="bit">Bit 7 of $D505.</param>
+        [TestCase("80", 0x00)]
+        [TestCase("40", 0x80)]
+        public void TheColumnKey_IsAnOption(string value, int bit)
+        {
+            System.Collections.Generic.Dictionary<string, string> saved = new System.Collections.Generic.Dictionary<string, string> { ["column"] = value };
+            string[] args = RetroCore.Abstractions.Machines.MachineOptionParser.BuildArgs(typeof(C128Machine), saved, out System.Collections.Generic.IReadOnlyList<string> errors);
+            Assert.That(errors, Is.Empty);
+            Assert.That(args, Is.EqualTo(new[] { "--column=" + value }));
+
+            C128Machine c128 = NewMachine();
+            c128.ConfigureFromArgs(args);
+            Assert.That(c128.Bus.ReadMemory(0xD505) & 0x80, Is.EqualTo(bit));
+        }
+
         /// <summary>With no option the machine is the plain C128: 16 KB of video RAM, chip version 0.</summary>
         [Test]
         public void Default_Is16KAndVersion0()

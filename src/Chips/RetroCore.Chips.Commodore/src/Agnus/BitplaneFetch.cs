@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
 using RetroCore.Chips.Commodore.Bus;
 
 namespace RetroCore.Chips.Commodore.Agnus
@@ -13,9 +14,24 @@ namespace RetroCore.Chips.Commodore.Agnus
     // Manual, chapter 3 (fetch start and stop, modulo) and figure 6-9 (order of the planes).
     internal sealed class BitplaneFetch
     {
-        // Slots of one 8-clock unit: the plane fetched in it, 0 = free.
-        private static readonly byte[] s_lowResolution = { 0, 4, 6, 2, 0, 3, 5, 1 };
-        private static readonly byte[] s_highResolution = { 4, 2, 3, 1, 4, 2, 3, 1 };
+        // The order in which 8, 4 or 2 planes are fetched. Planes 8 and 7 have the slots that figure 6-9
+        // shows free, and two planes alternate in super high resolution (neither is in the Commodore
+        // manuals).
+        private static readonly byte[] s_eightPlanes = { 8, 4, 6, 2, 7, 3, 5, 1 };
+        private static readonly byte[] s_fourPlanes = { 4, 2, 3, 1 };
+        private static readonly byte[] s_twoPlanes = { 2, 1 };
+
+        // One for each width of a fetch (16, 32 or 64 bits), and in it one for each resolution.
+        private static readonly Pattern[] s_patterns =
+        {
+            new Pattern(s_eightPlanes, 8, 8), new Pattern(s_fourPlanes, 4, 8), new Pattern(s_twoPlanes, 2, 8),
+            new Pattern(s_eightPlanes, 16, 16), new Pattern(s_eightPlanes, 8, 8), new Pattern(s_fourPlanes, 4, 8),
+            new Pattern(s_eightPlanes, 32, 32), new Pattern(s_eightPlanes, 16, 16), new Pattern(s_eightPlanes, 8, 8)
+        };
+
+        // The unit after the stop has 8 clocks, also where the units before it are longer (not in the
+        // Commodore documents).
+        private const int LastUnitClocks = 8;
 
         // The words of a unit come 4 clocks after the count the registers are compared with: with
         // DDFSTRT $38 the last plane is read in slot $43 (not in the Commodore manuals).
@@ -28,7 +44,9 @@ namespace RetroCore.Chips.Commodore.Agnus
         private readonly ChipMemory _memory;
         private readonly RegisterWriter _write;
         private readonly AmigaBeam _beam;
-        private readonly uint[] _pointers = new uint[6];
+        private readonly WideRegisterWriter? _writeWide;
+        private readonly bool _enhanced;
+        private readonly uint[] _pointers = new uint[8];
 
         private ushort _control;
         private short _moduloOdd;
@@ -42,24 +60,31 @@ namespace RetroCore.Chips.Commodore.Agnus
         private bool _stopSeen;
         private bool _lastUnit;
         private int _slot;
+        private Pattern _pattern = s_patterns[0];
+        private int _planes;
+        private int _fetchMode;
+        private int _bytes = 2;
 
-        public BitplaneFetch(ChipMemory memory, RegisterWriter write, AmigaBeam beam)
+        public BitplaneFetch(ChipMemory memory, RegisterWriter write, WideRegisterWriter? writeWide, AmigaBeam beam, AgnusModel model)
         {
             _memory = memory;
             _write = write;
+            _writeWide = writeWide;
             _beam = beam;
+            _enhanced = model.Enhanced;
         }
 
         public void Reset()
         {
             _control = 0;
+            SetFetchMode(0);
             _lineOpen = false;
             _fetching = false;
         }
 
         public bool WriteRegister(int offset, ushort value)
         {
-            if (offset >= AmigaRegister.BPL1PTH && offset <= AmigaRegister.BPL6PTL)
+            if (offset >= AmigaRegister.BPL1PTH && offset <= AmigaRegister.BPL8PTL)
             {
                 int plane = (offset - AmigaRegister.BPL1PTH) >> 2;
                 _pointers[plane] = (offset & 2) == 0 ? _memory.WithHigh(_pointers[plane], value) : _memory.WithLow(_pointers[plane], value);
@@ -67,22 +92,41 @@ namespace RetroCore.Chips.Commodore.Agnus
             }
             switch (offset)
             {
-                case AmigaRegister.BPLCON0: _control = value; return true;
+                case AmigaRegister.BPLCON0:
+                    _control = value;
+                    ChoosePattern();
+                    return true;
                 case AmigaRegister.BPL1MOD: _moduloOdd = (short)(value & 0xFFFE); return true;
                 case AmigaRegister.BPL2MOD: _moduloEven = (short)(value & 0xFFFE); return true;
-                case AmigaRegister.DDFSTRT: _start = value & 0xFC; return true;
-                case AmigaRegister.DDFSTOP: _stop = value & 0xFC; return true;
+                case AmigaRegister.DDFSTRT: _start = value & (_enhanced ? 0xFE : 0xFC); return true;
+                case AmigaRegister.DDFSTOP: _stop = value & (_enhanced ? 0xFE : 0xFC); return true;
                 case AmigaRegister.DIWSTRT:
                     _firstLine = value >> 8;
+                    SetEndLine(_endLine);
                     CompareLine();
                     return true;
                 case AmigaRegister.DIWSTOP:
-                    // The ninth bit is the opposite of the eighth.
-                    _endLine = (value >> 8) | ((value & 0x8000) == 0 ? 0x100 : 0);
+                    _firstLine &= 0xFF;
+                    SetEndLine(value >> 8);
+                    CompareLine();
+                    return true;
+                case AmigaRegister.DIWHIGH when _enhanced:
+                    // Holds until one of the two registers above is written again (manual, appendix C,
+                    // "Display Window Specification").
+                    _firstLine = (_firstLine & 0xFF) | ((value & 7) << 8);
+                    _endLine = (_endLine & 0xFF) | (value & 0x700);
                     CompareLine();
                     return true;
                 default: return false;
             }
+        }
+
+        // FMODE bits 1 and 0: how many bits one slot fetches.
+        public void SetFetchMode(int mode)
+        {
+            _fetchMode = mode;
+            _bytes = mode == 0 ? 2 : mode == 3 ? 8 : 4;
+            ChoosePattern();
         }
 
         public void LineStarted()
@@ -104,21 +148,23 @@ namespace RetroCore.Chips.Commodore.Agnus
                 _stopSeen = false;
                 _slot = 0;
             }
-            if (count == _stop || count == LatestStop) _stopSeen = true;
+            if (count == _stop || (count == LatestStop && !WithoutLimits)) _stopSeen = true;
             // After the stop the running unit ends and one more follows (not in the Commodore manuals,
             // but it gives their two formulas for the number of words).
             if (_slot == 0) _lastUnit = _stopSeen;
 
-            bool high = (_control & 0x8000) != 0;
-            int plane = (high ? s_highResolution : s_lowResolution)[_slot];
-            bool lastWord = _lastUnit && (!high || _slot >= 4);
+            int plane = _pattern.Planes[_slot];
+            bool lastWord = _lastUnit && _slot >= _pattern.LastRound;
             _slot++;
-            if (_slot == 8)
+            if (_lastUnit)
+            {
+                if (_slot >= LastUnitClocks) _fetching = false;
+            }
+            else if (_slot >= _pattern.Planes.Length)
             {
                 _slot = 0;
-                if (_lastUnit) _fetching = false;
             }
-            if (plane == 0 || plane > PlaneCount() || !dmaOn) return false;
+            if (plane > _planes || !dmaOn) return false;
             Fetch(plane - 1, lastWord);
             return true;
         }
@@ -126,32 +172,54 @@ namespace RetroCore.Chips.Commodore.Agnus
         // Asked after Clock. A running fetch keeps sprites out, also in the slots where it reads no plane,
         // and the original Agnus loses a sprite slot already one clock before the fetch starts (neither is
         // in the Commodore manuals; chapter 3 names only sprite 7 as lost when DDFSTRT is $30).
-        public bool KeepsSpritesOut(bool dmaOn) => dmaOn && (_fetching || StartsAt(_beam.Horizontal + 1 - FetchDelay));
+        public bool KeepsSpritesOut(bool dmaOn) => dmaOn && (_fetching || (!_enhanced && StartsAt(_beam.Horizontal + 1 - FetchDelay)));
 
         // The number of planes is not asked: with none the slots run by all the same and only read nothing
         // (not in the Commodore manuals).
         private bool StartsAt(int count)
         {
-            return count == _start && count >= EarliestStart && count < LatestStop && _lineOpen && _beam.Line > AmigaBeam.LastBlankLine;
+            return count == _start && ((count >= EarliestStart && count < LatestStop) || WithoutLimits) && _lineOpen && _beam.Line > AmigaBeam.LastBlankLine;
         }
 
-        // BPU, bits 14-12. More planes than the slots allow: only the four that fit are fetched (not
-        // in the Commodore manuals).
-        private int PlaneCount()
+        // On the enhanced chips super high resolution switches the two fixed limits off (not in the Commodore
+        // manuals).
+        private bool WithoutLimits => _enhanced && (_control & 0x40) != 0;
+
+        // The resolution, the number of planes and the width of a fetch decide the order of the slots.
+        private void ChoosePattern()
         {
-            int planes = (_control >> 12) & 7;
-            if ((_control & 0x8000) != 0) return planes > 4 ? 4 : planes;
-            return planes == 7 ? 4 : planes;
+            int resolution = (_control & 0x8000) != 0 ? 1 : 0;
+            if (_enhanced && (_control & 0x40) != 0) resolution = 2;
+            int width = _fetchMode == 0 ? 0 : _fetchMode == 3 ? 2 : 1;
+            _pattern = s_patterns[(width * 3) + resolution];
+            if (_slot >= _pattern.Planes.Length) _slot &= _pattern.Planes.Length - 1;
+
+            // BPU, bits 14-12, and with wide fetches bit 4 for eight planes. More planes than there are slots
+            // for: none is fetched. Only the older chips take 7 planes in low resolution as 4 (neither is in
+            // the Commodore manuals).
+            _planes = (_control >> 12) & 7;
+            if (_writeWide != null) _planes = (_control & 0x10) != 0 ? 8 : _planes;
+            else if (_planes == 7 && resolution == 0) _planes = 4;
+            if (_planes > _pattern.Most) _planes = 0;
         }
 
         private void Fetch(int plane, bool addModulo)
         {
             uint pointer = _pointers[plane];
-            int step = 2;
-            if (addModulo) step += (plane & 1) == 0 ? _moduloOdd : _moduloEven;
-            _pointers[plane] = _memory.Add(pointer, step);
-            _write(AmigaRegister.BPL1DAT + (plane << 1), _memory.Read(pointer));
+            int modulo = !addModulo ? 0 : (plane & 1) == 0 ? _moduloOdd : _moduloEven;
+            int offset = AmigaRegister.BPL1DAT + (plane << 1);
+            if (_bytes == 2)
+            {
+                _pointers[plane] = _memory.Add(pointer, 2 + modulo);
+                _write(offset, _memory.Read(pointer));
+                return;
+            }
+            _pointers[plane] = _memory.Step(pointer, _bytes, modulo);
+            _writeWide!(offset, _memory.ReadWide(pointer, _bytes, fullLong: _fetchMode != 2));
         }
+
+        // The ninth bit is the opposite of the eighth.
+        private void SetEndLine(int low) => _endLine = (low & 0xFF) | ((low & 0x80) == 0 ? 0x100 : 0);
 
         // The vertical window is a switch: the first line turns it on, the end line turns it off. The
         // last line of the picture turns it off too. A first line inside the blank does count: the
@@ -161,6 +229,31 @@ namespace RetroCore.Chips.Commodore.Agnus
             int line = _beam.Line;
             if (line == _firstLine) _lineOpen = true;
             if (line == _endLine || line == _beam.LastLine) _lineOpen = false;
+        }
+
+        // The slots of one unit.
+        private sealed class Pattern
+        {
+            // The plane fetched in each slot; one that no chip has stands for a free slot.
+            public readonly byte[] Planes;
+
+            // How many planes there is room for.
+            public readonly int Most;
+
+            // The first slot of the last round of the planes in the last unit: there the modulo is added.
+            public readonly int LastRound;
+
+            public Pattern(byte[] order, int roundClocks, int unitClocks)
+            {
+                Planes = new byte[unitClocks];
+                Array.Fill(Planes, byte.MaxValue);
+                for (int slot = 0; slot < unitClocks; slot++)
+                {
+                    if (slot % roundClocks < order.Length) Planes[slot] = order[slot % roundClocks];
+                }
+                Most = order.Length;
+                LastRound = LastUnitClocks - Math.Min(roundClocks, LastUnitClocks);
+            }
         }
     }
 }

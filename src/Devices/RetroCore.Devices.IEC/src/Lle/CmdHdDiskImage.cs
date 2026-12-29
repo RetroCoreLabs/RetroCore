@@ -6,7 +6,11 @@
 //
 
 using System;
+using System.Collections.Generic;
 using System.IO;
+using RetroCore.Abstractions.Storage;
+using RetroCore.Buses.IEC;
+using RetroCore.Machines.Base.Storage;
 
 namespace RetroCore.Devices.IEC.Lle
 {
@@ -69,6 +73,15 @@ namespace RetroCore.Devices.IEC.Lle
 
         private const long Hd200MoreThanBytes = 200_000_000;
 
+        // One entry a model: what a new disk file can be.
+        private static readonly StorageImageSize[] s_newDiskSizes =
+        {
+            NewDiskSize("HD-20", CmdHdModel.Hd20),
+            NewDiskSize("HD-40", CmdHdModel.Hd40),
+            NewDiskSize("HD-100", CmdHdModel.Hd100),
+            NewDiskSize("HD-200", CmdHdModel.Hd200),
+        };
+
         // ── Constructors ──
 
         private CmdHdDiskImage(Stream stream, string? path, bool readOnly)
@@ -84,7 +97,10 @@ namespace RetroCore.Devices.IEC.Lle
         /// <summary>The file behind the image, or null for an image kept in memory.</summary>
         public string? FilePath { get; }
 
-        /// <summary>True when the file could only be opened for reading.</summary>
+        /// <summary>The sizes a new disk file can have: one for each model CMD sold.</summary>
+        public static IReadOnlyList<StorageImageSize> NewDiskSizes => s_newDiskSizes;
+
+        /// <summary>True when the file is open for reading only.</summary>
         public bool IsReadOnly { get; }
 
         /// <summary>Size of the disk in bytes: whole sectors only.</summary>
@@ -94,6 +110,50 @@ namespace RetroCore.Devices.IEC.Lle
         public long SectorCount => _length / SectorSize;
 
         // ── Public methods ──
+
+        /// <summary>Whether a file is taken for the hard disk of a CMD HD, by its name.</summary>
+        /// <param name="path">The file.</param>
+        /// <returns><c>true</c> when the name ends in <c>.dhd</c>; letter case does not matter.</returns>
+        public static bool HasItsName(string path) => path.EndsWith(FileExtension, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Says why a drive cannot use a file, in words for the user: a CMD HD takes its own disk files
+        /// only, and no other drive takes those.
+        /// </summary>
+        /// <param name="drive">The drive, or <see langword="null"/> when there is none.</param>
+        /// <param name="path">The file.</param>
+        /// <returns>The reason, or <see langword="null"/> when nothing here stands in the way.</returns>
+        public static string? Problem(IECDevice? drive, string path)
+        {
+            if (drive is not CmdHdDrive hardDrive)
+            {
+                return HasItsName(path)
+                    ? "A .dhd file is the hard disk of a CMD HD. Attach the CMD HD hard drive (kind cmdhd) on this number first."
+                    : null;
+            }
+            if (!HasItsName(path))
+            {
+                return "A CMD HD takes a hard disk file with a name ending in .dhd, no floppy disk and no folder. A new one is made with New disk, or with machine.newdisk.";
+            }
+            if (hardDrive.HoldsFile(path))
+            {
+                return null;
+            }
+            try
+            {
+                using CmdHdDiskImage image = Open(path);
+                return image.SectorCount == 0 ? "The file is empty; a disk has at least one sector of 512 bytes." : null;
+            }
+            catch (IOException ex)
+            {
+                // Another program, or another machine, that has the file open for writing ends up here.
+                return ex.Message;
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return ex.Message;
+            }
+        }
 
         /// <summary>
         /// The number of sectors of a model: the first whole number of 512-byte sectors that
@@ -193,21 +253,25 @@ namespace RetroCore.Devices.IEC.Lle
         }
 
         /// <summary>
-        /// Opens a disk file. A file that cannot be written is opened for reading only.
+        /// Opens a disk file. A file that cannot be written is opened for reading only. One writer at a
+        /// time: a file that another drive or program writes to is refused (<see cref="DiskImageFile"/>).
         /// </summary>
         /// <param name="path">The file.</param>
+        /// <param name="readOnly">Open it for reading only, whatever the file allows.</param>
         /// <returns>The image.</returns>
-        public static CmdHdDiskImage Open(string path)
+        public static CmdHdDiskImage Open(string path, bool readOnly = false)
         {
+            if (readOnly)
+            {
+                return OpenForReading(path);
+            }
             try
             {
-                FileStream file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
-                return new CmdHdDiskImage(file, path, readOnly: false);
+                return new CmdHdDiskImage(DiskImageFile.Open(path, readOnly: false), path, readOnly: false);
             }
             catch (UnauthorizedAccessException)
             {
-                FileStream file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-                return new CmdHdDiskImage(file, path, readOnly: true);
+                return OpenForReading(path);
             }
         }
 
@@ -280,6 +344,16 @@ namespace RetroCore.Devices.IEC.Lle
         }
 
         // ── Private methods ──
+
+        private static StorageImageSize NewDiskSize(string name, CmdHdModel model)
+        {
+            return new StorageImageSize(name, "CMD " + name, SectorsOf(model), FileExtension);
+        }
+
+        private static CmdHdDiskImage OpenForReading(string path)
+        {
+            return new CmdHdDiskImage(DiskImageFile.Open(path, readOnly: true), path, readOnly: true);
+        }
 
         private void CheckRange(long position, int count)
         {

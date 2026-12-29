@@ -105,6 +105,27 @@ namespace RetroCore.Devices.IEC.Tests
             Assert.That(held, Is.EqualTo(138));
         }
 
+        /// <summary>
+        /// BASIC's GET#: every byte is a TALK, one byte and an UNTALK. The file comes whole, the
+        /// last byte is marked, and reading the status in between does not disturb it.
+        /// </summary>
+        [Test]
+        public void OneByteForEachTalk_GivesEveryByteOfTheFile()
+        {
+            _host.Open(8, 2, "DEMO,P,R");
+            byte[] read = new byte[Demo.Length];
+            for (int i = 0; i < read.Length; i++)
+            {
+                read[i] = _host.TalkOneByte(8, 2, out bool last);
+                Assert.That(last, Is.EqualTo(i == read.Length - 1), "the last byte is marked, byte " + i);
+                if (i == 1)
+                {
+                    Assert.That(Status(), Is.EqualTo(StatusOk), "the status between two bytes");
+                }
+            }
+            Assert.That(read, Is.EqualTo(Demo));
+        }
+
         // ── A file sent to the drive ──
 
         /// <summary>

@@ -10,7 +10,7 @@
 // Reference: SunOS 4.1.4 sys/sundev/cg4reg.h, sys/sundev/p4reg.h, sys/sundev/cgfour.c
 //
 // The CG4 is the color option for the Sun-3/60, plugging into the P4 bus connector
-// in place of the monochrome bwtwo. It provides 256-color indexed display at 1152x900.
+// beside the built-in bwtwo. It provides 256-color indexed display at 1152x900.
 //
 // There are two hardware variants:
 //   Type A (AMD DAC): overlay at 0xFF000000, enable at 0xFE400000, color at 0xFE800000,
@@ -214,14 +214,14 @@ namespace RetroCore.Chips.Sun
     /// Sun CG4 Type B color framebuffer — 8-bit indexed, 1152x900, Bt458 RAMDAC.
     /// </summary>
     /// <remarks>
-    /// Plugs into the Sun-3/60 P4 bus connector, replacing the bwtwo
+    /// Plugs into the Sun-3/60 P4 bus connector, beside the built-in bwtwo
     /// monochrome card. The P4 register reports type <c>0x41</c>
     /// (<c>P4_ID_COLOR8P1 | P4_ID_1152X900</c>) so PROM and SunOS recognize
     /// the card as a CG4.
     ///
     /// Path C composition. The chip itself is the Bt458 RAMDAC + P4
-    /// register window. <see cref="Overlay"/>, <see cref="Enable"/> and
-    /// <see cref="Color"/> expose the three pixel planes as separate
+    /// register window. <see cref="SunP4ColourCard.Overlay"/>, <see cref="SunP4ColourCard.Enable"/> and
+    /// <see cref="SunP4ColourCard.Color"/> expose the three pixel planes as separate
     /// <see cref="IMemoryDevice"/>s.
     ///
     /// Each pixel goes through the Bt458 select logic: the enable-plane bit
@@ -239,21 +239,10 @@ namespace RetroCore.Chips.Sun
         PartNumber = "CG4B",
         Year = 1988)]
     [ChipRegisterMap(typeof(SunCgFourRegister))]
-    public sealed class SunCgFour : ChipBase, IDisplayChip, IMemoryDevice
+    public sealed class SunCgFour : SunP4ColourCard
     {
-        // ── P4 register bit definitions ───────────────────────────────
-        // Source: SunOS sys/sundev/p4reg.h
-        private const byte P4_REG_VIDEO = 0x20;       // bit 5: video enable
-        private const byte P4_REG_INTEN = 0x02;       // bit 1: interrupt enable
-        private const byte P4_REG_INTCLR = 0x04;      // bit 2: interrupt clear (write)
-        private const byte P4_REG_INT = 0x04;         // bit 2: interrupt detect (read)
-        private const byte P4_REG_FIRSTHALF = 0x01;   // bit 0: first half of vtrace
-
         /// <summary>P4 type byte for 8-bit color + overlay (CG4 / CG8).</summary>
         public const byte P4_ID_COLOR8P1 = 0x40;
-
-        /// <summary>P4 resolution byte for 1152x900.</summary>
-        public const byte P4_ID_1152X900 = 0x01;
 
         // ── Bt458 port and register numbers ───────────────────────────
         // Port = CPU offset within the 16-byte register group (C1C0 * 4).
@@ -272,42 +261,7 @@ namespace RetroCore.Chips.Sun
         private const byte BT_CR_OL_DISPLAY = 0x03;    // CR1 = OL1 display enable, CR0 = OL0 display enable
 
         // ── Sizes ─────────────────────────────────────────────────────
-        private const int PLANE_1BIT_SIZE = 128 * 1024;    // 1152*900/8 rounded up to 128 KB
         private const int COLOR_PLANE_SIZE = 1152 * 900;    // 1 byte per pixel
-        private const int SCREEN_W = 1152;
-        private const int SCREEN_H = 900;
-
-        // ── Register-window layout (Bt458 + P4) ──
-        // Bt458 occupies offset 0x000000..0x001FFF (mirrors every 0x10 bytes in legacy).
-        // P4 register lives at the window's +0x100000 offset (one 8 KB page).
-        // The window's effective size spans the gap so a single IMemoryDevice
-        // claims both — matching legacy layout exactly. Reads/writes outside
-        // the Bt458 and P4 sub-regions return open-bus / are ignored.
-        private const uint REG_BT_END = 0x002000;      // exclusive
-        private const uint REG_P4_START = 0x100000;
-        private const uint REG_P4_END = 0x102000;      // exclusive
-        private const uint REG_WINDOW_SIZE = REG_P4_END; // 0x102000
-
-        // ── State ─────────────────────────────────────────────────────
-        private uint _registerBaseAddress;
-        private byte _p4RegLow;         // P4 register low byte (control bits as written, INTCLR excluded)
-
-        // P4 interrupt: the detect latch is set at every vertical retrace and cleared by a
-        // write with INTCLR set; the line to the CPU is the latch gated by INTEN. p4reg.h:
-        // "P4_REG_INTCLR clear the current interrupt so that we won't get interrupt
-        // immediately after we enable it", so the latch sets whether or not INTEN is on.
-        private bool _intDetect;
-        private bool _irqLine;
-
-        private readonly PlaneRam _overlay;
-        private readonly PlaneRam _enable;
-        private readonly PlaneRam _color;
-        private readonly uint[] _displayBuffer = new uint[SCREEN_W * SCREEN_H];
-        private DisplayCapabilities _capabilities;
-        private DisplayStatistics _stats;
-        private bool _hasNewFrame;
-        private long _frameCount;
-
         // ── Bt458 RAMDAC state ────────────────────────────────────────
         // ADDR[7:0] plus the two hidden bits that count R, G, B modulo three.
         // The data sheet (section 1.3) describes ONE such counter for both the
@@ -334,22 +288,6 @@ namespace RetroCore.Chips.Sun
         private readonly uint[] _paletteArgb = new uint[256];
         private readonly uint[] _overlayArgb = new uint[4];
 
-        // ── Events ────────────────────────────────────────────────────
-
-        /// <summary>IRQ line state — true = asserted, false = released.</summary>
-        public delegate void BoolOutput(bool state);
-
-        /// <summary>
-        /// Raised whenever the IRQ line state changes (level-sensitive).
-        /// </summary>
-        public event BoolOutput? OnIRQ;
-
-        /// <summary>Sync-signal callback shape — matches other Sun display chips.</summary>
-        public delegate void SyncSignalHandler(bool isActive);
-
-        /// <summary>Raised once per emulated frame (one <see cref="Tick"/> call).</summary>
-        public event SyncSignalHandler? OnVsync;
-
         /// <summary>
         /// Construct a CG4 Type B color framebuffer. The machine sets each
         /// of the four memory windows' base addresses via the dedicated
@@ -358,13 +296,9 @@ namespace RetroCore.Chips.Sun
         /// </summary>
         /// <param name="name">Chip instance name for diagnostics.</param>
         public SunCgFour(string name = "CGFOUR")
+            : base(name, "CGFOUR", P4_ID_COLOR8P1 | P4_ID_1152X900, COLOR_PLANE_SIZE, 8, "Sun CG4 Color (P4 Bus)",
+                "Color 1152x900 @ 66 Hz 8-bit indexed (CG4 Type B, Bt458)")
         {
-            Name = name;
-            _overlay = new PlaneRam(PLANE_1BIT_SIZE, $"{name}_OVERLAY", "CGFOUR_OVERLAY");
-            _enable = new PlaneRam(PLANE_1BIT_SIZE, $"{name}_ENABLE", "CGFOUR_ENABLE");
-            _color = new PlaneRam(COLOR_PLANE_SIZE, $"{name}_COLOR", "CGFOUR_COLOR");
-            _p4RegLow = P4_REG_VIDEO; // video enabled by default
-
             // Default main colormap = grayscale ramp.
             for (int i = 0; i < 256; i++)
             {
@@ -376,36 +310,7 @@ namespace RetroCore.Chips.Sun
             // Overlay colormap defaults: 0=black, 1=white, 2/3=black.
             _omapR[0] = 0; _omapG[0] = 0; _omapB[0] = 0;
             _omapR[1] = 255; _omapG[1] = 255; _omapB[1] = 255;
-
-            _capabilities = new DisplayCapabilities
-            {
-                Width = SCREEN_W,
-                Height = SCREEN_H,
-                ScaleFactor = 1,
-                RefreshRate = 66.0,
-                ColorDepth = 8,
-                DisplayName = "Sun CG4 Color (P4 Bus)",
-                Type = DisplayType.Primary,
-                IsActive = true,
-                Priority = 100,
-                VideoMode = "Color 1152x900 @ 66 Hz 8-bit indexed (CG4 Type B, Bt458)",
-                RenderingMode = DisplayRenderingMode.Frame,
-            };
         }
-
-        // ── Accessors ─────────────────────────────────────────────────
-
-        /// <summary>The overlay plane (128 KB, 1-bit per pixel).</summary>
-        public IMemoryDevice Overlay => _overlay;
-
-        /// <summary>The enable plane (128 KB, 1-bit per pixel).</summary>
-        public IMemoryDevice Enable => _enable;
-
-        /// <summary>The 8-bit color plane (1 MB, 1 byte per pixel).</summary>
-        public IMemoryDevice Color => _color;
-
-        /// <summary>The P4 control register low byte (diagnostic).</summary>
-        public byte P4ControlByte => _p4RegLow;
 
         /// <summary>Bt458 read mask register (control address 4), for diagnostics.</summary>
         public byte Bt458ReadMask => _btReadMask;
@@ -432,208 +337,113 @@ namespace RetroCore.Chips.Sun
         public uint GetPaletteColor(int index)
             => Argb(_cmapR[index & 0xFF], _cmapG[index & 0xFF], _cmapB[index & 0xFF]);
 
-        /// <summary>
-        /// Set the Bt458 + P4 register-window's base address. On Sun-3 this
-        /// is <c>0xFF200000</c>; on Sun-3x <c>0x50200000</c>; on Sun-4
-        /// <c>0xFB200000</c>.
-        /// </summary>
-        /// <param name="regBase">
-        /// Physical address of the Bt458 RAMDAC; the P4 register lives at
-        /// <paramref name="regBase"/> + <c>0x100000</c>.
-        /// </param>
-        public void SetRegisterBaseAddress(uint regBase) => _registerBaseAddress = regBase;
-
-        /// <summary>Set the overlay plane's base address (typically <c>regBase + 0x200000</c>).</summary>
-        public void SetOverlayBaseAddress(uint baseAddress) => _overlay.SetBaseAddress(baseAddress);
-
-        /// <summary>Set the enable plane's base address (typically <c>regBase + 0x400000</c>).</summary>
-        public void SetEnableBaseAddress(uint baseAddress) => _enable.SetBaseAddress(baseAddress);
-
-        /// <summary>Set the color plane's base address (typically <c>regBase + 0x600000</c>).</summary>
-        public void SetColorBaseAddress(uint baseAddress) => _color.SetBaseAddress(baseAddress);
-
-        // ── IMemoryDevice — Bt458 + P4 register window ───────────────
-
         /// <inheritdoc/>
-        public uint StartAddress => _registerBaseAddress;
-
-        /// <inheritdoc/>
-        public uint EndAddress => _registerBaseAddress + REG_WINDOW_SIZE - 1;
-
-        /// <inheritdoc/>
-        public uint Size => REG_WINDOW_SIZE;
-
-        /// <inheritdoc/>
-        public bool IsMappedAddress(uint address)
-            => address >= _registerBaseAddress && address < _registerBaseAddress + REG_WINDOW_SIZE;
-
-        /// <inheritdoc/>
-        public ushort MemoryType { get; set; }
-
-        /// <inheritdoc/>
-        public byte ReadByte(uint address) => Read(address, true);
-
-        /// <inheritdoc/>
-        /// <remarks>
-        /// Reads of the palette and overlay ports step the R/G/B counter;
-        /// a peek returns the same byte without stepping it.
-        /// </remarks>
-        public byte PeekByte(uint address) => Read(address, false);
-
-        private byte Read(uint address, bool sideEffects)
+        private protected override byte ReadDac(uint port, bool sideEffects)
         {
-            uint offset = address - _registerBaseAddress;
-
-            // Bt458 RAMDAC at +0x000000 (mirrors every 0x10 bytes per legacy)
-            if (offset < REG_BT_END)
+            switch (port)
             {
-                uint port = offset & 0x0F;
-                switch (port)
-                {
-                    case BT_PORT_ADDR:
-                        // Reading the address register also resets the R/G/B
-                        // counter (data sheet section 1.3).
-                        if (sideEffects) _btRgb = 0;
-                        return _btAddr;
+                case BT_PORT_ADDR:
+                    // Reading the address register also resets the R/G/B
+                    // counter (data sheet section 1.3).
+                    if (sideEffects) _btRgb = 0;
+                    return _btAddr;
 
-                    case BT_PORT_CMAP:
+                case BT_PORT_CMAP:
+                    {
+                        byte val = _btRgb switch
                         {
-                            byte val = _btRgb switch
-                            {
-                                0 => _cmapR[_btAddr],
-                                1 => _cmapG[_btAddr],
-                                _ => _cmapB[_btAddr]
-                            };
-                            if (sideEffects) StepRgb();
-                            return val;
-                        }
+                            0 => _cmapR[_btAddr],
+                            1 => _cmapG[_btAddr],
+                            _ => _cmapB[_btAddr]
+                        };
+                        if (sideEffects) StepRgb();
+                        return val;
+                    }
 
-                    case BT_PORT_CTRL:
-                        // The address register does not step after control
-                        // register accesses (data sheet section 1.3).
-                        switch (_btAddr)
-                        {
-                            case BT_REG_READ_MASK: return _btReadMask;
-                            case BT_REG_BLINK_MASK: return _btBlinkMask;
-                            case BT_REG_COMMAND: return _btCommand;
-                            // Test register: D[3:0] read back as written.
-                            // D[7:4] are the live DAC inputs on the real part;
-                            // not modelled, see Nuget/BUGS.md.
-                            case BT_REG_TEST: return (byte)(_btTest & 0x0F);
-                        }
-                        // Invalid address: the data sheet says "invalid data
-                        // is read" without saying what it is.
-                        return 0;
+                case BT_PORT_CTRL:
+                    // The address register does not step after control
+                    // register accesses (data sheet section 1.3).
+                    switch (_btAddr)
+                    {
+                        case BT_REG_READ_MASK: return _btReadMask;
+                        case BT_REG_BLINK_MASK: return _btBlinkMask;
+                        case BT_REG_COMMAND: return _btCommand;
+                        // Test register: D[3:0] read back as written.
+                        // D[7:4] are the live DAC inputs on the real part;
+                        // not modelled, see Nuget/BUGS.md.
+                        case BT_REG_TEST: return (byte)(_btTest & 0x0F);
+                    }
+                    // Invalid address: the data sheet says "invalid data
+                    // is read" without saying what it is.
+                    return 0;
 
-                    case BT_PORT_OMAP:
-                        if (_btAddr < 4)
+                case BT_PORT_OMAP:
+                    if (_btAddr < 4)
+                    {
+                        byte val = _btRgb switch
                         {
-                            byte val = _btRgb switch
-                            {
-                                0 => _omapR[_btAddr],
-                                1 => _omapG[_btAddr],
-                                _ => _omapB[_btAddr]
-                            };
-                            if (sideEffects) StepRgb();
-                            return val;
-                        }
-                        return 0;
-                }
-                return 0;
+                            0 => _omapR[_btAddr],
+                            1 => _omapG[_btAddr],
+                            _ => _omapB[_btAddr]
+                        };
+                        if (sideEffects) StepRgb();
+                        return val;
+                    }
+                    return 0;
             }
-
-            // P4 register at +0x100000
-            if (offset >= REG_P4_START && offset < REG_P4_END)
-            {
-                uint regOff = offset - REG_P4_START;
-                if (regOff == 0)
-                    return (byte)(P4_ID_COLOR8P1 | P4_ID_1152X900); // type ID byte: 0x41
-                if (regOff == 3)
-                {
-                    // Bit 2 reads as INT, the interrupt detect latch, not the INTCLR bit
-                    // that shares its position (p4reg.h).
-                    byte low = (byte)(_p4RegLow & ~P4_REG_INT);
-                    return _intDetect ? (byte)(low | P4_REG_INT) : low;
-                }
-                return 0;
-            }
-
             return 0;
         }
 
         /// <inheritdoc/>
-        public void WriteByte(uint address, byte value)
+        private protected override void WriteDac(uint port, byte value)
         {
-            uint offset = address - _registerBaseAddress;
-
-            // Bt458 RAMDAC at +0x000000
-            if (offset < REG_BT_END)
+            switch (port)
             {
-                uint port = offset & 0x0F;
-                switch (port)
-                {
-                    case BT_PORT_ADDR:
-                        _btAddr = value;
-                        _btRgb = 0;
-                        break;
+                case BT_PORT_ADDR:
+                    _btAddr = value;
+                    _btRgb = 0;
+                    break;
 
-                    case BT_PORT_CMAP:
+                case BT_PORT_CMAP:
+                    switch (_btRgb)
+                    {
+                        case 0: _cmapR[_btAddr] = value; break;
+                        case 1: _cmapG[_btAddr] = value; break;
+                        case 2: _cmapB[_btAddr] = value; break;
+                    }
+                    StepRgb();
+                    break;
+
+                case BT_PORT_CTRL:
+                    switch (_btAddr)
+                    {
+                        case BT_REG_READ_MASK: _btReadMask = value; break;
+                        case BT_REG_BLINK_MASK: _btBlinkMask = value; break;
+                        case BT_REG_COMMAND: _btCommand = value; break;
+                        // "When writing to the register, the upper 4 bits
+                        // (D[7:4]) are ignored" (data sheet section 2.4).
+                        case BT_REG_TEST: _btTest = (byte)(value & 0x0F); break;
+                    }
+                    // Any other address: "data written to the device is
+                    // ignored" (data sheet section 1.3).
+                    break;
+
+                case BT_PORT_OMAP:
+                    // Overlay colours live at addresses 0..3 only; a write
+                    // with any other address is ignored. Whether the hidden
+                    // R/G/B counter still steps on such a write is not in
+                    // the data sheet; here it does not.
+                    if (_btAddr < 4)
+                    {
                         switch (_btRgb)
                         {
-                            case 0: _cmapR[_btAddr] = value; break;
-                            case 1: _cmapG[_btAddr] = value; break;
-                            case 2: _cmapB[_btAddr] = value; break;
+                            case 0: _omapR[_btAddr] = value; break;
+                            case 1: _omapG[_btAddr] = value; break;
+                            case 2: _omapB[_btAddr] = value; break;
                         }
                         StepRgb();
-                        break;
-
-                    case BT_PORT_CTRL:
-                        switch (_btAddr)
-                        {
-                            case BT_REG_READ_MASK: _btReadMask = value; break;
-                            case BT_REG_BLINK_MASK: _btBlinkMask = value; break;
-                            case BT_REG_COMMAND: _btCommand = value; break;
-                            // "When writing to the register, the upper 4 bits
-                            // (D[7:4]) are ignored" (data sheet section 2.4).
-                            case BT_REG_TEST: _btTest = (byte)(value & 0x0F); break;
-                        }
-                        // Any other address: "data written to the device is
-                        // ignored" (data sheet section 1.3).
-                        break;
-
-                    case BT_PORT_OMAP:
-                        // Overlay colours live at addresses 0..3 only; a write
-                        // with any other address is ignored. Whether the hidden
-                        // R/G/B counter still steps on such a write is not in
-                        // the data sheet; here it does not.
-                        if (_btAddr < 4)
-                        {
-                            switch (_btRgb)
-                            {
-                                case 0: _omapR[_btAddr] = value; break;
-                                case 1: _omapG[_btAddr] = value; break;
-                                case 2: _omapB[_btAddr] = value; break;
-                            }
-                            StepRgb();
-                        }
-                        break;
-                }
-                return;
-            }
-
-            // P4 register at +0x100000
-            if (offset >= REG_P4_START && offset < REG_P4_END)
-            {
-                uint regOff = offset - REG_P4_START;
-                if (regOff == 3)
-                {
-                    // INTCLR is an action, not a stored bit: it clears the detect latch.
-                    _p4RegLow = (byte)(value & ~P4_REG_INTCLR);
-                    if ((value & P4_REG_INTCLR) != 0)
-                        _intDetect = false;
-                    UpdateIrqLine();
-                }
-                return;
+                    }
+                    break;
             }
         }
 
@@ -653,45 +463,6 @@ namespace RetroCore.Chips.Sun
             }
         }
 
-        // ── IDisplayChip ──────────────────────────────────────────────
-
-        /// <inheritdoc/>
-        public DisplayCapabilities Capabilities => _capabilities;
-
-        /// <inheritdoc/>
-        public DisplayStatistics GetDisplayStatistics()
-        {
-            _stats.FrameCount = _frameCount;
-            _stats.CurrentFPS = _capabilities.RefreshRate;
-            _stats.VideoMode = _capabilities.VideoMode;
-            return _stats;
-        }
-
-        /// <summary>Span-based framebuffer accessor.</summary>
-        /// <returns>A stable span over the internal ARGB display buffer.</returns>
-        public ReadOnlySpan<uint> GetDisplayBufferSpan()
-        {
-            uint[]? buf = GetDisplayBuffer();
-            return buf is null ? ReadOnlySpan<uint>.Empty : buf.AsSpan();
-        }
-
-        /// <inheritdoc/>
-        public void SetActive(bool active) => _capabilities.IsActive = active;
-
-        /// <summary>
-        /// True if a new frame was rendered since the last
-        /// <see cref="GetDisplayBuffer"/> call. Reading clears the flag.
-        /// </summary>
-        public bool HasNewFrame
-        {
-            get
-            {
-                bool r = _hasNewFrame;
-                _hasNewFrame = false;
-                return r;
-            }
-        }
-
         /// <inheritdoc/>
         /// <remarks>
         /// Render to ARGB through the Bt458 select logic: the enable-plane bit
@@ -701,17 +472,8 @@ namespace RetroCore.Chips.Sun
         /// entry P AND read mask when CR6 is set, else overlay colour 0.
         /// Blinking (blink mask, CR5:CR2) is not modelled; see Nuget/BUGS.md.
         /// </remarks>
-        public uint[]? GetDisplayBuffer()
+        private protected override void Draw(uint[] picture)
         {
-            // CG4 video is controlled by the P4 register (written by PROM at PA base+0x100003).
-            // Unlike bwtwo which uses the System Enable register, CG4 manages its own video state.
-            // Constructor and Reset() set P4_REG_VIDEO by default; PROM confirms via P4 write.
-            if ((_p4RegLow & P4_REG_VIDEO) == 0)
-            {
-                Array.Fill(_displayBuffer, 0xFF000000u);
-                return _displayBuffer;
-            }
-
             for (int i = 0; i < 256; i++)
             {
                 _paletteArgb[i] = Argb(_cmapR[i], _cmapG[i], _cmapB[i]);
@@ -726,146 +488,38 @@ namespace RetroCore.Chips.Sun
             byte readMask = _btReadMask;
             uint overlayZero = _overlayArgb[0];
 
-            int pixels = SCREEN_W * SCREEN_H;
-            for (int i = 0; i < pixels; i++)
+            for (int i = 0; i < picture.Length; i++)
             {
-                int byteIdx = i >> 3;
-                int bitIdx = 7 - (i & 7);
-
-                // OL0 = enable plane, OL1 = overlay plane (see the file header).
-                int ol0 = (_enable.ReadDirect((uint)byteIdx) >> bitIdx) & 1;
-                int ol1 = (_overlay.ReadDirect((uint)byteIdx) >> bitIdx) & 1;
-                int ol = ((ol1 << 1) | ol0) & olEnable;
+                int ol = OverlaySelect(i) & olEnable;
 
                 if (ol != 0)
                 {
-                    _displayBuffer[i] = _overlayArgb[ol];
+                    picture[i] = _overlayArgb[ol];
                 }
                 else if (ramEnable)
                 {
-                    byte p = _color.ReadDirect((uint)i);
-                    _displayBuffer[i] = _paletteArgb[p & readMask];
+                    byte p = ColourMemory.ReadDirect((uint)i);
+                    picture[i] = _paletteArgb[p & readMask];
                 }
                 else
                 {
-                    _displayBuffer[i] = overlayZero;
+                    picture[i] = overlayZero;
                 }
             }
-            return _displayBuffer;
         }
 
         private static uint Argb(byte r, byte g, byte b)
             => 0xFF000000u | ((uint)r << 16) | ((uint)g << 8) | b;
 
-        // ── ChipBase ──────────────────────────────────────────────────
-
-        /// <summary>
-        /// Advance the chip by one scheduled frame. One <see cref="Tick"/>
-        /// call corresponds to one emulated VSYNC.
-        /// </summary>
-        public override void Tick()
-        {
-            if (!IsEnabled) return;
-
-            _frameCount++;
-            _hasNewFrame = true;
-            OnVsync?.Invoke(true);
-
-            // Vertical retrace: set the detect latch; INTEN decides whether the CPU sees it.
-            _intDetect = true;
-            UpdateIrqLine();
-        }
-
-        /// <summary>
-        /// Drive <see cref="OnIRQ"/> from the detect latch and INTEN, raising the event only when
-        /// the line changes, so the machine sees the line drop on INTCLR or when INTEN goes off.
-        /// </summary>
-        private void UpdateIrqLine()
-        {
-            bool line = _intDetect && (_p4RegLow & P4_REG_INTEN) != 0;
-            if (line == _irqLine) return;
-            _irqLine = line;
-            OnIRQ?.Invoke(line);
-        }
-
         /// <inheritdoc/>
         /// <remarks>
-        /// The Bt458 has no reset input, so its palette, overlay colours and
-        /// control registers keep their contents; only the CPU-side address
-        /// pointer and the board's planes and P4 control byte are reset, as
-        /// before.
+        /// The Bt458 has no reset input, so its palette, overlay colours and control registers keep
+        /// their contents; only the address pointer goes back.
         /// </remarks>
-        public override void Reset()
+        private protected override void ResetDac()
         {
-            _overlay.Reset();
-            _enable.Reset();
-            _color.Reset();
-            _p4RegLow = P4_REG_VIDEO;
-            _intDetect = false;
-            UpdateIrqLine();
             _btAddr = 0;
             _btRgb = 0;
-            _hasNewFrame = false;
-            _frameCount = 0;
-        }
-
-        // ════════════════════════════════════════════════════════════════
-        //  Nested IMemoryDevice implementations — Path C compose pattern
-        // ════════════════════════════════════════════════════════════════
-
-        /// <summary>
-        /// A single pixel plane (overlay, enable, or color), exposed as a
-        /// separate <see cref="IMemoryDevice"/> so the machine installs it
-        /// at the plane's physical base address.
-        /// </summary>
-        private sealed class PlaneRam : IMemoryDevice
-        {
-            private readonly byte[] _bytes;
-            private readonly string _name;
-            private readonly string _chipType;
-            private uint _startAddress;
-
-            internal PlaneRam(int size, string name, string chipType)
-            {
-                _bytes = new byte[size];
-                _name = name;
-                _chipType = chipType;
-            }
-
-            internal int Length => _bytes.Length;
-
-            public void SetBaseAddress(uint baseAddress) => _startAddress = baseAddress;
-
-            public string Name { get => _name; set { /* read-only */ } }
-            public string ChipType => _chipType;
-            public bool IsEnabled { get; set; } = true;
-
-            public uint StartAddress => _startAddress;
-            public uint EndAddress => _startAddress + (uint)_bytes.Length - 1;
-            public uint Size => (uint)_bytes.Length;
-
-            public bool IsMappedAddress(uint address)
-                => address >= _startAddress && address < _startAddress + (uint)_bytes.Length;
-
-            public ushort MemoryType { get; set; }
-
-            public byte ReadByte(uint address)
-            {
-                uint offset = address - _startAddress;
-                return offset < (uint)_bytes.Length ? _bytes[offset] : (byte)0;
-            }
-
-            public void WriteByte(uint address, byte value)
-            {
-                uint offset = address - _startAddress;
-                if (offset < (uint)_bytes.Length)
-                    _bytes[offset] = value;
-            }
-
-            public void Reset() => Array.Clear(_bytes);
-
-            internal byte ReadDirect(uint offset)
-                => offset < (uint)_bytes.Length ? _bytes[offset] : (byte)0;
         }
 
         // ────────────────────────────────────────────────────────────────

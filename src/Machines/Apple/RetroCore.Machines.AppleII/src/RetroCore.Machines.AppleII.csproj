@@ -21,4 +21,10 @@
     <!-- Authored on-screen keyboard layout for the Apple family (latch keyboard, no matrix). -->
     <ProjectReference Include="..\..\..\..\UI\RetroCore.Keyboards.Apple\src\RetroCore.Keyboards.Apple.csproj" />
   </ItemGroup>
+
+  <!-- The machine's help (src/docs/architecture/machine-help.md). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Help\AppleII\*.md" LogicalName="MachineHelp/AppleII/%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

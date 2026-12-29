@@ -45,14 +45,14 @@ namespace RetroCore.Devices.IEC.Tests
         }
 
         /// <summary>
-        /// Mounting a GCR disk parks the head on the directory track (18); ejecting clears it. The
+        /// The head of a new drive is on the directory track (18); ejecting clears it. The
         /// genuine 1571 ROM initialises its cached current-track (ZP $22) to 18 at power-on and trusts
         /// it without bumping, so the physical head must start there (full rationale on
         /// <see cref="Lle1571Drive.MountDisk"/>) — otherwise the first directory read targets the
         /// wrong physical track and never finds its sector header, deadlocking the over-the-bus LOAD.
         /// </summary>
         [Test]
-        public void MountDisk_ParksDirectoryTrack_EjectClears()
+        public void MountDisk_InANewDrive_HeadIsOnTheDirectoryTrack_EjectClears()
         {
             Lle1571Drive drive = new Lle1571Drive((byte[]?)null);
             Assert.That(drive.Disk, Is.Null, "drive starts empty");
@@ -60,7 +60,7 @@ namespace RetroCore.Devices.IEC.Tests
 
             drive.MountDisk(BuildSyntheticGcrDisk());
             Assert.That(drive.Disk, Is.Not.Null);
-            Assert.That(drive.CurrentTrack, Is.EqualTo(18), "mount should park the head on the directory track (18)");
+            Assert.That(drive.CurrentTrack, Is.EqualTo(18), "the head of a new drive is on the directory track (18)");
 
             drive.MountDisk(null);
             Assert.That(drive.Disk, Is.Null, "eject should clear the disk");

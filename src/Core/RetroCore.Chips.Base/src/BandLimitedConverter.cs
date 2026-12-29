@@ -22,6 +22,10 @@ namespace RetroCore.Chips.Base
     /// class uses a low-pass of many samples (a sinc curve under a Kaiser window), which keeps tones up to
     /// 0.41 of the output rate and takes out 80 dB of everything that would fold back below that.
     ///
+    /// More samples may go out than come in: the curve then ends at half the input rate, and one input can
+    /// complete several samples (<see cref="AdvanceOutput"/>). With equal rates each input comes out
+    /// unchanged.
+    ///
     /// The output rate need not divide the input rate. The curve is kept in 256 versions, each moved by a
     /// 256th of an input sample, and each output sample takes the one for its place between two input
     /// samples.
@@ -54,19 +58,21 @@ namespace RetroCore.Chips.Base
 
         /// <summary>Creates a converter.</summary>
         /// <param name="inputHz">How many inputs come in a second.</param>
-        /// <param name="outputHz">How many samples a second must go out; not more than come in.</param>
+        /// <param name="outputHz">How many samples a second must go out.</param>
         /// <param name="lanes">The number of signals.</param>
         public BandLimitedConverter(double inputHz, double outputHz, int lanes)
         {
             if (!(outputHz > 0)) throw new ArgumentOutOfRangeException(nameof(outputHz));
-            if (!(inputHz >= outputHz)) throw new ArgumentOutOfRangeException(nameof(inputHz), inputHz, "Fewer inputs than outputs.");
+            if (!(inputHz > 0)) throw new ArgumentOutOfRangeException(nameof(inputHz));
             ArgumentOutOfRangeException.ThrowIfLessThan(lanes, 1);
 
             _step = inputHz / outputHz;
-            double width = (1 - (2 * PassBand)) / _step;
+            // The curve is made for the lower of the two rates.
+            double lower = Math.Max(_step, 1.0);
+            double width = (1 - (2 * PassBand)) / lower;
             int needed = (int)Math.Ceiling((Attenuation - 7.95) / (14.36 * width)) + 1;
             _length = (needed + LengthStep - 1) / LengthStep * LengthStep;
-            _curves = MakeCurves(_length, 0.5 / _step);
+            _curves = MakeCurves(_length, 0.5 / lower);
             _history = new float[lanes][];
             for (int lane = 0; lane < lanes; lane++)
             {
@@ -98,6 +104,16 @@ namespace RetroCore.Chips.Base
                 _next = 0;
             }
             _untilOutput -= 1;
+            return AdvanceOutput();
+        }
+
+        /// <summary>
+        /// Goes on to the next sample that the inputs given so far complete. Called after
+        /// <see cref="Output"/>, and only needed when more samples go out than come in.
+        /// </summary>
+        /// <returns><see langword="true"/> when another sample is due: read it with <see cref="Output"/>.</returns>
+        public bool AdvanceOutput()
+        {
             if (_untilOutput > 0)
             {
                 return false;

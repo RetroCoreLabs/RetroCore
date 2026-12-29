@@ -2,9 +2,9 @@
   <PropertyGroup>
     <PackageId>RetroCore.UI.Sdl2</PackageId>
     <RootNamespace>RetroCore.UI.Sdl2</RootNamespace>
-    <Description>SDL2 glue for the RetroCoreLabs Cli framework — connects Cli.Overlay state models to an SDL window owned by the runner. Sdl2DisplaySurface, Sdl2OverlayState (composes ScrollbackBuffer + LineEditorState + F12 toggle), Sdl2ScrollbackSink. The runner keeps the SDL event pump, pixel rendering, and window lifecycle; this package is just the wiring. Depends on RetroCore.Sdl2 (SDL2-CS / flibitijibibo) for the native bindings.</Description>
+    <Description>SDL3 glue for the RetroCoreLabs Cli framework — connects Cli.Overlay state models to an SDL window owned by the runner. Sdl2DisplaySurface, Sdl2OverlayState (composes ScrollbackBuffer + LineEditorState + F12 toggle), Sdl2ScrollbackSink. The runner keeps the SDL event pump, pixel rendering, and window lifecycle; this package is just the wiring. SDL3 comes with RetroCore.Hosting.Gamepads.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageTags>cli;sdl2;overlay;hosts;retrocore</PackageTags>
+    <PackageTags>cli;sdl3;overlay;hosts;retrocore</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />
@@ -17,6 +17,9 @@
          Sdl2KeyTranslation and Sdl2OverlayState. Lightweight (zero-dep)
          contracts package — no transitive bloat. -->
     <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
-    <ProjectReference Include="..\..\RetroCore.Sdl2\src\RetroCore.Sdl2.csproj" />
+    <!-- Carries SDL3 and the library itself for Windows, Linux and macOS. -->
+    <ProjectReference Include="..\..\..\Hosting\RetroCore.Hosting.Gamepads\src\RetroCore.Hosting.Gamepads.csproj" />
+    <!-- The letters Sdl2TextPainter draws: the bitmap fonts of the terminals. -->
+    <ProjectReference Include="..\..\..\Chips\RetroCore.Chips.Terminal\src\RetroCore.Chips.Terminal.csproj" />
   </ItemGroup>
 </Project>

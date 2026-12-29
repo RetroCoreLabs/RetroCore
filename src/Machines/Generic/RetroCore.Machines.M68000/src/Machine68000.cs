@@ -19,6 +19,7 @@ using RetroCore.CPU.Base;
 using RetroCore.CPU.MC68K;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Console;
+using RetroCore.Machines.Base.Help;
 using RetroCore.SystemBus;
 
 namespace RetroCore.Machines.M68000
@@ -84,6 +85,7 @@ namespace RetroCore.Machines.M68000
         Values = RetroCore.Machines.Base.Console.SerialConnectionSetting.TerminalOrSharedValues, ValueLabels = RetroCore.Machines.Base.Console.SerialConnectionSetting.TerminalOrSharedLabels,
         ValueDescriptions = RetroCore.Machines.Base.Console.SerialConnectionSetting.TerminalOrSharedDescriptions,
         Description = "What the console serial port (the UART at $20) is connected to: " + RetroCore.Machines.Base.Console.SerialConnectionSetting.TerminalOrSharedHelp + ". In an .ini script: machine.start ID --args \"--console=shared\".")]
+    [MachineHelp("TinyBasic68k")]
     public sealed class Machine68000 : MachineBase, IGraphicsMachine, IInputMachine, IConsoleHost, IConfigurableMachine
     {
         private const uint MemorySizeBytes = 16 * 1024 * 1024;

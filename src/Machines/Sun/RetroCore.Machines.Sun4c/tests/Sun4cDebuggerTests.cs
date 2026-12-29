@@ -10,6 +10,7 @@ using NUnit.Framework;
 using RetroCore.Abstractions.Cpu;
 using RetroCore.Chips.Sun;
 using RetroCore.Machines.Base;
+using RetroCore.Testing;
 
 namespace RetroCore.Machines.Sun4c.Tests
 {
@@ -19,6 +20,25 @@ namespace RetroCore.Machines.Sun4c.Tests
     [TestFixture]
     public class Sun4cDebuggerTests
     {
+        /// <summary>
+        /// The CPU sees the debugger's byte in data and in an instruction its cache already holds.
+        /// </summary>
+        [Test]
+        public void ADebuggerWrite_ReachesTheLineInTheCache(
+            [Values("ss1", "ss1+", "ss2", "ipc", "ipx")] string model, [Values] bool watched)
+        {
+            const int controlSpace = 2;
+            const uint validAndWritable = 0xC000_0000;
+            Sun4cMachine machine = new Sun4cMachine(model, new byte[256 * 1024]);
+            machine.MmuChip.WriteSegmap(0, 5);
+            machine.MmuChip.WritePte(0, validAndWritable);
+            for (int i = 0; i < SunCachedLoop.Words.Length; i++) ((SystemBus.SystemBus)machine.Bus).WritePhysical32(4 * (uint)i, (int)Sun4cMemorySpace.OBMEM, SunCachedLoop.Words[i]);
+            for (uint line = 0; line < 0x1_0000; line += 16) machine.Sparc.State.AsiWrite!(0x8000_0000u + line, controlSpace, 4, 0);
+            machine.Sparc.State.AsiWrite!(0x4000_0000u, controlSpace, 1, Sun4cSystemEnable.ENA_NOTBOOT | Sun4cSystemEnable.ENA_CACHE);
+
+            SunCachedLoop.SeesDebuggerWrites(machine, machine.Sparc, watched);
+        }
+
         [TestCase("ss1")]
         [TestCase("ss1+")]
         [TestCase("ss2")]

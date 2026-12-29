@@ -239,6 +239,21 @@ namespace RetroCore.Buses.IEC
         /// <returns>True when a byte is available; false to end the talk (release the bus).</returns>
         protected abstract bool OnTalkByte(out byte data, out bool eoi);
 
+        /// <summary>
+        /// Takes back the byte the last <see cref="OnTalkByte"/> gave: the controller called with
+        /// ATN before it had taken it, so the channel must give the same byte at the next TALK.
+        /// Called before the command bytes come. A device whose bytes cannot be asked for again
+        /// leaves this empty.
+        /// </summary>
+        /// <remarks>
+        /// BASIC's GET# reads one byte and sends UNTALK. This device has its next byte ready as
+        /// soon as the one before is acknowledged, so without this every second byte of a file
+        /// read with GET# was lost (measured 2026-12-29 on the C128: 11708 of 23414 bytes).
+        /// </remarks>
+        protected virtual void OnTalkByteNotTaken()
+        {
+        }
+
         // ── Addressing helpers used by OnCommand implementations ──
 
         /// <summary>
@@ -315,6 +330,12 @@ namespace RetroCore.Buses.IEC
             // Acknowledge ATN: pull DATA true and prepare to receive command bytes.
             // A device that was talking lets go of CLK: the controller drives it from here on. A
             // program may close a file at any byte, and the device can be holding CLK for the next one.
+            // A byte is taken only when its frame is acknowledged, and then the next one is in its place.
+            if (_txHasByte)
+            {
+                _txHasByte = false;
+                OnTalkByteNotTaken();
+            }
             _commandMode = true;
             Release(IECLine.Clk);
             Assert(IECLine.Data);

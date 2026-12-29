@@ -54,7 +54,7 @@
             <ItemsControl Name="DeviceList">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Grid ColumnDefinitions="64,*,Auto" Margin="0,3">
+                        <Grid ColumnDefinitions="64,*,Auto" RowDefinitions="Auto,Auto" Margin="0,3">
                             <TextBlock Grid.Column="0" Text="{Binding Address}" FontWeight="SemiBold" VerticalAlignment="Center" />
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
                                 <TextBlock Text="{Binding KindName}" TextTrimming="CharacterEllipsis" />
@@ -64,12 +64,17 @@
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                 <!-- Drives: one direct Mount button. A directory-floppy picks a folder,
                                      a 1541/1571/1581 picks a disk image — decided by the device kind, no menu.
-                                     No Mount button on a CMD HD, whose disk is part of it. Eject only when
-                                     media is present. -->
+                                     New disk stands beside it for a drive that offers sizes for a new, empty
+                                     disk (the CMD HD). Eject only when media is present. -->
                                 <Button Content="{Binding MountLabel}" Click="OnMountClicked" IsVisible="{Binding TakesDisk}" />
+                                <Button Content="New disk…" Flyout="{Binding NewDiskMenu}" IsVisible="{Binding OffersNewDisk}"
+                                        ToolTip.Tip="Create a new, empty disk of one of the sizes this drive takes, and mount it." />
                                 <Button Content="Eject" Click="OnEjectClicked" IsVisible="{Binding IsMounted}" />
                                 <Button Content="Detach" Click="OnDetachClicked" />
                             </StackPanel>
+                            <!-- The buttons and lamps on the front of a drive that has some (the CMD HD). -->
+                            <ContentControl Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,6,0,6"
+                                            Content="{Binding FrontPanel}" IsVisible="{Binding HasFrontPanel}" />
                         </Grid>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>

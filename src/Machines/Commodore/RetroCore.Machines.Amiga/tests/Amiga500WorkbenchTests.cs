@@ -121,7 +121,7 @@ namespace RetroCore.Machines.Amiga.Tests
         }
 
         // Dots in an area that differ from its last dot, which is background on these screens.
-        internal static int OtherDots(Amiga500Machine machine, int[] area)
+        internal static int OtherDots(AmigaMachineBase machine, int[] area)
         {
             uint[] picture = machine.Display.GetDisplayBuffer()!;
             int width = Denise8362.PictureWidth;
@@ -138,7 +138,7 @@ namespace RetroCore.Machines.Amiga.Tests
         }
 
         // The motor stops some seconds after the last read, so eight quiet seconds is the end of the start.
-        private static void RunUntilTheDrivesRest(Amiga500Machine machine, int seconds)
+        internal static void RunUntilTheDrivesRest(AmigaMachineBase machine, int seconds)
         {
             bool used = false;
             int quiet = 0;
@@ -147,7 +147,7 @@ namespace RetroCore.Machines.Amiga.Tests
             uint[] before = new uint[Denise8362.PictureWidth * Denise8362.PictureHeight];
             while (second < seconds && quiet < 8)
             {
-                TestRom.RunClocks(machine, ClocksPerSecond);
+                TestRom.RunClocks(machine, (long)machine.CpuClockHz);
                 second++;
                 bool on = false;
                 string heads = "";
@@ -173,7 +173,7 @@ namespace RetroCore.Machines.Amiga.Tests
         /// <summary>
         /// Puts a copy of a disk in a drive; the file itself is only read.
         /// </summary>
-        internal static MemoryStream InsertDisk(Amiga500Machine machine, string disk, int drive = 0)
+        internal static MemoryStream InsertDisk(AmigaMachineBase machine, string disk, int drive = 0)
         {
             string path = DiskPath(disk);
             MemoryStream copy = new MemoryStream(File.ReadAllBytes(path));

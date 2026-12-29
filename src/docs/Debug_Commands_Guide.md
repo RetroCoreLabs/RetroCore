@@ -80,7 +80,7 @@ The address at the start of each `mem.dump` line counts as the processor does: o
 
 | Command                                   | Aliases       | DAP request                | What it does                                              |
 |-------------------------------------------|---------------|----------------------------|-----------------------------------------------------------|
-| `watch.set <addr> [--mode=read\|write\|readwrite] [--if=EXPR] [--hits=N]` | `w`, `wp` | `setDataBreakpoints` | Add a watchpoint.  Default mode: `readwrite`. `--if "VALUE == 5"` and `--hits` as for `break.set`. |
+| `watch.set <addr> [--mode=read\|write\|readwrite] [--if=EXPR] [--hits=N]` | `w`, `wp` | `setDataBreakpoints` | Add a watchpoint.  Default mode: `readwrite`. `--if "VALUE == 5"` and `--hits` as for `break.set`. `phys:` in front of the address: the address on the bus. |
 | `watch.clear`                             | `wc`          | `setDataBreakpoints`       | Clear every watchpoint.                                  |
 | `watch.list`                              | `wl`          | `listDataBreakpoints`      | List currently-installed watchpoints.                    |
 | `watch.off <n>`, `watch.on <n>`           | -             | `setBreakpointEnabled`     | Switch one watchpoint on memory or an I/O port off and on again by its number in the list. |

@@ -14,6 +14,7 @@ using RetroCore.Chips.Base;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.MOS6502;
 using RetroCore.Machines.Base.Cassette;
+using RetroCore.Machines.Base.Help;
 using RetroCore.Machines.Base;
 using RetroCore.SystemBus;
 
@@ -85,7 +86,9 @@ namespace RetroCore.Machines.AppleII
             "APPLE2E_VIDEO.ROM", "apple2e_video.rom",
             "342-0265-A.bin", "342-0265.bin", "3420265A.bin",
         },
-        Sizes = new[] { 0x0800, 0x1000 })]
+        Sizes = new[] { 0x0800, 0x1000 },
+        TestedMd5 = "9123fff3442c0e688cc6816be88dd4ab")]
+    [MachineHelp("AppleII")]
     public class AppleIIMachine : MachineBase, IGraphicsMachine, IInputMachine, IVirtualKeyboardMachine, IAudioMachine, IConfigurableMachine, IScreenTextMachine
     {
         private const int AudioSampleRate = 44100;

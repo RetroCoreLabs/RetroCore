@@ -18,6 +18,7 @@ using RetroCore.Hosting.Abstractions;
 using RetroCore.Desktop.Controls;
 using RetroCore.Desktop.Hosting.Config;
 using RetroCore.Desktop.Views;
+using RetroCore.Hosting.Machines.Input;
 
 using NUnit.Framework;
 
@@ -34,7 +35,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
     public class EveryGlobalSettingIsOnAPageTests
     {
         /// <summary>The preferences.txt keys that no other page or window shows.</summary>
-        private static readonly string[] HiddenPreferenceKeys = { "demozoo-key", "log-file", "nats-server", "nats-subject", "memory-limit-mb" };
+        private static readonly string[] HiddenPreferenceKeys = { "demozoo-key", "log-file", "nats-server", "nats-subject", "memory-limit-mb", "mouse-capture" };
 
         /// <summary>
         /// Each public property of <see cref="GlobalConfig"/> has a control on the Machines tab.
@@ -86,6 +87,43 @@ namespace RetroCore.Desktop.Tests.Avalonia
             }
             finally
             {
+                window.Close();
+            }
+        }
+
+        /// <summary>
+        /// When the machine takes the mouse: three plain choices, "On a click in the picture" for a
+        /// user who never chose; Cancel throws a new choice away, Save uses it at once.
+        /// </summary>
+        [AvaloniaTest]
+        public void WhenTheMachineTakesTheMouse_IsChosenFromThree()
+        {
+            using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("RetroCoreGlobalSettings");
+            Themes.ThemeManager prefs = Themes.ThemeManager.Instance;
+            Assert.That(prefs.MouseTake, Is.EqualTo(MouseTake.Click), "nothing saved");
+            Window window = Open(temp.Path, out _);
+            try
+            {
+                SettingsPages pages = (SettingsPages)window.Content!;
+                ComboBox box = Find<ComboBox>(window, GlobalSettingsPanel.PreferenceControlPrefix + MouseTakes.PreferenceKey);
+                Assert.That(box.Items, Is.EqualTo(new[] { "On a click in the picture", "When the pointer moves into the picture", "Never" }));
+                Assert.That(box.SelectedIndex, Is.Zero);
+                Assert.That(pages.HasChanges, Is.False);
+
+                box.SelectedIndex = 1;
+                Assert.That(pages.HasChanges, Is.True);
+                pages.Cancel();
+                Assert.That(box.SelectedIndex, Is.Zero);
+                Assert.That(prefs.MouseTake, Is.EqualTo(MouseTake.Click));
+
+                box.SelectedIndex = 2;
+                Assert.That(pages.Save(out string? restart), Is.Null);
+                Assert.That(restart, Is.Null, "used at once");
+                Assert.That(prefs.MouseTake, Is.EqualTo(MouseTake.Never));
+            }
+            finally
+            {
+                prefs.MouseTake = MouseTake.Click;
                 window.Close();
             }
         }
@@ -153,6 +191,55 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 Assert.That(pages.Save(out _), Is.Null);
                 Assert.That(config.GetFavouriteMachines(), Is.Empty);
                 Assert.That(config.GetRecentMachines(), Is.Empty);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
+        /// <summary>
+        /// The help at a machine's first start: the box and the machines it has opened for. Cancel throws the
+        /// changes away, Save stores them, and a tick set in the help window while the page is open stays.
+        /// </summary>
+        [AvaloniaTest]
+        public void HelpAtTheFirstStart_ChangesFromThePage()
+        {
+            using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("RetroCoreGlobalSettings");
+            Assert.That(new RetroCoreConfigService(temp.Path).TakeHelpAtStart("alpha"), Is.True);
+
+            Window window = Open(temp.Path, out RetroCoreConfigService config);
+            try
+            {
+                SettingsPages pages = (SettingsPages)window.Content!;
+                CheckBox box = Find<CheckBox>(window, "global-HelpAtStartOff");
+                TextBlock shown = Find<TextBlock>(window, "global-HelpShownMachineIds");
+                Assert.That(box.IsChecked, Is.False);
+                Assert.That(shown.Text, Does.Contain("Alpha"));
+                Assert.That(pages.HasChanges, Is.False);
+
+                box.IsChecked = true;
+                Click(window, "global-HelpShownMachineIds-clear");
+                Assert.That(shown.Text, Does.Not.Contain("Alpha"));
+                Assert.That(pages.HasChanges, Is.True);
+                pages.Cancel();
+                Assert.That(box.IsChecked, Is.False);
+                Assert.That(shown.Text, Does.Contain("Alpha"));
+                Assert.That(config.Global.HelpAtStartOff, Is.False, "not stored before Save");
+
+                Click(window, "global-HelpShownMachineIds-clear");
+                config.SetHelpAtStartOff(true);
+                Assert.That(pages.Save(out _), Is.Null);
+                Assert.That(config.Global.HelpAtStartOff, Is.True, "the tick of the help window stays");
+                Assert.That(config.Global.HelpShownMachineIds, Is.Null);
+
+                pages.Cancel();
+                Assert.That(box.IsChecked, Is.True, "the page shows the stored tick");
+                box.IsChecked = false;
+                Assert.That(pages.Save(out _), Is.Null);
+                RetroCoreConfigService again = new RetroCoreConfigService(temp.Path);
+                Assert.That(again.Global.HelpAtStartOff, Is.False, "saved to the file");
+                Assert.That(again.TakeHelpAtStart("alpha"), Is.True, "the help opens again");
             }
             finally
             {

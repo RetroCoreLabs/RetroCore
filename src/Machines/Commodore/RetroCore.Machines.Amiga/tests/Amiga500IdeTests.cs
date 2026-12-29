@@ -101,6 +101,22 @@ namespace RetroCore.Machines.Amiga.Tests
             }
         }
 
+        // 16 heads of 63 sectors: a cylinder is 516,096 bytes.
+        [TestCase(2 * 516_096, null)]
+        [TestCase(1804 * 512, "last 407,552 bytes")]
+        [TestCase(32 * 512, "smaller than 516,096 bytes")]
+        public void ADiskWithAnUnreadEnd_IsMountedWithAWarning(int bytes, string? warning)
+        {
+            Amiga500Machine machine = Machine();
+
+            Assert.That(machine.Storage.Mount("ide", 1, new MemoryStream(new byte[bytes]), "disk.hdf", readOnly: false), Is.True);
+
+            Assert.That(machine.MountNote("ide", 1), warning == null ? Is.Null : Does.Contain(warning!));
+            Assert.That(machine.MountNote("ide", 0), Is.Null, "the other drive");
+            machine.Storage.Unmount("ide", 1);
+            Assert.That(machine.MountNote("ide", 1), Is.Null, "the warning goes with the disk");
+        }
+
         [Test]
         public void ATooSmallImage_IsRefused_AndLeavesNoDrive()
         {

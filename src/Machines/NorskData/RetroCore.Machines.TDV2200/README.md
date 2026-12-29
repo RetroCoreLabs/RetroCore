@@ -1,5 +1,7 @@
 # RetroCore.Machines.TDV2200
 
+**First start:** [the machine's help](src/Help/Tdv2200/about.md). In the program: `machine.help tdv2200`.
+
 The Tandberg TDV 2200/9 S terminal, sold by Norsk Data as the ND-320, for the RetroCore
 emulation framework.
 

@@ -8,6 +8,7 @@
 using RetroCore.Abstractions.Machines;
 using RetroCore.Chips.Intel.Keyboard.I8042;
 using RetroCore.CPU.Intelx86;
+using RetroCore.Machines.Base.Help;
 
 namespace RetroCore.Machines.PCAT
 {
@@ -58,6 +59,7 @@ namespace RetroCore.Machines.PCAT
     [MediaDirectory(MachineMediaType.Firmware, "ROMs", "System BIOS ROM (AT BIOS image)")]
     [MediaDirectory(MachineMediaType.Disks, "Disks", "Floppy disk images (.img, .ima, .dsk)")]
     [MediaDirectory(MachineMediaType.HardDisks, "HardDisks", "Hard disk images (.img, .vhd)")]
+    [MediaDirectory(MachineMediaType.OpticalDisks, "CD", "CD-ROM images (.iso, .cue)")]
     [MediaDirectory(MachineMediaType.Programs, "Programs", "DOS programs (.com, .exe, .bat)")]
     [MachineOption(Name = "ext-ram", Default = "8192", Kind = MachineOptionKind.Int, Min = 0, Max = 65535,
         Description = "Memory above 1 MB, in KB (0 to 65535, the size the CMOS memory field can hold). Changing it resets the machine.")]
@@ -73,14 +75,17 @@ namespace RetroCore.Machines.PCAT
     // POST without a BIOS: a missing one is a missing-ROM report, not a silent black screen.
     [MachineRom("bios",
         Required = true,
-        Description = "System BIOS ROM — mapped ending at 0xFFFFF (a 128 KB image at 0xE0000-0xFFFFF, 64 KB at 0xF0000-0xFFFFF). The LGPL Bochs rombios (BIOS-bochs-latest.rom) is the default; it requires CPUID, hence the 486. bios.rom is not looked at: in the shared PCAT folder that name is the 286 BIOS.",
+        Description = "The free BIOS file BIOS-bochs-latest.rom. bios.rom is not looked at: in the folder all PC/AT machines share, that name is the BIOS of the 286.",
         Files = new[] { "BIOS-bochs-latest.rom", "bios.bin", "seabios.rom", "bios486.rom" },
-        Sizes = new[] { 65536, 131072, 262144 })]
+        Sizes = new[] { 65536, 131072, 262144 },
+        TestedMd5 = "90151fc9b854f3072cf68bb5c895533c")]
     [MachineRom("vgabios",
         Required = false,
-        Description = "VGA option-ROM (INT 10h provider) — mapped at 0xC0000-0xC7FFF. The LGPL VGABIOS (VGABIOS-lgpl-latest.bin) pairs with the Bochs rombios.",
+        Description = "BIOS of the VGA card. The free one of the LGPL VGABIOS project works.",
         Files = new[] { "VGABIOS-lgpl-latest.bin", "vgabios.bin", "vga.rom" },
-        Sizes = new[] { 32768, 40960 })]
+        Sizes = new[] { 32768, 40960 },
+        TestedMd5 = "2702699195a979e7572841b25e7f36ae")]
+    [MachineHelp("Pcat", "Pc")]
     public sealed class PcAt486Machine : PcAtMachineBase
     {
         /// <summary>

@@ -134,7 +134,13 @@ namespace RetroCore.Debugger.Dap.Server
                     Verified = true,
                     InstructionReference = RegisterWatchDataIdPrefix + w.RegisterName,
                     Message = DescribeRegisterWatch(in w),
-                    DataBreakpoint = DataBreakpointAsSent(RegisterWatchWireIdBase + w.Id),
+                    DataBreakpoint = DataBreakpointAsSent(RegisterWatchWireIdBase + w.Id) ?? new Protocol.Types.DataBreakpoint
+                    {
+                        // Armed on the CPU by somebody else, not by a client: written as a client would send it.
+                        DataId = RegisterWatchDataIdPrefix + w.RegisterName,
+                        AccessType = Protocol.Enums.DapDataAccessType.Write,
+                        Condition = RegisterWatchCondition(in w),
+                    },
                 });
             }
         }
@@ -166,6 +172,28 @@ namespace RetroCore.Debugger.Dap.Server
                 return "Register " + w.RegisterName + " bits 0x" + w.Mask.ToString("X") + " changed";
             }
 
+            string condition = RegisterWatchCondition(in w)!;
+            return "Register " + w.RegisterName + " " + condition;
+        }
+
+        /// <summary>
+        /// Writes the condition of an armed register watch in the grammar below, the opposite of
+        /// <see cref="TryParseRegisterCondition"/>.
+        /// </summary>
+        /// <param name="w">
+        /// The watch.
+        /// </param>
+        /// <returns>
+        /// The condition, or null for any change of the whole register.
+        /// </returns>
+        private static string? RegisterWatchCondition(in RegisterWatch w)
+        {
+            if (w.Mode == RegisterWatchMode.AnyChange)
+            {
+                // The grammar has one form with a mask for a change, and it names one bit.
+                return w.Mask == ulong.MaxValue ? null : "bit " + System.Numerics.BitOperations.TrailingZeroCount(w.Mask) + " changed";
+            }
+
             string opText;
             switch (w.Op)
             {
@@ -177,8 +205,8 @@ namespace RetroCore.Debugger.Dap.Server
                 case RegisterWatchOp.Ge: opText = ">="; break;
                 default: opText = "?"; break;
             }
-            string maskText = w.Mask == ulong.MaxValue ? "" : (" & 0x" + w.Mask.ToString("X"));
-            return "Register " + w.RegisterName + maskText + " " + opText + " 0x" + w.Target.ToString("X");
+            string maskText = w.Mask == ulong.MaxValue ? "" : ("& 0x" + w.Mask.ToString("X") + " ");
+            return maskText + opText + " 0x" + w.Target.ToString("X");
         }
 
         // ── Condition grammar (single source of truth) ──────────────────────

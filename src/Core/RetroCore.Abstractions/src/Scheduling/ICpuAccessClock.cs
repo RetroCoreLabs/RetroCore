@@ -46,6 +46,17 @@ namespace RetroCore.Abstractions.Scheduling
         void AfterInstruction(int clocks);
 
         /// <summary>
+        /// Tells a CPU with a 32-bit data bus how wide the memory at an address is.
+        /// </summary>
+        /// <param name="address">
+        /// The address on the bus.
+        /// </param>
+        /// <returns>
+        /// True when a long there moves in one access; false when it takes two words.
+        /// </returns>
+        bool Is32BitsWide(uint address) => false;
+
+        /// <summary>
         /// Called instead of <see cref="AfterInstruction"/> while the CPU only waits for an interrupt:
         /// lets clocks pass up to and including the next one on which a chip has work.
         /// </summary>

@@ -85,6 +85,10 @@ namespace RetroCore.Devices.IEC.Lle
         private int _headPhase;
         private int _headMoveLeft;
 
+        // Where the head stands while no disk is in, in half tracks from track 1. While a disk is in, the disk
+        // has the place (GcrDisk.HeadHalfTrack).
+        private int _emptyHeadHalfTrack = (DirectoryTrack - 1) * 2;
+
         private int _zone;
         private bool _readMode = true;
         private bool _soEnabled = true;
@@ -127,7 +131,10 @@ namespace RetroCore.Devices.IEC.Lle
         /// </summary>
         public const int HeadMoveMicroseconds = 1_000;
 
-        /// <summary>The CBM directory track, where the drive ROM believes the head is at power-on.</summary>
+        /// <summary>
+        /// The directory track, where the head of a new drive stands: the drive ROM believes it is there at
+        /// power-on and does not search for track 1 before its first read.
+        /// </summary>
         private const int DirectoryTrack = 18;
 
         private const byte PortBStepperMask = 0x03;
@@ -229,9 +236,8 @@ namespace RetroCore.Devices.IEC.Lle
 
         /// <summary>
         /// Puts a disk in the drive, or takes it out with <c>null</c>. The disk that was in is
-        /// saved first (<see cref="GcrImageWriteBack.SaveAll"/>). The head is parked on the
-        /// directory track (18): the drive ROM assumes it is there at power-on and does not
-        /// search for track 1 before its first read.
+        /// saved first (<see cref="GcrImageWriteBack.SaveAll"/>). The head stays where it is: the drive
+        /// ROM counts its steps from there, also the steps it made while the drive was empty.
         /// </summary>
         /// <param name="disk">The GCR disk, or <c>null</c> to eject.</param>
         /// <param name="image">
@@ -254,6 +260,10 @@ namespace RetroCore.Devices.IEC.Lle
             SaveCurrentTrack();
             _writeBack?.SaveAll();
 
+            if (_disk != null)
+            {
+                _emptyHeadHalfTrack = _disk.HeadHalfTrack;
+            }
             _disk = disk;
             if (_writeBack is GcrImageWriteBack old)
             {
@@ -267,11 +277,7 @@ namespace RetroCore.Devices.IEC.Lle
             _secondSideRefusalLogged = false;
             _sinceLastWrite = WritePauseQuarterMicroseconds;
             _writeProtected = disk != null && writeProtected;
-            if (disk != null)
-            {
-                int parkTrack = disk.TrackCount >= DirectoryTrack ? DirectoryTrack : disk.TrackCount;
-                disk.SeekTrack(parkTrack);
-            }
+            disk?.PlaceHead(_emptyHeadHalfTrack);
             _quarterMicroseconds = 0;
             _writeBitsLeft = 0;
             _diskChangeLeft = DiskChangeMicroseconds * 4L;
@@ -480,10 +486,19 @@ namespace RetroCore.Devices.IEC.Lle
             int delta = (_coilPhase - _headPhase) & PortBStepperMask;
             _headPhase = _coilPhase;
             // delta 2 pulls both ways alike: no move.
-            if (_disk != null && _motorOn && (delta == 1 || delta == 3))
+            if (!_motorOn || (delta != 1 && delta != 3))
+            {
+                return;
+            }
+            int step = delta == 1 ? +1 : -1;
+            if (_disk != null)
             {
                 SaveCurrentTrack();
-                _disk.StepHalfTracks(delta == 1 ? +1 : -1);
+                _disk.StepHalfTracks(step);
+            }
+            else
+            {
+                _emptyHeadHalfTrack = Math.Clamp(_emptyHeadHalfTrack + step, 0, (GcrDisk.LastHeadTrack - 1) * 2);
             }
         }
 

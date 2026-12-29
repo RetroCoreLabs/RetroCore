@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System.Collections.Generic;
 using RetroCore.Abstractions.Machines;
 
 namespace RetroCore.Abstractions.Storage
@@ -111,6 +112,30 @@ namespace RetroCore.Abstractions.Storage
                 return UnitLabels[unit];
             }
             return "unit " + unit;
+        }
+
+        /// <summary>
+        /// The kinds of media a unit of this slot takes: the media folders to look in for its files.
+        /// </summary>
+        /// <param name="deviceType">
+        /// Id of the chosen device type, or null when none is chosen.
+        /// </param>
+        /// <returns>
+        /// The chosen type's kind alone; without a type the slot's own kind first (it is what a file
+        /// nobody can place is taken as), then each other kind its device types take, once.
+        /// </returns>
+        public MachineMediaType[] MediaCategoriesFor(string? deviceType)
+        {
+            if (deviceType != null && TryGetDeviceType(deviceType, out StorageDeviceType chosen))
+            {
+                return new[] { chosen.MediaCategory };
+            }
+            List<MachineMediaType> kinds = new List<MachineMediaType> { MediaCategory };
+            for (int i = 0; DeviceTypes != null && i < DeviceTypes.Length; i++)
+            {
+                if (!kinds.Contains(DeviceTypes[i].MediaCategory)) kinds.Add(DeviceTypes[i].MediaCategory);
+            }
+            return kinds.ToArray();
         }
 
         /// <summary>Find a device type of this slot by id (case-insensitive).</summary>

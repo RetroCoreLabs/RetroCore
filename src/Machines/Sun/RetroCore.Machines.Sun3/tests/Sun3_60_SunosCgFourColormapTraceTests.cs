@@ -16,7 +16,7 @@ namespace RetroCore.Machines.Sun3.Tests
 {
     /// <summary>
     /// Records what SunOS 4.1.1 writes to the CG4 Bt458 and P4 register while it boots on a
-    /// Sun-3/60 with display=color: which byte lanes of each Bt458 port it writes (a 32-bit
+    /// Sun-3/60 with only a CG4: which byte lanes of each Bt458 port it writes (a 32-bit
     /// write reaches the bus as four byte writes), and every value written to the P4 register,
     /// whose bit 1 enables the card's vertical retrace interrupt.
     /// </summary>
@@ -60,7 +60,7 @@ namespace RetroCore.Machines.Sun3.Tests
             }
 
             Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
-            Assert.That(machine.TryApplyDisplayMode("color"), Is.True);
+            machine.ConfigureFromArgs(new[] { "--screen=off", "--p4=cgfour" });
             using Sun3TempDiskCopy disk = Sun3TempDiskCopy.Mount(machine, imagePath);
             machine.Reset();
 
@@ -120,7 +120,7 @@ namespace RetroCore.Machines.Sun3.Tests
             report.Append("first write on a lane other than the port's first byte: "
                 + (firstLaneOtherThanLow < 0 ? "never" : "@" + firstLaneOtherThanLow.ToString("N0")) + "\n");
             report.Append("P4 register writes (" + p4Count + ", first 64):\n" + p4);
-            report.Append("P4 control byte now: 0x" + machine.CgFour!.P4ControlByte.ToString("X2") + "\n");
+            report.Append("P4 control byte now: 0x" + machine.Screens.CgFour!.P4ControlByte.ToString("X2") + "\n");
 
             string path = Path.Combine(TestContext.CurrentContext.TestDirectory, "Sun3_SunOS_CgFour_bt458_trace.txt");
             File.WriteAllText(path, report.ToString());
@@ -149,7 +149,7 @@ namespace RetroCore.Machines.Sun3.Tests
             }
 
             Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
-            Assert.That(machine.TryApplyDisplayMode("color"), Is.True);
+            machine.ConfigureFromArgs(new[] { "--screen=off", "--p4=cgfour" });
             using Sun3TempDiskCopy disk = Sun3TempDiskCopy.Mount(machine, imagePath);
             machine.Reset();
 
@@ -182,16 +182,16 @@ namespace RetroCore.Machines.Sun3.Tests
             report.Append("palette now:\n");
             for (int i = 0; i < 256; i++)
             {
-                report.Append((i % 8 == 0 ? "  " + i.ToString("X2") + ":" : "") + " " + machine.CgFour!.GetPaletteColor(i).ToString("X8") + (i % 8 == 7 ? "\n" : ""));
+                report.Append((i % 8 == 0 ? "  " + i.ToString("X2") + ":" : "") + " " + machine.Screens.CgFour!.GetPaletteColor(i).ToString("X8") + (i % 8 == 7 ? "\n" : ""));
             }
             report.Append("overlay colours now:");
             for (int i = 0; i < 4; i++)
             {
-                report.Append(" " + machine.CgFour!.GetOverlayColor(i).ToString("X8"));
+                report.Append(" " + machine.Screens.CgFour!.GetOverlayColor(i).ToString("X8"));
             }
-            report.Append("\nread mask 0x" + machine.CgFour!.Bt458ReadMask.ToString("X2") + " command 0x" + machine.CgFour!.Bt458Command.ToString("X2") + "\n");
+            report.Append("\nread mask 0x" + machine.Screens.CgFour!.Bt458ReadMask.ToString("X2") + " command 0x" + machine.Screens.CgFour!.Bt458Command.ToString("X2") + "\n");
 
-            report.Append("P4 control byte now: 0x" + machine.CgFour!.P4ControlByte.ToString("X2") + "\n");
+            report.Append("P4 control byte now: 0x" + machine.Screens.CgFour!.P4ControlByte.ToString("X2") + "\n");
             report.Append("halted=" + machine.M68K.State.HaltedFlag + " PC=0x" + machine.M68K.State.PC.ToString("X8") + "\n");
             string path = Path.Combine(dir, "Sun3_SunOS_CgFour_sunview_trace.txt");
             File.WriteAllText(path, report.ToString());
@@ -219,7 +219,7 @@ namespace RetroCore.Machines.Sun3.Tests
             }
 
             Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
-            Assert.That(machine.TryApplyDisplayMode("color"), Is.True);
+            machine.ConfigureFromArgs(new[] { "--screen=off", "--p4=cgfour" });
             using Sun3TempDiskCopy disk = Sun3TempDiskCopy.Mount(machine, imagePath);
             machine.Reset();
 
@@ -284,7 +284,7 @@ namespace RetroCore.Machines.Sun3.Tests
             }
 
             Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
-            Assert.That(machine.TryApplyDisplayMode("color"), Is.True);
+            machine.ConfigureFromArgs(new[] { "--screen=off", "--p4=cgfour" });
             using Sun3TempDiskCopy disk = Sun3TempDiskCopy.Mount(machine, imagePath);
             machine.Reset();
 
@@ -346,7 +346,7 @@ namespace RetroCore.Machines.Sun3.Tests
             }
 
             Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
-            Assert.That(machine.TryApplyDisplayMode("color"), Is.True);
+            machine.ConfigureFromArgs(new[] { "--screen=off", "--p4=cgfour" });
             using Sun3TempDiskCopy disk = Sun3TempDiskCopy.Mount(machine, imagePath);
             machine.Reset();
 
@@ -431,7 +431,7 @@ namespace RetroCore.Machines.Sun3.Tests
         /// <param name="path">Where to write it.</param>
         private static void WriteCgFour(Sun3Machine machine, string path)
         {
-            uint[]? pixels = machine.CgFour!.GetDisplayBuffer();
+            uint[]? pixels = machine.Screens.CgFour!.GetDisplayBuffer();
             if (pixels != null)
             {
                 Sun3ScreenPng.Write(path, pixels, 1152, 900);

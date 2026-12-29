@@ -131,11 +131,38 @@ namespace RetroCore.Desktop.Controls
                 }
                 else if (panel[i] is OperatorLamp lamp)
                 {
-                    Children.Add(MakeLamp(lamp));
+                    Children.Add(MakeLamp(lamp, LitBrush));
                 }
             }
 
             IsVisible = KeyCount > 0 || _lamps.Count > 0 || OffersDrawnPanel;
+            RefreshLamps();
+        }
+
+        /// <summary>
+        /// Show the front of a device inside the machine (a drive) in place of a machine's panel: its keys
+        /// or its lamps, each lamp in its own colour.
+        /// </summary>
+        /// <param name="panel">The device's panel.</param>
+        /// <param name="lamps">True for the lamps, false for the keys.</param>
+        public void ShowDevice(IReadOnlyList<OperatorPanelElement> panel, bool lamps)
+        {
+            Children.Clear();
+            _lamps.Clear();
+            KeyCount = 0;
+            for (int i = 0; i < panel.Count; i++)
+            {
+                if (!lamps && panel[i] is OperatorKey key)
+                {
+                    Children.Add(MakeKey(key));
+                    KeyCount++;
+                }
+                else if (lamps && panel[i] is OperatorLamp lamp)
+                {
+                    Children.Add(MakeLamp(lamp, OperatorPanelControl.LitLampBrush(lamp.Colour)));
+                }
+            }
+            IsVisible = true;
             RefreshLamps();
         }
 
@@ -149,7 +176,7 @@ namespace RetroCore.Desktop.Controls
                 if (lit == v.Lit && v.Shown) continue;
                 v.Lit = lit;
                 v.Shown = true;
-                v.Dot.Fill = lit ? LitBrush : UnlitBrush;
+                v.Dot.Fill = lit ? v.LitFill : UnlitBrush;
             }
         }
 
@@ -160,7 +187,7 @@ namespace RetroCore.Desktop.Controls
         {
             for (int i = 0; i < _lamps.Count; i++)
             {
-                if (_lamps[i].Lamp.Name == name) return ReferenceEquals(_lamps[i].Dot.Fill, LitBrush);
+                if (_lamps[i].Lamp.Name == name) return ReferenceEquals(_lamps[i].Dot.Fill, _lamps[i].LitFill);
             }
 
             return false;
@@ -226,15 +253,16 @@ namespace RetroCore.Desktop.Controls
 
         /// <summary>Make the dot and label of a lamp.</summary>
         /// <param name="lamp">The lamp.</param>
+        /// <param name="lit">The colour it has when lit.</param>
         /// <returns>The control.</returns>
-        private StackPanel MakeLamp(OperatorLamp lamp)
+        private StackPanel MakeLamp(OperatorLamp lamp, IBrush lit)
         {
             Ellipse dot = new Ellipse { Width = 12, Height = 12, Fill = UnlitBrush, VerticalAlignment = VerticalAlignment.Center };
             StackPanel p = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(4, 0, 0, 0) };
             p.Children.Add(dot);
             p.Children.Add(Themed(new TextBlock { Text = lamp.Label, VerticalAlignment = VerticalAlignment.Center }, TextBlock.ForegroundProperty, "PrimaryTextBrush"));
             ToolTip.SetTip(p, lamp.Help);
-            _lamps.Add(new LampView(lamp, dot));
+            _lamps.Add(new LampView(lamp, dot, lit));
             return p;
         }
 
@@ -260,10 +288,12 @@ namespace RetroCore.Desktop.Controls
             /// <summary>Initializes a lamp view.</summary>
             /// <param name="lamp">The lamp.</param>
             /// <param name="dot">Its dot.</param>
-            public LampView(OperatorLamp lamp, Ellipse dot)
+            /// <param name="litFill">The colour it has when lit.</param>
+            public LampView(OperatorLamp lamp, Ellipse dot, IBrush litFill)
             {
                 Lamp = lamp;
                 Dot = dot;
+                LitFill = litFill;
             }
 
             /// <summary>Gets the lamp.</summary>
@@ -271,6 +301,9 @@ namespace RetroCore.Desktop.Controls
 
             /// <summary>Gets the dot.</summary>
             public Ellipse Dot { get; }
+
+            /// <summary>Gets the colour of the lit lamp.</summary>
+            public IBrush LitFill { get; }
 
             /// <summary>Gets or sets whether it was drawn lit.</summary>
             public bool Lit { get; set; }

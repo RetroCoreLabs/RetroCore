@@ -32,6 +32,7 @@ namespace RetroCore.Chips.Commodore.Agnus
         }
 
         private readonly ChipMemory _memory;
+        private readonly bool _enhanced;
 
         private ushort _control0;
         private ushort _control1;
@@ -52,6 +53,7 @@ namespace RetroCore.Chips.Commodore.Agnus
         private Cycle _cycle;
         private bool _justWritten;
         private int _width;
+        private int _nextHeight;
         private int _rowsLeft;
         private int _column;
         private ushort _previousA;
@@ -71,9 +73,10 @@ namespace RetroCore.Chips.Commodore.Agnus
         // Raised when a blit is over: Agnus's INT3 pin.
         public event BlitterFinished? OnFinished;
 
-        public Blitter(ChipMemory memory)
+        public Blitter(ChipMemory memory, bool enhanced)
         {
             _memory = memory;
+            _enhanced = enhanced;
         }
 
         // BBUSY, DMACONR bit 14.
@@ -86,6 +89,8 @@ namespace RetroCore.Chips.Commodore.Agnus
         private bool UseB => (_control0 & 0x400) != 0;
         private bool UseC => (_control0 & 0x200) != 0;
         private bool UseD => (_control0 & 0x100) != 0;
+        // DOFF of the enhanced chips: the write cycle runs, but nothing is put on the data lines.
+        private bool DataOff => _enhanced && (_control1 & 0x80) != 0;
         private bool LineMode => (_control1 & 1) != 0;
         private bool Descending => (_control1 & 2) != 0;
         private bool Filling => (_control1 & 0x18) != 0;
@@ -123,7 +128,11 @@ namespace RetroCore.Chips.Commodore.Agnus
                 case AmigaRegister.BLTADAT: _dataA = value; return true;
                 case AmigaRegister.BLTBDAT: LoadB(value); return true;
                 case AmigaRegister.BLTCDAT: _dataC = value; return true;
-                case AmigaRegister.BLTSIZE: Start(value); return true;
+                case AmigaRegister.BLTSIZE: Start(value & 0x3F, value >> 6, 64, 1024); return true;
+                // The registers of the enhanced chips: manual, appendix C, "Big Blits".
+                case AmigaRegister.BLTCON0L when _enhanced: _control0 = (ushort)((_control0 & 0xFF00) | (value & 0xFF)); return true;
+                case AmigaRegister.BLTSIZV when _enhanced: _nextHeight = value & 0x7FFF; return true;
+                case AmigaRegister.BLTSIZH when _enhanced: Start(value & 0x7FF, _nextHeight, 2048, 32768); return true;
                 default: return false;
             }
         }
@@ -188,14 +197,14 @@ namespace RetroCore.Chips.Commodore.Agnus
 
         private static short Modulo(ushort value) => (short)(value & 0xFFFE);
 
-        private void Start(ushort size)
+        // A width or height of 0 means the largest one.
+        private void Start(int width, int height, int widest, int highest)
         {
             // The last word of the blit before may still wait for its write; it is not lost (*).
             WriteWaitingResult();
-            _rowsLeft = size >> 6;
-            if (_rowsLeft == 0) _rowsLeft = 1024;
-            _width = size & 0x3F;
-            if (_width == 0) _width = 64;
+            _nextHeight = height;
+            _rowsLeft = height == 0 ? highest : height;
+            _width = width == 0 ? widest : width;
             _column = 0;
             _previousA = 0;
             _previousB = 0;
@@ -253,7 +262,7 @@ namespace RetroCore.Chips.Commodore.Agnus
         {
             if (!_resultWaiting) return false;
             _resultWaiting = false;
-            _memory.Write(_resultAddress, _result);
+            if (!DataOff) _memory.Write(_resultAddress, _result);
             return true;
         }
 
@@ -403,7 +412,7 @@ namespace RetroCore.Chips.Commodore.Agnus
         private bool LineWrite()
         {
             bool writes = _lineDraws && UseC;
-            if (writes) _memory.Write(_resultAddress, _result);
+            if (writes && !DataOff) _memory.Write(_resultAddress, _result);
             _rowsLeft--;
             if (_rowsLeft > 0)
             {

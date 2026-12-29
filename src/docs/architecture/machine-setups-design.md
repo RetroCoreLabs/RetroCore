@@ -274,7 +274,8 @@ gives an error that names the board searched and lists its setups.
 | `machine.setup.list` | lists the setups of the selected board; `*` marks the one in use, and a setup whose disk image is not on disk says so |
 | `machine.setup.show [name]` | prints what a setup holds: description, BIOS ROM, options, disks (no name: the one in use) |
 | `machine.setup.load <name> [--restart] [--discard]` | puts it in use; the machine gets it when it is built again, at once with `--restart` (section 6) |
-| `machine.setup.save` | saves the running machine's settings into the current setup now (BIOS settings are there already) |
+| `machine.option [name] [value] [--restart]` | shows the options, or changes one in the running settings, as Configure does; `machine.setup.save` keeps it |
+| `machine.setup.save` | saves the running machine's settings into the current setup now (BIOS settings are there already), with the options given at the start (`--args`, `--machine-args`) and the network it runs on; an argument no setup can hold is named |
 | `machine.setup.saveas <name>` | copies the current settings and BIOS settings into a new setup and makes it current |
 | `machine.setup.rename <old> <new>` | renames |
 | `machine.setup.delete <name>` | see Q6 |

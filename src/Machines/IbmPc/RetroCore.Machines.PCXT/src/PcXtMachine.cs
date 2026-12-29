@@ -28,6 +28,7 @@ using RetroCore.Machines.Base.Storage;
 using RetroCore.SystemBus;
 using RetroCore.Buses.Isa;
 using RetroCore.Devices.Isa;
+using RetroCore.Machines.Base.Help;
 using RetroCore.Machines.PcFamily;
 
 namespace RetroCore.Machines.PCXT
@@ -101,7 +102,8 @@ namespace RetroCore.Machines.PCXT
         Required = false,
         Description = "XT-IDE hard-disk option ROM (e.g. XTIDE Universal BIOS) — drives the XT-IDE controller at 0x300. Only used when --hdd-bios=rom.",
         Files = new[] { "ide_xt.bin", "xtide.bin", "idexub.bin", "XTIDE.BIN", "IDE_XT.BIN" },
-        Sizes = new[] { 8192, 12288, 16384 })]
+        Sizes = new[] { 8192, 12288, 16384 },
+        TestedMd5 = "21110ceb683d33154de3c55e7be5190c")]
     // User-configurable runtime options, surfaced by the generic config window +
     // machine.info. Mirror the --hdd-bios= switch in ConfigureFromArgs. The display is
     // no option: it is the MDA or CGA card in the card list (the older video=mda|cga is
@@ -114,6 +116,9 @@ namespace RetroCore.Machines.PCXT
     // settings as the PC/AT (one spelling and meaning on every machine: HostNetworkOptions).
     [MachineOption(Tab = MachineOptionTab.Ports, Name = RetroCore.Machines.Base.Network.HostNetworkOptions.Net, Default = "none",
         Values = RetroCore.Machines.Base.Network.HostNetworkOptions.NetValues,
+        ValueLabels = RetroCore.Machines.Base.Network.HostNetworkOptions.NetValueLabels,
+        ValueDescriptions = RetroCore.Machines.Base.Network.HostNetworkOptions.NetValueDescriptions,
+        ValueParameters = RetroCore.Machines.Base.Network.HostNetworkOptions.NetValueParameters,
         RequiresReset = false,
         Description = "Host networking for the network cards in the card list (an NE2000): none = no wire (transmits dropped); pcap = bridge a real host adapter (needs a pcap driver; pick the adapter with net-device)."
             + RetroCore.Machines.Base.Network.HostNetworkOptions.PcapHelp)]
@@ -128,6 +133,7 @@ namespace RetroCore.Machines.PCXT
         Repeatable = true, Kind = MachineOptionKind.PortForwards, RequiresReset = false,
         ValueCheck = typeof(RetroCore.Machines.Base.Network.PortForwardRuleCheck),
         Description = RetroCore.Machines.Base.Network.HostNetworkOptions.NetForwardHelp)]
+    [MachineHelp("Pcxt", "Pc")]
     public sealed partial class PcXtMachine : PcFamilyMachineBase, IGraphicsMachine, IInputMachine, IAudioMachine, IConfigurableMachine
     {
         // ── Hardware constants ──────────────────────────────────────────────
@@ -2039,13 +2045,14 @@ namespace RetroCore.Machines.PCXT
                         // tick once per instruction and no longer has to.
                         int cycles = _cpu.ExecuteOne();
 
-                        // A debugger breakpoint (or register watch) stopped the CPU in front
-                        // of an instruction: nothing ran, so the devices do not get a tick
-                        // and the run ends here, the way the other machines' run loops end
-                        // on CpuBase.StopMode. Without this the loop kept ticking the
-                        // devices with the CPU standing still at the breakpoint.
+                        // The debugger stopped the CPU: at a breakpoint in front
+                        // of an instruction, where nothing ran and cycles is 0, or right after the
+                        // instruction that hit a data breakpoint. The chips get what it took and the
+                        // run ends here, as in MachineBase.RunScheduled.
                         if (_cpu.StopMode != RetroCore.CPU.Base.StopMode.NONE)
                         {
+                            DeviceScheduler!.ProcessTicks(cycles);
+                            ServiceKeyboardTiming(cycles);
                             EnterStoppedByCpu(_cpu.StopMode, _cpu.LastStopReason);
                             return executed;
                         }

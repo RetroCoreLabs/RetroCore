@@ -1,5 +1,8 @@
 # RetroCore.Machines.AtariST
 
+**First start:** [the machine's help](src/Help/AtariST/about.md) has the ROM file, floppies, the hard disk. In the program:
+`machine.help atarist`.
+
 Atari ST family emulation (520ST / 1040ST / Mega ST 2 / Mega ST 4) — MC68000 @ 8 MHz, 512 KB / 1 MB / 2 MB / 4 MB RAM, TOS 1.x or 2.x / EmuTOS ROM, Shifter video (320×200×16 / 640×200×4 / 640×400×2), YM2149 PSG, MC68901 MFP, two MC6850 ACIAs (keyboard + MIDI), WD1772 floppy + custom DMA, IKBD keyboard / mouse / joystick controller. Built on the canonical SystemBus + MachineBuilder.
 
 It boots EmuTOS (the free GPL TOS) straight to the GEM desktop at real-time 50 fps, with working mouse, joystick, keyboard, sound, floppy (drive A:) and ACSI hard disk.

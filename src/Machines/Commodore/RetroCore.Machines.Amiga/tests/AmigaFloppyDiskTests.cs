@@ -59,7 +59,7 @@ namespace RetroCore.Machines.Amiga.Tests
         private static bool Mount(Amiga500Machine machine, byte[] disk, bool readOnly = false, int unit = 0)
             => machine.Storage.Mount(AmigaMachineBase.FloppySlot, unit, new MemoryStream(disk), "test.adf", readOnly);
 
-        private static AmigaFloppyDrive NewDrive() => new AmigaFloppyDrive(0, (drive, on) => { }, () => 0);
+        private static AmigaFloppyDrive NewDrive() => new AmigaFloppyDrive(0, (drive, on) => { }, () => 0, false);
 
         private static byte[] ReadTurn(AmigaFloppyDrive drive, int cells)
         {

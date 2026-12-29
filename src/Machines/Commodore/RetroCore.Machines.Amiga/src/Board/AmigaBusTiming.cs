@@ -12,13 +12,14 @@ using RetroCore.Machines.Base.Scheduler;
 namespace RetroCore.Machines.Amiga.Board
 {
     // How long the processor waits for each address. Memory and registers behind Agnus need a memory
-    // slot; the CIAs follow the 68000's slow E clock; the ROM never waits.
+    // slot; the CIAs follow the slow E clock; the ROM never waits.
     internal sealed class AmigaBusTiming : IBusArbiter
     {
-        // The E clock is a tenth of the processor clock. A CIA access waits for step 2 of the ten and
+        // The E clock is a tenth of the 68000's clock. A CIA access waits for step 2 of the ten and
         // then takes ten clocks, with the data at the fourth. A normal access is four clocks with the
         // data at the second, so the data comes 2 later and the end 4 later still (not in the
-        // Commodore manuals, which give only the E clock's rate).
+        // Commodore manuals, which give only the E clock's rate). A 68020 board makes the same E clock, so
+        // these are counted in 68000 clocks there too. (ASSUMPTION: the same steps; no source was found.)
         private const int EClocks = 10;
         private const int EStep = 2;
         private const int LateData = 2;
@@ -26,14 +27,23 @@ namespace RetroCore.Machines.Amiga.Board
         private const int ClocksBeforeData = 2;
 
         private readonly DeviceScheduler _scheduler;
-        private readonly Agnus8371 _agnus;
+        private readonly AgnusBase _agnus;
+        private readonly bool _is32Bits;
+        private readonly int _colorClock;
+
+        // Processor clocks in a clock of the 68000.
+        private readonly int _scale;
         private bool _ciaInStep;
         private int _owed;
+        private bool _slotAsked;
 
-        public AmigaBusTiming(DeviceScheduler scheduler, Agnus8371 agnus)
+        public AmigaBusTiming(DeviceScheduler scheduler, AgnusBase agnus, AmigaModel model)
         {
             _scheduler = scheduler;
             _agnus = agnus;
+            _is32Bits = model.IsAdvanced;
+            _colorClock = model.ClocksPerColorClock;
+            _scale = _colorClock / 2;
         }
 
         // While the ROM covers the low addresses they do not go through Agnus.
@@ -43,6 +53,15 @@ namespace RetroCore.Machines.Amiga.Board
         {
             _ciaInStep = false;
             _owed = 0;
+            _slotAsked = false;
+        }
+
+        // The chip memory and the ROM have 32 data lines on the boards with a 68020; the registers and the
+        // CIAs have not.
+        public bool Is32BitsWide(uint address)
+        {
+            uint bank = (address >> 16) & 0xFF;
+            return _is32Bits && (bank < 0x20 || bank >= 0xF8 || (bank >= 0xE0 && bank < 0xE8) || (bank >= 0xA8 && bank < 0xB8));
         }
 
         public int RequestBus(uint address, bool isWrite)
@@ -56,16 +75,38 @@ namespace RetroCore.Machines.Amiga.Board
             }
             uint bank = (address >> 16) & 0xFF;
             if (bank < 0x20) return RomAtZero ? 0 : WaitForSlot();
+            if (_is32Bits)
+            {
+                if (bank == 0xBF) return WaitForCia();
+                return bank == 0xDF ? WaitForSlot() : 0;
+            }
             if (bank >= 0xA0 && bank < 0xC0) return WaitForCia();
             if ((bank >= 0xC0 && bank < 0xD8) || bank == 0xDE || bank == 0xDF) return WaitForSlot();
             return 0;
         }
 
-        // A colour clock is two processor clocks; Agnus gives each slot away on the even ones.
+        // Agnus gives each slot away at the start of a colour clock, and the 68000 can have it at once.
         private int WaitForSlot()
         {
+            if (_is32Bits) return WaitForSlotOf32Bits();
             if ((_scheduler.CurrentTick & 1) != 0) return 1;
             return _agnus.TryTakeSlot() ? 0 : 2;
+        }
+
+        // Between a 68020 and the chips' bus lies one more colour clock in each direction, so that at most
+        // every second slot can be the processor's: about 7 MB in a second (not in the Commodore documents).
+        private int WaitForSlotOf32Bits()
+        {
+            if (!_slotAsked)
+            {
+                _slotAsked = true;
+                // The access was asked for one clock before now.
+                long first = _scheduler.CurrentTick - 1 + _colorClock;
+                return (int)(((first + _colorClock - 1) / _colorClock * _colorClock) - _scheduler.CurrentTick);
+            }
+            if (!_agnus.TryTakeSlot()) return _colorClock;
+            _slotAsked = false;
+            return 0;
         }
 
         private int WaitForCia()
@@ -73,12 +114,13 @@ namespace RetroCore.Machines.Amiga.Board
             if (_ciaInStep)
             {
                 _ciaInStep = false;
-                _owed = LateEnd;
+                _owed = LateEnd * _scale;
                 return 0;
             }
             _ciaInStep = true;
-            long step = (_scheduler.CurrentTick - ClocksBeforeData + EClocks) % EClocks;
-            return (int)((EStep - step + EClocks) % EClocks) + LateData;
+            int whole = EClocks * _scale;
+            long step = (_scheduler.CurrentTick - (ClocksBeforeData * _scale) + whole) % whole;
+            return (int)(((EStep * _scale) - step + whole) % whole) + (LateData * _scale);
         }
     }
 }

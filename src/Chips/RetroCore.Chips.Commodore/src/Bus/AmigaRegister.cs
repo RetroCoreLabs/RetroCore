@@ -55,6 +55,9 @@ namespace RetroCore.Chips.Commodore.Bus
         public const int BLTDPTH = 0x054;
         public const int BLTDPTL = 0x056;
         public const int BLTSIZE = 0x058;
+        public const int BLTCON0L = 0x05A;
+        public const int BLTSIZV = 0x05C;
+        public const int BLTSIZH = 0x05E;
         public const int BLTCMOD = 0x060;
         public const int BLTBMOD = 0x062;
         public const int BLTAMOD = 0x064;
@@ -62,6 +65,7 @@ namespace RetroCore.Chips.Commodore.Bus
         public const int BLTCDAT = 0x070;
         public const int BLTBDAT = 0x072;
         public const int BLTADAT = 0x074;
+        public const int LISAID = 0x07C;
         public const int DSKSYNC = 0x07E;
         public const int COP1LCH = 0x080;
         public const int COP1LCL = 0x082;
@@ -82,18 +86,25 @@ namespace RetroCore.Chips.Commodore.Bus
         public const int AUD3DAT = 0x0DA;
         public const int BPL1PTH = 0x0E0;
         public const int BPL6PTL = 0x0F6;
+        public const int BPL8PTL = 0x0FE;
         public const int BPLCON0 = 0x100;
         public const int BPLCON1 = 0x102;
         public const int BPLCON2 = 0x104;
+        public const int BPLCON3 = 0x106;
         public const int BPL1MOD = 0x108;
         public const int BPL2MOD = 0x10A;
+        public const int BPLCON4 = 0x10C;
+        public const int CLXCON2 = 0x10E;
         public const int BPL1DAT = 0x110;
         public const int BPL6DAT = 0x11A;
+        public const int BPL8DAT = 0x11E;
         public const int SPR0PTH = 0x120;
         public const int SPR7PTL = 0x13E;
         public const int SPR0POS = 0x140;
         public const int SPR7DATB = 0x17E;
         public const int COLOR00 = 0x180;
         public const int COLOR31 = 0x1BE;
+        public const int DIWHIGH = 0x1E4;
+        public const int FMODE = 0x1FC;
     }
 }

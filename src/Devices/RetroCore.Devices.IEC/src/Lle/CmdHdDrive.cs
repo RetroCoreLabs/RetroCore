@@ -6,8 +6,11 @@
 //
 
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Iec;
+using RetroCore.Abstractions.Machines.OperatorPanel;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Buses.IEC;
 using RetroCore.Buses.SCSI;
@@ -87,9 +90,9 @@ namespace RetroCore.Devices.IEC.Lle
     /// from ROM $D845, which flashes bit 1 after a failed boot; SWAP 8, SWAP 9 and WRITE
     /// PROTECT measured with HD DOS V1.92 running, which clears bit 2 after the SWAP 8
     /// button, bit 3 after SWAP 9 and bit 7 after WRITE PROTECT (C128CmdHdDosTests);
-    /// ACTIVITY and GEOS are bits 0 and 6 because the drive code on CMD's utilities disk
-    /// named "GEOS/HD V2.00" clears exactly those two while it works (AND #$BE, STA $8F00)
-    /// and sets them when idle; which of the two is which is not measured.
+    /// ACTIVITY is bit 0 and GEOS bit 6: the self test lights the bits in the order 0, 1, 6, 2,
+    /// 3, 7, and the manual (page 2-2) lists the lamps of that test in the order ACTIVITY,
+    /// ERROR, GEOS, SWAP 8, SWAP 9, WRITE PROTECT.
     ///
     /// Device number: there are no jumpers. With no DOS on the disk, and in install or
     /// configuration mode, the boot ROM answers as device 30 (ROM $D27A). The DOS loaded
@@ -99,8 +102,11 @@ namespace RetroCore.Devices.IEC.Lle
     /// Speed: 2 MHz, the drive's own clock and not the computer's. No schematic or service manual
     /// of this drive was found, so the number is not proven; the ROM's serial timing loops fit it.
     /// </remarks>
-    public sealed class CmdHdDrive : LleDriveBoard, IDisposable, IIecDriveStateSource
+    public sealed class CmdHdDrive : LleDriveBoard, IDisposable, IIecDriveStateSource, IIecFrontPanel
     {
+        // One thing done to the front of the drive.
+        private delegate void PanelPress();
+
         // ── Fields ──
 
         private readonly SystemBus.SystemBus _bus;
@@ -192,7 +198,13 @@ namespace RetroCore.Devices.IEC.Lle
 
         private const int RomSize = 0x4000;
 
-        private const int RomFileSize = 0x8000;
+        /// <summary>Size of the boot ROM file in bytes: the 16 KB ROM twice.</summary>
+        public const int RomImageSize = 0x8000;
+
+        // Heads and sectors a track of the disk as FORMAT UNIT and MODE SENSE see it: our choice.
+        private const int DiskHeads = 16;
+
+        private const int DiskSectorsPerTrack = 32;
 
         private const uint WindowBase = 0x4000;
 
@@ -213,6 +225,9 @@ namespace RetroCore.Devices.IEC.Lle
         private const uint Via2Base = 0x8400;
 
         private const uint PpiBase = 0x8800;
+
+        /// <summary>The drive's name, as the message about a missing ROM gives it.</summary>
+        public const string DriveDisplayName = "CMD HD hard drive";
 
         private const string DriveFolder = "CMDHD";
 
@@ -316,10 +331,10 @@ namespace RetroCore.Devices.IEC.Lle
         {
             ClockMultiplier = CpuHz / 1_000_000;
 
-            if (romImage != null && romImage.Length == RomFileSize)
+            if (romImage != null && romImage.Length == RomImageSize)
             {
                 // The file holds the 16 KB ROM twice; the board sees the upper half.
-                Array.Copy(romImage, RomFileSize - RomSize, _rom, 0, RomSize);
+                Array.Copy(romImage, RomImageSize - RomSize, _rom, 0, RomSize);
                 _hasRom = true;
             }
             else if (romImage != null && romImage.Length == RomSize)
@@ -385,6 +400,7 @@ namespace RetroCore.Devices.IEC.Lle
             _scsiDisk.DeviceInfoCallback = DescribeDisk;
             _image = image;
 
+            FrontPanel = BuildFrontPanel();
             PowerOn();
         }
 
@@ -430,6 +446,9 @@ namespace RetroCore.Devices.IEC.Lle
         public bool ErrorLamp => (_latch & LatchError) == 0;
 
         /// <inheritdoc/>
+        public IReadOnlyList<OperatorPanelElement> FrontPanel { get; }
+
+        /// <inheritdoc/>
         public IecDriveState ReadDriveState()
         {
             return new IecDriveState { LightOn = ActivityLamp, ErrorLightOn = ErrorLamp };
@@ -469,7 +488,25 @@ namespace RetroCore.Devices.IEC.Lle
         /// <returns>The file's bytes, or null when it is not there.</returns>
         public static byte[]? FindRom()
         {
-            return LleDriveRoms.Find(DriveFolder, s_romFileNames, RomFileSize);
+            return LleDriveRoms.Find(DriveFolder, s_romFileNames, RomImageSize);
+        }
+
+        /// <summary>
+        /// Says in plain words that the boot ROM is not installed: the drive, the file name wanted, the
+        /// size and the folder searched.
+        /// </summary>
+        /// <returns>The text.</returns>
+        public static string DescribeMissingRom()
+        {
+            return LleDriveRoms.DescribeMissingRom(DriveDisplayName, DriveFolder, s_romFileNames, RomImageSize);
+        }
+
+        /// <summary>Whether the disk in the drive is this file.</summary>
+        /// <param name="path">A file.</param>
+        /// <returns><c>true</c> when it is.</returns>
+        public bool HoldsFile(string path)
+        {
+            return _image?.FilePath != null && System.IO.Path.GetFullPath(_image.FilePath) == System.IO.Path.GetFullPath(path);
         }
 
         /// <summary>Reads a byte of the drive's memory as its CPU sees it.</summary>
@@ -494,6 +531,8 @@ namespace RetroCore.Devices.IEC.Lle
                 _image.Dispose();
             }
             _image = image;
+            // FORMAT UNIT goes by the cylinders, so they follow the size of the new disk.
+            (_scsiDisk as ISCSIConfigurable)?.SetConfigValue("Cylinders", CylindersOf(image).ToString(CultureInfo.InvariantCulture));
         }
 
         /// <summary>
@@ -779,6 +818,42 @@ namespace RetroCore.Devices.IEC.Lle
 
         // ── Private methods ──
 
+        // The front of the drive (manual pages 3-1 to 3-6). The two modes are RESET with other buttons held,
+        // which one click of a mouse cannot do. Lamp colours: the manual says green for ACTIVITY (page 3-3)
+        // and red for SWAP (3-1) and WRITE PROTECT (3-2). It names none for ERROR and GEOS: red is our choice.
+        private OperatorPanelElement[] BuildFrontPanel()
+        {
+            return new OperatorPanelElement[]
+            {
+                Button("reset", "RESET", "Starts the drive again. It loads its system from its disk and answers as the number kept there.", PressReset),
+                Button("swap8", "SWAP 8", "Makes the drive number 8, and gives a drive that was 8 this one's number. Press again to change back.", PressSwap8),
+                Button("swap9", "SWAP 9", "Makes the drive number 9, and gives a drive that was 9 this one's number. Press again to change back.", PressSwap9),
+                Button("writeprotect", "WRITE PROTECT", "Stops all writing to the disk, or allows it again.", PressWriteProtect),
+                Button("install", "Install mode", "RESET with SWAP 8 and SWAP 9 held: the drive answers as number 30, for LLFORMAT and CREATE SYS on a disk without a system.", ResetIntoInstallMode),
+                Button("configure", "Configuration mode", "RESET with WRITE PROTECT held: the drive answers as number 30, for HD-TOOLS (partitions, default number) and REWRITE DOS.", ResetIntoConfigurationMode),
+                Lamp("activity", "ACTIVITY", "The drive is at work.", OperatorLampColour.Green, () => ActivityLamp),
+                Lamp("error", "ERROR", "The last command went wrong.", OperatorLampColour.Red, () => ErrorLamp),
+                Lamp("geos", "GEOS", "The GEOS lamp of the drive.", OperatorLampColour.Red, () => GeosLamp),
+                Lamp("swap8lamp", "SWAP 8", "The drive answers as number 8.", OperatorLampColour.Red, () => Swap8Lamp),
+                Lamp("swap9lamp", "SWAP 9", "The drive answers as number 9.", OperatorLampColour.Red, () => Swap9Lamp),
+                Lamp("writeprotectlamp", "WRITE PROTECT", "Nothing can be written to the disk.", OperatorLampColour.Red, () => WriteProtectLamp),
+            };
+        }
+
+        private static OperatorKey Button(string name, string label, string help, PanelPress press)
+        {
+            return new OperatorKey(name, label, help, _ =>
+            {
+                press();
+                return label + " pressed.";
+            });
+        }
+
+        private static OperatorLamp Lamp(string name, string label, string help, OperatorLampColour colour, OperatorLampState state)
+        {
+            return new OperatorLamp(name, label, help, state) { Colour = colour };
+        }
+
         private DateTime ClockTime()
         {
             return _clockStart.AddTicks(_clockCycles * (TimeSpan.TicksPerSecond / CpuHz));
@@ -799,27 +874,13 @@ namespace RetroCore.Devices.IEC.Lle
         // disk mechanisms CMD fitted.
         private static SCSIDeviceConfig BuildDiskConfig(CmdHdDiskImage? image)
         {
-            long sectors = image != null ? image.SectorCount : CmdHdDiskImage.SectorsOf(CmdHdModel.Hd200);
-
-            // FORMAT UNIT in the disk model walks cylinders x heads x sectors, so the three
-            // must cover every sector of the file. 16 heads and 32 sectors a track are our
-            // choice; a cylinder count rounded up covers the rest, and the part past the
-            // end of the file is refused by WriteDisk.
-            const int heads = 16;
-            const int sectorsPerTrack = 32;
-            long cylinders = (sectors + (heads * sectorsPerTrack) - 1) / (heads * sectorsPerTrack);
-            if (cylinders > ushort.MaxValue)
-            {
-                cylinders = ushort.MaxValue;
-            }
-
             return new SCSIDeviceConfig
             {
                 DeviceType = SCSIDeviceType.HardDisk,
                 Removable = false,
-                Cylinders = (ushort)cylinders,
-                Heads = heads,
-                SectorsPerTrack = sectorsPerTrack,
+                Cylinders = CylindersOf(image),
+                Heads = DiskHeads,
+                SectorsPerTrack = DiskSectorsPerTrack,
                 SectorBytes = CmdHdDiskImage.SectorSize,
                 Vendor = "RETROCOR",
                 Product = "CMD HD DISK",
@@ -827,6 +888,16 @@ namespace RetroCore.Devices.IEC.Lle
                 // READ CAPACITY gives the size of the file, not of the made-up geometry.
                 CapacityFromImage = true,
             };
+        }
+
+        // FORMAT UNIT in the disk model walks cylinders x heads x sectors, so the three must cover
+        // every sector of the file: a cylinder count rounded up does, and the part past the end of
+        // the file is refused by WriteDisk.
+        private static ushort CylindersOf(CmdHdDiskImage? image)
+        {
+            long sectors = image != null ? image.SectorCount : CmdHdDiskImage.SectorsOf(CmdHdModel.Hd200);
+            const int perCylinder = DiskHeads * DiskSectorsPerTrack;
+            return (ushort)Math.Min((sectors + perCylinder - 1) / perCylinder, ushort.MaxValue);
         }
 
         private byte[] ReadDisk(string controllerId, int deviceNum, long position, int count)

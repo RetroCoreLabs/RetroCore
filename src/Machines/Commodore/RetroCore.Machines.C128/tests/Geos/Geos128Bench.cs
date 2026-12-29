@@ -413,11 +413,7 @@ namespace RetroCore.Machines.C128.Tests.Geos
                 }
                 if (options.HardDiskFile != null)
                 {
-                    IecDeviceOptions hdOptions = new IecDeviceOptions();
-                    hdOptions.RomBytes = C128CmdHdBench.RequireHdRom();
-                    hdOptions.HardDiskPath = options.HardDiskFile;
-                    Assert.That(_machine.AttachIecDevice(CmdHdDrive.DefaultDeviceNumber, IecDeviceFactory.KindCmdHd, hdOptions), Is.True, "the CMD HD attaches by its kind");
-                    Assert.That(_machine.CmdHardDrive, Is.Not.Null, "the machine hands out no CMD HD after the attach");
+                    C128CmdHdBench.AttachHardDisk(_machine, C128CmdHdBench.RequireHdRom(), options.HardDiskFile);
                 }
 
                 int fileArgs = options.ExpansionFileName != null ? 1 : 0;

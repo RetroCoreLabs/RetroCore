@@ -91,7 +91,14 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         public const uint BankWindow = 0x0200_0000u;
 
         /// <summary>
-        /// Gives the size in bytes of the store being made: 1, 2, 4 or 8.
+        /// The store size of a debugger's write: the byte changes, and nothing else. No store was
+        /// made, so the data lines and the word's parity stay as they are, and nothing is checked.
+        /// </summary>
+        public const int DebuggerWrite = 0;
+
+        /// <summary>
+        /// Gives the size in bytes of the store being made: 1, 2, 4 or 8, or
+        /// <see cref="DebuggerWrite"/>.
         /// </summary>
         /// <returns>
         /// The store size in bytes.
@@ -300,6 +307,11 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         public void WriteByte(uint address, byte value)
         {
             int size = _storeSize();
+            if (size == DebuggerWrite)
+            {
+                if (_memory != null) _memory[(address - _baseAddress) & _memoryMask] = value;
+                return;
+            }
             if (_memory != null)
             {
                 uint offset = (address - _baseAddress) & _memoryMask;

@@ -6,8 +6,8 @@
 //
 
 using System;
-using System.Diagnostics;
 using RetroCore.CPU.Base;
+using RetroCore.CPU.Base.Perf;
 using RetroCore.Debugger.Abstractions;
 using NUnit.Framework;
 
@@ -24,8 +24,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Perf
     [Category("Performance")]
     public class Cpu8086DebuggerAttachedPerfTests
     {
-        private const int InstructionCount = 10_000_000;
-        private const int Rounds = 5;
+        private const int InstructionCount = 50_000_000;
 
         [Test]
         public void NopLoop_WithDebuggerAttached_PrintsMedianSpeed() => Run(true, false);
@@ -49,19 +48,9 @@ namespace RetroCore.CPU.Intelx86.Tests.Perf
             if (attach) cpu.Debugger = new NeverBreakHost();
             if (callStack) cpu.CallStack = new NullTracker();
 
-            for (int i = 0; i < 500_000; i++) cpu.ExecuteOne();
-
-            double[] ips = new double[Rounds];
-            for (int r = 0; r < Rounds; r++)
-            {
-                Stopwatch sw = Stopwatch.StartNew();
-                for (int i = 0; i < InstructionCount; i++) cpu.ExecuteOne();
-                sw.Stop();
-                ips[r] = InstructionCount / sw.Elapsed.TotalSeconds;
-            }
-            Array.Sort(ips);
-            TestContext.Out.WriteLine($"Cpu8086 NOP loop, debugger {(attach ? "attached" : "none")}{(callStack ? " + call stack" : "")}: median {ips[Rounds / 2]:N0} instr/sec (min {ips[0]:N0}, max {ips[Rounds - 1]:N0})");
-            Assert.That(ips[Rounds / 2], Is.GreaterThan(1_000_000.0));
+            double ips = PerfHarness.MeasurePerSecond(() => cpu.ExecuteOne(), InstructionCount, warmupIterations: 500_000);
+            TestContext.Out.WriteLine($"Cpu8086 NOP loop, debugger {(attach ? "attached" : "none")}{(callStack ? " + call stack" : "")}: {ips:N0} instr/sec, the middle one of five windows by processor time");
+            Assert.That(ips, Is.GreaterThan(1_000_000.0));
         }
 
         /// <summary>A call-stack tracker that keeps nothing.</summary>

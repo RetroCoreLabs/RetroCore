@@ -156,42 +156,19 @@ namespace RetroCore.Machines.Generic6502
         }
 
         /// <inheritdoc/>
-        public override long Run(int maxInstructions)
+        public override long Run(int maxInstructions) => RunScheduled(new Step(_cpu), maxInstructions);
+
+        // One instruction. The machine has no chips that need its time.
+        private readonly struct Step : IScheduledCpuStep
         {
-            if (maxInstructions <= 0)
+            private readonly CpuMOS6502 _cpu;
+
+            public Step(CpuMOS6502 cpu)
             {
-                RunState = MachineRunState.Stopped;
-                return 0;
+                _cpu = cpu;
             }
 
-            EnterRunning();
-            long executed = 0;
-            try
-            {
-                while (executed < maxInstructions && !StopRequested)
-                {
-                    int batch = Math.Min(1024, maxInstructions - (int)executed);
-                    for (int i = 0; i < batch; i++)
-                    {
-                        _cpu.ExecuteOne();
-                        executed++;
-
-                        if (_cpu.StopMode != StopMode.NONE)
-                        {
-                            EnterStoppedByCpu(_cpu.StopMode);
-                            return executed;
-                        }
-                    }
-                }
-            }
-            finally
-            {
-                if (RunState == MachineRunState.Running)
-                {
-                    EnterStopped();
-                }
-            }
-            return executed;
+            public void Execute() => _cpu.ExecuteOne();
         }
 
         // ── Bus construction ───────────────────────────────────────────────

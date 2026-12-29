@@ -60,6 +60,9 @@ namespace RetroCore.Machines.Base.Scheduler
         public void AfterInstruction(int clocks) => _scheduler.ProcessTicks(clocks);
 
         /// <inheritdoc/>
+        public bool Is32BitsWide(uint address) => _arbiter != null && _arbiter.Is32BitsWide(address);
+
+        /// <inheritdoc/>
         public int WhileWaiting(int most)
         {
             int clocks = (int)System.Math.Clamp(_scheduler.NextDueTick - _scheduler.CurrentTick, 1, most);

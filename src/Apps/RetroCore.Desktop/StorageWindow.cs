@@ -386,15 +386,18 @@ namespace RetroCore.Desktop
         /// <param name="path">
         /// The file.
         /// </param>
+        /// <param name="deviceType">
+        /// The kind of device chosen for the mount, or <c>null</c> when the machine picked it from the file.
+        /// </param>
         /// <returns>
         /// The machine's own reason when it gives one; otherwise one sentence naming the file and
         /// the drive, pointing at the log for the reason.
         /// </returns>
-        private string RefusedMountNote(StorageSlotDescriptor slot, int unit, string path)
+        private string RefusedMountNote(StorageSlotDescriptor slot, int unit, string path, string? deviceType)
         {
             // The machine's own reason when it has one (a disk its drive cannot read); otherwise
             // the mount failed for a reason only the log has.
-            string? problem = _mountable?.MediaProblem(slot.SlotId, unit, path);
+            string? problem = _mountable?.MediaProblem(slot.SlotId, unit, path, deviceType);
             if (problem != null)
             {
                 return problem;
@@ -628,7 +631,10 @@ namespace RetroCore.Desktop
             // picker: point the drive at a host folder and its files appear in the disk
             // directory. The column exists on every row either way, so a slot without folder
             // mounting does not pull its Eject button left.
-            if (slot.SupportsFolderMount)
+            IReadOnlyList<StorageImageSize> sizes = _mountable != null && !slot.AllowsNewFile
+                ? _mountable.GetImageSizes(slot.SlotId, unit)
+                : System.Array.Empty<StorageImageSize>();
+            if (slot.SupportsFolderMount && sizes.Count == 0)
             {
                 Button folderButton = BuildActionButton("Folder…");
                 folderButton.Tag = MakeTag(slot.SlotId, unit);
@@ -649,14 +655,10 @@ namespace RetroCore.Desktop
 
             // A drive that offers sizes for a new disk (the PC/AT hard disks: one per BIOS drive type) gets a
             // button that lists them. The file is created at exactly that size and never grows afterwards.
-            // It uses the folder column, which a hard-disk slot does not need.
-            if (!slot.SupportsFolderMount && !slot.AllowsNewFile && _mountable != null)
+            // It uses the folder column, which a hard disk does not need.
+            if (sizes.Count > 0)
             {
-                IReadOnlyList<StorageImageSize> sizes = _mountable.GetImageSizes(slot.SlotId, unit);
-                if (sizes.Count > 0)
-                {
-                    Place(BuildNewDiskButton(slot, readOnly, sizes), row, ColumnFolder, 1);
-                }
+                Place(BuildNewDiskButton(slot, readOnly, sizes), row, ColumnFolder, 1);
             }
 
             Button ejectButton = BuildActionButton("Eject");
@@ -935,7 +937,7 @@ namespace RetroCore.Desktop
             }
             else
             {
-                _mountNote = RefusedMountNote(slot, target.Unit, path);
+                _mountNote = RefusedMountNote(slot, target.Unit, path, deviceType);
             }
 
             BuildRows();
@@ -960,36 +962,10 @@ namespace RetroCore.Desktop
         private Button BuildNewDiskButton(StorageSlotDescriptor slot, CheckBox readOnly, IReadOnlyList<StorageImageSize> sizes)
         {
             Button button = BuildActionButton("New disk…");
-            ToolTip.SetTip(button, "Create a new, empty disk at exactly one of the sizes this drive takes, and mount it. "
-                + "A name ending in .vhd makes a fixed VHD file, any other name a raw image.");
-            MenuFlyout menu = new MenuFlyout();
-            for (int i = 0; i < sizes.Count; i++)
-            {
-                StorageImageSize size = sizes[i];
-                MenuItem item = new MenuItem
-                {
-                    Header = size.DisplayName + "  (" + size.Cylinders + " cylinders, " + size.Heads + " heads, "
-                        + size.SectorsPerTrack + " sectors, " + FormatMegabytes(size.Bytes) + ")",
-                };
-                item.Click += (_, _) => OnNewDiskSizeChosen(slot, readOnly, size);
-                menu.Items.Add(item);
-            }
-            button.Flyout = menu;
+            ToolTip.SetTip(button, "Create a new, empty disk at exactly one of the sizes this drive takes, and mount it."
+                + (sizes[0].HasGeometry ? " A name ending in .vhd makes a fixed VHD file, any other name a raw image." : string.Empty));
+            button.Flyout = NewDiskMenu.Build(sizes, size => OnNewDiskSizeChosen(slot, readOnly, size));
             return button;
-        }
-
-        /// <summary>
-        /// Formats a byte count as megabytes with one decimal, for the size list.
-        /// </summary>
-        /// <param name="bytes">
-        /// The byte count.
-        /// </param>
-        /// <returns>
-        /// For example "42.5 MB".
-        /// </returns>
-        private static string FormatMegabytes(long bytes)
-        {
-            return (bytes / 1048576.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB";
         }
 
         /// <summary>
@@ -1016,40 +992,17 @@ namespace RetroCore.Desktop
                 return;
             }
 
-            FilePickerSaveOptions options = new FilePickerSaveOptions
-            {
-                Title = "New disk for " + slot.SlotId + " unit " + target.Unit + ": " + size.DisplayName,
-                DefaultExtension = "img",
-                FileTypeChoices = FilePickerFilters.Build("Disk images", new[] { ".img", ".vhd" }),
-                ShowOverwritePrompt = false,
-            };
-            try
-            {
-                string folder = RetroCore.Abstractions.Paths.RetroCorePaths.GetDeclaredMediaPath(_mountable.GetType(), slot.MediaCategory);
-                System.IO.Directory.CreateDirectory(folder);
-                options.SuggestedStartLocation = await StorageProvider.TryGetFolderFromPathAsync(folder);
-            }
-            catch (System.IO.IOException ex)
-            {
-                // The dialog still opens, just somewhere else; say why the folder was not offered.
-                Logger.Log("[Storage] The machine's disk folder could not be opened for the save dialog: " + ex.Message, Logger.LogLevel.Warning);
-            }
-            catch (System.UnauthorizedAccessException ex)
-            {
-                Logger.Log("[Storage] The machine's disk folder could not be opened for the save dialog: " + ex.Message, Logger.LogLevel.Warning);
-            }
-
-            IStorageFile? file = await StorageProvider.SaveFilePickerAsync(options);
-            string? path = file?.TryGetLocalPath();
-            if (string.IsNullOrEmpty(path))
+            string title = "New disk for " + slot.SlotId + " unit " + target.Unit + ": " + size.DisplayName;
+            string? path = await NewDiskMenu.AskPathAsync(StorageProvider, _mountable, slot.SlotId, title, size);
+            if (path == null)
             {
                 return;
             }
 
-            bool vhd = path.EndsWith(".vhd", System.StringComparison.OrdinalIgnoreCase);
-            if (!_mountable.CreateImage(slot.SlotId, target.Unit, size.Id, path, vhd, out string? problem))
+            string? problem = NewDiskMenu.Create(_mountable, slot.SlotId, target.Unit, size, path);
+            if (problem != null)
             {
-                _mountNote = "No new disk was created: " + problem + ".";
+                _mountNote = problem;
                 BuildRows();
                 return;
             }
@@ -1064,7 +1017,7 @@ namespace RetroCore.Desktop
             }
             else
             {
-                _mountNote = RefusedMountNote(slot, target.Unit, path);
+                _mountNote = RefusedMountNote(slot, target.Unit, path, deviceType);
             }
 
             BuildRows();
@@ -1152,15 +1105,19 @@ namespace RetroCore.Desktop
             // only offers files this row takes, so the slot never has to be asked about.
             // The request carries the machine itself, so the picker can badge each file's kind and
             // ask the machine whether its drive reads each file before offering it.
-            MediaPickerWindow picker = MediaPickerWindow.ForMachine(_mountable.GetType(), MediaPickRequest.ForSlot(_mountable, slot, target.Unit));
+            // On a SCSI target the kind chosen on the row decides which folder and which files it
+            // offers. The row's choices are read once, here: the picker does not block this window,
+            // and a kind changed meanwhile must not be used for a file listed for another.
+            string? deviceType = ChosenDeviceType(slot, target);
+            string? driveModel = ChosenDriveModel(slot, target);
+            MediaPickRequest request = MediaPickRequest.ForSlot(_mountable, slot, target.Unit, deviceType);
+            MediaPickerWindow picker = MediaPickerWindow.ForMachine(_mountable.GetType(), request);
             IStorageMountable mountable = _mountable;
             picker.Picked += path =>
             {
                 bool ro = readOnly.IsChecked ?? false;
                 // A zip or a gzip is opened into a mountable image first; a plain file comes back as it is.
-                string toMount = picker.Service.PrepareForMount(path, slot.MediaCategory, ro);
-                string? deviceType = ChosenDeviceType(slot, target);
-                string? driveModel = ChosenDriveModel(slot, target);
+                string toMount = picker.Service.PrepareForMount(path, request.CategoryOf(path), ro);
                 // Run the mount on the emulation thread so it never races the CPU slice; it
                 // mutates the ATA channel, the RTC/CMOS and the block store.
                 if (RunMount(() => mountable.MountFile(slot.SlotId, target.Unit, toMount, ro, deviceType, driveModel)))
@@ -1171,7 +1128,7 @@ namespace RetroCore.Desktop
                 }
                 else
                 {
-                    _mountNote = RefusedMountNote(slot, target.Unit, toMount);
+                    _mountNote = RefusedMountNote(slot, target.Unit, toMount, deviceType);
                 }
 
                 // Reflect the new state.

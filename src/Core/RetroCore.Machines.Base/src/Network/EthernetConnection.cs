@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Net.Sockets;
 using RetroCore.Abstractions.Network;
 using RetroIO.Network.Ethernet;
 
@@ -67,6 +68,23 @@ namespace RetroCore.Machines.Base.Network
         /// <summary>Gets what the backend was made from, as typed ("nat", "listen:3094"); empty when nobody said.</summary>
         public string Spec { get; private set; } = string.Empty;
 
+        /// <summary>
+        /// Gets why the network the <c>net</c> option asked for is not there, with what to do about
+        /// it, or <c>null</c> when nothing is wrong. The machine runs on without a network.
+        /// </summary>
+        public string? HostNetworkProblem { get; private set; }
+
+        /// <summary>
+        /// Gets the <c>net</c> value the network was last set to, also when it could not be opened; null
+        /// when nobody has set it on this card.
+        /// </summary>
+        public string? NetSetting { get; private set; }
+
+        /// <summary>
+        /// Gets the <c>net-device</c> value that goes with <see cref="NetSetting"/>, or empty.
+        /// </summary>
+        public string NetDeviceSetting { get; private set; } = string.Empty;
+
         /// <summary>Gets the number of frames the card has TRANSMITTED toward the wire.</summary>
         public long TxFrames { get; private set; }
 
@@ -94,6 +112,7 @@ namespace RetroCore.Machines.Base.Network
         /// <param name="spec">What the backend was made from, for status text.</param>
         public void SetBackend(IEthernetBackend? backend, string spec = "")
         {
+            HostNetworkProblem = null;
             Spec = backend == null ? string.Empty : spec;
             if (ReferenceEquals(_backend, backend))
             {
@@ -128,7 +147,9 @@ namespace RetroCore.Machines.Base.Network
         /// no backend (the option is harmless rather than an error, as before). Any other value
         /// is refused with an <see cref="ArgumentException"/> - before this method existed the
         /// Sun-3 quietly ignored such a value and the RISC-V machine threw, so the same line in
-        /// an .ini file meant two different things.
+        /// an .ini file meant two different things. A host that cannot give what was asked (a TAP
+        /// card that is not there, a port in use) is not an error of the value: the machine gets no
+        /// network and <see cref="HostNetworkProblem"/> says why.
         /// </remarks>
         /// <param name="mode">
         /// The <c>net</c> value, one of <see cref="HostNetworkOptions.NetValues"/>.
@@ -146,6 +167,7 @@ namespace RetroCore.Machines.Base.Network
 
             if (net.Length == 0 || net == HostNetworkOptions.None)
             {
+                RememberSetting(HostNetworkOptions.None, string.Empty);
                 Stop();
                 SetBackend(null);
                 return;
@@ -155,12 +177,12 @@ namespace RetroCore.Machines.Base.Network
             if (net != HostNetworkOptions.Pcap && net != HostNetworkOptions.Nat && !link)
             {
                 throw new ArgumentException(
-                    "Unknown net value '" + net + "'. Use one of: " + HostNetworkOptions.NetValues.Replace("|", ", ")
-                    + ", or tcp:HOST:PORT.",
+                    "Unknown net value '" + net + "'. Use one of: none, nat, pcap, tap:CARD, tcp:HOST[:PORT], listen[:PORT], hub[:PORT], udp[:GROUP:PORT].",
                     nameof(mode));
             }
 
             // The NAT and the links to other emulators have no adapter: net-device names a pcap adapter only.
+            RememberSetting(net, adapter);
             string spec = net == HostNetworkOptions.Nat || link || adapter.Length == 0 ? net : net + ":" + adapter;
             IEthernetBackend? backend = EthernetBackends.Create(spec);
             if (backend == null && link)
@@ -174,10 +196,38 @@ namespace RetroCore.Machines.Base.Network
                 Stop();
             }
             SetBackend(backend, spec);
-            if (backend != null)
+            if (backend == null)
+            {
+                return;
+            }
+            try
             {
                 Start();
             }
+            catch (Exception ex) when (ex is InvalidOperationException || ex is PlatformNotSupportedException || ex is SocketException)
+            {
+                // The machine's other options must still be applied, so this is kept, not thrown.
+                SetBackend(null);
+                HostNetworkProblem = "No network. "
+                    + (HostNetworkOptions.TryDescribeMissingCard(net, out string missing) ? missing : ex.Message);
+                RetroCore.Common.Logger.Log("[Ethernet] " + HostNetworkProblem, RetroCore.Common.Logger.LogLevel.Error);
+            }
+        }
+
+        /// <summary>
+        /// Notes what the network is set to, for a host that attaches a backend itself (the <c>net.*</c>
+        /// commands), so that saving the machine's setup keeps it.
+        /// </summary>
+        /// <param name="net">
+        /// The value of the <c>net</c> option that gives this network at the next start.
+        /// </param>
+        /// <param name="device">
+        /// The value of <c>net-device</c>, or empty.
+        /// </param>
+        public void RememberSetting(string net, string device)
+        {
+            NetSetting = net;
+            NetDeviceSetting = device;
         }
 
         /// <summary>
@@ -220,6 +270,26 @@ namespace RetroCore.Machines.Base.Network
         internal string OwnSpec { get; set; } = string.Empty;
 
         // ── Internal methods ──
+
+        /// <summary>
+        /// Takes over the network that was set before there was a card, with what it was set to and why
+        /// it is not there when it could not be opened.
+        /// </summary>
+        /// <param name="waiting">The connection that waited for the card.</param>
+        internal void TakeOver(EthernetConnection waiting)
+        {
+            IEthernetBackend? backend = waiting.Backend;
+            string spec = waiting.Spec;
+            string? problem = waiting.HostNetworkProblem;
+            waiting.SetBackend(null);
+            if (backend != null)
+            {
+                SetBackend(backend, spec);
+            }
+            HostNetworkProblem = problem;
+            NetSetting = waiting.NetSetting;
+            NetDeviceSetting = waiting.NetDeviceSetting;
+        }
 
         /// <summary>Puts a card on this connection; its frames go to the backend from here on.</summary>
         /// <param name="controller">The card.</param>

@@ -27,4 +27,9 @@
     <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
     <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
   </ItemGroup>
+  <!-- The machine's help (src/docs/architecture/machine-help.md). Commodore is shared, so it lies in the Commodore folder. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\Help\Commodore\*.md" LogicalName="MachineHelp/Commodore/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Help\C128\*.md" LogicalName="MachineHelp/C128/%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

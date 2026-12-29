@@ -147,8 +147,8 @@ namespace RetroCore.Machines.Sun4c.Tests
             Sun4cMachine m = new Sun4cMachine("ss2");
             CheckVideoInterrupt(m);
 
-            m.ConfigureFromArgs(new[] { "--display=cgsix" });
-            m.ConfigureFromArgs(new[] { "--display=cgthree" });
+            m.ConfigureFromArgs(new[] { "--slot1=turbogx+" });
+            m.ConfigureFromArgs(new[] { "--slot1=cgthree" });
             CheckVideoInterrupt(m);
         }
 

@@ -46,7 +46,7 @@ namespace RetroCore.Chips.Commodore.Tests
             Assert.That(bus.PeekByte(0xDFF011), Is.EqualTo(0x34));
             Assert.That(bus.Read16(0xDFF100, true), Is.EqualTo(0xFFFF), "nobody answers");
 
-            Assert.That(chip.Log, Is.EqualTo(new[] { "W180=0F0F", "W180=7A7A", "R010", "R010", "R010", "P010", "R100" }));
+            Assert.That(chip.Log, Is.EqualTo(new[] { "W180=0F0F", "W180=7A7A", "R010", "R010", "R010", "P010", "R100", "W100=1234" }));
             Assert.That(bus.IsMappedAddress(0xC001FF), Is.True);
             Assert.That(bus.IsMappedAddress(0xC00200), Is.False);
         }
@@ -67,6 +67,37 @@ namespace RetroCore.Chips.Commodore.Tests
             _ = set.Get(AmigaRegister.COPJMP1);
             set.Clock(20);
             Assert.That(set.Denise.ColorRegister(0), Is.EqualTo(0xABC), "a read by the processor");
+        }
+
+        // Not in the Commodore manuals.
+        [Test]
+        public void ReadOfAWriteOnlyRegister_WritesTheLastWordOnTheDataLines()
+        {
+            Recorder chip = new Recorder();
+            AmigaRegisterBus bus = new AmigaRegisterBus(new IAmigaRegisterTarget[] { chip }, (0xDFF000, 0xDFFFFF));
+
+            bus.DataLines.Word = 0x5678;
+            Assert.That(bus.Read16(0xDFF180, true), Is.EqualTo(0xFFFF), "no chip had the slot before");
+            Assert.That(bus.ReadByte(0xDFF180), Is.EqualTo(0xFF));
+            bus.DataLines.ChipHadSlotBefore = true;
+            Assert.That(bus.Read16(0xDFF180, true), Is.EqualTo(0x5678), "a chip had it");
+            Assert.That(chip.Log, Is.EqualTo(new[] { "R180", "W180=5678", "R180", "W180=7878", "R180", "W180=5678" }));
+
+            chip.Log.Clear();
+            bus.DataLines.ChipHadSlotBefore = false;
+            bus.ProcessorWord = Fetched;
+            bus.Read16(0xDFF180, true);
+            Assert.That(chip.Log, Is.EqualTo(new[] { "R180", "W180=4E75" }), "the processor fetched last");
+
+            chip.Log.Clear();
+            bus.PeekByte(0xDFF180);
+            Assert.That(chip.Log, Is.EqualTo(new[] { "P180" }), "a look by the debugger");
+        }
+
+        private static bool Fetched(out ushort word)
+        {
+            word = 0x4E75;
+            return true;
         }
     }
 }

@@ -5,9 +5,11 @@
     <OsTestReportMachine>Sun4m</OsTestReportMachine>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\..\..\..\eng\test-helpers\SunCachedLoop.cs" Link="Helpers\SunCachedLoop.cs" />
     <Compile Include="..\..\..\..\eng\test-helpers\SunChipRates.cs" Link="Helpers\SunChipRates.cs" />
     <Compile Include="..\..\..\..\eng\test-helpers\SunOsDiskStart.cs" Link="Helpers\SunOsDiskStart.cs" />
     <Compile Include="..\..\..\..\eng\test-helpers\SunDiskImages.cs" Link="Helpers\SunDiskImages.cs" />
+    <Compile Include="..\..\..\..\eng\test-helpers\SunScreenSlotCheck.cs" Link="Helpers\SunScreenSlotCheck.cs" />
   </ItemGroup>
 
   <ItemGroup>

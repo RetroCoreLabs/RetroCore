@@ -7,6 +7,7 @@
 
 using System;
 using System.IO;
+using RetroCore.Abstractions.Paths;
 using RetroCore.Commands.Abstractions;
 using RetroCore.Hosting.Machines.Bootstrap;
 using RetroCore.Hosting.Machines.Config;
@@ -74,6 +75,32 @@ public sealed class PcAtCdRomMountTests
             Assert.That(sink.AllText, Does.Contain("Mounted GAME.CUE on slot 'cdrom' unit 0"));
             PcAt486Machine machine = (PcAt486Machine)boot.Session.Current!;
             Assert.That(machine.CdRomDrive!.Medium!.TrackCount, Is.EqualTo(1));
+        }
+        finally
+        {
+            Stop(boot);
+        }
+    }
+
+    /// <summary>A file name alone is looked for in the machine's CD folder, the one the documents name.</summary>
+    [Test]
+    public void MachineMount_ABareName_IsFoundInTheCdFolder()
+    {
+        RecordingSink sink = new RecordingSink();
+        CliBootstrapResult boot = Start(sink);
+        // The machine has its ROMs from the user's data folder; the disc must never be written there.
+        string home = Path.Combine(_settingsRoot!, "home");
+        using RetroCorePaths.FoldersScope folders = RetroCorePaths.UseFoldersUntilDisposed(home, home);
+        try
+        {
+            string cd = Path.Combine(RetroCorePaths.GetMachineMediaRoot(typeof(PcAt486Machine)), "CD");
+            Assert.That(cd, Does.StartWith(home));
+            Directory.CreateDirectory(cd);
+            File.WriteAllBytes(Path.Combine(cd, "BARE.ISO"), new byte[4 * 2048]);
+            boot.Dispatcher.InvokeText("machine.mount cdrom BARE.ISO", boot.Context);
+
+            Assert.That(sink.Errors, Is.Empty);
+            Assert.That(sink.AllText, Does.Contain("Mounted BARE.ISO on slot 'cdrom' unit 0"));
         }
         finally
         {

@@ -24,6 +24,7 @@ using RetroCore.CPU.MC6809;
 using RetroCore.Devices.ATA;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Expansion;
+using RetroCore.Machines.Base.Help;
 using RetroCore.Machines.Base.Storage;
 using RetroCore.Machines.Coco.Cartridge;
 using RetroCore.Machines.Coco.Chips;
@@ -83,11 +84,13 @@ namespace RetroCore.Machines.Coco
     [MachineRom("system", Required = true,
         Description = "Super Extended Color BASIC + GIME ROM (32 KB).",
         Files = new[] { "coco3.rom", "coco3b.rom", "coco3p.rom" },
-        Sizes = new[] { 0x8000 })]
+        Sizes = new[] { 0x8000 },
+        TestedMd5 = "7233c6c429f3ce1c7392f28a933e0b6f")]
     [MachineRom("disk", Required = false,
         Description = "Disk Extended Color BASIC / HDB-DOS controller ROM (8 KB) at $C000 — boots Disk BASIC / NitrOS-9 floppy, (hdblba) the Glenside IDE hard disk, or (hdbdw3bc3, with --becker) a DriveWire server.",
         Files = new[] { "disk11.rom", "disk10.rom", "fd502.rom", "hdblba.rom" },
-        Sizes = new[] { 0x2000 })]
+        Sizes = new[] { 0x2000 },
+        TestedMd5 = "8cab28f4b7311b8df63c07bb3b59bfd5")]
     // Host-cursor visibility, the same option the Macintosh offers (name and parsing shared
     // through AbsolutePointerOptions). gshell / MultiVue draw their own arrow from the joystick
     // reading the host pointer feeds, so the Windows arrow sits on top of it. On by default so
@@ -100,6 +103,7 @@ namespace RetroCore.Machines.Coco
     // Boot NitrOS-9 from the DriveWire server with an HDB-DOS DriveWire Becker ROM in the disk slot (--rom:disk=...).
     [MachineOption(Tab = MachineOptionTab.Ports, Name = "becker", RequiresReset = false,
         Description = "Becker port: connect $FF41 (status) and $FF42 (data) to a DriveWire server over TCP. Give HOST:PORT, a PORT, or nothing for 127.0.0.1:65504. Off by default.")]
+    [MachineHelp("Coco")]
     public sealed class Coco3Machine : CocoMachineBase, IGraphicsMachine, IInputMachine, IMatrixKeyboardMachine, IVirtualKeyboardMachine, IPointerInputMachine, IConfigurableMachine, IHostCursorMachine
     {
         /// <summary>Backing field for <see cref="ShowHostCursor"/>; set by the <c>host-cursor</c> option.</summary>

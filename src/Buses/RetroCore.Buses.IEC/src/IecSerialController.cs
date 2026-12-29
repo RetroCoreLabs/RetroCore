@@ -147,6 +147,23 @@ namespace RetroCore.Buses.IEC
         /// <param name="value">The command byte.</param>
         public void SendCommand(byte value) => SendByte(value, false);
 
+        /// <summary>
+        /// Reads one byte the way BASIC's GET# does: TALK and the channel, one byte, UNTALK.
+        /// </summary>
+        /// <param name="device">The device number.</param>
+        /// <param name="channel">The secondary address of the open channel (0-15).</param>
+        /// <param name="eoi">True when the device marked the byte as the last one.</param>
+        /// <returns>The byte.</returns>
+        public byte TalkOneByte(int device, int channel, out bool eoi)
+        {
+            Talk(device);
+            SendCommand((byte)(0x60 | (channel & 0x0F)));
+            Turnaround();
+            byte value = ReceiveByte(out eoi);
+            Untalk();
+            return value;
+        }
+
         /// <summary>Release the ATN line (end of the command sequence).</summary>
         public void AtnRelease() => AtnOff();
 

@@ -186,9 +186,9 @@ namespace RetroCore.Desktop.ViewModels
         void ToggleDapServer();
 
         /// <summary>
-        /// Opens the attached machine's own About page.
+        /// Opens the help of the machine that runs, or of the one chosen in the machine list.
         /// </summary>
-        void OpenMachineAbout();
+        void OpenMachineHelp();
 
         /// <summary>
         /// File, Export setup: writes one setup of the chosen machine (its settings and only the disk

@@ -1,5 +1,8 @@
 # RetroCore.Machines.BBCMicro
 
+**First start:** [the machine's help](src/Help/Bbc/about.md) has the ROM files, disks, tapes. In the program: `machine.help
+bbcmicro`.
+
 Acorn **BBC Micro** (Model A / Model B) for the RetroCore emulation framework.
 
 MOS6502 @ 2 MHz, 16 KB (Model A) / 32 KB (Model B) RAM, 16 sideways ROM sockets,

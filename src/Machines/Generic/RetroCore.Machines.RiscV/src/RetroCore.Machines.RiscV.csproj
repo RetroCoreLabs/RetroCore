@@ -22,4 +22,8 @@
     <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
     <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Help\RiscV\*.md" LogicalName="MachineHelp/RiscV/%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

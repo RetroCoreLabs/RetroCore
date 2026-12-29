@@ -74,7 +74,7 @@ namespace RetroCore.Machines.Sun3.Tests
             RunFor(machine, 1_500_000_000);
 
             string dir = TestContext.CurrentContext.TestDirectory;
-            Sun3ScreenPng.Write(Path.Combine(dir, "Sun3_TapeBoot_screen.png"), machine.Framebuffer.GetDisplayBuffer()!, 1152, 900);
+            Sun3ScreenPng.Write(Path.Combine(dir, "Sun3_TapeBoot_screen.png"), machine.Screens.BuiltIn.GetDisplayBuffer()!, 1152, 900);
 
             Assert.That(machine.M68K.State.HaltedFlag, Is.EqualTo(0), "CPU halted");
             RetroCore.SystemBus.SystemBus bus = machine.M68K.State.PhysicalBus!;
@@ -99,7 +99,7 @@ namespace RetroCore.Machines.Sun3.Tests
         public void StopA_TtyaConsole_TraceToHalt_Diagnostic()
         {
             Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
-            Assert.That(machine.TryApplyDisplayMode("serial-a"), Is.True);
+            machine.ConfigureFromArgs(new[] { "--screen=off" });
             machine.Reset();
             StringBuilder ttya = new StringBuilder(16384);
             machine.SccConsole.OnChannelATransmit += raw =>

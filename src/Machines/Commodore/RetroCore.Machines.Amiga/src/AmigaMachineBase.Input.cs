@@ -24,6 +24,7 @@ namespace RetroCore.Machines.Amiga
         private ControllerPort _port2 = null!;
         private bool _leftMouseButton;
         private bool _rightMouseButton;
+        private bool _middleMouseButton;
 
         /// <summary>
         /// True while the light in the Caps Lock key is on.
@@ -96,10 +97,32 @@ namespace RetroCore.Machines.Amiga
         /// True while the right button is held.
         /// </param>
         public void MovePointer(int deltaX, int deltaY, bool button1, bool button2)
+            => MoveThreeButtonPointer(deltaX, deltaY, button1, button2, false);
+
+        /// <summary>
+        /// Moves the mouse in port 1. The usual Amiga mouse has no middle button, but the port has a pin for it.
+        /// </summary>
+        /// <param name="deltaX">
+        /// Counts to the right.
+        /// </param>
+        /// <param name="deltaY">
+        /// Counts down.
+        /// </param>
+        /// <param name="button1">
+        /// True while the left button is held.
+        /// </param>
+        /// <param name="button2">
+        /// True while the right button is held.
+        /// </param>
+        /// <param name="button3">
+        /// True while the middle button is held.
+        /// </param>
+        public void MoveThreeButtonPointer(int deltaX, int deltaY, bool button1, bool button2, bool button3)
         {
             _mouse.Move(deltaX, deltaY);
             _leftMouseButton = button1;
             _rightMouseButton = button2;
+            _middleMouseButton = button3;
             DriveButtons();
         }
 
@@ -116,8 +139,8 @@ namespace RetroCore.Machines.Amiga
             _board.CiaA.OnSerialDirectionChanged += _keyboard.ComputerPullsData;
 
             // Joysticks belong in port 2, so that port gets the first pad.
-            _port1 = AddControllerPort(ControllerPortInfo.SwitchPort(CommodoreControlPorts.Port1Id, "Control port 1 (mouse)", 2, padIndex: 1), DriveControlPorts);
-            _port2 = AddControllerPort(ControllerPortInfo.SwitchPort(CommodoreControlPorts.Port2Id, "Control port 2", 2, padIndex: 0), DriveControlPorts);
+            _port1 = AddControllerPort(ControllerPortInfo.SwitchPort(CommodoreControlPorts.Port1Id, "Control port 1 (mouse)", 3, padIndex: 1), DriveControlPorts);
+            _port2 = AddControllerPort(ControllerPortInfo.SwitchPort(CommodoreControlPorts.Port2Id, "Control port 2", 3, padIndex: 0), DriveControlPorts);
             _mouse.OnPinsChanged += pins => DriveDirections();
         }
 
@@ -175,15 +198,15 @@ namespace RetroCore.Machines.Amiga
         private static int OpenSwitches(ControllerPort port) => 0xF & ~port.State.ToSwitchBits(1, 2, 4, 8, 0);
 
         // Pin 6 is the first button, on CIA-A port A: bit 6 for port 1, bit 7 for port 2. Pin 9 is the
-        // second button, on Paula.
+        // second button and pin 5 the third, both on Paula.
         private void DriveButtons()
         {
             int low = 0;
             if (_leftMouseButton || _port1.State.IsFireDown(1)) low |= 0x40;
             if (_port2.State.IsFireDown(1)) low |= 0x80;
             _board.CiaA.SetPortAInputMask((byte)~low);
-            _board.Paula.SetButtonPins(0, false, _rightMouseButton || _port1.State.IsFireDown(2));
-            _board.Paula.SetButtonPins(1, false, _port2.State.IsFireDown(2));
+            _board.Paula.SetButtonPins(0, _middleMouseButton || _port1.State.IsFireDown(3), _rightMouseButton || _port1.State.IsFireDown(2));
+            _board.Paula.SetButtonPins(1, _port2.State.IsFireDown(3), _port2.State.IsFireDown(2));
         }
 
         // Bits 7 and 6 of CIA-A port A with no button pressed. A pressed one pulls its pin low even when

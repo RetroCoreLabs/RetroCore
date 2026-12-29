@@ -2,7 +2,16 @@
 
 The Commodore 128 — 8502 (+ Z80 for CP/M) with the MOS 8722 MMU banking, the
 40-column VIC-IIe and the 80-column VDC, twin SIDs path, dual CIAs and the IEC
-serial bus. (Package in progress — see `TODO.md`.)
+serial bus.
+
+**First start, drives, GEOS 128 and CP/M:** [the machine's help](src/Help/C128/about.md), in the program with
+`machine.help c128`.
+
+## GEOS 128
+
+GEOS 128 2.0 runs on the 40- and the 80-column screen, with mouse, two drives, a RAM disk and a printer that makes PDF
+files. The guide, from the first start to a printed page: **[GEOS.md](GEOS.md)**. The technical notes:
+[GEOS128.md](GEOS128.md).
 
 ## ROMs
 
@@ -124,18 +133,10 @@ the slot takes 8 KB.
 
 The 1571 drive ROM is described in the `RetroCore.Devices.IEC` README.
 
-## CP/M boot disks
+## CP/M
 
-The C128 runs CP/M 3.0 (CP/M Plus) on its Z80. CP/M boot-disk images for the C128
-(`.d64` / `.d71` / `.d81`) can be downloaded from the Zimmers CBM demo-disk archive:
-<https://www.zimmers.net/anonftp/pub/cbm/demodisks/c128/>
-
-Place a downloaded image under the machine's media folder
-(`<Documents>\RetroCore\Machines\C128\Disks\`) and mount it on the drive. CP/M
-boots by reading the boot sector from the drive and handing control to the Z80.
-
-Note: full CP/M boot also requires the disk drive (1571, ideally in burst mode) and
-the Z80 I/O map + the KERNAL↔Z80 hand-off — see `TODO.md` for the current status.
+CP/M 3.0 starts from its system disk to `A>`, with the drive kind `lle1571` and `z80bios.bin`: see
+[GEOS 128 and CP/M](src/Help/C128/install.md).
 
 ## 2 MHz and the picture
 
@@ -174,6 +175,9 @@ machine.iec.detach 9
 `IStorageMountable.MountFile("drive", 1, path)`. A disk cannot be mounted on a number that
 holds no drive. GEOS needs a real-ROM kind (`lle1541`, `lle1571`, `lle1581`): it loads its
 own code into the drive, which the plain kinds (`1541`, `1571`, `1581`) cannot run.
+
+A hard disk is the kind `cmdhd`, a CMD HD: how to make its disk and set it up for GEOS is in
+[GEOS.md](GEOS.md#4-hard-disk).
 
 ## Controller ports
 

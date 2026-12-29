@@ -1,5 +1,8 @@
 # RetroCore.Machines.AppleI
 
+**First start:** [the machine's help](src/Help/AppleI/about.md) has the ROM file, BASIC, tapes. In the program: `machine.help
+applei`.
+
 Apple I (1976) machine package. See `src/docs/README.md`.
 
 ## Build + test

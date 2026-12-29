@@ -378,10 +378,10 @@ namespace RetroCore.Hosting.Tests
         }
 
         [Test]
-        public void TheFaultIsReportedOncePerMachine_NotOncePerTick()
+        public void AFaultStopsTheMachine_AndContinueRunsItAgain()
         {
-            // A faulting machine faults sixty times a second. Reporting each one would flood the
-            // log, repaint the notice continuously, and steal the emulation thread to do it.
+            // The notice says the machine is stopped. 2026-12-29: an LX ran on behind it to its login,
+            // while the window still said "stopped".
             EmulationEngine engine = new EmulationEngine();
             FaultingMachine machine = new FaultingMachine();
             engine.AttachMachine(machine);
@@ -398,13 +398,27 @@ namespace RetroCore.Hosting.Tests
 
                 IDisplayChip? first = engine.ActiveDisplay;
 
-                // Let many more faulting ticks go by.
+                // Time for many more ticks.
                 System.Threading.Thread.Sleep(300);
 
-                Assert.That(machine.RunCalls, Is.GreaterThan(1),
-                    "Precondition: the loop must have kept running and kept faulting.");
-                Assert.That(engine.ActiveDisplay, Is.SameAs(first),
-                    "The notice was rebuilt on a later tick — the report is not guarded to once.");
+                Assert.That(machine.RunCalls, Is.EqualTo(1), "a stopped machine is not run");
+                Assert.That(engine.AutoRun, Is.False);
+                Assert.That(engine.ActiveDisplay, Is.SameAs(first), "the notice is made once");
+
+                // Continue: the machine runs again, and a second fault is told again.
+                engine.SetAutoRun(true);
+                clock.Restart();
+                while (machine.RunCalls < 2 && clock.ElapsedMilliseconds < 3000)
+                {
+                    System.Threading.Thread.Sleep(10);
+                }
+                Assert.That(machine.RunCalls, Is.EqualTo(2));
+                clock.Restart();
+                while (!engine.HasNotice && clock.ElapsedMilliseconds < 3000)
+                {
+                    System.Threading.Thread.Sleep(10);
+                }
+                Assert.That(engine.HasNotice, Is.True, "the second fault is reported too");
             }
             finally
             {

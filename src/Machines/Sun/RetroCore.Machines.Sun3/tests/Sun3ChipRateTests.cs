@@ -160,11 +160,11 @@ namespace RetroCore.Machines.Sun3.Tests
         {
             // 1152 x 900 at 66 Hz: Sun Field Engineer Handbook, Volume I, December 1990, monitor pages.
             Sun3Machine machine = CreateLoop("60");
-            long before = machine.Framebuffer.GetDisplayStatistics().FrameCount;
+            long before = machine.Screens.BuiltIn.GetDisplayStatistics().FrameCount;
 
             RunOneSecond(machine);
 
-            Assert.That(machine.Framebuffer.GetDisplayStatistics().FrameCount - before, Is.InRange(65, 67));
+            Assert.That(machine.Screens.BuiltIn.GetDisplayStatistics().FrameCount - before, Is.InRange(65, 67));
         }
 
         [Test]

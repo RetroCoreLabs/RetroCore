@@ -8,6 +8,7 @@
 using System.IO;
 using RetroCore.Abstractions.Machines;
 using RetroCore.CPU.RiscV;
+using RetroCore.Machines.Base.Help;
 
 namespace RetroCore.Machines.RiscV
 {
@@ -32,6 +33,7 @@ namespace RetroCore.Machines.RiscV
     /// </remarks>
     [MediaDirectory(MachineMediaType.Firmware, "opensbi", "OpenSBI v1.7 firmware: fw_jump-rv64.bin (build-guests.ps1 -Only opensbi)")]
     [MediaDirectory(MachineMediaType.Programs, "linux", "Linux kernel with its BusyBox root inside, virtio-gpu driver built in: Image (build-guests.ps1 -Only linux)")]
+    [MediaDirectory(MachineMediaType.HardDisks, "HardDisks", RiscVVirt.HardDiskFolderDescription)]
     [Machine(
         Id = "riscv64-linux-screen",
         DisplayName = "RISC-V 64 (Linux, screen)",
@@ -44,6 +46,7 @@ namespace RetroCore.Machines.RiscV
         ScreenHeight = RiscVVirt.ScreenHeight,
         CpuClockHz = RiscVVirt.ClockHz * RiscV64DebianMachine.CoreCyclesPerTick,
         Tags = new[] { "risc-v", "riscv", "rv64", "qemu-virt", "linux", "opensbi", "busybox", "virtio-gpu", "framebuffer" })]
+    [MachineHelp("RiscV")]
     public sealed class RiscV64LinuxScreenMachine : RiscVVirtDesktop
     {
         /// <summary>

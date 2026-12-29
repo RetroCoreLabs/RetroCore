@@ -12,6 +12,7 @@ using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Input;
 using RetroCore.Abstractions.Paths;
 using RetroCore.Chips.Sun;
+using RetroCore.Machines.Base;
 using NUnit.Framework;
 using RetroCore.Testing;
 
@@ -60,13 +61,24 @@ namespace RetroCore.Machines.Sun4c.Tests
         private const int PcSampleWindow = 20_000_000;
         private const int PcSampleEvery = 97;
 
+        // A host asks every graphics machine for its display. An exception there ended the whole program.
         [Test]
-        public void DisplayOption_FitsACgSix_AtTheTurboGxPlusLayout()
+        public void WithEverySlotEmpty_TheHostGetsNoDisplay_AndNoException()
+        {
+            Sun4cMachine m = new Sun4cMachine("ss1+");
+            m.ConfigureFromArgs(new[] { "--slot1=empty" });
+
+            Assert.That(m.Display, Is.Null);
+            Assert.That(((IMultiDisplayMachine)m).Displays, Is.Empty);
+        }
+
+        [Test]
+        public void SlotOption_FitsACgSix_AtTheTurboGxPlusLayout()
         {
             Sun4cMachine m = new Sun4cMachine("ss1+");
             Assert.That(m.DisplayChip, Is.InstanceOf<SunCgThree>(), "the SS1+ model's own card");
 
-            m.ConfigureFromArgs(new[] { "--display=cgsix" });
+            m.ConfigureFromArgs(new[] { "--slot1=turbogx+" });
 
             SunCgSix cg6 = (SunCgSix)m.DisplayChip!;
             Assert.That(m.Display, Is.SameAs(cg6), "the host reads the new card through Display");
@@ -80,22 +92,22 @@ namespace RetroCore.Machines.Sun4c.Tests
         }
 
         [Test]
-        public void DisplayOption_Empty_KeepsTheModelsCard()
+        public void SlotOption_Empty_KeepsTheModelsCard()
         {
             Sun4cMachine m = new Sun4cMachine("ss1+");
             object? before = m.DisplayChip;
 
-            m.ConfigureFromArgs(new[] { "--display=" });
+            m.ConfigureFromArgs(new[] { "--slot1=" });
 
             Assert.That(m.DisplayChip, Is.SameAs(before));
         }
 
         [Test]
-        public void DisplayOption_UnknownCard_Throws()
+        public void SlotOption_UnknownCard_Throws()
         {
             Sun4cMachine m = new Sun4cMachine("ss1+");
 
-            Assert.Throws<ArgumentException>(() => m.ConfigureFromArgs(new[] { "--display=cgfour" }));
+            Assert.Throws<ArgumentException>(() => m.ConfigureFromArgs(new[] { "--slot1=cgfour" }));
         }
 
         [Test]
@@ -128,13 +140,13 @@ namespace RetroCore.Machines.Sun4c.Tests
                 // Media folder first, then the option fits the cgsix.
                 Sun4cMachine first = new Sun4cMachine("ss1+");
                 first.TryLoadRomFromDirectory(root);
-                first.ConfigureFromArgs(new[] { "--display=cgsix" });
+                first.ConfigureFromArgs(new[] { "--slot1=turbogx+" });
                 Assert.That(Phys(first).ReadPhysical32(Slot1, (int)Sun4cMemorySpace.OBIO), Is.EqualTo(0xFD03_CB96u),
                     "FCode header at card offset 0");
 
                 // The option first, then the media folder.
                 Sun4cMachine second = new Sun4cMachine("ss1+");
-                second.ConfigureFromArgs(new[] { "--display=cgsix" });
+                second.ConfigureFromArgs(new[] { "--slot1=turbogx+" });
                 second.TryLoadRomFromDirectory(root);
                 Assert.That(Phys(second).ReadPhysical32(Slot1, (int)Sun4cMemorySpace.OBIO), Is.EqualTo(0xFD03_CB96u));
             }
@@ -151,7 +163,7 @@ namespace RetroCore.Machines.Sun4c.Tests
             try
             {
                 Sun4cMachine m = new Sun4cMachine("ss1+");
-                m.ConfigureFromArgs(new[] { "--display=cgsix" });
+                m.ConfigureFromArgs(new[] { "--slot1=turbogx+" });
 
                 Assert.Throws<InvalidDataException>(() => m.TryLoadRomFromDirectory(root));
             }
@@ -172,11 +184,11 @@ namespace RetroCore.Machines.Sun4c.Tests
                 m.TryLoadRomFromDirectory(root);
                 Assert.That(m.MissingScreenRom, Does.Contain(CgThreePromFile));
 
-                m.ConfigureFromArgs(new[] { "--display=cgsix" });
+                m.ConfigureFromArgs(new[] { "--slot1=turbogx+" });
                 Assert.That(m.MissingScreenRom, Is.Null, "the folder has the cgsix PROM");
 
                 Sun4cMachine without = new Sun4cMachine("ss1+");
-                without.ConfigureFromArgs(new[] { "--display=cgsix" });
+                without.ConfigureFromArgs(new[] { "--slot1=turbogx+" });
                 Assert.That(without.MissingScreenRom, Does.Contain(CardPromFile));
             }
             finally
@@ -199,10 +211,11 @@ namespace RetroCore.Machines.Sun4c.Tests
             try
             {
                 Sun4cMachine m = new Sun4cMachine("ss1+");
-                m.ConfigureFromArgs(new[] { "--display=cgsix" });
+                m.ConfigureFromArgs(new[] { "--slot1=turbogx+" });
                 m.TryLoadRomFromDirectory(root);
+                File.WriteAllBytes(Path.Combine(root, "ROMs", SunSbusScreenSlots.CgThreePromFile), new byte[SunSbusFramebuffer.CgThreePromSize]);
 
-                m.ConfigureFromArgs(new[] { "--display=cgthree" });
+                m.ConfigureFromArgs(new[] { "--slot1=cgthree" });
 
                 Assert.That(m.DisplayChip, Is.InstanceOf<SunCgThree>());
                 Assert.That(m.Display, Is.SameAs(m.DisplayChip));
@@ -218,15 +231,15 @@ namespace RetroCore.Machines.Sun4c.Tests
         // VSYNC_ is bit 8 of HCMISC, low during the vertical sync. The registers and their values for
         // 1152x900 are those of SunCgSixTests.Thc_Vsync_IsLowOnLinesTwoToFive_At1152x900.
         [TestCase("ipx", "")]
-        [TestCase("ss2", "cgsix")]
-        [TestCase("ss2", "cgsix cgthree cgsix")]
+        [TestCase("ss2", "turbogx+")]
+        [TestCase("ss2", "turbogx+ cgthree turbogx+")]
         public void CgSix_VerticalSync_ComesAndGoesWithTheMachinesTime(string configId, string cards)
         {
             Sun4cMachine m = new Sun4cMachine(configId);
             string[] fitted = cards.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             for (int i = 0; i < fitted.Length; i++)
             {
-                m.ConfigureFromArgs(new[] { "--display=" + fitted[i] });
+                m.ConfigureFromArgs(new[] { "--slot1=" + fitted[i] });
             }
 
             uint thc = (configId == "ipx" ? 0xFE00_0000u : Slot1) + 0x30_1000u;
@@ -285,7 +298,7 @@ namespace RetroCore.Machines.Sun4c.Tests
             // The SS1+ PROM (ROM Rev. 1.3) reads the card PROM, so the card is no longer an
             // "Unknown device", but stops at FCode token 0xCA (external-token, card offset 0x25C)
             // with "Unimplemented FCode token": this TurboGX+ FCode needs a newer OpenBoot.
-            BootReport r = Boot(new Sun4cSS1PlusMachine(), "ss1plus", turboGxInSlot1: true, BootInstructions16MB);
+            BootReport r = Boot(new Sun4cMachine("ss1+"), "ss1plus", turboGxInSlot1: true, BootInstructions16MB);
 
             Assert.That(r.Fault, Is.Null, r.Text);
             Assert.That(r.Ttya, Does.Not.Contain("Unknown device in Sbus slot#1"), r.Text);
@@ -317,6 +330,67 @@ namespace RetroCore.Machines.Sun4c.Tests
             // a PNG and measured; it replaces the screenshot the README shows once it passes.
             FrameProof.AssertShowsSomething(m.Display, $"sun4c-{model}-openboot29-turbogxplus", BannerShare,
                 screenshot: $"{model}-openboot29-turbogxplus");
+        }
+
+        [Test]
+        public void ANewMachine_HoldsTheCardsItsSettingsShow()
+        {
+            SunScreenSlotCheck.TheStandardCardsAreThoseOfTheSettings(new Sun4cMachine(), 1, 2, 3);
+            SunScreenSlotCheck.TheStandardCardsAreThoseOfTheSettings(new Sun4cSS1Machine(), 1, 2, 3);
+            SunScreenSlotCheck.TheStandardCardsAreThoseOfTheSettings(new Sun4cSS1PlusMachine(), 1, 2, 3);
+            SunScreenSlotCheck.TheStandardCardsAreThoseOfTheSettings(new Sun4cIPCMachine(), 1, 2);
+            SunScreenSlotCheck.TheStandardCardsAreThoseOfTheSettings(new Sun4cIPXMachine(), 1, 2);
+        }
+
+        /// <summary>
+        /// Several screens at once: the boot PROM writes on the one the machine calls its first, and on
+        /// no other.
+        /// </summary>
+        /// <param name="model">The model.</param>
+        /// <param name="cards">The slot options.</param>
+        /// <param name="first">The name of the first screen.</param>
+        [TestCase("ss1", "--slot2=turbogx+", "cgthree (slot 1)")]
+        [TestCase("ss1", "--slot1=empty --slot2=turbogx+ --slot3=cgthree", "TurboGX+ (slot 2)")]
+        [TestCase("ss1+", "--slot1=empty --slot2=cgthree --slot3=cgthree", "cgthree (slot 2)")]
+        [TestCase("ss2", "--slot2=turbogx+", "cgthree (slot 1)")]
+        [TestCase("ss2", "--slot1=empty --slot2=turbogx+ --slot3=cgthree", "TurboGX+ (slot 2)")]
+        [TestCase("ipc", "--slot2=cgthree", "cgthree (slot 2)")]
+        [TestCase("ipx", "--slot1=cgthree --slot2=turbogx+", "cgthree (slot 1)")]
+        [Explicit("Boots each PROM to the end of its power-on test (300 million instructions with 16 MB, 1.5 billion with 32 MB); run by name.")]
+        public void WithSeveralScreens_ThePromWritesOnTheFirst(string model, string cards, string first)
+        {
+            Sun4cMachine m = model switch
+            {
+                "ss1" => new Sun4cSS1Machine(),
+                "ss1+" => new Sun4cSS1PlusMachine(),
+                "ipc" => new Sun4cIPCMachine(),
+                "ipx" => new Sun4cIPXMachine(),
+                _ => new Sun4cMachine(),
+            };
+            Assert.That(m.TryLoadRomFromDirectory(RetroCorePaths.GetMachineHome("Sun4c")), Is.True);
+            m.ConfigureFromArgs(cards.Split(' '));
+            m.Reset();
+            IMultiDisplayMachine screens = m;
+
+            long left = model is "ss2" or "ipx" ? BootInstructions32MB : BootInstructions16MB;
+            while (left > 0)
+            {
+                left -= m.Run(1_000_000);
+            }
+
+            StringBuilder lit = new StringBuilder();
+            string? drawnOn = null;
+            for (int i = 0; i < screens.Displays.Count; i++)
+            {
+                int dots = SunScreenSlotCheck.DrawnDots(screens.Displays[i]);
+                lit.Append(screens.ScreenName(i)).Append(": ").Append(dots).Append(" dots; ");
+                if (dots < 5000) continue;
+                drawnOn = drawnOn == null ? screens.ScreenName(i) : drawnOn + " and " + screens.ScreenName(i);
+            }
+            TestContext.Out.WriteLine(lit);
+            Assert.That(drawnOn, Is.EqualTo(first), lit.ToString());
+            Assert.That(screens.ScreenName(0), Is.EqualTo(first));
+            Assert.That(m.Display, Is.SameAs(screens.Displays[0]));
         }
 
         // The model as it is sold here: its own cgthree in slot 1, with the card's own PROM. The boot
@@ -432,7 +506,7 @@ namespace RetroCore.Machines.Sun4c.Tests
         private static BootReport Boot(Sun4cMachine m, string tag, bool turboGxInSlot1, int instructions)
         {
             string root = RetroCorePaths.GetMachineHome("Sun4c");
-            if (turboGxInSlot1) m.ConfigureFromArgs(new[] { "--display=cgsix" });
+            if (turboGxInSlot1) m.ConfigureFromArgs(new[] { "--slot1=turbogx+" });
 
             // The PROMs are not kept in the repository. The model's own boot PROM is asked for
             // through the ROM lookup, which fails the test naming the file and the folder when it

@@ -74,7 +74,7 @@ namespace RetroCore.Desktop.Tests
             MachineBase machine = Attach(typeof(Sun4cSS1Machine));
 
             Assert.That(machine.HasMissingRequiredRoms, Is.False);
-            Assert.That(machine.RomReport, Has.Count.EqualTo(1), "the ROM button has its slot");
+            Assert.That(machine.RomReport, Has.Count.EqualTo(3), "the ROM button has the boot PROM and the ROMs of the two screen cards");
         }
 
         private static MachineBase Attach(Type type)

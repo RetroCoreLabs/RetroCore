@@ -29,6 +29,7 @@ namespace RetroCore.Chips.Commodore.Agnus
         private readonly RegisterWriter _write;
         private readonly AmigaBeam _beam;
         private readonly Blitter _blitter;
+        private readonly int _lowestWithDanger;
 
         private uint _location1;
         private uint _location2;
@@ -39,12 +40,14 @@ namespace RetroCore.Chips.Commodore.Agnus
         private bool _skipNext;
         private Step _step;
 
-        public Copper(ChipMemory memory, RegisterWriter write, AmigaBeam beam, Blitter blitter)
+        public Copper(ChipMemory memory, RegisterWriter write, AmigaBeam beam, Blitter blitter, bool enhanced)
         {
             _memory = memory;
             _write = write;
             _beam = beam;
             _blitter = blitter;
+            // Appendix C, "Interpretational Differences": the enhanced chips have no limit then.
+            _lowestWithDanger = enhanced ? 0 : 0x40;
         }
 
         public void Reset()
@@ -137,7 +140,7 @@ namespace RetroCore.Chips.Commodore.Agnus
             // Registers below $80 only with CDANG, below $40 never on the original chips (manual,
             // appendix B). A MOVE that is refused stops the copper until it is started again (not in
             // the Commodore manuals).
-            if (offset < 0x40 || (offset < 0x80 && !_danger))
+            if (offset < (_danger ? _lowestWithDanger : 0x80))
             {
                 _step = Step.Stopped;
                 return;

@@ -65,7 +65,6 @@ What you should see in the overlay after pressing F12 on first launch:
 
 ```
 RetroCoreLabs retrocore-cli — press F12 to toggle the CLI.
-Font: fonts\FiraMono-Regular.ttf
 Try: help, version, machine.list, machine.start {dragon32|applei|appleii|tiki100}, dap.status, exit.
 Apple II needs a ROM — drop apple.rom / APPLE2E.ROM into
   <RetroCore home>\Machines\AppleII\ROMs\  or pass
@@ -81,10 +80,6 @@ Attached machines auto-run; their framebuffer renders underneath the overlay.
 
 cli> _
 ```
-
-The `Font:` line confirms which TTF the resolver picked — Fira Mono
-from `fonts/` if present, otherwise Consolas / Lucida Console from
-`C:\Windows\Fonts\`.
 
 Press **F12** to close the overlay (the window stays up and the
 machine's framebuffer fills the view). **F12** again re-opens the
@@ -349,14 +344,8 @@ down.
 
 ### Font
 
-Drop any `.ttf` file into the repo-local `fonts/` directory
-(alphabetical first match wins) or pass `--font`:
-
-```
-run-retrocore-cli.bat --font "C:\path\to\YourFont.ttf"
-```
-
-
+The command line in the window uses the letters inside the program (the Tandberg TDV 2200
+terminal's, 8 x 16 dots). It needs no font file; `--font` is accepted and has no effect.
 
 ### Adding more machines
 
@@ -389,8 +378,6 @@ in the output directory before running reflection discovery, so a
 | `machine.list` is empty | A machine package with a `[Machine]` class isn't referenced by the demo or isn't alongside the exe. Check `src/Apps/RetroCore.Cli/bin/Release/net9.0/` for the DLL. Adding a `<ProjectReference>` is the normal path. |
 | `dap.start` says `already bound to port N` | A previous `dap.start` already bound the listener. Call `dap.stop` first, or use a different port. |
 | Can't rebuild — "file is locked by retrocore-cli (pid)" | The running demo window has the DLLs open. Close it (click the X or type `exit` in the overlay) then retry. |
-| Window appears but the overlay looks wrong (no text, garbled glyphs) | The resolved TTF didn't load. Check the `Font:` line in the initial scrollback and verify the path exists. Pass `--font` explicitly if needed. |
-| Build fails with "No TTF font found" | No `.ttf` in `fonts/` and the demo couldn't find `consola.ttf` / `lucon.ttf` / `DejaVuSansMono.ttf` / `Menlo.ttc`. Either drop a `.ttf` in `fonts/` or pass `--font`. |
 | `h` + Tab shows too many candidates | Pre-fix was reported and fixed — ensure you're on the latest build. Prefix-only completion means only `help` should appear for `h`. |
 | Nordic `;` / `:` types wrong chars on Dragon/Tiki | Make sure you're in `input.mode text` (default). In `input.mode matrix` the physical key position is sent, which on a Nordic layout presses the wrong cell. |
 | Pasted text loses characters on Dragon/Tiki | The matrix's `OwnColumnObservationsRequired` + `IdleScansBetweenPresses` should be correctly tuned (Dragon = 5/8). Raise those values in the concrete keyboard class if your BASIC rom scans slower than expected. |

@@ -3,7 +3,7 @@
 > See [`src/machine-run.md`](../../machine-run.md) for the full inventory of machine-launch entry points, and the `src/Makefile` for `make sdl2` / `make sdl2-<id>` shortcuts.
 
 retrocore-cli is RetroCore without the desktop windows: the same machines, the same home and
-settings folders and the same commands as the desktop app (`retrocore`), in one SDL2 window with
+settings folders and the same commands as the desktop app (`retrocore`), in one SDL3 window with
 a command line that drops down over the picture (F12). It is built from the same shared code as
 the desktop app (`RetroCore.Hosting.Machines`), so a machine starts the same way in both.
 
@@ -129,8 +129,8 @@ machine's own `startup-<id>.cli`.
 retrocore-cli and the desktop app read their start options with one shared piece of code
 (`StartOptions` in `RetroCore.Hosting.Machines`), so every option exists in both and means the same.
 `retrocore-cli --help` and `retrocore --help` print the same list, each with its own notes: an option
-that does nothing in one program is accepted there and the help says so (`--font` in the desktop
-app, `--demozoo-key` here).
+that does nothing in one program is accepted there and the help says so (`--demozoo-key`
+here, `--font` in both).
 
 A start option with a wrong or missing value (`--speed fast`, `--dap=47x1`, `--machine` with no id,
 a `--script` or `--font` file that is not there, `--setup` without `--machine`, an unknown
@@ -163,8 +163,9 @@ reported and logging goes to the console.
 
 retrocore-cli reads and writes the desktop app's settings files in the home's `Settings` folder:
 `config.json` (the machine used last, the favourites, the recent list; a machine started here is
-recorded there as in the desktop app) and `preferences.txt` (the speed choice, the DAP and MCP ports
-and the log choices). Only the keys it uses are changed; everything else in the files is kept.
+recorded there as in the desktop app) and `preferences.txt` (the speed choice, the DAP and MCP ports,
+the log choices, and when the machine takes the mouse: `mouse-capture=click`, `move` or `never`, chosen
+in the desktop app under Settings, Machines; `mouse.capture` changes it for one run). Only the keys it uses are changed; everything else in the files is kept.
 
 The same `settings` commands work in the desktop app's console. There they change the desktop app's
 own settings in memory and save them at once, as its menus do, so its next save keeps the change.
@@ -256,6 +257,7 @@ the ones the desktop app saves (`Machines/<folder>/Setups/<board>/<setup>/`).
 | `machine.setup.list` | | The setups of the selected board; `*` marks the one in use |
 | `machine.setup.show [name]` | | What a setup holds |
 | `machine.setup.load NAME [--restart]` | | Put a setup in use; the machine gets it at the next build, at once with `--restart` |
+| `machine.option [NAME] [VALUE] [--restart]` | | Show the machine's options, or change one; `machine.setup.save` keeps the change |
 | `machine.setup.save` / `saveas NAME` / `rename OLD NEW` / `delete NAME` | | Keep and tidy setups |
 
 A setup name is unique only within its board. An unknown name stops the start with an error
@@ -337,7 +339,17 @@ machine.iec.detach 8                   # take the device away; the number is the
 
 Valid addresses: **drives 8-11**, the **CMD HD 8-30**, **printers 4-7** (the error message names
 the range if you pick a bad one). `machine.iec.list` shows the kinds this machine takes. Attaching a kind does not insert
-media — follow up with `machine.mount drive <path> --unit <n>`.
+media — follow up with `machine.mount drive <path> --unit <n>`. A disk mounted at the command line goes
+into the machine's settings, as in the window, and `machine.setup.save` keeps it; with `--keep false` it is in for this run only.
+
+A CMD HD on device 9, with a new disk of its own:
+
+```
+machine.iec.attach 9 cmdhd
+machine.newdisk drive "hd.dhd" --unit 1 --size HD-20
+machine.mount drive "hd.dhd" --unit 1
+machine.iec.press 9 install            # a button of the drive; without a name: lists them
+```
 
 Captured printer output is transport-neutral (`machine.print.*` works for IEC, serial,
 or parallel printers alike):
@@ -408,21 +420,27 @@ steps (scopes, `.mcp.json`, `/mcp` verification) are in
 
 ## Font
 
-Defaults to `C:\Windows\Fonts\consola.ttf` (Consolas) with a fallback
-to `lucon.ttf` (Lucida Console). To use a different font:
+The command line in the window is drawn with letters inside the program: the font of the Tandberg
+TDV 2200 terminal, 8 x 16 dots (`Sdl2TextPainter` in `RetroCore.UI.Sdl2`). No font file and no
+other library is needed. `--font` is still accepted, so old scripts work, and has no effect.
 
-```
-run-retrocore-cli.bat --font "C:\path\to\font.ttf"
-```
+## What it takes from the computer
 
-On non-Windows hosts, pass `--font <path.ttf>` explicitly.
+retrocore-cli is one file. A publish for a system (`dotnet publish -c Release -r linux-x64`) has the
+.NET runtime and SDL3 (window, sound, keys, game pads) inside. These libraries are not inside; without one of them the program runs on:
+
+| Library | Needed for | Without it |
+|---|---|---|
+| the X11 libraries (Linux: libX11, libXext; Debian and Ubuntu: `sudo apt install libx11-6 libxext6`) | the window | a message, and the program goes on in the terminal, as with `--console` |
+| a sound library (Linux: ALSA; Debian: `sudo apt install libasound2t64`) | sound | a message, and the machine runs without sound |
+| libpcap (Linux, macOS), Npcap (Windows) | `net=pcap`, the emulated network card on a real one | a message, and the machine runs without that network; `net=nat` needs nothing |
 
 ## How it is built
 
-- `Cli.Hosts.Sdl2` draws the command line with SDL2 and SDL2_ttf; the Cli framework takes no
+- `RetroCore.UI.Sdl2` draws the command line with SDL3 (the project keeps its old name) and the letters of `RetroCore.Chips.Terminal`; the Cli framework takes no
   other SDL binding.
 - `Sdl2OverlayState` splits the keyboard: F12 toggles, printable input comes from
-  `SDL_TEXTINPUT`, navigation keys from `SDL_KEYDOWN`.
+  `SDL_EVENT_TEXT_INPUT`, navigation keys from `SDL_EVENT_KEY_DOWN`.
 - `Sdl2ScrollbackSink` routes `ICommandOutputSink` writes into a tagged `ScrollbackBuffer` so
   the text can be coloured by source (command output, user echo, error, trace).
 - `CliIntegrationBootstrap.Create` wires the whole Cli stack (registry, dispatcher, session,

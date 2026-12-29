@@ -6,6 +6,9 @@
 //
 
 using System;
+using System.Collections.Generic;
+using RetroCore.Abstractions.Machines;
+using RetroIO.Network.Ethernet;
 
 namespace RetroCore.Machines.Base.Network
 {
@@ -85,9 +88,45 @@ namespace RetroCore.Machines.Base.Network
         public const string Nat = "nat";
 
         /// <summary>
-        /// Every accepted <c>net</c> value, in the form a <c>[MachineOption]</c> Values list takes.
+        /// Every choice of the <c>net</c> option, in the form a <c>[MachineOption]</c> Values list
+        /// takes. With <see cref="NetValueLabels"/>, <see cref="NetValueDescriptions"/> and
+        /// <see cref="NetValueParameters"/> a configuration window shows a list and one field per
+        /// value the choice needs.
         /// </summary>
-        public const string NetValues = None + "|" + Nat + "|" + Pcap + "|" + Udp + "|" + Listen + "|" + Hub;
+        public const string NetValues = None + "|" + Nat + "|" + Tap + "|" + Pcap + "|" + Tcp + "|" + Listen + "|" + Hub + "|" + Udp;
+
+        /// <summary>The plain-words name of each choice, for the list.</summary>
+        public const string NetValueLabels =
+            "none=No network|nat=Built-in router (nat)|tap=Network card made on Linux (tap)|pcap=Real network card (pcap)"
+            + "|tcp=Connect to another emulator (tcp)|listen=Wait for another emulator (listen)|hub=Hub for several emulators (hub)|udp=Several emulators without a hub (udp)";
+
+        /// <summary>What each choice is, in plain words, under its name in the list.</summary>
+        public const string NetValueDescriptions =
+            "none=The network cable is not connected."
+            + "|nat=The guest reaches the internet and this computer. Address 10.0.2.15, gateway 10.0.2.2, name server 10.0.2.3. Nothing to set up."
+            + "|tap=This computer and the guest reach each other on every port. Linux only; the card is made once with sudo."
+            + "|pcap=The guest is on the real network. Needs a wired card and a pcap driver; pick the card in net-device."
+            + "|tcp=A cable to one other emulator, or to a hub, on this or another computer."
+            + "|listen=The other end of tcp: waits for one emulator."
+            + "|hub=Any number of emulators connect to this one with tcp."
+            + "|udp=Emulators on the same local network, by multicast.";
+
+        /// <summary>
+        /// The values the choices need: one field each in a configuration window. The defaults are
+        /// the ones the links take when the text leaves them out (port 3094, group 239.3.9.4).
+        /// </summary>
+        public const string NetValueParameters =
+            "tap=card:Name of the card:text"
+            + "|tcp=host:Computer (name or address):text;port:Port number:int:1:65535:3094"
+            + "|listen=port:Port number:int:1:65535:3094"
+            + "|hub=port:Port number:int:1:65535:3094"
+            + "|udp=group:Multicast group:text:239.3.9.4;port:Port number:int:1:65535:3094";
+
+        /// <summary>The <c>net</c> choice for a Linux TAP card (<see cref="TapPrefix"/>).</summary>
+        public const string Tap = "tap";
+
+        /// <summary>The <c>net</c> choice for a TCP link to another emulator or a hub (<see cref="TcpPrefix"/>).</summary>
+        public const string Tcp = "tcp";
 
         /// <summary>
         /// The <c>net</c> value for a link to other emulators by UDP multicast on the local
@@ -112,13 +151,13 @@ namespace RetroCore.Machines.Base.Network
         /// The start of a <c>net</c> value that connects to another emulator, or to a hub:
         /// <c>tcp:HOST</c> or <c>tcp:HOST:PORT</c>.
         /// </summary>
-        public const string TcpPrefix = "tcp:";
+        public const string TcpPrefix = Tcp + ":";
 
         /// <summary>
         /// The start of a <c>net</c> value for a Linux TAP interface that an admin made once for
         /// this user: <c>tap:IFNAME</c>. RetroCore only opens it (host-networking-design.md 5.1).
         /// </summary>
-        public const string TapPrefix = "tap:";
+        public const string TapPrefix = Tap + ":";
 
         /// <summary>
         /// The part of the <c>net</c> help every machine shares: what nat does, and what pcap
@@ -156,6 +195,37 @@ namespace RetroCore.Machines.Base.Network
                 return TapPrefix + trimmed.Substring(TapPrefix.Length).Trim();
             }
             return lower;
+        }
+
+        /// <summary>
+        /// Says that the card of a <c>tap:</c> value is not on this computer, with the commands that
+        /// make it.
+        /// </summary>
+        /// <remarks>
+        /// Only for a card that is not there. One that is there and cannot be opened (another program
+        /// has it, it belongs to another user) has a reason of its own, which the backend gives.
+        /// </remarks>
+        /// <param name="net">The <c>net</c> value, as <see cref="Normalise"/> gives it.</param>
+        /// <param name="problem">The text, the commands on a line each, when the card is not there.</param>
+        /// <returns><c>true</c> when it is a <c>tap:</c> value and the card is not there.</returns>
+        public static bool TryDescribeMissingCard(string net, out string problem)
+        {
+            problem = string.Empty;
+            if (!OperatingSystem.IsLinux() || !net.StartsWith(TapPrefix, StringComparison.Ordinal))
+            {
+                return false;
+            }
+            // Linux lists every network card as an entry of this folder.
+            string card = net.Substring(TapPrefix.Length);
+            if (System.IO.Directory.Exists("/sys/class/net/" + card))
+            {
+                return false;
+            }
+            problem = "The network card " + card + " does not exist on this computer. Make it in a terminal, then start the machine again:\n"
+                + "sudo ip tuntap add dev " + card + " mode tap user $USER\n"
+                + "sudo ip addr add 192.168.210.1/24 dev " + card + "\n"
+                + "sudo ip link set " + card + " up";
+            return true;
         }
 
         /// <summary>
@@ -245,6 +315,81 @@ namespace RetroCore.Machines.Base.Network
         }
 
         /// <summary>
+        /// Puts the network a machine runs with over its saved options, so that a window shows it and a
+        /// setup keeps it, however it was set: a <c>net.*</c> command, <c>--net</c> or the window.
+        /// </summary>
+        /// <param name="machine">
+        /// The running machine. One without a <c>net</c> option leaves the list as it is.
+        /// </param>
+        /// <param name="options">
+        /// The saved options by name; changed in place.
+        /// </param>
+        /// <returns>
+        /// The options that changed, each as <c>name = value</c>.
+        /// </returns>
+        /// <remarks>
+        /// Port forwards go with <c>net=nat</c> only: with another network they are taken out, because
+        /// the machine would refuse them at its next start. The setup has one network for all cards that
+        /// have none of their own: when those differ, nothing is put over.
+        /// </remarks>
+        public static List<string> PutRunningOver(MachineBase machine, Dictionary<string, string> options)
+        {
+            if (machine == null) throw new ArgumentNullException(nameof(machine));
+            if (options == null) throw new ArgumentNullException(nameof(options));
+            List<string> changed = new List<string>();
+            EthernetConnection? card = machine.Ethernet.CardOfTheSetup;
+            string? net = card?.NetSetting;
+            if (card == null || net == null || !HasNetOption(machine))
+            {
+                return changed;
+            }
+            options.TryGetValue(Net, out string? savedNet);
+            if (Normalise(string.IsNullOrWhiteSpace(savedNet) ? None : savedNet) != net)
+            {
+                Put(options, Net, net, changed);
+            }
+            if (net == Pcap)
+            {
+                Put(options, NetDevice, card.NetDeviceSetting, changed);
+            }
+            if (net == Nat && !machine.Ethernet.HasOneCardForTheSetup)
+            {
+                // The rules are for one card, and the setup does not say which.
+                return changed;
+            }
+            string forwards = string.Empty;
+            if (net == Nat && card.Backend is IEthernetPortForwarding nat)
+            {
+                forwards = string.Join(MachineOptionParser.RepeatableSeparator, nat.GetForwards());
+            }
+            options.TryGetValue(NetForward, out string? savedForwards);
+            if (!PortForwardOptions.SameRules(savedForwards, forwards))
+            {
+                Put(options, NetForward, forwards, changed);
+            }
+            return changed;
+        }
+
+        /// <summary>
+        /// Whether a machine has the <c>net</c> option, so that its setup can hold a network.
+        /// </summary>
+        /// <param name="machine">
+        /// The machine.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> when it has.
+        /// </returns>
+        public static bool HasNetOption(MachineBase machine)
+        {
+            IReadOnlyList<MachineOptionDescriptor> options = MachineOptionParser.GetOptions(machine.GetType());
+            for (int i = 0; i < options.Count; i++)
+            {
+                if (options[i].Name == Net) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
         /// Reads one command-line argument if it is <c>--net-card=</c>.
         /// </summary>
         /// <param name="arg">The argument.</param>
@@ -274,6 +419,16 @@ namespace RetroCore.Machines.Base.Network
         }
 
         // ── Private methods ──
+
+        // An empty value is the default: it is not written.
+        private static void Put(Dictionary<string, string> options, string name, string value, List<string> changed)
+        {
+            options.TryGetValue(name, out string? before);
+            if ((before ?? string.Empty) == value) return;
+            if (value.Length == 0) options.Remove(name);
+            else options[name] = value;
+            changed.Add(name + " = " + (value.Length == 0 ? "(none)" : value.Replace(MachineOptionParser.RepeatableSeparator.ToString(), ", ")));
+        }
 
         private static bool HasName(string net, string name)
         {

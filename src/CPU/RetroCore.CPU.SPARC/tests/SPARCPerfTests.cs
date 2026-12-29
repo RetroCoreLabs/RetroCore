@@ -97,7 +97,8 @@ public class SPARCPerfTests
         cpu.TracingEnabled = true;
         cpu.EnableTraceRingBuffer(capacity: 500);
 
-        for (int i = 0; i < 50_000; i++)
+        // By the processor time of the thread, so that other work on the computer does not fail the test.
+        double ips = PerfHarness.MeasurePerSecond(() =>
         {
             cpu.ExecuteOne();
             if (cpu.State.PC >= ProgramBase + 16 || cpu.State.PC < ProgramBase)
@@ -105,23 +106,9 @@ public class SPARCPerfTests
                 cpu.State.PC = ProgramBase;
                 cpu.State.NPC = ProgramBase + 4;
             }
-        }
-
-        System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
-        for (int i = 0; i < InstructionCount; i++)
-        {
-            cpu.ExecuteOne();
-            if (cpu.State.PC >= ProgramBase + 16 || cpu.State.PC < ProgramBase)
-            {
-                cpu.State.PC = ProgramBase;
-                cpu.State.NPC = ProgramBase + 4;
-            }
-        }
-        sw.Stop();
-
-        double ips = InstructionCount / sw.Elapsed.TotalSeconds;
+        }, InstructionCount, warmupIterations: 50_000);
         TestContext.Out.WriteLine(
-            $"[SPARC perf] Overhead_RealGenericTracer_Ring500: {InstructionCount:N0} instr in {sw.Elapsed.TotalMilliseconds:F1} ms = {ips:N0} instr/sec ({sw.Elapsed.TotalMilliseconds * 1_000_000.0 / InstructionCount:F2} ns/instr)");
+            $"[SPARC perf] Overhead_RealGenericTracer_Ring500: {InstructionCount:N0} instr = {ips:N0} instr/sec by processor time ({1e9 / ips:F2} ns/instr)");
         Assert.That(ips, Is.GreaterThan(300_000),
             "Generic tracer + 500-ring debug path must clear 300K instr/sec; falling below signals per-line reflection crept back in.");
     }

@@ -79,6 +79,36 @@ public sealed class ThemeManager
         }
     }
 
+    // ── Mouse ───────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Told when <see cref="MouseTake"/> changes.
+    /// </summary>
+    /// <param name="take">The new choice.</param>
+    public delegate void MouseTakeChangedHandler(RetroCore.Hosting.Machines.Input.MouseTake take);
+
+    /// <summary>
+    /// Raised when <see cref="MouseTake"/> changes, so the running machine follows at once.
+    /// </summary>
+    public event MouseTakeChangedHandler? MouseTakeChanged;
+
+    private RetroCore.Hosting.Machines.Input.MouseTake _mouseTake;
+
+    /// <summary>
+    /// When the machine takes the mouse (key <c>mouse-capture</c>, on a click when nothing is saved).
+    /// Set in Settings, Machines; <c>mouse.capture</c> changes it for this run only.
+    /// </summary>
+    public RetroCore.Hosting.Machines.Input.MouseTake MouseTake
+    {
+        get => _mouseTake;
+        set
+        {
+            if (_mouseTake == value) return;
+            _mouseTake = value;
+            MouseTakeChanged?.Invoke(value);
+        }
+    }
+
     // ── Run speed ───────────────────────────────────────────────────
 
     /// <summary>
@@ -617,6 +647,7 @@ public sealed class ThemeManager
             writer.WriteLine($"mcp-port={McpPort}");
             writer.WriteLine($"full-speed={FullSpeed}");
             writer.WriteLine($"keyboard-key-names={KeyNamesOnHover}");
+            writer.WriteLine($"{RetroCore.Hosting.Machines.Input.MouseTakes.PreferenceKey}={RetroCore.Hosting.Machines.Input.MouseTakes.Word(MouseTake)}");
             writer.WriteLine($"speed-percent={SpeedPercent}");
             writer.WriteLine($"memory-limit-mb={MemoryLimitMegabytes}");
             writer.WriteLine($"demozoo-key={DemozooApiKey}");
@@ -698,6 +729,8 @@ public sealed class ThemeManager
                     FullSpeed = string.Equals(value, "True", StringComparison.OrdinalIgnoreCase);
                 else if (key == "keyboard-key-names")
                     KeyNamesOnHover = string.Equals(value, "True", StringComparison.OrdinalIgnoreCase);
+                else if (key == RetroCore.Hosting.Machines.Input.MouseTakes.PreferenceKey && RetroCore.Hosting.Machines.Input.MouseTakes.TryParse(value, out RetroCore.Hosting.Machines.Input.MouseTake take))
+                    MouseTake = take;
                 else if (key == "speed-percent" && int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int sp) && sp > 0)
                     SpeedPercent = RetroCore.Machines.Base.MachineBase.ClampSpeedPercent(sp);
                 else if (key == "memory-limit-mb" && RetroCore.Common.Memory.MemoryLimitMonitor.TryParseLimit(value, out int ml))

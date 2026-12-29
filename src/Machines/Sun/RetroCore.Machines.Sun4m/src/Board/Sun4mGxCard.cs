@@ -12,11 +12,11 @@ using RetroCore.SystemBus;
 namespace RetroCore.Machines.Sun4m
 {
     /// <summary>
-    /// The GX (a cgsix) in a Sun-4m SBus slot: on the LX's board, or the TurboGX+ card.
+    /// The GX (a cgsix) on the LX's board, in an SBus slot.
     /// </summary>
     /// <remarks>
-    /// The registers, the video memory and the card's own FCode PROM are
-    /// <see cref="SunSbusFramebuffer"/>, shared with the Sun-4c. The THC raster counters run from
+    /// The registers and the video memory are <see cref="SunSbusFramebuffer"/>, shared with the cards
+    /// (<see cref="SunSbusScreenSlots"/>). Its driver is in the boot PROM. The THC raster counters run from
     /// the machine's emulated time; without it a wait for vertical sync never ends. One tick per
     /// frame sets the new-frame latch the host publishes on.
     /// </remarks>
@@ -46,12 +46,9 @@ namespace RetroCore.Machines.Sun4m
         /// <param name="name">
         /// The card's name, which is also the chip's place in the chip list.
         /// </param>
-        /// <param name="promSize">
-        /// The size of the card's own FCode PROM, or 0 for a GX whose driver is in the boot PROM.
-        /// </param>
-        public Sun4mGxCard(uint slotBase, uint vramBytes, string name, int promSize = 0)
+        public Sun4mGxCard(uint slotBase, uint vramBytes, string name)
         {
-            _card = SunSbusFramebuffer.CreateCgSix(slotBase, promSize == 0 ? "cgsix (on board)" : "cgsix", promSize, vramBytes);
+            _card = SunSbusFramebuffer.CreateCgSix(slotBase, "cgsix (on board)", promSize: 0, vramBytes);
             _gx = (SunCgSix)_card.Chip;
             _name = name;
         }
@@ -64,11 +61,6 @@ namespace RetroCore.Machines.Sun4m
         /// </summary>
         public SunCgSix Gx => _gx;
 
-        /// <summary>
-        /// True when the card takes an FCode PROM and has none yet.
-        /// </summary>
-        public bool NeedsProm => _card.NeedsProm;
-
         /// <inheritdoc/>
         public void Install(Sun4mSbusSlot slot, SpaceMemoryBuilder space0)
         {
@@ -77,25 +69,6 @@ namespace RetroCore.Machines.Sun4m
             space0
                 .Chip(_gx, _name)
                 .Device(_card.VideoMemory, $"{_name} video memory");
-        }
-
-        /// <summary>
-        /// Fits the card's own FCode PROM, on a bus that is built already: the host names its
-        /// media folder only after it has built the machine.
-        /// </summary>
-        /// <param name="image">
-        /// The PROM contents.
-        /// </param>
-        /// <param name="source">
-        /// Where the image came from, for an error message.
-        /// </param>
-        /// <param name="space0">
-        /// The CPU's view of the physical space the slot is in.
-        /// </param>
-        public void FitProm(byte[] image, string source, MemoryMapper space0)
-        {
-            _card.FitProm(image, source);
-            space0.InstallDevice(_card.Prom!, $"{_name} FCode PROM");
         }
 
         /// <inheritdoc/>

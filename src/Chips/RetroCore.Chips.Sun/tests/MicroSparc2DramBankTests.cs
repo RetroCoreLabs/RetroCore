@@ -164,6 +164,27 @@ namespace RetroCore.Chips.Sun.Tests
         }
 
         [Test]
+        public void ADebuggerWrite_ChangesTheByteOnly()
+        {
+            _oddParity = true;
+            MicroSparcMemoryDataBus dataBus = new MicroSparcMemoryDataBus();
+            MicroSparc2DramBank bank = new MicroSparc2DramBank("bank 0", 0, new byte[8 << 20], dataBus, () => _storeSize, () => _parity, () => _oddParity);
+            MicroSparc2DramBank empty = Bank(1, null, dataBus);
+            WriteWord(bank, 0x0000_0100u, 0xAABB_CCDDu);
+            _storeSize = MicroSparc2DramBank.DebuggerWrite;
+
+            _parity = true;
+            bank.WriteByte(0x0000_0101u, 0x11);
+            Assert.DoesNotThrow(() => bank.WriteByte(0x0000_0200u, 0x22), "a word never written");
+            empty.WriteByte(0x0200_0000u, 0x33);
+
+            _parity = false;
+            Assert.That(ReadWord(empty, 0x0200_0000u), Is.EqualTo(0xAABB_CCDDu), "the lines still hold the last store");
+            _parity = true;
+            Assert.That(ReadWord(bank, 0x0000_0100u), Is.EqualTo(0xAA11_CCDDu), "and its parity is still right");
+        }
+
+        [Test]
         public void AFittedBankWithNoParitySense_ThrowsOnACheckedRead()
         {
             MicroSparc2DramBank bank = Bank(0, new byte[8 << 20], new MicroSparcMemoryDataBus());

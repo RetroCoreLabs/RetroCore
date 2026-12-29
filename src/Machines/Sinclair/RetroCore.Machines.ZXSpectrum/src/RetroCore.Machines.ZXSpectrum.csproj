@@ -20,4 +20,10 @@
     <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Sinclair\src\RetroCore.Chips.Sinclair.csproj" />
     <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.GeneralInstruments\src\RetroCore.Chips.GeneralInstruments.csproj" />
   </ItemGroup>
+
+  <!-- The machine's help (src/docs/architecture/machine-help.md). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Help\Spectrum\*.md" LogicalName="MachineHelp/Spectrum/%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

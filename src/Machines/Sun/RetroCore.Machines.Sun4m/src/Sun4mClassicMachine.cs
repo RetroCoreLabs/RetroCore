@@ -7,6 +7,7 @@
 
 using RetroCore.Abstractions.Machines;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Help;
 
 namespace RetroCore.Machines.Sun4m
 {
@@ -23,6 +24,7 @@ namespace RetroCore.Machines.Sun4m
     ///    say which interrupt it uses.
     /// There is no dump of its boot PROM (<c>classic.bin</c>) here, so nothing has run on this model.
     /// </remarks>
+    [MachineHelp("Sun", "Sparcstation")]
     [Machine(
         // The Sun abort key, shown in a host's window title (text kept beside the key mapping).
         KeyHints = new[] { RetroCore.Chips.Sun.SunKeyboardMapper.AbortKeyHint },
@@ -31,7 +33,7 @@ namespace RetroCore.Machines.Sun4m
         CpuClockHz = 50_000_000,
         FolderName = "Sun4m",
         WindowTitle = "SPARCclassic Emulator (WIP)",
-        Description = "Sun SPARCclassic, Sun-4m: 50 MHz microSPARC-I with its own MMU, 32 MB RAM. Not tested yet, no boot ROM found: it needs the real Sun boot PROM (classic.bin), and without it shows the missing-ROM notice. No screen yet, the console is ttya. See TODO.md.",
+        Description = "Sun SPARCclassic, Sun-4m: 50 MHz microSPARC, 32 MB RAM. Not tested: no boot ROM (classic.bin) was found. No screen; its text is on Terminal 1 (ttya).",
         Id = "sun4m-classic",
         DisplayName = "Sun SPARCclassic (WIP)",
         Family = "SPARC",
@@ -39,7 +41,7 @@ namespace RetroCore.Machines.Sun4m
         Tags = new[] { "sun", "sun-4m", "sparc", "v8", "microsparc", "workstation", "sparcclassic", "classic", "wip" },
         Mouse = MouseType.SunMouseSystems)]
     [MachineRom("prom", Required = true,
-        Description = "SPARCclassic boot PROM (256 KB).",
+        Description = "SPARCclassic boot PROM.",
         Files = new[] { "classic.bin" })]
     public sealed class Sun4mClassicMachine : Sun4mMicroSparcMachine
     {

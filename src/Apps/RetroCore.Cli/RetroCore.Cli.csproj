@@ -59,13 +59,12 @@
     <ProjectReference Include="..\..\Hosting\RetroCore.Hosting.Machines\src\RetroCore.Hosting.Machines.csproj" />
     <ProjectReference Include="..\..\UI\RetroCore.UI.TextOverlay\src\RetroCore.UI.TextOverlay.csproj" />
     <ProjectReference Include="..\..\UI\RetroCore.UI.Sdl2\src\RetroCore.UI.Sdl2.csproj" />
-    <!-- The SDL3 game pad reader the window program uses too (the gamepad part of SDL3 only). -->
+    <!-- The SDL3 game pad reader the window program uses too; it brings SDL3 itself. -->
     <ProjectReference Include="..\..\Hosting\RetroCore.Hosting.Gamepads\src\RetroCore.Hosting.Gamepads.csproj" />
     <!-- Cli.Mcp: MCP server so an LLM can connect over TCP (default :46000)
          and drive the same command surface a human uses at the cli prompt.
          Enabled with the mcp command-line flag. -->
     <ProjectReference Include="..\..\Commands\RetroCore.Commands.Mcp\src\RetroCore.Commands.Mcp.csproj" />
-    <ProjectReference Include="..\..\UI\RetroCore.Sdl2\src\RetroCore.Sdl2.csproj" />
     <!-- Opt-in pcap Ethernet backend; registered at startup so machines can select net=pcap. -->
     <!-- The emulated dial-up ISP (a modem's tty setting isp / isp-slip). -->
     <ProjectReference Include="..\..\Hosting\RetroCore.Network.DialUp\src\RetroCore.Network.DialUp.csproj" />
@@ -170,15 +169,16 @@
     <RuntimeHostConfigurationOption Include="System.IO.DisableFileLocking" Value="true" />
   </ItemGroup>
 
-  <!-- A publish for another system than Windows leaves out the SDL wrapper's two Windows files
-       (SDL2.dll, SDL2_ttf.dll): measured 2026-12-10, a linux-x64 publish put them beside the program,
-       where nothing can load them. A condition in the wrapper's own project did not help: the wrapper
-       is built for no particular system. -->
-  <Target Name="LeaveOutWindowsSdlFiles" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(RuntimeIdentifier)' != '' and !$(RuntimeIdentifier.StartsWith('win'))">
-    <ItemGroup>
-      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'SDL2.dll' or '%(Filename)%(Extension)' == 'SDL2_ttf.dll'" />
-    </ItemGroup>
-  </Target>
+  <!-- SDL3 is inside the program on every system, once. -->
+  <Import Project="../../eng/build/OneSdlLibrary.targets" />
+
+  <!-- A Linux publish uses .NET's own culture rules, not the ICU library of the system: without libicu
+       .NET stops the program before its first line, also for a run in the terminal (measured 2026-12-29
+       in a Debian image without it). The program asks for no country's formats by name; numbers and dates
+       are written the same on every computer. Windows and macOS bring ICU with the system. -->
+  <PropertyGroup Condition="$(RuntimeIdentifier.StartsWith('linux'))">
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
 
   <!-- The list of bundled machine DLLs written into the exe, so a one-file build (Linux for Docker,
        or Windows) finds its machines: see the shared file. -->

@@ -138,12 +138,12 @@ namespace RetroCore.Devices.IEC
             try
             {
                 LleDriveBoard drive = _atPlace[place]!;
-                if (HasNoRemovableDisk(drive))
-                {
-                    return false;
-                }
                 bool writeProtected = _bay != null && _bay.IsWriteProtected(place);
-                if (drive is Lle1581Drive drive1581)
+                if (drive is CmdHdDrive hardDrive)
+                {
+                    PutDiskFileIn(hardDrive, path, writeProtected);
+                }
+                else if (drive is Lle1581Drive drive1581)
                 {
                     // The 1581 opens its .d81 file itself and writes changed sectors into it.
                     drive1581.MountFile(path, writeProtected);
@@ -181,12 +181,13 @@ namespace RetroCore.Devices.IEC
         /// <param name="place">The place the drive sits at.</param>
         /// <param name="bytes">The image bytes.</param>
         /// <param name="name">Display name (recorded by the bay).</param>
-        /// <returns><c>true</c> when mounted.</returns>
+        /// <returns><c>true</c> when mounted; <c>false</c> for a CMD HD, whose hard disk must be a file.</returns>
         public bool MountBytes(int place, byte[] bytes, string name)
         {
             LleDriveBoard drive = _atPlace[place]!;
-            if (HasNoRemovableDisk(drive))
+            if (drive is CmdHdDrive)
             {
+                // The drive writes to its hard disk from the start, so bytes with no file are no use to it.
                 return false;
             }
             if (drive is Lle1581Drive drive1581)
@@ -208,15 +209,16 @@ namespace RetroCore.Devices.IEC
 
         /// <summary>Takes the disk out of the real-ROM drive at a place.</summary>
         /// <param name="place">The place the drive sits at.</param>
-        /// <returns><c>true</c> when taken out; <c>false</c> for a drive with no disk to take out (CMD HD).</returns>
+        /// <returns><c>true</c> when taken out.</returns>
         public bool Unmount(int place)
         {
             LleDriveBoard drive = _atPlace[place]!;
-            if (HasNoRemovableDisk(drive))
+            if (drive is CmdHdDrive hardDrive)
             {
-                return false;
+                hardDrive.MountImage(null);
+                hardDrive.PowerOn();
             }
-            if (drive is Lle1581Drive drive1581)
+            else if (drive is Lle1581Drive drive1581)
             {
                 // Eject lets the ROM write its track cache first (Lle1581Drive.SettleWrites).
                 drive1581.Eject();
@@ -272,9 +274,18 @@ namespace RetroCore.Devices.IEC
 
         // ── Private methods ──
 
-        // A CMD HD has no disk to put in or take out: its disk file is given at the attach
-        // (IecDeviceOptions.HardDiskPath). The mount calls of the drive slot refuse it.
-        private static bool HasNoRemovableDisk(LleDriveBoard drive) => drive is CmdHdDrive;
+        // The disk of a CMD HD is screwed into it, so another disk goes in while the drive has no
+        // power: it starts from the new disk as it does at power-on.
+        private static void PutDiskFileIn(CmdHdDrive drive, string path, bool readOnly)
+        {
+            if (drive.HoldsFile(path) && File.Exists(path))
+            {
+                // The drive has this very file open for writing; nobody can open it a second time.
+                drive.MountImage(null);
+            }
+            drive.MountImage(CmdHdDiskImage.Open(path, readOnly));
+            drive.PowerOn();
+        }
 
         // A real-ROM 1571 wrote side two of a disk that came from a .d64 file and went on with
         // a new .d71 file (GcrImageWriteBack has the rule). The drive slot shows the new file

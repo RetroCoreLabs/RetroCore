@@ -49,8 +49,16 @@ namespace RetroCore.Abstractions.Machines.OperatorPanel
         /// <returns>The key, or null when the machine has no key of that name.</returns>
         public static OperatorKey? FindKey(object? machine, string? name)
         {
+            return FindKey(Of(machine), name);
+        }
+
+        /// <summary>Find a key on a panel by its name (case does not matter).</summary>
+        /// <param name="list">The panel's elements.</param>
+        /// <param name="name">The key's name.</param>
+        /// <returns>The key, or null when the panel has no key of that name.</returns>
+        public static OperatorKey? FindKey(IReadOnlyList<OperatorPanelElement> list, string? name)
+        {
             if (string.IsNullOrEmpty(name)) return null;
-            IReadOnlyList<OperatorPanelElement> list = Of(machine);
             for (int i = 0; i < list.Count; i++)
             {
                 if (list[i] is OperatorKey key && string.Equals(key.Name, name, StringComparison.OrdinalIgnoreCase)) return key;

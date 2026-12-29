@@ -126,7 +126,7 @@ namespace RetroCore.Machines.C128.Tests
                 c128.RealRomDriveAttach.ResetMachine = false;
 
                 IecDeviceOptions options = new IecDeviceOptions();
-                options.RomBytes = new byte[1];     // wrong size: a board with no ROM, no look in the data folder
+                options.RomBytes = new byte[CmdHdDrive.RomImageSize];     // empty, so no look in the data folder
                 options.HardDiskPath = Path.Combine(folder, "disk.dhd");
                 options.HardDiskModel = "HD-20";
                 Assert.That(c128.AttachIecDevice(12, IecDeviceFactory.KindCmdHd, options), Is.True, "attach as device 12");

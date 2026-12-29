@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Fixed - machine.mount with a file name alone
+- `machine.mount scsi NAME --type cdrom` (2026-12-29) looks in the folder of the chosen device type, and
+  without `--type` in the folder of every kind the slot takes. It looked in the hard disk folder only.
+
+### Fixed - watch on a physical address
+- `watch.set phys:0x8000` (2026-12-29) sets the data breakpoint on the address on the bus. The debugger's
+  refusal told the user to type it so, and the command did not take it.
+
+### Added - the CMD HD at the command line (2026-12-29)
+- `machine.iec.press <device> [button]` presses a button on the front of a drive; `machine.iec.state` shows the
+  lamps of such a drive by their names.
+- A disk mounted or taken out with `machine.mount`, `machine.unmount` or `media.mount` goes into the machine's
+  settings, as in the window, and `machine.setup.save` keeps it. `--keep false` on the first two: for this run only.
+
 ### Fixed - loading and mounting while the machine runs
 - `machine.load`, `machine.mount`, `machine.unmount` and `media.mount` (2026-12-27) change the machine on its
   own thread. Typed at the console of the window program they ran beside it, and a Spectrum tape could

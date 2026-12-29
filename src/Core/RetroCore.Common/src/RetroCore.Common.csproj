@@ -10,6 +10,9 @@
     <None Include="..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="RetroCore.Common.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
   </ItemGroup>
 </Project>

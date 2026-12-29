@@ -173,7 +173,7 @@ namespace RetroCore.Machines.Base
         /// </param>
         /// <param name="mediaProblemHandler">
         /// Says, before a mount, why a file cannot go into a unit (optional; a host asks it for every
-        /// file it offers, see <see cref="MediaProblem"/>). Without one every file is fine.
+        /// file it offers, see <see cref="MediaProblem(string, int, string)"/>). Without one every file is fine.
         /// </param>
         /// <param name="describeUnitHandler">
         /// Describes the device a unit holds, for a details view. Optional.
@@ -264,6 +264,8 @@ namespace RetroCore.Machines.Base
                         : null,
                     describeUnitHandler: unit => provider.DescribeUnit(id, unit),
                     mediaProblemHandler: (unit, path) => provider.MediaProblem(id, unit, path));
+                // Asked each time: which sizes a unit offers follows the drive that is in it now.
+                SetImageSizes(id, unit => provider.GetImageSizes(id, unit));
             }
         }
 
@@ -363,12 +365,34 @@ namespace RetroCore.Machines.Base
         /// The slot's plain-words reason, or <c>null</c>.
         /// </returns>
         public string? MediaProblem(string slotId, int unit, string path)
+            => MediaProblem(slotId, unit, path, null);
+
+        /// <summary>
+        /// Says, before a mount as a chosen kind of device, why a file cannot go into a unit of
+        /// <paramref name="slotId"/>; the same rule <see cref="MountFile(string, int, string, bool, string, string)"/> uses.
+        /// </summary>
+        /// <param name="slotId">
+        /// Slot identifier.
+        /// </param>
+        /// <param name="unit">
+        /// Unit number within the slot, 0-based.
+        /// </param>
+        /// <param name="path">
+        /// Path to the image file.
+        /// </param>
+        /// <param name="deviceType">
+        /// Id of one of the slot's device types, or <c>null</c> to take the one the file suggests.
+        /// </param>
+        /// <returns>
+        /// The slot's plain-words reason, or <c>null</c>.
+        /// </returns>
+        public string? MediaProblem(string slotId, int unit, string path, string? deviceType)
         {
             SlotEntry? entry = FindSlot(slotId);
             if (entry == null || unit < 0 || unit >= entry.Descriptor.MaxUnits) return null;
 
             // The folder rule first: it holds for every slot, whatever the machine checks itself.
-            string? folderProblem = WrongFolderProblem(entry, SlotCategoryFor(entry, SuggestDeviceType(slotId, path)), path);
+            string? folderProblem = WrongFolderProblem(entry, SlotCategoryFor(entry, deviceType ?? SuggestDeviceType(slotId, path)), path);
             if (folderProblem != null) return folderProblem;
 
             // The image could not be opened the last time it was tried (another writer has it).
@@ -539,6 +563,16 @@ namespace RetroCore.Machines.Base
                 return false;
             }
             StorageImageSize size = sizes[found];
+            if (size.FileExtension != null && !path.EndsWith(size.FileExtension, StringComparison.OrdinalIgnoreCase))
+            {
+                problem = $"the name of a new disk for this drive must end in {size.FileExtension}";
+                return false;
+            }
+            if (vhd && !size.HasGeometry)
+            {
+                problem = "this drive takes no VHD file";
+                return false;
+            }
 
             string? wrongFolder = WrongFolderProblem(entry, entry.Descriptor.MediaCategory, path);
             if (wrongFolder != null)
@@ -573,7 +607,8 @@ namespace RetroCore.Machines.Base
             }
 
             Logger.Log($"[Storage] Created {(vhd ? "fixed VHD" : "raw")} disk '{path}': {size.DisplayName}, "
-                + $"{size.Cylinders} cylinders, {size.Heads} heads, {size.SectorsPerTrack} sectors per track, {size.Bytes} bytes", Logger.LogLevel.Machine);
+                + (size.HasGeometry ? $"{size.Cylinders} cylinders, {size.Heads} heads, {size.SectorsPerTrack} sectors per track, " : string.Empty)
+                + $"{size.Bytes} bytes", Logger.LogLevel.Machine);
             return true;
         }
 

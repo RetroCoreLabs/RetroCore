@@ -71,11 +71,14 @@
          depend on SDL2) and over NAudio (Windows-only). Same lib the legacy
          Emulated.UI.Avalon used. -->
     <PackageVersion Include="PortAudioSharp" Version="0.3.0" />
-    <!-- SDL3-CS — the game pad reader both front ends share (RetroCore.Hosting.Gamepads). Only
-         its gamepad subsystem is used; the console program's window, audio and keyboard stay on
-         SDL2. SDL3-CS.Windows carries the native SDL3.dll. -->
+    <!-- SDL3-CS — the game pad reader both front ends share (RetroCore.Hosting.Gamepads), and the
+         window, sound and keyboard of retrocore-cli. SDL3-CS.Windows, .Linux and .MacOS carry the
+         library itself (zlib licence, same author and same repository commit as SDL3-CS); its
+         licence texts are in src/Hosting/RetroCore.Hosting.Gamepads/licenses. -->
     <PackageVersion Include="SDL3-CS" Version="3.4.20" />
     <PackageVersion Include="SDL3-CS.Windows" Version="3.4.20" />
+    <PackageVersion Include="SDL3-CS.Linux" Version="3.4.20" />
+    <PackageVersion Include="SDL3-CS.MacOS" Version="3.4.20" />
     <!-- Blazor WebAssembly host (RetroCore.Web + RetroCore.Hosting.Machines.WASM).
          The browser front end runs the same UI-neutral Emulation.Hosting engine the Avalonia/SDL2
          hosts use, driven single-threaded from requestAnimationFrame via EmulationEngine.TickFrame().

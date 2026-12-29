@@ -15,7 +15,7 @@ namespace RetroCore.Machines.Sun3.Tests
 {
     /// <summary>
     /// Records, in order, every CPU access the Sun-3/60 v3.0.1 PROM makes to the CG6 register
-    /// window (Bt458, FHC, THC, FBC, TEC) while it starts with display=cgsix.
+    /// window (Bt458, FHC, THC, FBC, TEC) while it starts with only a CG6.
     /// </summary>
     /// <remarks>
     /// Diagnostic for the CG6 drawing engine: the PROM draws its banner through the FBC
@@ -52,7 +52,7 @@ namespace RetroCore.Machines.Sun3.Tests
         public void Sun3_60_Prom_CgSix_RegisterAccesses()
         {
             Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
-            machine.ConfigureFromArgs(new[] { "--display=cgsix" });
+            machine.ConfigureFromArgs(new[] { "--screen=off", "--p4=cgsix" });
 
             StringBuilder log = new StringBuilder();
             int lines = 0;

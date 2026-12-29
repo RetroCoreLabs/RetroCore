@@ -1,5 +1,7 @@
 # RetroCore.Machines.S370
 
+**First start:** [the machine's help](src/Help/S370/about.md). In the program: `machine.help s370-generic`.
+
 Generic IBM System/360 and System/370 machines for RetroCore: main storage (16 MB by default) and the
 `RetroCore.CPU.S370` CPU, with the `RetroCore.Buses.S370Channel` channel subsystem and the devices
 of a configurable device list. An address with no device answers "not operational" (condition

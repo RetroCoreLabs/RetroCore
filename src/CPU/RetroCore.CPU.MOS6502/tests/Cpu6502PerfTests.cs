@@ -6,7 +6,6 @@
 //
 
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Text;
 using RetroCore.CPU.Base;
@@ -203,20 +202,11 @@ namespace RetroCore.CPU.MOS6502.Tests
             cpu.Registers.State.PC = 0x8000;
         }
 
+        // By the processor time of the thread, so that other work on the computer does not fail the test.
         private static double MeasureInstructionsPerSecond(CpuMOS6502 cpu, string scenario)
         {
-            // Warmup.
-            for (int i = 0; i < WarmupIterations; i++) cpu.ExecuteOne();
-            cpu.Reset();
-            SetPcTo8000(cpu);
-
-            Stopwatch sw = Stopwatch.StartNew();
-            for (int i = 0; i < MeasureIterations; i++) cpu.ExecuteOne();
-            sw.Stop();
-
-            double ips = MeasureIterations / sw.Elapsed.TotalSeconds;
-            double nsPer = sw.Elapsed.TotalMilliseconds * 1_000_000.0 / MeasureIterations;
-            TestContext.Out.WriteLine($"[{scenario}] {MeasureIterations:N0} instr in {sw.Elapsed.TotalMilliseconds:F2} ms = {ips:N0} instr/sec ({nsPer:F2} ns/instr)");
+            double ips = PerfHarness.MeasurePerSecond(() => cpu.ExecuteOne(), MeasureIterations, WarmupIterations);
+            TestContext.Out.WriteLine($"[{scenario}] {MeasureIterations:N0} instr = {ips:N0} instr/sec by processor time ({1e9 / ips:F2} ns/instr)");
             return ips;
         }
 

@@ -7,7 +7,7 @@
 
 using System;
 using RetroCore.Abstractions.Chips;
-using SDL2;
+using SDL3;
 
 namespace RetroCore.UI.Sdl2
 {
@@ -199,24 +199,24 @@ namespace RetroCore.UI.Sdl2
 
             if (_texture == IntPtr.Zero || _width != width || _height != height)
             {
-                if (_texture != IntPtr.Zero) SDL.SDL_DestroyTexture(_texture);
-                _texture = SDL.SDL_CreateTexture(
+                if (_texture != IntPtr.Zero) SDL.DestroyTexture(_texture);
+                _texture = SDL.CreateTexture(
                     _renderer,
-                    SDL.SDL_PIXELFORMAT_ARGB8888,
-                    (int)SDL.SDL_TextureAccess.SDL_TEXTUREACCESS_STREAMING,
+                    SDL.PixelFormat.ARGB8888,
+                    SDL.TextureAccess.Streaming,
                     width, height);
                 if (_texture == IntPtr.Zero) { _width = _height = 0; return false; }
                 _width = width;
                 _height = height;
                 // Retro displays want sharp pixels, not bilinear blur.
-                SDL.SDL_SetTextureScaleMode(_texture, SDL.SDL_ScaleMode.SDL_ScaleModeNearest);
+                SDL.SetTextureScaleMode(_texture, SDL.ScaleMode.Nearest);
             }
 
             // Pin the array and hand SDL a raw pointer — zero managed allocation.
             fixed (uint* pPixels = pixels)
             {
                 int pitch = stridePixels * sizeof(uint);
-                SDL.SDL_UpdateTexture(_texture, IntPtr.Zero, (IntPtr)pPixels, pitch);
+                SDL.UpdateTexture(_texture, IntPtr.Zero, (IntPtr)pPixels, pitch);
             }
 
             return true;
@@ -250,20 +250,20 @@ namespace RetroCore.UI.Sdl2
 
             ComputeDestination(windowW, windowH, w * xFactor, h * yFactor, out int dstX, out int dstY, out int dstW, out int dstH);
 
-            SDL.SDL_Rect dst;
-            dst.x = dstX;
-            dst.y = dstY;
-            dst.w = dstW;
-            dst.h = dstH;
-            SDL.SDL_RenderCopy(_renderer, _texture, IntPtr.Zero, ref dst);
+            SDL.FRect dst;
+            dst.X = dstX;
+            dst.Y = dstY;
+            dst.W = dstW;
+            dst.H = dstH;
+            SDL.RenderTexture(_renderer, _texture, IntPtr.Zero, in dst);
 
             // Remember the mapping for host-mouse → guest-pointer conversion.
             _lastGuestW = w;
             _lastGuestH = h;
             _lastDstW = dstW;
             _lastDstH = dstH;
-            _lastDstX = dst.x;
-            _lastDstY = dst.y;
+            _lastDstX = dstX;
+            _lastDstY = dstY;
             return true;
         }
 
@@ -368,26 +368,26 @@ namespace RetroCore.UI.Sdl2
         /// through unchanged.
         /// </returns>
         public bool MapHostDeltaToGuest(
-            int hostDx, int hostDy, ref int remainderX, ref int remainderY,
+            float hostDx, float hostDy, ref double remainderX, ref double remainderY,
             out int guestDx, out int guestDy)
         {
             // Before the first frame (or a zero-size draw) we have no mapping —
             // pass the host deltas through so the pointer still works, roughly.
             if (_lastGuestW <= 0 || _lastGuestH <= 0 || _lastDstW <= 0 || _lastDstH <= 0)
             {
-                guestDx = hostDx;
-                guestDy = hostDy;
+                guestDx = (int)hostDx;
+                guestDy = (int)hostDy;
                 return false;
             }
 
             // guest = host * guestPixels / displayedPixels, carrying remainder.
-            int nx = hostDx * _lastGuestW + remainderX;
-            guestDx = nx / _lastDstW;
-            remainderX = nx % _lastDstW;
+            double nx = (double)hostDx * _lastGuestW + remainderX;
+            guestDx = (int)(nx / _lastDstW);
+            remainderX = nx - (double)guestDx * _lastDstW;
 
-            int ny = hostDy * _lastGuestH + remainderY;
-            guestDy = ny / _lastDstH;
-            remainderY = ny % _lastDstH;
+            double ny = (double)hostDy * _lastGuestH + remainderY;
+            guestDy = (int)(ny / _lastDstH);
+            remainderY = ny - (double)guestDy * _lastDstH;
             return true;
         }
 
@@ -460,7 +460,7 @@ namespace RetroCore.UI.Sdl2
         {
             if (_texture != IntPtr.Zero)
             {
-                SDL.SDL_DestroyTexture(_texture);
+                SDL.DestroyTexture(_texture);
                 _texture = IntPtr.Zero;
             }
             _width = _height = 0;

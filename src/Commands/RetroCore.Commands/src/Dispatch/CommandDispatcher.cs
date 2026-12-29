@@ -380,6 +380,14 @@ namespace RetroCore.Commands.Dispatch
                     // argument above.
                     if (optDesc!.IsFlag)
                     {
+                        // "--name=value", or "--name true" and "--name false". Any other word after it
+                        // is an argument of the command: "--replace <file>".
+                        if (i + 1 < tokens.Count && IsFlagValue(tokens[i + 1]))
+                        {
+                            options[optDesc.Name] = tokens[i + 1].Text;
+                            i += 2;
+                            continue;
+                        }
                         options[optDesc.Name] = true;
                         i++;
                         continue;
@@ -430,6 +438,15 @@ namespace RetroCore.Commands.Dispatch
             }
 
             return new CommandInvocation(desc.Path, positional.ToArray(), options, CommandInvocationSource.Text);
+        }
+
+        // True when a word after a yes/no option is its value and not an argument of the command.
+        private static bool IsFlagValue(Token next)
+        {
+            if (next.Kind == TokenKind.Assignment) return true;
+            return next.Kind == TokenKind.Word
+                && (string.Equals(next.Text, "true", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(next.Text, "false", StringComparison.OrdinalIgnoreCase));
         }
 
         private static IOptionDescriptor? FindOption(ICommandDescriptor desc, string name)

@@ -112,10 +112,10 @@ namespace RetroCore.Machines.Sun3.Tests
             TestContext.Out.WriteLine($"Final PC:  0x{machine.M68K.State.PC:X8}");
             TestContext.Out.WriteLine($"Final VBR: 0x{machine.M68K.State.VBR:X8}");
             TestContext.Out.WriteLine($"Instr retired: {retired:N0}");
-            TestContext.Out.WriteLine($"BWTWO video enabled: {machine.Framebuffer.VideoEnabled}");
-            TestContext.Out.WriteLine($"BWTWO fb write count: {machine.Framebuffer.FbWriteCount:N0}");
-            TestContext.Out.WriteLine($"BWTWO non-zero VRAM bytes: {machine.Framebuffer.CountNonZeroVramBytes():N0}");
-            TestContext.Out.WriteLine($"BWTWO non-FF VRAM bytes: {machine.Framebuffer.CountNonFFVramBytes():N0}");
+            TestContext.Out.WriteLine($"BWTWO video enabled: {machine.Screens.BuiltIn.VideoEnabled}");
+            TestContext.Out.WriteLine($"BWTWO fb write count: {machine.Screens.BuiltIn.FbWriteCount:N0}");
+            TestContext.Out.WriteLine($"BWTWO non-zero VRAM bytes: {machine.Screens.BuiltIn.CountNonZeroVramBytes():N0}");
+            TestContext.Out.WriteLine($"BWTWO non-FF VRAM bytes: {machine.Screens.BuiltIn.CountNonFFVramBytes():N0}");
 
             // Dump vector table at PA = VBR. With VBR=0 throughout POST,
             // reads at PA 0x00..0xFF land on RAM (8MB Sun-3 fits in low PA),

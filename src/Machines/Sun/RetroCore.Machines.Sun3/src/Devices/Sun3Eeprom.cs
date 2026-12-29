@@ -77,6 +77,11 @@ namespace RetroCore.Machines.Sun3.Devices
         /// <inheritdoc/>
         public bool NvramDirty => _dirty;
 
+        /// <summary>
+        /// The console byte that software set last, whatever <see cref="ReplaceConsole"/> put there since.
+        /// </summary>
+        public byte ConsoleFromSoftware => _consoleFromSoftware == NotReplaced ? RawData[ConsoleOffset] : (byte)_consoleFromSoftware;
+
         // ── Public methods ──
 
         /// <inheritdoc/>

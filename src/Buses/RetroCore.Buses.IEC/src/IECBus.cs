@@ -101,6 +101,19 @@ namespace RetroCore.Buses.IEC
             return null;
         }
 
+        /// <inheritdoc/>
+        public IIecFrontPanel? FrontPanelOf(int device)
+        {
+            for (int i = 0; i < _devices.Count; i++)
+            {
+                if (_devices[i].DeviceNumber == device && _devices[i] is IIecFrontPanel panel)
+                {
+                    return panel;
+                }
+            }
+            return null;
+        }
+
         /// <summary>
         /// Gets the bus's one trace for the bus.* commands, the MCP tools and the bus activity
         /// window, building it on the first call. It costs nothing until it records or a window

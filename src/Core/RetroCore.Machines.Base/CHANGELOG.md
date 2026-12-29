@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added
+- `IecDeviceCard.FrontPanel` (2026-12-29) finds the front panel of a drive.
+
+### Fixed
+- `StorageSlotRegistry.RegisterSlots` passes on the sizes a drive offers for a new disk (2026-12-29); they were lost.
+
 ### Fixed
 - Battery-backed memory (2026-12-28) is written to its file within a second of the machine's time after a
   change, also on a slow machine: 25 million instructions, the only measure before, are over 25 seconds at
@@ -14,6 +20,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   image to itself (`FileShare.None`); it passed on the system's own error.
 
 ### Added
+- **`RetroCore.Machines.Base.Help`** (2026-12-28) - each machine's own help in chapters, compiled into its package:
+  `[MachineHelp]` names the sets of chapter files, `MachineHelp` gives the chapters, `HelpConsoleText` writes them as
+  plain text. ROMs, folders, options and keys are made from the attributes. It takes the place of `MachineHelpText`
+  with its one `<Type>.About.md` and of `MachineAboutPage`.
+- **`net=tap:CARD` and `net=tcp:HOST[:PORT]` in the settings window** (2026-12-28) - `HostNetworkOptions` has labels,
+  descriptions and fields for every choice of `net`. `EthernetManager.HostNetworkProblem` says why the network asked for
+  is not there; `ApplyHostNetworking` no longer throws for that, so the machine's other options are still applied.
+- **`StorageSlotRegistry.MediaProblem(slotId, unit, path, deviceType)`** (2026-12-28) - judges the file
+  for the kind of device the user chose, as the mount does.
 - **`SpeedLimiter`** (2026-12-27) - holds a machine at its rated speed from its run loop. It keeps the
   cycles short of a batch from one `Run` call to the next, and can follow the scheduler's clock for a
   machine whose CPU is held by another chip. The C64 uses it; the other machines with a limiter follow.

@@ -98,18 +98,15 @@ namespace RetroCore.Machines.Base
         /// <param name="machine">The machine.</param>
         /// <param name="device">The device number.</param>
         /// <returns>The state; null for a device without a mechanism to show.</returns>
-        public static IecDriveState? DriveState(MachineBase machine, int device)
-        {
-            IReadOnlyList<DebugBusEntry> buses = machine.DebugBuses.Buses;
-            for (int i = 0; i < buses.Count; i++)
-            {
-                if (buses[i].Kind == BusKind.Iec && buses[i].Bus is IIecDriveStates states && states.ReadDriveState(device) is IecDriveState state)
-                {
-                    return state;
-                }
-            }
-            return null;
-        }
+        public static IecDriveState? DriveState(MachineBase machine, int device) => DrivesOf(machine)?.ReadDriveState(device);
+
+        /// <summary>
+        /// Finds the front panel of a drive. Use it from the machine thread or under the engine's lock.
+        /// </summary>
+        /// <param name="machine">The machine.</param>
+        /// <param name="device">The device number.</param>
+        /// <returns>The panel; null for a device without buttons.</returns>
+        public static IIecFrontPanel? FrontPanel(MachineBase machine, int device) => DrivesOf(machine)?.FrontPanelOf(device);
 
         /// <summary>The words of the card on one line; two cards with the same words look the same.</summary>
         /// <returns>The words.</returns>
@@ -149,6 +146,20 @@ namespace RetroCore.Machines.Base
                 Error = transfer.IsFailed ? transfer.Result : string.Empty;
                 return;
             }
+        }
+
+        // The machine's serial bus, or null when it has none. No machine has two.
+        private static IIecDriveStates? DrivesOf(MachineBase machine)
+        {
+            IReadOnlyList<DebugBusEntry> buses = machine.DebugBuses.Buses;
+            for (int i = 0; i < buses.Count; i++)
+            {
+                if (buses[i].Kind == BusKind.Iec && buses[i].Bus is IIecDriveStates drives)
+                {
+                    return drives;
+                }
+            }
+            return null;
         }
 
         private static string ShortcutOf(IIecTransportMachine? transport)

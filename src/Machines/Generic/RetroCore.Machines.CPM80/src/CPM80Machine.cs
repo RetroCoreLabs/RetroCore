@@ -64,6 +64,7 @@ namespace RetroCore.Machines.CPM80
         Family = "8080",
         Vendor = "Digital Research",
         Tags = new[] { "8080", "cp/m", "operating-system" })]
+    [RetroCore.Machines.Base.Help.MachineHelp("Cpm80")]
     public sealed class CPM80Machine : MachineBase, IConfigurableMachine, IConsoleHost
     {
         /// <summary>Address of the BDOS entry point. CP/M programs call <c>CALL 0x0005</c> to invoke a syscall.</summary>
@@ -428,6 +429,13 @@ namespace RetroCore.Machines.CPM80
 
                     if (_cpu.Registers.PC == BdosEntry)
                     {
+                        // The CPU never runs the RET at this address, so its own look at the breakpoints does not come.
+                        if (_cpu.CheckBreakpointAndHaltIfHit())
+                        {
+                            EnterStoppedByCpu(_cpu.StopMode, _cpu.LastStopReason);
+                            return executed;
+                        }
+
                         HandleBdosCall();
                         // Synthetic RET — pop return address and restore PC. This is the one
                         // instruction we're "consuming" in place of the 0x0005 RET sentinel.

@@ -587,6 +587,24 @@ namespace RetroCore.Chips.Sun
         }
 
         /// <summary>
+        /// Writes one word of an instruction cache line and nothing else; the processor itself has no
+        /// such store, the debugger does.
+        /// </summary>
+        /// <param name="index">
+        /// The line index.
+        /// </param>
+        /// <param name="word">
+        /// The word in the line, 0 to 15.
+        /// </param>
+        /// <param name="value">
+        /// The word.
+        /// </param>
+        internal void SetInstructionWordAt(int index, int word, uint value)
+        {
+            _iData[(index * IWordsPerLine) + word] = value;
+        }
+
+        /// <summary>
         /// Writes one half of an instruction cache line from a fill and sets that half's valid bit.
         /// </summary>
         /// <param name="index">

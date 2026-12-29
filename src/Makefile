@@ -116,6 +116,8 @@ help:
 	@echo "  list-machines        Print the machine id list, one per line"
 	@echo "  build                Build the whole Nuget solution"
 	@echo "  clean                dotnet clean the whole Nuget solution"
+	@echo "  install              Build RetroCore as one file and install it (Linux, macOS)"
+	@echo "                       ARGS=\"--pin\" also puts it on the toolbar; see ../build.sh --help"
 	@echo ""
 	@echo "Default config: Release. Override with CONFIG=Debug for debug builds."
 	@echo ""
@@ -180,7 +182,7 @@ $(BUILD_TARGETS): build-%:
 # =====================================================================
 #  Utilities
 # =====================================================================
-.PHONY: list-machines build clean
+.PHONY: list-machines build clean install
 
 list-machines:
 	@for id in $(MACHINES); do echo "$$id"; done
@@ -190,3 +192,6 @@ build:
 
 clean:
 	$(DOTNET) clean -c $(CONFIG)
+
+install:
+	../build.sh --install $(ARGS)

@@ -255,6 +255,94 @@ namespace RetroCore.Desktop.Tests.Avalonia
         }
 
         /// <summary>
+        /// The choice of a user who never chose (Ronny, 2026-12-29: "mous grabbign happens ONLY when
+        /// mouse pointer clicks inside the window"): moving over the picture takes nothing and gives
+        /// the machine nothing; a click takes the mouse, and the machine sees neither its press nor
+        /// its release; after that moves and buttons are the machine's.
+        /// </summary>
+        /// <param name="reportsMoves">
+        /// Whether the lock reports the moves itself (X11) or the window does (Windows).
+        /// </param>
+        [AvaloniaTest]
+        [TestCase(true)]
+        [TestCase(false)]
+        public void OnlyAClick_TakesTheMouse_AndTheMachineNeverSeesThatClick(bool reportsMoves)
+        {
+            OpenForClick(reportsMoves);
+            Total();
+            MoveIn();
+            _window.MouseMove(Inside + new Point(30, 20));
+            _window.MouseMove(Inside);
+            Assert.That(_capture.IsCaptured, Is.False, "moving in takes nothing");
+            Assert.That(PointerEvents(), Is.Zero, "and the machine's mouse stands still");
+
+            _window.MouseDown(Inside, MouseButton.Left);
+            PumpFor(50);
+            _window.MouseUp(Inside, MouseButton.Left);
+            PumpFor(50);
+            Assert.That(_capture.IsCaptured, Is.True, "a click takes it");
+            Assert.That(_lock.Held, Is.True);
+            Assert.That(PointerEvents(), Is.Zero, "the machine sees nothing of that click");
+
+            if (reportsMoves) _lock.Move(20, 0, true, false, false);
+            else _window.MouseDown(_window.PointToClient(_lock.Centre), MouseButton.Left);
+            Assert.That(Total().Left, Is.True, "the next click is the machine's");
+        }
+
+        /// <summary>
+        /// After the mouse is freed only a new click takes it again: moving about, leaving and coming
+        /// back do nothing. A click that starts or ends beside the picture is no click in it.
+        /// </summary>
+        /// <param name="how">What frees it.</param>
+        [AvaloniaTest]
+        [TestCase("key")]
+        [TestCase("focus")]
+        public void AFreedMouse_IsTakenAgain_OnlyByANewClick(string how)
+        {
+            OpenForClick(reportsMoves: true);
+            MoveIn();
+            Click(Inside, Inside);
+            Assert.That(_lock.Held, Is.True, "precondition: taken");
+
+            if (how == "key") _capture.ReleaseKeyPressed();
+            else _capture.FocusLost();
+            Assert.That(_lock.Held, Is.False);
+            MoveIn();
+            _window.MouseMove(Inside + new Point(9, 9));
+            MoveIn();
+            Assert.That(_capture.IsCaptured, Is.False, "moving does nothing");
+            Click(Outside, Inside);
+            Assert.That(_capture.IsCaptured, Is.False, "pressed beside the picture");
+            Click(Inside, Outside);
+            Assert.That(_capture.IsCaptured, Is.False, "let go beside the picture");
+
+            Click(Inside, Inside);
+            Assert.That(_lock.Held, Is.True, "a new click");
+        }
+
+        /// <summary>
+        /// A button held while the mouse is freed is let go for the machine at once: nothing of the
+        /// free pointer reaches the machine, so its release would never come.
+        /// </summary>
+        [AvaloniaTest]
+        public void AButtonHeldWhileTheMouseIsFreed_IsLetGoInTheMachine()
+        {
+            OpenForClick(reportsMoves: false);
+            MoveIn();
+            Click(Inside, Inside);
+            _window.MouseDown(_window.PointToClient(_lock.Centre), MouseButton.Left);
+            Assert.That(Total().Left, Is.True, "precondition: down in the machine");
+
+            _capture.ReleaseKeyPressed();
+            Assert.That(PointerEvents(out bool anyDown), Is.EqualTo(1));
+            Assert.That(anyDown, Is.False);
+            _window.MouseUp(Inside, MouseButton.Left);
+            PumpFor(50);
+            Assert.That(PointerEvents(), Is.Zero);
+            Assert.That(_capture.IsCaptured, Is.False, "that release is no click");
+        }
+
+        /// <summary>
         /// Closes the window.
         /// </summary>
         [TearDown]
@@ -263,12 +351,14 @@ namespace RetroCore.Desktop.Tests.Avalonia
             Dispatcher.UIThread.Invoke(() => _window?.Close());
         }
 
-        private void Open(bool reportsMoves, bool active = true)
+        // The tests of the lock itself take the mouse by moving in, one of the user's choices.
+        private void Open(bool reportsMoves, bool active = true, MouseTake? chosen = MouseTake.Move)
         {
             _engine = new EmulationEngine();
             _engine.AttachMachine(new MouseMachine());
             _lock = new FakeLock(reportsMoves);
             _capture = new PointerCapture();
+            if (chosen != null) _capture.Take = chosen.Value;
             _display = new EmulatorDisplayControl { PointerLockMaker = _ => _lock };
             _display.UsePointerCapture(_capture);
             _display.SetEngine(_engine);
@@ -282,6 +372,40 @@ namespace RetroCore.Desktop.Tests.Avalonia
             PumpFor(50);
             _window.CaptureRenderedFrame();
             Assert.That(_display.HasPicture, Is.True, "precondition: a picture");
+        }
+
+        // The program as a user has it who never chose when the mouse is taken.
+        private void OpenForClick(bool reportsMoves)
+        {
+            Open(reportsMoves, chosen: null);
+        }
+
+        private void Click(Point down, Point up)
+        {
+            _window.MouseMove(down);
+            _window.MouseDown(down, MouseButton.Left);
+            _window.MouseMove(up);
+            _window.MouseUp(up, MouseButton.Left);
+            PumpFor(50);
+        }
+
+        // How many mouse events the machine would get.
+        private int PointerEvents()
+        {
+            return PointerEvents(out _);
+        }
+
+        private int PointerEvents(out bool anyDown)
+        {
+            int count = 0;
+            anyDown = false;
+            while (_engine.Input.TryDequeue(out HostInputEvent one))
+            {
+                if (one.Kind != HostInputEventKind.PointerMove) continue;
+                count++;
+                anyDown |= one.Button1 || one.Button2 || one.Button3;
+            }
+            return count;
         }
 
         private void MoveIn()

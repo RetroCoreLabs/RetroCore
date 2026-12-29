@@ -6,7 +6,6 @@
 //
 
 using System;
-using System.Diagnostics;
 using System.IO;
 using RetroCore.Abstractions.Machines.OperatorPanel;
 using RetroCore.CPU.Base.Perf;
@@ -44,6 +43,7 @@ namespace RetroCore.Machines.S370.Tests
             string[] names = { "PanelNotVisible", "PanelVisibleSampleOff", "PanelVisibleSample1000", "PanelVisibleSample100" };
             int[] samples = { 1000, 0, 1000, 100 };
             TimeSpan[] best = new TimeSpan[names.Length];
+            double[] fastest = new double[names.Length];
             System370Machine[] machines = new System370Machine[names.Length];
             try
             {
@@ -70,11 +70,12 @@ namespace RetroCore.Machines.S370.Tests
                 {
                     for (int c = 0; c < names.Length; c++)
                     {
-                        Stopwatch sw = Stopwatch.StartNew();
-                        long done = machines[c].Run(Instructions);
-                        sw.Stop();
+                        System370Machine m = machines[c];
+                        long done = 0;
+                        double speed = PerfHarness.MeasureWork(() => done = m.Run(Instructions), Instructions, out TimeSpan wall);
                         Assert.That(done, Is.EqualTo((long)Instructions), names[c] + ": every instruction ran");
-                        if (sw.Elapsed < best[c]) best[c] = sw.Elapsed;
+                        if (wall < best[c]) best[c] = wall;
+                        if (speed > fastest[c]) fastest[c] = speed;
 
                         // The case measures what its name says: samples are taken, or none are.
                         bool published = machines[c].PanelValues.TryTake(out OperatorPanelSnapshot snap);
@@ -94,7 +95,8 @@ namespace RetroCore.Machines.S370.Tests
                 PerfResult result = PerfRecorder.BuildResult("RetroCore.Machines.S370", "System370", names[c], Instructions, best[c]);
                 PerfRecorder.Record(result, folder, PerfRecorder.DefaultRegressionTolerance, out PerfOutcome outcome);
                 TestContext.Out.WriteLine($"[S370 perf] {names[c]}: {result.InstructionsPerSecond:N0} instr/s ({result.NanosecondsPerInstruction:F2} ns), {outcome}");
-                Assert.That(result.InstructionsPerSecond, Is.GreaterThan(Floor), names[c] + " keeps above 1M instructions/second");
+                // The history has the wall clock; the floor is for the processor time, whatever else the computer does.
+                Assert.That(fastest[c], Is.GreaterThan(Floor), names[c] + " keeps above 1M instructions/second");
             }
         }
     }

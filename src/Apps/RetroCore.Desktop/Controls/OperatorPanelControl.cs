@@ -354,6 +354,11 @@ namespace RetroCore.Desktop.Controls
         /// <returns>The left edge.</returns>
         private static double RowX(double x, int i, int group) => x + (i * Pitch) + (group > 0 ? (i / group) * GroupGap : 0);
 
+        /// <summary>The colour of a lit lamp, the same wherever a lamp is drawn.</summary>
+        /// <param name="colour">The lamp's colour.</param>
+        /// <returns>The brush.</returns>
+        internal static IBrush LitLampBrush(OperatorLampColour colour) => LampBrush(colour, ushort.MaxValue);
+
         /// <summary>A lamp colour blended from off to lit by brightness.</summary>
         /// <param name="colour">The lit colour.</param>
         /// <param name="brightness">0 to 65535.</param>

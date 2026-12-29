@@ -18,22 +18,26 @@ namespace RetroCore.Machines.S370.Tests
     [TestFixture]
     public sealed class S370DataBreakpointTests
     {
-        private static void Check(S370MachineBase machine)
+        private static void Check(S370MachineBase machine, bool hostSpeed)
         {
             using (machine)
             {
+                // At host speed the chips follow the clock of the host; at a speed that is set, one tick an instruction.
+                if (!hostSpeed) machine.ConfigureFromArgs(new[] { "--instructions-per-second=1000000" });
                 // A PSW with every interruption off that starts at 800.
                 byte[] image = new byte[0x1000];
                 image[6] = 0x08;
                 Assert.That(((IProgramLoadable)machine).LoadProgram(image, false), Is.True);
-                LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.S370, LogicalAccessProgram.ForS370(0x800, 0x900));
+                LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.S370, LogicalAccessProgram.ForS370(0x800, 0x900), hostTime: hostSpeed);
             }
         }
 
-        [Test]
-        public void ADataBreakpoint_StopsTheSystem370() => Check(new System370Machine());
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ADataBreakpoint_StopsTheSystem370(bool hostSpeed) => Check(new System370Machine(), hostSpeed);
 
-        [Test]
-        public void ADataBreakpoint_StopsTheSystem360() => Check(new System360Machine());
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ADataBreakpoint_StopsTheSystem360(bool hostSpeed) => Check(new System360Machine(), hostSpeed);
     }
 }

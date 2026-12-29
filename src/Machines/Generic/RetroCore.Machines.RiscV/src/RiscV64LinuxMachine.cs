@@ -9,6 +9,7 @@ using System.IO;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Paths;
 using RetroCore.CPU.RiscV;
+using RetroCore.Machines.Base.Help;
 
 namespace RetroCore.Machines.RiscV
 {
@@ -26,6 +27,7 @@ namespace RetroCore.Machines.RiscV
     /// </remarks>
     [MediaDirectory(MachineMediaType.Firmware, "opensbi", "OpenSBI v1.7 firmware: fw_jump-rv64.bin (build-guests.ps1 -Only opensbi)")]
     [MediaDirectory(MachineMediaType.Programs, "linux", "Linux kernel with its BusyBox root inside: Image (build-guests.ps1 -Only linux)")]
+    [MediaDirectory(MachineMediaType.HardDisks, "HardDisks", RiscVVirt.HardDiskFolderDescription)]
     [Machine(
         Id = "riscv64-linux",
         DisplayName = "RISC-V 64 (Linux)",
@@ -36,6 +38,7 @@ namespace RetroCore.Machines.RiscV
         WindowTitle = "RISC-V 64 (Linux)",
         CpuClockHz = RiscVVirt.ClockHz * RiscV64DebianMachine.CoreCyclesPerTick,
         Tags = new[] { "risc-v", "riscv", "rv64", "qemu-virt", "linux", "opensbi", "busybox" })]
+    [MachineHelp("RiscV")]
     public sealed class RiscV64LinuxMachine : RiscVVirt
     {
         /// <summary>

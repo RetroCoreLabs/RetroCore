@@ -116,6 +116,43 @@ namespace RetroCore.Media.Catalogue.Tests
             Assert.That(noMachine.ProblemWith("System-800k.dsk"), Is.Null, "and every file is offered");
         }
 
+        [Test]
+        public void Request_ForATypedTarget_FollowsTheChosenKind_LocalAndOnline()
+        {
+            // A SCSI target takes a disk, a tape or a CD-ROM. The kind chosen on its row decides the folder,
+            // the extensions and which online releases fit; with none chosen ("Auto") all three do.
+            FakeTypedTargetMachine machine = new FakeTypedTargetMachine();
+            StorageSlotDescriptor scsi = machine.GetStorageSlots()[0];
+            MediaCatalogueItem disc = TypedItem("iso");
+            MediaCatalogueItem disk = TypedItem("hda");
+
+            MediaPickRequest cdrom = MediaPickRequest.ForSlot(machine, scsi, 1, "cdrom");
+            Assert.That(cdrom.Categories, Is.EqualTo(new[] { MachineMediaType.OpticalDisks }));
+            Assert.That(cdrom.Extensions, Is.EqualTo(new[] { "iso" }));
+            Assert.That(cdrom.Description, Does.EndWith("CD-ROM"));
+            Assert.That(cdrom.CategoryOf("x.bin"), Is.EqualTo(MachineMediaType.OpticalDisks), "the user chose the kind, not the file's name");
+            Assert.That(cdrom.ProblemWith("x.iso"), Is.EqualTo("asked as cdrom"), "the machine is asked about the chosen kind");
+            Assert.That(MediaReleaseFilter.KindOf(cdrom, disc, out bool discFits), Is.EqualTo("CD-ROM"));
+            Assert.That(discFits, Is.True);
+            Assert.That(MediaReleaseFilter.KindOf(cdrom, disk, out bool diskFits), Is.EqualTo("Hard disk"));
+            Assert.That(diskFits, Is.False);
+
+            MediaPickRequest auto = MediaPickRequest.ForSlot(machine, scsi, 1, null);
+            Assert.That(auto.Categories, Is.EqualTo(new[] { MachineMediaType.HardDisks, MachineMediaType.Tapes, MachineMediaType.OpticalDisks }));
+            Assert.That(auto.Extensions, Is.EqualTo(new[] { "hda", "tap", "iso" }));
+            Assert.That(auto.DescribeKinds(), Is.EqualTo("hard disk, tape or CD-ROM"));
+            Assert.That(auto.CategoryOf("x.iso"), Is.EqualTo(MachineMediaType.OpticalDisks), "the machine says what the file is");
+            Assert.That(auto.CategoryOf("x.hda"), Is.EqualTo(MachineMediaType.HardDisks));
+            MediaReleaseFilter.KindOf(auto, disc, out discFits);
+            MediaReleaseFilter.KindOf(auto, disk, out diskFits);
+            Assert.That(discFits && diskFits, Is.True);
+        }
+
+        private static MediaCatalogueItem TypedItem(string extension)
+        {
+            return new MediaCatalogueItem("site", "root", "root/x", "x", string.Empty, 1990, string.Empty, null, new[] { extension }, null, string.Empty);
+        }
+
         // ── Typing releases and checking for updates through the service ────
 
         [Test]

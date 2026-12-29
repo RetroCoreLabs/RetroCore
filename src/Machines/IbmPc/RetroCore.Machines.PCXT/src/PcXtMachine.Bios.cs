@@ -72,12 +72,14 @@ namespace RetroCore.Machines.PCXT
         Required = false,
         Description = "GLaBIOS, the free XT BIOS (GPL version 3, built by the user from its source), 8 KB at FE000h-FFFFFh. Used when bios=glabios.",
         Files = new[] { "glabios.rom", "GLABIOS.ROM" },
-        Sizes = new[] { 8192 })]
+        Sizes = new[] { 8192 },
+        TestedMd5 = "aa299bae8671d0cb4fe55595062af6cf")]
     [MachineRom(PcXtMachine.SlotTurboXt,
         Required = false,
         Description = "Turbo XT BIOS 3.1 (public domain), 8 KB at FE000h-FFFFFh. Used when bios=turbo-xt.",
         Files = new[] { "pcxtbios.rom", "PCXTBIOS.ROM", "_alt_turbo-xt-bios.bin" },
-        Sizes = new[] { 8192 })]
+        Sizes = new[] { 8192 },
+        TestedMd5 = "f9d736cc996c4fcb66d89088b009d0f3")]
     [MachineRom(PcXtMachine.SlotOwnBios,
         Required = false,
         Description = "Your own BIOS file, mapped so that it ends at FFFFFh (8, 32 or 64 KB). Used when bios=own.",

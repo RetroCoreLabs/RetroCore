@@ -279,6 +279,41 @@ namespace RetroCore.Abstractions.Printing
         }
 
         /// <summary>
+        /// Puts the settings the ports of a running machine have now over the saved ones:
+        /// <see cref="CommandName"/> changes a port at once and not the saved settings.
+        /// </summary>
+        /// <param name="machine">
+        /// The machine; one without printer ports changes nothing.
+        /// </param>
+        /// <param name="saved">
+        /// The saved settings, or null. Not changed.
+        /// </param>
+        /// <param name="changed">
+        /// Gets the <c>.ini</c> line of each port that differs from the saved settings.
+        /// </param>
+        /// <returns>
+        /// The settings the machine runs with; null when none were saved and no port was set up.
+        /// </returns>
+        public static List<PrinterPortSettings>? PutRunningOver(object machine, IReadOnlyList<PrinterPortSettings>? saved, out List<string> changed)
+        {
+            changed = new List<string>();
+            List<PrinterPortSettings> running = new List<PrinterPortSettings>();
+            if (machine is IPrinterPortMachine ports)
+            {
+                for (int i = 0; i < ports.PrinterPorts.Count; i++)
+                {
+                    // No settings: nobody set this port up.
+                    PrinterPortSettings? now = ports.PrinterPorts[i].Settings;
+                    if (now == null) continue;
+                    running.Add(now);
+                    int index = saved == null ? -1 : IndexOf(saved, now.Port);
+                    if (index < 0 || saved![index].ToIniLine() != now.ToIniLine()) changed.Add(now.ToIniLine());
+                }
+            }
+            return saved == null && running.Count == 0 ? null : Merge(saved, running);
+        }
+
+        /// <summary>
         /// Sets up every port a list names; ports the list does not name keep what they have. Every
         /// port gets the machine's id for its file names.
         /// </summary>

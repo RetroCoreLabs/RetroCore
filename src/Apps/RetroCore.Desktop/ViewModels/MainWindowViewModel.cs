@@ -156,6 +156,13 @@ namespace RetroCore.Desktop.ViewModels
         [ObservableProperty]
         private string _keyboardJoystickText = string.Empty;
 
+        /// <summary>
+        /// Backs <c>MouseText</c>: how to give the machine the mouse, while it has one and the mouse
+        /// is free; else empty.
+        /// </summary>
+        [ObservableProperty]
+        private string _mouseText = string.Empty;
+
         /// <summary>Whether the attached machine produces audio — gates the Audio (mixer) window.</summary>
         [ObservableProperty]
         private bool _hasAudio;
@@ -849,15 +856,14 @@ namespace RetroCore.Desktop.ViewModels
             _shell.OpenSettingsTab(RetroFrame.Avalonia.Controls.SettingsTab.AboutTitle);
         }
 
-        /// <summary>Opens the attached machine's own About page.</summary>
+        /// <summary>Opens the help of the machine that runs, or of the one chosen in the machine list.</summary>
         /// <remarks>
-        /// Always available, like About RetroCore. With no machine running the window says so,
-        /// which is more useful than a greyed-out menu item that explains nothing.
+        /// Always there, like About RetroCore. With no machine running or chosen the status line says what to do.
         /// </remarks>
         [RelayCommand]
-        private void OpenMachineAbout()
+        private void OpenMachineHelp()
         {
-            _shell.OpenMachineAbout();
+            _shell.OpenMachineHelp();
         }
     }
 }

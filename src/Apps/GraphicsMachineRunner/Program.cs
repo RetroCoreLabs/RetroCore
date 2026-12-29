@@ -298,14 +298,14 @@ internal static class Program
                         }
                         if (im != null)
                         {
-                            HostKey downKey = Sdl2KeyTranslation.Translate(ev.key.keysym.sym);
+                            HostKey downKey = Sdl2KeyTranslation.Translate(Sdl2KeyNumbers.ToSdl3(ev.key.keysym.sym));
                             if (downKey != HostKey.None) im.KeyDown(MachineInputHelper.MachineKeyFor(downKey, machine));
                         }
                         break;
                     case SDL.SDL_EventType.SDL_KEYUP:
                         if (im != null)
                         {
-                            HostKey upKey = Sdl2KeyTranslation.Translate(ev.key.keysym.sym);
+                            HostKey upKey = Sdl2KeyTranslation.Translate(Sdl2KeyNumbers.ToSdl3(ev.key.keysym.sym));
                             if (upKey != HostKey.None) im.KeyUp(MachineInputHelper.MachineKeyFor(upKey, machine));
                         }
                         break;

@@ -25,11 +25,10 @@
     <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
   </ItemGroup>
 
-  <!-- The machine's own "About this machine" page: prose that cannot be derived from the
-       attributes (history, keyboard quirks, gotchas). Compiled INTO the assembly as a manifest
-       resource, so it travels inside the single-file executable with no loose file to lose. -->
+  <!-- The machine's help (src/docs/architecture/machine-help.md): compiled into the assembly, so it is
+       inside the one exe file. -->
   <ItemGroup>
-    <EmbeddedResource Include="Docs\CommodoreLcdMachine.About.md" />
+    <EmbeddedResource Include="Help\CommodoreLcd\*.md" LogicalName="MachineHelp/CommodoreLcd/%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

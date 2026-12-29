@@ -21,7 +21,7 @@ namespace RetroCore.Chips.Commodore.Paula
         /// 0 for the port marked 1, 1 for the port marked 2.
         /// </param>
         /// <param name="pin5Low">
-        /// Pin 5, the middle button of a mouse.
+        /// Pin 5, the middle button of a mouse and the third one of a joystick.
         /// </param>
         /// <param name="pin9Low">
         /// Pin 9, the right button of a mouse and the second one of a joystick.

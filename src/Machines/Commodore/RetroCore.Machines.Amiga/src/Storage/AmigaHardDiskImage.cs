@@ -5,8 +5,10 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System.Globalization;
 using System.IO;
 using RetroCore.Common;
+using RetroCore.Devices.ATA;
 using RetroCore.Machines.Base.Storage;
 
 namespace RetroCore.Machines.Amiga.Storage
@@ -30,6 +32,24 @@ namespace RetroCore.Machines.Amiga.Storage
             if (problem == null) return true;
             Logger.Log("[Amiga] hard disk '" + name + "' not mounted: " + problem + ".", Logger.LogLevel.Warning);
             return false;
+        }
+
+        // Kickstart 3.0 and 3.1 name a block of an IDE disk by cylinder, head and sector, so they reach whole
+        // cylinders only (measured: the commands they send). Null when the disk ends with a whole cylinder.
+        public static string? UnreadEndNote(long diskBytes, AtaDiskConfig disk)
+        {
+            long cylinderBytes = (long)disk.Heads * disk.SectorsPerTrack * SectorBytes;
+            long unread = diskBytes - (disk.Cylinders * cylinderBytes);
+            if (unread == 0) return null;
+            CultureInfo numbers = CultureInfo.InvariantCulture;
+            if (unread < 0)
+            {
+                return "This disk is smaller than " + cylinderBytes.ToString("N0", numbers)
+                    + " bytes, one cylinder of the drive. Kickstart 3.0 and 3.1 give a read error past its end.";
+            }
+            return "Kickstart 3.0 and 3.1 cannot read the last " + unread.ToString("N0", numbers)
+                + " bytes of this disk: they read whole cylinders of " + cylinderBytes.ToString("N0", numbers)
+                + " bytes only. A partition that ends there gives read errors.";
         }
     }
 }

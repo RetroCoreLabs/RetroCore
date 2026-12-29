@@ -31,6 +31,10 @@
     <None Include="..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
+  </ItemGroup>
+
   <!-- Native libraries — copied flat next to the consuming exe at build
        time. Without <Link>X.dll</Link> the items keep their source
        folder structure (native/win-x64/X.dll) and Windows P/Invoke
@@ -43,11 +47,6 @@
   <ItemGroup>
     <Content Include="native\win-x64\SDL2.dll" Link="SDL2.dll">
       <PackagePath>runtimes\win-x64\native\SDL2.dll</PackagePath>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <Pack>true</Pack>
-    </Content>
-    <Content Include="native\win-x64\SDL2_ttf.dll" Link="SDL2_ttf.dll">
-      <PackagePath>runtimes\win-x64\native\SDL2_ttf.dll</PackagePath>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <Pack>true</Pack>
     </Content>

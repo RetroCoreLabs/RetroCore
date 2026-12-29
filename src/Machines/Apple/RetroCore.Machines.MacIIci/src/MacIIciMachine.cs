@@ -36,6 +36,7 @@ using RetroCore.Devices.SCSI;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Apple;
 using RetroCore.Machines.Base.Console;
+using RetroCore.Machines.Base.Help;
 using RetroCore.Machines.Base.Scheduler;
 using RetroCore.Machines.MacIIci.BootPatches;
 using RetroCore.SystemBus;
@@ -94,7 +95,8 @@ namespace RetroCore.Machines.MacIIci
     [MachineRom("rom", Required = true,
         Description = "Mac IIci 512 KB PROM (checksum 0x368CADFE). Auto-detected by checksum; pick here to force a specific dump.",
         Files = new[] { "MacIIci.ROM", "maciici.rom", "368CADFE.ROM", "368cadfe.rom", "MacIIci.bin", "maciici.bin" },
-        Sizes = new[] { 524288 })]
+        Sizes = new[] { 524288 },
+        TestedMd5 = "aaca403bed2b3870b2327b42d298b5a3")]
     // IDeferredRomMachine: this machine ships no embedded ROM and installs it through a bus trigger
     // that must exist first, so the bytes can only arrive after construction. Declaring the
     // capability lets the shared attach path load it for every host, instead of only the one host
@@ -126,6 +128,7 @@ namespace RetroCore.Machines.MacIIci
         ValueCheck = typeof(ModemPhoneBookEntryCheck),
         Description = ModemPhoneBookOptions.Help)]
     // display-scaling is declared on MachineBase for every machine.
+    [MachineHelp("MacIIci", "Macintosh")]
     public sealed class MacIIciMachine : MachineBase, IGraphicsMachine, IInputMachine, IPointerInputMachine, IAbsolutePointerMachine, IConfigurableMachine, IAudioMachine, IDeferredRomMachine,
         IConsoleHost, IPrinterMachine, IPrinterPortMachine, IDisposable
     {

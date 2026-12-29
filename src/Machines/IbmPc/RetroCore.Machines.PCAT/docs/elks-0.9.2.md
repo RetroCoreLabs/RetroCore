@@ -12,8 +12,8 @@ It runs in real mode, so it also runs on the later boards. Free software (GPL).
 | 286 | green: `login:`, root logs in, the shell answers | `PcAtOtherOsBootTests.Elks092_On286_BootsToLoginAndRootGetsAShell` |
 | 286, serial logins | green: logins on COM1 and COM2 through the desktop app's terminal tabs, two users at once | `PcAtElks092SerialLoginTests.Elks092_LogsInOnCom2_ThroughTheTerminalTab`, `PcAtElks092SerialLoginTests.Elks092_TwoUsersOnCom1AndCom2_AtTheSameTime`, `PcAtElks092SerialLoginTests.Elks092_SerialFloppy_LogsInOnCom2_WithNothingTypedFirst` |
 | 286, network | green: the kernel's NE2000 driver takes the card, `net start ne0` starts the TCP/IP program, and `ping` gets three replies from the test gateway | `PcAtNe2000OsTests.Elks092_Floppy_Ne2000_PingsTheTestGateway_On286` |
-| 386 | not tried | |
-| 486 plain | red: the Bochs BIOS does not start (see the index) | `PcAtOtherOsBootTests.Elks092_On486_BootsToLoginAndRootGetsAShell` |
+| 386 | starts and `root` logs in, tried by hand on 29 December 2026 | |
+| 486 plain | red: the Bochs BIOS cannot read a 1.44 MB floppy (see the index) | `PcAtOtherOsBootTests.Elks092_On486_BootsToLoginAndRootGetsAShell` |
 | 486 CS4031 | green | `PcAtOtherOsBootTests.Elks092_OnAmi486Board_BootsToLoginAndRootGetsAShell` |
 
 Run for these pictures on 2026-11-18: `Elks092_On286_BootsToLoginAndRootGetsAShell` and
@@ -43,7 +43,7 @@ board's setup, and where the settings are kept, is in the [index](README.md#bios
 | `pcat286` | none | 1.44 MB | A: then C: (this BIOS has no setting for it) | - |
 | `pcat486-cs4031` | Not Installed | 1.44 MB | C:, A: (the BIOS's default); with no hard disk the BIOS starts from A: | - |
 
-The plain 486 (`pcat486`) starts no OS today (see the index); its BIOS has no setup program.
+The plain 486 (`pcat486`) does not start this 1.44 MB floppy (see the index); its BIOS has no setup program.
 
 ## Setups
 
@@ -135,7 +135,7 @@ The COM2 test was shown to fail: without `init 6` the COM2 tab never shows `logi
 
 ## Known problems
 
-- The plain 486 does not start (BUGS.md, "PC/AT 486 with the Bochs BIOS does not boot").
+- The plain 486 cannot read the floppy.
 
 ## Pictures
 

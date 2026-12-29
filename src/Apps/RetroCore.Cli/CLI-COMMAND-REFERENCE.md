@@ -1178,7 +1178,7 @@ Aliases: `w`, `wp`
 
 Arguments:
 
- - `addr` (optional) — Watch address — any Numeric-parseable form.
+ - `addr` (optional) — Watch address — any Numeric-parseable form; 'phys:' in front watches the address on the bus.
 
 Options:
 
@@ -1523,7 +1523,7 @@ Show the emulator log level, where it goes, the log file and NATS lines sent and
 
 ### `machine.about`
 
-Show a machine's own About page — history, keyboard quirks and gotchas.
+Say what a machine is: the chapter 'about' of its help. 'machine.help' has the other chapters.
 
 Arguments:
 
@@ -1630,6 +1630,15 @@ Options:
 
 Show the currently attached machine.
 
+### `machine.help`
+
+Show a machine's help. 'machine.help' lists the chapters of the machine that runs, 'machine.help install' shows one, 'machine.help sun4m-lx install' shows one of a machine that need not run, and 'all' shows every chapter.
+
+Arguments:
+
+ - `machine-or-chapter` (optional) — A chapter (about, start, media, install, login, network, problems, reference, all), or a catalogue id
+ - `chapter` (optional) — The chapter, when the first word is a catalogue id
+
 ### `machine.iec.attach`
 
 Attach an IEC device kind at a bus address (e.g. machine.iec.attach 8 lle1571). Mount a disk afterwards with machine.mount.
@@ -1643,6 +1652,8 @@ Arguments:
 Places a device kind on the Commodore serial bus at <device>. Attaching a
 kind does NOT insert media — after attaching a drive, load a disk with
   machine.mount drive <path> --unit <n>   (unit 0 = device 8, 1 = 9, ...).
+The hard disk of a CMD HD is a .dhd file and goes in the same way, on 8-11 only;
+machine.newdisk makes a new one, and machine.iec.press presses the drive's buttons.
 
 Valid <device> numbers depend on <kind>:
   - Drives (1541, 1571, 1581, their real-ROM forms lle1541, lle1571, lle1581,
@@ -1710,6 +1721,25 @@ LCD) are always bit-level and ignore 'fast'.
   machine.iec.mode bitlevel
 ```
 
+### `machine.iec.press`
+
+Press a button on the front of a drive that has some (the CMD HD: reset, swap8, swap9, writeprotect, install, configure). With no button: list them and the lamps.
+
+Arguments:
+
+ - `device` (optional) — IEC device number.
+ - `button` (optional) — Button to press, upper or lower case (empty: list the buttons).
+
+```
+The device number is the one the drive is attached on, as machine.iec.list shows it,
+also while the drive answers another number on the bus: a CMD HD answers as 30 until
+its system is on its disk, then as the number kept there (12 from CREATE SYS), and as
+8 or 9 after swap8 or swap9.
+The drive lets go of the button by itself, a quarter of a second of its own time later.
+  machine.iec.press 9            list the buttons and the lamps
+  machine.iec.press 9 install    RESET with SWAP 8 and SWAP 9 held
+```
+
 ### `machine.iec.state`
 
 Show each device on the IEC bus as it is now: its disk, and for a drive with its real ROM the track and side of the head, the motor and the lights. machine.iec.state 8 shows one.
@@ -1725,7 +1755,8 @@ Options:
 ```
 Read at the moment the command runs. The built-in drives (1541, 1571, 1581, dir)
 answer with whole files and have no head, motor or light to show; the forms with
-their real ROM (lle1541, lle1571, lle1581) and the CMD HD have.
+their real ROM (lle1541, lle1571, lle1581) and the CMD HD have. Of the CMD HD every
+lamp on its front is shown; machine.iec.press presses its buttons.
 The track is the one the head stands on, counted from 1. bus.lines iec shows which
 device pulls which line, and bus.transfers iec what went over the bus.
 ```
@@ -1757,7 +1788,7 @@ Mount a file into a storage slot on the attached machine (floppy / hdd / cart / 
 Arguments:
 
  - `slot` (optional) — Slot id — see machine.slots.
- - `path` (optional) — Path to the media file.
+ - `path` (optional) — Path to the media file, or a file name alone to take it from the machine's media folder for that kind of device.
 
 Options:
 
@@ -1765,6 +1796,7 @@ Options:
  - `--readonly` — Mount read-only (default false).
  - `--type` — Device type for a slot whose units take any device, e.g. a SCSI target: disk, tape, cdrom (default: picked from the file). See machine.slots.
  - `--model` — Drive model for a device type that comes in several, e.g. a SCSI disk: Sun3Disk, Micropolis1375 (default: the type's default). See machine.slots.
+ - `--keep` — false: the disk is in for this run only. Default: it is noted in the machine's settings, as a mount in the window is, and machine.setup.save keeps it for the next start.
 
 ### `machine.newdisk`
 
@@ -1778,7 +1810,7 @@ Arguments:
 Options:
 
  - `--unit` — Unit number within the slot (default 0).
- - `--size` — Size id from the list, e.g. a PC/AT drive type number. Omit to list the sizes.
+ - `--size` — Size id from the list, e.g. a PC/AT drive type number, or HD-20 for a CMD HD. Omit to list the sizes.
  - `--vhd` — true: a fixed VHD file (the disk plus a 512-byte trailer with the geometry). Default: a raw image.
 
 ### `machine.nvram.clear`
@@ -1964,6 +1996,7 @@ Arguments:
 Options:
 
  - `--unit` — Unit number within the slot (default 0).
+ - `--keep` — false: the drive is empty for this run only. Default: that is noted in the machine's settings, and machine.setup.save keeps it for the next start.
 
 ## machine-archive
 
@@ -2206,11 +2239,11 @@ Arguments:
 
 ### `mouse.capture`
 
-mouse.capture on|off: with on (the default) the mouse is captured as soon as the pointer moves into the machine's picture, for every machine that takes a mouse and does not place its pointer at the host position; Ctrl+Alt+G or leaving the window releases it. Off leaves the host pointer free. Without a value: show the setting. Goes back to on when another machine is attached; put the line in the machine's .ini to keep it.
+When the machine takes the mouse. For the whole program, for this run (Settings, Machines keeps it): 'click' = on a click in the machine's picture (the default; the machine does not see that click), 'move' = as soon as the pointer moves into the picture, 'never' = the mouse stays free. For the running machine: 'on' (the default) or 'off'; it goes back to on when another machine is attached, so put the line in the machine's .ini to keep it. The mouse is taken only when both allow it: 'off' wins over click and move, 'never' wins over on. A machine without a mouse, or one that places its pointer at the host position, never takes it. Ctrl+Alt+G or another window in front gives the mouse back. Without a value: show what is in force.
 
 Arguments:
 
- - `mode` (optional) — on or off; empty shows the setting.
+ - `mode` (optional) — click, move or never (whole program); on or off (running machine); empty shows what is in force.
 
 ## net
 
@@ -2360,6 +2393,19 @@ Arguments:
 
 ## setup
 
+### `machine.option`
+
+Show the options of the selected machine, or change one: machine.option NAME VALUE. The change is in the running settings; machine.setup.save keeps it. The machine gets it when it is built again (add --restart), or at once for an option that needs no restart.
+
+Arguments:
+
+ - `name` (optional) — The option. Omit to list every option with its value.
+ - `value` (optional) — The new value. Omit to show the option and what it can be.
+
+Options:
+
+ - `--restart` — Build the machine again with the new value now and power it on (machine.poweroff, then machine.poweron), also when it was powered off.
+
 ### `machine.setup.delete`
 
 Delete a setup of the selected board (its folder with its settings and BIOS settings; disk images are never touched). The setup in use cannot be deleted. Cannot be undone.
@@ -2396,11 +2442,11 @@ Arguments:
 
 ### `machine.setup.save`
 
-Save the selected board's running settings into the setup in use (the Setups tab's Save over on the setup in use). BIOS settings are saved by themselves.
+Save the selected board's running settings, with the options given at the start and the network it runs on, into the setup in use (the Setups tab's Save over on the setup in use). BIOS settings are saved by themselves.
 
 ### `machine.setup.saveas`
 
-Save the selected board's running settings and BIOS settings as a new setup, which is then the one in use.
+Save the selected board's running settings, with the options given at the start and the network it runs on, and BIOS settings as a new setup, which is then the one in use.
 
 Arguments:
 
@@ -2543,6 +2589,27 @@ Press a button of the newest open question window by its words, as a person woul
 Arguments:
 
  - `words` (optional) — The words on the button
+
+### `ui.help.atstart`
+
+'off' ticks the help window's box "Do not show again": no machine's help opens by itself at its first start. 'on' takes the tick away. Saved. Window app only.
+
+Arguments:
+
+ - `value` (optional) — on or off
+
+### `ui.help.close`
+
+Close the help window. Window app only.
+
+### `ui.help.open`
+
+Open the help window: 'ui.help.open' for the machine that runs or is chosen, 'ui.help.open sun4m-lx install' for one chapter of a machine. Window app only (machine.help prints it in the console).
+
+Arguments:
+
+ - `id` (optional) — Catalogue id (see machine.list); empty for the machine that runs or is chosen
+ - `chapter` (optional) — about, start, media, install, login, network, problems or reference
 
 ### `ui.icons.coloured`
 

@@ -98,6 +98,48 @@ namespace RetroCore.Chips.Base.Tests
             }
         }
 
+        /// <summary>With equal rates every input comes out as it went in, only later.</summary>
+        [Test]
+        public void EqualRates_ChangeNothing()
+        {
+            BandLimitedConverter converter = new BandLimitedConverter(48000, 48000, 1);
+            float[] sent = new float[300];
+            int late = -1;
+            for (int i = 0; i < sent.Length; i++)
+            {
+                sent[i] = (float)Math.Sin(i * i);
+                converter.Put(0, sent[i]);
+                Assert.That(converter.Advance(), Is.True);
+                float got = converter.Output(0);
+                Assert.That(converter.AdvanceOutput(), Is.False);
+                if (i < 64) continue;
+                if (late < 0) late = Array.FindIndex(sent, value => Math.Abs(value - got) < 1e-6f) is int at ? i - at : 0;
+                Assert.That(got, Is.EqualTo(sent[i - late]).Within(1e-6), $"input {i}");
+            }
+        }
+
+        /// <summary>More samples can go out than come in: their number is right and a steady level stays.</summary>
+        [Test]
+        public void MoreOutputsThanInputs_KeepTheirNumber()
+        {
+            BandLimitedConverter converter = new BandLimitedConverter(8000, 44100, 1);
+            int count = 0;
+            float last = 0;
+            for (int i = 0; i < 8000; i++)
+            {
+                converter.Put(0, 0.5f);
+                bool due = converter.Advance();
+                while (due)
+                {
+                    last = converter.Output(0);
+                    count++;
+                    due = converter.AdvanceOutput();
+                }
+            }
+            Assert.That(count, Is.EqualTo(44100).Within(1));
+            Assert.That(last, Is.EqualTo(0.5f).Within(1e-5));
+        }
+
         // Sends a tone of height 1 in and measures how high another tone comes out.
         private static double HeightAfter(double toneIn, double toneOut)
         {

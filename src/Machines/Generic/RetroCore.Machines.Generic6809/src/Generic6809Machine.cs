@@ -116,42 +116,19 @@ namespace RetroCore.Machines.Generic6809
         }
 
         /// <inheritdoc/>
-        public override long Run(int maxInstructions)
+        public override long Run(int maxInstructions) => RunScheduled(new Step(_cpu), maxInstructions);
+
+        // One instruction. The machine has no chips that need its time.
+        private readonly struct Step : IScheduledCpuStep
         {
-            if (maxInstructions <= 0)
+            private readonly CpuMC6809 _cpu;
+
+            public Step(CpuMC6809 cpu)
             {
-                RunState = MachineRunState.Stopped;
-                return 0;
+                _cpu = cpu;
             }
 
-            EnterRunning();
-            long executed = 0;
-            try
-            {
-                while (executed < maxInstructions && !StopRequested)
-                {
-                    int batch = Math.Min(1024, maxInstructions - (int)executed);
-                    for (int i = 0; i < batch; i++)
-                    {
-                        _cpu.ExecuteOne();
-                        executed++;
-
-                        if (_cpu.StopMode != StopMode.NONE)
-                        {
-                            EnterStoppedByCpu(_cpu.StopMode);
-                            return executed;
-                        }
-                    }
-                }
-            }
-            finally
-            {
-                if (RunState == MachineRunState.Running)
-                {
-                    EnterStopped();
-                }
-            }
-            return executed;
+            public void Execute() => _cpu.ExecuteOne();
         }
 
         private static (SystemBus.SystemBus bus, CpuMC6809 cpu) BuildComponents()

@@ -552,6 +552,74 @@ namespace RetroCore.Chips.Sun
             SnoopInstructionInvalidate(physicalAddress, tag);
         }
 
+        /// <summary>
+        /// Puts a byte the debugger wrote to memory into the lines that hold its address. A changed
+        /// line stays changed: with the byte in it, its copy back writes the same byte again.
+        /// </summary>
+        /// <param name="physicalAddress">
+        /// PA bits 31:0.
+        /// </param>
+        /// <param name="space">
+        /// PA bits 35:32.
+        /// </param>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
+        /// <remarks>
+        /// Valid bits that are undefined since power-on make every lookup of the program throw, so
+        /// no line can have been filled before the flash clear that defines them all.
+        /// </remarks>
+        public void UpdateByteForDebugger(uint physicalAddress, int space, byte value)
+        {
+            uint tag = Tag(physicalAddress, space);
+            if (_caches.DataValidBitsKnown)
+            {
+                int line = _caches.FindDataLine(DataSet(physicalAddress), tag);
+                if (line >= 0)
+                {
+                    int word = (int)((physicalAddress >> 2) & 7);
+                    _caches.SetDataWordAt(line, word, Merge(_caches.DataWordAt(line, word), physicalAddress, 1, value));
+                }
+            }
+            if (_caches.InstructionValidBitsKnown)
+            {
+                int line = _caches.FindInstructionLine(InstructionSet(physicalAddress), tag);
+                if (line >= 0 && _caches.InstructionHalfValid(line, Half(physicalAddress)))
+                {
+                    int word = (int)((physicalAddress >> 2) & 15);
+                    _caches.SetInstructionWordAt(line, word, Merge(_caches.InstructionWordAt(line, word), physicalAddress, 1, value));
+                }
+            }
+        }
+
+        /// <summary>
+        /// A byte of a line the program has changed and the data cache has not written back yet.
+        /// </summary>
+        /// <param name="physicalAddress">
+        /// PA bits 31:0.
+        /// </param>
+        /// <param name="space">
+        /// PA bits 35:32.
+        /// </param>
+        /// <param name="value">
+        /// The byte, or 0.
+        /// </param>
+        /// <returns>
+        /// <c>false</c> when memory has the byte.
+        /// </returns>
+        public bool TryReadStoredForDebugger(uint physicalAddress, int space, out byte value)
+        {
+            value = 0;
+            // Before the flash clear that defines the valid bits no line can have been filled.
+            int line = _caches.DataValidBitsKnown ? _caches.FindDataLine(DataSet(physicalAddress), Tag(physicalAddress, space)) : -1;
+            if (line < 0 || !_caches.DataDirty(line))
+            {
+                return false;
+            }
+            value = (byte)Extract(_caches.DataWordAt(line, (int)((physicalAddress >> 2) & 7)), physicalAddress, 1);
+            return true;
+        }
+
         // Whether the line of a fetch or load may be remembered; those of older translations go first.
         private bool MayRememberRead()
         {

@@ -353,7 +353,7 @@ namespace RetroCore.Hosting.Machines.Bootstrap
             // machine, download it and mount it. Needs the session to know which machine
             // is attached; registered explicitly so the reflection scan does not build it without one.
             // The catalogue goes in too, so media.pack can build every machine's indexes.
-            registry.AddModule(new MediaCommandModule(session, RetroCore.Media.Catalogue.MediaCatalogueRegistry.CreateDefault(), catalogue));
+            registry.AddModule(new MediaCommandModule(session, RetroCore.Media.Catalogue.MediaCatalogueRegistry.CreateDefault(), catalogue, savedSettings));
             scanSkip.Add("media");
 
             // net.* — attach the machine's NIC to a host backend (pcap). Registered explicitly so it

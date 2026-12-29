@@ -9,6 +9,7 @@ using System.IO;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Paths;
 using RetroCore.CPU.RiscV;
+using RetroCore.Machines.Base.Help;
 
 namespace RetroCore.Machines.RiscV
 {
@@ -22,6 +23,7 @@ namespace RetroCore.Machines.RiscV
     /// the debugger.
     /// </remarks>
     [MediaDirectory(MachineMediaType.Programs, "freertos", "FreeRTOS demo built for the virt board: RTOSDemo-rv32.axf (build-guests.ps1 -Only freertos)")]
+    [MediaDirectory(MachineMediaType.HardDisks, "HardDisks", RiscVVirt.HardDiskFolderDescription)]
     [Machine(
         Id = "riscv32-rtos",
         DisplayName = "RISC-V 32 (FreeRTOS)",
@@ -32,6 +34,7 @@ namespace RetroCore.Machines.RiscV
         WindowTitle = "RISC-V 32 (FreeRTOS)",
         CpuClockHz = RiscVVirt.ClockHz,
         Tags = new[] { "risc-v", "riscv", "rv32", "qemu-virt", "freertos", "rtos" })]
+    [MachineHelp("RiscV")]
     public sealed class RiscV32RtosMachine : RiscVVirt
     {
         /// <summary>

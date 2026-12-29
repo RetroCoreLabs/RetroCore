@@ -11,19 +11,15 @@ using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Sun;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Sun3.Devices;
 using RetroCore.Machines.Sun3.Tests.Fixtures;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.Sun3.Tests
 {
     /// <summary>
-    /// The Sun-3 <c>display</c> option chooses the framebuffer card, the way the
-    /// legacy <c>MachineSun3</c> display switch did: <c>color</c> puts a CG4 Type B
-    /// in the P4 slot instead of the bwtwo, <c>cgsix</c> a CG6, <c>serial</c> leaves
-    /// the slot empty. These tests
-    /// check the card set on the bus, the EEPROM console byte, the chip the host
-    /// is told to show, and -- with the real v3.0.1 PROM -- that the PROM paints
-    /// the colour card it finds.
+    /// The two places for a screen on a Sun-3/60: the memory the screens answer at, the EEPROM's console
+    /// byte, the screens the host is told to show and, with the real v3.0.1 PROM, what the PROM draws.
     /// </summary>
     [TestFixture]
     public class Sun3_60_ColorDisplayTests
@@ -48,23 +44,23 @@ namespace RetroCore.Machines.Sun3.Tests
         {
             Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
 
-            Assert.That(machine.DisplayMode, Is.EqualTo(Sun3DisplayMode.BwTwo));
-            Assert.That(((IGraphicsMachine)machine).Display, Is.SameAs(machine.Framebuffer));
-            Assert.That(machine.CgFour, Is.Null, "no colour card is built until one is asked for");
+            Assert.That(machine.Screens.Card, Is.EqualTo(Sun3P4Card.Empty));
+            Assert.That(machine.Screens.Screens, Is.EqualTo(new object[] { machine.Screens.BuiltIn }));
+            Assert.That(((IGraphicsMachine)machine).Display, Is.SameAs(machine.Screens.BuiltIn));
+            Assert.That(machine.Screens.CgFour, Is.Null, "no colour card is built until one is asked for");
             Assert.That(ReadEepromConsole(machine), Is.EqualTo((byte)0x00), "EED_CONS_BW");
         }
 
-        [TestCase("color")]
-        [TestCase("cgtwo")]
-        [TestCase("cgfour")]
-        public void Color_PutsCgFourInThePlaceOfTheBwTwo(string value)
+        [Test]
+        public void BuiltInScreenOff_TheCgFourIsTheConsole()
         {
             Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
-            machine.ConfigureFromArgs(new[] { "--display=" + value });
+            machine.ConfigureFromArgs(new[] { "--screen=off", "--p4=cgfour" });
 
-            Assert.That(machine.DisplayMode, Is.EqualTo(Sun3DisplayMode.CgFour));
-            Assert.That(machine.CgFour, Is.Not.Null);
-            Assert.That(((IGraphicsMachine)machine).Display, Is.SameAs(machine.CgFour),
+            Assert.That(machine.Screens.Card, Is.EqualTo(Sun3P4Card.CgFour));
+            Assert.That(machine.Screens.Screens.Count, Is.EqualTo(1));
+            Assert.That(machine.Screens.CgFour, Is.Not.Null);
+            Assert.That(((IGraphicsMachine)machine).Display, Is.SameAs(machine.Screens.CgFour),
                 "the host must be shown the CG4, not the bwtwo");
             Assert.That(ReadEepromConsole(machine), Is.EqualTo((byte)0x12), "EED_CONS_COLOR");
 
@@ -77,75 +73,163 @@ namespace RetroCore.Machines.Sun3.Tests
             // 0xFF000000 is unmapped: the bwtwo is out of the slot, so the PROM's bwtwo probe bus-errors.
             Assert.That(() => bus.ReadPhysical(0xFF00_0000u, Sun3Machine.SpaceObmem), Throws.Exception,
                 "PA 0xFF000000 must bus-error with the CG4 installed");
-            Assert.That(machine.Framebuffer.IsEnabled, Is.False);
+            Assert.That(machine.Screens.BuiltIn.IsEnabled, Is.False);
         }
 
         [Test]
         public void CgSix_PutsCgSixAtTheP4Base()
         {
             Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
-            machine.ConfigureFromArgs(new[] { "--display=cgsix" });
+            machine.ConfigureFromArgs(new[] { "--screen=off", "--p4=cgsix" });
 
-            Assert.That(machine.DisplayMode, Is.EqualTo(Sun3DisplayMode.CgSix));
-            Assert.That(((IGraphicsMachine)machine).Display, Is.SameAs(machine.CgSix));
+            Assert.That(machine.Screens.Card, Is.EqualTo(Sun3P4Card.CgSix));
+            Assert.That(((IGraphicsMachine)machine).Display, Is.SameAs(machine.Screens.CgSix));
             Assert.That(ReadEepromConsole(machine), Is.EqualTo((byte)0x20), "EED_CONS_P4");
 
             var bus = machine.M68K.State.PhysicalBus!;
             // FHC at base + 0x300000: FBID byte 0x61 (FASTCOLOR | 1152x900).
             Assert.That(bus.ReadPhysical(0xFF30_0000u, Sun3Machine.SpaceObmem), Is.EqualTo((byte)0x61));
-            // Legacy CG6 region 0xFF000000..0xFF8FFFFF answers everywhere; holes read 0xFF.
-            Assert.That(bus.ReadPhysical(0xFF00_0000u, Sun3Machine.SpaceObmem), Is.EqualTo((byte)0xFF));
+            // The holes between the registers read 0xFF; below the card there is nothing.
+            Assert.That(bus.ReadPhysical(0xFF50_0000u, Sun3Machine.SpaceObmem), Is.EqualTo((byte)0xFF));
+            Assert.That(() => bus.ReadPhysical(0xFF00_0000u, Sun3Machine.SpaceObmem), Throws.Exception);
         }
 
         /// <summary>
-        /// The legacy "both" (bwtwo plus a VME cgtwo) is not a 3/60 card set: the 3/60 has no
-        /// VME bus (SunOS sun3/mem.c), so the option value is refused.
+        /// The built-in screen and a card together: each has its own memory and its own tab, the PROM's
+        /// console stays on the built-in one, and the P4 register is that of the card.
         /// </summary>
-        [Test]
-        public void Both_IsRefused_TheThreeSixtyHasNoVmeBus()
+        [TestCase("cgfour", 0x41, "CG4 (P4)")]
+        [TestCase("cgsix", 0x61, "CG6 (P4)")]
+        [TestCase("cgeight", 0x45, "CG8 (P4)")]
+        public void BuiltInScreenAndCard_StandSideBySide(string card, int type, string name)
         {
             Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
-            Assert.That(machine.TryApplyDisplayMode("both"), Is.False);
-            Assert.That(machine.DisplayMode, Is.EqualTo(Sun3DisplayMode.BwTwo));
+            machine.ConfigureFromArgs(new[] { "--p4=" + card });
+
+            IMultiDisplayMachine screens = machine;
+            Assert.That(screens.Displays.Count, Is.EqualTo(2));
+            Assert.That(screens.Displays[0], Is.SameAs(machine.Screens.BuiltIn));
+            Assert.That(screens.ScreenName(0), Is.EqualTo("Built-in screen"));
+            Assert.That(screens.ScreenName(1), Is.EqualTo(name));
+            Assert.That(ReadEepromConsole(machine), Is.EqualTo((byte)0x00), "EED_CONS_BW");
+
+            var bus = machine.M68K.State.PhysicalBus!;
+            bus.WritePhysical(0xFF00_0000u, Sun3Machine.SpaceObmem, 0xA5);
+            bus.WritePhysical(0xFF80_0000u, Sun3Machine.SpaceObmem, 0x3C);
+            Assert.That(bus.ReadPhysical(0xFF00_0000u, Sun3Machine.SpaceObmem), Is.EqualTo((byte)0xA5));
+            Assert.That(bus.ReadPhysical(0xFF80_0000u, Sun3Machine.SpaceObmem), Is.EqualTo((byte)0x3C));
+            Assert.That(bus.ReadPhysical(0xFF30_0000u, Sun3Machine.SpaceObmem), Is.EqualTo((byte)type));
+        }
+
+        /// <summary>
+        /// The console byte that software set stays while its screen is there, and comes back with it.
+        /// </summary>
+        [Test]
+        public void TheConsoleSoftwareChose_IsKeptWhileItsScreenIsThere()
+        {
+            Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
+            machine.ConfigureFromArgs(new[] { "--p4=cgfour" });
+            machine.M68K.State.PhysicalBus!.WritePhysical(EeConsolePa, Sun3Machine.SpaceObio, 0x12);
+
+            machine.Reset();
+            Assert.That(ReadEepromConsole(machine), Is.EqualTo((byte)0x12), "the CG4 is there");
+            machine.ConfigureFromArgs(new[] { "--p4=empty" });
+            Assert.That(ReadEepromConsole(machine), Is.EqualTo((byte)0x00), "only the built-in screen is there");
+            machine.Reset();
+            machine.ConfigureFromArgs(new[] { "--p4=cgfour" });
+            Assert.That(ReadEepromConsole(machine), Is.EqualTo((byte)0x12), "the CG4 is back");
+        }
+
+        [TestCase("--screen=both")]
+        [TestCase("--p4=cgtwo")]
+        public void AnUnknownValue_IsRefused(string argument)
+        {
+            Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
+            Assert.That(() => machine.ConfigureFromArgs(new[] { argument }), Throws.ArgumentException);
+            Assert.That(machine.Screens.Screens.Count, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// The option of older versions is not read: the machine keeps its standard screen.
+        /// </summary>
+        [Test]
+        public void TheOldDisplayOption_IsNotRead()
+        {
+            Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
+            machine.ConfigureFromArgs(new[] { "--display=cgsix" });
+            Assert.That(machine.Screens.Screens, Is.EqualTo(new object[] { machine.Screens.BuiltIn }));
+        }
+
+        /// <summary>
+        /// Without any screen the host is told so, and the console is serial port A.
+        /// </summary>
+        [Test]
+        public void NoScreenAtAll_TheConsoleIsSerialPortA()
+        {
+            Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
+            machine.ConfigureFromArgs(new[] { "--screen=off" });
+            Assert.That(machine.HasScreen, Is.False);
+            Assert.That(((IGraphicsMachine)machine).Display, Is.Null);
+            Assert.That(ReadEepromConsole(machine), Is.EqualTo((byte)0x10), "EED_CONS_TTYA");
+        }
+
+        // The CPU sees one video interrupt; that of one screen must not end with the other's.
+        [Test]
+        public void TheVideoInterrupt_IsSharedByTheScreens()
+        {
+            Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
+            machine.ConfigureFromArgs(new[] { "--p4=cgfour" });
+            var bus = machine.M68K.State.PhysicalBus!;
+            machine.InterruptRegister.WriteByte(Sun3InterruptRegister.OBIO_BASE, Sun3InterruptRegister.IREG_INTS_ENAB | Sun3InterruptRegister.IREG_VIDEO_ENAB);
+            bus.WritePhysical(0xFF30_0003u, Sun3Machine.SpaceObmem, 0x22);   // video and interrupt on
+            machine.Screens.CgFour!.Tick();
+            Assert.That(machine.InterruptRegister.LastIplDriven, Is.EqualTo(Sun3InterruptRegister.IplVideo));
+            machine.Screens.BuiltIn.Tick();
+            machine.Screens.BuiltIn.Reset();
+            Assert.That(machine.InterruptRegister.LastIplDriven, Is.EqualTo(Sun3InterruptRegister.IplVideo), "the card still asks");
+            bus.WritePhysical(0xFF30_0003u, Sun3Machine.SpaceObmem, 0x26);
+            Assert.That(machine.InterruptRegister.LastIplDriven, Is.EqualTo(0));
         }
 
         [Test]
-        public void EveryDisplayValue_HasAPlainDescription()
+        public void EveryScreenValue_HasAPlainDescription()
         {
-            // The config window shows these under each value; a value added without one would
-            // be a bare "cgsix" again, which nobody who has not owned a Sun can choose from.
+            // The settings window shows these under each value; nobody who has not owned a Sun can
+            // choose from a bare "cgsix".
             IReadOnlyList<MachineOptionDescriptor> options = MachineOptionParser.GetOptions(typeof(Sun3Machine));
-            MachineOptionDescriptor? display = null;
+            int found = 0;
             for (int i = 0; i < options.Count; i++)
             {
-                if (options[i].Name == "display") display = options[i];
+                MachineOptionDescriptor option = options[i];
+                Assert.That(option.Name, Is.Not.EqualTo("display"));
+                if (option.Name != Sun3Screens.BuiltInOption && option.Name != Sun3Screens.CardOption) continue;
+                found++;
+                Assert.That(option.Values, Does.Contain(option.Default));
+                for (int v = 0; v < option.Values.Count; v++)
+                {
+                    Assert.That(option.ValueDescriptions[v], Is.Not.Empty, option.Name + "=" + option.Values[v]);
+                }
             }
-
-            Assert.That(display, Is.Not.Null);
-            Assert.That(display!.Values.Count, Is.GreaterThan(0));
-            for (int i = 0; i < display.Values.Count; i++)
-            {
-                Assert.That(display.ValueDescriptions[i], Is.Not.Empty, "display=" + display.Values[i] + " has no description");
-            }
+            Assert.That(found, Is.EqualTo(2));
         }
 
         [Test]
         public void ColorThenBw_PutsTheBwTwoBack()
         {
             Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
-            machine.ConfigureFromArgs(new[] { "--display=color" });
-            machine.ConfigureFromArgs(new[] { "--display=bw" });
+            machine.ConfigureFromArgs(new[] { "--screen=off", "--p4=cgfour" });
+            machine.ConfigureFromArgs(new[] { "--screen=on", "--p4=empty" });
 
-            Assert.That(machine.DisplayMode, Is.EqualTo(Sun3DisplayMode.BwTwo));
-            Assert.That(((IGraphicsMachine)machine).Display, Is.SameAs(machine.Framebuffer));
-            Assert.That(machine.CgFour!.IsEnabled, Is.False);
+            Assert.That(machine.Screens.Card, Is.EqualTo(Sun3P4Card.Empty));
+            Assert.That(((IGraphicsMachine)machine).Display, Is.SameAs(machine.Screens.BuiltIn));
+            Assert.That(machine.Screens.CgFour!.IsEnabled, Is.False);
             var bus = machine.M68K.State.PhysicalBus!;
             Assert.That(() => bus.ReadPhysical(0xFF30_0000u, Sun3Machine.SpaceObmem), Throws.Exception,
                 "with the bwtwo back, 0xFF300000 (the P4 slot register) is not decoded");
         }
 
         /// <summary>
-        /// Cold boot the v3.0.1 PROM with display=color. The PROM must leave boot
+        /// Cold boot the v3.0.1 PROM with only a CG4. The PROM must leave boot
         /// mode, find the CG4 through its P4 register, program the Bt458, switch the
         /// card's own video on (P4 register VIDEO bit) and draw the banner text into
         /// the overlay plane with the enable plane set, so the host is shown a
@@ -173,7 +257,7 @@ namespace RetroCore.Machines.Sun3.Tests
         public void Sun3_60_Prom_Color_PaintsTheCgFour()
         {
             Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
-            machine.ConfigureFromArgs(new[] { "--display=color" });
+            machine.ConfigureFromArgs(new[] { "--screen=off", "--p4=cgfour" });
 
             long retired = RunUntilBooted(machine);
             SunCgFourCounts counts = CountCgFour(machine);
@@ -182,7 +266,7 @@ namespace RetroCore.Machines.Sun3.Tests
             TestContext.Out.WriteLine("instructions      : " + retired.ToString("N0"));
             TestContext.Out.WriteLine("Enable register   : 0x" + machine.EnableRegister.Register.ToString("X2"));
             TestContext.Out.WriteLine("PC                : 0x" + machine.M68K.State.PC.ToString("X8"));
-            TestContext.Out.WriteLine("P4 control byte   : 0x" + machine.CgFour!.P4ControlByte.ToString("X2"));
+            TestContext.Out.WriteLine("P4 control byte   : 0x" + machine.Screens.CgFour!.P4ControlByte.ToString("X2"));
             TestContext.Out.WriteLine("overlay non-zero  : " + counts.Overlay.ToString("N0"));
             TestContext.Out.WriteLine("enable non-zero   : " + counts.Enable.ToString("N0"));
             TestContext.Out.WriteLine("color non-zero    : " + counts.Color.ToString("N0"));
@@ -191,7 +275,7 @@ namespace RetroCore.Machines.Sun3.Tests
             Assert.That(machine.M68K.State.HaltedFlag, Is.EqualTo(0), "CPU must not double-fault");
             Assert.That(machine.EnableRegister.Register & NotBoot, Is.EqualTo(NotBoot),
                 "PROM must leave boot mode inside the budget");
-            Assert.That(machine.CgFour.P4ControlByte & P4Video, Is.EqualTo(P4Video),
+            Assert.That(machine.Screens.CgFour.P4ControlByte & P4Video, Is.EqualTo(P4Video),
                 "PROM must leave the CG4 video on");
             Assert.That(counts.Overlay, Is.GreaterThan(0), "the PROM must draw text into the CG4 overlay plane");
             Assert.That(counts.Enable, Is.GreaterThan(0), "the PROM must set the CG4 enable plane");
@@ -199,7 +283,7 @@ namespace RetroCore.Machines.Sun3.Tests
                 "the CG4 screen must show more than one colour (text on a background)");
 
             // The PROM's Bt458 set-up, as measured from its register writes.
-            SunCgFour cg4 = machine.CgFour;
+            SunCgFour cg4 = machine.Screens.CgFour;
             Assert.That(cg4.Bt458ReadMask, Is.EqualTo((byte)0xFF), "read mask");
             Assert.That(cg4.Bt458BlinkMask, Is.EqualTo((byte)0x00), "blink mask");
             Assert.That(cg4.Bt458Command, Is.EqualTo((byte)0x73), "command: palette RAM on, OL0 and OL1 on");
@@ -220,18 +304,7 @@ namespace RetroCore.Machines.Sun3.Tests
             Assert.That(screen[0], Is.EqualTo(White), "top-left corner is background");
 
             // The Sun logo, pixel for pixel, in the text colour.
-            int wrong = 0;
-            for (int y = 0; y < 64; y++)
-            {
-                ulong row = SunLogo[y];
-                for (int x = 0; x < 64; x++)
-                {
-                    bool set = ((row >> (63 - x)) & 1UL) != 0;
-                    uint expected = set ? Black : White;
-                    if (screen[(LogoY + y) * 1152 + LogoX + x] != expected) wrong++;
-                }
-            }
-            Assert.That(wrong, Is.EqualTo(0), "Sun logo pixels at (64, 122)");
+            Assert.That(LogoDotsWrong(screen), Is.EqualTo(0), "Sun logo pixels at (64, 122)");
         }
 
         private const uint White = 0xFFFFFFFFu;
@@ -266,8 +339,7 @@ namespace RetroCore.Machines.Sun3.Tests
         };
 
         /// <summary>
-        /// Cold boot the v3.0.1 PROM with display=cgsix (eed_console = EED_CONS_P4,
-        /// as legacy SetCpuConfigValue wrote). Reports what the PROM did with the
+        /// Cold boot the v3.0.1 PROM with only a CG6 (eed_console = EED_CONS_P4). Reports what the PROM did with the
         /// CG6 and requires it to leave boot mode and paint its banner.
         /// </summary>
         /// <remarks>
@@ -280,11 +352,11 @@ namespace RetroCore.Machines.Sun3.Tests
         public void Sun3_60_Prom_CgSix_PaintsTheCgSix()
         {
             Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
-            machine.ConfigureFromArgs(new[] { "--display=cgsix" });
+            machine.ConfigureFromArgs(new[] { "--screen=off", "--p4=cgsix" });
 
             long retired = RunUntilBooted(machine);
-            int vram = CountNonZero(machine.CgSix!.Vram);
-            uint[]? pixels = machine.CgSix.GetDisplayBuffer();
+            int vram = CountNonZero(machine.Screens.CgSix!.Vram);
+            uint[]? pixels = machine.Screens.CgSix.GetDisplayBuffer();
             int colours = pixels == null ? 0 : CountDistinctUpTo(pixels, 16);
             WriteScreen(machine, "Sun3_60_cgsix.png");
 
@@ -311,18 +383,63 @@ namespace RetroCore.Machines.Sun3.Tests
 
             // The PROM draws the logo through FBC FONT writes: pixel for pixel the same
             // logo, at the same place, as on the CG4.
+            Assert.That(LogoDotsWrong(screen), Is.EqualTo(0), "Sun logo pixels at (64, 122)");
+        }
+
+        /// <summary>
+        /// Cold boot with both screens: the PROM writes on the one its EEPROM names, and the other stays
+        /// without text. The byte 0x12 is what an owner sets with the monitor's q command.
+        /// </summary>
+        [TestCase(0x00)]
+        [TestCase(0x12)]
+        [Timeout(180000)]
+        public void Sun3_60_Prom_WithBothScreens_WritesOnTheOneTheEepromNames(int console)
+        {
+            Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
+            machine.ConfigureFromArgs(new[] { "--p4=cgfour" });
+            machine.M68K.State.PhysicalBus!.WritePhysical(EeConsolePa, Sun3Machine.SpaceObio, (byte)console);
+            machine.Reset();
+
+            RunUntilBooted(machine);
+            WriteScreen(machine, $"Sun3_60_two_screens_{console:x2}.png");
+            Assert.That(machine.M68K.State.HaltedFlag, Is.EqualTo(0), "CPU must not double-fault");
+            int onBuiltIn = LogoDotsWrong(machine.Screens.BuiltIn.GetDisplayBuffer()!);
+            int onCard = LogoDotsWrong(machine.Screens.CgFour!.GetDisplayBuffer()!);
+            TestContext.Out.WriteLine($"logo dots wrong: built-in {onBuiltIn}, card {onCard}");
+            Assert.That(console == 0 ? onBuiltIn : onCard, Is.EqualTo(0), "the Sun logo");
+            Assert.That(console == 0 ? onCard : onBuiltIn, Is.GreaterThan(500), "no Sun logo");
+        }
+
+        /// <summary>
+        /// Cold boot with a CG8 alone.
+        /// </summary>
+        [Test]
+        [Timeout(180000)]
+        public void Sun3_60_Prom_CgEight_PaintsTheCgEight()
+        {
+            Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
+            machine.ConfigureFromArgs(new[] { "--screen=off", "--p4=cgeight" });
+
+            RunUntilBooted(machine);
+            WriteScreen(machine, "Sun3_60_cgeight.png");
+            Assert.That(machine.M68K.State.HaltedFlag, Is.EqualTo(0), "CPU must not double-fault");
+            uint[] screen = machine.Screens.CgEight!.GetDisplayBuffer()!;
+            TestContext.Out.WriteLine($"control {machine.Screens.CgEight.P4ControlByte:x2} colours {CountDistinctUpTo(screen, 16)}");
+            Assert.That(LogoDotsWrong(screen), Is.EqualTo(0), "the Sun logo");
+        }
+
+        private static int LogoDotsWrong(uint[] screen)
+        {
             int wrong = 0;
             for (int y = 0; y < 64; y++)
             {
-                ulong row = SunLogo[y];
                 for (int x = 0; x < 64; x++)
                 {
-                    bool set = ((row >> (63 - x)) & 1UL) != 0;
-                    uint expected = set ? Black : White;
-                    if (screen[(LogoY + y) * 1152 + LogoX + x] != expected) wrong++;
+                    bool set = ((SunLogo[y] >> (63 - x)) & 1UL) != 0;
+                    if (screen[(LogoY + y) * 1152 + LogoX + x] != (set ? Black : White)) wrong++;
                 }
             }
-            Assert.That(wrong, Is.EqualTo(0), "Sun logo pixels at (64, 122)");
+            return wrong;
         }
 
         private struct SunCgFourCounts
@@ -335,7 +452,7 @@ namespace RetroCore.Machines.Sun3.Tests
 
         private static SunCgFourCounts CountCgFour(Sun3Machine machine)
         {
-            var cg4 = machine.CgFour!;
+            var cg4 = machine.Screens.CgFour!;
             SunCgFourCounts c = default;
             c.Overlay = CountNonZero(cg4.Overlay);
             c.Enable = CountNonZero(cg4.Enable);

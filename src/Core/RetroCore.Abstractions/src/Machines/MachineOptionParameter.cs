@@ -23,6 +23,9 @@ namespace RetroCore.Abstractions.Machines
     /// station address, six bytes in hex joined by <c>:</c>, whose maker's prefix PREFIX is
     /// written as hex digits with no separators, such as <c>00001B</c>), several for one choice
     /// separated by <c>;</c>. The label is what the field is called on screen, in plain words.</para>
+    /// <para>A number and a text can have a default after them (<c>name:Label:int:1:65535:3094</c>,
+    /// <c>name:Label:text:239.3.9.4</c>): the field starts with it, and a setting's text may leave
+    /// the value out (<see cref="Default"/>).</para>
     /// <para>A station address is only allowed as the first parameter of a choice, as it holds
     /// <c>:</c> itself (<see cref="MachineOptionChoiceText"/> gives the first parameter the rest of
     /// the text).</para>
@@ -95,6 +98,12 @@ namespace RetroCore.Abstractions.Machines
         /// (<see cref="Network.HostListenAddresses"/>). A window offers those as a list to pick from.
         /// </summary>
         public bool IsListenAddress { get; private set; }
+
+        /// <summary>
+        /// Gets the value the parameter has when the setting's text leaves it out, and the value its
+        /// field starts with; empty when the value must be given.
+        /// </summary>
+        public string Default { get; private set; } = string.Empty;
 
         /// <summary>Gets the maker's prefix a new station address keeps; empty when the parameter is not a station address.</summary>
         public byte[] AddressPrefix { get; }
@@ -211,9 +220,12 @@ namespace RetroCore.Abstractions.Machines
                     list.Add(new MachineOptionParameter(fields[0].Trim(), fields[1].Trim(), false, 0, 0) { IsListenAddress = true });
                     continue;
                 }
-                if (fields.Length == 3 && fields[2].Trim() == "text")
+                if (fields.Length is 3 or 4 && fields[2].Trim() == "text")
                 {
-                    list.Add(new MachineOptionParameter(fields[0].Trim(), fields[1].Trim(), false, 0, 0));
+                    list.Add(new MachineOptionParameter(fields[0].Trim(), fields[1].Trim(), false, 0, 0)
+                    {
+                        Default = fields.Length == 4 ? fields[3].Trim() : string.Empty,
+                    });
                     continue;
                 }
                 if (fields.Length == 4 && fields[2].Trim() == "address"
@@ -226,14 +238,22 @@ namespace RetroCore.Abstractions.Machines
                     list.Add(new MachineOptionParameter(fields[0].Trim(), fields[1].Trim(), prefix));
                     continue;
                 }
-                if (fields.Length == 5 && fields[2].Trim() == "int"
+                if (fields.Length is 5 or 6 && fields[2].Trim() == "int"
                     && long.TryParse(fields[3].Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long min)
                     && long.TryParse(fields[4].Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long max))
                 {
-                    list.Add(new MachineOptionParameter(fields[0].Trim(), fields[1].Trim(), true, min, max));
+                    MachineOptionParameter number = new MachineOptionParameter(fields[0].Trim(), fields[1].Trim(), true, min, max)
+                    {
+                        Default = fields.Length == 6 ? fields[5].Trim() : string.Empty,
+                    };
+                    if (number.Default.Length > 0 && !number.Validate(number.Default, out string why))
+                    {
+                        throw new FormatException("Option parameter '" + parts[i] + "': the default is not valid. " + why);
+                    }
+                    list.Add(number);
                     continue;
                 }
-                throw new FormatException("Option parameter '" + parts[i] + "' is not name:Label:text, name:Label:listen, name:Label:int:MIN:MAX or name:Label:address:PREFIX.");
+                throw new FormatException("Option parameter '" + parts[i] + "' is not name:Label:text[:DEFAULT], name:Label:listen, name:Label:int:MIN:MAX[:DEFAULT] or name:Label:address:PREFIX.");
             }
             return list.ToArray();
         }

@@ -1,0 +1,79 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using RetroCore.Abstractions.Machines;
+using RetroCore.Chips.Commodore.Denise;
+using RetroCore.Machines.Amiga.Board;
+
+namespace RetroCore.Machines.Amiga
+{
+    /// <summary>
+    /// Commodore Amiga 1200, PAL, advanced chip set, as it left the factory: 2 MB of memory, and an IDE port
+    /// for a hard disk.
+    /// </summary>
+    [Machine(
+        Id = "amiga1200",
+        DisplayName = "Amiga 1200",
+        FolderName = "Amiga",
+        WindowTitle = "Amiga 1200 Emulator",
+        Description = "Commodore Amiga 1200 (PAL): MC68EC020 at 14.19 MHz, advanced chip set, 2 MB chip memory, IDE.",
+        Vendor = "Commodore",
+        Family = "MC68K",
+        CpuClockHz = (long)PalClockHz * 2,
+        ScreenWidth = DeniseBase.PictureWidth,
+        ScreenHeight = DeniseBase.PictureHeight,
+        XFactor = 1,
+        YFactor = 1,
+        Tags = new[] { "commodore", "amiga", "amiga-1200", "mc68020", "home-computer", "1992" })]
+    [MediaDirectory(MachineMediaType.Firmware, "ROMs", "Kickstart ROM files, 512 KB (kick-a1200.rom)")]
+    [MediaDirectory(MachineMediaType.Disks, "Disks", "Floppy disk images, 880 KB (.adf)")]
+    [MediaDirectory(MachineMediaType.HardDisks, "HardDisks", "Hard disk images for the IDE port (.hdf, .img, .vhd, .hda, .hdd, .dsk)")]
+    // The folder is shared with the Amiga 500, whose usual file is kickstart.rom, so this one has another name.
+    [MachineRom("kickstart", Required = true,
+        Description = "Kickstart for the Amiga 1200, 512 KB (3.0 and later), at $F80000-$FFFFFF.",
+        Files = new[] { "kick-a1200.rom" },
+        Sizes = new[] { 0x80000 })]
+    // Checksums measured on the files, 29 December 2026. The first one present is used when there is no
+    // kick-a1200.rom.
+    [MachineRomVariant("kickstart", "3.1", Label = "Kickstart 3.1 (40.68)",
+        Sha1 = "e21545723fe8374e91342617604f1b3d703094f1",
+        Description = "Kickstart 3.1 for the A1200. 512 KB.")]
+    [MachineRomVariant("kickstart", "3.0", Label = "Kickstart 3.0 (39.106)",
+        Sha1 = "70033828182fffc7ed106e5373a8b89dda76faa5",
+        Description = "The ROM the A1200 was first sold with. 512 KB.")]
+    [MachineRomVariant("kickstart", "3.1.4", Label = "Kickstart 3.1.4 (46.143)",
+        Sha1 = "6355a9ed5dc840422f9b73308a91be0d0bb506bd",
+        Description = "Hyperion's Kickstart 3.1.4 for the A1200. 512 KB.")]
+    [MachineOption(Name = "rom", RomVariants = "kickstart", Default = RomVariantCatalogue.DefaultChoice,
+        Description = "Which Kickstart the machine uses: the usual file, or another version found in the ROMs folder. In an .ini script: machine.start amiga1200 --args \"--rom=3.0\".")]
+    [MachineOption(Name = FloppyDrivesOption, Values = "1|2|3|4", ValueLabels = "1=DF0|2=DF0 and DF1|3=DF0 to DF2|4=DF0 to DF3", Default = "1", Tab = MachineOptionTab.Media,
+        Description = "How many floppy drives the machine has. In an .ini script: machine.start amiga1200 --args \"--floppy-drives=2\".")]
+    [MachineOption(Name = "keyboard", Values = "us|gb|no|dk|se",
+        ValueLabels = "us=American|gb=British|no=Norwegian|dk=Danish|se=Swedish and Finnish", Default = "us",
+        Description = "Which keyboard the on-screen keyboard shows. In an .ini script: machine.start amiga1200 --args \"--keyboard=no\".")]
+    public sealed class Amiga1200Machine : AmigaMachineBase
+    {
+        /// <summary>
+        /// Creates the machine with the Kickstart file from the ROM folder.
+        /// </summary>
+        public Amiga1200Machine()
+            : this(null)
+        {
+        }
+
+        /// <summary>
+        /// Creates the machine.
+        /// </summary>
+        /// <param name="kickstart">
+        /// A Kickstart image, or null for the file from the ROM folder.
+        /// </param>
+        public Amiga1200Machine(byte[]? kickstart)
+            : base(AmigaModel.A1200, 0, kickstart)
+        {
+        }
+    }
+}

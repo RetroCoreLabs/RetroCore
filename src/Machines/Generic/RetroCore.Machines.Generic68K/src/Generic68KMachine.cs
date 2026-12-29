@@ -141,51 +141,21 @@ namespace RetroCore.Machines.Generic68K
         }
 
         /// <inheritdoc/>
-        public override long Run(int maxInstructions)
+        public override long Run(int maxInstructions) => RunScheduled(new Step(_cpu), maxInstructions);
+
+        // One instruction. The machine has no chips that need its time.
+        private readonly struct Step : IScheduledCpuStep
         {
-            if (maxInstructions <= 0)
+            private readonly MC68KCpu _cpu;
+
+            public Step(MC68KCpu cpu)
             {
-                RunState = MachineRunState.Stopped;
-                return 0;
+                _cpu = cpu;
             }
 
-            EnterRunning();
-            long executed = 0;
-            try
-            {
-                while (executed < maxInstructions && !StopRequested)
-                {
-                    int batch = Math.Min(1024, maxInstructions - (int)executed);
-                    for (int i = 0; i < batch; i++)
-                    {
-                        // ExecuteOneSafe wraps ExecuteOne in the trap-vectoring
-                        // catch. Without it, the first TRAP / A-line / divide-
-                        // by-zero / illegal instruction tears the .NET process
-                        // down instead of dispatching through the vector table
-                        // (which is the whole point of a 68K).
-                        _cpu.ExecuteOneSafe();
-                        executed++;
-
-                        // Stop sources on 68K:
-                        //   • CpuBase.StopMode (BP / EnterStopMode via debugger)
-                        //   • STOP instruction sets CpuState.StopFlag; the CPU
-                        //     also raises stopMode WAIT to mirror other CPUs.
-                        if (_cpu.StopMode != StopMode.NONE)
-                        {
-                            EnterStoppedByCpu(_cpu.StopMode);
-                            return executed;
-                        }
-                    }
-                }
-            }
-            finally
-            {
-                if (RunState == MachineRunState.Running)
-                {
-                    EnterStopped();
-                }
-            }
-            return executed;
+            // ExecuteOneSafe takes a TRAP, an illegal instruction or a division by zero through the vector
+            // table, as a 68000 does. ExecuteOne would throw.
+            public void Execute() => _cpu.ExecuteOneSafe();
         }
 
         // Helper: write a big-endian 32-bit longword via four byte writes so

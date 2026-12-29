@@ -4,6 +4,9 @@ The Commodore 64 — MOS6502 @ ~1 MHz, 64 KB RAM, the iconic VIC-II / SID / dual
 hardware, and the PLA + 6510-port memory-banking scheme — built on the canonical
 `SystemBus` + `MachineBuilder`.
 
+**First start, programs, disks and cartridges:** [the machine's help](src/Help/C64/about.md), in the program with
+`machine.help c64`.
+
 ## Where to read what
 
 Start with `C64Board`: its constructor lists the chips and gives the memory map, the clocks and the
@@ -150,6 +153,12 @@ The kinds are `lle1541`, `lle1571`, `lle1581` and `cmdhd`. The ROM comes from `D
 the data folder; without it the drive is not attached and the message names the folder. LOAD and SAVE
 to such a drive always go over the serial bus. The 1541, 1571 and 1581 are tested on the C64
 (`C64RealRomDriveTests`); the CMD HD is tested on the C128 only.
+
+The CMD HD is a hard disk drive. Its disk is a `.dhd` file: attach the drive on a number from 8 to 11, then make a
+new disk with the **New disk…** button or `machine.newdisk drive "hd.dhd" --unit 1 --size HD-20`, and put it in
+like any other disk. The buttons and lamps of its front are in the IEC Devices window; from the command line,
+`machine.iec.press 9` lists the buttons and `machine.iec.press 9 install` presses one. A new disk must first get
+the drive's own system from CMD's utilities disk.
 
 The real-ROM 1541 and 1571 also take `.g64` files, copies of the raw tracks that keep the copy
 protection of an original disk. SAVE writes into the file, as with a `.d64`. The other drives refuse them and say why.

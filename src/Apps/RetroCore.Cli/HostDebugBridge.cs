@@ -7,7 +7,7 @@
 
 using System;
 using System.Runtime.InteropServices;
-using SDL2;
+using SDL3;
 
 namespace RetroCore.Cli
 {
@@ -89,39 +89,39 @@ namespace RetroCore.Cli
         /// <returns>An outcome string — success with dimensions, or the SDL / IO error.</returns>
         private static string Capture(IntPtr renderer, string path)
         {
-            if (SDL.SDL_GetRendererOutputSize(renderer, out int w, out int h) != 0)
+            IntPtr shot = SDL.RenderReadPixels(renderer, null);
+            if (shot == IntPtr.Zero)
             {
-                return "screenshot failed: SDL_GetRendererOutputSize: " + SDL.SDL_GetError();
-            }
-            if (w <= 0 || h <= 0)
-            {
-                return "screenshot failed: renderer reported zero size (" + w + "x" + h + ").";
+                return "screenshot failed: SDL_RenderReadPixels: " + SDL.GetError();
             }
 
-            int stride = w * 4;
-            byte[] pixels = new byte[stride * h];
-
-            // SDL_PIXELFORMAT_ABGR8888 lays the channels out as bytes R, G, B, A
-            // in memory on a little-endian host — exactly the order PngWriter
-            // expects for colour-type-6 scanlines, so no per-pixel swizzle.
-            SDL.SDL_Rect rect = new SDL.SDL_Rect { x = 0, y = 0, w = w, h = h };
-            GCHandle handle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
+            int w;
+            int h;
+            byte[] pixels;
+            IntPtr rgba = IntPtr.Zero;
             try
             {
-                int rc = SDL.SDL_RenderReadPixels(
-                    renderer,
-                    ref rect,
-                    SDL.SDL_PIXELFORMAT_ABGR8888,
-                    handle.AddrOfPinnedObject(),
-                    stride);
-                if (rc != 0)
+                // ABGR8888 lays the channels out as bytes R, G, B, A in memory on a little-endian
+                // host: the order PngWriter expects, so nothing is swapped here.
+                rgba = SDL.ConvertSurface(shot, SDL.PixelFormat.ABGR8888);
+                if (rgba == IntPtr.Zero)
                 {
-                    return "screenshot failed: SDL_RenderReadPixels: " + SDL.SDL_GetError();
+                    return "screenshot failed: SDL_ConvertSurface: " + SDL.GetError();
+                }
+                SDL.Surface surface = Marshal.PtrToStructure<SDL.Surface>(rgba);
+                w = surface.Width;
+                h = surface.Height;
+                pixels = new byte[w * 4 * h];
+                for (int y = 0; y < h; y++)
+                {
+                    // A row in SDL's memory may be longer than its pixels.
+                    Marshal.Copy(surface.Pixels + y * surface.Pitch, pixels, y * w * 4, w * 4);
                 }
             }
             finally
             {
-                handle.Free();
+                if (rgba != IntPtr.Zero) SDL.DestroySurface(rgba);
+                SDL.DestroySurface(shot);
             }
 
             try

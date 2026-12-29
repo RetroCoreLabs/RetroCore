@@ -285,6 +285,40 @@ public sealed class Sun3ChipBrowserTests
     }
 
     /// <summary>
+    /// A file name alone is looked for in the folder of the chosen device type, and without a type in the
+    /// folder of every kind of device the SCSI target takes.
+    /// </summary>
+    /// <param name="type">The <c>--type</c> option, or nothing.</param>
+    [TestCase(" --type cdrom")]
+    [TestCase("")]
+    public void Sun3_machine_mount_finds_a_bare_name_in_the_folder_of_the_type(string type)
+    {
+        string home = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sun3-home-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using Harness h = new Harness();
+            h.Attach("sun3");
+            // The machine has its PROM from the user's data folder; the disc must never be written there.
+            using RetroCore.Abstractions.Paths.RetroCorePaths.FoldersScope folders =
+                RetroCore.Abstractions.Paths.RetroCorePaths.UseFoldersUntilDisposed(home, home);
+            string cd = RetroCore.Abstractions.Paths.RetroCorePaths.GetDeclaredMediaPath(
+                typeof(Sun3Machine), RetroCore.Abstractions.Machines.MachineMediaType.OpticalDisks);
+            Assert.That(cd, Does.StartWith(home));
+            System.IO.Directory.CreateDirectory(cd);
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(cd, "bare.iso"), new byte[64 * 2048]);
+
+            h.Ok("machine.mount scsi bare.iso --unit 6" + type);
+            Assert.That(h.Sink.Errors, Is.Empty, h.Sink.AllText);
+            Assert.That(h.Sink.AllText, Does.Contain("as cdrom"));
+            h.Ok("machine.unmount scsi --unit 6");
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(home)) System.IO.Directory.Delete(home, recursive: true);
+        }
+    }
+
+    /// <summary>
     /// <c>machine.slots</c> lists the drive models a SCSI disk can be, and
     /// <c>machine.mount --model</c> puts that model on the target: the slot
     /// table then shows it next to the device type.

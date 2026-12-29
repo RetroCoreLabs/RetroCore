@@ -140,7 +140,7 @@ namespace RetroCore.Desktop.Audio
 
             try
             {
-                PortAudio.LoadNativeLibrary();
+                PortAudioLibrary.Prepare();
                 PortAudio.Initialize();
                 _initialized = true;
 

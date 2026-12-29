@@ -1,5 +1,8 @@
 # RetroCore.Machines.MacClassic
 
+**First start:** [the machine's help](src/Help/CompactMac/about.md) has the ROM file, a System floppy, hard disks. In the
+program: `machine.help macclassic`.
+
 Apple Macintosh 128K / 512K / Plus / SE machine emulator — MC68000 @ 7.8336 MHz, 128 KB / 512 KB / 1 MB / 4 MB RAM, 512x342 1-bit display, MOS 6522 VIA, Zilog Z8530 SCC, Apple IWM/SWIM1 floppy controller, Apple keyboard (M0110), MacRTC, NCR5380 SCSI host adapter on a shared SCSI bus (Plus / SE; boots System 7 from a hard disk), and a Sony floppy driver stub that talks to the host (patched-ROM path). Built on the canonical SystemBus + MachineBuilder.
 
 ![Macintosh Plus, stock ROM, System booted from the floppy through the IWM controller to the Finder desktop](screenshots/macplus-stock-rom-floppy-finder.png)
@@ -76,8 +79,8 @@ the licence of each is not known - they are Apple's copyright):
 | `368CADFE - Mac IIci.ROM` | 524,288 | `aaca403bed2b3870b2327b42d298b5a3` | `b54f9d2ed16b63c49ed55adbe4685ebe73eb6e80` |
 
 - The machine reads the `Macintosh` folder only. It takes `.rom` and `.bin` files of the exact size
-  for the model and prefers, in order: the right checksum plus the floppy-driver patch bytes, the
-  right checksum, a patched file, any file of that size.
+  for the model and prefers, in order: Apple's ROM with the right checksum, a ROM with that checksum
+  and a changed floppy driver, any other file of that size.
 - `4D1F8172 - MacPlus v3 PV-patched.ROM` is not a dump. It is, byte for byte, the 128 KB ROM that
   was built into the old (pre-NuGet) Mac emulator of this repository in 2024 (commit `a4e9033e6`,
   file `Emulated.Machines/Apple/Machintosh/ROMChips/MacPlusV3.cs`, whose header names

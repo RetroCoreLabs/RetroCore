@@ -246,14 +246,11 @@ namespace RetroCore.Devices.IEC
             {
                 return false;
             }
-            if (G64Disk.HasItsName(path))
+            string? problem = DriveProblem(unit, path);
+            if (problem != null)
             {
-                string? problem = G64Disk.Problem(_iecAtUnit[unit], path);
-                if (problem != null)
-                {
-                    Logger.Log("Device " + (_firstDevice + unit) + " did not take " + path + ": " + problem, Logger.LogLevel.Warning);
-                    return false;
-                }
+                Logger.Log("Device " + (_firstDevice + unit) + " did not take " + path + ": " + problem, Logger.LogLevel.Warning);
+                return false;
             }
 
             bool ok;
@@ -287,8 +284,7 @@ namespace RetroCore.Devices.IEC
 
             if (ok)
             {
-                _driveImageNames[unit] = Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-                _driveImageSizes[unit] = Directory.Exists(path) ? -1 : SafeFileLength(path);
+                NoteDisk(unit, path);
             }
             return ok;
         }
@@ -341,6 +337,20 @@ namespace RetroCore.Devices.IEC
                 return _driveImageNames[unit] != null;
             }
             return _drives[unit].HasDisk;
+        }
+
+        // Why the drive in a unit cannot use a file, or null when neither file kind stands in the way.
+        private string? DriveProblem(int unit, string path)
+        {
+            return CmdHdDiskImage.Problem(_iecAtUnit[unit], path)
+                ?? (G64Disk.HasItsName(path) ? G64Disk.Problem(_iecAtUnit[unit], path) : null);
+        }
+
+        // Notes what is shown about the disk now in a unit.
+        private void NoteDisk(int unit, string path)
+        {
+            _driveImageNames[unit] = Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            _driveImageSizes[unit] = Directory.Exists(path) ? -1 : SafeFileLength(path);
         }
 
         private static long SafeFileLength(string path)
@@ -434,16 +444,28 @@ namespace RetroCore.Devices.IEC
         /// <returns><c>true</c> when mounted.</returns>
         public bool MountFile(string slotId, int unit, string path, bool readOnly = false) => slotId == _slotId && MountDrive(unit, path, readOnly);
 
-        /// <summary>Why the drive in a unit cannot use a file: a <c>.g64</c> needs a real-ROM 1541 or 1571.</summary>
+        /// <summary>
+        /// Why the drive in a unit cannot use a file: a <c>.g64</c> needs a real-ROM 1541 or 1571, a
+        /// <c>.dhd</c> a CMD HD, and a CMD HD takes nothing else.
+        /// </summary>
         /// <param name="slotId">The slot id (must match this bay's slot).</param>
         /// <param name="unit">Drive unit index.</param>
         /// <param name="path">The file.</param>
         /// <returns>The reason, in words for the user, or <c>null</c> when none is known.</returns>
         public string? MediaProblem(string slotId, int unit, string path)
         {
-            return slotId == _slotId && IsValidUnit(unit) && !_unitEmpty[unit] && G64Disk.HasItsName(path)
-                ? G64Disk.Problem(_iecAtUnit[unit], path)
-                : null;
+            return slotId == _slotId && IsValidUnit(unit) && !_unitEmpty[unit] ? DriveProblem(unit, path) : null;
+        }
+
+        /// <summary>The sizes of a new, empty disk file the drive in a unit takes: a CMD HD has some, a floppy drive none.</summary>
+        /// <param name="slotId">The slot id (must match this bay's slot).</param>
+        /// <param name="unit">Drive unit index.</param>
+        /// <returns>The sizes; empty when the drive offers none.</returns>
+        public IReadOnlyList<StorageImageSize> GetImageSizes(string slotId, int unit)
+        {
+            return slotId == _slotId && IsValidUnit(unit) && _iecAtUnit[unit] is CmdHdDrive
+                ? CmdHdDiskImage.NewDiskSizes
+                : Array.Empty<StorageImageSize>();
         }
 
         /// <summary>
@@ -514,8 +536,10 @@ namespace RetroCore.Devices.IEC
             // Kept on purpose (Ronny, 2026-12-27): a host without files, such as the web
             // program, needs SAVE to work that way.
             bool special = _hooks.IsSpecialUnit != null && _hooks.IsSpecialUnit(unit);
+            // A CMD HD opens a file it may not write for reading only.
+            bool readOnlyFile = _iecAtUnit[unit] is CmdHdDrive { Image.IsReadOnly: true };
             return new MountedMediaInfo(_slotId, unit, _driveImageNames[unit] ?? "image", _driveImageSizes[unit],
-                isReadOnly: special ? _driveWriteProtected[unit] : _drives[unit].RefusesWrites);
+                isReadOnly: special ? _driveWriteProtected[unit] || readOnlyFile : _drives[unit].RefusesWrites);
         }
 
         /// <summary>The drive-array controller when the slot id matches, else <c>null</c>.</summary>
@@ -660,6 +684,11 @@ namespace RetroCore.Devices.IEC
             // device must be a plain HLE drive, which the bay tracks in its drive array.
             if (_hooks.OnAttachSpecial != null && _hooks.OnAttachSpecial(deviceNumber, device, info, unit))
             {
+                if (device is CmdHdDrive { Image.FilePath: string diskFile })
+                {
+                    // The options of the attach named the disk file: it is in the drive already.
+                    NoteDisk(unit, diskFile);
+                }
                 return true;
             }
             if (device is IECDiskDrive hle)

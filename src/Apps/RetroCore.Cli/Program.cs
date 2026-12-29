@@ -26,7 +26,7 @@ using RetroCore.Abstractions.Input;
 using RetroCore.Abstractions.Machines.Console;
 using RetroCore.Machines.Base;
 using RetroCore.Hosting.Gamepads;
-using SDL2;
+using SDL3;
 
 // ── Command-line flag parsing ───────────────────────────────────────────
 // --dap[=PORT] — bind the DAP TCP listener at process startup. When set
@@ -269,6 +269,9 @@ bool windowed = false;
 // back to. It is built again in the window loop when the machine changes.
 const string WindowProgramName = "RetroCore (retrocore-cli)";
 const string WindowHostKeys = "F12 toggles CLI";
+// What the title adds while the machine has the mouse, and while it waits for a click to get it.
+const string MouseCapturedTitle = " — mouse captured, " + RetroCore.Hosting.Machines.Input.PointerCapture.ReleaseHint;
+const string MouseFreeTitle = " — " + RetroCore.Hosting.Machines.Input.PointerCapture.ClickHint;
 string baseWindowTitle = RetroCore.Hosting.Machines.Session.MachineTitle.Build(WindowProgramName, WindowHostKeys, null);
 
 const int WindowWidth = 960;
@@ -276,39 +279,39 @@ const int WindowHeight = 600;
 
 IntPtr window = IntPtr.Zero;
 IntPtr renderer = IntPtr.Zero;
-IntPtr font = IntPtr.Zero;
-int lineHeight = 16;
+const int lineHeight = Sdl2TextPainter.CharHeight + 2;
 
-// Starts SDL and makes the (hidden) window, its renderer and the font. 0 when it worked, else the
-// program's exit code for what failed, the message already written.
-int OpenWindow()
+// Why SDL's sound part did not start, or empty.
+string soundProblem = string.Empty;
+
+// Starts SDL and makes the (hidden) window and its renderer. True when it worked, else why not, for
+// the user. No failure here ends the program: it goes on in the terminal.
+bool OpenWindow(out string problem)
 {
-    string? fontPath = ResolveFont(startOptions.Font);
-    if (fontPath == null)
+    problem = string.Empty;
+    try
     {
-        Console.Error.WriteLine("[retrocore-cli] No TTF font found. Pass --font <path.ttf>.");
-        return 1;
+        // Linux: X11 first, as this program always did, Wayland when there is no X server. Under
+        // Wayland a program cannot place its own window. SDL_VIDEO_DRIVER still decides when it is set.
+        if (OperatingSystem.IsLinux()) SDL.SetHint(SDL.Hints.VideoDriver, "x11,wayland");
+        if (!SDL.Init(SDL.InitFlags.Video | SDL.InitFlags.Events))
+        {
+            problem = "SDL3 could not start its window part (" + SDL.GetError() + ")";
+            return false;
+        }
+    }
+    catch (DllNotFoundException ex)
+    {
+        // It is inside the published program; a computer SDL3 is not built for ends here.
+        problem = "the library SDL3 could not be loaded (" + ex.Message + ")";
+        return false;
     }
 
-    Console.WriteLine("[retrocore-cli] Font: " + fontPath);
+    // Sound by itself: a computer without a sound system still gets the window.
+    if (!SDL.InitSubSystem(SDL.InitFlags.Audio)) soundProblem = SDL.GetError();
 
-    if (SDL.SDL_Init(SDL.SDL_INIT_VIDEO | SDL.SDL_INIT_AUDIO | SDL.SDL_INIT_EVENTS) != 0)
-    {
-        Console.Error.WriteLine("[retrocore-cli] SDL_Init failed: " + SDL.SDL_GetError());
-        return 2;
-    }
-
-    if (SDL_ttf.TTF_Init() != 0)
-    {
-        Console.Error.WriteLine("[retrocore-cli] TTF_Init failed: " + SDL.SDL_GetError());
-        SDL.SDL_Quit();
-        return 3;
-    }
-
-    window = SDL.SDL_CreateWindow(
+    window = SDL.CreateWindow(
         baseWindowTitle,
-        SDL.SDL_WINDOWPOS_CENTERED,
-        SDL.SDL_WINDOWPOS_CENTERED,
         WindowWidth, WindowHeight,
         // Made HIDDEN and shown just before the main loop, so it never stands on screen without its
         // messages being read: Windows greys out a shown window that answers nothing for 5 s ("Not
@@ -316,50 +319,38 @@ int OpenWindow()
         // the start: it gave no answer from 1.9 s to past 6 s, the thread inside
         // CliIntegrationBootstrap.PreloadReferencedAssemblies. Now the window is made only after
         // the machine is built, and only the picture, lamp row and sound setup lie between.
-        SDL.SDL_WindowFlags.SDL_WINDOW_HIDDEN | SDL.SDL_WindowFlags.SDL_WINDOW_RESIZABLE);
+        SDL.WindowFlags.Hidden | SDL.WindowFlags.Resizable);
     if (window == IntPtr.Zero)
     {
-        Console.Error.WriteLine("[retrocore-cli] SDL_CreateWindow failed: " + SDL.SDL_GetError());
-        SDL_ttf.TTF_Quit();
-        SDL.SDL_Quit();
-        return 4;
+        problem = "SDL3 could not make the window (" + SDL.GetError() + ")";
+        SDL.Quit();
+        return false;
     }
 
-    renderer = SDL.SDL_CreateRenderer(
-        window, -1,
-        // No PRESENTVSYNC: with it, SDL_RenderPresent waits for the screen refresh, and on Windows
-        // Direct3D 9 does that wait through the desktop compositor (dwmapi). That wait was caught taking
+    renderer = SDL.CreateRenderer(
+        window,
+        // SetRenderVSync is never called: with it, SDL_RenderPresent waits for the screen refresh, and on
+        // Windows Direct3D 9 (SDL2 then) did that wait through the desktop compositor (dwmapi). That wait was caught taking
         // over 5 s (2026-12-09, a hung-window dump of an S/370 run: the window thread inside
         // SDL_RenderPresent, then d3d9, the display driver and dwmapi), and the window answers no
         // messages while it waits, so Windows greyed it out. The main loop paces itself instead
         // (WindowFrameMs, at the end of the loop).
-        SDL.SDL_RendererFlags.SDL_RENDERER_ACCELERATED);
+        // null: the first way to draw that works here, the graphics card or else the processor.
+        null);
     if (renderer == IntPtr.Zero)
     {
-        Console.Error.WriteLine("[retrocore-cli] SDL_CreateRenderer failed: " + SDL.SDL_GetError());
-        SDL.SDL_DestroyWindow(window);
-        SDL_ttf.TTF_Quit();
-        SDL.SDL_Quit();
-        return 5;
+        problem = "SDL3 could not draw in the window (" + SDL.GetError() + ")";
+        SDL.DestroyWindow(window);
+        window = IntPtr.Zero;
+        SDL.Quit();
+        return false;
     }
 
-    font = SDL_ttf.TTF_OpenFont(fontPath, 14);
-    if (font == IntPtr.Zero)
-    {
-        Console.Error.WriteLine("[retrocore-cli] TTF_OpenFont('" + fontPath + "') failed: " + SDL.SDL_GetError());
-        SDL.SDL_DestroyRenderer(renderer);
-        SDL.SDL_DestroyWindow(window);
-        SDL_ttf.TTF_Quit();
-        SDL.SDL_Quit();
-        return 6;
-    }
-
-    lineHeight = SDL_ttf.TTF_FontHeight(font) + 2;
-    SDL.SDL_SetHint(SDL.SDL_HINT_RENDER_SCALE_QUALITY, "1");
-    SDL.SDL_SetRenderDrawBlendMode(renderer, SDL.SDL_BlendMode.SDL_BLENDMODE_BLEND);
-    SDL.SDL_StartTextInput();
+    SDL.SetRenderDrawBlendMode(renderer, SDL.BlendMode.Blend);
+    SDL.SetWindowPosition(window, (int)SDL.WindowPosCentered(), (int)SDL.WindowPosCentered());
+    SDL.StartTextInput(window);
     windowed = true;
-    return 0;
+    return true;
 }
 
 // ── Cli bootstrap ────────────────────────────────────────────────────────
@@ -445,8 +436,8 @@ ConsoleTransportRegistry consoleTransports = new ConsoleTransportRegistry();
 // Game pads and the keyboard joystick, through the shared controller code (see
 // src/docs/architecture/controller-input-design.md). The SDL3 pad reader fills the
 // engine's inbox on this thread, once per frame; the engine's router maps the pads and the keyboard
-// joystick keys onto the attached machine's controller ports on the machine thread. The window,
-// sound and keyboard stay on SDL2; SDL3 is started for its gamepad part only.
+// joystick keys onto the attached machine's controller ports on the machine thread. The reader
+// starts SDL3's gamepad part itself.
 GamepadInbox gamepads = engine.Gamepads;
 ControllerRouter controllers = engine.Controllers;
 // Game pads need SDL; they are started with the window (StartGamepads), so a run with no window has
@@ -497,7 +488,7 @@ RetroCore.Hosting.Machines.Mcp.McpServerControl mcpControl =
 // injection goes straight through SDL_PushEvent in the command itself.
 HostDebugBridge hostDebug = new HostDebugBridge();
 
-// SDL2 implementation of the shared host-control contracts (key injection / overlay / capture).
+// SDL3 implementation of the shared host-control contracts (key injection / overlay / capture).
 // The host.* COMMANDS live in RetroCore.Hosting.Machines now; only these mechanics are SDL-specific.
 // Its keys go into SDL's event queue, so with no window it refuses them (Sdl2HostControl.WindowReady).
 Sdl2HostControl hostControl = new Sdl2HostControl(hostDebug, overlay);
@@ -662,11 +653,18 @@ if (autoMachineId != null)
             try
             {
                 configurableForBoot.ConfigureFromArgs(machineSwitches);
+                startSettings.RememberGivenArguments(configurableForBoot, machineSwitches);
                 if (!string.IsNullOrEmpty(machineArgs)) sink.WriteLine("[retrocore-cli] Applied machine args: " + machineArgs);
             }
-            catch (System.ArgumentException ex)
+            catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
             {
+                // InvalidOperationException: net=pcap on a computer without libpcap, or without the
+                // right to use it. The machine runs on without its network card on a real network.
                 sink.WriteError($"[retrocore-cli] {ex.Message}");
+            }
+            if (boot.Session.Current is RetroCore.Machines.Base.MachineBase { Ethernet.HostNetworkProblem: { } networkProblem })
+            {
+                sink.WriteError("[retrocore-cli] " + networkProblem);
             }
         }
 
@@ -704,10 +702,18 @@ bool startRefused = autoMachineId != null && boot.Session.Current == null;
 // Asked now, with the machine built and its switches applied but not yet run (machine.create leaves
 // it paused), so taking a screen out still happens before its firmware looks for one.
 object? builtMachine = boot.Session.Current;
-if (noWindowForced)
+bool windowWanted = !noWindowForced && (windowForced || builtMachine == null || WindowNeeded(builtMachine));
+bool windowFailed = false;
+if (windowWanted && !OpenWindow(out string windowProblem))
+{
+    windowFailed = true;
+    Console.Error.WriteLine("[retrocore-cli] No window: " + windowProblem + ". The program goes on in this terminal, as with --console.");
+}
+if (noWindowForced || windowFailed)
 {
     // --console on a machine that can run without its screen: take the screen and keyboard out,
     // as on a real one with neither plugged in, so it puts its console on the serial line itself.
+    // The same when the window could not be opened.
     if (builtMachine is IScreenOptionalMachine screenOptional && screenOptional.HasScreen)
     {
         screenOptional.RemoveScreenAndKeyboard();
@@ -715,15 +721,8 @@ if (noWindowForced)
         sink.WriteLine("[retrocore-cli] No window: the machine's screen and keyboard are taken out, so it uses its serial console.");
     }
 }
-else if (windowForced || builtMachine == null || WindowNeeded(builtMachine))
+else if (windowed)
 {
-    int openFailed = OpenWindow();
-    if (openFailed != 0)
-    {
-        mcpServer.Stop();
-        engineHost.Dispose();
-        return openFailed;
-    }
     displaySurface.AttachWindow(window, open: true);
     StartGamepads();
     if (startRefused)
@@ -923,8 +922,8 @@ Sdl2FramebufferBlitter framebuffer = new Sdl2FramebufferBlitter(renderer);
 // The machine's operator panel lamps along the bottom of the window (every machine with a panel,
 // as the desktop app's toolbar strip; the machine's toolbar-panel option hides them).
 Sdl2LampStrip lampStrip = new Sdl2LampStrip();
-int charWidth = windowed ? MeasureText(font, "M") : 8;   // monospace: one advance for every char
-if (charWidth < 1) charWidth = 8;
+Sdl2TextPainter textPainter = new Sdl2TextPainter(renderer);
+const int charWidth = Sdl2TextPainter.CharWidth;
 
 // ── Audio — generic for any IAudioMachine. SDL's audio thread calls
 //     the callback at the hardware's request rate, pulling samples
@@ -950,42 +949,49 @@ const int AudioStatsLogEveryFrames = 120;     // ~2 s at 60 FPS
 long audioStatsLastUnderrun = 0;
 long audioStatsLastOverrun = 0;
 
-SDL.SDL_AudioSpec wantSpec = new SDL.SDL_AudioSpec
+SDL.AudioSpec wantSpec = new SDL.AudioSpec
 {
-    freq = AudioSampleRate,
-    format = SDL.AUDIO_F32,
-    channels = 2,
-    samples = AudioFrames,
-    callback = AudioCallback
+    Freq = AudioSampleRate,
+    Format = SDL.AudioFormat.AudioF32LE,
+    Channels = 2
 };
+// Kept until the stream is closed (GC.KeepAlive there): SDL calls it from its own thread.
+SDL.AudioStreamCallback audioCallback = AudioCallback;
 // No sound device with no window (SDL is not started): the engine paces the machine by the clock.
-uint audioDevice = 0;
-SDL.SDL_AudioSpec haveSpec = default;
-if (windowed)
+IntPtr audioStream = IntPtr.Zero;
+if (windowed && soundProblem.Length == 0)
 {
-    audioDevice = SDL.SDL_OpenAudioDevice(IntPtr.Zero, 0, ref wantSpec, out haveSpec, 0);
+    SDL.SetHint(SDL.Hints.AudioDeviceSampleFrames, AudioFrames.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    audioStream = SDL.OpenAudioDeviceStream(SDL.AudioDeviceDefaultPlayback, in wantSpec, audioCallback, IntPtr.Zero);
+    if (audioStream == IntPtr.Zero) soundProblem = SDL.GetError();
 }
-if (windowed && audioDevice == 0)
+if (windowed && audioStream == IntPtr.Zero)
 {
-    sink.WriteError("SDL_OpenAudioDevice failed: " + SDL.SDL_GetError() + " — running without sound.");
+    sink.WriteError("The sound device could not be opened: " + soundProblem + " — running without sound.");
 }
 else if (windowed)
 {
-    SDL.SDL_PauseAudioDevice(audioDevice, 0);
-    sink.WriteLine("Audio: " + haveSpec.freq + " Hz, " + haveSpec.channels + "ch, buffer " + haveSpec.samples + " frames.");
+    SDL.GetAudioDeviceFormat(SDL.GetAudioStreamDevice(audioStream), out SDL.AudioSpec deviceSpec, out int deviceFrames);
+    SDL.ResumeAudioStreamDevice(audioStream);
+    sink.WriteLine("Audio: " + AudioSampleRate + " Hz, 2ch; the device runs at " + deviceSpec.Freq + " Hz, " + deviceSpec.Channels + "ch, buffer " + deviceFrames + " frames.");
 }
 
-unsafe void AudioCallback(IntPtr userdata, IntPtr stream, int lenBytes)
+// SDL asks for as many bytes as the device needs next (after changing the rate, when the device
+// runs at another one).
+void AudioCallback(IntPtr userdata, IntPtr stream, int additionalBytes, int totalBytes)
 {
-    int frameCount = lenBytes / (sizeof(float) * 2);
-    if (frameCount > AudioFrames) frameCount = AudioFrames;
-    // The engine's pump: the attached machine's mixer (set at attach), silence with none, and the
-    // master volume / mute the audio.* commands set. It also records when the device last pulled,
-    // which the engine's audio pacing reads.
-    engine.Audio.Fill(audioRenderBuf, frameCount);
-    fixed (float* src = audioRenderBuf)
+    const int FrameBytes = sizeof(float) * 2;
+    int framesLeft = (additionalBytes + FrameBytes - 1) / FrameBytes;
+    while (framesLeft > 0)
     {
-        Buffer.MemoryCopy(src, (void*)stream, lenBytes, frameCount * 2 * sizeof(float));
+        int frameCount = Math.Min(framesLeft, AudioFrames);
+        framesLeft -= frameCount;
+        // The engine's pump: the attached machine's mixer (set at attach), silence with none, and the
+        // master volume / mute the audio.* commands set. It also records when the device last pulled,
+        // which the engine's audio pacing reads.
+        engine.Audio.Fill(audioRenderBuf, frameCount);
+        ReadOnlySpan<byte> bytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes(audioRenderBuf.AsSpan(0, frameCount * 2));
+        SDL.PutAudioStreamData(stream, bytes, bytes.Length);
     }
 }
 
@@ -1027,12 +1033,22 @@ RetroCore.Hosting.Machines.Engine.EngineHost.MachineAttachedToEngine onMachineAt
     // machine with no console has nothing to show here: said plainly, never a silent dead run.
     if (!windowed && consoleAttach.ShowConsole(null) == null)
     {
-        sink.WriteError(NoConsoleMessage(entry?.Id ?? m.GetType().Name));
+        sink.WriteError(NoConsoleMessage(entry?.Id ?? m.GetType().Name, windowFailed));
     }
 
     // The machine used last and the recent list, in the same config.json as the window app, which
     // records them when a machine starts there too.
     if (entry != null) appSettings.RecordMachineStarted(entry.Id);
+
+    // One line about the help at the first start of a machine that has written help. The script the
+    // program found itself (startupScriptArg from the .ini file) counts as --script.
+    if (entry != null && startupScriptArg == null
+        && RetroCore.Hosting.Machines.Config.MachineHelpAtStart.IsAllowed(startOptions)
+        && RetroCore.Machines.Base.Help.MachineHelpText.Has(m.GetType())
+        && appSettings.TakeHelpLine(entry.Id))
+    {
+        sink.WriteLine(RetroCore.Hosting.Machines.Config.MachineHelpAtStart.Line);
+    }
 
     // The shared host has already attached the machine to the engine, which registers its console
     // ports as character devices and its activity lights (without that console.list is empty and
@@ -1105,7 +1121,7 @@ if (boot.Session.Current is RetroCore.Machines.Base.MachineBase alreadyAttached)
 int exitCode = 0;
 if (!windowed && autoMachineId != null && boot.Session.Current != null && consoleAttach.CurrentConsole == null)
 {
-    Console.Error.WriteLine("[retrocore-cli] " + NoConsoleMessage(autoMachineId));
+    Console.Error.WriteLine("[retrocore-cli] " + NoConsoleMessage(autoMachineId, windowFailed));
     mcpServer.Stop();
     engineHost.Dispose();
     return 1;
@@ -1146,8 +1162,8 @@ bool hostMouseBtn2 = false;
 // MapHostDeltaToGuest — mirrors Hatari's window-scale correction). Without the
 // conversion the guest cursor races ahead of the host pointer, the OS cursor
 // then leaves the window on one side, and the emulated cursor sticks in a corner.
-int mouseRemX = 0;
-int mouseRemY = 0;
+double mouseRemX = 0;
+double mouseRemY = 0;
 // Latches the first per-frame machine Run() exception so a throwing machine surfaces ONE
 // diagnostic line instead of a silent black screen (see the tick loop below).
 // The console last handed to the engine as the place typed keys go.
@@ -1162,29 +1178,34 @@ int pictureSizedForW = 0;
 int pictureSizedForH = 0;
 // The guest switching its machine off (IGuestPowerOff), taken after each frame's run below.
 RetroCore.Hosting.Machines.Session.GuestPowerOffWatcher? guestPowerOff = boot.Services.Get<RetroCore.Hosting.Machines.Session.GuestPowerOffWatcher>();
-// Mouse capture (TODO item 16), shared with the desktop app: moving into the picture captures the
-// mouse (SDL relative mouse mode: pointer hidden and held, motion still reported); Ctrl+Alt+G or
+// Mouse capture (TODO item 16), shared with the desktop app: a click in the picture (or moving into
+// it, or never: the choice saved in Settings) captures the mouse
+// (SDL relative mouse mode: pointer hidden and held, motion still reported); Ctrl+Alt+G or
 // losing focus releases it. The title says how to get it back, and the picture shows it for 3 s.
 RetroCore.Hosting.Machines.Input.PointerCapture? pointerCapture = boot.Services.Get<RetroCore.Hosting.Machines.Input.PointerCapture>();
 ulong mouseHintUntil = 0;
-// For the window title: whether the mouse is captured now, and the machine the title was last
-// built for (the window loop builds it again when another machine, or none, is there).
-bool mouseCapturedForTitle = false;
+// For the window title: its mouse part now, and the machine the title was last built for (the
+// window loop builds it again when another machine, or none, is there).
+string mouseTitle = string.Empty;
 object? titledMachine = null;
 // With no window there is no pointer to capture: the capture has no lock and never happens.
 if (pointerCapture != null && windowed)
 {
-    pointerCapture.HostLock = new SdlPointerLock();
+    pointerCapture.HostLock = new SdlPointerLock(window);
+    pointerCapture.Take = appSettings.SavedMouseTake();
     pointerCapture.OnCaptureChanged += captured =>
     {
-        mouseCapturedForTitle = captured;
-        SDL.SDL_SetWindowTitle(window, captured
-            ? baseWindowTitle + " — mouse captured, " + RetroCore.Hosting.Machines.Input.PointerCapture.ReleaseHint
-            : baseWindowTitle);
         sink.WriteLine(captured
             ? "Mouse captured by the machine. " + RetroCore.Hosting.Machines.Input.PointerCapture.ReleaseHint + "."
-            : "Mouse released. Move out of the picture and back in to capture it again.");
-        mouseHintUntil = captured ? SDL.SDL_GetTicks64() + 3000 : 0;
+            : pointerCapture.ReleasedText());
+        if (!captured && (hostMouseBtn1 || hostMouseBtn2))
+        {
+            // The machine saw a button go down; what the free mouse does may not reach it any more.
+            hostMouseBtn1 = false;
+            hostMouseBtn2 = false;
+            engine.Input.TryEnqueue(RetroCore.Hosting.HostInputEvent.Pointer(0, 0, false, false, button3: false));
+        }
+        mouseHintUntil = captured ? SDL.GetTicks() + 3000 : 0;
     };
 }
 // ── No window: the terminal is the machine's console ─────────────────────
@@ -1201,7 +1222,7 @@ const ulong WindowFrameMs = 16;
 // Only with a window: with none (--console) SDL may not be there at all - the Docker image has no
 // SDL library, and this call after 'exit' stopped the program with DllNotFoundException before its
 // teardown (measured 2026-12-22).
-ulong windowFrameStart = windowed ? SDL.SDL_GetTicks64() : 0;
+ulong windowFrameStart = windowed ? SDL.GetTicks() : 0;
 bool windowFirstDraw = true;   // the first pass always draws
 bool messagesShown = false;    // a message was over the picture at the last draw
 
@@ -1259,8 +1280,8 @@ if (windowed) windowStalls.Start();
 // messages from the first frame on.
 if (windowed)
 {
-    SDL.SDL_ShowWindow(window);
-    SDL.SDL_RaiseWindow(window);
+    SDL.ShowWindow(window);
+    SDL.RaiseWindow(window);
 }
 while (windowed && running && !exitRequested)
 {
@@ -1275,15 +1296,18 @@ while (windowed && running && !exitRequested)
     // here, on the window thread, once per pass; a machine can be started from another thread
     // (MCP), and the window's title is this thread's to set.
     object? machineForTitle = boot.Session.Current;
-    if (!ReferenceEquals(machineForTitle, titledMachine))
+    string mouseTitleNow = string.Empty;
+    if (pointerCapture != null && pointerCapture.IsCaptured) mouseTitleNow = MouseCapturedTitle;
+    else if (pointerCapture != null && pointerCapture.WaitsForClick(machineForTitle)) mouseTitleNow = MouseFreeTitle;
+    if (!ReferenceEquals(machineForTitle, titledMachine) || !ReferenceEquals(mouseTitleNow, mouseTitle))
     {
+        bool sameMachine = ReferenceEquals(machineForTitle, titledMachine);
+        mouseTitle = mouseTitleNow;
         titledMachine = machineForTitle;
         baseWindowTitle = RetroCore.Hosting.Machines.Session.MachineTitle.Build(WindowProgramName, WindowHostKeys, machineForTitle);
-        SDL.SDL_SetWindowTitle(window, mouseCapturedForTitle
-            ? baseWindowTitle + " — mouse captured, " + RetroCore.Hosting.Machines.Input.PointerCapture.ReleaseHint
-            : baseWindowTitle);
+        SDL.SetWindowTitle(window, baseWindowTitle + mouseTitle);
         // Every key hint of the machine, in the cli> text (the title has room for the first only).
-        string? keyHintLine = RetroCore.Hosting.Machines.Session.MachineTitle.KeyHintLine(machineForTitle);
+        string? keyHintLine = sameMachine ? null : RetroCore.Hosting.Machines.Session.MachineTitle.KeyHintLine(machineForTitle);
         if (keyHintLine != null) sink.WriteLine(keyHintLine);
     }
 
@@ -1312,36 +1336,39 @@ while (windowed && running && !exitRequested)
     RetroCore.Hosting.EmulationEngine keyEngine = terminalEngine ?? engine;
 
     windowStalls.Enter(StepMessages);
-    while (SDL.SDL_PollEvent(out SDL.SDL_Event e) != 0)
+    while (SDL.PollEvent(out SDL.Event e))
     {
-        windowStalls.Enter(StepHandle, (int)e.type);
+        SDL.EventType eventType = (SDL.EventType)e.Type;
+        windowStalls.Enter(StepHandle, (int)eventType);
         // Any event (a key, the mouse, the window shown again, resized or uncovered) draws again.
-        windowEvent = true;
-        switch (e.type)
+        // Not those of the game pads: they are read by the pad reader and change no picture here.
+        windowEvent |= eventType < SDL.EventType.JoystickFirst || eventType > SDL.EventType.GamepadLast;
+        switch (eventType)
         {
-            case SDL.SDL_EventType.SDL_QUIT:
+            case SDL.EventType.Quit:
                 running = false;
                 break;
 
-            case SDL.SDL_EventType.SDL_WINDOWEVENT:
+            case SDL.EventType.WindowFocusLost:
+            case SDL.EventType.WindowMouseLeave:
                 // Another window came forward: the mouse is given back; the pointer left the
                 // window: the next move in may capture again.
                 if (pointerCapture != null)
                 {
-                    if (e.window.windowEvent == SDL.SDL_WindowEventID.SDL_WINDOWEVENT_FOCUS_LOST)
+                    if (eventType == SDL.EventType.WindowFocusLost)
                     {
                         pointerCapture.FocusLost();
                         releaseKeys.Clear();
                     }
-                    else if (e.window.windowEvent == SDL.SDL_WindowEventID.SDL_WINDOWEVENT_LEAVE) pointerCapture.PointerLeftPicture();
+                    else pointerCapture.PointerLeftPicture();
                 }
                 break;
 
-            case SDL.SDL_EventType.SDL_KEYDOWN:
+            case SDL.EventType.KeyDown:
             {
-                SDL.SDL_Keycode sym = e.key.keysym.sym;
-                SDL.SDL_Keymod mod = e.key.keysym.mod;
-                bool ctrl = (mod & (SDL.SDL_Keymod.KMOD_LCTRL | SDL.SDL_Keymod.KMOD_RCTRL)) != 0;
+                SDL.Keycode sym = e.Key.Key;
+                SDL.Keymod mod = e.Key.Mod;
+                bool ctrl = (mod & (SDL.Keymod.LCtrl | SDL.Keymod.RCtrl)) != 0;
 
                 // End key (overlay open only) — toggle whether the
                 // attached machine's framebuffer renders half-visible
@@ -1352,7 +1379,7 @@ while (windowed && running && !exitRequested)
                 // while the overlay is open — users navigate with
                 // arrow keys instead. The Sdl2OverlayState library still
                 // exposes an End handler for runners that want it.
-                if (sym == SDL.SDL_Keycode.SDLK_END && overlay.IsOpen)
+                if (sym == SDL.Keycode.End && overlay.IsOpen)
                 {
                     bgVisibility.Visible = !bgVisibility.Visible;
                     sink.WriteLine("Machine display behind overlay: "
@@ -1362,7 +1389,7 @@ while (windowed && running && !exitRequested)
 
                 // Ctrl+Alt+J — the machine's keyboard joystick switch. A host key: it never
                 // reaches the machine. Same chord as the window program.
-                bool altDown = (mod & (SDL.SDL_Keymod.KMOD_LALT | SDL.SDL_Keymod.KMOD_RALT)) != 0;
+                bool altDown = (mod & (SDL.Keymod.LAlt | SDL.Keymod.RAlt)) != 0;
 
                 // Ctrl+Alt+G gives the captured mouse back (the same key as the desktop app). A
                 // host key while the mouse is captured: it never reaches the machine then, and the
@@ -1371,13 +1398,13 @@ while (windowed && running && !exitRequested)
                 if (releaseKeys.KeepsDown(keyDown)) break;
                 if (pointerCapture != null && pointerCapture.IsCaptured
                     && RetroCore.Hosting.Machines.Input.PointerCapture.IsReleaseKey(
-                        keyDown, e.key.keysym.scancode == SDL.SDL_Scancode.SDL_SCANCODE_G, ctrl, altDown))
+                        keyDown, e.Key.Scancode == SDL.Scancode.G, ctrl, altDown))
                 {
                     releaseKeys.MouseReleased(keyDown, key => keyEngine.Input.TryEnqueue(RetroCore.Hosting.HostInputEvent.KeyUp(key)));
                     pointerCapture.ReleaseKeyPressed();
                     break;
                 }
-                if (ctrl && altDown && sym == SDL.SDL_Keycode.SDLK_j)
+                if (ctrl && altDown && sym == SDL.Keycode.J)
                 {
                     // The router belongs to the machine thread: switch it under the engine lock.
                     engine.Invoke(() =>
@@ -1397,24 +1424,24 @@ while (windowed && running && !exitRequested)
                 }
 
                 // Ctrl+V — paste clipboard into the overlay editor.
-                if (ctrl && sym == SDL.SDL_Keycode.SDLK_v && overlay.IsOpen)
+                if (ctrl && sym == SDL.Keycode.V && overlay.IsOpen)
                 {
                     TryPasteClipboard(overlay);
                     break;
                 }
 
                 // Ctrl+C — copy mouse selection if any; otherwise copy editor line.
-                if (ctrl && sym == SDL.SDL_Keycode.SDLK_c && overlay.IsOpen)
+                if (ctrl && sym == SDL.Keycode.C && overlay.IsOpen)
                 {
                     string? selText = selection.GetText(overlay.Scrollback);
                     if (selText != null)
                     {
-                        SDL.SDL_SetClipboardText(selText);
+                        SDL.SetClipboardText(selText);
                         selection.Clear();
                     }
                     else if (!string.IsNullOrEmpty(overlay.Editor.Text))
                     {
-                        SDL.SDL_SetClipboardText(overlay.Editor.Text);
+                        SDL.SetClipboardText(overlay.Editor.Text);
                     }
                     break;
                 }
@@ -1425,20 +1452,20 @@ while (windowed && running && !exitRequested)
                 // purpose: plain PageUp/PageDown stay available to the guest
                 // (SINTRAN / NOTIS use them as ROLL UP / ROLL DOWN), and this
                 // matches the xterm convention users already know.
-                bool shiftDown = (mod & (SDL.SDL_Keymod.KMOD_LSHIFT | SDL.SDL_Keymod.KMOD_RSHIFT)) != 0;
+                bool shiftDown = (mod & (SDL.Keymod.LShift | SDL.Keymod.RShift)) != 0;
                 if (shiftDown && !overlay.IsOpen && consoleAttach.HasConsole && terminalEngine == null)
                 {
-                    if (sym == SDL.SDL_Keycode.SDLK_PAGEUP)
+                    if (sym == SDL.Keycode.Pageup)
                     {
                         consoleAttach.ScrollPageUp();
                         break;
                     }
-                    if (sym == SDL.SDL_Keycode.SDLK_PAGEDOWN)
+                    if (sym == SDL.Keycode.Pagedown)
                     {
                         consoleAttach.ScrollPageDown();
                         break;
                     }
-                    if (sym == SDL.SDL_Keycode.SDLK_END)
+                    if (sym == SDL.Keycode.End)
                     {
                         consoleAttach.ScrollToLive();
                         break;
@@ -1507,10 +1534,10 @@ while (windowed && running && !exitRequested)
                 break;
             }
 
-            case SDL.SDL_EventType.SDL_KEYUP:
+            case SDL.EventType.KeyUp:
             {
                 // A key that went down as a keyboard joystick key comes up the same way.
-                HostKey hkUp = Sdl2KeyTranslation.Translate(e.key.keysym.sym);
+                HostKey hkUp = Sdl2KeyTranslation.Translate(e.Key.Key);
                 if (releaseKeys.KeepsUp(hkUp)) break;
                 if (controllerKeysDown[(int)hkUp & 0xFF])
                 {
@@ -1541,9 +1568,9 @@ while (windowed && running && !exitRequested)
                 break;
             }
 
-            case SDL.SDL_EventType.SDL_TEXTINPUT:
+            case SDL.EventType.TextInput:
             {
-                string textInput = ReadTextInputUtf8(ref e);
+                string textInput = Sdl2HostControl.TextOf(in e);
                 if (string.IsNullOrEmpty(textInput) || releaseKeys.KeepsText) break;
 
                 // Overlay gets first dibs when open. When closed + text mode
@@ -1580,22 +1607,22 @@ while (windowed && running && !exitRequested)
                 break;
             }
 
-            case SDL.SDL_EventType.SDL_MOUSEBUTTONDOWN:
+            case SDL.EventType.MouseButtonDown:
             {
                 if (overlay.IsOpen)
                 {
-                    if (e.button.button == SDL.SDL_BUTTON_LEFT)
+                    if (e.Button.Button == SDL.ButtonLeft)
                     {
-                        TextPosition? pos = layout.PositionAtXY(e.button.x, e.button.y, overlay.Scrollback, charWidth);
+                        TextPosition? pos = layout.PositionAtXY((int)e.Button.X, (int)e.Button.Y, overlay.Scrollback, charWidth);
                         if (pos.HasValue) selection.Start(pos.Value);
                         else selection.Clear();
                     }
-                    else if (e.button.button == SDL.SDL_BUTTON_RIGHT)
+                    else if (e.Button.Button == SDL.ButtonRight)
                     {
                         string? selText = selection.GetText(overlay.Scrollback);
                         if (selText != null)
                         {
-                            SDL.SDL_SetClipboardText(selText);
+                            SDL.SetClipboardText(selText);
                             selection.Clear();
                         }
                         else
@@ -1607,15 +1634,21 @@ while (windowed && running && !exitRequested)
                 else if (boot.Session.IsAttached
                          && boot.Session.Current is RetroCore.Machines.Base.IPointerInputMachine pmDown)
                 {
+                    // Free, and the machine gets the mouse on a click: that click is not the machine's.
+                    if (pointerCapture != null && pointerCapture.WaitsForClick(pmDown))
+                    {
+                        pointerCapture.ButtonPressed(framebuffer.MapWindowPixelToGuest((int)e.Button.X, (int)e.Button.Y, out _, out _));
+                        break;
+                    }
                     // Overlay closed + the machine takes pointer input: mouse buttons go to the
                     // emulated mouse (NOT the clipboard-paste path). Left = button1, right = button2.
-                    if (e.button.button == SDL.SDL_BUTTON_LEFT) hostMouseBtn1 = true;
-                    else if (e.button.button == SDL.SDL_BUTTON_RIGHT) hostMouseBtn2 = true;
+                    if (e.Button.Button == SDL.ButtonLeft) hostMouseBtn1 = true;
+                    else if (e.Button.Button == SDL.ButtonRight) hostMouseBtn2 = true;
                     // Delivered on the machine thread, in order with the keys.
                     engine.Input.TryEnqueue(RetroCore.Hosting.HostInputEvent.Pointer(0, 0, hostMouseBtn1, hostMouseBtn2, button3: false));
                 }
                 else if (boot.Session.IsAttached
-                         && e.button.button == SDL.SDL_BUTTON_LEFT
+                         && e.Button.Button == SDL.ButtonLeft
                          && boot.Session.Current is RetroCore.Machines.Base.IAbsolutePointerMachine absoluteDown
                          && absoluteDown.AbsolutePointerSupported
                          && absoluteDown.AbsolutePointerEnabled)
@@ -1625,7 +1658,7 @@ while (windowed && running && !exitRequested)
                     // guest-display pixel via the blitter's last-frame geometry and deliver a
                     // left-button press there. Queued for the engine, which delivers it on the machine
                     // thread (right-clicks fall through to the routing below).
-                    if (framebuffer.MapWindowPixelToGuest(e.button.x, e.button.y, out int clickGuestX, out int clickGuestY))
+                    if (framebuffer.MapWindowPixelToGuest((int)e.Button.X, (int)e.Button.Y, out int clickGuestX, out int clickGuestY))
                     {
                         hostMouseBtn1 = true;
                         engine.Input.TryEnqueue(RetroCore.Hosting.HostInputEvent.PointerAbsolute(clickGuestX, clickGuestY, 0, 0, hostMouseBtn1, hostMouseBtn2));
@@ -1656,12 +1689,12 @@ while (windowed && running && !exitRequested)
                     //       PasteQueue so chars don't overwrite each other.
                     //       Line normalisation: CRLF → CR, lone LF → CR
                     //       (matches the Return-cell / latch CR convention).
-                    if (e.button.button == SDL.SDL_BUTTON_RIGHT
+                    if (e.Button.Button == SDL.ButtonRight
                         && boot.Session.IsAttached
                         && boot.Session.Current != null
-                        && SDL.SDL_HasClipboardText() == SDL.SDL_bool.SDL_TRUE)
+                        && SDL.HasClipboardText())
                     {
-                        string clip = SDL.SDL_GetClipboardText();
+                        string clip = SDL.GetClipboardText();
                         if (!string.IsNullOrEmpty(clip))
                         {
                             if (consoleAttach.CurrentConsole != null && terminalEngine == null)
@@ -1685,13 +1718,13 @@ while (windowed && running && !exitRequested)
                 break;
             }
 
-            case SDL.SDL_EventType.SDL_MOUSEMOTION:
+            case SDL.EventType.MouseMotion:
             {
                 if (pointerCapture != null && !pointerCapture.IsCaptured)
                 {
                     // Free: into the picture captures, outside it the next move in may capture.
                     if (!overlay.IsOpen && boot.Session.IsAttached
-                        && framebuffer.MapWindowPixelToGuest(e.motion.x, e.motion.y, out _, out _))
+                        && framebuffer.MapWindowPixelToGuest((int)e.Motion.X, (int)e.Motion.Y, out _, out _))
                     {
                         pointerCapture.PointerInPicture(boot.Session.Current);
                     }
@@ -1704,13 +1737,14 @@ while (windowed && running && !exitRequested)
                 {
                     if (selection.Dragging)
                     {
-                        TextPosition? pos = layout.PositionAtXY(e.motion.x, e.motion.y, overlay.Scrollback, charWidth);
+                        TextPosition? pos = layout.PositionAtXY((int)e.Motion.X, (int)e.Motion.Y, overlay.Scrollback, charWidth);
                         if (pos.HasValue) selection.Drag(pos.Value);
                     }
                 }
                 else if (boot.Session.IsAttached
                          && boot.Session.Current is RetroCore.Machines.Base.IPointerInputMachine pmMove
-                         && (e.motion.xrel != 0 || e.motion.yrel != 0))
+                         && (pointerCapture == null || !pointerCapture.WaitsForClick(pmMove))
+                         && (e.Motion.XRel != 0 || e.Motion.YRel != 0))
                 {
                     // Overlay closed → the machine surface is active: forward relative
                     // motion to the emulated pointer (Atari IKBD / Apple ADB mouse).
@@ -1719,7 +1753,7 @@ while (windowed && running && !exitRequested)
                     // the framebuffer is upscaled in the window (otherwise the guest
                     // cursor races off-screen and sticks in a corner).
                     framebuffer.MapHostDeltaToGuest(
-                        e.motion.xrel, e.motion.yrel,
+                        e.Motion.XRel, e.Motion.YRel,
                         ref mouseRemX, ref mouseRemY,
                         out int guestDx, out int guestDy);
                     if (guestDx != 0 || guestDy != 0)
@@ -1728,15 +1762,23 @@ while (windowed && running && !exitRequested)
                 break;
             }
 
-            case SDL.SDL_EventType.SDL_MOUSEBUTTONUP:
+            case SDL.EventType.MouseButtonUp:
             {
-                if (e.button.button == SDL.SDL_BUTTON_LEFT) selection.EndDrag();
+                if (e.Button.Button == SDL.ButtonLeft) selection.EndDrag();
+                if (!overlay.IsOpen && pointerCapture != null && pointerCapture.WaitsForClick(boot.Session.Current)
+                    && pointerCapture.ButtonReleased(
+                        framebuffer.MapWindowPixelToGuest((int)e.Button.X, (int)e.Button.Y, out _, out _),
+                        SDL.GetMouseState(out _, out _) != 0))
+                {
+                    pointerCapture.ClickInPicture(boot.Session.Current);
+                    break;
+                }
                 // Always clear + deliver button release so the emulated mouse never sticks,
                 // even if the overlay was toggled while a button was held.
-                bool changed = (e.button.button == SDL.SDL_BUTTON_LEFT && hostMouseBtn1)
-                            || (e.button.button == SDL.SDL_BUTTON_RIGHT && hostMouseBtn2);
-                if (e.button.button == SDL.SDL_BUTTON_LEFT) hostMouseBtn1 = false;
-                else if (e.button.button == SDL.SDL_BUTTON_RIGHT) hostMouseBtn2 = false;
+                bool changed = (e.Button.Button == SDL.ButtonLeft && hostMouseBtn1)
+                            || (e.Button.Button == SDL.ButtonRight && hostMouseBtn2);
+                if (e.Button.Button == SDL.ButtonLeft) hostMouseBtn1 = false;
+                else if (e.Button.Button == SDL.ButtonRight) hostMouseBtn2 = false;
                 // A machine that places its pointer absolutely needs the RELEASE too, or the
                 // button stays latched down and the next press produces no edge — its second
                 // click would silently do nothing.
@@ -1745,7 +1787,7 @@ while (windowed && running && !exitRequested)
                     && absoluteUp.AbsolutePointerSupported
                     && absoluteUp.AbsolutePointerEnabled)
                 {
-                    if (framebuffer.MapWindowPixelToGuest(e.button.x, e.button.y, out int upGuestX, out int upGuestY))
+                    if (framebuffer.MapWindowPixelToGuest((int)e.Button.X, (int)e.Button.Y, out int upGuestX, out int upGuestY))
                     {
                         engine.Input.TryEnqueue(RetroCore.Hosting.HostInputEvent.PointerAbsolute(upGuestX, upGuestY, 0, 0, hostMouseBtn1, hostMouseBtn2));
                     }
@@ -1758,7 +1800,7 @@ while (windowed && running && !exitRequested)
                 break;
             }
 
-            case SDL.SDL_EventType.SDL_DROPFILE:
+            case SDL.EventType.DropFile:
             {
                 // User dragged a file onto the window. machine.load first,
                 // then kb.load: the machine's virtual MachineBase.TryLoadFile
@@ -1767,7 +1809,7 @@ while (windowed && running && !exitRequested)
                 // back to reading the file as text and typing through the
                 // keyboard queue, after a binary-detection check so a ROM
                 // dropped on the wrong machine doesn't flood garbage.
-                string dropPath = SDL.UTF8_ToManaged(e.drop.file, freePtr: true) ?? string.Empty;
+                string dropPath = System.Runtime.InteropServices.Marshal.PtrToStringUTF8(e.Drop.Data) ?? string.Empty;
                 if (!string.IsNullOrEmpty(dropPath) && File.Exists(dropPath)
                     && boot.Session.IsAttached && boot.Session.Current is MachineBase mbDrop)
                 {
@@ -1800,7 +1842,7 @@ while (windowed && running && !exitRequested)
                 break;
             }
 
-            case SDL.SDL_EventType.SDL_MOUSEWHEEL:
+            case SDL.EventType.MouseWheel:
             {
                 const int WheelLinesPerNotch = 3;
 
@@ -1809,13 +1851,13 @@ while (windowed && running && !exitRequested)
                 // console is on screen, the wheel scrolls ITS scrollback.
                 if (overlay.IsOpen)
                 {
-                    if (e.wheel.y > 0) overlay.ScrollUp(e.wheel.y * WheelLinesPerNotch);
-                    else if (e.wheel.y < 0) overlay.ScrollDown(-e.wheel.y * WheelLinesPerNotch);
+                    if (e.Wheel.IntegerY > 0) overlay.ScrollUp(e.Wheel.IntegerY * WheelLinesPerNotch);
+                    else if (e.Wheel.IntegerY < 0) overlay.ScrollDown(-e.Wheel.IntegerY * WheelLinesPerNotch);
                 }
                 else if (consoleAttach.HasConsole && terminalEngine == null)
                 {
-                    if (e.wheel.y > 0) consoleAttach.ScrollUp(e.wheel.y * WheelLinesPerNotch);
-                    else if (e.wheel.y < 0) consoleAttach.ScrollDown(-e.wheel.y * WheelLinesPerNotch);
+                    if (e.Wheel.IntegerY > 0) consoleAttach.ScrollUp(e.Wheel.IntegerY * WheelLinesPerNotch);
+                    else if (e.Wheel.IntegerY < 0) consoleAttach.ScrollDown(-e.Wheel.IntegerY * WheelLinesPerNotch);
                 }
                 break;
             }
@@ -1847,7 +1889,7 @@ while (windowed && running && !exitRequested)
     if (memoryDue != null)
     {
         memoryMessage = memoryDue;
-        memoryMessageUntil = SDL.SDL_GetTicks64() + 10000;
+        memoryMessageUntil = SDL.GetTicks() + 10000;
     }
 
     // Which published frames the window shows. All of them are written by the engine on the machine
@@ -1914,7 +1956,7 @@ while (windowed && running && !exitRequested)
 
     // Draw only when the picture would differ from the one on screen. The messages drawn over the
     // picture are shown for a time; the frame after one goes is drawn too, so it is wiped.
-    ulong ticksNow = SDL.SDL_GetTicks64();
+    ulong ticksNow = SDL.GetTicks();
     bool messagesNow = (mouseHintUntil != 0 && ticksNow < mouseHintUntil)
         || (memoryMessage.Length > 0
             && (ticksNow < memoryMessageUntil || (memoryGuard != null && memoryGuard.PausedMessage.Length > 0)));
@@ -1932,7 +1974,7 @@ while (windowed && running && !exitRequested)
     if (!windowRedraw) goto windowPace;
 
     windowStalls.Enter(StepDraw);
-    Render(renderer, font, lineHeight, overlay, layout, selection, framebuffer, bgVisibility, frames, sourceChanged, lampStrip);
+    Render(renderer, textPainter, lineHeight, overlay, layout, selection, framebuffer, bgVisibility, frames, sourceChanged, lampStrip);
 
     windowStalls.Enter(StepSize);
     // Open the window at a whole-number scale of the picture, so each picture pixel is the same
@@ -1948,17 +1990,17 @@ while (windowed && running && !exitRequested)
             int spaceW = naturalW;
             int spaceH = naturalH;
             int stripH = lampStrip.Height;
-            int displayIndex = SDL.SDL_GetWindowDisplayIndex(window);
-            if (displayIndex >= 0 && SDL.SDL_GetDisplayUsableBounds(displayIndex, out SDL.SDL_Rect usable) == 0)
+            uint display = SDL.GetDisplayForWindow(window);
+            if (display != 0 && SDL.GetDisplayUsableBounds(display, out SDL.Rect usable))
             {
                 // Leave room for the window's title bar and frame, which the usable area includes.
-                spaceW = usable.w - 16;
-                spaceH = usable.h - 48;
+                spaceW = usable.W - 16;
+                spaceH = usable.H - 48;
             }
             // The picture gets the space above the lamp row; the row is added below it.
             Sdl2FramebufferBlitter.ComputeWindowSize(naturalW, naturalH, spaceW, spaceH - stripH, out int sizeW, out int sizeH);
-            SDL.SDL_SetWindowSize(window, sizeW, sizeH + stripH);
-            SDL.SDL_SetWindowPosition(window, SDL.SDL_WINDOWPOS_CENTERED, SDL.SDL_WINDOWPOS_CENTERED);
+            SDL.SetWindowSize(window, sizeW, sizeH + stripH);
+            SDL.SetWindowPosition(window, (int)SDL.WindowPosCentered(), (int)SDL.WindowPosCentered());
         }
     }
 
@@ -1969,21 +2011,21 @@ while (windowed && running && !exitRequested)
     hostDebug.ServicePending(renderer);
 
     // "Ctrl+Alt+G releases the mouse" on the picture for 3 s after a capture.
-    if (mouseHintUntil != 0 && SDL.SDL_GetTicks64() < mouseHintUntil)
+    if (mouseHintUntil != 0 && SDL.GetTicks() < mouseHintUntil)
     {
-        RenderText(renderer, font, RetroCore.Hosting.Machines.Input.PointerCapture.ReleaseHint, Color(255, 255, 255, 255), 16, 16);
+        textPainter.Draw(RetroCore.Hosting.Machines.Input.PointerCapture.ReleaseHint, Color(255, 255, 255, 255), 16, 16);
     }
     // The memory limit's message on the picture: a warning for 10 s, a pause until the user
     // carries on.
     if (memoryMessage.Length > 0
-        && (SDL.SDL_GetTicks64() < memoryMessageUntil || (memoryGuard != null && memoryGuard.PausedMessage.Length > 0)))
+        && (SDL.GetTicks() < memoryMessageUntil || (memoryGuard != null && memoryGuard.PausedMessage.Length > 0)))
     {
-        RenderText(renderer, font, memoryMessage, Color(255, 255, 255, 255), 16, 16 + lineHeight);
+        textPainter.Draw(memoryMessage, Color(255, 255, 255, 255), 16, 16 + lineHeight);
     }
     // Shows the frame at once (the renderer has no vsync, see SDL_CreateRenderer). The machine runs
     // on the engine thread meanwhile, at full speed too.
     windowStalls.Enter(StepPresent);
-    SDL.SDL_RenderPresent(renderer);
+    SDL.RenderPresent(renderer);
 
 windowPace:
     // The wait between two passes is a step too (2026-12-10: a window that Windows called "Not
@@ -1994,7 +2036,7 @@ windowPace:
     // window always reads its messages again well inside the 5 s after which Windows calls it
     // "Not responding".
     {
-        ulong frameNow = SDL.SDL_GetTicks64();
+        ulong frameNow = SDL.GetTicks();
         ulong frameDue = windowFrameStart + WindowFrameMs;
         if (frameNow < frameDue)
         {
@@ -2016,7 +2058,7 @@ windowPace:
     // The sound diagnostic summary (see audioStatsFrameCounter above).
     // Only when asked for with audio.stats on (Ronny, 2026-12-09: not by default).
     windowStalls.Enter(StepStats);
-    if (audioDevice != 0
+    if (audioStream != IntPtr.Zero
         && hostAudioStats != null && hostAudioStats.StatsLog
         && boot.Session.Current is IAudioMachine statsMachine
         && statsMachine.Mixer is RetroCore.Abstractions.Chips.IAudioStatistics audioStats
@@ -2104,7 +2146,8 @@ void RunWithoutWindow()
 // Stop accepting MCP clients first, so no command arrives while the machine goes away.
 mcpServer.Stop();
 gamepadReader?.Stop();
-if (audioDevice != 0) SDL.SDL_CloseAudioDevice(audioDevice);
+if (audioStream != IntPtr.Zero) SDL.DestroyAudioStream(audioStream);   // closes the device too
+GC.KeepAlive(audioCallback);
 
 // The shared host flushes battery-backed memory (PRAM / NVRAM / CMOS) so the guest's settings
 // survive the next launch, stops the machine thread, then takes the machine out of the session as
@@ -2114,12 +2157,11 @@ engineHost.Dispose();
 if (windowed)
 {
     framebuffer.Release();
-    SDL.SDL_StopTextInput();
-    SDL_ttf.TTF_CloseFont(font);
-    SDL.SDL_DestroyRenderer(renderer);
-    SDL.SDL_DestroyWindow(window);
-    SDL_ttf.TTF_Quit();
-    SDL.SDL_Quit();
+    SDL.StopTextInput(window);
+    textPainter.Release();
+    SDL.DestroyRenderer(renderer);
+    SDL.DestroyWindow(window);
+    SDL.Quit();
 }
 return exitCode;
 
@@ -2127,9 +2169,11 @@ return exitCode;
 // ── Helpers ──────────────────────────────────────────────────────────────
 
 // The plain message for a machine that has no console to show with no window (plan step 3).
-static string NoConsoleMessage(string machineName)
+// windowFailed: a window was wanted and could not be opened, so leaving out --console does not help.
+static string NoConsoleMessage(string machineName, bool windowFailed)
 {
-    return machineName + " has no console to show as text, only a picture. Start it without --console to see it in a window.";
+    return machineName + " has no console to show as text, only a picture. "
+        + (windowFailed ? "It needs the window that could not be opened." : "Start it without --console to see it in a window.");
 }
 
 // Whether a built machine needs a window (no --console and no --window given). Yes for a picture:
@@ -2156,51 +2200,11 @@ static string? ProgramIniScript()
     return File.Exists(ini) ? ini : null;
 }
 
-// Prints the command-line flags (--help).
-static string? ResolveFont(string? font)
-{
-    if (font != null) return font;
-
-    string[] searchDirs = new[]
-    {
-        Path.Combine(Directory.GetCurrentDirectory(), "fonts"),
-        Path.Combine(System.AppContext.BaseDirectory, "fonts"),
-    };
-    for (int i = 0; i < searchDirs.Length; i++)
-    {
-        if (!Directory.Exists(searchDirs[i])) continue;
-        string[] ttfs = Directory.GetFiles(searchDirs[i], "*.ttf", SearchOption.TopDirectoryOnly);
-        Array.Sort(ttfs, StringComparer.OrdinalIgnoreCase);
-        if (ttfs.Length > 0) return ttfs[0];
-    }
-
-    string[] candidates = new[]
-    {
-        @"C:\Windows\Fonts\consola.ttf",
-        @"C:\Windows\Fonts\lucon.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
-        "/Library/Fonts/Menlo.ttc",
-    };
-    for (int i = 0; i < candidates.Length; i++)
-    {
-        if (File.Exists(candidates[i])) return candidates[i];
-    }
-    return null;
-}
-
-static unsafe string ReadTextInputUtf8(ref SDL.SDL_Event e)
-{
-    fixed (byte* p = e.text.text)
-    {
-        return System.Runtime.InteropServices.Marshal.PtrToStringUTF8((IntPtr)p) ?? string.Empty;
-    }
-}
-
 static void TryPasteClipboard(Sdl2OverlayState overlay)
 {
     if (!overlay.IsOpen) return;
-    if (SDL.SDL_HasClipboardText() == SDL.SDL_bool.SDL_FALSE) return;
-    string text = SDL.SDL_GetClipboardText();
+    if (!SDL.HasClipboardText()) return;
+    string text = SDL.GetClipboardText();
     if (string.IsNullOrEmpty(text)) return;
     // Normalise newlines — SDL returns \r\n on Windows. We want single-line
     // paste in the editor; multi-line paste turns into a submit-per-line
@@ -2211,12 +2215,12 @@ static void TryPasteClipboard(Sdl2OverlayState overlay)
     overlay.HandleTextInput(single);
 }
 
-static void Render(IntPtr renderer, IntPtr font, int lineHeight, Sdl2OverlayState overlay, LayoutState layout, SelectionState selection, Sdl2FramebufferBlitter framebuffer, BackgroundVisibilityState bgVisibility, RetroCore.Hosting.FrameBufferExchange? frames, bool sourceChanged, Sdl2LampStrip lampStrip)
+static void Render(IntPtr renderer, Sdl2TextPainter textPainter, int lineHeight, Sdl2OverlayState overlay, LayoutState layout, SelectionState selection, Sdl2FramebufferBlitter framebuffer, BackgroundVisibilityState bgVisibility, RetroCore.Hosting.FrameBufferExchange? frames, bool sourceChanged, Sdl2LampStrip lampStrip)
 {
     const int TextLeftX = 8;
 
-    SDL.SDL_SetRenderDrawColor(renderer, 18, 20, 26, 255);
-    SDL.SDL_RenderClear(renderer);
+    SDL.SetRenderDrawColor(renderer, 18, 20, 26, 255);
+    SDL.RenderClear(renderer);
 
     // Paint the attached machine's framebuffer first — everything else
     // draws on top. Visibility rules:
@@ -2227,7 +2231,7 @@ static void Render(IntPtr renderer, IntPtr font, int lineHeight, Sdl2OverlayStat
     //   * Overlay open + bgVisibility.Visible = false (End-key toggle):
     //     skip the framebuffer entirely, overlay runs on dark surface.
     int windowW0, windowH0;
-    SDL.SDL_GetRendererOutputSize(renderer, out windowW0, out windowH0);
+    SDL.GetCurrentRenderOutputSize(renderer, out windowW0, out windowH0);
     bool framebufferShown = false;
     // The frames to show were picked by the caller (machine screen, a console renderer, or another
     // head). Visibility rules:
@@ -2260,20 +2264,20 @@ static void Render(IntPtr renderer, IntPtr font, int lineHeight, Sdl2OverlayStat
     }
 
     // The lamp row, under the CLI overlay so the overlay's own lines stay on top.
-    lampStrip.Draw(renderer, font, windowW0, windowH0);
+    lampStrip.Draw(renderer, textPainter, windowW0, windowH0);
 
     if (!overlay.IsOpen)
     {
         if (!framebufferShown)
         {
-            RenderText(renderer, font, "Press F12 to open the CLI.", Color(140, 140, 160, 255), 20, 20);
+            textPainter.Draw("Press F12 to open the CLI.", Color(140, 140, 160, 255), 20, 20);
         }
         layout.Reset();
         return;
     }
 
     int windowW, windowH;
-    SDL.SDL_GetRendererOutputSize(renderer, out windowW, out windowH);
+    SDL.GetCurrentRenderOutputSize(renderer, out windowW, out windowH);
 
     int editorAreaHeight = lineHeight * 2 + 8;
     int scrollbackBottom = windowH - editorAreaHeight - 4;
@@ -2300,17 +2304,16 @@ static void Render(IntPtr renderer, IntPtr font, int lineHeight, Sdl2OverlayStat
     // with End (in overlay) or bg.off.
     if (framebufferShown)
     {
-        SDL.SDL_SetRenderDrawColor(renderer, 18, 20, 26, 128);
-        SDL.SDL_Rect dim = new SDL.SDL_Rect { x = 0, y = 0, w = windowW, h = windowH };
-        SDL.SDL_RenderFillRect(renderer, ref dim);
+        SDL.SetRenderDrawColor(renderer, 18, 20, 26, 128);
+        SDL.FRect dim = new SDL.FRect { X = 0, Y = 0, W = windowW, H = windowH };
+        SDL.RenderFillRect(renderer, in dim);
     }
 
     // Paint character-level selection highlights BEHIND the text.
     if (selection.TryNormalised(out TextPosition selStart, out TextPosition selEnd))
     {
-        SDL.SDL_SetRenderDrawColor(renderer, 70, 90, 150, 140);
-        int cw = MeasureText(font, "M");
-        if (cw < 1) cw = 8;
+        SDL.SetRenderDrawColor(renderer, 70, 90, 150, 140);
+        const int cw = Sdl2TextPainter.CharWidth;
         for (int i = selStart.Row; i <= selEnd.Row; i++)
         {
             if (i < firstIndex || i >= endIndex) continue;
@@ -2322,8 +2325,8 @@ static void Render(IntPtr renderer, IntPtr font, int lineHeight, Sdl2OverlayStat
             int x1 = TextLeftX + colEnd * cw;
             if (x1 > x0)
             {
-                SDL.SDL_Rect hr = new SDL.SDL_Rect { x = x0, y = rowY, w = x1 - x0, h = lineHeight };
-                SDL.SDL_RenderFillRect(renderer, ref hr);
+                SDL.FRect hr = new SDL.FRect { X = x0, Y = rowY, W = x1 - x0, H = lineHeight };
+                SDL.RenderFillRect(renderer, in hr);
             }
         }
     }
@@ -2333,47 +2336,43 @@ static void Render(IntPtr renderer, IntPtr font, int lineHeight, Sdl2OverlayStat
     for (int i = firstIndex; i < endIndex; i++)
     {
         ScrollbackLine sl = overlay.Scrollback[i];
-        SDL.SDL_Color color = ColorForKind(sl.Kind);
+        SDL.Color color = ColorForKind(sl.Kind);
         if (sl.Kind == ScrollbackLineKind.Highlighted)
         {
             // A script menu's highlighted line, in reverse as the old RetroCore menu drew it: a
             // light bar the width of the text, the text dark on it.
-            SDL_ttf.TTF_SizeUTF8(font, sl.Text, out int barWidth, out _);
-            SDL.SDL_Rect bar = new SDL.SDL_Rect { x = 8, y = y, w = barWidth, h = lineHeight };
-            SDL.SDL_SetRenderDrawColor(renderer, 220, 220, 220, 255);
-            SDL.SDL_RenderFillRect(renderer, ref bar);
+            int barWidth = Sdl2TextPainter.Measure(sl.Text);
+            SDL.FRect bar = new SDL.FRect { X = 8, Y = y, W = barWidth, H = lineHeight };
+            SDL.SetRenderDrawColor(renderer, 220, 220, 220, 255);
+            SDL.RenderFillRect(renderer, in bar);
         }
 
-        RenderText(renderer, font, sl.Text, color, 8, y);
+        textPainter.Draw(sl.Text, color, 8, y);
         y += lineHeight;
     }
 
     // Separator
-    SDL.SDL_SetRenderDrawColor(renderer, 60, 60, 80, 255);
-    SDL.SDL_Rect sep = new SDL.SDL_Rect { x = 0, y = scrollbackBottom, w = windowW, h = 1 };
-    SDL.SDL_RenderFillRect(renderer, ref sep);
+    SDL.SetRenderDrawColor(renderer, 60, 60, 80, 255);
+    SDL.FRect sep = new SDL.FRect { X = 0, Y = scrollbackBottom, W = windowW, H = 1 };
+    SDL.RenderFillRect(renderer, in sep);
 
     // Editor line
     int editorY = scrollbackBottom + 4;
     string prompt = "cli> ";
-    SDL.SDL_Color promptColor = Color(120, 220, 120, 255);
-    int promptW = MeasureText(font, prompt);
-    RenderText(renderer, font, prompt, promptColor, 8, editorY);
+    SDL.Color promptColor = Color(120, 220, 120, 255);
+    int promptW = Sdl2TextPainter.Measure(prompt);
+    textPainter.Draw(prompt, promptColor, 8, editorY);
 
     string text = overlay.Editor.Text;
-    SDL.SDL_Color textColor = Color(230, 230, 230, 255);
-    RenderText(renderer, font, text, textColor, 8 + promptW, editorY);
+    SDL.Color textColor = Color(230, 230, 230, 255);
+    textPainter.Draw(text, textColor, 8 + promptW, editorY);
 
     // Caret
-    // Caret X = monospace char-advance × caret column. Avoids the per-frame
-    // Substring allocation that a MeasureText(text.Substring(0, caret)) would
-    // cause — part of the zero-alloc hot-path rule.
-    int cwCaret = MeasureText(font, "M");
-    if (cwCaret < 1) cwCaret = 8;
-    int caretX = 8 + promptW + overlay.Editor.Caret * cwCaret;
-    SDL.SDL_SetRenderDrawColor(renderer, 230, 230, 230, 255);
-    SDL.SDL_Rect caretRect = new SDL.SDL_Rect { x = caretX, y = editorY, w = 2, h = lineHeight - 2 };
-    SDL.SDL_RenderFillRect(renderer, ref caretRect);
+    // Every character is as wide as every other, so the caret's column gives its place.
+    int caretX = 8 + promptW + overlay.Editor.Caret * Sdl2TextPainter.CharWidth;
+    SDL.SetRenderDrawColor(renderer, 230, 230, 230, 255);
+    SDL.FRect caretRect = new SDL.FRect { X = caretX, Y = editorY, W = 2, H = lineHeight - 2 };
+    SDL.RenderFillRect(renderer, in caretRect);
 
     if (overlay.LastCompletion.Kind == CompletionActionKind.ShowList)
     {
@@ -2386,13 +2385,13 @@ static void Render(IntPtr renderer, IntPtr font, int lineHeight, Sdl2OverlayStat
             sb.Append(cands[i]);
             if (sb.Length > 200) { sb.Append(" …"); break; }
         }
-        RenderText(renderer, font, sb.ToString(), Color(180, 180, 120, 255), 8, editorY + lineHeight);
+        textPainter.Draw(sb.ToString(), Color(180, 180, 120, 255), 8, editorY + lineHeight);
     }
 }
 
-static SDL.SDL_Color Color(byte r, byte g, byte b, byte a) => new SDL.SDL_Color { r = r, g = g, b = b, a = a };
+static SDL.Color Color(byte r, byte g, byte b, byte a) => new SDL.Color { R = r, G = g, B = b, A = a };
 
-static SDL.SDL_Color ColorForKind(ScrollbackLineKind kind) => kind switch
+static SDL.Color ColorForKind(ScrollbackLineKind kind) => kind switch
 {
     ScrollbackLineKind.CommandError => Color(240, 110, 110, 255),
     ScrollbackLineKind.UserEcho => Color(140, 180, 240, 255),
@@ -2402,29 +2401,6 @@ static SDL.SDL_Color ColorForKind(ScrollbackLineKind kind) => kind switch
     ScrollbackLineKind.Highlighted => Color(20, 20, 20, 255),
     _ => Color(220, 220, 220, 255),
 };
-
-static void RenderText(IntPtr renderer, IntPtr font, string text, SDL.SDL_Color color, int x, int y)
-{
-    if (string.IsNullOrEmpty(text)) return;
-    IntPtr surface = SDL_ttf.TTF_RenderUTF8_Blended(font, text, color);
-    if (surface == IntPtr.Zero) return;
-    IntPtr texture = SDL.SDL_CreateTextureFromSurface(renderer, surface);
-    if (texture == IntPtr.Zero) { SDL.SDL_FreeSurface(surface); return; }
-    SDL.SDL_QueryTexture(texture, out _, out _, out int w, out int h);
-    SDL.SDL_Rect dst = new SDL.SDL_Rect { x = x, y = y, w = w, h = h };
-    SDL.SDL_RenderCopy(renderer, texture, IntPtr.Zero, ref dst);
-    SDL.SDL_DestroyTexture(texture);
-    SDL.SDL_FreeSurface(surface);
-}
-
-
-static int MeasureText(IntPtr font, string text)
-{
-    if (string.IsNullOrEmpty(text)) return 0;
-    SDL_ttf.TTF_SizeUTF8(font, text, out int w, out _);
-    return w;
-}
-
 
 // ── Support classes used only by retrocore-cli ─────────────────────────
 // What used to live below — TextPosition / LayoutState / SelectionState,
@@ -2471,7 +2447,7 @@ internal sealed class HostClipboard : RetroCore.Hosting.Abstractions.IClipboardS
 
     private RetroCore.Hosting.Abstractions.IClipboardSource Current()
     {
-        bool sdlVideo = (SDL.SDL_WasInit(SDL.SDL_INIT_VIDEO) & SDL.SDL_INIT_VIDEO) != 0;
+        bool sdlVideo = SDL.WasInit(SDL.InitFlags.Video) != 0;
         return sdlVideo ? _desktop : _program;
     }
 }
@@ -2496,13 +2472,13 @@ internal static class WindowWait
     /// Waits until SDL's millisecond clock reaches <paramref name="dueTicks"/>.
     /// </summary>
     /// <param name="dueTicks">
-    /// The time to wait for, as SDL_GetTicks64 counts it.
+    /// The time to wait for, as SDL_GetTicks counts it.
     /// </param>
     public static void UntilTicks(ulong dueTicks)
     {
         while (true)
         {
-            ulong now = SDL.SDL_GetTicks64();
+            ulong now = SDL.GetTicks();
             if (now >= dueTicks) return;
             uint left = (uint)(dueTicks - now);
             if (OperatingSystem.IsWindows())
@@ -2511,7 +2487,7 @@ internal static class WindowWait
             }
             else
             {
-                SDL.SDL_Delay(left);
+                SDL.Delay(left);
             }
         }
     }
@@ -2519,9 +2495,16 @@ internal static class WindowWait
 
 internal sealed class SdlPointerLock : RetroCore.Hosting.Machines.Input.IHostPointerLock
 {
-    public void Lock() { SDL.SDL_SetRelativeMouseMode(SDL.SDL_bool.SDL_TRUE); }
+    private readonly IntPtr _window;
 
-    public void Unlock() { SDL.SDL_SetRelativeMouseMode(SDL.SDL_bool.SDL_FALSE); }
+    public SdlPointerLock(IntPtr window)
+    {
+        _window = window;
+    }
+
+    public void Lock() { SDL.SetWindowRelativeMouseMode(_window, true); }
+
+    public void Unlock() { SDL.SetWindowRelativeMouseMode(_window, false); }
 }
 
 /// <summary>
