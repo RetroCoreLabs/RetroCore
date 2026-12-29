@@ -370,6 +370,9 @@ logo.h
 !DOCS/**/*.md
 !src/**/*.md
 !RetroCore/Docs/**/*.md
+# The two pages GitHub itself shows: how to send in a change, how to report a security fault.
+!.github/CONTRIBUTING.md
+!.github/SECURITY.md
 
 # Ignore all AI files from Claude, ChatGPT, Cursor, CoPilot - the lot!
 /Emulated.Tests/test_data/z80/v1
