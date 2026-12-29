@@ -291,6 +291,18 @@ namespace RetroCore.Buses.NDBus.HDLC
 
             return (key == KeyFlags.EmptyReceiverBlock);
         }
+
+        /// <summary>
+        /// Is the next entry of the receive list a pointer to a new list?
+        /// </summary>
+        /// <returns>
+        /// True when the card goes to another list after this block.
+        /// </returns>
+        internal bool NextRXEntryIsNewList()
+        {
+            uint next = RX_ListPointer + (uint)((RX_ListPointer_Offset + 1) * 4);
+            return (KeyFlags)((ushort)DMARead(next) & 0xFF00) == KeyFlags.NewListPointer;
+        }
         /// <summary>
         /// DMA Back to ND machine with a new KEY telling that this buffer has been received
         ///

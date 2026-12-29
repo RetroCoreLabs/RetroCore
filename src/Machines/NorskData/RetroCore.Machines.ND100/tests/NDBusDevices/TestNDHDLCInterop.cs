@@ -56,6 +56,14 @@ namespace RetroCore.Machines.ND100.Tests.NDBusDevices
         /// </summary>
         private static readonly ushort RrtsAfterFrame = Oct16("1555");
 
+        /// <summary>
+        /// List End, bit 10 of +10. The ring's last entry is a new-list pointer, and a list change in the
+        /// middle of a frame "will give List End interrupt" (ND-12.018.01, page II-3-11, CASE 2). So it
+        /// comes on top of 001555 for a frame that begins before the end of the ring and goes on at its
+        /// start, and for no other. SINTRAN does not look at this bit (HIINT, 104436 on).
+        /// </summary>
+        private static readonly ushort RsListEnd = Oct16("2000");
+
         /// <summary>Sizes that matter first, then random ones (same table as nd100x's test).</summary>
         private static readonly ushort[] SpecialSizes =
             { 1, 2, 3, 5, 7, 200, 201, 202, 402, 403, 623, 624, 625, 626, 1021, MaxFrame, MaxFrame, 1 };
@@ -343,8 +351,9 @@ namespace RetroCore.Machines.ND100.Tests.NDBusDevices
                 if ((rrts & RsFrameEnd) != 0)
                 {
                     Level13FrameEnd++;
-                    Expect(rrts == RrtsAfterFrame, $"level 13 after a frame: +10 = {O(rrts)}, expected {O(RrtsAfterFrame)}");
-                    Harvest(peer);
+                    ushort expected = RrtsAfterFrame;
+                    if (Harvest(peer)) expected |= RsListEnd;
+                    Expect(rrts == expected, $"level 13 after a frame: +10 = {O(rrts)}, expected {O(expected)}");
                 }
                 else
                 {
@@ -353,13 +362,17 @@ namespace RetroCore.Machines.ND100.Tests.NDBusDevices
                 Rig.Wr(WRTC, Oct16("1734"));
             }
 
-            private void Harvest(Side peer)
+            // True when a frame taken now ran over the end of the ring.
+            private bool Harvest(Side peer)
             {
+                bool overTheEnd = false;
                 while (true)
                 {
                     var keys = new List<ushort>();
+                    uint first = Rig.RxCursor;
                     byte[]? got = Rig.TakeFrame(keys);
-                    if (got == null) return;
+                    if (got == null) return overTheEnd;
+                    if (first + (uint)keys.Count > RxRing) overTheEnd = true;
 
                     for (int k = 0; k < keys.Count; k++)
                     {

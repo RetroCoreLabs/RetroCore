@@ -275,7 +275,15 @@ namespace RetroCore.Buses.NDBus.HDLC
                 dmaRegs.MarkBufferReceived(0x01);  // RSOM only
 
                 // Tell ND that Block has ended (but FRAME is not yet ended)
-                SetRXDMAFlag(RTSBits.BlockEnd | RTSBits.ReceiverActive | RTSBits.SyncFlagReceived | RTSBits.DataAvailable);
+                RTSBits blockEnd = RTSBits.BlockEnd | RTSBits.ReceiverActive | RTSBits.SyncFlagReceived | RTSBits.DataAvailable;
+
+                // The frame goes on in another list: "If this list change occurs during input data, it takes
+                // too much time to maintain continuously input handling. Therefore, this situation will give
+                // List End interrupt" (ND-12.018.01, page II-3-11, CASE 2). The manual does not say what
+                // becomes of the rest of the frame; it goes into the new list.
+                if (dmaRegs.NextRXEntryIsNewList()) blockEnd |= RTSBits.ListEnd;
+
+                SetRXDMAFlag(blockEnd);
 
                 dmaRegs.RX_DCB = null;
                 return DmaReceiveStatus.BUFFER_FULL; // Caller must find new buffer and retry this byte
