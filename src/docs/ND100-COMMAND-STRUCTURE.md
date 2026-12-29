@@ -66,14 +66,14 @@ Make the machine with `machine.create`; `machine.start` runs it at once, with no
 
 | Now | New | Note |
 |---|---|---|
-| `nd100.console` | goes; `help console` lists them | |
+| `nd100.console` | stays: lists the console commands above and below | |
 | `nd100.console-send` | `console.queue "text"` (also `console.type`) | built: the shared command was there before, for the console that is shown; it now also knows `\e` for ESC |
 | `nd100.console-wait` | `console.wait [--console name] [--timeout ms] [--new] text`, MCP tool `console_wait` | built, shared, made like `bus.wait`: it does not wait on the machine's own thread, because the machine stands still there. In a set-up file `console.auto-reply` does "wait for this, then type that" |
 | `nd100.console-tail` | `console.tail [--console name] [count]` | built, shared; the console ports of the hosts already keep the last 262,144 bytes (`console.stats`), so nothing is lost before the first command as it is today |
 | `nd100.console-log` | `console.log [--console name] <file>` or `off` | built, shared; each line with the host's time. From the moment the machine is made: start option `--console-log <file>` |
 | `nd100.console-autologin` | `nd100.console.autologin [user]` | built; stays an ND-100 command: ESC, the name and the empty password, and `SET-AVAILABLE` are SINTRAN's own |
 | `nd100.connection-list`, `-servers`, `-drop`, `-trace` | `connection.list`, `connection.servers`, `connection.drop`, `connection.trace` | built |
-| `nd100.tcp-start`, `nd100.tcp-status`, `nd100.tcp-console` | `connection.serve <port>`, `connection.servers`, `console.serve <port>` | built; `nd100.tcp-status` shows the same table as `connection.servers` and is still there until question 59 is answered |
+| `nd100.tcp-start`, `nd100.tcp-status`, `nd100.tcp-console` | `connection.serve <port>`, `connection.servers`, `console.serve <port>` | built |
 | `nd100.config <name> <value>`, `nd100.cpu-config --name=value ...` | `nd100.config.set` | built; `nd100.config.set sintran K` sets one value, `nd100.config.set --cpu=ND110CX --memory=4096` sets several and builds the CPU again |
 | `nd100.config`, `nd100.show-config` | `nd100.config.show [name] [--all]` | built; `--all` adds the TCP servers, the cards and the files in the drives |
 | `nd100.charset` | `nd100.console.charset` | built |
@@ -82,6 +82,10 @@ Make the machine with `machine.create`; `machine.start` runs it at once, with no
 | `nd100.log-id` | `log.id` | built, shared |
 
 ## Still to be ported
+
+The ND-100's own copies of commands that every machine has (`nd100.mem`, `nd100.deposit`,
+`nd100.dir`, `nd100.console-send`, `nd100.watch-register` and so on, sixteen in all) are taken out.
+`OLD-TO-NEW-COMMANDS.md` has a table, line by line, for moving an old set-up file.
 
 The old commands left in the plan's list get their row here, in the new structure, before they are
 written.

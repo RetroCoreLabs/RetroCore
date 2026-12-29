@@ -1,9 +1,9 @@
 OWNER: this repo's LLM (Ronny decides section 9)
-STATUS: open - the Norsk Data package is on `main` and in the solution (63 copied files hand-edited, checker 0 errors); the merge with GitHub's 101 commits is committed locally, nothing is pushed. ND-100 tests 1245 passed / 0 failed / 10 skipped, bus card tests 707 / 0 / 4 (2026-12-29). SINTRAN III boots from an SMD image in `retrocore-cli`, on three CPU types in the tests. 11 copied test files of these two projects are not in the build yet
+STATUS: open - the Norsk Data package is on `main` and in the solution (63 copied files hand-edited, checker 0 errors); the merge with GitHub's 101 commits is committed locally, nothing is pushed. ND-100 tests 1153 passed / 0 failed / 10 skipped (1245 before the double commands went out with their 95 tests, 3 new), bus card tests 707 / 0 / 4 (2026-12-29). SINTRAN III boots from an SMD image in `retrocore-cli`, on three CPU types in the tests. 11 copied test files of these two projects are not in the build yet
 
 # Norsk Data code: move from the old repository into this one
 
-**Next:** take the ND-100's own double commands out (decision 63), then the network connection for each card on every machine (decision 64), then the long Ethernet memory test in its new form. Waiting for Ronny's answers: questions 55 to 58, 61, 62, 64 to 66 and 68 (68 holds up the merge of GitHub's newer commits). Own jobs after the move: the shared program loaders with source line break points (50, 48), real register READ and WRITE stops (58), the look at the eight commands not about the ND-100 (57), the ND-500 tests, the microcode CPU tests, the rest of step 5a. Fetch from GitHub again before the next change to a shared file. (The year 1998 on the console in 2026 is on purpose, from the old code: the operator panel's clock is set 28 years back because SINTRAN without patches does not take years from 2000 on; `src/CPU/RetroCore.CPU.ND100/src/ControlPanel.cs`, `UpdateMachineTime`. 28 years back keeps the weekdays right.)
+**Next:** the network connection for each card on every machine (decision 64), then the long Ethernet memory test in its new form. Waiting for Ronny's answers: questions 55 to 58, 61, 62, 64 to 66 and 68 (68 holds up the merge of GitHub's newer commits). Own jobs after the move: the shared program loaders with source line break points (50, 48), real register READ and WRITE stops (58), the look at the eight commands not about the ND-100 (57), the ND-500 tests, the microcode CPU tests, the rest of step 5a. Fetch from GitHub again before the next change to a shared file. (The year 1998 on the console in 2026 is on purpose, from the old code: the operator panel's clock is set 28 years back because SINTRAN without patches does not take years from 2000 on; `src/CPU/RetroCore.CPU.ND100/src/ControlPanel.cs`, `UpdateMachineTime`. 28 years back keeps the weekdays right.)
 
 Rewritten 2026-12-27. It replaces the plan of 2026-09-09, which was written before this repository
 existed in its present form. Every number here was measured on 2026-12-27 on the old repository
@@ -896,7 +896,7 @@ Where a row says an old word "runs as it stands": that is no longer so for the c
 
 | Old line | What it does in the old program | Used in | Nearest here |
 |---|---|---|---|
-| `ND` / `ND <name>` (`ND-100`, `ND-100-L`, `ND-100-HDLC`, `ND-100-SCSI`, `ND-100-J`, `nd-100-eth`, `ND-500-TEST`) | picks the ND-100 machine, bare or as a named ready-made set-up | 15 | `machine.start <id>` with `--setup="NAME"`. Read 2026-12-28: the old command makes the machine with the named ready-made set-up and takes `--charset=`. Waits for the ND-100 in the host programs (decision 34) |
+| `ND` / `ND <name>` (`ND-100`, `ND-100-L`, `ND-100-HDLC`, `ND-100-SCSI`, `ND-100-J`, `nd-100-eth`, `ND-500-TEST`) | picks the ND-100 machine, bare or as a named ready-made set-up | 15 | `machine.start <id>` with `--setup="NAME"`. Read 2026-12-29: the old command does not use the name (the machine base takes it and drops it; the set-up files add their own cards) and takes `--charset=`. Waits for the ND-100 in the host programs (decision 34) |
 | `ND500` + `pseg <file> <file>` | the stand-alone ND-500 with a program and data segment file | 1 (SCSI) | `nd500.domload` / `domload` (not the same file kind; to be read) |
 | `cpu config --cpu=.. --mms=.. --fpp=.. --memory=..` | CPU type (ND100CX, ND120CX), paging type, floating point type, memory size | 10 | **built 2026-12-28:** `cpu config` runs as it stands (own name `nd100.config.set`) |
 | `Config sintran K`, `Config sysno 100`, `Config` (commented out: `Config system_type`, `Config legal_users`) | the CPU's identity values that SINTRAN reads | 5 (the HDLC folders) | **built 2026-12-28:** `config` runs as it stands (own name `nd100.config.set` / `nd100.config.show`); a name the machine does not know is an error (question 48) |
@@ -1280,7 +1280,8 @@ Not asked, left as they are: the emptied import lines (question 6), CodeQL not u
    that GitHub's newer commits can be merged. Done. One more file holds the merge up: question 68.
 63. **The ND-100's own commands that every machine has now go out** (question 59, 2026-12-29): "yes, and
    keep a mapping document so its easy to translate old ini files to new". The document is
-   `OLD-TO-NEW-COMMANDS.md`.
+   `OLD-TO-NEW-COMMANDS.md`, section "Moving an old ND-100 set-up file". Built 2026-12-29: sixteen
+   commands out, every new line of the table run in the real `retrocore-cli`.
 64. **The network connection belongs to the card, on every machine** (question 67, 2026-12-29): "its
    should ALWAYS be the [...] card. even sun machines i assume can have multiple network cards". The
    network commands name the card; with one card no name is needed.

@@ -12,6 +12,54 @@ Things that catch people out:
 - Old commands took plain words in order; new ones take named options such as `--addr`, `--count`, `--unit`.
 - The script words (`GOTO`, `GOSUB`, `VAR`, `UNSET`, `@`, `SHOWMENU`, `MENU`, labels, menus) are kept in the script language; see `src/Commands/RetroCore.Commands.Scripting/README.md`.
 
+## Moving an old ND-100 set-up file
+
+Every line that the old ND-100 set-up files use, and what to write in its place. Lines that are
+not in this table (`GOTO`, `GOSUB`, `RETURN`, `VAR`, `UNSET`, `IF`, `INCLUDE`, `MENUSTART`, `MENUCHOICE`,
+`MENUVAR`, `MENUEND`, `EOF`, labels, `@` and `#` lines) stay as they are.
+
+| Old line | New line | Note |
+|---|---|---|
+| `ND` | `machine.create nd100` | |
+| `ND ND-100-HDLC`, `ND ND-100-SCSI`, `ND` with any other name | `machine.create nd100` | the old program did not use the name: the cards are the ones the `device add` lines put in |
+| `ND --charset=no` | `machine.create nd100` and `nd100.console.charset no` | two lines |
+| `cpu config --cpu=ND100CX --mms=MMS2 --fpp=FPP48 --memory=4096` | `nd100.config.set --cpu=ND100CX --mms=MMS2 --fpp=FPP48 --memory=4096` | |
+| `Config sintran K` | `nd100.config.set sintran K` | |
+| `show config` | `nd100.config.show --all` | |
+| `device add FX 0` | `device.add FX 0` | the options are the same |
+| `device types`, `device list`, `device remove` | `device.types`, `device.list`, `device.remove` | |
+| `attach BD0 disk.img` | `device.attach BD0 disk.img` | |
+| `MOUNT floppy0 0 disk.img` | `machine.mount floppy0 disk.img --unit 0` | `machine.slots` shows the names |
+| `boot BD0` | `device.boot BD0` | |
+| `BPUN prog.bpun` | `bpun prog.bpun` | unchanged |
+| `RUN` | `run` | unchanged |
+| `tcp start 9001` | `connection.serve 9001` | |
+| `tcp console 9001` | `console.serve 9001` | |
+| `tcp status` | `connection.servers` | |
+| `console autologin SYSTEM` | `nd100.console.autologin SYSTEM` | |
+| `console send DATCL\r` | `console.queue "DATCL\r"` | types into the console that is shown (`console.show`) |
+| `console wait ENTER 30000` | `console.wait --timeout 30000 ENTER` | options go before the text. In a set-up file, use `console.auto-reply` for "wait for this, then type that" |
+| `console tail 200` | `console.tail 200` | |
+| `console log boot.txt`, `console log off` | `console.log boot.txt`, `console.log off` | from the first character on: start option `--console-log boot.txt` |
+| `charset no` | `nd100.console.charset no` | |
+| `DEBUGTRACE 2 5` | `log.level 2` and `log.dest nats` | two lines. The first number, 0 to 9, is the same for `log.level`. The second: 0 `off`, 1 `console`, 2 or left out `trace`, 4 `file`, 5 `nats`; 3 (events) has no word |
+| `SetLogID 2002` | `log.id 2002` | |
+| `DAPSTART 4202` | `dap.start 4202` | `dapstart 4202` works too |
+| `loadsym SYMBOLS.TXT` | `symbol.load SYMBOLS.TXT` | |
+| `dir disk.img` | `disk.dir disk.img` | shows the users; `disk.dir disk.img USER` shows the files of one |
+| `dir disk.img NAME out.bin` | `disk.get disk.img (USER)NAME:TYPE out.bin` | the user and the type are given; a file that is there already is not written over |
+| `m 1000 20` | `mem.dump 1000 --count 20 --words` | numbers follow `radix` |
+| `m! 1000 20`, `mp 1000 20` | `mem.dump 400 --count 20 --physical` | the old address counted bytes; `mem.dump` counts as the ND-100 does, in words, so halve it (1000 octal is 400 octal). The count is still in bytes. On an ND-100 `mp` read the same bytes as `m!` |
+| `deposit 1000 044004` and then `deposit 134004` | `mem.write --physical --words 1000 044004 134004` | the words go to one address after the other, all on one line |
+| `depositout 1000 1010` | `mem.dump 1000 --count 9 --words --physical --as write` | count, not end address; prints `mem.write` lines |
+| `wr A`, `rbp A WRITE` | `watch.reg.set A change` | |
+| `wr add A value 1`, `regbp add A value 1` | `watch.reg.set A == 1` | also `!=`, `<`, `>`, `<=`, `>=`, `bitset`, `bitclear` |
+| `wr list`, `regbp list` | `watch.reg.list` | |
+| `wr remove 1` | `watch.reg.clear --id=1` | |
+| `wr A clear`, `removeregisterbreakpoint A` | `watch.reg.clear A` | |
+| `wr clear` | `watch.reg.clear` | |
+| `rtc status`, `rtc reset` | `nd100.rtc.status`, `nd100.rtc.reset` | |
+
 ## Analysis
 
 | Old command | Alias of | What the old one did | New command | Differences / note |
@@ -87,7 +135,7 @@ Things that catch people out:
 
 | Old command | Alias of | What the old one did | New command | Differences / note |
 |---|---|---|---|---|
-| `console` |  | console send/wait/tail/log console send <text> / console wait <text> [timeoutMs] / console tail [n] / console  | not checked (looks related: console.*) | Not read. |
+| `console` |  | console send/wait/tail/log console send <text> / console wait <text> [timeoutMs] / console tail [n] / console  | `console.queue`, `console.wait`, `console.tail`, `console.log`, `nd100.console.autologin` | See the set-up file table above. |
 | `cpu config` |  | Configure CPU settings cpu config [--cpu=TYPE] [--mms=TYPE] [--fpp=TYPE] [--memory=KB] | `nd100.config.set --NAME=VALUE ...` | With an ND-100 attached. |
 | `cpu info` |  | Show CPU configuration cpu info Shows the current CPU configuration parameters.  Displays CPU type, MMS type,  | no new command found | cpu.info exists but shows the CPU name and clock, not the old CPU option list; no command sets CPU options. |
 | `DEC` |  | DEC - Enable default DECIMAL DEC Sets the default numeric output format to decimal for all debugger displays.  | dec (or radix dec) | Same job. New also prints "Radix: Decimal". |
@@ -318,7 +366,7 @@ Things that catch people out:
 | Old command | Alias of | What the old one did | New command | Differences / note |
 |---|---|---|---|---|
 | `SetLogID` |  | Set unique log id | `log.id TEXT` | All machines. |
-| `DebugTrace` |  | Enable debug trace logging [level] DebugTrace [level] [destination] Turn on the debug trace from the emulated  | not checked (looks related: log.dest / log.on) | Not read. |
+| `DebugTrace` |  | Enable debug trace logging [level] DebugTrace [level] [destination] Turn on the debug trace from the emulated  | `log.level`, `log.dest` | The old second number is a word now: see the set-up file table above. |
 | `NoLog` |  | Disable debug log | log.off | Same job. |
 | `DebugLog` |  | Enable debug log [level] | log.on --level <level> | Same job: log to the console at a level. |
 | `Trace` | yes | List the last CPU statemens - Trace [n] Trace [n] / Trace on [len] / Trace off / Trace filter <pc>/off / Trace | trace --count N; trace.on --ring N; trace.off; trace.filter <pc> | Old was one command with words: Trace [n] / ON [n] / OFF / FILTER <pc\|OFF> / FILE <name>. New splits it in four commands. "Trace FILE" (write trace to a file) has no new command. |

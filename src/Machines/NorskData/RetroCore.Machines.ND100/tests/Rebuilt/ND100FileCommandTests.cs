@@ -14,9 +14,9 @@ using RetroCore.CPU.ND100.OldFramework.Machine;
 namespace RetroCore.Machines.ND100.Tests.Rebuilt
 {
     /// <summary>
-    /// The three file commands of the old ND-100 debugger: <c>prog</c> loads a program file in
+    /// The two file commands of the old ND-100 debugger: <c>prog</c> loads a program file in
     /// SINTRAN's PROG format into memory, <c>dump</c> writes a file as the text SINTRAN's
-    /// LOOK-AT MEMORY takes, and <c>dir</c> lists an ND disk image or copies one file out of it.
+    /// LOOK-AT MEMORY takes.
     /// </summary>
     [TestFixture]
     [NonParallelizable]
@@ -249,90 +249,6 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 
             Assert.That(_run.Errors, Has.Count.EqualTo(1));
             Assert.That(_run.Errors[0], Does.StartWith("Failed: "));
-        }
-
-        // ── dir ──────────────────────────────────────────────────
-
-        [Test]
-        public void Dir_OfAFileThatIsNoDiskImage_IsAnError()
-        {
-            string file = FileWith("NOT-A-DISK.IMG", new byte[4096]);
-
-            _run.RunText("dir " + file);
-
-            Assert.That(_run.Errors, Has.Count.EqualTo(1));
-            Assert.That(_run.Errors[0], Is.EqualTo("Failed to initialize NordFileSystem from " + file));
-        }
-
-        // The TPE test floppy of the test data folder. Its name is in its file name, and its
-        // first file is the TPE monitor, 56182 bytes long.
-        private const string FloppyImageName = "Nd-210523I01-XX-01D.img";
-
-        [Test]
-        public void Dir_ShowsWhatIsOnTheImage()
-        {
-            string image = RetroCore.Testing.TestDataFiles.Require("NdFloppies", FloppyImageName);
-
-            _run.RunText("dir " + image);
-
-            Assert.That(_run.Errors, Is.Empty);
-            Assert.That(_run.Lines[0], Is.EqualTo("Directory name            : 210523I01-XX-01D"));
-            Assert.That(_run.Lines, Has.Some.StartsWith("[000] (FLOPPY-USER)TPE-MON-100-B01:BPUN").And.EndsWith("(56182 bytes)"));
-            Assert.That(_run.Lines, Has.Some.StartsWith("[033] (FLOPPY-USER)UNIVERS-DMA-C02:TEST"));
-        }
-
-        [Test]
-        public void Dir_OfAnImageThatMayOnlyBeRead_StillShowsIt()
-        {
-            string image = Path.Combine(_folder, "READ-ONLY.IMG");
-            File.Copy(RetroCore.Testing.TestDataFiles.Require("NdFloppies", FloppyImageName), image);
-            File.SetAttributes(image, FileAttributes.ReadOnly);
-            try
-            {
-                _run.RunText("dir " + image);
-            }
-            finally
-            {
-                File.SetAttributes(image, FileAttributes.Normal);
-            }
-
-            Assert.That(_run.Errors, Is.Empty);
-            Assert.That(_run.Lines[0], Is.EqualTo("Directory name            : 210523I01-XX-01D"));
-        }
-
-        [Test]
-        public void Dir_WithAFileName_CopiesThatFileOutOfTheImage()
-        {
-            string image = RetroCore.Testing.TestDataFiles.Require("NdFloppies", FloppyImageName);
-            string copy = Path.Combine(_folder, "tpe-mon.bpun");
-
-            _run.RunText("dir " + image + " TPE-MON-100-B01 " + copy);
-
-            Assert.That(_run.Errors, Is.Empty);
-            Assert.That(new FileInfo(copy).Length, Is.EqualTo(56182));
-            Assert.That(_run.Lines, Is.EqualTo(new[] { "Creating file [" + copy + "]", "Exported 56182 bytes!" }));
-        }
-
-        [Test]
-        public void Dir_WithAFileNameThatIsNotOnTheImage_IsAnError_AndWritesNoFile()
-        {
-            string image = RetroCore.Testing.TestDataFiles.Require("NdFloppies", FloppyImageName);
-            string copy = Path.Combine(_folder, "nothing.bin");
-
-            _run.RunText("dir " + image + " NO-SUCH-FILE " + copy);
-
-            Assert.That(_run.Errors, Is.EqualTo(new[] { "Unable to export NO-SUCH-FILE" }));
-            Assert.That(File.Exists(copy), Is.False);
-        }
-
-        [Test]
-        public void Dir_WithAFileNameButNoFileToWrite_IsAnError()
-        {
-            string image = RetroCore.Testing.TestDataFiles.Require("NdFloppies", FloppyImageName);
-
-            _run.RunText("dir " + image + " TPE-MON-100-B01");
-
-            Assert.That(_run.Errors, Is.EqualTo(new[] { "dir: give the file to write the copy to: dir IMAGE NDFILE OUTFILE" }));
         }
     }
 }

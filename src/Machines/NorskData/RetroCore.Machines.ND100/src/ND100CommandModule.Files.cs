@@ -18,7 +18,8 @@ using RetroCore.Machines.ND100.Utilities.FileSystem;
 namespace RetroCore.Machines.ND100
 {
     /// <content>
-    /// The file commands of the old ND-100 debugger: <c>prog</c>, <c>dump</c> and <c>dir</c>.
+    /// The file commands of the old ND-100 debugger: <c>prog</c> and <c>dump</c>. (Its
+    /// <c>dir</c> is <c>disk.dir</c> and <c>disk.get</c> now, commands for every machine.)
     /// </content>
     public sealed partial class ND100CommandModule
     {
@@ -224,102 +225,6 @@ namespace RetroCore.Machines.ND100
             }
 
             ctx.Output.WriteLine("Dumped " + wordCount.ToString(CultureInfo.InvariantCulture) + " words");
-        }
-
-        /// <summary>
-        /// Lists what is on an ND disk image, or copies one file out of it.
-        /// Command: dir IMAGE, or dir IMAGE NDFILE OUTFILE
-        /// </summary>
-        /// <param name="image">The disk image file.</param>
-        /// <param name="ndFile">The name of a file on the image, to copy out.</param>
-        /// <param name="outfile">The file to write the copy to.</param>
-        /// <param name="ctx">Context.</param>
-        /// <remarks>
-        /// The old command wrote the copy into one fixed folder of one PC and so took no file
-        /// to write to. Here the file to write to is given.
-        /// </remarks>
-        [Command("nd100.dir", Description = "List what is on an ND disk image, or copy one file out of it.", Aliases = new[] { "dir" })]
-        public void Dir(
-            [Arg(Name = "image", Description = "The disk image file.", Required = false)] string? image,
-            [Arg(Name = "ndfile", Description = "The name of a file on the image, to copy out.", Required = false)] string? ndFile,
-            [Arg(Name = "outfile", Description = "The file to write the copy to.", Required = false)] string? outfile,
-            ICommandContext ctx)
-        {
-            string fname = Unquote(image);
-            if (fname.Length == 0)
-            {
-                ctx.Output.WriteError("Usage: 'dir' [fileName]");
-                return;
-            }
-
-            string nordFileName = Unquote(ndFile);
-            if (nordFileName.Length > 0)
-            {
-                string exportName = Unquote(outfile);
-                if (exportName.Length == 0)
-                {
-                    ctx.Output.WriteError("dir: give the file to write the copy to: dir IMAGE NDFILE OUTFILE");
-                    return;
-                }
-
-                using NordFileSystem reader = new NordFileSystem();
-                Stream? found;
-                try
-                {
-                    found = reader.ReadNordFile(fname, nordFileName);
-                }
-                catch (IOException ex)
-                {
-                    ctx.Output.WriteError("Unable to export " + nordFileName + ": " + ex.Message);
-                    return;
-                }
-
-                if (found is null)
-                {
-                    ctx.Output.WriteError("Unable to export " + nordFileName);
-                    return;
-                }
-
-                try
-                {
-                    using FileStream exportFile = new FileStream(exportName, FileMode.Create, FileAccess.Write);
-                    ctx.Output.WriteLine("Creating file [" + exportName + "]");
-                    found.Seek(0, SeekOrigin.Begin);
-                    found.CopyTo(exportFile);
-                    ctx.Output.WriteLine("Exported " + exportFile.Length.ToString(CultureInfo.InvariantCulture) + " bytes!");
-                }
-                catch (IOException ex)
-                {
-                    ctx.Output.WriteError("Unable to export " + nordFileName + ": " + ex.Message);
-                }
-                catch (UnauthorizedAccessException ex)
-                {
-                    ctx.Output.WriteError("Unable to export " + nordFileName + ": " + ex.Message);
-                }
-
-                return;
-            }
-
-            if (!File.Exists(fname))
-            {
-                ctx.Output.WriteError("Failed to initialize NordFileSystem from " + fname);
-                return;
-            }
-
-            // Opened for reading only: listing an image must not need the right to write it.
-            using FileStream stream = new FileStream(fname, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            using NordFileSystem fs = new NordFileSystem();
-            if (fs.InitializeFromStream(stream))
-            {
-                string content = fs.DumpContents();
-                string[] lines = content.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n').Split('\n');
-                for (int i = 0; i < lines.Length; i++)
-                    ctx.Output.WriteLine(lines[i]);
-            }
-            else
-            {
-                ctx.Output.WriteError("Failed to initialize NordFileSystem from " + fname);
-            }
         }
 
         /// <summary>

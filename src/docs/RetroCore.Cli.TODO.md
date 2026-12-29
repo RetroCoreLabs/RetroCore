@@ -142,7 +142,7 @@ extension cookbook is
   `src/Machines/NorskData/RetroCore.Machines.ND100/` exists. Will create:
   - `Nd100CommandModule` (`RequireContextType = typeof(Nd100Machine)`
     OR `RequireCapabilities = new[] { "machine:Nd100Machine" }`) —
-    `nd100.bpun`, `nd100.prog`, `nd100.dir`, `nd100.file.lookat`, `nd100.rr`,
+    `nd100.bpun`, `nd100.prog`, `nd100.file.lookat`, `nd100.rr`,
     `nd100.wrm`, `nd100.s-bang`, `nd100.s-hash`, `nd100.sync`,
     `nd100.ndconnect`, `nd100.pil`.
   - `Nd100MmuCommandModule` — `nd100.mmu.show`, `nd100.mmu.pages`.

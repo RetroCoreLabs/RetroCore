@@ -36,13 +36,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             _session = new DapDebugSession();
             _session.Attach(_machine);
             _run = new SetUpScriptRunner(_machine, _session);
-            _run.RunText("deposit 1000 044004");
-            _run.RunText("deposit 134004");
-            _run.RunText("deposit 124376");
-            _run.RunText("deposit 151000");
-            _run.RunText("deposit 040502");
-            _run.RunText("deposit 170401");
-            _run.RunText("deposit 146142");
+            _run.RunText("mem.write --physical --words 1000 044004 134004 124376 151000 040502 170401 146142");
             Assert.That(_run.Errors, Is.Empty);
             _run.Clear();
             _cpu.CpuRegisters.PC = 512; // 1000 octal
@@ -84,6 +78,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 
         [TestCase("watch.reg.set A == 5")]
         [TestCase("watch.reg.set A > 040502")]
+        [TestCase("watch.reg.set A >= 040503")]
         [TestCase("watch.reg.set A < 1")]
         [TestCase("watch.reg.set A bitset 0x8000")]
         [TestCase("watch.reg.set A bitclear 0")]
@@ -95,6 +90,38 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 
             Assert.That(_machine.Run(100), Is.EqualTo(100), command);
             Assert.That(_cpu.StopMode, Is.EqualTo(StopMode.NONE));
+        }
+
+        [Test]
+        public void AValueStop_StopsOnlyWhenTheValueIsReachedAgain_NotWhileItHolds()
+        {
+            _run.RunText("watch.reg.set A == 1");
+            Assert.That(_machine.Run(100), Is.EqualTo(3));
+
+            // Going on: A stays 1 through 1006 and 1002, becomes 040502 at 1000, and 1 again at 1005.
+            _cpu.ClearStopMode();
+            long ran = _machine.Run(100);
+
+            Assert.That(ran, Is.EqualTo(5));
+            Assert.That(_cpu.CpuRegisters.PC, Is.EqualTo(518u));
+            Assert.That(_cpu.StopMode, Is.EqualTo(StopMode.PAUSED));
+        }
+
+        [Test]
+        public void ARemovedStop_NoLongerStops()
+        {
+            _run.RunText("watch.reg.set A write");
+            _run.RunText("watch.reg.set A == 1");
+            RegisterWatch[] armed = _cpu.GetArmedRegisterWatches();
+
+            _run.RunText("watch.reg.clear --id=" + armed[0].Id);
+            Assert.That(_run.Errors, Is.Empty);
+            Assert.That(_machine.Run(100), Is.EqualTo(3), "the value stop is still there");
+            Assert.That(_cpu.LastRegisterWatchHits, Is.EqualTo(new[] { armed[1].Id }));
+
+            _run.RunText("watch.reg.clear");
+            _cpu.ClearStopMode();
+            Assert.That(_machine.Run(100), Is.EqualTo(100));
         }
 
         [Test]

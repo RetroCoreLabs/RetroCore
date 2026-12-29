@@ -98,39 +98,6 @@ namespace RetroCore.Machines.ND100
         }
 
         /// <summary>
-        /// Show TCP server status.
-        /// Command: tcp status
-        /// </summary>
-        /// <param name="ctx">Context.</param>
-        [Command("nd100.tcp-status", Description = "Show the TCP servers of the ND-100: port, name, connections, most connections, lines.", Aliases = new[] { "tcp.status" }, RequiresMachineThread = true)]
-        public void TcpStatus(ICommandContext ctx)
-        {
-            ND100Machine? machine = Machine(ctx);
-            if (machine == null) return;
-
-            TcpServerInfo[] servers = machine.ConnectionManager.GetTcpServers();
-
-            ctx.Output.WriteLine("");
-            if (servers.Length == 0)
-            {
-                ctx.Output.WriteLine("TCP Server: not running");
-                ctx.Output.WriteLine("Use 'connection.serve <port>' to start the server");
-            }
-            else
-            {
-                ctx.Output.WriteLine($"{"Port",-8} {"Name",-20} {"Connections",-14} {"Max",-6} {"Devices",-10}");
-                ctx.Output.WriteLine(new string('─', 60));
-                for (int i = 0; i < servers.Length; i++)
-                {
-                    TcpServerInfo s = servers[i];
-                    ctx.Output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{s.Port,-8} {s.Name,-20} {s.ActiveConnections,-14} {s.MaxConnections,-6} {s.AssignedDeviceCount,-10}"));
-                }
-            }
-
-            ctx.Output.WriteLine("");
-        }
-
-        /// <summary>
         /// Remove a device from the machine by index.
         /// Command: device remove &lt;index&gt;
         /// </summary>

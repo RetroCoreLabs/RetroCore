@@ -8,125 +8,17 @@
 using System;
 using System.Globalization;
 using System.IO;
-using System.Runtime.CompilerServices;
 using RetroCore.Commands.Abstractions;
 using RetroCore.Common;
-using RetroCore.CPU.ND100;
 
 namespace RetroCore.Machines.ND100
 {
     /// <content>
-    /// The memory words of the old ND-100 debugger that put things into memory or write memory
-    /// out as commands: <c>Deposit</c>, <c>DepositOut</c> and <c>LOAD</c>.
+    /// The old ND-100 debugger's <c>LOAD</c>. (<c>Deposit</c> and <c>DepositOut</c> are
+    /// <c>mem.write</c> and <c>mem.dump --as write</c> now, commands for every machine.)
     /// </content>
     public sealed partial class ND100CommandModule
     {
-        // Where the last Deposit of each machine wrote, so "deposit VALUE" goes on from there.
-        private static readonly ConditionalWeakTable<ND100Machine, DepositPlace> DepositPlaces = new();
-
-        /// <summary>
-        /// Deposit data/code into memory  "address" + "value"
-        /// </summary>
-        /// <param name="first">The address when a value follows; else the value for the next address.</param>
-        /// <param name="second">The value, when an address was given.</param>
-        /// <param name="ctx">Context.</param>
-        /// <remarks>
-        /// ND-100 words: the address counts words of physical memory, the value is one 16-bit
-        /// word. With one number the word goes to the address after the last deposit, as in the
-        /// old command. The old command typed with no number at all wrote a 0 to the last
-        /// address; here that is an error.
-        /// </remarks>
-        [Command("nd100.deposit", Description = "Write one word into the ND-100's physical memory: 'deposit ADDRESS VALUE', or 'deposit VALUE' for the address after the last one.", Aliases = new[] { "deposit" }, RequiresMachineThread = true)]
-        public void Deposit(
-            [Arg(Name = "first", Description = "The word address when a value follows; else the value for the next address.", Required = false)] string? first,
-            [Arg(Name = "second", Description = "The value, when an address was given.", Required = false)] string? second,
-            ICommandContext ctx)
-        {
-            ND100Machine? machine = Machine(ctx);
-            if (machine == null) return;
-
-            // used for 16 bits architecture
-            string firstText = (first ?? string.Empty).Trim();
-            string secondText = (second ?? string.Empty).Trim();
-            if (firstText.Length == 0)
-            {
-                ctx.Output.WriteError("Usage: Deposit <address> <value>, or Deposit <value> for the address after the last one");
-                return;
-            }
-
-            if (!Numeric.TryParseUInt32(firstText, out uint firstNumber) || (int)firstNumber < 0)
-            {
-                ctx.Output.WriteError("'" + firstText + "' is not a number");
-                return;
-            }
-
-            DepositPlace place = DepositPlaces.GetOrCreateValue(machine);
-            ushort value;
-            if (secondText.Length == 0)
-            {
-                value = (ushort)firstNumber;
-                place.LastAddress++;
-            }
-            else
-            {
-                if (!Numeric.TryParseUInt32(secondText, out uint secondNumber) || (int)secondNumber < 0)
-                {
-                    ctx.Output.WriteError("'" + secondText + "' is not a number");
-                    return;
-                }
-
-                place.LastAddress = firstNumber;
-                value = (ushort)secondNumber;
-            }
-
-            // ND-100 ONLY: word-addressed memory
-            machine.mem.Bus.WriteMemory16(place.LastAddress << 1, value);
-        }
-
-        /// <summary>
-        /// Generat Deposit "output" that can be used for "input"
-        /// </summary>
-        /// <param name="start">The first word address.</param>
-        /// <param name="end">The last word address.</param>
-        /// <param name="ctx">Context.</param>
-        [Command("nd100.deposit-out", Description = "Print a range of the ND-100's physical memory as DEPOSIT lines that can be run again.", Aliases = new[] { "depositout" }, RequiresMachineThread = true)]
-        public void DepositOut(
-            [Arg(Name = "start", Description = "The first word address.", Required = false)] string? start,
-            [Arg(Name = "end", Description = "The last word address.", Required = false)] string? end,
-            ICommandContext ctx)
-        {
-            ND100Machine? machine = Machine(ctx);
-            if (machine == null) return;
-
-            string startText = (start ?? string.Empty).Trim();
-            string endText = (end ?? string.Empty).Trim();
-            if (startText.Length == 0 || endText.Length == 0)
-            {
-                ctx.Output.WriteError("Failed! Needs START and END address");
-                return;
-            }
-
-            if (!Numeric.TryParseUInt32(startText, out uint startAddress) || (int)startAddress < 0)
-            {
-                ctx.Output.WriteError("'" + startText + "' is not a valid value for START");
-                return;
-            }
-
-            if (!Numeric.TryParseUInt32(endText, out uint endAddress) || (int)endAddress < 0)
-            {
-                ctx.Output.WriteError("'" + endText + "' is not a valid value for END");
-                return;
-            }
-
-            // ND-100 is unique with word addressing
-            CpuND100 ndCpu = (CpuND100)machine.cpu;
-            for (uint i = startAddress; i <= endAddress; i++)
-            {
-                int w = ndCpu.ReadPhysicalMemory(i);
-                ctx.Output.WriteLine("DEPOSIT " + Numeric.Num2Str(i).Trim() + " " + Numeric.Num2Str(w).Trim());
-            }
-        }
-
         /// <summary>
         /// The old <c>LOAD</c>: puts the bytes of a file into memory.
         /// </summary>
@@ -216,11 +108,6 @@ namespace RetroCore.Machines.ND100
 
             value = number;
             return true;
-        }
-
-        private sealed class DepositPlace
-        {
-            public uint LastAddress;
         }
     }
 }

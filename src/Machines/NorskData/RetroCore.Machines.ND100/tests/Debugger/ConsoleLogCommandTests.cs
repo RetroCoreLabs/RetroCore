@@ -53,9 +53,19 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
         // machine it made. Here the test makes the machine, and the commands of that machine
         // are run through the script reader (SetUpScriptRunner), which stands where the old
         // command reader stood.)
-        private static ND100Machine NewNd100()
+        // (console.log belongs to every machine, so it is run in the command stack of the host
+        // programs, which makes the machine. Asking it for a second one takes the first away, as
+        // a second "nd" did.)
+        private static ND100Machine NewNd100(RetroCore.Hosting.Machines.Bootstrap.CliBootstrapResult program)
         {
-            return new ND100Machine(MachineEnvironment.Test);
+            if (program.Session.IsAttached) program.Session.Detach();
+            program.Session.Attach(program.Catalogue.FindById("nd100"));
+            return (ND100Machine)program.Session.Current;
+        }
+
+        private static void Run(RetroCore.Hosting.Machines.Bootstrap.CliBootstrapResult program, string line)
+        {
+            program.Dispatcher.InvokeText(line, program.Context);
         }
 
         /// <summary>
@@ -97,13 +107,14 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
         [Test]
         public void ConsoleLog_WritesEachLineWithHostTimeStamp()
         {
-            ND100Machine nd100 = NewNd100();
-            SetUpScriptRunner parser = new SetUpScriptRunner(nd100);
+            RetroCore.Hosting.Machines.Bootstrap.CliBootstrapResult program = SetUpScriptRunner.ProgramStartedWith();
+            ND100Machine nd100 = NewNd100(program);
 
-            parser.RunText("nd100.console-log " + _file);
+            Run(program, "console.log " + _file);
             PrintOnConsole(nd100, "1998-09-27 18:28:34 047301B: TCPP0-TCP      Invalid argument\r\n");
             PrintOnConsole(nd100, "         Information: 047303B:  Operation not supported on socket\r\n");
-            parser.RunText("nd100.console-log off");
+            Run(program, "console.log off");
+            program.Session.Detach();
 
             string[] lines = ReadLines(_file);
             Assert.That(lines.Length, Is.EqualTo(4), "start marker, two console lines, stop marker");
@@ -121,13 +132,14 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
         [Test]
         public void ConsoleLogOff_StopsWriting()
         {
-            ND100Machine nd100 = NewNd100();
-            SetUpScriptRunner parser = new SetUpScriptRunner(nd100);
+            RetroCore.Hosting.Machines.Bootstrap.CliBootstrapResult program = SetUpScriptRunner.ProgramStartedWith();
+            ND100Machine nd100 = NewNd100(program);
 
-            parser.RunText("nd100.console-log " + _file);
+            Run(program, "console.log " + _file);
             PrintOnConsole(nd100, "BEFORE\r\n");
-            parser.RunText("nd100.console-log off");
+            Run(program, "console.log off");
             PrintOnConsole(nd100, "AFTER\r\n");
+            program.Session.Detach();
 
             string all = string.Join("\n", ReadLines(_file));
             Assert.That(all, Does.Contain("BEFORE"));
@@ -162,18 +174,18 @@ namespace RetroCore.Machines.ND100.Tests.Debugger
         [Test]
         public void ConsoleLog_FollowsANewMachine()
         {
-            // (old: one command reader, and a second "nd" made the second machine in it. Here each
-            // machine has its commands run through its own reader.)
-            SetUpScriptRunner first = new SetUpScriptRunner(NewNd100());
+            // (old: one command reader, and a second "nd" made the second machine in it, as here.)
+            RetroCore.Hosting.Machines.Bootstrap.CliBootstrapResult program = SetUpScriptRunner.ProgramStartedWith();
+            NewNd100(program);
             // Hook the FIRST machine's console. The old code kept a bool "hooked" and never
             // re-hooked, so everything after this went to the first machine and the log was empty.
-            first.RunText("nd100.console-tail");
-            ND100Machine second = NewNd100();
-            SetUpScriptRunner parser = new SetUpScriptRunner(second);
+            Run(program, "console.tail");
+            ND100Machine second = NewNd100(program);
 
-            parser.RunText("nd100.console-log " + _file);
+            Run(program, "console.log " + _file);
             PrintOnConsole(second, "SECOND MACHINE\r\n");
-            parser.RunText("nd100.console-log off");
+            Run(program, "console.log off");
+            program.Session.Detach();
 
             string all = string.Join("\n", ReadLines(_file));
             Assert.That(all, Does.Contain("] SECOND MACHINE"));

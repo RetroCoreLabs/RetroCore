@@ -113,20 +113,6 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         }
 
         [Test]
-        public void Loads_TheNextMemoryDumpStartsAtTheStartAddress()
-        {
-            File.WriteAllLines(_file, new[] { Record('9', 2, 0x0200, Array.Empty<byte>()) });
-            _run.RunText("nd100 mem 3000 1");
-            _run.RunText("loads " + _file);
-            _run.Clear();
-            _cpu.CpuRegisters.PC = 7; // the dump goes by the place LOADS left, not by where the program counter is now
-
-            _run.RunText("nd100 mem");
-
-            Assert.That(_run.Lines[0], Does.StartWith("[00001000] "), "0x200 is 1000 octal");
-        }
-
-        [Test]
         public void Loads_ALineThatIsNoRecord_IsAnError_AndNothingIsWritten()
         {
             File.WriteAllLines(_file, new[]

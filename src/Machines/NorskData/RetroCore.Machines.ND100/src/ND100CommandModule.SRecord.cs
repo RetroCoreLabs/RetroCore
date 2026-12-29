@@ -112,14 +112,8 @@ namespace RetroCore.Machines.ND100
                     case SRecordType.S9_StartAddress:
                         Logger.Dbg($"Setting PC to {Numeric.Num2Str(record.Address)}");
                         machine.cpu.CpuRegisters.PC = record.Address;
-
-                        // (old: currentMemPhysicalAddress = machine.cpu.CpuRegisters.PC;)
-                        DumpPlace place = DumpPlaces.GetOrCreateValue(machine);
-                        place.NextWord = machine.cpu.CpuRegisters.PC;
-                        place.HasNextWord = true;
-                        place.NextByte = machine.cpu.CpuRegisters.PC << 1;
-                        place.HasNextByte = true;
-
+                        // (old: currentMemPhysicalAddress = machine.cpu.CpuRegisters.PC; - where
+                        // the next dump with no address began. mem.dump is always given one.)
                         break;
                     default:
                         break;

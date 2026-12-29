@@ -15,7 +15,7 @@ using RetroCore.CPU.ND100.OldFramework.Machine;
 namespace RetroCore.Machines.ND100.Tests.Rebuilt
 {
     /// <summary>
-    /// The old <c>device list</c>, <c>tcp status</c> and <c>show config</c> on an ND-100.
+    /// The old <c>device list</c> and <c>show config</c> on an ND-100.
     /// </summary>
     [TestFixture]
     [NonParallelizable]
@@ -76,46 +76,6 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Assert.That(_run.Lines.Count, Is.EqualTo(11));
             Assert.That(_run.Lines[7], Does.StartWith("2    "));
             Assert.That(_run.Lines[9], Is.EqualTo("Total: 3 device(s)"));
-        }
-
-        [Test]
-        public void TcpStatus_WithNoServer_SaysSo()
-        {
-            _run.RunText("tcp status");
-
-            Assert.That(_run.Lines, Is.EqualTo(new[]
-            {
-                string.Empty,
-                "TCP Server: not running",
-                "Use 'connection.serve <port>' to start the server",
-                string.Empty,
-            }));
-        }
-
-        [Test]
-        public void TcpStatus_ShowsEachStartedServer()
-        {
-            int first = FreePort();
-            int second = FreePort();
-            _run.RunText("connection.serve " + first + " --name=Lines");
-            _run.RunText("connection.serve " + second + " --name=More");
-            Assert.That(_run.Errors, Is.Empty);
-            TcpServerInfo[] servers = _machine.ConnectionManager.GetTcpServers();
-            Assert.That(servers.Length, Is.EqualTo(2));
-            _run.Clear();
-
-            _run.RunText("nd100.tcp-status");
-
-            Assert.That(_run.Errors, Is.Empty);
-            Assert.That(_run.Lines.Count, Is.EqualTo(6));
-            Assert.That(_run.Lines[0], Is.Empty);
-            Assert.That(_run.Lines[1], Is.EqualTo("Port     Name                 Connections    Max    Devices   "));
-            Assert.That(_run.Lines[2], Is.EqualTo(new string('─', 60)));
-            Assert.That(_run.Lines[3], Is.EqualTo(Row(servers[0])));
-            Assert.That(_run.Lines[4], Is.EqualTo(Row(servers[1])));
-            Assert.That(_run.Lines[3], Does.StartWith(first.ToString().PadRight(8) + " Lines                0              "));
-            Assert.That(_run.Lines[4], Does.StartWith(second.ToString().PadRight(8) + " More                 0              "));
-            Assert.That(_run.Lines[5], Is.Empty);
         }
 
         [Test]
@@ -208,12 +168,6 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             int n = _machine.GetCpuConfigKeys().Length;
             Assert.That(_run.Lines[4 + n], Is.EqualTo("TCP: port " + port + " (Lines, 0 connections, " + server.AssignedDeviceCount + " devices)"));
             Assert.That(_run.Lines[5 + n], Is.Empty);
-        }
-
-        private static string Row(TcpServerInfo s)
-        {
-            return s.Port.ToString().PadRight(8) + " " + s.Name.PadRight(20) + " " + s.ActiveConnections.ToString().PadRight(14) + " "
-                + s.MaxConnections.ToString().PadRight(6) + " " + s.AssignedDeviceCount.ToString().PadRight(10);
         }
 
         private static int FreePort()

@@ -67,16 +67,9 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             _machine = new ND100Machine(MachineEnvironment.Test);
             _cpu = (CpuND100)_machine.cpu;
             _run = new SetUpScriptRunner(_machine);
-            _run.RunText("deposit 1000 044004");
-            _run.RunText("deposit 134004");
-            _run.RunText("deposit 124376");
-            _run.RunText("deposit 151000");
-            _run.RunText("deposit 040502");
-            _run.RunText("deposit 170401");
-            _run.RunText("deposit 146142");
-            _run.RunText("deposit 125000");
-            Assert.That(_run.Errors, Is.Empty);
-            _run.Clear();
+            // From word 1000 octal: 044004 134004 124376 151000 040502 170401 146142 125000.
+            ushort[] program = { 0x4804, 0xB804, 0xA8FE, 0xD200, 0x4142, 0xF101, 0xCC62, 0xAA00 };
+            for (uint i = 0; i < program.Length; i++) _machine.mem.Bus.WriteMemory16((512 + i) << 1, program[i]);
         }
 
         // ── ANALYZE ──────────────────────────────────────────────

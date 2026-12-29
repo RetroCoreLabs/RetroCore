@@ -97,6 +97,42 @@ namespace RetroCore.Commands.BuiltIn.Tests
             Assert.That(h.Ctx.Sink.Errors[0], Does.Contain("not changed"));
         }
 
+        /// <summary>A Norsk Data image that may only be read is still listed.</summary>
+        [Test]
+        public void NorskDataDisk_ThatMayOnlyBeRead_IsStillListed()
+        {
+            string image = Path.Combine(_folder, "READ-ONLY.IMG");
+            File.Copy(RetroCore.Testing.TestDataFiles.Require("NdFloppies", "Nd-210523I01-XX-01D.img"), image);
+            Harness h = Setup(new FakeSession());
+            File.SetAttributes(image, FileAttributes.ReadOnly);
+            try
+            {
+                h.Run("disk.dir " + Quote(image));
+            }
+            finally
+            {
+                File.SetAttributes(image, FileAttributes.Normal);
+            }
+
+            Assert.That(h.Ctx.Sink.Errors, Is.Empty);
+            Assert.That(h.Ctx.Sink.Tables[0].Cell(0, 0), Is.EqualTo("FLOPPY-USER"));
+        }
+
+        /// <summary>A file that is not on the Norsk Data image is an error, and no host file is made.</summary>
+        [Test]
+        public void NorskDataDisk_AFileThatIsNotThere_IsAnError_AndWritesNoFile()
+        {
+            string image = RetroCore.Testing.TestDataFiles.Require("NdFloppies", "Nd-210523I01-XX-01D.img");
+            string copy = Path.Combine(_folder, "nothing.bin");
+            Harness h = Setup(new FakeSession());
+
+            h.Run("disk.get " + Quote(image) + " (FLOPPY-USER)NO-SUCH-FILE:BPUN " + Quote(copy));
+
+            Assert.That(h.Ctx.Sink.Errors, Has.Count.EqualTo(1));
+            Assert.That(h.Ctx.Sink.Errors[0], Does.Contain("NO-SUCH-FILE"));
+            Assert.That(File.Exists(copy), Is.False);
+        }
+
         /// <summary>
         /// A host file put into a new folder is listed there and comes back off the image with the
         /// same bytes; then it is deleted.

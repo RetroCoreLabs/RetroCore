@@ -410,121 +410,21 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         }
 
         [Test]
-        public void ConsoleSend_TypesTheTextAtTheConsole_WithItsBackslashForms_AndEvenParity()
+        public void ATextTypedAtTheConsolePort_ReachesSintransRegister_WithEvenParity()
         {
-            NDBusTerminal console = _machine.mem.DefaultConsoleTerminal;
-            long before = console.DiagKeysQueuedTotal;
             // The line is set as SINTRAN sets it: 8 data bits (bits 11 and 12 of the receiver
             // control word at 303 are 0), device active (bit 2). At 7 bits the card would cut
             // the parity bit off again.
             Assert.That(_machine.mem.WriteIOWord((uint)Convert.ToInt32("303", 8), 0x0004), Is.True);
-            Assert.That(console.DiagCharacterLength, Is.EqualTo(8));
+            Assert.That(_machine.mem.DefaultConsoleTerminal.DiagCharacterLength, Is.EqualTo(8));
 
-            Assert.That(Run(@"console send \eSY\r\r"), Is.True, LastError);
+            // console.queue puts its text into this port; the machine takes it from there.
+            Assert.That(_machine.OperatorConsole.TryWriteBytes("\x1BSY\r\r"u8), Is.True);
+            Assert.That(_machine.OperatorConsole.DeliverQueuedInput(), Is.EqualTo(5));
 
-            Assert.That(console.DiagKeysQueuedTotal - before, Is.EqualTo(5));
             // ESC (0x1B), S (0x53) and Y (0x59) have an even number of 1-bits and come as they
             // are; CR (0x0D) has three, so it comes with bit 7 set: 0x8D.
             Assert.That(TakeTypedKeys(5), Is.EqualTo("\x1BSY\x8D\x8D"));
-            Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("console send: 5 character(s) typed at the console."));
-        }
-
-        [Test]
-        public void ConsoleSend_TakesOneLayerOfQuotesOff_AndRefusesNothing()
-        {
-            NDBusTerminal console = _machine.mem.DefaultConsoleTerminal;
-            long before = console.DiagKeysQueuedTotal;
-
-            Assert.That(Run("console send \"A B\""), Is.True, LastError);
-            Assert.That(console.DiagKeysQueuedTotal - before, Is.EqualTo(3));
-
-            Assert.That(Run("console send"), Is.False);
-            Assert.That(LastError, Is.EqualTo("console send: nothing to send."));
-        }
-
-        [Test]
-        public void ConsoleTail_ShowsWhatTheConsolePrinted_SinceTheFirstConsoleCommand()
-        {
-            Assert.That(Run("nd100.console-tail"), Is.True, LastError);
-            Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("console tail: nothing recorded yet (recording starts at the first console command)."));
-
-            ConsolePrints("TPE>HELLO");
-
-            Assert.That(Run("nd100.console-tail"), Is.True, LastError);
-            Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("TPE>HELLO"));
-            Assert.That(Run("nd100.console-tail 5"), Is.True, LastError);
-            Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("HELLO"));
-        }
-
-        [Test]
-        public void ConsoleWait_SeesATextTheConsolePrinted_AndSaysWhatWasThereWhenTheTimeIsUp()
-        {
-            _ctx.OnMachineThread = false;
-            Assert.That(Run("nd100.console-tail"), Is.True, LastError);
-            ConsolePrints("SINTRAN III RUNNING\r\n");
-
-            Assert.That(Run("nd100.console-wait sintran iii running 30000"), Is.True, LastError);
-            Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("console wait: saw sintran iii running"));
-
-            Assert.That(Run("nd100.console-wait \"ENTER\" 30"), Is.False);
-            Assert.That(LastError, Is.EqualTo("console wait: TIMED OUT after 30 ms waiting for ENTER"));
-            Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("console tail: SINTRAN III RUNNING<CR>\n"));
-
-            Assert.That(Run("nd100.console-wait"), Is.False);
-            Assert.That(LastError, Is.EqualTo("console wait: no text to wait for."));
-        }
-
-        [Test]
-        public void ConsoleWait_OnTheMachinesOwnThread_IsRefused()
-        {
-            Assert.That(Run("nd100.console-wait TPE> 30"), Is.False);
-
-            Assert.That(LastError, Is.EqualTo("console wait cannot wait here: the machine stands still until this command is done."));
-        }
-
-        [Test]
-        public void ConsoleLog_CopiesWhatTheConsolePrintsToAFile_UntilItIsSwitchedOff()
-        {
-            string file = Path.Combine(TestContext.CurrentContext.WorkDirectory, "nd100-console-cmd-" + Guid.NewGuid().ToString("N") + ".log");
-            try
-            {
-                Assert.That(Run("nd100.console-log"), Is.True, LastError);
-                Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("console log: off. Use 'console log FILE' to start."));
-                Assert.That(Run("nd100.console-log off"), Is.True, LastError);
-                Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("console log: was not on."));
-
-                Assert.That(Run("nd100.console-log " + file), Is.True, LastError);
-                Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("console log: writing console output to " + file));
-                Assert.That(Run("nd100.console-log"), Is.True, LastError);
-                Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("console log: writing to " + file));
-
-                ConsolePrints("TPE>\r\n");
-                Assert.That(Run("nd100.console-log OFF"), Is.True, LastError);
-                Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("console log: closed " + file));
-                ConsolePrints("NOT IN THE FILE\r\n");
-
-                string[] lines = File.ReadAllLines(file);
-                Assert.That(lines.Length, Is.EqualTo(3));
-                Assert.That(lines[0], Does.Match(@"^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}\] ---- console log started ----$"));
-                Assert.That(lines[1], Does.Match(@"^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}\] TPE>$"));
-                Assert.That(lines[2], Does.EndWith("] ---- console log stopped ----"));
-            }
-            finally
-            {
-                ND100CommandModule.ConsoleRecorderOf(_machine).StopLog();
-                File.Delete(file);
-            }
-        }
-
-        [Test]
-        public void ConsoleLog_ToAPlaceThatIsNotThere_IsAnError()
-        {
-            string file = Path.Combine(TestContext.CurrentContext.WorkDirectory, "no-such-folder-" + Guid.NewGuid().ToString("N"), "console.log");
-
-            Assert.That(Run("nd100.console-log " + file), Is.False);
-
-            Assert.That(LastError, Does.StartWith("console log: cannot open " + file + ": "));
-            Assert.That(ND100CommandModule.ConsoleRecorderOf(_machine).LogPath, Is.Null);
         }
 
         // The login waits in real time as the old one did: three seconds after SINTRAN says it
@@ -535,7 +435,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             const string Sent = "nd100.console.autologin: SET-AVAILABLE sent - telnet terminals should now accept logins.";
             NDBusTerminal console = _machine.mem.DefaultConsoleTerminal;
-            Assert.That(Run("nd100.console-tail"), Is.True, LastError);
+            ND100CommandModule.ConsoleRecorderOf(_machine); // listens from here on
             ConsolePrints("SINTRAN III RUNNING\r\nENTER \r\n@");
             long before = console.DiagKeysQueuedTotal;
 
@@ -552,101 +452,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Assert.That(console.DiagKeysQueuedTotal - before, Is.EqualTo(23 + 25));
         }
 
-        [Test]
-        public void Console_AlsoAnswersToItsOwnNames_AndListsItsCommands()
-        {
-            Assert.That(Run("console"), Is.True, LastError);
-            Assert.That(_ctx.Sink.Contains("console wait TEXT [ms] - wait for TEXT to appear (default 60000 ms)"), Is.True);
-
-            NDBusTerminal console = _machine.mem.DefaultConsoleTerminal;
-            long before = console.DiagKeysQueuedTotal;
-            Assert.That(Run("nd100.console-send AB"), Is.True, LastError);
-            Assert.That(console.DiagKeysQueuedTotal - before, Is.EqualTo(2));
-            Assert.That(Run("nd100.console-tail"), Is.True, LastError);
-            Assert.That(Run("nd100.console-log"), Is.True, LastError);
-            Assert.That(Run("nd100.console"), Is.True, LastError);
-        }
-
-        // ── DebugTrace, SetLogID, LoadSym ───────────────────────────────────
-
-        // The numbers after DEBUGTRACE as the old program counted them: 0 nowhere, 1 console,
-        // 2 trace, 3 event, 4 file, 5 NATS. "DEBUGTRACE 2 5" is the line of the old set-up files.
-        [TestCase("DEBUGTRACE 2 5", Logger.LogLevel.Device, Logger.LogDestination.Nats)]
-        [TestCase("debugtrace 2 4", Logger.LogLevel.Device, Logger.LogDestination.File)]
-        [TestCase("debugtrace 0 3", Logger.LogLevel.Opcodes, Logger.LogDestination.Event)]
-        [TestCase("debugtrace 1 2", Logger.LogLevel.CPU, Logger.LogDestination.Trace)]
-        [TestCase("DebugTrace 2 1", Logger.LogLevel.Device, Logger.LogDestination.Console)]
-        [TestCase("debugtrace 7 0", Logger.LogLevel.Warning, Logger.LogDestination.Disabled)]
-        [TestCase("debugtrace 3", Logger.LogLevel.Machine, Logger.LogDestination.Trace)]
-        [TestCase("nd100.debug-trace 6 5", Logger.LogLevel.Information, Logger.LogDestination.Nats)]
-        public void DebugTrace_SetsTheLogLevel_AndWhereTheLogGoes_ByTheOldNumbers(string line, Logger.LogLevel level, Logger.LogDestination destination)
-        {
-            Logger.LogLevel levelBefore = Logger.GetLogLevel();
-            Logger.LogDestination destinationBefore = Logger.GetDestination();
-            try
-            {
-                Logger.SetLogLevel(Logger.LogLevel.Fatal);
-                Logger.SetDestination(Logger.LogDestination.Console | Logger.LogDestination.Event);
-
-                Assert.That(Run(line), Is.True, LastError);
-
-                Assert.That(Logger.GetLogLevel(), Is.EqualTo(level));
-                Assert.That(Logger.GetDestination(), Is.EqualTo(destination));
-                Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Is.EqualTo("Enabled TRACE logging. Level = " + level + " Destination = " + destination));
-            }
-            finally
-            {
-                Logger.SetLogLevel(levelBefore);
-                Logger.SetDestination(destinationBefore);
-            }
-        }
-
-        [Test]
-        public void DebugTrace_WithNoNumbers_SendsTheLogToTrace_AndLeavesTheLevel()
-        {
-            Logger.LogLevel levelBefore = Logger.GetLogLevel();
-            Logger.LogDestination destinationBefore = Logger.GetDestination();
-            try
-            {
-                Logger.SetLogLevel(Logger.LogLevel.Error);
-                Logger.SetDestination(Logger.LogDestination.Console);
-
-                Assert.That(Run("debugtrace"), Is.True, LastError);
-
-                Assert.That(Logger.GetLogLevel(), Is.EqualTo(Logger.LogLevel.Error));
-                Assert.That(Logger.GetDestination(), Is.EqualTo(Logger.LogDestination.Trace));
-            }
-            finally
-            {
-                Logger.SetLogLevel(levelBefore);
-                Logger.SetDestination(destinationBefore);
-            }
-        }
-
-        [TestCase("debugtrace 12 5", "DebugTrace: the log level is a number from 0 to 9, not '12'")]
-        [TestCase("debugtrace x 5", "DebugTrace: the log level is a number from 0 to 9, not 'x'")]
-        [TestCase("debugtrace 2 6", "DebugTrace: where the log goes is a number from 0 to 5 (0 nowhere, 1 console, 2 trace, 3 event, 4 file, 5 NATS), not '6'")]
-        public void DebugTrace_WithANumberOutsideItsList_IsAnError_AndChangesNothing(string line, string error)
-        {
-            Logger.LogLevel levelBefore = Logger.GetLogLevel();
-            Logger.LogDestination destinationBefore = Logger.GetDestination();
-            try
-            {
-                Logger.SetLogLevel(Logger.LogLevel.Error);
-                Logger.SetDestination(Logger.LogDestination.Console);
-
-                Assert.That(Run(line), Is.False);
-
-                Assert.That(LastError, Is.EqualTo(error));
-                Assert.That(Logger.GetLogLevel(), Is.EqualTo(Logger.LogLevel.Error));
-                Assert.That(Logger.GetDestination(), Is.EqualTo(Logger.LogDestination.Console));
-            }
-            finally
-            {
-                Logger.SetLogLevel(levelBefore);
-                Logger.SetDestination(destinationBefore);
-            }
-        }
+        // ── SetLogID, LoadSym ───────────────────────────────────
 
         // ---- device types, device remove: the old words beside "device.add" ----
 
