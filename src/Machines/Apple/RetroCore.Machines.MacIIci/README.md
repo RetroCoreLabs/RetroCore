@@ -3,15 +3,6 @@
 Macintosh IIci emulator (MC68030 @ 25 MHz + 68882 FPU, RBV video,
 NCR5380 SCSI, ASC sound, IWM floppy, ADB Modem).
 
-## 📖 Where to start
-
-| Document | What it is |
-|----------|------------|
-| [`DOCS/MacIIci_BIOS_POST_BootFlow.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Apple/RetroCore.Machines.MacIIci/DOCS/MacIIci_BIOS_POST_BootFlow.md) | **Read first** — comprehensive boot/POST flow with mermaid diagrams, the banked memory map, the machine-classifier flow, the VIA1 per-pin bit tables, the CPU-ID + monitor-type tables, and a key-ROM-symbol index (matches the Ghidra database). |
-| [`TODO.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Apple/RetroCore.Machines.MacIIci/TODO.md) | Status fence + next-session task list. |
-| [`DOCS/BIOS_POST_Walkthrough.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Apple/RetroCore.Machines.MacIIci/DOCS/BIOS_POST_Walkthrough.md) | Earlier BIOS POST walkthrough with mermaid flowcharts, Phases 1-6, hardware memory map, and a 35-landmark master table. |
-| [`DOCS/HANDOFF.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Apple/RetroCore.Machines.MacIIci/DOCS/HANDOFF.md) | Historical session handoff (predates the banked-RAM fix; see the boot-flow doc for current state). |
-
 ## Boot status
 
 **The IIci boots System 7 and runs the Mac OS to the "Welcome to Macintosh"
@@ -333,7 +324,6 @@ using RetroCore.Machines.MacIIci;
 ```
 
 <!-- END nuget-template-sections -->
-
 
 ## Test reports
 

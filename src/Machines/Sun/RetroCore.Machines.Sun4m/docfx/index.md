@@ -34,15 +34,6 @@ machine.Storage.Mount("scsi0", unit: 0, "HD0_SunOS-4-1-4.img");
 machine.Run();
 ```
 
-## Boot status (2026-05-19)
-
-OBP `0 >` Forth prompt reached on both serial and graphics paths.
-Host keyboard input flows through `IInputMachine` → SCC0 channel A.
-SunOS kernel boot blocks on ESP target-side command completion in
-`Chips.Ncr` — see `TODO.md`.
-
-See the [API reference](api/index.md) for the full surface area.
-
 ## References
 
 - SunOS `sys/sun4m/` headers, the NCR89C105 SLAVIO data sheet and the TMS390S10 guide — the references for the chips, addresses and boot sequence.

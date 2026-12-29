@@ -124,37 +124,6 @@ The per-process register save block CNTXTLOAD reads (base 0o4000 in the harness)
 NB the CXB HAS tos/ll/hl/tha/trap-enable slots (0x4C-0x90), but CNTXTLOAD sources those from the DIT,
 not here (they are the trap-save copies).
 
-## 6. Memory Management System (MMS) — current state [EMU]
-
-**Not yet wired.** `CpuND5000UC` uses identity/flat physical addressing; `MmsUnit.Enabled=false`.
-`MmsUnit` models the PST/PCB walk (VA → capability → physical seg → PTE) and holds the PCB/DIT layout,
-but is not on the fetch/data path. I-space and D-space alias in the single flat memory. Real VA→PA
-(PST walk + capability checks) is unvalidated against hardware.
-
-## 7. ⚠️ Still unverified / assumptions (do not treat as fact)
-
-1. **~~SINTRAN sets PIA like NDIX~~ — RESOLVED (2026-07-23), no longer a silent risk.** PIA is set by
-   the **ND-500-side domain-placement code**, NOT the ND-100 SINTRAN monitor and NOT the swapper:
-   - ND-100 SINTRAN carve has NO DIT-builder / PIA write (only a per-process DIT *number*, default 0,
-     and a commented-out `SETDIT`).
-   - The swapper runs `dctsb` (privileged) but never writes domain-status/PIA; `STI:=` *cannot* change
-     PIA (manual: "defined in the domain information table"). So the swapper assumes it is already
-     privileged.
-   - PIA can therefore only be written into the DIT in ND-500 memory by ND-500-side privileged code
-     when the domain is placed/established — the `WRITE-DOMAIN-STATUS` path (ND-500-MON §6.1.6, NDIX
-     `kpcbinit` equivalent), and at cold start the ACCP/microcode seed of the initial privileged domain.
-   - **Our `SetDomainPia` seed is a faithful stand-in** for that ND-500-side setup (the harness skips
-     domain placement and activates the swapper directly). Remaining precision: confirm the exact
-     routine + timing on a real octobus boot (the real-boot observation task).
-2. **PCB-table base.** Harness uses physical 0 (measured). The real base comes from PSTP→PS→CED /
-   `MM,PUWP`; `MmsUnit.PcbBase` is `[OPEN]`.
-3. **Full MMU/MMS** (§6) unvalidated; PST/PCB/PTE walk untested against hardware.
-4. **`Regs.B` update** by INIT/ENT — DAC B-update microarchitecture unknown; deliberately NOT
-   guess-implemented.
-5. **Double AAP per-word ALTEN feed** — net 64-bit result oracle-validated; the per-word `ORA,ALTEN`
-   (ORCON.A=3) bus routing is modelled as a black box.
-6. **CPUPAR / model constants** default 0 / not yet model-driven from the loaded CS.
-
 ## Sources
 - Code: `src/Registers.cs`, `src/MmsUnit.cs`, `src/OperandRouter.cs`; tests `MicrowordDecodeTests`
   (raw decode + DIT addressing), `SwapperStartDiagnosticTests` (DIT seed, stride probe).

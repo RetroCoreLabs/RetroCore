@@ -87,24 +87,6 @@ sources state none.
 
 - The ID PROM is not a file: the MK48T02 NVRAM code builds it.
 
-## Reference
-
-- Architectural briefing: `src/docs/architecture/sun4c-machine-port-briefing.md` (monorepo-internal; not carried into the standalone repo)
-- Legacy source of truth: `Emulated.Machines/Sun/Sun4/`
-- SPARC CPU NuGet: `RetroCore.CPU.SPARC`
-- Sun-4c MMU + Sun-vendor chips: `RetroCore.Chips.Sun`
-- Mostek MK48T02 NVRAM + IDPROM helpers: `RetroCore.Chips.Mostek`
-
-## Performance baseline
-
-Tight NOP loop running from RAM (MMU bypassed, briefing unknown #4 still
-open): **~91 M instr/sec** on commodity x64 (Release). Hard floor on every
-commit is `> 1 M instr/sec` — see
-[`tests/Sun4cMachinePerfTests.cs`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun4c/tests/Sun4cMachinePerfTests.cs) and the
-machine-local history in [`perf/perf-history.jsonl`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun4c/perf/perf-history.jsonl).
-
-<!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
-
 ## Installation
 
 ```bash
@@ -125,7 +107,6 @@ using RetroCore.Machines.Sun4c;
 MIT License — see [LICENSE](LICENSE).
 
 <!-- END nuget-template-sections -->
-
 
 ## Test reports
 

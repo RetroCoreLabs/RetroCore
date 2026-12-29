@@ -169,7 +169,3 @@ flowchart TD
 ```
 
 ---
-
-## Open items
-
-See `UNRESOLVED_ANALYSIS.md` for per-handler disassembly (many land mid-instruction until Ghidra function boundaries are rebuilt) and D7 bit 21/22 set paths.

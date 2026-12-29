@@ -352,12 +352,3 @@ all functional characteristics. Each has its own `SOURCE.txt`. I only checked th
 title page names the model its file name says.
 
 ---
-
-## 3. Not found or not checked
-
-- System/360 PoO editions -1 to -5 and System/370 PoO editions -1, -2, -3, -5, -8, -9: not on
-  bitsavers. vtda.org and the Internet Archive were not searched for them.
-- GX20-1850 editions other than -3 and -7: not found on bitsavers.
-- A Model 20 "Principles of Operation" as its own book: not found; the functional
-  characteristics manual is what bitsavers has.
-- Exact dates of the GX20-1703 cards, the Model 67 card and GX20-1787-0: not read.

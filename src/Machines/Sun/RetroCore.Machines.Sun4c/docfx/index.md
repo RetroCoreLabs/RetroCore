@@ -34,24 +34,3 @@ machine.Storage.Mount("scsi0", unit: 0, "HD0_SunOS-4-1-3.img");
 // Run.
 machine.Run();
 ```
-
-## Boot status (2026-05-19)
-
-Paused at phase 1.2 / 4. The PROM POST runs ~1M instructions but does
-not yet reach the OBP banner; the active blocker is a SCC poll spin
-at `PC=0xFFE812A0` reading ASI 0x02. Sun-4m is the current priority —
-see `TODO.md`.
-
-See the [API reference](api/index.md) for the full surface area.
-
-## References
-
-- Legacy reference: `Emulated.Machines/Sun/Sun4/` — the original
-  in-tree Sun-4c emulator we are porting forward.
-- TME-0.8 — `E:\Dev\Emulators\68k\SUN\tme-0.8` for cross-checking the
-  Sun-4c MMU and bus-window decode.
-- Sibling `RetroCore.Machines.Sun4m` — Sun-4m family.
-- Shared chips: `RetroCore.Chips.Sun`,
-  `RetroCore.Chips.Ncr`,
-  `RetroCore.Chips.Amd`,
-  `RetroCore.Chips.Mostek`.

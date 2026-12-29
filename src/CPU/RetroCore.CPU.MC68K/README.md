@@ -21,37 +21,6 @@ cpu.Reset();
 cpu.ExecuteOne();
 ```
 
-## Canonical pattern completion
-
-This package implements the full 8-point CPU completion checklist from
-`src/docs/PACKAGE-STANDARD.md` §9 / `retrocore-cpu-design` skill:
-
-- `MC68KCpu : CpuBase` — strongly-typed `Registers` / `Bus` / `Endian` /
-  `AddressMask` populated by the constructor. `ExecuteOne` /
-  `ExecuteOneSafe` / `ExecuteMany` are non-virtual hot-path methods.
-- `MC68KRegisters : RegistersBase` — full `[Register]`-decorated dual
-  surface. The mutable `CpuState` struct stays the single source of truth
-  for the hot path; every architectural register is exposed as a thin
-  property wrapper for `GetRegisterInfo()` / `GetRegisterLayout()`
-  reflection (debugger UI, register-info DAP).
-- `ICpuTracer` wiring inside `MC68KCpu.ExecuteOne` — single
-  `TraceActive`-gated branch (`Tracer != null && TracingEnabled`); when
-  off, the cost is one field read + one AND + one predictable-not-taken
-  branch.
-- `CpuBaseInheritanceTests` — proves bus identity, endian, address mask,
-  reset semantics, and register-layout ordering match the canonical
-  contract.
-- 1M-instruction perf gate — `tests/MC68KPerfTests.cs` runs a
-  1,000,000-NOP loop through `PerfHarness.RunAndRecord`, asserts a
-  machine-agnostic floor of `> 1,000,000 instr/sec`, and appends one
-  entry per run to `perf/perf-history.jsonl`. Throughput on a 12th-gen
-  i7-12700 has historically ranged 23–50M instr/sec depending on JIT
-  tier and machine load.
-
-The 1505-test single-step / disassembly / EA / FPU / MMU coverage is
-preserved verbatim — none of the canonical-pattern wiring changed any
-existing test.
-
 ## Features
 
 - 68000 / 68010 / 68020 / 68030 / 68040 / 68060 instruction sets, with

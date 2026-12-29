@@ -154,35 +154,6 @@ Nothing was emitted for opcodes lacking a supportable entry (see §6) — covera
 
 ---
 
-## 6. Open items ([?] — NOT in the JSON)
-
-> **UPDATE 2026-08-23 — item 1 RESOLVED for the two-operand/three-operand/four-operand
-> arithmetic families (add2/sub2/mul2/mul3/mul4/div2/div3/div4).** The missing opcode source is
-> **nd500x's `src/cpu/instructions.json`** (538 opcodes, opcode→mnemonic+datatype-variant, derived
-> from ND-05.009.4 — the reference-manual pages the REF OCR here lacks). Method (three-source,
-> no guessing): opcode+datatype from nd500x → entry label from the LABE (mnemonic+type) → **verify
-> the entry word in the LST** (every one is an `ALU,A TYP,DR/F/DF … READ … ADACT` arithmetic head).
-> Datatype→dataType-enum: W=0 F=1 H=2 BY=3 D=5 (read off the already-trusted add3/sub3 rows, which
-> this method independently reproduced — a self-check). 33 opcodes added/updated in
-> `dispatch-map-b30.json` (add2/sub2/mul2/mul3/mul4 batch, then div2/div3/div4). Measured on the
-> nd500x conformance sweep: **match 35513→35641 (+128), unsupported 430→296 (−134), 0 wrong
-> bindings** (the handful of new diverges are vectors that now run PAST the filled hole and hit the
-> already-known divergent instructions — nd500x's own divide-golden bug, float 1-ULP, Sfilln).
-> add2/sub2/add3/sub3 share ONE integer entry across BY/H/W (`TYP,DR`); mul/div have per-type
-> entries (MUL2BY/HW/W, DIV2BY/HW/W). STILL OPEN below: the packed-decimal and W↔packed
-> conversions (177260-177277: padd/psub/pshift/pupack/wpconv/pwconv) — most have no clean LABE
-> label (see item 4), so they stay holes rather than guesses.
-
-1. **Basic arithmetic opcodes** (`+ - * / +2 -2 *2 /2 +3 -3 *3 /3` families). Their entry labels are known **[V]**: ADD 000267, SUB 000270, ADD2 000271, SUB2 000274, ADD3 000277, SUB3 000302, MUL 002305, MUL2BY 002311 … MUL3D 002407, DIV2BY 002435 … DIV3D 002533, ADD2F 002172, ADD2D 002212, ADD3F 002177, ADD3D 002221. ~~But the OCR of REF is missing the reference-manual pages with their opcode tables~~ (RESOLVED 2026-08-23 via nd500x instructions.json — see the UPDATE banner above; the single-multiply/single-divide `* /` and the `+ -` one-operand forms remain to be swept the same way). The alternative source (`ND500_OPCODE_REFERENCE.md` / NDIX-derived tables) proved unreliable at row level (identical opcode lists appear under different mnemonics, e.g. `entm` vs `init`; duplicate opcodes within one mnemonic) — nd500x's table does NOT have that defect.
-2. **Conversions without labels**: F/D→BY (176531/176536), F/D→H, F/D→W, BY/H/W→F, BY/H/W→D, and all rounded CONVR codes (177160–177165, 177203, 177204) have no matching LABE family label; candidate unlabeled words exist between FCONVBI 001561 and FCONVD 001565 etc., but binding would be a guess. Also `WCONVBY 001553` exists in the LABE while the corresponding "BY WCONV" row is missing from the OCR.
-3. **REF OCR contradictions excluded**: Dn ABS and Dn NEG rows repeat the Fn codes; Fn LADDR repeats Wn (kept once as "Wn/Fn", plausible since the address does not depend on 4-byte type); BIn AND and BIn XOR both printed as 176714 (both dropped; only BIn OR 176770 kept); SETBI rows' octal column contradicts their hex column (hex 0FE80–82 = 177200–177202 kept, marked `derived`).
-4. **Unbound labels**: SREGBL 001033 (probably 177767 by adjacency to LREGBL 177766 — unverified), GETINF 001065, SSMOV 001200, SMOVEBI…SMOVED 001235–001245 (SMOVE opcode rows missing from OCR), LOAMOD/STORMOD 001154/001156, STORCES/STORCAS 001146/001150, ENTB 000676 (opcode not in OCR; probably 275), BCDC 002077, unassigned BCD slots 002053/002055 (candidates for PSHIFT 177262 / PSHIFTR 177207), PUPACK/PUPACKR/PWCONV/WPCONV (177266/177223/177274+/177270+ — no matching labels found), RHOLE 177236, TOSSP 177237, DDIRT 177772.
-5. **AMODB caveat**: mapped `derived` to IREM_BY/IREM_H/IREM_W, which are all defined at CS 027537 — far outside the entry region and reference-free in the LABE (consistent with being reached only via IMAP, but atypical).
-6. **F TEST head**: TESTF/TESTD live at 003000/003002; the unlabeled words 000252/000253 inside the TEST chain also read F/DF operands — their exact role is unresolved.
-7. **IMAP indexing of two-byte opcodes** and the physical PROM dump: see §1.
-
----
-
 ## 7. Bottom line
 
 - Mechanism: **IMAP PROM lookup table** (mother card), entry-point field = CS start address; first microword also cached in the decoded-instruction cache (CC). Not in the CS image; not arithmetic. **[V]**

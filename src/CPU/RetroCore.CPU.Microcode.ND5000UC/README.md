@@ -5,41 +5,6 @@ control-store microcode (the preserved `MICRO-5800-*.DATA` images), the way the 
 does: SINTRAN loads the control store through the ACCP, STARTMIC starts the sequencer, and
 every macro instruction, trap, and mailbox operation runs as genuine microcode.
 
-## Current state (2026-07-20)
-
-- **79/79 NUnit tests green** against the real B30 image.
-- **Cold boot works**: from CS 000000 (SAMSON vector) through the full INIT_SAMSON
-  startup (SRF wipe, status/cache/TSB clears, math constants, MMS base registers,
-  ACCP interrogation, CPUPAR report) to the IDLE mailbox loop.
-- **Mailbox lifecycle works**: 3START launch, macro execution, trap-shaped stop with
-  doorbell answer — all by the real microcode.
-- **Instruction families validated**: loads/stores (`:=`, `=:`), MOVE, ADD/SUB (+
-  two-operand ADD2/SUB2), MUL (via the AAP IMUL path), AND/OR/XOR, NEG/INV/CLR,
-  INCR/DECR/STZ, TEST/COMP, IF-branches (signed + equality), GO in all widths.
-- **ACCP is a packaged component** (`src\Accp\AccpController`) with the boot-verified
-  command protocol and SOMB/EOMB frame assembly.
-- Open deep-dives: divide-step calibration (Q,Q*DIV), the MmsUnit translation walk,
-  the two-byte (0xFC/0xFE) opcode pages, octobus transport integration (P4b).
-
-**Start here:** `docs\ND5000-MICROCODE-CPU-COMPREHENSIVE-2026-07-19.md` — the complete
-documentation: architecture, the flattened tick model, every calibrated hardware
-discovery with evidence grades, the discovery catalog, test inventory, build history,
-and all open items.
-
-**Microcode architecture:** `docs\MICROCODE-ARCHITECTURE.md` — the control-store section map,
-the CPU internal units the microword drives, macro dispatch, boot, traps, the ACCP seam,
-why there is no interrupt system, and a *measured* implementation-status matrix
-(what is validated, what is faked, what throws).
-
-Boot analysis: `docs\BOOT-STARTUP.md` — what the real microcode does from control-store
-address 0 (SAMSON reset vector) to the IDLE mailbox loop, validated by `tests\BootTests.cs`.
-
-MMU/register cross-check vs the nd500x C emulator: `docs\MMU-REGISTER-CROSSCHECK.md` —
-register coverage table, MMS-latch-to-MMU mapping, and the translation-walk gap list.
-
-Feasibility assessment and phase plan (P0–P7):
-`$RETRO_REPOS\ND5000UC\docs\ND5000-MICROCODE-CPU-FEASIBILITY-2026-07-19.md`
-
 ## Layout
 
 | Path | Purpose |

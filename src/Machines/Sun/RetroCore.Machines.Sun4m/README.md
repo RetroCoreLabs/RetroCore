@@ -102,48 +102,6 @@ machine.start sun4m --args "scsi0=…/HD0_SunOS-4-1-4.img"
 (In progress — runtime arg routing wires the existing
 `IConfigurableMachine` plumbing.)
 
-## Boot progress (OpenBIOS, MMU on, NVRAM seeded, keyboard input live)
-
-```
-Configuration device id QEMU version 1 machine id 32
-Welcome to OpenBIOS v1.1 built on Sep 24 2024 19:56
-Type help for detailed information
-Trying disk:a...
-Trying disk...
-No valid state has been set by load or init-program
-
-0 >
-```
-
-Typing at the prompt now works (scancodes flow from the SDL window
-through `SunKeyboardMapper` into SCC0 channel A — same place OpenBIOS
-reads them when `input-device=keyboard`).
-
-The diagnostic test that captures the byte stream is
-`tests/Sun4mPcHistogramTests.cs::SS5_PcHistogram_RawAddresses`.
-
-## What is missing
-
-- **A screen for the SPARCstation 10 and 20** (cgfourteen).
-- **Multi-CPU bring-up** (SS10 / SS20 second CPU; currently `MaxCpus = 1`).
-- **SPARCstation 10 / 20 on the real Sun PROM** - both boards run on their own SuperSPARC map (the
-  SLAVIO and DMA2 parts at the addresses of the real machines' OpenBoot device trees, the
-  MBus-to-SBus bridge with IOMMU translation). The SuperSPARC on-chip cache tag and data
-  arrays, the store buffer and the ACTION register are built from the Viking manual, as their
-  diagnostic alternate spaces show them (`SuperSparcCaches`, `SuperSparcStoreBuffer`), and so is
-  the cached load, store and fetch path on those arrays (`SuperSparcCachePath`). The memory
-  controller (EMC / SMC at PA 0xF_00000000), the empty SIMM slots, the bridge fault registers,
-  the power register and, on the SS20, the SX soft reset are built (some values are not
-  confirmed by a Sun document; BUGS.md lists which), and so are the SBus in space 0xE and the
-  on-board DBRI. The NVRAM keeps its contents between runs (`ss10-mk48t08.bin` /
-  `ss20-mk48t08.bin` in the Sun4m Nvram folder; every other model has its own file there too), so "Incorrect configuration checksum" appears
-  only at the first power-on, as on a real machine with a new battery. Both PROMs find
-  the SBus slots 0 to 3 empty, print their banner on ttya, test memory and then wait for the
-  network. L1-A (F11 and A) brings the `ok` prompt. The first start sets `diag-switch?` to true, as
-  a real machine with an empty NVRAM does, so the next starts run the PROM's whole self test first, which
-  passes. `setenv diag-switch? false` at `ok` leaves it out. See `Nuget/BUGS.md`, rows "Sun-4m SS10 / SS20 on the real Sun PROM", and
-  TODO.md Phase 3.
-
 ## Machine options (surfaced via `machine.info sun4m`)
 
 | Option      | Default     | Values                | Purpose |
@@ -288,12 +246,6 @@ README.md     this file
 CHANGELOG.md
 ```
 
-## Status
-
-See the pinned status block in [`TODO.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun4m/TODO.md).
-
-<!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
-
 ## Installation
 
 ```bash
@@ -314,7 +266,6 @@ using RetroCore.Machines.Sun4m;
 MIT License — see [LICENSE](LICENSE).
 
 <!-- END nuget-template-sections -->
-
 
 ## Test reports
 

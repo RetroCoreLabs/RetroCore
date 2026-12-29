@@ -129,18 +129,3 @@ Reads the `START_MESS` constant (0x2000 — the image-fixed mailbox global heade
 base), `PRNOWR`, `UNLOCK_QUE` (unlocks the message queue), and jumps to **IDLE**
 at CS `024670` (0x29B8) — the mailbox poll loop where the CPU spends its life
 waiting for doorbells. Boot complete.
-
-## Emulator support added for boot (2026-07-20)
-
-- `A,MIC,CNT32` / `D,MIC,CNT32` (select 135): free-running counter register.
-- `A,MIC,MISTS` / `D,MIC,MISTS` (select 128): internal status register.
-- `AccessModule.OnAobRead` event + stub top-up delivery for multi-word replies.
-
-## Open items
-
-- Meaning of interrogation commands 1 and 3 and the reply word layout [OPEN] —
-  needs the ACCP 68000 firmware side or the ND-05.020.01 ACCP chapter.
-- `MM,PUWP` / `MM,PSTP` real translation semantics [D] — wired as latches only;
-  the MMS translation model is the next milestone (cross-check against the
-  nd500x C emulator's PST/PTE walker).
-- Frame trailer bytes `0x0B 0xD3` [OPEN] (length/checksum candidates).

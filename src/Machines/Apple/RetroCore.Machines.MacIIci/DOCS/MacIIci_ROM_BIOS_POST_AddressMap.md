@@ -11,38 +11,6 @@ from the Ghidra database (every named function, in address order). Use this to d
 
 ---
 
-## TL;DR — where our boot deviates
-
-```mermaid
-flowchart TD
-    A[POST_Init 0x0A] --> B[POST_Start 0x8C]
-    B --> C[POST_Main 0x2E00]
-    C --> D[GetHardwareInfo_ClassifyMachine 0x2F18]
-    D --> E[POST_RouteResult 0x8E0]
-    E -->|EXPECTED: normal| F[Boot_AttemptBoot 0x2FC]
-    F --> G[Boot_SCSIDeviceScan 0x1350]
-    G --> H[Boot_MountStartupVolume 0x1460]
-    H --> I[Boot_DrawWelcomeIcon 0x17DA<br/>HAPPY MAC]
-    H -->|failure| J[Boot_DrawSadMacIcon 0x2240<br/>SAD MAC]
-    E -.->|OUR BUILD: deviates here| K[machine-ID descriptor scan -> box-ID NON-boot-capable]
-    K -.-> L[SCC Test-Manager monitor 0x42AA0<br/>serial, no screen]
-
-    classDef bad fill:#fdd,stroke:#900;
-    classDef good fill:#dfd,stroke:#090;
-    class K,L bad;
-    class I good;
-```
-
-- **EXPECTED:** `POST_RouteResult` (0x8E0) → `Boot_AttemptBoot` (0x2FC) → SCSI scan → mount → **`Boot_DrawWelcomeIcon` (0x17DA = Happy Mac)** or **`Boot_DrawSadMacIcon` (0x2240 = Sad Mac)**.
-- **OURS:** the machine-ID classifier returns a NON-boot-capable box-ID, so the boot routes into the **SCC Test-Manager serial monitor (0x42AA0)** and **never reaches `Boot_AttemptBoot` (0x2FC)** — no screen icon is ever drawn. This is the deviation point.
-
-Our actual furthest progress (RealRom_Boot_TracePcLandmarks): reaches `POST_Main`,
-`GetHardwareInfo_ClassifyMachine`, `MMU_Init_68030`, `VmBuild_*`, then loops in the
-serial monitor. **It does NOT reach `Boot_AttemptBoot`, `Boot_SCSIDeviceScan`,
-`Boot_MountStartupVolume`, `Boot_DrawWelcomeIcon`, or `Boot_DrawSadMacIcon`.**
-
----
-
 ## Phase 0 — Reset & exception vectors (0x00–0x300)
 
 | ROM | Symbol | Role |
@@ -209,19 +177,3 @@ serial monitor. **It does NOT reach `Boot_AttemptBoot`, `Boot_SCSIDeviceScan`,
 | `0xDBEC` | `ZoneValidator` | Heap-zone validator |
 
 ---
-
-## How to use this to track the deviation
-
-The boot-progress test `RealRom_Boot_TracePcLandmarks` single-steps and prints each
-named landmark as it is reached (the names match this map). Run it to see the live
-sequence; the **last landmark before the SCC monitor** is the deviation neighbourhood.
-The named landmark constants live in `tests/MacIIciRomMap.cs`.
-
-Current deviation: the boot reaches `POST_Main` / `GetHardwareInfo_ClassifyMachine`,
-runs `MMU_Init_68030` + `VmBuild_*`, and then — instead of `POST_RouteResult` handing
-off to `Boot_AttemptBoot` (0x2FC) — the machine-ID classifier returns a non-boot-capable
-box-ID and the boot routes into the SCC serial monitor. **No `Boot_*` icon function
-(Happy/Sad Mac) is ever entered.**
-
-The full machine-classifier mechanism (the exact reason for the non-boot-capable
-box-ID) is in [`DOCS/MacIIci_BIOS_POST_BootFlow.md`](MacIIci_BIOS_POST_BootFlow.md) §3/§6.

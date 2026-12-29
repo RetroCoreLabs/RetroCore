@@ -213,17 +213,6 @@ layering inversion that's documented as a deferred concern in
 side-channel). For now (one machine, one mirror) the per-machine
 workaround is the right cost.
 
-## 7. Boot-blocker history
-
-| Date       | Blocker                                      | Root cause                                                                                                                                                                                                                | Fix                                                                                          |
-|------------|----------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------|
-| 2026-05-17 | Cold-boot bus error                          | `Sun3BootTranslator` did not latch BUSERR cause on MMU faults                                                                                                                                                            | commit `db7839bbc`                                                                           |
-| 2026-05-17 | POST 0xF0 spin                               | Missing parity-injection wiring                                                                                                                                                                                          | commit `4f54adb91`                                                                           |
-| 2026-05-17 | IPL 7 re-arm                                 | NMI re-entry loop on IACK                                                                                                                                                                                                | commit `bf2c32cfc`                                                                           |
-| 2026-05-18 | LED 0x0D `mmu_init_segments` crash           | OBIO PROM mirror indexed PROM by PA instead of VA. `mmu_walk_pte_table` read garbage table entries and invalidated its own mapping mid-walk. **Crash**: bus error at `cmp.l D5, $8(A5)` inside `mmu_walk_pte_table`.    | commit `5e88ecdc1` — `Sun3ObioPromMirror` indexes by `Sun3MMU.LastTranslatedVA`             |
-| 2026-05-18 | EEPROM probe bus error at `0x0FEF3DCA`       | OBIO PROM mirror returned same byte for all 4 bytes of a 32-bit read (translation happens once per access, but `SystemBus.ReadPhysical32` dispatches 4 `ReadByte` calls). `mmu_obio_mapping_table` walk read wrong entries — OBIO PTEs never got installed → first EEPROM access bus-errors. | per-byte: combine VA's page-aligned bits with PA's page-offset bits per byte                |
-| 2026-05-18 | BWTWO 256 KiB clear loop double-fault        | `init_bwtwo_mono` clears 256 KiB at VA `0x0FE20000` (mapped to OBMEM PA `0xFF000000`). Our new `SunBwTwo` chip claims only the 128 KiB VRAM window; the second 128 KiB of the 2 MiB P4 board footprint was unmapped → bus error → double fault. Legacy emulator gave the chip the full 2 MiB region and absorbed out-of-VRAM accesses as `0xFF` reads / no-op writes. | install `Sun3BwTwoWindowAbsorb` stub covering the full 2 MiB at `0xFF000000` AFTER the real sub-devices |
-
 ## 8. Console routing (`eed_console` byte at EEPROM `0x0B0`)
 
 The PROM reads one byte to pick the console output device:
@@ -282,25 +271,6 @@ does three things in one shot:
 Then `Reset()` cascades so the next instruction fetch re-reads the
 patched EEPROM. Cold boot finishes with Enable = `0xA0` (NOTBOOT |
 SDVMA, no VIDEO bit since bwtwo is off) instead of the usual `0xA8`.
-
-## 9. Useful entry points for the next investigation
-
-- `mmu_init_segments` (`0x0FEF56B0`) — LED 0x0D, the whole MMU init.
-- `mmu_walk_pte_table` (`0x0FEF5874`) — walks the OBIO mapping table.
-- `mmu_write_pagemap` (`0x0FEF0A06`) — installs one PTE; soft-asserts
-  on uninit PMEG at `0x0FEF0A4A`.
-- `cold_boot_init` (`0x0FEF018E`) — monitor entry (`pv_startmon`).
-  Probes EEPROM at VA `0x0FE0401F` at PC `0x0FEF3DCA`.
-- `mmu_obio_mapping_table` (`0x0FEFD350`) — the `{VA, PTE, count}`
-  table that maps OBIO devices into the high-VA window.
-- `scc_print_string_via_moves` (`0x0FEFBDE0`) — early-init / panic
-  serial output; useful for following the PROM's print path.
-
-The `MC68KCpu.ExceptionEntered` hook
-(`src/CPU/RetroCore.CPU.MC68K/src/ExceptionTrace.cs`) is
-the fastest way to find the first faulting PC after a state change.
-Subscribe with a `VBR != 0` filter to skip POST and capture only
-post-`mmu_init_segments` exceptions.
 
 ## 10. References
 

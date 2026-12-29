@@ -81,17 +81,3 @@ Notable: `*I` on the IIci is **Restart Test Manager**, not "continue boot".
 returns its result. Full per-command semantics: MacTest `Docs/PROTOCOL.md`.
 
 ---
-
-## Notes / current findings (2026-06-07)
-
-- Our emulated monitor's command behaviour **matches the real IIci** per MacTest's
-  profile (e.g. `*A`/`*S`/`*R` work; `*V` correctly only echoes) — a strong
-  validation of the SCC + Test-Manager emulation.
-- With the default strap (`0xC7`, PA0 = 1) the boot still lands in the Test
-  Manager and the banner reports **all-zero status** (`*APPLE*000000000000*7*` —
-  no Sad Mac, no fault). The open question is why a `PA0 = 1` boot still enters the
-  monitor; pin it with a runtime VIA1 port-A read trace (does the ROM read PA0 as
-  0 despite the strap?).
-- Screen during diagnostic mode shows the leftover video-RAM test pattern
-  (2-colour), not a boot screen — the ROM never clears/draws the framebuffer
-  because it diverted into the monitor.

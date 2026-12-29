@@ -217,30 +217,6 @@ runtime-switchable by writing pseudo-VIA reg 0x10 (`config & 7`: 0=1bpp, 1=2bpp,
 
 ---
 
-## 6. Current blocker — the classifier selects the diagnostic descriptor
-
-The collision that hung this port for many sessions (framebuffer at phys 0 vs the
-system) is **fixed** by the banked-RAM layout (§2). The boot now runs full POST
-without corruption and reaches the classifier, which selects **box-ID 5 (class
-0x05)** → the diagnostic gate routes into the SCC Test-Manager monitor.
-
-What is established (disassembly + runtime verified):
-
-- The route to DiagMon is the descriptor scan in `GetHardwareInfo_ClassifyMachine`,
-  via the gate at `ROM+0x4293A` (`DiagBoxIdMask_3900` = `0x3900`).
-- The signature `0xC7080000` alone would pick box-ID 3 (NORMAL); the
-  `VIA_IER_WalkingBitProbe` (VIA1 IER aliasing at `+0x20000`/`+0x40000`) overrides
-  the class to 0x05.
-- Our VIA1 (decode + Port A/B pins) now matches MAME 0.244 exactly. MAME never
-  reaches this classifier (its IIci POST grinds), so MAME does not validate the
-  box-ID outcome past POST.
-
-Open question: which exact machine-state input drives the probe-override to class
-0x05, and what a real IIci presents so it lands on a class-0x04 (NORMAL) descriptor.
-Tracked in the `project_maciici_slotvinstall_handle` memory note.
-
----
-
 ## 7. Key ROM symbols (Ghidra)
 
 | ROM addr | Symbol | Role |

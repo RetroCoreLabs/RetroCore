@@ -41,7 +41,3 @@ up only when the A590 or the IDE port is fitted.
 | `$DE0000-$DFFFFF` | Chip registers |
 | `$E80000-$EFFFFF` | Where a card in the expansion slot shows itself |
 | `$F80000-$FFFFFF` | Kickstart |
-
-## What is missing
-
-See [TODO.md](TODO.md).

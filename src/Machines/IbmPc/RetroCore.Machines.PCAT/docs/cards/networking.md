@@ -48,24 +48,3 @@ the same. So the padding is added where a real wire would have added it: the sha
 `EthernetManager` pads every received frame shorter than 60 bytes before any card sees it
 (`net.status` counts them). Measured 2026-11-19: the host's 42-byte ARP reply was padded once,
 and the guest then sent its pings to the host's address.
-
-## What was measured (2026-11-19)
-
-Test `PcAtNe2000LiveNetworkTests.PcDos330_Ne2000_PingsTheHost_AndAnswersTheHostsPing_OverTheLoopbackAdapter`
-(Explicit; it fails with a plain message when the adapter is missing): PC-DOS 3.30 on the 386,
-the Crynwr NE2000 packet driver, mTCP.
-
-- **Host to guest: works.** Windows' ping of 192.168.199.41 got 3 replies of 3 (130 to 142 ms;
-  the guest runs in the test thread between polls). The capture on the adapter shows each echo
-  request followed by the guest's reply.
-- **Guest to host: no reply.** The guest's ARP request was answered, and its three echo
-  requests reached the adapter with the host's address, but Windows sent no reply. The
-  loopback adapter's network is in the Public profile and no firewall rule lets Echo Request
-  in, so Windows drops them. To get replies, allow "File and Printer Sharing (Echo Request -
-  ICMPv4-In)" for that profile (or make the network Private and allow it there). The test
-  stays red on this until then.
-- **Guest to the internet** (ping 8.8.8.8) needs Windows to share its internet connection
-  onto the loopback adapter (Internet Connection Sharing, or a NAT). On this PC it is off:
-  no adapter forwards, no NAT is set up, and no connection is shared.
-
-![PC-DOS: its own ping of the host times out (Windows' firewall), then nc waits while the host's pings get replies](../images/pc-dos-3.30/05-ne2000-live-ping.png)

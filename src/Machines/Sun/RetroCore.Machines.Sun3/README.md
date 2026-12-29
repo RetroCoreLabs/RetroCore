@@ -370,16 +370,6 @@ with a text that names the file and the folders searched when it is not installe
 No code reads any other Sun-3 PROM (3/50, 3/80, 3/110, 3/160, 3/260, 3/E) today. The ID PROM is not a file:
 `Sun3IdpromChip` builds it in code.
 
-## Regression gate
-
-Sun-3/60 must reach the PROM `print_banner` checkpoint
-(`0x0FEF0C58`) within 200 M instructions — that's the legacy
-emulator's current parity point. The boot test is in place
-(`Sun3_60BootTests.Sun3_60_Boot_ReachesPostBannerEntry`) but
-`[Ignore]`'d until the host bundles the v3.0.1 PROM bytes and the
-FC=3 boot-mode redirect chip wrappers land in `Chips.Sun`. Matches
-the Sun-4c `Sun4cSS2BootTests` precedent.
-
 ## Performance baseline
 
 Tight NOP loop running from RAM at PA 0x1000 (MMU bypassed pending the
@@ -387,14 +377,6 @@ boot-mode redirect work): hard floor is `> 1 M instr/sec` on every
 commit — see [`tests/Sun3MachinePerfTests.cs`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun3/tests/Sun3MachinePerfTests.cs)
 and the machine-local history in
 [`perf/perf-history.jsonl`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun3/perf/perf-history.jsonl).
-
-## Handoff
-
-For continuation work (SunOS / NetBSD installation media boot, the next
-milestone past PROM cold boot), read
-[`DOCS/HANDOFF.md`](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/Machines/Sun/RetroCore.Machines.Sun3/DOCS/HANDOFF.md). It names every relevant chip,
-test, ROM offset, and known unknown — a cold-start agent can pick up
-without re-reading the boot history.
 
 ## Reference
 
@@ -434,7 +416,6 @@ using RetroCore.Machines.Sun3;
 MIT License — see [LICENSE](LICENSE).
 
 <!-- END nuget-template-sections -->
-
 
 ## Test reports
 

@@ -161,23 +161,3 @@ text (the OCR text mixes the table columns up).
 - 12 pages, one table with a column per model (30, 40, 50, 60, 62, 70).
   Early figures, written before the machines shipped; the per-model
   Functional Characteristics manuals above are later and should win.
-
-## What is missing
-
-- No per-instruction times found for the 370/155, 155-II, 168 or 165-II.
-- None of the manuals gives cycle counts per instruction; all give average
-  microseconds under stated assumptions (cache hit rate, random data, alignment).
-  A cycle-timed emulator has to turn these into cycles (for the 158: divide by
-  0.115 us; for the 165: by 0.08 us) and must still choose how to handle the
-  buffer and TLB terms.
-- The real per-cycle behaviour is in the microcode / theory-of-operation manuals,
-  which were not found.
-
-## Recommendation
-
-**370/158 (GA22-7011-4)** is the best target: it is supported by MVS 3.8J, has
-a complete table with a stated 115 ns cycle, most entries are clean multiples
-of that cycle, it covers EC mode, gives explicit TLB-miss and buffer-miss times,
-and even MP mode. The 370/145 (GA24-3557-3) is the second choice: equally
-complete and with alignment cases spelled out, but no cycle time is stated in
-the manual. For System/360, the Model 50 (A22-6898-1) has the clearest tables.
