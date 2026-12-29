@@ -2830,9 +2830,15 @@ namespace RetroCore.Debugger.Dap.Server
         {
             List<Protocol.Types.Breakpoint> list = new List<Protocol.Types.Breakpoint>();
             AddIoBreakpointsToList(list);
-            foreach (KeyValuePair<int, WatchpointEntry> kv in _watchpoints)
+
+            // In the order they were set. The dictionary has no order of its own: a place freed by a
+            // removed breakpoint is used again by the next one.
+            List<int> ids = new List<int>(_watchpoints.Keys);
+            ids.Sort();
+            for (int i = 0; i < ids.Count; i++)
             {
-                WatchpointEntry wp = kv.Value;
+                int id = ids[i];
+                WatchpointEntry wp = _watchpoints[id];
                 string access =
                     ((wp.AccessType & MemoryAccessType.Read) != 0 && (wp.AccessType & MemoryAccessType.Write) != 0) ? "Read+Write"
                     : (wp.AccessType & MemoryAccessType.Read) != 0 ? "Read"
@@ -2844,14 +2850,14 @@ namespace RetroCore.Debugger.Dap.Server
                     : ("0x" + wp.StartAddress.ToString("X") + "..0x" + wp.EndAddress.ToString("X"));
                 list.Add(new Protocol.Types.Breakpoint
                 {
-                    Id = kv.Key,
+                    Id = id,
                     Verified = true,
                     InstructionReference = range,
                     Message = access + " " + space,
                 });
-                _watchpointUses.TryGetValue(kv.Key, out DapBreakpointUse? use);
+                _watchpointUses.TryGetValue(id, out DapBreakpointUse? use);
                 FillBreakpointUse(list[list.Count - 1], use);
-                list[list.Count - 1].DataBreakpoint = DataBreakpointAsSent(kv.Key) ?? new Protocol.Types.DataBreakpoint
+                list[list.Count - 1].DataBreakpoint = DataBreakpointAsSent(id) ?? new Protocol.Types.DataBreakpoint
                 {
                     // Set through the interface, not by a client: written as a client would send it.
                     DataId = range,
