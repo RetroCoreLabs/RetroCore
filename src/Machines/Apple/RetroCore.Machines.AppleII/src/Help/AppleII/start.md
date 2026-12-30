@@ -40,5 +40,10 @@ The option "monitor" in the settings of the machine: a colour monitor, or one th
 |---|---|
 | Open Apple | left Alt |
 | Solid Apple | right Alt |
+| Reset on a ][, ][+ and J-Plus | Pause/Break |
+| Reset on an //e and the clone | Ctrl + Pause/Break |
+
+Reset keeps the program in memory. On an //e, Reset with Open Apple held starts the machine again from the beginning, as
+"Power cycle" does. The on-screen keyboard has the Reset key too.
 
 A game pad is the joystick. "Key joystick" in the toolbar makes one of the keyboard.

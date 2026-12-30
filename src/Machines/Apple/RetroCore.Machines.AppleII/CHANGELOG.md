@@ -24,6 +24,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- The RESET key works, and a reset keeps what is in memory. `Reset()` cleared all RAM, so a BASIC program was lost, and the key
+  was not there. It is Pause/Break on the PC and RESET on the on-screen keyboard; the IIe models and the clone take it with
+  Control held, as their hardware does. `ColdReset()` is the power switch and empties the memory. New
+  `AppleIIMemoryMap.PowerOff`. Tests: `AppleIIResetTests`.
+
 - The display shows graphics. Until now it drew the text page in every mode, so a program that used GR, HGR or HGR2 ran with
   text on the screen. Low resolution, high resolution, mixed mode and page 2 are drawn on every model; 80-column text and
   double high resolution on the IIe models and the clone. The picture is now 560 x 192 dots, each drawn twice as high as wide

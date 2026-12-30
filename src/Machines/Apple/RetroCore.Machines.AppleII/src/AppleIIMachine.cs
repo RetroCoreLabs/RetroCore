@@ -447,6 +447,15 @@ namespace RetroCore.Machines.AppleII
                 _shiftDown = true;
                 return;
             }
+            // RESET is no key code but a line to the processor: "directly connected to the
+            // microprocessor" (Apple II Reference Manual, page 6). The //e takes it with CONTROL only
+            // (Apple IIe Technical Reference Manual, page 13). It is the Pause/Break key of the PC. The
+            // keys held down stay down: the ROM of the //e looks at the Apple keys after a reset (page 93).
+            if (hk == RetroCore.Abstractions.Input.HostKey.Pause)
+            {
+                if (_ctrlDown || !_config.FullKeyboard) PulseResetLine();
+                return;
+            }
             // Caps Lock is a latching toggle on the //e (uppercase-lock). Each
             // host Caps-Lock press flips it. Ignored on the ][ / ][+ (which are
             // uppercase-only regardless), but harmless to toggle there too.
@@ -917,7 +926,7 @@ namespace RetroCore.Machines.AppleII
             if (slotOverrideChanged)
             {
                 TryAutoloadRoms();
-                Reset();
+                ColdReset();
             }
         }
 
@@ -1032,12 +1041,17 @@ namespace RetroCore.Machines.AppleII
         public string[] ReadScreenText() => _display.ReadTextScreen();
 
         /// <summary>
-        /// Reset the machine. Preserves ROM contents, zeroes RAM, resets the
-        /// CPU (which reads PC from the reset vector at <c>$FFFC/$FFFD</c> in
-        /// the Monitor ROM), and transitions <see cref="MachineBase.RunState"/>
-        /// back to <see cref="MachineRunState.Stopped"/>.
+        /// Resets the machine as its RESET key does and leaves it <see cref="MachineRunState.Stopped"/>.
+        /// Memory keeps what it holds; <see cref="ColdReset"/> empties it.
         /// </summary>
         public override void Reset()
+        {
+            PulseResetLine();
+            RunState = MachineRunState.Stopped;
+        }
+
+        // The RESET line of the board: the processor, the soft switches and the cards. Memory is not on it.
+        private void PulseResetLine()
         {
             _memory.Reset();
             _cpu.Reset();
@@ -1045,7 +1059,6 @@ namespace RetroCore.Machines.AppleII
             _display.Reset();
             _softSwitches.Reset();
             _slots?.Reset();
-            _shiftDown = false;
 
             // CpuMOS6502.Reset only clears base counters — it does NOT read the reset
             // vector. Service the RESET pin explicitly so PC jumps to [$FFFC].
@@ -1058,8 +1071,6 @@ namespace RetroCore.Machines.AppleII
             RetroCore.Common.Logger.Log(
                 $"[Apple II] Reset vector @ $FFFC/$FFFD = ${resetHi:X2}{resetLo:X2} → PC=${_cpu.Registers.State.PC:X4}",
                 RetroCore.Common.Logger.LogLevel.Machine);
-
-            RunState = MachineRunState.Stopped;
         }
 
         /// <inheritdoc/>
@@ -1067,6 +1078,7 @@ namespace RetroCore.Machines.AppleII
         {
             _ticksBeforePowerOn += DeviceScheduler!.CurrentTick;
             ResetDeviceScheduler();   // power was off: the board's time starts again
+            _memory.PowerOff();       // the memory map routes RAM itself, so the bus does not know it
             base.ColdReset();
         }
 

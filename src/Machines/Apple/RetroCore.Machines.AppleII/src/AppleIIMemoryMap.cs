@@ -157,8 +157,14 @@ namespace RetroCore.Machines.AppleII
         /// <inheritdoc/>
         public ushort MemoryType { get => _memoryType; set => _memoryType = value; }
 
-        /// <summary>Zero all RAM arrays; leave ROM contents untouched. Invoked by <see cref="AppleIIMachine.Reset"/>.</summary>
-        public void Reset()
+        /// <summary>
+        /// The RESET line: the ROM space at $C800 is free again. Memory keeps what it holds, so BASIC finds its
+        /// program after the RESET key (Apple IIe Technical Reference Manual, page 92).
+        /// </summary>
+        public void Reset() => _internalExpansionRom = false;
+
+        /// <summary>Power off: all memory is lost. The ROMs stay.</summary>
+        public void PowerOff()
         {
             Array.Clear(_mainRam);
             Array.Clear(_auxRam);
@@ -168,7 +174,6 @@ namespace RetroCore.Machines.AppleII
             Array.Clear(_lcAuxBank1);
             Array.Clear(_lcAuxBank2);
             Array.Clear(_lcAuxShared);
-            _internalExpansionRom = false;
         }
 
         /// <summary>
