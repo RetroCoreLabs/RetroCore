@@ -7,6 +7,7 @@
 
 using System;
 using NUnit.Framework;
+using RetroCore.Abstractions.Machines;
 
 namespace RetroCore.Machines.AppleII.Tests
 {
@@ -17,6 +18,35 @@ namespace RetroCore.Machines.AppleII.Tests
     [TestFixture]
     public class AppleIIText80Tests
     {
+        /// <summary>
+        /// The //e that is not enhanced asks for its own ROM first. That one says "Apple ][" at the top of the screen
+        /// (Technical Reference Manual, page 92), and its 80 columns work.
+        /// </summary>
+        [Test]
+        public void IIe_StartsWithItsOwnRom()
+        {
+            object[] slots = typeof(AppleIIeMachine).GetCustomAttributes(typeof(MachineRomAttribute), inherit: false);
+            for (int i = 0; i < slots.Length; i++)
+            {
+                MachineRomAttribute slot = (MachineRomAttribute)slots[i];
+                if (slot.Slot == "system") Assert.That(slot.Files[0], Is.EqualTo("apple2eu.rom"));
+            }
+
+            byte[]? rom = AppleIIFiles.UnenhancedRom();
+            if (rom == null) Assert.Ignore(AppleIIFiles.Missing(AppleIIFiles.UnenhancedRomArchive));
+            AppleIIMachine machine = new AppleIIeMachine();
+            machine.LoadRomAutoDetect(rom!);
+            machine.ColdReset();
+            machine.Cpu.TurboMode = true;
+            machine.Run(2_000_000);
+            Assert.That(machine.ReadScreenText()[0], Does.Contain("Apple ]["));
+
+            AppleIIBasic.Type(machine, "PR#3\rPRINT 6*7\r");
+            string[] rows = machine.ReadScreenText();
+            Assert.That(rows[0].Length, Is.EqualTo(80));
+            Assert.That(string.Join("\n", rows), Does.Contain("\n42"));
+        }
+
         private static readonly Type[] Models =
         {
             typeof(AppleIIeMachine), typeof(AppleIIeEnhancedMachine), typeof(AppleIICloneMachine),

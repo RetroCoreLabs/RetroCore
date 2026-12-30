@@ -24,6 +24,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- The //e that is not enhanced takes its own ROM, `apple2eu.rom`. No name of it was in the list, so it ran with the ROM of the
+  enhanced one, which stays the second choice. Test: `IIe_StartsWithItsOwnRom`.
+
 - The character ROM of the ][ and ][+ (341-0036) is read the right way round. Every file was taken for a ROM of the //e, so the
   letters came out mirrored and black on white. `LoadCharacterRom` now knows both kinds. Test:
   `CharacterRom_OfEitherKind_IsReadTheRightWayRound`.

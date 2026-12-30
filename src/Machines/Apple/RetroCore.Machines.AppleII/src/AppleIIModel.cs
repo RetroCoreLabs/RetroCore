@@ -196,7 +196,7 @@ namespace RetroCore.Machines.AppleII
                     return new AppleIIModelConfig(
                         model, "Apple //e", CpuLevel6502.NMOS, AppleIIVideoModel.IIe,
                         iieMemoryManagement: true, allowLowercase: true, fullKeyboard: true, hasAuxMemory: true,
-                        systemRomFiles: new[] { "apple2e.rom", "APPLE2E.ROM", "appleIIe.rom" },
+                        systemRomFiles: new[] { "apple2eu.rom", "apple2e.rom", "APPLE2E.ROM", "appleIIe.rom" },
                         systemRomSizes: new[] { 0x4000, 0x8000 },
                         videoRomFiles: IIeVideoFiles, videoRomSizes: VideoSizes);
 

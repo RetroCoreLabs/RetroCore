@@ -87,10 +87,11 @@ namespace RetroCore.Machines.AppleII
         WindowTitle = "Apple //e", Description = "Apple //e (1983) — 6502, 128K, 80-column firmware, lowercase, full keyboard.",
         ScreenWidth = 560, ScreenHeight = 192, XFactor = 1, YFactor = 2,
         Family = "6502", Vendor = "Apple Computer", Tags = new[] { "micro", "6502", "1983", "diskii" })]
-    [MachineRom("system", Required = true, Description = "Apple //e 16K ROM (CD + EF).",
-        Files = new[] { "apple2e.rom", "APPLE2E.ROM", "appleIIe.rom" },
+    // Its own ROM first; the ROM of the enhanced //e works too and is what most ROM folders hold.
+    [MachineRom("system", Required = true, Description = "Apple //e ROM of 1983 (CD + EF); the enhanced one also works.",
+        Files = new[] { "apple2eu.rom", "apple2e.rom", "APPLE2E.ROM", "appleIIe.rom" },
         Sizes = new[] { 0x4000, 0x8000 },
-        TestedMd5 = "003a780b461c96ae3e72861ed0f4d3d9")]
+        TestedMd5 = "e14eae591b3569f54802f99c0355c817")]
     [MachineRom("video", Required = false, Description = "//e character generator with lowercase (342-0133).",
         Files = new[] { "342-0133.bin", "3420133.bin", "APPLE2E_VIDEO.ROM", "apple2e_video.rom", "342-0265-A.bin", "3420265A.bin" },
         Sizes = new[] { 0x0800, 0x1000 },
