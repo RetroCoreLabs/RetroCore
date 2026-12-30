@@ -21,7 +21,7 @@ namespace RetroCore.Chips.MOS.Acia.MOS6551
     public enum MOS6551Register
     {
         /// <summary>Offset 0 — Receive Data (read) / Transmit Data (write).</summary>
-        [Description("Receive data (read) / Transmit data (write). Read returns 0 in this stub; write is accepted and discarded.")]
+        [Description("Receive data (read) / Transmit data (write). Without a line on the chip, read returns 0 and a write is discarded.")]
         Data = 0,
 
         /// <summary>Offset 1 — Status register (read) / programmed reset (write). Reading clears the IRQ flag.</summary>
@@ -89,22 +89,26 @@ namespace RetroCore.Chips.MOS.Acia.MOS6551
     /// level instead would re-interrupt the instant the handler returned — this transmitter is
     /// always reported empty — and the machine would never run anything else again.</para>
     ///
+    /// <para><b>With a serial line</b></para>
+    /// <para>The above is the chip with nothing on its pins. Built with <c>hasLine</c> it is the whole chip:
+    /// see MOS6551.Line.cs.</para>
+    ///
     /// <para>The chip models the four registers at consecutive offsets and decodes the register select
     /// from address bits 0-1 only, so the MMU's <c>$7C</c> mirror folds harmlessly onto the same four
-    /// registers. Real serial timing, baud-rate division and the two-stage transmit pipeline are not
-    /// modelled — none are needed to boot the Commodore LCD to its built-in applications picker.</para>
+    /// registers. Without a line there is no serial timing —
+    /// it is not needed to boot the Commodore LCD to its built-in applications picker.</para>
     ///
     /// <para>Clean-room from the MOS6551 datasheet; MAME's <c>mos6551.cpp</c> was a behavioural
     /// reference only.</para>
     /// </remarks>
     [Chip(1_843_200,
         Name = "MOS6551 ACIA",
-        Description = "Asynchronous Communications Interface Adapter — boot-faithful stub (TDRE always set, RDRF always clear) with a working interrupt output.",
+        Description = "Asynchronous Communications Interface Adapter: serial port with its own baud rate generator.",
         Manufacturer = "MOS Technology",
         PartNumber = "MOS6551",
         Year = 1977)]
     [ChipRegisterMap(typeof(MOS6551Register))]
-    public sealed class MOS6551 : ChipBase, IMemoryDevice
+    public sealed partial class MOS6551 : ChipBase, IMemoryDevice
     {
         // ── Constants ──────────────────────────────────────────────────────
         // Power-on status: transmitter ready (TDRE), receiver empty (RDRF clear), no carrier / not ready.
@@ -157,8 +161,12 @@ namespace RetroCore.Chips.MOS.Acia.MOS6551
         /// <param name="startAddress">First mapped address (e.g. <c>$F980</c>).</param>
         /// <param name="length">Window length in bytes (covers the mirror, e.g. <c>0x80</c>).</param>
         /// <param name="name">Diagnostic name shown in logs / UI.</param>
-        public MOS6551(uint startAddress, uint length, string name = "MOS6551-ACIA")
+        /// <param name="hasLine">
+        /// True for a chip with a serial line on it: it must then be clocked at <see cref="BitClockHz"/>.
+        /// </param>
+        public MOS6551(uint startAddress, uint length, string name = "MOS6551-ACIA", bool hasLine = false)
         {
+            _hasLine = hasLine;
             Name = name;
             _startAddress = startAddress;
             _endAddress = startAddress + length - 1;
@@ -185,6 +193,7 @@ namespace RetroCore.Chips.MOS.Acia.MOS6551
             _status = StatusIdle;
             _command = 0;
             _control = 0;
+            if (_hasLine) ResetLine();
             SetInterrupt(false);
         }
 
@@ -200,6 +209,11 @@ namespace RetroCore.Chips.MOS.Acia.MOS6551
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {
+            if (_hasLine)
+            {
+                WriteWithLine((MOS6551Register)(address & 0x03), value);
+                return;
+            }
             switch ((MOS6551Register)(address & 0x03))
             {
                 case MOS6551Register.Data:
@@ -247,6 +261,7 @@ namespace RetroCore.Chips.MOS.Acia.MOS6551
         // Shared read path. Reading Status clears the IRQ flag (bit 7); peek does not.
         private byte ReadImpl(uint address, bool peek)
         {
+            if (_hasLine) return ReadWithLine((MOS6551Register)(address & 0x03), peek);
             switch ((MOS6551Register)(address & 0x03))
             {
                 case MOS6551Register.Data:
