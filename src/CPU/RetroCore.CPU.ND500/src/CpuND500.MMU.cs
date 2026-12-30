@@ -264,16 +264,6 @@ namespace RetroCore.CPU.ND500
             if (_suppressMmuFaults)
                 return;
 
-            // PAGE-IN COUPLING (RETROCORE_ND500_PAGEIN_COUPLE): invalidate the page-in PTE latch on
-            // EVERY fault. Only the PS_ASI PTE-not-present path re-sets it, immediately after this
-            // call, so a later fault of any OTHER kind cannot leave the servicer gating a parked
-            // process's resume on a STALE PTE recorded by a previous fault. That stale-latch bug
-            // deadlocked the CONVERT-DOM output write: a PST-entry-zero fault on the new output
-            // segment (segment 8 -> PST entry 13, unallocated) was misfiled onto a leftover
-            // PS_ASI segment-1 PTE (0x007FB04A) and parked forever, because that PTE is never
-            // populated. See the trail sintran-monlog-convSF.txt #616-#633 (2026-09-11).
-            LastPageFaultPteAddress = 0;
-
             MmuFaultWhere = where;
             MmuFaultIsWrite = isWrite;
             MmuFaultPsn = (ushort)(psn & 0x1FFF);
@@ -1110,19 +1100,6 @@ namespace RetroCore.CPU.ND500
                     {
                         Logger.Log($"ND-500: MMU: Page not present (ASI, L2={L2_index})", Logger.LogLevel.Warning);
                         SetMmuFault(MM_PFZ2 | (isInstruction ? MM_INST : 0u), isWrite, psn);
-                        // PAGE-IN COUPLING (env-gated at the servicer, RETROCORE_ND500_PAGEIN_COUPLE):
-                        // record THIS fault's PTE physical address so the bridge can gate the parked
-                        // process's resume on the PTE actually becoming present. The guest ND-500
-                        // swapper (PS=3) populates a faulted segment's PTEs in a LATE BATCH, well
-                        // after the faulter (e.g. CONVERT, PS=10) is resumed and re-executes; without
-                        // the gate the faulter re-faults before the populate lands, churns SINTRAN,
-                        // and SINTRAN gives up with NO SUCH PAGE. The address is PHYSICAL so the
-                        // presence re-check is context-free (no need to load the waiter's PS).
-                        // MUST be set AFTER SetMmuFault: SetMmuFault clears the latch on every fault,
-                        // so ONLY this PS_ASI-not-present fault leaves a PTE for the servicer to gate
-                        // on. A PST-entry-zero / PS_ADI / protection fault clears it and registers no
-                        // wait, which fixes the stale-latch deadlock on the CONVERT output segment.
-                        LastPageFaultPteAddress = pageTableAddress + (uint)(L2_index * PageTableEntryStride);
                         TriggerPageFault(virtualAddress, $"PS_ASI PTE not present: L2={L2_index} PTE@0x{(pageTableAddress + (uint)(L2_index * PageTableEntryStride)):X8} PFN=0 (segment {segment}, cap=0x{capability:X4}, psn={psn}, pageTable@0x{pageTableAddress:X8}, isInstruction={isInstruction})");
                         return 0;
                     }
@@ -1319,18 +1296,8 @@ namespace RetroCore.CPU.ND500
         }
 
         /// <summary>
-        /// PAGE-IN COUPLING (RETROCORE_ND500_PAGEIN_COUPLE): the physical address of the PTE that
-        /// most recently raised a PS_ASI page-not-present fault. The servicer bridge reads this at
-        /// trap-sink time to register a wait for the parked faulter, and re-checks presence via
-        /// <see cref="IsPtePresent"/>. Set at the PS_ASI fault site in TranslateThroughPst.
-        /// </summary>
-        public uint LastPageFaultPteAddress { get; private set; }
-
-        /// <summary>
-        /// PAGE-IN COUPLING: true when the PTE at <paramref name="pteAddr"/> is present (PFN != 0).
-        /// This is a PHYSICAL read, so it does not depend on the currently-loaded process's context
-        /// - the bridge uses it to decide whether a parked faulter's page has been populated (by the
-        /// guest swapper's late batch) and can therefore be resumed.
+        /// True when the page table entry at <paramref name="pteAddr"/> is present (PFN != 0).
+        /// This is a physical read, so it does not depend on the address map of the process that is loaded.
         /// </summary>
         public bool IsPtePresent(uint pteAddr) => ReadPageTableEntry(pteAddr).IsValid;
 

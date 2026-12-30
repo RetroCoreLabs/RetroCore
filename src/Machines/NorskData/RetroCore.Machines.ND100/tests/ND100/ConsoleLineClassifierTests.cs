@@ -225,10 +225,12 @@ namespace RetroCore.Machines.ND100.Tests
             var rules = ConsoleLineClassifier.LoadTable(path);
             Assert.That(rules.Count, Is.GreaterThan(20), "the seeded table should carry the measured console shapes");
 
-            // These three fire in EVERY run and were read as noise for seven investigation
+            // These two fire in EVERY run and were read as noise for seven investigation
             // sections. They must stay classified as bugs until BUGS.md says otherwise.
             AssertClassifiedAsBug(rules, "ND-<N> timeout: ACCP was terminated; Microprogram has stopped", "B2");
-            AssertClassifiedAsBug(rules, "> Loading Control Store", "B3");
+            // "> Loading Control Store" stood here as B3 until 2026-12-30: SINTRAN's own code prints
+            // it once as a step of its start sequence, without looking at a stopped clock.
+            Assert.That(rules["> Loading Control Store"].Verdict, Is.EqualTo(ConsoleLineVerdict.Normal));
             AssertClassifiedAsBug(rules, "Not used", "B15");
         }
 

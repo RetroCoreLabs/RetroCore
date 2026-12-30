@@ -247,8 +247,8 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Assert.That(thread.Join(60_000), Is.True);
             Assert.That(console.Typed, Is.EqualTo(new[] { "\x1B", "OPERATOR\r\r", "SET-AVAILABLE\r" }));
             Assert.That(console.Told[0], Is.EqualTo("nd100.console.autologin: armed for user OPERATOR; will log in and run SET-AVAILABLE once SINTRAN is up."));
-            Assert.That(console.Told[1], Is.EqualTo("nd100.console.autologin: SET-AVAILABLE sent - telnet terminals should now accept logins."));
-            Assert.That(console.Told[2], Does.StartWith("console tail: ").And.Contain("ENTER <CR>\nOK<CR>\n@"));
+            Assert.That(console.Told[1], Is.EqualTo("nd100.console.autologin: logged in as OPERATOR, SET-AVAILABLE sent."));
+            Assert.That(console.Told.Count, Is.EqualTo(2), "what the console printed is not shown again");
         }
 
         [Test]

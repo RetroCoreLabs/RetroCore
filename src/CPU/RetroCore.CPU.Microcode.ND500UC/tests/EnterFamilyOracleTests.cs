@@ -522,35 +522,52 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
-        /// KNOWN FUNCTIONAL-CPU DISCREPANCY (adjudicated milestone 9, the
-        /// RET-underflow pattern again): INIT with main demand &gt;= total demand
-        /// and the STO trap DISABLED (TE bit 33B clear). The functional Init.cs
-        /// sets STO and ABORTS the frame build (returns before any write). The
-        /// REAL microcode's 002362B-002365B sub sets S1 bit 33B and - with the
-        /// trap disabled - POPRETs back into the body: the frame IS built and
-        /// INIT completes. Microcode is the authority; this probe goes red the
-        /// day the functional CPU is aligned.
+        /// INIT where the main program wants as much stack as the whole system or more, with the
+        /// stack overflow trap not enabled. The condition is only recorded in status bit 27 and the
+        /// frame is built as usual: a disabled trap has "no effect on program execution"
+        /// (ND-05.009.4, chapter 6, ignorable trap conditions). In the microcode 002362B compares
+        /// the two demands, 002363B clears the bit, 002364B looks at the enable bit and 002365B
+        /// sets the bit and returns to the body at 012607B.
+        /// The bit is "set/reset for each" INIT (6.5, STO), so an old one goes away.
         /// </summary>
-        [Test]
-        public void Init_StoDisabled_BuildsFrameAnyway_KnownFunctionalCpuDiscrepancy_Probe()
+        [TestCase(31, 2, true)]
+        [TestCase(31, 31, true)]
+        [TestCase(30, 31, false)]
+        public void Init_StackOverflowTrapNotEnabled_BuildsTheFrame(int mainDemand, int totalDemand, bool overflow)
         {
+            const uint Untouched = 0xDEADBEEF;
             byte[] code =
             {
                 0xDC,
                 (byte)(NewFrame >> 24), (byte)(NewFrame >> 16), (byte)(NewFrame >> 8), (byte)(NewFrame & 0xFF),
-                0x1F,                   // main demand 31
-                0x02,                   // total demand 2 (main >= total -> STO)
+                (byte)mainDemand,
+                (byte)totalDemand,
             };
-            OracleState seed = new OracleState { B = OldB, Tos = Tos };
-            OracleRunner.Result r = OracleRunner.RunBoth(code, seed, null, null,
-                functionalInstructions: 1, microCompletions: 1);
-            Assert.That(r.Outcome, Is.EqualTo(OracleRunner.Outcome.Diverge),
-                "expected the adjudicated STO-disabled divergence - if this MATCHES, the functional CPU was aligned: retire this probe");
-            // The microword side's own semantics, pinned hard: frame built anyway.
-            Assert.That(r.Micro!.B, Is.EqualTo(NewFrame), "micro: B := bottom despite STO");
-            Assert.That(r.Micro.Tos, Is.EqualTo(NewFrame + 2), "micro: TOS := bottom + total");
-            // Functional: aborted before any register commit.
-            Assert.That(r.Functional!.B, Is.EqualTo(OldB), "functional: aborted - B untouched");
+            OracleState seed = new OracleState { L = 0x1234, B = OldB, Tos = Tos };
+            OracleRunner.MemCell[] memory =
+            {
+                new OracleRunner.MemCell(NewFrame, 4, Untouched),
+                new OracleRunner.MemCell(NewFrame + 4, 4, Untouched),
+                new OracleRunner.MemCell(NewFrame + 8, 4, Untouched),
+            };
+
+            uint status = 0;
+            OracleState end = OracleRunner.RunMicroOnly(code, seed, memory, memory, out uint[] frame,
+                microSetup: cpu => cpu.Regs.S1 |= overflow ? 0u : (uint)S1Status.StackOverflow,
+                microInspect: cpu => status = cpu.Regs.S1);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(end.B, Is.EqualTo(NewFrame), "B is the bottom of the stack");
+                Assert.That(end.Tos, Is.EqualTo(NewFrame + (uint)totalDemand), "TOS is bottom + total demand");
+                Assert.That(end.L, Is.Zero, "L is cleared");
+                Assert.That(frame[0], Is.Zero, "PREVB is cleared");
+                Assert.That(frame[1], Is.Zero, "RETA is cleared");
+                Assert.That(frame[2], Is.EqualTo(NewFrame + (uint)mainDemand), "SP is bottom + main demand");
+                Assert.That((status & (uint)S1Status.StackOverflow) != 0, Is.EqualTo(overflow), "stack overflow bit");
+            });
+            OracleRunner.Result both = OracleRunner.RunBoth(code, seed, memory, memory);
+            Assert.That(both.Outcome, Is.EqualTo(OracleRunner.Outcome.Match), both.Diff);
         }
     }
 }

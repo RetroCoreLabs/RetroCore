@@ -65,11 +65,6 @@ namespace RetroCore.CPU.ND500.Servicer
                 mms = (cpu.MmuFaultIsWrite ? 0xA0000000u : 0x80000000u) | cpu.MmuFaultWhere;
                 psn = cpu.MmuFaultPsn;
             }
-            // PAGE-IN COUPLING (HOOK 2): register the PTE this process is parking on, BEFORE
-            // SaveLoadedProcessContextOnStop below - that saves the context via a translating write
-            // which can overwrite the MMU's LastPageFaultPteAddress latch. No-op unless the coupling
-            // env var is set and the latch holds a real PS_ASI not-present address.
-            RegisterPageinWait();
             // Record the CPU's park state around the answer. The domain's first fetch page-faults
             // (correct - demand paging), we report it, and then a SECOND identical fault arrives
             // with NO SINTRAN message between the two. The run loop honours StopMode.WAIT, so

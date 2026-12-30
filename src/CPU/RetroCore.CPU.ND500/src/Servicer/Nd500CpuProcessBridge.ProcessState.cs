@@ -289,11 +289,6 @@ namespace RetroCore.CPU.ND500.Servicer
             SaveTravelState(_loadedX5Cpu);   // the next message for it may go to another CPU
             NoteMonCall($"  CONTEXT SAVE X5CPU={_loadedX5Cpu} P=0x{overrideP ?? cpu.regs.PC:X8} "
                 + $"(regs.PC=0x{cpu.regs.PC:X8} P1=0x{cpu.Registers.P1:X8} retry={retryFaultingInstruction}) ({why})");
-            // PAGE-IN COUPLING (HOOK 4): a process just stopped - re-check parked faulters. When the
-            // guest swapper stops after its late populate burst, any waiter whose PTE is now present
-            // has its wait cleared so its next 3TRACO resumes cleanly; a wait whose PTE never appears
-            // times out (bound) and falls back to the old resume. Context-switch-free, safe here.
-            RecheckPageinWaits();
         }
 
         /// <summary>

@@ -66,6 +66,11 @@ namespace RetroCore.CPU.ND500.Tests.nd500if
         /// <summary>Where the local-short operand's B base points.</summary>
         private const uint BReg = Base + 0x200;
 
+        // The idle loop, 011014B to 011021B, and 011377B, where a started process loads DP from P and starts the prefetch.
+        private const int IdleLow = 0x120C;
+        private const int IdleHigh = 0x1211;
+        private const int DispatchEntry = 0x12FF;
+
         private CpuND500UC _cpu = null!;
         private ArrayMicroMemory _mem = null!;
 
@@ -73,8 +78,7 @@ namespace RetroCore.CPU.ND500.Tests.nd500if
         public void Setup()
         {
             ControlStore cs = new ControlStore();
-            cs.LoadImage(System.IO.Path.Combine(
-                TestContext.CurrentContext.TestDirectory, "MC", "CONT-STORE-10611.DATA"));
+            cs.LoadImage(TestDataFiles.Require("Nd500Microcode", "CONT-STORE-10611.DATA"));
             _cpu = new CpuND500UC(cs);
             _mem = new ArrayMicroMemory(0x40000);
             _cpu.Memory = _mem;
@@ -105,55 +109,38 @@ namespace RetroCore.CPU.ND500.Tests.nd500if
         }
 
         /// <summary>
-        /// THE MEASUREMENT. Decode a single-memory-operand `ote1=:` and read
-        /// both EA latches at the point 012471B's `PASSAA AA,EA2` would fire.
+        /// Runs `ote1=:` with one operand in memory and reads EA2 where 012471B writes through it (PASSAA AA,EA2), and the cell itself.
         /// </summary>
+        /// <remarks>
+        /// An earlier version read both latches right after the decode, which is when the first fetch unit (Prefetch500) worked out the operand.
+        /// The operand comes with the PRF,PCONT of 012470B, one word before 012471B, and that is what the new unit (PrefetchBoard) does.
+        /// </remarks>
         [Test]
-        public void Ote1Store_DecodeMustLatchEa2_BecauseTheBodyHasNoOrbToLoadIt()
+        public void Ote1Store_WritesThroughEa2_WhichThePcontHasLoaded()
         {
             // FD C5 = ote1=:, then ONE local-short operand byte.
             // Address code 0x40-0x7F: ea = (B) + (code & 0x3F) * 4.
             // 0x44 -> ea = B + 0x10. Three bytes total, which matches the
             // measured length on the functional lane (080047A9 -> 080047AC).
             const byte localShort = 0x44;
-            uint expectedEa = BReg + 0x10;
+            const uint expectedEa = BReg + 0x10;
+            const uint enabled = 0x12345678;
 
-            Poke(Base + 0x20, 0xFD, 0xC5, localShort);
-
-            _cpu.Reset();
-            _cpu.Memory = _mem;
-            _cpu.Prefetch.Memory = _mem;
+            Poke(Base + 0x20, 0xFD, 0xC5, localShort, 0x03);
+            Poke(0x74, 0x12, 0x34, 0x56, 0x78);             // OTE1 of process 0, at 164B in its control block
+            Assert.That(_cpu.RunUntil(IdleLow, IdleHigh, 200), Is.True, "the start-up must reach IDLE");
             _cpu.Regs.B = BReg;
-            _cpu.Regs.Dp = Base + 0x20;
-
-            // Clear both latches so anything found in them came from THIS decode.
+            _cpu.Regs.P = Base + 0x20;
             _cpu.Regs.Ea1 = 0;
             _cpu.Regs.Ea2 = 0;
+            _cpu.State.Mpc = DispatchEntry;
 
-            _cpu.Prefetch.Start(0x140);         // 000500B, the ote1=: entry
-            _cpu.Prefetch.MarkDispatched();
+            Assert.That(_cpu.RunUntil(0x1539, 0x1539, 400), Is.True, "012471B must be reached");
+            Assert.That(_cpu.Regs.Ea2, Is.EqualTo(expectedEa), "EA2 must hold the operand's address: 012471B writes through it");
 
-            TestContext.WriteLine($"expected operand EA = 0x{expectedEa:X8}");
-            TestContext.WriteLine($"after decode+dispatch: EA1=0x{_cpu.Regs.Ea1:X8} "
-                + $"EA2=0x{_cpu.Regs.Ea2:X8}");
-
-            Assert.That(_cpu.Prefetch.HasInstruction, Is.True, "the decode must have produced an instruction");
-
-            // EA1 first - if this is wrong the operand itself was mis-decoded
-            // and the EA2 question does not even arise yet.
-            Assert.That(_cpu.Regs.Ea1, Is.EqualTo(expectedEa),
-                "EA1 must hold the operand's effective address after decode");
-
-            // THE PREDICTION. 012471B writes through EA2 and nothing in the
-            // body loads it, so decode must. If this fails with EA2 == 0 the
-            // write goes to a stale address - and it does so for all EIGHT
-            // instructions in the 012455B-012464B fan-in, not just this one.
-            Assert.That(_cpu.Regs.Ea2, Is.EqualTo(expectedEa),
-                $"EA2 must ALSO hold the operand's EA: 012471B is "
-                + "`MEM,WR4 ... PASSAA AA,EA2` and the body 012465B-012471B contains no "
-                + "ORB to load a latch, so decode is the only thing that can. A stale "
-                + "EA2 here means ote1/ote2/cte1/cte2/mte1/mte2/temm1/temm2 all write "
-                + "to the wrong address");
+            _cpu.Tick();
+            _cpu.Tick();
+            Assert.That(_mem.Read(expectedEa, 4), Is.EqualTo(enabled), "OTE1 must be in the operand");
         }
     }
 }

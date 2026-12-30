@@ -202,6 +202,26 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// A store and an increment through the prefix. The page of the alternative domain is not in the translation
+        /// buffer: the walker takes its ALT arm, and the instruction starts again and writes once.
+        /// </summary>
+        /// <param name="code">W1 =: or W INCR.</param>
+        /// <param name="expected">The word in the alternative domain afterwards.</param>
+        [TestCase((byte)0x20, 0x11111111u)]
+        [TestCase((byte)0x4F, AltValue + 1)]
+        public void Real3Start_AltPrefix_Writes(byte code, uint expected)
+        {
+            CpuND500UC cpu = ActivatedStart([code, 0xC8, 0xC4, 0x00, 0x00, 0x20, 0x20, 0x00], paramPermit: true,
+                out Nd3022Model nd3022, out ArrayMicroMemory mem);
+            RunToIdle(cpu);
+            Assert.That(mem.Read(AltLoadPhys, 4), Is.EqualTo(expected));
+            Assert.That(cpu.Regs.Dmm.TsbMisses, Is.EqualTo(1), "one miss");
+            Assert.That(cpu.ExecCount[0x1442], Is.GreaterThan(0), "012102B: the ALT arm");
+            Assert.That(cpu.Prefetch.Board.OperandInstructionsTaken, Is.EqualTo(2), "started again on the new unit");
+            Assert.That(nd3022.Nd100Memory[MsgBase + 14], Is.EqualTo((ushort)0x21), "TRAPN 41B, the end of the program");
+        }
+
+        /// <summary>
         /// ALT PROTECT through the prefix: an alternative capability WITHOUT
         /// parameter access (bit 14 PAC - ND-05.009.4 §5 "Bit 14 indicates
         /// whether routines in other domains may refer to this segment through
@@ -291,33 +311,31 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
             Assert.That(dmm.TsbMisses, Is.EqualTo(missesBefore),
                 "BOTH accesses hit: the pointer cell in CED, the operand EA probe in CAD");
-            Assert.That(cpu.Prefetch.OperandIsMemory, Is.True);
-            Assert.That(cpu.Prefetch.OperandAddress, Is.EqualTo(DataLa),
+            Assert.That(cpu.Prefetch.Board.OperandInMemory, Is.True);
+            Assert.That(cpu.Regs.Ea1, Is.EqualTo(DataLa),
                 "the indirect pointer resolved through the CURRENT domain");
         }
 
         /// <summary>
         /// "Alternative addressing is illegal for register addressing and
         /// constant operand addressing" (§8.14) = an IOS trap (status bit 34,
-        /// §6.2 - NOT modeled in this engine). The decoder must SURFACE that,
-        /// never silently drop the prefix.
+        /// §6.2). The prefetch raises it with the command that presents the operand;
+        /// IllegalOperandTests runs whole instructions.
         /// </summary>
         [Test]
-        public void AltPrefix_OnRegisterOrConstantOperand_Throws()
+        public void AltPrefix_OnRegisterOrConstantOperand_Traps()
         {
-            Assert.Throws<NotImplementedException>(
-                () => RunDecode(new byte[] { 0x0C, 0xC8, 0xD1 }),
+            Assert.That(RunDecode(new byte[] { 0x0C, 0xC8, 0xD1 }), Is.EqualTo(1u << 2),
                 "ALT(register) is an IOS trap - must not decode silently");
-            Assert.Throws<NotImplementedException>(
-                () => RunDecode(new byte[] { 0x0C, 0xC8, 0x05 }),
+            Assert.That(RunDecode(new byte[] { 0x0C, 0xC8, 0x05 }), Is.EqualTo(1u << 2),
                 "ALT(short constant) is an IOS trap");
-            Assert.Throws<NotImplementedException>(
-                () => RunDecode(new byte[] { 0x0C, 0xC8, 0xC8, 0xC4, 0, 0, 0x20, 0x20 }),
+            Assert.That(RunDecode(new byte[] { 0x0C, 0xC8, 0xC8, 0xC4, 0, 0, 0x20, 0x20 }), Is.EqualTo(1u << 2),
                 "a doubled ALT prefix is illegal (§8.14 'does not contain a new ALT ... prefix')");
         }
 
-        /// <summary>Decodes one macro instruction at 0x200 with paging off.</summary>
-        private static void RunDecode(byte[] program)
+        /// <summary>Decodes one macro instruction at 0x200 with paging off and presents its operand.</summary>
+        /// <returns>The second status register.</returns>
+        private static uint RunDecode(byte[] program)
         {
             CpuND500UC cpu = new CpuND500UC(TestImage.LoadStore());
             cpu.Reset();
@@ -331,6 +349,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             cpu.Regs.Dp = 0x200;
             cpu.Prefetch.Memory = mem;      // PRF,START normally copies this from CpuND500UC.Memory
             cpu.Prefetch.Start(0);          // csAddress is diagnostic; the fetch address is DP
+            cpu.Prefetch.Board.Present(out _);
+            return cpu.Regs.S2;
         }
 
         // ───────────────────────── the oracle ─────────────────────────
@@ -461,6 +481,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             cpu.Regs.Dp = 0x200;
             cpu.Prefetch.Memory = mem;      // PRF,START normally copies this from CpuND500UC.Memory
             cpu.Prefetch.Start(0);          // csAddress is diagnostic; the fetch address is DP
+            cpu.Prefetch.Board.Present(out _);      // the PRF,EOP of the instruction before does this
             return cpu.Prefetch.ReadOperandB(0);
         }
     }

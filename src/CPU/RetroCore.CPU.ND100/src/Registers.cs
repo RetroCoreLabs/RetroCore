@@ -96,7 +96,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// Update the STS register from an 8 byte value
         /// </summary>
-        /// <param name="b"></param>
+        /// <param name="bits">The new low byte of the register.</param>
         /// <returns></returns>
         public void WriteBits(byte bits)
         {
@@ -1183,9 +1183,9 @@ namespace RetroCore.CPU.ND100
 
         #region Internal Interrupt Registers
 
-        /// <summary>
-        /// IED - Internal Interrupt Detect
-        /// </summary>
+        // <summary>
+        // IED - Internal Interrupt Detect
+        // </summary>
         //public int IED { get; set; } // Use IID instead
 
         /// <summary>

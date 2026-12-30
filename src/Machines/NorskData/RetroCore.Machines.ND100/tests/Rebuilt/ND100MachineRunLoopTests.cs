@@ -133,27 +133,5 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Assert.That(rtc.Read(RtcReadStatus) & RtcReadyForTransfer, Is.EqualTo(RtcReadyForTransfer),
                 "the pulse comes with the instruction that completes the period");
         }
-
-        /// <summary>
-        /// The ND-500 page wait trial gets its call from the scheduler, once every 512 instructions
-        /// (the rate the ND-100 CPU made it at itself until 2026-12-29), however many ND-500s are
-        /// attached. When the trial is off, which is the normal case, there is no call at all.
-        /// </summary>
-        [Test]
-        public void PageWaitTrial_IsCalledEvery512Instructions_AndOnlyWhenSwitchedOn()
-        {
-            StartJumpToSelf();
-            _machine.RegisterNd500PageWaitClock(trialIsOn: false);
-            long before = Nd500CpuProcessBridge.s_pollCallCount;
-            _machine.Run(5120);
-            Assert.That(Nd500CpuProcessBridge.s_pollCallCount - before, Is.EqualTo(0), "trial off");
-
-            _machine.RegisterNd500PageWaitClock(trialIsOn: true);
-            _machine.RegisterNd500PageWaitClock(trialIsOn: true);   // a second ND-500
-            _machine.Run(1);   // the scheduler calls a new part once at its first tick, and then at its own rate
-            before = Nd500CpuProcessBridge.s_pollCallCount;
-            _machine.Run(5120);
-            Assert.That(Nd500CpuProcessBridge.s_pollCallCount - before, Is.EqualTo(10), "5120 instructions, one call for each 512");
-        }
     }
 }

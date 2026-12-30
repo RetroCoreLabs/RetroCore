@@ -29,7 +29,7 @@
 // and compared with the tables as they stand in MPM, which is what decides
 // (a) legitimate versus (b) engine defect.
 //
-// Opt-in exactly like Nd500UCSintranBootTests: ND500UC_BOOT=1 plus a pack.
+// Explicit, exactly like Nd500UCSintranBootTests: it only runs when it is asked for by name.
 // ============================================================================
 
 using System.Text;
@@ -47,14 +47,12 @@ namespace RetroCore.CPU.ND500.Tests
     [Category("ND500")]
     [Category("ND500IF")]
     [Category("Microword")]
+    [Explicit("Long-running full-system boot: starts SINTRAN III L from the BIGDISK0 disk image with the ND-500 microcode CPU")]
     public class Nd500UCSwapperPageFaultTraceTests
     {
-        /// <summary>Opt-in switch for the long boot run: set ND500UC_BOOT=1.</summary>
-        private static bool OptedIn =>
-            Environment.GetEnvironmentVariable("ND500UC_BOOT") == "1";
-
+        // The pack with the ND-500 monitor and the 144-bit microcode on it; see Nd500UCSintranBootTests.
         private static readonly string ImagePath =
-            Environment.GetEnvironmentVariable("RETROCORE_BIGDISK0L") ?? @"D:\BIGDISK0-L.IMG";
+            Environment.GetEnvironmentVariable("RETROCORE_BIGDISK0L") ?? Path.Combine(TestDataFiles.Folder("NdHardDisks"), "BIGDISK0-L-CPUSTAT.IMG");
 
         private const char ESC = (char)0x1B;
 
@@ -195,10 +193,8 @@ namespace RetroCore.CPU.ND500.Tests
         [SetUp]
         public void Setup()
         {
-            if (!OptedIn)
-                Assert.Ignore("Long-running SINTRAN boot diagnostic - set ND500UC_BOOT=1 and RETROCORE_BIGDISK0L.");
             if (!File.Exists(ImagePath))
-                Assert.Ignore($"SINTRAN SMD image not found at '{ImagePath}'. Skipping.");
+                Assert.Fail($"SINTRAN SMD image not found at '{ImagePath}'. " + TestDataFiles.ClosingSentence);
 
             Numeric.currentNumericPresentation = Numeric.NumericPresentation.Octal;
             Logger.SetLogLevel(Logger.LogLevel.Error);
@@ -213,7 +209,7 @@ namespace RetroCore.CPU.ND500.Tests
             _machine.CreateAndRegisterDevice("TERM", 7);
 
             ControlStore bootCs = new ControlStore();
-            bootCs.LoadImage(Path.Combine(TestContext.CurrentContext.TestDirectory, "MC", "CONT-STORE-10611.DATA"));
+            bootCs.LoadImage(TestDataFiles.Require("Nd500Microcode", "CONT-STORE-10611.DATA"));
             _adapter = _nd500if.AttachMicrowordCpu(new CpuND500UC(bootCs));
 
             // THE HOOK: wrap the adapter's MpmMicroMemory. Prefetch500 picks the

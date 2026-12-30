@@ -10,7 +10,7 @@
 #   src/docs/dap-cpu-tails/<CPU_FOLDER>.md
 #
 # Output:
-#   Nuget/RetroCore.CPU.<CPU_FOLDER>/DAP.md
+#   src/CPU/RetroCore.CPU.<CPU_FOLDER>/DAP.md
 #
 # Usage:
 #   pwsh src\eng\scripts\expand-dap-doc.ps1                # regenerate all CPUs
@@ -23,16 +23,21 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$RepoRoot = Resolve-Path (Join-Path $PSScriptRoot '..\..')
+# The repository root, three folders above this script (src/eng/scripts): the paths below start with src.
+$RepoRoot = Resolve-Path (Join-Path $PSScriptRoot '..\..\..')
 $TemplatePath = Join-Path $RepoRoot 'src\docs\dap-cpu-template.md'
 $TailsDir     = Join-Path $RepoRoot 'src\docs\dap-cpu-tails'
+$SharedRegisterWatchPath = Join-Path $RepoRoot 'src\docs\dap-cpu-register-watch.md'
+
+# The data breakpoint row of the command table that most CPUs share.
+$SharedDataBreakpointRow = '| `dataBreakpointInfo` / `setDataBreakpoints` | ✅ | CPU register watches (`reg:NAME` dataId + optional condition); memory watchpoints where the bus raises access events. See §7.1. |'
 
 if (-not (Test-Path $TemplatePath)) {
     throw "Template not found: $TemplatePath"
 }
 
 # Catalogue of CPUs known to support DAP. The CpuFolder is the path segment
-# under Nuget/RetroCore.CPU.<X>/; everything else is metadata
+# under src/CPU/RetroCore.CPU.<X>/; everything else is metadata
 # substituted into the template's {{placeholders}}.
 $cpus = @(
     @{
@@ -85,6 +90,7 @@ $cpus = @(
     },
     @{
         CpuFolder           = 'MC68K'
+        DataBreakpointRow   = '| `dataBreakpointInfo` / `setDataBreakpoints` | ✅ | Memory watchpoints (physical) **and** CPU register watches (`reg:NAME` dataId + optional condition). See §7.1. |'
         CpuName             = 'Motorola MC68000'
         CpuPackage          = 'RetroCore.CPU.MC68K'
         CpuClass            = 'MC68KCpu'
@@ -114,7 +120,7 @@ foreach ($entry in $cpus) {
     $tail = Get-Content -Path $tailPath -Raw
 
     # Count integration tests by counting [Test] attributes in the DapIntegration folder.
-    $cpuRoot = Join-Path $RepoRoot ("Nuget\" + $entry.CpuPackage)
+    $cpuRoot = Join-Path $RepoRoot ("src\CPU\" + $entry.CpuPackage)
     $dapTestsDir = Join-Path $cpuRoot 'tests\DapIntegration'
     $testCount = 0
     if (Test-Path $dapTestsDir) {
@@ -137,6 +143,16 @@ foreach ($entry in $cpus) {
     $body = $body.Replace('{{RETURN_INSTRUCTIONS}}', $entry.ReturnInstructions)
     $body = $body.Replace('{{ENDIANNESS}}',          $entry.Endianness)
     $body = $body.Replace('{{TEST_COUNT}}',          $testCount.ToString())
+
+    # The row of the command table for data breakpoints: one shared text, unless the CPU's
+    # catalogue entry gives its own (DataBreakpointRow).
+    $dataRow = if ($entry.ContainsKey('DataBreakpointRow')) { $entry.DataBreakpointRow } else { $SharedDataBreakpointRow }
+    $body = $body.Replace('{{DATA_BREAKPOINT_ROW}}', $dataRow)
+
+    # Section 7.1, register watches: the CPU's own text when it has a file for it, else the shared one.
+    $ownWatchPath = Join-Path $TailsDir "$folder.register-watch.md"
+    $watchPath = if (Test-Path $ownWatchPath) { $ownWatchPath } else { $SharedRegisterWatchPath }
+    $body = $body.Replace('{{REGISTER_WATCH}}', (Get-Content -Path $watchPath -Raw).TrimEnd())
 
     # Strip the template header comment block (the developer-facing notes about
     # placeholders) from the rendered output — the rendered DAP.md is for

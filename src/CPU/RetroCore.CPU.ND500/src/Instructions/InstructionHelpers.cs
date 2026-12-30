@@ -91,6 +91,49 @@ namespace RetroCore.CPU.ND500
             return true;
         }
 
+        /// <summary>
+        /// ND-05.009.4 14.1 ADDRESSING OUTSIDE STRINGS for a string instruction that goes on after
+        /// it: SCOPA (14.12) and SCOPT (14.13), where a string that is addressed outside its length
+        /// counts as pad bytes only, and SSPAR (14.19), which finds nothing to set parity in.
+        /// </summary>
+        /// <remarks>
+        /// 14.12: "The pointer registers are unmodified. In either case a descriptor-range trap
+        /// condition arises." The status bit is set and the instruction goes on, unless the trap is
+        /// enabled: then the control store (CONT-STORE-10611) goes to the trap entry 000627B from
+        /// the word that sets DR (004364B, 004367B and 005236B in SCOPA; 004430B, 004433B and
+        /// 005236B in SCOPT; 005236B in SSPAR), before anything is compared or written.
+        /// </remarks>
+        /// <param name="outside">
+        /// True when an operand is addressed outside its string.
+        /// </param>
+        /// <param name="descAddress">
+        /// Address of the descriptor that is outside (for the trap).
+        /// </param>
+        /// <param name="indexRegister">
+        /// 1 for I1, 2 for I2 (for the trap).
+        /// </param>
+        /// <param name="index">
+        /// The pointer value (for the trap).
+        /// </param>
+        /// <param name="count">
+        /// The string length (for the trap).
+        /// </param>
+        /// <returns>
+        /// True when the instruction must stop, with the pointers and the data status as they were.
+        /// </returns>
+        private bool StringOutsideStops(bool outside, uint descAddress, byte indexRegister,
+            uint index, uint count)
+        {
+            if (cpu.InstructionAborted)
+                return true;
+            if (!outside)
+                return false;
+
+            bool drEnabled = cpu.IsIgnorableTrapEnabled((ulong)CpuND500.TrapCondition.DR);
+            cpu.TrapDescriptorRange(regs.PC, descAddress, indexRegister, index, count);
+            return drEnabled || cpu.InstructionAborted;
+        }
+
         #region String / array descriptor helpers
 
         /// <summary>

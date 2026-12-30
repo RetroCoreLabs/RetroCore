@@ -34,12 +34,6 @@
     <!-- The processor's own instruction list, not the assembler's older one of the same name. -->
     <None Include="..\src\Instructions\instructions.json" Link="instructions.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
-  <!-- Not in the build: the tests of the processor that runs the ND-500's real microcode (out of scope for now, plan
-       decision 79). -->
-  <ItemGroup>
-    <Compile Remove="nd500if\Nd500UC*.cs" />
-    <Compile Remove="nd500if\DispatchMapStaticTests.cs" />
-  </ItemGroup>
   <ItemGroup>
     <Compile Include="..\..\..\eng\test-helpers\DebuggerNeedsCheck.cs" Link="Helpers\DebuggerNeedsCheck.cs" />
   </ItemGroup>

@@ -294,7 +294,7 @@ namespace RetroCore.Machines.ND100
                 }
                 else if (word.StartsWith("--net=", StringComparison.OrdinalIgnoreCase))
                 {
-                    // ETH / ETHHLE host network (shared path, LanceHostLink.SpecHelp lists every value)
+                    // ETH host network (shared path, LanceHostLink.SpecHelp lists every value)
                     netSpec = word.Substring(6);
                     if (string.IsNullOrEmpty(netSpec))
                     {
@@ -384,10 +384,9 @@ namespace RetroCore.Machines.ND100
             string message;
             bool attached;
             if (card is NDBusEthernetII ethernet) attached = ethernet.AttachNetwork(netSpec, out message);
-            else if (card is NDBusEthernetIIShared ethernetWithoutFirmware) attached = ethernetWithoutFirmware.AttachNetwork(netSpec, out message);
             else
             {
-                ctx.Output.WriteLine("Note: --net only applies to ETH and ETHHLE; ignored");
+                ctx.Output.WriteLine("Note: --net only applies to ETH; ignored");
                 return false;
             }
 

@@ -64,9 +64,9 @@ namespace RetroCore.CPU.ND500.Tests
             nd500IF = new NDBusND500IF(thumbwheel: 0);
 
             // The engine executes the REAL control store (PACKED18, parity-checked
-            // at load; the image is linked into the test output under MC\).
+            // at load; the image is in the test data folder).
             ControlStore cs = new ControlStore();
-            cs.LoadImage(System.IO.Path.Combine(TestContext.CurrentContext.TestDirectory, "MC", "CONT-STORE-10611.DATA"));
+            cs.LoadImage(TestDataFiles.Require("Nd500Microcode", "CONT-STORE-10611.DATA"));
             adapter = nd500IF.AttachMicrowordCpu(new CpuND500UC(cs));
         }
 

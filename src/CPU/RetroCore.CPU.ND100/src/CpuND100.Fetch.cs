@@ -16,7 +16,9 @@ namespace RetroCore.CPU.ND100
         /// Fetch an ND instruction from the given address
         /// </summary>
         /// <param name="address">Virtual Memory address </param>
-        /// <param name="safeToCalcIndirectEA">Calculate Effective Address - Default YES for making dissasembling easier. When executing code, this must be false to avoid SINTRAN crash</param>
+        /// <remarks>
+        /// safeToCalcIndirectEA of <see cref="CreateInstruction"/>: Calculate Effective Address - Default YES for making dissasembling easier. When executing code, this must be false to avoid SINTRAN crash
+        /// </remarks>
         /// <returns></returns>
         public FetchedInstruction FetchInstruction(uint address)
         {
@@ -220,6 +222,7 @@ namespace RetroCore.CPU.ND100
         /// For dissasembling it can be done when the opcode is loaded.
         /// </summary>
         /// <param name="di"></param>
+        /// <param name="safeToLoadIndirectEA">True to read the pointer of an indirect address now; false leaves it until PC has been updated.</param>
         internal void CalcEffectiveAddr(FetchedInstruction di, bool safeToLoadIndirectEA)
         {
             uint PC = di.StartAddress;

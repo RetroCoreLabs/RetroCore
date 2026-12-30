@@ -57,9 +57,6 @@ namespace RetroCore.Buses.NDBus
 					if (isFinished) statusRegister |= (ushort)StatusRegisterBits.ND500Finished;
 					if (isLocked) statusRegister |= (ushort)StatusRegisterBits.InterfaceLocked;
 					*/
-                    // (The page-in coupling poll driver was here on the READ, but status-register READS
-                    // go silent once the bridge phase ends - see the WRITE-path hook in Write(), which
-                    // fires continuously through the swapper spin.)
                     value = (ushort)statusRegister;
                     break;
 
@@ -146,12 +143,6 @@ namespace RetroCore.Buses.NDBus
             // Bug B trace (opt-in): every IOX write, with the pre-write mode/lock context.
             // STATUS shown via the [Flags] enum ToString so the bits are human-readable (Ronny's ask).
             Trace3022($"W {r}(offs{address})=0x{value:X4} [lock={(isLocked ? 1 : 0)} test={(isTestMode ? 1 : 0)} STATUS=0x{(ushort)statusRegister:X4} ({statusRegister})]");
-
-            // NOTE: a page-in coupling poll driver was here (on the station WRITE), but MEASURED that the
-            // ND-100's spin-phase writes bypass this Write() - 17,294 writes ran to instr #1.88M without
-            // ever reaching here - so the write path is NOT a reliable coupling driver during the swapper
-            // spin. The demand-zero fallback is now driven from the ND-100 INSTRUCTION LOOP
-            // (CpuND100.ExecuteOneClockCycleImpl, every 512 instrs), which keeps running to the end.
 
             switch (r)
             {

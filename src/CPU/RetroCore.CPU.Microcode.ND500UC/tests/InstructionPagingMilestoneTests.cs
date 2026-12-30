@@ -261,6 +261,78 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// A conditional jump whose displacement is on the next page. The prefetch reads the displacement
+        /// when the microword gives PRF,CEOPT or PRF,CEOPF, so the page miss comes after the instruction
+        /// has begun. The page is looked up, the jump starts again at its own address, and the
+        /// jump is taken once: W1 gets 2 and 5 but not the 30 that is jumped over.
+        /// </summary>
+        [TestCase(false, 0x7FDu)]
+        [TestCase(true, 0x7FDu)]
+        [TestCase(true, 0x7FCu)]
+        public void Straddle_JumpDisplacementOnTheNextPage(bool halfword, uint offset)
+        {
+            // IF -K GO; K is 0.
+            byte[] program = halfword
+                ? [0x54, 0x02, 0xD3, 0x00, 0x06, 0x54, 0x1E, 0x03, 0x54, 0x05, 0x00]
+                : [0x54, 0x02, 0xD2, 0x05, 0x54, 0x1E, 0x03, 0x54, 0x05, 0x00];
+            CpuND500UC cpu = ActivatedStart(program, mapProgramPage: true,
+                out Nd3022Model nd3022, out _, programOffset: offset, mapSecondPage: true);
+
+            RunToIdle(cpu);
+
+            Assert.That(cpu.Regs.X[0], Is.EqualTo(0x11111111u + 7), "W1");
+            Assert.That(cpu.Regs.Imm.TsbMisses, Is.EqualTo(2), "one miss for each page");
+            Assert.That(nd3022.Nd100Memory[MsgBase + 14], Is.EqualTo((ushort)0x21), "TRAPN: the 00 at the end");
+            Assert.That(cpu.Prefetch.Board.JumpsTaken, Is.GreaterThan(0), "jumps on the new unit");
+        }
+
+        /// <summary>
+        /// IF -ST GO with the bit number through a descriptor and the displacement on the next page. The jump starts again,
+        /// and the index register is stepped once.
+        /// </summary>
+        [Test]
+        public void Straddle_DescriptorAndDisplacementOnTheNextPage()
+        {
+            // IF -ST GO DESC(2F00H)(R3); the element says bit 8, K, which is 0.
+            byte[] program = [0xFD, 0x65, 0xF2, 0xC4, 0x00, 0x00, 0x2F, 0x00, 0x0C, 0x54, 0x1E, 0x03, 0x54, 0x05, 0x00];
+            CpuND500UC cpu = ActivatedStart(program, mapProgramPage: true,
+                out _, out ArrayMicroMemory mem, programOffset: 0x7F8, mapSecondPage: true);
+            mem.Write(0x2F00, 4, 2);                   // with one element K would be set: it is the last
+            mem.Write(0x2F04, 4, 0x2F10);
+            mem.Write(0x2F10, 1, 8);
+
+            RunToIdle(cpu);
+
+            Assert.That((cpu.Regs.X[0], cpu.Regs.X[2]), Is.EqualTo((0x11111111u + 5, 1u)), "W1 and the index");
+            Assert.That(cpu.Prefetch.Board.JumpsTaken, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// A loop whose displacement is on the next page. The microprogram stores the index in the word after the one
+        /// that takes the displacement, so the page miss must stop that word: W1 is stepped once, gets 5 added and not
+        /// the 30 that is jumped over.
+        /// </summary>
+        [TestCase(false, 0x7FCu)]
+        [TestCase(true, 0x7FCu)]
+        [TestCase(true, 0x7FBu)]
+        public void Straddle_LoopDisplacementOnTheNextPage(bool halfword, uint offset)
+        {
+            // W LOOPD W1,W2; W2 is 0.
+            byte[] program = halfword
+                ? [0xFD, 0x2A, 0xD0, 0xD1, 0x00, 0x09, 0x54, 0x1E, 0x03, 0x54, 0x05, 0x00]
+                : [0xFD, 0x25, 0xD0, 0xD1, 0x08, 0x54, 0x1E, 0x03, 0x54, 0x05, 0x00];
+            CpuND500UC cpu = ActivatedStart(program, mapProgramPage: true,
+                out Nd3022Model nd3022, out _, programOffset: offset, mapSecondPage: true);
+
+            RunToIdle(cpu);
+
+            Assert.That(cpu.Regs.X[0], Is.EqualTo(0x11111111u - 1 + 5), "W1");
+            Assert.That(cpu.Regs.Imm.TsbMisses, Is.EqualTo(2), "one miss for each page");
+            Assert.That(nd3022.Nd100Memory[MsgBase + 14], Is.EqualTo((ushort)0x21), "TRAPN: the 00 at the end");
+            Assert.That(cpu.Prefetch.Board.JumpsTaken, Is.GreaterThan(0), "jumps on the new unit");
+        }
+
+        /// <summary>
         /// THE BOOT'S CASE: a straddling instruction whose second page cannot
         /// be mapped by the walker at all (zero index entry), so the decode is
         /// abandoned PART-WAY THROUGH and the fault has to go out to SINTRAN as
@@ -498,6 +570,46 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(cpu.Regs.Imm.TsbMisses, Is.EqualTo(1), "one instruction walk");
             Assert.That(cpu.Regs.Dmm.TsbMisses, Is.EqualTo(1), "one data walk");
             Assert.That(nd3022.Nd100Memory[MsgBase + 14], Is.EqualTo((ushort)0x21), "clean 41B stop");
+        }
+
+        /// <summary>
+        /// Message functions 34B and 35B, "logical instruction memory" (ND-05.012.01, 13.21 and 13.22), with paging
+        /// on: the address goes through the page tables of the process, as an instruction fetch does. The page is not
+        /// in the translation buffer, so the real walker runs in the middle of the function.
+        /// </summary>
+        /// <param name="function">34B reads, 35B writes.</param>
+        [TestCase((ushort)0x1C)]
+        [TestCase((ushort)0x1D)]
+        public void InstructionMemoryMessages_GoThroughThePageTables(ushort function)
+        {
+            byte[] program = [0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18];
+            CpuND500UC cpu = ActivatedStart(program, mapProgramPage: true,
+                out Nd3022Model nd3022, out ArrayMicroMemory mem);
+            const uint Buffer = 0x200;
+            ushort[] m = nd3022.Nd100Memory;
+            m[MsgBase + 6] = function;
+            m[MsgBase + 7] = (ushort)(ProgramLa >> 16);
+            m[MsgBase + 8] = (ushort)ProgramLa;
+            m[MsgBase + 10] = (ushort)Buffer;
+            m[MsgBase + 11] = 8;
+            if (function == 0x1D)
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    m[Buffer + i] = (ushort)(0xC1C2 + 0x0202 * i);
+                }
+            }
+
+            RunToIdle(cpu);
+            Assert.That(cpu.Regs.Imm.TsbMisses, Is.EqualTo(1), "the walker ran once");
+            Assert.That(m[MsgBase + 2], Is.EqualTo((ushort)3), "answered without an error");
+            byte first = (byte)(function == 0x1C ? 0x11 : 0xC1);
+            for (uint i = 0; i < 8; i++)
+            {
+                ushort word = m[Buffer + i / 2];
+                Assert.That((byte)((i & 1) == 0 ? word >> 8 : word), Is.EqualTo((byte)(first + i)), $"ND-100 byte {i}");
+                Assert.That(mem.Bytes[ProgramPhys + i], Is.EqualTo((byte)(first + i)), $"ND-500 byte {i}");
+            }
         }
     }
 }

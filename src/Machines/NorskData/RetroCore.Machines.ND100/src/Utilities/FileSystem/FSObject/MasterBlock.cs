@@ -94,7 +94,6 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem.FSObject
         /// <summary>
         /// Read the Master Block
         /// </summary>
-        /// <param name="dir"></param>
         /// The mast block is a 1 K block located at lowest address on the unit. Only the last part of the master block is used by the file systerm.
         /// The remaining part of the master block may be used, for instanoe, for a restart program. The last part of the master block is called the directory entry.
         /// The directory entry contains the name of the device unit (the "directory name"), pointers to three files:

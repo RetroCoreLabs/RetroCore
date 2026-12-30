@@ -551,7 +551,7 @@ namespace RetroCore.CPU.ND100
             // adds it to 0174000, so the walk starts at the page-table slot of the segment's first page -
             // the PTBLE that SINTRAN's software version computes (SP06L in IP-P2-SEGADM.NPL,
             // "A/\1700 SH 1+174000") and the "((Q AND 1700)*2) + 174000" of ND-06.029.1 Appendix B.
-            // Measured on the micro code (NDMicroCpu vector CNREK/bit_0_logad_100, LOGAD 000100): the
+            // Measured on the micro code (ND100MicroCpu vector CNREK/bit_0_logad_100, LOGAD 000100): the
             // write goes to 174200. With the base fixed at 174000, SINTRAN L cleared the wrong page-table
             // entries for a reentrant segment not starting at page 0 (the ND-500 monitor's, LOGAD 100);
             // its first page then faulted forever and each fault took another physical page.

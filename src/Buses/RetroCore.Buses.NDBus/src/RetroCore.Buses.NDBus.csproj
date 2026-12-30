@@ -52,14 +52,13 @@
   </ItemGroup>
 
   <!-- The packages the old project used. The three RetroIO ones have their version in the shared
-       version file. The other three are used by this code only, so their version is stated here
-       (the same versions the old project named). -->
+       version file. The other one is used by this code only, so its version is stated here (the same
+       version the old project named). Raw packets on a host network adapter come from
+       RetroIO.Network.Pcap, which brings the packet library it needs. -->
   <ItemGroup>
     <PackageReference Include="RetroIO.Network.Ethernet" />
     <PackageReference Include="RetroIO.Network.Nat" />
     <PackageReference Include="RetroIO.Network.Pcap" />
-    <PackageReference Include="SharpPcap" VersionOverride="6.3.1" />
-    <PackageReference Include="PacketDotNet" VersionOverride="1.4.8" />
     <PackageReference Include="System.IO.Ports" VersionOverride="9.0.0" />
   </ItemGroup>
 </Project>

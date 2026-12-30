@@ -111,12 +111,10 @@ namespace RetroCore.Machines.ND100
         // a genuine configuration error - two cards strapped to the same slot - rather than one card
         // silently replacing the other.
         readonly Dictionary<ushort, NDBusEthernetII> _ethernetCards = new Dictionary<ushort, NDBusEthernetII>();
-        readonly Dictionary<ushort, NDBusEthernetIIShared> _ethernetHleCards = new Dictionary<ushort, NDBusEthernetIIShared>(); // native HLE Ethernet II card (NDBusEthernetIIHle) - separate type hierarchy from the 68K NDBusEthernetII
 
         // Flat lists kept in step with the dictionaries above. FindMemoryBank runs on every single
         // ND-100 memory access, so it walks an indexable list rather than a hash structure.
         readonly List<NDBusEthernetII> _ethernetList = new List<NDBusEthernetII>();
-        readonly List<NDBusEthernetIIShared> _ethernetHleList = new List<NDBusEthernetIIShared>();
 
         /// <summary>
         /// The Ethernet II controllers present, in registration order. Empty when the machine has
@@ -256,16 +254,6 @@ namespace RetroCore.Machines.ND100
                 _ethernetCards[eth.IdentCode] = eth;
                 _ethernetList.Add(eth);
             }
-            else if (device is NDBusEthernetIIShared ethHle)
-            {
-                // HLE card: map its DeviceRAM into ND-100 physical space too (config-driven base)
-                if (_ethernetHleCards.ContainsKey(ethHle.IdentCode))
-                    throw new InvalidOperationException(
-                        $"Two HLE Ethernet II controllers share ident code {Numeric.Num2Str(ethHle.IdentCode)} - " +
-                        "they are strapped to the same thumbwheel slot. Give each card a distinct thumbwheel (0-3).");
-                _ethernetHleCards[ethHle.IdentCode] = ethHle;
-                _ethernetHleList.Add(ethHle);
-            }
             else if (device is NDBusND500IF nd500if)
             {
                 // SAME LATENT BUG as the Ethernet cards had: this is a single field, and both
@@ -300,23 +288,24 @@ namespace RetroCore.Machines.ND100
             // FindMemoryBank order; the Ethernet set-ups put the card's window inside main
             // memory). The bus asks its intercept first, so from the first such card on this
             // class is the intercept. A machine without such a card keeps the bus's direct path.
-            if (_ethernetList.Count > 0 || _ethernetHleList.Count > 0 || _nd500 != null || _octobus != null)
+            if (_ethernetList.Count > 0 || _nd500 != null || _octobus != null)
             {
                 Bus.SetMemoryIntercept(this);
             }
         }
 
-        /// <summary>
-        /// Hook up terminals to input/output.
-        /// For simulating multiple terminals in the console (F1=Term0, F2=Term1, F3=Term2)
-        /// </summary>
-        /// <param name="term"></param>
+
         /// <summary>
         /// Fires when the active console terminal slot changes (F1-F5).
         /// ND100Machine subscribes to keep ConnectionManager in sync.
         /// </summary>
         public Action<int> OnActiveTerminalChanged;
 
+        /// <summary>
+        /// Hook up terminals to input/output.
+        /// For simulating multiple terminals in the console (F1=Term0, F2=Term1, F3=Term2)
+        /// </summary>
+        /// <param name="term"></param>
         public bool AddTerminalToVirtualConsole(NDBusTerminal term)
         {
             for (int i = 0; i < MAX_CONSOLE_TERMINALS; i++)
@@ -407,16 +396,6 @@ namespace RetroCore.Machines.ND100
             {
                 RAM ethRam = _ethernetList[i].DeviceRAM;
                 if (ethRam != null && ethRam.IsMappedAddress(address)) return ethRam;
-            }
-
-            // Check native HLE Ethernet II shared memory. Same window/placement as the 68K card
-            // (keyed on the RAM's StartAddress, which is derived from the card config), just a
-            // different device type - without this the driver's PIOC accesses fall through to local
-            // RAM and never reach the HLE card's DeviceRAM (ENNS0-POSU "No answer from interface").
-            for (int i = 0; i < _ethernetHleList.Count; i++)
-            {
-                RAM hleRam = _ethernetHleList[i].DeviceRAM;
-                if (hleRam != null && hleRam.IsMappedAddress(address)) return hleRam;
             }
 
             // Check ND-500 MPM shared memory (3022)

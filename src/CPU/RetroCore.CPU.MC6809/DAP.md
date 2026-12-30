@@ -249,7 +249,7 @@ Register watch… (value editor + clickable bit grid).
 
 ## 8. Test coverage
 
-This CPU has **37 DAP integration tests** under `tests/DapIntegration/`.
+This CPU has **43 DAP integration tests** under `tests/DapIntegration/`.
 Each test emits a markdown report via the shared `DapTestReporter`; the
 cross-CPU aggregator stitches them into
 [`src/docs/DAP_Integration_Test_Report.md`](../../docs/DAP_Integration_Test_Report.md).

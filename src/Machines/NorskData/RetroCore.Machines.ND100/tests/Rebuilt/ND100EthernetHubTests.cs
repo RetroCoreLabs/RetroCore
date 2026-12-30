@@ -4,48 +4,50 @@
 // RetroCore Labs -- https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
-// PURPOSE: Phase 0 of the ND Ethernet II HLE controller plan - prove the native HLE card
-// (NDBusEthernetIIHle) can JOIN a TCP Ethernet hub and receive frames at its network boundary,
-// with NO SINTRAN boot. This is the connectivity foundation the later phases build on: once the
-// card sits on a real TCP segment, the [Explicit] two-node harness can drive a full connect-to
-// against a live peer instead of only the in-process wire.
+// PURPOSE: the ND-100's Ethernet II card can JOIN a TCP Ethernet hub and receive frames at its
+// network boundary, with NO SINTRAN boot.
 //
-// SCOPE, stated honestly: these tests exercise the card's host-network side (the shared
-// LanceHostLink: RetroIO backend -> EthernetManager -> LANCE.EnqueueReceivedPacket). They do NOT
-// drive the LANCE DMA / guest ring - that needs SINTRAN and is validated by
-// Nd100TwoNodeEthernetIIHleHarnessTests. Frames the card SENDS need the LANCE to transmit, which
-// needs the guest's ring; that direction is covered on a bare LANCE by LanceHostLinkTests.
+// SCOPE: these tests exercise the card's host-network side (the shared LanceHostLink: RetroIO
+// backend -> EthernetManager -> LANCE.EnqueueReceivedPacket). They do NOT drive the LANCE DMA or
+// the guest's ring - that needs SINTRAN, see Nd100TwoNodeEthernetHarnessTests. Frames the card
+// SENDS need the LANCE to transmit, which needs the guest's ring; that direction is covered on a
+// bare LANCE by LanceHostLinkTests.
 //
-// The hermetic test stands up RetroIO's TCP hub (hub:PORT) on an ephemeral port and puts the card
-// on it with the same --net= value an INI line uses (tcp:127.0.0.1:PORT). The [Explicit] test
-// dials the operator-run Xmsg.Hub on 127.0.0.1:5010; the handshake is byte-identical
-// (['R','E','T','H',version], any version >= 1 accepted).
+// The first test stands up RetroIO's TCP hub (hub:PORT) on an ephemeral port and puts the card on
+// it with the same --net= value a set-up file uses (tcp:127.0.0.1:PORT). The [Explicit] test dials
+// a Xmsg.Hub on 127.0.0.1:5010; the handshake is byte-identical (['R','E','T','H',version], any
+// version >= 1 accepted).
 //
 
 using System;
 using System.Diagnostics;
 using System.Threading;
-using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using RetroCore.Abstractions.Machines; using RetroCore.Abstractions.Storage; using RetroCore.Buses.NDBus.OldFramework.Machine;   // MachineEnvironment
-using RetroCore.Buses.NDBus;     // NDBusEthernetIIHle
-using RetroCore.Common; using RetroCore.CPU.ND100.Lib;                 // Logger, Numeric
+using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Storage;
+using RetroCore.Abstractions.Machines;
+using RetroCore.Abstractions.Storage;
+using RetroCore.Buses.NDBus.OldFramework.Machine;   // MachineEnvironment
+using RetroCore.Buses.NDBus;     // NDBusEthernetII
+using RetroCore.Common;
+using RetroCore.CPU.ND100.Lib;                 // Logger, Numeric
 using RetroCore.Machines.ND100;   // ND100Machine
 using NUnit.Framework;
 using RetroIO.Network.Ethernet;
 
-namespace RetroCore.Machines.ND100.Tests
+namespace RetroCore.Machines.ND100.Tests.Rebuilt
 {
     [TestFixture]
-    public class Nd100EthernetIIHleHubJoinTests
+    public class ND100EthernetHubTests
     {
         private const uint MemoryKB = 512;   // enough to build the bus + devices; no boot here
 
         // ---------------------------------------------------------------------------------------
-        // Hermetic: HLE card joins a local TCP hub and a frame from another member reaches it.
+        // Card joins a local TCP hub and a frame from another member reaches it.
         // ---------------------------------------------------------------------------------------
 
         [Test]
         [Timeout(30000)]
-        public void HleCard_JoinsTcpHub_AndAFrameFromAnotherMemberReachesTheLance()
+        public void Card_JoinsTcpHub_AndAFrameFromAnotherMemberReachesTheLance()
         {
             Numeric.currentNumericPresentation = Numeric.NumericPresentation.Octal;
             Logger.SetLogLevel(Logger.LogLevel.Error);
@@ -55,7 +57,7 @@ namespace RetroCore.Machines.ND100.Tests
             int hubPort = hub.Port;
             Assert.That(hubPort, Is.GreaterThan(0), "the hub should bind an ephemeral port");
 
-            ND100Machine machine = BuildMachineWithHleCard(out NDBusEthernetIIHle card);
+            ND100Machine machine = BuildMachineWithCard(out NDBusEthernetII card);
             TcpLinkBackend peer = new TcpLinkBackend(false, "127.0.0.1", hubPort);
 
             byte[]? rxAtLance = null;
@@ -100,12 +102,12 @@ namespace RetroCore.Machines.ND100.Tests
         [Test]
         [Explicit("Requires the Xmsg.Hub running on 127.0.0.1:5010")]
         [Timeout(20000)]
-        public void HleCard_JoinsLiveXmsgHub_On5010()
+        public void Card_JoinsLiveXmsgHub_On5010()
         {
             Numeric.currentNumericPresentation = Numeric.NumericPresentation.Octal;
             Logger.SetLogLevel(Logger.LogLevel.Error);
 
-            ND100Machine machine = BuildMachineWithHleCard(out NDBusEthernetIIHle card);
+            ND100Machine machine = BuildMachineWithCard(out NDBusEthernetII card);
 
             try
             {
@@ -123,16 +125,16 @@ namespace RetroCore.Machines.ND100.Tests
         // helpers
         // ---------------------------------------------------------------------------------------
 
-        /// <summary>Builds an ND100 machine (Test env, no boot) carrying a single native HLE
+        /// <summary>Builds an ND100 machine (Test env, no boot) carrying a single
         /// Ethernet II card at thumbwheel 0, and returns the card.</summary>
-        private static ND100Machine BuildMachineWithHleCard(out NDBusEthernetIIHle card)
+        private static ND100Machine BuildMachineWithCard(out NDBusEthernetII card)
         {
             ND100Machine machine = new ND100Machine(MachineEnvironment.Test);
             if (!machine.SetCpuConfigValue("memory", MemoryKB.ToString()))
                 Assert.Fail("set memory failed");
             if (!machine.ApplyCpuConfig())
                 Assert.Fail("ApplyCpuConfig failed");
-            card = (NDBusEthernetIIHle)machine.CreateAndRegisterDevice("ETHHLE", 0);
+            card = (NDBusEthernetII)machine.CreateAndRegisterDevice("ETH", 0);
             return machine;
         }
 

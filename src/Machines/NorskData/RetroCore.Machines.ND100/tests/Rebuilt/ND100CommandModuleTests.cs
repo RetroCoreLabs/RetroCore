@@ -207,7 +207,6 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         }
 
         [TestCase("ETH")]
-        [TestCase("ETHHLE")]
         public void DeviceAdd_WithANetworkThatIsNotThere_SaysSo_AndTheCardHasNoNetwork(string card)
         {
             int cardsBefore = _machine.GetHardwareDevices().Length;
@@ -220,7 +219,6 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         }
 
         [TestCase("ETH")]
-        [TestCase("ETHHLE")]
         public void DeviceAdd_WithTheBuiltInNetwork_PutsTheCardOnIt(string card)
         {
             Assert.That(Run("device.add " + card + " 0 --net=nat"), Is.True);
@@ -233,7 +231,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         {
             Assert.That(Run("device.add SMD 0 --net=nat"), Is.True);
 
-            Assert.That(_ctx.Sink.Lines, Has.Some.Contains("--net only applies to ETH and ETHHLE"));
+            Assert.That(_ctx.Sink.Lines, Has.Some.Contains("--net only applies to ETH;"));
             Assert.That(_ctx.Sink.Lines[_ctx.Sink.Lines.Count - 1], Does.StartWith("Added: ").And.Not.Contains("net="));
         }
 
@@ -461,7 +459,6 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         [Test]
         public void ConsoleAutoLogin_LogsInAsSystem_OrAsTheUserNamed_AndTypesAtTheConsole()
         {
-            const string Sent = "nd100.console.autologin: SET-AVAILABLE sent - telnet terminals should now accept logins.";
             NDBusTerminal console = _machine.mem.DefaultConsoleTerminal;
             ND100CommandModule.ConsoleRecorderOf(_machine); // listens from here on
             ConsolePrints("SINTRAN III RUNNING\r\nENTER \r\n@");
@@ -469,15 +466,39 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 
             Assert.That(Run("nd100.console.autologin"), Is.True, LastError);
             Assert.That(_ctx.Sink.Contains("nd100.console.autologin: armed for user SYSTEM; will log in and run SET-AVAILABLE once SINTRAN is up."), Is.True);
-            Assert.That(_ctx.Sink.WaitFor(Sent, 1, 120_000), Is.True);
+            Assert.That(_ctx.Sink.WaitFor("nd100.console.autologin: logged in as SYSTEM, SET-AVAILABLE sent.", 1, 120_000), Is.True);
             // ESC, the user name with two returns, SET-AVAILABLE with one: 1 + 8 + 14 keys.
             Assert.That(console.DiagKeysQueuedTotal - before, Is.EqualTo(23));
 
             Assert.That(Run("nd100.console.autologin OPERATOR"), Is.True, LastError);
             Assert.That(_ctx.Sink.Contains("nd100.console.autologin: armed for user OPERATOR; will log in and run SET-AVAILABLE once SINTRAN is up."), Is.True);
-            Assert.That(_ctx.Sink.WaitFor(Sent, 2, 120_000), Is.True);
+            Assert.That(_ctx.Sink.WaitFor("nd100.console.autologin: logged in as OPERATOR, SET-AVAILABLE sent.", 1, 120_000), Is.True);
             // 1 + 10 + 14 keys more.
             Assert.That(console.DiagKeysQueuedTotal - before, Is.EqualTo(23 + 25));
+
+            // Two lines for each login and no more: the console's own text is not shown again.
+            Assert.That(_ctx.Sink.Lines.Count, Is.EqualTo(4), string.Join("\n", _ctx.Sink.Lines));
+        }
+
+        [Test]
+        public void ConsoleAutoLogin_ThatGetsNoPrompt_ShowsWhatTheConsolePrintedLast()
+        {
+            ND100ConsoleRecorder recorder = ND100CommandModule.ConsoleRecorderOf(_machine); // listens from here on
+            ConsolePrints("SINTRAN III RUNNING\r\nSYSTEM UNAVAILABLE");
+            System.Collections.Generic.List<string> told = new System.Collections.Generic.List<string>();
+            ND100ConsoleAutoLogin login = new ND100ConsoleAutoLogin(recorder, IgnoreTyping, told.Add);
+            login.SettleMs = 0;
+            login.PromptTimeoutMs = 50;
+
+            Assert.That(login.Start("SYSTEM").Join(60_000), Is.True);
+
+            Assert.That(told.Count, Is.EqualTo(3), string.Join("\n", told));
+            Assert.That(told[1], Is.EqualTo("nd100.console.autologin: no ENTER prompt after ESC - console input is not reaching SINTRAN."));
+            Assert.That(told[2], Does.StartWith("console tail: ").And.EndWith("SYSTEM UNAVAILABLE"));
+        }
+
+        private static void IgnoreTyping(string text)
+        {
         }
 
         // ── SetLogID, LoadSym ───────────────────────────────────

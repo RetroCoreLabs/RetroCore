@@ -185,8 +185,8 @@ namespace RetroCore.Machines.ND100.Utilities.FileFormat
 
 
 
-            /// Start calculating checksum
-            /// --------------------------
+            // Start calculating checksum
+            // --------------------------
             // Start with the length of the address field
             calculatedChecksum = (byte)(count);
 

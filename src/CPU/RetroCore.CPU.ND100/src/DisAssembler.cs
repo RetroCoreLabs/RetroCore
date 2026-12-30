@@ -89,6 +89,7 @@ namespace RetroCore.CPU.ND100
         /// </summary>
         /// <param name="di"></param>
         /// <param name="address"></param>
+        /// <param name="extraInfo">What to add at the end of the line: 0 nothing, 1 the effective address, 2 the register values too.</param>
         /// <returns></returns>
         internal string DissasmLine(FetchedInstruction di, uint address, int extraInfo = 0)
         {

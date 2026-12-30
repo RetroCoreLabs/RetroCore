@@ -37,8 +37,13 @@ namespace RetroCore.Machines.ND100
     /// <para><b>The two pauses</b></para>
     /// After "SINTRAN III RUNNING" the boot messages are let finish before the ESC is typed,
     /// otherwise the ESC lands in the middle of them and the ENTER prompt never appears. After
-    /// SET-AVAILABLE the command is given time to print before the tail is shown. Both are
-    /// pauses in host time, as in the program this came from.
+    /// SET-AVAILABLE the command is given time to print, so that the line that says the login
+    /// worked does not land in the middle of its text. Both are pauses in host time, as in the
+    /// program this came from.
+    ///
+    /// <para><b>What it tells</b></para>
+    /// One line when it worked. The end of what the console printed is shown only when the login
+    /// failed, to see why; after a good login it stands on the console already.
     /// </remarks>
     public sealed class ND100ConsoleAutoLogin
     {
@@ -124,8 +129,7 @@ namespace RetroCore.Machines.ND100
 
             _type("SET-AVAILABLE\r");
             if (AfterCommandMs > 0) Thread.Sleep(AfterCommandMs);
-            _tell("nd100.console.autologin: SET-AVAILABLE sent - telnet terminals should now accept logins.");
-            _tell("console tail: " + _recorder.Tail(300).Replace("\r", "<CR>", StringComparison.Ordinal));
+            _tell("nd100.console.autologin: logged in as " + user + ", SET-AVAILABLE sent.");
         }
     }
 }

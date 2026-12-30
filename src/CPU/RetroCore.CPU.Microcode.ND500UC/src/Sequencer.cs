@@ -42,9 +42,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
     /// milestone 3a: the caller passes the opcode-map output (the reconstructed
     /// <see cref="DispatchMap500"/> table via <see cref="Prefetch500.MapEntry"/>) and
     /// the sequencer selects it as the next CSA - "jump to map address, i.e., start
-    /// of next macro instruction" (guide §8.2). JMPCAR, HBRET and JMPWA still throw
+    /// of next macro instruction" (guide §8.2). HBRET goes to the
+    /// hardware branch register (<see cref="HardwareBranch"/>). JMPCAR and JMPWA still throw
     /// <see cref="NotImplementedException"/> until the units that feed them
-    /// (CAR-as-absolute routing, hardware branch register, 5015 WA) are modeled -
+    /// (CAR-as-absolute routing, 5015 WA) are modeled -
     /// real-microcode runs surface what is missing; never guess silently.
     /// </para>
     /// </remarks>
@@ -64,6 +65,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
         /// <summary>SEQ code JMPMAP (207B): jump to the opcode-map address (macro dispatch).</summary>
         public const int CodeJmpMap = 0x87;
+
+        /// <summary>HBRET (107B): back to the word that a hardware branch interrupted.</summary>
+        public const int CodeHbRet = 0x47;
 
         /// <summary>SEQ code POPRET (365B): jump to stack word 1, stack POP (subroutine return).</summary>
         public const int CodePopRet = 0xF5;
@@ -120,7 +124,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </returns>
         /// <exception cref="NotImplementedException">
         /// Thrown for sequence sources this milestone does not model (JMPMAP, JMPCAR,
-        /// JMPREL, HBRET, JMPWA) and for unrecognized codes, with the octal code and
+        /// JMPREL, JMPWA) and for unrecognized codes, with the octal code and
         /// control-store address in the message.
         /// </exception>
         public static ushort Step(ref CpuState state, int seqCode, ushort csaAddress, uint car = 0, int mapAddress = -1)
@@ -248,8 +252,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         $"SEQ JMPCAR (code {Convert.ToString(seqCode, 8)}B) at CS {Convert.ToString(state.Mpc, 8)}B: computed address register jump not modeled yet");
 
                 case 0x41:                          // HBRET (107B)
-                    throw new NotImplementedException(
-                        $"SEQ HBRET (code {Convert.ToString(seqCode, 8)}B) at CS {Convert.ToString(state.Mpc, 8)}B: hardware branch register not modeled yet");
+                    return state.HardwareBranch;
 
                 case 0x61:                          // JMPWA (147B)
                     throw new NotImplementedException(

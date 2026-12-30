@@ -280,6 +280,48 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
 
+        /// <summary>Names of the status bits in S1 (ND-05.009.4 6.5), by bit number.</summary>
+        private static readonly string[] StatusBitNames =
+        {
+            "S0", "PIA", "PD", "IR", "PSD", "Z", "C", "S", "K", "O", "S10", "IVO", "DZ", "FU", "FO", "BO",
+            "IOV", "SIT", "BT", "CT", "BPT", "ATF", "ATR", "ATW", "AZ", "DR", "IX", "STO", "STU", "PRT", "DT", "DE",
+        };
+
+        /// <summary>Registers that live in the process context block, with their offset.</summary>
+        private static readonly (string Name, uint Offset)[] ContextRegisters =
+        {
+            ("ote1", 0x74), ("ote2", 0x78), ("temm1", 0x8C), ("temm2", 0x90),
+        };
+
+        /// <summary>
+        /// The status bits compared: Z, C, S, K and every trap condition in S1 (9 and 11 to 28).
+        /// The trace bits 17 to 20 are among them although they are cleared when the next
+        /// instruction starts: a case stops before that.
+        /// </summary>
+        private const uint ComparedStatusBits = 0x1FFFFBE0;
+
+        /// <summary>
+        /// The trap conditions in S2 that an instruction itself can cause and that cannot be
+        /// switched off: XSE, IIC, IOS and ISE (NEC-01 3.17.3; ND-05.009.4 6.5.3.2, bits 32 to 35).
+        /// </summary>
+        private const uint InstructionTraps = 0xF;
+
+        private static readonly string[] InstructionTrapNames = { "XSE", "IIC", "IOS", "ISE" };
+
+        private static string TrapName(uint s2)
+        {
+            string names = "";
+            for (int i = 0; i < InstructionTrapNames.Length; i++)
+            {
+                if ((s2 >> i & 1) != 0)
+                {
+                    names += InstructionTrapNames[i];
+                }
+            }
+
+            return names.Length == 0 ? "none" : names;
+        }
+
         private static uint RegU(JsonElement regs, string key, uint dflt)
             => regs.ValueKind == JsonValueKind.Object && regs.TryGetProperty(key, out JsonElement e)
                 ? unchecked((uint)e.GetInt64()) : dflt;
@@ -317,6 +359,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
             // ---- restore the post-boot microengine state + seed registers ----
             cpu.State = bootState;
+            // The processor is shared by all cases. A case that ends in a jump to itself has the constant of
+            // the next instruction in the data-in register; that is no loss in the case that follows.
+            cpu.Regs.ResetMemDataTracking();
             // ── The MMU control registers are NOT part of CpuState ────────────
             // One CpuND500UC is reused for all 189 files, in alphabetical order,
             // and `cpu.State = bootState` restores the sequencer struct only -
@@ -365,6 +410,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             cpu.Prefetch.Clear();
             Registers r = cpu.Regs;
             r.S2 = 0;                                   // a previous vector's 453B spin sets S2 bit 1
+            // The microprogram switches the trap system on (011402B, called from 011327B and 011342B) before it starts
+            // an instruction, and a trap switches it off. The cases start after that word.
+            r.TrapOnOff = 1;
             r.P = pc;
             r.L = RegU(iRegs, "l", 0);
             r.B = RegU(iRegs, "b", 0);
@@ -406,11 +454,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             r.Al[15] = RegU(iRegs, "ps", 0);
             ulong iSt = iRegs.ValueKind == JsonValueKind.Object && iRegs.TryGetProperty("st", out JsonElement stE)
                 ? unchecked((ulong)stE.GetInt64()) : 0;
-            uint s1 = 0;
-            if (Bit(iSt, 5) != 0) { s1 |= Registers.S1Zero; }
-            if (Bit(iSt, 6) != 0) { s1 |= Registers.S1Carry; }
-            if (Bit(iSt, 7) != 0) { s1 |= Registers.S1Sign; }
-            if (Bit(iSt, 9) != 0) { s1 |= Registers.S1Overflow; }
+            // S1 is the low half of the status register, bit for bit (NEC-01 3.17.2 and
+            // ND-05.009.4 6.5). The whole of it is the start state of the case: the ST1 moves,
+            // for one, read every bit.
+            uint s1 = (uint)iSt;
             if (grantPia)
             {
                 // ── PIA, and why the corpus cannot supply it ──────────────────
@@ -440,11 +487,26 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             }
             r.S1 = s1;
 
+            // The trap enable registers and their modify masks are words in the process context
+            // block. The microprogram reads the masks at 012504B and 012522B and the registers at
+            // 012506B and 012524B. The block starts at 0 in the bare image (word 007773B).
+            // TE, the enables in force, is OTE1 when there is no mother domain (011603B).
+            for (int i = 0; i < ContextRegisters.Length; i++)
+            {
+                uint value = RegU(iRegs, ContextRegisters[i].Name, 0);
+                if (value != 0)
+                {
+                    mem.Write(ContextRegisters[i].Offset, 4, value);
+                }
+            }
+            r.Te = RegU(iRegs, "ote1", 0);
+
             int maxInstr = v.TryGetProperty("maxInstructions", out JsonElement mi) && mi.GetInt32() > 0
                 ? mi.GetInt32() : 1;
 
             // ---- the real dispatch sequence + run ----
             long target = cpu.Prefetch.InstructionsCompleted + maxInstr;
+            long trapsBefore = cpu.ExecCount[CpuND500UC.TrapForcedEntry];
             try
             {
                 cpu.State.Mpc = DispatchEntry;          // 011377 DP:=P / 011400 PRF,START / 011401 JMPMAP
@@ -455,6 +517,15 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 while (cpu.Prefetch.InstructionsCompleted < target)
                 {
                     cpu.Tick();
+                    // A trap of the instruction: the microprogram set the bit and the trap entry
+                    // word has run, reached by a jump or forced. The trap routine after it has not
+                    // cleared the bit yet. The illegal code word 000453B has its own answer below.
+                    if ((r.S2 & InstructionTraps) != 0
+                        && cpu.ExecCount[CpuND500UC.TrapForcedEntry] != trapsBefore)
+                    {
+                        break;
+                    }
+
                     // Only a spin that happens BEFORE the vector's instruction
                     // retires is this vector's problem. A JMPMAP dispatches the
                     // NEXT instruction on the same tick that retires the current
@@ -494,6 +565,13 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             JsonElement final = v.GetProperty("final");
             JsonElement fRegs = final.TryGetProperty("regs", out JsonElement fr) ? fr : default;
             StringBuilder diff = new StringBuilder();
+            uint expectedTrap = v.TryGetProperty("expectedTrapBits", out JsonElement et)
+                ? (uint)(et.GetUInt64() >> 32) & InstructionTraps : 0;
+            if ((r.S2 & InstructionTraps) != expectedTrap)
+            {
+                Append(diff, $"TRAP={TrapName(expectedTrap)}!={TrapName(r.S2)}");
+            }
+
             if (fRegs.ValueKind == JsonValueKind.Object)
             {
                 for (int i = 0; i < 4; i++)
@@ -506,18 +584,70 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 DiffReg(diff, fRegs, "b", r.B);
                 DiffReg(diff, fRegs, "r", r.R);
                 DiffReg(diff, fRegs, "l", r.L);
+                for (int i = 0; i < ContextRegisters.Length; i++)
+                {
+                    DiffReg(diff, fRegs, ContextRegisters[i].Name, mem.Read(ContextRegisters[i].Offset, 4));
+                }
                 if (fRegs.TryGetProperty("st", out JsonElement fSt))
                 {
                     ulong st = unchecked((ulong)fSt.GetInt64());
-                    CheckFlag(diff, "Z", Bit(st, 5), (r.S1 & Registers.S1Zero) != 0);
-                    CheckFlag(diff, "C", Bit(st, 6), (r.S1 & Registers.S1Carry) != 0);
-                    CheckFlag(diff, "S", Bit(st, 7), (r.S1 & Registers.S1Sign) != 0);
-                    CheckFlag(diff, "O", Bit(st, 9), (r.S1 & Registers.S1Overflow) != 0);
+                    // Bits the manual leaves open are named by the case itself and not compared.
+                    uint open = v.TryGetProperty("stUnchecked", out JsonElement su) ? su.GetUInt32() : 0;
+                    uint compared = ComparedStatusBits & ~open;
+                    for (int bit = 0; bit < 32; bit++)
+                    {
+                        if ((compared >> bit & 1) != 0)
+                        {
+                            CheckFlag(diff, StatusBitNames[bit], Bit(st, bit), (r.S1 >> bit & 1) != 0);
+                        }
+                    }
                 }
             }
             DiffRam(diff, mem, final);
 
             return diff.Length == 0 ? (Bucket.Match, "") : (Bucket.Diverge, diff.ToString());
+        }
+
+        private static (Bucket Bucket, string Detail) RunRecord(string json)
+        {
+            CpuND500UC cpu = new CpuND500UC(TestImage.LoadStore());
+            cpu.Reset();
+            Assert.That(cpu.RunUntil(IdleLow, IdleHigh, 200), Is.True);
+            cpu.Run(10);
+            CpuState bootState = cpu.State;
+            using JsonDocument doc = JsonDocument.Parse(json);
+            return RunVector(doc.RootElement, cpu, new ArrayMicroMemory(MemBytes), in bootState, false);
+        }
+
+        /// <summary>A record that names a trap differs from an engine that does not raise it.</summary>
+        [Test]
+        public void Compare_ExpectedTrapThatDoesNotCome_Differs()
+        {
+            // NOOP, recorded as an illegal operand specifier trap (status bit 34).
+            (Bucket bucket, string detail) = RunRecord("""
+                {"bytes":[3],"initial":{"regs":{"pc":4096}},"final":{"regs":{"pc":4097,"st":0}},"expectedTrapBits":17179869184}
+                """);
+            Assert.That((bucket, detail), Is.EqualTo((Bucket.Diverge, "TRAP=IOS!=none")));
+        }
+
+        /// <summary>BP without the breakpoint trap enabled is an illegal instruction (ND-05.009.4 6.5.2).</summary>
+        [TestCase("", "TRAP=none!=IIC")]
+        [TestCase(",\"expectedTrapBits\":8589934592", "")]
+        public void Compare_TrapThatComes_IsSeen(string expected, string difference)
+        {
+            (_, string detail) = RunRecord(
+                "{\"bytes\":[2],\"initial\":{\"regs\":{\"pc\":4096}},\"final\":{\"regs\":{}}" + expected + "}");
+            Assert.That(detail, Is.EqualTo(difference));
+        }
+
+        /// <summary>A trap condition in S1 is compared, unless the record leaves the bit open.</summary>
+        [TestCase("", "DZ=1!=0")]
+        [TestCase(",\"stUnchecked\":4096", "")]
+        public void Compare_StatusBit(string open, string difference)
+        {
+            (_, string detail) = RunRecord(
+                "{\"bytes\":[3],\"initial\":{\"regs\":{\"pc\":4096}},\"final\":{\"regs\":{\"st\":4096}}" + open + "}");
+            Assert.That(detail, Is.EqualTo(difference));
         }
 
         /// <summary>Seeds initial RAM cells - [address, value] pairs; the width
@@ -593,6 +723,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // WHICH flags differ, not just whether any do - "flags-only" was hiding
             // that COMPARE_test's 80 are two different populations.
             string flagNames = "";
+            string trap = "";
             for (int i = 0; i < parts.Length; i++)
             {
                 int eq = parts[i].IndexOf('=');
@@ -604,13 +735,15 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 string name = parts[i].Substring(0, eq);
                 string expect = parts[i].Substring(eq + 1, ne - eq - 1);
                 string got = parts[i].Substring(ne + 2);
-                if (name == "Z" || name == "C" || name == "S" || name == "O")
+                if (name == "TRAP")
+                {
+                    trap = "trap " + expect + "!=" + got + " ";
+                    continue;
+                }
+                if (Array.IndexOf(StatusBitNames, name) >= 0)
                 {
                     anyFlag = true;
-                    if (flagNames.IndexOf(name, StringComparison.Ordinal) < 0)
-                    {
-                        flagNames += name;
-                    }
+                    flagNames += (flagNames.Length != 0 && name.Length > 1 ? "," : "") + name;
                     continue;
                 }
                 anyValue = true;
@@ -632,13 +765,13 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // rounded. On a FLOAT register it is evidence of the polynomial-
                 // versus-library class; on an integer one it is evidence of
                 // nothing in particular. The label must not decide that.
-                return "off-by-1";
+                return trap + "off-by-1";
             }
             if (anyValue && anyFlag)
             {
-                return "value+flags(" + flagNames + ")";
+                return trap + "value+flags(" + flagNames + ")";
             }
-            return anyValue ? "value" : "flags-only(" + flagNames + ")";
+            return trap + (anyValue ? "value" : anyFlag ? "flags-only(" + flagNames + ")" : "");
         }
 
         private static void CheckFlag(StringBuilder sb, string name, int expect, bool gotRaw)
@@ -918,6 +1051,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             TestContext.Out.WriteLine(
                 $"=== golden-vector sweep: {files.Length} files, match={totMatch} diverge={totDiverge} "
                 + $"notfound={totNotFound} unsupported={totUnsup} reserved={totReserved} ===");
+            TestContext.Out.WriteLine(
+                $"    instructions on the new fetch unit: {cpu.Prefetch.Board.InstructionsTaken}, "
+                + $"with an operand: {cpu.Prefetch.Board.OperandInstructionsTaken}");
 
             // The type split, with its own total printed so it can be RECONCILED against
             // diverge= above. A grouping that does not add up to the header is the tell that
@@ -1022,8 +1158,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // lanes give 0 whether they implement L->P or ignore P entirely, so the earlier
                 // all-zero runs could not tell those apart - which is why this sat open as the
                 // last "genuinely unanswered" pair for weeks.
-                { "SYSTEM_pmon.json", 1 },
-                { "SYSTEM_pmof.json", 1 },
+                { "SYSTEM_pmon.json", 0 },
+                { "SYSTEM_pmof.json", 0 },
                 // WRONG-GOLDEN RPGU/RWIP (adjudicated 2026-09-05). 96 vectors each.
                 // The functional CpuND500 has no Page-Used or Written-In-Page table
                 // at all, so its goldens can only ever answer zero, with Z clear.
@@ -1049,8 +1185,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // 010572B, and 010577B forces DPROCC to 0 so the read happens with
                 // the data walk physical, then 010601B/010602B OR DMSTS with IMSTS
                 // and 010603B/010604B extract bit 4 or 3.
-                { "SYSTEM_rpgu.json", 96 },
-                { "SYSTEM_rwip.json", 96 },
+                { "SYSTEM_rpgu.json", 72 },
+                { "SYSTEM_rwip.json", 0 },
                 // WRONG-GOLDEN AXI double (adjudicated 2026-09-05). All 20 D
                 // vectors; the 28 F forms match. AXI is "A to the I'th power"
                 // (12.1) and the manual is explicit - "When <i> is zero, the result
@@ -1249,7 +1385,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // regen or an engine change to the polynomial forces
                 // re-adjudication against the oracle.
                 { "FLOAT_MATH_alog.json", 12 },         // ln - polynomial vs functional-lib bits
-                { "FLOAT_MATH_alog2.json", 16 },        // log2 - the shared core, scale 1.0
+                { "FLOAT_MATH_alog2.json", 12 },        // log2 - the shared core, scale 1.0
                 { "FLOAT_MATH_alog10.json", 12 },       // log10 - scale log10(2)
                 // ADJUDICATED 2026-09-05 - all 12, and both classes are functional
                 // CPU defects already documented elsewhere.
@@ -1266,7 +1402,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 //     as a denormal near zero and exp(0) = 1. We convert per Table 13
                 //     row D (CDF), so `D1 exp $1` is exp(1.0) = e. Same
                 //     synthetic-D-constant class as __mul_ and __sub_.
-                { "FLOAT_MATH_exp.json", 8 },           // e^x - scale by log2(e) // 2026-10-19: was 12, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
+                { "FLOAT_MATH_exp.json", 4 },           // e^x - scale by log2(e) // 2026-10-19: was 12, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
                 // WRONG-GOLDEN convert flags (adjudicated 2026-09-03). All 6
                 // FLOAT_MATH_hconv (W->H narrow) diverges are FLAGS-ONLY - the
                 // truncated VALUE matches and is verified green by
@@ -1280,7 +1416,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // instructions never write O ... and the functional's S for a
                 // narrowed negative ... is not the microcode's", counted as a
                 // match). The microcode is the authority; pin the 6.
-                { "FLOAT_MATH_hconv.json", 4 },         // W->H narrow: functional golden omits O and mis-signs; microword correct
+                { "FLOAT_MATH_hconv.json", 2 },         // W->H narrow: functional golden omits O and mis-signs; microword correct
                 // WRONG-GOLDEN special-register-load flags (adjudicated
                 // 2026-09-03). Every MOVE_ote1_=/ote2_= diverge is FLAGS-ONLY
                 // (Z/S) - the OTE1/OTE2 (Own Trap Enable) register is written
@@ -1308,8 +1444,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // only the TEMM1 cell and the result goes from 0 to the operand verbatim, so the
                 // microword lane is applying the mask ND-05.009.4 specifies and the functional
                 // CPU is writing the register regardless. The corpus is the wrong side here.
-                { "MOVE_ote1_=.json", 108 },            // ote1:= flags-only(ZS): TEMM1-masked merge
-                { "MOVE_ote2_=.json", 108 },            // ote2:= same, TEMM2-masked twin
+                { "MOVE_ote1_=.json", 0 },            // ote1:= flags-only(ZS): TEMM1-masked merge
+                { "MOVE_ote2_=.json", 0 },            // ote2:= same, TEMM2-masked twin
                 // WRONG-GOLDEN INT/INTR (adjudicated 2026-09-03). INT/INTR take
                 // the integer part of a float IN FLOAT FORMAT (manual 10.34);
                 // 8 diverge in each file, split two ways, microword correct in
@@ -1367,7 +1503,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // (BiTest_Carry_KnownFunctionalCpuDiscrepancy). These 48 were
                 // UNSUPPORTED before P4 mapped 101B - the count move is
                 // unsupported -> diverge, so the file's match count rose too.
-                { "COMPARE_test.json", 48 },           // BIn TEST - classic carries, B30 golden does not // 2026-10-19: was 64, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
+                { "COMPARE_test.json", 36 },           // 2026-12-30: was 48; 12 were illegal constants, which now trap // BIn TEST - classic carries, B30 golden does not // 2026-10-19: was 64, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
                 { "bitfield_getbf.json", 94 },          // classic S = field top bit / W SAVA vs B30 flags
                 { "bitfield_putbf.json", 60 },          // classic S = merged-field bit pos+size-1
                 // Milestone 14: one F MULAD vector whose INTERMEDIATE product
@@ -1468,8 +1604,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // single, which the ND format represents; and it does not
                 // implement the 65536.0 argument limit the microcode traps on.
                 { "FLOAT_MATH_sin.json", 8 }, // 2026-10-19: was 16, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
-                { "FLOAT_MATH_cos.json", 12 }, // 2026-10-19: was 16, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
-                { "FLOAT_MATH_tan.json", 16 }, // 2026-10-19: was 20, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
+                { "FLOAT_MATH_cos.json", 4 }, // 2026-10-19: was 16, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
+                { "FLOAT_MATH_tan.json", 12 }, // 2026-10-19: was 20, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
                 // WRONG-GOLDEN packed decimal (A3, 2026-09-04). ND-05.009.4 p.339-340 puts the
                 // BCD/ASCII descriptor's FIELD WIDTH in bits 15-0 (range 0..31) and the scaling
                 // factor in bits 23-16; StringDescriptor.cs:80-85 reads FW from bits 17-13 and SC
@@ -1520,7 +1656,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 { "ARITHMETIC_ppackr.json",  36 },
                 { "ARITHMETIC_pupack.json",   0 },
                 { "ARITHMETIC_pupackr.json",  0 },
-                { "COMPARE_pcomp.json",      10 },
+                { "COMPARE_pcomp.json",      0 },
                 // WRONG-GOLDEN PSUM carry (A3, 2026-09-04). 11.20: "carry from most significant
                 // bit -> C (integer)" - the MSB of the DATA TYPE. The microcode multiplies
                 // (002143B EX,MUL) then adds at the macro type with a plain ST,SAVA (002145B), so
@@ -1528,7 +1664,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // (0xFFFF / 0xFFFFFFFF) from an untruncated signed intermediate. Exactly 9
                 // vectors differ: BY1/H1/W1 x {-1, 0x55555555, 0x12345678}; measured by
                 // PackedDecimalAdjudicationTests.Psum_*. Registers, Z, S and O all agree.
-                { "ARITHMETIC_psum.json",    9 },
+                { "ARITHMETIC_psum.json",    0 },
                 // -- ADJUDICATED 2026-09-04 (A4). ST1:= (176671B -> entry 000463B)
                 // is the LOAD of the data status bits, not a store: ND-05.009.4
                 // 16.7 p.295 says in words "The instruction ST1:= will load the
@@ -1564,7 +1700,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // the store path in neither direction. Widening the seeding is NOT the fix - ST1
                 // carries PIA, which p.2250 says may not be changed by instructions.
                 // Pinned by St1StoreIsAHarnessLimitTests.
-                { "MOVE_st1=_.json",  108 },   // value - the former "control"
+                { "MOVE_st1=_.json",  0 },   // value - the former "control"
                 // ── ADJUDICATED 2026-09-04, and the golden is the wrong one.
                 // LOOP general step (176455B-176466B -> entries 000314B/315B/316B,
                 // added by the opcode-map fill). All 780 vectors differ on Z and
@@ -1862,7 +1998,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // regression" because the sweep gate is only a floor on total matches. That was WRONG
                 // and came from running RetroCore.CPU.ND500.Tests instead of this project. THIS per-family
                 // pin caught it exactly, 28 -> 32, which is what a ratchet is for.
-                { "FLOAT_MATH_atan.json", 32 },            // match=16  (was 28 diverge / 12 match)
+                { "FLOAT_MATH_atan.json", 16 },            // match=16  (was 28 diverge / 12 match)
                 // 2026-09-04b: was 24. Halved by implementing EX,TORMULA's
                 // DOUBLE form as the quotient A/B (FloatUnit.TorMulADouble) -
                 // every one of the twelve float uses in this store is the
@@ -1871,7 +2007,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // are still open (A5's verdict 2).
                 { "FLOAT_MATH_alog.json", 12 },            // match=12  (was 16, +12 new)
                 { "FLOAT_MATH_alog10.json", 12 },          // match=4  (was 24, +12 new)
-                { "FLOAT_MATH_alog2.json", 16 },           // match=12  (was 16, +12 new)
+                { "FLOAT_MATH_alog2.json", 12 },           // match=12  (was 16, +12 new)
                 // 2026-09-04c: acos was 8 diverge + 36 unsupported, asin 0 + 36.
                 // The sweep guard now detects the real 453B spin instead of assuming
                 // one and gives long instructions room, so these vectors RUN and differ
@@ -1922,8 +2058,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // this vector: the path it would exercise is covered and green. Do not chase the
                 // wall through here.
                 { "CALL_rett.json", 1 },
-                { "FLOAT_MATH_acos.json", 40 },            // 2026-09-04e: was 36 (JMPREL delay slot)
-                { "FLOAT_MATH_asin.json", 16 },            // 2026-09-04e: was 20 (JMPREL delay slot)
+                { "FLOAT_MATH_acos.json", 12 },            // 2026-09-04e: was 36 (JMPREL delay slot)
+                { "FLOAT_MATH_asin.json", 12 },            // 2026-09-04e: was 20 (JMPREL delay slot)
                 // 2026-09-09 - the R_N 3-operand arithmetic families (mul4/div4/umul/udiv)
                 // now GENERATE. The comprehensive generator emitted them as
                 // "BY MUL4 BY1, ..." (leading data-type prefix + type-name operands),
@@ -2012,10 +2148,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // conversion" - the whole point of it. TypW now; 28 -> 16 each, and
                 // AregisterLoadProbeTests holds the type directly so it cannot drift back.
                 // The 16 that remain are the flags-only(Z) shape, a separate question.
-                { "MOVE_a1_=.json", 16 },
-                { "MOVE_a2_=.json", 16 },
-                { "MOVE_a3_=.json", 16 },
-                { "MOVE_a4_=.json", 16 },
+                { "MOVE_a1_=.json", 0 },
+                { "MOVE_a2_=.json", 0 },
+                { "MOVE_a3_=.json", 0 },
+                { "MOVE_a4_=.json", 0 },
                 // 2026-09-09: CALL_call generated for the first time (the target now holds a seeded
                 // ENTS so the functional CPU's entry-point check passes). All 36 diverge on P only:
                 // golden pc=0x1100 (the CALL target), microword pc=0x1102 - two bytes further, i.e.
@@ -2050,13 +2186,13 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // value stayed zero. PSTAT's EP field (the COMPLEMENTED opcode, NEC-01 3.17.1) is
                 // now filled in at decode. See Prefetch500's decode path.
             };
+            // Every family that is off, not only the first: one red family used to hide the rest.
+            var offCount = new List<string>();
             foreach (KeyValuePair<string, int> kv in newlyMappedPendingAdjudication)
             {
-                if (perFileDiverge.TryGetValue(kv.Key, out int seenNew))
+                if (perFileDiverge.TryGetValue(kv.Key, out int seenNew) && seenNew != kv.Value)
                 {
-                    Assert.That(seenNew, Is.EqualTo(kv.Value),
-                        $"{kv.Key}: the diverge count of a NEWLY MAPPED family changed. Either a row or "
-                        + "engine fix landed - lower or delete this line - or something regressed.");
+                    offCount.Add($"{kv.Key}: {seenNew} differ, {kv.Value} expected");
                 }
             }
 
@@ -2073,14 +2209,17 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 }
                 else if (staleGoldenFiles.TryGetValue(kv.Key, out int expected))
                 {
-                    Assert.That(kv.Value, Is.EqualTo(expected),
-                        $"{kv.Key}: the stale-golden diverge count changed - was the corpus regenerated? "
-                        + "Re-adjudicate and update this gate.");
+                    if (kv.Value != expected)
+                    {
+                        offCount.Add($"{kv.Key}: {kv.Value} differ, {expected} expected");
+                    }
                 }
                 else if (!newlyMappedPendingAdjudication.ContainsKey(kv.Key))
                 {
-                    Assert.That(kv.Value, Is.Zero,
-                        $"{kv.Key}: a vector the engine executes diverged from its golden final");
+                    if (kv.Value != 0)
+                    {
+                        offCount.Add($"{kv.Key}: {kv.Value} differ, 0 expected");
+                    }
                 }
             }
 
@@ -2368,30 +2507,13 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 { "FLOAT_MATH_pwconv.json", 36 },
                 { "FLOAT_MATH_wpconv.json", 36 },
 
-                // ── THE D-TYPED REGISTER DESTINATION PAIR WRITE, CS 1106B: 520 vectors, 10 families.
-                // The test's own note has called this "a real engine gap" since 2026-09-09c. A
-                // D-typed result whose destination is a register pair is not written. Every one of
-                // these families runs its other type variants clean, so the gap is narrow and named.
-                { "ARITHMETIC_add3.json", 100 },
-                { "ARITHMETIC_sub3.json", 100 },
-                { "ARITHMETIC_mul3.json", 100 },
-                { "ARITHMETIC_div3.json", 100 },
-                { "ARITHMETIC_add2.json", 20 },
-                { "ARITHMETIC_sub2.json", 20 },
-                { "ARITHMETIC_mul2.json", 20 },
-                { "ARITHMETIC_div2.json", 20 },
-                { "MOVE_move.json", 20 },
-                { "MOVE_swap.json", 20 },
-
                 // ── THE CALL / ENTER FAMILY: 253 vectors, 9 families.
                 // CALLG and the ENT* variants. ENTT itself is green on a REAL trap frame
                 // (EnttRettMilestoneTests.EnttRett_LocalTrapHandler_FullCycle), so these are the
                 // corpus's frameless single-byte vectors plus genuinely unmapped entry shapes -
                 // the two need separating before any of it is called a CPU defect.
-                { "CALL_callg.json", 108 },
-                { "CALL_entt.json", 36 },
-                { "CALL_entsn.json", 36 },
-                { "CALL_entm.json", 36 },
+                { "CALL_entsn.json", 9 },
+                { "CALL_entm.json", 9 },
                 { "CALL_entb.json", 9 },
                 { "CALL_entf.json", 9 },
                 { "CALL_entfn.json", 9 },
@@ -2399,18 +2521,14 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 { "CALL_entd.json", 1 },
 
                 // ── THE REST: 141 vectors, 8 families, each its own question.
-                { "FLOAT_MATH_poly.json", 48 },   // POLY - the polynomial evaluator, never executed
-                { "CONTROL_init.json", 36 },      // INIT
                 { "BITFIELD_getb.json", 24 },     // the buddy-table allocator; 84 of its vectors DO match
                 { "CONTROL_tset.json", 18 },      // TSET
                 { "BRANCH_jumpg.json", 12 },      // JUMPG; 24 match
-                { "CONTROL_bp.json", 1 },         // BP
                 { "SYSTEM_cpgu.json", 1 },        // CPGU - no Page-Used table on this bench
                 { "SYSTEM_cwip.json", 1 },        // CWIP - no Written-In-Page table on this bench
             };
 
             int notFoundAccounted = 0;
-            var notFoundUnlisted = new List<string>();
             foreach (KeyValuePair<string, int> kv in perFileNotFound)
             {
                 if (kv.Value == 0)
@@ -2420,20 +2538,17 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 if (notFoundByFamily.TryGetValue(kv.Key, out int expectedNf))
                 {
                     notFoundAccounted += kv.Value;
-                    Assert.That(kv.Value, Is.EqualTo(expectedNf),
-                        $"{kv.Key}: the NOTFOUND count changed. Either a mapping or engine fix landed - "
-                        + "lower or delete this line - or the engine lost the ability to run vectors it "
-                        + "used to run. Both need a BUGS.md update.");
+                    if (kv.Value != expectedNf)
+                    {
+                        offCount.Add($"{kv.Key}: {kv.Value} do not run, {expectedNf} expected");
+                    }
                 }
                 else
                 {
-                    notFoundUnlisted.Add($"{kv.Key}={kv.Value}");
+                    notFoundAccounted += kv.Value;
+                    offCount.Add($"{kv.Key}: {kv.Value} do not run, 0 expected");
                 }
             }
-            Assert.That(notFoundUnlisted, Is.Empty,
-                "these families have NOTFOUND vectors and are not named in notFoundByFamily - the "
-                + "engine cannot run them and nothing records why: "
-                + string.Join(" ", notFoundUnlisted));
 
             // A family listed here that has since reached zero must be REMOVED, not left behind: a
             // stale entry is a gap that looks tracked.
@@ -2489,6 +2604,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 + $"{notFoundByFamily.Count} named families ===");
             Assert.That(notFoundAccounted, Is.EqualTo(totNotFound),
                 "the per-family notfound counts must account for every notfound vector in the headline");
+            Assert.That(offCount, Is.Empty,
+                "find the cause of each; a number here is never raised to make the test pass:\n"
+                + string.Join("\n", offCount));
         }
     }
 }

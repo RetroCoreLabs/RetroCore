@@ -95,7 +95,6 @@ namespace RetroCore.Machines.ND100
             //    optionally start the CPU parked on IDLE (WAIT). This is the ND500 card's whole recipe
             //    - synchronous, no doorbell/mailbox (see file header).
             Nd500CpuProcessBridge bridge = card.AttachRealCpu(cpu, startRunThread);
-            RegisterNd500PageWaitClock(Nd500CpuProcessBridge.PageWaitTrialIsOn);
 
             // 3. Push any operator-configured 3RMICV identity onto the card's servicer (Task #9/#10).
             //    Unconfigured fields leave the servicer constructor default in place.

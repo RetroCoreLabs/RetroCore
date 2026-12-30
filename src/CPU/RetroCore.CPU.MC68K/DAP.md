@@ -255,7 +255,7 @@ USP bit 27 -> 1        # via the GUI "Break on bit…" or CLI: watch reg:USP bit
 
 ## 8. Test coverage
 
-This CPU has **38 DAP integration tests** under `tests/DapIntegration/`.
+This CPU has **44 DAP integration tests** under `tests/DapIntegration/`.
 Each test emits a markdown report via the shared `DapTestReporter`; the
 cross-CPU aggregator stitches them into
 [`src/docs/DAP_Integration_Test_Report.md`](../../docs/DAP_Integration_Test_Report.md).
@@ -386,3 +386,4 @@ the exact same registers byte-for-byte.
 | `Cpu68KDapStaleBreakpointTests.cs` | 2 | stepOut BP arms at recorded returnPc + fires on hit; stale stepOut BP after corrupted-RTS remains in table (ADR 0003 documented limit) |
 | `Cpu68KDapStepOutRobustnessTests.cs` | 1 | TRAP fires mid-SUB after stepOut BP armed — BP still fires correctly when SUB returns |
 | `Cpu68KDapAdversarialCompositionTests.cs` | 5 | Corrupted-return during nested unwind; self-modifying return looped 4×; corrupted recursion 3-deep with outermost-frame corruption; TRAP fires DURING corrupted-return unwind; 6-deep recursion + TWO corrupted returns interleaved across the unwind (REDIRECT2 fires 4th-from-outermost, REDIRECT1 fires 2nd-from-outermost, four clean RTSes interleaved, tracker stays non-negative + drains to 0) |
+

@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
 using NUnit.Framework;
 using MemCell = RetroCore.CPU.Microcode.ND500UC.Tests.OracleRunner.MemCell;
 
@@ -457,38 +458,23 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             tally.AssertAndPrint();
         }
 
-        /// <summary>Deliberate UNSUPPORTED probes - features the engine surfaces
-        /// as NotImplementedException (the double-float unit, the :D constant
-        /// under a non-double row): counted coverage data, and the probe pins that they
-        /// really THROW instead of silently computing garbage. (The 3b probes
-        /// BY1+W2 and BY1:= became REAL in 3c - BY/H register destinations
-        /// zero-fill per §7.4 - and moved into the widening corpus.)</summary>
+        /// <summary>
+        /// W1 + a :D constant: a word instruction with an 8-byte constant is the illegal operand specifier
+        /// trap (ND-05.009.4, table 13) and leaves W1 alone. Until 2026-12-30 this probe pinned that the engine
+        /// stopped with "not implemented" here. (The 3b probes BY1+W2 and BY1:= became real in 3c, the
+        /// ALT-prefixed operand moved to AltPrefixMilestoneTests in B3, F1+ became real in milestone 7 and D1+
+        /// in B1 2026-09-04.)
+        /// </summary>
         [Test]
-        public void Oracle_Unsupported_Probes()
+        public void Oracle_WordAdd_DoubleConstant_Traps()
         {
-            OracleRunner.Tally tally = new OracleRunner.Tally("unsupported probes");
-
-            // (The ALT-prefixed operand probe moved to AltPrefixMilestoneTests
-            // in milestone B3 - the 0310B prefix DECODES for real now and the
-            // oracle GRADES it; only the domain SWITCH stays a functional-CPU
-            // discrepancy, pinned by its own probe there.)
-            OracleState s2 = Seed();
-            RunCase(tally, "W1+:D constant (0xCC)", new byte[] { 0x54, 0xCC, 0, 0, 0, 0, 0, 0, 0, 1 }, s2);
-            // (The 3b float probe F1+ became REAL in milestone 7 - the single-
-            // float family runs the true EX,SUM microword; see
-            // FloatFamilyOracleTests. The DOUBLE twin D1+ became REAL in B1
-            // 2026-09-04 - the 2-operand D arithmetic entries got the D-twin XBL
-            // operand delivery and the ORA A-side, so `Dn +/-/*` now compute;
-            // see DTwoOpArithmeticOracleTests. Only the W1+:D-constant probe
-            // stays unsupported here: a WORD instruction fed an 8-byte :D
-            // constant is a genuinely malformed operand shape the microcode has
-            // no path for.)
-
-            TestContext.Out.WriteLine(
-                $"unsupported probes: match={tally.Match} diverge={tally.Diverge} unsupported={tally.Unsupported}");
-            Assert.That(tally.Unsupported, Is.EqualTo(1),
-                "the W1+:D-constant probe must surface as NotImplementedException (UNSUPPORTED), not compute");
-            Assert.That(tally.Diverge, Is.Zero, "a probe that RAN and diverged means the guard is broken");
+            CpuND500UC? engine = null;
+            Assert.Throws<InvalidOperationException>(
+                () => OracleRunner.RunMicroOnly(new byte[] { 0x54, 0xCC, 0, 0, 0, 0, 0, 0, 0, 1 }, Seed(), null, null, out _,
+                    microSetup: cpu => engine = cpu),
+                "the trap has no handler in this set-up, so the instruction never ends");
+            Assert.That(engine!.ExecCount[CpuND500UC.TrapForcedEntry], Is.EqualTo(1), "the trap entry word");
+            Assert.That(engine.Regs.X[0], Is.EqualTo(Seed().X[0]));
         }
 
         /// <summary>

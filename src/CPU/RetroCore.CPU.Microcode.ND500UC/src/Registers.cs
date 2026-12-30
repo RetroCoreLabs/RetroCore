@@ -55,6 +55,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         public const uint S1K = 1u << 8;
 
+        /// <summary>S1 bit 25: descriptor range (DR), ND-05.009.4, 6.5.1.</summary>
+        public const uint S1DescriptorRange = 1u << 25;
+
         /// <summary>S1 data-status bit O (integer overflow), bit 9.</summary>
         public const uint S1Overflow = 1u << 9;
 
@@ -164,18 +167,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// examples). Value is right-aligned, zero-extended from the access width.
         /// </summary>
         /// <remarks>
-        /// <para><b>THREE THINGS SHARE THIS ONE LATCH</b> (plan item 1.5)</para>
-        /// The data-side read latches here, the INSTRUCTION-side read latches here
-        /// (<c>A,XD,IDAT</c> reads it back, on the stated ground that "the data is the same
-        /// MemData latch here"), <c>D,DATAIN</c> - the "DATA-IN HOLD REG. ON SLICE" written by
-        /// five microwords - is a third writer, and the packed-descriptor staging in the prefetch
-        /// is a fourth. On the real machine the instruction channel has its own data register and
-        /// DATAIN is a separate hold register, so an intervening real read cannot disturb a staged
-        /// value; here it can.
-        /// <para>Rather than split the latch on the strength of that reasoning, the setter counts
-        /// how often a value is OVERWRITTEN BEFORE ANYTHING READS IT. A lost value is the only way
-        /// the aliasing can actually change behaviour, so that count is the evidence the split
-        /// should rest on: see <see cref="MemDataLostWrites"/>.</para>
+        /// One register, 20B on the slice (5108 sheet 2). Data from memory, <c>D,DATAIN</c> and a constant from the
+        /// prefetch all go into it. 005347B shows it: it reads <c>A,DATA</c> both after a read from memory and after
+        /// 005352B, which has <c>D,DATAIN</c>. Data from instruction memory does not come here, see
+        /// <see cref="InstructionData"/>.
+        /// <para>The setter counts how often a value is OVERWRITTEN BEFORE ANYTHING READS IT: see
+        /// <see cref="MemDataLostWrites"/>.</para>
         /// </remarks>
         public uint MemData
         {
@@ -226,6 +223,32 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
+        /// The constant register of control 1 (5111 sheet 1). It holds the least half of a double constant;
+        /// the most half, or a shorter constant, is in the data-in register (<see cref="MemData"/>).
+        /// </summary>
+        /// <remarks>
+        /// The conversion words show where the halves are: 000551B reads the constant with B,DATA, and
+        /// 000563B makes a single float into a double by clearing this register only.
+        /// </remarks>
+        public uint Constant;
+
+        /// <summary>
+        /// The word that the last request to instruction memory gave (<c>A,XD,IDAT</c>), as it is in memory.
+        /// </summary>
+        /// <remarks>
+        /// The bus to instruction memory is active low, and its drivers on control 1 do not invert (5111 sheet 1, 28A
+        /// to 34A). So the microprogram sees the complement, both here and in what it gives with <c>D,IDAT</c>.
+        /// </remarks>
+        public uint InstructionData;
+
+        /// <summary>
+        /// The index counters of the sequencer (5106 sheet 5), one per index register: how many times the running
+        /// instruction has stepped it through a descriptor. The trap microcode subtracts them (012057B to
+        /// 012066B) when the instruction must start again. PRF,EOP, PRF,ISAMP and D,ICCLR clear them.
+        /// </summary>
+        public readonly uint[] IndexCount = new uint[4];
+
+        /// <summary>
         /// Staged values overwritten before their consumer read them, in this instance.
         /// </summary>
         public int MemDataStagedLost => _memDataStagedLost;
@@ -239,10 +262,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// How many times <see cref="MemData"/> was overwritten before anything read it.
         /// </summary>
         /// <remarks>
-        /// Non-zero means the shared latch really does lose values, which is the case for giving
-        /// the instruction channel and the DATAIN hold register their own storage. Zero means the
-        /// aliasing is harmless on the paths exercised, and the split would be tidiness rather
-        /// than a fix. Either answer is worth more than the argument.
+        /// A read that nobody uses is overwritten all the time and does no harm. See
+        /// <see cref="MemDataStagedLost"/> for the ones that matter.
         /// </remarks>
         public int MemDataLostWrites => _memDataLostWrites;
 
@@ -436,12 +457,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
         /// <summary>
         /// TRAPINF - the 5010 trap board's trap information register (A,XD,TRAPINF
-        /// = 706B, Appendix A "TRAP INFORMATION"). Milestone 6: COMPUTED from the
-        /// MM channel lock state - bit 0 = DMM trap pending, bit 4 = IMM trap
-        /// pending (INFERRED item 32: the only assignment that steers both sorter
-        /// MM arms, 011044-011057, onto their carved walkers 012067/012207).
-        /// With neither channel locked it reads 0, which steers the sorter's
-        /// TRAPINF tests down the plain S2-trap arms - the milestone-5 behavior.
+        /// = 706B, Appendix A "TRAP INFORMATION"). Milestone 6: bits 1 and 4 are COMPUTED
+        /// from the MM channel lock state.
+        /// <para>
+        /// Bit 0 = EOP: the trapped word had PRF,EOP. 5109 sheet 6 (22G) gives the bits from 0: EOP,
+        /// SWR (a write), IGNTR, SALT, PEOP (the word after has EOP), LOOP, EXT, ATDLY. This
+        /// bit was "data trap pending" here until 2026-12-30, a guess, and it made the undo of
+        /// the index steps (011132B, 012067B) skip every read that failed inside an instruction.
+        /// Still a guess: bit 4 = instruction trap pending, where the drawing has PEOP. Bits 2, 3, 5, 6
+        /// and 7 are not built and read 0.
+        /// </para>
         /// <para>
         /// Bit 1 = the DMM lock came from a WRITE access (T2.1, 2026-09-19). Three
         /// readers: the 46B record's composed status (TRAPINF&lt;&lt;8 | subtype - the
@@ -472,8 +497,14 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// it there today, so this is latent - but a new post-unlock reader would silently get 0
         /// where the hardware has a value, and that is the case to watch for.</para>
         /// </remarks>
-        public uint TrapInf => (Dmm.Locked ? 1u : 0u) | (Dmm.Locked && Dmm.FaultWasWrite ? 1u << 1 : 0u)
+        public uint TrapInf => (TrappedAtEop ? 1u : 0u) | (Dmm.Locked && Dmm.FaultWasWrite ? 1u << 1 : 0u)
             | (Imm.Locked ? 1u << 4 : 0u);
+
+        /// <summary>The word that a trap came after had PRF,EOP; kept from the trap until the next one.</summary>
+        public bool TrappedAtEop;
+
+        /// <summary>The last word executed had PRF,EOP.</summary>
+        public bool LastWordHadEop;
 
         /// <summary>
         /// PSTAT - the 5018 "PREFETCH STATUS" register (A,XD,PSTAT = 725B,
@@ -570,7 +601,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public long StatusSaves;
 
         /// <summary>
-        /// Number of IADJ index-counter adjusts seen (index counters not modeled yet).
+        /// Number of IADJ index-counter adjusts seen.
         /// </summary>
         public long IndexAdjusts;
 

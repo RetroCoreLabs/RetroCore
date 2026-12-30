@@ -288,7 +288,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// SUBROUTINE USED BY TRR PID AND TRR PIE TO TRANSLATE TO PIC-FORMAT
         /// </summary>
-        /// <param name="v"></param>
+        /// <param name="q">The value in PID or PIE format.</param>
         /// <returns></returns>
         /// <exception cref="NotImplementedException"></exception>
         private ushort PicFM(ushort q)
