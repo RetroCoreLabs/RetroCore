@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added
+
+- `CpuMOS6502.AttachAccessClock`: the CPU reports its clocks before each access to data and at the end of each
+  instruction (`ICpuAccessClock`), so a machine reads a chip register in its own clock. For the 6502 and the 65C02.
+
 ### Fixed
 
 - The undocumented read-modify-write opcodes (SLO, RLA, SRE, RRA, DCP, ISC) write the value they read

@@ -36,7 +36,7 @@ namespace RetroCore.Machines.AppleII.Tests
         }
 
         // Soft-switch register helpers (slot-relative reg index within $C0E0..$C0EF).
-        private const byte PHASE1_ON = 3, PHASE2_ON = 5, MOTOR_ON = 9, DRIVE1 = 10, DATA = 12, READMODE = 14;
+        private const byte PHASE1_ON = 3, PHASE1_OFF = 2, PHASE2_ON = 5, PHASE2_OFF = 4, PHASE3_ON = 7, MOTOR_ON = 9, DRIVE1 = 10, DATA = 12, READMODE = 14;
 
         // The CPU clock the card is told, and the CPU cycle count it reads.
         private const int CpuClockHz = 1022727;
@@ -90,9 +90,31 @@ namespace RetroCore.Machines.AppleII.Tests
             DiskIICard card = new DiskIICard(FakeBootRom());
             Assert.That(card.Track, Is.EqualTo(0));
             card.ReadIo(PHASE1_ON);   // half-track 0 → 1
-            card.ReadIo(PHASE2_ON);   // half-track 1 → 2 = track 1
+            card.ReadIo(PHASE2_ON);   // between the two magnets
+            card.ReadIo(PHASE1_OFF);  // half-track 2 = track 1
             Assert.That(card.HalfTrack, Is.EqualTo(2));
             Assert.That(card.Track, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// Two neighbouring magnets together hold the head half way between their places: a quarter track,
+        /// which WOZ also calls a half-phase (WOZ 2.1 reference, "Track Number"). A magnet two places away
+        /// pulls neither way.
+        /// </summary>
+        [Test]
+        public void TwoMagnetsTogether_HoldTheHeadOnAQuarterTrack()
+        {
+            DiskIICard card = new DiskIICard(FakeBootRom());
+
+            card.ReadIo(PHASE1_ON);
+            Assert.That(card.QuarterTrack, Is.EqualTo(2), "track 0.50");
+            card.ReadIo(PHASE2_ON);
+            Assert.That(card.QuarterTrack, Is.EqualTo(3), "track 0.75");
+            card.ReadIo(PHASE2_OFF);
+            Assert.That(card.QuarterTrack, Is.EqualTo(2), "back to the magnet that is left");
+            card.ReadIo(PHASE1_OFF);
+            card.ReadIo(PHASE3_ON);
+            Assert.That(card.QuarterTrack, Is.EqualTo(2), "magnet 3 is as far up as down");
         }
 
         [Test]
@@ -223,6 +245,7 @@ namespace RetroCore.Machines.AppleII.Tests
             // Step to track 1 and confirm an address field decodes track = 1.
             card.ReadIo(PHASE1_ON);
             card.ReadIo(PHASE2_ON);
+            card.ReadIo(PHASE1_OFF);
             Assert.That(card.Track, Is.EqualTo(1));
 
             byte[] win = ReadBytes(card, 2000);

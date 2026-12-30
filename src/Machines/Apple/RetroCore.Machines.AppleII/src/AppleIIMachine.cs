@@ -16,6 +16,7 @@ using RetroCore.CPU.MOS6502;
 using RetroCore.Machines.Base.Cassette;
 using RetroCore.Machines.Base.Help;
 using RetroCore.Machines.Base;
+using RetroCore.Machines.Base.Scheduler;
 using RetroCore.SystemBus;
 
 namespace RetroCore.Machines.AppleII
@@ -711,6 +712,9 @@ namespace RetroCore.Machines.AppleII
         private void RegisterScheduledDevices()
         {
             EnableDeviceScheduler(AppleIIClock.CpuHz);
+            // The disk controller, the paddles, the tape and the display are read and written in the last
+            // clocks of an instruction, not in its first.
+            _cpu.AttachAccessClock(new CpuAccessClock(DeviceScheduler!));
 
             // One call draws one picture.
             RegisterDeviceByFrequency(_display, AppleIIClock.PictureHz, "Display");
@@ -1105,10 +1109,6 @@ namespace RetroCore.Machines.AppleII
                         int cycles = _cpu.ExecuteOne();
                         // The debugger stops the CPU; a JAM or WAI instruction sets the CPU's own state.
                         StopMode mode = _cpu.StopMode | _cpu.Registers.State.stopMode;
-                        // The chips now get the clocks this instruction took.
-                        // At a breakpoint nothing ran and there are none; a data breakpoint stops after
-                        // an instruction, which has them.
-                        DeviceScheduler!.ProcessTicks(cycles);
                         _speedLimiter.Add(cycles);
                         if ((mode & StopMode.PAUSED) != 0)
                         {

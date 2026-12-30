@@ -54,6 +54,51 @@ namespace RetroCore.Machines.AppleII.Tests
             Assert.That(machine.CpuClockHz, Is.EqualTo(CyclesPerSecond).Within(0.5));
         }
 
+        /// <summary>
+        /// A card is read and written in the last cycle of an LDA or STA absolute, with three gone by, so the
+        /// disk has turned for as long as on the real board.
+        /// </summary>
+        [TestCaseSource(nameof(Models))]
+        public void ACard_IsReadAndWrittenInTheLastCycleOfTheInstruction(AppleIIModel model)
+        {
+            AppleIIMachine machine = new AppleIIMachine(model);
+            TimeNotingCard card = new TimeNotingCard(machine);
+            machine.InstallCard(5, card);
+            byte[] code = { 0xAD, 0xD0, 0xC0, 0x8D, 0xD1, 0xC0 };    // LDA $C0D0, STA $C0D1
+            for (int i = 0; i < code.Length; i++) machine.Bus.WriteMemory((uint)(Program + i), code[i]);
+            machine.MOS6502.Registers.State.PC = Program;
+            long start = machine.DeviceScheduler!.CurrentTick;
+
+            machine.Run(2);
+
+            Assert.That(card.ReadAt - start, Is.EqualTo(3), "read");
+            Assert.That(card.WrittenAt - start, Is.EqualTo(4 + 3), "written");
+            Assert.That(machine.DeviceScheduler.CurrentTick - start, Is.EqualTo(8));
+        }
+
+        private sealed class TimeNotingCard : IAppleIICard
+        {
+            private readonly AppleIIMachine _machine;
+            public long ReadAt;
+            public long WrittenAt;
+
+            public TimeNotingCard(AppleIIMachine machine) => _machine = machine;
+
+            public string Name => "Test";
+            public byte[]? SlotRom => null;
+            public byte[]? ExpansionRom => null;
+
+            public byte ReadIo(byte reg)
+            {
+                ReadAt = _machine.DeviceScheduler!.CurrentTick;
+                return 0;
+            }
+
+            public byte PeekIo(byte reg) => 0;
+            public void WriteIo(byte reg, byte value) => WrittenAt = _machine.DeviceScheduler!.CurrentTick;
+            public void Reset() { }
+        }
+
         /// <summary>A picture is made each 65 x 262 cycles, 59.92 in a second.</summary>
         [TestCaseSource(nameof(Models))]
         public void AMinute_HasThePicturesOfTheVideoCounters(AppleIIModel model)

@@ -24,6 +24,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- The disk controller, the paddles, the tape input and the soft switches are read and written in the right cycle of an
+  instruction. They were reached at its start, up to three cycles early for LDA and STA and more for INC. The CPU now
+  tells the scheduler its clocks before each access (`CpuMOS6502.AttachAccessClock`).
+- The disk head stops on quarter tracks: two neighbouring magnets hold it half way between them. Disks that keep data
+  there can now be read. Test: `TwoMagnetsTogether_HoldTheHeadOnAQuarterTrack`.
+
 - The speaker sounds right for pulses shorter than a sound sample: a sample is the mean position of the cone, not its last one.
   Two clicks in one sample cancelled each other, so played-back speech and music came out as noise. Test:
   `TwoClicksInOneSample_MakeAPulseOfTheirLength`.

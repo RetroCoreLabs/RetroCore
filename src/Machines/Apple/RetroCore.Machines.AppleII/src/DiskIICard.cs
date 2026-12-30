@@ -40,8 +40,7 @@ namespace RetroCore.Machines.AppleII
     /// </summary>
     public sealed class DiskIICard : IAppleIICard
     {
-        private const int HalfTracks = DiskIIGcr.Tracks * 2;   // 70
-
+        private const int QuarterTracks = DiskIIGcr.Tracks * 4;   // 140
 
         // The refusal when a disk is mounted on a card without the sequencer PROM.
         private const string NoSequencerMessage =
@@ -57,7 +56,7 @@ namespace RetroCore.Machines.AppleII
 
         // Mechanism state.
         private int _phases;        // bit n = PHASE n energized
-        private int _halfTrack;     // 0..69 (track = _halfTrack / 2)
+        private int _quarterTrack;  // 0..139 (track = _quarterTrack / 4)
         private bool _motorOn;
         private int _drive;         // 0 = drive 1, 1 = drive 2
         private bool _q6, _q7;      // data-register latches
@@ -141,10 +140,13 @@ namespace RetroCore.Machines.AppleII
         public byte[]? ExpansionRom => null;
 
         /// <summary>Current physical track the head is over (0..34).</summary>
-        public int Track => _halfTrack / 2;
+        public int Track => _quarterTrack / 4;
 
         /// <summary>Current half-track position (0..69).</summary>
-        public int HalfTrack => _halfTrack;
+        public int HalfTrack => _quarterTrack / 2;
+
+        /// <summary>Current quarter-track position (0..139).</summary>
+        public int QuarterTrack => _quarterTrack;
 
         /// <summary>True while the drive motor is spinning.</summary>
         public bool MotorOn => _motorOn;
@@ -219,7 +221,7 @@ namespace RetroCore.Machines.AppleII
             // Run the sequencer up to now with the drive as it was, then put the disk in.
             CatchUp();
             _woz = new DiskIIWozDrive(image, _cpuClockHz);
-            _woz.MoveHead(_halfTrack * 2);
+            _woz.MoveHead(_quarterTrack);
         }
 
         /// <summary>
@@ -300,7 +302,7 @@ namespace RetroCore.Machines.AppleII
                 case 0: case 1: case 2: case 3:
                 case 4: case 5: case 6: case 7:
                     SetPhase(reg >> 1, (reg & 1) != 0);
-                    _woz?.MoveHead(_halfTrack * 2);
+                    _woz?.MoveHead(_quarterTrack);
                     break;
                 case 8:
                     if (_motorOn)
@@ -400,21 +402,28 @@ namespace RetroCore.Machines.AppleII
             }
         }
 
-        // Drive the half-track stepper. Energising the phase one position "ahead"
-        // of the head pulls it up a half-track; one position "behind" pulls it down.
+        // Four magnets move the head, each a half track further than the one before, round and round. A
+        // magnet pulls the head to its nearest place, two neighbours to half way between theirs. Two
+        // opposite magnets cancel out, and one a whole track away pulls as much up as down.
         private void SetPhase(int phase, bool on)
         {
-            if (on) _phases |= (1 << phase);
+            if (on) _phases |= 1 << phase;
             else _phases &= ~(1 << phase);
 
-            if (!on) return;
+            bool even = ((_phases >> 0) & 1) != ((_phases >> 2) & 1);    // one of 0 and 2 pulls
+            bool odd = ((_phases >> 1) & 1) != ((_phases >> 3) & 1);     // one of 1 and 3 pulls
+            if (!even && !odd) return;
 
-            if (phase == ((_halfTrack + 1) & 3)) _halfTrack++;
-            else if (phase == ((_halfTrack + 3) & 3)) _halfTrack--;
+            int place;      // in quarter tracks, 0 to 7
+            int evenPlace = (_phases & 1) != 0 ? 0 : 4;
+            int oddPlace = (_phases & 2) != 0 ? 2 : 6;
+            if (!odd) place = evenPlace;
+            else if (!even) place = oddPlace;
+            else place = evenPlace == 0 && oddPlace == 6 ? 7 : (evenPlace + oddPlace) / 2;
 
-            if (_halfTrack < 0) _halfTrack = 0;
-            else if (_halfTrack > HalfTracks - 1) _halfTrack = HalfTracks - 1;
+            int way = (place - _quarterTrack) & 7;
+            if (way == 4) return;
+            _quarterTrack = Math.Clamp(_quarterTrack + (way > 4 ? way - 8 : way), 0, QuarterTracks - 1);
         }
-
     }
 }
