@@ -53,6 +53,9 @@ namespace RetroCore.Machines.AppleII
         private readonly byte[] _mainRam = new byte[MainRamSize];
         private readonly byte[] _auxRam = new byte[MainRamSize];
 
+        // $C800-$CFFF shows the //e's own ROM and not that of a card (see SelectExpansionRom).
+        private bool _internalExpansionRom;
+
         // Language Card RAM: $D000..$DFFF bank 1 and bank 2 (4 KB each),
         // $E000..$FFFF shared region (8 KB). One set for main, one for aux.
         private readonly byte[] _lcMainBank1 = new byte[0x1000];
@@ -165,6 +168,7 @@ namespace RetroCore.Machines.AppleII
             Array.Clear(_lcAuxBank1);
             Array.Clear(_lcAuxBank2);
             Array.Clear(_lcAuxShared);
+            _internalExpansionRom = false;
         }
 
         /// <summary>
@@ -219,7 +223,9 @@ namespace RetroCore.Machines.AppleII
 
             if (address <= 0xCFFF)
             {
-                // Slot firmware / CxROM is read-only.
+                // The ROM takes no data, but the address alone switches $C800-$CFFF: the 80-column
+                // firmware itself lets the other cards go with STA $CFFF.
+                SelectExpansionRom(address);
                 return;
             }
 
@@ -263,31 +269,50 @@ namespace RetroCore.Machines.AppleII
 
         private byte ReadCxRom(uint address, bool peek)
         {
-            bool serveInternal;
-
-            if (address >= 0xC300 && address <= 0xC3FF)
+            byte value;
+            if (ServesInternalRom(address))
             {
-                // IIe quirk: $C3xx serves internal firmware (80-col card) unless
-                // SLOTC3ROM is set AND INTCXROM is clear.
-                serveInternal = _sw.IntCxRom || !_sw.SlotC3Rom;
+                value = _internalRom[address - 0xC000];
+            }
+            else if (SlotManager != null)
+            {
+                // Slot space ($C100-$CFFF): the installed cards.
+                value = peek ? SlotManager.PeekRom(address) : SlotManager.ReadRom(address);
             }
             else
             {
-                serveInternal = _sw.IntCxRom;
+                value = _slotRom[address - 0xC000];
             }
 
-            if (serveInternal)
-            {
-                return _internalRom[address - 0xC000];
-            }
+            if (!peek) SelectExpansionRom(address);
+            return value;
+        }
 
-            // Slot space ($C100-$CFFF). Dispatch to the installed cards when a
-            // slot bus is wired; otherwise fall back to the flat ROM buffer.
-            if (SlotManager != null && address >= 0xC100)
+        // Who answers in $C100-$CFFF: the ROM of the //e or the cards. Source: Apple IIe Technical
+        // Reference Manual, chapter 6, "Switching I/O Memory" (Table 6-5) and "Developing Cards for
+        // Slot 3". A ][ or ][+ has no ROM of its own there.
+        private bool ServesInternalRom(uint address)
+        {
+            if (!_sw.IIeMemoryManagement) return false;
+            if (_sw.IntCxRom) return true;
+            if (address >= 0xC800) return _internalExpansionRom;
+            return address >= 0xC300 && address <= 0xC3FF && !_sw.SlotC3Rom;
+        }
+
+        // "When the $C3 page is referenced, the IIe hardware automatically switches in its own $C800
+        // space" (same manual, page 150). The 80-column firmware at $C300 jumps there. A reference to
+        // $CFFF gives the space free again, as it does for the cards (page 133).
+        private void SelectExpansionRom(uint address)
+        {
+            if (address == 0xCFFF)
             {
-                return peek ? SlotManager.PeekRom(address) : SlotManager.ReadRom(address);
+                _internalExpansionRom = false;
+                SlotManager?.ReleaseExpansionRom();
             }
-            return _slotRom[address - 0xC000];
+            else if (address >= 0xC300 && address <= 0xC3FF && ServesInternalRom(address))
+            {
+                _internalExpansionRom = true;
+            }
         }
 
         // ── Language Card routing ($D000..$FFFF) ─────────────────────────────

@@ -205,6 +205,42 @@ namespace RetroCore.Machines.AppleII.Tests
             Assert.That(mem.ReadByte(0xC300), Is.EqualTo((byte)0x00), "now serves slot 3 (empty → 0)");
         }
 
+        /// <summary>
+        /// A reference to the //e's own $C3 page brings its ROM in at $C800, and $CFFF, read or
+        /// written, takes it out again (Apple IIe Technical Reference Manual, pages 133 and 150).
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ExpansionRom_IsTheMachinesOwn_AfterTheC3Page_UntilCFFF(bool write)
+        {
+            (_, AppleIIMemoryMap mem) = New();
+            mem.InternalRom[0x0800] = 0xC8;   // $C800
+            byte before = mem.ReadByte(0xC800);
+            mem.PeekByte(0xC300);
+            byte afterALook = mem.ReadByte(0xC800);
+            mem.ReadByte(0xC305);
+            byte after = mem.ReadByte(0xC800);
+            if (write) mem.WriteByte(0xCFFF, 0);
+            else mem.ReadByte(0xCFFF);
+            byte released = mem.ReadByte(0xC800);
+
+            Assert.That(before, Is.Zero, "nothing has asked for it yet");
+            Assert.That(afterALook, Is.Zero, "a debugger's look changes nothing");
+            Assert.That(after, Is.EqualTo(0xC8));
+            Assert.That(released, Is.Zero, "after $CFFF");
+        }
+
+        /// <summary>With the card's ROM at $C300 (SLOTC3ROM on), $C800 stays with the cards.</summary>
+        [Test]
+        public void ExpansionRom_StaysWithTheCards_WhenSlot3HasItsOwnRom()
+        {
+            (AppleIISoftSwitches sw, AppleIIMemoryMap mem) = New();
+            mem.InternalRom[0x0800] = 0xC8;
+            sw.Write(0xC00B, 0);
+            mem.ReadByte(0xC305);
+            Assert.That(mem.ReadByte(0xC800), Is.Zero);
+        }
+
         [Test]
         public void CxRom_IsReadOnly()
         {

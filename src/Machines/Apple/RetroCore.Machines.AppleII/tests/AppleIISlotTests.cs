@@ -115,5 +115,31 @@ namespace RetroCore.Machines.AppleII.Tests
             Assert.Throws<System.ArgumentOutOfRangeException>(() => mgr.Install(0, new FakeCard()));
             Assert.Throws<System.ArgumentOutOfRangeException>(() => mgr.Install(8, new FakeCard()));
         }
+
+        /// <summary>A ][+ has no ROM of its own at $C300, so a card in slot 3 answers there.</summary>
+        [Test]
+        public void SlotThree_OnAPlus_IsTheCards()
+        {
+            AppleIIPlusMachine m = new AppleIIPlusMachine();
+            FakeCard card = new FakeCard();
+            m.InstallCard(3, card);
+
+            Assert.That(m.Bus.ReadMemory(0xC305), Is.EqualTo(card.SlotRom![5]));
+            Assert.That(m.Bus.ReadMemory(0xC805), Is.EqualTo(card.ExpansionRom![5]));
+        }
+
+        /// <summary>A write to $CFFF gives the expansion window free, as a read does.</summary>
+        [Test]
+        public void ExpansionRom_ReleasedByAWriteToCFFF()
+        {
+            AppleIIeMachine m = new AppleIIeMachine();
+            FakeCard card = new FakeCard();
+            m.InstallCard(6, card);
+            m.Bus.ReadMemory(0xC600);
+
+            m.Bus.WriteMemory(0xCFFF, 0);
+
+            Assert.That(m.Bus.ReadMemory(0xC800), Is.Zero);
+        }
     }
 }
