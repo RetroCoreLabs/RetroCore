@@ -2454,7 +2454,7 @@ namespace RetroCore.Machines.ND100.Tests.ND110
         }
 
         // The tests below were added 2026-10-28 after measuring the micro code coverage of the whole
-        // fixture with `ndmicrodebug --cover` (NDMicroCpu): 27 of the ND-110 group's 266 micro words had
+        // fixture with `ndmicrodebug --cover` (ND100MicroCpu): 27 of the ND-110 group's 266 micro words had
         // never executed. Each test here is named for the micro words it reaches (RASK listing addresses).
         // Two words stay uncovered by name: 004117 and 004601, the COND,IRQ exits of CLPT1/CLEPU and CLPK3
         // that re-run the instruction when an interrupt is pending - the harness cannot raise one mid-step.

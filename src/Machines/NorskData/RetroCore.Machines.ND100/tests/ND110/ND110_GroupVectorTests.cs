@@ -20,7 +20,7 @@ namespace RetroCore.Machines.ND100.Tests.ND110
 {
     /// <summary>
     /// Replays the ND-110/ND-120 instruction group test vectors against RetroCore's CPU, with no
-    /// oracle on the wire. The vectors in <c>ND110\Vectors\*.vec</c> were written by the NDMicroCpu
+    /// oracle on the wire. The vectors in <c>ND110\Vectors\*.vec</c> were written by the ND100MicroCpu
     /// micro code CPU (RASK and DELILAH-L agree on all of them): for every case the state before,
     /// the ordered memory trace, the registers after and every memory word touched. One test per
     /// instruction; every case of the file runs and every difference is reported, not just the first.
