@@ -140,11 +140,18 @@ namespace RetroCore.Desktop.Hosting
         private readonly RetroCore.Abstractions.Controllers.VirtualGamepads _virtualPads;
 
         /// <summary>
-        /// Cross-platform PortAudio output. Started lazily the first time an audio-capable machine
+        /// Whether sound goes through PortAudio (<c>RETROCORE_SOUND=portaudio</c>) and not SDL3. Here
+        /// until both have been compared on Windows, Linux and macOS.
+        /// </summary>
+        private static readonly bool s_usePortAudio = Environment.GetEnvironmentVariable("RETROCORE_SOUND") == "portaudio";
+
+        /// <summary>
+        /// The sound output. Started lazily the first time an audio-capable machine
         /// attaches, then left running across machine switches (the pump emits silence when the
         /// current machine has no sound).
         /// </summary>
-        private readonly Audio.PortAudioOutput _audio = new Audio.PortAudioOutput();
+        private readonly IAudioOutput _audio =
+            s_usePortAudio ? new Audio.PortAudioOutput() : new RetroCore.UI.Sdl2.Sdl2AudioOutput();
 
         /// <summary>The wired-up command stack (catalogue, session, dispatcher, context).</summary>
         private readonly CliBootstrapResult _boot;
@@ -346,9 +353,9 @@ namespace RetroCore.Desktop.Hosting
                         new RetroCore.Hosting.Machines.Panel.OperatorPanelWindowOpener(OpenPanelWindow),
                         // ui.*: the main window puts itself in here when it is built.
                         ShellWindow,
-                        // The recording devices PortAudio sees, for the shared audio.input command and
+                        // The computer's recording devices, for the shared audio.input command and
                         // the settings window's Sound section (nothing is opened until one is chosen).
-                        new Audio.PortAudioInputs() },
+                        s_usePortAudio ? new Audio.PortAudioInputs() : new RetroCore.UI.Sdl2.Sdl2AudioInputs() },
                 },
                 _dapSession,
                 _consoleAttach,
@@ -1336,11 +1343,11 @@ namespace RetroCore.Desktop.Hosting
             ApplyTerminalColours();
 
             // Open the audio device the first time a sound-capable machine boots. The engine has
-            // already pointed the pump at this machine's mixer (AttachMachine), so PortAudio
+            // already pointed the pump at this machine's mixer (AttachMachine), so the output
             // starts pulling real samples immediately. Kept running afterwards.
             if (machineBase is IAudioMachine && !_audio.IsRunning)
             {
-                _audio.Start(_engine.Audio.Fill);
+                _audio.Start(_engine.Audio);
                 if (!_audio.IsRunning && _audio.LastError != null)
                 {
                     // Audio is optional — report why it is silent rather than failing the boot.

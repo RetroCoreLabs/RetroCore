@@ -67,11 +67,16 @@ namespace RetroCore.Chips.Commodore.Agnus
         private const int FirstRefreshSlot = 3;
         private const int LastRefreshSlot = 9;
 
+        // Paula's interrupt request shows one clock after the strobe (not in the Commodore manuals). She is
+        // the only one that listens to it, so the strobe is given out on that clock.
+        private const int StrobeArrives = FirstRefreshSlot + 1;
+
         // After this many lost slots in a row the blitter lets the processor in (chapter 6).
         private const int PatienceSlots = 3;
 
         private readonly AgnusModel _model;
         private readonly RegisterWriter _write;
+        private readonly ChipMemory _memory;
         private readonly Copper _copper;
         private readonly Blitter _blitter;
         private readonly BitplaneFetch _bitplanes;
@@ -121,7 +126,7 @@ namespace RetroCore.Chips.Commodore.Agnus
             Name = name;
             _model = model;
             _write = registerBus ?? throw new System.ArgumentNullException(nameof(registerBus));
-            ChipMemory memory = new ChipMemory(chipRam, model.PointerMask, DataLines);
+            ChipMemory memory = _memory = new ChipMemory(chipRam, model.PointerMask, DataLines);
             Beam = new AmigaBeam();
             _blitter = new Blitter(memory, model.Enhanced);
             _blitter.OnFinished += () => OnBlitterFinished?.Invoke();
@@ -142,6 +147,15 @@ namespace RetroCore.Chips.Commodore.Agnus
         /// The data lines of the chip memory.
         /// </summary>
         public AmigaDataLines DataLines { get; } = new AmigaDataLines();
+
+        /// <summary>
+        /// Puts other chip memory in place of the memory the chip has now. The chip must be reset afterwards.
+        /// </summary>
+        /// <param name="chipRam">
+        /// The new memory, shared with the processor. A power of two in size. With more than the real chip reaches, its
+        /// pointers get the address bits for it, which no real chip has.
+        /// </param>
+        public void FitChipMemory(byte[] chipRam) => _memory.Fit(chipRam);
 
         /// <summary>
         /// Connects the lines on which Paula asks for disk and sound words.
@@ -245,11 +259,13 @@ namespace RetroCore.Chips.Commodore.Agnus
                 case AmigaRegister.DMACONR:
                     value = (ushort)(_dmaControl | (_blitter.Busy ? 0x4000 : 0) | (_blitter.Zero ? 0x2000 : 0));
                     return true;
+                // Both registers show the count of the next slot, not of the one the processor reads in (not in
+                // the Commodore manuals).
                 case AmigaRegister.VPOSR:
-                    value = (ushort)((Beam.LongFrame ? 0x8000 : 0) | (_model.Identity << 8) | ((Beam.Line >> 8) & 1));
+                    value = (ushort)((Beam.LongFrame ? 0x8000 : 0) | (_model.Identity << 8) | ((Beam.LineOfNextClock >> 8) & 1));
                     return true;
                 case AmigaRegister.VHPOSR:
-                    value = (ushort)(((Beam.Line & 0xFF) << 8) | Beam.Horizontal);
+                    value = (ushort)(((Beam.LineOfNextClock & 0xFF) << 8) | Beam.NextClock);
                     return true;
                 case AmigaRegister.COPJMP1:
                 case AmigaRegister.COPJMP2:
@@ -280,11 +296,8 @@ namespace RetroCore.Chips.Commodore.Agnus
         {
             int slot = Beam.Horizontal;
             bool bitplane = _bitplanes.Clock(DmaOn(DmaBitplanes));
-            if (slot >= FirstRefreshSlot && slot <= LastRefreshSlot && (slot & 1) != 0)
-            {
-                if (slot == FirstRefreshSlot) _write(Beam.Line <= AmigaBeam.LastBlankLine ? AmigaRegister.STRVBL : AmigaRegister.STRHOR, 0);
-                return true;
-            }
+            if (slot == StrobeArrives) _write(Beam.Line <= AmigaBeam.LastBlankLine ? AmigaRegister.STRVBL : AmigaRegister.STRHOR, 0);
+            if (slot >= FirstRefreshSlot && slot <= LastRefreshSlot && (slot & 1) != 0) return true;
             if (_disk.Clock(DmaOn(DmaDisk))) return true;
             if (_sound.Clock()) return true;
             // Before the bitplane has its say: a sprite compares its lines also when it gets no slot. In the

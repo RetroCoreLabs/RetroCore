@@ -303,6 +303,11 @@ public struct CpuState
     /// </summary>
     public InstructionWindow? FetchWindow;
 
+    /// <summary>
+    /// The lines of the data cache that loads and stores use straight away, on a machine that has them.
+    /// </summary>
+    public DataWindow? DataWindow;
+
     // ── Active ASI (Address Space Identifier) ──────────────────────
     // Set before every bus access, read by the machine memory handler.
     // This is the SPARC equivalent of the 68K FunctionCode side-channel:

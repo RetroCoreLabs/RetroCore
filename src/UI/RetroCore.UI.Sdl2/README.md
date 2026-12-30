@@ -1,7 +1,8 @@
 # RetroCore.UI.Sdl2
 
 SDL3 glue between the `RetroCore.Cli.*` framework and a runner
-that owns an SDL window (`retrocore-cli`). The project and its classes
+that owns an SDL window (`retrocore-cli`), and the sound output and recording devices of both
+`retrocore-cli` and the window program. The project and its classes
 keep the name `Sdl2` from the time they used SDL2. Thin classes — the heavy lifting lives in
 `RetroCore.UI.TextOverlay` (pure-C# state models) and
 the package `SDL3-CS`.
@@ -22,6 +23,10 @@ the package `SDL3-CS`.
   into a `ScrollbackBuffer` with the appropriate `ScrollbackLineKind`
   tag. Pair it with `Sdl2OverlayState.Scrollback` so command output
   lands where the runner renders it.
+- `Sdl2AudioOutput` — `IAudioOutput`: plays the machine's sound on the default sound device. A
+  thread keeps about 46 ms of it waiting in SDL, so the sound goes on while the .NET runtime
+  clears its memory. That time is part of the engine's sound buffer, not extra delay.
+- `Sdl2AudioInputs` — `IHostAudioInputs`: the computer's recording devices.
 - `Sdl2TextPainter` — draws text with the terminal font inside the
   program, so no font library and no font file is needed.
 
@@ -37,7 +42,8 @@ the package `SDL3-CS`.
 ## Dependencies
 
 - `RetroCore.Commands.Abstractions` — contracts.
-- `RetroCore.Hosting.Abstractions` — `IDisplaySurface`.
+- `RetroCore.Hosting` — `IAudioOutput`, `AudioPump`.
+- `RetroCore.Hosting.Abstractions` — `IDisplaySurface`, `IHostAudioInputs`.
 - `RetroCore.UI.TextOverlay` — state models.
 - `RetroCore.Chips.Terminal` — the letters of `Sdl2TextPainter`.
 - `RetroCore.Hosting.Gamepads` — brings SDL3-CS and the SDL3 library.

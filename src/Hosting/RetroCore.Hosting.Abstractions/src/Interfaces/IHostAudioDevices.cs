@@ -61,7 +61,7 @@ namespace RetroCore.Hosting.Abstractions
 
     /// <summary>
     /// The host's recording devices: what there is and opening one. Each host supplies its own
-    /// (the desktop app through PortAudio, retrocore-cli through SDL).
+    /// (the window program and retrocore-cli through SDL3).
     /// </summary>
     public interface IHostAudioInputs
     {

@@ -41,7 +41,7 @@ namespace RetroCore.Chips.Commodore.Agnus
         /// Creates the chip.
         /// </summary>
         /// <param name="chipRam">
-        /// The chip memory, shared with the processor. A power of two in size, at most 2 MB.
+        /// The chip memory, shared with the processor. A power of two in size. The real chip reaches 2 MB.
         /// </param>
         /// <param name="registerBus">
         /// The path to the registers of the other chips.

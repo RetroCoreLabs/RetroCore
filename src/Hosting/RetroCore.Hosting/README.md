@@ -41,8 +41,8 @@ front end gets the same correct, lock-light plumbing instead of re-inventing it.
   input events (key / text / pointer-delta+buttons / keyboard joystick key). UI thread
   enqueues; the emulation thread drains at the top of each tick.
 - `AudioPump` + `IAudioOutput` — the engine forwards the machine's
-  `ISoundMixer.Render` through a pull pump; the concrete audio backend (PortAudio,
-  WebAudio, SDL) is injected by the front end.
+  `ISoundMixer.Render` through a pull pump; the concrete audio backend (SDL3,
+  WebAudio) is injected by the front end.
 - `DebugGate` — lazily attaches a `DapDebugSession` only when a debugger is
   opened (zero hot-path cost otherwise); optional TCP listener for external
   VS Code on the same in-process session.

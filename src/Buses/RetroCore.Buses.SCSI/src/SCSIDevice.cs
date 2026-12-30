@@ -12,6 +12,8 @@
 #define NO_SCSI_DELAY
 
 using System;
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using RetroCore.Common;
 
 namespace RetroCore.Buses.SCSI
@@ -132,9 +134,13 @@ namespace RetroCore.Buses.SCSI
         /// <summary>
         /// Writes a device-tagged diagnostic message to the log (detail build).
         /// </summary>
+        /// <remarks>
+        /// Calls in a build without DEBUG_DETAIL are left out whole, with the text they would build.
+        /// </remarks>
         /// <param name="message">
         /// The message text to log.
         /// </param>
+        [Conditional("DEBUG_DETAIL")]
         public void Log(string message)
         {
 #if DEBUG_DETAIL
@@ -221,9 +227,38 @@ namespace RetroCore.Buses.SCSI
         /// </param>
         public void LogMasked(LogMask mask, string message)
         {
-            if ((mask & log_filter) == 0) return;
+            if (!Logs(mask)) return;
 
             Logger.Log($"{mask} => {device_name}: {message}", Logger.LogLevel.Device);
+        }
+
+        /// <summary>
+        /// True when messages of this mask are logged.
+        /// </summary>
+        /// <param name="mask">
+        /// The logging category.
+        /// </param>
+        /// <returns>
+        /// Whether the mask is switched on.
+        /// </returns>
+        internal bool Logs(LogMask mask) => (mask & log_filter) != 0;
+
+        /// <summary>
+        /// Writes an interpolated message only if its mask is switched on. With the mask off the text
+        /// is not put together at all.
+        /// </summary>
+        /// <param name="mask">
+        /// The logging category of this message.
+        /// </param>
+        /// <param name="message">
+        /// The message text to log.
+        /// </param>
+        public void LogMasked(LogMask mask, [InterpolatedStringHandlerArgument("", "mask")] ref ScsiLogText message)
+        {
+            if (Logs(mask))
+            {
+                LogMasked(mask, message.Take());
+            }
         }
 
         /// <summary>

@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Tasks;
 using RetroCore.Abstractions.Diagnostics;
@@ -443,9 +444,38 @@ namespace RetroCore.Buses.SCSI
         /// </param>
         public void LogMasked(LogMask mask, string message)
         {
-            if ((mask & log_filter) == 0) return;
+            if (!Logs(mask)) return;
 
             Logger.Log($"{mask} => scsi_bus: {message}", Logger.LogLevel.Device);
+        }
+
+        /// <summary>
+        /// True when messages of this mask are logged.
+        /// </summary>
+        /// <param name="mask">
+        /// The logging category.
+        /// </param>
+        /// <returns>
+        /// Whether the mask is switched on.
+        /// </returns>
+        internal bool Logs(LogMask mask) => (mask & log_filter) != 0;
+
+        /// <summary>
+        /// Writes an interpolated message only if its mask is switched on. With the mask off the text
+        /// is not put together at all.
+        /// </summary>
+        /// <param name="mask">
+        /// The logging category of this message.
+        /// </param>
+        /// <param name="message">
+        /// The message text to log.
+        /// </param>
+        public void LogMasked(LogMask mask, [InterpolatedStringHandlerArgument("", "mask")] ref ScsiLogText message)
+        {
+            if (Logs(mask))
+            {
+                LogMasked(mask, message.Take());
+            }
         }
     }
 }

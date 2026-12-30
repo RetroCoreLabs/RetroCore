@@ -70,6 +70,7 @@ line at the top. Close the first window, or mount the disk read-only in the seco
 | Address | What |
 |---|---|
 | `$000000-$1FFFFF` | Chip memory; the ROM until the first write to CIA-A |
+| `$200000-$9FFFFF` | Fast memory of a card in the trapdoor (`--fastram=0`, `1024`, `2048`, `4096`, `6144` or `8192` KB), or more chip memory (`--chipram=4096` or `8192` KB) |
 | `$A80000-$B7FFFF`, `$E00000-$E7FFFF` | Kickstart, seen again |
 | `$BF0000-$BFFFFF` | CIA-A and CIA-B |
 | `$D80000-$DEFFFF` | Gayle: IDE port at `$DA0000-$DBFFFF`, its number at `$DE1000` |
@@ -79,7 +80,7 @@ line at the top. Close the first window, or mount the disk read-only in the seco
 
 Kickstart 3.0, 3.1 and 3.1.4 for the A1200 are known by their checksum, under any file name: `--rom=3.0`. With no
 choice the machine takes `kick-a1200.rom`, and without that file the first of 3.1, 3.0, 3.1.4 in the folder. The options
-are `--rom`, `--floppy-drives` and `--keyboard`. The IDE port is always there, and there is no battery clock.
+are `--rom`, `--chipram`, `--fastram`, `--floppy-drives` and `--keyboard`. The IDE port is always there, and there is no battery clock.
 
 Workbench 3.0 and 3.1 start from floppy, and Workbench 3.1 has been installed on a hard disk image with its own install
 program and starts from it.

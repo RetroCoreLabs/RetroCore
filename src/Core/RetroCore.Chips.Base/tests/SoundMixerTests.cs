@@ -252,6 +252,71 @@ namespace RetroCore.Chips.Base.Tests
                 "the implied audio latency must not depend on chip count (the back-pressure high-water is fixed)");
         }
 
+        // What waits in the sound device's own queue has left the ring but is not heard yet: the
+        // engine keeps the sum at its target, so the delay does not grow with the queue.
+        [Test]
+        public void BufferedSamples_CountsTheDevicesQueue()
+        {
+            using SoundMixer mixer = new SoundMixer(44100, bufferSize: 256);
+            FakeSoundChip chip = new FakeSoundChip();
+            mixer.AddChip(chip);
+            for (int i = 0; i < 500; i++) mixer.PushSample(chip, 0.1f);
+            DrainFrames(mixer, 200);
+            mixer.DeviceBacklog = 200;
+
+            Assert.That(mixer.BufferedSamples, Is.EqualTo(500));
+        }
+
+        // Two chips do not push at the same moment: only what both have can be played whole.
+        [Test]
+        public void FramesReady_IsWhatTheChipWithTheFewestSamplesHas()
+        {
+            using SoundMixer mixer = new SoundMixer(44100, bufferSize: 256);
+            Assert.That(mixer.FramesReady, Is.EqualTo(int.MaxValue), "no chip: silence is always ready");
+            FakeSoundChip full = new FakeSoundChip();
+            FakeSoundChip late = new FakeSoundChip();
+            mixer.AddChip(full);
+            mixer.AddChip(late);
+            for (int i = 0; i < 500; i++) mixer.PushSample(full, 0.1f);
+            for (int i = 0; i < 200; i++) mixer.PushSample(late, 0.1f);
+            mixer.DeviceBacklog = 2048;
+            Assert.That(mixer.FramesReady, Is.EqualTo(200));
+
+            // The late one stops: after a gap of its own it no longer holds the other back.
+            DrainFrames(mixer, 201);
+            Assert.That(mixer.FramesReady, Is.EqualTo(299));
+
+            full.SoundState.Muted = true;
+            Assert.That(mixer.FramesReady, Is.Zero, "the only chip that is heard has nothing");
+            late.SoundState.Muted = true;
+            Assert.That(mixer.FramesReady, Is.EqualTo(int.MaxValue), "nobody is heard");
+        }
+
+        // The sound thread finds the ring empty while the machine puts a sample in. A sample it then
+        // takes without counting it stays in BufferedSamples for ever, and the sound output believes
+        // there is more to play than there is.
+        [Test]
+        public void BufferedSamples_StaysRight_WhileTheRingRunsEmptyAllTheTime()
+        {
+            const int Pushed = 3_000_000;
+            using SoundMixer mixer = new SoundMixer(44100, bufferSize: 256);
+            FakeSoundChip chip = new FakeSoundChip();
+            mixer.AddChip(chip);
+            float[] block = new float[128];
+            bool done = false;
+            System.Threading.Thread machine = new System.Threading.Thread(() =>
+            {
+                for (int i = 0; i < Pushed; i++) mixer.PushSample(chip, 0.1f);
+                System.Threading.Volatile.Write(ref done, true);
+            });
+            machine.Start();
+            while (!System.Threading.Volatile.Read(ref done)) mixer.Render(block, 0, 64);
+            machine.Join();
+            for (int i = 0; i < 200; i++) mixer.Render(block, 0, 64);
+
+            Assert.That(mixer.BufferedSamples, Is.Zero, "everything that was made has been played");
+        }
+
         // Guard the clamp: consumed can momentarily exceed generated (an underrun read), and
         // BufferedSamples must never report a negative backlog to the host pacing logic.
         [Test]

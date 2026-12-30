@@ -250,6 +250,31 @@ internal static class MemoryAccess
         return cpu.Bus.ReadMemory32(cpu.PC);
     }
 
+    // A load or store the CPU's data window does not answer goes the machine's own way.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool Load(ref CpuState cpu, ISparcMemoryPath mp, uint address, int size, out uint value, out TranslationFault fault)
+    {
+        DataWindow? window = cpu.DataWindow;
+        if (window != null && window.TryLoad(address, cpu.ActiveASI, size, out value))
+        {
+            fault = TranslationFault.None;
+            return true;
+        }
+        return mp.Read(address, AccessKind.Read, cpu.ActiveASI, size, out value, out fault);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool Store(ref CpuState cpu, ISparcMemoryPath mp, uint address, int size, uint value, out TranslationFault fault)
+    {
+        DataWindow? window = cpu.DataWindow;
+        if (window != null && window.TryStore(address, cpu.ActiveASI, size, value))
+        {
+            fault = TranslationFault.None;
+            return true;
+        }
+        return mp.Write(address, cpu.ActiveASI, size, value, out fault);
+    }
+
     // ── Byte Access ──────────────────────────────────────────────────
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -260,7 +285,7 @@ internal static class MemoryAccess
         ISparcMemoryPath? mp = cpu.MemoryPath;
         if (mp != null)
         {
-            if (!mp.Read(address, AccessKind.Read, cpu.ActiveASI, 1, out uint data, out TranslationFault pathFault))
+            if (!Load(ref cpu, mp, address, 1, out uint data, out TranslationFault pathFault))
             {
                 RaiseDataAccessFault(ref cpu, address, pathFault, isWrite: false);
                 return 0;
@@ -284,7 +309,7 @@ internal static class MemoryAccess
         ISparcMemoryPath? mp = cpu.MemoryPath;
         if (mp != null)
         {
-            if (!mp.Write(address, cpu.ActiveASI, 1, value, out TranslationFault pathFault))
+            if (!Store(ref cpu, mp, address, 1, value, out TranslationFault pathFault))
             {
                 RaiseDataAccessFault(ref cpu, address, pathFault, isWrite: true);
             }
@@ -310,7 +335,7 @@ internal static class MemoryAccess
         ISparcMemoryPath? mp = cpu.MemoryPath;
         if (mp != null)
         {
-            if (!mp.Read(address, AccessKind.Read, cpu.ActiveASI, 2, out uint data, out TranslationFault pathFault))
+            if (!Load(ref cpu, mp, address, 2, out uint data, out TranslationFault pathFault))
             {
                 RaiseDataAccessFault(ref cpu, address, pathFault, isWrite: false);
                 return 0;
@@ -334,7 +359,7 @@ internal static class MemoryAccess
         ISparcMemoryPath? mp = cpu.MemoryPath;
         if (mp != null)
         {
-            if (!mp.Write(address, cpu.ActiveASI, 2, value, out TranslationFault pathFault))
+            if (!Store(ref cpu, mp, address, 2, value, out TranslationFault pathFault))
             {
                 RaiseDataAccessFault(ref cpu, address, pathFault, isWrite: true);
             }
@@ -360,7 +385,7 @@ internal static class MemoryAccess
         ISparcMemoryPath? mp = cpu.MemoryPath;
         if (mp != null)
         {
-            if (!mp.Read(address, AccessKind.Read, cpu.ActiveASI, 4, out uint data, out TranslationFault pathFault))
+            if (!Load(ref cpu, mp, address, 4, out uint data, out TranslationFault pathFault))
             {
                 RaiseDataAccessFault(ref cpu, address, pathFault, isWrite: false);
                 return 0;
@@ -384,7 +409,7 @@ internal static class MemoryAccess
         ISparcMemoryPath? mp = cpu.MemoryPath;
         if (mp != null)
         {
-            if (!mp.Write(address, cpu.ActiveASI, 4, value, out TranslationFault pathFault))
+            if (!Store(ref cpu, mp, address, 4, value, out TranslationFault pathFault))
             {
                 RaiseDataAccessFault(ref cpu, address, pathFault, isWrite: true);
             }

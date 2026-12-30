@@ -215,6 +215,8 @@
     <ProjectReference Include="..\..\Hosting\RetroCore.Hosting\src\RetroCore.Hosting.csproj" />
     <!-- The SDL3 game pad reader, shared with retrocore-cli (the gamepad part of SDL3 only). -->
     <ProjectReference Include="..\..\Hosting\RetroCore.Hosting.Gamepads\src\RetroCore.Hosting.Gamepads.csproj" />
+    <!-- The sound output and the recording devices, shared with retrocore-cli. -->
+    <ProjectReference Include="..\..\UI\RetroCore.UI.Sdl2\src\RetroCore.UI.Sdl2.csproj" />
     <!-- Online media catalogue behind the "Find Media Online" window. -->
     <ProjectReference Include="..\..\Media\RetroCore.Media.Catalogue\src\RetroCore.Media.Catalogue.csproj" />
     <!-- Opt-in pcap Ethernet backend; the host registers it at startup so machines can select net=pcap. -->

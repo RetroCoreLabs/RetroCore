@@ -38,7 +38,8 @@ namespace RetroCore.Chips.Commodore.Tests
         public void LineNumber_StepsAtCountTwo()
         {
             ChipSet set = new ChipSet();
-            set.RunTo(100, 226);
+            // The register shows the count of the next slot.
+            set.RunTo(100, 225);
             Assert.That(set.Get(AmigaRegister.VHPOSR), Is.EqualTo(0x64E2));
             set.Clock();
             Assert.That(set.Get(AmigaRegister.VHPOSR), Is.EqualTo(0x6400));
@@ -46,6 +47,18 @@ namespace RetroCore.Chips.Commodore.Tests
             Assert.That(set.Get(AmigaRegister.VHPOSR), Is.EqualTo(0x6401));
             set.Clock();
             Assert.That(set.Get(AmigaRegister.VHPOSR), Is.EqualTo(0x6502));
+        }
+
+        [Test]
+        public void BothPositionRegisters_GoToLineZeroOnTheSameClock()
+        {
+            ChipSet set = new ChipSet();
+            set.RunTo(312, 0);
+            Assert.That(set.Get(AmigaRegister.VPOSR) & 1, Is.EqualTo(1));
+            Assert.That(set.Get(AmigaRegister.VHPOSR), Is.EqualTo(0x3801));
+            set.Clock();
+            Assert.That(set.Get(AmigaRegister.VPOSR) & 1, Is.Zero);
+            Assert.That(set.Get(AmigaRegister.VHPOSR), Is.EqualTo(0x0002));
         }
 
         [Test]

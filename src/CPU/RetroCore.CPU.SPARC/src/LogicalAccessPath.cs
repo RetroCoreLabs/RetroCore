@@ -28,6 +28,7 @@ internal sealed class LogicalAccessPath : ISparcMemoryPath
     private readonly SPARCCpu _cpu;
     private readonly MemoryAccessedHandler _handler;
     private readonly ISparcMemoryPath? _path;
+    private readonly DataWindow? _dataWindow;
     private readonly CpuState.AsiReadDelegate? _asiRead;
     private readonly CpuState.AsiWriteDelegate? _asiWrite;
 
@@ -46,9 +47,12 @@ internal sealed class LogicalAccessPath : ISparcMemoryPath
         _handler = handler;
         ref CpuState state = ref cpu.State;
         _path = state.MemoryPath;
+        _dataWindow = state.DataWindow;
         _asiRead = state.AsiRead;
         _asiWrite = state.AsiWrite;
         state.MemoryPath = this;
+        // Through its window the CPU would take most loads and stores without asking this path.
+        state.DataWindow = null;
         state.AsiRead = ReadSpace;
         state.AsiWrite = WriteSpace;
     }
@@ -60,6 +64,7 @@ internal sealed class LogicalAccessPath : ISparcMemoryPath
     {
         ref CpuState state = ref _cpu.State;
         state.MemoryPath = _path;
+        state.DataWindow = _dataWindow;
         state.AsiRead = _asiRead;
         state.AsiWrite = _asiWrite;
     }

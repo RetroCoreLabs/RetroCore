@@ -126,10 +126,16 @@ namespace RetroCore.Chips.Sun
         private const int BlocksPerPage = 128;
 
         /// <summary>
-        /// The CPU's window on the block it fetches from. It is open only on the line used last of
-        /// its set, and closes with the first change to that set's tags or to the translations.
+        /// The CPU's window on the blocks it fetches from. It is open only on lines used last of
+        /// their set, and closes with the first change to a set's tags or to the translations.
         /// </summary>
-        internal InstructionWindow FetchWindow = new InstructionWindow();
+        internal InstructionWindow FetchWindow = new InstructionWindow(manyBlocks: true);
+
+        /// <summary>
+        /// The CPU's own way to the lines remembered for loads and stores. It works on the arrays
+        /// below, so a line that is forgotten there is gone here too.
+        /// </summary>
+        internal readonly DataWindow DataWindow;
 
         private readonly uint[] _fetchKey = new uint[BlocksPerPage];
         private readonly int[] _fetchLine = new int[BlocksPerPage];
@@ -143,6 +149,7 @@ namespace RetroCore.Chips.Sun
         /// </summary>
         public SuperSparcCaches()
         {
+            DataWindow = new DataWindow(_loadKey, _loadLine, _storeKey, _storeLine, _dData);
             PowerOn();
         }
 
@@ -1088,6 +1095,33 @@ namespace RetroCore.Chips.Sun
             _storeKey[block] = AllKnown(_dDataKnown, index * DWordsPerLine, DWordsPerLine)
                 ? (virtualAddr & BlockMask) | (uint)asi
                 : NoKey;
+        }
+
+        /// <summary>
+        /// Forgets the lines of the fetches, loads and stores of one 4 KB page: its translation
+        /// changed, or its next access has to look the TLB up.
+        /// </summary>
+        /// <param name="page">
+        /// The virtual page number.
+        /// </param>
+        internal void ForgetLinesOfPage(uint page)
+        {
+            for (int block = 0; block < BlocksPerPage; block++)
+            {
+                if (_fetchKey[block] >> 12 == page)
+                {
+                    _fetchKey[block] = NoKey;
+                }
+                if (_loadKey[block] >> 12 == page)
+                {
+                    _loadKey[block] = NoKey;
+                }
+                if (_storeKey[block] >> 12 == page)
+                {
+                    _storeKey[block] = NoKey;
+                }
+            }
+            FetchWindow.Close();
         }
 
         /// <summary>

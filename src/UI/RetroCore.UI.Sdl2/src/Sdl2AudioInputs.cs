@@ -10,19 +10,19 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using RetroCore.Hosting.Abstractions;
+using RetroCore.Hosting.Gamepads;
 using SDL3;
 
 namespace RetroCore.UI.Sdl2
 {
     /// <summary>
-    /// retrocore-cli's recording devices through SDL's audio capture: the microphones and line
+    /// The computer's recording devices through SDL's audio capture: the microphones and line
     /// inputs SDL sees, opened as one channel of 32-bit float at 44 100 Hz (SDL converts from
     /// whatever the device records).
     /// </summary>
     /// <remarks>
-    /// Needs SDL's audio part started (<c>SDL_Init</c> with its audio part), which
-    /// retrocore-cli does for its sound output. Nothing is opened until the person chooses a
-    /// device (<c>audio.input</c>).
+    /// SDL's sound part is started the first time the devices are asked for. Nothing is opened until
+    /// the person chooses a device (<c>audio.input</c>).
     /// </remarks>
     public sealed class Sdl2AudioInputs : IHostAudioInputs
     {
@@ -34,12 +34,25 @@ namespace RetroCore.UI.Sdl2
         // Samples SDL hands over per callback (about 12 ms).
         private const ushort CaptureFrames = 512;
 
+        // Whether SDL's sound part was started for this object. It stays on until the program ends.
+        private readonly object _gate = new object();
+        private bool _started;
+
         // ── Properties ──
 
         /// <inheritdoc/>
-        public string? Unavailable => SDL.WasInit(SDL.InitFlags.Audio) == 0
-            ? "SDL's sound part is not started, so no recording device can be opened."
-            : null;
+        public string? Unavailable
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    if (_started) return null;
+                    _started = SdlParts.Start(SDL.InitFlags.Audio, out string problem);
+                    return _started ? null : "No recording device can be opened: " + problem;
+                }
+            }
+        }
 
         // ── Public methods ──
 

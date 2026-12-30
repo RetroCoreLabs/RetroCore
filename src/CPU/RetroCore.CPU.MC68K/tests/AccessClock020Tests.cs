@@ -162,10 +162,10 @@ namespace RetroCore.CPU.MC68K.Tests
             int second = _cpu.ExecuteOneSafe();
             int third = _cpu.ExecuteOneSafe();
 
-            // A 68000 needs 8 clocks for ADDQ.L, 4 of them for the fetch: half of the other 4 is 2.
+            // ADDQ takes 2 clocks and MOVE.L Dn,(An) 4, 3 of them for the write (Mc68020Clocks).
             Assert.That(first, Is.EqualTo(3 + 2));
             Assert.That(second, Is.EqualTo(2), "the word came with the first one");
-            Assert.That(third, Is.EqualTo(6), "one fetch and one write");
+            Assert.That(third, Is.EqualTo(3 + 4), "one fetch, and the write of the instruction");
         }
 
         [Test]

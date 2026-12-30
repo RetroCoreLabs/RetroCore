@@ -36,7 +36,7 @@ namespace RetroCore.Chips.Commodore.Agnus
         internal const int LineStepsAt = 2;
 
         /// <summary>
-        /// Colour clock on the line, 0 to 226. The processor reads it in VHPOSR.
+        /// Colour clock on the line, 0 to 226. The processor reads the next one in VHPOSR.
         /// </summary>
         public int Horizontal { get; internal set; }
 
@@ -65,6 +65,11 @@ namespace RetroCore.Chips.Commodore.Agnus
         /// </summary>
         public bool FrameStarted { get; private set; }
 
+        // What the counters will hold on the next clock.
+        internal int NextClock => Horizontal + 1 >= LineClocks ? 0 : Horizontal + 1;
+
+        internal int LineOfNextClock => NextClock != LineStepsAt ? Line : Line + 1 > LastLine ? 0 : Line + 1;
+
         // The number of the last line of this picture: 312 in a long one, 311 in a short one.
         internal int LastLine => ShortFrameLines - 1 + (LongFrame ? 1 : 0);
 
@@ -83,8 +88,7 @@ namespace RetroCore.Chips.Commodore.Agnus
         {
             LineStarted = false;
             FrameStarted = false;
-            Horizontal++;
-            if (Horizontal >= LineClocks) Horizontal = 0;
+            Horizontal = NextClock;
             if (Horizontal != LineStepsAt) return;
 
             LineStarted = true;

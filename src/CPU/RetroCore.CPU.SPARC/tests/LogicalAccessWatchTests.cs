@@ -26,6 +26,7 @@ public sealed class LogicalAccessWatchTests
     private TestBus _bus = null!;
     private SPARCCpu _cpu = null!;
     private LogicalAccessNotes _notes = null!;
+    private WordPath? _path;
 
     /// <summary>
     /// A CPU in supervisor mode on a flat bus.
@@ -38,11 +39,13 @@ public sealed class LogicalAccessWatchTests
         _cpu = new SPARCCpu(_bus, CpuLevel.CY7C601);
         _cpu.State.PSR |= CpuState.PSR_ET | CpuState.PSR_S;
         _notes = new LogicalAccessNotes();
+        _path = null;
     }
 
     private string RunOne(uint instruction)
     {
         _bus.WriteInstruction(Program, instruction);
+        _path?.SetInstruction(Program, instruction);
         Assert.That(_cpu.TryGotoAddress(Program, out _), Is.True);
         RegisterAccess.WriteReg(ref _cpu.State, BaseRegister, Data);
         RegisterAccess.WriteReg(ref _cpu.State, ValueRegister, 0x1122_3344);
@@ -53,6 +56,71 @@ public sealed class LogicalAccessWatchTests
 
     // [%g1+0] to or from %g4.
     private static uint Memory(int op3) => (3u << 30) | ((uint)ValueRegister << 25) | ((uint)op3 << 19) | ((uint)BaseRegister << 14) | (1u << 13);
+
+    // On a machine with a data window the CPU loads and stores without asking the memory path. While the
+    // data is watched it has to ask, and afterwards the window is back.
+    [Test]
+    public void ADataWindow_IsNotUsedWhileTheDataIsWatched()
+    {
+        uint[] words = new uint[8];
+        words[0] = 0x0102_0304;
+        uint[] keys = new uint[128];
+        keys[0] = Data | 0x0B;
+        DataWindow window = new DataWindow(keys, new int[128], keys, new int[128], words) { LoadsOpen = true, StoresOpen = true };
+        _path = new WordPath(words);
+        _cpu.State.MemoryPath = _path;
+        _cpu.State.DataWindow = window;
+
+        _cpu.WatchLogicalAccesses(_notes.Note);
+        Assert.That(RunOne(Memory(0x00)), Is.EqualTo("R2000=01 R2001=02 R2002=03 R2003=04"));
+        Assert.That(RunOne(Memory(0x04)), Is.EqualTo("W2000=11 W2001=22 W2002=33 W2003=44"));
+        Assert.That(window.Loads + window.Stores, Is.Zero);
+
+        _cpu.WatchLogicalAccesses(null);
+        Assert.That(RunOne(Memory(0x00)), Is.Empty);
+        Assert.That(RegisterAccess.ReadReg(ref _cpu.State, ValueRegister), Is.EqualTo(0x1122_3344u));
+        RunOne(Memory(0x04));
+        Assert.That(window.Loads, Is.EqualTo(1));
+        Assert.That(window.Stores, Is.EqualTo(1));
+    }
+
+    // Program memory from the test bus, and eight words of data.
+    private sealed class WordPath : ISparcMemoryPath
+    {
+        private readonly uint[] _words;
+        private readonly uint[] _program = new uint[0x4000];
+
+        public WordPath(uint[] words)
+        {
+            _words = words;
+        }
+
+        public bool Read(uint virtualAddress, AccessKind kind, int asi, int sizeBytes, out uint value, out TranslationFault fault)
+        {
+            fault = TranslationFault.None;
+            value = kind == AccessKind.InstructionFetch ? _program[virtualAddress >> 2] : _words[(virtualAddress >> 2) & 7];
+            return true;
+        }
+
+        public bool Write(uint virtualAddress, int asi, int sizeBytes, uint value, out TranslationFault fault)
+        {
+            fault = TranslationFault.None;
+            _words[(virtualAddress >> 2) & 7] = value;
+            return true;
+        }
+
+        public void SetInstruction(uint address, uint instruction) => _program[address >> 2] = instruction;
+
+        public void UpdateCachesForDebugger(uint virtualAddress, uint physicalAddress, int space, byte value)
+        {
+        }
+
+        public bool TryReadStoredForDebugger(uint physicalAddress, int space, out byte value)
+        {
+            value = 0;
+            return false;
+        }
+    }
 
     private static uint MemoryInSpace(int op3, int asi) => (Memory(op3) & ~(1u << 13)) | ((uint)asi << 5);
 

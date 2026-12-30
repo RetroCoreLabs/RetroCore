@@ -63,6 +63,10 @@ namespace RetroCore.Chips.Commodore.Denise
             HoldAndModify8
         }
 
+        // Steps of 35 ns after which the widest word (65 dots of 140 ns, 260 steps) is out in every resolution.
+        // The count stops here: a program can leave the planes off for minutes, and the number would overflow.
+        private const int PastEveryWord = 512;
+
         // The dots of the odd or of the even planes on their way out. A load replaces them all at once.
         private sealed class Shifter
         {
@@ -527,8 +531,8 @@ namespace RetroCore.Chips.Commodore.Denise
             }
             int first = DotAt(_odd, 0) | DotAt(_even, 0);
             int second = _dotShift == 0 ? DotAt(_odd, 1) | DotAt(_even, 1) : first;
-            _odd.Place += 2;
-            _even.Place += 2;
+            if (_odd.Place < PastEveryWord) _odd.Place += 2;
+            if (_even.Place < PastEveryWord) _even.Place += 2;
             if (!shown) return made;
 
             made |= (uint)sprites << 16;

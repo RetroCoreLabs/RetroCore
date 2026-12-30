@@ -94,6 +94,69 @@ namespace RetroCore.Machines.Amiga.Tests
             Assert.That(Amiga500WorkbenchTests.OtherDots(machine, Amiga500WorkbenchTests.s_restOfWindow), Is.Zero, "no command window, requester or Guru");
         }
 
+        /// <summary>
+        /// Kickstart finds the memory cards, gives them their addresses and adds them to its list of free memory,
+        /// and Workbench starts with them.
+        /// </summary>
+        [TestCase(1024, 0x200000u)]
+        [TestCase(6144, 0x200000u)]
+        [TestCase(8192, 0x200000u)]
+        public void Workbench31_FindsTheFastMemory(int kilobytes, uint first)
+        {
+            Amiga1200Machine machine = Machine("3.1");
+            machine.ConfigureFromArgs(new[] { "--fastram=" + kilobytes });
+            Amiga500WorkbenchTests.InsertDisk(machine, Workbench31);
+            Amiga500WorkbenchTests.RunUntilTheDrivesRest(machine, 120);
+            OsTestReport.Current!.SaveScreen(machine.Display, "Workbench with " + kilobytes + " KB of fast memory");
+            Assert.That(Amiga500WorkbenchTests.OtherDots(machine, Amiga500WorkbenchTests.s_iconsInWindow), Is.GreaterThan(1000), "pictures of the disks");
+            Assert.That(Amiga500WorkbenchTests.OtherDots(machine, Amiga500WorkbenchTests.s_restOfWindow), Is.Zero, "no command window, requester or Guru");
+
+            // exec/execbase.h: MemList is 322 bytes into ExecBase. exec/memory.h, struct MemHeader: next node 0,
+            // attributes 14 (MEMF_FAST is 4), lower and upper bound 20 and 24.
+            uint lowest = uint.MaxValue;
+            uint found = 0;
+            uint node = machine.Bus.ReadMemory32(machine.Bus.ReadMemory32(4) + 322);
+            for (int i = 0; i < 16 && machine.Bus.ReadMemory32(node) != 0; i++)
+            {
+                uint lower = machine.Bus.ReadMemory32(node + 20);
+                uint upper = machine.Bus.ReadMemory32(node + 24);
+                int attributes = machine.Bus.ReadMemory16(node + 14);
+                TestContext.Out.WriteLine($"Memory {lower:X6}-{upper:X6}, attributes {attributes:X4}");
+                if ((attributes & 4) != 0)
+                {
+                    lowest = Math.Min(lowest, lower & 0xFFFF0000);
+                    // The list entry itself lies in front of the lower bound.
+                    found += upper - (lower & 0xFFFF0000);
+                }
+                node = machine.Bus.ReadMemory32(node);
+            }
+            Assert.That(lowest, Is.EqualTo(first));
+            Assert.That(found, Is.EqualTo((uint)kilobytes * 1024));
+        }
+
+        /// <summary>
+        /// Kickstart hands out chip memory above 2 MB, and Workbench starts with it.
+        /// </summary>
+        [TestCase(4096)]
+        [TestCase(8192)]
+        public void Workbench31_HasTheLargerChipMemory(int kilobytes)
+        {
+            Amiga1200Machine machine = Machine("3.1");
+            machine.ConfigureFromArgs(new[] { "--chipram=" + kilobytes });
+            Amiga500WorkbenchTests.InsertDisk(machine, Workbench31);
+            Amiga500WorkbenchTests.RunUntilTheDrivesRest(machine, 120);
+            OsTestReport.Current!.SaveScreen(machine.Display, "Workbench with " + kilobytes + " KB of chip memory");
+            Assert.That(Amiga500WorkbenchTests.OtherDots(machine, Amiga500WorkbenchTests.s_iconsInWindow), Is.GreaterThan(1000), "pictures of the disks");
+            Assert.That(Amiga500WorkbenchTests.OtherDots(machine, Amiga500WorkbenchTests.s_restOfWindow), Is.Zero, "no command window, requester or Guru");
+
+            uint entry = machine.Bus.ReadMemory32(machine.Bus.ReadMemory32(4) + 322);
+            uint free = machine.Bus.ReadMemory32(entry + 28);
+            TestContext.Out.WriteLine($"Memory to {machine.Bus.ReadMemory32(entry + 24):X6}, {free / 1024} KB free");
+            Assert.That(machine.Bus.ReadMemory16(entry + 14) & 2, Is.EqualTo(2), "chip memory");
+            Assert.That(machine.Bus.ReadMemory32(entry + 24), Is.EqualTo((uint)kilobytes * 1024));
+            Assert.That(free, Is.GreaterThan((uint)(kilobytes - 1024) * 1024));
+        }
+
         private static void Wait(Amiga1200Machine machine, double seconds) => TestRom.RunClocks(machine, (long)(seconds * machine.CpuClockHz));
     }
 }

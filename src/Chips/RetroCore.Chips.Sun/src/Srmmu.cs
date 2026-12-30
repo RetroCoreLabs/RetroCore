@@ -284,13 +284,17 @@ namespace RetroCore.Chips.Sun
         internal SuperSparcTlb? DescriptorCache;
 
         /// <summary>Diagnostic counters. Reset on <see cref="Reset"/>. Reads are cheap field accesses, not properties.</summary>
-        public long TlbHits => _tlbHits + FetchWindow.Fetches;
+        public long TlbHits => _tlbHits + FetchWindow.Fetches + (RememberedLines?.DataWindow.Loads ?? 0);
 
-        // Without the fetches the CPU took from its window, which it counts itself.
+        // Without the fetches and loads the CPU took from its windows, which count them.
         internal long _tlbHits;
 
         /// <summary>Number of full page-table walks performed (TLB miss path).</summary>
-        public long TlbMisses;
+        public long TlbMisses => _tlbMisses + (RememberedLines?.DataWindow.Stores ?? 0);
+
+        // Without the stores the CPU did through its window. A store always takes the walk path.
+        internal long _tlbMisses;
+
         /// <summary>Number of TLB flushes issued by the OS via ASI 0x05 / Flush().</summary>
         public long TlbFlushes;
         /// <summary>
@@ -394,7 +398,12 @@ namespace RetroCore.Chips.Sun
             _ptPages.Clear();
             _tlbHits = 0;
             FetchWindow.Fetches = 0;
-            TlbMisses = 0;
+            _tlbMisses = 0;
+            if (RememberedLines != null)
+            {
+                RememberedLines.DataWindow.Loads = 0;
+                RememberedLines.DataWindow.Stores = 0;
+            }
             TlbFlushes = 0;
             TlbSnoopFlushes = 0;
             NoFaultWrites = 0;
@@ -425,6 +434,13 @@ namespace RetroCore.Chips.Sun
         private bool _tlbEnabled = true;
 
         /// <summary>
+        /// The caches that remember lines by virtual address, on a processor that has them
+        /// (<see cref="SuperSparcCachePath"/>), or null. They have to hear of each translation that
+        /// changes here.
+        /// </summary>
+        internal SuperSparcCaches? RememberedLines;
+
+        /// <summary>
         /// Counts the changes to the translations kept for reads and fetches. While it stands still,
         /// a read or fetch that was translated from them gets the same answer again.
         /// </summary>
@@ -433,7 +449,7 @@ namespace RetroCore.Chips.Sun
         /// <summary>
         /// The CPU's window on the block it fetches from (<see cref="SuperSparcCachePath"/> opens it).
         /// </summary>
-        internal readonly InstructionWindow FetchWindow = new InstructionWindow();
+        internal readonly InstructionWindow FetchWindow = new InstructionWindow(manyBlocks: true);
 
         /// <summary>
         /// Ends everything remembered of the translations for reads and fetches.
@@ -442,6 +458,7 @@ namespace RetroCore.Chips.Sun
         {
             TranslationGeneration++;
             FetchWindow.Close();
+            RememberedLines?.DataWindow.Close();
         }
 
         /// <inheritdoc/>
@@ -540,7 +557,7 @@ namespace RetroCore.Chips.Sun
                 }
             }
 
-            TlbMisses++;
+            _tlbMisses++;
             bool ok = DescriptorCache != null && IsEnabled
                 ? TranslateThroughDescriptorCache(DescriptorCache, virtualAddr, kind, sideChannel,
                     out physicalAddr, out space, out fault, out int acc, out uint pte)
@@ -561,7 +578,24 @@ namespace RetroCore.Chips.Sun
                 // one ends what is remembered of it.
                 if (e.Vpn != vpn || e.Kind != 1 || e.PaPage != paPage || e.Space != space || e.Acc != acc || e.Cacheable != cacheable)
                 {
-                    TranslationsChanged();
+                    if (RememberedLines == null)
+                    {
+                        TranslationsChanged();
+                    }
+                    else
+                    {
+                        // Every new page a program touches comes here, about 8 times for 1000
+                        // instructions in a program of many pages, so only two pages are forgotten:
+                        // the one that gets a translation, and the one that loses its place in this
+                        // array. The next access to that one has to look in the processor's TLB
+                        // again, because it sets the used mark there, and the used marks decide
+                        // which entry is given up.
+                        RememberedLines.ForgetLinesOfPage(vpn);
+                        if (e.Kind == 1 && e.Vpn != vpn)
+                        {
+                            RememberedLines.ForgetLinesOfPage(e.Vpn);
+                        }
+                    }
                     e.Vpn = vpn;
                     e.PaPage = paPage;
                     e.Space = space;

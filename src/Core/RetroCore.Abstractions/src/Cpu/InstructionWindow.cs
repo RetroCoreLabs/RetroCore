@@ -10,9 +10,9 @@ using System.Runtime.CompilerServices;
 namespace RetroCore.Abstractions.Cpu
 {
     /// <summary>
-    /// Eight instruction words a CPU may take without asking its memory path again: the 32-byte
-    /// block of the last fetch, as long as fetching it again gives the same words and changes
-    /// nothing else in the machine.
+    /// Instruction words a CPU may take without asking its memory path again: the 32-byte block of
+    /// the last fetch, or of the last fetches, as long as fetching it again gives the same words and
+    /// changes nothing else in the machine.
     /// </summary>
     /// <remarks>
     /// Most fetches come from the block of the fetch before, and asking the MMU and the instruction
@@ -26,9 +26,13 @@ namespace RetroCore.Abstractions.Cpu
         // Both address bits below a word set: no aligned instruction address gives this key.
         private const uint NoBlock = 0x1F;
 
-        private uint _key = NoBlock;
+        private const int BlocksPerPage = 128;                // of 32 bytes in 4 KB
+
+        private readonly uint[] _keys;
+        private readonly int[] _firsts;
+        private readonly uint _placeMask;
         private uint[] _words = System.Array.Empty<uint>();
-        private int _first;
+        private bool _open;
 
         /// <summary>
         /// The fetches answered so far.
@@ -37,10 +41,27 @@ namespace RetroCore.Abstractions.Cpu
 
         /// <summary>
         /// Which words of the block the fetches took, three bits each, the last one lowest. All of
-        /// them are of the block the window was opened on last. For an MMU that keeps a record of
-        /// the last accesses.
+        /// them are of the block the window was opened on last, when it holds one block. For an MMU
+        /// that keeps a record of the last accesses.
         /// </summary>
         public uint RecentWords;
+
+        /// <summary>
+        /// Creates a closed window.
+        /// </summary>
+        /// <param name="manyBlocks">
+        /// <c>true</c> to hold one block for each place of a 4 KB page, so that a loop over several
+        /// blocks stays in the window. <c>false</c> to hold only the block opened last, for a memory
+        /// path that has to see every change of block (microSPARC).
+        /// </param>
+        public InstructionWindow(bool manyBlocks = false)
+        {
+            int places = manyBlocks ? BlocksPerPage : 1;
+            _keys = new uint[places];
+            _firsts = new int[places];
+            _placeMask = (uint)places - 1u;
+            System.Array.Fill(_keys, NoBlock);
+        }
 
         /// <summary>
         /// Takes one instruction from the window.
@@ -60,7 +81,8 @@ namespace RetroCore.Abstractions.Cpu
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool TryFetch(uint address, uint supervisor, out uint instruction)
         {
-            if (_key != Key(address, supervisor))
+            int place = (int)((address >> 5) & _placeMask);
+            if (_keys[place] != Key(address, supervisor))
             {
                 instruction = 0;
                 return false;
@@ -68,12 +90,13 @@ namespace RetroCore.Abstractions.Cpu
             Fetches++;
             uint word = (address & WordMask) >> 2;
             RecentWords = (RecentWords << 3) | word;
-            instruction = _words[_first + (int)word];
+            instruction = _words[_firsts[place] + (int)word];
             return true;
         }
 
         /// <summary>
-        /// Opens the window on a block.
+        /// Opens the window on a block. The blocks held before stay, but for one in the same place, or
+        /// all of them when this one is in another array.
         /// </summary>
         /// <param name="address">
         /// A virtual address in the block.
@@ -90,18 +113,28 @@ namespace RetroCore.Abstractions.Cpu
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Open(uint address, uint supervisor, uint[] words, int first)
         {
-            _key = Key(address & ~3u, supervisor);
-            _words = words;
-            _first = first;
+            if (!ReferenceEquals(words, _words))
+            {
+                Close();
+                _words = words;
+            }
+            int place = (int)((address >> 5) & _placeMask);
+            _keys[place] = Key(address & ~3u, supervisor);
+            _firsts[place] = first;
+            _open = true;
         }
 
         /// <summary>
-        /// Closes the window: the next fetch asks the memory path.
+        /// Closes the window for all blocks: the next fetch asks the memory path.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Close()
         {
-            _key = NoBlock;
+            if (_open)
+            {
+                System.Array.Fill(_keys, NoBlock);
+                _open = false;
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

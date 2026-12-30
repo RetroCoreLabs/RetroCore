@@ -741,10 +741,24 @@ namespace RetroCore.Chips.Sun
 
         /// <summary>
         /// The changes that can give a fetch or a load another translation, or take it past its
-        /// cache: a new translation kept in place of an old one, a demap, a write to the control
-        /// register or a reset.
+        /// cache: a demap, a new context or context table, a write to the control register or a
+        /// reset. A new translation for one page is not counted; the caches forget only the pages it
+        /// concerns (<see cref="SuperSparcCaches.ForgetLinesOfPage"/>).
         /// </summary>
         internal int TranslationGeneration => _walker.TranslationGeneration;
+
+        /// <summary>
+        /// Connects the caches that remember lines by virtual address, so that they hear of every
+        /// change to the translations and to the TLB.
+        /// </summary>
+        /// <param name="caches">
+        /// The caches.
+        /// </param>
+        internal void ReportChangesTo(SuperSparcCaches caches)
+        {
+            _walker.RememberedLines = caches;
+            _tlb.DataWindow = caches.DataWindow;
+        }
 
         /// <summary>
         /// True while MCNTL.EN is set: only then are translations kept.
@@ -752,8 +766,8 @@ namespace RetroCore.Chips.Sun
         internal bool TranslationEnabled => (_control & McntlEnable) != 0;
 
         /// <summary>
-        /// The changes to the TLB itself, used marks included. A store looks the TLB up each time,
-        /// so what is remembered of a store also ends with these.
+        /// The changes to the TLB itself that can take the used mark from an entry. A store looks the
+        /// TLB up each time, so what is remembered of a store also ends with these.
         /// </summary>
         internal int TlbGeneration => _tlb.Generation;
 
@@ -772,7 +786,7 @@ namespace RetroCore.Chips.Sun
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal void CountRememberedStore()
         {
-            _walker.TlbMisses++;
+            _walker._tlbMisses++;
         }
 
         // Boot mode covers instruction fetches and the alternate space references through ASIs

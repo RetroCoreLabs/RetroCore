@@ -12,6 +12,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\Commands\RetroCore.Commands.Abstractions\src\RetroCore.Commands.Abstractions.csproj" />
     <ProjectReference Include="..\..\..\Hosting\RetroCore.Hosting.Abstractions\src\RetroCore.Hosting.Abstractions.csproj" />
+    <!-- The sound output takes its samples from the engine's AudioPump. -->
+    <ProjectReference Include="..\..\..\Hosting\RetroCore.Hosting\src\RetroCore.Hosting.csproj" />
     <ProjectReference Include="..\..\RetroCore.UI.TextOverlay\src\RetroCore.UI.TextOverlay.csproj" />
     <!-- Emulation.Abstractions provides HostKey + KeyModifiers used by
          Sdl2KeyTranslation and Sdl2OverlayState. Lightweight (zero-dep)

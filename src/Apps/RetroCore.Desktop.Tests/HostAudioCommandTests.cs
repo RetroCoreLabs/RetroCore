@@ -13,19 +13,19 @@ namespace RetroCore.Desktop.Tests
 {
     /// <summary>
     /// The shared <c>audio.*</c> commands in the desktop app: they are there, they get the app's
-    /// PortAudio recording devices (not the "cannot record" answer), and nothing is opened by
+    /// SDL3 recording devices (not the "cannot record" answer), and nothing is opened by
     /// default. No device is listed or opened here.
     /// </summary>
     [TestFixture]
     public sealed class HostAudioCommandTests
     {
         [Test]
-        public void AudioCommands_AreThere_WithThePortAudioInputs_AndNothingOpen()
+        public void AudioCommands_AreThere_WithTheSdlInputs_AndNothingOpen()
         {
             RetroCoreHost host = new RetroCoreHost();
             try
             {
-                Assert.That(host.HostAudio.AudioInputs, Is.InstanceOf<Audio.PortAudioInputs>());
+                Assert.That(host.HostAudio.AudioInputs, Is.InstanceOf<RetroCore.UI.Sdl2.Sdl2AudioInputs>());
                 Assert.That(host.HostAudio.OpenMidiDevice, Is.Null);
                 Assert.That(host.HostAudio.OpenInputDevice, Is.Null);
 

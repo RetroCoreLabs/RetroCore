@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Reflection;
 using NUnit.Framework;
 using RetroCore.Chips.Commodore.Bus;
 using RetroCore.Chips.Commodore.Denise;
@@ -92,6 +93,29 @@ namespace RetroCore.Chips.Commodore.Tests
                 if (picture[i] != background) lit++;
             }
             return lit;
+        }
+
+        [Test]
+        public void WithoutPictureData_TheShiftersStopCounting()
+        {
+            // They counted on for ever, and after 76 seconds without a picture the number went below zero.
+            ChipSet set = new ChipSet(advanced: true);
+            set.Clock(10 * 227);
+            string before = ShifterPlaces(set.Denise);
+            set.Clock(10 * 227);
+            Assert.That(ShifterPlaces(set.Denise), Is.EqualTo(before));
+        }
+
+        private static string ShifterPlaces(DeniseBase chip)
+        {
+            string places = "";
+            string[] names = { "_odd", "_even" };
+            for (int i = 0; i < names.Length; i++)
+            {
+                object shifter = typeof(Lisa).GetField(names[i], BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(chip)!;
+                places += shifter.GetType().GetField("Place")!.GetValue(shifter) + " ";
+            }
+            return places;
         }
 
         [Test]

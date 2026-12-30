@@ -20,6 +20,8 @@ namespace RetroCore.Machines.Amiga.Board
         private const uint RomStart = 0xF80000;
         private const uint SlowRamStart = 0xC00000;
         private const uint SlowRamEnd = 0xD80000;
+        private const uint CardArea = 0xE80000;
+        private const uint CardAreaEnd = 0xE90000;
 
         private SystemBus.SystemBus? _bus;
         private MC68KCpu? _cpu;
@@ -42,6 +44,14 @@ namespace RetroCore.Machines.Amiga.Board
 
         public bool RomAtZero { get; set; }
 
+        // The first address after the chip memory and its repeats.
+        public uint ChipRamEnd { get; set; } = 0x200000;
+
+        // Called once, when the processor next looks for a card and none is there; then forgotten.
+        public CardAreaRead? NextCardAreaRead { get; set; }
+
+        public delegate void CardAreaRead();
+
         public void Connect(SystemBus.SystemBus bus, MC68KCpu cpu)
         {
             _bus = bus;
@@ -56,11 +66,20 @@ namespace RetroCore.Machines.Amiga.Board
 
         public byte ReadByte(uint address)
         {
+            if (NextCardAreaRead != null && address >= CardArea && address < CardAreaEnd)
+            {
+                CardAreaRead read = NextCardAreaRead;
+                NextCardAreaRead = null;
+                read();
+            }
+            return PeekByte(address);
+        }
+
+        public byte PeekByte(uint address)
+        {
             ushort word = LastFetched();
             return (byte)((address & 1) == 0 ? word >> 8 : word);
         }
-
-        public byte PeekByte(uint address) => ReadByte(address);
 
         public void WriteByte(uint address, byte value)
         {
@@ -71,7 +90,7 @@ namespace RetroCore.Machines.Amiga.Board
         public bool FetchedFromChipBus(out ushort word)
         {
             uint at = _cpu == null ? RomStart : _cpu.State.PC & 0xFFFFFE;
-            bool chipBus = (at < StartAddress && !RomAtZero) || (at >= SlowRamStart && at < SlowRamEnd);
+            bool chipBus = (at < ChipRamEnd && !(RomAtZero && at < StartAddress)) || (at >= SlowRamStart && at < SlowRamEnd);
             word = chipBus ? LastFetched() : (ushort)0;
             return chipBus;
         }

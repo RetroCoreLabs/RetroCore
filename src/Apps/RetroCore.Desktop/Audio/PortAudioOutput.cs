@@ -114,28 +114,28 @@ namespace RetroCore.Desktop.Audio
         }
 
         /// <summary>
-        /// Opens the default output device and begins pulling audio through <paramref name="callback"/>.
+        /// Opens the default output device and begins pulling audio from a pump.
         /// </summary>
         /// <remarks>
         /// On any failure the device is left stopped, <see cref="LastError"/> records the reason, and
         /// no exception escapes — audio is optional and must never take the app down.
         /// </remarks>
-        /// <param name="callback">
-        /// The engine render handler PortAudio invokes from its real-time thread.
+        /// <param name="pump">
+        /// Where the samples come from.
         /// </param>
-        public void Start(AudioRenderCallback callback)
+        public void Start(AudioPump pump)
         {
             if (_running)
             {
                 return;
             }
 
-            if (callback == null)
+            if (pump == null)
             {
-                throw new ArgumentNullException(nameof(callback));
+                throw new ArgumentNullException(nameof(pump));
             }
 
-            _render = callback;
+            _render = pump.Fill;
             _lastError = null;
 
             try

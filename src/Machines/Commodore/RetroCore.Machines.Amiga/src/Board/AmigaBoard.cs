@@ -28,7 +28,6 @@ namespace RetroCore.Machines.Amiga.Board
         public const int RomBytes = 0x80000;
         private const int OverlayBytes = 0x200000;
 
-        public readonly byte[] ChipRam;
         public readonly byte[] Rom = new byte[RomBytes];
         public readonly byte[] RomAtZero = new byte[OverlayBytes];
         public readonly MOS6526 CiaA = new MOS6526("CIA-A", DeviceType.CIA8520);
@@ -43,6 +42,8 @@ namespace RetroCore.Machines.Amiga.Board
         public readonly BatteryClock Clock = new BatteryClock();
         public readonly EmptyAddresses Empty = new EmptyAddresses();
         public readonly SystemBus.SystemBus Bus;
+
+        public byte[] ChipRam { get; private set; }
 
         public AmigaBoard(AmigaModel model)
         {
@@ -70,6 +71,16 @@ namespace RetroCore.Machines.Amiga.Board
             Ide = new GayleIdePort(new AtaBus(), model.IsAdvanced ? GayleIdePort.AaGayle : GayleIdePort.Gayle);
             Bus = model.IsAdvanced ? Amiga1200Map() : Amiga500Map();
             Bus.SetAddressBusMask(24);
+        }
+
+        // Other chip memory for the Amiga 1200, one block from address 0. The machine must be reset afterwards.
+        public void FitChipRam(int bytes)
+        {
+            ChipRam = new byte[bytes];
+            Agnus.FitChipMemory(ChipRam);
+            Bus.RemoveFastMemory(0);
+            Bus.InstallFastMemory(0, (uint)bytes - 1, ChipRam, false, "Chip RAM");
+            Empty.ChipRamEnd = (uint)bytes;
         }
 
         private SystemBus.SystemBus Amiga500Map()

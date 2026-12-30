@@ -28,6 +28,11 @@ namespace RetroCore.Chips.Base
         private bool _empty;
 
         /// <summary>
+        /// Gets a value indicating whether the chip had no sample the last time.
+        /// </summary>
+        public bool IsEmpty => _empty;
+
+        /// <summary>
         /// Takes the next sample of the chip and smooths it.
         /// </summary>
         /// <param name="hadSample">

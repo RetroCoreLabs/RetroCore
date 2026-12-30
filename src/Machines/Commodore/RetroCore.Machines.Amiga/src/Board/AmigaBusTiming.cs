@@ -26,6 +26,9 @@ namespace RetroCore.Machines.Amiga.Board
         private const int LateEnd = 4;
         private const int ClocksBeforeData = 2;
 
+        // The ROM covers $000000-$1FFFFF after a reset.
+        private const uint RomBanks = 0x20;
+
         private readonly DeviceScheduler _scheduler;
         private readonly AgnusBase _agnus;
         private readonly bool _is32Bits;
@@ -49,6 +52,9 @@ namespace RetroCore.Machines.Amiga.Board
         // While the ROM covers the low addresses they do not go through Agnus.
         public bool RomAtZero { get; set; }
 
+        // How many times 64 KB of chip memory there are from address 0, with its repeats.
+        public uint ChipRamBanks { get; set; } = RomBanks;
+
         public void Reset()
         {
             _ciaInStep = false;
@@ -56,12 +62,12 @@ namespace RetroCore.Machines.Amiga.Board
             _slotAsked = false;
         }
 
-        // The chip memory and the ROM have 32 data lines on the boards with a 68020; the registers and the
-        // CIAs have not.
+        // The chip memory, the ROM and the memory of a card in the trapdoor ($200000-$9FFFFF) have 32 data lines on
+        // the boards with a 68020; the registers and the CIAs have not.
         public bool Is32BitsWide(uint address)
         {
             uint bank = (address >> 16) & 0xFF;
-            return _is32Bits && (bank < 0x20 || bank >= 0xF8 || (bank >= 0xE0 && bank < 0xE8) || (bank >= 0xA8 && bank < 0xB8));
+            return _is32Bits && (bank < 0xA0 || bank >= 0xF8 || (bank >= 0xE0 && bank < 0xE8) || (bank >= 0xA8 && bank < 0xB8));
         }
 
         public int RequestBus(uint address, bool isWrite)
@@ -74,7 +80,7 @@ namespace RetroCore.Machines.Amiga.Board
                 return wait;
             }
             uint bank = (address >> 16) & 0xFF;
-            if (bank < 0x20) return RomAtZero ? 0 : WaitForSlot();
+            if (bank < ChipRamBanks) return RomAtZero && bank < RomBanks ? 0 : WaitForSlot();
             if (_is32Bits)
             {
                 if (bank == 0xBF) return WaitForCia();

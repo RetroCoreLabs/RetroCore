@@ -164,12 +164,13 @@ namespace RetroCore.Machines.Amiga
             Array.Clear(_slowRam);
             PowerOnInput();
             PowerOnScsi();
+            PowerOnFastMemory();
             PowerOnClock();
             base.ColdReset();
         }
 
         /// <summary>
-        /// Takes the options <c>--rom=NAME</c> and <c>--slowram=KB</c>.
+        /// Takes the options of the machine, for example <c>--rom=NAME</c>. An option the model does not have is left alone.
         /// </summary>
         /// <param name="args">
         /// The options.
@@ -177,7 +178,7 @@ namespace RetroCore.Machines.Amiga
         public void ConfigureFromArgs(string[] args)
         {
             if (args == null) return;
-            bool changed = false;
+            bool changed = _model.IsAdvanced && TakeMemoryOptions(args);
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i].StartsWith("--rom=", StringComparison.Ordinal))
@@ -195,7 +196,8 @@ namespace RetroCore.Machines.Amiga
                 else
                 {
                     changed |= TakeFloppyOption(args[i]) || TakeInputOption(args[i]) || TakeSoundOption(args[i])
-                        || TakeKeyboardOption(args[i]) || (!_model.IsAdvanced && TakeAmiga500PartOption(args[i]));
+                        || TakeKeyboardOption(args[i])
+                        || (!_model.IsAdvanced && TakeAmiga500PartOption(args[i]));
                 }
             }
             // The processor reads its first two addresses from the ROM, so it must start again.
@@ -317,6 +319,7 @@ namespace RetroCore.Machines.Amiga
             ResetIde();
             _romAtZero = false;
             SetRomAtZero(true);
+            WaitForKickstartsMemoryList();
         }
 
         // ── ROM and slow memory ─────────────────────────────────────────────
