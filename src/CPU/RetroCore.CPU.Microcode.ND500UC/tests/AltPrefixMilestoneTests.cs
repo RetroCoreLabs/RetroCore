@@ -299,25 +299,23 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// <summary>
         /// "Alternative addressing is illegal for register addressing and
         /// constant operand addressing" (§8.14) = an IOS trap (status bit 34,
-        /// §6.2 - NOT modeled in this engine). The decoder must SURFACE that,
-        /// never silently drop the prefix.
+        /// §6.2). The prefetch raises it with the command that presents the operand;
+        /// IllegalOperandTests runs whole instructions.
         /// </summary>
         [Test]
-        public void AltPrefix_OnRegisterOrConstantOperand_Throws()
+        public void AltPrefix_OnRegisterOrConstantOperand_Traps()
         {
-            Assert.Throws<NotImplementedException>(
-                () => RunDecode(new byte[] { 0x0C, 0xC8, 0xD1 }),
+            Assert.That(RunDecode(new byte[] { 0x0C, 0xC8, 0xD1 }), Is.EqualTo(1u << 2),
                 "ALT(register) is an IOS trap - must not decode silently");
-            Assert.Throws<NotImplementedException>(
-                () => RunDecode(new byte[] { 0x0C, 0xC8, 0x05 }),
+            Assert.That(RunDecode(new byte[] { 0x0C, 0xC8, 0x05 }), Is.EqualTo(1u << 2),
                 "ALT(short constant) is an IOS trap");
-            Assert.Throws<NotImplementedException>(
-                () => RunDecode(new byte[] { 0x0C, 0xC8, 0xC8, 0xC4, 0, 0, 0x20, 0x20 }),
+            Assert.That(RunDecode(new byte[] { 0x0C, 0xC8, 0xC8, 0xC4, 0, 0, 0x20, 0x20 }), Is.EqualTo(1u << 2),
                 "a doubled ALT prefix is illegal (§8.14 'does not contain a new ALT ... prefix')");
         }
 
-        /// <summary>Decodes one macro instruction at 0x200 with paging off.</summary>
-        private static void RunDecode(byte[] program)
+        /// <summary>Decodes one macro instruction at 0x200 with paging off and presents its operand.</summary>
+        /// <returns>The second status register.</returns>
+        private static uint RunDecode(byte[] program)
         {
             CpuND500UC cpu = new CpuND500UC(TestImage.LoadStore());
             cpu.Reset();
@@ -331,6 +329,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             cpu.Regs.Dp = 0x200;
             cpu.Prefetch.Memory = mem;      // PRF,START normally copies this from CpuND500UC.Memory
             cpu.Prefetch.Start(0);          // csAddress is diagnostic; the fetch address is DP
+            cpu.Prefetch.Board.Present(out _);
+            return cpu.Regs.S2;
         }
 
         // ───────────────────────── the oracle ─────────────────────────

@@ -112,8 +112,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     // inside GETB reached the same restart chooser (011075B/
                     // 011076B -> P) with P already past GETB, so RETT resumed
                     // after GETB and it was never retried. Judged by the sweep.
+                    // The trapped word is the one that just ran, or, for an illegal operand, the one
+                    // that is not run now.
+                    _regs.TrappedAtEop = _prefetch.Board.TrapsNextWord
+                        ? _cpu.Cache.Words[_cpu.State.Mpc].Prf == Control2.PrfEop
+                        : _regs.LastWordHadEop;
                     _prefetch.Board.Trapped();
-                    _regs.TrappedAtEop = _regs.LastWordHadEop;
                     if (_prefetch.HasInstruction || _prefetch.BodyInFlight)
                     {
                         // ── ROLLBACK PROBE (2026-08-23). MEASURED in

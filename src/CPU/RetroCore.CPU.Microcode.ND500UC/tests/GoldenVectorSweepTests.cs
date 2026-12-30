@@ -410,6 +410,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             cpu.Prefetch.Clear();
             Registers r = cpu.Regs;
             r.S2 = 0;                                   // a previous vector's 453B spin sets S2 bit 1
+            // The microprogram switches the trap system on (011402B, called from 011327B and 011342B) before it starts
+            // an instruction, and a trap switches it off. The cases start after that word.
+            r.TrapOnOff = 1;
             r.P = pc;
             r.L = RegU(iRegs, "l", 0);
             r.B = RegU(iRegs, "b", 0);
@@ -1500,7 +1503,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // (BiTest_Carry_KnownFunctionalCpuDiscrepancy). These 48 were
                 // UNSUPPORTED before P4 mapped 101B - the count move is
                 // unsupported -> diverge, so the file's match count rose too.
-                { "COMPARE_test.json", 48 },           // BIn TEST - classic carries, B30 golden does not // 2026-10-19: was 64, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
+                { "COMPARE_test.json", 36 },           // 2026-12-30: was 48; 12 were illegal constants, which now trap // BIn TEST - classic carries, B30 golden does not // 2026-10-19: was 64, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
                 { "bitfield_getbf.json", 94 },          // classic S = field top bit / W SAVA vs B30 flags
                 { "bitfield_putbf.json", 60 },          // classic S = merged-field bit pos+size-1
                 // Milestone 14: one F MULAD vector whose INTERMEDIATE product

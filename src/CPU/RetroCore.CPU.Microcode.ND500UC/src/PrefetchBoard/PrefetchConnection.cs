@@ -70,6 +70,25 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// </summary>
         public bool DescriptorSelected { get; private set; }
 
+        /// <summary>
+        /// The operand specifier is illegal. The terms are the gates 17B and 16B on sheet 4 of the trap board 5109: an
+        /// unused address code, a constant that is written, a constant too long for the type, DESC in DESC, and a
+        /// register or a constant after DESC or ALT.
+        /// </summary>
+        /// <remarks>
+        /// The drawing, for the ND-500/2, has one more: the address of a register or a constant. This microprogram
+        /// tests that itself (000442B to 000450B, then 003023B).
+        /// </remarks>
+        private bool OperandIsIllegal => _unit.HasOperand
+            && (_unit.Operand.Next == OperandStep.IllegalOperand
+                || (_unit.Operand.ConstantOperand
+                    && (OperandIsWritten || _unit.Operand.Treatment == ConstantTreatment.IllegalOperand)));
+
+        /// <summary>
+        /// The trap raised by the presented operand stops the word after it, not the word that presented it.
+        /// </summary>
+        public bool TrapsNextWord { get; private set; }
+
         /// <summary>The operand is a constant (COND,CONOP).</summary>
         public bool OperandIsConstant => _unit.HasOperand && _unit.Operand.ConstantOperand;
 
@@ -95,12 +114,14 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             _toPresent = false;
             _descriptorToFinish = false;
             DescriptorSelected = false;
+            TrapsNextWord = false;
             JumpWanted = false;
         }
 
         /// <summary>A trap clears the descriptor select (STRAP, 5111 sheet 2).</summary>
         public void Trapped()
         {
+            TrapsNextWord = false;
             DescriptorSelected = false;
         }
 
@@ -148,7 +169,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 _regs.Bmr = (uint)_unit.Operand.BitNumber;
             }
 
-            if (OperandInMemory)
+            if (OperandInMemory && !OperandIsIllegal)
             {
                 FetchOperand();
             }
@@ -177,6 +198,15 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
             _toPresent = false;
             OperandUnit operand = _unit.Operand;
+            if (OperandIsIllegal)
+            {
+                // The trap comes when the next word is loaded: STRAP stops its destination clocks (5107
+                // sheet 4) and WARN its memory request (5109 sheet 5), so nothing is stored.
+                _regs.S2 |= (uint)S2TrapStatus.IllegalOperandSpecifier;
+                TrapsNextWord = true;
+                return false;
+            }
+
             if (_unit.HasOperand && operand.Descriptor)
             {
                 // The prefetch has read the first word of the descriptor, the length. The microprogram
@@ -324,6 +354,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 throw new InvalidOperationException($"ORB without an operand, operation code {Convert.ToString(_unit.OperationCode, 8)}B");
             }
 
+            if (OperandIsIllegal)
+            {
+                throw new InvalidOperationException("an illegal operand is used: the trap system was off, and what the hardware does then is not known");
+            }
+
             if (DescriptorSelected)
             {
                 return _regs.X[_unit.Operand.DescriptorRegister];
@@ -376,10 +411,14 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <returns>False for what still belongs to the old code.</returns>
         private bool OperandIsBuilt()
         {
-            // Not built: the alternative domain, the illegal operand and index
-            // scaling traps.
+            if (OperandIsIllegal)
+            {
+                return true;
+            }
+
+            // Not built: the alternative domain and the index scaling trap.
             OperandUnit o = _unit.Operand;
-            if (o.Next == OperandStep.IllegalOperand || o.Alternative || o.IndexScalingError)
+            if (o.Alternative || o.IndexScalingError)
             {
                 return false;
             }
@@ -391,8 +430,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 return false;
             }
 
-            return !o.ConstantOperand
-                || (!OperandIsWritten && o.Treatment != ConstantTreatment.IllegalOperand);
+            return true;
         }
 
         private void FetchOperand()
