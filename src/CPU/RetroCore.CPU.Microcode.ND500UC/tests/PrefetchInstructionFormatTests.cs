@@ -226,6 +226,33 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             }
         }
 
+        // The decimal instructions are 177205B to 177207B,
+        // 177221B to 177223B and 177260B to 177266B.
+        private const string Decimal = "FE85 FE86 FE87 FE91 FE92 FE93 FEB0 FEB1 FEB2 FEB3 FEB4 FEB5 FEB6 ";
+
+        /// <summary>Every code that has an entry in the microprogram has a row, except the decimal ones.</summary>
+        [Test]
+        public void EveryCodeWithAnEntry_HasARow()
+        {
+            System.Text.StringBuilder without = new System.Text.StringBuilder();
+            for (int ep = 0; ep < InstructionFormat.CodeCount; ep++)
+            {
+                int code = ep < 0x400 ? ep : 0xFC00 | (ep & 0x3FF);
+                if (ep is >= 0xFC and < 0x400 || InstructionFormat.Find(ep).Known)
+                {
+                    continue;
+                }
+
+                MapRow row = DispatchMap500.Lookup(code);
+                if (row.Grade != MapGrade.Unmapped)
+                {
+                    without.Append(code.ToString("X")).Append(' ');
+                }
+            }
+
+            Assert.That(without.ToString(), Is.EqualTo(Decimal));
+        }
+
         [TestCase(0x04, 0x004)]
         [TestCase(0xFB, 0x0FB)]
         [TestCase(0xFC00, 0x400)]

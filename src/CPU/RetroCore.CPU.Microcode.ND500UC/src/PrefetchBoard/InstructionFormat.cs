@@ -101,7 +101,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <summary>The operand is the descriptor of a string ("=>" in chapter 14).</summary>
         public readonly bool ImplicitDescriptor;
 
-        /// <summary>The operand is written, but by the memory requests of the microprogram and not as the result of a step.</summary>
+        /// <summary>
+        /// The operand is written, but by the memory requests of the microprogram and not as the result of a step. Or it is read, and
+        /// the microprogram reads it once more and does not use what the prefetch got (RDUS).
+        /// </summary>
         public readonly bool OwnRequests;
 
         /// <summary>
@@ -175,8 +178,14 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <summary>The steps, one for each PRF,PCONT and one for the first; empty without an operand.</summary>
         public readonly PrefetchStep[] Steps;
 
-        /// <summary>Bytes of the jump displacement after the operands: 0, 1 or 2.</summary>
+        /// <summary>Bytes of the jump displacement after the operands: 0, 1 or 2, or 4 for GO:W.</summary>
         public readonly int DisplacementBytes;
+
+        /// <summary>
+        /// GO: the prefetch jumps by itself. It knows the instruction from the first byte (PAL 15C, 5104 sheet 2) and stops reading
+        /// ahead (GO, gate 9E on sheet 3). The microprogram only has the word that ends every instruction, 000266B.
+        /// </summary>
+        public readonly bool JumpsAlone;
 
         /// <summary>
         /// A direct address of four bytes follows the operation code, before the operands (13.8 to 13.10). It is in the displacement
@@ -201,7 +210,19 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             Steps = ListSteps(operands, last, more);
         }
 
-        // A call or an entry point: empty steps, the operands with a step each, empty steps, and then the arguments.
+        // GO: a displacement and nothing else.
+        private InstructionFormat(int displacementBytes)
+        {
+            Known = true;
+            Type = OperandType.Word;
+            JumpsAlone = true;
+            DisplacementBytes = displacementBytes;
+            Operands = [];
+            Steps = [];
+        }
+
+        // A call or an entry point: empty steps, the operands with a step each, empty steps, and then the arguments. Also the
+        // stores that read the table of the process first.
         private InstructionFormat(bool directAddress, int before, OperandFormat[] operands, int after, ArgumentPlace arguments)
         {
             Known = true;
@@ -220,7 +241,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
             for (int i = 0; i < operands.Length; i++)
             {
-                Steps[at++] = new PrefetchStep(i, true, ResultPlace.CodeRegister);
+                Steps[at++] = new PrefetchStep(i, true, operands[i].Access == OperandAccess.Write ? ResultPlace.ThisOperand : ResultPlace.CodeRegister);
             }
 
             for (int i = 0; i < after; i++)
@@ -391,6 +412,80 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             Reg(t, 0xFE20, Bi, Aa); Reg(t, 0xFE24, By, Aa); Reg(t, 0xFE28, H, Aa); Reg(t, 0xFD3C, W, Aa); Reg(t, 0xFE2C, D, Aa);
             One(t, 0xFC55, Bi, Aa); One(t, 0xFC5A, By, Aa); One(t, 0xFCB1, H, Aa); One(t, 0xBE, W, Aa); One(t, 0xFCB2, D, Aa);
             One(t, 0xFCB3, Bi, Aa); One(t, 0xFCBC, By, Aa); One(t, 0xFD37, H, Aa); One(t, 0xFD63, W, Aa); One(t, 0xFD38, D, Aa);
+            // 13.1 jump with a displacement of one, two or four bytes
+            t[0xC0] = new InstructionFormat(1); t[0xC1] = new InstructionFormat(2); t[0xC2] = new InstructionFormat(4);
+
+            // 13.11 returns: RET, RETK, RETD, RETT, IF K RET, RETB and RETBK. They have no operand; the microprogram reads the frame.
+            None(t, 0x80); None(t, 0x81); None(t, 0x82); None(t, 0x83); None(t, 0x9D); None(t, 0xFE1C); None(t, 0xFE1D);
+
+            // 15.13 and 15.14: heap. The step after the last operand of GETB has none, so that the microprogram can read the heap when the size was
+            // a constant or in a register. For the element of FREEB ("s") only the address is used (EA1, 002646B).
+            Four(t, 0xFE4C, new InstructionFormat(true, W, true, [new OperandFormat(R, By)], 0, ResultPlace.CodeRegister, ResultPlace.CodeRegister));
+            Two(t, 0xFDB6, new OperandFormat(R, By), new OperandFormat(Wr, W, 1, ownRequests: true));
+
+            // 16.5 to 16.7: SETE and CLTE; L, ST1, TOS and THA are registers; for HL, LL, OTE1 and OTE2 the microprogram also uses the table
+            // of the process, after a step without an operand (000461B, 012503B).
+            AndOneMore(t, 0xFD39, By, new OperandFormat(R, By)); AndOneMore(t, 0xFD3A, By, new OperandFormat(R, By));
+            One(t, 0xFD3B, W, R); One(t, 0xFDB9, W, R); One(t, 0xFDBD, W, R); One(t, 0xFDCA, W, R);
+            AndOneMore(t, 0xFDB7, W, new OperandFormat(R, W)); AndOneMore(t, 0xFDB8, W, new OperandFormat(R, W));
+            AndOneMore(t, 0xFDBB, W, new OperandFormat(R, W)); AndOneMore(t, 0xFDBC, W, new OperandFormat(R, W));
+
+            // 16.8 L, HL, LL, ST1, TOS, THA, P, CED, CAD and PS are registers.
+            One(t, 0xFDC0, W, Wr); One(t, 0xFDC1, W, Wr); One(t, 0xFDC2, W, Wr); One(t, 0xFDC3, W, Wr); One(t, 0xFDC9, W, Wr);
+            One(t, 0xFDCB, W, Wr); One(t, 0xFD62, W, Wr); One(t, 0xFE54, W, Wr); One(t, 0xFE55, W, Wr); One(t, 0xFE7C, W, Wr);
+            // OTE, MTE, CTE and TEMM are read from the table of the process before the PCONT that brings the operand (012470B). The other
+            // order cannot be: with a register as operand the reads would be stopped (REGCON, 5109 sheet 2).
+            InstructionFormat fromTable = new InstructionFormat(false, 1, [new OperandFormat(Wr, W)], 0, ArgumentPlace.None);
+            t[OperationCode(0xFDC5)] = fromTable; t[OperationCode(0xFDC6)] = fromTable;
+            t[OperationCode(0xFD70)] = fromTable; t[OperationCode(0xFD71)] = fromTable;
+            t[OperationCode(0xFE50)] = fromTable; t[OperationCode(0xFE51)] = fromTable;
+            t[OperationCode(0xFE52)] = fromTable; t[OperationCode(0xFE53)] = fromTable;
+
+            // 12 ATAN2: two operands
+            RegOf(t, 0xFF70, F, [], new OperandFormat(R, F), new OperandFormat(R, F));
+            RegOf(t, 0xFF9C, D, [], new OperandFormat(R, D), new OperandFormat(R, D));
+
+            // 15.7 CHAIN: the address, the offset and the number of levels, and a step without an operand, in which the microprogram reads the links.
+            RegOf(t, 0xFD6C, W, [ResultPlace.CodeRegister], new OperandFormat(Aa, W), new OperandFormat(R, W), new OperandFormat(R, W));
+
+            // 16.1 BP, 16.9 to 16.15, 16.19, 16.22 and 16.24: SOLO, TUTTI, the caches, the memory management and the whole tables. No operand.
+            None(t, 0x02); None(t, 0xFE00); None(t, 0xFE01);
+            for (int code = 0xFF14; code <= 0xFF1D; code++)
+            {
+                None(t, code);
+            }
+
+            // 16.17 to 16.21 RWIP, ZWIP, RPGU and ZPGU: the number of a page or of 16 pages, a word. Those that read take a step more (010576B, 010617B).
+            RegOf(t, 0xFE88, W, [ResultPlace.CodeRegister], new OperandFormat(R, W)); RegOf(t, 0xFE8C, W, [ResultPlace.CodeRegister], new OperandFormat(R, W));
+            RegOf(t, 0xFE94, W, [ResultPlace.CodeRegister], new OperandFormat(R, W)); RegOf(t, 0xFE98, W, [ResultPlace.CodeRegister], new OperandFormat(R, W));
+            One(t, 0xFE90, W, R); One(t, 0xFE9C, W, R);
+
+            // 16.23 RIOM: the address in the ND-100, the buffer, which the microprogram writes from the address in EA1 (005417B), and the number of halfwords.
+            AndOneMore(t, 0xFE76, H, new OperandFormat(R, W), new OperandFormat(Wr, H, 1, ownRequests: true), new OperandFormat(R, W));
+
+            // 16.25 RDUS. The microprogram reads the operand again, past the cache (005405B, 005413B).
+            RegOf(t, 0xFEA0, Bi, [], new OperandFormat(R, Bi, 1, ownRequests: true)); RegOf(t, 0xFEA4, By, [], new OperandFormat(R, By, 1, ownRequests: true));
+            RegOf(t, 0xFEA8, H, [], new OperandFormat(R, H, 1, ownRequests: true)); RegOf(t, 0xFEAC, W, [], new OperandFormat(R, W, 1, ownRequests: true));
+
+            // Codes that are free for microprograms of the user, with the operands the prefetch fetches for them (ND-05.012.01, 16.1.1 to 16.1.3).
+            // Group 1, no operand.
+            None(t, 0x9E); None(t, 0x9F); None(t, 0xFE1E); None(t, 0xFE1F); None(t, 0xFF1E); None(t, 0xFF1F);
+            for (int code = 0xFE04; code <= 0xFE07; code++)
+            {
+                None(t, code);
+            }
+
+            // Group 2, one operand in memory: eight codes for each type. Group 3, a register and one general operand: sixteen for each type.
+            for (int n = 0; n < 8; n++)
+            {
+                One(t, 0xFF30 + n, By, R); One(t, 0xFF38 + n, H, R); One(t, 0xFF40 + n, W, R); One(t, 0xFF48 + n, F, R); One(t, 0xFF50 + n, D, R);
+            }
+
+            for (int n = 0; n < 16; n += 4)
+            {
+                Reg(t, 0xFEC0 + n, By, R); Reg(t, 0xFED0 + n, H, R); Reg(t, 0xFEE0 + n, W, R); Reg(t, 0xFEF0 + n, F, R); Reg(t, 0xFF20 + n, D, R);
+            }
+
             // 13.3 conditional jumps 304B to 333B: the even code has a byte displacement, the odd a halfword.
             // Bit 0 of the code is part of the condition's pair here, not a register number.
             for (int code = 0xC4; code <= 0xDB; code++)

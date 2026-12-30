@@ -52,13 +52,16 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 new OracleRunner.MemCell(CurrentPhysical + 16, 4, Other + 0x44),
                 new OracleRunner.MemCell(OtherPhysical + 0x40, 4, 0x11223344),
                 new OracleRunner.MemCell(OtherPhysical + 0x44, 4, 0x40800000),
+                // For GETB: a heap at B.100H with one element, B.200H, in the list for 2**11H words, the first byte of the array.
+                new OracleRunner.MemCell(CurrentPhysical + 0x100, 4, 20),
+                new OracleRunner.MemCell(CurrentPhysical + 0x100 + 12 + (0x11 * 4), 4, Current + 0x200),
             ];
             OracleRunner.MemCell[] check =
                 [new OracleRunner.MemCell(OtherPhysical + 0x40, 4, 0), new OracleRunner.MemCell(OtherPhysical + 0x44, 4, 0)];
             long taken = 0;
             long misses = 0;
             OracleState after = OracleRunner.RunMicroOnly(code, seed, memory, check, out array,
-                microSetup: Map, budgetOverride: budget, microInspect: cpu =>
+                microSetup: Map, budgetOverride: budget, privileged: true, microInspect: cpu =>
                 {
                     taken = cpu.Prefetch.Board.OperandInstructionsTaken;
                     misses = cpu.Regs.Dmm.TsbMisses;
@@ -78,7 +81,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
         private static OracleState Seed(uint b = Current)
         {
-            OracleState seed = new OracleState { B = b };
+            OracleState seed = new OracleState { B = b, Tos = Current + 0x100 };
             seed.X[0] = 0x0BAD0001;
             seed.X[2] = 1;
             return seed;
@@ -193,7 +196,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 InstructionFormat format = InstructionFormat.Find(code);
                 // The entry points need a call before them, and "may not be prefixed by the operand specifier prefix ALT" (13.10).
                 // JUMPG may not have it either (13.2), and jumps out of this small memory to what it finds there.
-                if (!format.Known || format.Operands.Length != 1 || format.Arguments != ArgumentPlace.None || code == JumpGeneral)
+                // The codes that are free for the user's own microprogram (ND-05.012.01, 16.1.2 and 16.1.3) are illegal instructions in this one.
+                bool free = code is (>= 0x6C0 and <= 0x6FF) or (>= 0x720 and <= 0x757);
+                if (!format.Known || free || format.Operands.Length != 1 || format.Arguments != ArgumentPlace.None || code == JumpGeneral)
                 {
                     continue;
                 }
@@ -224,9 +229,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
             Assert.That(wrong.ToString(), Is.Empty);
             Assert.That(stopped.ToString(), Is.EqualTo(
-                "14 28 3C 46 47 4C 50 5C 68 74 E8 FC09 FC0A FC0C FC85 FC86 FC89 FC8B FC8E FC8F FCD8 FD7C FD80 FD84 FD88 FD8C FD90 FE38 FE3C FE64 FE6C "
+                "14 28 3C 46 47 4C 50 5C 68 74 E8 FC09 FC0A FC0C FC85 FC86 FC89 FC8B FC8E FC8F FCD8 FD62 FD70 FD71 FD7C FD80 FD84 FD88 FD8C FD90 "
+                + "FDC0 FDC1 FDC2 FDC3 FDC5 FDC6 FDC9 FDCB FE38 FE3C FE50 FE51 FE52 FE53 FE54 FE55 FE64 FE6C FE7C FEA0 "
                 + "FF84 FF88 FF8C FF90 FF94 FF98 FFA0 FFA4 FFA8 FFAC "));
-            Assert.That(right, Is.EqualTo(290));
+            Assert.That(right, Is.EqualTo(334));
         }
     }
 }

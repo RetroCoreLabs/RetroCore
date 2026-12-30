@@ -85,6 +85,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <summary>The direct address of a call or an entry point: the displacement register.</summary>
         public uint DirectAddress { get; private set; }
 
+        /// <summary>The address after the displacement of a jump. For GO next P is the target by then.</summary>
+        public uint AfterDisplacement { get; private set; }
+
         /// <summary>The format of the instruction.</summary>
         public InstructionFormat Format => InstructionFormat.Find(OperationCode);
 
@@ -202,6 +205,30 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             EndInstruction();
         }
 
+        /// <summary>
+        /// PRF,CEOPT in IF K RET (002540B), which has no displacement. Not taken: the end of the instruction, and 000266B takes the next.
+        /// </summary>
+        /// <param name="branch">
+        /// True when the return is made. The microprogram then clears the prefetch (002545B) and starts it at the return
+        /// address (002546B). It uses nothing of the prefetch before that, so the unit is cleared here, and stops with a message if something does.
+        /// </param>
+        public void EndWithoutDisplacement(bool branch)
+        {
+            if (State != PrefetchState.Executing || Format.DisplacementBytes != 0 || Format.Steps.Length != 0)
+            {
+                throw new InvalidOperationException(Name() + " does not end on a condition without a displacement");
+            }
+
+            if (branch)
+            {
+                Clear();
+            }
+            else
+            {
+                EndInstruction();
+            }
+        }
+
         private void RequireEntryPoint()
         {
             if (State != PrefetchState.Executing || Format.Arguments != ArgumentPlace.InTheCaller)
@@ -291,7 +318,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         private void EndInstruction()
         {
             // An instruction that leaves an operand in the program would run it as code.
-            if (_anotherFollows || Format.DisplacementBytes != 0 || (HasOperand ? Step.Operand + 1 : 0) < Format.OwnOperands)
+            if (_anotherFollows || (Format.DisplacementBytes != 0 && !Format.JumpsAlone) || (HasOperand ? Step.Operand + 1 : 0) < Format.OwnOperands)
             {
                 throw new InvalidOperationException(Name() + " ended before its last operand or jump");
             }
@@ -397,8 +424,15 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             }
 
             _displacementTaken = true;
-            _displacement = bytes == 1 ? (uint)(sbyte)value : (uint)(short)value;
+            _displacement = bytes == 1 ? (uint)(sbyte)value : bytes == 2 ? (uint)(short)value : value;
             Counters.PrefetchClock((uint)bytes, false, false);
+            AfterDisplacement = Counters.Next;
+            if (Format.JumpsAlone)
+            {
+                // "P + displacement -> P" (13.1); P is the address of the GO.
+                Counters.LoadNext(Counters.P + _displacement);
+            }
+
             return true;
         }
 

@@ -1414,8 +1414,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 {
                     b = Memory.Read(phys, 1);
                 }
-                catch (System.IndexOutOfRangeException)
+                catch (System.Exception e) when (e is System.IndexOutOfRangeException or System.InvalidOperationException)
                 {
+                    // ArrayMicroMemory names the address in an InvalidOperationException.
                     sb.Append("<oob>");
                     break;
                 }

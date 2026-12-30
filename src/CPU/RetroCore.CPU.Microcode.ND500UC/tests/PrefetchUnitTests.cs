@@ -147,6 +147,33 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(u.Counters.P, Is.EqualTo(Base));
         }
 
+        /// <summary>
+        /// GO: the prefetch decodes it itself (PAL 15C, 5104 sheet 2) and next P is the target before the PRF,EOP of 000266B. P is the GO.
+        /// </summary>
+        [Test]
+        public void Go_IsTakenByThePrefetchAlone()
+        {
+            PrefetchUnit u = Run(0x03, 0xC0, 0xFF, 0x03);
+            u.TakeNext(false);
+            Assert.That((u.State, u.Counters.P, u.Counters.Next, u.HasOperand), Is.EqualTo((PrefetchState.Executing, Base + 1, Base, false)));
+            u.TakeNext(false);
+            Assert.That((u.OperationCode, u.Counters.P, u.Counters.SavedP), Is.EqualTo((0x03, Base, Base + 1)));
+        }
+
+        /// <summary>A fault in the displacement of GO: P is the GO, and the step can go on.</summary>
+        [Test]
+        public void Go_FaultInTheDisplacement_GoesOnWhereItStopped()
+        {
+            Ports ports = new Ports([0xC2, 0x00, 0x00, 0x00, 0x06, 0x00, 0x03]) { FaultFrom = Base + 4 };
+            PrefetchUnit u = new PrefetchUnit(ports);
+            u.Start(Base);
+            Assert.That(u.TakeNext(false), Is.False);
+            Assert.That((u.State, u.Counters.P), Is.EqualTo((PrefetchState.Fetching, Base)));
+            ports.FaultFrom = uint.MaxValue;
+            Assert.That(u.TakeNext(false), Is.True);
+            Assert.That((u.Counters.P, u.Counters.Next), Is.EqualTo((Base, Base + 6)));
+        }
+
         /// <summary>A fault in the operand: P is the instruction, and the step can go on.</summary>
         [Test]
         public void FaultInTheOperand_GoesOnWhereItStopped()
@@ -176,7 +203,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [Test]
         public void WhatIsNotKnown_Stops()
         {
-            Assert.That(() => Run(0xC0, 0x00), Throws.TypeOf<NotSupportedException>());
+            Assert.That(() => Run(0xFF, 0xFF), Throws.TypeOf<NotSupportedException>());
             PrefetchUnit u = Run(0x03, 0x03);
             Assert.That(() => u.EndWithBranch(true, false), Throws.InvalidOperationException);
             u.Clear();

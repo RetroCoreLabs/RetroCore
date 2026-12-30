@@ -276,8 +276,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             }
 
             Active = true;
-            JumpWanted = _unit.Format.DisplacementBytes != 0;
-            End = _unit.Counters.Next;
+            JumpWanted = _unit.Format.DisplacementBytes != 0 && !_unit.Format.JumpsAlone;
+            End = _unit.Format.JumpsAlone ? _unit.AfterDisplacement : _unit.Counters.Next;
             InstructionsTaken++;
             if (_unit.HasOperand)
             {
@@ -365,7 +365,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
             if (!_unit.HasOperand || !operand.ConstantOperand)
             {
-                if (_unit.HasOperand && _dataArrived)
+                if (_unit.HasOperand && _dataArrived && _unit.Format.Operands[_unit.Step.Operand].OwnRequests)
+                {
+                    // The same, but the microprogram does not use it.
+                    _regs.MemData = _data;
+                }
+                else if (_unit.HasOperand && _dataArrived)
                 {
                     // The data of the prefetch's own request comes to the data-in register, like that of a microword. W,PMEM waits for it.
                     _regs.StageMemData(_data);
@@ -521,6 +526,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                     _unit.EndWithoutArguments();
                 }
 
+                return;
+            }
+
+            if (_unit.Format.DisplacementBytes == 0)
+            {
+                _unit.EndWithoutDisplacement(branch);
                 return;
             }
 
