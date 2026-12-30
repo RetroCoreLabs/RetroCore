@@ -171,9 +171,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             Reg(t, 0xFF10, W);
             Reg(t, 0xFF00, By); Reg(t, 0xFF04, H); Reg(t, 0xFF08, W); Reg(t, 0xFF0C, F);
             Reg(t, 0x84, W); Reg(t, 0x88, F); Reg(t, 0x8C, D);
-            // 10.17 store zero, 10.18 set to one, 10.19 increment, 10.20 decrement
-            One(t, 0xFC85, Bi, Wr); One(t, 0x48, By, Wr); One(t, 0x49, H, Wr); One(t, 0x4A, W, Wr); One(t, 0x4B, F, Wr); One(t, 0x4C, D, Wr);
-            One(t, 0xFC86, Bi, Wr); One(t, 0xFC87, By, Wr); One(t, 0xFC88, H, Wr); One(t, 0x4D, W, Wr); One(t, 0x47, F, Wr); One(t, 0xFC89, D, Wr);
+            // 10.17 store zero, 10.18 set to one, 10.19 increment, 10.20 decrement. The manual prints "w" for the
+            // two bit forms, but 000141B and 000146B change one bit of the old byte on the B bus.
+            One(t, 0xFC85, Bi, Rw); One(t, 0x48, By, Wr); One(t, 0x49, H, Wr); One(t, 0x4A, W, Wr); One(t, 0x4B, F, Wr); One(t, 0x4C, D, Wr);
+            One(t, 0xFC86, Bi, Rw); One(t, 0xFC87, By, Wr); One(t, 0xFC88, H, Wr); One(t, 0x4D, W, Wr); One(t, 0x47, F, Wr); One(t, 0xFC89, D, Wr);
             One(t, 0xFC8A, By, Rw); One(t, 0x4E, H, Rw); One(t, 0x4F, W, Rw); One(t, 0x50, F, Rw); One(t, 0xFC8B, D, Rw);
             One(t, 0xFC8C, By, Rw); One(t, 0xFC8D, H, Rw); One(t, 0x51, W, Rw); One(t, 0xFC8E, F, Rw); One(t, 0xFC8F, D, Rw);
             // 10.21 and, 10.22 or, 10.23 exclusive or

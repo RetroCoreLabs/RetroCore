@@ -125,8 +125,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         public uint Address { get; private set; }
 
         /// <summary>
-        /// Bit number for a post-indexed bit operand: what is left of the index after
-        /// scaling by 1/8.
+        /// Bit number of a bit operand inside its byte. Without an index it is 0, the rightmost
+        /// bit (ND-05.009.4, 7.2.1). An index counts from the left: 7 - REM(index/8) (chapter 10).
         /// </summary>
         public int BitNumber { get; private set; }
 
@@ -334,7 +334,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             // whatever the type of the instruction.
             if (Type == OperandType.Bit && !Descriptor)
             {
-                BitNumber = index & 7;
+                BitNumber = 7 - (index & 7);
                 Address += (uint)(index >> 3);
                 return;
             }

@@ -124,12 +124,35 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 OperandInstructionsTaken++;
             }
 
+            if (_unit.HasOperand && _unit.Operand.Type == OperandType.Bit)
+            {
+                // The first words of the bit instructions use A,BMR (000001B, 000033B, 000141B) and no
+                // microword has loaded it, so the prefetch does.
+                _regs.Bmr = (uint)_unit.Operand.BitNumber;
+            }
+
             if (OperandInMemory)
             {
                 FetchOperand();
             }
 
             return true;
+        }
+
+        /// <summary>PRF,PCONT inside an instruction: the next step.</summary>
+        public void NextStep()
+        {
+            if (!_unit.NextStep())
+            {
+                throw new InvalidOperationException("a second operand has met a memory fault, and that is not built yet");
+            }
+
+            if (OperandInMemory)
+            {
+                // Store bit, 001116B: the old byte, to change one bit of it. The page was checked for
+                // writing in the first step.
+                _engine.ChannelRead(_regs.Dmm, _unit.Operand.Address, Bytes(), out _data, _engine.DataAltDefault);
+            }
         }
 
         /// <summary>PRF,CEOPT and PRF,CEOPF: takes the displacement of the jump.</summary>
@@ -164,7 +187,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 throw new InvalidOperationException($"ORB without an operand, operation code {Convert.ToString(_unit.OperationCode, 8)}B");
             }
 
-            if (_unit.Format.Operands[0].Access == OperandAccess.Write)
+            if (_unit.Format.Operands[0].Access == OperandAccess.Write && !_unit.SecondStep)
             {
                 RequireRegister("ORB in a store");
                 return ReadRegister(_unit.Register, _unit.Format.Type);
@@ -198,9 +221,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <returns>False for what still belongs to the old code.</returns>
         private static bool CanRun(InstructionFormat format)
         {
-            // Not built: bit operands, both halves of a double, more than one operand.
-            return format.Known && format.Operands.Length <= 1
-                && format.Type != OperandType.Bit && format.Type != OperandType.Double;
+            // Not built: both halves of a double, more than one operand.
+            return format.Known && format.Operands.Length <= 1 && format.Type != OperandType.Double;
         }
 
         /// <summary>True when this kind of operand is built.</summary>
@@ -216,7 +238,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             }
 
             return !o.ConstantOperand
-                || (!OperandIsWritten && o.Treatment is ConstantTreatment.None or ConstantTreatment.SignExtend);
+                || (!OperandIsWritten && o.Treatment is ConstantTreatment.None or ConstantTreatment.SignExtend or ConstantTreatment.BitZero);
         }
 
         private void FetchOperand()
@@ -250,7 +272,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         {
             return _unit.Operand.Type switch
             {
-                OperandType.Byte => 1,
+                OperandType.Bit or OperandType.Byte => 1,
                 OperandType.Halfword => 2,
                 _ => 4,
             };

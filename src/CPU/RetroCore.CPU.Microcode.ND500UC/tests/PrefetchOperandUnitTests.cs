@@ -163,8 +163,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(_u.IndexScalingError, Is.False);
         }
 
-        [TestCase(19, 0x1002u, 3)]
-        [TestCase(-1, 0x0FFFu, 7)]
+        /// <summary>
+        /// The bit number is 7 - REM(index/8): remainder 3 gives bit 4, as in the example that opens chapter 10.
+        /// </summary>
+        [TestCase(19, 0x1002u, 4)]
+        [TestCase(-1, 0x0FFFu, 0)]
         public void PostIndex_BitIsOneEighth(int index, uint address, int bit)
         {
             _p.X[0] = (uint)index;

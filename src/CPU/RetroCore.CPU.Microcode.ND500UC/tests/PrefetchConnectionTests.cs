@@ -23,6 +23,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private const byte Memory = 0x42;
         private const byte Register2 = 0xD1;
         private const byte Five = 0x05;
+        private const byte Register3 = 0xD2;
+
+        // B + a displacement byte, plus the scaled index in register 3.
+        private const byte LocalIndexed3 = 0xD6;
 
         private static OracleState Run(byte[] code, OracleState seed, uint cell, out uint cellAfter, int onNewUnit = 1)
         {
@@ -198,6 +202,82 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                     Assert.That((int)RunJump(program, seed), Is.EqualTo(expected), $"operand {operands[i]:X2}, bit {bit}");
                 }
             }
+        }
+
+        /// <summary>
+        /// Every bit of a word through the index in register 3. Elements are counted from the left (7.3),
+        /// so index 0 is bit 31 of the word. Without an index a bit is bit 0 of its byte (7.2.1).
+        /// </summary>
+        [Test]
+        public void BitOperands_EveryBitOfAWord()
+        {
+            const uint pattern = 0x81234567;
+            for (int i = 0; i <= 32; i++)
+            {
+                // The last round has no index: bit 0 of the first byte.
+                bool plain = i == 32;
+                int number = plain ? 24 : 31 - i;
+                byte[] operand = plain ? [Memory] : [LocalIndexed3, 0x08];
+                uint mask = 1u << number;
+                uint bit = (pattern >> number) & 1;
+                for (uint register = 0; register <= 1; register++)
+                {
+                    // Only bit 0 of the register counts.
+                    uint dirty = 0xFFFFFFFE | register;
+                    string at = $"bit {number}, register {register}";
+
+                    Assert.That(RunBit([0xFC, 0x04, .. operand], i, dirty, pattern, out OracleState s), Is.EqualTo(pattern), at);
+                    Assert.That((s.X[0], s.Zro), Is.EqualTo((bit, bit == 0 ? 1 : 0)), "load " + at);
+
+                    uint cell = RunBit([0xFC, 0x0C, .. operand], i, dirty, pattern, out s);
+                    Assert.That((cell, s.X[0]), Is.EqualTo((register != 0 ? pattern | mask : pattern & ~mask, dirty)), "store " + at);
+
+                    RunBit([0xFC, 0x18, .. operand], i, dirty, pattern, out s);
+                    Assert.That(s.Zro, Is.EqualTo(register == bit ? 1 : 0), "compare " + at);
+
+                    RunBit([0xFD, 0xCC, .. operand], i, dirty, pattern, out s);
+                    Assert.That(s.X[0] & 1, Is.EqualTo(register & bit), "and " + at);
+                    RunBit([0xFD, 0xF8, .. operand], i, dirty, pattern, out s);
+                    Assert.That(s.X[0] & 1, Is.EqualTo(register | bit), "or " + at);
+                    RunBit([0xFD, 0xFC, .. operand], i, dirty, pattern, out s);
+                    Assert.That(s.X[0] & 1, Is.EqualTo(register ^ bit), "exclusive or " + at);
+                }
+
+                RunBit([0x41, .. operand], i, 0, pattern, out OracleState t);
+                Assert.That(t.Zro, Is.EqualTo(bit == 0 ? 1 : 0), $"test bit {number}");
+                Assert.That(RunBit([0xFC, 0x85, .. operand], i, 0, pattern, out _), Is.EqualTo(pattern & ~mask), $"store zero bit {number}");
+                Assert.That(RunBit([0xFC, 0x86, .. operand], i, 0, pattern, out _), Is.EqualTo(pattern | mask), $"set to one bit {number}");
+                RunBit([0xFE, 0x20, .. operand], i, 0, pattern, out t);
+                Assert.That(t.X[0], Is.EqualTo(Local + 8 + (plain ? 0u : (uint)i / 8)), $"address of bit {number}");
+            }
+        }
+
+        /// <summary>Bit operands in a register and as a constant: bit 0 is used.</summary>
+        [TestCase(0u)]
+        [TestCase(1u)]
+        public void BitOperands_RegisterAndConstant(uint bit)
+        {
+            const uint pattern = 0x81234567;
+            byte constant = (byte)(4 + bit);
+            Assert.That(RunBit([0xFC, 0x04, constant], 0, 7, pattern, out OracleState s), Is.EqualTo(pattern));
+            Assert.That(s.X[0], Is.EqualTo(bit), "load a constant");
+            RunBit([0xFC, 0x04, Register3], 0xFE | (int)bit, 7, pattern, out s);
+            Assert.That(s.X[0], Is.EqualTo(bit), "load from a register");
+            Assert.That(RunBit([0xFC, 0x0C, Register3], 6, bit, pattern, out s), Is.EqualTo(pattern));
+            Assert.That(s.X[2] & 1, Is.EqualTo(bit), "store in a register");
+            RunBit([0xFC, 0x85, Register3], 1, 0, pattern, out s);
+            Assert.That(s.X[2] & 1, Is.EqualTo(0), "store zero in a register");
+            RunBit([0xFC, 0x86, Register3], 6, 0, pattern, out s);
+            Assert.That(s.X[2] & 1, Is.EqualTo(1), "set a register to one");
+        }
+
+        private static uint RunBit(byte[] code, int index, uint register, uint cell, out OracleState after)
+        {
+            OracleState seed = new OracleState();
+            seed.X[0] = register;
+            seed.X[2] = (uint)index;
+            after = Run(code, seed, cell, out uint cellAfter);
+            return cellAfter;
         }
 
         /// <summary>What is not built stays whole on the old code: a double load.</summary>

@@ -1696,6 +1696,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // be. INFERRED; pinned by the intact milestone-8/9 oracles. ──
                 return;
             }
+            if (Board.Active)
+            {
+                Board.NextStep();
+                return;
+            }
+
             if (_reparseMode)
             {
                 // Re-parse PCONT staging (milestone 10 - serves BOTH re-parse
