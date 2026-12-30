@@ -9,6 +9,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using NUnit.Framework;
+using RetroCore.Abstractions.Input;
 using RetroCore.Testing;
 
 namespace RetroCore.Machines.Amiga.Tests
@@ -197,6 +198,30 @@ namespace RetroCore.Machines.Amiga.Tests
             Assert.That(found, Is.EqualTo(((uint)megabytes * 1024 * 1024) - mapped));
             Assert.That(Amiga500WorkbenchTests.OtherDots(machine, Amiga500WorkbenchTests.s_iconsInWindow), Is.GreaterThan(1000), "pictures of the disks");
             Assert.That(Amiga500WorkbenchTests.OtherDots(machine, Amiga500WorkbenchTests.s_restOfWindow), Is.Zero, "no command window, requester or Guru");
+        }
+
+        /// <summary>
+        /// The key 2, held down at the start, makes the card's program switch the card off. Kickstart then runs on the 68EC020.
+        /// </summary>
+        [Test]
+        public void Key2_SwitchesTheBlizzard1230Off_UntilTheNextReset()
+        {
+            byte[] kickstart = Amiga500KickstartPictureTests.Kickstart("3.1", typeof(Amiga1200Machine));
+            Amiga1200Machine machine = Amiga1200ProcessorCardTests.WithCard(
+                16, kickstart, Amiga500KickstartPictureTests.Kickstart("blizzard-1230-iv.rom", typeof(Amiga1200Machine)));
+            machine.KeyDown(HostKey.D2);
+            for (int tenth = 0; tenth < 100 && machine.Blizzard != null; tenth++) Wait(machine, 0.1);
+            Assert.That(machine.Blizzard, Is.Null, "the card is off");
+            machine.KeyUp(HostKey.D2);
+            Wait(machine, 10);
+            OsTestReport.Current!.SaveScreen(machine.Display, "started on the 68EC020");
+            Assert.That(machine.Processor.Level, Is.EqualTo(CPU.MC68K.CpuLevel.M68020));
+            Assert.That(Amiga500KickstartPictureTests.CountDots(machine, 0xFFFF0000u), Is.GreaterThan(200), "the picture that asks for a disk");
+
+            machine.Reset();
+            Wait(machine, 10);
+            Assert.That(machine.Processor.Level, Is.EqualTo(CPU.MC68K.CpuLevel.M68030));
+            Assert.That(Amiga500KickstartPictureTests.CountDots(machine, 0xFFFF0000u), Is.GreaterThan(200), "the picture again");
         }
 
         /// <summary>

@@ -5,7 +5,10 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System.Collections.Generic;
 using NUnit.Framework;
+using RetroCore.Abstractions.Memory;
+using RetroCore.Abstractions.Bus;
 
 namespace RetroCore.SystemBus.Tests
 {
@@ -92,6 +95,72 @@ namespace RetroCore.SystemBus.Tests
 
             Assert.That(le, Is.EqualTo((ushort)0x4433),
                 "Little-endian read of [0xFFE]=0x33 (low) and [0xFFF]=0x44 (high) = 0x4433.");
+        }
+
+        // A word and a long are the bytes at the same addresses, wherever they lie in repeating memory: whole inside one
+        // repeat, over the seam, and past the end of the range. 0x600 is a size the mask does not fit.
+        [TestCase(0x800, true)]
+        [TestCase(0x800, false)]
+        [TestCase(0x600, true)]
+        [TestCase(0x1000, true)]
+        public void OnTheBus_AWideReadIsTheBytesAtTheSameAddresses(int size, bool bigEndian)
+        {
+            SystemBus bus = Repeating(size, bigEndian, false);
+            for (uint address = 0; address < 0x1002; address++)
+            {
+                uint b0 = bus.ReadMemory(address);
+                uint b1 = bus.ReadMemory(address + 1);
+                uint b2 = bus.ReadMemory(address + 2);
+                uint b3 = bus.ReadMemory(address + 3);
+                Assert.That(bus.ReadMemory16(address), Is.EqualTo(bigEndian ? (b0 << 8) | b1 : (b1 << 8) | b0), "word at " + address);
+                Assert.That(bus.ReadMemory32(address),
+                    Is.EqualTo(bigEndian ? (b0 << 24) | (b1 << 16) | (b2 << 8) | b3 : (b3 << 24) | (b2 << 16) | (b1 << 8) | b0), "long at " + address);
+            }
+        }
+
+        [TestCase(0x800, false)]
+        [TestCase(0x600, false)]
+        [TestCase(0x800, true)]
+        public void OnTheBus_AWideWriteIsFourByteWrites(int size, bool isReadOnly)
+        {
+            SystemBus wide = Repeating(size, true, isReadOnly);
+            SystemBus bytes = Repeating(size, true, isReadOnly);
+            for (uint address = 0x5F0; address < 0x810; address += 3)
+            {
+                uint value = 0x9E3779B9u * (address + 1);
+                wide.WriteMemory32(address, value);
+                wide.WriteMemory16(address + 0x700, (ushort)value);
+                for (int i = 0; i < 4; i++) bytes.WriteMemory(address + (uint)i, (byte)(value >> (24 - (8 * i))));
+                bytes.WriteMemory(address + 0x700, (byte)(value >> 8));
+                bytes.WriteMemory(address + 0x701, (byte)value);
+            }
+            for (uint address = 0; address < 0x1000; address++)
+                Assert.That(wide.ReadMemory(address), Is.EqualTo(bytes.ReadMemory(address)), "address " + address);
+        }
+
+        // A watchpoint sees every byte, also when it is set while the program runs.
+        [Test]
+        public void OnTheBus_AWatcherSeesTheBytesOfAWideRead_WhileItListens()
+        {
+            SystemBus bus = Repeating(0x800, true, false);
+            List<uint> seen = new List<uint>();
+            MemoryAccessedHandler watcher = (address, space, value, isWrite, source, type) => seen.Add(address);
+            _ = bus.ReadMemory32(0x900);
+            bus.MemoryAccessed += watcher;
+            _ = bus.ReadMemory32(0x900);
+            bus.MemoryAccessed -= watcher;
+            _ = bus.ReadMemory32(0x900);
+            Assert.That(seen, Is.EqualTo(new List<uint> { 0x900, 0x901, 0x902, 0x903 }));
+        }
+
+        private static SystemBus Repeating(int size, bool bigEndian, bool isReadOnly)
+        {
+            byte[] data = new byte[size];
+            for (int i = 0; i < size; i++) data[i] = (byte)((i * 37) ^ (i >> 8));
+            SystemBus bus = new SystemBus();
+            bus.SetEndian(bigEndian ? Endian.BigEndian : Endian.LittleEndian);
+            bus.InstallFastMemory(0x0000, 0x0FFF, data, isReadOnly, "Repeating");
+            return bus;
         }
     }
 }
