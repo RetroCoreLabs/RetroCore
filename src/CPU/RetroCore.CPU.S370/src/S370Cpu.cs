@@ -587,22 +587,21 @@ namespace RetroCore.CPU.S370
         /// <param name="count">Most steps to run, 1 or more.</param>
         /// <returns>Steps run.</returns>
         /// <remarks>
-        /// The debugger is asked once, at the first step, whether it has breakpoints
-        /// (<see cref="CpuBase.BreakpointChecksArmed"/>); while it has none the other steps do not
-        /// ask. Nothing outside the CPU changes the machine's time or its requests during the
-        /// call, except an instruction the CPU runs itself.
+        /// While nobody debugs (<see cref="CpuBase.IsObserved"/>) the steps after the first do not
+        /// ask for breakpoints. Nothing outside the CPU changes the machine's time or its requests
+        /// during the call, except an instruction the CPU runs itself.
         /// </remarks>
         public int ExecuteBatch(int count)
         {
             if (ExecuteOne() == 0) return 0;
             int done = 1;
-            if (BreakpointChecksArmed || TraceActive)
+            while (done < count && !_idleWait)
             {
-                while (done < count && !_idleWait && ExecuteOne() != 0) done++;
-                return done;
+                // Looked at for each step: a breakpoint may be set from another thread meanwhile.
+                int ran = IsObserved ? ExecuteOne() : StopMode == StopMode.NONE ? Step() : 0;
+                if (ran == 0) break;
+                done++;
             }
-
-            while (done < count && !_idleWait && StopMode == StopMode.NONE && Step() != 0) done++;
             return done;
         }
 

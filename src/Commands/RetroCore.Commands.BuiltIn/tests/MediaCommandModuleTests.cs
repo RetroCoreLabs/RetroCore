@@ -154,6 +154,30 @@ namespace RetroCore.Commands.BuiltIn.Tests
             Assert.That(machine.ChangedBesideTheMachine, Is.False, "machine.mount");
         }
 
+        /// <summary>A folder goes into a drive that shows folders, and into no other.</summary>
+        [TestCase(true, 1)]
+        [TestCase(false, 0)]
+        public void MachineMount_TakesAFolder_WhereTheSlotDoes(bool takesFolders, int mounts)
+        {
+            FakeTapeMachine machine = new FakeTapeMachine();
+            machine.Slots[0] = new StorageSlotDescriptor("folder", MachineMediaType.HardDisks, 1, "Folder", System.Array.Empty<string>(), supportsFolderMount: takesFolders);
+            Harness h = Setup(machine);
+            string folder = Path.TrimEndingDirectorySeparator(TestContext.CurrentContext.WorkDirectory);
+
+            h.Dispatcher.InvokeText("machine.mount folder \"" + folder + "/\"", h.Ctx);
+
+            Assert.That(machine.Mounts.Count, Is.EqualTo(mounts), string.Join(" | ", h.Ctx.Sink.Errors));
+            if (takesFolders)
+            {
+                Assert.That(machine.Mounts[0].path, Is.EqualTo(folder));
+                Assert.That(h.Ctx.Sink.Lines[0], Does.Contain("Mounted " + Path.GetFileName(folder)));
+            }
+            else
+            {
+                Assert.That(h.Ctx.Sink.Errors[0], Does.Contain("not found"));
+            }
+        }
+
         [Test]
         public void Files_WithoutASearchFirst_ExplainsTheOrder()
         {
@@ -502,7 +526,7 @@ namespace RetroCore.Commands.BuiltIn.Tests
         /// <summary>A machine with one cassette slot that the test gives the World of Dragon Dragon root.</summary>
         private class FakeTapeMachine : IStorageMountable
         {
-            private readonly StorageSlotDescriptor[] _slots =
+            public readonly StorageSlotDescriptor[] Slots =
             {
                 new StorageSlotDescriptor("tape", MachineMediaType.Tapes, 1, "Cassette tape", new[] { ".cas" }, allowsNewFile: true),
             };
@@ -518,7 +542,7 @@ namespace RetroCore.Commands.BuiltIn.Tests
 
             public bool ChangedBesideTheMachine;
 
-            public IReadOnlyList<StorageSlotDescriptor> GetStorageSlots() => _slots;
+            public IReadOnlyList<StorageSlotDescriptor> GetStorageSlots() => Slots;
 
             public bool Mount(string slotId, int unit, Stream image, string name, bool readOnly) => Record(slotId, unit, name, readOnly);
 

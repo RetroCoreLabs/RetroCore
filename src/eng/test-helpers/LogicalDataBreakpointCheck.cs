@@ -126,6 +126,123 @@ namespace RetroCore.Testing
             Assert.That(machine.Run(50), Is.EqualTo(50));
             clocks.Check("the instructions after it");
             client.SetInstructionBreakpoints();
+
+            SetInARunningMachine(machine, cpu, program, client);
+        }
+
+        // What the debugger wants while the program already runs. Each is asked for in the middle of the instruction that
+        // writes, inside one call of Run, and the very next instruction has to obey it: the CPU leaves the questions to
+        // the debugger out while there is nothing to ask.
+        private static void SetInARunningMachine(MachineBase machine, CpuBase cpu, LogicalAccessProgram program, DapClient client)
+        {
+            uint stop = RunAndDoAtTheWrite(machine, cpu, program, () =>
+                client.SetInstructionBreakpoints(new InstructionBreakpoint { InstructionReference = "0x" + program.AfterWrite.ToString("X") }));
+            Assert.That(stop, Is.EqualTo(program.AfterWrite), "a breakpoint on the next instruction");
+            client.SetInstructionBreakpoints();
+            cpu.ClearStopMode();
+
+            stop = RunAndDoAtTheWrite(machine, cpu, program, () =>
+                client.SetDataBreakpoints(At(program.ReadAddress, DapDataAccessType.Read)));
+            Assert.That(stop, Is.EqualTo(program.End), "a breakpoint on the byte the next instruction reads");
+            client.SetDataBreakpoints();
+            cpu.ClearStopMode();
+
+            stop = RunAndDoAtTheWrite(machine, cpu, program, () =>
+                cpu.ArmRegisterWatch(new RegisterWatch { RegisterName = "PC", Mode = RegisterWatchMode.AnyChange, Read = regs => regs.PC }));
+            Assert.That(stop, Is.EqualTo(program.AfterWrite).Or.EqualTo(program.End), "a register watch");
+            cpu.ClearRegisterWatches();
+            cpu.ClearStopMode();
+
+            FirstTraced tracer = new FirstTraced(cpu);
+            RunAndDoAtTheWrite(machine, cpu, program, () =>
+            {
+                cpu.Tracer = tracer;
+                cpu.TracingEnabled = true;
+            }, stops: false);
+            cpu.TracingEnabled = false;
+            cpu.Tracer = null;
+            Assert.That(tracer.Before, Is.EqualTo(program.AfterWrite), "a trace begins with the next instruction");
+
+            stop = RunAndDoAtTheWrite(machine, cpu, program, () => client.Pause());
+            Assert.That(stop, Is.EqualTo(program.AfterWrite), "a pause");
+            client.StepIn();
+            Assert.That(cpu.CpuRegisters!.PC, Is.EqualTo(program.End), "a step after the pause");
+
+            // The breakpoint is where the program has stood all the time, so any missed look would show.
+            cpu.ClearStopMode();
+            BreakpointFromAnotherThread(machine, cpu, program, client);
+            cpu.ClearStopMode();
+        }
+
+        // Runs the program from its start, does one thing when it writes, and gives the PC of the stop.
+        private static uint RunAndDoAtTheWrite(MachineBase machine, CpuBase cpu, LogicalAccessProgram program, System.Threading.ThreadStart action, bool stops = true)
+        {
+            GoTo(cpu, program.Code);
+            bool done = false;
+            RetroCore.Abstractions.Bus.MemoryAccessedHandler atTheWrite = (address, space, value, isWrite, device, access) =>
+            {
+                if (done || !isWrite || value != program.WriteValue) return;
+                done = true;
+                action();
+            };
+            // The CPU tells of its accesses, or else the bus does. The data breakpoint of the debugger takes the place of
+            // this handler in the CPU, which has done its work by then.
+            bool told = cpu.WatchLogicalAccesses(atTheWrite);
+            if (!told) cpu.Bus.MemoryAccessed += atTheWrite;
+            machine.Run(50);
+            if (told) cpu.WatchLogicalAccesses(null);
+            else cpu.Bus.MemoryAccessed -= atTheWrite;
+            Assert.That(done, Is.True, "the program wrote");
+            Assert.That(cpu.StopMode, Is.EqualTo(stops ? StopMode.PAUSED : StopMode.NONE));
+            return cpu.CpuRegisters!.PC;
+        }
+
+        // As the program does it: the machine runs on a thread of its own and the client asks from another one.
+        private static void BreakpointFromAnotherThread(MachineBase machine, CpuBase cpu, LogicalAccessProgram program, DapClient client)
+        {
+            const int LongestWait = 30_000;   // milliseconds, for a computer with much to do
+            GoTo(cpu, program.End);
+            long before = cpu.TotalCycles;
+            using System.Threading.ManualResetEventSlim running = new System.Threading.ManualResetEventSlim();
+            bool enough = false;
+            System.Threading.Thread runner = new System.Threading.Thread(() =>
+            {
+                while (cpu.StopMode == StopMode.NONE && !System.Threading.Volatile.Read(ref enough))
+                {
+                    machine.Run(5000);
+                    if (cpu.TotalCycles != before) running.Set();
+                }
+            });
+            runner.IsBackground = true;
+            runner.Start();
+            bool runs = running.Wait(LongestWait);
+            client.SetInstructionBreakpoints(new InstructionBreakpoint { InstructionReference = "0x" + program.End.ToString("X") });
+            bool stopped = runner.Join(LongestWait);
+            System.Threading.Volatile.Write(ref enough, true);
+            runner.Join();
+            Assert.That(runs, Is.True, "the machine runs");
+            Assert.That(stopped, Is.True, "stopped by a breakpoint set from another thread");
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.PAUSED));
+            Assert.That(cpu.CpuRegisters!.PC, Is.EqualTo(program.End));
+            client.SetInstructionBreakpoints();
+        }
+
+        // Keeps the address of the first instruction it is told of.
+        private sealed class FirstTraced : ICpuTracer
+        {
+            private readonly CpuBase _cpu;
+
+            public FirstTraced(CpuBase cpu)
+            {
+                _cpu = cpu;
+            }
+
+            public uint? Before { get; private set; }
+
+            public void Trace(in CpuTraceEvent evt, CpuTraceStage stage, System.Text.StringBuilder output)
+            {
+                if (Before == null && stage == CpuTraceStage.BeforeExecution && ReferenceEquals(evt.Cpu, _cpu)) Before = evt.Pc;
+            }
         }
 
         // The clocks of the CPU and of the chips at the last look.

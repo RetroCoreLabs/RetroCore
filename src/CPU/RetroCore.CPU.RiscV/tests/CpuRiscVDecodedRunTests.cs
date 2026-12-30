@@ -199,7 +199,7 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
     }
 
     [Test]
-    public void ARun_DoesNotAskADebuggerWithNoBreakpoints_AfterItsFirstInstruction()
+    public void ARun_DoesNotAskADebuggerWithNoBreakpoints()
     {
         for (uint a = 0; a < 0x20; a += 4) Put(a, Addi(10, 10, 1));
         OneBreakpoint host = new OneBreakpoint(0x08, hasBreakpoints: false);
@@ -208,7 +208,22 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
         int steps = _cpu.ExecuteBlock(100);
 
         Assert.That(steps, Is.GreaterThan(2));
-        Assert.That(host.Asked, Is.EqualTo(1), "asked for the first instruction only");
+        Assert.That(host.Asked, Is.Zero);
+    }
+
+    [Test]
+    public void ATraceSwitchedOnInTheMiddleOfARun_BeginsWithTheNextInstruction()
+    {
+        for (uint a = 0; a < 0x20; a += 4) Put(a, Addi(10, 10, 1));
+        AddressTracer tracer = new AddressTracer();
+        _cpu.Tracer = tracer;
+        _cpu.Debugger = new OneBreakpoint(0x100, hasBreakpoints: true, whenAskedAt8: () => _cpu.TracingEnabled = true);
+
+        int steps = _cpu.ExecuteBlock(100);
+        Assert.That(steps, Is.InRange(2, 3), "the run ends where the trace begins");
+        _cpu.ExecuteBlock(1);
+
+        Assert.That(tracer.First, Is.EqualTo(4u * (uint)steps));
     }
 
     [Test]
@@ -425,16 +440,30 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
         fixed (ulong* x = &cpu.State.X0) return (uint)x[idx];
     }
 
+    // Keeps the address of the first instruction traced.
+    private sealed class AddressTracer : ICpuTracer
+    {
+        public uint? First { get; private set; }
+
+        public void Trace(in CpuTraceEvent evt, CpuTraceStage stage, System.Text.StringBuilder output)
+        {
+            First ??= evt.Pc;
+        }
+    }
+
     // A debugger host with one breakpoint, that counts how often it is asked.
     private sealed class OneBreakpoint : IDebuggerHost
     {
         private readonly uint _at;
         private readonly bool _hasBreakpoints;
 
-        public OneBreakpoint(uint at, bool hasBreakpoints)
+        private readonly System.Threading.ThreadStart? _whenAskedAt8;
+
+        public OneBreakpoint(uint at, bool hasBreakpoints, System.Threading.ThreadStart? whenAskedAt8 = null)
         {
             _at = at;
             _hasBreakpoints = hasBreakpoints;
+            _whenAskedAt8 = whenAskedAt8;
         }
 
         public int Asked { get; private set; }
@@ -444,6 +473,7 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
         public bool ShouldBreak(uint pc)
         {
             Asked++;
+            if (pc == 8) _whenAskedAt8?.Invoke();
             return pc == _at;
         }
 

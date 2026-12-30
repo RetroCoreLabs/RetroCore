@@ -82,6 +82,10 @@ Kickstart 3.0, 3.1 and 3.1.4 for the A1200 are known by their checksum, under an
 choice the machine takes `kick-a1200.rom`, and without that file the first of 3.1, 3.0, 3.1.4 in the folder. The options
 are `--rom`, `--chipram`, `--fastram`, `--floppy-drives` and `--keyboard`. The IDE port is always there, and there is no battery clock.
 
+A folder of the host can be a disk (`PC0:`): `machine.mount folder <path>`, then a reset. Archives (`.lha`, `.lzh`) in it are
+shown as open drawers. The folder is never written to: changes go to `Saves` in the machine's home. It is a made-up
+Zorro II card with a driver in its ROM; the code is in `src/Folders`.
+
 Workbench 3.0 and 3.1 start from floppy, and Workbench 3.1 has been installed on a hard disk image with its own install
 program and starts from it.
 

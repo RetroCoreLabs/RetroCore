@@ -56,6 +56,9 @@ namespace RetroCore.Machines.Amiga.Expansion
             return code == 0 ? 0x800000u : 0x8000u << code;
         }
 
+        // Register 00 back from its two half-bytes.
+        public static byte TypeOf(byte[] shown) => (byte)(shown[0] | shown[2] >> 4);
+
         private static void Store(byte[] shown, int register, byte value)
         {
             shown[register] = (byte)(value & 0xF0);

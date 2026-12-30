@@ -22,6 +22,10 @@
 - `machine.load <file> --address A` puts any file, or a part of it with `--offset` and `--length`, into memory as plain
   bytes; `--start A` sets the program counter.
 
+### Fixed - machine.mount with a folder
+- `machine.mount` (2026-12-30) takes a folder where the slot shows folders as disks (C64 folder drive, Amiga 1200). It
+  answered "File not found".
+
 ### Fixed - machine.mount with a file name alone
 - `machine.mount scsi NAME --type cdrom` (2026-12-29) looks in the folder of the chosen device type, and
   without `--type` in the folder of every kind the slot takes. It looked in the hard disk folder only.

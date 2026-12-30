@@ -131,6 +131,19 @@ namespace RetroCore.Devices.SCSI.Tests
             Assert.That(b!.Vendor, Is.EqualTo("MICROPOL"));
         }
 
+        /// <summary>
+        /// The plain disk has two names. A machine that is no Sun shows GenericDisk, and behaves the same.
+        /// </summary>
+        [Test]
+        public void GenericDisk_IsThePlainDiskUnderANeutralName()
+        {
+            SCSIDeviceConfig? disk = SCSIDevicePresets.GetPreset("GenericDisk");
+            Assert.That(disk, Is.Not.Null);
+            Assert.That(disk!.CapacityFromImage, Is.True);
+            Assert.That(disk.Vendor, Is.EqualTo(SCSIDevicePresets.Sun3Disk.Vendor));
+            Assert.That(disk.Product, Is.EqualTo(SCSIDevicePresets.Sun3Disk.Product));
+        }
+
         [Test]
         public void GenericCDROM_HasCorrectType()
         {

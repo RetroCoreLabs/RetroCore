@@ -150,6 +150,70 @@ public class TrapExhaustiveTests
     }
 
     [Test]
+    public void Trap32_AHeldOffInterrupt_IsTakenWhenTheProgramLowersPil_ButAStoreErrorBeforeThat()
+    {
+        // The processor goes straight on while the PSR keeps the request out, so what lets it in must be
+        // looked at in front of each instruction. A data store error does not ask for PIL.
+        var bus = new TestBus(0x100000);
+        var cpu = new SPARCCpu(bus, CpuLevel.CY7C601);
+        bus.WriteInstruction(0x1000, 0x01000000); // NOP
+        bus.WriteInstruction(0x1004, 0x01000000); // NOP
+        cpu.State.PC = 0x1000;
+        cpu.State.NPC = 0x1004;
+        cpu.State.TBR = 0x8000;
+        cpu.State.PSR |= CpuState.PSR_ET | CpuState.PSR_S | CpuState.PSR_PIL;
+        cpu.RaiseInterrupt(10);
+        cpu.ExecuteOne();
+        Assert.That(cpu.State.PC, Is.EqualTo(0x1004u), "PIL 15 holds level 10 off");
+
+        cpu.State.PSR = (cpu.State.PSR & ~CpuState.PSR_PIL) | (9u << 8);
+        cpu.ExecuteOne();
+        Assert.That(cpu.State.PC, Is.EqualTo(0x8000u + (0x1Au << 4)), "taken at PIL 9");
+
+        cpu.State.PC = 0x1000;
+        cpu.State.NPC = 0x1004;
+        cpu.State.PSR |= CpuState.PSR_ET | CpuState.PSR_PIL;
+        cpu.State.SpcFlags |= CpuState.SPC_DATA_STORE_ERROR;
+        cpu.ExecuteOne();
+        Assert.That(cpu.State.PC, Is.EqualTo(0x8000u + ((uint)ExceptionHandling.TT_DATA_STORE_ERROR << 4)));
+    }
+
+    [Test]
+    public void TheRecentAddresses_AreKeptForADebuggerWithoutBreakpoints_WithoutTheAnnulledSlot()
+    {
+        var bus = new TestBus(0x100000);
+        var cpu = new SPARCCpu(bus, CpuLevel.CY7C601);
+        bus.WriteInstruction(0x1000, 0x30800002); // ba,a 0x1008  (its delay slot is annulled)
+        bus.WriteInstruction(0x1008, 0x01000000); // NOP
+        cpu.State.PC = 0x1000;
+        cpu.State.NPC = 0x1004;
+        cpu.Debugger = new Onlooker();
+
+        while (cpu.State.PC != 0x100C) cpu.ExecuteOne();
+
+        uint[] recent = new uint[4];
+        Assert.That(cpu.CopyRecentPcs(recent), Is.EqualTo(2));
+        Assert.That(recent[0], Is.EqualTo(0x1000u));
+        Assert.That(recent[1], Is.EqualTo(0x1008u));
+    }
+
+    // A debugger with a client and no breakpoint.
+    private sealed class Onlooker : RetroCore.CPU.Base.IDebuggerHost
+    {
+        public bool HasBreakpoints => false;
+
+        public bool ShouldBreak(uint pc)
+        {
+            Assert.Fail("asked without a breakpoint");
+            return false;
+        }
+
+        public void OnInstructionExecuted(uint pc, RetroCore.Debugger.Abstractions.InstructionFlags flags)
+        {
+        }
+    }
+
+    [Test]
     public void Trap32_InterruptOnAnAnnulledDelaySlot_ReturnsPastIt()
     {
         // SPARC V8 manual, Appendix C.8, execute_trap: when the trap is taken with annul set, the

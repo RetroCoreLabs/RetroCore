@@ -534,13 +534,17 @@ public partial class SPARCCpu : CpuBase
     public int ExecuteOne()
     {
         ref CpuState state = ref _regs.State;
-        if ((state.HaltedFlag | state.Annulled | state.SpcFlags) != 0 || IsObserved)
+        if ((state.HaltedFlag | state.Annulled) != 0 || (state.SpcFlags != 0 && SpecialFlagIsDue(ref state)) || (IsObserved && !WantsOnlyRecentAddresses))
         {
             int finished = BeforeInstruction();
             if (finished >= 0)
             {
                 return finished;
             }
+        }
+        else if (IsObserved)
+        {
+            NoteRecentAddress(state.PC);
         }
 
 #if CYCLE_ACCURATE
@@ -935,6 +939,32 @@ public partial class SPARCCpu : CpuBase
     /// </summary>
     public bool DataStoreErrorPending => (_regs.State.SpcFlags & CpuState.SPC_DATA_STORE_ERROR) != 0;
 
+    // False while all that waits is an interrupt the PSR keeps out. A kernel that writes to the screen at
+    // a high PIL has the clock interrupt waiting for thousands of instructions, and those then need
+    // nothing done in front of them.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool SpecialFlagIsDue(ref CpuState state)
+    {
+        return state.SpcFlags != CpuState.SPC_INTERRUPT || InterruptIsAllowed(ref state);
+    }
+
+    // Whether the pending interrupt level is taken now: V7 and V8, by ET and PIL.
+    private bool InterruptIsAllowed(ref CpuState state)
+    {
+        if (state.Version >= 9 || (state.PSR & CpuState.PSR_ET) == 0)
+        {
+            return false;
+        }
+        // Level 15 is the non-maskable level: it is taken whatever PIL holds, and
+        // only ET keeps it out (SuperSPARC "Viking" manual, Sun 800-4510-02, page
+        // 119: "Requests at levels higher than the current PIL, or equal to 15
+        // (non-maskable) will be taken", and page 186). Measured 2026-11-17 on the
+        // SS20 OBP 2.25 PROM: it raises soft interrupt 15 with PIL 15 and waits for
+        // its level-15 handler to clear it; with "> PIL" only, it waited for ever.
+        int pil = (int)((state.PSR & CpuState.PSR_PIL) >> 8);
+        return PendingInterruptLevel == 15 || PendingInterruptLevel > pil;
+    }
+
     /// <summary>Returns true if an exception was taken (caller should not fetch/execute).</summary>
     private bool HandleSpecialFlags()
     {
@@ -944,37 +974,20 @@ public partial class SPARCCpu : CpuBase
             ExceptionHandling.Trap32(ref _regs.State, ExceptionHandling.TT_DATA_STORE_ERROR);
             return true;
         }
-        if ((_regs.State.SpcFlags & CpuState.SPC_INTERRUPT) != 0)
+        if ((_regs.State.SpcFlags & CpuState.SPC_INTERRUPT) != 0 && InterruptIsAllowed(ref _regs.State))
         {
-            if (_regs.State.Version < 9)
-            {
-                // v7/v8: Check ET and PIL
-                if ((_regs.State.PSR & CpuState.PSR_ET) != 0)
-                {
-                    int pil = (int)((_regs.State.PSR & CpuState.PSR_PIL) >> 8);
-                    // Level 15 is the non-maskable level: it is taken whatever PIL holds, and
-                    // only ET keeps it out (SuperSPARC "Viking" manual, Sun 800-4510-02, page
-                    // 119: "Requests at levels higher than the current PIL, or equal to 15
-                    // (non-maskable) will be taken", and page 186). Measured 2026-11-17 on the
-                    // SS20 OBP 2.25 PROM: it raises soft interrupt 15 with PIL 15 and waits for
-                    // its level-15 handler to clear it; with "> PIL" only, it waited for ever.
-                    if (PendingInterruptLevel == 15 || PendingInterruptLevel > pil)
-                    {
-                        // The request is a LEVEL, not an event: taking the trap leaves it pending.
-                        // Trap entry clears ET, so it is not taken again inside the handler; the
-                        // request goes away only when the device drops its line and the machine
-                        // calls ClearInterrupt. The Sun-4c's interrupts are level sensitive (S4
-                        // Chip Set CS p235). This used to clear the request on trap entry, so a
-                        // level the interrupt register still drove was forgotten whenever its
-                        // computed level did not change afterwards: measured 2026-10-29 on the
-                        // IPX, interrupt register IPL 14 with the counter 1 line high and this
-                        // field 0, no trap in 20 million instructions, and the OpenBoot 2.9
-                        // console waiting for a timer tick for ever.
-                        ExceptionHandling.InterruptTrap32(ref _regs.State, PendingInterruptLevel);
-                        return true;
-                    }
-                }
-            }
+            // The request is a LEVEL, not an event: taking the trap leaves it pending.
+            // Trap entry clears ET, so it is not taken again inside the handler; the
+            // request goes away only when the device drops its line and the machine
+            // calls ClearInterrupt. The Sun-4c's interrupts are level sensitive (S4
+            // Chip Set CS p235). This used to clear the request on trap entry, so a
+            // level the interrupt register still drove was forgotten whenever its
+            // computed level did not change afterwards: measured 2026-10-29 on the
+            // IPX, interrupt register IPL 14 with the counter 1 line high and this
+            // field 0, no trap in 20 million instructions, and the OpenBoot 2.9
+            // console waiting for a timer tick for ever.
+            ExceptionHandling.InterruptTrap32(ref _regs.State, PendingInterruptLevel);
+            return true;
         }
 
         return false;
