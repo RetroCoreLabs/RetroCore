@@ -527,6 +527,55 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// The prefetch meets the missing page after PRF,START, but status register 2 gets the fault with the next PRF,PCONT or
+        /// PRF,EOP, and the word after that is trapped (5109 sheets 4 and 5). So 011400B still sees nothing.
+        /// </summary>
+        [Test]
+        public void MissingProgramPage_IsLatchedByTheNextStepOfThePrefetch()
+        {
+            const uint InstructionFailure = 1u << 8;
+            CpuND500UC cpu = ActivatedStart([0x54, 0x02, 0x00], mapProgramPage: true, out _, out _);
+            int ticks = 0;
+            while (cpu.ExecCount[0x1300] == 0 && ticks++ < 5000)
+            {
+                cpu.Tick();
+            }
+
+            Assert.That((cpu.State.Mpc, cpu.Regs.S2 & InstructionFailure), Is.EqualTo((0x1301, 0u)), "after 011400B, PRF,START");
+            cpu.Tick();
+            Assert.That(cpu.Regs.S2 & InstructionFailure, Is.EqualTo(InstructionFailure), "after 011401B, PRF,PCONT");
+            cpu.Tick();
+            Assert.That(cpu.ExecCount[0x197], Is.EqualTo(1), "000627B, the trap entry");
+        }
+
+        /// <summary>
+        /// The next instruction is on a page that does not exist. PRF,EOP has moved P to it: the microprogram answers with P (012207B and
+        /// on), and saved P is the instruction that ended, which it uses when the whole segment is missing (012417B).
+        /// </summary>
+        [Test]
+        public void NextInstructionOnAMissingPage_PIsThatInstruction()
+        {
+            CpuND500UC cpu = ActivatedStart([0x0C, 0x05, 0x00], mapProgramPage: true, out Nd3022Model nd3022, out _,
+                programOffset: 0x7FE, mapSecondPage: false);
+            (uint P, uint Saved) atTheTrap = default;
+            for (int i = 0; i < 20000 && nd3022.Nd100Memory[MsgBase + 2] != 3; i++)
+            {
+                long traps = cpu.ExecCount[0x197];
+                cpu.Tick();
+                if (cpu.ExecCount[0x197] != traps)
+                {
+                    atTheTrap = (cpu.Regs.P, cpu.Regs.Sp);
+                }
+            }
+
+            ushort[] m = nd3022.Nd100Memory;
+            Assert.That(m[MsgBase + 14], Is.EqualTo((ushort)0x26), "46B, page fault");
+            Assert.That(((uint)m[MsgBase + 10] << 16) | m[MsgBase + 11], Is.EqualTo(ProgramLa + 0x800));
+            Assert.That(atTheTrap, Is.EqualTo((ProgramLa + 0x800, ProgramLa + 0x7FE)));
+            Assert.That(cpu.Regs.X[0], Is.EqualTo(5u));
+        }
+
+        /// <summary>
         /// BOTH sides paged at once: instruction fetches through the IMM,
         /// data operands through the DMM - two independent walks (program
         /// capability at DIT+0, data capability at DIT+100B), then the load

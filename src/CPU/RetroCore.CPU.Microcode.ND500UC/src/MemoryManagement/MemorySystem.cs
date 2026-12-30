@@ -482,8 +482,14 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         internal bool InstrRead(uint la, int width, out uint value)
         {
-            return ChannelRead(_regs.Imm, la, width, out value);
+            _prefetchReads = true;
+            bool ok = ChannelRead(_regs.Imm, la, width, out value);
+            _prefetchReads = false;
+            return ok;
         }
+
+        // The read is one of the prefetch, and not of a microword (the look-up of an instruction page has MEM,RD1 at ILC, 012275B).
+        private bool _prefetchReads;
 
         /// <summary>
         /// A decode-time effective-address PROBE (milestone 6): the real 5018
@@ -525,13 +531,22 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
         /// <summary>
         /// Raises the S2 memory-failure bit for a channel fault: bit 8
-        /// (instruction failure) / bit 9 (data failure) - NEC-01 §3.17.3. The
+        /// (instruction failure) / bit 9 (data failure) - NEC-01 §3.17.3. A fault of the
+        /// prefetch waits in <see cref="Registers.ProgramPageMissing"/>. The
         /// armed trap system (TRAPONOFF + the forcing mask) then forces the
         /// micro-trap sorter at the next tick.
         /// </summary>
         private void RaiseMmFault(MmsChannel channel)
         {
-            _regs.S2 |= channel.IsInstructionSide ? 1u << 8 : 1u << 9;
+            if (_prefetchReads)
+            {
+                _regs.ProgramPageMissing = true;
+            }
+            else
+            {
+                _regs.S2 |= channel.IsInstructionSide ? 1u << 8 : 1u << 9;
+            }
+
             _cpu.NoteMmFault(channel);
         }
     }

@@ -189,14 +189,20 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That((u.Counters.Next, u.Operand.Address), Is.EqualTo((Base + 4, 0x3234u)));
         }
 
-        /// <summary>A fault in the code: P does not move before the code is there.</summary>
+        /// <summary>
+        /// A fault in the code: PRF,EOP has moved P to the instruction that is missing, once. The microprogram starts at P after the page is
+        /// there (012207B and on), and at saved P, the instruction before, when the segment is missing (012417B).
+        /// </summary>
         [Test]
-        public void FaultInTheCode_LeavesP()
+        public void FaultInTheCode_PIsTheMissingInstruction()
         {
             Ports ports = new Ports([0x03, 0xFC, 0x08, 0x05]) { FaultFrom = Base + 2 };
             PrefetchUnit u = Run(ports);
             Assert.That(u.TakeNext(false), Is.False);
-            Assert.That((u.Counters.P, u.Counters.Next), Is.EqualTo((Base, Base + 1)));
+            Assert.That((u.Counters.P, u.Counters.SavedP, u.Counters.Next), Is.EqualTo((Base + 1, Base, Base + 1)));
+            ports.FaultFrom = uint.MaxValue;
+            Assert.That(u.TakeNext(false), Is.True);
+            Assert.That((u.Counters.P, u.Counters.SavedP), Is.EqualTo((Base + 1, Base)));
         }
 
         /// <summary>What has no format, or is cleared, stops with a message.</summary>

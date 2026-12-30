@@ -100,37 +100,36 @@ namespace RetroCore.CPU.Microcode.ND500UC
             bool enabledTrap = EnabledTrapAtSample();
             if (_regs.TrapOnOff != 0 && (enabledTrap || (_regs.S2 & S2ForcingMask) != 0))
             {
-                // ── Milestone 9: DEFER a pure INSTRUCTION-failure force (S2
-                // bit 8 alone) while the faulted decode's own microwords are
-                // still running. The real prefetch fetch is ASYNCHRONOUS: the
-                // words between PRF,START and the dependent JMPMAP execute
-                // normally (CALL's 002346B zeroes the AM#37 interlock there -
-                // the MON-call detection at 002356B requires it), and the
-                // JMPMAP then STALLS on the missing map output until the trap
-                // takes over (the stall latch below). Any other forcing bit
-                // (data failure, illegal instruction...) forces immediately -
-                // the milestone-5/6 behavior, unchanged. ──
-                bool deferInstrFault = !enabledTrap && (_regs.S2 & S2ForcingMask) == (1u << 8)
-                    && _prefetch.DecodeFaulted && !_cpu.State.JmpmapStalled;
-                if (!deferInstrFault)
-                {
-                    // The trapped word is the one that just ran, or, for an illegal operand, the one
-                    // that is not run now.
-                    _regs.TrappedAtEop = _prefetch.Board.TrapsNextWord
-                        ? _cpu.Cache.Words[_cpu.State.Mpc].Prf == Control2.PrfEop
-                        : _regs.LastWordHadEop;
-                    _prefetch.Board.Trapped();
-                    // P is not touched. It is clocked by AD,PC and by the PRF,EOP that takes an instruction only (Registers.cs), so inside an
-                    // instruction it still is the address of that instruction, and the microprogram starts it again there (011377B).
-                    _regs.TrapOnOff = 0;
-                    _regs.TrapForces++;
-                    _cpu.State.Mpc = CpuND500UC.TrapForcedEntry;
-                    _cpu.State.JmpmapStalled = false;
-                    return true;
-                }
+                // The trapped word is the one that just ran, or, for an illegal operand, the one
+                // that is not run now.
+                _regs.TrappedAtEop = _prefetch.Board.TrapsNextWord
+                    ? _cpu.Cache.Words[_cpu.State.Mpc].Prf == Control2.PrfEop
+                    : _regs.LastWordHadEop;
+                _prefetch.Board.Trapped();
+                // P is not touched. It is clocked by AD,PC and by the PRF,EOP that takes an instruction only (Registers.cs), so inside an
+                // instruction it still is the address of that instruction, and the microprogram starts it again there (011377B).
+                _regs.TrapOnOff = 0;
+                _regs.TrapForces++;
+                _cpu.State.Mpc = CpuND500UC.TrapForcedEntry;
+                _cpu.State.JmpmapStalled = false;
+                return true;
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// A program page that the prefetch did not find comes into status register 2 with a PRF,PCONT or a PRF,EOP (5109 sheet 4).
+        /// The words between PRF,START and that command run as usual: 002346B clears AM#37 there.
+        /// </summary>
+        /// <param name="w">The word that runs.</param>
+        internal void LatchProgramPageMissing(ref readonly Microword w)
+        {
+            if (_regs.ProgramPageMissing && w.Prf is (Control2.PrfPcont or Control2.PrfEop))
+            {
+                _regs.S2 |= (uint)S2TrapStatus.InstructionFailure;
+                _regs.ProgramPageMissing = false;
+            }
         }
 
         /// <summary>

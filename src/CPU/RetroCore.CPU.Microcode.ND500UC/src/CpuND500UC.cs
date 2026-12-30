@@ -571,6 +571,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
             Interface.Wait(in w, address);
             Interface.PrefetchCommand(in w, condCurrent, address);
+            Trap.LatchProgramPageMissing(in w);
             Regs.LastWordHadEop = w.Prf == Control2.PrfEop;
             Regs.LastWordSampled = w.Prf is Control2.PrfEop or Control2.PrfIsamp;
             if (w.MvBus != 0)
@@ -596,8 +597,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 // Milestone 9: JMPMAP with a FAULTED decode STALLS - the real
                 // hardware has no map output to dispatch on; MPC stays put and
-                // the deferred S2-bit-8 force (see the gate above) takes over
-                // at the next tick. Without the stall the aborted decode's
+                // the trap of the missing page (TrapBoard.LatchProgramPageMissing)
+                // takes over at the next tick. Without the stall the aborted decode's
                 // illegal-entry placeholder would dispatch and raise a
                 // spurious S2 bit 1.
                 State.JmpmapStalled = true;

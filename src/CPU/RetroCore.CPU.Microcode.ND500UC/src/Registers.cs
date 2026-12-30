@@ -374,6 +374,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         public bool HoldSavedP;
 
+        /// <summary>
+        /// The prefetch has met a program page that is not there. Status register 2 gets the fault (bit 8) with the next PRF,PCONT or PRF,EOP,
+        /// so the word after that is trapped (5109 sheets 4 and 5). PRF,CLEAR and PRF,START begin again without it.
+        /// </summary>
+        public bool ProgramPageMissing;
+
         // The address PRF,START was given, until the instruction is taken.
         private uint _startedAt;
         private bool _startWaitsForClock;
