@@ -27,9 +27,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
     /// those of the first operand (multiplexer 6A, 5104 sheet 5). The source on the B bus is always the
     /// operand of the step (2A, and BREG on 5111 sheet 2). So W ADD2 reads one and writes the other in
     /// the same word, 001150B.</para>
-    /// <para>The unit is not finished. An instruction with something that is not built yet is refused
-    /// before anything in the engine has changed, and then the old code runs it: see
-    /// <see cref="CanRun"/> and <see cref="OperandIsBuilt"/>.</para>
+    /// <para>The unit is not finished. An instruction without a format is refused before anything in the engine has changed, and then the
+    /// old code runs it: see <see cref="CanRun"/>.</para>
     /// </remarks>
     public sealed class PrefetchConnection : IOperandPorts
     {
@@ -136,6 +135,16 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             && (_unit.Operand.Next == OperandStep.IllegalOperand
                 || (_unit.Operand.ConstantOperand
                     && (Access is OperandAccess.Write or OperandAccess.ReadWrite || _unit.Operand.Treatment == ConstantTreatment.IllegalOperand)));
+
+        /// <summary>
+        /// The index does not fit after scaling (XSE, 5109 sheet 6). Only the index that the prefetch adds is tested: the flip-flop 19C is
+        /// clocked by the prefetch's address latch, PSADL. The index of a descriptor is added by the microprogram (AB,ORAB).
+        /// </summary>
+        /// <remarks>
+        /// On the board the prefetch works ahead, and this trap does not wait for the command that presents the operand, as the
+        /// illegal operand does (IBUF2, 5109 sheet 4). Here each step is worked out in the word that asks for it, so the two come at the same time.
+        /// </remarks>
+        private bool IndexDoesNotFit => _unit.HasOperand && _unit.Operand.IndexScalingError;
 
         /// <summary>
         /// The trap raised by the presented operand stops the word after it, not the word that presented it.
@@ -266,11 +275,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 return false;
             }
 
-            if (_unit.HasOperand && !OperandIsBuilt())
-            {
-                return false;
-            }
-
             Active = true;
             JumpWanted = _unit.Format.DisplacementBytes != 0;
             End = _unit.Counters.Next;
@@ -306,7 +310,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 _regs.Bmr = (uint)operand.BitNumber;
             }
 
-            if (_this.Memory && !OperandIsIllegal)
+            // SCE stops the request of the prefetch (DRQSTP, 13G on 5109 sheet 5).
+            if (_this.Memory && !OperandIsIllegal && !IndexDoesNotFit)
             {
                 FetchOperand(ea1Inhibited);
             }
@@ -334,11 +339,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             OperandUnit operand = _unit.Operand;
             _presented = _unit.HasOperand;
             bool first = !_unit.HasOperand || (_unit.Step.Operand == 0 && _unit.Format.OwnOperands != 0);
-            if (OperandIsIllegal)
+            if (OperandIsIllegal || IndexDoesNotFit)
             {
                 // The trap comes when the next word is loaded: STRAP stops its destination clocks (5107
-                // sheet 4) and WARN its memory request (5109 sheet 5), so nothing is stored.
-                _regs.S2 |= (uint)S2TrapStatus.IllegalOperandSpecifier;
+                // sheet 4) and WARN its memory request (5109 sheet 5), so nothing is stored. The index scaling error goes
+                // through the same gate (XSE and IOS at 26H, 5109 sheet 5).
+                _regs.S2 |= (uint)(OperandIsIllegal ? S2TrapStatus.IllegalOperandSpecifier : S2TrapStatus.IndexScalingError);
                 TrapsNextWord = true;
                 return false;
             }
@@ -482,12 +488,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                     return;
                 }
 
-                if (_unit.Operand.IndexScalingError)
-                {
-                    throw new NotImplementedException(
-                        $"the index scaling trap for operand {_unit.Step.Operand + 1} at P {Convert.ToString(_regs.P, 8)}B is not built yet");
-                }
-
                 BringOperand(ea1Inhibited);
                 _toPresent = true;
                 return;
@@ -572,7 +572,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 throw new InvalidOperationException("an operand is used that met a memory fault: the trap system was off");
             }
 
-            if (OperandIsIllegal)
+            if (OperandIsIllegal || IndexDoesNotFit)
             {
                 throw new InvalidOperationException("an illegal operand is used: the trap system was off, and what the hardware does then is not known");
             }
@@ -643,25 +643,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         private static bool CanRun(InstructionFormat format)
         {
             return format.Known;
-        }
-
-        /// <summary>True when this kind of operand is built.</summary>
-        /// <returns>False for what still belongs to the old code.</returns>
-        private bool OperandIsBuilt()
-        {
-            if (OperandIsIllegal)
-            {
-                return true;
-            }
-
-            // Not built: the index scaling trap.
-            OperandUnit o = _unit.Operand;
-            if (o.IndexScalingError)
-            {
-                return false;
-            }
-
-            return true;
         }
 
         private void FetchOperand(bool ea1Inhibited)

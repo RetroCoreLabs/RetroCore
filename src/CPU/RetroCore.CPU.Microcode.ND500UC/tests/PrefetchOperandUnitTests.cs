@@ -186,12 +186,33 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(_u.Address, Is.EqualTo(0x1010u));
         }
 
-        [Test]
-        public void PostIndex_ThatDoesNotFit_IsAScalingError()
+        /// <summary>
+        /// The scaled index must fit in 32 bits with its sign. The PROM that says so (5109 sheet 6, 19B) has bits 28 to 31 of the index and the
+        /// type as inputs. Times 8 only pushes out bits 29 to 31, so bit 28 is there for the sign.
+        /// </summary>
+        /// <param name="type">The type of the operand.</param>
+        /// <param name="index">The index register.</param>
+        /// <param name="error">The scaling error.</param>
+        [TestCase(OperandType.Word, 0x1FFFFFFFu, false)]
+        [TestCase(OperandType.Word, 0x20000000u, true)]
+        [TestCase(OperandType.Word, 0xE0000000u, false)]
+        [TestCase(OperandType.Word, 0xDFFFFFFFu, true)]
+        [TestCase(OperandType.Float, 0x20000000u, true)]
+        [TestCase(OperandType.Halfword, 0x3FFFFFFFu, false)]
+        [TestCase(OperandType.Halfword, 0x40000000u, true)]
+        [TestCase(OperandType.Halfword, 0xC0000000u, false)]
+        [TestCase(OperandType.Halfword, 0xBFFFFFFFu, true)]
+        [TestCase(OperandType.Double, 0x0FFFFFFFu, false)]
+        [TestCase(OperandType.Double, 0x10000000u, true)]
+        [TestCase(OperandType.Double, 0xF0000000u, false)]
+        [TestCase(OperandType.Double, 0xEFFFFFFFu, true)]
+        [TestCase(OperandType.Byte, 0x7FFFFFFFu, false)]
+        [TestCase(OperandType.Bit, 0x80000000u, false)]
+        public void PostIndex_ThatDoesNotFit_IsAScalingError(OperandType type, uint index, bool error)
         {
-            _p.X[0] = 0x20000000;
-            Run(OperandType.Word, 0xE0, 0, 0, 0, 0);
-            Assert.That(_u.IndexScalingError, Is.True);
+            _p.X[0] = index;
+            Run(type, 0xE0, 0, 0, 0, 0);
+            Assert.That(_u.IndexScalingError, Is.EqualTo(error));
         }
 
         [Test]

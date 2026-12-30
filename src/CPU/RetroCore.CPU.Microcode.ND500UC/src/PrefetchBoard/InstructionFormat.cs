@@ -366,6 +366,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             Reg(t, 0xFF68, F, R); Reg(t, 0xFF94, D, R); Reg(t, 0xFF6C, F, R); Reg(t, 0xFF98, D, R);
             Reg(t, 0xFF74, F, R); Reg(t, 0xFFA0, D, R); Reg(t, 0xFF78, F, R); Reg(t, 0xFFA4, D, R);
             Reg(t, 0xFF7C, F, R); Reg(t, 0xFFA8, D, R); Reg(t, 0xFF80, F, R); Reg(t, 0xFFAC, D, R);
+            // 13.2 jump general. The microprogram takes the address from the operand and starts the prefetch there (000267B, 002220B). With
+            // a descriptor and an index outside the table it goes on after the instruction instead (002222B to 002225B).
+            One(t, 0xB4, W, R);
             // 13.7 to 13.10: calls, stack initialization and entry points. The number of empty steps is the number of prefetch
             // commands before the first operand is used and after the last: 000317B and 002341B, 002343B; 000324B, 002415B; 000326B, 002467B,
             // 002470B, 002471B; and so on. After the number of arguments a call has two. A call never gets there itself, but the
@@ -408,6 +411,19 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             Loop(t, 0xFD28, By, 2, 2); Loop(t, 0xFD29, H, 2, 2); Loop(t, 0xFD2A, W, 2, 2); Loop(t, 0xFD2B, F, 2, 2); Loop(t, 0xFD2C, D, 2, 2);
             Loop(t, 0xFD2D, By, 3, 1); Loop(t, 0xFD2E, H, 3, 1); Loop(t, 0xFD2F, W, 3, 1); Loop(t, 0xFD30, F, 3, 1); Loop(t, 0xFD31, D, 3, 1);
             Loop(t, 0xFD32, By, 3, 2); Loop(t, 0xFD33, H, 3, 2); Loop(t, 0xFD34, W, 3, 2); Loop(t, 0xFD35, F, 3, 2); Loop(t, 0xFD36, D, 3, 2);
+
+            // 15.8 load index, 15.9 calculate index. The index has two steps. LIND uses it in the first (000264B) and loads the register
+            // in the second (002165B); CIND uses it in the second (000265B, 002175B). The manual has them for F and D
+            // too (177710B to 177727B), but no entry for those has been found in this microprogram.
+            OperandType[] indexes = [By, H, W];
+            int[] load = [0xFD0C, 0xFD10, 0xAC];
+            int[] calculate = [0xFD14, 0xFD18, 0xB0];
+            for (int i = 0; i < indexes.Length; i++)
+            {
+                OperandFormat limit = new OperandFormat(R, indexes[i]);
+                RegOf(t, load[i], indexes[i], [], new OperandFormat(R, indexes[i], 2), limit, limit);
+                RegOf(t, calculate[i], indexes[i], [ResultPlace.CodeRegister], new OperandFormat(R, indexes[i], 2), limit, limit);
+            }
 
             // 15.10 no operation, 15.11 set flag, 15.12 clear flag
             None(t, 0x03); None(t, 0xFE02); None(t, 0xFE03);

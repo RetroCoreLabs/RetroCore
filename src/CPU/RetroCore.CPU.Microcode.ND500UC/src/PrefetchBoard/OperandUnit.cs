@@ -354,7 +354,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             long scaled = (long)index * (descriptor ? 8 : BytesOf(Type));
 
             // XSE: "the index exceeds 32 bits after post-index scaling". The index is
-            // signed (8.2.2), so the signed range is the one tested here.
+            // signed (8.2.2), and so is the test: the PROM for it (5109 sheet 6, 19B) sees index bits 28 to 31, and times 8, the largest
+            // factor, loses only bits 29 to 31. Bit 28 is needed for nothing but the sign. INFERRED from the ND-500/2.
             IndexScalingError = scaled != (int)scaled;
             Address += (uint)scaled;
         }

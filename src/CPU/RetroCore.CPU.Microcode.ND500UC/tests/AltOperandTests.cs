@@ -26,6 +26,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private const uint Other = 0x2800;                  // logical page of the alternative domain, at 0xA000
         private const uint CurrentPhysical = 0x8000;
         private const uint OtherPhysical = 0xA000;
+        private const int JumpGeneral = 0xB4;
         private const byte Alt = 0xC8;
 
         private static void Map(CpuND500UC cpu)
@@ -191,7 +192,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             {
                 InstructionFormat format = InstructionFormat.Find(code);
                 // The entry points need a call before them, and "may not be prefixed by the operand specifier prefix ALT" (13.10).
-                if (!format.Known || format.Operands.Length != 1 || format.Arguments != ArgumentPlace.None)
+                // JUMPG may not have it either (13.2), and jumps out of this small memory to what it finds there.
+                if (!format.Known || format.Operands.Length != 1 || format.Arguments != ArgumentPlace.None || code == JumpGeneral)
                 {
                     continue;
                 }

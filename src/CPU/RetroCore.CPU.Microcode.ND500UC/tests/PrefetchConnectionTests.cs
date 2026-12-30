@@ -304,13 +304,5 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             after = Run(code, seed, cell, out uint cellAfter);
             return cellAfter;
         }
-
-        /// <summary>What is not built stays whole on the old code: JUMPG, with the target in memory.</summary>
-        [Test]
-        public void JumpGeneral_StaysOnTheOldUnit()
-        {
-            OracleState after = Run([0xB4, Memory], new OracleState(), 0x5010, out _, 0);
-            Assert.That(after.P, Is.EqualTo(0x5010u));
-        }
     }
 }
