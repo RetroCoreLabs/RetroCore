@@ -54,6 +54,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         public ushort RelJumpTarget;
 
+        /// <summary>
+        /// The hardware branch register: the control store address the microprogram would have gone to
+        /// when the hardware broke in. HBRET goes there. See <see cref="ND500UC.HardwareBranch"/>.
+        /// </summary>
+        public ushort HardwareBranch;
+
 
         /// <summary>
         /// Sequencer stack word 2.

@@ -101,6 +101,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         internal const int BselAlBase = 0x120;       // B,AL#n   = 440B..477B
         internal const int BselExtResult = 0x1C0;    // raw 700B = external ARITH result (INFERRED - see ReadB)
         internal const int BselExtResultLeast = 0x1C4;   // raw 704B = ext result LEAST word (milestone 14 - the 001107B D-store collect)
+        internal const int BselExtResultLeastRaw = 0x1CC;   // B,XRESL NSEXCONV = 714B, the same word without sign extension
         internal const int BselEa1 = 0xC0;           // B,EA1    = 300B (effective address reg 1 - complemented read, see ReadB)
         internal const int BselEa2 = 0xC1;           // B,EA2    = 301B (effective address reg 2)
 
@@ -197,6 +198,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                                                     // module, between XST1 (fn 10) and 1514B (fn 12).
                                                     // Same correction as 1514B: not a prefetch strobe.
                                                     // Counted no-op; module certain, function not.
+        internal const int DselConst = 0x372;        // D,CONST     = 1562B (constant register)
         internal const int DselRaw1762 = 0x3F2;      // DSEL 1762B IS NAMED: group 7 = XDMOV, module 7,
                                                     // function 2 -> D,CONST, the CONSTANT REGISTER,
                                                     // written bypassing the ALU. Clearing bit 113 gives

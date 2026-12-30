@@ -359,6 +359,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
             // ---- restore the post-boot microengine state + seed registers ----
             cpu.State = bootState;
+            // The processor is shared by all cases. A case that ends in a jump to itself has the constant of
+            // the next instruction in the data-in register; that is no loss in the case that follows.
+            cpu.Regs.ResetMemDataTracking();
             // ── The MMU control registers are NOT part of CpuState ────────────
             // One CpuND500UC is reused for all 189 files, in alphabetical order,
             // and `cpu.State = bootState` restores the sequencer struct only -

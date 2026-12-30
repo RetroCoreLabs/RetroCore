@@ -226,6 +226,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
+        /// The constant register of control 1 (5111 sheet 1). It holds the least half of a double constant;
+        /// the most half, or a shorter constant, is in the data-in register (<see cref="MemData"/>).
+        /// </summary>
+        /// <remarks>
+        /// The conversion words show where the halves are: 000551B reads the constant with B,DATA, and
+        /// 000563B makes a single float into a double by clearing this register only.
+        /// </remarks>
+        public uint Constant;
+
+        /// <summary>
         /// Staged values overwritten before their consumer read them, in this instance.
         /// </summary>
         public int MemDataStagedLost => _memDataStagedLost;

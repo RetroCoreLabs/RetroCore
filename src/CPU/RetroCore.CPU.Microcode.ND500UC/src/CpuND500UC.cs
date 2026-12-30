@@ -494,7 +494,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     }
                     result = 0;
                 }
-                else if (w.BSelect != BselExtResult && w.BSelect != BselExtResultLeast)
+                else if (w.BSelect != BselExtResult && w.BSelect != BselExtResultLeast
+                    && w.BSelect != BselExtResultLeastRaw)
                 {
                     // Same-word compute or a later collect.
                     result = Regs.Fpu.Result;
@@ -627,6 +628,22 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     // executing - a later PRF,EOP advances past it (milestone 8:
                     // clears the fresh-start state the RET/CALL tails rely on).
                     Prefetch.MarkDispatched();
+                }
+
+                // The commands that take the prefetch to its next step. The operand that step presents may
+                // need microwords of its own before the word chosen above.
+                if (w.Prf is Control2.PrfEop or Control2.PrfPcont or Control2.PrfFadc
+                    && Prefetch.Board.Present(out ushort entry))
+                {
+                    if (State.RelJumpPending)
+                    {
+                        throw new NotImplementedException(
+                            $"hardware branch in the same word as a JMPREL at CS {Convert.ToString(address, 8)}B: "
+                            + "how the two address sources meet is not known");
+                    }
+
+                    State.HardwareBranch = State.Mpc;
+                    State.Mpc = entry;
                 }
             }
             NoteAnchor(_pBeforeWord, address);

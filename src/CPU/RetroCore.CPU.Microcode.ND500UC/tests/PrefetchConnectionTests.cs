@@ -68,6 +68,31 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That((s.A[0], s.X[0]), Is.EqualTo((0x40400000u, 0u)));
         }
 
+        /// <summary>
+        /// F1 := integer constant. The prefetch does not convert it: the hardware branch runs 000551B
+        /// and 000552B between the last instruction and this one (5106 sheet 3; ND-05.009.4, Table 13).
+        /// </summary>
+        [TestCase(new byte[] { 0x05 }, 0x40D00000u, 1, TestName = "Float constant 5 in the address code")]
+        [TestCase(new byte[] { 0x3D }, 0xC0A00000u, 1, TestName = "Float constant -3 in the address code")]
+        [TestCase(new byte[] { 0x00 }, 0u, 1, TestName = "Float constant 0")]
+        [TestCase(new byte[] { 0xCD, 0xFD }, 0xC0A00000u, 1, TestName = "Float constant -3 in a byte")]
+        [TestCase(new byte[] { 0xCE, 0x01, 0x00 }, 0x42400000u, 1, TestName = "Float constant 256 in a halfword")]
+        [TestCase(new byte[] { 0xCF, 0x40, 0xD0, 0x00, 0x00 }, 0x40D00000u, 0, TestName = "Float constant as it is")]
+        public void LoadFloatConstant(byte[] operand, uint expected, int conversions)
+        {
+            byte[] code = new byte[operand.Length + 1];
+            code[0] = 0x10;
+            operand.CopyTo(code, 1);
+            long first = -1, second = -1, taken = -1;
+            OracleState s = OracleRunner.RunMicroOnly(code, new OracleState(), null, null, out _, microInspect: cpu =>
+            {
+                first = cpu.ExecCount[0x169];    // 000551B
+                second = cpu.ExecCount[0x16A];   // 000552B
+                taken = cpu.Prefetch.Board.OperandInstructionsTaken;
+            });
+            Assert.That((s.A[0], first, second, taken), Is.EqualTo((expected, (long)conversions, (long)conversions, 1L)));
+        }
+
         /// <summary>W1 =: memory.</summary>
         [Test]
         public void StoreWord_InMemory()

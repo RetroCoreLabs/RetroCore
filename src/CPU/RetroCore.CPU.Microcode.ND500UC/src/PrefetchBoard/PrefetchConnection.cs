@@ -33,6 +33,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         private readonly CpuND500UC _engine;
         private readonly PrefetchUnit _unit;
         private uint _data;
+        private bool _toPresent;
 
         /// <summary>Creates the connection.</summary>
         /// <param name="regs">The registers of the engine.</param>
@@ -84,6 +85,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         public void Release()
         {
             Active = false;
+            _toPresent = false;
             JumpWanted = false;
         }
 
@@ -136,6 +138,44 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 FetchOperand();
             }
 
+            _toPresent = true;
+            return true;
+        }
+
+        /// <summary>
+        /// The word that takes the prefetch to its next step makes the operand of that step the current
+        /// one: a constant goes to the data-in and constant registers.
+        /// </summary>
+        /// <param name="entry">The first microword for the operand, when it needs any.</param>
+        /// <returns>True when the hardware branch is taken.</returns>
+        /// <remarks>
+        /// PRF,START only starts the prefetch. The first PCONT or EOP after it presents the operand, so
+        /// the data-in register still belongs to the words in between.
+        /// </remarks>
+        public bool Present(out ushort entry)
+        {
+            entry = 0;
+            if (!Active || !_toPresent)
+            {
+                return false;
+            }
+
+            _toPresent = false;
+            if (!OperandIsConstant)
+            {
+                return false;
+            }
+
+            OperandUnit operand = _unit.Operand;
+            _regs.StageMemData(operand.Data);
+            _regs.Constant = operand.DataLeast;
+            if (!HardwareBranch.IsWantedForConstant(operand.Type, operand.Treatment))
+            {
+                return false;
+            }
+
+            // One operand is all that is built, so it is always the one of the first step.
+            entry = HardwareBranch.EntryForConstant(operand.Treatment, true);
             return true;
         }
 
@@ -195,7 +235,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
             OperandUnit operand = _unit.Operand;
             return operand.RegisterOperand ? ReadRegister(operand.RegisterNumber, operand.Type)
-                : operand.ConstantOperand ? operand.Data
+                : operand.ConstantOperand ? ReadConstant()
                 : _data;
         }
 
@@ -230,7 +270,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         private bool OperandIsBuilt()
         {
             // Not built: descriptors, the alternative domain, the illegal operand and index
-            // scaling traps, and constants the microprogram converts to float (551B to 564B).
+            // scaling traps.
             OperandUnit o = _unit.Operand;
             if (o.Next == OperandStep.IllegalOperand || o.Descriptor || o.Alternative || o.IndexScalingError)
             {
@@ -238,7 +278,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             }
 
             return !o.ConstantOperand
-                || (!OperandIsWritten && o.Treatment is ConstantTreatment.None or ConstantTreatment.SignExtend or ConstantTreatment.BitZero);
+                || (!OperandIsWritten && o.Treatment != ConstantTreatment.IllegalOperand);
         }
 
         private void FetchOperand()
@@ -266,6 +306,16 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
                     break;
             }
+        }
+
+        private uint ReadConstant()
+        {
+            if (_toPresent)
+            {
+                throw new InvalidOperationException("a constant is read before the prefetch command that presents it");
+            }
+
+            return _regs.MemData;
         }
 
         private int Bytes()

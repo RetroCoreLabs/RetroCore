@@ -52,6 +52,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // (milestone 19, item 97) - every other delivery mode ignores them.
             uint b = w.OrB != 0
                 ? _prefetch.ReadOperandB(address, w.Ea1Inh != 0, w.Ea2Inh != 0, w.Prf == Control2.PrfPcont)
+                : w.AluTrue == Alu.FnFZro && w.CAlu == 0 && w.ExAct == 0
+                ? 0                                     // forced zero: nothing looks at the B bus (000563B)
                 : ReadB(w.BSelect, address);
             // ── Milestone 10: B-operand SIGN-EXTENSION modifiers (chart bits
             // 119-118, def json B_OPERAND group: BYTW = bit 119 "byte to
@@ -670,7 +672,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // pinned by the F*/F/ oracle results (milestone 7).
                 return _regs.Fpu.Result;
             }
-            if (sel == BselExtResultLeast)
+            if (sel == BselExtResultLeast || sel == BselExtResultLeastRaw)
             {
                 // Raw BSEL 704B (milestone 14, no Appendix A mnemonic either):
                 // the external unit's result LEAST word - the D-store collect
@@ -1019,6 +1021,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     // clobber before that consumer runs is a defect rather than a discarded
                     // read. Plan item 1.5.
                     _regs.StageMemData(value);
+                    return;
+
+                case DselConst:
+                    // 000557B and 000562B put the least half of a converted constant here, 000563B and
+                    // 000564B a zero.
+                    _regs.Constant = value;
                     return;
 
                 case DselSetLim:
