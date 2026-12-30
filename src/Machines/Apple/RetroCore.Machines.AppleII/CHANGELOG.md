@@ -24,6 +24,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- On the ][, ][+ and J-Plus the keyboard answers at `$C000-$C00F`, its strobe at `$C010-$C01F` and the speaker at
+  `$C030-$C03F`, as the board selects them; only the first address of each worked. The game inputs are at `$C068-$C06F` a second
+  time on every model. Tests: `II_EveryAddressOfAGroup_DoesTheSame`, `GameInputs_AreThereTwice`.
+
 - The //e that is not enhanced takes its own ROM, `apple2eu.rom`. No name of it was in the list, so it ran with the ROM of the
   enhanced one, which stays the second choice. Test: `IIe_StartsWithItsOwnRom`.
 

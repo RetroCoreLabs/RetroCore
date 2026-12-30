@@ -94,22 +94,20 @@ namespace RetroCore.Machines.AppleII
         public uint StartAddress => 0xC000;
 
         /// <inheritdoc/>
-        public uint EndAddress => 0xC010;
+        public uint EndAddress => 0xC01F;
 
         /// <inheritdoc/>
-        public uint Size => 0x11;
+        public uint Size => 0x20;
 
         /// <summary>
-        /// Claims only <c>$C000</c> (keyboard data read) and <c>$C010</c>
-        /// (strobe clear + any-key-down). On a real Apple IIe the other
-        /// I/O-page addresses <c>$C001..$C00F</c> drive soft-switch control
-        /// pairs and <c>$C011..$C01F</c> return soft-switch status bits — the
-        /// keyboard must NOT shadow them, otherwise <c>STA $C007</c>
-        /// (SETINTCXROM) and <c>BIT $C01x</c> status reads are silently
-        /// swallowed. The Apple II+ firmware only ever reads <c>$C000</c> and
-        /// writes <c>$C010</c>, so the narrowed range also works for II+.
+        /// On a //e only <c>$C000</c> and <c>$C010</c>: the other addresses are the switches of the memory and
+        /// the display and their state. On a ][ the board selects the keyboard for the whole groups
+        /// <c>$C000-$C00F</c> and <c>$C010-$C01F</c> (Apple II Reference Manual, page 98).
         /// </summary>
-        public bool IsMappedAddress(uint address) => address == 0xC000 || address == 0xC010;
+        public bool IsMappedAddress(uint address)
+            => address == 0xC000 || address == 0xC010 || (address >= 0xC000 && address <= 0xC01F && HasWholeGroups);
+
+        private bool HasWholeGroups => SoftSwitches != null && !SoftSwitches.IIeMemoryManagement;
 
         /// <inheritdoc/>
         public ushort MemoryType { get => _memoryType; set => _memoryType = value; }
@@ -133,7 +131,7 @@ namespace RetroCore.Machines.AppleII
         public byte PeekByte(uint address)
         {
             uint offset = address & 0x00FF;
-            if (offset == 0x00) return _keyboardRegister;
+            if (offset < 0x10) return _keyboardRegister;
             return offset >= 0x10 && offset <= 0x1F && _anyKeyDown ? (byte)0x80 : (byte)0x00;
         }
 
@@ -146,7 +144,7 @@ namespace RetroCore.Machines.AppleII
         {
             uint offset = address & 0x00FF;
 
-            if (offset == 0x00)
+            if (offset < 0x10)
             {
                 // $C000 — return keyboard data with strobe. Does NOT clear the strobe.
                 return _keyboardRegister;

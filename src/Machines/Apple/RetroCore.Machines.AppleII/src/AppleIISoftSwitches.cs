@@ -389,6 +389,10 @@ namespace RetroCore.Machines.AppleII
         {
             uint reg = address & 0x00FF;
 
+            // The multiplexer of the game inputs has three address lines (Apple IIe Technical Reference
+            // Manual, page 190), so $C068-$C06F are $C060-$C067 again.
+            if ((reg & 0xF0) == 0x60) reg &= 0x67;
+
             if (reg >= 0x11 && reg <= 0x1F)
             {
                 // IIe status register. On the original ][ / ][+ these addresses
@@ -406,7 +410,7 @@ namespace RetroCore.Machines.AppleII
             // $C030 — speaker toggle. Real silicon flips the cone on every
             // access (read OR write); the value returned is undefined /
             // floating bus (0 here).
-            if (reg == 0x30)
+            if (IsSpeaker(reg))
             {
                 Speaker?.Click();
                 return 0;
@@ -464,6 +468,10 @@ namespace RetroCore.Machines.AppleII
             return 0;
         }
 
+        // The board of a ][ selects the speaker for the whole group $C030-$C03F (Apple II Reference Manual,
+        // page 98). The manual of the //e names $C030 only.
+        private bool IsSpeaker(uint reg) => reg == 0x30 || (!IIeMemoryManagement && reg > 0x30 && reg <= 0x3F);
+
         // ── Bus write handler ─────────────────────────────────────────────────
 
         /// <summary>
@@ -501,7 +509,7 @@ namespace RetroCore.Machines.AppleII
             }
 
             // $C030 — speaker toggle on write as well as read.
-            if (reg == 0x30)
+            if (IsSpeaker(reg))
             {
                 Speaker?.Click();
                 return;
