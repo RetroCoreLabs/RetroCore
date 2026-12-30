@@ -35,5 +35,7 @@
     <ProjectReference Include="..\..\..\Media\RetroCore.Media.Catalogue\src\RetroCore.Media.Catalogue.csproj" />
     <!-- isa.*: the attached machine's ISA cards, through the shared card list model. -->
     <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.Isa\src\RetroCore.Buses.Isa.csproj" />
+    <!-- machine.scsi.*: the ready-made drives and the settings of a drive on the bus. -->
+    <ProjectReference Include="..\..\..\Buses\RetroCore.Buses.SCSI\src\RetroCore.Buses.SCSI.csproj" />
   </ItemGroup>
 </Project>

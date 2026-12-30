@@ -1301,6 +1301,7 @@ namespace RetroCore.Hosting.Machines.Wasm
             }
 
             _console.WriteLine("> " + commandLine);
+            _cli.Services.Get<RetroCore.Commands.History.TypedCommandHistory>()?.Add(commandLine);
             ICommandResult result = _cli.Dispatcher.InvokeText(commandLine, _cli.Context);
             if (result != null && !result.Success)
             {

@@ -371,6 +371,22 @@ namespace RetroCore.Hosting.Machines.Bootstrap
             registry.AddModule(new IsaCommandModule(session));
             scanSkip.Add("isa");
 
+            // machine.scsi.* — the ready-made SCSI drives and the settings of a drive on the bus. Needs
+            // the session for the same reason as isa.*.
+            registry.AddModule(new ScsiCommandModule(session));
+            scanSkip.Add("scsi");
+
+            // history — the lines typed in this program. The programs add them where a typed line starts
+            // (TypedHelp.RunTyped, the web page's RunCliCommand).
+            RetroCore.Commands.History.TypedCommandHistory? typedLines = services.Get<RetroCore.Commands.History.TypedCommandHistory>();
+            if (typedLines == null)
+            {
+                typedLines = new RetroCore.Commands.History.TypedCommandHistory();
+                services.Add(typedLines);
+            }
+            registry.AddModule(new HistoryCommandModule(typedLines));
+            scanSkip.Add("history");
+
             // disk.* — files on disk image files (floppy images and FAT partitions of hard-disk
             // images). Works without a machine; with one attached it refuses to change a disk the
             // machine has mounted, so it needs the session for the same reason as isa.*.

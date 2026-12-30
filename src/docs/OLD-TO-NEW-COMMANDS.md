@@ -167,12 +167,12 @@ not in this table (`GOTO`, `GOSUB`, `RETURN`, `VAR`, `UNSET`, `IF`, `INCLUDE`, `
 | `device remove` |  | Remove device from machine device remove <index> Removes a device by its index (from 'device list').  Note: Ca | no new command found |  |
 | `rtc reset` |  | Set the real-time clock pulse counters to zero rtc reset Sets the pulse counters shown by 'rtc status' to zero | `nd100.rtc.reset` | With an ND-100 attached. |
 | `rtc status` |  | Show real-time clock health (pulses due, raised, lost) rtc status | `nd100.rtc.status` | With an ND-100 attached. |
-| `scsi config` |  | Show or set SCSI device config scsi config <controller> <unit> [key=value ...] Shows or modifies SCSI device c | no new command found |  |
-| `scsi create` |  | Create SCSI device in empty slot scsi create <controller> <unit> <type/preset> Creates a new SCSI device in an | no new command found |  |
-| `scsi list` |  | List SCSI devices on a controller scsi list <controller> Lists all SCSI device slots on a controller with type | no new command found |  |
-| `scsi preset` |  | Apply named SCSI preset to device scsi preset <controller> <unit> <preset_name> Replaces the SCSI device at th | no new command found |  |
-| `scsi presets` |  | List available SCSI device presets scsi presets Lists all available named SCSI device presets with their type, | no new command found |  |
-| `scsi remove` |  | Remove SCSI device from slot scsi remove <controller> <unit> Removes a SCSI device from a slot. Unmounts stora | no new command found |  |
+| `scsi config` |  | Show or set SCSI device config scsi config <controller> <unit> [key=value ...] Shows or modifies SCSI device c | machine.scsi.setup [slot] [unit] [KEY=value ...] | New: the slot and unit are those of machine.slots. |
+| `scsi create` |  | Create SCSI device in empty slot scsi create <controller> <unit> <type/preset> Creates a new SCSI device in an | machine.mount <slot> <file> --unit N --type T --model M | New: the drive comes with the file that is mounted. |
+| `scsi list` |  | List SCSI devices on a controller scsi list <controller> Lists all SCSI device slots on a controller with type | machine.scsi.setup | New: without words it lists every drive on the machine's SCSI buses; machine.slots shows the empty places too. |
+| `scsi preset` |  | Apply named SCSI preset to device scsi preset <controller> <unit> <preset_name> Replaces the SCSI device at th | machine.mount <slot> <file> --unit N --model M | New: the model is chosen when the file is mounted. |
+| `scsi presets` |  | List available SCSI device presets scsi presets Lists all available named SCSI device presets with their type, | machine.scsi.models [disk/tape/cdrom/optical] |  |
+| `scsi remove` |  | Remove SCSI device from slot scsi remove <controller> <unit> Removes a SCSI device from a slot. Unmounts stora | machine.unmount <slot> --unit N |  |
 | `conn drop` | yes | Force-disconnect a device | `connection.drop` | With an ND-100 attached. |
 | `conn servers` | yes | Show TCP server status | `connection.servers` | With an ND-100 attached. |
 | `conn trace` | yes | Toggle live trace on a device | `connection.trace` | With an ND-100 attached. |
@@ -362,7 +362,7 @@ not in this table (`GOTO`, `GOSUB`, `RETURN`, `VAR`, `UNSET`, `IF`, `INCLUDE`, `
 |---|---|---|---|---|
 | `-` |  | SIMH passthrough | no new command found |  |
 | `GDB` |  | Start GDB Server | goes; use `dap.start` | The debugger server that VS Code and other programs can join. |
-| `HISTORY` |  | Display and manage command history HISTORY [N / CLEAR / DELETE <N> / SEARCH <pattern> / SAVE] | no new command found |  |
+| `HISTORY` |  | Display and manage command history HISTORY [N / CLEAR / DELETE <N> / SEARCH <pattern> / SAVE] | history [text] [--count N] | New: CLEAR, DELETE and SAVE have no counterpart; the list starts empty when the program starts. |
 | `SimhStart` |  | Start SIMH listener | no new command found |  |
 | `SYNC` |  | SIMH SYNC | no new command found |  |
 | `SYNC!` |  | Sync REGS CORE -> SIMH | no new command found |  |

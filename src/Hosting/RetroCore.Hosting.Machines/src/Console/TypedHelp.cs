@@ -9,6 +9,7 @@ using System;
 
 using RetroCore.Commands.Abstractions;
 using RetroCore.Commands.Help;
+using RetroCore.Commands.History;
 
 namespace RetroCore.Hosting.Machines.Console
 {
@@ -57,11 +58,18 @@ namespace RetroCore.Hosting.Machines.Console
         /// </summary>
         public HelpIndex? Index { get; set; }
 
+        /// <summary>
+        /// Gets or sets where the typed lines are kept for the <c>history</c> command. Set once the command
+        /// stack is built; null keeps none.
+        /// </summary>
+        public TypedCommandHistory? History { get; set; }
+
         /// <inheritdoc/>
         public bool IsAvailable => Index != null && _typedOn == Environment.CurrentManagedThreadId;
 
         /// <summary>
-        /// Runs a line a person typed. When it asks for help, the help comes as a menu.
+        /// Runs a line a person typed and keeps it in <see cref="History"/>. When it asks for help, the help
+        /// comes as a menu.
         /// </summary>
         /// <param name="line">The line.</param>
         /// <param name="run">Runs it.</param>
@@ -69,6 +77,7 @@ namespace RetroCore.Hosting.Machines.Console
         {
             ArgumentNullException.ThrowIfNull(line);
             ArgumentNullException.ThrowIfNull(run);
+            History?.Add(line);
             if (!AsksForHelp(line))
             {
                 run(line);

@@ -125,6 +125,11 @@ namespace RetroCore.Hosting.Machines.Tests
 
             help.RunTyped("script.run a-script-that-runs-help", line => dispatcher.InvokeText("help", context));
             Assert.That(shown, Is.EqualTo(2), "help inside a script a person started");
+
+            // The typed lines are kept for the history command; what a script or the MCP port runs is not.
+            help.History = new RetroCore.Commands.History.TypedCommandHistory();
+            help.RunTyped("script.run a-script-that-runs-help", line => dispatcher.InvokeText("help", context));
+            Assert.That(help.History.Copy(out _), Is.EqualTo(new[] { "script.run a-script-that-runs-help" }));
         }
 
         [Test]

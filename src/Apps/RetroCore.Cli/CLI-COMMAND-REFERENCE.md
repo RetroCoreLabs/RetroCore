@@ -536,6 +536,17 @@ Arguments:
  - `option2` (optional) — add: another option.
  - `option3` (optional) — add: another option.
 
+## console.terminal
+
+### `console.terminal`
+
+Show a console on a complete emulated terminal with its own firmware and keyboard. Usage: console.terminal <terminal|text> [port], for example console.terminal tdv2200. 'text' takes the terminal away and goes back to the plain text screen. console.show brings the text screen in front and leaves the terminal connected. Without anything it shows how it is and lists the terminals.
+
+Arguments:
+
+ - `terminal` (optional) — The terminal's machine id (tdv2200, tdv2215), or 'text'.
+ - `port` (optional) — The console port, from console.list. Omit for the machine's first console.
+
 ## console.text
 
 ### `console.log`
@@ -701,11 +712,11 @@ Exit the REPL.
 
 ### `help`
 
-Show help for all active commands, or for a specific command.
+Show the groups of commands, the commands of one group (help 2), those that start with a word (help machine), or one command (help machine.run). Typed at the command line, help alone opens a menu.
 
 Arguments:
 
- - `command` (optional) — Command path to describe (optional)
+ - `command` (optional) — A command, the start of one, or the number of a group (optional)
 
 ### `help.export`
 
@@ -1167,7 +1178,7 @@ Stop when a CPU register changes, comes to meet a condition, or is used: 'watch.
 Arguments:
 
  - `register` (optional) — The register's name.
- - `condition` (optional) — change (the default), ==, !=, <, >, <=, >=, bitset (one of the mask's bits is 1) or bitclear (all of them are 0).
+ - `condition` (optional) — change (the default), ==, !=, <, >, <=, >=, bitset (one of the mask's bits is 1), bitclear (all of them are 0), read, write (also of the same value) or readwrite. A processor that does not tell what an instruction uses refuses read and takes the last two as change.
  - `value` (optional) — The value or mask, in the radix numbers are typed in.
 
 ### `watch.set`
@@ -1334,6 +1345,30 @@ Arguments:
 
  - `index` (required) — Zero-based display index. Run display.list to see them.
 
+## history
+
+### `history`
+
+Show the commands typed in this program, oldest first, or those with a text in them.
+
+Arguments:
+
+ - `text` (optional) — Show only the lines with this text in them. Put quotes around more than one word.
+
+Options:
+
+ - `--count` — Show only this many, the newest ones (0 = all).
+
+```
+history                   every typed command that is kept (the newest 500)
+history --count 20        the newest 20
+history mount             those with 'mount' in them
+history mount --count 5   the newest 5 of those
+history "attach bd0"      more than one word goes in quotes
+
+Only typed lines are kept, not those of a script. The list starts empty when the program starts.
+```
+
 ## host
 
 ### `host.key`
@@ -1414,11 +1449,11 @@ Show the current input routing mode.
 
 ### `isa.cards`
 
-List the ISA cards the machine can build: id, name, width and each jumper's choices with its factory setting. --isaN=CARD[,JUMPER=VALUE...] puts a card in slot N with those jumpers; a jumper not named is at its default setting. --isaN=empty empties slot N. --isaN.portM=CONNECTION says what serial port M of the card in slot N is connected to (terminal, tcp-server:PORT, tcp-client:HOST:PORT, modem:PORT, isp, isp-slip, mouse or none). A --isaN= line sets the whole slot, so its port lines come after it. A card moved with --isaN=empty and --isaM=CARD takes its serial port settings to slot M. --isa-list=4 (written first in every saved list) says the list is kept exactly as written: without it, a whole list that names none of the cards that were once on the board (the disk cards, the video card) gets them back; --isa-list=2 gets only the video card back. In an .ini script: machine.start ID --args "--isa-list=4 --isa1=serial,port=COM1 --isa1.port1=tcp-server:2323". The slots are the only place that says which cards are fitted: a machine's older settings that put cards in or out (on the PC/AT serial-ports, adlib, ne2000, ne2000-io, ne2000-irq) are still read from old .ini lines and old saved settings and become cards in free slots; what does not fit is left out with a message naming it.
+List the ISA cards the machine can build: id, name, width and each jumper's choices with its factory setting. --isaN=CARD[,JUMPER=VALUE...] puts a card in slot N with those jumpers; a jumper not named is at its default setting. --isaN=empty empties slot N. --isaN.portM=CONNECTION says what serial port M of the card in slot N is connected to (terminal, tcp-server:PORT, tcp-client:HOST:PORT, modem:PORT, isp, isp-slip, mouse or none). On a network card, --isaN.net=nat (or pcap, udp, listen:PORT, hub:PORT, tcp:HOST:PORT, none) says what its network is, --isaN.net-device=NAME the adapter for pcap, and --isaN.net-forward=RULE a port forwarded with nat (again for more rules). A --isaN= line sets the whole slot, so its port and network lines come after it. A card moved with --isaN=empty and --isaM=CARD takes its serial port and network settings to slot M. --isa-list=4 (written first in every saved list) says the list is kept exactly as written: without it, a whole list that names none of the cards that were once on the board (the disk cards, the video card) gets them back; --isa-list=2 gets only the video card back. In an .ini script: machine.start ID --args "--isa-list=4 --isa1=serial,port=COM1 --isa1.port1=tcp-server:2323". The slots are the only place that says which cards are fitted: a machine's older settings that put cards in or out (on the PC/AT serial-ports, adlib, ne2000, ne2000-io, ne2000-irq) are still read from old .ini lines and old saved settings and become cards in free slots; what does not fit is left out with a message naming it.
 
 ### `isa.slots`
 
-List the machine's ISA slots: width, card, jumpers and what each card uses; its serial ports and what they are connected to; clashes and other warnings in plain words; and the .ini line that sets these cards. --isaN=CARD[,JUMPER=VALUE...] puts a card in slot N with those jumpers; a jumper not named is at its default setting. --isaN=empty empties slot N. --isaN.portM=CONNECTION says what serial port M of the card in slot N is connected to (terminal, tcp-server:PORT, tcp-client:HOST:PORT, modem:PORT, isp, isp-slip, mouse or none). A --isaN= line sets the whole slot, so its port lines come after it. A card moved with --isaN=empty and --isaM=CARD takes its serial port settings to slot M. --isa-list=4 (written first in every saved list) says the list is kept exactly as written: without it, a whole list that names none of the cards that were once on the board (the disk cards, the video card) gets them back; --isa-list=2 gets only the video card back. In an .ini script: machine.start ID --args "--isa-list=4 --isa1=serial,port=COM1 --isa1.port1=tcp-server:2323". The slots are the only place that says which cards are fitted: a machine's older settings that put cards in or out (on the PC/AT serial-ports, adlib, ne2000, ne2000-io, ne2000-irq) are still read from old .ini lines and old saved settings and become cards in free slots; what does not fit is left out with a message naming it.
+List the machine's ISA slots: width, card, jumpers and what each card uses; its serial ports and what they are connected to; clashes and other warnings in plain words; and the .ini line that sets these cards. --isaN=CARD[,JUMPER=VALUE...] puts a card in slot N with those jumpers; a jumper not named is at its default setting. --isaN=empty empties slot N. --isaN.portM=CONNECTION says what serial port M of the card in slot N is connected to (terminal, tcp-server:PORT, tcp-client:HOST:PORT, modem:PORT, isp, isp-slip, mouse or none). On a network card, --isaN.net=nat (or pcap, udp, listen:PORT, hub:PORT, tcp:HOST:PORT, none) says what its network is, --isaN.net-device=NAME the adapter for pcap, and --isaN.net-forward=RULE a port forwarded with nat (again for more rules). A --isaN= line sets the whole slot, so its port and network lines come after it. A card moved with --isaN=empty and --isaM=CARD takes its serial port and network settings to slot M. --isa-list=4 (written first in every saved list) says the list is kept exactly as written: without it, a whole list that names none of the cards that were once on the board (the disk cards, the video card) gets them back; --isa-list=2 gets only the video card back. In an .ini script: machine.start ID --args "--isa-list=4 --isa1=serial,port=COM1 --isa1.port1=tcp-server:2323". The slots are the only place that says which cards are fitted: a machine's older settings that put cards in or out (on the PC/AT serial-ports, adlib, ne2000, ne2000-io, ne2000-irq) are still read from old .ini lines and old saved settings and become cards in free slots; what does not fit is left out with a message naming it.
 
 ## kb
 
@@ -2266,6 +2301,10 @@ Arguments:
 
  - `rule` (optional) — add RULE, remove RULE, list, or a RULE to add, e.g. tcp 2323 23.
 
+Options:
+
+ - `--card` — Which network card, when the machine has more than one: its number or name from net.status.
+
 ### `net.link`
 
 Join the machine's Ethernet to other emulators (also the old ND-100 emulator and nd100x: same bytes on the wire). tcp:HOST:PORT connects to one emulator or hub; listen:PORT waits for one; hub:PORT lets any number connect with tcp: and joins them; udp or udp:GROUP:PORT uses multicast on the local network (default 239.3.9.4:3094). The port is 3094 when left out. On Linux, tap:IFNAME puts it on a TAP interface an admin made once for you.
@@ -2273,6 +2312,10 @@ Join the machine's Ethernet to other emulators (also the old ND-100 emulator and
 Arguments:
 
  - `spec` (required) — tcp:HOST:PORT, listen:PORT, hub:PORT, udp, udp:GROUP:PORT or tap:IFNAME.
+
+Options:
+
+ - `--card` — Which network card, when the machine has more than one: its number or name from net.status.
 
 ### `net.nat`
 
@@ -2282,9 +2325,17 @@ Arguments:
 
  - `option` (optional) — hostloopback=off keeps the guest away from this computer's own ports; omit (or hostloopback=on) to allow them.
 
+Options:
+
+ - `--card` — Which network card, when the machine has more than one: its number or name from net.status.
+
 ### `net.off`
 
-Detach host networking from the machine's NIC (transmits dropped).
+Detach host networking from the machine's network card, or from the one named with --card (transmits dropped).
+
+Options:
+
+ - `--card` — Which network card, when the machine has more than one: its number or name from net.status.
 
 ### `net.pcap`
 
@@ -2294,9 +2345,13 @@ Arguments:
 
  - `adapter` (optional) — Adapter number (from net.devices), connection name, address or select:<prefix>; omit = ND-Loopback when it exists, else the first.
 
+Options:
+
+ - `--card` — Which network card, when the machine has more than one: its number or name from net.status.
+
 ### `net.status`
 
-Show the machine's NIC controllers and the attached host backend.
+Show the machine's network cards and what each is connected to.
 
 ## panel
 
@@ -2376,6 +2431,49 @@ Arguments:
 
 Show current script variables.
 
+## scsi
+
+### `machine.scsi.models`
+
+List the ready-made SCSI drives by name (for machine.mount --model): kind, maker, product and size.
+
+Arguments:
+
+ - `type` (optional) — disk, tape, cdrom or optical (all when left out).
+
+```
+machine.scsi.models         every ready-made drive
+machine.scsi.models tape    one kind: disk, tape, cdrom or optical
+
+The id goes into machine.mount: machine.mount scsi 0 disk.img --type disk --model Sun3Disk
+machine.slots lists the ids the attached machine takes.
+```
+
+### `machine.scsi.setup`
+
+Show or change what a SCSI drive says about itself: maker, product, cylinders, heads, sectors and more. An .ini line.
+
+Arguments:
+
+ - `slot` (optional) — Storage slot (machine.slots lists them).
+ - `unit` (optional) — The drive's SCSI address.
+ - `settings` (optional) — KEY=VALUE pairs; machine.scsi.setup SLOT UNIT shows the keys.
+
+```
+machine.scsi.setup                      every SCSI drive of the machine
+machine.scsi.setup SLOT                 the drives of one slot (machine.slots names the slots)
+machine.scsi.setup SLOT UNIT            all settings of one drive
+machine.scsi.setup SLOT UNIT KEY=VALUE  change settings, as many as you like
+
+Example (also an .ini startup script line, after the line that mounts the drive):
+  machine.scsi.setup scsi 0 Vendor=MICROP Product=1375 Cylinders=1018
+
+A value runs to the next KEY=, so it may have spaces in it. When one setting is wrong none is
+changed. The settings stay until another drive takes the address; a guest system that has already
+asked the drive who it is may have to be restarted.
+The kind of drive (disk, tape, CD-ROM) is chosen with machine.mount --type.
+```
+
 ## settings
 
 ### `settings`
@@ -2449,11 +2547,11 @@ Arguments:
 
 ### `machine.setup.save`
 
-Save the selected board's running settings, with the options given at the start and the network it runs on, into the setup in use (the Setups tab's Save over on the setup in use). BIOS settings are saved by themselves.
+Save the selected board's running settings, with the options given at the start, the network and the printer settings it runs with, into the setup in use (the Setups tab's Save over on the setup in use). BIOS settings are saved by themselves.
 
 ### `machine.setup.saveas`
 
-Save the selected board's running settings, with the options given at the start and the network it runs on, and BIOS settings as a new setup, which is then the one in use.
+Save the selected board's running settings, with the options given at the start, the network and the printer settings it runs with, and BIOS settings as a new setup, which is then the one in use.
 
 Arguments:
 
@@ -2553,6 +2651,45 @@ Arguments:
 
  - `folder` (required) — The new data folder, a full path.
 
+## symbol
+
+### `symbol.add`
+
+Give an address a name in the CPU's symbols.
+
+Arguments:
+
+ - `address` (optional) — The address.
+ - `symbol` (optional) — The name.
+
+Options:
+
+ - `--kind` — What the symbol is: function, variable or label (label when not given).
+
+### `symbol.clear`
+
+Forget all symbols of the CPU.
+
+### `symbol.list`
+
+List the CPU's symbols: all, the ones at or near an address, or the ones whose name holds a text.
+
+Arguments:
+
+ - `filter` (optional) — An address, or a part of a name. Nothing lists all.
+
+### `symbol.load`
+
+Read a symbol list, one NAME=address a line, into the CPU's symbols. With --kernel: a Linux kernel list or nm output, one 'address letter name' a line.
+
+Arguments:
+
+ - `file` (optional) — The symbol list file.
+
+Options:
+
+ - `--kernel` — The file is a Linux kernel list (/proc/kallsyms) or the output of nm: hex address, letter, name.
+
 ## tips
 
 ### `tips`
@@ -2607,7 +2744,15 @@ Arguments:
 
 ### `ui.help.close`
 
-Close the help window. Window app only.
+Close the help windows: a machine's and the commands'. Window app only.
+
+### `ui.help.commands`
+
+Open the window with the help of the commands: 'ui.help.commands' for the groups, 'ui.help.commands device.boot' for one command. Window app only (help prints it as text).
+
+Arguments:
+
+ - `command` (optional) — The command to show; empty for the groups
 
 ### `ui.help.open`
 

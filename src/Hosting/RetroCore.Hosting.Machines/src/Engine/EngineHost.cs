@@ -207,7 +207,11 @@ namespace RetroCore.Hosting.Machines.Engine
                 RunOnMachineThread = action => _engine.Invoke(() => action()),
             });
 
-            if (options.Help != null) options.Help.Index = new RetroCore.Commands.Help.HelpIndex(_boot.Registry);
+            if (options.Help != null)
+            {
+                options.Help.Index = new RetroCore.Commands.Help.HelpIndex(_boot.Registry);
+                options.Help.History = _boot.Services.Get<RetroCore.Commands.History.TypedCommandHistory>();
+            }
 
             // Wire the DAP session's run-control events to the engine's auto-run
             // flag. Without this, an IDE's "continue" would clear the CPU's

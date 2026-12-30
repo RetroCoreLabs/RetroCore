@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added - SCSI drives and typed commands
+- `machine.scsi.models [disk|tape|cdrom|optical]` lists the ready-made SCSI drives with maker, product and size.
+- `machine.scsi.setup [slot] [unit] [KEY=value ...]` lists the drives on the machine's SCSI buses, shows what one of
+  them says about itself, and changes it.
+- `history [text] [--count n]` shows the commands typed in the program, or those with a text in them.
+
 ### Added - a stop on an I/O port at the command line
 - `watch.set io:0x1C0 --mode read|write|readwrite` stops when the program uses the port, and
   `watch.clear --addr io:0x1C0` takes it away. Before, only a debugger outside the program could set one.
