@@ -2522,7 +2522,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
                 // ── THE REST: 141 vectors, 8 families, each its own question.
                 { "BITFIELD_getb.json", 24 },     // the buddy-table allocator; 84 of its vectors DO match
-                { "CONTROL_tset.json", 18 },      // TSET
                 { "BRANCH_jumpg.json", 12 },      // JUMPG; 24 match
                 { "SYSTEM_cpgu.json", 1 },        // CPGU - no Page-Used table on this bench
                 { "SYSTEM_cwip.json", 1 },        // CWIP - no Written-In-Page table on this bench

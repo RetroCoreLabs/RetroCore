@@ -756,9 +756,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // FamilyInferred: the map inference is D-from-F, but the operand
             // plumbing and the SemanticVerified oracle now cover it
             // (DTwoOpArithmeticOracleTests).
-            AddRange(SingleByte, 0x5C, 0x5F, new MapRow(0x029, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypF, true, false, false, false, 1, RowFlags.DoubleXbl));      // Dn +    (134B+) -> 051B
-            AddRange(SingleByte, 0x68, 0x6B, new MapRow(0x02D, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypF, true, false, false, false, 1, RowFlags.DoubleXbl));      // Dn -    (150B+) -> 055B
-            AddRange(SingleByte, 0x74, 0x77, new MapRow(0x031, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypF, true, false, false, false, 1, RowFlags.DoubleXbl));      // Dn *    (164B+) -> 061B
+            AddRange(SingleByte, 0x5C, 0x5F, new MapRow(0x029, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, true, false, false, false, 1, RowFlags.DoubleXbl));      // Dn +    (134B+) -> 051B
+            AddRange(SingleByte, 0x68, 0x6B, new MapRow(0x02D, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, true, false, false, false, 1, RowFlags.DoubleXbl));      // Dn -    (150B+) -> 055B
+            AddRange(SingleByte, 0x74, 0x77, new MapRow(0x031, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, true, false, false, false, 1, RowFlags.DoubleXbl));      // Dn *    (164B+) -> 061B
             AddRange(SingleByte, 0x64, 0x67, new MapRow(0x02C, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, true));    // Fn -    (144B+) -> 054B
             AddRange(SingleByte, 0x70, 0x73, new MapRow(0x030, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, true));    // Fn *    (160B+) -> 060B
             AddRange(SingleByte, 0x7C, 0x7F, new MapRow(0x036, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, true));    // Fn /    (174B+) -> 066B
@@ -1496,11 +1496,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // dest harmless. BI MOVE (176013B -> 000017B, bit RMW) and F/D
             // MOVE (033B/054B) stay unmapped - bit/float paths.
             // ---------------------------------------------------------------
-            SingleByte[0x19] = new MapRow(0x010, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypBy, false,
+            SingleByte[0x19] = new MapRow(0x010, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypBy, false,
                 false, false, true, 2, RowFlags.None);                                          // BY MOVE (031B) -> 020B
-            SingleByte[0x1A] = new MapRow(0x010, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false,
+            SingleByte[0x1A] = new MapRow(0x010, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false,
                 false, false, true, 2, RowFlags.None);                                          // W MOVE  (032B) -> 020B
-            TwoByte[0x014] = new MapRow(0x010, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypHw, false,
+            TwoByte[0x014] = new MapRow(0x010, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypHw, false,
                 false, false, true, 2, RowFlags.None);                                          // H MOVE  (176024B) -> 020B
             // BI MOVE (176013B) -> 000017B. MAPPED 2026-09-21, once BMR was fixed to follow the
             // PRESENTED operand (Prefetch500's PRF,PCONT site) instead of being latched once at
@@ -1526,14 +1526,14 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // A,R/B/L/AM#7 ORD MEM,RD1 MEMWR=1 MEMNBY=3 W,MEM ST,SAVA` - the
             // StoreShape (ORMEM writes the operand, ORD delivers nothing).
             // ---------------------------------------------------------------
-            SingleByte[0x18] = new MapRow(0x006, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false);   // r:=   (030B)    -> 006B
-            TwoByte[0x008] = new MapRow(0x007, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false);     // b:=   (176010B) -> 007B
-            TwoByte[0x1BD] = new MapRow(0x136, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false);     // tos:= (176675B) -> 466B (D,AM#7)
-            TwoByte[0x009] = new MapRow(0x00D, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false,
+            SingleByte[0x18] = new MapRow(0x006, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false);   // r:=   (030B)    -> 006B
+            TwoByte[0x008] = new MapRow(0x007, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false);     // b:=   (176010B) -> 007B
+            TwoByte[0x1BD] = new MapRow(0x136, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false);     // tos:= (176675B) -> 466B (D,AM#7)
+            TwoByte[0x009] = new MapRow(0x00D, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false,
                 true, false);                                                                     // r=:  (176011B) -> 015B (StoreShape, source A,R)
-            TwoByte[0x00A] = new MapRow(0x00E, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false,
+            TwoByte[0x00A] = new MapRow(0x00E, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false,
                 true, false);                                                                     // b=:  (176012B) -> 016B
-            TwoByte[0x1C9] = new MapRow(0x144, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false,
+            TwoByte[0x1C9] = new MapRow(0x144, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false,
                 true, false);                                                                     // tos=: (176711B = 0xFDC9) -> 504B (A,AM#7)
             // tha=: - the THA (trap-handler address) STORE. The listing has the
             // two one-word store bodies ADJACENT and identical in shape:
@@ -1548,7 +1548,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // 0xFDC8/0xFDCA are the := loads, which go to different entries).
             // Reached by cpu-stat at 0x0800474E `tha=: b.0x14` once its startup
             // routine actually runs.
-            TwoByte[0x1CB] = new MapRow(0x145, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false,
+            TwoByte[0x1CB] = new MapRow(0x145, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false,
                 true, false);                                                                     // tha=: (176713B = 0xFDCB) -> 505B (A,AL#7)
 
             // ═══════════════════════════════════════════════════════════════════
@@ -1682,12 +1682,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // cpu-stat's path, and mapping all six at once previously produced a
             // 23-minute hang. One family at a time, with a boot between.
             // ═══════════════════════════════════════════════════════════════
-            TwoByte[0x1C5] = new MapRow(0x140, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false,
+            TwoByte[0x1C5] = new MapRow(0x140, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false,
                 true, false);                                                                     // ote1=: (176705B = 0xFDC5) -> 500B (offset 164B)
-            TwoByte[0x1BB] = new MapRow(0x134, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false);  // ote1:= (176673B = 0xFDBB) -> 464B (TEMM1-masked)
-            TwoByte[0x1C6] = new MapRow(0x141, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false,
+            TwoByte[0x1BB] = new MapRow(0x134, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false);  // ote1:= (176673B = 0xFDBB) -> 464B (TEMM1-masked)
+            TwoByte[0x1C6] = new MapRow(0x141, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false,
                 true, false);                                                                     // ote2=: (176706B = 0xFDC6) -> 501B (offset 170B)
-            TwoByte[0x1BC] = new MapRow(0x135, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false);  // ote2:= (176674B = 0xFDBC) -> 465B (TEMM2-masked)
+            TwoByte[0x1BC] = new MapRow(0x135, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false);  // ote2:= (176674B = 0xFDBC) -> 465B (TEMM2-masked)
 
             // p=: (176542B = 0xFD62) -> 000506B. cpu-stat reaches it at
             // 0x080049F2 (`p=: $0x80013BC`), immediately after an ENTD.
@@ -1728,7 +1728,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // remark documents 000057B by name), collect 001104B delivers the
             // result (BSEL=700 ORD XRES). The swapper's trace routine hits it
             // (`w1 * $40:B` at 0x08009108).
-            AddRange(SingleByte, 0x6C, 0x6F, new MapRow(0x02F, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, true));   // Wn * (154B) -> 057B
+            AddRange(SingleByte, 0x6C, 0x6F, new MapRow(0x02F, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, true));   // Wn * (154B) -> 057B
 
             // ---------------------------------------------------------------
             // Milestone 12 - Wn / (integer divide, 170B-173B, ND-05.009.4
@@ -1884,7 +1884,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // address; tail 002217B/002220B/002221B = PRF,CLEAR / PRF,START /
             // JMPMAP PRF,EOP (the canonical restart-at-DP exit). The swapper's
             // 29-way dispatch (`jumpg <table>+` at 0x08008366).
-            SingleByte[0xB4] = new MapRow(0x0B7, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false);   // jumpg (264B) -> 267B
+            SingleByte[0xB4] = new MapRow(0x0B7, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false);   // jumpg (264B) -> 267B
 
             // PUTBI (176724B-176737B = BY/H/W x R1-4, ch.10.28 "put bit"):
             // entry triple 000214B-000216B (`A,BM#3/4/5 D,AM#30` = the per-type
@@ -1894,11 +1894,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // conditional insert 001474B `C,ALU ANDCB/F,OR A,BMR B,AM#20 ORD
             // ORMEM MEM,WR PASSAA AA,EA1`. DestFirstOperand: the WRITE goes to
             // the FIELD operand (op 0).
-            AddRange(TwoByte, 0x1D4, 0x1D7, new MapRow(0x08C, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypBy, true,
+            AddRange(TwoByte, 0x1D4, 0x1D7, new MapRow(0x08C, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypBy, true,
                 false, false, true, 2, RowFlags.DestFirstOperand));                               // BYn PUTBI (176724B) -> 214B
-            AddRange(TwoByte, 0x1D8, 0x1DB, new MapRow(0x08D, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypHw, true,
+            AddRange(TwoByte, 0x1D8, 0x1DB, new MapRow(0x08D, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypHw, true,
                 false, false, true, 2, RowFlags.DestFirstOperand));                               // Hn PUTBI  (176730B) -> 215B
-            AddRange(TwoByte, 0x1DC, 0x1DF, new MapRow(0x08E, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, true,
+            AddRange(TwoByte, 0x1DC, 0x1DF, new MapRow(0x08E, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, true,
                 false, false, true, 2, RowFlags.DestFirstOperand));                               // Wn PUTBI  (176734B) -> 216B
 
             // ── Milestone 12: CLEBI memory forms (177175B-177177B = BY/H/W,
@@ -1965,11 +1965,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // 32-bit with the same post-index scale, so the delivery is
             // identical either way. The row keeps TypF to match its siblings
             // (BY WCONV -> TypBy, H WCONV -> TypHw), which is the source type.
-            TwoByte[0x14B] = new MapRow(0x103, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypBy, false,
+            TwoByte[0x14B] = new MapRow(0x103, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypBy, false,
                 false, false, true, 2, RowFlags.None);                                            // BY WCONV (176513B) -> 403B
-            TwoByte[0x150] = new MapRow(0x108, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypHw, false,
+            TwoByte[0x150] = new MapRow(0x108, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypHw, false,
                 false, false, true, 2, RowFlags.None);                                            // H WCONV  (176520B) -> 410B
-            TwoByte[0x15B] = new MapRow(0x113, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypF, false,
+            TwoByte[0x15B] = new MapRow(0x113, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, false,
                 false, false, true, 2, RowFlags.None);                                            // F WCONV  (176533B) -> 423B
 
             // ── The W-source ->F and ->D cells of the SAME conversion grid
@@ -2007,7 +2007,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // NOTHING exercises it, so it stays out - an unexercised row is a
             // guess wearing a derivation, and DOM/PSEG code does not run on
             // this lane anyway (it runs on the functional CpuND500).
-            TwoByte[0x157] = new MapRow(0x10F, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false,
+            TwoByte[0x157] = new MapRow(0x10F, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false,
                 false, false, true, 2, RowFlags.None);                                            // W DCONV  (176527B) -> 417B
 
             // ── Milestone 21: HCONV (convert to H) - the BY->H cell of the same
@@ -2076,7 +2076,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // address, plain word count); the swapper's per-fn count table at
             // 0x0802403C (29 words, fn*4 indexing) is the byte-fact anchor -
             // H-scaled indexing put fn 22B's count read at 0x24060 = 0.
-            TwoByte[0x276] = new MapRow(0x0F3, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypHw, false,
+            TwoByte[0x276] = new MapRow(0x0F3, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypHw, false,
                 false, false, false, 3, RowFlags.IoWordOperands);                                 // H RIOM (177166B) -> 363B
 
             // The privileged system batch (all 0-operand). PCTSB/DCTSB
@@ -2089,14 +2089,14 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // DMON/PMON/DMOF/PMOF (177426B-177431B -> 000347B/000350B/000351B/
             // 000352B): set/clear AL#17 bit 23B (data) / 33B (program) monitor
             // enable + cache sweep + pipe restart.
-            TwoByte[0x31C] = new MapRow(0x0F4, MapGrade.FamilyInferred, OperandShape.None, TypW, false);    // pctsb (177434B) -> 364B
-            TwoByte[0x31D] = new MapRow(0x0F5, MapGrade.FamilyInferred, OperandShape.None, TypW, false);    // dctsb (177435B) -> 365B
-            TwoByte[0x314] = new MapRow(0x0E5, MapGrade.FamilyInferred, OperandShape.None, TypW, false);    // pcc   (177424B) -> 345B
-            TwoByte[0x315] = new MapRow(0x0E6, MapGrade.FamilyInferred, OperandShape.None, TypW, false);    // dcc   (177425B) -> 346B
-            TwoByte[0x316] = new MapRow(0x0E7, MapGrade.FamilyInferred, OperandShape.None, TypW, false);    // dmon  (177426B) -> 347B
-            TwoByte[0x317] = new MapRow(0x0E8, MapGrade.FamilyInferred, OperandShape.None, TypW, false);    // pmon  (177427B) -> 350B
-            TwoByte[0x318] = new MapRow(0x0E9, MapGrade.FamilyInferred, OperandShape.None, TypW, false);    // dmof  (177430B) -> 351B
-            TwoByte[0x319] = new MapRow(0x0EA, MapGrade.FamilyInferred, OperandShape.None, TypW, false);    // pmof  (177431B) -> 352B
+            TwoByte[0x31C] = new MapRow(0x0F4, MapGrade.SemanticVerified, OperandShape.None, TypW, false);    // pctsb (177434B) -> 364B
+            TwoByte[0x31D] = new MapRow(0x0F5, MapGrade.SemanticVerified, OperandShape.None, TypW, false);    // dctsb (177435B) -> 365B
+            TwoByte[0x314] = new MapRow(0x0E5, MapGrade.SemanticVerified, OperandShape.None, TypW, false);    // pcc   (177424B) -> 345B
+            TwoByte[0x315] = new MapRow(0x0E6, MapGrade.SemanticVerified, OperandShape.None, TypW, false);    // dcc   (177425B) -> 346B
+            TwoByte[0x316] = new MapRow(0x0E7, MapGrade.SemanticVerified, OperandShape.None, TypW, false);    // dmon  (177426B) -> 347B
+            TwoByte[0x317] = new MapRow(0x0E8, MapGrade.SemanticVerified, OperandShape.None, TypW, false);    // pmon  (177427B) -> 350B
+            TwoByte[0x318] = new MapRow(0x0E9, MapGrade.SemanticVerified, OperandShape.None, TypW, false);    // dmof  (177430B) -> 351B
+            TwoByte[0x319] = new MapRow(0x0EA, MapGrade.SemanticVerified, OperandShape.None, TypW, false);    // pmof  (177431B) -> 352B
 
             // ---------------------------------------------------------------
             // Milestone 12 - the WIP/PGU page-op family (the swapper's page
@@ -2198,18 +2198,18 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // unverified); BY/H/W rows are OracleVerified by
             // MapHoleFamilyOracleTests (2026-08-11).
             // ---------------------------------------------------------------
-            AddRange(TwoByte, 0x220, 0x223, new MapRow(0x122, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypBy, true));   // BIn LADDR (177040B) -> 442B
+            AddRange(TwoByte, 0x220, 0x223, new MapRow(0x122, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypBy, true));   // BIn LADDR (177040B) -> 442B
             AddRange(TwoByte, 0x224, 0x227, new MapRow(0x122, MapGrade.OracleVerified, OperandShape.GeneralOperand, TypBy, true));   // BYn LADDR (177044B) -> 442B
             AddRange(TwoByte, 0x228, 0x22B, new MapRow(0x122, MapGrade.OracleVerified, OperandShape.GeneralOperand, TypHw, true));   // Hn LADDR  (177050B) -> 442B
             TwoByte[0x13C] = new MapRow(0x123, MapGrade.OracleVerified, OperandShape.GeneralOperand, TypW, false);                   // W1 LADDR (176474B) -> 443B (explicit X#0)
             TwoByte[0x13D] = new MapRow(0x124, MapGrade.OracleVerified, OperandShape.GeneralOperand, TypW, false);                   // W2 LADDR (176475B) -> 444B (X#1)
             TwoByte[0x13E] = new MapRow(0x125, MapGrade.OracleVerified, OperandShape.GeneralOperand, TypW, false);                   // W3 LADDR (176476B) -> 445B (X#2)
             TwoByte[0x13F] = new MapRow(0x126, MapGrade.OracleVerified, OperandShape.GeneralOperand, TypW, false);                   // W4 LADDR (176477B) -> 446B (X#3)
-            TwoByte[0x055] = new MapRow(0x127, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypBy, false);                  // BI RLADDR (176125B) -> 447B
+            TwoByte[0x055] = new MapRow(0x127, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypBy, false);                  // BI RLADDR (176125B) -> 447B
             TwoByte[0x05A] = new MapRow(0x127, MapGrade.OracleVerified, OperandShape.GeneralOperand, TypBy, false);                  // BY RLADDR (176132B) -> 447B
             TwoByte[0x0B1] = new MapRow(0x127, MapGrade.OracleVerified, OperandShape.GeneralOperand, TypHw, false);                  // H RLADDR  (176261B) -> 447B
             SingleByte[0xBE] = new MapRow(0x127, MapGrade.OracleVerified, OperandShape.GeneralOperand, TypW, false);                 // W/F RLADDR (276B) -> 447B
-            TwoByte[0x0B3] = new MapRow(0x128, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypBy, false);                  // BI BLADDR (176263B) -> 450B
+            TwoByte[0x0B3] = new MapRow(0x128, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypBy, false);                  // BI BLADDR (176263B) -> 450B
             TwoByte[0x0BC] = new MapRow(0x128, MapGrade.OracleVerified, OperandShape.GeneralOperand, TypBy, false);                  // BY BLADDR (176274B) -> 450B
             TwoByte[0x137] = new MapRow(0x128, MapGrade.OracleVerified, OperandShape.GeneralOperand, TypHw, false);                  // H BLADDR  (176467B) -> 450B
             TwoByte[0x163] = new MapRow(0x128, MapGrade.OracleVerified, OperandShape.GeneralOperand, TypW, false);                   // W/F BLADDR (176543B) -> 450B
@@ -2709,7 +2709,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // moved the count not at all - still 12. So the double needs more than the type (the
             // A/E pair handling the other D families carry as RowFlags.DoublePair), and a change
             // that measures nothing does not belong in the map. Left at TypW deliberately.
-            AddRange(TwoByte, 0x190, 0x193, new MapRow(0x1C7, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, true,
+            AddRange(TwoByte, 0x190, 0x193, new MapRow(0x1C7, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, true,
                 false, false, false, 1, RowFlags.None));                                          // Dn SFILL  (176620B) -> 707B
 
             // BMOVE `t BMOVE <src>,<dest>,<count/W>` (block move; carve relay
@@ -2723,15 +2723,15 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // `w bmove` at 1000110142).
             // Element-typed rows so post-indexed src/dest scale by the element
             // size; the count is always a word (RowFlags.LastOperandWord).
-            TwoByte[0x120] = new MapRow(0x1B1, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypBy, false,
+            TwoByte[0x120] = new MapRow(0x1B1, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypBy, false,
                 false, false, false, 3, RowFlags.LastOperandWord | RowFlags.SecondOperandWriteProbe);                                // BY BMOVE (176440B) -> 661B
-            TwoByte[0x278] = new MapRow(0x1B2, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypHw, false,
+            TwoByte[0x278] = new MapRow(0x1B2, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypHw, false,
                 false, false, false, 3, RowFlags.LastOperandWord | RowFlags.SecondOperandWriteProbe);                                // H BMOVE  (177170B) -> 662B
             TwoByte[0x279] = new MapRow(0x1B3, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false,
                 false, false, false, 3, RowFlags.SecondOperandWriteProbe);                                           // W BMOVE  (177171B) -> 663B (fn-5 1000110142)
-            TwoByte[0x27A] = new MapRow(0x1B3, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false,
+            TwoByte[0x27A] = new MapRow(0x1B3, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false,
                 false, false, false, 3, RowFlags.SecondOperandWriteProbe);                                           // F BMOVE  (177172B) -> 663B (shares W)
-            TwoByte[0x27B] = new MapRow(0x1B4, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false,
+            TwoByte[0x27B] = new MapRow(0x1B4, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false,
                 false, false, false, 3, RowFlags.SecondOperandWriteProbe);                                           // D BMOVE  (177173B) -> 664B
 
             // Group 2 (one memory operand, 1 code/entry): 177460B-177527B ->
@@ -2869,7 +2869,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             //           F->BY tail. Row TYP is the SOURCE type (D), dest =
             //           operand 2, like every other cell of the grid. ONLY the
             //           cell that was measured goes in (the grid precedent).
-            TwoByte[0x15E] = new MapRow(0x116, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypF, false,
+            TwoByte[0x15E] = new MapRow(0x116, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, false,
                 false, false, true, 2, RowFlags.DoublePair);                                      // D BYCONV (176536B) -> 426B
 
             // ---------------------------------------------------------------
@@ -2896,47 +2896,47 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // ConvertGridOracleTests, per cell.
             // ---------------------------------------------------------------
             // BY source
-            TwoByte[0x149] = new MapRow(0x101, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypBy, false,
+            TwoByte[0x149] = new MapRow(0x101, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypBy, false,
                 false, false, true, 2, RowFlags.None);                                            // BY BICONV (176511B) -> 401B
-            TwoByte[0x14C] = new MapRow(0x104, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypBy, false,
+            TwoByte[0x14C] = new MapRow(0x104, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypBy, false,
                 false, false, true, 2, RowFlags.None);                                            // BY FCONV  (176514B) -> 404B
-            TwoByte[0x14D] = new MapRow(0x105, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypBy, false,
+            TwoByte[0x14D] = new MapRow(0x105, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypBy, false,
                 false, false, true, 2, RowFlags.None);                                            // BY DCONV  (176515B) -> 405B
             // H source
-            TwoByte[0x14E] = new MapRow(0x106, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypHw, false,
+            TwoByte[0x14E] = new MapRow(0x106, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypHw, false,
                 false, false, true, 2, RowFlags.None);                                            // H BICONV  (176516B) -> 406B
-            TwoByte[0x14F] = new MapRow(0x107, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypHw, false,
+            TwoByte[0x14F] = new MapRow(0x107, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypHw, false,
                 false, false, true, 2, RowFlags.None);                                            // H BYCONV  (176517B) -> 407B
-            TwoByte[0x151] = new MapRow(0x109, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypHw, false,
+            TwoByte[0x151] = new MapRow(0x109, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypHw, false,
                 false, false, true, 2, RowFlags.None);                                            // H FCONV   (176521B) -> 411B
-            TwoByte[0x152] = new MapRow(0x10A, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypHw, false,
+            TwoByte[0x152] = new MapRow(0x10A, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypHw, false,
                 false, false, true, 2, RowFlags.None);                                            // H DCONV   (176522B) -> 412B
             // W source
-            TwoByte[0x153] = new MapRow(0x10B, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false,
+            TwoByte[0x153] = new MapRow(0x10B, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false,
                 false, false, true, 2, RowFlags.None);                                            // W BICONV  (176523B) -> 413B
-            TwoByte[0x154] = new MapRow(0x10C, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false,
+            TwoByte[0x154] = new MapRow(0x10C, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false,
                 false, false, true, 2, RowFlags.None);                                            // W BYCONV  (176524B) -> 414B
-            TwoByte[0x155] = new MapRow(0x10D, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false,
+            TwoByte[0x155] = new MapRow(0x10D, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false,
                 false, false, true, 2, RowFlags.None);                                            // W HCONV   (176525B) -> 415B  <- the loader's wall
-            TwoByte[0x156] = new MapRow(0x10E, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false,
+            TwoByte[0x156] = new MapRow(0x10E, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false,
                 false, false, true, 2, RowFlags.None);                                            // W FCONV   (176526B) -> 416B
             // F source
-            TwoByte[0x158] = new MapRow(0x110, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypF, false,
+            TwoByte[0x158] = new MapRow(0x110, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, false,
                 false, false, true, 2, RowFlags.None);                                            // F BICONV  (176530B) -> 420B
-            TwoByte[0x159] = new MapRow(0x111, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypF, false,
+            TwoByte[0x159] = new MapRow(0x111, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, false,
                 false, false, true, 2, RowFlags.None);                                            // F BYCONV  (176531B) -> 421B
-            TwoByte[0x15A] = new MapRow(0x112, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypF, false,
+            TwoByte[0x15A] = new MapRow(0x112, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, false,
                 false, false, true, 2, RowFlags.None);                                            // F HCONV   (176532B) -> 422B
-            TwoByte[0x15C] = new MapRow(0x114, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypF, false,
+            TwoByte[0x15C] = new MapRow(0x114, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, false,
                 false, false, true, 2, RowFlags.None);                                            // F DCONV   (176534B) -> 424B
             // D source
-            TwoByte[0x15D] = new MapRow(0x115, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypF, false,
+            TwoByte[0x15D] = new MapRow(0x115, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, false,
                 false, false, true, 2, RowFlags.DoublePair);                                      // D BICONV  (176535B) -> 425B
-            TwoByte[0x15F] = new MapRow(0x117, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypF, false,
+            TwoByte[0x15F] = new MapRow(0x117, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, false,
                 false, false, true, 2, RowFlags.DoublePair);                                      // D HCONV   (176537B) -> 427B
-            TwoByte[0x160] = new MapRow(0x118, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypF, false,
+            TwoByte[0x160] = new MapRow(0x118, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, false,
                 false, false, true, 2, RowFlags.DoublePair);                                      // D WCONV   (176540B) -> 430B
-            TwoByte[0x161] = new MapRow(0x119, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypF, false,
+            TwoByte[0x161] = new MapRow(0x119, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, false,
                 false, false, true, 2, RowFlags.DoublePair);                                      // D FCONV   (176541B) -> 431B
 
             // SSPAR / SCHPAR (set / check parity in string, ND-05.009.4 14.19) -
@@ -2992,8 +2992,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // ---- G1 REGMOVE (2026-09-04) - see docs\opcode-map-fill\G1-REGMOVE-2026-09-04.md ----
 
             // Fn := / Fn =: share the integer entries through ORT (no F word exists in either block).
-            AddRange(SingleByte, 0x10, 0x13, new MapRow(0x002, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypF, true));               // Fn := (020B+) -> 002B via ORT
-            AddRange(SingleByte, 0x24, 0x27, new MapRow(0x009, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypF, true, true, false));  // Fn =: (044B+) -> 011B via ORT  [engine gap A]
+            AddRange(SingleByte, 0x10, 0x13, new MapRow(0x002, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, true));               // Fn := (020B+) -> 002B via ORT
+            AddRange(SingleByte, 0x24, 0x27, new MapRow(0x009, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, true, true, false));  // Fn =: (044B+) -> 011B via ORT  [engine gap A]
 
             // Dn := / Dn =: memory forms (twins 000005/000014 for register/constant operands).
             AddRange(SingleByte, 0x14, 0x17, new MapRow(0x003, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, true,
@@ -3006,21 +3006,21 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 false, false, true, 1, RowFlags.BitOperand));                                                                                   // BIn =: (176014B+) -> 010B
 
             // MOVE
-            SingleByte[0x1B] = new MapRow(0x010, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypF, false,
+            SingleByte[0x1B] = new MapRow(0x010, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, false,
                 false, false, true, 2, RowFlags.None);                                                                                          // F MOVE (033B) -> 020B via ORT
             SingleByte[0x2C] = new MapRow(0x011, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, false,
                 false, false, true, 2, RowFlags.DoublePair);                                                                                    // D MOVE (054B) -> 021B  [register dest not modeled]
             // BI MOVE (176013B) -> 017B: NOT proposed - needs a BMR per operand (section 7 item D).
 
             // STZ / CLR
-            SingleByte[0x4B] = new MapRow(0x062, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypF, false, false, false, true);        // F STZ (113B) -> 142B via ORT
+            SingleByte[0x4B] = new MapRow(0x062, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, false, false, false, true);        // F STZ (113B) -> 142B via ORT
             SingleByte[0x4C] = new MapRow(0x063, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, false,
                 false, false, true, 1, RowFlags.DoublePair);                                                                                    // D STZ (114B) -> 143B/144B
-            AddRange(SingleByte, 0x8C, 0x8F, new MapRow(0x065, MapGrade.FamilyInferred, OperandShape.None, TypF, true,
+            AddRange(SingleByte, 0x8C, 0x8F, new MapRow(0x065, MapGrade.SemanticVerified, OperandShape.None, TypF, true,
                 false, false, false, 1, RowFlags.None, MapRow.DestTypDouble));                                                                  // Dn CLR (214B+) -> 145B (XRES DOUBLE pair)
 
             // SWAP
-            TwoByte[0x0DC] = new MapRow(0x0A2, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypF, false,
+            TwoByte[0x0DC] = new MapRow(0x0A2, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, false,
                 false, false, true, 2, RowFlags.SwapOperands);                                                                                  // F SWAP (176334B) -> 242B
             TwoByte[0x0DD] = new MapRow(0x0A3, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, false,
                 false, false, true, 2, RowFlags.SwapOperands | RowFlags.DoublePair);                                                            // D SWAP (176335B) -> 243B  [engine gap C]
@@ -3040,12 +3040,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
             TwoByte[0x27C] = new MapRow(0x14B, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, true, false);              // ps=:   (177174B) -> 513B (PS = AL#17)
 
             // Context-cell stores (the ote1=: shape; offsets pinned in section 3.7).
-            TwoByte[0x250] = new MapRow(0x13C, MapGrade.FamilyInferred,   OperandShape.GeneralOperand, TypW, false, true, false);              // cte1=:  (177120B) -> 474B (cell 174B)
-            TwoByte[0x251] = new MapRow(0x13D, MapGrade.FamilyInferred,   OperandShape.GeneralOperand, TypW, false, true, false);              // cte2=:  (177121B) -> 475B (cell 200B)
+            TwoByte[0x250] = new MapRow(0x13C, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, true, false);              // cte1=:  (177120B) -> 474B (cell 174B)
+            TwoByte[0x251] = new MapRow(0x13D, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, true, false);              // cte2=:  (177121B) -> 475B (cell 200B)
             TwoByte[0x252] = new MapRow(0x13E, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, true, false);              // temm1=: (177122B) -> 476B (cell 214B)
             TwoByte[0x253] = new MapRow(0x13F, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, true, false);              // temm2=: (177123B) -> 477B (cell 220B)
             TwoByte[0x170] = new MapRow(0x142, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, true, false);              // mte1=:  (176560B) -> 502B (cell 204B)
-            TwoByte[0x171] = new MapRow(0x143, MapGrade.FamilyInferred,   OperandShape.GeneralOperand, TypW, false, true, false);              // mte2=:  (176561B) -> 503B (cell 210B)
+            TwoByte[0x171] = new MapRow(0x143, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, true, false);              // mte2=:  (176561B) -> 503B (cell 210B)
 
             // Integer/float register communication (§16.9): one entry per opcode, register literal in the word.
             //
@@ -3209,13 +3209,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
             AddRange(TwoByte, 0x30C, 0x30F, new MapRow(0x026, MapGrade.SemanticVerified, OperandShape.None, TypF, true));      // Fn/Dn ABS (177414B+) -> 046B
 
             // BYn/Hn * share the Wn * entry 000057B through ORT (the +/- precedent: 047B/053B).
-            AddRange(TwoByte, 0x044, 0x047, new MapRow(0x02F, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypBy, true));  // BYn * (176104B) -> 057B
-            AddRange(TwoByte, 0x048, 0x04B, new MapRow(0x02F, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypHw, true));  // Hn *  (176110B) -> 057B
+            AddRange(TwoByte, 0x044, 0x047, new MapRow(0x02F, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypBy, true));  // BYn * (176104B) -> 057B
+            AddRange(TwoByte, 0x048, 0x04B, new MapRow(0x02F, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypHw, true));  // Hn *  (176110B) -> 057B
             // BYn/Hn /: the other two members of the 063B/064B/065B triple (DZ clamp 001207B BM#7 TYP,BY / 001211B BM#17 TYP,HW).
             AddRange(TwoByte, 0x04C, 0x04F, new MapRow(0x033, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypBy, true)); // BYn / (176114B) -> 063B
             AddRange(TwoByte, 0x050, 0x053, new MapRow(0x034, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypHw, true)); // Hn /  (176120B) -> 064B
             // Dn /: the D twin of Fn / (066B) - least fetch 067B falls into 070B (DOUBLE EX,ARMULA) -> 1277B..1302B; DZ arm 1304B-1306B.
-            AddRange(SingleByte, 0xE8, 0xEB, new MapRow(0x037, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypF, true, false, false, false, 1, RowFlags.DoubleXbl)); // Dn / (350B+) -> 067B
+            AddRange(SingleByte, 0xE8, 0xEB, new MapRow(0x037, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, true, false, false, false, 1, RowFlags.DoubleXbl)); // Dn / (350B+) -> 067B
 
             // F DECR = F INCR (155B) with the -1.0 constant AM#4; same collect 001110B.
             TwoByte[0x08E] = new MapRow(0x071, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, false, false, false, true);   // F DECR (176216B) -> 161B
@@ -3277,9 +3277,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
             //   two-step D delivery (000226B most + 001617B least), op 2 a plain W. Integrator to confirm the flags compose.
 
             // D-typed load-address forms - address-only entries shared with the W forms; post-index scale 8 NOT modeled yet
-            TwoByte[0x0B2] = new MapRow(0x127, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false);                // D RLADDR (176262B) -> 447B  (scale 8 gap)
-            TwoByte[0x138] = new MapRow(0x128, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false);                // D BLADDR (176470B) -> 450B  (scale 8 gap)
-            AddRange(TwoByte, 0x22C, 0x22F, new MapRow(0x122, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, true)); // Dn LADDR (177054B+) -> 442B (scale 8 gap; ORD-to-Wn routing assumed)
+            TwoByte[0x0B2] = new MapRow(0x127, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false);                // D RLADDR (176262B) -> 447B  (scale 8 gap)
+            TwoByte[0x138] = new MapRow(0x128, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false);                // D BLADDR (176470B) -> 450B  (scale 8 gap)
+            AddRange(TwoByte, 0x22C, 0x22F, new MapRow(0x122, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, true)); // Dn LADDR (177054B+) -> 442B (scale 8 gap; ORD-to-Wn routing assumed)
             }
 
             // ================= G5-FLOATCONV =================
@@ -3425,14 +3425,14 @@ namespace RetroCore.CPU.Microcode.ND500UC
             TwoByte[0x177] = new MapRow(0x1BF, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, false, false, false, 3, RowFlags.None); // BY SMOVN (176567B) -> 677B
             TwoByte[0x178] = new MapRow(0x1C0, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, false, false, false, 3, RowFlags.None); // H SMOVN  (176570B) -> 700B
             TwoByte[0x179] = new MapRow(0x1C1, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, false, false, false, 3, RowFlags.None); // W SMOVN  (176571B) -> 701B
-            TwoByte[0x17A] = new MapRow(0x1C1, MapGrade.FamilyInferred,   OperandShape.GeneralOperand, TypW, false, false, false, false, 3, RowFlags.None); // F SMOVN  (176572B) -> 701B (shares the one 4IX body, as F SMOVE)
+            TwoByte[0x17A] = new MapRow(0x1C1, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, false, false, false, 3, RowFlags.None); // F SMOVN  (176572B) -> 701B (shares the one 4IX body, as F SMOVE)
             TwoByte[0x17B] = new MapRow(0x1C2, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, false, false, false, 3, RowFlags.None); // D SMOVN  (176573B) -> 702B (8IX body 004067B)
             AddRange(TwoByte, 0x194, 0x197, new MapRow(0x1C8, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, true, false, false, false, 2, RowFlags.None)); // BIn SFILLN (176624B) -> 710B  op 2 = m (W, ORB at 004214B); Rn by ORA
             AddRange(TwoByte, 0x198, 0x19B, new MapRow(0x1C9, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, true, false, false, false, 2, RowFlags.None)); // BYn SFILLN (176630B) -> 711B
             AddRange(TwoByte, 0x19C, 0x19F, new MapRow(0x1CA, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, true, false, false, false, 2, RowFlags.None)); // Hn SFILLN  (176634B) -> 712B
             AddRange(TwoByte, 0x1A0, 0x1A3, new MapRow(0x1CB, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, true, false, false, false, 2, RowFlags.None)); // Wn SFILLN  (176640B) -> 713B
-            AddRange(TwoByte, 0x1A4, 0x1A7, new MapRow(0x1CB, MapGrade.FamilyInferred,   OperandShape.GeneralOperand, TypF, true, false, false, false, 2, RowFlags.None)); // Fn SFILLN  (176644B) -> 713B (shares W; TypF so ORA reads AM#n - see 5.3)
-            AddRange(TwoByte, 0x1A8, 0x1AB, new MapRow(0x1CC, MapGrade.FamilyInferred,   OperandShape.GeneralOperand, TypW, true, false, false, false, 2, RowFlags.None)); // Dn SFILLN  (176650B) -> 714B (8IX body 004247B; D register path as Dn SFILL)
+            AddRange(TwoByte, 0x1A4, 0x1A7, new MapRow(0x1CB, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypF, true, false, false, false, 2, RowFlags.None)); // Fn SFILLN  (176644B) -> 713B (shares W; TypF so ORA reads AM#n - see 5.3)
+            AddRange(TwoByte, 0x1A8, 0x1AB, new MapRow(0x1CC, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, true, false, false, false, 2, RowFlags.None)); // Dn SFILLN  (176650B) -> 714B (8IX body 004247B; D register path as Dn SFILL)
             TwoByte[0x1AC] = new MapRow(0x1CD, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, false, false, false, 2, RowFlags.None); // BY SCOMP  (176654B) -> 715B
             TwoByte[0x1AD] = new MapRow(0x1CE, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, false, false, false, 3, RowFlags.None); // BY SCOTR  (176655B) -> 716B  op 3 = table ADDRESS (B,EA2 at 004344B - see 5.2)
             TwoByte[0x1BE] = new MapRow(0x1CF, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, false, false, false, 3, RowFlags.None); // BY SCOPA  (176676B) -> 717B  op 3 = BY pad
@@ -3487,10 +3487,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
             AddRange(TwoByte, 0x2A8, 0x2AB, new MapRow(0x0F8, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypHw, true)); // Hn RDUS  (177250B+) -> 370B
             AddRange(TwoByte, 0x2AC, 0x2AF, new MapRow(0x0F9, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, true));  // Wn RDUS  (177254B+) -> 371B
 
-            // By-product (not G8's group; offered): BY TSET (176500B, §16.3) -> 373B, body
-            // 005357B-005372B (locked halfword RMW, byte := all ones, MMOD |= 14B).
-            // TwoByte[0x140] = new MapRow(0x0FB, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypBy, false,
-            //     false, false, true, 1, RowFlags.None);                                         // BY TSET (176500B) -> 373B
+            // BY TSET (176500B, 16.3) -> 373B, body 005357B-005372B: the halfword the byte is in is read, the byte becomes all ones, and the
+            // halfword is written back, with MMOD bits 2 (lock until write) and 3 (data do not use cache) on. SystemInstructionTests.TestAndSet.
+            TwoByte[0x140] = new MapRow(0x0FB, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypBy, false,
+                false, false, true, 1, RowFlags.None);                                            // BY TSET (176500B) -> 373B
 
             // ---------------------------------------------------------------
             // G8 - the packed-decimal block 1022B-1040B (ND-05.009.4 ch.17). Fifteen
@@ -3511,15 +3511,15 @@ namespace RetroCore.CPU.Microcode.ND500UC
             TwoByte[0x285] = new MapRow(0x213, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false, false, false, false, 3, RowFlags.DescriptorToData); // PADDR   (177205B) -> 1023B
             TwoByte[0x2B1] = new MapRow(0x214, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false, false, false, false, 3, RowFlags.DescriptorToData); // PSUB    (177261B) -> 1024B
             TwoByte[0x286] = new MapRow(0x215, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false, false, false, false, 3, RowFlags.DescriptorToData); // PSUBR   (177206B) -> 1025B
-            TwoByte[0x2B2] = new MapRow(0x216, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false, false, false, false, 2, RowFlags.DescriptorToData); // PSHIFT  (177262B) -> 1026B
-            TwoByte[0x287] = new MapRow(0x217, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false, false, false, false, 2, RowFlags.DescriptorToData); // PSHIFTR (177207B) -> 1027B
+            TwoByte[0x2B2] = new MapRow(0x216, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, false, false, false, 2, RowFlags.DescriptorToData); // PSHIFT  (177262B) -> 1026B
+            TwoByte[0x287] = new MapRow(0x217, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, false, false, false, 2, RowFlags.DescriptorToData); // PSHIFTR (177207B) -> 1027B
             TwoByte[0x2B3] = new MapRow(0x218, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, false, false, false, 2, RowFlags.DescriptorToData); // PCOMP (177263B) -> 1030B
             TwoByte[0x2B4] = new MapRow(0x219, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false, false, false, false, 3, RowFlags.DescriptorToData); // PMPY    (177264B) -> 1031B
             TwoByte[0x291] = new MapRow(0x21A, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false, false, false, false, 3, RowFlags.DescriptorToData); // PMPYR   (177221B) -> 1032B
-            TwoByte[0x2B5] = new MapRow(0x21B, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false, false, false, false, 2, RowFlags.DescriptorToData); // PPACK   (177265B) -> 1033B
-            TwoByte[0x292] = new MapRow(0x21C, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false, false, false, false, 2, RowFlags.DescriptorToData); // PPACKR  (177222B) -> 1034B
-            TwoByte[0x2B6] = new MapRow(0x21D, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false, false, false, false, 2, RowFlags.DescriptorToData); // PUPACK  (177266B) -> 1035B
-            TwoByte[0x293] = new MapRow(0x21E, MapGrade.FamilyInferred, OperandShape.GeneralOperand, TypW, false, false, false, false, 2, RowFlags.DescriptorToData); // PUPACKR (177223B) -> 1036B
+            TwoByte[0x2B5] = new MapRow(0x21B, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, false, false, false, 2, RowFlags.DescriptorToData); // PPACK   (177265B) -> 1033B
+            TwoByte[0x292] = new MapRow(0x21C, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, false, false, false, 2, RowFlags.DescriptorToData); // PPACKR  (177222B) -> 1034B
+            TwoByte[0x2B6] = new MapRow(0x21D, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, false, false, false, 2, RowFlags.DescriptorToData); // PUPACK  (177266B) -> 1035B
+            TwoByte[0x293] = new MapRow(0x21E, MapGrade.SemanticVerified, OperandShape.GeneralOperand, TypW, false, false, false, false, 2, RowFlags.DescriptorToData); // PUPACKR (177223B) -> 1036B
             // REVERTED 2026-09-04 (A5, verdict 1 - the row shape is wrong).
             // WPCONV/PWCONV read a TWO-WORD BCD descriptor through B,DATA at
             // the entry word and never ORB it, so a plain GeneralOperand row

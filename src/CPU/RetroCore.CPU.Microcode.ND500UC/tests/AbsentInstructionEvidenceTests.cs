@@ -26,46 +26,19 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     public sealed class AbsentInstructionEvidenceTests
     {
         /// <summary>
-        /// TSET (BY, 176500B, ref 173) - "test and set". Nothing in the store
-        /// performs its defining operation.
+        /// TSET (BY, 176500B) was on this list until 2026-12-30, and that was wrong: it is entry 000373B.
         /// </summary>
         /// <remarks>
-        /// <para>ND-05.009.4 p.10093 gives the operation as: <c>lock</c>; read the
-        /// operand and set status bits; <b>set operand to all ones</b>;
-        /// <c>unlock</c>. Three searches over all 8192 words of
-        /// <c>CONT-STORE-10611</c> (2026-09-05):</para>
-        /// <list type="number">
-        /// <item>the LOCK primitive: <c>LOCK</c>/<c>SWAP</c> appear exactly twice in
-        /// the whole store, both <c>UNLOCK</c> - 007775B, which sits in an ORPHAN
-        /// chain (007774B has no predecessor at all), and 011404B on the boot path
-        /// to 011427B. Neither is a test-and-set body, and there is no matching
-        /// LOCK anywhere;</item>
-        /// <item>a complement written to memory (<c>ALU,ADIRC/BDIRC</c> with
-        /// <c>MEM,WR</c>) - ONE hit in 8192 words, 007563B, which is the ND-100
-        /// data-path helper (<c>D,IDAT MEM,WR4 ... AA,DP1</c>), not a byte
-        /// test-and-set;</item>
-        /// <item>an all-ones CONSTANT written to memory (<c>SARG=377</c> or
-        /// <c>SARG=177777</c> with <c>MEM,WR</c>) - no hits.</item>
-        /// </list>
-        /// <para>The manual itself makes absence plausible: "The TSET instruction is
-        /// valid in the MPM-IV and later memory systems." A store built for an
-        /// earlier memory system need not carry it.</para>
-        /// <para>HONEST LIMIT: all three are pattern searches over our own
-        /// disassembly. They constrain how the all-ones write could be spelled, not
-        /// every way it could be built - a body that ORs a register it had already
-        /// filled with ones, say, would not match. Treat this as strong evidence,
-        /// not proof.</para>
+        /// <para>Three searches of all 8192 words had found no LOCK, no complement written to memory and no constant of all ones written to
+        /// memory. The microprogram does it another way: 005362B puts 177400B or its complement 377B in a register, 005372B writes the OR of that
+        /// register and the halfword from memory, and the lock is bit 2 of MMOD (005365B, SARG 14B), not a MEM function. The searches told
+        /// something about the patterns, not about the store.</para>
+        /// <para>What it does is tested in <c>SystemInstructionTests.TestAndSet</c>.</para>
         /// </remarks>
         [Test]
-        public void Tset_HasNoMapRow_AndTheStoreShowsNoTestAndSetBody()
+        public void Tset_IsInTheStore()
         {
-            // 176500B = 0xFD40 -> the 0xFD page of the two-byte table.
-            MapRow row = DispatchMap500.Lookup(0xFD40);
-            Assert.That(row.Entry, Is.EqualTo(DispatchMap500.IllegalEntry),
-                "TSET (176500B) is unmapped, and the store shows no test-and-set body - see this "
-                + "test's remarks for the three searches. If you are mapping it, read them first: "
-                + "the claim is 'no LOCK, no complement-to-memory except the DMA helper, no all-ones "
-                + "constant written to memory', and any of those being wrong is what changes the answer.");
+            Assert.That((int)DispatchMap500.Lookup(0xFD40).Entry, Is.EqualTo(0xFB));
         }
 
         /// <summary>

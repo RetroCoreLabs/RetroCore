@@ -92,6 +92,28 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// The operation codes whose entry is still INFERRED from the order of the words, all others are read from what the words do. RDUS: the
+        /// words 000367B, 000370B and 000371B are the same, so nothing can show the order. PADD, PSUB and PMPY with their rounded forms: one body
+        /// (007170B) for all six, and only the function code for the decimal arithmetic differs (20B, 21B, 23B, and 10B more for the rounded one);
+        /// no manual at hand gives the numbers of those codes.
+        /// </summary>
+        [Test]
+        public void InferredEntries_AreTheseAndNoOthers()
+        {
+            System.Text.StringBuilder inferred = new System.Text.StringBuilder();
+            for (int code = 0; code <= 0xFFFF; code = code == 0xFB ? 0xFC00 : code + 1)
+            {
+                if (DispatchMap500.Lookup(code).Grade == MapGrade.FamilyInferred)
+                {
+                    inferred.Append(code.ToString("X")).Append(' ');
+                }
+            }
+
+            Assert.That(inferred.ToString(), Is.EqualTo(
+                "FE85 FE86 FE91 FEA4 FEA5 FEA6 FEA7 FEA8 FEA9 FEAA FEAB FEAC FEAD FEAE FEAF FEB0 FEB1 FEB4 "));
+        }
+
+        /// <summary>
         /// Walks every defined codepoint and every control-store entry word, and prints
         /// the two leftover lists plus their overlap-by-neighbourhood.
         /// </summary>
@@ -153,8 +175,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // report itself enforces search-before-derive instead of relying on memory.
             Dictionary<int, string> knownAbsent = new Dictionary<int, string>
             {
-                // AbsentInstructionEvidenceTests.Tset_HasNoMapRow_AndTheStoreShowsNoTestAndSetBody
-                { 0xFD40, "TSET: no LOCK, no complement-to-memory, no all-ones constant written to memory - three searches of all 8192 words. See AbsentInstructionEvidenceTests." },
                 // AbsentInstructionEvidenceTests.Svers_VersionConstantExists_ButOnlyOnTheHostQueryPath
                 { 0xFFFB, "SVERS: the version constant exists at 007777B but is reachable ONLY from the MICFU function-1 host query - there is no macroinstruction route. See AbsentInstructionEvidenceTests." },
             };

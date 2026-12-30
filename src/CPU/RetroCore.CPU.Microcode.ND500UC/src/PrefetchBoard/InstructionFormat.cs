@@ -494,6 +494,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             // 16.23 RIOM: the address in the ND-100, the buffer, which the microprogram writes from the address in EA1 (005417B), and the number of halfwords.
             AndOneMore(t, 0xFE76, H, new OperandFormat(R, W), new OperandFormat(Wr, H, 1, ownRequests: true), new OperandFormat(R, W));
 
+            // 16.3 BY TSET. The microprogram reads and writes the halfword the byte is in itself (005361B, 005372B).
+            t[OperationCode(0xFD40)] = new InstructionFormat(true, By, false, [new OperandFormat(Rw, By, 1, ownRequests: true)]);
+
             // 16.25 RDUS. The microprogram reads the operand again, past the cache (005405B, 005413B).
             RegOf(t, 0xFEA0, Bi, [], new OperandFormat(R, Bi, 1, ownRequests: true)); RegOf(t, 0xFEA4, By, [], new OperandFormat(R, By, 1, ownRequests: true));
             RegOf(t, 0xFEA8, H, [], new OperandFormat(R, H, 1, ownRequests: true)); RegOf(t, 0xFEAC, W, [], new OperandFormat(R, W, 1, ownRequests: true));
