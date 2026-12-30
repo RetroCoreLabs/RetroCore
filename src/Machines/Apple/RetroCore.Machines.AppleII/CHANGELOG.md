@@ -24,6 +24,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- The speaker sounds right for pulses shorter than a sound sample: a sample is the mean position of the cone, not its last one.
+  Two clicks in one sample cancelled each other, so played-back speech and music came out as noise. Test:
+  `TwoClicksInOneSample_MakeAPulseOfTheirLength`.
+
 - The IIe models and the clone have the switch IOUDIS (`$C07E`, `$C07F`), and a program can read it and DHIRES there. Double high
   resolution is off after a reset. New `AppleIISoftSwitches.DoubleHighRes`. Test:
   `IIe_DoubleHighResSwitches_AreReadAtC07EAndC07F`.

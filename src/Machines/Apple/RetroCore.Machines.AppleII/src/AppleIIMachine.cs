@@ -681,6 +681,7 @@ namespace RetroCore.Machines.AppleII
             // route host joystick/gamepad input to the paddles + pushbuttons.
             _softSwitches.SetCpuCycleSource(ReadClock);
             _keyboard.SetCpuCycleSource(ReadClock);
+            _speaker.SetCpuCycleSource(ReadClock);
 
             // The scheduler's own time, not ReadClock: the pictures start again with it at power-on.
             _softSwitches.VerticalBlanking = () => AppleIIClock.IsVerticalBlanking(DeviceScheduler!.CurrentTick);
