@@ -1990,7 +1990,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // frame-slot cursor lives there - the milestone-8 pin); on the
                 // MON path no frame is built, so EA1 is free. INFERRED split.
                 _regs.Ea1 = op.Address;
-                _engine.ProbeData(op.Address, false, op.Alt);
+                _engine.Mem.ProbeData(op.Address, false, op.Alt);
             }
         }
 
@@ -2209,7 +2209,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         _regs.XblLatch = _regs.Al[xop.Reg - 1];
                         break;
                     case BOperandKind.Memory:
-                        _engine.ChannelRead(_regs.Dmm, xop.Address, 4, out mostWord, OperandAlt(in xop));
+                        _engine.Mem.ChannelRead(_regs.Dmm, xop.Address, 4, out mostWord, OperandAlt(in xop));
                         break;
                     case BOperandKind.Constant:
                         // ── Milestone 20 (INFERRED item 100 - the CONSTANT twin
@@ -2298,12 +2298,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         {
                             _orbHalfDone = true;
                             _regs.Ea1 = dop.Address;
-                            _engine.ChannelRead(_regs.Dmm, dop.Address, 4, out uint most, OperandAlt(in dop));
+                            _engine.Mem.ChannelRead(_regs.Dmm, dop.Address, 4, out uint most, OperandAlt(in dop));
                             return most;
                         }
                         _orbHalfDone = false;
                         _orbCursor = idx + 1;
-                        _engine.ChannelRead(_regs.Dmm, dop.Address + 4, 4, out uint least, OperandAlt(in dop));
+                        _engine.Mem.ChannelRead(_regs.Dmm, dop.Address + 4, 4, out uint least, OperandAlt(in dop));
                         // EA1 advance-on-completion: the next MEMORY operand's
                         // EA (skip register/constant operands - they own no EA).
                         for (int n = idx + 1; n < _opCount; n++)
@@ -2515,7 +2515,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                                 break;
                             }
                         }
-                        _engine.ChannelRead(_regs.Dmm, op.Address, ElementSize(op.Typ), out uint sv, OperandAlt(in op));
+                        _engine.Mem.ChannelRead(_regs.Dmm, op.Address, ElementSize(op.Typ), out uint sv, OperandAlt(in op));
                         return sv;
                     }
                     _regs.Ea1 = op.Address;
@@ -2525,7 +2525,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     // (003216B), before any AA-latch rewrite. Same
                     // invisibility argument as the ConsumeEa1Read latch.
                     _regs.Ea2 = op.Address;
-                    _engine.ChannelRead(_regs.Dmm, op.Address, ElementSize(op.Typ), out uint v, OperandAlt(in op));
+                    _engine.Mem.ChannelRead(_regs.Dmm, op.Address, ElementSize(op.Typ), out uint v, OperandAlt(in op));
                     return v;
                 }
                 default:
@@ -3191,7 +3191,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         && !_decodeFault && _opCount > 0
                         && _ops[0].Kind == BOperandKind.Memory)
                     {
-                        _engine.PresentDataAddress(_ops[0].Address);
+                        _engine.Mem.PresentDataAddress(_ops[0].Address);
                     }
                     // ── RowFlags.DescriptorToData (2026-09-05): the BCD
                     // descriptor fetch, which is IMPLICIT on this machine.
@@ -3210,7 +3210,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         && !_decodeFault && _opCount > 0
                         && _ops[0].Kind == BOperandKind.Memory)
                     {
-                        _engine.ChannelRead(_regs.Dmm, _ops[0].Address, 4, out uint descriptor, false);
+                        _engine.Mem.ChannelRead(_regs.Dmm, _ops[0].Address, 4, out uint descriptor, false);
                         // Staged for the instruction body's B,DATA, so a clobber before it runs is a
                         // defect rather than a discarded read. Plan item 1.5.
                         _regs.StageMemData(descriptor);
@@ -3505,18 +3505,18 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         {
                             addr += 4;
                         }
-                        if (_engine.ChannelWrite(_regs.Dmm, addr, width, value, OperandAlt(in _ops[destIdx])))
+                        if (_engine.Mem.ChannelWrite(_regs.Dmm, addr, width, value, OperandAlt(in _ops[destIdx])))
                         {
                             _regs.MemoryWrites++;
                         }
                         if (pairAlso && typ == 1
-                            && _engine.ChannelWrite(_regs.Dmm, addr + 4, width, least, OperandAlt(in _ops[destIdx])))
+                            && _engine.Mem.ChannelWrite(_regs.Dmm, addr + 4, width, least, OperandAlt(in _ops[destIdx])))
                         {
                             _regs.MemoryWrites++;
                         }
                         return false;
                     }
-                    if (!_engine.ChannelRead(_regs.Dmm, _ops[destIdx].Address, width, out data, OperandAlt(in _ops[destIdx])))
+                    if (!_engine.Mem.ChannelRead(_regs.Dmm, _ops[destIdx].Address, width, out data, OperandAlt(in _ops[destIdx])))
                     {
                         return false;               // faulted: nothing latched
                     }
@@ -3668,7 +3668,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 }
                 if (_ops[target].Kind == BOperandKind.Memory)
                 {
-                    if (_engine.ChannelWrite(_regs.Dmm, _ops[target].Address, ElementSize(typ), value, OperandAlt(in _ops[target])))
+                    if (_engine.Mem.ChannelWrite(_regs.Dmm, _ops[target].Address, ElementSize(typ), value, OperandAlt(in _ops[target])))
                     {
                         _regs.MemoryWrites++;
                     }
@@ -3679,7 +3679,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 if (_ops[i].Kind == BOperandKind.Memory && _ops[i].Address == address)
                 {
-                    if (_engine.ChannelWrite(_regs.Dmm, address, ElementSize(typ), value, OperandAlt(in _ops[i])))
+                    if (_engine.Mem.ChannelWrite(_regs.Dmm, address, ElementSize(typ), value, OperandAlt(in _ops[i])))
                     {
                         _regs.MemoryWrites++;
                     }
@@ -3718,7 +3718,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             switch (kind)
             {
                 case BOperandKind.Memory:
-                    if (_engine.ChannelWrite(_regs.Dmm, _ops[destIdx].Address + byteOffset,
+                    if (_engine.Mem.ChannelWrite(_regs.Dmm, _ops[destIdx].Address + byteOffset,
                             ElementSize(typ), value, OperandAlt(in _ops[destIdx])))
                     {
                         _regs.MemoryWrites++;
@@ -4060,7 +4060,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         private bool OperandAlt(in DecodedOperand op)
         {
-            return _engine.DataAltDefault || op.Alt;
+            return _engine.Mem.DataAltDefault || op.Alt;
         }
 
         private void SetMemoryOperand(ref DecodedOperand op, uint effectiveAddress, bool isCallArgument)
@@ -4116,7 +4116,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // capability 0 for segment 0; the functional lane reaches the
                 // same CALL with the same operands and passes them untouched.
                 // A callee that dereferences a bad argument still faults there.
-                _engine.PresentDataAddress(effectiveAddress);
+                _engine.Mem.PresentDataAddress(effectiveAddress);
                 return;
             }
             _regs.Ea1 = effectiveAddress;
@@ -4178,7 +4178,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // the instruction-wide range test below cannot express it.
             if (_probeAddressOnly || (MapEntry >= 0x122 && MapEntry <= 0x128))      // 000442B-000450B
             {
-                _engine.PresentDataAddress(effectiveAddress);
+                _engine.Mem.PresentDataAddress(effectiveAddress);
                 return;
             }
             // Milestone 6: probe the operand EA through the DMM at DECODE time -
@@ -4191,7 +4191,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // miss faults with PAMT = 0 and the real walker takes its ALT arm
             // (012102B-012104B) - the same path the milestone-6b ALTMOD tests
             // drive through injected MMOD bits.
-            _engine.ProbeData(effectiveAddress, _probeWrite, op.Alt);
+            _engine.Mem.ProbeData(effectiveAddress, _probeWrite, op.Alt);
         }
 
         /// <summary>
@@ -4201,7 +4201,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         private uint ReadInstr(uint at, int width)
         {
-            if (!_engine.InstrRead(at, width, out uint v))
+            if (!_engine.Mem.InstrRead(at, width, out uint v))
             {
                 _decodeFault = true;
             }
@@ -4215,7 +4215,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         private uint ReadPointer(uint cell)
         {
-            if (!_engine.ChannelRead(_regs.Dmm, cell, 4, out uint v, _engine.DataAltDefault))
+            if (!_engine.Mem.ChannelRead(_regs.Dmm, cell, 4, out uint v, _engine.Mem.DataAltDefault))
             {
                 _decodeFault = true;
             }

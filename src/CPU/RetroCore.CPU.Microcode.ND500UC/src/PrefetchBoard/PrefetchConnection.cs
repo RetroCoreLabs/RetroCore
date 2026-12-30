@@ -151,7 +151,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             {
                 // Store bit, 001116B: the old byte, to change one bit of it. The page was checked for
                 // writing in the first step.
-                _engine.ChannelRead(_regs.Dmm, _unit.Operand.Address, Bytes(), out _data, _engine.DataAltDefault);
+                _engine.Mem.ChannelRead(_regs.Dmm, _unit.Operand.Address, Bytes(), out _data, _engine.Mem.DataAltDefault);
             }
         }
 
@@ -249,19 +249,19 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             switch (_unit.Format.Operands[0].Access)
             {
                 case OperandAccess.Address:
-                    _engine.PresentDataAddress(address);
+                    _engine.Mem.PresentDataAddress(address);
                     break;
                 case OperandAccess.Read:
                     // A fault raises the memory trap; the instruction is then started again.
-                    _engine.ChannelRead(_regs.Dmm, address, Bytes(), out _data, _engine.DataAltDefault);
+                    _engine.Mem.ChannelRead(_regs.Dmm, address, Bytes(), out _data, _engine.Mem.DataAltDefault);
                     break;
                 default:
                     // The engine sees a write fault in the word that also ends the
                     // instruction, too late to start it again, so the page is checked here.
-                    _engine.ProbeData(address, true, false);
+                    _engine.Mem.ProbeData(address, true, false);
                     if (_unit.Format.Operands[0].Access == OperandAccess.ReadWrite)
                     {
-                        _engine.ChannelRead(_regs.Dmm, address, Bytes(), out _data, _engine.DataAltDefault);
+                        _engine.Mem.ChannelRead(_regs.Dmm, address, Bytes(), out _data, _engine.Mem.DataAltDefault);
                     }
 
                     break;
@@ -305,12 +305,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
         bool IOperandPorts.ReadInstruction(uint address, int bytes, out uint value)
         {
-            return _engine.InstrRead(address, bytes, out value);
+            return _engine.Mem.InstrRead(address, bytes, out value);
         }
 
         bool IOperandPorts.ReadAddressWord(uint address, out uint value)
         {
-            return _engine.ChannelRead(_regs.Dmm, address, 4, out value, _engine.DataAltDefault);
+            return _engine.Mem.ChannelRead(_regs.Dmm, address, 4, out value, _engine.Mem.DataAltDefault);
         }
 
         uint IOperandPorts.B => _regs.B;
