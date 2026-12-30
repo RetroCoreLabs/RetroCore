@@ -129,6 +129,7 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
         /// <inheritdoc/>
         public override void Reset()
         {
+            _wake?.Invoke();
             Array.Clear(_registers, 0, _registers.Length);
             _addressLatch = 0;
             // Default Port A: all drives deselected (active low = all high).
@@ -177,6 +178,7 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
         {
             if (reg >= 16) return;
 
+            _wake?.Invoke();
             _registers[reg] = value;
 
             if (reg == 13)

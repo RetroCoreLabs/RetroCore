@@ -186,6 +186,7 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
             {
                 if (value > 0)
                 {
+                    _wake?.Invoke();
                     _clockHz = value;
                     RecomputeStepRate();
                 }
@@ -196,6 +197,7 @@ namespace RetroCore.Chips.GeneralInstruments.YM2149
         public void SetSampleRate(int hz)
         {
             if (hz <= 0) return;
+            _wake?.Invoke();
             _sampleRate = hz;
             RecomputeStepRate();
         }
