@@ -218,7 +218,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
 
             uint memAddress = aaActive ? aaOut : _regs.Ea1;
-            int width = board && w.OrMem != 0 ? Prefetch500.ElementSize(typ) : w.MemNby + 1;
+            int width = board && w.OrMem != 0 ? _prefetch.Board.OperandBytes(typ) : w.MemNby + 1;
 
             // ----- MMOD bit 5 (milestone 6): "instruction memory reference from
             // micro code" (NEC-01 §3.17.5). A plain MEMRQ under this bit does NOT

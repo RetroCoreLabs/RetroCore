@@ -156,7 +156,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                                                     // clears S2. The old "(no-op)" label was stale;
                                                     // see the handler for why it clears ALL of S2.)
         internal const int DselSetLim = 0x344;       // D,SETLIM    = 1504B ("SET LIMIT CONDS FOR HL-LL" - no-op)
-        internal const int DselIcClr = 0x352;        // D,ICCLR     = 1522B (index counter clear - no-op)
+        internal const int DselIcClr = 0x352;        // D,ICCLR     = 1522B (index counter clear)
         internal const int DselBmr = 0x354;          // D,BMR       = 1524B (bit mask register - bit NUMBER)
         internal const int DselXst1 = 0x34A;         // D,XST1      = 1512B
         internal const int DselCar = 0x351;          // D,CAR       = 1521B

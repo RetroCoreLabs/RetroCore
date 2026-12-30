@@ -112,6 +112,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     // inside GETB reached the same restart chooser (011075B/
                     // 011076B -> P) with P already past GETB, so RETT resumed
                     // after GETB and it was never retried. Judged by the sweep.
+                    _prefetch.Board.Trapped();
+                    _regs.TrappedAtEop = _regs.LastWordHadEop;
                     if (_prefetch.HasInstruction || _prefetch.BodyInFlight)
                     {
                         // ── ROLLBACK PROBE (2026-08-23). MEASURED in
@@ -333,14 +335,18 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         // A-1) garbles Z. INFERRED timing - if a path ever needs
                         // same-word Z (the BCD block 001022B+ pairs K,1IFZ WITH
                         // a real AND extract), re-adjudicate. ──
+                        //
+                        // 2026-12-30: PROVEN on the trap board drawing, 5109 sheets 3 and 6.
+                        // SETKIFZ sets K when the zero flag, latched when this word was
+                        // loaded, is on. It never clears K: only CLRK does. The manual agrees,
+                        // "descriptor addressing may set but never clear the K flag"
+                        // (ND-05.009.4, 6.5.1). SETKIFZ also resets descriptor range.
                         if (preAluMZro)
                         {
                             _regs.S1 |= Registers.S1K;
                         }
-                        else
-                        {
-                            _regs.S1 &= ~Registers.S1K;
-                        }
+
+                        _regs.S1 &= ~Registers.S1DescriptorRange;
                         break;
                 }
             }

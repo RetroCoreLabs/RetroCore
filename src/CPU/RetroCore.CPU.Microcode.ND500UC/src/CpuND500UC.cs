@@ -547,7 +547,14 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
             Trap.SaveStatus(in w, preAluMZro, address);
 
-            // ----- Counters (LCDECR is real; IADJ counted only) -----
+            // AB,ORAB takes the index of a descriptor and ends the descriptor select. The word that does it
+            // already has its own register selects.
+            if (aaActive && w.AbSel == 3)
+            {
+                Prefetch.Board.DescriptorIndexUsed(w.IAdj != 0);
+            }
+
+            // ----- Counters -----
             if (w.LcDecr != 0)
             {
                 Regs.Lc = unchecked(Regs.Lc - 1);
@@ -569,6 +576,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
             Interface.Wait(in w, address);
             Interface.PrefetchCommand(in w, condCurrent, address);
+            Regs.LastWordHadEop = w.Prf == Control2.PrfEop;
             if (w.MvBus != 0)
             {
                 Regs.MoveBusOps++;
@@ -628,6 +636,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     // executing - a later PRF,EOP advances past it (milestone 8:
                     // clears the fresh-start state the RET/CALL tails rely on).
                     Prefetch.MarkDispatched();
+                    Prefetch.Board.DescriptorReady();
                 }
 
                 // The commands that take the prefetch to its next step. The operand that step presents may

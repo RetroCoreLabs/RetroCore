@@ -44,6 +44,32 @@ namespace RetroCore.CPU.Microcode.ND500UC
         private const ushort LeastZeroFirst = 0x173;        // 000563B
         private const ushort LeastZeroLater = 0x174;        // 000564B
 
+        // Descriptor operand: eight entries of two words.
+        private const ushort DescriptorFirstEntry = 0x175;  // 000565B
+        private const ushort ForAddressOnly = 2;            // no memory access, no index step
+        private const ushort ForFirstOperand = 4;           // ends with JMPMAP, not HBRET
+        private const ushort ForWrite = 8;                  // the element is not read
+
+        /// <summary>
+        /// The first word for an operand reached through a descriptor.
+        /// </summary>
+        /// <param name="access">What the instruction does with the operand. One that is read and written needs the
+        /// entries that read, since no other word of the pair does.</param>
+        /// <param name="first">The operand belongs to the first step of the instruction (PFIRST).</param>
+        /// <returns>The control store address.</returns>
+        /// <remarks>
+        /// The three choices are PROM inputs on 5106 sheet 2 (LADDR, PWR and BPFIRST), and the eight word pairs
+        /// at 000565B to 000604B are their eight combinations.
+        /// </remarks>
+        public static ushort EntryForDescriptor(OperandAccess access, bool first)
+        {
+            int entry = DescriptorFirstEntry;
+            entry += access == OperandAccess.Address ? ForAddressOnly : 0;
+            entry += first ? ForFirstOperand : 0;
+            entry += access == OperandAccess.Write ? ForWrite : 0;
+            return (ushort)entry;
+        }
+
         /// <summary>
         /// True when a constant needs the microprogram: gate 5E of 5106 sheet 3. A whole number (6, 8 or 16
         /// bits) for a single float, and everything but a double constant for a double float.

@@ -55,6 +55,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         public const uint S1K = 1u << 8;
 
+        /// <summary>S1 bit 25: descriptor range (DR), ND-05.009.4, 6.5.1.</summary>
+        public const uint S1DescriptorRange = 1u << 25;
+
         /// <summary>S1 data-status bit O (integer overflow), bit 9.</summary>
         public const uint S1Overflow = 1u << 9;
 
@@ -234,6 +237,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// 000563B makes a single float into a double by clearing this register only.
         /// </remarks>
         public uint Constant;
+
+        /// <summary>
+        /// The index counters of the sequencer (5106 sheet 5), one per index register: how many times the running
+        /// instruction has stepped it through a descriptor. The trap microcode subtracts them (012057B to
+        /// 012066B) when the instruction must start again. PRF,EOP, PRF,ISAMP and D,ICCLR clear them.
+        /// </summary>
+        public readonly uint[] IndexCount = new uint[4];
 
         /// <summary>
         /// Staged values overwritten before their consumer read them, in this instance.
@@ -446,12 +456,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
         /// <summary>
         /// TRAPINF - the 5010 trap board's trap information register (A,XD,TRAPINF
-        /// = 706B, Appendix A "TRAP INFORMATION"). Milestone 6: COMPUTED from the
-        /// MM channel lock state - bit 0 = DMM trap pending, bit 4 = IMM trap
-        /// pending (INFERRED item 32: the only assignment that steers both sorter
-        /// MM arms, 011044-011057, onto their carved walkers 012067/012207).
-        /// With neither channel locked it reads 0, which steers the sorter's
-        /// TRAPINF tests down the plain S2-trap arms - the milestone-5 behavior.
+        /// = 706B, Appendix A "TRAP INFORMATION"). Milestone 6: bits 1 and 4 are COMPUTED
+        /// from the MM channel lock state.
+        /// <para>
+        /// Bit 0 = EOP: the trapped word had PRF,EOP. 5109 sheet 6 (22G) gives the bits from 0: EOP,
+        /// SWR (a write), IGNTR, SALT, PEOP (the word after has EOP), LOOP, EXT, ATDLY. This
+        /// bit was "data trap pending" here until 2026-12-30, a guess, and it made the undo of
+        /// the index steps (011132B, 012067B) skip every read that failed inside an instruction.
+        /// Still a guess: bit 4 = instruction trap pending, where the drawing has PEOP. Bits 2, 3, 5, 6
+        /// and 7 are not built and read 0.
+        /// </para>
         /// <para>
         /// Bit 1 = the DMM lock came from a WRITE access (T2.1, 2026-09-19). Three
         /// readers: the 46B record's composed status (TRAPINF&lt;&lt;8 | subtype - the
@@ -482,8 +496,14 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// it there today, so this is latent - but a new post-unlock reader would silently get 0
         /// where the hardware has a value, and that is the case to watch for.</para>
         /// </remarks>
-        public uint TrapInf => (Dmm.Locked ? 1u : 0u) | (Dmm.Locked && Dmm.FaultWasWrite ? 1u << 1 : 0u)
+        public uint TrapInf => (TrappedAtEop ? 1u : 0u) | (Dmm.Locked && Dmm.FaultWasWrite ? 1u << 1 : 0u)
             | (Imm.Locked ? 1u << 4 : 0u);
+
+        /// <summary>The word that a trap came after had PRF,EOP; kept from the trap until the next one.</summary>
+        public bool TrappedAtEop;
+
+        /// <summary>The last word executed had PRF,EOP.</summary>
+        public bool LastWordHadEop;
 
         /// <summary>
         /// PSTAT - the 5018 "PREFETCH STATUS" register (A,XD,PSTAT = 725B,
@@ -580,7 +600,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public long StatusSaves;
 
         /// <summary>
-        /// Number of IADJ index-counter adjusts seen (index counters not modeled yet).
+        /// Number of IADJ index-counter adjusts seen.
         /// </summary>
         public long IndexAdjusts;
 

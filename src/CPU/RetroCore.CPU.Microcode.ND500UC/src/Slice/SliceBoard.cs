@@ -293,6 +293,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 }
                 case 0x3:           // AB,ORAB - index scaled by the OR'ed data type
                 {
+                    if (_prefetch.Board.DescriptorSelected)
+                    {
+                        aaB = _prefetch.Board.ScaledDescriptorIndex();
+                        break;
+                    }
+
                     uint ix = _regs.X[w.BSelect & 3];
                     aaB = ix * (uint)Prefetch500.ElementSize(
                         _prefetch.HasInstruction ? _prefetch.OrTyp : 0);

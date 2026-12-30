@@ -34,6 +34,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         private readonly PrefetchUnit _unit;
         private uint _data;
         private bool _toPresent;
+        private bool _descriptorToFinish;
 
         /// <summary>Creates the connection.</summary>
         /// <param name="regs">The registers of the engine.</param>
@@ -63,6 +64,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <summary>The operand is in memory (COND,DATOP).</summary>
         public bool OperandInMemory => _unit.HasOperand && !_unit.Operand.RegisterOperand && !_unit.Operand.ConstantOperand;
 
+        /// <summary>
+        /// The register selects go to the index register of a descriptor (flip-flop ORDESC, 5111 sheet 2). The
+        /// prefetch command that presents the operand sets it. AB,ORAB and a trap clear it.
+        /// </summary>
+        public bool DescriptorSelected { get; private set; }
+
         /// <summary>The operand is a constant (COND,CONOP).</summary>
         public bool OperandIsConstant => _unit.HasOperand && _unit.Operand.ConstantOperand;
 
@@ -86,7 +93,15 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         {
             Active = false;
             _toPresent = false;
+            _descriptorToFinish = false;
+            DescriptorSelected = false;
             JumpWanted = false;
+        }
+
+        /// <summary>A trap clears the descriptor select (STRAP, 5111 sheet 2).</summary>
+        public void Trapped()
+        {
+            DescriptorSelected = false;
         }
 
         /// <summary>
@@ -126,7 +141,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 OperandInstructionsTaken++;
             }
 
-            if (_unit.HasOperand && _unit.Operand.Type == OperandType.Bit)
+            if (_unit.HasOperand && _unit.Operand.Type == OperandType.Bit && !_unit.Operand.Descriptor)
             {
                 // The first words of the bit instructions use A,BMR (000001B, 000033B, 000141B) and no
                 // microword has loaded it, so the prefetch does.
@@ -161,12 +176,22 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             }
 
             _toPresent = false;
+            OperandUnit operand = _unit.Operand;
+            if (_unit.HasOperand && operand.Descriptor)
+            {
+                // The prefetch has read the first word of the descriptor, the length. The microprogram
+                // reads the address and does the rest.
+                _regs.StageMemData(_data);
+                DescriptorSelected = true;
+                entry = HardwareBranch.EntryForDescriptor(_unit.Format.Operands[0].Access, true);
+                return true;
+            }
+
             if (!OperandIsConstant)
             {
                 return false;
             }
 
-            OperandUnit operand = _unit.Operand;
             _regs.StageMemData(operand.Data);
             _regs.Constant = operand.DataLeast;
             if (!HardwareBranch.IsWantedForConstant(operand.Type, operand.Treatment))
@@ -177,6 +202,77 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             // One operand is all that is built, so it is always the one of the first step.
             entry = HardwareBranch.EntryForConstant(operand.Treatment, true);
             return true;
+        }
+
+        /// <summary>The index register of the descriptor times the size of an element (AB,ORAB).</summary>
+        /// <returns>What is added to the start of the array.</returns>
+        public uint ScaledDescriptorIndex()
+        {
+            uint index = _regs.X[_unit.Operand.DescriptorRegister];
+            return _unit.Operand.Type switch
+            {
+                OperandType.Bit => (uint)((int)index >> 3),
+                OperandType.Byte => index,
+                OperandType.Halfword => index << 1,
+                OperandType.Double => index << 3,
+                _ => index << 2,
+            };
+        }
+
+        /// <summary>The end of a word with AB,ORAB.</summary>
+        /// <param name="count">The word has IADJ: the index register was stepped, and the counter keeps that.</param>
+        public void DescriptorIndexUsed(bool count)
+        {
+            if (!DescriptorSelected)
+            {
+                throw new InvalidOperationException("AB,ORAB without a descriptor operand");
+            }
+
+            int register = _unit.Operand.DescriptorRegister;
+            uint index = _regs.X[register];
+            if (count)
+            {
+                // The word has stepped the register; the bit number is that of the index it used.
+                _regs.IndexCount[register]++;
+                index--;
+            }
+
+            if (_unit.Operand.Type == OperandType.Bit)
+            {
+                // 5106 sheet 5: with a bit operand AB,ORAB loads the inverted low index bits into BMR.
+                _regs.Bmr = 7 - (index & 7);
+            }
+
+            DescriptorSelected = false;
+            _descriptorToFinish = true;
+        }
+
+        /// <summary>The last word for a descriptor operand: the address of the element is in EA1.</summary>
+        public void DescriptorReady()
+        {
+            if (!_descriptorToFinish)
+            {
+                return;
+            }
+
+            _descriptorToFinish = false;
+            if (_unit.Format.Operands[0].Access == OperandAccess.Address)
+            {
+                _engine.Mem.PresentDataAddress(_regs.Ea1);
+            }
+            else if (OperandIsWritten)
+            {
+                // As in FetchOperand: a write fault must come before the word that ends the instruction.
+                _engine.Mem.ProbeData(_regs.Ea1, true, false);
+            }
+        }
+
+        /// <summary>The number of bytes of a memory request with the type from the prefetch.</summary>
+        /// <param name="type">The type of the microword, for an instruction without an operand.</param>
+        /// <returns>1, 2 or 4.</returns>
+        public int OperandBytes(int type)
+        {
+            return _unit.HasOperand ? Bytes() : Prefetch500.ElementSize(type);
         }
 
         /// <summary>PRF,PCONT inside an instruction: the next step.</summary>
@@ -191,7 +287,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             {
                 // Store bit, 001116B: the old byte, to change one bit of it. The page was checked for
                 // writing in the first step.
-                _engine.Mem.ChannelRead(_regs.Dmm, _unit.Operand.Address, Bytes(), out _data, _engine.Mem.DataAltDefault);
+                uint address = _unit.Operand.Descriptor ? _regs.Ea1 : _unit.Operand.Address;
+                _engine.Mem.ChannelRead(_regs.Dmm, address, Bytes(), out _data, _engine.Mem.DataAltDefault);
             }
         }
 
@@ -227,6 +324,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 throw new InvalidOperationException($"ORB without an operand, operation code {Convert.ToString(_unit.OperationCode, 8)}B");
             }
 
+            if (DescriptorSelected)
+            {
+                return _regs.X[_unit.Operand.DescriptorRegister];
+            }
+
             if (_unit.Format.Operands[0].Access == OperandAccess.Write && !_unit.SecondStep)
             {
                 RequireRegister("ORB in a store");
@@ -236,6 +338,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             OperandUnit operand = _unit.Operand;
             return operand.RegisterOperand ? ReadRegister(operand.RegisterNumber, operand.Type)
                 : operand.ConstantOperand ? ReadConstant()
+                : operand.Descriptor && !_unit.SecondStep ? _regs.MemData
                 : _data;
         }
 
@@ -243,7 +346,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <param name="value">The result.</param>
         public void WriteD(uint value)
         {
-            if (!OperandIsWritten)
+            if (DescriptorSelected)
+            {
+                _regs.X[_unit.Operand.DescriptorRegister] = value;
+            }
+            else if (!OperandIsWritten)
             {
                 RequireRegister("ORD");
                 // An address is an integer whatever the type of the operand it points at.
@@ -269,10 +376,17 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <returns>False for what still belongs to the old code.</returns>
         private bool OperandIsBuilt()
         {
-            // Not built: descriptors, the alternative domain, the illegal operand and index
+            // Not built: the alternative domain, the illegal operand and index
             // scaling traps.
             OperandUnit o = _unit.Operand;
-            if (o.Next == OperandStep.IllegalOperand || o.Descriptor || o.Alternative || o.IndexScalingError)
+            if (o.Next == OperandStep.IllegalOperand || o.Alternative || o.IndexScalingError)
+            {
+                return false;
+            }
+
+            // Not built: a descriptor in a jump. The engine fetches the next instruction in the word with CEOPT or
+            // CEOPF, and a fault there would undo the index step of the jump, which is finished.
+            if (o.Descriptor && _unit.Format.DisplacementBytes != 0)
             {
                 return false;
             }
@@ -286,6 +400,13 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             uint address = _unit.Operand.Address;
             _regs.Ea1 = address;
             _regs.Ea2 = address;
+            if (_unit.Operand.Descriptor)
+            {
+                // The length of the array.
+                _engine.Mem.ChannelRead(_regs.Dmm, address, 4, out _data, _engine.Mem.DataAltDefault);
+                return;
+            }
+
             switch (_unit.Format.Operands[0].Access)
             {
                 case OperandAccess.Address:

@@ -383,12 +383,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 case AselXdIndxcBase + 1:
                 case AselXdIndxcBase + 2:
                 case AselXdIndxcBase + 3:
-                    // Index counters INDXC#0-3: the prefetch's speculative index
-                    // adjusts (IADJ is counted only, never applied), so the trap
-                    // rollback at 012057-012066 (X#n -= INDXC#n) must subtract 0.
+                    // Index counters INDXC#0-3: the trap rollback at 012057-012066 does
+                    // X#n -= INDXC#n.
                     _regs.ExternalSourceReads++;
-                    _cpu.NoteFabricatedRead(CpuND500UC.FabIndxc0 + (sel - AselXdIndxcBase), address);
-                    return 0;
+                    return _regs.IndexCount[sel - AselXdIndxcBase];
 
                 // External CACHE status sources: the cache is a no-op, so its
                 // status registers read as 0 = idle. That is exactly what lets
@@ -1058,7 +1056,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         _cpu._setLimFirstCs = address;
                     }
                     return;
-                case DselIcClr:     // index counter clear - counters never accumulate (IADJ counted)
+                case DselIcClr:     // index counter clear
+                    Array.Clear(_regs.IndexCount);
+                    return;
+
                 case DselCsCnt:     // 5015 control-store control register
                     // Genuinely no-ops, and they need their OWN return: when D,UNLOCK below was
                     // given a body on 2026-09-28 these two silently began falling into it,
