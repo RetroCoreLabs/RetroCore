@@ -475,10 +475,11 @@ namespace RetroCore.CPU.MC68K
         public int ClocksPerBusCycle;
 
         /// <summary>
-        /// Word accesses a 68000 would have made so far in this instruction, also those a 68020 takes
-        /// from its cache. It splits the 68000 clock count in memory time and working time.
+        /// How many of the <see cref="BusCycleClocks"/> the timing table of a 68020 has in the time of the
+        /// instruction: two for the first bus cycle of each operand, none for a fetch of code that was not in the
+        /// cache or for a second cycle of one operand.
         /// </summary>
-        public int WordsOf68000;
+        public int ClocksInTable;
 
         /// <summary>
         /// The value of <see cref="FetchedAddress"/> when no long is held: no fetch is at an odd address.

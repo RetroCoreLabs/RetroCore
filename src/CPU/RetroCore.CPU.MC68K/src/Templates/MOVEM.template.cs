@@ -168,6 +168,9 @@
                 if ((regList & (1 << i)) != 0)
                 {
                     uint val = FlagHelpers.SignExtend16(MemoryAccess.ReadWord(ref cpu, ea));
+#if CYCLE_ACCURATE
+                    MemoryAccess.WorkAfterReadOfMany(ref cpu);
+#endif
                     WriteRegDA(ref cpu, i, val);
                     ea += 2;
                     count++;
@@ -197,6 +200,9 @@
                 if ((regList & (1 << i)) != 0)
                 {
                     uint val = FlagHelpers.SignExtend16(MemoryAccess.ReadWord(ref cpu, ea));
+#if CYCLE_ACCURATE
+                    MemoryAccess.WorkAfterReadOfMany(ref cpu);
+#endif
                     WriteRegDA(ref cpu, i, val);
                     ea += 2;
                     count++;
@@ -225,6 +231,9 @@
                 if ((regList & (1 << i)) != 0)
                 {
                     uint val = MemoryAccess.ReadLong(ref cpu, ea);
+#if CYCLE_ACCURATE
+                    MemoryAccess.WorkAfterReadOfMany(ref cpu);
+#endif
                     WriteRegDA(ref cpu, i, val);
                     ea += 4;
                     count++;
@@ -254,6 +263,9 @@
                 if ((regList & (1 << i)) != 0)
                 {
                     uint val = MemoryAccess.ReadLong(ref cpu, ea);
+#if CYCLE_ACCURATE
+                    MemoryAccess.WorkAfterReadOfMany(ref cpu);
+#endif
                     WriteRegDA(ref cpu, i, val);
                     ea += 4;
                     count++;
