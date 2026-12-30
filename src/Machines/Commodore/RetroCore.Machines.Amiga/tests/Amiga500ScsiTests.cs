@@ -114,6 +114,17 @@ namespace RetroCore.Machines.Amiga.Tests
             Assert.That(machine.Storage.IsMounted("scsi", 2), Is.False);
         }
 
+        /// <summary>
+        /// The disk window shows this name; it was "Sun3Disk".
+        /// </summary>
+        [Test]
+        public void ADisk_IsNotCalledASunDisk()
+        {
+            Amiga500Machine machine = Machine();
+            Mount(machine, 3, Image());
+            Assert.That(machine.Storage.DescribeUnit("scsi", 3)![1].Value, Is.EqualTo("GenericDisk"));
+        }
+
         private static Amiga500Machine Machine()
         {
             Amiga500Machine machine = Amiga500AutoconfigTests.Machine("--a590ram=0");

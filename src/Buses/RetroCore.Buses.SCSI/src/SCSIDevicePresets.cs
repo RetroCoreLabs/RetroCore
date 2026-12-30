@@ -145,6 +145,10 @@ namespace RetroCore.Buses.SCSI
                 SeekTimeMs = 0
             };
 
+            // The same plain disk under a name that is right on every machine. Sun3Disk stays: saved
+            // settings and the Sun machines use it.
+            _presets["GenericDisk"] = _presets["Sun3Disk"].Clone();
+
             // --- CD-ROM ---
 
             _presets["GenericCDROM"] = new SCSIDeviceConfig

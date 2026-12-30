@@ -22,7 +22,7 @@ namespace RetroCore.Machines.Amiga
         private const string ScsiSlot = "scsi";
 
         // The plain disk of the shared SCSI presets: its size comes from the image.
-        private const string PlainDisk = "Sun3Disk";
+        private const string PlainDisk = "GenericDisk";
 
         private A590Board? _a590;
         private FastMemoryCard? _a590Memory;
