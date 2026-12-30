@@ -18,6 +18,7 @@ The names and the order are fixed (`MachineHelpChapters`). A machine shows only 
 | `about` | About this machine | `about.md`; without it, the description from the metadata |
 | `start` | First start | `start.md` |
 | `media` | Disks, floppies, tapes and cartridges | `media.md` |
+| `cards` | Cards in the slots | `cards.md` |
 | `install` | Install the operating system | `install.md` |
 | `login` | Log in | `login.md` |
 | `network` | Network | `network.md` |

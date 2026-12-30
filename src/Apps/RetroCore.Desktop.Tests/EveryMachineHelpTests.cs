@@ -76,12 +76,20 @@ namespace RetroCore.Desktop.Tests
             {
                 "mac128", "mac512", "macclassic", "macse", "macIIci", "amiga500", "atarist", "megast",
                 "bbcmicro", "bbcmicroa", "bbcmicrobplus64", "bbcmicrobplus128", "bbcmaster128", "applei",
-                "appleii-original", "appleiiplus", "appleii-jplus", "appleiie", "appleiie-enhanced", "appleii-clone",
                 "dragon32", "dragon64", "coco1", "coco2", "coco3", "zxspectrum", "zxspectrumplus", "zxspectrum128", "tiki100",
             };
             for (int i = 0; i < homeComputers.Length; i++)
             {
                 Assert.That(chapters[homeComputers[i]], Is.EqualTo("about start media problems reference"), homeComputers[i]);
+            }
+
+            string[] withCards =
+            {
+                "appleii-original", "appleiiplus", "appleii-jplus", "appleiie", "appleiie-enhanced", "appleii-clone",
+            };
+            for (int i = 0; i < withCards.Length; i++)
+            {
+                Assert.That(chapters[withCards[i]], Is.EqualTo("about start media cards problems reference"), withCards[i]);
             }
 
             string[] startOnly = { "accp", "tinybasic68k", "cpm80" };
