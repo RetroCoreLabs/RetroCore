@@ -39,6 +39,13 @@ namespace RetroCore.Machines.AppleII
         private bool _anyKeyDown;
         private ushort _memoryType;
 
+        /// <summary>
+        /// The soft switches of the machine. A read of <c>$C000</c> is the keyboard's, but a write to it
+        /// is the switch that turns 80STORE off on a //e (Apple IIe Technical Reference Manual,
+        /// Table 2-10), so the keyboard passes the write on.
+        /// </summary>
+        public AppleIISoftSwitches? SoftSwitches { get; set; }
+
         /// <summary>Current keyboard data byte as the CPU would read it from <c>$C000</c> (ASCII + strobe).</summary>
         public byte KeyboardRegister => _keyboardRegister;
 
@@ -156,13 +163,17 @@ namespace RetroCore.Machines.AppleII
             return 0;
         }
 
-        /// <summary>Bus-facing write. Any write into <c>$C010..$C01F</c> clears the strobe; other addresses are ignored.</summary>
+        /// <summary>Bus-facing write. Any write into <c>$C010..$C01F</c> clears the strobe; a write to <c>$C000</c> goes to <see cref="SoftSwitches"/>.</summary>
         public void WriteByte(uint address, byte value)
         {
             uint offset = address & 0x00FF;
             if (offset >= 0x10 && offset <= 0x1F)
             {
                 _keyboardRegister &= 0x7F;
+            }
+            else if (offset == 0x00)
+            {
+                SoftSwitches?.Write(address, value);
             }
         }
 

@@ -62,6 +62,8 @@ What each file proves:
 | `AppleIISoftSwitchesTests` | `$C000–$C0FF` switches: video, IIe memory mgmt, Language-Card state machine. |
 | `AppleIIMemoryMapTests` | Main/aux/LC routing + ROM windows. |
 | `AppleIIDisplayRenderTests` | Screen-code → glyph remap (block cursor, inverse/flash, MouseText, lowercase). |
+| `AppleIIGraphicsTests` | The drawn dots in every mode: low and high resolution, mixed, page 2, 80-column text, double high resolution. |
+| `AppleIIBasicGraphicsTests` | GR, HGR and HGR2 typed into the BASIC in ROM, on every model (needs the ROM files). |
 | `AppleIIMachineTests` | Machine construction, CPU level per model, cursor fix, etc. |
 
 Run one class, e.g.:

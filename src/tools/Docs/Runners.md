@@ -9,7 +9,7 @@ Two generic host applications that execute any RetroCoreLabs emulated machine DL
 
 ## Why two runners?
 
-Because the host surface a machine needs is very different for a character-oriented 8080 running CP/M vs an Apple IIe with a 280×192 framebuffer, a speaker, and a keyboard that cares whether you're on a Norwegian layout. Instead of folding both into one executable with conditionals, each runner speaks to the subset of capabilities it cares about — and each machine DLL advertises which capabilities it implements via standard C# interfaces. Adding a new capability (network, joystick, printer) is an interface + runner extension, not a fork of the machine.
+Because the host surface a machine needs is very different for a character-oriented 8080 running CP/M vs an Apple IIe with a 560×192 framebuffer, a speaker, and a keyboard that cares whether you're on a Norwegian layout. Instead of folding both into one executable with conditionals, each runner speaks to the subset of capabilities it cares about — and each machine DLL advertises which capabilities it implements via standard C# interfaces. Adding a new capability (network, joystick, printer) is an interface + runner extension, not a fork of the machine.
 
 ---
 

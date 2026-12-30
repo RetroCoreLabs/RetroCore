@@ -97,7 +97,7 @@ namespace RetroCore.Machines.AppleII
         private bool _col80;           // SET80COL: 80-column mode
         private bool _altCharSet;      // SETALTCHAR: alternate character set (MouseText on IIe)
         private bool _an2;             // Annunciator 2 ($C05C/$C05D) — J-Plus katakana glyph-set select
-        private bool _an3;             // Annunciator 3 ($C05E/$C05F) — //e double-hi-res enable
+        private bool _an3;             // Annunciator 3 ($C05E/$C05F); off turns //e double-hi-res on
 
         /// <summary>
         /// When <c>true</c> the IIe memory-management soft switches are live: the
@@ -303,7 +303,7 @@ namespace RetroCore.Machines.AppleII
         /// <summary>Annunciator 2 state ($C05C off / $C05D on). On the J-Plus this selects the katakana glyph set.</summary>
         public bool An2 => _an2;
 
-        /// <summary>Annunciator 3 state ($C05E off / $C05F on). On the //e this gates double-hi-res.</summary>
+        /// <summary>Annunciator 3 state ($C05E off / $C05F on). On the //e the same addresses are the DHIRES switch, the other way round: $C05E turns double high resolution on and $C05F off (Apple IIe Technical Reference Manual, Table 2-10).</summary>
         public bool An3 => _an3;
 
         // ── Memory-routing flag accessors (bus consumes these) ───────────────
@@ -587,8 +587,8 @@ namespace RetroCore.Machines.AppleII
                 // double-hi-res — both are tracked for the video model to read.
                 case 0x5C: _an2 = false; break;         // AN2 off
                 case 0x5D: _an2 = true; break;          // AN2 on  (J-Plus: kana)
-                case 0x5E: _an3 = false; break;         // AN3 off (//e: DHIRES off)
-                case 0x5F: _an3 = true; break;          // AN3 on  (//e: DHIRES on)
+                case 0x5E: _an3 = false; break;         // AN3 off (//e: DHIRES on)
+                case 0x5F: _an3 = true; break;          // AN3 on  (//e: DHIRES off)
             }
         }
 

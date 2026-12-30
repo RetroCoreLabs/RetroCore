@@ -18,16 +18,17 @@ namespace RetroCore.Machines.AppleII.Tests
     public class AppleIIDisplayRenderTests
     {
         private const uint White = 0xFFFFFFFF;
-        private const int ScreenWidth = 280;
+        private const int ScreenWidth = 560;
 
-        // Count foreground (white) pixels in a 7x8 character cell at column `col`, row 0.
+        // Count foreground (white) dots in a 7x8 character cell at column `col`, row 0. A dot is two of
+        // the 560 positions wide.
         private static int WhitePixels(uint[] fb, int col)
         {
             int x0 = col * 7;
             int n = 0;
             for (int y = 0; y < 8; y++)
                 for (int x = 0; x < 7; x++)
-                    if (fb[y * ScreenWidth + (x0 + x)] == White) n++;
+                    if (fb[y * ScreenWidth + ((x0 + x) * 2)] == White) n++;
             return n;
         }
 
