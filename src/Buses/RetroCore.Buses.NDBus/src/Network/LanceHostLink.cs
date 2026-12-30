@@ -186,6 +186,8 @@ namespace RetroCore.Buses.NDBus.Network
         /// spelling keeps working:
         /// - <c>pcap:N</c> with a number: the Nth adapter of <see cref="ListAdapters"/>
         ///   (the numbers <c>NET list</c> prints), turned into that adapter's label;
+        /// - <c>pcap:ID</c> with a Windows interface id (<c>Get-NetAdapter</c> shows it as
+        ///   InterfaceGuid): the pcap name of that adapter;
         /// - <c>pcap:NAME</c>: unchanged (connection name, pcap name, part of the description,
         ///   an IPv4 address, or <c>select:</c> and an address prefix);
         /// - <c>HOST:PORT</c> with no prefix: <c>tcp:HOST:PORT</c>, as the old TCP backend read it;
@@ -218,6 +220,12 @@ namespace RetroCore.Buses.NDBus.Network
                             nameof(spec));
                     }
                     return "pcap:" + labels[index];
+                }
+                // Windows names a capture device \Device\NPF_{interface id}; RetroIO wants that name
+                // whole, the old backend took any part of it.
+                if (Guid.TryParse(device, out Guid interfaceId))
+                {
+                    return "pcap:\\Device\\NPF_" + interfaceId.ToString("B").ToUpperInvariant();
                 }
                 return s;
             }

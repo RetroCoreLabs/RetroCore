@@ -316,6 +316,9 @@ namespace RetroCore.Machines.ND100.Tests
         [TestCase("pcap:select:192.168.1", "pcap:select:192.168.1")]
         [TestCase("nat", "nat")]
         [TestCase("hub:3094", "hub:3094")]
+        // The adapter's Windows interface id, as the old set-up files name it.
+        [TestCase("pcap:77EA1A90-3A90-43EA-9DE2-CCCE67E9AA49", @"pcap:\Device\NPF_{77EA1A90-3A90-43EA-9DE2-CCCE67E9AA49}")]
+        [TestCase("pcap:{77ea1a90-3a90-43ea-9de2-ccce67e9aa49}", @"pcap:\Device\NPF_{77EA1A90-3A90-43EA-9DE2-CCCE67E9AA49}")]
         [TestCase("  ", "")]
         public void OldAndNewSpellingsTranslate(string typed, string expected)
         {
