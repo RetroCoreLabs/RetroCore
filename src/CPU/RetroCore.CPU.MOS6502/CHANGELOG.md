@@ -13,6 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- With an access clock attached the IRQ line is a level too: while a device holds it, the interrupt comes again after
+  each RTI.
 - The undocumented read-modify-write opcodes (SLO, RLA, SRE, RRA, DCP, ISC) write the value they read
   back before the new one, as ASL and INC do (2026-12-26).
 - Two devices holding the IRQ line at once: with a bus clock attached the line is looked at in each

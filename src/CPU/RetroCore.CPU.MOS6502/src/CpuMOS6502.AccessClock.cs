@@ -8,6 +8,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using RetroCore.Abstractions.Scheduling;
+using RetroCore.CPU.Base;
 
 namespace RetroCore.CPU.MOS6502
 {
@@ -72,8 +73,28 @@ namespace RetroCore.CPU.MOS6502
             _clocksReported = now + waited;
         }
 
+        /// <summary>
+        /// Whether the IRQ pin is a level: the parts on the board hold it until they are served, and the CPU
+        /// takes the interrupt again while they do. A machine that gives the chips their time after each
+        /// instruction sets the request anew each time instead.
+        /// </summary>
+        internal bool IrqIsHeldByTheParts => _accessClock != null;
+
+        // WAI waits for any interrupt line, a masked IRQ too: the program then goes on after the WAI.
+        private bool HasInterruptLine
+            => _regs.ReadIrqFlag(IrqType.IRQ) || _regs.ReadIrqFlag(IrqType.NMI) || _regs.ReadIrqFlag(IrqType.RESET);
+
         private int ExecuteOneReported(ICpuAccessClock clock)
         {
+            if ((_regs.State.stopMode & StopMode.WAIT) != 0)
+            {
+                if (!HasInterruptLine)
+                {
+                    clock.AfterInstruction(1);
+                    return 1;
+                }
+                _regs.State.stopMode &= ~StopMode.WAIT;
+            }
             _clocksReported = 0;
             int cycles = ExecuteInstruction();
             clock.AfterInstruction(cycles - _clocksReported);

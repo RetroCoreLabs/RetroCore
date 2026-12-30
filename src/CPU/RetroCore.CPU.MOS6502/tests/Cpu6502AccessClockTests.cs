@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using NUnit.Framework;
+using RetroCore.CPU.Base;
 using RetroCore.Abstractions.Scheduling;
 
 namespace RetroCore.CPU.MOS6502.Tests
@@ -85,6 +86,28 @@ namespace RetroCore.CPU.MOS6502.Tests
             Cpu.AttachAccessClock(new Notes());
 
             Assert.That(() => Cpu.AttachBusClock(() => true), Throws.TypeOf<InvalidOperationException>());
+        }
+
+        /// <summary>
+        /// The IRQ pin is a level: while a part holds it, the interrupt comes again after each RTI.
+        /// </summary>
+        [Test]
+        public void AnIrqThatIsHeld_ComesAgain()
+        {
+            Bus.Load(0x1000, 0xEA, 0xEA);
+            Bus.Load(0x2000, 0xE6, 0x30, 0x40);     // INC $30, RTI
+            Bus.Load(0xFFFE, 0x00, 0x20);
+            Cpu.Registers.State.PC = 0x1000;
+            Cpu.Registers.State.I = false;
+            Cpu.AttachAccessClock(new Notes());
+
+            Cpu.RaiseInterrupt(IrqType.IRQ);
+            for (int i = 0; i < 9; i++) Cpu.ExecuteOne();   // three times: entry, INC, RTI
+            Cpu.ClearInterrupt(IrqType.IRQ);
+            Cpu.ExecuteOne();
+
+            Assert.That(Bus.Memory[0x30], Is.EqualTo(3));
+            Assert.That(Cpu.Registers.State.PC, Is.EqualTo(0x1001));
         }
     }
 }
