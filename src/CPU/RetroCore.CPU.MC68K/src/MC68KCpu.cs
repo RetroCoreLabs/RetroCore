@@ -37,7 +37,7 @@ namespace RetroCore.CPU.MC68K
     {
         private CpuState _state;
         private CpuLevel _level;
-        private OpHandler[] _dispatchTable;
+        private unsafe delegate*<ref CpuState, ushort, void>* _routines;
 
         // The table of clocks of a 68030 that counts them (CountsMc68030Clocks) or of a 68020 that reports each
         // access, or null, and the tail of the last instruction, which the next one can overlap.
@@ -139,7 +139,7 @@ namespace RetroCore.CPU.MC68K
             _state.Bus = bus;
             _state.Owner = this;
 
-            _dispatchTable = SetLevel(level, addressMask);
+            SetLevel(level, addressMask);
 
             // Default to supervisor mode
             _state.SupervisorFlag = 1;
@@ -158,8 +158,8 @@ namespace RetroCore.CPU.MC68K
             _disassembler = new MC68KDisassembler(this, level);
         }
 
-        // What makes the core one processor and not another. Returns the routines of its instructions.
-        private OpHandler[] SetLevel(CpuLevel level, uint addressMask)
+        // What makes the core one processor and not another.
+        private void SetLevel(CpuLevel level, uint addressMask)
         {
             _level = level;
 
@@ -195,8 +195,8 @@ namespace RetroCore.CPU.MC68K
                 _state.PCR = 0;
             }
 
-            // Build the dispatch table for this CPU level (runtime reflection)
-            return DispatchTableBuilder.BuildTable(level);
+            // The routines of this CPU level
+            unsafe { _routines = RoutineTable.For(level); }
         }
 
         /// <summary>
@@ -224,7 +224,7 @@ namespace RetroCore.CPU.MC68K
             _state.Owner = this;
             _state.ExceptionEntered = entered;
             _state.SupervisorFlag = 1;
-            _dispatchTable = SetLevel(level, addressMask);
+            SetLevel(level, addressMask);
             AddressMask = _state.AddressMask;
             _disassembler = new MC68KDisassembler(this, level);
         }
@@ -432,7 +432,7 @@ namespace RetroCore.CPU.MC68K
             _state.AddressMask = 0x00FFFFFF;
             _state.SupervisorFlag = 1;
             _state.HasFunctionCodeOverride = 0;
-            _dispatchTable = DispatchTableBuilder.BuildTable(_level);
+            unsafe { _routines = RoutineTable.For(_level); }
 
             _regs = new MC68KRegisters(this);
             CpuRegisters = _regs;
@@ -634,7 +634,7 @@ namespace RetroCore.CPU.MC68K
         /// Returns the number of cycles consumed.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public int ExecuteOne()
+        public unsafe int ExecuteOne()
         {
             // CPU halted (double bus fault): nothing runs
             // but the clock: the rest of the machine goes on.
@@ -736,7 +736,7 @@ namespace RetroCore.CPU.MC68K
             if (TraceActive)
                 DispatchTraced(preFetchPc, opcode);
             else
-                _dispatchTable[opcode](ref _state, opcode);
+                _routines[opcode](ref _state, opcode);
 
             if (_state.PendingTrap != 0) return EnterTrap(_state.PendingTrap);
 #if CYCLE_ACCURATE
@@ -791,13 +791,13 @@ namespace RetroCore.CPU.MC68K
         /// <param name="pc">Address of the instruction.</param>
         /// <param name="opcode">Its first word.</param>
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private void DispatchTraced(uint pc, ushort opcode)
+        private unsafe void DispatchTraced(uint pc, ushort opcode)
         {
             // Instruction size: 2 bytes at least. The handlers fetch the extension words, so a tracer
             // that needs the real length reads PPC..PC after the instruction.
             CpuTraceEvent evt = new CpuTraceEvent(pc, opcode, 2, InstructionFlags.None, this);
             TraceInstruction(in evt, CpuTraceStage.BeforeExecution);
-            _dispatchTable[opcode](ref _state, opcode);
+            _routines[opcode](ref _state, opcode);
             if (_state.PendingTrap == 0) TraceInstruction(in evt, CpuTraceStage.AfterExecution);
         }
 

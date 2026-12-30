@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>RetroCore.CPU.MC68K.Tests</RootNamespace>
     <FastMode Condition="'$(FastMode)' == ''">true</FastMode>
   </PropertyGroup>
