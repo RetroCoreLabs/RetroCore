@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added
+
+- Programs can write on a floppy. The card's own sequencer makes the bits, and each time a program is done writing the track goes
+  into the file: the sectors of a `.dsk`, `.do` or `.po` file, the bits and the checksum of a `.woz` file. A floppy put in
+  read-only is write protected (`AppleIIDiskWriteTests`).
+- The second Disk II drive. Only the selected drive turns, moves its head, reads and writes.
+- `SAVE` records on tape: a new or empty `.wav` file is a blank one.
+
 ### Changed
 
 - Sector images (`.dsk`, `.do`, `.po`) are now read through the real P6 sequencer too: on mount
@@ -14,8 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   them like a `.woz` disk. The byte shortcut that handed the boot code ready-made bytes is gone
   (`ReadNibble` deleted), and the sequencer now also runs with the drive empty. So every disk
   needs the P6 dump in the ROMs folder; without it a mount is refused with a plain message, and a
-  card built without it holds no disk. Every disk is mounted write protected (writing is not
-  modelled). `DiskIICard.MountDisk` lost its unused read-only parameter, and `CanReadWoz` is now
+  card built without it holds no disk. `DiskIICard.MountDisk` lost its unused read-only parameter, and `CanReadWoz` is now
   `HasSequencerRom`. Tests: `DiskIICardTests` reads through the real sequencer (the motor-off
   test now checks that no bytes come off a still disk); new
   `SectorImageTrack_HeadDownMidByte_FallsIntoStepWithinOneTurn`,

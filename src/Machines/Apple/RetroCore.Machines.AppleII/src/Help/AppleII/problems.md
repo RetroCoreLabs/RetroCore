@@ -10,7 +10,7 @@ The screen names the file and the folder where it looked. Put the file there, th
 
 ## "WRITE PROTECTED"
 
-Every floppy is write protected: writing to a floppy is not built yet.
+The floppy went in read-only, its file is marked read-only on your computer, or the `.woz` file says that the disk is protected.
 
 ## "?SYNTAX ERROR"
 

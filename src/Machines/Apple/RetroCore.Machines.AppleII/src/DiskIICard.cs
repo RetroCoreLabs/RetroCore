@@ -32,8 +32,15 @@ namespace RetroCore.Machines.AppleII
     /// machine (<see cref="DiskIISequencer"/>) is clocked twice per CPU cycle and builds the bytes
     /// from the read pulses, and every even address returns its data register. The sequencer is
     /// caught up to the CPU's cycle count on each card access, and it runs with an empty drive
-    /// too. Every disk is write protected: writing is not modelled yet (Nuget/BUGS.md), and
-    /// <c>.nib</c> images are not read.</para>
+    /// too. <c>.nib</c> images are not read.</para>
+    ///
+    /// <para><b>Writing</b>: in write mode the PROM goes round 16 states, eight for each bit. The highest bit of
+    /// the state is the write signal: it turns over at the end of the eight when the bit is a 1 (Sather,
+    /// "Understanding the Apple II", chapter 9, "The WRITE Sequence"). Each bit goes on the disk under the head,
+    /// and when the program leaves write mode the disk's saver puts the track into its file.</para>
+    ///
+    /// <para><b>Two drives</b>: only the selected one is on: its motor runs, its head moves, it reads and writes
+    /// (same chapter, "Drive Off/On and Drive Select").</para>
     ///
     /// <para>A card built with the boot ROM only (the first constructor) moves the head and the
     /// motor but cannot hold a disk; <see cref="MountDisk"/> and <see cref="MountWoz"/> refuse.</para>
@@ -56,26 +63,46 @@ namespace RetroCore.Machines.AppleII
 
         // Mechanism state.
         private int _phases;        // bit n = PHASE n energized
-        private int _quarterTrack;  // 0..139 (track = _quarterTrack / 4)
         private bool _motorOn;
         private int _drive;         // 0 = drive 1, 1 = drive 2
         private bool _q6, _q7;      // data-register latches
 
-        // The mounted disk (null when none), the CPU cycle the sequencer has been run up to,
+        // The CPU cycle the sequencer has been run up to,
         // the cycle the motor was switched off (the platter turns on for one second after, as
         // the drive's own timer keeps the motor powered) and the last byte the CPU wrote to the
         // card, which stands for the data bus when the sequencer loads its register.
-        private DiskIIWozDrive? _woz;
+        private readonly Drive[] _drives = { new Drive(), new Drive() };
         private long _lastCycle;
         private long _motorOffCycle = long.MinValue / 2;
         private byte _busByte;
 
         /// <summary>
+        /// The number of drives on the card.
+        /// </summary>
+        public const int DriveCount = 2;
+
+        /// <summary>
+        /// Puts what was written on a disk into its file.
+        /// </summary>
+        /// <param name="disk">The disk; it knows which tracks changed.</param>
+        public delegate void DiskSaver(WozImage disk);
+
+        // One drive: its head stays where it is when the other is selected.
+        private sealed class Drive
+        {
+            public DiskIIWozDrive? Disk;
+            public int QuarterTrack;        // 0..139 (track = QuarterTrack / 4)
+            public bool WriteProtected;
+            public DiskSaver? Saver;
+        }
+
+        /// <summary>
         /// Raised when the drive motor turns on or off — the host wires this to the drive "in use"
         /// lamp (lit while the motor spins, covering read and write, dark when idle).
         /// </summary>
+        /// <param name="drive">The drive, 0 or 1.</param>
         /// <param name="on"><c>true</c> when the motor is spinning.</param>
-        public delegate void MotorChangedHandler(bool on);
+        public delegate void MotorChangedHandler(int drive, bool on);
 
         /// <summary>
         /// Gives the CPU's cycle count, so the sequencer can be run up to the moment of an access.
@@ -139,20 +166,20 @@ namespace RetroCore.Machines.AppleII
         /// <inheritdoc/>
         public byte[]? ExpansionRom => null;
 
-        /// <summary>Current physical track the head is over (0..34).</summary>
-        public int Track => _quarterTrack / 4;
+        /// <summary>Current physical track the head of the selected drive is over (0..34).</summary>
+        public int Track => QuarterTrack / 4;
 
         /// <summary>Current half-track position (0..69).</summary>
-        public int HalfTrack => _quarterTrack / 2;
+        public int HalfTrack => QuarterTrack / 2;
 
         /// <summary>Current quarter-track position (0..139).</summary>
-        public int QuarterTrack => _quarterTrack;
+        public int QuarterTrack => _drives[_drive].QuarterTrack;
 
         /// <summary>True while the drive motor is spinning.</summary>
         public bool MotorOn => _motorOn;
 
         /// <summary>True when a disk image is mounted on drive 1.</summary>
-        public bool HasDisk => _woz != null;
+        public bool HasDisk => DiskIn(0) != null;
 
         /// <summary>
         /// True when the card holds the sequencer PROM, which every disk is read through.
@@ -160,9 +187,16 @@ namespace RetroCore.Machines.AppleII
         public bool HasSequencerRom => _sequencer != null;
 
         /// <summary>
-        /// The mounted disk's drive, or null when none is mounted.
+        /// The disk in drive 1, or null when it is empty.
         /// </summary>
-        public DiskIIWozDrive? WozDrive => _woz;
+        public DiskIIWozDrive? WozDrive => DiskIn(0);
+
+        /// <summary>
+        /// The disk in a drive.
+        /// </summary>
+        /// <param name="drive">The drive, 0 or 1.</param>
+        /// <returns>The turning disk, or null when the drive is empty.</returns>
+        public DiskIIWozDrive? DiskIn(int drive) => _drives[drive].Disk;
 
         /// <summary>
         /// The sequencer, or null on a card built without the P6 PROM.
@@ -170,7 +204,7 @@ namespace RetroCore.Machines.AppleII
         public DiskIISequencer? Sequencer => _sequencer;
 
         /// <summary>
-        /// Mounts a 5.25" sector image on drive 1, write protected, as the disk it stands for.
+        /// Mounts a 5.25" sector image on drive 1 as the disk it stands for. What is written stays in memory.
         /// </summary>
         /// <remarks>
         /// The image (a <c>.dsk</c>/<c>.do</c> DOS-order image or a <c>.po</c> ProDOS-order image,
@@ -200,15 +234,19 @@ namespace RetroCore.Machines.AppleII
         }
 
         /// <summary>
-        /// Mounts a <c>.woz</c> bit-stream disk on drive 1, write protected.
+        /// Puts a disk in a drive. What was written on the disk before it must be saved by then
+        /// (<see cref="SaveDisk"/>): its file may be closed.
         /// </summary>
         /// <param name="image">
         /// The parsed disk.
         /// </param>
+        /// <param name="drive">The drive, 0 or 1.</param>
+        /// <param name="writeProtected">True when the disk may not be written on. A <c>.woz</c> file can also say so itself.</param>
+        /// <param name="saver">Puts what is written into the disk's file, or null when it stays in memory.</param>
         /// <exception cref="InvalidOperationException">
         /// Thrown when the card was built without the sequencer PROM.
         /// </exception>
-        public void MountWoz(WozImage image)
+        public void MountWoz(WozImage image, int drive = 0, bool writeProtected = false, DiskSaver? saver = null)
         {
             if (image == null)
             {
@@ -220,24 +258,40 @@ namespace RetroCore.Machines.AppleII
             }
             // Run the sequencer up to now with the drive as it was, then put the disk in.
             CatchUp();
-            _woz = new DiskIIWozDrive(image, _cpuClockHz);
-            _woz.MoveHead(_quarterTrack);
+            Drive unit = _drives[drive];
+            unit.WriteProtected = writeProtected || image.WriteProtected;
+            unit.Saver = saver;
+            unit.Disk = new DiskIIWozDrive(image, _cpuClockHz);
+            unit.Disk.MoveHead(unit.QuarterTrack);
         }
 
         /// <summary>
-        /// Ejects the mounted image, leaving the drive empty.
+        /// Takes the disk out of a drive, after what was written on it is saved.
         /// </summary>
         /// <remarks>
-        /// <see cref="HasDisk"/> then reports <c>false</c>; the sequencer keeps running with no read
-        /// pulses until another disk is mounted.
+        /// The sequencer keeps running with no read pulses until another disk is mounted.
         /// </remarks>
-        public void Eject()
+        /// <param name="drive">The drive, 0 or 1.</param>
+        public void Eject(int drive = 0)
         {
-            if (_sequencer != null)
-            {
-                CatchUp();
-            }
-            _woz = null;
+            SaveDisk(drive);
+            _drives[drive].Disk = null;
+            _drives[drive].Saver = null;
+        }
+
+        /// <summary>
+        /// Saves what was written on a disk up to now. A program that leaves write mode has this done for it.
+        /// </summary>
+        /// <param name="drive">The drive, 0 or 1.</param>
+        public void SaveDisk(int drive)
+        {
+            if (_sequencer != null) CatchUp();
+            Save(_drives[drive]);
+        }
+
+        private static void Save(Drive unit)
+        {
+            if (unit.Disk != null) unit.Saver?.Invoke(unit.Disk.Image);
         }
 
         /// <inheritdoc/>
@@ -264,6 +318,7 @@ namespace RetroCore.Machines.AppleII
         /// </summary>
         public void Reset()
         {
+            Save(_drives[_drive]);
             _phases = 0;
             SetMotor(false);
             _drive = 0;
@@ -283,8 +338,22 @@ namespace RetroCore.Machines.AppleII
         {
             if (on == _motorOn) return;
             _motorOn = on;
-            MotorChanged?.Invoke(on);
+            MotorChanged?.Invoke(_drive, on);
         }
+
+        // The motor of the drive that was selected stops at once, and the other one's starts.
+        private void SelectDrive(int drive)
+        {
+            if (drive == _drive) return;
+            Save(_drives[_drive]);
+            if (_motorOn) MotorChanged?.Invoke(_drive, false);
+            _drive = drive;
+            if (_motorOn) MotorChanged?.Invoke(_drive, true);
+            MoveHead();
+        }
+
+        // The selected drive is on for one more second after its motor is switched off.
+        private bool IsDriveOn => _motorOn || _lastCycle < _motorOffCycle + _cpuClockHz;
 
         // Apply a soft-switch access and, on an even address, return the sequencer's data
         // register. Every access (read OR write) flips its switch.
@@ -307,21 +376,24 @@ namespace RetroCore.Machines.AppleII
                 case 0: case 1: case 2: case 3:
                 case 4: case 5: case 6: case 7:
                     SetPhase(reg >> 1, (reg & 1) != 0);
-                    _woz?.MoveHead(_quarterTrack);
                     break;
                 case 8:
                     if (_motorOn)
                     {
                         _motorOffCycle = _lastCycle;
+                        Save(_drives[_drive]);
                     }
                     SetMotor(false);
                     break;
-                case 9: SetMotor(true); break;
-                case 10: _drive = 0; break;
-                case 11: _drive = 1; break;
+                case 9: SetMotor(true); MoveHead(); break;
+                case 10: SelectDrive(0); break;
+                case 11: SelectDrive(1); break;
                 case 12: _q6 = false; break;   // Q6L — data shift
                 case 13: _q6 = true; break;    // Q6H — load (write)
-                case 14: _q7 = false; break;   // Q7L — read mode
+                case 14:                       // Q7L — read mode
+                    if (_q7) Save(_drives[_drive]);
+                    _q7 = false;
+                    break;
                 case 15: _q7 = true; break;    // Q7H — write mode
             }
 
@@ -335,7 +407,7 @@ namespace RetroCore.Machines.AppleII
         }
 
         // Run the disk and the sequencer from the last cycle run up to the CPU's cycle count now,
-        // two sequencer clocks per CPU cycle. A mounted disk turns while drive 1's motor is on, and
+        // two sequencer clocks per CPU cycle. The disk in the selected drive turns while the motor is on, and
         // for one second after it is switched off; the rest of the clocks, and every clock with
         // the drive empty, run with no read pulse.
         private void CatchUp()
@@ -349,7 +421,8 @@ namespace RetroCore.Machines.AppleII
             }
             long ticks = (now - _lastCycle) * 2;
             long spinTicks = 0;
-            if (_drive == 0 && _woz != null)
+            Drive unit = _drives[_drive];
+            if (unit.Disk != null)
             {
                 if (_motorOn)
                 {
@@ -362,13 +435,34 @@ namespace RetroCore.Machines.AppleII
                 }
             }
             DiskIISequencer sequencer = _sequencer!;
-            DiskIIWozDrive? drive = _woz;
-            for (long i = 0; i < spinTicks; i++)
+            // With magnet 1 on, the drive says its disk is write protected (Sather, "Head Positioning Commands").
+            bool isProtected = unit.WriteProtected || (_phases & 2) != 0;
+            if (_q7 && !isProtected)
             {
-                sequencer.Step(drive!.Clock(), _q6, _q7, true, _busByte);
+                Write(unit.Disk!, spinTicks);
+            }
+            else
+            {
+                for (long i = 0; i < spinTicks; i++)
+                {
+                    sequencer.Step(unit.Disk!.Clock(), _q6, _q7, isProtected, _busByte);
+                }
             }
             StepWithoutPulse(ticks - spinTicks);
             _lastCycle = now;
+        }
+
+        // Eight clocks of the sequencer make one bit: a 1 when its write signal, the highest bit of the state,
+        // turns over at the end of them.
+        private void Write(DiskIIWozDrive disk, long ticks)
+        {
+            DiskIISequencer sequencer = _sequencer!;
+            for (long i = 0; i < ticks; i++)
+            {
+                int before = sequencer.State;
+                sequencer.Step(false, _q6, true, false, _busByte);
+                if ((before & 7) == 7) disk.WriteBit(((before ^ sequencer.State) & 8) != 0);
+            }
         }
 
         // Clock the sequencer with the disk still: every input stays the same, so its next state
@@ -414,7 +508,13 @@ namespace RetroCore.Machines.AppleII
         {
             if (on) _phases |= 1 << phase;
             else _phases &= ~(1 << phase);
+            MoveHead();
+        }
 
+        private void MoveHead()
+        {
+            if (!IsDriveOn) return;
+            Drive unit = _drives[_drive];
             bool even = ((_phases >> 0) & 1) != ((_phases >> 2) & 1);    // one of 0 and 2 pulls
             bool odd = ((_phases >> 1) & 1) != ((_phases >> 3) & 1);     // one of 1 and 3 pulls
             if (!even && !odd) return;
@@ -426,9 +526,10 @@ namespace RetroCore.Machines.AppleII
             else if (!even) place = oddPlace;
             else place = evenPlace == 0 && oddPlace == 6 ? 7 : (evenPlace + oddPlace) / 2;
 
-            int way = (place - _quarterTrack) & 7;
+            int way = (place - unit.QuarterTrack) & 7;
             if (way == 4) return;
-            _quarterTrack = Math.Clamp(_quarterTrack + (way > 4 ? way - 8 : way), 0, QuarterTracks - 1);
+            unit.QuarterTrack = Math.Clamp(unit.QuarterTrack + (way > 4 ? way - 8 : way), 0, QuarterTracks - 1);
+            unit.Disk?.MoveHead(unit.QuarterTrack);
         }
     }
 }

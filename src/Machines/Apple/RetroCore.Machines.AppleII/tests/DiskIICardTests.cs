@@ -89,6 +89,7 @@ namespace RetroCore.Machines.AppleII.Tests
         {
             DiskIICard card = new DiskIICard(FakeBootRom());
             Assert.That(card.Track, Is.EqualTo(0));
+            card.ReadIo(MOTOR_ON, 0);
             card.ReadIo(PHASE1_ON, 0);   // half-track 0 → 1
             card.ReadIo(PHASE2_ON, 0);   // between the two magnets
             card.ReadIo(PHASE1_OFF, 0);  // half-track 2 = track 1
@@ -106,6 +107,7 @@ namespace RetroCore.Machines.AppleII.Tests
         {
             DiskIICard card = new DiskIICard(FakeBootRom());
 
+            card.ReadIo(MOTOR_ON, 0);
             card.ReadIo(PHASE1_ON, 0);
             Assert.That(card.QuarterTrack, Is.EqualTo(2), "track 0.50");
             card.ReadIo(PHASE2_ON, 0);
@@ -161,7 +163,7 @@ namespace RetroCore.Machines.AppleII.Tests
             // real drive cannot be longer than that.
             WozImage disk = WozImage.FromSectorImage(FakeDisk(), prodosOrder: false);
             Assert.That(disk.TrackCount, Is.EqualTo(DiskIIGcr.Tracks));
-            Assert.That(disk.WriteProtected, Is.True);
+            Assert.That(disk.WriteProtected, Is.False, "the file does not say; the mount does");
             for (int t = 0; t < disk.TrackCount; t++)
             {
                 Assert.That(disk.BitCount(t), Is.LessThanOrEqualTo(50_000), "track " + t);
@@ -188,7 +190,7 @@ namespace RetroCore.Machines.AppleII.Tests
             DiskIICard card = new DiskIICard(FakeBootRom());
             int events = 0;
             bool last = false;
-            card.MotorChanged += on => { events++; last = on; };
+            card.MotorChanged += (_, on) => { events++; last = on; };
 
             card.ReadIo(MOTOR_ON, 0);     // off → on : 1 event
             card.ReadIo(MOTOR_ON, 0);     // on → on  : no event

@@ -474,7 +474,7 @@ namespace RetroCore.Machines.AppleII.Tests
         // A DOS-order sector image as a WOZ 2 disk: each track is DiskIIGcr's nibbles, written the
         // way a drive writes them, sync bytes 10 bits long and every other byte 8; each track on
         // quarter tracks 4t - 1 to 4t + 1, as the WOZ reference maps a whole track.
-        internal static byte[] DiskToWoz(byte[] disk)
+        internal static byte[] DiskToWoz(byte[] disk, bool writeProtected = true)
         {
             byte[][] tracks = new byte[DiskIIGcr.Tracks][];
             int[] bitCounts = new int[DiskIIGcr.Tracks];
@@ -512,7 +512,7 @@ namespace RetroCore.Machines.AppleII.Tests
                     }
                 }
             }
-            return BuildWoz2(tracks, bitCounts, map, WozImage.DefaultBitTiming, writeProtected: true, withCrc: true);
+            return BuildWoz2(tracks, bitCounts, map, WozImage.DefaultBitTiming, writeProtected, withCrc: true);
         }
 
         // A WOZ 2 file: header, INFO (60 bytes), TMAP (160), TRKS (160 entries of 8, then the

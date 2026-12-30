@@ -182,7 +182,8 @@ namespace RetroCore.Machines.AppleII.Tests
             DiskIICard card = new DiskIICard(new byte[256]);
             for (byte reg = 1; reg < 8; reg += 2)
             {
-                card.ReadIo(reg, 0);
+                card.ReadIo(9, 0);       // motor on
+            card.ReadIo(reg, 0);
                 card.ReadIo((byte)(reg - 1), 0);
             }
             int halfTrack = card.HalfTrack;

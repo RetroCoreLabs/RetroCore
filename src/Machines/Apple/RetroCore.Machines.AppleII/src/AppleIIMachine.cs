@@ -10,6 +10,7 @@ using RetroCore.Abstractions;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Controllers;
 using RetroCore.Abstractions.Machines;
+using RetroCore.Abstractions.Storage;
 using RetroCore.Chips.Base;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.MOS6502;
@@ -17,6 +18,7 @@ using RetroCore.Machines.Base.Cassette;
 using RetroCore.Machines.Base.Help;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Scheduler;
+using RetroCore.Machines.Base.Storage;
 using RetroCore.SystemBus;
 
 namespace RetroCore.Machines.AppleII
@@ -152,82 +154,50 @@ namespace RetroCore.Machines.AppleII
 
         private DiskIICard? _diskII;
 
+        // The Disk II's name for the storage manager, which holds the files of its disks, and for the user.
+        private const string DiskSlot = "disk";
+
         /// <summary>
-        /// Mount a 5.25" disk image on a Disk II controller in slot 6, creating the
-        /// controller (with the real 341-0027 boot ROM resolved from the machine's
-        /// <c>ROMs</c> folder) on first use. Order is taken from the extension:
-        /// <c>.po</c> = ProDOS order, <c>.dsk</c>/<c>.do</c> = DOS 3.3 order.
+        /// Puts a disk of sectors, held in memory, in drive 1 of the Disk II in slot 6. The first disk also brings
+        /// the card, with its real ROMs from the machine's <c>ROMs</c> folder.
         /// </summary>
-        /// <remarks>
-        /// The sectors are turned into the bits a drive leaves on the disk and read through the
-        /// card's own sequencer PROM (341-0028, "P6"), as a <c>.woz</c> disk is, so that dump must
-        /// be in the ROMs folder too. Every disk is mounted write protected, whatever
-        /// <paramref name="readOnly"/> says, because writing to a disk is not modelled yet
-        /// (Nuget/BUGS.md). A missing ROM or a wrong-sized image is logged in plain words and
-        /// nothing is mounted.
-        /// </remarks>
         /// <param name="image">Raw 143,360-byte sector image.</param>
-        /// <param name="prodosOrder">True for ProDOS (<c>.po</c>) sector order.</param>
-        /// <param name="readOnly">The mount's read-only request; see the remarks.</param>
-        /// <returns><c>true</c> when mounted; <c>false</c> when a Disk II ROM could not be found or the image is not a sector image.</returns>
-        public bool LoadDisk(byte[] image, bool prodosOrder, bool readOnly = false)
-        {
-            if (image == null) return false;
-            WozImage disk;
-            try
-            {
-                disk = WozImage.FromSectorImage(image, prodosOrder);
-            }
-            catch (System.IO.InvalidDataException e)
-            {
-                RetroCore.Common.Logger.Log("[Apple II] " + e.Message, RetroCore.Common.Logger.LogLevel.Error);
-                return false;
-            }
-            return MountOnDiskII(disk);
-        }
+        /// <param name="prodosOrder">True for ProDOS (<c>.po</c>) sector order, false for DOS 3.3.</param>
+        /// <param name="readOnly">True for a write protected disk.</param>
+        /// <returns><c>true</c> when mounted; otherwise the reason is in the log.</returns>
+        public bool LoadDisk(byte[] image, bool prodosOrder, bool readOnly = false) =>
+            MountDiskData(0, prodosOrder ? "disk.po" : "disk.dsk", image, readOnly);
 
         /// <summary>
-        /// Mounts a <c>.woz</c> bit-stream disk on the Disk II in slot 6, write protected.
+        /// Puts a <c>.woz</c> bit-stream disk, held in memory, in drive 1 of the Disk II in slot 6.
         /// </summary>
-        /// <remarks>
-        /// A WOZ disk is read the way the hardware reads it, through the card's own sequencer
-        /// PROM (341-0028, "P6"), so that dump must be in the machine's ROMs folder beside the
-        /// boot ROM. Without it, or with a damaged or unsupported file, the error is logged in
-        /// plain words and nothing is mounted.
-        /// </remarks>
-        /// <param name="data">
-        /// The whole <c>.woz</c> file.
-        /// </param>
-        /// <returns>
-        /// <c>true</c> when mounted.
-        /// </returns>
-        public bool LoadWoz(byte[] data)
+        /// <param name="data">The whole <c>.woz</c> file.</param>
+        /// <returns><c>true</c> when mounted; otherwise the reason is in the log.</returns>
+        public bool LoadWoz(byte[] data) => MountDiskData(0, "disk.woz", data, readOnly: false);
+
+        private bool MountDiskData(int drive, string name, byte[] data, bool readOnly)
         {
-            if (data == null) return false;
-            WozImage image;
-            try
-            {
-                image = WozImage.Parse(data);
-            }
-            catch (System.IO.InvalidDataException e)
-            {
-                RetroCore.Common.Logger.Log("[Apple II] " + e.Message, RetroCore.Common.Logger.LogLevel.Error);
-                return false;
-            }
-            return MountOnDiskII(image);
+            _diskII?.SaveDisk(drive);
+            return data != null && data.Length != 0
+                && StorageManager.MountFromData(DiskSlot, drive, name, data, readOnly)
+                && DriveFile.Insert(StorageManager, DiskSlot, drive, readOnly, isProtected => InsertDisk(drive, isProtected), () => _diskII?.Eject(drive));
         }
 
-        // Put a disk in the slot-6 Disk II. Needs both Disk II ROMs: the boot ROM to start from the disk,
-        // the sequencer PROM to read it. The first disk also brings the card, and a card goes into its slot
-        // with the power off: the machine is switched off and on, and starts from the disk. After that a
-        // disk is changed while the program runs on.
-        private bool MountOnDiskII(WozImage disk)
+        private bool MountDiskFile(int drive, string path, bool readOnly)
+        {
+            _diskII?.SaveDisk(drive);
+            return DriveFile.Mount(StorageManager, DiskSlot, drive, path, readOnly, isProtected => InsertDisk(drive, isProtected), () => _diskII?.Eject(drive));
+        }
+
+        // Put the disk the storage manager holds in its drive. A WOZ disk is known by its header; otherwise it is
+        // a disk of sectors whose order the name tells (.po = ProDOS, .dsk/.do = DOS 3.3).
+        //
+        // The first disk also brings the card, and a card goes into its slot with the power off: the machine is
+        // switched off and on, and starts from the disk. After that a disk is changed while the program runs on.
+        private bool InsertDisk(int drive, bool readOnly)
         {
             bool cardIsNew = _diskII == null;
-            if (!EnsureDiskII())
-            {
-                return false;
-            }
+            if (!EnsureDiskII()) return false;
             if (!_diskII!.HasSequencerRom)
             {
                 RetroCore.Common.Logger.Log(
@@ -235,21 +205,33 @@ namespace RetroCore.Machines.AppleII
                     RetroCore.Common.Logger.LogLevel.Error);
                 return false;
             }
-            _diskII.MountWoz(disk);
+
+            DeviceInfo file = StorageManager.GetDeviceInfo(DiskSlot, drive)!;
+            byte[] data = StorageManager.ReadBlock(DiskSlot, drive, 0, (int)file.Size);
+            WozImage disk;
+            int[]? interleave = null;
+            try
+            {
+                if (WozImage.LooksLikeWoz(data))
+                {
+                    disk = WozImage.Parse(data);
+                }
+                else
+                {
+                    bool prodosOrder = file.FilePath.EndsWith(".po", System.StringComparison.OrdinalIgnoreCase);
+                    disk = WozImage.FromSectorImage(data, prodosOrder);
+                    interleave = prodosOrder ? DiskIIGcr.ProdosInterleave : DiskIIGcr.Dos33Interleave;
+                }
+            }
+            catch (System.IO.InvalidDataException e)
+            {
+                RetroCore.Common.Logger.Log("[Apple II] " + e.Message, RetroCore.Common.Logger.LogLevel.Error);
+                return false;
+            }
+
+            _diskII.MountWoz(disk, drive, readOnly, new DiskIISaver(StorageManager, DiskSlot, drive, interleave).Save);
             if (cardIsNew) ColdReset();
             return true;
-        }
-
-        // Mount any 5.25" disk file: a WOZ image by its header, otherwise a sector image whose order
-        // comes from the extension (.po = ProDOS, .dsk/.do = DOS 3.3).
-        private bool LoadDiskFile(byte[] bytes, string? name, bool readOnly)
-        {
-            if (WozImage.LooksLikeWoz(bytes))
-            {
-                return LoadWoz(bytes);
-            }
-            bool prodos = name != null && name.EndsWith(".po", System.StringComparison.OrdinalIgnoreCase);
-            return LoadDisk(bytes, prodos, readOnly);
         }
 
         // Create the slot-6 Disk II on first use, with the real boot ROM and, when its dump is
@@ -283,59 +265,53 @@ namespace RetroCore.Machines.AppleII
         // until the count had come back to where it was.
         private long ReadClock() => _ticksBeforePowerOn + DeviceScheduler!.CurrentTick;
 
-        // Declare the Disk II floppy slot (drive 1, slot 6). It takes sector images (.dsk/.do = DOS
+        // Declare the two drives of the Disk II in slot 6. They take sector images (.dsk/.do = DOS
         // 3.3 order, .po = ProDOS order) and WOZ bit-stream images (.woz); both are read through the
         // card's real sequencer PROM. Nibble images (.nib) are not read.
         private void RegisterStorageSlots()
         {
             Storage.RegisterSlot(
                 new RetroCore.Abstractions.Storage.StorageSlotDescriptor(
-                    "disk", RetroCore.Abstractions.Machines.MachineMediaType.Disks, 1,
-                    "Disk II drive 1 (slot 6)", new[] { ".dsk", ".do", ".po", ".woz" }),
-                mountHandler: (unit, stream, name, readOnly) =>
+                    DiskSlot, RetroCore.Abstractions.Machines.MachineMediaType.Disks, DiskIICard.DriveCount,
+                    "Disk II drive (slot 6)", new[] { ".dsk", ".do", ".po", ".woz" },
+                    unitLabels: new[] { "Drive 1", "Drive 2" }),
+                mountHandler: (unit, stream, name, readOnly) => MountDiskData(unit, name ?? "disk.dsk", ReadAllBytes(stream), readOnly),
+                mountFileHandler: MountDiskFile,
+                unmountHandler: unit =>
                 {
-                    byte[] bytes = ReadAllBytes(stream);
-                    if (bytes.Length == 0)
-                    {
-                        return false;
-                    }
-
-                    return LoadDiskFile(bytes, name, readOnly);
-                },
-                unmountHandler: _ =>
-                {
-                    _diskII?.Eject();
+                    DriveFile.Eject(StorageManager, DiskSlot, unit, () => _diskII?.Eject(unit));
                     return true;
                 },
-                isMountedHandler: _ => _diskII != null && _diskII.HasDisk);
+                isMountedHandler: unit => _diskII?.DiskIn(unit) != null);
+            Storage.SetMountNote(DiskSlot, unit => DriveFile.WriteProtectNote(StorageManager, DiskSlot, unit));
 
-            // The cassette port ($C020 TAPEOUT / $C060 TAPEIN). Insert runs the same LoadCassette the
-            // --tape flag and a dropped .wav run: a .wav is decoded as audio, a .cas is a raw payload
-            // the standard tape waveform is built around.
+            // The cassette port ($C020 TAPEOUT / $C060 TAPEIN). A .wav is played as sound; a .cas holds bytes, and
+            // the standard tape sound is built around them. A new or empty .wav is a blank tape, which is recorded
+            // on: the computer has no line that tells play from record, and a tape with something on it is never
+            // recorded over.
             Storage.RegisterSlot(
                 new RetroCore.Abstractions.Storage.StorageSlotDescriptor(
                     "tape", RetroCore.Abstractions.Machines.MachineMediaType.Tapes, 1,
-                    "Cassette", new[] { ".wav", ".cas" }),
-                mountHandler: (unit, stream, name, readOnly) =>
+                    "Cassette", new[] { ".wav", ".cas" }, allowsNewFile: true),
+                mountHandler: (_, stream, name, _) => LoadTape(ReadAllBytes(stream), name),
+                mountFileHandler: (_, path, readOnly) =>
                 {
-                    byte[] bytes = ReadAllBytes(stream);
-                    if (bytes.Length == 0)
-                    {
-                        return false;
-                    }
-                    bool isWav = name != null && name.EndsWith(".wav", System.StringComparison.OrdinalIgnoreCase);
-                    return LoadCassette(bytes, isWav);
+                    System.IO.FileInfo file = new System.IO.FileInfo(path);
+                    if (file.Exists && file.Length != 0) return LoadTape(System.IO.File.ReadAllBytes(path), path);
+                    if (IsWav(path)) return !readOnly && _cassette.RecordTo(path);
+                    RetroCore.Common.Logger.Log("[Apple II] A new tape must be a .wav file.", RetroCore.Common.Logger.LogLevel.Warning);
+                    return false;
                 },
                 unmountHandler: _ => _cassette.Eject(),
                 isMountedHandler: _ => _cassette.IsMounted);
         }
 
-        // Forward the Disk II motor on/off to the block manager's drive-active lamp. The slot id /
-        // unit must match the declared storage slot ("disk", unit 0) so the host lights that bay's LED.
-        private void OnDiskMotorChanged(bool on)
-        {
-            StorageManager.SetDriveActive("disk", 0, on);
-        }
+        private static bool IsWav(string? name) => name != null && name.EndsWith(".wav", System.StringComparison.OrdinalIgnoreCase);
+
+        private bool LoadTape(byte[] bytes, string? name) => bytes.Length != 0 && LoadCassette(bytes, IsWav(name));
+
+        // The lamp on the drive is lit while its motor is on.
+        private void OnDiskMotorChanged(int drive, bool on) => StorageManager.SetDriveActive(DiskSlot, drive, on);
 
         // Read a mount stream fully into a byte array (the Disk II card holds the whole image).
         private static byte[] ReadAllBytes(System.IO.Stream stream)
@@ -373,7 +349,7 @@ namespace RetroCore.Machines.AppleII
         }
 
         // Locate the real Disk II P6 sequencer PROM (341-0028, 256 bytes) in the machine's ROMs
-        // folder. Never made up: without the dump the card reads sector images only.
+        // folder. Never made up: without the dump the card holds no disk.
         private bool TryResolveDiskIISequencerRom(out byte[] rom)
         {
             rom = Array.Empty<byte>();
@@ -916,7 +892,7 @@ namespace RetroCore.Machines.AppleII
                     string path = a.Substring("--disk=".Length);
                     if (System.IO.File.Exists(path))
                     {
-                        LoadDiskFile(System.IO.File.ReadAllBytes(path), path, readOnly: false);
+                        Storage.MountFile(DiskSlot, 0, path, readOnly: false);
                     }
                 }
             }
@@ -951,7 +927,7 @@ namespace RetroCore.Machines.AppleII
                 || path.EndsWith(".po", StringComparison.OrdinalIgnoreCase)
                 || path.EndsWith(".woz", StringComparison.OrdinalIgnoreCase))
             {
-                return LoadDiskFile(System.IO.File.ReadAllBytes(path), path, readOnly: false);
+                return Storage.MountFile(DiskSlot, 0, path, readOnly: false);
             }
             return false;
         }
@@ -1135,6 +1111,7 @@ namespace RetroCore.Machines.AppleII
                 {
                     EnterStopped();
                 }
+                _cassette.SaveWhenSilent();
             }
             return executed;
         }
