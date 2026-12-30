@@ -32,7 +32,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void TapeSlot_IsListed_BesideTheDiskDrive()
         {
-            MachineBase machine = new AppleIIMachine();
+            MachineBase machine = new AppleIIPlusMachine();
 
             IReadOnlyList<StorageSlotDescriptor> slots = machine.GetStorageSlots();
 
@@ -56,7 +56,7 @@ namespace RetroCore.Machines.AppleII.Tests
             File.WriteAllBytes(path, new byte[] { 0xA9, 0x01, 0x60 });
             try
             {
-                AppleIIMachine apple = new AppleIIMachine();
+                AppleIIMachine apple = new AppleIIPlusMachine();
                 MachineBase machine = apple;
 
                 Assert.That(machine.IsMounted(TapeSlot, 0), Is.False, "no tape at power-on");
@@ -106,7 +106,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void ANewTape_MustBeSound()
         {
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = new AppleIIPlusMachine();
             string path = Path.Combine(Path.GetTempPath(), "RetroCoreA2TapeSlot-" + Guid.NewGuid().ToString("N") + ".cas");
             Assert.That(machine.Storage.MountFile(TapeSlot, 0, path, false), Is.False);
             Assert.That(File.Exists(path), Is.False);

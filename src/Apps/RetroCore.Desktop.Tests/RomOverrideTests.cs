@@ -27,7 +27,7 @@ namespace RetroCore.Desktop.Tests
     public sealed class RomOverrideTests
     {
         /// <summary>The machine type under test (Apple II declares ROM slots).</summary>
-        private static readonly Type MachineType = typeof(RetroCore.Machines.AppleII.AppleIIMachine);
+        private static readonly Type MachineType = typeof(RetroCore.Machines.AppleII.AppleIIPlusMachine);
 
         /// <summary>A unique temp machine-home per test.</summary>
         private string _home = string.Empty;

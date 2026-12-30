@@ -61,7 +61,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [TestCaseSource(nameof(Models))]
         public void ACard_IsReadAndWrittenInTheLastCycleOfTheInstruction(AppleIIModel model)
         {
-            AppleIIMachine machine = new AppleIIMachine(model);
+            AppleIIMachine machine = AppleIIBasic.Create(model);
             TimeNotingCard card = new TimeNotingCard(machine);
             machine.InstallCard(5, card);
             byte[] code = { 0xAD, 0xD0, 0xC0, 0x8D, 0xD1, 0xC0 };    // LDA $C0D0, STA $C0D1
@@ -218,7 +218,7 @@ namespace RetroCore.Machines.AppleII.Tests
         // A machine with a program that turns the speaker over each 508 cycles.
         private static AppleIIMachine Playing(AppleIIModel model)
         {
-            AppleIIMachine machine = new AppleIIMachine(model);
+            AppleIIMachine machine = AppleIIBasic.Create(model);
             machine.Cpu.TurboMode = true;
             WriteProgram(machine);
             return machine;

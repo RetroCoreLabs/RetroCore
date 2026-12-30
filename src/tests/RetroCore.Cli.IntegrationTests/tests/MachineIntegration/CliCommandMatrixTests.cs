@@ -60,18 +60,18 @@ public sealed class CliCommandMatrixTests
         typeof(Tiki100Machine),
         typeof(Dragon32Machine),
         typeof(AppleIMachine),
-        typeof(AppleIIMachine),
+        typeof(AppleIIPlusMachine),
         typeof(RiscV32BareMachine),
     };
 
     /// <summary>Demo machines available to the test matrix.</summary>
-    private static readonly string[] DemoMachines = { "tiki100", "dragon32", "appleii", "applei" };
+    private static readonly string[] DemoMachines = { "tiki100", "dragon32", "appleiiplus", "applei" };
 
     /// <summary>Machines that demonstrably HAVE an ISoundChip on the bus.</summary>
     private static readonly string[] MachinesWithSound = { "tiki100", "dragon32" };
 
     /// <summary>Machines that don't have an ISoundChip — sound.* must be Inactive.</summary>
-    private static readonly string[] MachinesWithoutSound = { "appleii", "applei" };
+    private static readonly string[] MachinesWithoutSound = { "appleiiplus", "applei" };
 
     // ───────────────────── Harness with capturing sink ──────────────────
 
@@ -331,7 +331,7 @@ public sealed class CliCommandMatrixTests
 
     [TestCase("tiki100")]
     [TestCase("dragon32")]
-    [TestCase("appleii")]
+    [TestCase("appleiiplus")]
     [TestCase("applei")]
     public void Machine_info_returns_detail_for_each_demo_machine(string id)
     {
@@ -343,7 +343,7 @@ public sealed class CliCommandMatrixTests
 
     [TestCase("tiki100")]
     [TestCase("dragon32")]
-    [TestCase("appleii")]
+    [TestCase("appleiiplus")]
     [TestCase("applei")]
     public void Machine_start_then_current_then_stop_round_trips(string id)
     {
@@ -365,7 +365,7 @@ public sealed class CliCommandMatrixTests
     // for the AppleI repair that landed 2026-05-17.
     [TestCase("tiki100")]
     [TestCase("dragon32")]
-    [TestCase("appleii")]
+    [TestCase("appleiiplus")]
     [TestCase("applei")]
     public void chip_list_emits_table_with_at_least_one_chip(string id)
     {
@@ -379,7 +379,7 @@ public sealed class CliCommandMatrixTests
 
     [TestCase("tiki100")]
     [TestCase("dragon32")]
-    [TestCase("appleii")]
+    [TestCase("appleiiplus")]
     [TestCase("applei")]
     [TestCase("riscv32-bare")]
     public void chip_info_succeeds_for_every_named_chip_on_each_machine(string id)
@@ -399,7 +399,7 @@ public sealed class CliCommandMatrixTests
 
     [TestCase("tiki100")]
     [TestCase("dragon32")]
-    [TestCase("appleii")]
+    [TestCase("appleiiplus")]
     [TestCase("applei")]
     [TestCase("riscv32-bare")]
     public void chip_ports_either_lists_registers_or_reports_no_map(string id)
@@ -887,7 +887,7 @@ public sealed class CliCommandMatrixTests
 
     [TestCase("tiki100")]
     [TestCase("dragon32")]
-    [TestCase("appleii")]
+    [TestCase("appleiiplus")]
     [TestCase("applei")]
     public void display_status_succeeds_on_every_machine(string id)
     {
@@ -921,7 +921,7 @@ public sealed class CliCommandMatrixTests
     // ══════════════════════════════════════════════════════════════════
 
     [Test]
-    public void Switching_from_tiki_to_appleii_deactivates_sound_module()
+    public void Switching_from_tiki_to_appleiiplus_deactivates_sound_module()
     {
         using Harness h = new Harness();
         h.Attach("tiki100");
@@ -929,7 +929,7 @@ public sealed class CliCommandMatrixTests
         Assert.That(r1.Success, Is.True);
 
         h.Ok("machine.stop");
-        h.Attach("appleii");
+        h.Attach("appleiiplus");
 
         ICommandResult r2 = h.Dispatch("sound.list");
         Assert.That(r2.Kind, Is.EqualTo(CommandResultKind.Inactive),
@@ -982,7 +982,7 @@ public sealed class CliCommandMatrixTests
 
     [TestCase("tiki100")]
     [TestCase("dragon32")]
-    [TestCase("appleii")]
+    [TestCase("appleiiplus")]
     [TestCase("applei")]
     public void Every_parameterless_active_command_dispatches_without_exception(string id)
     {

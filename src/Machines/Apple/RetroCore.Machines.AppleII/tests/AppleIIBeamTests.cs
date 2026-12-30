@@ -27,7 +27,7 @@ namespace RetroCore.Machines.AppleII.Tests
         // A machine at the start of a picture that shows low resolution, every block magenta.
         private static AppleIIMachine Magenta(AppleIIModel model)
         {
-            AppleIIMachine machine = new AppleIIMachine(model);
+            AppleIIMachine machine = AppleIIBasic.Create(model);
             for (uint a = 0x0400; a < 0x0800; a++) machine.Bus.WriteMemory(a, 0x11);
             machine.Bus.ReadMemory(0xC050);
             machine.Bus.ReadMemory(0xC056);
@@ -90,7 +90,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [TestCase(AppleIIModel.AppleIIe)]
         public void TextUnderGraphics_HasColoredEdges_AndTextModeHasNot(AppleIIModel model)
         {
-            AppleIIMachine machine = new AppleIIMachine(model);
+            AppleIIMachine machine = AppleIIBasic.Create(model);
             for (uint a = 0x0400; a < 0x0800; a++) machine.Bus.WriteMemory(a, 0xC9);     // I
             machine.Bus.ReadMemory(0xC053);
 
@@ -153,7 +153,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [TestCase(AppleIIModel.AppleIIe, 0, 24, 0x047F)]
         public void AnAddressThatNothingAnswers_ReadsTheByteOfTheDisplay(AppleIIModel model, int line, int cycle, int address)
         {
-            AppleIIMachine machine = new AppleIIMachine(model);
+            AppleIIMachine machine = AppleIIBasic.Create(model);
             machine.Memory.MainRam[address] = 0x5A;
             GoTo(machine, line, cycle);
 
@@ -168,7 +168,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [TestCase(160, 25, 0x0650)]
         public void InHighResolution_TheByteOfTheDisplayIsOfThatPage(int line, int cycle, int address)
         {
-            AppleIIMachine machine = new AppleIIMachine(AppleIIModel.AppleIIPlus);
+            AppleIIMachine machine = AppleIIBasic.Create(AppleIIModel.AppleIIPlus);
             machine.Bus.ReadMemory(0xC050);
             machine.Bus.ReadMemory(0xC053);
             machine.Bus.ReadMemory(0xC057);
@@ -182,7 +182,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void StatusOfTheIIe_HasTheKeyboardCharacterInTheLowBits()
         {
-            AppleIIMachine machine = new AppleIIMachine(AppleIIModel.AppleIIe);
+            AppleIIMachine machine = AppleIIBasic.Create(AppleIIModel.AppleIIe);
             machine.Keyboard.SetKeyboardInput((byte)'Q');
 
             Assert.That(machine.Bus.ReadMemory(0xC01A), Is.EqualTo(0x80 | 'Q'), "text is on");

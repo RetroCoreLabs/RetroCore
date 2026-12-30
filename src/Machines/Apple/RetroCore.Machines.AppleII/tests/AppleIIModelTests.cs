@@ -50,16 +50,6 @@ namespace RetroCore.Machines.AppleII.Tests
             Assert.That(AppleIIModelConfigs.For(AppleIIModel.AppleIIJPlus).Video, Is.EqualTo(AppleIIVideoModel.JPlus));
         }
 
-        [Test]
-        public void TryParse_AcceptsAliases()
-        {
-            Assert.That(AppleIIModelConfigs.TryParse("ii+", out AppleIIModel a), Is.True);
-            Assert.That(a, Is.EqualTo(AppleIIModel.AppleIIPlus));
-            Assert.That(AppleIIModelConfigs.TryParse("Enhanced", out AppleIIModel b), Is.True);
-            Assert.That(b, Is.EqualTo(AppleIIModel.AppleIIeEnhanced));
-            Assert.That(AppleIIModelConfigs.TryParse("nonsense", out _), Is.False);
-        }
-
         // ── Subclass wiring ─────────────────────────────────────────────────────
 
         [Test]

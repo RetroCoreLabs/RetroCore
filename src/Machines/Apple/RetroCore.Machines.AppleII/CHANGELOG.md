@@ -14,6 +14,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - The second Disk II drive. Only the selected drive turns, moves its head, reads and writes.
 - `SAVE` records on tape: a new or empty `.wav` file is a blank one.
 
+### Removed
+
+- The machine `appleii`: it was an Apple ][+ under another name. Use `appleiiplus`; the first model is `appleii-original`.
+
 ### Changed
 
 - Sector images (`.dsk`, `.do`, `.po`) are now read through the real P6 sequencer too: on mount

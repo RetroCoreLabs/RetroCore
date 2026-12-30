@@ -3,7 +3,7 @@
 <!--only: appleii-original-->
 The Apple II of 1977: a 6502 processor at 1 MHz, colour graphics, eight slots for cards and Integer BASIC in ROM.
 <!--end-->
-<!--only: appleii, appleiiplus, appleii-jplus, appleii-clone-->
+<!--only: appleiiplus, appleii-jplus, appleii-clone-->
 An Apple II with Applesoft BASIC in ROM: a 6502 processor at 1 MHz, colour graphics, eight slots for cards and a floppy drive.
 <!--end-->
 <!--only: appleiie, appleiie-enhanced-->

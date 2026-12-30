@@ -21,7 +21,7 @@ namespace RetroCore.Hosting.Abstractions
     /// </summary>
     public sealed class MachineCatalogueEntry
     {
-        /// <summary>Stable short identifier used in scripts and CLI commands (e.g. "tiki100", "appleii", "cpm80").</summary>
+        /// <summary>Stable short identifier used in scripts and CLI commands (e.g. "tiki100", "appleiiplus", "cpm80").</summary>
         public string Id { get; init; } = string.Empty;
 
         /// <summary>Human-readable name shown in selection UIs (e.g. "Tiki-100", "Apple II+").</summary>

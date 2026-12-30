@@ -13,7 +13,7 @@ Download `Apple_DOS_v3.3_1980_Apple.do` from the [Internet Archive](https://arch
 folder. Then in the console:
 
 ```
-machine.create appleii
+machine.create appleiiplus
 machine.mount disk "Apple_DOS_v3.3_1980_Apple.do"
 machine.run
 ```

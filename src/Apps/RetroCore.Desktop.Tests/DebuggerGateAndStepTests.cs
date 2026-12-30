@@ -51,7 +51,7 @@ namespace RetroCore.Desktop.Tests
         public void DebugGate_OffUntilPanelOpens_ThenOffAgain()
         {
             RetroCoreHost host = NewTrackedHost();
-            host.BootMachine("appleii");
+            host.BootMachine("appleiiplus");
 
             Assert.That(host.Engine.Debug.IsEnabled, Is.False, "gate should be off with no panel open");
 
@@ -70,7 +70,7 @@ namespace RetroCore.Desktop.Tests
         public void SingleStep_WhilePaused_AdvancesProgramCounter()
         {
             RetroCoreHost host = NewTrackedHost();
-            host.BootMachine("appleii");
+            host.BootMachine("appleiiplus");
 
             host.Engine.SetAutoRun(false);
 
@@ -99,7 +99,7 @@ namespace RetroCore.Desktop.Tests
         public void Breakpoint_AtCurrentPc_PausesEngineWhenRun()
         {
             RetroCoreHost host = NewTrackedHost();
-            host.BootMachine("appleii");
+            host.BootMachine("appleiiplus");
 
             host.Engine.Debug.EnableForPanel();
             host.Engine.SetAutoRun(false);
@@ -135,7 +135,7 @@ namespace RetroCore.Desktop.Tests
         public void DapTcp_EnableBindsPort_DisableReleases()
         {
             RetroCoreHost host = NewTrackedHost();
-            host.BootMachine("appleii");
+            host.BootMachine("appleiiplus");
 
             Assert.That(host.Engine.Debug.TcpPort, Is.EqualTo(0), "no TCP listener before enable");
 

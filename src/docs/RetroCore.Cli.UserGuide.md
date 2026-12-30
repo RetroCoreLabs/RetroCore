@@ -281,15 +281,15 @@ From inside the REPL:
 
 ```
 cli> machine.list
-┌──────────┬────────────────┬────────┬────────────────────┬───────┬─────────────────────┐
-│ Id       │ Display name   │ Family │ Vendor             │ Files │ Tags                │
-├──────────┼────────────────┼────────┼────────────────────┼───────┼─────────────────────┤
-│ applei   │ Apple I        │ 6502   │ Apple Computer     │ ok    │ micro, 6502, 1976   │
-│ appleii  │ Apple II       │ 6502   │ Apple Computer     │ ok    │ micro, 6502, 1977   │
-│ cpm80    │ CP/M 2.2       │ 8080   │ Digital Research   │ ok    │ 8080, cp/m          │
-│ cpmz80   │ Cpuville Z80   │ Z80    │ Cpuville           │ ok    │ z80, cp/m           │
-│ tiki100  │ TIKI-100       │ Z80    │ Tiki Data          │ ok    │ z80, cp/m, norwegian│
-└──────────┴────────────────┴────────┴────────────────────┴───────┴─────────────────────┘
+┌─────────────┬────────────────┬────────┬────────────────────┬───────┬─────────────────────┐
+│ Id          │ Display name   │ Family │ Vendor             │ Files │ Tags                │
+├─────────────┼────────────────┼────────┼────────────────────┼───────┼─────────────────────┤
+│ applei      │ Apple I        │ 6502   │ Apple Computer     │ ok    │ micro, 6502, 1976   │
+│ appleiiplus │ Apple ][+      │ 6502   │ Apple Computer     │ ok    │ micro, 6502, 1979   │
+│ cpm80       │ CP/M 2.2       │ 8080   │ Digital Research   │ ok    │ 8080, cp/m          │
+│ cpmz80      │ Cpuville Z80   │ Z80    │ Cpuville           │ ok    │ z80, cp/m           │
+│ tiki100     │ TIKI-100       │ Z80    │ Tiki Data          │ ok    │ z80, cp/m, norwegian│
+└─────────────┴────────────────┴────────┴────────────────────┴───────┴─────────────────────┘
 ```
 
 If an entry is missing, make sure:

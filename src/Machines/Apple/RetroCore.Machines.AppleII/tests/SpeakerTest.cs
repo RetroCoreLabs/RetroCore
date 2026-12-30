@@ -15,7 +15,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void ReadC030_TogglesSpeakerCone()
         {
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = new AppleIIPlusMachine();
             bool initial = machine.Speaker.ConeUp;
             machine.Bus.ReadMemory(0xC030);
             Assert.That(machine.Speaker.ConeUp, Is.Not.EqualTo(initial), "First $C030 read should toggle cone.");
@@ -26,7 +26,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void WriteC030_TogglesSpeakerCone()
         {
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = new AppleIIPlusMachine();
             bool initial = machine.Speaker.ConeUp;
             machine.Bus.WriteMemory(0xC030, 0);
             Assert.That(machine.Speaker.ConeUp, Is.Not.EqualTo(initial), "$C030 write should toggle cone same as read.");
@@ -86,7 +86,7 @@ namespace RetroCore.Machines.AppleII.Tests
                 Assert.Ignore(AppleIIFiles.Missing(romPath));
             }
 
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = new AppleIIPlusMachine();
             machine.LoadRomAutoDetect(System.IO.File.ReadAllBytes(romPath));
             machine.Reset();
 
@@ -134,7 +134,7 @@ namespace RetroCore.Machines.AppleII.Tests
                 Assert.Ignore(AppleIIFiles.Missing(romPath));
             }
 
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = new AppleIIPlusMachine();
             machine.LoadRomAutoDetect(System.IO.File.ReadAllBytes(romPath));
             machine.Reset();
 

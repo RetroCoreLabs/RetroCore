@@ -9,7 +9,7 @@ files are on the [Asimov archive](https://mirrors.apple2.org.za/ftp.apple.asimov
 which ROM.
 
 <!--=roms-->
-The program shows the file names, the sizes and the MD5 sums here. In the console: `machine.help appleii start`.
+The program shows the file names, the sizes and the MD5 sums here. In the console: `machine.help appleiiplus start`.
 <!--/-->
 
 The floppy drive needs two more files in the same folder, 256 bytes each:
@@ -19,13 +19,13 @@ The floppy drive needs two more files in the same folder, 256 bytes each:
 
 ## Start the machine
 
-Choose "<!--=name-->Apple II<!--/-->" in the machine list and press Start. In the console:
-<!--=start-->`machine.start appleii`<!--/-->.
+Choose "<!--=name-->Apple ][+<!--/-->" in the machine list and press Start. In the console:
+<!--=start-->`machine.start appleiiplus`<!--/-->.
 
 <!--only: appleii-original-->
 This model starts in the monitor, with the `*` sign. Ctrl+B and Enter start BASIC.
 <!--end-->
-<!--only: appleii, appleiiplus, appleii-jplus, appleii-clone, appleiie, appleiie-enhanced-->
+<!--only: appleiiplus, appleii-jplus, appleii-clone, appleiie, appleiie-enhanced-->
 BASIC is ready at once, with the `]` sign.
 <!--end-->
 

@@ -152,7 +152,7 @@ namespace RetroCore.Desktop.Tests
         public void AppleII_disk_classifies_as_mount_disk()
         {
             RetroCoreHost host = NewTrackedHost();
-            host.BootMachine("appleii");
+            host.BootMachine("appleiiplus");
             MachineBase? machine = host.Engine.CurrentMachine;
             Assert.That(machine, Is.Not.Null);
 

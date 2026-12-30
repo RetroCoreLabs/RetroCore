@@ -25,7 +25,7 @@ namespace RetroCore.Desktop
     /// Raised when the user picks a machine to boot from the gallery.
     /// </summary>
     /// <param name="machineId">
-    /// The chosen machine's catalogue id (for example <c>appleii</c> or <c>dragon32</c>).
+    /// The chosen machine's catalogue id (for example <c>appleiiplus</c> or <c>dragon32</c>).
     /// </param>
     public delegate void MachineChosenHandler(string machineId);
 

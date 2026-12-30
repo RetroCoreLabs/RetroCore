@@ -43,59 +43,14 @@ namespace RetroCore.Machines.AppleII
     ///   <item><description><c>$E000..$FFFF</c> — LC shared RAM or internal ROM (RESET vector at <c>$FFFC/$FFFD</c>).</description></item>
     /// </list>
     /// </summary>
-    [Machine(
-        CpuClockHz = AppleIIClock.CpuHz,
-        FolderName = "AppleII",
-        WindowTitle = "Apple ][ Emulator",
-        Description = "Apple II machine — 6502 CPU, 48 KB main RAM + 48 KB aux RAM (IIe), Language Card, internal ROM, soft switches, memory-mapped keyboard at $C000, text, low-resolution and high-resolution colour display.",
-        ScreenWidth = 560,
-        ScreenHeight = 192,
-        XFactor = 1,
-        YFactor = 2,
-        Id = "appleii",
-        DisplayName = "Apple II",
-        Family = "6502",
-        Vendor = "Apple Computer",
-        Tags = new[] { "micro", "6502", "1977", "diskii" })]
     [MediaDirectory(MachineMediaType.Firmware, "ROMs", "Apple II ROMs: the system ROM (Monitor / Applesoft / IIe) and the optional video character ROM")]
     [MediaDirectory(MachineMediaType.Disks, "Disks", "Floppy disk images (.dsk, .nib, .do, .po, .2mg, .woz)")]
     [MediaDirectory(MachineMediaType.Tapes, "Tapes", "Cassette tape files (.wav, .cas)")]
     [MediaDirectory(MachineMediaType.Programs, "Programs", "Apple II programs (.bas, .prg, .bin)")]
-    // ── ROM manifest (resolved by the generic RomManager at construction) ──
-    // The system ROM is REQUIRED — the Apple II cannot boot without it; a
-    // missing file is surfaced through MachineBase.RomReport so the host can
-    // tell the user exactly which file to drop into the ROMs folder. To pin a
-    // specific image, add its MD5 to the Md5 list (compute with
-    // RomManager.ComputeMd5); leaving it empty accepts any image of an
-    // expected size, which LoadRomAutoDetect then maps by length.
-    [MachineRom("system",
-        Required = true,
-        Description = "System ROM: 2 KB Monitor, 10 KB Applesoft, 12 KB BASIC+Monitor, 16 KB IIe, or 32 KB IIe Enhanced.",
-        Files = new[]
-        {
-            "apple.rom", "apple2o.rom", "apple2plus.rom", "appleII+.rom", "appleii+.rom",
-            "APPLE2.ROM", "apple2.rom", "appleII.rom",
-            "APPLE2E.ROM", "apple2e.rom", "appleIIe.rom",
-        },
-        Sizes = new[] { 0x0800, 0x2800, 0x3000, 0x4000, 0x8000 })]
-    // The video character ROM is OPTIONAL — without it the renderer uses the
-    // baked fallback glyphs. When present it gives authentic IIe glyphs +
-    // MouseText. 2 KB = primary only, 4 KB = 342-0265-A (primary + alternate).
-    [MachineRom("video",
-        Required = false,
-        Description = "Video character generator ROM (Apple IIe 342-0265-A). Optional — baked glyphs are used when absent.",
-        Files = new[]
-        {
-            "APPLE2E_VIDEO.ROM", "apple2e_video.rom",
-            "342-0265-A.bin", "342-0265.bin", "3420265A.bin",
-        },
-        Sizes = new[] { 0x0800, 0x1000 },
-        TestedMd5 = "9123fff3442c0e688cc6816be88dd4ab")]
     [MachineOption(Name = AppleIIMonitor.Option, Kind = MachineOptionKind.Enum, Default = AppleIIMonitor.Color, RequiresReset = false,
         Values = AppleIIMonitor.Values, ValueLabels = AppleIIMonitor.Labels,
         Description = "The monitor. A monochrome one shows every dot of the picture lit or dark, so 80-column text and double high resolution are sharp and colours become patterns of dots. In an .ini script: machine.start appleiie --args \"--monitor=green\".")]
-    [MachineHelp("AppleII")]
-    public class AppleIIMachine : MachineBase, IGraphicsMachine, IInputMachine, IVirtualKeyboardMachine, IAudioMachine, IConfigurableMachine, IScreenTextMachine
+    public abstract class AppleIIMachine : MachineBase, IGraphicsMachine, IInputMachine, IVirtualKeyboardMachine, IAudioMachine, IConfigurableMachine, IScreenTextMachine
     {
         private const int AudioSampleRate = 44100;
         private const string MonitorArg = "--" + AppleIIMonitor.Option + "=";
@@ -577,30 +532,9 @@ namespace RetroCore.Machines.AppleII
                 ? RetroCore.Keyboards.Apple.AppleKeyboards.AppleIIe()
                 : RetroCore.Keyboards.Apple.AppleKeyboards.AppleII();
 
-        /// <summary>
-        /// Parameterless constructor required by reflection-based machine discovery
-        /// (e.g., the generic graphics runner's <c>Activator.CreateInstance</c>).
-        /// Defaults to the Apple ][+ — the original NMOS-6502 silicon.
-        /// </summary>
-        public AppleIIMachine() : this(AppleIIModel.AppleIIPlus)
-        {
-        }
-
-        /// <summary>
-        /// Construct the machine by silicon variant (legacy entry point). NMOS
-        /// maps to the Apple ][+; <see cref="CpuLevel6502.CMOS_65C02"/> maps to the
-        /// Enhanced //e (the variant that shipped the 65C02). For precise control
-        /// use <see cref="AppleIIMachine(AppleIIModel)"/>.
-        /// </summary>
-        /// <param name="cpuLevel">Silicon variant.</param>
-        public AppleIIMachine(CpuLevel6502 cpuLevel)
-            : this(cpuLevel == CpuLevel6502.CMOS_65C02 ? AppleIIModel.AppleIIeEnhanced : AppleIIModel.AppleIIPlus)
-        {
-        }
-
         /// <summary>Construct a specific Apple II family member. Drives CPU, video model, soft-switch behaviour, keyboard, and ROM slots.</summary>
         /// <param name="model">The Apple II model to emulate.</param>
-        public AppleIIMachine(AppleIIModel model)
+        protected AppleIIMachine(AppleIIModel model)
             : this(AppleIIModelConfigs.For(model))
         {
         }

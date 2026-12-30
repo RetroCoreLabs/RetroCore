@@ -56,7 +56,7 @@ public sealed class RealMachineChipDiscoveryTests
         typeof(Tiki100Machine),
         typeof(Dragon32Machine),
         typeof(AppleIMachine),
-        typeof(AppleIIMachine),
+        typeof(AppleIIPlusMachine),
     };
 
     private sealed class Harness : IDisposable
@@ -363,9 +363,9 @@ public sealed class RealMachineChipDiscoveryTests
     public void AppleII_attaches_and_publishes_6502_cpu_tokens()
     {
         using Harness h = new Harness();
-        h.Start("appleii");
+        h.Start("appleiiplus");
 
-        Assert.That(h.Boot.Session.Current, Is.InstanceOf<AppleIIMachine>());
+        Assert.That(h.Boot.Session.Current, Is.InstanceOf<AppleIIPlusMachine>());
         IMachineAttachmentInfo info = h.AttachInfo!;
 
         Assert.That(info.CpuType, Is.Not.Null);
@@ -377,7 +377,7 @@ public sealed class RealMachineChipDiscoveryTests
     public void AppleII_chip_inventory_is_not_empty()
     {
         using Harness h = new Harness();
-        h.Start("appleii");
+        h.Start("appleiiplus");
         IMachineAttachmentInfo info = h.AttachInfo!;
 
         Assert.That(info.AllChips.Count, Is.GreaterThan(0),
@@ -396,7 +396,7 @@ public sealed class RealMachineChipDiscoveryTests
         Assert.That(h.Boot.Context.State.ContainsKey("chip:ISoundChip"), Is.True);
 
         h.Dispatch("machine.stop");
-        h.Start("appleii");
+        h.Start("appleiiplus");
 
         Assert.That(h.Boot.Context.State.ContainsKey("chip:ISoundChip"), Is.False,
             "previous machine's chip:ISoundChip token must clear on detach + new attach (AppleII has no ISoundChip)");

@@ -378,7 +378,7 @@ namespace RetroCore.Machines.AppleII.Tests
     {
         private static readonly Type[] ApplesoftModels =
         {
-            typeof(AppleIIMachine), typeof(AppleIIPlusMachine), typeof(AppleIIJPlusMachine),
+            typeof(AppleIIPlusMachine), typeof(AppleIIJPlusMachine),
             typeof(AppleIIeMachine), typeof(AppleIIeEnhancedMachine), typeof(AppleIICloneMachine),
         };
 

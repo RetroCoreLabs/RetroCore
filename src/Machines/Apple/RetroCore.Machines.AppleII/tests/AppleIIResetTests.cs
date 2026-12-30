@@ -22,7 +22,7 @@ namespace RetroCore.Machines.AppleII.Tests
         // The Monitor ROM of these tests starts at $0300, where there is no program.
         private static AppleIIMachine WithResetVector(AppleIIModel model)
         {
-            AppleIIMachine machine = new AppleIIMachine(model);
+            AppleIIMachine machine = AppleIIBasic.Create(model);
             byte[] monitor = new byte[0x0800];
             monitor[0x07FD] = 0x03;
             machine.LoadMonitorRom(monitor);
@@ -201,7 +201,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [TestCase(AppleIIModel.AppleIIe)]
         public void OnScreenKeyboard_HasAWorkingResetKey(AppleIIModel model)
         {
-            KeyboardLayout layout = ((IVirtualKeyboardMachine)new AppleIIMachine(model)).GetKeyboardLayout();
+            KeyboardLayout layout = ((IVirtualKeyboardMachine)AppleIIBasic.Create(model)).GetKeyboardLayout();
             for (int s = 0; s < layout.Sections.Count; s++)
             {
                 KeyboardSection section = layout.Sections[s];

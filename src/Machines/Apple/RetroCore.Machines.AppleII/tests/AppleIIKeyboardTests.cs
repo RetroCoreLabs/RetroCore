@@ -27,7 +27,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [TestCase(AppleIIModel.AppleIIJPlus)]
         public void II_EveryAddressOfAGroup_DoesTheSame(AppleIIModel model)
         {
-            AppleIIMachine machine = new AppleIIMachine(model);
+            AppleIIMachine machine = AppleIIBasic.Create(model);
             for (uint n = 0; n < 16; n++)
             {
                 machine.Keyboard.SetKeyboardInput((byte)'A');
@@ -52,7 +52,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [TestCase(AppleIIModel.AppleIIe)]
         public void GameInputs_AreThereTwice(AppleIIModel model)
         {
-            AppleIIMachine machine = new AppleIIMachine(model);
+            AppleIIMachine machine = AppleIIBasic.Create(model);
             machine.SoftSwitches.SetButton(1, true);
             machine.Bus.ReadMemory(0xC070);      // starts the paddle timers
             Assert.That(machine.Bus.ReadMemory(0xC06A) & 0x80, Is.EqualTo(0x80), "button 1");
@@ -68,7 +68,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [TestCase(AppleIIModel.AppleIIPlus, false)]
         public void AnyKeyDown_IsSetWhileAKeyIsDown(AppleIIModel model, bool shown)
         {
-            AppleIIMachine machine = new AppleIIMachine(model);
+            AppleIIMachine machine = AppleIIBasic.Create(model);
             IInputMachine input = machine;
 
             input.KeyDown(HostKey.A);
@@ -86,7 +86,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void AnyKeyDown_EndsAfterATypedCharacter()
         {
-            AppleIIMachine machine = new AppleIIMachine(AppleIIModel.AppleIIe);
+            AppleIIMachine machine = AppleIIBasic.Create(AppleIIModel.AppleIIe);
             ((IInputMachine)machine).TextInput('a');
             Assert.That(IsAnyKeyDown(machine), Is.True);
 
@@ -117,7 +117,7 @@ namespace RetroCore.Machines.AppleII.Tests
             for (int column = 0; column < 2; column++)
             {
                 bool shift = column == 1;
-                AppleIIMachine machine = new AppleIIMachine(AppleIIModel.AppleIIe);
+                AppleIIMachine machine = AppleIIBasic.Create(AppleIIModel.AppleIIe);
                 IInputMachine input = machine;
                 input.KeyDown(HostKey.LeftCtrl);
                 if (shift) input.KeyDown(HostKey.LeftShift);
@@ -134,7 +134,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [TestCase(HostKey.Oem7, false, '\'')]
         public void IIe_Control_LeavesTheOtherKeysAlone(HostKey key, bool shift, char character)
         {
-            AppleIIMachine machine = new AppleIIMachine(AppleIIModel.AppleIIe);
+            AppleIIMachine machine = AppleIIBasic.Create(AppleIIModel.AppleIIe);
             IInputMachine input = machine;
             input.KeyDown(HostKey.LeftCtrl);
             if (shift) input.KeyDown(HostKey.LeftShift);
@@ -149,7 +149,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void IIe_Control_WorksFromTheOnScreenKeyboard()
         {
-            AppleIIMachine machine = new AppleIIMachine(AppleIIModel.AppleIIe);
+            AppleIIMachine machine = AppleIIBasic.Create(AppleIIModel.AppleIIe);
             IInputMachine input = machine;
             input.KeyDown(HostKey.LeftCtrl);
             input.TextInput(']');
@@ -173,7 +173,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [TestCase(HostKey.D6, false, true, 0xB6)]
         public void II_ShiftAndControl_FollowItsTable(HostKey key, bool shift, bool control, int code)
         {
-            AppleIIMachine machine = new AppleIIMachine(AppleIIModel.AppleIIPlus);
+            AppleIIMachine machine = AppleIIBasic.Create(AppleIIModel.AppleIIPlus);
             IInputMachine input = machine;
             if (control) input.KeyDown(HostKey.LeftCtrl);
             if (shift) input.KeyDown(HostKey.LeftShift);

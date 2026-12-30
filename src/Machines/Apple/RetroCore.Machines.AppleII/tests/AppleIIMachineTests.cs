@@ -27,7 +27,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void Construct_DefaultCpuIsNMOS_BusAndCpuWired()
         {
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = new AppleIIPlusMachine();
 
             Assert.That(machine.MOS6502.CpuLevel, Is.EqualTo(CpuLevel6502.NMOS));
             Assert.That(machine.Bus, Is.Not.Null);
@@ -39,14 +39,14 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void Construct_CMOSVariant_IsRecorded()
         {
-            AppleIIMachine machine = new AppleIIMachine(CpuLevel6502.CMOS_65C02);
+            AppleIIMachine machine = new AppleIIeEnhancedMachine();
             Assert.That(machine.MOS6502.CpuLevel, Is.EqualTo(CpuLevel6502.CMOS_65C02));
         }
 
         [Test]
         public void Rom_IsWriteProtected()
         {
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = new AppleIIPlusMachine();
 
             // Writes via the bus into the ROM range are silently dropped — the
             // backing value must be unchanged regardless of what the auto-load
@@ -73,7 +73,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void Ram_IsReadWrite()
         {
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = new AppleIIPlusMachine();
 
             machine.Bus.WriteMemory(0x0300, 0x42);
             Assert.That(machine.Bus.ReadMemory(0x0300), Is.EqualTo((byte)0x42));
@@ -85,7 +85,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void Reset_ReadsPCFromMonitorResetVector()
         {
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = new AppleIIPlusMachine();
 
             // Build a minimal Monitor ROM whose $FFFC/$FFFD points at $FA00.
             byte[] monitor = new byte[0x0800];
@@ -105,7 +105,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void Run_RetiresInstructions_FromRamProgram()
         {
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = new AppleIIPlusMachine();
 
             // Monitor ROM vectors reset to $0300 so RAM program runs.
             byte[] monitor = new byte[0x0800];
@@ -141,7 +141,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void Run_HaltsOnJAM_AndEntersHaltedState()
         {
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = new AppleIIPlusMachine();
 
             byte[] monitor = new byte[0x0800];
             monitor[0x07FC] = 0x00;
@@ -161,7 +161,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void Run_ZeroMax_Noop()
         {
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = new AppleIIPlusMachine();
             long executed = machine.Run(0);
             Assert.That(executed, Is.EqualTo(0L));
             Assert.That(machine.RunState, Is.EqualTo(MachineRunState.Stopped));
@@ -170,14 +170,14 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void LoadMonitorRom_WrongSize_Throws()
         {
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = new AppleIIPlusMachine();
             Assert.Throws<ArgumentException>(() => machine.LoadMonitorRom(new byte[100]));
         }
 
         [Test]
         public void LoadSystemRom_LoadsInto_D000()
         {
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = new AppleIIPlusMachine();
             byte beforeF800 = machine.Ram.Memory[0xF800];  // whatever auto-load put there — may or may not be 0x00.
 
             byte[] system = new byte[0x2800];
@@ -205,7 +205,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void Cursor_ScreenCode60_RendersAsUniformBlock_NotBacktick()
         {
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = new AppleIIPlusMachine();
             machine.Reset();
 
             // Place the flashing-space cursor ($60) at row 0, column 0 — that
@@ -269,7 +269,7 @@ namespace RetroCore.Machines.AppleII.Tests
                 // 12 KB (0x3000) is one of the accepted system-ROM sizes.
                 File.WriteAllBytes(Path.Combine(romsDir, "apple.rom"), new byte[0x3000]);
 
-                IReadOnlyList<RomSlotResult> report = RomManager.Resolve(typeof(AppleIIMachine), null, root);
+                IReadOnlyList<RomSlotResult> report = RomManager.Resolve(typeof(AppleIIPlusMachine), null, root);
 
                 RomSlotResult system = FindSlot(report, "system");
                 RomSlotResult video = FindSlot(report, "video");
@@ -300,7 +300,7 @@ namespace RetroCore.Machines.AppleII.Tests
             Directory.CreateDirectory(Path.Combine(root, "ROMs"));
             try
             {
-                IReadOnlyList<RomSlotResult> report = RomManager.Resolve(typeof(AppleIIMachine), null, root);
+                IReadOnlyList<RomSlotResult> report = RomManager.Resolve(typeof(AppleIIPlusMachine), null, root);
 
                 RomSlotResult system = FindSlot(report, "system");
                 Assert.That(system.State, Is.EqualTo(RomSlotState.Missing));
@@ -324,7 +324,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void GetDeviceName_ReturnsChipName()
         {
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = new AppleIIPlusMachine();
             // The new canonical SystemBus returns the chip's Name property,
             // not the legacy conceptual region labels. Keyboard owns
             // $C000-$C01F (first-installed), soft switches own $C020-$C0FF,
@@ -341,7 +341,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void TraceClock_CountsTheCpusCycles()
         {
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = new AppleIIPlusMachine();
             ulong clock = machine.DebugBuses.Clock!();
             long cycles = machine.Cpu.TotalCycles;
 

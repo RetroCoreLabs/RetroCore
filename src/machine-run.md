@@ -128,7 +128,7 @@ above. The catalogue is the single source of truth for machine `Id`s.
 | Id | DisplayName | Folder |
 |---|---|---|
 | `applei`      | Apple I              | `RetroCore.Machines.AppleI` |
-| `appleii`     | Apple II             | `RetroCore.Machines.AppleII` |
+| `appleiiplus` | Apple ][+            | `RetroCore.Machines.AppleII` |
 | `atarist`     | Atari ST             | `RetroCore.Machines.AtariST` |
 | `cpm80`       | CP/M 80              | `RetroCore.Machines.CPM80` |
 | `cpmz80`      | CP/M Z80             | `RetroCore.Machines.CpmZ80` |

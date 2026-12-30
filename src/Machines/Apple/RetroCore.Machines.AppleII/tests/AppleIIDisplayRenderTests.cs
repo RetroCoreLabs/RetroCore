@@ -36,7 +36,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void NormalLetter_IsGlyphOnBlack_InverseLetter_IsGlyphCutFromWhite()
         {
-            AppleIIMachine m = new AppleIIMachine();
+            AppleIIMachine m = new AppleIIPlusMachine();
             m.Reset();
             for (int i = 0; i < 40; i++) m.Bus.WriteMemory((uint)(0x0400 + i), 0xA0); // clear row to spaces
             m.Bus.WriteMemory(0x0400, 0xC1);   // col 0: normal 'A'
@@ -61,7 +61,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void InverseSpace_IsSolidWhiteBlock()
         {
-            AppleIIMachine m = new AppleIIMachine();
+            AppleIIMachine m = new AppleIIPlusMachine();
             m.Reset();
             for (int i = 0; i < 40; i++) m.Bus.WriteMemory((uint)(0x0400 + i), 0xA0);
             m.Bus.WriteMemory(0x0400, 0x20);   // $20 = inverse space → solid block
@@ -78,7 +78,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void ReadTextScreen_ReadsTheInterleavedTextPage()
         {
-            AppleIIMachine m = new AppleIIMachine();
+            AppleIIMachine m = new AppleIIPlusMachine();
             m.Reset();
             m.Bus.WriteMemory(0x0400, 0xC1);
             m.Bus.WriteMemory(0x0401, 0x01);

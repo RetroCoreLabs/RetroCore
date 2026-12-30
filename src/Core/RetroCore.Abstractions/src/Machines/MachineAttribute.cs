@@ -120,7 +120,7 @@ namespace RetroCore.Abstractions.Machines
         /// <summary>Free-form human-readable description shown in machine pickers and documentation.</summary>
         public string Description { get; set; } = string.Empty;
 
-        /// <summary>Stable, short identifier used by the Cli machine catalogue (e.g. "tiki100", "appleii", "cpm80"). When empty, the catalogue falls back to <see cref="FolderName"/>.</summary>
+        /// <summary>Stable, short identifier used by the Cli machine catalogue (e.g. "tiki100", "appleiiplus", "cpm80"). When empty, the catalogue falls back to <see cref="FolderName"/>.</summary>
         public string Id { get; set; } = string.Empty;
 
         /// <summary>Human-readable name shown in selection UIs (e.g. "Tiki-100", "Apple II+"). When empty, the catalogue falls back to <see cref="WindowTitle"/>.</summary>

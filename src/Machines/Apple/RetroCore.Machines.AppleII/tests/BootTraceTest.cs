@@ -27,7 +27,7 @@ namespace RetroCore.Machines.AppleII.Tests
                 Assert.Ignore(AppleIIFiles.Missing(romPath));
             }
 
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = new AppleIIPlusMachine();
             machine.LoadRomAutoDetect(File.ReadAllBytes(romPath));
             machine.Reset();
 
@@ -79,7 +79,7 @@ namespace RetroCore.Machines.AppleII.Tests
                 Assert.Ignore(AppleIIFiles.Missing(romPath));
             }
 
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = new AppleIIPlusMachine();
             machine.LoadRomAutoDetect(File.ReadAllBytes(romPath));
             machine.Reset();
 
@@ -130,7 +130,7 @@ namespace RetroCore.Machines.AppleII.Tests
                 Assert.Ignore(AppleIIFiles.Missing(romPath));
             }
 
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = new AppleIIPlusMachine();
             machine.LoadRomAutoDetect(File.ReadAllBytes(romPath));
             machine.Reset();
 
@@ -153,7 +153,7 @@ namespace RetroCore.Machines.AppleII.Tests
                 Assert.Ignore(AppleIIFiles.Missing(romPath));
             }
 
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = new AppleIIPlusMachine();
             machine.LoadRomAutoDetect(File.ReadAllBytes(romPath));
             machine.Reset();
 
@@ -189,7 +189,7 @@ namespace RetroCore.Machines.AppleII.Tests
                 Assert.Ignore(AppleIIFiles.Missing(romPath));
             }
 
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = new AppleIIPlusMachine();
             machine.LoadRomAutoDetect(File.ReadAllBytes(romPath));
             machine.Reset();
 

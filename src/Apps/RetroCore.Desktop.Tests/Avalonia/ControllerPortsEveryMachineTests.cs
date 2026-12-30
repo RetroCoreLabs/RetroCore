@@ -61,7 +61,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 }),
                 // BBC: the names on the analogue port (Advanced User Guide figure 26.1).
                 new PortCase("BBC Model B", new[] { "joystick1", "joystick2" }, "joystick1", () => new RetroCore.Machines.BBCMicro.BBCMicroMachine("b")),
-                new PortCase("Apple II", new[] { "gameport" }, "gameport", () => new RetroCore.Machines.AppleII.AppleIIMachine()),
+                new PortCase("Apple II", new[] { "gameport" }, "gameport", () => new RetroCore.Machines.AppleII.AppleIIPlusMachine()),
                 new PortCase("CoCo 1", new[] { "right", "left" }, "right", () => new RetroCore.Machines.Coco.Coco1Machine()),
                 new PortCase("CoCo 2", new[] { "right", "left" }, "right", () => new RetroCore.Machines.Coco.Coco2Machine()),
                 new PortCase("CoCo 3", new[] { "right", "left" }, "right", () => new RetroCore.Machines.Coco.Coco3Machine()),
