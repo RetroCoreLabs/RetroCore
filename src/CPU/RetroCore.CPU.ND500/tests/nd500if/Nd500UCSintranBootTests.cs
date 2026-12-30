@@ -39,7 +39,7 @@
 //
 // LONG-RUNNING full-system boot - [Explicit]. Run with:
 //   dotnet test RetroCore.CPU.ND500.Tests --filter "FullyQualifiedName~Nd500UCSintranBoot"
-// The 75 MB SMD image is not a committed asset; the test Ignores when absent.
+// The 75 MB SMD image is in the test data folder (NdHardDisks); the test fails with its name when it is absent.
 // ============================================================================
 
 using System.IO;                    // Path/File - the gate summary file, see GateLine
@@ -60,35 +60,27 @@ namespace RetroCore.CPU.ND500.Tests
     [Category("ND500")]
     [Category("ND500IF")]
     [Category("Microword")]
-    // NOT [Explicit]: the NUnit3TestAdapter 3.17 in this repo refuses to select
-    // [Explicit] tests through `dotnet test --filter` ("no matching test cases"),
-    // so the gate below plays that role: the tests only run when the opt-in
-    // environment variable is set AND the SMD image exists; the normal suite
-    // reports them as Skipped (Ignored), never runs the multi-minute boot.
+    [Explicit("Long-running full-system boot: starts SINTRAN III L from the BIGDISK0 disk image with the ND-500 microcode CPU")]
     public class Nd500UCSintranBootTests
     {
-        /// <summary>Opt-in switch for the long boot run: set ND500UC_BOOT=1.</summary>
-        private static bool OptedIn =>
-            Environment.GetEnvironmentVariable("ND500UC_BOOT") == "1";
+        // THE PACK. A SINTRAN L pack is only of use here with the ND-500 monitor on it and with the 144-bit microcode this
+        // CPU runs: (SYSTEM)CONTROL-STORE:DATA of 147456 bytes (8192 words of 18 bytes). BIGDISK0-L.IMG has neither, so
+        // @nd-500 answers NO SUCH FILE NAME. BIGDISK0-L-2026.IMG has the monitor, but a control store of 262144 bytes:
+        // the 128-bit microcode of an ND-5800. BIGDISK0-L-CPUSTAT.IMG has both, and CPU-STAT for gate 5.
 
         // Same image + override convention as the functional-track harness.
         private static readonly string ImagePath =
-            Environment.GetEnvironmentVariable("RETROCORE_BIGDISK0L") ?? @"D:\BIGDISK0-L.IMG";
+            Environment.GetEnvironmentVariable("RETROCORE_BIGDISK0L") ?? Path.Combine(TestDataFiles.Folder("NdHardDisks"), "BIGDISK0-L-CPUSTAT.IMG");
 
-        // GATE 5 ONLY: the work pack that carries the user domain.
-        // Gates 1-4 run against the untouched July pack (D:\BIGDISK0-L-JULY.IMG)
-        // and MUST keep doing so - that pack is the measured baseline and nothing
-        // may be written to it. The domain pack is a COPY of it with
-        // (SYSTEM)CPU-STAT:DOM written in (38912 bytes / 17 pages, MD5
-        // F2C379BABAA14042BA823EE33DCCF651, byte-identical to
-        // D:\nd\500\FraTor\cpu-stat\cpu-stat.dom, verified by extracting it back
-        // out; pre-write snapshot kept at D:\BIGDISK0-L-CPUSTAT.PRE-DOM.bak).
-        // Overridable so the pack can move without touching the source.
+        // GATE 5 ONLY: the pack that carries the user program. By default the same pack as the other gates;
+        // RETROCORE_BIGDISK0L_DOM names another one, for a program that is not on it.
+        // (SYSTEM)CPU-STAT:DOM was written into this pack (38912 bytes, MD5 F2C379BABAA14042BA823EE33DCCF651, verified by
+        // extracting it back out).
         private static readonly string DomImagePath =
-            Environment.GetEnvironmentVariable("RETROCORE_BIGDISK0L_DOM") ?? @"D:\BIGDISK0-L-CPUSTAT.IMG";
+            Environment.GetEnvironmentVariable("RETROCORE_BIGDISK0L_DOM") ?? Path.Combine(TestDataFiles.Folder("NdHardDisks"), "BIGDISK0-L-CPUSTAT.IMG");
 
         /// <summary>The image THIS test wants. Gate 5 needs the pack that carries
-        /// (SYSTEM)CPU-STAT:DOM; every other gate keeps the baseline pack. Chosen by
+        /// the user program; every other gate uses <see cref="ImagePath"/>. Chosen by
         /// test name because the fixture mounts the image in <see cref="Setup"/>,
         /// before the test body runs.</summary>
         private static string ImageForCurrentTest()
@@ -147,7 +139,7 @@ namespace RetroCore.CPU.ND500.Tests
             }
             var r = _realCpu.regs;
             TestContext.Out.WriteLine(
-                $"[realcpu {label}] stopMode={r.stopMode} P=0x{r.P:X8} B=0x{r.B:X8} "
+                $"[realcpu {label}] stopMode={_realCpu.StopMode} P=0x{r.P:X8} B=0x{r.B:X8} "
                 + $"R=0x{r.R:X8} L=0x{r.L:X8} LL=0x{r.LL:X8} HL=0x{r.HL:X8}");
         }
 
@@ -493,12 +485,12 @@ namespace RetroCore.CPU.ND500.Tests
                     $"[gates {label}] lastDoubleFault: {_realCpu.LastDoubleFault ?? "(none)"}");
                 TestContext.Out.WriteLine(
                     $"[gates {label}] lastPageFault:   {_realCpu.LastPageFault ?? "(none)"}");
-                string stopReason = _realCpu.CpuRegisters.LastStopReason;
+                string stopReason = _realCpu.LastStopReason;
                 TestContext.Out.WriteLine(
                     $"[gates {label}] lastStopReason:  "
                     + (string.IsNullOrEmpty(stopReason) ? "(none)" : stopReason));
                 TestContext.Out.WriteLine(
-                    $"[gates {label}] lastFaultingPC:  0x{_realCpu.CpuRegisters.LastFaultingPC:X8}");
+                    $"[gates {label}] lastFaultingPC:  0x{_realCpu.LastFaultingPC:X8}");
             }
             if (_realCpu != null && _realCpu.DataValueTriggerPc != 0)
             {
@@ -829,23 +821,9 @@ namespace RetroCore.CPU.ND500.Tests
         [SetUp]
         public void Setup()
         {
-            if (!OptedIn)
-                Assert.Ignore(
-                    "Long-running SINTRAN boot - set ND500UC_BOOT=1 and RETROCORE_BIGDISK0L to a pack " +
-                    "with the ND-500 subsystem (e.g. D:\\BIGDISK0-L-JULY.IMG, copied from " +
-                    "F:\\ND\\SINTRAN-L - 2026\\HDD). BLOCKED 2026-08-18, byte-proven: every available " +
-                    "SINTRAN-L BIGDISK pack ships (SYSTEM)CONTROL-STORE:DATA that is byte-identical to " +
-                    "MICRO-5800-B30 - the 128-bit ND-5000 microcode (262144 = 16384 x 16 bytes, WA up to " +
-                    "$38E3). This SINTRAN-L is an ND-5800 installation: its CS download can never yield " +
-                    "the 144-bit CONT-STORE-10611 image the ND500 engine runs, so gates 2-3 (swapper " +
-                    "on the microword engine driven by THIS SINTRAN) are a hardware-model mismatch, not " +
-                    "a defect. Unblocking needs an ND500/1 SINTRAN distribution whose " +
-                    "CONTROL-STORE:DATA is the 10611 image. The 5015 download + parity-guarded engine " +
-                    "sync (NDBusND500IF.MicrowordMicroStart) are in place and measured working up to " +
-                    "the format check.");
             _imagePath = ImageForCurrentTest();
             if (!File.Exists(_imagePath))
-                Assert.Ignore($"SINTRAN SMD image not found at '{_imagePath}' - copy BIGDISK0-L.IMG there first. Skipping.");
+                Assert.Fail($"SINTRAN SMD image not found at '{_imagePath}'. " + TestDataFiles.ClosingSentence);
 
             Numeric.currentNumericPresentation = Numeric.NumericPresentation.Octal;
             Logger.SetLogLevel(Logger.LogLevel.Error);
@@ -857,7 +835,7 @@ namespace RetroCore.CPU.ND500.Tests
             // Keep the SMD controller: NDBusDeviceBase already records EVERY disc transfer
             // with position, word count and core address, and nothing has ever surfaced it.
             // place-domain has to read (SYSTEM)CPU-STAT:DOM - 19 pages, VERIFIED present and
-            // 57% non-zero on D:\BIGDISK0-L-CPUSTAT.IMG - so either that read happens and the
+            // 57% non-zero on BIGDISK0-L-CPUSTAT.IMG - so either that read happens and the
             // log names the core address it went to, or it never happens at all. Probing
             // candidate memory addresses cannot tell those apart; this can.
             _smd = _machine.CreateAndRegisterDevice("SMD", 0);
@@ -930,8 +908,7 @@ namespace RetroCore.CPU.ND500.Tests
                 _adapter = null!;
                 var realCpu = new RetroCore.CPU.ND500.CpuND500(
                     new RetroCore.CPU.ND500.Registers(),
-                    new Emulated.HW.Common.Chips.SystemBusAdapter(
-                        new Emulated.HW.Common.Memory.GenericMachineMemory(4 * 1024 * 1024)));
+                    new RetroCore.SystemBus.MachineBuilder().Memory().Ram(0, 4 * 1024 * 1024 - 1, "RAM").Build());
                 _bridge = _nd500if.AttachRealCpu(realCpu);
                 _realCpu = realCpu;
                 // The LOAD-SWAPPER comparison log. 4000 retired instructions is
@@ -1126,7 +1103,7 @@ namespace RetroCore.CPU.ND500.Tests
             else
             {
                 ControlStore bootCs = new ControlStore();
-                bootCs.LoadImage(Path.Combine(TestContext.CurrentContext.TestDirectory, "MC", "CONT-STORE-10611.DATA"));
+                bootCs.LoadImage(TestDataFiles.Require("Nd500Microcode", "CONT-STORE-10611.DATA"));
                 _adapter = _nd500if.AttachMicrowordCpu(new CpuND500UC(bootCs));
             }
 
@@ -1344,7 +1321,7 @@ namespace RetroCore.CPU.ND500.Tests
             // and failing to advance. Those need opposite fixes - one is a missing wake-up in
             // the message layer, the other is an instruction that never retires. stopMode is
             // the discriminator, and it costs one field read.
-            if ((_realCpu.regs.stopMode & RetroCore.CPU.Base.StopMode.WAIT) != 0)
+            if ((_realCpu.StopMode & RetroCore.CPU.Base.StopMode.WAIT) != 0)
                 _pcSampleWait++;
             else
                 _pcSampleRunning++;
@@ -1741,7 +1718,7 @@ namespace RetroCore.CPU.ND500.Tests
             // Expect near-identity if the pack carries the same 10611 revision;
             // the doc'd post-load patched words (ND-60.136.04A) may differ.
             ControlStore reference = new ControlStore();
-            reference.LoadImage(Path.Combine(TestContext.CurrentContext.TestDirectory, "MC", "CONT-STORE-10611.DATA"));
+            reference.LoadImage(TestDataFiles.Require("Nd500Microcode", "CONT-STORE-10611.DATA"));
             int diffs = 0;
             var cs = _adapter.Cpu.Cs;
             for (int w = 0; w < ControlStore.WordCount; w++)
@@ -1982,7 +1959,7 @@ namespace RetroCore.CPU.ND500.Tests
                 $"1B version = {sawVersion}, MON 377B announce written back = {sawAnnounce}");
 
             // ADJUDICATED AGAINST REAL SINTRAN (2026-08-18, carve answer
-            // E:\Dev\Ronny\ND500UC\docs\CARVE-ANSWER-REAL-SINTRAN-VS-HARNESS-REPLIES-2026-08-18.md).
+            // the ND500UC notes, CARVE-ANSWER-REAL-SINTRAN-VS-HARNESS-REPLIES-2026-08-18.md).
             // The old harness demanded 14B RESIWR here and FAILED - not because
             // SINTRAN skips RESIWR, but because it armed the capture AFTER `status`
             // and the whole delivery happens INSIDE `status`. With the window fixed,
@@ -2048,7 +2025,7 @@ namespace RetroCore.CPU.ND500.Tests
         //   b.24`), and SINTRAN replies to it only through 5ACTSWAPPER - "here
         //   is a new work order" - with KFLIP = 0 and NUMPA = 6 (carved from
         //   the NPL nucleus MP-P2-N500.NPL:2884, written up in
-        //   E:\Dev\Ronny\NDInsight\SINTRAN\ND500\CARVE-ANSWER-N5SWAP-FN5-SWAP-IN-2026-08-17.md
+        //   NDInsight, SINTRAN/ND500/CARVE-ANSWER-N5SWAP-FN5-SWAP-IN-2026-08-17.md
         //   addendum "the ND-100 reply protocol RESOLVED"). No ND-500 process =
         //   no work order = no reply, forever, by design. So "the engine keeps
         //   ticking on its own" is the WRONG gate; the right one is "every
@@ -2203,7 +2180,7 @@ namespace RetroCore.CPU.ND500.Tests
         // Everything before this gate drives SINTRAN's OWN ND-500 code (the
         // swapper). This gate places and runs a real user program that Norsk
         // Data shipped: (SYSTEM)CPU-STAT:DOM, 38912 bytes, dated 1990-10-18,
-        // Pascal source beside it at D:\nd\500\FraTor\cpu-stat\cpu-stat.pasc.
+        // Pascal source beside it at cpu-stat.pasc.
         // It makes ONE GetSystemInfo monitor call, prints ~12 lines with
         // writeln, then calls StopProgram - no console INPUT at all, so it
         // exercises the user-side MON round trip and terminal output with no
@@ -2216,7 +2193,7 @@ namespace RetroCore.CPU.ND500.Tests
         // "All information concerning a domain is stored in the domain file
         // itself, meaning that a description file is no longer necessary"
         // (ND Linker User Guide, ND-860289-2-EN:8499). Shown empirically too:
-        // D:\ND\c3\sintran_m\sintran_m.img is a production pack running four
+        // sintran_m.img is a production pack running four
         // :DOM domains with no description file anywhere on the volume. This
         // pack's own (SYSTEM)ND-500-MON-J:PROG is byte-identical to the carved
         // nd-500-mon-j04.prog, which carries the MON 60 handlers 160B
@@ -2229,7 +2206,7 @@ namespace RetroCore.CPU.ND500.Tests
         // behaviour is correct. Correctness evidence stays with the microcode
         // listing and the differential oracle.
         //
-        // Runs against D:\BIGDISK0-L-CPUSTAT.IMG (see DomImagePath), never the
+        // Runs against BIGDISK0-L-CPUSTAT.IMG (see DomImagePath), never the
         // July baseline pack.
         // ═══════════════════════════════════════════════════════════════════
         [Test]
@@ -2276,8 +2253,7 @@ namespace RetroCore.CPU.ND500.Tests
         {
             if (_bridge == null)
             {
-                Assert.Ignore("REAL-CPU lane only - set ND500UC_BOOT_REALCPU=1 (and the usual "
-                    + "ND500UC_BOOT=1 + RETROCORE_BIGDISK0L) to run this gate.");
+                Assert.Ignore("REAL-CPU lane only - set ND500UC_BOOT_REALCPU=1 to run this gate.");
             }
 
             BootAndLogin();
@@ -3311,7 +3287,7 @@ namespace RetroCore.CPU.ND500.Tests
             // "SWAPPING SPACE NOT AVAILABLE". An ND-500 process needs somewhere
             // to swap its segments, and a swap file is an INSTALLATION step, not
             // part of a SINTRAN distribution - neither this pack nor the
-            // production pack D:\ND\c3\sintran_m\sintran_m.img ships one.
+            // production pack sintran_m.img ships one.
             // (SYSTEM)SWAP-FILE:DATA is a 2000-page CONTIGUOUS file written onto
             // the work pack beforehand; DEFINE-SWAP-FILE requires exactly that:
             // "The file must be a contiguous file, and must be created before
@@ -3367,7 +3343,7 @@ namespace RetroCore.CPU.ND500.Tests
             // 0x08000E04 - exactly the cell cpu-stat reads - with 0x00000000. Every
             // mechanism works, so SINTRAN's answer genuinely IS zero, which for GSWSP
             // most likely means "no scratch segment available".
-            // See E:\Dev\Ronny\ND500UC\docs\MON422-RETURN-PATH-MEASURED-2026-08-20.md
+            // See the ND500UC notes, MON422-RETURN-PATH-MEASURED-2026-08-20.md
             //
             // SET-SYSTEM-PARAMETERS is in the authoritative bring-up list
             // (ND-30.003.007: LOAD-SWAPPER, START-SWAPPER, GIVE-N500-PAGES,
@@ -3599,7 +3575,7 @@ namespace RetroCore.CPU.ND500.Tests
             // monitor call 0422 at 0134066B - read out of a correct ND-100 disassembly
             // (the checked-in 030-S3SM5.asm is unusable: ND-500 mnemonics, 0-based file
             // offsets, half the file). See
-            // E:\Dev\Ronny\ND500UC\docs\R1-R4-SETTLED-GSWSP-IS-IMPLEMENTED-2026-08-20.md
+            // the ND500UC notes, R1-R4-SETTLED-GSWSP-IS-IMPLEMENTED-2026-08-20.md
             //
             // Two candidates remain for the zero answer:
             //   (b) the hand-off never reaches the worker at all;
@@ -3855,15 +3831,17 @@ namespace RetroCore.CPU.ND500.Tests
             //
             // Goes to a FILE, not TestContext.Out: NUnit buffers test output until
             // the test finishes and a crash mid-boot has destroyed a run's evidence
-            // before. Path via ND500UC_LOADLOG, else the scratch default below.
+            // before.
+            //
+            // Only when ND500UC_LOADLOG names a file: the log is not limited, and CPU-STAT alone, the smallest
+            // program, writes 480 MB.
             string loadLogPath = Environment.GetEnvironmentVariable("ND500UC_LOADLOG");
-            if (string.IsNullOrEmpty(loadLogPath))
+            bool writeLoadLog = !string.IsNullOrEmpty(loadLogPath);
+            if (writeLoadLog)
             {
-                loadLogPath = System.IO.Path.Combine(
-                    System.IO.Path.GetTempPath(), "nd500uc-place-domain-loadlog.txt");
+                _adapter.Cpu.StartLoadLog(loadLogPath);
+                TestContext.Out.WriteLine($"[gate5] LOAD LOG armed (uncapped) -> {loadLogPath}");
             }
-            _adapter.Cpu.StartLoadLog(loadLogPath);
-            TestContext.Out.WriteLine($"[gate5] LOAD LOG armed (uncapped) -> {loadLogPath}");
 
             int atPlace = ConsoleLength();
             // SAME DOMAIN KNOB AS THE Gate5R LANE [ND500_DOMAIN], added 2026-08-26.
@@ -3909,15 +3887,19 @@ namespace RetroCore.CPU.ND500.Tests
                 Type("");
                 placeDone = RunUntilAny(atPlace, 120_000, "N500:");
             }
-            _adapter.Cpu.StopLoadLog();
-            TestContext.Out.WriteLine(
-                $"[gate5] LOAD LOG closed: {_adapter.Cpu.LoadLogLines} lines -> {loadLogPath}");
+            if (writeLoadLog)
+            {
+                _adapter.Cpu.StopLoadLog();
+                TestContext.Out.WriteLine(
+                    $"[gate5] LOAD LOG closed: {_adapter.Cpu.LoadLogLines} lines -> {loadLogPath}");
+            }
 
             // A SECOND uncapped log across RUN. The THA trap-vector decision
             // (011625B "is the handler zero") fires while the program EXECUTES, not
             // while it is placed, so the place-domain window cannot show it. Same
             // format, separate file, so the two windows can be read independently.
-            string runLogPath = loadLogPath.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
+            string runLogPath = !writeLoadLog ? string.Empty
+                : loadLogPath.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
                 ? loadLogPath.Substring(0, loadLogPath.Length - 4) + "-run.txt"
                 : loadLogPath + "-run.txt";
 
@@ -3947,8 +3929,11 @@ namespace RetroCore.CPU.ND500.Tests
             // (domain header entry = 0x08000004, from our own disassembly of
             // cpu-stat.dom). The program prints its ~12 lines and calls
             // StopProgram, so the monitor comes back to N500: on its own.
-            _adapter.Cpu.StartLoadLog(runLogPath);
-            TestContext.Out.WriteLine($"[gate5] RUN LOG armed (uncapped) -> {runLogPath}");
+            if (writeLoadLog)
+            {
+                _adapter.Cpu.StartLoadLog(runLogPath);
+                TestContext.Out.WriteLine($"[gate5] RUN LOG armed (uncapped) -> {runLogPath}");
+            }
 
             int atRun = ConsoleLength();
             Type("run");
@@ -3994,9 +3979,12 @@ namespace RetroCore.CPU.ND500.Tests
             // Settle so any trailing output / stop record lands before capture.
             RunFor(5_000);
 
-            _adapter.Cpu.StopLoadLog();
-            TestContext.Out.WriteLine(
-                $"[gate5] RUN LOG closed: {_adapter.Cpu.LoadLogLines} lines -> {runLogPath}");
+            if (writeLoadLog)
+            {
+                _adapter.Cpu.StopLoadLog();
+                TestContext.Out.WriteLine(
+                    $"[gate5] RUN LOG closed: {_adapter.Cpu.LoadLogLines} lines -> {runLogPath}");
+            }
             string runText = ConsoleText().Substring(Math.Min(atRun, ConsoleText().Length));
             TestContext.Out.WriteLine("----- RUN console -----");
             TestContext.Out.WriteLine(runText);
@@ -4168,7 +4156,7 @@ namespace RetroCore.CPU.ND500.Tests
                 // SINTRAN processes it (SMCNO := 0x0112) and asks for a parameter-3
                 // write-back (inbound NUMPA = 0x0004). The announce is NOT the
                 // defect. See
-                // E:\Dev\Ronny\ND500UC\docs\MON422-RETURN-PATH-MEASURED-2026-08-20.md
+                // the ND500UC notes, MON422-RETURN-PATH-MEASURED-2026-08-20.md
                 //   010503B/010504B  the MOCALL entry (AD,PC B,AM#36 D,DP, PRF,START)
                 //   010530B-010536B  the stop-record writer: 010531B positions
                 //                    AL#20 at the message, 010532B ships P,

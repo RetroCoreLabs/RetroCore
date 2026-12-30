@@ -96,8 +96,7 @@ namespace RetroCore.CPU.ND500.Tests.nd500if
         public void Setup()
         {
             ControlStore cs = new ControlStore();
-            cs.LoadImage(System.IO.Path.Combine(
-                TestContext.CurrentContext.TestDirectory, "MC", "CONT-STORE-10611.DATA"));
+            cs.LoadImage(TestDataFiles.Require("Nd500Microcode", "CONT-STORE-10611.DATA"));
             _cpu = new CpuND500UC(cs);
             _mem = new ArrayMicroMemory(0x40000);
             _cpu.Memory = _mem;

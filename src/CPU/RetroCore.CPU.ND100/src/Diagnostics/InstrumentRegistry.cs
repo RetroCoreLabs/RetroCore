@@ -112,7 +112,7 @@ namespace RetroCore.CPU.ND100.Diagnostics
                 + "700 KB, against hundreds of megabytes for ND500UC_LOADLOG"),
 
             new Instrument("ND500UC_ITRACE_WINDOW", "ITRACE", InstrumentLane.Microword,
-                "CPU/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.cs",
+                "CPU/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.Diagnostics.cs",
                 "macro-instruction trace inside a P window (`lo-hi`, hex) - the MICROWORD "
                 + "counterpart of the functional lane's ND500_ITRACE_WINDOW, added because lane "
                 + "comparison at instruction level previously only worked in one direction. "
@@ -138,7 +138,7 @@ namespace RetroCore.CPU.ND100.Diagnostics
                 + "writes from all over the program and none from the routine under study)"),
 
             new Instrument("ND500UC_ITRACE_KEEPFIRST", "ITRACE", InstrumentLane.Microword,
-                "CPU/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.cs",
+                "CPU/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.Diagnostics.cs",
                 "set to 1 and the ring holds the EARLIEST rows then stops, instead of the latest. "
                 + "PAIR IT WITH ND500UC_ITRACE_ARM: armed at the last event two lanes agree on, the "
                 + "instructions that matter are the NEXT few hundred, and a last-N ring throws exactly "
@@ -159,7 +159,7 @@ namespace RetroCore.CPU.ND100.Diagnostics
                 + "withdrew a correct decode on the strength of it"),
 
             new Instrument("ND500UC_ITRACE_ARM", "ITRACE", InstrumentLane.Microword,
-                "CPU/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.cs",
+                "CPU/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.Diagnostics.cs",
                 "`hexPc:count` - hold ND500UC_ITRACE_WINDOW recording until that PC has been seen "
                 + "`count` times, then record normally. The trigger is counted BEFORE the window "
                 + "test, so it can arm on one address and watch a DIFFERENT range. ADDED because "
@@ -170,7 +170,7 @@ namespace RetroCore.CPU.ND100.Diagnostics
                 + "START rather than never, so a typo cannot masquerade as 'the trigger never fired'"),
 
             new Instrument("ND500UC_ITRACE_FRAMEWORDS", "ITRACE", InstrumentLane.Microword,
-                "CPU/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.cs",
+                "CPU/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.Diagnostics.cs",
                 "comma-separated HEX byte offsets from B whose words are captured on each "
                 + "ND500UC_ITRACE_WINDOW row - same name and meaning as the functional lane's knob, "
                 + "so the two traces diff line for line. A slot that cannot be translated prints "
@@ -204,16 +204,16 @@ namespace RetroCore.CPU.ND100.Diagnostics
                 + "value here - it is how 'no mapping' is encoded"),
 
             new Instrument("ND500UC_WALKTRAIL", "", InstrumentLane.Microword,
-                "CPU/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.cs",
+                "CPU/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.Diagnostics.cs",
                 "per-word trail of the MMS walker's decision words - operands, condition, both "
                 + "candidate successors and the one taken"),
 
             new Instrument("ND500UC_CAPTRAIL_FILE", "", InstrumentLane.Microword,
-                "CPU/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.cs",
+                "CPU/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.Diagnostics.cs",
                 "capability-table access trail to a file"),
 
             new Instrument("ND500UC_MISTAT15", "", InstrumentLane.Microword,
-                "CPU/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.cs",
+                "CPU/RetroCore.CPU.Microcode.ND500UC/src/Control1/Control1.cs",
                 "MISTAT bit-15 model switch (set to 0 to disable) - a behaviour knob, not a probe"),
 
             // ---- functional CPU (CpuND500) ------------------------------------------------
@@ -275,7 +275,7 @@ namespace RetroCore.CPU.ND100.Diagnostics
                 + "lane has its own: ND500UC_PHYSWATCH"),
 
             new Instrument("ND500UC_PHYSWATCH", "", InstrumentLane.Microword,
-                "CPU/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.cs",
+                "CPU/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.Diagnostics.cs",
                 "ND-500 PHYSICAL-address write watch for the MICROWORD lane - the other half of "
                 + "RETROCORE_ND500_PHYSWATCH_ADDRS, which only ever hooked the functional lane. "
                 + "Comma/space/semicolon-separated HEX physical BYTE addresses; ND500UC_PHYSWATCH_SPAN "
