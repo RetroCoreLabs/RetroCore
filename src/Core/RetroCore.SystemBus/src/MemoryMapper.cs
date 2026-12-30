@@ -17,7 +17,8 @@ namespace RetroCore.SystemBus
     /// attached to the bus, and routes reads/writes to whichever device claims
     /// the address (first-wins order by registration). Unmapped reads return
     /// <c>0xFF</c> to match the behaviour of most retro systems when the
-    /// address decoder isn't driven.
+    /// address decoder isn't driven. Which devices claim an address is asked once and kept in a
+    /// <see cref="DeviceMap"/>.
     ///
     /// <para>This is the "slow path" of <see cref="SystemBus"/> — the fast
     /// path (byte-array RAM/ROM regions) and the overlay path are checked
@@ -34,6 +35,8 @@ namespace RetroCore.SystemBus
         private readonly List<AccessWidthRule[]?> _widthRules = new();
         private int _devicesWithWidthRules;
         private bool _debuggingEnabled;
+        // Made again whenever a device comes, goes or moves; that is the only thing it depends on.
+        private DeviceMap _map;
 
         // Told when a device is installed or removed, or the per-access logging is switched: the
         // bus that owns this mapper then decides again whether its paged read windows may stay
@@ -44,6 +47,14 @@ namespace RetroCore.SystemBus
         /// Says that the device list or the per-access logging of a mapper has changed.
         /// </summary>
         internal delegate void MemoryMapperChanged();
+
+        /// <summary>
+        /// Makes a mapper with no devices.
+        /// </summary>
+        public MemoryMapper()
+        {
+            _map = new DeviceMap(_devices, _widthRules);
+        }
 
         /// <summary>
         /// True when an installed device declares access-width rules. The space asks
@@ -74,6 +85,8 @@ namespace RetroCore.SystemBus
             if (rules != null) _devicesWithWidthRules++;
             _deviceNames[name] = device;
             _namesByDevice[device] = name;
+            if (device is IMovableDevice movable) movable.AddressesChanged += MakeMap;
+            MakeMap();
             Logger.Log($"[MEMORY] Installed memory device {name} at ${device.StartAddress:X4}-${device.EndAddress:X4}", Logger.LogLevel.Device);
             Changed?.Invoke();
         }
@@ -92,6 +105,8 @@ namespace RetroCore.SystemBus
                 }
                 _deviceNames.Remove(name);
                 _namesByDevice.Remove(device);
+                if (device is IMovableDevice movable) movable.AddressesChanged -= MakeMap;
+                MakeMap();
                 Changed?.Invoke();
             }
         }
@@ -99,17 +114,7 @@ namespace RetroCore.SystemBus
         /// <summary>Read one byte, walking the device list. Returns <c>0xFF</c> for unmapped addresses.</summary>
         public byte Read(uint address)
         {
-            for (int i = 0; i < _devices.Count; i++)
-            {
-                IMemoryDevice device = _devices[i];
-                if (device.IsEnabled && device.IsMappedAddress(address))
-                {
-                    byte value = device.ReadByte(address);
-                    if (DebuggingEnabled)
-                        MemoryAccessed?.Invoke(address, value, false);
-                    return value;
-                }
-            }
+            if (TryRead(address, out byte value)) return value;
 
             if (DebuggingEnabled)
                 MemoryAccessed?.Invoke(address, 0xFF, false);
@@ -125,20 +130,15 @@ namespace RetroCore.SystemBus
         /// </summary>
         public bool TryRead(uint address, out byte value)
         {
-            for (int i = 0; i < _devices.Count; i++)
+            IMemoryDevice? device = _map.At(address).Answering();
+            if (device == null)
             {
-                IMemoryDevice device = _devices[i];
-                if (device.IsEnabled && device.IsMappedAddress(address))
-                {
-                    value = device.ReadByte(address);
-                    if (DebuggingEnabled)
-                        MemoryAccessed?.Invoke(address, value, false);
-                    return true;
-                }
+                value = 0xFF;
+                return false;
             }
-
-            value = 0xFF;
-            return false;
+            value = device.ReadByte(address);
+            if (_debuggingEnabled) MemoryAccessed?.Invoke(address, value, false);
+            return true;
         }
 
         /// <summary>
@@ -154,6 +154,18 @@ namespace RetroCore.SystemBus
         /// The device, or null.
         /// </returns>
         public IMemoryDevice? DeviceForWord(uint address) => OneDeviceFor(address, 2);
+
+        /// <summary>
+        /// The device that must see the word at an address as one access, or null when the word goes byte by byte.
+        /// </summary>
+        /// <param name="address">
+        /// The address of the first byte.
+        /// </param>
+        /// <returns>
+        /// The device, or null.
+        /// </returns>
+        internal IWordBusDevice? WordDeviceAt(uint address) =>
+            _map.At(address).HasWordDevice ? OneDeviceFor(address, 2) as IWordBusDevice : null;
 
         /// <summary>
         /// Attempt a 2-byte read as one call to the device that claims both bytes.
@@ -296,18 +308,9 @@ namespace RetroCore.SystemBus
         /// </returns>
         public bool TryPeek(uint address, out byte value)
         {
-            for (int i = 0; i < _devices.Count; i++)
-            {
-                IMemoryDevice device = _devices[i];
-                if (device.IsEnabled && device.IsMappedAddress(address))
-                {
-                    value = device.PeekByte(address);
-                    return true;
-                }
-            }
-
-            value = 0xFF;
-            return false;
+            IMemoryDevice? device = _map.At(address).Answering();
+            value = device == null ? (byte)0xFF : device.PeekByte(address);
+            return device != null;
         }
 
         /// <summary>
@@ -320,15 +323,18 @@ namespace RetroCore.SystemBus
         /// <returns>
         /// True when a read or write there would reach a device.
         /// </returns>
-        public bool IsAddressMapped(uint address)
-        {
-            for (int i = 0; i < _devices.Count; i++)
-            {
-                IMemoryDevice device = _devices[i];
-                if (device.IsEnabled && device.IsMappedAddress(address)) return true;
-            }
-            return false;
-        }
+        public bool IsAddressMapped(uint address) => _map.At(address).Answering() != null;
+
+        /// <summary>
+        /// True when a device claims <paramref name="address"/>, also one that is switched off.
+        /// </summary>
+        /// <param name="address">
+        /// The bus address to ask about.
+        /// </param>
+        /// <returns>
+        /// True when a device is built in there.
+        /// </returns>
+        internal bool HasDeviceAt(uint address) => !_map.At(address).IsEmpty;
 
         /// <summary>
         /// Check an access against the width rules of the device that claims its address, and
@@ -354,28 +360,18 @@ namespace RetroCore.SystemBus
         /// </returns>
         public bool AdmitsWidth(uint address, int widthBytes, bool isWrite)
         {
-            for (int i = 0; i < _devices.Count; i++)
+            IMemoryDevice? device = _map.At(address).Answering(out AccessWidthRule[]? rules);
+            if (device == null || rules == null) return true;
+            ulong offset = address - device.StartAddress;
+            for (int r = 0; r < rules.Length; r++)
             {
-                IMemoryDevice device = _devices[i];
-                if (device.IsEnabled && device.IsMappedAddress(address))
+                if (offset < rules[r].FirstOffset || offset > rules[r].LastOffset) continue;
+                if ((rules[r].Accepted & (AccessWidths)widthBytes) != 0) return true;
+                if (device is IWrongWidthAccessDevice wrongWidth)
                 {
-                    AccessWidthRule[]? rules = _widthRules[i];
-                    if (rules == null) return true;
-                    ulong offset = address - device.StartAddress;
-                    for (int r = 0; r < rules.Length; r++)
-                    {
-                        if (offset >= rules[r].FirstOffset && offset <= rules[r].LastOffset)
-                        {
-                            if ((rules[r].Accepted & (AccessWidths)widthBytes) != 0) return true;
-                            if (device is IWrongWidthAccessDevice wrongWidth)
-                            {
-                                wrongWidth.OnWrongWidthAccess(address, widthBytes, isWrite);
-                            }
-                            return false;
-                        }
-                    }
-                    return true;
+                    wrongWidth.OnWrongWidthAccess(address, widthBytes, isWrite);
                 }
+                return false;
             }
             return true;
         }
@@ -383,20 +379,7 @@ namespace RetroCore.SystemBus
         /// <summary>Write one byte to whichever device claims the address. Silently discarded for unmapped addresses.</summary>
         public void Write(uint address, byte value)
         {
-            for (int i = 0; i < _devices.Count; i++)
-            {
-                IMemoryDevice device = _devices[i];
-                if (device.IsEnabled && device.IsMappedAddress(address))
-                {
-                    device.WriteByte(address, value);
-                    if (DebuggingEnabled)
-                        MemoryAccessed?.Invoke(address, value, true);
-                    return;
-                }
-            }
-
-            if (DebuggingEnabled)
-                MemoryAccessed?.Invoke(address, value, true);
+            TryWrite(address, value);
         }
 
         /// <summary>
@@ -407,21 +390,10 @@ namespace RetroCore.SystemBus
         /// </summary>
         public bool TryWrite(uint address, byte value)
         {
-            for (int i = 0; i < _devices.Count; i++)
-            {
-                IMemoryDevice device = _devices[i];
-                if (device.IsEnabled && device.IsMappedAddress(address))
-                {
-                    device.WriteByte(address, value);
-                    if (DebuggingEnabled)
-                        MemoryAccessed?.Invoke(address, value, true);
-                    return true;
-                }
-            }
-
-            if (DebuggingEnabled)
-                MemoryAccessed?.Invoke(address, value, true);
-            return false;
+            IMemoryDevice? device = _map.At(address).Answering();
+            device?.WriteByte(address, value);
+            if (_debuggingEnabled) MemoryAccessed?.Invoke(address, value, true);
+            return device != null;
         }
 
         /// <summary>Enable a previously installed device. Used for runtime ROM/RAM banking — disabled devices are skipped during address decode.</summary>
@@ -492,35 +464,22 @@ namespace RetroCore.SystemBus
         /// </returns>
         private IMemoryDevice? OneDeviceFor(uint address, int widthBytes)
         {
-            if (DebuggingEnabled)
+            if (_debuggingEnabled) return null;
+            DeviceMap map = _map;
+            DeviceClaim claim = map.At(address);
+            IMemoryDevice? device = claim.Answering();
+            if (device == null) return null;
+            for (uint k = 1; k < (uint)widthBytes; k++)
             {
-                return null;
+                uint next = address + k;
+                if (next < address) return null;
+                DeviceClaim other = map.At(next);
+                // Mostly the same devices; else the one that answers there must still be this one.
+                if (!ReferenceEquals(other, claim) && !ReferenceEquals(other.Answering(), device)) return null;
             }
-            for (int i = 0; i < _devices.Count; i++)
-            {
-                IMemoryDevice device = _devices[i];
-                if (device.IsEnabled && device.IsMappedAddress(address))
-                {
-                    for (uint k = 1; k < (uint)widthBytes; k++)
-                    {
-                        uint next = address + k;
-                        if (next < address || !device.IsMappedAddress(next))
-                        {
-                            return null;
-                        }
-                        for (int j = 0; j < i; j++)
-                        {
-                            IMemoryDevice earlier = _devices[j];
-                            if (earlier.IsEnabled && earlier.IsMappedAddress(next))
-                            {
-                                return null;
-                            }
-                        }
-                    }
-                    return device;
-                }
-            }
-            return null;
+            return device;
         }
+
+        private void MakeMap() => _map = new DeviceMap(_devices, _widthRules);
     }
 }

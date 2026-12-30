@@ -692,12 +692,7 @@ namespace RetroCore.SystemBus
                 ref readonly FastMemoryRange range = ref FastRanges[i];
                 if (address >= range.StartAddress && address <= range.EndAddress) return true;
             }
-            IReadOnlyList<IMemoryDevice> devices = SlowMapper.GetDevices();
-            for (int i = 0; i < devices.Count; i++)
-            {
-                if (devices[i].IsMappedAddress(address)) return true;
-            }
-            return false;
+            return SlowMapper.HasDeviceAt(address);
         }
 
         /// <summary>Snapshot of the devices currently installed in this space, in registration order. Used by <c>chip.list</c> to label each chip with its space.</summary>

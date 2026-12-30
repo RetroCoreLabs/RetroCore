@@ -84,7 +84,7 @@ namespace RetroCore.SystemBus.Tests
 
         public string ChipType => "test";
 
-        public virtual bool IsEnabled { get; set; } = true;
+        public bool IsEnabled { get; set; } = true;
 
         public uint StartAddress { get; private set; }
 
@@ -138,46 +138,20 @@ namespace RetroCore.SystemBus.Tests
         protected ushort NextWord(uint address) => (ushort)(address * 5 + _count++);
     }
 
-    // Tells the bus when it is switched on or off or gets another address.
-    internal class TellingRuleChip : RuleChip, IPagedMemoryDevice
+    // Tells the bus when it gets another address.
+    internal class TellingRuleChip : RuleChip, IMovableDevice
     {
-        private bool _isEnabled = true;
-
         public TellingRuleChip(RuleNotes notes, string name, uint start, uint end, RuleShape shape)
             : base(notes, name, start, end, shape)
         {
         }
 
-        public event ChipEnabledChangedHandler? EnabledChanged;
-
-        public override bool IsEnabled
-        {
-            get => _isEnabled;
-            set
-            {
-                _isEnabled = value;
-                EnabledChanged?.Invoke();
-            }
-        }
-
-        public int DirectPageShift => 12;
-
-        public uint DirectAddressMask => 0;
-
-        public uint DirectLastAddress => 0;
-
-        public byte[]?[] DirectReadPages => Array.Empty<byte[]?>();
-
-        public int[] DirectReadPageBase => Array.Empty<int>();
-
-        public byte[]?[] DirectWritePages => Array.Empty<byte[]?>();
-
-        public int[] DirectWritePageBase => Array.Empty<int>();
+        public event AddressesChangedHandler? AddressesChanged;
 
         public override void MoveTo(uint start)
         {
             base.MoveTo(start);
-            EnabledChanged?.Invoke();
+            AddressesChanged?.Invoke();
         }
     }
 

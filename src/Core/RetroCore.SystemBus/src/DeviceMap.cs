@@ -1,0 +1,137 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using RetroCore.Abstractions.Chips;
+
+namespace RetroCore.SystemBus
+{
+    /// <summary>
+    /// Says for each address which devices of a <see cref="MemoryMapper"/> claim it, without asking them again.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The addresses lie in pages of 4 KB. The first access to a page asks every device about each of its addresses,
+    /// and the page keeps the answers. A page holds one entry when all its addresses are claimed by the same devices,
+    /// and more only when they differ, so a device with much memory costs next to nothing.
+    /// </para>
+    /// <para>
+    /// A map belongs to one list of devices and its answers never change: the mapper makes a new one when a device is
+    /// added, removed or moved. Whether a device is enabled is not in it; that is asked at each access.
+    /// </para>
+    /// </remarks>
+    internal sealed class DeviceMap
+    {
+        private readonly IMemoryDevice[] _devices;
+        private readonly AccessWidthRule[]?[] _widthRules;
+        private readonly DeviceClaim[]?[]?[] _regions = new DeviceClaim[]?[1 << 32 - RegionShift][];
+        // Every group of devices found so far. Whoever makes a page holds the lock on it.
+        private readonly List<DeviceClaim> _claims = new List<DeviceClaim> { DeviceClaim.Nobody };
+
+        private const int PageShift = 12;
+        private const int PageBytes = 1 << PageShift;
+        private const int RegionShift = 22;
+        private const uint PagesInRegion = 1u << RegionShift - PageShift;
+
+        /// <summary>
+        /// Makes an empty map for the devices a mapper has now.
+        /// </summary>
+        /// <param name="devices">
+        /// The devices, in the order in which they are asked.
+        /// </param>
+        /// <param name="widthRules">
+        /// The access-width rules of each device, or null for one that has none.
+        /// </param>
+        public DeviceMap(List<IMemoryDevice> devices, List<AccessWidthRule[]?> widthRules)
+        {
+            _devices = devices.ToArray();
+            _widthRules = widthRules.ToArray();
+        }
+
+        /// <summary>
+        /// The devices that claim an address.
+        /// </summary>
+        /// <param name="address">
+        /// The bus address.
+        /// </param>
+        /// <returns>
+        /// The devices, with none of them for an address nobody claims.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public DeviceClaim At(uint address)
+        {
+            DeviceClaim[]?[]? region = _regions[address >> RegionShift];
+            if (region != null)
+            {
+                DeviceClaim[]? page = region[address >> PageShift & (PagesInRegion - 1)];
+                if (page != null) return page[address & (uint)(page.Length - 1)];
+            }
+            return AtNewPage(address);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private DeviceClaim AtNewPage(uint address)
+        {
+            lock (_claims)
+            {
+                DeviceClaim[]?[] region = _regions[address >> RegionShift] ??= new DeviceClaim[]?[PagesInRegion];
+                DeviceClaim[] page = Shortened(MakePage(address & ~(uint)(PageBytes - 1)));
+                region[address >> PageShift & (PagesInRegion - 1)] = page;
+                return page[address & (uint)(page.Length - 1)];
+            }
+        }
+
+        // The devices are asked one after the other, so each entry gets them in their order.
+        private DeviceClaim[] MakePage(uint first)
+        {
+            DeviceClaim[] page = new DeviceClaim[PageBytes];
+            Array.Fill(page, DeviceClaim.Nobody);
+            for (int d = 0; d < _devices.Length; d++)
+            {
+                IMemoryDevice device = _devices[d];
+                DeviceClaim before = DeviceClaim.Nobody;
+                DeviceClaim? after = null;
+                for (uint i = 0; i < PageBytes; i++)
+                {
+                    if (!device.IsMappedAddress(first + i)) continue;
+                    if (after == null || !ReferenceEquals(page[i], before))
+                    {
+                        before = page[i];
+                        after = With(before, device, _widthRules[d]);
+                    }
+                    page[i] = after;
+                }
+            }
+            return page;
+        }
+
+        private DeviceClaim With(DeviceClaim before, IMemoryDevice device, AccessWidthRule[]? widthRules)
+        {
+            for (int i = 0; i < _claims.Count; i++)
+            {
+                if (_claims[i].IsWith(before, device)) return _claims[i];
+            }
+            DeviceClaim claim = new DeviceClaim(before, device, widthRules);
+            _claims.Add(claim);
+            return claim;
+        }
+
+        // Half a page is enough when the other half is the same, and so on down to one entry.
+        private static DeviceClaim[] Shortened(DeviceClaim[] page)
+        {
+            int length = page.Length;
+            while (length > 1 && page.AsSpan(0, length / 2).SequenceEqual(page.AsSpan(length / 2, length / 2)))
+            {
+                length /= 2;
+            }
+            if (length == page.Length) return page;
+            return page[..length];
+        }
+    }
+}
