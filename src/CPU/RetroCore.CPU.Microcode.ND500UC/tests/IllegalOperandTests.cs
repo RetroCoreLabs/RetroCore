@@ -88,6 +88,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [TestCase(new byte[] { 0xFC, 0x69, 0x42, 0xCC, 1, 2, 3, 4, 5, 6, 7, 8, 0x42 }, Description = "ADD3, the second operand")]
         [TestCase(new byte[] { 0xFC, 0x69, 0x42, 0x42, 0x05 }, Description = "ADD3, the third operand")]
         [TestCase(new byte[] { 0xFC, 0x69, 0x42, 0x42, 0xF2, 0xD1 }, Description = "ADD3 to DESC of a register")]
+        [TestCase(new byte[] { 0xFD, 0x67, 0xF2, 0x44, 0x44 }, Description = "DESC of a string, 14.1")]
+        [TestCase(new byte[] { 0xFD, 0x67, 0x44, 0xF2, 0x44 }, Description = "DESC of the second string")]
+        [TestCase(new byte[] { 0xFD, 0x67, 0xD1, 0x44 }, Description = "a register is not a descriptor")]
+        [TestCase(new byte[] { 0xFD, 0x67, 0x05, 0x44 }, Description = "a constant is not a descriptor")]
+        [TestCase(new byte[] { 0xFE, 0x79, 0x42, 0x05, 0x01 }, Description = "block move to a constant")]
         public void Traps_AndNothingIsStored(byte[] code)
         {
             Run(code);

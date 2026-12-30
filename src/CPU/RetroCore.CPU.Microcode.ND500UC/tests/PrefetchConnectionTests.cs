@@ -305,12 +305,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             return cellAfter;
         }
 
-        /// <summary>What is not built stays whole on the old code: a block move.</summary>
+        /// <summary>What is not built stays whole on the old code: F1 POLY of degree 0, with the coefficient 5.0 in memory.</summary>
         [Test]
-        public void BlockMoves_StayOnTheOldUnit()
+        public void Polynomials_StayOnTheOldUnit()
         {
-            Run([0xFE, 0x79, Memory, Memory, 0x01], new OracleState(), 5, out uint cell, 0);
-            Assert.That(cell, Is.EqualTo(5));
+            OracleState after = Run([0xFC, 0xE0, 0x01, 0x00, Memory], new OracleState(), 0x40D00000, out _, 0);
+            Assert.That(after.A[0], Is.EqualTo(0x40D00000u));
         }
     }
 }

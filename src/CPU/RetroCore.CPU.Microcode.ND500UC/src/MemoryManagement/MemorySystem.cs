@@ -335,14 +335,18 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 if (ChannelRead(_regs.Dmm, memAddress, width, out uint data, alt))
                 {
-                    _regs.MemData = data;
                     _regs.MemoryReads++;
                     if (w.MvBus == 1)
                     {
-                        // MV,DTOXBL (milestone 14): the read data ALSO parks in
-                        // the float bus's B-least latch - the D second-half
-                        // staging idiom (000067B/001323B). See Registers.XblLatch.
+                        // MV,DTOXBL: the read data goes to the float bus's B-least latch - the D second-half
+                        // staging idiom (000067B/001323B). See Registers.XblLatch. The data-in register keeps
+                        // the most significant half: after each of the 30 such words an ORB takes that half
+                        // while the float unit takes the least from the latch.
                         _regs.XblLatch = data;
+                    }
+                    else
+                    {
+                        _regs.MemData = data;
                     }
                 }
             }

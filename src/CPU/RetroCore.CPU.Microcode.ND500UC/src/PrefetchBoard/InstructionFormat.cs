@@ -48,12 +48,21 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <summary>Where a result goes in this step.</summary>
         public readonly ResultPlace Result;
 
+        /// <summary>
+        /// The step is after the last operand and has none. The last operand is then no longer the one that counts: the move
+        /// loops make their own memory requests (005206B), also when the number of elements was a constant, and a constant
+        /// stops requests (REGCON, 5109 sheet 2). So REGCON must be off in this step. INFERRED from those words.
+        /// </summary>
+        public readonly bool Empty;
+
         /// <summary>Creates a step.</summary>
         /// <param name="operand">Index of the operand.</param>
         /// <param name="bringsOperand">The step brings that operand.</param>
         /// <param name="result">Where a result goes.</param>
-        public PrefetchStep(int operand, bool bringsOperand, ResultPlace result)
+        /// <param name="empty">The step has no operand.</param>
+        public PrefetchStep(int operand, bool bringsOperand, ResultPlace result, bool empty = false)
         {
+            Empty = empty;
             Operand = operand;
             BringsOperand = bringsOperand;
             Result = result;
@@ -76,6 +85,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// </summary>
         public readonly int Steps;
 
+        /// <summary>The operand is the descriptor of a string ("=>" in chapter 14).</summary>
+        public readonly bool ImplicitDescriptor;
+
+        /// <summary>The operand is written, but by the memory requests of the microprogram and not as the result of a step.</summary>
+        public readonly bool OwnRequests;
+
         /// <summary>Creates an operand that takes the usual number of steps.</summary>
         /// <param name="access">The access code.</param>
         /// <param name="type">The data type.</param>
@@ -89,8 +104,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <param name="access">The access code.</param>
         /// <param name="type">The data type.</param>
         /// <param name="steps">Prefetch steps.</param>
-        public OperandFormat(OperandAccess access, OperandType type, int steps)
+        /// <param name="implicitDescriptor">The operand is the descriptor of a string.</param>
+        /// <param name="ownRequests">The microprogram writes it with its own requests.</param>
+        public OperandFormat(OperandAccess access, OperandType type, int steps, bool implicitDescriptor = false, bool ownRequests = false)
         {
+            OwnRequests = ownRequests;
+            ImplicitDescriptor = implicitDescriptor;
             Access = access;
             Type = type;
             Steps = steps;
@@ -106,7 +125,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
     /// instruction formats printed in ND-05.009.4, chapters 10 to 16, and the tests check each row
     /// against the microcode that has to fit it.</para>
     /// <para>Rows so far: instructions with no general operand and with one, and those with two or three
-    /// that are not strings, block moves or calls. A code without a row has <see cref="Known"/> false.</para>
+    /// that are not calls. A code without a row has <see cref="Known"/> false.</para>
     /// <para>The steps are a list because the microcode asks for more of them than there are operands: F ADD2 stores
     /// its sum in a step of its own (001110B), W ADD2 in the step of its second operand (001150B).
     /// Where a result goes is a choice of three in each step: 5104 sheet 5, 3A and 6A.</para>
@@ -166,7 +185,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             {
                 // An operand that is written takes the result, but in a list of several that begins with the
                 // destination the result comes later.
-                bool written = operands[i].Access is OperandAccess.Write or OperandAccess.ReadWrite && (operands.Length == 1 || i != 0);
+                bool written = !operands[i].OwnRequests && operands[i].Access is OperandAccess.Write or OperandAccess.ReadWrite && (operands.Length == 1 || i != 0);
                 for (int s = 0; s < operands[i].Steps; s++)
                 {
                     steps[at++] = new PrefetchStep(i, s == 0, written ? ResultPlace.ThisOperand : ResultPlace.CodeRegister);
@@ -180,7 +199,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
             for (int i = 0; i < more.Length; i++)
             {
-                steps[at++] = new PrefetchStep(operands.Length - 1, false, more[i]);
+                steps[at++] = new PrefetchStep(operands.Length - 1, false, more[i], more[i] == ResultPlace.CodeRegister);
             }
 
             return steps;
@@ -379,6 +398,37 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             RegOf(t, 0xFCC8, By, [Code], new OperandFormat(R, By), new OperandFormat(R, By)); RegOf(t, 0xFCCC, H, [Code], new OperandFormat(R, H), new OperandFormat(R, H));
             RegOf(t, 0xFCD0, W, [Code], new OperandFormat(R, W), new OperandFormat(R, W));
 
+            // Chapter 14. The prefetch reads the length of a string, also of one that is written: the first word of every
+            // instruction takes it from the B bus and reads the address itself (000665B to 000730B). All have a step after the last operand,
+            // since the word that takes that operand has a PRF,PCONT (003402B, 003773B).
+            OperandFormat text = new OperandFormat(R, W, 1, true);
+            OperandFormat oneByte = new OperandFormat(R, By);
+            OperandFormat table = new OperandFormat(Aa, By);
+            OperandFormat number = new OperandFormat(R, W);
+            OperandType[] elements = [Bi, By, H, W, F, D];
+            for (int i = 0; i < elements.Length; i++)
+            {
+                // 14.2 move, 14.7 move m elements, 14.8 fill, 14.9 fill m elements
+                AndOneMore(t, 0xFD66 + i, elements[i], text, text);
+                AndOneMore(t, 0xFD76 + i, elements[i], text, text, number);
+                RegOf(t, 0xFD7C + (4 * i), elements[i], [Code], text);
+                RegOf(t, 0xFD94 + (4 * i), elements[i], [Code], text, number);
+            }
+
+            // 14.3 to 14.6: move while, until, translated, translated until
+            AndOneMore(t, 0xFD72, By, text, text, oneByte, oneByte); AndOneMore(t, 0xFD73, By, text, text, oneByte, oneByte);
+            AndOneMore(t, 0xFD74, By, text, text, table); AndOneMore(t, 0xFD75, By, text, text, table);
+            // 14.10 to 14.13: compare, translated, with pad, both
+            AndOneMore(t, 0xFDAC, By, text, text); AndOneMore(t, 0xFDAD, By, text, text, table);
+            AndOneMore(t, 0xFDBE, By, text, text, oneByte); AndOneMore(t, 0xFDBF, By, text, text, table, oneByte);
+            // 14.14 skip, 14.15 locate, 14.16 scan, 14.17 span, 14.18 match, 14.19 set parity, 14.20 check parity
+            AndOneMore(t, 0xFDAE, By, text, oneByte); AndOneMore(t, 0xFDAF, Bi, text, new OperandFormat(R, Bi)); AndOneMore(t, 0xFDB0, By, text, oneByte);
+            AndOneMore(t, 0xFDB1, By, text, oneByte, table); AndOneMore(t, 0xFDB2, By, text, oneByte, table); AndOneMore(t, 0xFDB3, By, text, text);
+            AndOneMore(t, 0xFDB4, By, text, oneByte); AndOneMore(t, 0xFDB5, By, text, oneByte);
+
+            // 15.1 block move: the address of the destination is all the prefetch gives, in one step also for D (003300B)
+            Block(t, 0xFD20, By); Block(t, 0xFE78, H); Block(t, 0xFE79, W); Block(t, 0xFE7A, F); Block(t, 0xFE7B, D);
+
             // 15.2 convert, in the order of the table: from each type to the five others
             OperandType[] types = [Bi, By, H, W, F, D];
             int convert = 0xFD44;
@@ -405,6 +455,18 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         private static void Two(InstructionFormat[] t, int code, OperandFormat first, OperandFormat second)
         {
             t[OperationCode(code)] = new InstructionFormat(true, first.Type, false, [first, second]);
+        }
+
+        // A step more than the operands need, with nothing in it.
+        private static void AndOneMore(InstructionFormat[] t, int code, OperandType type, params OperandFormat[] operands)
+        {
+            t[OperationCode(code)] = new InstructionFormat(true, type, false, operands, 0, ResultPlace.CodeRegister, ResultPlace.CodeRegister);
+        }
+
+        private static void Block(InstructionFormat[] t, int code, OperandType type)
+        {
+            AndOneMore(t, code, type, new OperandFormat(OperandAccess.Read, type), new OperandFormat(OperandAccess.Write, type, 1, ownRequests: true),
+                new OperandFormat(OperandAccess.Read, OperandType.Word));
         }
 
         private static void Swap(InstructionFormat[] t, int code, OperandType type)

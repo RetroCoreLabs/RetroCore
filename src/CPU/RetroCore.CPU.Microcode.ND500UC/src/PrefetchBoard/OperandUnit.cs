@@ -112,6 +112,13 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <summary>The operand has a descriptor prefix (DESC of PSTAT).</summary>
         public bool Descriptor { get; private set; }
 
+        /// <summary>
+        /// The operand of a string instruction: "the descriptor addressing format is implicit" (ND-05.009.4, 14.1). It is
+        /// worked out as after a DESC prefix: it ends with the address of the descriptor, and its index counts in descriptors.
+        /// There is no index register to take the element with; the microprogram uses I1 and I2.
+        /// </summary>
+        public bool ImplicitDescriptor { get; private set; }
+
         /// <summary>Index register of the descriptor prefix, 0 to 3 (DX of PSTAT).</summary>
         public int DescriptorRegister { get; private set; }
 
@@ -148,12 +155,14 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <summary>Starts on the operand whose specifier is at an address.</summary>
         /// <param name="at">Program address of the address code.</param>
         /// <param name="type">Operand type from the instruction.</param>
-        public void Start(uint at, OperandType type)
+        /// <param name="implicitDescriptor">The operand of a string instruction.</param>
+        public void Start(uint at, OperandType type, bool implicitDescriptor = false)
         {
             _specifier = default;
             NextByte = at;
             Type = type;
             Descriptor = false;
+            ImplicitDescriptor = implicitDescriptor;
             DescriptorRegister = 0;
             Alternative = false;
             Address = 0;
@@ -231,7 +240,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                     Alternative = true;
                     return true;
                 case OperandClass.DescriptorPrefix:
-                    if (Descriptor)
+                    // "A DESC prefix is not allowed" on a string (14.1).
+                    if (Descriptor || ImplicitDescriptor)
                     {
                         Next = OperandStep.IllegalOperand;
                         return true;
@@ -248,9 +258,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             }
 
             _specifier = s;
-            if (s.Class != OperandClass.Memory && (Alternative || Descriptor))
+            if (s.Class != OperandClass.Memory && (Alternative || Descriptor || ImplicitDescriptor))
             {
-                // A register or a constant takes no prefix.
+                // A register or a constant takes no prefix. For a string this is INFERRED: a descriptor is 8 bytes in memory, and
+                // the string microprograms use its address without asking what the operand is.
                 Next = OperandStep.IllegalOperand;
             }
             else if (s.Class == OperandClass.Register)
@@ -332,14 +343,15 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
             // Inside a descriptor prefix the elements are descriptors, 8 bytes each,
             // whatever the type of the instruction.
-            if (Type == OperandType.Bit && !Descriptor)
+            bool descriptor = Descriptor || ImplicitDescriptor;
+            if (Type == OperandType.Bit && !descriptor)
             {
                 BitNumber = 7 - (index & 7);
                 Address += (uint)(index >> 3);
                 return;
             }
 
-            long scaled = (long)index * (Descriptor ? 8 : BytesOf(Type));
+            long scaled = (long)index * (descriptor ? 8 : BytesOf(Type));
 
             // XSE: "the index exceeds 32 bits after post-index scaling". The index is
             // signed (8.2.2), so the signed range is the one tested here.

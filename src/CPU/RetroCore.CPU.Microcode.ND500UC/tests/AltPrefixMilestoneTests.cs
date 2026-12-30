@@ -481,6 +481,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             cpu.Regs.Dp = 0x200;
             cpu.Prefetch.Memory = mem;      // PRF,START normally copies this from CpuND500UC.Memory
             cpu.Prefetch.Start(0);          // csAddress is diagnostic; the fetch address is DP
+            cpu.Prefetch.Board.Present(out _);      // the PRF,EOP of the instruction before does this
             return cpu.Prefetch.ReadOperandB(0);
         }
     }

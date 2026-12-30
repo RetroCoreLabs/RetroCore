@@ -37,6 +37,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         private readonly CpuND500UC _engine;
         private readonly PrefetchUnit _unit;
         private uint _data;
+
+        // The request of the prefetch has given data. After a memory fault there is none, and the data-in register keeps what it has.
+        private bool _dataArrived;
         private bool _toPresent;
         private bool _descriptorToFinish;
         private bool _operandMissing;
@@ -143,7 +146,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// No memory request is made: the operand is a register or a constant (REGCON at gate 13A, 5109
         /// sheet 2). The words for 64-bit operands ask for the least half without knowing the kind of operand.
         /// </summary>
-        public bool StopsMemoryRequest => _presented && _unit.HasOperand && !Selected.Memory;
+        public bool StopsMemoryRequest => _presented && _unit.HasOperand && !_unit.Step.Empty && !Selected.Memory;
 
         /// <summary>The operand is 64 bits.</summary>
         public bool OperandIsDouble => _unit.HasOperand && _unit.Operand.Type == OperandType.Double;
@@ -275,6 +278,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         private void BringOperand(bool ea1Inhibited)
         {
             OperandUnit operand = _unit.Operand;
+            _dataArrived = false;
             _this = new Kept
             {
                 Register = operand.RegisterOperand,
@@ -339,6 +343,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
             if (!_unit.HasOperand || !operand.ConstantOperand)
             {
+                if (_unit.HasOperand && _dataArrived)
+                {
+                    // The data of the prefetch's own request comes to the data-in register, like that of a microword. W,PMEM waits for it.
+                    _regs.StageMemData(_data);
+                }
+
                 return false;
             }
 
@@ -470,7 +480,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             {
                 // Store bit, 001116B: the old byte, to change one bit of it. The page was checked for
                 // writing in the first step.
-                _engine.Mem.ChannelRead(_regs.Dmm, _this.Address, 1, out _data, DataIsAlternative);
+                Request(_this.Address, 1, DataIsAlternative);
+                if (_dataArrived)
+                {
+                    _regs.StageMemData(_data);
+                }
             }
         }
 
@@ -547,8 +561,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
             return operand.RegisterOperand ? ReadRegister(operand.RegisterNumber, operand.Type, least)
                 : operand.ConstantOperand ? ReadConstant(least)
-                : least ? _regs.MemData                 // the microprogram has read it: 000003B, MEM,RD4 at EA1 + 4
-                : _data;
+                : ReadMemory();
         }
 
         /// <summary>ORD.</summary>
@@ -628,11 +641,18 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             }
 
             _regs.Ea2 = address;
-            if (_unit.Operand.Descriptor)
+            if (_unit.Operand.ImplicitDescriptor && _unit.Operand.Alternative)
+            {
+                // "Only the byte string is found in the alternative domain" (14.1). The words that read and write the string have no
+                // ORMEM, and by gate 26B (5109 sheet 2) only that takes ALT into a request. See BUGS.md.
+                throw new NotImplementedException($"a string with the ALT prefix at P {Convert.ToString(_regs.P, 8)}B: the microprogram moves it with requests without ORMEM, and how they reach the alternative domain is not known");
+            }
+
+            if (_unit.Operand.Descriptor || _unit.Operand.ImplicitDescriptor)
             {
                 // The length of the array. A descriptor comes from the current domain: DSCAD stops ALT at
                 // gate 22D (5104 sheet 4).
-                _engine.Mem.ChannelRead(_regs.Dmm, address, 4, out _data, _engine.Mem.DataAltDefault);
+                Request(address, 4, _engine.Mem.DataAltDefault);
                 return;
             }
 
@@ -645,7 +665,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                     break;
                 case OperandAccess.Read:
                     // A fault raises the memory trap; the instruction is then started again.
-                    _engine.Mem.ChannelRead(_regs.Dmm, address, BytesOf(_this.Type), out _data, DataIsAlternative);
+                    Request(address, BytesOf(_this.Type), DataIsAlternative);
                     break;
                 default:
                     // The engine sees a write fault in the word that also ends the
@@ -653,11 +673,16 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                     ProbeForWriting(address);
                     if (Access == OperandAccess.ReadWrite)
                     {
-                        _engine.Mem.ChannelRead(_regs.Dmm, address, BytesOf(_this.Type), out _data, DataIsAlternative);
+                        Request(address, BytesOf(_this.Type), DataIsAlternative);
                     }
 
                     break;
             }
+        }
+
+        private void Request(uint address, int bytes, bool alternative)
+        {
+            _dataArrived = _engine.Mem.ChannelRead(_regs.Dmm, address, bytes, out _data, alternative);
         }
 
         // The prefetch's own request for the data, and the default of the memory modus register (5109 sheet 2).
@@ -671,6 +696,19 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 // The least significant half may be on the next page.
                 _engine.Mem.ProbeData(address + 4, true, _this.Alternative);
             }
+        }
+
+        // ORB for an operand in memory is the data-in register, also when the microprogram has read something itself since the
+        // operand came: the least half of a double (000003B), and the start of a string, which 004213B takes with B,DATA and
+        // 004243B with ORB.
+        private uint ReadMemory()
+        {
+            if (_toPresent)
+            {
+                throw new InvalidOperationException("an operand is read before the prefetch command that presents it");
+            }
+
+            return _regs.MemData;
         }
 
         private uint ReadConstant(bool least)
