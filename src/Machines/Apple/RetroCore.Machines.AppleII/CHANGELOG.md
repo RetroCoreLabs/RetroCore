@@ -24,6 +24,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- The character ROM of the ][ and ][+ (341-0036) is read the right way round. Every file was taken for a ROM of the //e, so the
+  letters came out mirrored and black on white. `LoadCharacterRom` now knows both kinds. Test:
+  `CharacterRom_OfEitherKind_IsReadTheRightWayRound`.
+
 - A reset of the IIe models and the clone leaves the memory at `$D000-$FFFF` ready to be written to, bank 2, with the ROM read.
   On the others it does not touch the switches of the language card, so a program there gets control back. Tests:
   `LanguageCard_Reset_SetsTheSwitchesOnTheIIeOnly`, `ResetVector_ComesFromTheLanguageCardOnTheIIPlus`.

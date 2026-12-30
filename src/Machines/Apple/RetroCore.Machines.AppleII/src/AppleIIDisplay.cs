@@ -46,6 +46,8 @@ namespace RetroCore.Machines.AppleII
         private const int ScreenHeight = 192;
         private const int CharCellWidth = 7;
         private const int CharCellHeight = 8;
+        // The normal space.
+        private const int SpaceCode = 0xA0;
         // A 40-column character: every dot is two positions wide.
         private const int WideCellWidth = CharCellWidth * 2;
         private const int TextCols = 40;
@@ -203,8 +205,12 @@ namespace RetroCore.Machines.AppleII
         ///   <item><description><b>4096 bytes</b> — two banks (e.g. 342-0265-A US + alternate-language). Only the first 2 KB (the US bank) is used; the US bank carries the full glyph set — uppercase + symbols at <c>$00-$3F</c>, MouseText at <c>$40-$5F</c>, and lowercase at <c>$E0-$FF</c> — which the renderer reaches by remapping the screen code (alternate character set + J-Plus kana are code remaps, not bank switches).</description></item>
         /// </list>
         ///
-        /// <para>Every byte is transformed on load to match the renderer's
-        /// expected layout — see <see cref="TransformRomByte"/>.</para>
+        /// <para>There are two kinds. The ROM of a //e has its leftmost dot in bit 0 and the characters
+        /// <c>$80-$FF</c> inverted; its bytes are turned round on load. The 341-0036 of a ][ has the leftmost
+        /// dot in the highest bit and nothing inverted, which is how the renderer wants them; bit 7, set in
+        /// every second group of 64, is no dot. The ROM of the J-Plus is of that kind too, with the katakana
+        /// inverted ("Apple II J-Plus Video ROM Notes", Apple II Documentation Project). The space at
+        /// <c>$A0</c> tells them apart: all dots in the ROM of a //e, none in the others.</para>
         /// </summary>
         /// <param name="raw">Raw character-ROM image (2048 or 4096 bytes).</param>
         /// <returns><c>true</c> when <paramref name="raw"/> was a supported size and was installed; <c>false</c> otherwise (the baked fallback stays active).</returns>
@@ -216,7 +222,11 @@ namespace RetroCore.Machines.AppleII
             // Use the first 2 KB bank (the US glyph set). A 4 KB image's second
             // bank is a non-US language set we don't select.
             byte[] primary = new byte[0x0800];
-            for (int j = 0; j < 0x0800; j++) primary[j] = TransformRomByte(raw[j], j >> 3);
+            bool iieLayout = (raw[SpaceCode * CharCellHeight] & 0x7F) == 0x7F;
+            for (int j = 0; j < 0x0800; j++)
+            {
+                primary[j] = iieLayout ? TransformRomByte(raw[j], j >> 3) : (byte)(raw[j] & 0x7F);
+            }
             _activePrimaryRom = primary;
 
             RetroCore.Common.Logger.Log(

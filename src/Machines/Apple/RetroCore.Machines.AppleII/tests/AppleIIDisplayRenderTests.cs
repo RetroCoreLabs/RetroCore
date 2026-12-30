@@ -125,8 +125,7 @@ namespace RetroCore.Machines.AppleII.Tests
             AppleIIMachine m = new AppleIIJPlusMachine();
             m.Reset();
             byte[] rom = new byte[0x0800];
-            Array.Fill(rom, (byte)0x7F, 0, 64 * 8);          // the katakana: all dots on
-            Array.Fill(rom, (byte)0x7F, 128 * 8, 128 * 8);   // the upper half is stored the other way round: no dots
+            Array.Fill(rom, (byte)0x7F, 0, 64 * 8);          // the katakana, stored inverted: no dots
             Assert.That(m.Video.LoadCharacterRom(rom), Is.True);
             m.Bus.WriteMemory(0x0400, 0x81);
 
@@ -139,9 +138,46 @@ namespace RetroCore.Machines.AppleII.Tests
             m.Video.RenderFrame();
             int latin = WhitePixels(m.Video.GetDisplayBuffer()!, 1);
 
-            Assert.That(kana, Is.Zero, "a full character, inverted");
+            Assert.That(kana, Is.Zero, "stored inverted and shown inverted");
             Assert.That(normal, Is.Zero, "$80-$FF never shows katakana");
             Assert.That(latin, Is.EqualTo(56), "an empty character, inverted");
+        }
+
+        /// <summary>
+        /// The character ROM of a ][ holds the leftmost dot in its highest bit, the dots of all characters the
+        /// right way round, and bit 7 set in every second group of 64. That is how the dump of the 341-0036
+        /// lies (measured). The ROM of a //e has the leftmost dot in bit 0 and its upper half inverted.
+        /// </summary>
+        /// <param name="iieRom">True for the way of the //e.</param>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void CharacterRom_OfEitherKind_IsReadTheRightWayRound(bool iieRom)
+        {
+            AppleIIMachine m = new AppleIIPlusMachine();
+            m.Reset();
+            byte[] rom = new byte[0x0800];
+            for (int code = 0; code < 256; code++)
+            {
+                for (int y = 0; y < 8; y++)
+                {
+                    bool bar = (code & 0x3F) == 0x0C && y > 0;     // an L of one stroke, at the left
+                    byte dots = iieRom ? (byte)(bar ? 0x02 : 0x00) : (byte)(bar ? 0x20 : 0x00);
+                    if (iieRom && code >= 0x80) dots ^= 0xFF;
+                    if (!iieRom && (code & 0x40) != 0) dots |= 0x80;
+                    rom[(code * 8) + y] = dots;
+                }
+            }
+            Assert.That(m.Video.LoadCharacterRom(rom), Is.True);
+            m.Bus.WriteMemory(0x0400, 0xCC);   // normal
+            m.Bus.WriteMemory(0x0401, 0x0C);   // inverse
+            m.Bus.WriteMemory(0x0402, 0xA0);   // a space
+            m.Video.RenderFrame();
+
+            uint[] picture = m.Video.GetDisplayBuffer()!;
+            Assert.That(WhitePixels(picture, 0), Is.EqualTo(7), "normal: white on black");
+            Assert.That(picture[ScreenWidth + 2], Is.EqualTo(White), "the stroke is the second dot from the left");
+            Assert.That(WhitePixels(picture, 1), Is.EqualTo(49), "inverse: black on white");
+            Assert.That(WhitePixels(picture, 2), Is.Zero, "a space");
         }
     }
 }
