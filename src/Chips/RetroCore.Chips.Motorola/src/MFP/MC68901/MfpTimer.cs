@@ -71,6 +71,26 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
             isEnabled = enable;
         }
 
+        // The clocks up to and including the next one on which the counter runs out; long.MaxValue while
+        // the timer does not count on its clock.
+        internal long ClocksUntilTimeout()
+        {
+            if (!isEnabled || currentDivisor <= 0) return long.MaxValue;
+
+            // A counter of 0 counts 256 times (see timer_count).
+            int counts = tmc == 0 ? 256 : tmc;
+            return Math.Max(1, currentDivisor - prescalerCount) + (long)(counts - 1) * currentDivisor;
+        }
+
+        // Takes clocks on which the counter does not run out: fewer than ClocksUntilTimeout.
+        internal void SkipClocks(long clocks)
+        {
+            if (!isEnabled || currentDivisor <= 0) return;
+            long prescaled = prescalerCount + clocks;
+            tmc -= (byte)(prescaled / currentDivisor);
+            prescalerCount = (int)(prescaled % currentDivisor);
+        }
+
         // timers
         //emu_timer* timer[4]{ get; set; }           // counter timers
         internal void Tick()
