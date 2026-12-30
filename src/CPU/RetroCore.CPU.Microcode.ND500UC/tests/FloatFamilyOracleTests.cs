@@ -102,9 +102,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // no machine to ask. These two are named so the rest of the family stays a strict
             // zero-diverge gate, and so that a THIRD rounding case would still fail here.
             // Same class as the sweep's 52 F-typed off-by-1 divergences.
-            tally.AllowKnownDiverge(
-                "F1+A2 0.1+0.2",
-                "F1+A2 12345.678+-0.0009765625");
+            // SETTLED: the rule is in ND-05.009.4, 7.2.7 (up when G is 1 and St or L is 1), FloatAdder does it, and both cases agree. No case
+            // of this family may differ any more.
             for (int i = 0; i < AddPairs.GetLength(0); i++)
             {
                 double x = AddPairs[i, 0];

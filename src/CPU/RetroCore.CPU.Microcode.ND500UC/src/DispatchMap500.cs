@@ -675,6 +675,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
         static DispatchMap500()
         {
+            FillRegisterBank();
+
             // ---------------------------------------------------------------
             // Section 5.1 of the map doc - load (semantic-verified entries).
             // Type split per opcode from ND-05.009.4 ch.10.1 ("load" table:
@@ -3561,6 +3563,56 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // half the functional leaves alone - all probe-pinned in the test.
                 TwoByte[i] = TwoByte[i].WithDestTyp(doubleDest ? MapRow.DestTypDouble : floatDest ? TypF : TypW)
                     .WithGrade(MapGrade.OracleVerified);
+            }
+        }
+
+        // The other bank of the map: the entries for a first operand in a register, where they differ. Entry 0 means the same as the row.
+        private static readonly ushort[] RegisterSingleByte = new ushort[256];
+        private static readonly ushort[] RegisterTwoByte = new ushort[1024];
+
+        /// <summary>
+        /// The entry when the first operand is a register.
+        /// </summary>
+        /// <remarks>
+        /// The map is two banks of PROM with the operation code on both, and ROPL chooses (5106 sheet 2, 22G to 19G and 22H to 19H). The
+        /// prefetch board makes the signal from the address code: 320B to 323B is a register (5104 sheet 1, 31G and 30G).
+        /// </remarks>
+        /// <param name="opcode">The macro instruction code.</param>
+        /// <param name="row">Its row, which has the entry of the first bank.</param>
+        /// <returns>The entry of the second bank.</returns>
+        public static ushort EntryForRegister(int opcode, in MapRow row)
+        {
+            ushort entry = opcode >= 0xFC00 ? RegisterTwoByte[opcode & 0x3FF] : RegisterSingleByte[opcode & 0xFF];
+            return entry != 0 ? entry : row.Entry;
+        }
+
+        // The words for memory fetch or store the least half at EA1 + 4. The word next to them takes the pair at once through the float
+        // unit (DOUBLE XRES) and can only be for a register. No other pair of this kind is in the entry area of CONT-STORE-10611. That the
+        // remaining codes have the same entry in both banks is INFERRED: their words use ORB and ORD for a register as well.
+        private static void FillRegisterBank()
+        {
+            FillRegister(RegisterSingleByte, 0x14, 4, 0x005);       // Dn :=     003B, 005B
+            FillRegister(RegisterSingleByte, 0x28, 4, 0x00C);       // Dn =:     012B, 014B
+            FillRegister(RegisterSingleByte, 0x3C, 4, 0x016);       // Dn COMP   025B, 026B
+            FillRegister(RegisterSingleByte, 0x46, 1, 0x01F);       // D TEST    036B, 037B
+            FillRegister(RegisterSingleByte, 0x5C, 4, 0x02A);       // Dn +      051B, 052B
+            FillRegister(RegisterSingleByte, 0x68, 4, 0x02E);       // Dn -      055B, 056B
+            FillRegister(RegisterSingleByte, 0x74, 4, 0x032);       // Dn *      061B, 062B
+            FillRegister(RegisterSingleByte, 0xE8, 4, 0x038);       // Dn /      067B, 070B
+            FillRegister(RegisterSingleByte, 0x4C, 1, 0x065);       // D STZ     143B, 145B, which is also Dn CLR
+            FillRegister(RegisterTwoByte, 0x089, 1, 0x06B);         // D SET1    151B, 153B
+            FillRegister(RegisterTwoByte, 0x08B, 1, 0x06F);         // D INCR    156B, 157B
+            FillRegister(RegisterTwoByte, 0x08F, 1, 0x073);         // D DECR    162B, 163B
+            FillRegister(RegisterTwoByte, 0x0D8, 4, 0x09F);         // Dn SQRT   236B, 237B
+            FillRegister(RegisterTwoByte, 0x264, 4, 0x0AA);         // Dn INT    251B, 252B
+            FillRegister(RegisterTwoByte, 0x26C, 4, 0x0AD);         // Dn INTR   254B, 255B
+        }
+
+        private static void FillRegister(ushort[] bank, int first, int count, ushort entry)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                bank[first + i] = entry;
             }
         }
 

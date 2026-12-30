@@ -1384,9 +1384,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // bits. Pinned at the measured diverge subset so a corpus
                 // regen or an engine change to the polynomial forces
                 // re-adjudication against the oracle.
-                { "FLOAT_MATH_alog.json", 12 },         // ln - polynomial vs functional-lib bits
-                { "FLOAT_MATH_alog2.json", 12 },        // log2 - the shared core, scale 1.0
-                { "FLOAT_MATH_alog10.json", 12 },       // log10 - scale log10(2)
+                { "FLOAT_MATH_alog.json", 8 },         // ln - polynomial vs functional-lib bits
+                { "FLOAT_MATH_alog2.json", 8 },        // log2 - the shared core, scale 1.0
+                { "FLOAT_MATH_alog10.json", 8 },       // log10 - scale log10(2)
                 // ADJUDICATED 2026-09-05 - all 12, and both classes are functional
                 // CPU defects already documented elsewhere.
                 //   4 (one per register): `Fn exp $1431655765`. 0x55555555 is ND
@@ -1595,7 +1595,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // The engine's arithmetic is right in both classes. This became
                 // adjudicable only after the EX,TORMULA DOUBLE divide was
                 // implemented, which halved this file from 24.
-                { "FLOAT_MATH_sqrt.json", 8 }, // 2026-10-19: was 12, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
+                { "FLOAT_MATH_sqrt.json", 4 }, // 2026-12-30: was 8, sums rounded by ND-05.009.4 7.2.7 (FloatAdder); 2026-10-19: was 12, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
                 // -- ADJUDICATED 2026-09-04 (A5): SIN/COS/TAN, verdict 3. Three
                 // golden-side causes, none of them the map row: the functional
                 // computes these with host library calls where the microcode runs
@@ -2005,9 +2005,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // DOUBLE form and the dispatch used to answer false, so the
                 // Newton iteration ran with no divide at all. The remaining 12
                 // are still open (A5's verdict 2).
-                { "FLOAT_MATH_alog.json", 12 },            // match=12  (was 16, +12 new)
-                { "FLOAT_MATH_alog10.json", 12 },          // match=4  (was 24, +12 new)
-                { "FLOAT_MATH_alog2.json", 12 },           // match=12  (was 16, +12 new)
+                { "FLOAT_MATH_alog.json", 8 },            // match=12  (was 16, +12 new)
+                { "FLOAT_MATH_alog10.json", 8 },          // match=4  (was 24, +12 new)
+                { "FLOAT_MATH_alog2.json", 8 },           // match=12  (was 16, +12 new)
                 // 2026-09-04c: acos was 8 diverge + 36 unsupported, asin 0 + 36.
                 // The sweep guard now detects the real 453B spin instead of assuming
                 // one and gives long instructions room, so these vectors RUN and differ

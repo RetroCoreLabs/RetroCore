@@ -108,6 +108,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// </summary>
         public bool OperandInMemory => _unit.HasOperand && Selected.Memory;
 
+        /// <summary>
+        /// The first operand is a register (ROP, 5104 sheet 1). It chooses the half of the opcode map where the instruction starts.
+        /// </summary>
+        public bool StartsWithRegister => _unit.HasOperand && _unit.Operand.RegisterOperand;
+
         // Multiplexer 6A. While the descriptor of this operand is worked on it must be this operand that counts, or
         // W ADD2 with a register first and a descriptor after it could not read the descriptor (000565B). The
         // drawing has no gate for that; the control memory has steps of its own for descriptors. INFERRED.
@@ -554,6 +559,13 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         public uint ReadBLeast()
         {
             OperandUnit operand = _unit.Operand;
+            if (Access == OperandAccess.Write)
+            {
+                // A store: the register named in the code, as in ReadB (000014B).
+                RequireRegister("ORB in a store");
+                return _regs.Al[_unit.Register];
+            }
+
             return operand.RegisterOperand ? _regs.Al[operand.RegisterNumber]
                 : operand.ConstantOperand ? _regs.Constant
                 : _regs.XblLatch;                       // the word before read it with MV,DTOXBL

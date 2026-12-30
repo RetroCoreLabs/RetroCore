@@ -3097,6 +3097,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // unit are cleared then, so that nothing in the engine acts on them.
             if (Board.TryTake(address, opcode, out _decodeFault))
             {
+                if (Board.StartsWithRegister)
+                {
+                    MapEntry = DispatchMap500.EntryForRegister(opcode, in row);
+                }
+
                 StoreShape = false;
                 OperandDest = false;
                 _destFirst = false;
