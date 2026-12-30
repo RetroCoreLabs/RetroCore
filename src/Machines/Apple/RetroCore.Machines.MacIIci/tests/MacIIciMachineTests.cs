@@ -6,6 +6,7 @@
 //
 
 using NUnit.Framework;
+using RetroCore.Abstractions;
 
 namespace RetroCore.Machines.MacIIci.Tests
 {
@@ -195,6 +196,45 @@ namespace RetroCore.Machines.MacIIci.Tests
             Assert.That(b, Is.EqualTo(0xDE), "ROM read must return the byte we put there.");
             Assert.That(machine.OverlayEnabled, Is.False,
                 "First read of ROM region must disable the boot overlay even with PC still in RAM.");
+        }
+
+        /// <summary>
+        /// After its first read the ROM is a read-only memory range of the bus, with the same bytes at every
+        /// repeat of the image; a reset puts the ROM back at address 0 and the next first read takes it away again.
+        /// </summary>
+        [Test]
+        public void Rom_IsPlainMemoryAfterItsFirstRead_UntilAReset()
+        {
+            MacIIciMachine machine = new MacIIciMachine();
+            byte[] rom = new byte[512 * 1024];
+            for (int i = 0; i < rom.Length; i++) rom[i] = (byte)(i * 3 + (i >> 9));
+            machine.LoadRom(rom);
+
+            for (int start = 0; start < 2; start++)
+            {
+                Assert.That(IsRange(machine), Is.False, "the first read must reach the trigger");
+                Assert.That(machine.OverlayEnabled, Is.True);
+                Assert.That(machine.Bus.ReadMemory16(0x4080_1234u), Is.EqualTo((ushort)((rom[0x1234] << 8) | rom[0x1235])));
+                Assert.That(machine.OverlayEnabled, Is.False);
+
+                Assert.That(IsRange(machine), Is.True);
+                uint value = machine.Bus.ReadMemory32(0x4080_1234u);
+                Assert.That(value, Is.EqualTo(machine.Bus.ReadMemory32(0x4000_1234u)), "the same at each repeat");
+                Assert.That(value >> 24, Is.EqualTo((uint)rom[0x1234]));
+                Assert.That(machine.Bus.ReadMemory(0x4FF8_1234u), Is.EqualTo(rom[0x1234]), "the last repeat");
+                machine.Bus.WriteMemory(0x4080_1234u, 0x55);
+                Assert.That(machine.Bus.ReadMemory(0x4080_1234u), Is.EqualTo(rom[0x1234]), "a write changes nothing");
+                machine.Reset();
+            }
+
+            static bool IsRange(MacIIciMachine machine)
+            {
+                foreach (MemoryRegionInfo region in machine.Bus.GetMemoryRegions())
+                {
+                    if (region.Kind == MemoryRegionKind.Rom && region.StartAddress == 0x4000_0000u) return true;
+                }
+                return false;
+            }
         }
 
         [Test]
