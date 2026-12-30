@@ -128,7 +128,7 @@ namespace RetroCore.Machines.AppleII
         ScreenWidth = 560, ScreenHeight = 192, XFactor = 1, YFactor = 2,
         Family = "6502", Vendor = "Clone", Tags = new[] { "micro", "6502", "clone" })]
     [MachineRom("system", Required = true, Description = "Clone system ROM (any supported Apple II size).",
-        Files = new[] { "apple2e.rom", "apple.rom", "clone.rom" },
+        Files = new[] { "apple2e.rom", "APPLE2E.ROM", "apple.rom", "clone.rom" },
         Sizes = new[] { 0x0800, 0x2800, 0x3000, 0x4000, 0x8000 },
         TestedMd5 = "003a780b461c96ae3e72861ed0f4d3d9")]
     [MachineRom("video", Required = false, Description = "Clone character generator ROM.",

@@ -63,6 +63,7 @@ What each file proves:
 | `AppleIIMemoryMapTests` | Main/aux/LC routing + ROM windows. |
 | `AppleIIDisplayRenderTests` | Screen-code → glyph remap (block cursor, inverse/flash, MouseText, lowercase). |
 | `AppleIIGraphicsTests` | The drawn dots in every mode: low and high resolution, mixed, page 2, 80-column text, double high resolution. |
+| `AppleIIText80Tests` | `PR#3` and double high resolution from BASIC on the IIe models and the clone (needs the ROM files). |
 | `AppleIIBasicGraphicsTests` | GR, HGR and HGR2 typed into the BASIC in ROM, on every model (needs the ROM files). |
 | `AppleIIMachineTests` | Machine construction, CPU level per model, cursor fix, etc. |
 

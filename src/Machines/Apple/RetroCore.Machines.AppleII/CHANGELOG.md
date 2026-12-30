@@ -36,6 +36,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   on after the first time the ROM scrolled the screen, and PAGE2 then never showed page 2. Test:
   `IIe_WriteToTheKeyboardAddress_Turns80StoreOff`.
 
+- `PR#3` switches to 80 columns on the IIe models and the clone. The 80-column firmware at `$C300` goes on in the ROM at
+  `$C800`, and that space showed the cards only, so BASIC ended in the Monitor. A reference to `$C3xx` now brings the machine's
+  own ROM in at `$C800-$CFFF` and one to `$CFFF`, a write too, takes it out again. The clone takes `APPLE2E.ROM` also where
+  file names are case-sensitive; before it started there with the II+ ROM. Tests: `AppleIIText80Tests`,
+  `ExpansionRom_IsTheMachinesOwn_AfterTheC3Page_UntilCFFF`.
+- A card in slot 3 of an Apple II, II+ or J-Plus shows its ROM at `$C300`. Test: `SlotThree_OnAPlus_IsTheCards`.
+
 ### Added
 
 - The Disk II reads `.woz` bit-stream disks (WOZ 1 and WOZ 2, 5.25", not flux tracks) the way the
