@@ -1,0 +1,210 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using NUnit.Framework;
+using RetroCore.CPU.Microcode.ND500UC.PrefetchBoard;
+
+namespace RetroCore.CPU.Microcode.ND500UC.Tests
+{
+    /// <summary>
+    /// Instructions with one operand under the ALT prefix on the new fetch unit. Only the last access, to the data
+    /// itself, goes to the alternative domain; an indirect address and a descriptor come from the current one
+    /// (ND-05.009.4, 8.14).
+    /// </summary>
+    /// <remarks>
+    /// Each logical page is in one domain only, so an access in the wrong domain misses. There are no page tables
+    /// behind the translation buffer here, and the instruction then never ends.
+    /// </remarks>
+    [TestFixture]
+    public sealed class AltOperandTests
+    {
+        private const uint Current = 0x2000;                // logical page of the current domain, at 0x8000
+        private const uint Other = 0x2800;                  // logical page of the alternative domain, at 0xA000
+        private const uint CurrentPhysical = 0x8000;
+        private const uint OtherPhysical = 0xA000;
+        private const byte Alt = 0xC8;
+
+        private static void Map(CpuND500UC cpu)
+        {
+            MmsChannel dmm = cpu.Regs.Dmm;
+            dmm.Procc = MmsChannel.ProccPon;
+            dmm.Domr = 0;
+            dmm.Adom = 3;
+            dmm.Cseg = 0;
+            Assert.That(dmm.Translate(Current, false, false, out _), Is.EqualTo(MmsResult.Fault));
+            dmm.TsbWrite(CurrentPhysical >> 11);
+            Assert.That(dmm.Translate(Other, false, true, out _), Is.EqualTo(MmsResult.Fault));
+            dmm.TsbWrite(OtherPhysical >> 11);
+        }
+
+        // B points at the current page: B.8 holds 3 and the address of the array, B.16 the address of the array.
+        private static OracleState Run(byte[] code, OracleState seed, out uint[] array, int budget = 0)
+        {
+            OracleRunner.MemCell[] memory =
+            [
+                new OracleRunner.MemCell(CurrentPhysical + 8, 4, 3),
+                new OracleRunner.MemCell(CurrentPhysical + 12, 4, Other + 0x40),
+                new OracleRunner.MemCell(CurrentPhysical + 16, 4, Other + 0x44),
+                new OracleRunner.MemCell(OtherPhysical + 0x40, 4, 0x11223344),
+                new OracleRunner.MemCell(OtherPhysical + 0x44, 4, 0x40800000),
+            ];
+            OracleRunner.MemCell[] check =
+                [new OracleRunner.MemCell(OtherPhysical + 0x40, 4, 0), new OracleRunner.MemCell(OtherPhysical + 0x44, 4, 0)];
+            long taken = 0;
+            long misses = 0;
+            OracleState after = OracleRunner.RunMicroOnly(code, seed, memory, check, out array,
+                microSetup: Map, budgetOverride: budget, microInspect: cpu =>
+                {
+                    taken = cpu.Prefetch.Board.OperandInstructionsTaken;
+                    misses = cpu.Regs.Dmm.TsbMisses;
+                });
+            if (taken != 1)
+            {
+                throw new System.InvalidOperationException($"{taken} instructions with an operand on the new unit");
+            }
+
+            if (misses != 2)                            // the two of Map; a write can miss in the last word
+            {
+                throw new System.InvalidOperationException($"{misses - 2} requests in the wrong domain");
+            }
+
+            return after;
+        }
+
+        private static OracleState Seed(uint b = Current)
+        {
+            OracleState seed = new OracleState { B = b };
+            seed.X[0] = 0x0BAD0001;
+            seed.X[2] = 1;
+            return seed;
+        }
+
+        /// <summary>W1 := ALT(operand): direct, through an indirect address and through a descriptor.</summary>
+        /// <param name="b">The B register.</param>
+        /// <param name="code">The instruction.</param>
+        /// <param name="expected">The value expected in R1.</param>
+        /// <param name="index">R3 after the instruction.</param>
+        [TestCase(Other + 0x3C, new byte[] { 0x0C, Alt, 0xC1, 0x04 }, 0x11223344u, 1u, Description = "B.4")]
+        [TestCase(Current, new byte[] { 0x0C, Alt, 0xC5, 0x10 }, 0x40800000u, 1u, Description = "IND(B.16)")]
+        [TestCase(Current, new byte[] { 0x0C, Alt, 0xF2, 0x42 }, 0x40800000u, 2u, Description = "DESC(B.8)(R3)")]
+        public void LoadWord(uint b, byte[] code, uint expected, uint index)
+        {
+            OracleState after = Run(code, Seed(b), out _);
+            Assert.That((after.X[0], after.X[2]), Is.EqualTo((expected, index)));
+        }
+
+        /// <summary>W1 =: ALT(operand).</summary>
+        /// <param name="b">The B register.</param>
+        /// <param name="code">The instruction.</param>
+        /// <param name="first">True when the first word of the array is written.</param>
+        [TestCase(Other + 0x3C, new byte[] { 0x20, Alt, 0xC1, 0x04 }, true, Description = "B.4")]
+        [TestCase(Current, new byte[] { 0x20, Alt, 0xC5, 0x10 }, false, Description = "IND(B.16)")]
+        [TestCase(Current, new byte[] { 0x20, Alt, 0xF2, 0x42 }, false, Description = "DESC(B.8)(R3)")]
+        public void StoreWord(uint b, byte[] code, bool first)
+        {
+            Run(code, Seed(b), out uint[] array);
+            Assert.That(array, Is.EqualTo(first
+                ? new uint[] { 0x0BAD0001, 0x40800000 } : new uint[] { 0x11223344, 0x0BAD0001 }));
+        }
+
+        /// <summary>Read and written: W INCR.</summary>
+        [Test]
+        public void ReadAndWrite()
+        {
+            Run([0x4F, Alt, 0xC5, 0x10], Seed(), out uint[] array);
+            Assert.That(array[1], Is.EqualTo(0x40800001u), "increment");
+        }
+
+        /// <summary>
+        /// BI1 =: ALT(IND(B.16)). Red: 001116B writes the byte without ORMEM, like the words of
+        /// <see cref="DoubleOperand"/>.
+        /// </summary>
+        [Test]
+        public void StoreBit()
+        {
+            Run([0xFC, 0x0C, Alt, 0xC5, 0x10], Seed(), out uint[] array);
+            Assert.That(array[1], Is.EqualTo(0x41800000u), "bit 0 of the first byte");
+        }
+
+        /// <summary>Without the prefix the same operand is looked for in the current domain and is not there.</summary>
+        [Test]
+        public void WithoutThePrefix_TheOperandIsNotFound()
+        {
+            Assert.That(() => Run([0x0C, 0xC5, 0x10], Seed(), out _), Throws.InvalidOperationException);
+        }
+
+        /// <summary>The load address instruction gives the address and asks for no memory.</summary>
+        [Test]
+        public void LoadAddress()
+        {
+            OracleState after = Run([0xFD, 0x3C, Alt, 0xC5, 0x10], Seed(), out _);
+            Assert.That(after.X[0], Is.EqualTo(Other + 0x44));
+        }
+
+        /// <summary>
+        /// D1 := ALT(IND(B.12)): both halves are in the alternative domain (8.14). The words that move the halves
+        /// have no ORMEM, which the gate that sends a request there wants (26B, 5109 sheet 2). Red: how the hardware
+        /// does this is not known.
+        /// </summary>
+        [Test]
+        public void DoubleOperand()
+        {
+            OracleState after = Run([0x14, Alt, 0xC5, 0x0C], Seed(), out _);
+            Assert.That((after.A[0], after.E[0]), Is.EqualTo((0x11223344u, 0x40800000u)));
+        }
+
+        /// <summary>
+        /// Every instruction with one operand: each word that touches the operand goes to the alternative domain, or
+        /// the engine stops and says that it does not know how. It stops for the instructions whose words give the
+        /// size of the request themselves, without ORMEM. They are listed so that no other one joins them.
+        /// </summary>
+        [Test]
+        public void EveryInstructionWithOneOperand()
+        {
+            System.Text.StringBuilder wrong = new System.Text.StringBuilder();
+            System.Text.StringBuilder stopped = new System.Text.StringBuilder();
+            int right = 0;
+            for (int code = 0; code < InstructionFormat.CodeCount; code++)
+            {
+                InstructionFormat format = InstructionFormat.Find(code);
+                if (!format.Known || format.Operands.Length != 1)
+                {
+                    continue;
+                }
+
+                // A displacement of 8, or the end of the program.
+                byte first = (byte)(format.DisplacementBytes == 1 ? 8 : 0);
+                byte second = (byte)(format.DisplacementBytes == 2 ? 8 : 0);
+                byte[] program = code < 0x400
+                    ? [(byte)code, Alt, 0xC5, 0x0C, first, second]
+                    : [(byte)(0xFC | ((code >> 8) & 3)), (byte)code, Alt, 0xC5, 0x0C, first, second];
+                try
+                {
+                    Run(program, Seed(), out _, 2000);
+                    right++;
+                }
+                catch (System.NotImplementedException e) when (e.Message.Contains("without ORMEM"))
+                {
+                    if (!format.HasRegister || (code & 3) == 0)
+                    {
+                        stopped.Append((code < 0x400 ? code : 0xF800 | code).ToString("X")).Append(' ');
+                    }
+                }
+                catch (System.Exception e) when (e is System.InvalidOperationException or System.NotImplementedException)
+                {
+                    wrong.Append(System.Convert.ToString(code, 8)).Append("B: ").AppendLine(e.Message);
+                }
+            }
+
+            Assert.That(wrong.ToString(), Is.Empty);
+            Assert.That(stopped.ToString(), Is.EqualTo(
+                "14 28 3C 46 47 4C 50 5C 68 74 E8 FC09 FC0A FC0C FC85 FC86 FC89 FC8B FC8E FC8F FCD8 FE38 FE3C FE64 FE6C "
+                + "FF84 FF88 FF8C FF90 FF94 FF98 FFA0 FFA4 FFA8 FFAC "));
+            Assert.That(right, Is.EqualTo(290));
+        }
+    }
+}

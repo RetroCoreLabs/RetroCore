@@ -45,6 +45,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         // REGCON (5109 sheet 4): the operand presented is a register or a constant.
         private bool _registerOrConstant;
 
+        // Where the data of the operand is: the address, or with a descriptor the address of the element.
+        private uint _dataAddress;
+        private bool _dataIsKnown;
+
         /// <summary>Creates the connection.</summary>
         /// <param name="regs">The registers of the engine.</param>
         /// <param name="engine">The engine, for its memory channels.</param>
@@ -112,6 +116,20 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             : _unit.Format.Type == OperandType.Double
                 && !(_unit.HasOperand && _unit.Format.Operands[0].Access == OperandAccess.Address);
 
+        /// <summary>
+        /// The operand is on the alternative domain (ALTO). A microword that takes the memory type from the
+        /// instruction (ORMEM) makes its request there: gate 26B, 5109 sheet 2.
+        /// </summary>
+        public bool OperandIsAlternative => _unit.HasOperand && _unit.Operand.Alternative;
+
+        /// <summary>True for an address inside the data of an operand with the ALT prefix.</summary>
+        /// <param name="address">Logical data address.</param>
+        /// <returns>False for its descriptor and for everything else.</returns>
+        public bool IsAlternativeData(uint address)
+        {
+            return OperandIsAlternative && _dataIsKnown && address - _dataAddress < (OperandIsDouble ? 8u : (uint)Bytes());
+        }
+
         /// <summary>The operand is a constant (COND,CONOP).</summary>
         public bool OperandIsConstant => _unit.HasOperand && _unit.Operand.ConstantOperand;
 
@@ -134,6 +152,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         public void Release()
         {
             Active = false;
+            _dataIsKnown = false;
             _toPresent = false;
             _descriptorToFinish = false;
             DescriptorSelected = false;
@@ -320,6 +339,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             }
 
             _descriptorToFinish = false;
+            _dataAddress = _regs.Ea1;
+            _dataIsKnown = true;
             _data = _regs.MemData;                      // the element, or its most significant half
             if (_unit.Format.Operands[0].Access == OperandAccess.Address)
             {
@@ -359,7 +380,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 // Store bit, 001116B: the old byte, to change one bit of it. The page was checked for
                 // writing in the first step.
                 uint address = _unit.Operand.Descriptor ? _regs.Ea1 : _unit.Operand.Address;
-                _engine.Mem.ChannelRead(_regs.Dmm, address, Bytes(), out _data, _engine.Mem.DataAltDefault);
+                _engine.Mem.ChannelRead(_regs.Dmm, address, Bytes(), out _data, DataIsAlternative);
             }
         }
 
@@ -499,9 +520,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 return true;
             }
 
-            // Not built: the alternative domain and the index scaling trap.
+            // Not built: the index scaling trap.
             OperandUnit o = _unit.Operand;
-            if (o.Alternative || o.IndexScalingError)
+            if (o.IndexScalingError)
             {
                 return false;
             }
@@ -523,11 +544,14 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             _regs.Ea2 = address;
             if (_unit.Operand.Descriptor)
             {
-                // The length of the array.
+                // The length of the array. A descriptor comes from the current domain: DSCAD stops ALT at
+                // gate 22D (5104 sheet 4).
                 _engine.Mem.ChannelRead(_regs.Dmm, address, 4, out _data, _engine.Mem.DataAltDefault);
                 return;
             }
 
+            _dataAddress = address;
+            _dataIsKnown = true;
             switch (_unit.Format.Operands[0].Access)
             {
                 case OperandAccess.Address:
@@ -535,7 +559,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                     break;
                 case OperandAccess.Read:
                     // A fault raises the memory trap; the instruction is then started again.
-                    _engine.Mem.ChannelRead(_regs.Dmm, address, Bytes(), out _data, _engine.Mem.DataAltDefault);
+                    _engine.Mem.ChannelRead(_regs.Dmm, address, Bytes(), out _data, DataIsAlternative);
                     break;
                 default:
                     // The engine sees a write fault in the word that also ends the
@@ -543,20 +567,23 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                     ProbeForWriting(address);
                     if (_unit.Format.Operands[0].Access == OperandAccess.ReadWrite)
                     {
-                        _engine.Mem.ChannelRead(_regs.Dmm, address, Bytes(), out _data, _engine.Mem.DataAltDefault);
+                        _engine.Mem.ChannelRead(_regs.Dmm, address, Bytes(), out _data, DataIsAlternative);
                     }
 
                     break;
             }
         }
 
+        // The prefetch's own request for the data, and the default of the memory modus register (5109 sheet 2).
+        private bool DataIsAlternative => _engine.Mem.DataAltDefault || OperandIsAlternative;
+
         private void ProbeForWriting(uint address)
         {
-            _engine.Mem.ProbeData(address, true, false);
+            _engine.Mem.ProbeData(address, true, OperandIsAlternative);
             if (OperandIsDouble)
             {
                 // The least significant half may be on the next page.
-                _engine.Mem.ProbeData(address + 4, true, false);
+                _engine.Mem.ProbeData(address + 4, true, OperandIsAlternative);
             }
         }
 

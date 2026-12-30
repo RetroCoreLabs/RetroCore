@@ -122,6 +122,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 alt = (_regs.Mmod & 1) != 0;                 // MMOD bit 0 (default area)
             }
 
+            // BALT = ORMEM and an operand with the ALT prefix: gate 26B, 5109 sheet 2.
+            alt |= board && w.OrMem != 0 && _prefetch.Board.OperandIsAlternative;
+
             // ── P5 (SWAP): a STORE that also carries its own PASSAA address.
             // Both operands are destinations, so the destination-operand rule
             // the ordinary paths use cannot pick between them - the word does,
@@ -225,6 +228,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
             uint memAddress = aaActive ? aaOut : _regs.Ea1;
             int width = board && w.OrMem != 0 ? _prefetch.Board.OperandBytes(typ) : w.MemNby + 1;
+            if (board && w.OrMem == 0 && !_regs.Dmm.Locked && _prefetch.Board.IsAlternativeData(memAddress))
+            {
+                // The words for a 64-bit operand (000003B) and for a bit store (001116B) ask for the data without
+                // ORMEM or ALTMOD. By the drawing, which is for the ND-500/2, they go to the current domain. The
+                // manual says that the data is in the other one (ND-05.009.4, 8.14) and uses such operands:
+                // D MUL2 ALT(B.PROD), D4. How this machine does it is not known, so the engine stops here. (A
+                // locked channel belongs to the page table walker, which reads physical addresses.)
+                throw new NotImplementedException(
+                    $"CS {Convert.ToString(address, 8)}B: a request without ORMEM for an operand with the ALT prefix; how it reaches the alternative domain is not known");
+            }
 
             // ----- MMOD bit 5 (milestone 6): "instruction memory reference from
             // micro code" (NEC-01 §3.17.5). A plain MEMRQ under this bit does NOT

@@ -202,6 +202,26 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// A store and an increment through the prefix. The page of the alternative domain is not in the translation
+        /// buffer: the walker takes its ALT arm, and the instruction starts again and writes once.
+        /// </summary>
+        /// <param name="code">W1 =: or W INCR.</param>
+        /// <param name="expected">The word in the alternative domain afterwards.</param>
+        [TestCase((byte)0x20, 0x11111111u)]
+        [TestCase((byte)0x4F, AltValue + 1)]
+        public void Real3Start_AltPrefix_Writes(byte code, uint expected)
+        {
+            CpuND500UC cpu = ActivatedStart([code, 0xC8, 0xC4, 0x00, 0x00, 0x20, 0x20, 0x00], paramPermit: true,
+                out Nd3022Model nd3022, out ArrayMicroMemory mem);
+            RunToIdle(cpu);
+            Assert.That(mem.Read(AltLoadPhys, 4), Is.EqualTo(expected));
+            Assert.That(cpu.Regs.Dmm.TsbMisses, Is.EqualTo(1), "one miss");
+            Assert.That(cpu.ExecCount[0x1442], Is.GreaterThan(0), "012102B: the ALT arm");
+            Assert.That(cpu.Prefetch.Board.OperandInstructionsTaken, Is.EqualTo(2), "started again on the new unit");
+            Assert.That(nd3022.Nd100Memory[MsgBase + 14], Is.EqualTo((ushort)0x21), "TRAPN 41B, the end of the program");
+        }
+
+        /// <summary>
         /// ALT PROTECT through the prefix: an alternative capability WITHOUT
         /// parameter access (bit 14 PAC - ND-05.009.4 §5 "Bit 14 indicates
         /// whether routines in other domains may refer to this segment through
@@ -291,8 +311,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
             Assert.That(dmm.TsbMisses, Is.EqualTo(missesBefore),
                 "BOTH accesses hit: the pointer cell in CED, the operand EA probe in CAD");
-            Assert.That(cpu.Prefetch.OperandIsMemory, Is.True);
-            Assert.That(cpu.Prefetch.OperandAddress, Is.EqualTo(DataLa),
+            Assert.That(cpu.Prefetch.Board.OperandInMemory, Is.True);
+            Assert.That(cpu.Regs.Ea1, Is.EqualTo(DataLa),
                 "the indirect pointer resolved through the CURRENT domain");
         }
 
