@@ -49,7 +49,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             {
                 InstructionFormat f = InstructionFormat.Find(ep);
                 int code = ep < 0x400 ? ep : 0xFC00 | (ep & 0x3FF);
-                if (!f.Known)
+                if (!f.Known || !f.Defined)
                 {
                     continue;
                 }
@@ -238,7 +238,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             for (int ep = 0; ep < InstructionFormat.CodeCount; ep++)
             {
                 int code = ep < 0x400 ? ep : 0xFC00 | (ep & 0x3FF);
-                if (ep is >= 0xFC and < 0x400 || InstructionFormat.Find(ep).Known)
+                if (ep is >= 0xFC and < 0x400 || (InstructionFormat.Find(ep).Known && InstructionFormat.Find(ep).Defined))
                 {
                     continue;
                 }

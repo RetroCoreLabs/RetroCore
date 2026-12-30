@@ -178,6 +178,32 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(Trap(code), Is.EqualTo((IllegalInstruction, OracleRunner.Program, true)));
         }
 
+        /// <summary>
+        /// Every code that is not defined: "all the illegal macro instructions jump to a common entry point" (ND-30.013.02, 9.4.6, TST08). That is
+        /// 000453B, an illegal instruction with P at it. Also with bytes after it that would be illegal as an operand.
+        /// </summary>
+        [Test]
+        public void UndefinedCodes_AreIllegal()
+        {
+            int undefined = 0;
+            for (int ep = 0; ep < InstructionFormat.CodeCount; ep++)
+            {
+                int code = ep < 0x400 ? ep : 0xFC00 | (ep & 0x3FF);
+
+                // 177270B to 177277B are WPCONV and PWCONV, which have no entry in the table yet.
+                if (ep is >= 0xFC and < 0x400 || code is >= 0xFEB8 and <= 0xFEBF || DispatchMap500.Lookup(code).Grade != MapGrade.Unmapped)
+                {
+                    continue;
+                }
+
+                undefined++;
+                byte[] bytes = code < 0x100 ? [(byte)code, 0xC0] : [(byte)(code >> 8), (byte)code, 0xC0];
+                Assert.That(Trap(bytes), Is.EqualTo((IllegalInstruction, OracleRunner.Program, true)), code.ToString("X"));
+            }
+
+            Assert.That(undefined, Is.GreaterThan(100));
+        }
+
         /// <summary>The tables of chapter 16.1 of the guide.</summary>
         /// <param name="first">The first code.</param>
         /// <param name="last">The last code.</param>

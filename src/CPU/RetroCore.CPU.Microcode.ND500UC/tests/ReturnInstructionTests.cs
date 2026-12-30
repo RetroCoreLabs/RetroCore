@@ -65,7 +65,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         {
             OracleState after = Run([0x9D, 0x0C, 0x09], Seed(0), Memory(OldB, Return), 2);
             // Three are taken: the end of W1 := 9 takes the no-operation after it.
-            Assert.That((after.X[0], after.P, after.L, after.B, _taken), Is.EqualTo((9u, Program + 3, OldL, Frame, 3L)));
+            Assert.That((after.X[0], after.P, after.L, after.B, _taken), Is.EqualTo((9u, Program + 3, OldL, Frame, 2L)));
         }
 
         /// <summary>RETD: "L -> P". The frame is not touched.</summary>
@@ -127,7 +127,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             OracleRunner.MemCell[]? check, out uint[] cells)
         {
             return OracleRunner.RunMicroOnly(code, seed, memory, check, out cells, instructions,
-                microInspect: cpu => _taken = cpu.Prefetch.Board.InstructionsTaken);
+
+                // Without the instruction after the last one, which its end takes: a no-operation, or 000B where the memory is empty.
+                microInspect: cpu => _taken = cpu.Prefetch.Board.InstructionsTaken - 1);
         }
     }
 }

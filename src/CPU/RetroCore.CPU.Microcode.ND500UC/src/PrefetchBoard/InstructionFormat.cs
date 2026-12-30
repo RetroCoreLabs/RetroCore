@@ -169,11 +169,18 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <summary>Number of operation codes: 11 bits.</summary>
         public const int CodeCount = 0x800;
 
+        // An instruction whose operands are not built yet.
         private static readonly InstructionFormat Unknown = new InstructionFormat(false, OperandType.Word, false, []);
+
+        // A code that is not defined has no operand. It goes to 000453B like "all the illegal macro instructions" (ND-30.013.02, 9.4.6).
+        private static readonly InstructionFormat Undefined = new InstructionFormat(true, OperandType.Word, false, []);
         private static readonly InstructionFormat[] Table = Build();
 
-        /// <summary>True when this code has a row.</summary>
+        /// <summary>False for the instructions that this unit cannot run yet. A code that is not defined is known: it has no operand.</summary>
         public readonly bool Known;
+
+        /// <summary>False for a code that is not defined: ILLI, the prefetch's signal for an illegal instruction (5104 sheet 5; ND-500/2).</summary>
+        public bool Defined => !ReferenceEquals(this, Undefined);
 
         /// <summary>The data type of the instruction (what ORT selects).</summary>
         public readonly OperandType Type;
@@ -328,7 +335,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
         /// <summary>Finds the row of an operation code.</summary>
         /// <param name="operationCode">From <see cref="OperationCode"/>.</param>
-        /// <returns>The row; <see cref="Known"/> is false when there is none.</returns>
+        /// <returns>The row; <see cref="Known"/> is false when its operands are not built yet.</returns>
         public static InstructionFormat Find(int operationCode)
         {
             return Table[operationCode];
@@ -348,7 +355,19 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             const OperandAccess Aa = OperandAccess.Address;
 
             InstructionFormat[] t = new InstructionFormat[CodeCount];
-            System.Array.Fill(t, Unknown);
+            System.Array.Fill(t, Undefined);
+
+            // The decimal instructions, chapter 17.
+            for (int code = 0; code < 3; code++)
+            {
+                t[OperationCode(0xFE85 + code)] = Unknown;
+                t[OperationCode(0xFE91 + code)] = Unknown;
+            }
+
+            for (int code = 0xFEB0; code <= 0xFEBF; code++)
+            {
+                t[OperationCode(code)] = code == 0xFEB7 ? Undefined : Unknown;
+            }
 
             // One line per section. Codes are hexadecimal; the section numbers are those of
             // ND-05.009.4. "Reg" rows cover four codes, one per register.

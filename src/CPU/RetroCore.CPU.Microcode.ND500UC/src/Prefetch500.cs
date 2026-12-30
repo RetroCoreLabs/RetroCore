@@ -3095,7 +3095,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
             // The new fetch unit takes the instruction whole, or not at all. The flags of the old
             // unit are cleared then, so that nothing in the engine acts on them.
-            if (row.Grade != MapGrade.Unmapped && Board.TryTake(address, opcode, out _decodeFault))
+            if (Board.TryTake(address, opcode, out _decodeFault))
             {
                 StoreShape = false;
                 OperandDest = false;
