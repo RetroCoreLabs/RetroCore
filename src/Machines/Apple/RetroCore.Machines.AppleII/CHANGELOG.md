@@ -24,6 +24,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- Bit 7 of `$C010` ("any key down") goes back to 0. It stayed on after typed and pasted text, went off when one of two keys was
+  let go, and came on for keys the Apple does not have. It is there on the IIe models and the clone only. Tests:
+  `AnyKeyDown_IsSetWhileAKeyIsDown`, `AnyKeyDown_EndsAfterATypedCharacter`.
+
 - On the ][, ][+ and J-Plus the keyboard answers at `$C000-$C00F`, its strobe at `$C010-$C01F` and the speaker at
   `$C030-$C03F`, as the board selects them; only the first address of each worked. The game inputs are at `$C068-$C06F` a second
   time on every model. Tests: `II_EveryAddressOfAGroup_DoesTheSame`, `GameInputs_AreThereTwice`.

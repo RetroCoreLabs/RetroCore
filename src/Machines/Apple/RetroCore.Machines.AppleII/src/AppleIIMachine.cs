@@ -492,7 +492,7 @@ namespace RetroCore.Machines.AppleII
                 && hk <= RetroCore.Abstractions.Input.HostKey.Z)
             {
                 byte ctrlCode = (byte)(1 + (hk - RetroCore.Abstractions.Input.HostKey.A));
-                _keyboard.SetKeyboardInput(ctrlCode);
+                _keyboard.PressKey(hk, ctrlCode);
                 return;
             }
 
@@ -692,6 +692,7 @@ namespace RetroCore.Machines.AppleII
             // Game I/O: time the paddle 558 one-shots against real CPU cycles, and
             // route host joystick/gamepad input to the paddles + pushbuttons.
             _softSwitches.SetCpuCycleSource(ReadClock);
+            _keyboard.SetCpuCycleSource(ReadClock);
 
             // The scheduler's own time, not ReadClock: the pictures start again with it at power-on.
             _softSwitches.VerticalBlanking = () => AppleIIClock.IsVerticalBlanking(DeviceScheduler!.CurrentTick);

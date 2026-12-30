@@ -59,5 +59,48 @@ namespace RetroCore.Machines.AppleII.Tests
             Assert.That(machine.Bus.ReadMemory(0xC06B) & 0x80, Is.Zero, "button 2");
             Assert.That(machine.Bus.ReadMemory(0xC06C) & 0x80, Is.EqualTo(0x80), "paddle 0");
         }
+
+        /// <summary>
+        /// Bit 7 of $C010 is 1 while a key is down, on a //e only (Technical Reference Manual, page 12). The
+        /// ][ has nothing there but the strobe (Reference Manual, page 6).
+        /// </summary>
+        [TestCase(AppleIIModel.AppleIIe, true)]
+        [TestCase(AppleIIModel.AppleIIPlus, false)]
+        public void AnyKeyDown_IsSetWhileAKeyIsDown(AppleIIModel model, bool shown)
+        {
+            AppleIIMachine machine = new AppleIIMachine(model);
+            IInputMachine input = machine;
+
+            input.KeyDown(HostKey.A);
+            input.KeyDown(HostKey.S);
+            input.KeyUp(HostKey.A);
+            Assert.That(IsAnyKeyDown(machine), Is.EqualTo(shown), "S is still down");
+            input.KeyUp(HostKey.S);
+            Assert.That(IsAnyKeyDown(machine), Is.False, "all keys up");
+
+            input.KeyDown(HostKey.F5);
+            Assert.That(IsAnyKeyDown(machine), Is.False, "a key the Apple does not have");
+        }
+
+        /// <summary>A pasted or typed character has no end of its own; its key goes up by itself.</summary>
+        [Test]
+        public void AnyKeyDown_EndsAfterATypedCharacter()
+        {
+            AppleIIMachine machine = new AppleIIMachine(AppleIIModel.AppleIIe);
+            ((IInputMachine)machine).TextInput('a');
+            Assert.That(IsAnyKeyDown(machine), Is.True);
+
+            // JMP $0300, three cycles each: a tenth of a second.
+            machine.Bus.WriteMemory(0x0300, 0x4C);
+            machine.Bus.WriteMemory(0x0301, 0x00);
+            machine.Bus.WriteMemory(0x0302, 0x03);
+            machine.MOS6502.Registers.State.PC = 0x0300;
+            machine.Cpu.TurboMode = true;
+            machine.Run((int)(AppleIIClock.CpuHz / 30));
+
+            Assert.That(IsAnyKeyDown(machine), Is.False);
+        }
+
+        private static bool IsAnyKeyDown(AppleIIMachine machine) => (machine.Bus.ReadMemory(0xC010) & 0x80) != 0;
     }
 }

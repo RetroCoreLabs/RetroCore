@@ -11,17 +11,15 @@ using RetroCore.Abstractions.Input;
 namespace RetroCore.Machines.AppleII
 {
     /// <summary>
-    /// Apple II keyboard interface — ported from the legacy
-    /// <c>Emulated.HW\Apple\Keyboard\AppleIIKeyboard.cs</c> with only namespacing
-    /// changes. Mapped at <c>$C000</c> (keyboard data + strobe bit) and
-    /// <c>$C010..$C01F</c> (strobe clear / any-key-down on IIe+).
+    /// The keyboard of the Apple II family at <c>$C000</c> (the character and its strobe) and <c>$C010</c>
+    /// (clears the strobe; on a //e also tells whether a key is down). See <see cref="IsMappedAddress"/> for
+    /// the addresses around them.
     ///
-    /// <para>Hardware behaviour preserved verbatim from the legacy port:</para>
     /// <list type="bullet">
     ///   <item><description>7-bit ASCII in bits 0..6, bit 7 = strobe (1 = new key waiting).</description></item>
     ///   <item><description>Reading <c>$C000</c> returns the data without clearing strobe.</description></item>
-    ///   <item><description>Reading or writing any address in <c>$C010..$C01F</c> clears the strobe.</description></item>
-    ///   <item><description>On Apple IIe+ <c>$C010</c> read returns "any key down" in bit 7.</description></item>
+    ///   <item><description>Reading or writing any address in <c>$C010..$C01F</c> that is the keyboard's clears the strobe.</description></item>
+    ///   <item><description>On a //e a read of <c>$C010</c> returns "any key down" in bit 7.</description></item>
     /// </list>
     ///
     /// <para>Typical 6502 usage pattern:</para>
@@ -35,8 +33,15 @@ namespace RetroCore.Machines.AppleII
     /// </summary>
     public sealed class AppleIIKeyboard : IMemoryDevice
     {
+        // How long the key of a typed or pasted character counts as down: a twentieth of a second, the
+        // length of a quick key press. The host tells no end of such a character.
+        private const long TypedKeyCycles = (long)(AppleIIClock.CpuHz / 20);
+
         private byte _keyboardRegister;
-        private bool _anyKeyDown;
+        private readonly bool[] _down = new bool[256];   // by host key
+        private int _keysDown;
+        private long _typedUntil = long.MinValue;
+        private System.Func<long>? _cpuCycles;
         private ushort _memoryType;
 
         /// <summary>
@@ -49,8 +54,22 @@ namespace RetroCore.Machines.AppleII
         /// <summary>Current keyboard data byte as the CPU would read it from <c>$C000</c> (ASCII + strobe).</summary>
         public byte KeyboardRegister => _keyboardRegister;
 
-        /// <summary>True while any host key is physically held down — mirrors Apple IIe+ <c>$C010</c> bit 7.</summary>
-        public bool AnyKeyDown => _anyKeyDown;
+        /// <summary>
+        /// True while a key is down, or shortly after a typed or pasted character (see
+        /// <see cref="SetKeyboardInput"/>).
+        /// </summary>
+        public bool AnyKeyDown => _keysDown > 0 || (_cpuCycles != null && _cpuCycles() < _typedUntil);
+
+        /// <summary>
+        /// Sets where the keyboard reads the time from; without it a typed character does not count as a key
+        /// that is down.
+        /// </summary>
+        /// <param name="cycles">Gives the time in CPU cycles.</param>
+        public void SetCpuCycleSource(System.Func<long> cycles) => _cpuCycles = cycles;
+
+        // Bit 7 of $C010: "1 if a key is down, and 0 if no key is down" (Apple IIe Technical Reference Manual,
+        // page 12). The ][ has only the strobe there.
+        private byte ReadAnyKeyDown() => AnyKeyDown && !HasWholeGroups ? (byte)0x80 : (byte)0x00;
 
         /// <summary>
         /// When <c>true</c> the encoder delivers lowercase letters (//e and
@@ -112,11 +131,11 @@ namespace RetroCore.Machines.AppleII
         /// <inheritdoc/>
         public ushort MemoryType { get => _memoryType; set => _memoryType = value; }
 
-        /// <summary>Reset the keyboard — clears pending character, strobe bit, and any-key-down flag.</summary>
+        /// <summary>Reset the keyboard — clears the waiting character and its strobe. A key that is held down stays down.</summary>
         public void Reset()
         {
             _keyboardRegister = 0;
-            _anyKeyDown = false;
+            _typedUntil = long.MinValue;
         }
 
         /// <summary>
@@ -132,7 +151,7 @@ namespace RetroCore.Machines.AppleII
         {
             uint offset = address & 0x00FF;
             if (offset < 0x10) return _keyboardRegister;
-            return offset >= 0x10 && offset <= 0x1F && _anyKeyDown ? (byte)0x80 : (byte)0x00;
+            return ReadAnyKeyDown();
         }
 
         /// <summary>
@@ -152,10 +171,8 @@ namespace RetroCore.Machines.AppleII
 
             if (offset >= 0x10 && offset <= 0x1F)
             {
-                // $C010..$C01F — clear strobe and return "any key down" (IIe+).
-                byte result = (byte)(_anyKeyDown ? 0x80 : 0x00);
                 _keyboardRegister &= 0x7F;
-                return result;
+                return ReadAnyKeyDown();
             }
 
             return 0;
@@ -175,43 +192,53 @@ namespace RetroCore.Machines.AppleII
             }
         }
 
-        /// <summary>Deliver an ASCII byte as if the user pressed a key on the Apple II keyboard. Bit 7 (strobe) is set automatically.</summary>
+        /// <summary>
+        /// Types a character: the text the host gives, not one of its keys. Bit 7, the strobe, is set, and for a
+        /// twentieth of a second a key is down.
+        /// </summary>
         /// <param name="ascii">7-bit ASCII value (bit 7 is forced on by the hardware strobe).</param>
         public void SetKeyboardInput(byte ascii)
         {
             _keyboardRegister = (byte)(ascii | 0x80);
-            _anyKeyDown = true;
-        }
-
-        /// <summary>Signal that the user has released the current key — clears the any-key-down flag (IIe+ uses this to drive <c>$C010</c> bit 7).</summary>
-        public void ClearKeyDown()
-        {
-            _anyKeyDown = false;
+            if (_cpuCycles != null) _typedUntil = _cpuCycles() + TypedKeyCycles;
         }
 
         /// <summary>
-        /// Translate a host <see cref="HostKey"/> press into an Apple II ASCII
-        /// character and deliver it to the keyboard register. The Apple II
-        /// keyboard is uppercase-only on pre-IIe silicon; this mapping mirrors
-        /// that convention (letters go uppercase regardless of shift).
+        /// A key of the host goes down. One that the Apple has sends its character; one that it does not have does
+        /// nothing.
         /// </summary>
+        /// <param name="key">The host key.</param>
+        /// <param name="shift">True while SHIFT is down.</param>
         public void HostKeyDown(HostKey key, bool shift)
         {
             byte ascii = HostKeyToAscii(key, shift);
-            if (ascii != 0)
+            if (ascii != 0) PressKey(key, ascii);
+        }
+
+        /// <summary>A key goes down and sends a character. It stays down until <see cref="HostKeyUp"/>.</summary>
+        /// <param name="key">The host key.</param>
+        /// <param name="ascii">The character.</param>
+        public void PressKey(HostKey key, byte ascii)
+        {
+            _keyboardRegister = (byte)(ascii | 0x80);
+            int index = (int)key;
+            if (index < _down.Length && !_down[index])
             {
-                SetKeyboardInput(ascii);
-            }
-            else
-            {
-                _anyKeyDown = true;
+                _down[index] = true;
+                _keysDown++;
             }
         }
 
-        /// <summary>Signal the host has released <paramref name="key"/> — drops the any-key-down flag. ASCII is not re-sent.</summary>
+        /// <summary>A key of the host goes up. The last character stays readable.</summary>
+        /// <param name="key">The host key.</param>
         public void HostKeyUp(HostKey key)
         {
-            ClearKeyDown();
+            int index = (int)key;
+            if (index < _down.Length && _down[index])
+            {
+                _down[index] = false;
+                _keysDown--;
+            }
         }
 
         private byte HostKeyToAscii(HostKey key, bool shift)
