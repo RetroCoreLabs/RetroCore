@@ -24,6 +24,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- A floppy can be changed while the program runs. Every mount reset the machine and emptied its memory. Now only the first one
+  switches the machine off and on, which puts the Disk II card in slot 6 and starts from the floppy. A reset also leaves the
+  head of the drive where it is. Tests: `ChangingTheFloppy_LeavesTheProgramAlone`, `Reset_LeavesTheDriveHeadWhereItIs`.
+
 - The RESET key works, and a reset keeps what is in memory. `Reset()` cleared all RAM, so a BASIC program was lost, and the key
   was not there. It is Pause/Break on the PC and RESET on the on-screen keyboard; the IIe models and the clone take it with
   Control held, as their hardware does. `ColdReset()` is the power switch and empties the memory. New

@@ -18,7 +18,8 @@ machine.mount disk "Apple_DOS_v3.3_1980_Apple.do"
 machine.run
 ```
 
-Or start the machine, press "Disks" and put the floppy in: the machine starts from it by itself.
+Or start the machine, press "Disks" and put the floppy in: the machine starts from it by itself. After that a floppy can be
+changed at any time, and the program goes on.
 
 Type `CATALOG` for the list of files, `RUN NAME` to start a BASIC program, `BRUN NAME` for a machine code program.
 

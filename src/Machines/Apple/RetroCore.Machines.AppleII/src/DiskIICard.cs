@@ -251,17 +251,18 @@ namespace RetroCore.Machines.AppleII
         /// <inheritdoc/>
         public void WriteIo(byte reg, byte value) => Access(reg, isWrite: true, value);
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// The RESET line: motor off, all switches off. The head stays where it is, and DOS still knows from
+        /// memory on which track that was.
+        /// </summary>
         public void Reset()
         {
             _phases = 0;
-            _halfTrack = 0;
             SetMotor(false);
             _drive = 0;
             _q6 = _q7 = false;
             _motorOffCycle = long.MinValue / 2;
             _busByte = 0;
-            _woz?.MoveHead(0);
             if (_sequencer != null && _cycles != null)
             {
                 _sequencer.Reset();

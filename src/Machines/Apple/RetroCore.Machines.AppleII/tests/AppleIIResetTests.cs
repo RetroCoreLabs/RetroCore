@@ -124,6 +124,55 @@ namespace RetroCore.Machines.AppleII.Tests
             Assert.That(Screen(machine), Does.Not.Contain("GOTO"));
         }
 
+        /// <summary>
+        /// A floppy is changed while the program runs on. Only the first one switches the machine off and on,
+        /// for that puts the drive card in its slot, which nobody does with the power on; the machine then
+        /// starts from the floppy (Technical Reference Manual, page 92).
+        /// </summary>
+        [Test]
+        public void ChangingTheFloppy_LeavesTheProgramAlone()
+        {
+            AppleIIMachine machine = AppleIIBasic.Start(typeof(AppleIIPlusMachine));
+            if (!machine.LoadDisk(new byte[DiskIIGcr.DiskImageSize], prodosOrder: false))
+            {
+                Assert.Ignore(AppleIIFiles.Missing(AppleIIFiles.Rom("3410027A.bin and 3410028A.bin")));
+            }
+            Assert.That(machine.Memory.MainRam[0x03F4], Is.Zero, "the first floppy switches the machine off and on");
+
+            // Nothing can be read from an empty floppy; the RESET key goes on to BASIC (page 92).
+            machine.Run(1_000_000);
+            Press(machine, HostKey.Pause);
+            machine.Run(1_000_000);
+            AppleIIBasic.Type(machine, "10 PRINT 6*7\r");
+            uint pc = machine.MOS6502.Registers.State.PC;
+
+            Assert.That(machine.LoadDisk(new byte[DiskIIGcr.DiskImageSize], prodosOrder: false), Is.True);
+
+            Assert.That(machine.MOS6502.Registers.State.PC, Is.EqualTo(pc), "the program runs on");
+            AppleIIBasic.Type(machine, "RUN\r");
+            Assert.That(Screen(machine), Does.Contain("\n42"));
+        }
+
+        /// <summary>The RESET line stops the drive but moves no head: DOS remembers in memory where it stands.</summary>
+        [Test]
+        public void Reset_LeavesTheDriveHeadWhereItIs()
+        {
+            DiskIICard card = new DiskIICard(new byte[256]);
+            for (byte reg = 1; reg < 8; reg += 2)
+            {
+                card.ReadIo(reg);
+                card.ReadIo((byte)(reg - 1));
+            }
+            int halfTrack = card.HalfTrack;
+            Assert.That(halfTrack, Is.GreaterThan(0));
+            card.ReadIo(9);
+
+            card.Reset();
+
+            Assert.That(card.HalfTrack, Is.EqualTo(halfTrack));
+            Assert.That(card.MotorOn, Is.False);
+        }
+
         /// <summary>The on-screen keyboards have the RESET key, and it sends the key the machine takes as RESET.</summary>
         [TestCase(AppleIIModel.AppleIIPlus)]
         [TestCase(AppleIIModel.AppleIIe)]

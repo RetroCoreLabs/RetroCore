@@ -216,10 +216,13 @@ namespace RetroCore.Machines.AppleII
             return MountOnDiskII(image);
         }
 
-        // Put a disk in the slot-6 Disk II and re-enter the boot ROM. Needs both Disk II ROMs:
-        // the boot ROM to start from the disk, the sequencer PROM to read it.
+        // Put a disk in the slot-6 Disk II. Needs both Disk II ROMs: the boot ROM to start from the disk,
+        // the sequencer PROM to read it. The first disk also brings the card, and a card goes into its slot
+        // with the power off: the machine is switched off and on, and starts from the disk. After that a
+        // disk is changed while the program runs on.
         private bool MountOnDiskII(WozImage disk)
         {
+            bool cardIsNew = _diskII == null;
             if (!EnsureDiskII())
             {
                 return false;
@@ -232,7 +235,7 @@ namespace RetroCore.Machines.AppleII
                 return false;
             }
             _diskII.MountWoz(disk);
-            Reset();   // re-enter the boot ROM with the disk present
+            if (cardIsNew) ColdReset();
             return true;
         }
 
