@@ -9,7 +9,10 @@ using System;
 using System.IO;
 using System.Text;
 using NUnit.Framework;
+using RetroCore.Abstractions;
+using RetroCore.Abstractions.Diagnostics;
 using RetroCore.Abstractions.Input;
+using RetroCore.Abstractions.Memory;
 using RetroCore.Abstractions.Storage;
 using RetroCore.CPU.Jit;
 using RetroCore.Testing;
@@ -81,6 +84,33 @@ namespace RetroCore.Machines.Sun4m.Tests
         }
 
         /// <summary>
+        /// Whoever watches the bus is told the same accesses, in the same order, with and without generated
+        /// code: through the recorder's place (the bus activity window and the bus trace sit there) and
+        /// through <c>MemoryAccessed</c>. Both begin to watch while the machine runs.
+        /// </summary>
+        [TestCase("ss10", "ss10_v2.25_rom")]
+        [TestCase("ss20", "ss20_v2.25_rom")]
+        public void WhoWatchesTheBus_SeesTheSameAccesses(string model, string prom)
+        {
+            Pair pair = new Pair(model, prom, _folder);
+            for (int i = 0; i < 1000; i++) pair.Run(99_991, "before the watching, slice " + i);
+            long before = pair.Generated.Sparc.JitInstructions;
+            BusWatcher plain = new BusWatcher(pair.Plain.Bus);
+            BusWatcher generated = new BusWatcher(pair.Generated.Bus);
+            for (int i = 0; i < 300; i++)
+            {
+                pair.Run(99_991, "watched slice " + i);
+                Assert.That(generated.Recorded, Is.EqualTo(plain.Recorded), "accesses recorded, slice " + i);
+                Assert.That(generated.RecordedSum, Is.EqualTo(plain.RecordedSum), "which accesses, slice " + i);
+                Assert.That(generated.Told, Is.EqualTo(plain.Told), "MemoryAccessed, slice " + i);
+                Assert.That(generated.ToldSum, Is.EqualTo(plain.ToldSum), "which MemoryAccessed, slice " + i);
+            }
+            TestContext.Out.WriteLine($"{plain.Recorded:N0} recorded, {plain.Told:N0} told by MemoryAccessed, {pair.Generated.Sparc.JitInstructions - before:N0} instructions as generated code");
+            Assert.That(plain.Recorded, Is.GreaterThan(1000));
+            Assert.That(pair.Generated.Sparc.JitInstructions - before, Is.GreaterThan(1_000_000), "generated code ran while the bus was watched");
+        }
+
+        /// <summary>
         /// SunOS 4.1.4 from its disk to a root shell, then a long directory listing: page faults, other
         /// processes at the same addresses, programs loaded over old ones, the disk's DMA.
         /// </summary>
@@ -116,6 +146,49 @@ namespace RetroCore.Machines.Sun4m.Tests
             {
                 File.Delete(first);
                 File.Delete(second);
+            }
+        }
+
+        /// <summary>
+        /// Counts what a bus tells, and folds address, value, kind and order into one number.
+        /// </summary>
+        private sealed class BusWatcher : IMemoryStreamer
+        {
+            private const ulong Prime = 0x0000_0100_0000_01B3UL;    // the 64-bit FNV prime
+
+            public long Recorded;
+            public ulong RecordedSum;
+            public long Told;
+            public ulong ToldSum;
+
+            public BusWatcher(ISystemBus bus)
+            {
+                bus.MemoryStreamer = this;
+                bus.MemoryAccessed += OnMemoryAccessed;
+            }
+
+            public bool IsEnabled => true;
+
+            public void RecordMemoryAccess(uint address, uint value, MemoryAccessType accessType)
+            {
+                RecordMemoryAccess(address, value, accessType, -1);
+            }
+
+            public void RecordMemoryAccess(uint address, uint value, MemoryAccessType accessType, int space)
+            {
+                Recorded++;
+                RecordedSum = Fold(Fold(RecordedSum, address, value), (uint)accessType, (uint)space);
+            }
+
+            private void OnMemoryAccessed(uint address, int space, byte value, bool isWrite, string deviceName, MemoryAccessType accessType)
+            {
+                Told++;
+                ToldSum = Fold(Fold(ToldSum, address, value), isWrite ? 1u : 0u, (uint)space);
+            }
+
+            private static ulong Fold(ulong sum, uint first, uint second)
+            {
+                return (((sum ^ first) * Prime) ^ second) * Prime;
             }
         }
 
