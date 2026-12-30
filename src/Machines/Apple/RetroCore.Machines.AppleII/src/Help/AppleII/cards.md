@@ -17,6 +17,30 @@ music on it. Most of them look for it in slot 4.
 The card has no speech chip, so it does not talk. When a program stops in the middle of a tone and you press Reset, the tone goes on, as on the
 real card. Power Off and On stops it.
 
+## AppleMouse II
+
+Value `mouse`, usually for slot 4. It needs its ROM, `342-0270-C.bin` (2,048 bytes, MD5
+`22563ab338024dac7b03510371d49c57`), in the ROM folder.
+
+```
+machine.start appleiie-enhanced --args "--slot4=mouse"
+```
+
+Click in the picture and the mouse of your computer moves the one of the Apple. The left button is its button.
+
+This BASIC program shows the position and the button until you press a key. The third number is 1 while the button is held and 4
+while it is up, and a minus sign stands in front of it after a key.
+
+```
+10 PR#4: PRINT CHR$(1): PR#0
+20 IN#4: INPUT "";X,Y,S: IN#0
+30 VTAB 10: PRINT X SPC(2) Y SPC(2) S SPC(5)
+40 IF S > 0 THEN 20
+```
+
+The card has a small processor of its own, whose program has not been read. RetroCore's was written from the messages that the ROM
+of the card exchanges with it and from Apple's manual. The commands of the ROM that are only for tests do nothing.
+
 ## Super Serial Card: printer, terminal and modem
 
 Value `ssc`, for slot 1 and slot 2. It needs its ROM, `3410065A.BIN` (2,048 bytes, MD5 `67c0d61ab0911183faf05270f881a97e`), in the

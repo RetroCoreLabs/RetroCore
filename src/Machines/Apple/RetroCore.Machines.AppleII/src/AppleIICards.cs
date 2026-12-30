@@ -22,8 +22,10 @@ namespace RetroCore.Machines.AppleII
 
         public const string Videoterm = "videoterm";
 
-        public const string Values = Empty + "|" + Mockingboard;
-        public const string Labels = Empty + "=Empty|" + Mockingboard + "=Mockingboard A (sound)";
+        public const string Mouse = "mouse";
+
+        public const string Values = Empty + "|" + Mockingboard + "|" + Mouse;
+        public const string Labels = Empty + "=Empty|" + Mockingboard + "=Mockingboard A (sound)|" + Mouse + "=AppleMouse II (mouse)";
 
         // The Super Serial Card goes in slot 1 for a printer and slot 2 for a modem: its manual, page 6.
         public const string SerialValues = Values + "|" + SuperSerial;
@@ -40,6 +42,6 @@ namespace RetroCore.Machines.AppleII
         public const string Slot7Labels = Labels + "|" + Scsi + "=Apple II SCSI Card (hard disks)";
 
         public const string Description = "The card in this slot. Slot 6 holds the floppy drives. Most programs look for a "
-            + "Mockingboard in slot 4. In an .ini script: machine.start appleiiplus --args \"--slot4=mockingboard\".";
+            + "Mockingboard or a mouse in slot 4. In an .ini script: machine.start appleiiplus --args \"--slot4=mockingboard\".";
     }
 }

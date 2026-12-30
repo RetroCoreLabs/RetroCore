@@ -76,7 +76,7 @@ namespace RetroCore.Machines.AppleII
         Repeatable = true, Kind = MachineOptionKind.PhoneBook, RequiresReset = false,
         ValueCheck = typeof(RetroCore.Abstractions.Machines.Console.ModemPhoneBookEntryCheck), Description = Base.Console.ModemPhoneBookOptions.Help)]
     public abstract class AppleIIMachine : MachineBase, IGraphicsMachine, IInputMachine, IVirtualKeyboardMachine, IAudioMachine, IConfigurableMachine, IScreenTextMachine,
-        IConsoleHost, IPrinterMachine, IPrinterPortMachine, IDisposable
+        IConsoleHost, IPrinterMachine, IPrinterPortMachine, IPluggablePointerMachine, IDisposable
     {
         private const int AudioSampleRate = 44100;
         private const string MonitorArg = "--" + AppleIIMonitor.Option + "=";
@@ -165,6 +165,22 @@ namespace RetroCore.Machines.AppleII
         {
             _slots.Install(slot, card);
             FindVideoCard();
+        }
+
+        /// <summary>Whether there is an AppleMouse II card in a slot.</summary>
+        public bool PointerPluggedIn
+        {
+            get
+            {
+                for (int slot = 1; slot <= 7; slot++) if (_slots.CardInSlot(slot) is MouseCard) return true;
+                return false;
+            }
+        }
+
+        /// <inheritdoc/>
+        public void MovePointer(int deltaX, int deltaY, bool button1, bool button2)
+        {
+            for (int slot = 1; slot <= 7; slot++) (_slots.CardInSlot(slot) as MouseCard)?.Move(deltaX, deltaY, button1);
         }
 
         private void FindVideoCard() => _videoSwitch.Card = _slots.CardInSlot(3) as VideotermCard;
@@ -349,6 +365,7 @@ namespace RetroCore.Machines.AppleII
         private static readonly string[] s_diskSequencerRom = { "3410028A.bin", "341-0028A.bin", "341-0028.bin", "3410028.bin" };
         private static readonly string[] s_superSerialRom = { "3410065A.BIN", "3410065A.bin", "341-0065-A.bin", "341-0065A.bin" };
 
+        private static readonly string[] s_mouseRom = { "342-0270-C.bin", "342-0270C.bin", "3420270C.bin" };
         private static readonly string[] s_scsiRom = { "341-0437-A.bin", "341-0437A.bin", "3410437A.bin" };
         private static readonly string[] s_videotermRom = { "Videx Videoterm ROM 2.4.bin" };
         private static readonly string[] s_videotermCharacters = { "Videx Videoterm Character ROM Normal.bin" };
@@ -926,6 +943,8 @@ namespace RetroCore.Machines.AppleII
                     return null;
                 case AppleIICards.Mockingboard:
                     return new MockingboardCard();
+                case AppleIICards.Mouse:
+                    return new MouseCard(FindCardRom("AppleMouse II", s_mouseRom, MouseCard.RomSize));
                 case AppleIICards.SuperSerial when slot <= 2:
                     return new SuperSerialCard(FindCardRom("Super Serial Card", s_superSerialRom, SuperSerialCard.RomSize), _serialPorts);
                 case AppleIICards.Scsi when slot == 7:
