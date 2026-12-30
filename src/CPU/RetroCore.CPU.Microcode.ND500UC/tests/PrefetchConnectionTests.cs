@@ -116,6 +116,90 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(s.X[0], Is.EqualTo(Local + 8));
         }
 
+        private static uint RunJump(byte[] code, OracleState seed, Action<CpuND500UC>? setup = null)
+        {
+            seed.B = Local;
+            long taken = -1;
+            OracleRunner.MemCell[] memory = [new OracleRunner.MemCell(Local + 8, 4, 0x05000000)];
+            OracleState after = OracleRunner.RunMicroOnly(code, seed, memory, memory, out _,
+                microSetup: setup, microInspect: cpu => taken = cpu.Prefetch.Board.JumpsTaken);
+            Assert.That(taken, Is.EqualTo(1), "jumps on the new unit");
+            return after.P - OracleRunner.Program;
+        }
+
+        /// <summary>
+        /// The conditional jumps of 13.3 with every combination of Z, S, C and K. The even code has a
+        /// byte displacement, the odd one a halfword; both count from the jump itself.
+        /// </summary>
+        [TestCase(0xC4, "Z")]
+        [TestCase(0xC6, "-Z")]
+        [TestCase(0xC8, "-S and -Z")]
+        [TestCase(0xCA, "S")]
+        [TestCase(0xCC, "-S")]
+        [TestCase(0xCE, "S or Z")]
+        [TestCase(0xD0, "K")]
+        [TestCase(0xD2, "-K")]
+        [TestCase(0xD4, "C and -Z")]
+        [TestCase(0xD6, "C")]
+        [TestCase(0xD8, "-C")]
+        [TestCase(0xDA, "-C or Z")]
+        public void ConditionalJump(int code, string condition)
+        {
+            for (int flags = 0; flags < 16; flags++)
+            {
+                bool z = (flags & 1) != 0;
+                bool s = (flags & 2) != 0;
+                bool c = (flags & 4) != 0;
+                bool k = (flags & 8) != 0;
+                bool jump = condition switch
+                {
+                    "Z" => z,
+                    "-Z" => !z,
+                    "-S and -Z" => !s && !z,
+                    "S" => s,
+                    "-S" => !s,
+                    "S or Z" => s || z,
+                    "K" => k,
+                    "-K" => !k,
+                    "C and -Z" => c && !z,
+                    "C" => c,
+                    "-C" => !c,
+                    "-C or Z" => !c || z,
+                    _ => throw new ArgumentException(condition),
+                };
+                OracleState seed = new OracleState { Zro = flags & 1, Sgn = (flags >> 1) & 1, Cry = (flags >> 2) & 1, K = flags >> 3 };
+                Assert.That(RunJump([(byte)code, 0x06], seed), Is.EqualTo(jump ? 6u : 2u), $"byte, Z={z} S={s} C={c} K={k}");
+                Assert.That((int)RunJump([(byte)(code + 1), 0xFE, 0xFE], seed), Is.EqualTo(jump ? -258 : 3), $"halfword, Z={z} S={s} C={c} K={k}");
+            }
+        }
+
+        /// <summary>
+        /// IF ST GO and IF -ST GO: jump on a bit of the status register, whose number is an operand.
+        /// The manual lists the byte form first and the halfword form after it.
+        /// </summary>
+        [TestCase(0xFC7B, false, false)]
+        [TestCase(0xFD64, false, true)]
+        [TestCase(0xFD65, true, false)]
+        [TestCase(0xFC84, true, true)]
+        public void JumpOnAStatusBit(int code, bool onZero, bool halfword)
+        {
+            // Bit 5 is Z. The number is a constant, in memory, or in register 2.
+            byte[] operands = [Five, Memory, Register2];
+            for (int i = 0; i < operands.Length; i++)
+            {
+                for (int bit = 0; bit <= 1; bit++)
+                {
+                    byte[] program = halfword
+                        ? [(byte)(code >> 8), (byte)code, operands[i], 0xFE, 0xFE]
+                        : [(byte)(code >> 8), (byte)code, operands[i], 0x08];
+                    OracleState seed = new OracleState { Zro = bit };
+                    seed.X[1] = 5;
+                    int expected = (bit != 0) == onZero ? program.Length : halfword ? -258 : 8;
+                    Assert.That((int)RunJump(program, seed), Is.EqualTo(expected), $"operand {operands[i]:X2}, bit {bit}");
+                }
+            }
+        }
+
         /// <summary>What is not built stays whole on the old code: a double load.</summary>
         [Test]
         public void DoubleLoad_StaysOnTheOldUnit()

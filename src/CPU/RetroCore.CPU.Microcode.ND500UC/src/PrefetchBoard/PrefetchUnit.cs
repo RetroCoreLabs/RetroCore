@@ -141,6 +141,18 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <returns>False on a memory fault.</returns>
         public bool EndWithBranch(bool branch, bool keepSaved)
         {
+            _keepSaved = keepSaved;
+            return TakeJump(branch) && Run();
+        }
+
+        /// <summary>
+        /// The first half of <see cref="EndWithBranch"/>: takes the displacement and sets next P. While the
+        /// old fetch code is there the engine starts the next instruction, which may belong to it.
+        /// </summary>
+        /// <param name="branch">True when the jump is taken.</param>
+        /// <returns>False on a memory fault; the instruction is still the running one.</returns>
+        public bool TakeJump(bool branch)
+        {
             if (State != PrefetchState.Executing || Format.DisplacementBytes == 0)
             {
                 throw new InvalidOperationException(Name() + " has no jump displacement to use");
@@ -148,8 +160,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
             _displacementWanted = true;
             _branch = branch;
-            _keepSaved = keepSaved;
-            return Run();
+            return TakeDisplacement();
         }
 
         /// <summary>PRF,PCONT inside an instruction: the next step.</summary>

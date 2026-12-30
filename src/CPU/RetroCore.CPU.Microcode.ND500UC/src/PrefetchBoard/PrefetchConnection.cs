@@ -53,6 +53,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <summary>Those of them that have an operand.</summary>
         public long OperandInstructionsTaken;
 
+        /// <summary>Jumps the new unit has ended, taken or not.</summary>
+        public long JumpsTaken;
+
         /// <summary>True while the instruction being executed belongs to the new unit.</summary>
         public bool Active { get; private set; }
 
@@ -62,8 +65,14 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <summary>The operand is a constant (COND,CONOP).</summary>
         public bool OperandIsConstant => _unit.HasOperand && _unit.Operand.ConstantOperand;
 
-        /// <summary>The address after the instruction.</summary>
+        /// <summary>Next P: the first byte not used yet, or where a jump goes.</summary>
         public uint Next => _unit.Counters.Next;
+
+        /// <summary>The address after the instruction, with the displacement of a jump.</summary>
+        public uint End { get; private set; }
+
+        /// <summary>True until the microprogram of a jump has given PRF,CEOPT or PRF,CEOPF.</summary>
+        public bool JumpWanted { get; private set; }
 
         /// <summary>True when the result goes to a register, so that no memory request is made.</summary>
         public bool ResultGoesToRegister => !OperandIsWritten || _unit.Operand.RegisterOperand;
@@ -75,6 +84,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         public void Release()
         {
             Active = false;
+            JumpWanted = false;
         }
 
         /// <summary>
@@ -86,7 +96,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <returns>True when the new unit has it.</returns>
         public bool TryTake(uint address, int operationCode, out bool faulted)
         {
-            Active = false;
+            Release();
             faulted = false;
             if (!Enabled || !CanRun(InstructionFormat.Find(InstructionFormat.OperationCode(operationCode))))
             {
@@ -106,6 +116,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             }
 
             Active = true;
+            JumpWanted = _unit.Format.DisplacementBytes != 0;
+            End = _unit.Counters.Next + (uint)_unit.Format.DisplacementBytes;
             InstructionsTaken++;
             if (_unit.HasOperand)
             {
@@ -117,6 +129,21 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 FetchOperand();
             }
 
+            return true;
+        }
+
+        /// <summary>PRF,CEOPT and PRF,CEOPF: takes the displacement of the jump.</summary>
+        /// <param name="branch">True when the jump is taken.</param>
+        /// <returns>False on a memory fault; the instruction is then started again.</returns>
+        public bool EndWithBranch(bool branch)
+        {
+            if (!_unit.TakeJump(branch))
+            {
+                return false;
+            }
+
+            JumpWanted = false;
+            JumpsTaken++;
             return true;
         }
 
@@ -171,8 +198,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <returns>False for what still belongs to the old code.</returns>
         private static bool CanRun(InstructionFormat format)
         {
-            // Not built: bit operands, both halves of a double, jumps, more than one operand.
-            return format.Known && format.Operands.Length <= 1 && format.DisplacementBytes == 0
+            // Not built: bit operands, both halves of a double, more than one operand.
+            return format.Known && format.Operands.Length <= 1
                 && format.Type != OperandType.Bit && format.Type != OperandType.Double;
         }
 

@@ -1646,6 +1646,17 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 InstructionsCompleted++;
                 return;
             }
+            if (Board.JumpWanted)
+            {
+                if (_decodeFault)
+                {
+                    return;
+                }
+
+                throw new InvalidOperationException(
+                    $"PRF,EOP at CS {Convert.ToString(csAddress, 8)}B before the jump of operation code {Convert.ToString(Opcode, 8)}B");
+            }
+
             uint next = _branchArmed && _branchTake ? _branchTarget : FallThrough;
             _branchArmed = false;
             InstructionsCompleted++;
@@ -2007,6 +2018,23 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public void ConditionalEndOfOperation(bool conditionValue, bool branchIfTrue, int csAddress)
         {
             RequireInstruction(csAddress);
+            if (Board.Active)
+            {
+                if (Board.EndWithBranch(conditionValue == branchIfTrue))
+                {
+                    FallThrough = Board.Next;
+                    _regs.NpcLatch = Board.Next;
+                }
+                else
+                {
+                    // The page of the displacement is missing. The next map jump waits, the trap
+                    // system takes over there, and the jump starts again.
+                    _decodeFault = true;
+                }
+
+                return;
+            }
+
             _branchArmed = true;
             _branchTake = conditionValue == branchIfTrue;
         }
@@ -3040,7 +3068,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 _probeWrite = false;
                 _datopWalkOverride = null;
                 FallThrough = Board.Next;
-                ByteEnd = Board.Next;
+                ByteEnd = Board.End;
                 _regs.NpcLatch = Board.Next;
                 HasInstruction = true;
                 return;

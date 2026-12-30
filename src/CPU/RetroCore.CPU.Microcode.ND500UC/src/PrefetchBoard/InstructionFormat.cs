@@ -208,6 +208,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 t[OperationCode(code)] = new InstructionFormat(true, W, false, [], 1 + (code & 1));
             }
 
+            // 13.3, second format: the number of a status bit comes before the displacement. Of each pair in
+            // the table the byte form is listed first.
+            Jump(t, 0xFC7B, By, 1); Jump(t, 0xFD64, By, 2); Jump(t, 0xFD65, By, 1); Jump(t, 0xFC84, By, 2);
+
             // 15.10 no operation, 15.11 set flag, 15.12 clear flag
             None(t, 0x03); None(t, 0xFE02); None(t, 0xFE03);
             // 16.9 load and store half a double register
@@ -223,6 +227,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         private static void One(InstructionFormat[] t, int code, OperandType type, OperandAccess access)
         {
             t[OperationCode(code)] = new InstructionFormat(true, type, false, [new OperandFormat(access, type)]);
+        }
+
+        private static void Jump(InstructionFormat[] t, int code, OperandType type, int displacementBytes)
+        {
+            t[OperationCode(code)] = new InstructionFormat(true, type, false, [new OperandFormat(OperandAccess.Read, type)], displacementBytes);
         }
 
         private static void Reg(InstructionFormat[] t, int code, OperandType type)

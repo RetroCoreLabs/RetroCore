@@ -1878,8 +1878,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // from THIS word's SET). C,MEM (conditional memory reference, guide
             // §9.4) gates the memory request on the same current-selection value. -----
             bool condDelayed = false;       // for plain C,SEQ and C,MEM
-            bool condCurrent = false;       // for C,SEQD / C,ALU / CSAVE
-            bool needCurrent = w.CAlu != 0 || w.CSave != 0 || (w.CSeq != 0 && w.CSeqD != 0);
+            bool condCurrent = false;       // for C,SEQD / C,ALU / CSAVE / PRF,CEOPT / PRF,CEOPF
+            bool needCurrent = w.CAlu != 0 || w.CSave != 0 || (w.CSeq != 0 && w.CSeqD != 0)
+                || w.Prf == PrfCeopT || w.Prf == PrfCeopF;
             if ((w.CSeq != 0 && w.CSeqD == 0) || w.CMem != 0)
             {
                 // ── C,MEM uses the PREVIOUSLY latched selection like plain
@@ -2557,9 +2558,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 }
             }
             // ----- PRF prefetch command (REAL since milestone 3a for the codes
-            // the executed paths use). Runs AFTER SET so a CEOPT/CEOPF evaluates
-            // the condition its own word selected (the branch entries 000270B+
-            // carry `SET COND,<c> PRF,CEOPT/CEOPF` in one word), and BEFORE the
+            // the executed paths use). It runs BEFORE the
             // sequencer so a same-word `JMPMAP PRF,EOP` dispatches the NEXT
             // instruction's map entry. -----
             if (w.Prf != 0)
@@ -2578,11 +2577,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         break;
                     case PrfCeopT:
                     case PrfCeopF:
-                    {
-                        bool condition = Conditions.Evaluate(State.CondSelected, in State, Regs, address);
-                        Prefetch.ConditionalEndOfOperation(condition, w.Prf == PrfCeopT, address);
+                        // The selection may be in this word (000270B), but the result tested is that of
+                        // the word before, as for C,ALU and CSAVE (guide 9.3, 9.5). 002237B and 002240B
+                        // only make a one or a zero for the CEOPT in 002234B, whose own result is
+                        // -1; 002331B does the same for 002332B, where the step of the loop passes.
+                        Prefetch.ConditionalEndOfOperation(condCurrent, w.Prf == PrfCeopT, address);
                         break;
-                    }
                     case PrfStart:
                         Prefetch.Memory = Memory;
                         Prefetch.Start(address);

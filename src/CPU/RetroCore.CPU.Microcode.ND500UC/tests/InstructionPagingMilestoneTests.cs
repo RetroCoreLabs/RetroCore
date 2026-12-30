@@ -261,6 +261,32 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// A conditional jump whose displacement is on the next page. The prefetch reads the displacement
+        /// when the microword gives PRF,CEOPT or PRF,CEOPF, so the page miss comes after the instruction
+        /// has begun. The page is looked up, the jump starts again at its own address, and the
+        /// jump is taken once: W1 gets 2 and 5 but not the 30 that is jumped over.
+        /// </summary>
+        [TestCase(false, 0x7FDu)]
+        [TestCase(true, 0x7FDu)]
+        [TestCase(true, 0x7FCu)]
+        public void Straddle_JumpDisplacementOnTheNextPage(bool halfword, uint offset)
+        {
+            // IF -K GO; K is 0.
+            byte[] program = halfword
+                ? [0x54, 0x02, 0xD3, 0x00, 0x06, 0x54, 0x1E, 0x03, 0x54, 0x05, 0x00]
+                : [0x54, 0x02, 0xD2, 0x05, 0x54, 0x1E, 0x03, 0x54, 0x05, 0x00];
+            CpuND500UC cpu = ActivatedStart(program, mapProgramPage: true,
+                out Nd3022Model nd3022, out _, programOffset: offset, mapSecondPage: true);
+
+            RunToIdle(cpu);
+
+            Assert.That(cpu.Regs.X[0], Is.EqualTo(0x11111111u + 7), "W1");
+            Assert.That(cpu.Regs.Imm.TsbMisses, Is.EqualTo(2), "one miss for each page");
+            Assert.That(nd3022.Nd100Memory[MsgBase + 14], Is.EqualTo((ushort)0x21), "TRAPN: the 00 at the end");
+            Assert.That(cpu.Prefetch.Board.JumpsTaken, Is.GreaterThan(0), "jumps on the new unit");
+        }
+
+        /// <summary>
         /// THE BOOT'S CASE: a straddling instruction whose second page cannot
         /// be mapped by the walker at all (zero index entry), so the decode is
         /// abandoned PART-WAY THROUGH and the fault has to go out to SINTRAN as
