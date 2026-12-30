@@ -133,7 +133,7 @@ namespace RetroCore.Machines.AppleII.Tests
         public void ResetVector_ComesFromTheLanguageCardOnTheIIPlus(AppleIIModel model, int start)
         {
             AppleIIMachine machine = WithResetVector(model);
-            Assert.That(machine.SoftSwitches.LcWriteRam, Is.EqualTo(model == AppleIIModel.AppleIIe), "a new machine");
+            Assert.That(machine.SoftSwitches.LcWriteRam, Is.True, "a new machine");
             machine.Bus.ReadMemory(0xC083);
             machine.Bus.ReadMemory(0xC083);
             machine.Bus.WriteMemory(0xFFFC, 0x78);

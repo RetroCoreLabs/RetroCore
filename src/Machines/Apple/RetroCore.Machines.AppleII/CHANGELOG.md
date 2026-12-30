@@ -24,6 +24,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- A write to an odd address of the language card (`$C081`, `$C083`) leaves its RAM open for writing, and the card of a ][+ starts open
+  for writing, as a //e does.
 - A read that nothing answers gives the byte the display has just read, not 0, so programs that find the beam that way work. The
   same for the bits a button, a paddle or the tape input does not drive. On a //e the low bits of `$C010-$C01F` are the character
   of the keyboard.

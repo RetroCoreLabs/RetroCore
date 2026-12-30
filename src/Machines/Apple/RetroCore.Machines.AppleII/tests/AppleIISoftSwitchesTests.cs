@@ -198,9 +198,31 @@ namespace RetroCore.Machines.AppleII.Tests
         public void LanguageCard_Write_ResetsWriteArm()
         {
             AppleIISoftSwitches sw = New();
+            sw.Read(0xC082);            // write off
             sw.Read(0xC081);            // arm (1st)
             sw.Write(0xC081, 0);        // a WRITE access resets the arm
             sw.Read(0xC081);            // counts as 1st again
+            Assert.That(sw.LcWriteRam, Is.False);
+        }
+
+        /// <summary>
+        /// A write to $C081 with the RAM open for writing leaves it open; only an even address closes it (Sather,
+        /// "Understanding the Apple II", chapter 5: "write access to an odd address in the $C08X range controls the
+        /// READ ENABLE flip-flop without affecting the state of the WRITE ENABLE' flip-flop").
+        /// </summary>
+        [Test]
+        public void LanguageCard_AWriteToAnOddAddress_LeavesTheRamOpenForWriting()
+        {
+            AppleIISoftSwitches sw = New();
+            sw.Read(0xC083);
+            sw.Read(0xC083);
+            Assert.That(sw.LcWriteRam, Is.True);
+
+            sw.Write(0xC081, 0);
+
+            Assert.That(sw.LcReadRam, Is.False);
+            Assert.That(sw.LcWriteRam, Is.True);
+            sw.Write(0xC080, 0);
             Assert.That(sw.LcWriteRam, Is.False);
         }
 

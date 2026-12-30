@@ -316,7 +316,7 @@ namespace RetroCore.Machines.AppleII
             _paddleTimer = new Ne558QuadTimer(PaddleCycles, PaddleClockHz, 0, PaddlePicofarads, 1_000);
             _paddleTimer.SetResistance(0, PaddleMaxOhms / 2);
             _paddleTimer.SetResistance(1, PaddleMaxOhms / 2);
-            SetBankSwitches(writeRam: false);   // the model is not known yet
+            SetBankSwitches();
         }
 
         // ── Video flag accessors (bus / display consume these) ───────────────
@@ -407,21 +407,21 @@ namespace RetroCore.Machines.AppleII
             _altZp = false;
             _intCxRom = false;          // On power-up, slot ROMs are the default. IIe boot code sets INTCXROM shortly afterward.
             _slotC3Rom = false;
-            if (IIeMemoryManagement) SetBankSwitches(writeRam: true);
+            if (IIeMemoryManagement) SetBankSwitches();
         }
 
         /// <summary>
-        /// Power on. A machine with a language card must start in its ROM; the state of the card's write
-        /// switch is not in the manuals, so it is off.
+        /// Power on: the RAM of the language card is closed for reading and open for writing, like that of a //e
+        /// (J. Sather, "Understanding the Apple II", chapter 5).
         /// </summary>
-        public void PowerOn() => SetBankSwitches(writeRam: IIeMemoryManagement);
+        public void PowerOn() => SetBankSwitches();
 
-        // Reading the ROM, bank 2 of the RAM selected.
-        private void SetBankSwitches(bool writeRam)
+        // Reading the ROM, writing bank 2 of the RAM.
+        private void SetBankSwitches()
         {
             _lcBank2 = true;
             _lcReadRam = false;
-            _lcWriteRam = writeRam;
+            _lcWriteRam = true;
             _lcPreWriteCount = 0;
         }
 
@@ -699,7 +699,9 @@ namespace RetroCore.Machines.AppleII
         //
         // The "write-arm" latch: writes into LC RAM require TWO consecutive
         // reads (with bit 0 = 1) of an LC switch. Any write into $C080..$C08F
-        // or read of an even-bit-0 register resets the latch.
+        // or read of an even-bit-0 register resets the latch. Once open, the RAM
+        // stays open for writing until an even address is used (J. Sather,
+        // "Understanding the Apple II", chapter 5).
         //
         private void ApplyLanguageCard(uint reg, bool isRead)
         {
@@ -719,16 +721,7 @@ namespace RetroCore.Machines.AppleII
                     break;
                 case 0x01:
                     _lcReadRam = false;
-                    if (isRead)
-                    {
-                        _lcPreWriteCount++;
-                        if (_lcPreWriteCount >= 2) _lcWriteRam = true;
-                    }
-                    else
-                    {
-                        _lcPreWriteCount = 0;
-                        _lcWriteRam = false;
-                    }
+                    CountOddAccess(isRead);
                     break;
                 case 0x02:
                     _lcReadRam = false;
@@ -737,18 +730,15 @@ namespace RetroCore.Machines.AppleII
                     break;
                 case 0x03:
                     _lcReadRam = true;
-                    if (isRead)
-                    {
-                        _lcPreWriteCount++;
-                        if (_lcPreWriteCount >= 2) _lcWriteRam = true;
-                    }
-                    else
-                    {
-                        _lcPreWriteCount = 0;
-                        _lcWriteRam = false;
-                    }
+                    CountOddAccess(isRead);
                     break;
             }
+        }
+
+        private void CountOddAccess(bool isRead)
+        {
+            _lcPreWriteCount = isRead ? _lcPreWriteCount + 1 : 0;
+            if (_lcPreWriteCount >= 2) _lcWriteRam = true;
         }
     }
 }
