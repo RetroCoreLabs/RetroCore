@@ -288,54 +288,28 @@ namespace RetroCore.Machines.AppleII
             _displayStats.FrameCount = 0;
         }
 
-        /// <summary>Draws one picture. The scheduler calls it at the picture rate.</summary>
+        /// <summary>Draws the line that has just ended. The scheduler calls it at the line rate.</summary>
         /// <param name="tick">The scheduler's tick; not used.</param>
-        public void Clock(in SchedulerTick tick) => RenderFrame();
+        public void Clock(in SchedulerTick tick)
+        {
+            if (_cycles != null) DrawTo(_cycles());
+        }
 
-        /// <summary>Draws one picture: the mode and the page the soft switches select now.</summary>
+        /// <summary>
+        /// Draws a whole picture at once, with the RAM and the soft switches as they are now, and shows it.
+        /// </summary>
         public void RenderFrame()
         {
-            if (++_flashCounter >= FlashRateFrames)
-            {
-                _flashCounter = 0;
-                _flashState = !_flashState;
-            }
+            for (int line = 0; line < AppleIIClock.LinesPerPicture; line++) DrawPartOfLine(line, 0, AppleIIClock.CyclesPerLine);
+            // The beam goes on where it was: its line has to be read again.
+            _drawnTo -= _drawnTo % AppleIIClock.CyclesPerLine;
+        }
 
-            bool col80 = _softSwitches.Col80;
-            int textPage = Page2 ? 0x0800 : 0x0400;
-            int highResPage = Page2 ? 0x4000 : 0x2000;
-            int textRow = FirstTextRow;
-            string mode;
-            if (_softSwitches.TextMode)
-            {
-                mode = col80 ? Text80Mode : Text40Mode;
-            }
-            else if (!_softSwitches.HiRes)
-            {
-                mode = LowResMode;
-                RenderLowRes(textPage, textRow);
-            }
-            else if (col80 && _softSwitches.DoubleHighRes)
-            {
-                mode = DoubleHighResMode;
-                RenderDoubleHighRes(highResPage, textRow * CharCellHeight);
-            }
-            else
-            {
-                mode = HighResMode;
-                RenderHighRes(highResPage, textRow * CharCellHeight);
-            }
-
-            for (int row = textRow; row < TextRows; row++)
-            {
-                RenderTextRow(textPage, row, col80);
-            }
-
-            _capabilities.VideoMode = mode;
-            _displayStats.VideoMode = mode;
-            _hasNewFrame = true;
-            // TODO: RecordFrameRendered — chip extends ChipBase directly, needs Path C tracker (see Chips.Sun/TODO.md)
-            _displayStats.FrameCount++;
+        private void FlashText()
+        {
+            if (++_flashCounter < FlashRateFrames) return;
+            _flashCounter = 0;
+            _flashState = !_flashState;
         }
 
         // The first of the 24 rows that shows text: 0 in text mode, 24 (none) with graphics alone.
@@ -397,16 +371,6 @@ namespace RetroCore.Machines.AppleII
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static int TextRowOffset(int row) => ((row & 0x07) << 7) + ((row >> 3) * TextCols);
 
-        private void RenderTextRow(int page, int row, bool col80)
-        {
-            int columns = col80 ? TextCols * 2 : TextCols;
-            int dotWidth = col80 ? 1 : 2;
-            for (int col = 0; col < columns; col++)
-            {
-                RenderCharacter(ReadTextCode(page, row, col, col80), col * CharCellWidth * dotWidth, row * CharCellHeight, dotWidth);
-            }
-        }
-
         // The first 64 characters of the J-Plus character ROM: "Apple II J-Plus Video ROM Notes" of the
         // Apple II Documentation Project. \u309B and \u309C are the two voice marks; $29-$2B hold RO,
         // WA and the second mark once more.
@@ -428,7 +392,8 @@ namespace RetroCore.Machines.AppleII
             return c < 0x20 ? (char)(c + 0x40) : (char)c;                    // @ A-Z [ \ ] ^ _, space to ?
         }
 
-        private void RenderCharacter(byte charCode, int x, int y, int dotWidth)
+        // The seven dots of one line of a character, the left one in bit 0, 1 for a lit one.
+        private int GlyphDots(byte charCode, int line)
         {
             // Map the text screen code → (ROM glyph index, inverse, flash). This
             // mirrors the silicon video generator's character lookup. The whole
@@ -498,31 +463,24 @@ namespace RetroCore.Machines.AppleII
                 romIndex |= 0x80;
             }
 
-            byte[] charRom = _activePrimaryRom;
-            int charRomOffset = (romIndex & 0xFF) * 8;
+            int dots = LeftDotLowest[_activePrimaryRom[((romIndex & 0xFF) * CharCellHeight) + line] & 0x7F];
+            return inverse || (flash && _flashState) ? dots ^ 0x7F : dots;
+        }
 
-            uint fgColor, bgColor;
-            if ((flash && _flashState) || (inverse && !flash))
-            {
-                fgColor = ColorBlack;
-                bgColor = _litDot;
-            }
-            else
-            {
-                fgColor = _litDot;
-                bgColor = ColorBlack;
-            }
+        // The character ROM here has the left dot in bit 6; the display shifts out bit 0 first.
+        private static readonly byte[] LeftDotLowest = MakeLeftDotLowest();
 
-            for (int dy = 0; dy < CharCellHeight; dy++)
+        private static byte[] MakeLeftDotLowest()
+        {
+            byte[] table = new byte[0x80];
+            for (int i = 0; i < table.Length; i++)
             {
-                byte rowBits = charRom[charRomOffset + dy];
-                Span<uint> line = _displayBuffer.AsSpan(((y + dy) * ScreenWidth) + x, CharCellWidth * dotWidth);
-                for (int dx = 0; dx < line.Length; dx++)
+                for (int bit = 0; bit < CharCellWidth; bit++)
                 {
-                    // Bit 6 is the left dot.
-                    line[dx] = (rowBits & (0x40 >> (dx / dotWidth))) != 0 ? fgColor : bgColor;
+                    if ((i & (1 << bit)) != 0) table[i] |= (byte)(0x40 >> bit);
                 }
             }
+            return table;
         }
 
         /// <summary>

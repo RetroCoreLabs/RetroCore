@@ -199,6 +199,17 @@ namespace RetroCore.Machines.AppleII
         public VerticalBlankingState? VerticalBlanking { get; set; }
 
         /// <summary>
+        /// Something the picture is made of is about to change: a switch, or a byte of a display page.
+        /// </summary>
+        public delegate void BeforeDisplayChange();
+
+        /// <summary>
+        /// Gets or sets what is called before a switch of the display changes. The machine lets the display
+        /// draw up to the present place of the beam.
+        /// </summary>
+        public BeforeDisplayChange? DisplayChanging { get; set; }
+
+        /// <summary>
         /// Gets the game I/O port as a controller port: a joystick on PDL0 (across) and PDL1 (up
         /// and down), each 0 to 150K ohms, and the three push buttons.
         /// </summary>
@@ -354,6 +365,7 @@ namespace RetroCore.Machines.AppleII
         /// </summary>
         public void Reset()
         {
+            DisplayChanging?.Invoke();
             _textMode = true;
             _mixedMode = false;
             _page2 = false;
@@ -589,6 +601,8 @@ namespace RetroCore.Machines.AppleII
         //
         private void ApplyC00xControl(uint reg)
         {
+            // 80STORE, 80COL and ALTCHAR; the others are about memory only.
+            if (reg <= 0x01 || reg >= 0x0C) DisplayChanging?.Invoke();
             switch (reg)
             {
                 case 0x00: _store80 = false; break;      // 80STOREOFF
@@ -614,6 +628,7 @@ namespace RetroCore.Machines.AppleII
 
         private void ToggleVideoAnnunciator(uint reg)
         {
+            DisplayChanging?.Invoke();
             switch (reg)
             {
                 case 0x50: _textMode = false; break;    // GRAPHICS

@@ -216,6 +216,9 @@ namespace RetroCore.Machines.AppleII
         {
             if (address < 0xC000)
             {
+                // The text pages $0400-$0BFF and the high-resolution pages $2000-$5FFF: what the beam has
+                // passed stays as it was.
+                if (address - 0x0400 < 0x0800 || address - 0x2000 < 0x4000) _sw.DisplayChanging?.Invoke();
                 ReadRamBank(address, writing: true)[address] = value;
                 return;
             }

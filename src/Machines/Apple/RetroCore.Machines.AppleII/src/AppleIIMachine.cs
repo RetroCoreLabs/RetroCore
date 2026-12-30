@@ -685,6 +685,8 @@ namespace RetroCore.Machines.AppleII
             _speaker.SetCpuCycleSource(ReadClock);
 
             // The scheduler's own time, not ReadClock: the pictures start again with it at power-on.
+            _display.SetCycleSource(() => DeviceScheduler!.CurrentTick);
+            _softSwitches.DisplayChanging = _display.CatchUp;
             _softSwitches.VerticalBlanking = () => AppleIIClock.IsVerticalBlanking(DeviceScheduler!.CurrentTick);
 
             // One game port: a joystick on two paddle inputs (PDL0 across, PDL1 up/down), each 0 to
@@ -716,8 +718,8 @@ namespace RetroCore.Machines.AppleII
             // clocks of an instruction, not in its first.
             _cpu.AttachAccessClock(new CpuAccessClock(DeviceScheduler!));
 
-            // One call draws one picture.
-            RegisterDeviceByFrequency(_display, AppleIIClock.PictureHz, "Display");
+            // One call draws one line of the picture.
+            RegisterDeviceByInterval(_display, AppleIIClock.CyclesPerLine, "Display");
             // One call makes one sound sample from the position of the cone.
             RegisterDeviceByFrequency(_speaker, AudioSampleRate, "Speaker");
         }

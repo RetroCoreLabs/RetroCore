@@ -24,6 +24,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- The picture is made as the beam goes over the screen, not all at once at the end: a switch or a byte changed in the middle of a
+  picture changes the rest of it only (`AppleIIBeamTests`).
+- The four lines of text under graphics have purple and green edges on a colour monitor.
 - The disk controller, the paddles, the tape input and the soft switches are read and written in the right cycle of an
   instruction. They were reached at its start, up to three cycles early for LDA and STA and more for INC. The CPU now
   tells the scheduler its clocks before each access (`CpuMOS6502.AttachAccessClock`).

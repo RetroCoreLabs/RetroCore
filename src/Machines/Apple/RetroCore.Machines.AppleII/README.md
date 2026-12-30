@@ -96,7 +96,11 @@ drawn twice as high as wide.
 
 High-resolution colours follow the rules of the Apple IIe Technical Reference Manual, page 24: a lone dot is purple or green,
 with bit 7 of its byte on blue or orange, and dots beside each other are white. This is the picture of
-a colour monitor, the default; its text is always white.
+a colour monitor, the default. Text is white in text mode; the four lines of text under graphics have purple and green edges, as
+on the real machine, because the signal carries colour then.
+
+The picture is made line by line and column by column with the CPU's cycles (65 to a line, 262 lines), so a program can show
+two modes in one picture by changing a switch at the right moment.
 
 The option `monitor` connects another one: `color`, `white`, `green` or `amber`. It can be changed while the machine runs. A
 monochrome monitor shows the dots of the signal, lit or dark: each of the 560 dots of double high resolution, and a block of
