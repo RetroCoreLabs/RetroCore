@@ -116,7 +116,7 @@ Used after any change to the DAP integration tests so the cross-CPU report stays
 
 Regenerates per-CPU `DAP.md` files from `src/docs/dap-cpu-template.md` + the per-CPU tail at `src/docs/dap-cpu-tails/<CPU_FOLDER>.md`.
 
-**Where it looks:** it takes `src` as the top of the repository and looks for the template in `src/docs` under it, so it stops with "Template not found" where it is now.
+Section 7.1 (register watches) comes from `src/docs/dap-cpu-register-watch.md`, the text most processors share, or from `src/docs/dap-cpu-tails/<CPU_FOLDER>.register-watch.md` when a processor has its own. The number of tests is counted from the `[Test]` marks in the processor's `tests/DapIntegration` folder. Do not edit a `DAP.md` by hand: the next run writes it again.
 
 ### Usage
 
