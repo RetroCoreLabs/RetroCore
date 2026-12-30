@@ -256,11 +256,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// delivery - the 002262B limit-least MV,DTOXBL read is stale-EA for
         /// a constant and the 002263B ORB delivery overwrites the latch):
         /// D1 counts 5.0 down to 1.0 against the constant limit 2.0 - 4 body
-        /// passes, D1 = 1.0 and P on the fall-through at exit. MICRO-ONLY:
-        /// the functional Loopd reads F/D constant limits as INTEGER
-        /// constants (see the discrepancy probe below), so it is not a valid
-        /// answer key here - the loop count and exit value pin the microcode
-        /// behavior directly.
+        /// passes, D1 = 1.0 and P on the fall-through at exit. Runs the
+        /// microcode only - the loop count and exit value pin its behavior
+        /// directly.
         /// </summary>
         [Test]
         public void DLoopd_ConstantLimit_MicroPin()
@@ -284,31 +282,23 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(f2.P, Is.EqualTo(0x500Fu), "not taken - falls through");
         }
 
-        /// <summary>KNOWN FUNCTIONAL-CPU DISCREPANCY (probe-pinned, functional
-        /// NOT fixed - it is the read-only answer key): the functional Loopd
-        /// (and Loopi/Loop) reads a CONSTANT limit of an F/D loop through
-        /// ReadOperandAsIeeeFloatOrIntConstant, which treats EVERY constant
-        /// as an INTEGER word - "(int)ReadOperandValue(operand, W, 4)"
-        /// (mirroring the C reference's nd500_sign_extend_by_dtype WORD
-        /// rule). For an 8-byte :D constant that keeps only the LOW 32 bits -
-        /// the 2.0:D pattern 0x4080000000000000 becomes limit 0.0, and the
-        /// functional loops until its budget runs out. The classic microcode
-        /// delivers the raw pair (Table 13 row D: :D = NC - the 002263B
-        /// EX,DIFF DOUBLE compares bit patterns, no conversion words exist on
-        /// the path). The probe asserts the divergence is still there.</summary>
+        /// <summary>A constant limit of a D loop is a 64-bit float: Table 13 of
+        /// ND-05.009.4, row D, gives ":D = NC" (no conversion), and the
+        /// 002263B EX,DIFF DOUBLE compares the raw pair. Until 2026-12-30 the
+        /// functional processor read such a constant as an INTEGER word, so
+        /// 2.0:D (0x4080000000000000) became limit 0.0 and this test recorded
+        /// the difference. That is mended there; the two must now agree.</summary>
         [Test]
-        public void DLoopd_ConstantLimit_KnownFunctionalCpuDiscrepancy_Probe()
+        public void DLoopd_ConstantLimit_BothProcessorsReadTheLimitAsFloat()
         {
             byte[] code = DLoopdConstCode(2.0);
             OracleState s = Seed();
             SeedD(s, 1, 1.0);
-            // Micro: 1.0 -> 0.0 < 2.0, falls through after ONE pass. The
-            // functional's limit-0.0 misread TAKES the branch (0.0 >= 0.0).
+            // 1.0 -> 0.0 < 2.0: falls through after ONE pass. A limit misread
+            // as 0.0 would TAKE the branch (0.0 >= 0.0).
             OracleRunner.Result r = OracleRunner.RunBoth(code, s, functionalInstructions: 2);
-            Assert.That(r.Outcome, Is.EqualTo(OracleRunner.Outcome.Diverge),
-                "the int-constant-limit discrepancy must still be there (functional aligned? widen the corpus)");
-            Assert.That(r.Micro!.P, Is.EqualTo(0x500Fu), "microword: not taken, falls through (limit = 2.0:D raw pair)");
-            TestContext.Out.WriteLine($"probe diff (functional!=microword): {r.Diff}");
+            Assert.That(r.Outcome, Is.EqualTo(OracleRunner.Outcome.Match), r.Diff);
+            Assert.That(r.Micro!.P, Is.EqualTo(0x500Fu), "not taken, falls through (limit = 2.0:D raw pair)");
         }
 
         /// <summary>
