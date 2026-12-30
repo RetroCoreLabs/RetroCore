@@ -40,6 +40,8 @@ namespace RetroCore.Machines.AppleII
     [MachineOption(Name = BoardOption, Kind = MachineOptionKind.Enum, Default = "1", RequiresReset = false,
         Values = "1|0", ValueLabels = "1=Revision 1|0=Revision 0",
         Description = "The revision of the board. Revision 0, the first one, has four colours in high resolution (black, white, violet and green) and violet and green edges on all text. In an .ini script: machine.start appleii-original --args \"--board=0\".")]
+    [MachineOption(Name = AppleIICards.Option + AppleIICards.VideotermSlot, Kind = MachineOptionKind.Enum, Tab = MachineOptionTab.Cards, Default = AppleIICards.Empty,
+        Values = AppleIICards.Slot3Values, ValueLabels = AppleIICards.Slot3Labels, Description = AppleIICards.Description)]
     [MachineHelp("AppleII")]
     public sealed class AppleIIOriginalMachine : AppleIIMachine
     {
@@ -81,6 +83,8 @@ namespace RetroCore.Machines.AppleII
         Files = new[] { "a2.chr", "341-0036.chr", "3410036.bin", "APPLE2E_VIDEO.ROM" },
         Sizes = new[] { 0x0800, 0x1000 },
         TestedMd5 = "9123fff3442c0e688cc6816be88dd4ab")]
+    [MachineOption(Name = AppleIICards.Option + AppleIICards.VideotermSlot, Kind = MachineOptionKind.Enum, Tab = MachineOptionTab.Cards, Default = AppleIICards.Empty,
+        Values = AppleIICards.Slot3Values, ValueLabels = AppleIICards.Slot3Labels, Description = AppleIICards.Description)]
     [MachineHelp("AppleII")]
     public sealed class AppleIIPlusMachine : AppleIIMachine
     {
@@ -100,6 +104,8 @@ namespace RetroCore.Machines.AppleII
     [MachineRom("video", Required = false, Description = "Katakana character generator (a2jp.chr).",
         Files = new[] { "a2jp.chr", "apple2jp.chr", "3410070.bin" },
         Sizes = new[] { 0x0800, 0x1000 })]
+    [MachineOption(Name = AppleIICards.Option + AppleIICards.VideotermSlot, Kind = MachineOptionKind.Enum, Tab = MachineOptionTab.Cards, Default = AppleIICards.Empty,
+        Values = AppleIICards.Slot3Values, ValueLabels = AppleIICards.Slot3Labels, Description = AppleIICards.Description)]
     [MachineHelp("AppleII")]
     public sealed class AppleIIJPlusMachine : AppleIIMachine
     {
@@ -161,6 +167,8 @@ namespace RetroCore.Machines.AppleII
         Files = new[] { "clone.chr", "APPLE2E_VIDEO.ROM", "a2.chr", "342-0265-A.bin", "3420265A.bin" },
         Sizes = new[] { 0x0800, 0x1000 },
         TestedMd5 = "9123fff3442c0e688cc6816be88dd4ab")]
+    [MachineOption(Name = AppleIICards.Option + AppleIICards.VideotermSlot, Kind = MachineOptionKind.Enum, Tab = MachineOptionTab.Cards, Default = AppleIICards.Empty,
+        Values = AppleIICards.Slot3Values, ValueLabels = AppleIICards.Slot3Labels, Description = AppleIICards.Description)]
     [MachineHelp("AppleII")]
     public sealed class AppleIICloneMachine : AppleIIMachine
     {

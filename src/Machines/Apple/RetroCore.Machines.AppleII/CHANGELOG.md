@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Cards for the slots, chosen with the options `slot1` to `slot5` and `slot7`. The first one is the Mockingboard A: two sound
   chips, left and right (`MockingboardTests`). A card can answer on its page `$Cn00` and at `$C800`, has a clock and the
   interrupt line.
+- The Videoterm of Videx, 80 columns for slot 3 of the ][, ][+ and J-Plus (`VideotermCardTests`).
 - The Super Serial Card for slot 1 and slot 2, with a printer, a terminal or a modem on it (`SuperSerialCardTests`).
 - The second Disk II drive. Only the selected drive turns, moves its head, reads and writes.
 - `SAVE` records on tape: a new or empty `.wav` file is a blank one.

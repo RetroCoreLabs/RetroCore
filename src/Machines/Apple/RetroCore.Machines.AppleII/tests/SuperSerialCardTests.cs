@@ -123,8 +123,7 @@ namespace RetroCore.Machines.AppleII.Tests
 
             AppleIIBasic.Type(machine, "PR#1\rPRINT 6*7\rPR#0\r");
 
-            Assert.That(machine.PrinterPorts[0].GetText(), Does.Contain("\n42"),
-                string.Join("\n", machine.ReadScreenText()));
+            Assert.That(machine.PrinterPorts[0].GetText(), Does.Contain("\n42"));
         }
 
         /// <summary>The real ROM: <c>IN#2</c> takes a program line from the terminal.</summary>

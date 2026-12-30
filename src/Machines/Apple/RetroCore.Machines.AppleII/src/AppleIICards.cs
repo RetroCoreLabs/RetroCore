@@ -20,12 +20,19 @@ namespace RetroCore.Machines.AppleII
 
         public const string SuperSerial = "ssc";
 
+        public const string Videoterm = "videoterm";
+
         public const string Values = Empty + "|" + Mockingboard;
         public const string Labels = Empty + "=Empty|" + Mockingboard + "=Mockingboard A (sound)";
 
         // The Super Serial Card goes in slot 1 for a printer and slot 2 for a modem: its manual, page 6.
         public const string SerialValues = Values + "|" + SuperSerial;
         public const string SerialLabels = Labels + "|" + SuperSerial + "=Super Serial Card (printer, modem, terminal)";
+
+        // The //e has 80 columns of its own, and its ROM at $C300.
+        public const string VideotermSlot = "3";
+        public const string Slot3Values = Values + "|" + Videoterm;
+        public const string Slot3Labels = Labels + "|" + Videoterm + "=Videoterm (80 columns)";
 
         public const string Description = "The card in this slot. Slot 6 holds the floppy drives. Most programs look for a "
             + "Mockingboard in slot 4. In an .ini script: machine.start appleiiplus --args \"--slot4=mockingboard\".";

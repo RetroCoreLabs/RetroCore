@@ -99,6 +99,7 @@ namespace RetroCore.Machines.AppleII
         private bool _store80;         // 80STORE: when 1, PAGE2 switches aux mem instead of video page
         private bool _col80;           // SET80COL: 80-column mode
         private bool _altCharSet;      // SETALTCHAR: alternate character set (MouseText on IIe)
+        private bool _an0;             // Annunciator 0 ($C058/$C059), which no reset changes
         private bool _an2;             // Annunciator 2 ($C05C/$C05D) — J-Plus katakana glyph-set select
         private bool _an3;             // Annunciator 3 ($C05E/$C05F)
         private bool _iouDis = true;   // //e: $C058-$C05F work DHIRES and not the annunciators
@@ -150,7 +151,7 @@ namespace RetroCore.Machines.AppleII
         // connected between one of these inputs and the +5V supply controls the charging time of
         // one of four .022-microfarad capacitors." The shared NE558 (Chips.Base) runs on the CPU's
         // cycle count; the time is R x C, the NE558 sheet's t = RC (no series resistor and no
-        // factor are in the Apple manual: Nuget/BUGS.md).
+        // factor are in the Apple manual).
 
         /// <summary>
         /// The largest resistance a hand control has: 150K ohms (Apple IIe Technical Reference
@@ -341,6 +342,9 @@ namespace RetroCore.Machines.AppleII
 
         /// <summary>True when the alternate character set (MouseText on the IIe Enhanced) is selected.</summary>
         public bool AltCharSet => _altCharSet;
+
+        /// <summary>Annunciator 0 ($C058 off / $C059 on). The switch of a Videoterm is on it.</summary>
+        public bool An0 => _an0;
 
         /// <summary>Annunciator 2 state ($C05C off / $C05D on). On the J-Plus $C05C shows the katakana.</summary>
         public bool An2 => _an2;
@@ -663,8 +667,10 @@ namespace RetroCore.Machines.AppleII
                 case 0x56: _hiRes = false; break;       // LORES
                 case 0x57: _hiRes = true; break;        // HIRES
                 // $C058..$C05F — annunciators (game-I/O output pins on the DB-19
-                // connector). AN0/AN1 ($C058-$C05B) have no observable behaviour
-                // here. AN2 selects the J-Plus katakana glyph set.
+                // connector). AN0 works the video switch of a Videoterm. AN1 ($C05A-$C05B) has
+                // no observable behaviour here. AN2 selects the J-Plus katakana glyph set.
+                case 0x58: _an0 = false; break;
+                case 0x59: _an0 = true; break;
                 case 0x5C: _an2 = false; break;         // AN2 off (J-Plus: katakana)
                 case 0x5D: _an2 = true; break;          // AN2 on  (J-Plus: Latin only)
                 case 0x5E: SetAnnunciator3(on: false); break;

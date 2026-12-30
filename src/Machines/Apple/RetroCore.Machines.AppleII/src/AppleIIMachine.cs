@@ -95,6 +95,8 @@ namespace RetroCore.Machines.AppleII
         private readonly AppleIISlotManager _slots;
         private readonly SoundMixer _mixer;
         private readonly AppleIISerialPorts _serialPorts;
+        private readonly SoftVideoSwitch _videoSwitch;
+        private uint _litDot = AppleIIMonitor.WhiteDot;
 
         private long _ticksBeforePowerOn;    // of earlier power-ons, see ReadClock
         private bool _shiftDown;
@@ -158,7 +160,13 @@ namespace RetroCore.Machines.AppleII
         /// <summary>Install a peripheral <paramref name="card"/> into expansion <paramref name="slot"/> (1-7).</summary>
         /// <param name="slot">Slot number 1..7 (Disk II conventionally slot 6).</param>
         /// <param name="card">The card to install.</param>
-        public void InstallCard(int slot, IAppleIICard card) => _slots.Install(slot, card);
+        public void InstallCard(int slot, IAppleIICard card)
+        {
+            _slots.Install(slot, card);
+            FindVideoCard();
+        }
+
+        private void FindVideoCard() => _videoSwitch.Card = _slots.CardInSlot(3) as VideotermCard;
 
         private DiskIICard? _diskII;
 
@@ -340,6 +348,10 @@ namespace RetroCore.Machines.AppleII
         private static readonly string[] s_diskSequencerRom = { "3410028A.bin", "341-0028A.bin", "341-0028.bin", "3410028.bin" };
         private static readonly string[] s_superSerialRom = { "3410065A.BIN", "3410065A.bin", "341-0065-A.bin", "341-0065A.bin" };
 
+        private static readonly string[] s_videotermRom = { "Videx Videoterm ROM 2.4.bin" };
+        private static readonly string[] s_videotermCharacters = { "Videx Videoterm Character ROM Normal.bin" };
+        private static readonly string[] s_videotermInverse = { "Videx Videoterm Character ROM Inverse.bin" };
+
         // Looks for the ROM of a card in the machine's ROMs folder. A file of another size is not it.
         private bool TryFindCardRom(string[] names, int size, out byte[] rom)
         {
@@ -381,7 +393,7 @@ namespace RetroCore.Machines.AppleII
         }
 
         /// <inheritdoc/>
-        RetroCore.Abstractions.Chips.IDisplayChip IGraphicsMachine.Display => _display;
+        RetroCore.Abstractions.Chips.IDisplayChip IGraphicsMachine.Display => _videoSwitch;
 
         /// <inheritdoc/>
         ISoundMixer IAudioMachine.Mixer => _mixer;
@@ -599,6 +611,7 @@ namespace RetroCore.Machines.AppleII
             _softSwitches = softSwitches;
             _memory = memory;
             _display = display;
+            _videoSwitch = new SoftVideoSwitch(display, _softSwitches);
             _speaker = speaker;
 
             _mixer = new SoundMixer(AudioSampleRate, bufferSize: 512);
@@ -834,7 +847,10 @@ namespace RetroCore.Machines.AppleII
                 }
                 else if (a.StartsWith(MonitorArg, StringComparison.OrdinalIgnoreCase))
                 {
-                    _display.SetMonitor(a.Substring(MonitorArg.Length).Trim());
+                    string monitor = a.Substring(MonitorArg.Length).Trim();
+                    _display.SetMonitor(monitor);
+                    _litDot = AppleIIMonitor.LitDot(monitor);
+                    if (_videoSwitch.Card != null) _videoSwitch.Card.LitDot = _litDot;
                 }
                 else if (a.StartsWith(SlotArg, StringComparison.OrdinalIgnoreCase) && a.IndexOf('=') == SlotArg.Length + 1)
                 {
@@ -910,6 +926,12 @@ namespace RetroCore.Machines.AppleII
                     return new MockingboardCard();
                 case AppleIICards.SuperSerial when slot <= 2:
                     return new SuperSerialCard(FindCardRom("Super Serial Card", s_superSerialRom, SuperSerialCard.RomSize), _serialPorts);
+                case AppleIICards.Videoterm when slot == 3 && Model != AppleIIModel.AppleIIe && Model != AppleIIModel.AppleIIeEnhanced:
+                    TryFindCardRom(s_videotermInverse, VideotermCard.CharacterRomSize, out byte[] inverse);
+                    return new VideotermCard(
+                        FindCardRom("Videoterm", s_videotermRom, VideotermCard.RomSize),
+                        FindCardRom("Videoterm", s_videotermCharacters, VideotermCard.CharacterRomSize),
+                        inverse.Length == VideotermCard.CharacterRomSize ? inverse : null) { LitDot = _litDot };
                 default:
                     throw new ArgumentException("--slot" + slot + "=" + name + ": there is no such card for this slot.");
             }
@@ -926,6 +948,7 @@ namespace RetroCore.Machines.AppleII
             if (_slots.CardInSlot(slot)?.Name == card?.Name) return false;
             if (card == null) _slots.Remove(slot);
             else _slots.Install(slot, card);
+            FindVideoCard();
             return true;
         }
 
@@ -1037,7 +1060,7 @@ namespace RetroCore.Machines.AppleII
         /// Reads the text on the screen (<see cref="AppleIIDisplay.ReadTextScreen"/>). A debug read.
         /// </summary>
         /// <returns>24 rows of 40 or 80 characters; an empty array when only graphics are shown.</returns>
-        public string[] ReadScreenText() => _display.ReadTextScreen();
+        public string[] ReadScreenText() => _videoSwitch.ShowsCard ? _videoSwitch.Card!.ReadTextScreen() : _display.ReadTextScreen();
 
         /// <summary>
         /// Resets the machine as its RESET key does and leaves it <see cref="MachineRunState.Stopped"/>.

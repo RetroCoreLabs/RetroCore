@@ -21,6 +21,7 @@
     <!-- The chips of the cards. -->
     <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.MOS\src\RetroCore.Chips.MOS.csproj" />
     <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.GeneralInstruments\src\RetroCore.Chips.GeneralInstruments.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Motorola\src\RetroCore.Chips.Motorola.csproj" />
     <!-- Authored on-screen keyboard layout for the Apple family (latch keyboard, no matrix). -->
     <ProjectReference Include="..\..\..\..\UI\RetroCore.Keyboards.Apple\src\RetroCore.Keyboards.Apple.csproj" />
   </ItemGroup>

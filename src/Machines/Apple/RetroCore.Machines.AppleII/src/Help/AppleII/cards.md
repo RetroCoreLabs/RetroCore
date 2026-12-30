@@ -40,3 +40,21 @@ terminal or modem. A program can choose another speed by itself.
 
 BASIC sends each character with an extra eighth bit, as the real computer does. The ImageWriter II drops it. The model "Plain text
 printer" does not know such characters and prints nothing.
+
+## Videoterm: 80 columns
+
+Value `videoterm`, for slot 3 of the ][, the ][+ and the J-Plus. The //e has 80 columns of its own. The card needs these files in the
+ROM folder:
+
+| File | Size | What it is |
+|---|---|---|
+| `Videx Videoterm ROM 2.4.bin` | 1,024 | the program of the card |
+| `Videx Videoterm Character ROM Normal.bin` | 2,048 | the characters |
+| `Videx Videoterm Character ROM Inverse.bin` | 2,048 | black on white characters; the card works without it |
+
+```
+machine.start appleiiplus --args "--slot3=videoterm"
+```
+
+`PR#3` turns the 80 columns on. A reset (Ctrl with the reset key) goes back to the 40 columns. The window shows one of the two
+pictures, as the Soft Video Switch of Videx did: the card's text, or the computer's own while a program shows graphics.
