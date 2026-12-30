@@ -42,9 +42,6 @@ namespace RetroCore.Machines.Amiga
         {
         }
 
-        // The RESET line of the board: every card in the slot loses its address.
-        private void ResetScsi() => _board.Expansion.Reset();
-
         private void PowerOnScsi() => _a590Memory?.PowerOff();
 
         // True when the option was for this part and the machine must start again.

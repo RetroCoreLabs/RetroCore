@@ -107,6 +107,27 @@ namespace RetroCore.Desktop.Tests.Avalonia
         }
 
         /// <summary>
+        /// A drive that takes only folders has the folder button and no button for a file: one floppy, two IDE disks and
+        /// the folder drive of the Amiga 1200.
+        /// </summary>
+        [AvaloniaTest]
+        public void ADriveForFoldersOnly_HasNoFileButton()
+        {
+            StorageWindow window = new StorageWindow(new RetroCore.Machines.Amiga.Amiga1200Machine(new byte[0x80000]));
+            window.Show();
+            PumpFor(200);
+            try
+            {
+                Assert.That(LogicalTreeSearch.ButtonsCaptioned(window, "Mount…").Count, Is.EqualTo(3));
+                Assert.That(LogicalTreeSearch.ButtonsCaptioned(window, "Folder…").Count, Is.EqualTo(1));
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
+        /// <summary>
         /// The window opens and realises one row per drive, with the mount state on each.
         /// </summary>
         [AvaloniaTest]

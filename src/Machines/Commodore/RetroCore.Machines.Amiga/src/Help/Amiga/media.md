@@ -35,3 +35,32 @@ shows the drives of the unit after it is fitted.
 
 A new disk is empty: it must be prepared on the Amiga with HDToolBox before Workbench can use it. Not tested by hand; a
 Workbench 3.1.4 disk on the IDE port starts.
+
+## A folder of your computer as a disk
+
+The Amiga 1200 shows a folder of your computer as a disk on the Workbench, with nothing to install on the Amiga.
+
+1. Press "Disks".
+2. In the row "Folder of this computer as a disk" press "Folder..." and choose the folder.
+3. Reset the Amiga. The folder is there as `PC0:`, and as a disk with the folder's name.
+
+In the console:
+
+```
+machine.mount folder "/path/to/the/folder"
+machine.reset
+```
+
+| What | How it is shown |
+|---|---|
+| A folder | a drawer; one without an icon gets one |
+| A `.lha` or `.lzh` archive | an open drawer: programs in it start without unpacking |
+| Any other file | a file |
+
+**RetroCore never writes into the folder.** What the Amiga saves, changes or deletes goes to `Machines/Amiga/Saves` in the
+RetroCore data folder, in a folder with the same name. Delete that folder and everything is as it was at first.
+
+- Names of drawers are cut to 25 characters, because Workbench 3.1 shows no more than 30 with the `.info` of the icon.
+- The Amiga cannot rename a drawer that comes from your computer. It can copy it.
+- A file you put into the folder is seen after the next reset.
+- The Amiga cannot start from this disk. It needs a floppy or a hard disk with Workbench on it.

@@ -625,7 +625,8 @@ namespace RetroCore.Desktop
             // Carry the slot on the mount button so the picker can build its extension filter.
             mountButton.DataContext = slot;
             mountButton.Click += OnMountClicked;
-            Place(mountButton, row, ColumnMount, 1);
+            // A slot that takes no file has only the folder button below.
+            if (!slot.SupportsFolderMount || slot.FileExtensions.Length != 0) Place(mountButton, row, ColumnMount, 1);
 
             // Folder-as-disk slots (the C64 drive) get a folder picker alongside the file
             // picker: point the drive at a host folder and its files appear in the disk

@@ -119,7 +119,11 @@ namespace RetroCore.Machines.Amiga
             ConnectIde();
             RegisterScheduledDevices();
             if (!model.IsAdvanced) ConnectClock();
-            else FitIdePort(true);
+            else
+            {
+                FitIdePort(true);
+                ConnectFolderDrive();
+            }
             _timing = new AmigaBusTiming(DeviceScheduler!, board.Agnus, model);
             _cpu.AttachAccessClock(new CpuAccessClock(DeviceScheduler!, _timing));
 
@@ -315,7 +319,7 @@ namespace RetroCore.Machines.Amiga
             ResetFloppy();
             ResetInput();
             ResetSound();
-            ResetScsi();
+            ResetExpansion();
             ResetIde();
             _romAtZero = false;
             SetRomAtZero(true);

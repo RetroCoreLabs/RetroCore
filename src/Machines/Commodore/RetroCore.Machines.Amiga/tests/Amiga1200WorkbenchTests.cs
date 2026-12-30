@@ -157,6 +157,39 @@ namespace RetroCore.Machines.Amiga.Tests
             Assert.That(free, Is.GreaterThan((uint)(kilobytes - 1024) * 1024));
         }
 
+        /// <summary>
+        /// Kickstart starts the driver on the folder drive's card, and the folder is a disk on the Workbench.
+        /// </summary>
+        [Test]
+        public void Workbench31_ShowsAFolder()
+        {
+            string home = Path.Combine(Path.GetTempPath(), "retrocore-folder-" + Guid.NewGuid().ToString("N"));
+            string folder = Path.Combine(home, "Shown");
+            Directory.CreateDirectory(folder);
+            try
+            {
+                Amiga1200Machine machine = Machine("3.1");
+                machine.FolderChangesHome = Path.Combine(home, "Saves");
+                Assert.That(machine.Storage.MountFile("folder", 0, folder, false), Is.True);
+                machine.Reset();
+                Amiga500WorkbenchTests.InsertDisk(machine, Workbench31);
+                Amiga500WorkbenchTests.RunUntilTheDrivesRest(machine, 120);
+                OsTestReport.Current!.SaveScreen(machine.Display, "the folder beside the floppy");
+                Assert.That(Amiga500WorkbenchTests.OtherDots(machine, Amiga500WorkbenchTests.s_restOfWindow), Is.Zero, "no command window, requester or Guru");
+
+                // The card's register with the volume's node: struct DosList has the next node at 0 and the process at 8.
+                uint volume = machine.Bus.ReadMemory32(machine.Expansion.AddressOf(0) + Folders.FolderDriveRom.VolumeRegister);
+                Assert.That(machine.Bus.ReadMemory32(volume + 8), Is.Not.Zero, "the handler runs");
+                Assert.That(machine.Bus.ReadMemory32(volume), Is.Not.Zero, "the volume is in the list of AmigaDOS");
+                machine.Storage.Unmount("folder", 0);
+                machine.Reset();
+            }
+            finally
+            {
+                Directory.Delete(home, true);
+            }
+        }
+
         private static void Wait(Amiga1200Machine machine, double seconds) => TestRom.RunClocks(machine, (long)(seconds * machine.CpuClockHz));
     }
 }

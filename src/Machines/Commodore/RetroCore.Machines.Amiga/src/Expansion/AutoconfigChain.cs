@@ -143,7 +143,7 @@ namespace RetroCore.Machines.Amiga.Expansion
                 IAutoconfigCard card = _cards[i];
                 if (_addresses[i] == 0 || !card.HasRegisters) continue;
                 offset = address - _addresses[i];
-                if (offset < AutoconfigIdentity.WindowBytes(card.Identity[0])) return card;
+                if (offset < AutoconfigIdentity.WindowBytes(AutoconfigIdentity.TypeOf(card.Identity))) return card;
             }
             offset = 0;
             return null;

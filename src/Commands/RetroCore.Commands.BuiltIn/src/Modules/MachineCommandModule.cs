@@ -2113,9 +2113,9 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
             string absPath;
-            try { absPath = Path.GetFullPath(path); }
+            try { absPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)); }
             catch (Exception ex) { ctx.Output.WriteError("Bad path: " + ex.Message); return; }
-            if (!File.Exists(absPath))
+            if (!File.Exists(absPath) && !(Directory.Exists(absPath) && TakesFolders(mountable, slot)))
             {
                 // Not an existing absolute/relative path → treat <path> as a BARE FILENAME and
                 // resolve it against the attached machine's media folder for what THIS slot takes: the
@@ -2209,6 +2209,17 @@ namespace RetroCore.Commands.BuiltIn.Modules
             {
                 ctx.Output.WriteError("Mount failed: " + ex.Message);
             }
+        }
+
+        // A slot that shows a folder of this computer as a disk.
+        private static bool TakesFolders(IStorageMountable mountable, string slot)
+        {
+            IReadOnlyList<StorageSlotDescriptor> all = mountable.GetStorageSlots();
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (string.Equals(all[i].SlotId, slot, StringComparison.OrdinalIgnoreCase)) return all[i].SupportsFolderMount;
+            }
+            return false;
         }
 
         /// <summary>
