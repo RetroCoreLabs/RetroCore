@@ -1,13 +1,9 @@
-# Commodore LCD — IEC bridge design / handoff (2026-07-02)
+# Commodore LCD: how the IEC serial bus is wired
 
-**Path in the repository:** `src\docs\architecture\commodore-lcd-iec-bridge-DESIGN.md`
+The Commodore LCD loads from a disk drive over the bit-level IEC serial bus. The three bus
+lines sit on port B of the first VIA.
 
-Status: **IMPLEMENTED + VERIFIED (2026-07-02).** The CLCD now loads a disk over the
-authentic bit-level IEC serial bus. This note is kept for the hardware reference below;
-the "why deferred" reasoning is superseded — the blocker it described (no functional
-bit-level load path) no longer holds.
-
-## Verified hardware wiring (authoritative)
+## Hardware wiring
 
 From `CommodoreLcdMachine.cs`'s own comments (aligned with the mnaberez/clcd disasm)
 and confirmed in code:
@@ -25,7 +21,7 @@ and confirmed in code:
 
 IEC lines are open-collector / wired-OR: each PB bit both drives (low) and is read back.
 
-## Key files
+## Where it is in the code
 - `src\Machines\Commodore\RetroCore.Machines.CommodoreLCD\src\CommodoreLcdMachine.cs`
 - Template: `src\Machines\Commodore\RetroCore.Machines.C64\src\C64Machine.cs` (IEC block + `UpdateIecInputMask` + `KernalLoadTrap`)
 - Shared infra: `src\Devices\RetroCore.Devices.IEC\` (`IecDeviceFactory`, `IecBusManager`, `IECDiskDrive`, `IECPrinter`), `src\Buses\RetroCore.Buses.IEC\` (`IECBus`, `IecController`).
