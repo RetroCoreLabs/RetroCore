@@ -5,6 +5,7 @@
     <OsTestReportMachine>Macintosh</OsTestReportMachine>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\..\..\..\eng\test-helpers\BusSeesEveryAccessCheck.cs" Link="Helpers\BusSeesEveryAccessCheck.cs" />
     <Compile Include="..\..\..\..\eng\test-helpers\MacRomClockCalls.cs" Link="Helpers\MacRomClockCalls.cs" />
   </ItemGroup>
   <ItemGroup>

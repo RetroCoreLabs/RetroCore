@@ -6,6 +6,7 @@
 //
 
 using NUnit.Framework;
+using RetroCore.Testing;
 
 namespace RetroCore.Machines.Amiga.Tests
 {
@@ -53,6 +54,13 @@ namespace RetroCore.Machines.Amiga.Tests
 
             machine.Reset();
             Assert.That(machine.Bus.ReadMemory32(4), Is.EqualTo(TestRom.Code), "a reset does");
+        }
+
+        [Test]
+        public void TheActivityWindow_SeesEveryAccess()
+        {
+            Amiga1200Machine machine = WithMemoryAtZero();
+            BusSeesEveryAccessCheck.Run(machine, machine.Processor, 0x4000, 0x4000);
         }
 
         [Test]

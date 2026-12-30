@@ -8,6 +8,7 @@
 using RetroCore.CPU.MC68K;
 using RetroCore.Machines.Base;
 using NUnit.Framework;
+using RetroCore.Testing;
 
 namespace RetroCore.Machines.Generic68K.Tests
 {
@@ -81,6 +82,13 @@ namespace RetroCore.Machines.Generic68K.Tests
             // 68000's 24-bit mask (0x00FFFFFF). Smoke-check that the level
             // propagated through to the CPU.
             Assert.That(machine.MC68K.AddressMask, Is.EqualTo(0xFFFFFFFFu));
+        }
+
+        [Test]
+        public void TheActivityWindow_SeesEveryAccess()
+        {
+            Generic68KMachine machine = new Generic68KMachine();
+            BusSeesEveryAccessCheck.Run(machine, machine.MC68K, 0x4000, 0x4000);
         }
     }
 }

@@ -7,6 +7,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- The check that a breakpoint stops the machine and its chips. -->
+    <Compile Include="..\..\..\..\eng\test-helpers\BusSeesEveryAccessCheck.cs" Link="Helpers\BusSeesEveryAccessCheck.cs" />
     <Compile Include="..\..\..\..\eng\test-helpers\BreakpointCheck.cs" Link="Helpers\BreakpointCheck.cs" />
   </ItemGroup>
 </Project>

@@ -39,5 +39,18 @@ namespace RetroCore.Machines.Sun3.Tests
 
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.M68K, LogicalAccessProgram.For68000(Logical, Logical + 0x100), SameMemory + 0x102);
         }
+
+        /// <summary>
+        /// The bus activity window sees each instruction fetch, read and write of the program.
+        /// </summary>
+        [Test]
+        public void TheActivityWindow_SeesEveryAccess()
+        {
+            using Sun3Machine machine = Sun3TestFixtureFactory.Create("60");
+            machine.MmuChip.WriteSegmap(Logical, 1);
+            machine.MmuChip.WritePte(Logical, (uint)(Sun3PteBits.Valid | Sun3PteBits.Write) | Frame);
+            machine.EnableRegister.WriteByte(0x4000_0000, Sun3EnableRegister.ENA_NOTBOOT);
+            BusSeesEveryAccessCheck.Run(machine, machine.M68K, Logical, Frame * PageSize);
+        }
     }
 }

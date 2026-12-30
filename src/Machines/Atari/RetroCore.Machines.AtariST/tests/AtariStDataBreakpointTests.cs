@@ -23,5 +23,13 @@ namespace RetroCore.Machines.AtariST.Tests
             machine.Cpu68000.State.SSP = 0x8000;
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu68000, LogicalAccessProgram.For68000(0x2000, 0x3000));
         }
+
+        [Test]
+        public void TheActivityWindow_SeesEveryAccess()
+        {
+            AtariSTMachine machine = new AtariSTMachine("1040");
+            machine.Cpu68000.State.SSP = 0x8000;
+            BusSeesEveryAccessCheck.Run(machine, machine.Cpu68000, 0x2000, 0x2000, chipsRead: true);
+        }
     }
 }

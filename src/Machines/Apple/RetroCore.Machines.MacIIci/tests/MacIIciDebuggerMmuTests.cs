@@ -89,6 +89,12 @@ namespace RetroCore.Machines.MacIIci.Tests
         }
 
         /// <summary>
+        /// The bus activity window sees each access of the program at its physical address.
+        /// </summary>
+        [Test]
+        public void TheActivityWindow_SeesEveryAccess() => BusSeesEveryAccessCheck.Run(_machine, _cpu, Logical + 0x1000, Physical + 0x1000);
+
+        /// <summary>
         /// A byte typed into the memory window goes to the page the program reads it from.
         /// </summary>
         [Test]

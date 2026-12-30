@@ -172,6 +172,16 @@ namespace RetroCore.Machines.Accp.Tests
         }
 
         /// <summary>
+        /// The bus activity window sees each instruction fetch, read and write of the program.
+        /// </summary>
+        [Test]
+        public void TheActivityWindow_SeesEveryAccess()
+        {
+            AccpMachine machine = Machine();
+            BusSeesEveryAccessCheck.Run(machine, machine.MC68K, AccpMachine.RamStart + 0x1000, AccpMachine.RamStart + 0x1000);
+        }
+
+        /// <summary>
         /// The console runs at 9600 baud, 7 data bits, parity and 2 stop bits: 11 bits, 11,458 CPU
         /// cycles, for each character, out and in.
         /// </summary>

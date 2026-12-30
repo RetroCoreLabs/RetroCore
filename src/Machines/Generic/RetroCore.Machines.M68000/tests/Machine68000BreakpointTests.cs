@@ -27,5 +27,12 @@ namespace RetroCore.Machines.M68000.Tests
             machine.Cpu68000.State.PC = Program;
             BreakpointCheck.StopsStepsAndGoesOn(machine, Program + 4, Program + 6, () => machine.Cpu68000.State.D0);
         }
+
+        [Test]
+        public void TheActivityWindow_SeesEveryAccess()
+        {
+            Machine68000 machine = new Machine68000();
+            BusSeesEveryAccessCheck.Run(machine, machine.Cpu68000, Program, Program);
+        }
     }
 }

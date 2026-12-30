@@ -5,4 +5,7 @@
   <ItemGroup>
     <ProjectReference Include="..\src\RetroCore.Machines.Generic68K.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\..\eng\test-helpers\BusSeesEveryAccessCheck.cs" Link="Helpers\BusSeesEveryAccessCheck.cs" />
+  </ItemGroup>
 </Project>

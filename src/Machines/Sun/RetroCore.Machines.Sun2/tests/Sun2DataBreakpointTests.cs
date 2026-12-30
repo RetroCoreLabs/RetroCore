@@ -40,5 +40,19 @@ namespace RetroCore.Machines.Sun2.Tests
 
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu68010, LogicalAccessProgram.For68000(Logical, Logical + 0x100), SameMemory + 0x102);
         }
+
+        /// <summary>
+        /// The bus activity window sees each instruction fetch, read and write of the program.
+        /// </summary>
+        [Test]
+        public void TheActivityWindow_SeesEveryAccess()
+        {
+            using Sun2Machine machine = Sun2TestFixtureFactory.Create("120");
+            const uint AllOfSupervisor = (uint)(Sun2PteBits.Valid | Sun2PteBits.SupervisorRead | Sun2PteBits.SupervisorWrite | Sun2PteBits.SupervisorExec);
+            machine.Mmu.WriteSegmap(Logical, 1);
+            machine.Mmu.WritePte(Logical, AllOfSupervisor | Frame);
+            machine.SystemEnable.WriteByte(SystemEnableLowByte, Sun2SystemEnableRegister.FlagNotBoot);
+            BusSeesEveryAccessCheck.Run(machine, machine.Cpu68010, Logical, Frame * PageSize);
+        }
     }
 }
