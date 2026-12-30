@@ -9,9 +9,8 @@ exactly like the original hardware on a 1990s network.
 
 ---
 
-> **Legacy RetroCore.exe (ND-100 Ethernet II card):** this guide covers the NuGet hosts. The
-> `device add ETH <n> --net=pcap:|udp|tcp:|listen:` ini line and the `net list/attach/status/dump`
-> commands are documented in `DOCS/ND_EthernetII_Network_Configuration_2026-09-27.md`.
+> **ND-100 Ethernet II card:** the network belongs to the card. Give it when the card is added:
+> `device.add ETH 0 --net=pcap:|nat|tcp:|listen:|hub:|udp`. The values are the ones of [§4](#4-configuring-it).
 
 ## 1. What it does
 
@@ -22,12 +21,15 @@ those frames off‑box:
 - **Transmit:** the guest driver sends a frame → it goes onto the real wire.
 - **Receive:** frames arriving on the host adapter are injected into the guest NIC.
 
-The backend is **pluggable**. Today there are two:
+The backend is **pluggable**:
 
-| Backend | Package | What it does |
+| Setting | Package | What it does |
 |---|---|---|
-| `NullEthernetBackend` | `RetroCore.Network` | Default — drops transmits, never receives (machine runs with no networking). Optional loopback mode for tests. |
-| `PcapEthernetBackend` | `RetroCore.Network.Pcap` | Bridges a **real host adapter** via SharpPcap (libpcap / **Npcap**). |
+| `none` | - | Default. Drops transmits, never receives: the machine runs with no networking. |
+| `nat` | `RetroIO.Network.Nat` | A built-in router. The guest gets 10.0.2.15 by DHCP and reaches the outside through this computer. No admin rights. |
+| `pcap` | `RetroIO.Network.Pcap` | Bridges a **real host adapter** (libpcap / **Npcap**). |
+| `tcp:` `listen:` `hub:` `udp` | `RetroIO.Network.Ethernet` | Links to other emulators, no host adapter involved. See [§4c](#4c-connecting-emulators-to-each-other). |
+| `tap:` | `RetroIO.Network.Ethernet` | Linux only: a TAP interface an admin made once. |
 
 ---
 
@@ -46,11 +48,11 @@ the block `StorageManager` and the byte‑stream `CharacterDeviceManager`:
         ▲  IEthernetController adapter (e.g. Am7990EthernetController) normalises the chip seam
 ```
 
-- **`IEthernetController`** (`Abstractions.Network`) — the uniform NIC contract
+- **`IEthernetController`** (`RetroIO.Network.Ethernet`) — the uniform NIC contract
   (`Name`, `FrameTransmitted` event, `DeliverFrame`). A thin per‑chip adapter (e.g.
   `Am7990EthernetController` in `Chips.Amd`) wraps the chip's native transmit event +
   receive‑inject method — **the chip is untouched**.
-- **`IEthernetBackend`** (`Abstractions.Network`) — the host wire (`Send`, `OnFrameReceived`,
+- **`IEthernetBackend`** (`RetroIO.Network.Ethernet`) — the host wire (`Send`, `OnFrameReceived`,
   `Start`/`Stop`/`IsRunning`, `Poll`).
 - **`EthernetManager.Poll()`** is the receive **threading boundary**: pcap captures on its own
   thread and buffers frames; the host's run loop (`EmulationEngine` for Avalonia, the
@@ -67,8 +69,8 @@ factory (`EthernetBackends`), so the SharpPcap/native dependency lives only in t
 - **Npcap** installed: <https://npcap.com>. This guide has always asked for the installer's
   "WinPcap API-compatible Mode" option; whether SharpPcap needs it has not been verified.
 - Running the host **as Administrator** may be needed for raw capture/injection, depending on
-  how npcap was installed (its "restrict to administrators" option). The legacy RetroCore.exe
-  bridged without elevation on 2026-09-27.
+  how npcap was installed (its "restrict to administrators" option). When that option is off,
+  no elevation is needed.
 - A host adapter on the LAN you want the guest to join (see [§5](#5-picking-the-right-adapter)).
 
 Without these, the pcap backend simply can't open the adapter; the machine still runs with no
@@ -85,7 +87,8 @@ path as every other option — no bespoke UI.
 
 **Machine → Configure…** shows the machine's options. A NIC machine exposes:
 
-- **`net`** — `none` (no wire) or `pcap` (bridge a real adapter). Dropdown.
+- **`net`** — `none` (no wire), `nat` (the built-in router), `pcap` (bridge a real adapter) or a link to another
+  emulator ([§4c](#4c-connecting-emulators-to-each-other)). Dropdown.
 - **`net-device`** — *live dropdown of your real host adapters, each shown with its IP*
   (e.g. `Realtek Gaming 2.5GbE Family Controller`, `Hyper‑V Virtual Ethernet Adapter #4
   [192.168.1.180]`). Pick by IP; empty = first adapter.
@@ -105,6 +108,8 @@ Press **F12** for the overlay (or use a startup script):
 | `net.devices` | List host adapters, **numbered, with their IPs**. |
 | `net.pcap <sel>` | Bridge the machine's NIC to an adapter. `<sel>` = an **IP** (`192.168.1.180`), a **number** from `net.devices`, or a **name substring** (`Realtek`). Omit for the first adapter. |
 | `net.nat` | Put the card on the built-in router; needs no admin rights. |
+| `net.link <value>` | Join other emulators: `tcp:`, `listen:`, `hub:`, `udp` ([§4c](#4c-connecting-emulators-to-each-other)). |
+| `net.forward <rule>` | After `net.nat`: send a port of this computer to the guest, for example `net.forward tcp 2323 23`. |
 | `net.off` | Detach networking (drop transmits). |
 | `net.status` | Show controllers, backend state, and **`tx`/`rx` frame counters** + a diagnostic hint. |
 
@@ -113,6 +118,28 @@ On a machine with several network cards each card has its own network. Say which
 
 Also via `machine.start <id> --args "net=pcap"` (note: `--args` whitespace‑splits, so prefer
 `net.pcap` for adapter names with spaces — or select by IP/number).
+
+### 4c. Connecting emulators to each other
+
+These carry the same frames over ordinary network connections, so nothing has to be installed and no adapter is
+used. `net.link <value>` sets one on a running machine; an ND-100 card takes it with `--net=`.
+
+| Value | Meaning |
+|---|---|
+| `tcp:HOST:PORT` | connects to a machine that listens, or to a hub |
+| `listen:PORT` | waits for **one** other machine |
+| `hub:PORT` | lets any number of machines connect with `tcp:` and joins them all |
+| `udp` or `udp:GROUP:PORT` | multicast on the local network (default 239.3.9.4:3094) |
+
+The port is 3094 when left out.
+
+**Three or more machines need a hub.** `listen:` takes one caller. A second one gets no traffic at all, and its
+`net.status` shows frames sent but none received. Three ND-100s on one Ethernet:
+
+```
+device.add ETH 0 --net=hub:3094                in the first machine
+device.add ETH 0 --net=tcp:127.0.0.1:3094      in the second and the third
+```
 
 ---
 
@@ -209,11 +236,9 @@ switches included.
 USB‑Ethernet dongle; host IP on adapter A, bridge the guest to adapter B → different switch
 ports → host↔guest works), or a **private segment on the Microsoft KM-TEST Loopback Adapter**
 that ships with Windows: give it a static address, bridge the guest to it, put the guest on
-the same subnet. Verified 2026-09-27 with the legacy RetroCore.exe host (ping, telnet, FTP);
-see `DOCS/ND_EthernetII_Network_Configuration_2026-09-27.md` section 7. Not yet tried with the
-NuGet hosts. Note for any software adapter: it delivers frames shorter than the 60-byte
-Ethernet minimum (42-byte ARP). The legacy `NDBusEthernetII` pads them; the NuGet LANCE path
-does not yet, so the guest may ignore the host's ARP replies until that is added.
+the same subnet. An ND-100 with the Ethernet II card answers ping, telnet and FTP from the host this way.
+Software adapters deliver frames shorter than the 60-byte Ethernet minimum (a 42-byte ARP, for example); RetroCore
+pads them on the way in, for every machine.
 
 ---
 
@@ -247,16 +272,13 @@ MachineOptionValueProviders.Register("ethernet-adapters", PcapEthernetBackend.Li
 
 ## 11. Reference
 
-**Packages / files**
+**Packages / files** (paths under `src`)
 
-- `Abstractions/src/Network/` — `IEthernetBackend`, `IEthernetController`, `EthernetFrameHandler`,
-  `EthernetBackends`.
-- `Abstractions/src/Machines/` — `MachineOptionValueProviders` (dynamic option values).
-- `Machines.Base/src/Network/EthernetManager.cs` + `MachineBase.Ethernet`.
-- `RetroCore.Network` — `NullEthernetBackend`.
-- `RetroCore.Network.Pcap` — `PcapEthernetBackend` (SharpPcap).
-- `Chips.Amd/src/Am7990EthernetController.cs` — the LANCE adapter.
-- `Cli.BuiltInCommands/src/Modules/NetworkCommandModule.cs` — the `net.*` commands.
-- `Cli.Hosts.Sdl2/start-sun3.bat` — the Sun‑3 launcher.
-
-**Design / rationale:** `architecture/ethernet-backend-alignment.md` (in this folder).
+- Package `RetroIO.Network.Ethernet` — `IEthernetBackend`, `IEthernetController`, `EthernetFrameHandler`,
+  `EthernetBackends`, `NullEthernetBackend` and the links between emulators.
+- Package `RetroIO.Network.Pcap` — `PcapEthernetBackend`.
+- Package `RetroIO.Network.Nat` — `NatEthernetBackend`.
+- `Core/RetroCore.Machines.Base/src/Network/EthernetManager.cs` — `MachineBase.Ethernet`.
+- `Chips/RetroCore.Chips.Amd/src/Am7990EthernetController.cs` — the LANCE adapter.
+- `Commands/RetroCore.Commands.BuiltIn/src/Modules/NetworkCommandModule.cs` — the `net.*` commands.
+- `UI/RetroCore.UI.Sdl2/start-sun3.bat` — the Sun-3 launcher.
