@@ -306,9 +306,9 @@ namespace RetroCore.CPU.MC68K.Tests
         }
 
         [Test]
-        public void A68030_IsRefused()
+        public void A68040_IsRefused()
         {
-            MC68KCpu cpu = new MC68KCpu(_bus, CpuLevel.M68030);
+            MC68KCpu cpu = new MC68KCpu(_bus, CpuLevel.M68040);
             Assert.That(() => cpu.AttachAccessClock(new CpuAccessClock(_scheduler)), Throws.TypeOf<System.NotSupportedException>());
         }
     }

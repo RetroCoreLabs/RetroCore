@@ -33,8 +33,8 @@ namespace RetroCore.CPU.MC68K
     public class MC68KCpu : CpuBase
     {
         private CpuState _state;
-        private readonly CpuLevel _level;
-        private readonly OpHandler[] _dispatchTable;
+        private CpuLevel _level;
+        private OpHandler[] _dispatchTable;
 
         // The table of clocks of a 68030 that counts them (CountsMc68030Clocks) or of a 68020 that reports each
         // access, or null, and the tail of the last instruction, which the next one can overlap.
@@ -132,10 +132,33 @@ namespace RetroCore.CPU.MC68K
             : base(bus)
         {
             // Endian flows automatically from [CpuDescription] in CpuBase ctor.
-            _level = level;
             _state = default;
             _state.Bus = bus;
             _state.Owner = this;
+
+            _dispatchTable = SetLevel(level, addressMask);
+
+            // Default to supervisor mode
+            _state.SupervisorFlag = 1;
+
+            // Wire the reflection-only register surface for the debugger UI.
+            _regs = new MC68KRegisters(this);
+            CpuRegisters = _regs;
+            AddressMask = _state.AddressMask;
+
+            // Disassembler instance for the DAP `disassemble` request; the
+            // DapDebugSession reads it via CpuBase.DebuggerDisassembler. Bound to THIS cpu
+            // (not the raw bus) so it reads instruction words through the active address
+            // translator — disassembly on an MMU/space machine (e.g. the Atari ST, whose
+            // RAM/ROM lives in a physical space) sees the CPU's logical view instead of an
+            // empty flat bus that would decode to 0xFFFF (ILLEGAL).
+            _disassembler = new MC68KDisassembler(this, level);
+        }
+
+        // What makes the core one processor and not another. Returns the routines of its instructions.
+        private OpHandler[] SetLevel(CpuLevel level, uint addressMask)
+        {
+            _level = level;
 
             // Set address mask and feature flags based on CPU level
             _state.AddressMask = level >= CpuLevel.M68020 ? 0xFFFFFFFF : 0x00FFFFFF;
@@ -170,22 +193,36 @@ namespace RetroCore.CPU.MC68K
             }
 
             // Build the dispatch table for this CPU level (runtime reflection)
-            _dispatchTable = DispatchTableBuilder.BuildTable(level);
+            return DispatchTableBuilder.BuildTable(level);
+        }
 
-            // Default to supervisor mode
+        /// <summary>
+        /// Puts another processor of the family in this one's place, as a processor card does.
+        /// </summary>
+        /// <remarks>
+        /// The new processor is as after power on, with the bus, the debugger and the event handlers of the old
+        /// one. A clock given to <see cref="AttachAccessClock"/>, an address translator and a coprocessor are taken off.
+        /// The machine resets it before it runs. Not to be called while an instruction runs.
+        /// </remarks>
+        /// <param name="level">
+        /// The new processor.
+        /// </param>
+        /// <param name="addressMask">
+        /// The address lines it has, or 0 for the usual ones of its level.
+        /// </param>
+        public void Replace(CpuLevel level, uint addressMask = 0)
+        {
+            Mc68KExceptionEnteredHandler? entered = _state.ExceptionEntered;
+            ISystemBus bus = _state.Bus;
+            AttachAccessClock(null);
+            CountsMc68030Clocks = false;
+            _state = default;
+            _state.Bus = bus;
+            _state.Owner = this;
+            _state.ExceptionEntered = entered;
             _state.SupervisorFlag = 1;
-
-            // Wire the reflection-only register surface for the debugger UI.
-            _regs = new MC68KRegisters(this);
-            CpuRegisters = _regs;
+            _dispatchTable = SetLevel(level, addressMask);
             AddressMask = _state.AddressMask;
-
-            // Disassembler instance for the DAP `disassemble` request; the
-            // DapDebugSession reads it via CpuBase.DebuggerDisassembler. Bound to THIS cpu
-            // (not the raw bus) so it reads instruction words through the active address
-            // translator — disassembly on an MMU/space machine (e.g. the Atari ST, whose
-            // RAM/ROM lives in a physical space) sees the CPU's logical view instead of an
-            // empty flat bus that would decode to 0xFFFF (ILLEGAL).
             _disassembler = new MC68KDisassembler(this, level);
         }
 
@@ -1042,26 +1079,35 @@ namespace RetroCore.CPU.MC68K
         /// On a 68000 or 68010 every long is two word bus cycles of four clocks. With an address translator
         /// each cycle is reported with its physical address. On a 68020 a bus cycle is three clocks, a long
         /// that lies right in 32-bit memory is one of them, and the time beside the accesses comes from the
-        /// timing tables. The later CPUs have a data cache or other bus cycles.
+        /// timing tables. A 68030 is reported like a 68020, with the bus cycles of two clocks that its tables assume
+        /// (<see cref="Mc68030Clocks"/>). Slower memory asks for waits.
+        /// The address is the physical one, after the processor's own translation. Reads of the translation tables and hits in
+        /// its data cache are not reported. The later CPUs have other bus cycles.
         /// </remarks>
         /// <param name="clock">
         /// Receives the clocks. It moves the chips itself, so the machine's run loop must not.
         /// </param>
         /// <exception cref="System.NotSupportedException">
-        /// Thrown for a 68030 or later, for a 68020 with an address translator, or in the fast build.
+        /// Thrown for a 68040 or later, for a 68020 or 68030 with a translator outside the processor, or in the fast build.
         /// </exception>
         public void AttachAccessClock(RetroCore.Abstractions.Scheduling.ICpuAccessClock? clock)
         {
             bool isTranslated020 = _state.Is020Plus != 0 && LogicalAccessWatch.Without(_state.Translator) != null;
-            if (clock != null && (!CountsCycles || _level > CpuLevel.M68020 || isTranslated020))
+            if (clock != null && (!CountsCycles || _level > CpuLevel.M68030 || isTranslated020))
             {
                 throw new System.NotSupportedException(
-                    "Reporting each access needs a 68000, a 68010, or a 68020 without address translation, in the build that counts cycles.");
+                    "Reporting each access needs a 68000, 68010, 68020 or 68030, the last two without a translator outside the processor, in the build that counts cycles.");
             }
             _state.AccessClock = clock;
-            _state.ClocksPerBusCycle = _level >= CpuLevel.M68020 ? 3 : 4;
+            _state.ClocksPerBusCycle = _level switch
+            {
+                CpuLevel.M68030 => 2,
+                CpuLevel.M68020 => 3,
+                _ => 4,
+            };
 #if CYCLE_ACCURATE
             if (_level == CpuLevel.M68020) _tableClocks = clock != null ? Mc68020Clocks.Lines : null;
+            if (_level == CpuLevel.M68030 && clock != null) _tableClocks = Mc68030Clocks.Lines;
             _tail = 0;
 #endif
             _state.FetchedAddress = CpuState.NothingFetched;
