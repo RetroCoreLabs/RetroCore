@@ -20,6 +20,9 @@
          docs/ND-MOVE-QUESTIONS.md. -->
     <ImplicitUsings>disable</ImplicitUsings>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!-- A code comment that names a parameter that is not there, misses one, links to nothing or
+         stands where no description can stand, stops the build: the reference pages are made from them. -->
+    <WarningsAsErrors>$(WarningsAsErrors);CS1570;CS1571;CS1572;CS1573;CS1574;CS1580;CS1584;CS1587;CS1658;CS1734</WarningsAsErrors>
 
     <!-- The three compile switches of the old project. SINTRAN_EMULATION: the ND-500 CPU hands
          calls into segment 31 to the built-in SINTRAN monitor functions. WIDE_CPU_TRACE: the

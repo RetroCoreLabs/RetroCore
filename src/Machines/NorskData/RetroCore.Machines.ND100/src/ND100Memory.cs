@@ -306,17 +306,18 @@ namespace RetroCore.Machines.ND100
             }
         }
 
-        /// <summary>
-        /// Hook up terminals to input/output.
-        /// For simulating multiple terminals in the console (F1=Term0, F2=Term1, F3=Term2)
-        /// </summary>
-        /// <param name="term"></param>
+
         /// <summary>
         /// Fires when the active console terminal slot changes (F1-F5).
         /// ND100Machine subscribes to keep ConnectionManager in sync.
         /// </summary>
         public Action<int> OnActiveTerminalChanged;
 
+        /// <summary>
+        /// Hook up terminals to input/output.
+        /// For simulating multiple terminals in the console (F1=Term0, F2=Term1, F3=Term2)
+        /// </summary>
+        /// <param name="term"></param>
         public bool AddTerminalToVirtualConsole(NDBusTerminal term)
         {
             for (int i = 0; i < MAX_CONSOLE_TERMINALS; i++)

@@ -13,9 +13,9 @@ using static RetroCore.CPU.ND100.CpuND100;
 namespace RetroCore.CPU.ND100
 {
 
-    /// =============================
-    /// THE MEMORY MANAGEMENT SYSTEM
-    /// =============================
+    // =============================
+    // THE MEMORY MANAGEMENT SYSTEM
+    // =============================
 
     /* ND-06.014.02_ND-100_Reference_Manual_January_1982_ocr.pdf:
 	 
@@ -322,14 +322,14 @@ namespace RetroCore.CPU.ND100
 
         #endregion Feedback information from the memory system
 
-        /// <summary>
-        /// Ring Protetcion System (R0-R3)
-        /// </summary>
-        /// 
-        /// Ring 0 - User Programs
-        /// Ring 1 - Compilers, assembiers, data base systems
-        /// Ring 2 - Operating system, File system, I/O system
-        /// Ring 3 - Kernel of operating system
+        // <summary>
+        // Ring Protetcion System (R0-R3)
+        // </summary>
+        // 
+        // Ring 0 - User Programs
+        // Ring 1 - Compilers, assembiers, data base systems
+        // Ring 2 - Operating system, File system, I/O system
+        // Ring 3 - Kernel of operating system
         //public byte Ring { get; set; }
 
         /// <summary>
@@ -697,7 +697,6 @@ namespace RetroCore.CPU.ND100
         /// </summary>
         /// <param name="address"></param>
         /// <param name="value"></param>
-        /// <param name="byte_select"></param>
         /// <param name="SEXI"></param>
         public void Write(uint address, ushort value, bool SEXI)
         {
@@ -837,7 +836,8 @@ namespace RetroCore.CPU.ND100
         /// </summary>
         /// <param name="pageTable"></param>
         /// <param name="VPN"></param>
-        /// <param name="extendedPageTable"></param>
+        /// <param name="SEXI">True when the paging system runs in extended mode (32 bit entries), false for 16 bit entries.</param>
+        /// <param name="ptm">Four page tables or sixteen.</param>
         /// <returns></returns>
         internal uint GetPageTableEntry(uint pageTable, uint VPN, bool SEXI, PageTableMode ptm)
         {
@@ -873,7 +873,8 @@ namespace RetroCore.CPU.ND100
         /// </summary>
         /// <param name="pageTable"></param>
         /// <param name="VPN"></param>
-        /// <param name="extendedPageTable"></param>
+        /// <param name="SEXI">True when the paging system runs in extended mode (32 bit entries), false for 16 bit entries.</param>
+        /// <param name="ptm">Four page tables or sixteen.</param>
         /// <param name="PTe">Page Table Entry</param>
         /// <returns></returns>
         internal bool UpdatePageTableEntry(uint pageTable, uint VPN, bool SEXI, PageTableMode ptm, uint PTe)
@@ -904,6 +905,9 @@ namespace RetroCore.CPU.ND100
         /// </summary>
         /// <param name="pageTable"></param>
         /// <param name="VPN"></param>		
+        /// <param name="SEXI">True when the paging system runs in extended mode (32 bit entries), false for 16 bit entries.</param>
+        /// <param name="ptm">Four page tables or sixteen.</param>
+        /// <param name="PTe">The page table entry as it is now.</param>
         internal uint SetPageUsed(uint pageTable, uint VPN, bool SEXI, PageTableMode ptm, uint PTe)
         {
             //if ((pageTable < 0) || (pageTable >= 16))
@@ -928,6 +932,9 @@ namespace RetroCore.CPU.ND100
         /// </summary>
         /// <param name="pageTable"></param>
         /// <param name="VPN"></param>		
+        /// <param name="SEXI">True when the paging system runs in extended mode (32 bit entries), false for 16 bit entries.</param>
+        /// <param name="ptm">Four page tables or sixteen.</param>
+        /// <param name="PTe">The page table entry as it is now.</param>
         internal uint SetPageWritten(uint pageTable, uint VPN, bool SEXI, PageTableMode ptm, uint PTe)
         {
             if ((pageTable < 0) || (pageTable >= 16))

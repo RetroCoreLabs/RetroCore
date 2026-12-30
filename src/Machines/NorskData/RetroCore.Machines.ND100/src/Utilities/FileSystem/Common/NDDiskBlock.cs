@@ -163,7 +163,6 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem.Common
         /// <summary>
         /// Write the block back to disk from the same place is was read
         /// </summary>
-        /// <param name="fs"></param>
         /// <returns></returns>
         public bool WriteBlock()
         {
@@ -190,7 +189,6 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem.Common
         /// <summary>
         /// Write the block back to disk on the given blockID
         /// </summary>
-        /// <param name="fs"></param>
         /// <param name="blockID"></param>
         /// <returns></returns>
         public bool WriteBlock(uint blockID)
@@ -277,6 +275,7 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem.Common
         /// Read Byte
         /// </summary>
         /// <param name="offset">In WORD's </param>
+        /// <param name="b">The byte to write.</param>
         /// <returns></returns>
         public void WriteByte(uint offset, byte b)
         {
@@ -302,6 +301,7 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem.Common
         /// Write Word
         /// </summary>
         /// <param name="offset">In WORD's </param>
+        /// <param name="w">The word to write.</param>
         /// <returns></returns>
         public void WriteWord(uint offset, ushort w)
         {
@@ -357,6 +357,7 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem.Common
         /// Set a block pointer in this block
         /// </summary>
         /// <param name="pointerOffset"></param>
+        /// <param name="pt">The block pointer to store.</param>
         /// <returns></returns>
         public bool SetBlockPointer(uint pointerOffset, BlockPointer pt)
         {
@@ -649,7 +650,6 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem.Common
         /// Will traverse SubIndex and Index pages to read data.
         /// Will also read Contiguous pages.
         /// </summary>
-        /// <param name="diskStream"></param>
         /// <param name="BytesInFile"></param>
         /// <returns></returns>
         public List<BlockPointer> GetAllBlockPointersForFile(uint BytesInFile)
@@ -690,7 +690,7 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem.Common
         /// Read out a list of data pages - from this one and continuing.
         /// All blocks are Contiguous, one after the other - starting with FilePointer
         /// </summary>
-        /// <param name=""></param>
+        /// <param name="bp">The first block.</param>
         /// <param name="filePages">Max number of pages</param>
         /// <returns></returns>
         private List<BlockPointer> GetBlockPointersContigous(BlockPointer bp, uint filePages)
@@ -746,7 +746,6 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem.Common
         /// <summary>
         /// Get a list of BlockPointers from a subindex-block 
         /// </summary>
-        /// <param name="diskStream"></param>
         /// <param name="bp"></param>
         /// <param name="filePages"></param>
         /// <returns></returns>

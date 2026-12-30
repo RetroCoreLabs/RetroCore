@@ -276,7 +276,7 @@ namespace RetroCore.CPU.ND100
         /// <summary>
         /// Called internally by the CPU when we have an INTERNAL interrupt
         /// </summary>
-        /// <param name="sublevel"></param>
+        /// <param name="ii">The internal interrupt.</param>
         /// <param name="vectorAddress"></param>
         /// <param name="memoryAddress"></param>
         /// <param name="source"></param>

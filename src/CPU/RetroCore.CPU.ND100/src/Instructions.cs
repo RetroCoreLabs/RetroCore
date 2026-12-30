@@ -16,9 +16,9 @@ using System.Collections.Generic;
 using RetroCore.CPU.Base; using RetroCore.CPU.Base.Registers; using RetroCore.Abstractions; using RetroCore.Abstractions.Bus; using RetroCore.Debugger.Abstractions; using RetroCore.CPU.ND100.OldFramework.CPU;
 
 
-/// <summary>
-/// This class defines and loads all known instruction opcodes
-/// </summary>
+// <summary>
+// This class defines and loads all known instruction opcodes
+// </summary>
 namespace RetroCore.CPU.ND100
 {
     public partial class Instructions

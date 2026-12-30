@@ -175,19 +175,19 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem.FSElement
 
         public string GetAccess(FileAccessType fat)
         {
-            /// Bits 15-10:  Public access permissions (5 bits)
-            /// Bits 9-5:   Friend access permissions(5 bits)
-            /// Bits 4-0:   Own access permissions (5 bits)
+            // Bits 15-10:  Public access permissions (5 bits)
+            // Bits 9-5:   Friend access permissions(5 bits)
+            // Bits 4-0:   Own access permissions (5 bits)
             FileAccessBits abits = 0;
 
             switch (fat)
             {
                 case FileAccessType.PUBLIC:
-                    /// Public access bits are in bits 14-9
+                    // Public access bits are in bits 14-9
                     abits = (FileAccessBits)((this.AccessBits >> 10) & 0x1F); // Keep 5 bits
                     break;
                 case FileAccessType.FRIEND:
-                    /// Friend access bits are in bits 9-4
+                    // Friend access bits are in bits 9-4
                     abits = (FileAccessBits)((this.AccessBits >> 5) & 0x1F); // Keep 5 bits
                     break;
                 case FileAccessType.OWN:
@@ -269,7 +269,6 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem.FSElement
         /// Copy from source ObjectFile
         /// </summary>
         /// <param name="sourceFile"></param>
-        /// <param name="fileEntry"></param>
         internal void CopyFromObjectFile(ObjectEntry sourceFile)
         {
             InitializeObjectEntryFileInfo(sourceFile.ObjectName + "." + sourceFile.Type);
@@ -305,7 +304,6 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem.FSElement
         /// Initialize an existing OE with a new file info
         /// </summary>
         /// <param name="filname"></param>
-        /// <param name="ext"></param>
         public bool InitializeObjectEntryFileInfo(string filname)
         {
 
@@ -433,7 +431,6 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem.FSElement
         /// <summary>
         /// Returns a copy of the File from the Directory in a new MemoryStream
         /// </summary>
-        /// <param name="diskStream"></param>
         /// <returns></returns>
         public Stream GetFileBytes()
         {

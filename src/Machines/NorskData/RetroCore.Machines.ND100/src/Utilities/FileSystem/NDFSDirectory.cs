@@ -152,7 +152,7 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem
         /// <summary>
         /// Save a UserEntry to disk
         /// </summary>
-        /// <param name="username"></param>
+        /// <param name="user"></param>
         /// <returns>The new user ID, if it fails it returns -1 </returns>
         public bool SaveUser(UserEntry user)
         {
@@ -528,7 +528,8 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem
         /// <summary>
         /// Return ObjectEntry based on Object ID (=file-id, =ObjectIndexOfThisObjectEntry)
         /// </summary>
-        /// <param name="id"></param>
+        /// <param name="fileName">Name and type, with a colon or a dot between.</param>
+        /// <param name="userID">The user the file belongs to.</param>
         /// <returns></returns>
         public ObjectEntry? GetObjectEntryByUserAndFile(string fileName, ushort userID)
         {
@@ -680,6 +681,7 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem
         /// </summary>
         /// <param name="orgName"></param>
         /// <param name="newName"></param>
+        /// <param name="userID">The user the file belongs to.</param>
         /// <returns></returns>
         public bool RenameFile(string orgName, string newName, ushort userID)
         {
@@ -794,9 +796,10 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem
         /// <summary>
         /// Add file, return objectFile ?
         /// </summary>
-        /// <param name="filename"></param>
+        /// <param name="sourceOE">The entry of the file to add.</param>
         /// <param name="userID"></param>
         /// <param name="fileData"></param>
+        /// <param name="autoAllocatePages">True to give the user more pages when the file does not fit; false refuses it.</param>
         /// <returns></returns>
         public bool AddFile(ObjectEntry sourceOE, ushort userID, byte[] fileData, bool autoAllocatePages = true)
         {

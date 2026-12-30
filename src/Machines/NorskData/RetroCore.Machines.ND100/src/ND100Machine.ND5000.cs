@@ -516,6 +516,8 @@ namespace RetroCore.Machines.ND100
         ///   small; a full run passes a CPU whose real segments live in MPM anyway.</param>
         /// <param name="startRunThread">Start the CPU adapter's run thread parked (true) or leave
         ///   it for deterministic single-thread test driving (false).</param>
+        /// <param name="portBZeroBasedMpm">True when the CPU sees the 5MPM window from address 0, as SINTRAN's mailbox pointers count; false when it sees
+        ///   the window at its ND-100 address.</param>
         /// <returns>The attachment handle, also stored in <c>Nd5000MicrocodeCpus</c>.</returns>
         public Nd5000MicrocodeCpuAttachment AttachNd5000MicrocodeCpu(
             NDBusOctobus octobus,
@@ -651,6 +653,8 @@ namespace RetroCore.Machines.ND100
         ///   <c>CpuND500</c> (null builds a default 64 KB-scratch-bus CPU). Ignored for Microword.</param>
         /// <param name="microwordCpu">For <see cref="Nd5000CpuKind.Microword"/>: a REQUIRED
         ///   already-built <c>CpuND5000UC</c> with its control store loaded. Ignored for Functional.</param>
+        /// <param name="portBZeroBasedMpm">For <see cref="Nd5000CpuKind.Microword"/>: true when the CPU sees the 5MPM window from address 0, as SINTRAN's mailbox pointers count; false when it sees
+        ///   the window at its ND-100 address. Ignored for Functional.</param>
         /// <returns>A CPU-agnostic attachment handle (down-cast to the concrete type for CPU-specific
         ///   diagnostics).</returns>
         public INd5000CpuAttachment AttachNd5000CpuOfKind(

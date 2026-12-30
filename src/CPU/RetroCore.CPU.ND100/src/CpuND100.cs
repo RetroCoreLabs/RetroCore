@@ -2142,7 +2142,7 @@ namespace RetroCore.CPU.ND100
             }
 
 
-            /// Dump register details also ?
+            // Dump register details also ?
             if (dumpRegs)
             {
 

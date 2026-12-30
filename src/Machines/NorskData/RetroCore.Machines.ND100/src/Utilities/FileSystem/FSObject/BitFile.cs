@@ -92,6 +92,7 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem.FSObject
         /// <summary>
         /// Read all bit-blocks from the FileStram 
         /// </summary>
+        /// <param name="stream">The disk image.</param>
         /// <param name="DirectorySize"></param>
         /// <returns></returns>
         public bool ReadBitFile(Stream stream, uint DirectorySize)
@@ -313,8 +314,7 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem.FSObject
         /// 
         /// Will update BitFile and flush changes back to disk
         /// </summary>
-        /// <param name="_stream"></param>
-        /// <param name="blockid"></param>
+        /// <param name="bp">The page.</param>
         /// <param name="used"></param>
         /// <returns></returns>
         internal bool SetBlockUsed(BlockPointer bp, bool used)

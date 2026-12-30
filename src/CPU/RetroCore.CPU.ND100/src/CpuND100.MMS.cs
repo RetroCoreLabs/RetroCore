@@ -87,6 +87,7 @@ namespace RetroCore.CPU.ND100
         /// Also does memory protection
         /// </summary>
         /// <param name="virtualAddress">A 6 bit virtual address</param>
+        /// <param name="am">What the memory is wanted for: read, write or fetch.</param>
         /// <param name="pt">Selects adress mapping</param>
         /// <returns>Up to 24-bit phyical address. Or -1 on errror</returns>
         public int mapVirtualToPhysical(uint virtualAddress, AccessMode am = AccessMode.READ, PageTable pt = PageTable.StandardPageTable)
@@ -210,6 +211,7 @@ namespace RetroCore.CPU.ND100
         /// Only triggers for local RAM memory (KMECCR = 0x08) when ECCR test sequence is active.
         /// </summary>
         /// <param name="physicalAddress"></param>
+        /// <param name="accessMode">What the memory was read for.</param>
         public void CheckReadECCR(uint physicalAddress, AccessMode accessMode)
         {
             // Return is ECC is disabled
@@ -462,6 +464,7 @@ namespace RetroCore.CPU.ND100
         /// <param name="pageTableEntry"></param>
         /// <param name="pt"></param>
         /// <param name="am"></param>
+        /// <param name="virtualAddress">The address the program asked for, for the log.</param>
         /// <exception cref="CPUException"></exception>
         private void RaisePageProtectionFault(TranslationFault fault, uint VPN, byte pageTable, ulong pageTableEntry, PageTable pt, AccessMode am, uint virtualAddress)
         {
@@ -566,6 +569,7 @@ namespace RetroCore.CPU.ND100
         /// Check if PageTables are in ShadowMemory
         /// </summary>
         /// <param name="addr"></param>
+        /// <param name="privileged">True if called from a privileged instruction, which reaches ShadowMemory on every ring.</param>
         /// <returns></returns>
         bool IsAddressShadowMemory(uint addr, bool privileged)
         {
@@ -863,7 +867,6 @@ namespace RetroCore.CPU.ND100
         /// Read word from memory - Physical, no virtual mapping
         /// </summary>
         /// <param name="physicalAddress"></param>
-        /// <param name="value"></param>
         /// <param name="privileged">True if called from privileged instruction. Will give access to ShadowMemory if address is in range</param>
         /// <returns></returns>
         public int ReadPhysicalMemory(uint physicalAddress, bool privileged = false)
@@ -916,12 +919,7 @@ namespace RetroCore.CPU.ND100
 
 
 
-        /// <summary>
-        /// Write word to memory - Physical, no virtual mapping
-        /// </summary>
-        /// <param name="physicalAddress"></param>
-        /// <param name="value"></param>
-        /// <param name="privileged">True if called from privileged instruction. Will give access to ShadowMemory if address is in range</param>
+
         /// <summary>
         /// Non-zero while the ND-100 CPU is performing a store through this path.
         /// </summary>
@@ -935,6 +933,12 @@ namespace RetroCore.CPU.ND100
         /// </remarks>
         public static int Nd100CpuStoreDepth;
 
+        /// <summary>
+        /// Write word to memory - Physical, no virtual mapping
+        /// </summary>
+        /// <param name="physicalAddress"></param>
+        /// <param name="value"></param>
+        /// <param name="privileged">True if called from privileged instruction. Will give access to ShadowMemory if address is in range</param>
         public void WritePhysicalMemory(uint physicalAddress, ushort value, bool privileged = false)
         {
 

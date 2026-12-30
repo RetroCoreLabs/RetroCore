@@ -155,7 +155,7 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem.FSObject
         /// A Object File Block can have up to 32 Object entries of 64 bytes
         /// Loop through all entries in a block, and if found a valid ObjectEntry - add it to the cache
         /// </summary>
-        /// <param name="blockPointer"></param>
+        /// <param name="bp">The block to read.</param>
         /// <returns></returns>
         public bool ReadAllObjectEntryFromBlock(BlockPointer bp)
         {
@@ -430,9 +430,9 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem.FSObject
         /// <summary>
         /// Add an "file" to the ND-FILESYSTEM, return ObjectEntry if success
         /// </summary>
-        /// <param name="_stream"></param>
-        /// <param name="filename"></param>
+        /// <param name="sourceFile">The entry to add.</param>
         /// <param name="userID"></param>
+        /// <param name="owner">The user the file belongs to.</param>
         /// <returns></returns>
         internal ObjectEntry AddObjectFileToDirectory(ObjectEntry sourceFile, int userID, UserEntry? owner)
         {

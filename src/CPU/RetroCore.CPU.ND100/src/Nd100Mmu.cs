@@ -174,6 +174,7 @@ namespace RetroCore.CPU.ND100
         /// </summary>
         /// <param name="addr"></param>
         /// <param name="pcr">The paging control register of the level that asks.</param>
+        /// <param name="privileged">True if called from a privileged instruction, which reaches ShadowMemory on every ring.</param>
         /// <returns></returns>
         internal bool IsAddressShadowMemory(uint addr, ushort pcr, bool privileged)
         {

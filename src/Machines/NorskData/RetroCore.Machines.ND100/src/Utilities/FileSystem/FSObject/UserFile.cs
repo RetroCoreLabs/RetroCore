@@ -60,7 +60,7 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem.FSObject
             // Double check that the pointer is Indexed, if not something is very wrong
             if (IndexPointer.Type != PointerType.Indexed) return false;
 
-            /// The IndexPointer points to a block containing pointers to other block containing actual UserFile details
+            // The IndexPointer points to a block containing pointers to other block containing actual UserFile details
             if (!block.ReadBlock(IndexPointer.BlockID)) return false;
 
             // There is 8 pointers in this block, as each block has 32 user entries it gives a max of 256 users.
@@ -209,9 +209,9 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem.FSObject
         /// <summary>
         /// Returns the entry id for the user or -1 if error
         /// </summary>
-        /// <param name="userIndex"></param>
-        /// <param name="b"></param>
-        /// <param name="y"></param>
+        /// <param name="user">The user to find.</param>
+        /// <param name="fs">The disk image.</param>
+        /// <param name="entry">Set to the place of the user in the block.</param>
         /// <returns>The block with userEntry inside</returns>
         NDDiskBlock FindUserBlock(UserEntry user, Stream fs, ref uint entry)
         {
@@ -223,7 +223,7 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem.FSObject
             if (user.UserIndex < 0) return null;
             if (user.UserIndex > MAX_USER_IDX) return null;
 
-            /// The IndexPointer points to a block containing pointers to other block containing actual UserFile details            
+            // The IndexPointer points to a block containing pointers to other block containing actual UserFile details            
             if (!userFileIndexBlock.ReadBlock(IndexPointer.BlockID)) return null;
 
             // Now find the pointer to the block where this user lives
@@ -298,6 +298,7 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem.FSObject
         /// Find the correct row in the block. Update Row, Save Block
         /// </summary>
         /// <param name="user"></param>
+        /// <param name="fs">The disk image.</param>
         /// <returns></returns>
         internal bool SaveUserToDisk(UserEntry user, Stream fs)
         {
@@ -325,6 +326,7 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem.FSObject
         /// Add a new user. If user already exists, return existsing UserIndex
         /// </summary>
         /// <param name="username"></param>
+        /// <param name="fs">The disk image.</param>
         /// <returns>The new user ID, if it fails it returns -1 </returns>        
         internal int AddUser(string username, Stream fs)
         {
@@ -371,6 +373,7 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem.FSObject
         /// Delete a user
         /// </summary>
         /// <param name="username"></param>
+        /// <param name="fs">The disk image.</param>
         /// <returns>True if successfull</returns>        
         internal bool DeleteUser(string username, Stream fs)
         {
@@ -425,7 +428,7 @@ namespace RetroCore.Machines.ND100.Utilities.FileSystem.FSObject
         /// Find 'nBlocks' number of blocks that are one after the other.
         /// Use BitFile to detect where the free areas are, and the bitfile will also be updated to disk
         /// </summary>
-        /// <param name="v"></param>
+        /// <param name="type">The kind of block pointer to return.</param>
         /// <returns></returns>
         /// <exception cref="NotImplementedException"></exception>
         private BlockPointer AllocateOneBlock(BlockPointer.PointerType type)
