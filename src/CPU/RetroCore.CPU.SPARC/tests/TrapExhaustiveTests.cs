@@ -150,6 +150,35 @@ public class TrapExhaustiveTests
     }
 
     [Test]
+    public void Trap32_AHeldOffInterrupt_IsTakenWhenTheProgramLowersPil_ButAStoreErrorBeforeThat()
+    {
+        // The processor goes straight on while the PSR keeps the request out, so what lets it in must be
+        // looked at in front of each instruction. A data store error does not ask for PIL.
+        var bus = new TestBus(0x100000);
+        var cpu = new SPARCCpu(bus, CpuLevel.CY7C601);
+        bus.WriteInstruction(0x1000, 0x01000000); // NOP
+        bus.WriteInstruction(0x1004, 0x01000000); // NOP
+        cpu.State.PC = 0x1000;
+        cpu.State.NPC = 0x1004;
+        cpu.State.TBR = 0x8000;
+        cpu.State.PSR |= CpuState.PSR_ET | CpuState.PSR_S | CpuState.PSR_PIL;
+        cpu.RaiseInterrupt(10);
+        cpu.ExecuteOne();
+        Assert.That(cpu.State.PC, Is.EqualTo(0x1004u), "PIL 15 holds level 10 off");
+
+        cpu.State.PSR = (cpu.State.PSR & ~CpuState.PSR_PIL) | (9u << 8);
+        cpu.ExecuteOne();
+        Assert.That(cpu.State.PC, Is.EqualTo(0x8000u + (0x1Au << 4)), "taken at PIL 9");
+
+        cpu.State.PC = 0x1000;
+        cpu.State.NPC = 0x1004;
+        cpu.State.PSR |= CpuState.PSR_ET | CpuState.PSR_PIL;
+        cpu.State.SpcFlags |= CpuState.SPC_DATA_STORE_ERROR;
+        cpu.ExecuteOne();
+        Assert.That(cpu.State.PC, Is.EqualTo(0x8000u + ((uint)ExceptionHandling.TT_DATA_STORE_ERROR << 4)));
+    }
+
+    [Test]
     public void Trap32_InterruptOnAnAnnulledDelaySlot_ReturnsPastIt()
     {
         // SPARC V8 manual, Appendix C.8, execute_trap: when the trap is taken with annul set, the
