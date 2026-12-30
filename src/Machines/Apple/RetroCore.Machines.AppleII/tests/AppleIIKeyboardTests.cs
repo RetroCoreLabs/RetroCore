@@ -101,6 +101,86 @@ namespace RetroCore.Machines.AppleII.Tests
             Assert.That(IsAnyKeyDown(machine), Is.False);
         }
 
+        /// <summary>
+        /// CONTROL on a //e: Table 2-3 of the Technical Reference Manual, pages 14 and 15. The columns "Control"
+        /// and "Both" give the same for each of these keys.
+        /// </summary>
+        [TestCase(HostKey.D2, 0x00)]
+        [TestCase(HostKey.D6, 0x1E)]
+        [TestCase(HostKey.OemMinus, 0x1F)]
+        [TestCase(HostKey.Oem4, 0x1B)]
+        [TestCase(HostKey.Oem5, 0x1C)]
+        [TestCase(HostKey.Oem6, 0x1D)]
+        [TestCase(HostKey.G, 0x07)]
+        public void IIe_Control_GivesTheControlCodes(HostKey key, int code)
+        {
+            for (int column = 0; column < 2; column++)
+            {
+                bool shift = column == 1;
+                AppleIIMachine machine = new AppleIIMachine(AppleIIModel.AppleIIe);
+                IInputMachine input = machine;
+                input.KeyDown(HostKey.LeftCtrl);
+                if (shift) input.KeyDown(HostKey.LeftShift);
+                input.KeyDown(key);
+                Assert.That(machine.Bus.ReadMemory(0xC000), Is.EqualTo(code | 0x80), "shift " + shift);
+            }
+        }
+
+        /// <summary>The other keys give the same with CONTROL as without (the same table).</summary>
+        [TestCase(HostKey.D3, false, '3')]
+        [TestCase(HostKey.D3, true, '#')]
+        [TestCase(HostKey.OemComma, false, ',')]
+        [TestCase(HostKey.OemPlus, true, '+')]
+        [TestCase(HostKey.Oem7, false, '\'')]
+        public void IIe_Control_LeavesTheOtherKeysAlone(HostKey key, bool shift, char character)
+        {
+            AppleIIMachine machine = new AppleIIMachine(AppleIIModel.AppleIIe);
+            IInputMachine input = machine;
+            input.KeyDown(HostKey.LeftCtrl);
+            if (shift) input.KeyDown(HostKey.LeftShift);
+            input.KeyDown(key);
+            Assert.That(machine.Bus.ReadMemory(0xC000), Is.EqualTo(character | 0x80));
+        }
+
+        /// <summary>
+        /// The on-screen keyboard sends the character of its key while CONTROL is down. A letter is not taken
+        /// that way: its key has come already.
+        /// </summary>
+        [Test]
+        public void IIe_Control_WorksFromTheOnScreenKeyboard()
+        {
+            AppleIIMachine machine = new AppleIIMachine(AppleIIModel.AppleIIe);
+            IInputMachine input = machine;
+            input.KeyDown(HostKey.LeftCtrl);
+            input.TextInput(']');
+            Assert.That(machine.Bus.ReadMemory(0xC000), Is.EqualTo(0x9D));
+            input.TextInput('g');
+            Assert.That(machine.Bus.ReadMemory(0xC000), Is.EqualTo(0x9D));
+        }
+
+        /// <summary>
+        /// The ][ has ^, ] and @ on the letters N, M and P (Reference Manual, Table 2, page 7). CONTROL changes no
+        /// other key but the letters.
+        /// </summary>
+        [TestCase(HostKey.N, true, false, 0xDE)]
+        [TestCase(HostKey.N, true, true, 0x9E)]
+        [TestCase(HostKey.M, true, false, 0xDD)]
+        [TestCase(HostKey.M, true, true, 0x9D)]
+        [TestCase(HostKey.P, true, false, 0xC0)]
+        [TestCase(HostKey.P, true, true, 0x80)]
+        [TestCase(HostKey.P, false, true, 0x90)]
+        [TestCase(HostKey.G, true, true, 0x87)]
+        [TestCase(HostKey.D6, false, true, 0xB6)]
+        public void II_ShiftAndControl_FollowItsTable(HostKey key, bool shift, bool control, int code)
+        {
+            AppleIIMachine machine = new AppleIIMachine(AppleIIModel.AppleIIPlus);
+            IInputMachine input = machine;
+            if (control) input.KeyDown(HostKey.LeftCtrl);
+            if (shift) input.KeyDown(HostKey.LeftShift);
+            input.KeyDown(key);
+            Assert.That(machine.Bus.ReadMemory(0xC000), Is.EqualTo(code));
+        }
+
         private static bool IsAnyKeyDown(AppleIIMachine machine) => (machine.Bus.ReadMemory(0xC010) & 0x80) != 0;
     }
 }

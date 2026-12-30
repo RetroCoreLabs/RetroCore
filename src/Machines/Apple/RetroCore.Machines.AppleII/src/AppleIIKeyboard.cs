@@ -209,17 +209,12 @@ namespace RetroCore.Machines.AppleII
         /// </summary>
         /// <param name="key">The host key.</param>
         /// <param name="shift">True while SHIFT is down.</param>
-        public void HostKeyDown(HostKey key, bool shift)
+        /// <param name="control">True while CONTROL is down.</param>
+        public void HostKeyDown(HostKey key, bool shift, bool control = false)
         {
             byte ascii = HostKeyToAscii(key, shift);
-            if (ascii != 0) PressKey(key, ascii);
-        }
-
-        /// <summary>A key goes down and sends a character. It stays down until <see cref="HostKeyUp"/>.</summary>
-        /// <param name="key">The host key.</param>
-        /// <param name="ascii">The character.</param>
-        public void PressKey(HostKey key, byte ascii)
-        {
+            if (ascii == 0) return;     // the Apple has no such key
+            if (control) ascii = WithControl(ascii);
             _keyboardRegister = (byte)(ascii | 0x80);
             int index = (int)key;
             if (index < _down.Length && !_down[index])
@@ -241,6 +236,35 @@ namespace RetroCore.Machines.AppleII
             }
         }
 
+        /// <summary>
+        /// What a key gives while CONTROL is down. On a //e: Apple IIe Technical Reference Manual, Table 2-3. The
+        /// ][ changes its letters only, with ^, ] and @ being the shifted N, M and P (Apple II Reference Manual,
+        /// Table 2, page 7).
+        /// </summary>
+        /// <param name="ascii">The character without CONTROL.</param>
+        /// <returns>The control code, or the same character for a key that CONTROL does not change.</returns>
+        public byte WithControl(byte ascii)
+        {
+            if (ascii >= 'a' && ascii <= 'z') return (byte)(ascii & 0x1F);
+            if (ascii >= 'A' && ascii <= 'Z') return (byte)(ascii & 0x1F);
+            switch ((char)ascii)
+            {
+                case '@': case '^': case ']':
+                    return (byte)(ascii & 0x1F);
+            }
+            if (!FullKeyboard) return ascii;
+            return (char)ascii switch
+            {
+                '2' => 0x00,
+                '6' => 0x1E,
+                '-' or '_' => 0x1F,
+                '[' or '{' => 0x1B,
+                '\\' or '|' => 0x1C,
+                '}' => 0x1D,
+                _ => ascii,
+            };
+        }
+
         private byte HostKeyToAscii(HostKey key, bool shift)
         {
             // Letters. //e (AllowLowercase) delivers lowercase unless Shift OR
@@ -249,6 +273,12 @@ namespace RetroCore.Machines.AppleII
             {
                 int upper = 'A' + (key - HostKey.A);
                 if (AllowLowercase && !shift && !CapsLock) return (byte)(upper + 0x20);
+                if (!FullKeyboard && shift)
+                {
+                    if (key == HostKey.N) return (byte)'^';
+                    if (key == HostKey.M) return (byte)']';
+                    if (key == HostKey.P) return (byte)'@';
+                }
                 return (byte)upper;
             }
 
@@ -290,6 +320,9 @@ namespace RetroCore.Machines.AppleII
                 case HostKey.Right: return 0x15;    // → = Ctrl-U (all models)
             }
 
+            byte symbol = SymbolKeyToAscii(key, shift);
+            if (symbol != 0) return symbol;
+
             // //e-only keys: up/down arrows, Tab, and the forward-Delete key.
             // The ][ / ][+ keyboard has none of these.
             if (FullKeyboard)
@@ -324,6 +357,27 @@ namespace RetroCore.Machines.AppleII
             }
 
             return 0;
+        }
+
+        // The keys right of the letters, as they lie on a US keyboard.
+        private static byte SymbolKeyToAscii(HostKey key, bool shift)
+        {
+            char symbol = key switch
+            {
+                HostKey.OemMinus => shift ? '_' : '-',
+                HostKey.OemPlus => shift ? '+' : '=',
+                HostKey.OemComma => shift ? '<' : ',',
+                HostKey.OemPeriod => shift ? '>' : '.',
+                HostKey.Oem1 => shift ? ':' : ';',
+                HostKey.Oem2 => shift ? '?' : '/',
+                HostKey.Oem3 => shift ? '~' : '`',
+                HostKey.Oem4 => shift ? '{' : '[',
+                HostKey.Oem5 => shift ? '|' : '\\',
+                HostKey.Oem6 => shift ? '}' : ']',
+                HostKey.Oem7 => shift ? '"' : '\'',
+                _ => '\0',
+            };
+            return (byte)symbol;
         }
     }
 }

@@ -484,19 +484,7 @@ namespace RetroCore.Machines.AppleII
                 return;
             }
 
-            // CTRL + letter — generate the corresponding Apple II control character.
-            // Apple II's CTRL key produces ASCII codes $01-$1A for A-Z. CTRL-C ($03)
-            // stops a running BASIC program. CTRL-G ($07) rings the bell.
-            if (_ctrlDown
-                && hk >= RetroCore.Abstractions.Input.HostKey.A
-                && hk <= RetroCore.Abstractions.Input.HostKey.Z)
-            {
-                byte ctrlCode = (byte)(1 + (hk - RetroCore.Abstractions.Input.HostKey.A));
-                _keyboard.PressKey(hk, ctrlCode);
-                return;
-            }
-
-            _keyboard.HostKeyDown(hk, _shiftDown);
+            _keyboard.HostKeyDown(hk, _shiftDown, _ctrlDown);
         }
 
         /// <summary>
@@ -516,13 +504,13 @@ namespace RetroCore.Machines.AppleII
         /// </summary>
         void IInputMachine.TextInput(char c)
         {
-            // While CTRL is held the KeyDown handler has already latched the
-            // Apple II control character ($01-$1A). Some platforms still fire
-            // SDL_TEXTINPUT with the letter itself (eg 'g' on CTRL+G), which
-            // would otherwise overwrite the control code with a printable
-            // letter. Skip TextInput entirely when CTRL is held so CTRL-G
-            // reliably rings the bell and CTRL-C stops BASIC.
-            if (_ctrlDown) return;
+            // With CONTROL down a letter has come as a key already (KeyDown); the text some hosts send
+            // after it would be a second one. The on-screen keyboard sends its other keys as text only.
+            if (_ctrlDown)
+            {
+                if (c > ' ' && c < 0x7F && !char.IsAsciiLetter(c)) _keyboard.SetKeyboardInput(_keyboard.WithControl((byte)c));
+                return;
+            }
 
             byte ascii;
             if (c >= 0x20 && c < 0x7F)

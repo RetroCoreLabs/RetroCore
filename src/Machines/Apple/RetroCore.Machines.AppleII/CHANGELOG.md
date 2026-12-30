@@ -24,6 +24,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- Control works with every key it works with on the real keyboards: `@ [ ] \\ ^ _` give their control codes on the IIe models and
+  the clone, Shift with N, M and P does on the ][. It worked with the letters only. When the keys are taken as keys and not as
+  text, the symbol keys now work too. Tests: `IIe_Control_GivesTheControlCodes`, `II_ShiftAndControl_FollowItsTable`.
+
 - Bit 7 of `$C010` ("any key down") goes back to 0. It stayed on after typed and pasted text, went off when one of two keys was
   let go, and came on for keys the Apple does not have. It is there on the IIe models and the clone only. Tests:
   `AnyKeyDown_IsSetWhileAKeyIsDown`, `AnyKeyDown_EndsAfterATypedCharacter`.
