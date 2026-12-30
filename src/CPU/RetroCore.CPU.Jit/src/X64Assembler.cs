@@ -942,6 +942,25 @@ namespace RetroCore.CPU.Jit
         /// <param name="value">Immediate.</param>
         public void xor(X64Reg32 dst, int value) => AluImmediate(4, AluXor, dst.Number, value);
 
+        /// <summary>ADD r8, imm8 (04 ib for AL, or 80 /0 ib).</summary>
+        /// <param name="dst">Destination.</param>
+        /// <param name="value">Immediate, -128 to 127.</param>
+        public void add(X64Reg8 dst, sbyte value)
+        {
+            Prefixes(1, 0, dst.Number, dst.Number >= 4);
+            if (dst.Number == 0)
+            {
+                Byte(0x04);
+            }
+            else
+            {
+                Byte(0x80);
+                Byte(0xC0 | (dst.Number & 7));
+            }
+            Byte(value);
+            _instructions++;
+        }
+
         /// <summary>ADC r32, r32 (11 /r).</summary>
         /// <param name="dst">Destination.</param>
         /// <param name="src">Source.</param>

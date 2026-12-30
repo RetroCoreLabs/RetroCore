@@ -126,6 +126,8 @@ namespace RetroCore.CPU.Jit.Tests
             R("push", (a, r) => a.push(Reg64(r)), (a, r) => a.push(R64(r)));
             R("pop", (a, r) => a.pop(Reg64(r)), (a, r) => a.pop(R64(r)));
             R("seto", (a, r) => a.seto(Reg8(r)), (a, r) => a.seto(R8(r)));
+            R("add r8,127", (a, r) => a.add(Reg8(r), 127), (a, r) => a.add(R8(r), (sbyte)127));
+            R("add r8,-128", (a, r) => a.add(Reg8(r), -128), (a, r) => a.add(R8(r), (sbyte)-128));
             R("bt r32,0", (a, r) => a.bt(Reg32(r), 0), (a, r) => a.bt(R32(r), 0));
             R("bt r32,31", (a, r) => a.bt(Reg32(r), 31), (a, r) => a.bt(R32(r), 31));
             R("setb", (a, r) => a.setb(Reg8(r)), (a, r) => a.setb(R8(r)));

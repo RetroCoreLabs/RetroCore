@@ -5,7 +5,7 @@
 - `X64Assembler` takes memory operands with an index register: `__dword_ptr[rbp + rax * 4 + 64]`,
   scale 1, 2, 4 or 8, any index but rsp (new struct `X64Index`; a scale or index x86 cannot encode
   throws `ArgumentException`). New forms: ADD, OR, AND, SUB, XOR and CMP r32, m32; OR, SUB and XOR
-  r32, imm; ADC and SBB r32, r32; BT r32, imm8; PUSH and POP r64; LAHF, SAHF, SETO; JO, JNO, JS,
+  r32, imm; ADC and SBB r32, r32; ADD r8, imm8; BT r32, imm8; PUSH and POP r64; LAHF, SAHF, SETO; JO, JNO, JS,
   JNS; JMP m64. They are for the SPARC translator, which finds registers and cache lines by an
   index and keeps the guest's condition codes as x86 flags. Every form is checked against Iced for
   every register, the indexed operands for every base, index and scale. Code generated before
