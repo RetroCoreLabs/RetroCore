@@ -64,7 +64,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 rows++;
                 int steps = 0;
                 bool read = false;
-                for (int i = 0; i < f.Operands.Length; i++)
+                while (steps < f.Steps.Length && f.Steps[steps].Empty)
+                {
+                    steps++;                        // the empty steps before the operands of a call or an entry point
+                }
+
+                for (int i = 0; i < f.OwnOperands; i++)
                 {
                     steps += f.Operands[i].Steps;
                     read |= f.Operands[i].Access is OperandAccess.Read or OperandAccess.ReadWrite;
@@ -117,8 +122,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                     continue;
                 }
 
-                // POLY takes its result, clears the prefetch and starts it again.
-                if (w.Prf == Eop || (repeats && w.Prf == Clear))
+                // POLY takes its result, clears the prefetch and starts it again. So do the calls and the entry points.
+                if (w.Prf == Eop || ((repeats || (row.Steps.Length != 0 && row.Steps[0].Empty)) && w.Prf == Clear))
                 {
                     ends++;
                     Judge(code, steps, read, p.Step + 1, usedB, usedD, wrong);

@@ -182,6 +182,18 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <summary>The address after the part of the instruction that is read; after the last step, the end of it.</summary>
         public uint End { get; private set; }
 
+        /// <summary>A,XD,DISP: the direct address of a call or an entry point.</summary>
+        /// <returns>The four bytes after the operation code.</returns>
+        public uint ReadDirectAddress()
+        {
+            if (!_unit.Format.DirectAddress)
+            {
+                throw new InvalidOperationException($"A,XD,DISP: operation code {Convert.ToString(_unit.OperationCode, 8)}B has no direct address");
+            }
+
+            return _unit.DirectAddress;
+        }
+
         /// <summary>True until the microprogram of a jump has given PRF,CEOPT or PRF,CEOPF.</summary>
         public bool JumpWanted { get; private set; }
 
@@ -321,7 +333,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             _toPresent = false;
             OperandUnit operand = _unit.Operand;
             _presented = _unit.HasOperand;
-            bool first = !_unit.HasOperand || _unit.Step.Operand == 0;
+            bool first = !_unit.HasOperand || (_unit.Step.Operand == 0 && _unit.Format.OwnOperands != 0);
             if (OperandIsIllegal)
             {
                 // The trap comes when the next word is loaded: STRAP stops its destination clocks (5107
@@ -337,7 +349,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 // reads the address and does the rest.
                 _regs.StageMemData(_data);
                 DescriptorSelected = true;
-                entry = HardwareBranch.EntryForDescriptor(Access, first);
+
+                // An argument of a call takes the words for an operand that is read: they work with EA2 and leave EA1, which points
+                // into the new frame then (002441B). Those for an address read the descriptor at EA1 (000575B).
+                bool argument = _unit.Step.Operand >= _unit.Format.OwnOperands;
+                entry = HardwareBranch.EntryForDescriptor(argument ? OperandAccess.Read : Access, first);
                 return true;
             }
 
@@ -477,7 +493,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 return;
             }
 
-            if (_unit.Operand.Type == OperandType.Bit && Access == OperandAccess.Write && _this.Memory)
+            if (_unit.HasOperand && _unit.Operand.Type == OperandType.Bit && Access == OperandAccess.Write && _this.Memory)
             {
                 // Store bit, 001116B: the old byte, to change one bit of it. The page was checked for
                 // writing in the first step.
@@ -491,8 +507,23 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
         /// <summary>PRF,CEOPT and PRF,CEOPF: next P is the address to jump to, or the one after the jump.</summary>
         /// <param name="branch">True when the jump is taken.</param>
+        /// <remarks>In an entry point it is the way to the arguments of the call, at the address in DP, or past them.</remarks>
         public void EndWithBranch(bool branch)
         {
+            if (_unit.Format.Arguments == ArgumentPlace.InTheCaller)
+            {
+                if (branch)
+                {
+                    _unit.TakeArguments(_regs.Dp);
+                }
+                else
+                {
+                    _unit.EndWithoutArguments();
+                }
+
+                return;
+            }
+
             _unit.TakeJump(branch);
             JumpWanted = false;
             JumpEnded = true;

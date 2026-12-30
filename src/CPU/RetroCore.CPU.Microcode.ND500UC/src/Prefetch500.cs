@@ -1682,6 +1682,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 return;                 // nothing decoded - nothing to step
             }
+            if (_freshStart && Board.Active)
+            {
+                // The first command after PRF,START takes the instruction, and Present then gives its first operand: 011401B with a map
+                // jump, and 010505B without one, where the trap routine reads a CALL again to find its arguments.
+                _freshStart = false;
+                return;
+            }
             if (_freshStart)
             {
                 // ── Milestone 10: the PCONT paired with a fresh PRF,START's
@@ -2020,6 +2027,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public uint ReadInlineAddress(int csAddress)
         {
             RequireInstruction(csAddress);
+            if (Board.Active)
+            {
+                return Board.ReadDirectAddress();
+            }
             if (!_hasInline)
             {
                 throw new NotImplementedException(

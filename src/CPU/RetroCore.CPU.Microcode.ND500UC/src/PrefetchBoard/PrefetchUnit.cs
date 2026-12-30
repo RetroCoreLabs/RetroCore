@@ -41,6 +41,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
     /// <item><description>PRF,CEOPT and PRF,CEOPF take the branch or not and start on the next instruction at once. The word
     /// after an IF has PRF,EOP (000266B), and the loops read the new P without any EOP (002253B,
     /// 002255B).</description></item>
+    /// <item><description>In an entry point PRF,CEOPF does not jump: it sends the prefetch to the arguments of the call, at the
+    /// address in DP.</description></item>
     /// <item><description>PRF,START fetches from an address, but P changes first in a word that waits for the
     /// instruction. That is why the words that hold saved P (bit 142) are the map jumps after a START
     /// (002325B, 002347B, 002450B, 002666B) and not the START words.</description></item>
@@ -79,6 +81,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
         /// <summary>The 11-bit operation code (EP of PSTAT, not complemented).</summary>
         public int OperationCode { get; private set; }
+
+        /// <summary>The direct address of a call or an entry point: the displacement register.</summary>
+        public uint DirectAddress { get; private set; }
 
         /// <summary>The format of the instruction.</summary>
         public InstructionFormat Format => InstructionFormat.Find(OperationCode);
@@ -176,6 +181,35 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             FetchNext();
         }
 
+        /// <summary>
+        /// PRF,CEOPT or PRF,CEOPF in an entry point, with the jump taken: the prefetch goes to the arguments of the call.
+        /// </summary>
+        /// <param name="address">
+        /// What DP gets in the same word (002435B: the address after the number of arguments). The word after has no command, and the one
+        /// after that waits for the prefetch, 002436B and 002437B.
+        /// </param>
+        public void TakeArguments(uint address)
+        {
+            RequireEntryPoint();
+            Counters.LoadNext(address);
+            _anotherFollows = true;
+        }
+
+        /// <summary>The same with the jump not taken: there are no arguments, and the next instruction is wanted (002412B, 002451B).</summary>
+        public void EndWithoutArguments()
+        {
+            RequireEntryPoint();
+            EndInstruction();
+        }
+
+        private void RequireEntryPoint()
+        {
+            if (State != PrefetchState.Executing || Format.Arguments != ArgumentPlace.InTheCaller)
+            {
+                throw new InvalidOperationException(Name() + " takes no arguments");
+            }
+        }
+
         /// <summary>PRF,PCONT or PRF,FADC inside an instruction: the next step.</summary>
         /// <param name="anotherFollows">
         /// PRF,FADC, "start fetch of a general operand" (guide, chapter 10). It takes the next step like PCONT, and the prefetch,
@@ -186,7 +220,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <returns>False on a memory fault.</returns>
         public bool NextStep(bool anotherFollows = false)
         {
-            if (State != PrefetchState.Executing || !HasOperand)
+            if (State != PrefetchState.Executing || Format.Steps.Length == 0)
             {
                 throw new InvalidOperationException(Name() + " has no next step");
             }
@@ -195,7 +229,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             {
                 _step = Format.Steps.Length - Format.Operands[^1].Steps;
             }
-            else if (_step + 1 < Format.Steps.Length)
+            else if (_step + 1 < Format.Steps.Length && !ArgumentIsNext)
             {
                 _step++;
             }
@@ -209,7 +243,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 throw new InvalidOperationException(Name() + " cannot have one more operand after this step");
             }
 
-            _anotherFollows = anotherFollows;
+            // After the last step of a call come its arguments, without any command that says so.
+            _anotherFollows = anotherFollows || (Format.Arguments == ArgumentPlace.AfterOperands && ArgumentIsNext);
             if (Step.BringsOperand)
             {
                 StartOperand();
@@ -250,10 +285,13 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             return true;
         }
 
+        // The step after this one is that of the arguments.
+        private bool ArgumentIsNext => Format.Arguments != ArgumentPlace.None && _step + 2 == Format.Steps.Length;
+
         private void EndInstruction()
         {
             // An instruction that leaves an operand in the program would run it as code.
-            if (_anotherFollows || Format.DisplacementBytes != 0 || (HasOperand && Step.Operand + 1 < Format.Operands.Length))
+            if (_anotherFollows || Format.DisplacementBytes != 0 || (HasOperand ? Step.Operand + 1 : 0) < Format.OwnOperands)
             {
                 throw new InvalidOperationException(Name() + " ended before its last operand or jump");
             }
@@ -297,11 +335,22 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 throw new NotSupportedException(Name() + " has no format in the prefetch yet");
             }
 
+            if (Format.DirectAddress)
+            {
+                if (!_ports.ReadInstruction(at + length, 4, out uint direct))
+                {
+                    return false;
+                }
+
+                DirectAddress = direct;
+                length += 4;
+            }
+
             Counters.PrefetchClock(length, true, _keepSaved);
             _codeTaken = true;
             HasOperand = false;
             _step = 0;
-            if (Format.Operands.Length != 0)
+            if (Format.Steps.Length != 0 && Step.BringsOperand)
             {
                 StartOperand();
             }

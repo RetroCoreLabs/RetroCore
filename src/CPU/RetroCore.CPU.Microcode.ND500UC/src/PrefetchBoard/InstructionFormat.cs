@@ -36,6 +36,19 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         FirstOperand = 2,
     }
 
+    /// <summary>Where the arguments of a call are ("arg/aa/W", ND-05.009.4, 13.7, 13.8 and 13.10).</summary>
+    public enum ArgumentPlace : byte
+    {
+        /// <summary>The instruction has nothing to do with arguments.</summary>
+        None = 0,
+
+        /// <summary>They follow the operands: CALL and CALLG.</summary>
+        AfterOperands = 1,
+
+        /// <summary>They are in the instruction that called: the entry points. The microprogram gives their address.</summary>
+        InTheCaller = 2,
+    }
+
     /// <summary>One step of the prefetch, as its control memory gives it.</summary>
     public readonly struct PrefetchStep
     {
@@ -49,7 +62,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         public readonly ResultPlace Result;
 
         /// <summary>
-        /// The step is after the last operand and has none. The last operand is then no longer the one that counts: the move
+        /// The step has no operand of its own. After the last operand, the last operand is then no longer the one that counts: the move
         /// loops make their own memory requests (005206B), also when the number of elements was a constant, and a constant
         /// stops requests (REGCON, 5109 sheet 2). So REGCON must be off in this step. INFERRED from those words.
         /// </summary>
@@ -132,8 +145,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
     /// prefetch status register, NEC-01 3.17.1). The PROMs are not copied. The rows here are the
     /// instruction formats printed in ND-05.009.4, chapters 10 to 16, and the tests check each row
     /// against the microcode that has to fit it.</para>
-    /// <para>Rows so far: instructions with no general operand and with one, and those with two or three
-    /// that are not calls. A code without a row has <see cref="Known"/> false.</para>
+    /// <para>A code without a row has <see cref="Known"/> false.</para>
     /// <para>The steps are a list because the microcode asks for more of them than there are operands: F ADD2 stores
     /// its sum in a step of its own (001110B), W ADD2 in the step of its second operand (001150B).
     /// Where a result goes is a choice of three in each step: 5104 sheet 5, 3A and 6A.</para>
@@ -166,6 +178,18 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <summary>Bytes of the jump displacement after the operands: 0, 1 or 2.</summary>
         public readonly int DisplacementBytes;
 
+        /// <summary>
+        /// A direct address of four bytes follows the operation code, before the operands (13.8 to 13.10). It is in the displacement
+        /// register in the first step (000317B, 000321B, 000327B).
+        /// </summary>
+        public readonly bool DirectAddress;
+
+        /// <summary>Where the arguments are. If anywhere, the last of <see cref="Operands"/> and of <see cref="Steps"/> is an argument.</summary>
+        public readonly ArgumentPlace Arguments;
+
+        /// <summary>The number of operands of the instruction itself.</summary>
+        public int OwnOperands => Operands.Length - (Arguments == ArgumentPlace.None ? 0 : 1);
+
         private InstructionFormat(bool known, OperandType type, bool hasRegister, OperandFormat[] operands, int displacementBytes = 0,
             ResultPlace last = ResultPlace.CodeRegister, params ResultPlace[] more)
         {
@@ -175,6 +199,40 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             Operands = operands;
             DisplacementBytes = displacementBytes;
             Steps = ListSteps(operands, last, more);
+        }
+
+        // A call or an entry point: empty steps, the operands with a step each, empty steps, and then the arguments.
+        private InstructionFormat(bool directAddress, int before, OperandFormat[] operands, int after, ArgumentPlace arguments)
+        {
+            Known = true;
+            Type = OperandType.Word;
+            DirectAddress = directAddress;
+            Arguments = arguments;
+            int all = operands.Length + (arguments == ArgumentPlace.None ? 0 : 1);
+            Operands = new OperandFormat[all];
+            Steps = new PrefetchStep[before + all + after];
+            operands.CopyTo(Operands, 0);
+            int at = 0;
+            while (at < before)
+            {
+                Steps[at++] = new PrefetchStep(0, false, ResultPlace.CodeRegister, true);
+            }
+
+            for (int i = 0; i < operands.Length; i++)
+            {
+                Steps[at++] = new PrefetchStep(i, true, ResultPlace.CodeRegister);
+            }
+
+            for (int i = 0; i < after; i++)
+            {
+                Steps[at++] = new PrefetchStep(operands.Length == 0 ? 0 : operands.Length - 1, false, ResultPlace.CodeRegister, true);
+            }
+
+            if (arguments != ArgumentPlace.None)
+            {
+                Operands[all - 1] = new OperandFormat(OperandAccess.Address, OperandType.Word, 1, repeats: true);
+                Steps[at] = new PrefetchStep(all - 1, true, ResultPlace.CodeRegister);
+            }
         }
 
         // The steps of each operand, then those that only take a result. "last" is for a result that is stored in the
@@ -308,6 +366,24 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             Reg(t, 0xFF68, F, R); Reg(t, 0xFF94, D, R); Reg(t, 0xFF6C, F, R); Reg(t, 0xFF98, D, R);
             Reg(t, 0xFF74, F, R); Reg(t, 0xFFA0, D, R); Reg(t, 0xFF78, F, R); Reg(t, 0xFFA4, D, R);
             Reg(t, 0xFF7C, F, R); Reg(t, 0xFFA8, D, R); Reg(t, 0xFF80, F, R); Reg(t, 0xFFAC, D, R);
+            // 13.7 to 13.10: calls, stack initialization and entry points. The number of empty steps is the number of prefetch
+            // commands before the first operand is used and after the last: 000317B and 002341B, 002343B; 000324B, 002415B; 000326B, 002467B,
+            // 002470B, 002471B; and so on. After the number of arguments a call has two. A call never gets there itself, but the
+            // trap routine that takes the arguments of a monitor call does: 010511B and 010512B.
+            OperandFormat word = new OperandFormat(R, W);
+            OperandFormat count = new OperandFormat(R, By);
+            t[0xC3] = new InstructionFormat(true, 2, [count], 2, ArgumentPlace.AfterOperands);
+            t[0xB5] = new InstructionFormat(false, 0, [word, count], 2, ArgumentPlace.AfterOperands);
+            t[0xDC] = new InstructionFormat(true, 2, [word, word], 1, ArgumentPlace.None);
+            t[0xDF] = new InstructionFormat(true, 2, [word, word], 2, ArgumentPlace.InTheCaller);
+            t[0x9C] = new InstructionFormat(false, 2, [], 0, ArgumentPlace.InTheCaller);
+            t[0xB8] = new InstructionFormat(false, 1, [word], 1, ArgumentPlace.InTheCaller);
+            t[0xBA] = new InstructionFormat(false, 1, [word, word], 2, ArgumentPlace.InTheCaller);
+            t[0xDD] = new InstructionFormat(true, 3, [], 0, ArgumentPlace.InTheCaller);
+            t[0xDE] = new InstructionFormat(true, 2, [word], 2, ArgumentPlace.InTheCaller);
+            t[0xBC] = new InstructionFormat(false, 1, [word, word], 1, ArgumentPlace.None);
+            t[0xBD] = new InstructionFormat(false, 1, [count], 1, ArgumentPlace.InTheCaller);
+
             // 15.4 load address, 15.5 into R, 15.6 into B. W and F share a code; both scale by 4.
             Reg(t, 0xFE20, Bi, Aa); Reg(t, 0xFE24, By, Aa); Reg(t, 0xFE28, H, Aa); Reg(t, 0xFD3C, W, Aa); Reg(t, 0xFE2C, D, Aa);
             One(t, 0xFC55, Bi, Aa); One(t, 0xFC5A, By, Aa); One(t, 0xFCB1, H, Aa); One(t, 0xBE, W, Aa); One(t, 0xFCB2, D, Aa);

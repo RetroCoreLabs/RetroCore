@@ -190,7 +190,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             for (int code = 0; code < InstructionFormat.CodeCount; code++)
             {
                 InstructionFormat format = InstructionFormat.Find(code);
-                if (!format.Known || format.Operands.Length != 1)
+                // The entry points need a call before them, and "may not be prefixed by the operand specifier prefix ALT" (13.10).
+                if (!format.Known || format.Operands.Length != 1 || format.Arguments != ArgumentPlace.None)
                 {
                     continue;
                 }
