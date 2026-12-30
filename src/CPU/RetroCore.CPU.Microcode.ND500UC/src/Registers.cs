@@ -339,10 +339,20 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public uint IodIn;
 
         /// <summary>
-        /// TRAPONOFF register (the IDLE loop writes 1 here every iteration). Gates the
-        /// COND,TRAP evaluation.
+        /// TRAPONOFF, the switch of the trap system (5109 sheet 5, flip-flop 11F): bit 0 of the bus, written by D,TRAPONOFF only. The IDLE
+        /// loop writes 1 here every iteration, and no word writes 0.
         /// </summary>
         public uint TrapOnOff;
+
+        /// <summary>
+        /// LTRAP: a trap has been taken, and D,TRAPCLR has not come yet (5109 sheet 5, 11E).
+        /// </summary>
+        public bool TrapLatched;
+
+        /// <summary>
+        /// The conditions that trap at once, as they were at the trap gate in the word before.
+        /// </summary>
+        internal uint TrapGateBefore;
 
         /// <summary>
         /// Pointer register L (link).
@@ -713,8 +723,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public long AltModRequests;
 
         /// <summary>
-        /// Number of hardware trap forces taken (milestone 5): TrapOnOff armed +
-        /// a forcing S2 bit pending redirected the microprogram counter to the
+        /// Number of traps taken: the trap gate redirected the microprogram counter to the
         /// trap entry 000627B (which is <c>JMP 011022</c>, the micro-trap sorter).
         /// </summary>
         public long TrapForces;

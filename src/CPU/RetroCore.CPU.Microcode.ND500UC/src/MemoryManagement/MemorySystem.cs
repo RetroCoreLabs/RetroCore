@@ -533,7 +533,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// Raises the S2 memory-failure bit for a channel fault: bit 8
         /// (instruction failure) / bit 9 (data failure) - NEC-01 §3.17.3. A fault of the
         /// prefetch waits in <see cref="Registers.ProgramPageMissing"/>. The
-        /// armed trap system (TRAPONOFF + the forcing mask) then forces the
+        /// armed trap system (TRAPONOFF and the trap gate) then forces the
         /// micro-trap sorter at the next tick.
         /// </summary>
         private void RaiseMmFault(MmsChannel channel)

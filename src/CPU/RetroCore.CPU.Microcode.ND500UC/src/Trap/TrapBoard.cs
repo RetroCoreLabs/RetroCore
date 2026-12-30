@@ -27,32 +27,27 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
-        /// S2 bits that FORCE the trap entry when TRAPONOFF is armed: everything
-        /// EXCEPT bit 5 (activate), bit 6 (terminate) and bit 10 (power fail) -
-        /// those three are POLLED events (the IDLE dispatch 011014-011021 and the
-        /// run-time re-polls 011415/011475 read them with COND,TRAP / AND-masks;
-        /// forcing them would make those carved poll structures dead code).
-        /// <para>PARTLY DOCUMENTED (checked 2026-09-28, plan item 6.6). The mask excludes
-        /// FIVE bits, and two of them are excluded on the manual's authority rather than by
-        /// inference: <b>NEC-01 §3.17.3 lists S2 bit 4 and bit 7 as "Not used"</b>, so there is
-        /// nothing there to force. The remaining three - 5 activate, 6 terminate, 10 power fail -
-        /// are the polled events, and the argument for them is the carved poll structures
-        /// themselves: forcing them would make 011014-011021 and the re-polls at 011415/011475
-        /// dead code. That is the same elimination shape used for the SAVA group clear (6.4).</para>
-        /// <para>So what is actually INFERRED is narrower than "the split": it is that the three
-        /// polled bits do not ALSO force. Only bit 1 (illegal instruction, set by the real entry
-        /// 000453) is exercised - any other forced bit walks a sorter arm that surfaces its own
-        /// NotImplementedException if uncarved.</para>
+        /// The bits of status register 2 that trap in the word where they come, without a sample point: index scaling error, illegal
+        /// instruction code, illegal operand specifier, instruction sequence error, the two failures and the processor fault (5109 sheet 5,
+        /// gate 26H, NMI).
         /// </summary>
-        /// <para>Bits 4 and 7 are "Not used" in NEC-01 3.17.3 and must not force
-        /// either (2026-09-06). The microcode uses bit 4 itself: the trap writer
-        /// plants the one-hot of the pending trap number in AL#16 (011636B), the
-        /// resume path restores it into S2 (011374B `S2 := AL#16`) and reads it
-        /// straight back (011375B <c>AL#16 AND BM#4</c>) to decide 011377B's restart.
-        /// Forcing on it sent the CPU to the sorter with no recognised cause and
-        /// into the 007744B dead park - LINKER-B01, CAT-CAT5 and the linkage
-        /// loader's "ND-500 timeout". Pinned by EnttFaultRestartTests.</para>
-        private const uint S2ForcingMask = 0xFFFu & ~((1u << 4) | (1u << 5) | (1u << 6) | (1u << 7) | (1u << 10));
+        private const uint TrapsAtOnce = (uint)(S2TrapStatus.IndexScalingError | S2TrapStatus.IllegalInstructionCode
+            | S2TrapStatus.IllegalOperandSpecifier | S2TrapStatus.InstructionSequenceError | S2TrapStatus.InstructionFailure
+            | S2TrapStatus.DataFailure | S2TrapStatus.ProcessorFault);
+
+        /// <summary>
+        /// The outside requests: input/output, activate, terminate, message and power fail. They are lines, read through status register 2
+        /// (5109 sheet 6, 5C), so neither D,S2 nor D,TRAPCLR changes them. Together they are XTRQ, the condition COND,TRAP. The course book
+        /// calls bits 4 and 7 "Not used" (NEC-01, 3.17.3); the drawing has the lines, and nothing here drives them.
+        /// </summary>
+        internal const uint OutsideRequests = (uint)(S2TrapStatus.MicrocodePrivateBit4 | S2TrapStatus.ActivateFromNd100
+            | S2TrapStatus.TerminateFromNd100 | S2TrapStatus.NotUsedBit7 | S2TrapStatus.PowerFail);
+
+        /// <summary>
+        /// The bits of status register 2 that D,TRAPCLR clears: the two failures (5109 sheet 5, 15G and 10H). The error bits have
+        /// their clear input tied off (sheet 4, 28H; sheet 6, 18H), and the microprogram takes them away with D,S2 (011352B, 011367B).
+        /// </summary>
+        private const uint ClearedByTrapClear = (uint)(S2TrapStatus.InstructionFailure | S2TrapStatus.DataFailure);
 
         /// <summary>
         /// Bits 9 to 29 of status register 1: each traps when the same bit of the trap enable register is on
@@ -66,13 +61,14 @@ namespace RetroCore.CPU.Microcode.ND500UC
         private const uint SwitchFaults = 0xC0000000;
 
         /// <summary>
-        /// A trap condition of status register 1 is on and enabled, at a sample point.
+        /// A trap condition of status register 1 is on and enabled, or there is an outside request, at a sample point.
         /// <para>While a program has the process switch disabled (SOLO) they are held back, until the time-out or the error comes
         /// (5109 sheet 6, gate 17F, TDIS; "ignorable trap conditions are ignored in SOLO-TUTTI sequences", ND-05.009.4, 6.5.4).</para>
         /// </summary>
-        private bool EnabledTrapAtSample()
+        private bool TrapAtSample()
         {
-            if (!_regs.LastWordSampled || (_regs.S1 & ((_regs.Te & EnabledByTe) | SwitchFaults)) == 0)
+            if (!_regs.LastWordSampled
+                || ((_regs.S1 & ((_regs.Te & EnabledByTe) | SwitchFaults)) == 0 && (_regs.S2 & OutsideRequests) == 0))
             {
                 return false;
             }
@@ -87,18 +83,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <returns>True when the trap entry is the next word.</returns>
         internal bool Sample()
         {
-            // ----- 5010 trap force (milestone 5). With the trap system armed
-            // (TRAPONOFF != 0) and a FORCING S2 bit pending, the special-entry
-            // PROM overrides the next control-store address with the trap entry
-            // (000627B -> the sorter 011022). Taking the trap DISARMS the system
-            // (one-shot; INFERRED) - which is exactly why the microcode re-arms
-            // it explicitly: 011402 (TRAPONOFF := 1) is called both on the
-            // start-path re-entry (011342's chain, before JMPMAP) and at the end
-            // of the trap writer (011327), and the IDLE head re-arms every spin.
-            // Without the disarm, the sorter itself (S2 still set until the
-            // TRAPCLR at 011232) would re-force in an endless loop. -----
-            bool enabledTrap = EnabledTrapAtSample();
-            if (_regs.TrapOnOff != 0 && (enabledTrap || (_regs.S2 & S2ForcingMask) != 0))
+            // The trap gate (12F) clocks the flip-flop of the trap (12E), and that flip-flop takes nothing while the latch LTRAP is on. So a
+            // condition that is on already does not trap again, and what comes while a trap is latched is lost for the gate. A data
+            // failure goes to the latch directly (SETDF into 11E), whatever else is on. The trap switches nothing off:
+            // the trap system stays on, and D,TRAPCLR takes the latch away.
+            uint now = _regs.TrapOnOff != 0 ? _regs.S2 & TrapsAtOnce : 0;
+            uint before = _regs.TrapGateBefore;
+            _regs.TrapGateBefore = now;
+            bool failure = (now & ~before & (uint)S2TrapStatus.DataFailure) != 0;
+            bool gate = now != 0 ? before == 0 : _regs.TrapOnOff != 0 && TrapAtSample();
+            if (!_regs.TrapLatched && (failure || gate))
             {
                 // The trapped word is the one that just ran, or, for an illegal operand, the one
                 // that is not run now.
@@ -108,7 +102,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 _prefetch.Board.Trapped();
                 // P is not touched. It is clocked by AD,PC and by the PRF,EOP that takes an instruction only (Registers.cs), so inside an
                 // instruction it still is the address of that instruction, and the microprogram starts it again there (011377B).
-                _regs.TrapOnOff = 0;
+                _regs.TrapLatched = true;
                 _regs.TrapForces++;
                 _cpu.State.Mpc = CpuND500UC.TrapForcedEntry;
                 _cpu.State.JmpmapStalled = false;
@@ -116,6 +110,15 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// D,TRAPCLR (TRQCLR): takes the latch of the trap away and clears the two failures.
+        /// </summary>
+        internal void Clear()
+        {
+            _regs.TrapLatched = false;
+            _regs.S2 &= ~ClearedByTrapClear;
         }
 
         /// <summary>

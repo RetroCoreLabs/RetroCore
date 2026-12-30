@@ -203,8 +203,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(nd3022.Status & Nd3022Model.StatusBusy, Is.Zero, "busy down at exit");
             Assert.That(nd3022.Status & Nd3022Model.StatusFinished, Is.Not.Zero, "finished up at exit");
 
-            // ── 6. back in the 011014/011015 IDLE spin (TRAPCLR dropped S2) ──
-            Assert.That(cpu.Regs.S2, Is.Zero, "TRAPCLR at 007574 must have cleared the S2 activate bit");
+            // ── 6. back in the 011014/011015 IDLE spin (the activate line is down) ──
+            Assert.That(cpu.Regs.S2, Is.Zero, "the reset-activate at 007573 must have dropped the S2 activate line");
             for (int i = 0; i < 100; i++)
             {
                 cpu.Tick();

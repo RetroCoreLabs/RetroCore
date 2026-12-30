@@ -603,26 +603,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // spurious S2 bit 1.
                 State.JmpmapStalled = true;
             }
-            else if (jmpmapFamily && w.Prf == Control2.PrfEop && Regs.TrapOnOff != 0 && (Regs.S2 & (1u << 5)) != 0)
-            {
-                // ── AN ACTIVATE FROM THE ND-100 INTERRUPTS A RUNNING PROGRAM AT
-                // THE INSTRUCTION BOUNDARY (2026-09-06). S2 bit 5 is not in the
-                // forcing mask because the IDLE loop (011014B-011021B) and the
-                // message path's re-polls (011415B/011475B) READ it - forcing it
-                // there broke 58 tests. But a program that computes for millions
-                // of ticks with no stop never reaches those polls: CAT-CAT5 ran
-                // on while SINTRAN's liveness poll (MICFU 1) went unanswered, and
-                // SINTRAN declared an ND-500 timeout. On the hardware the
-                // activate is a trap-status bit and is taken when the next
-                // instruction dispatches. So: at a `JMPMAP PRF,EOP` - the
-                // completed instruction has advanced P - enter the sorter
-                // (000627B) instead of dispatching; 011065B recognises bit 5 and
-                // the activate is serviced, then the program resumes at P.
-                // INFERRED placement; judged by the suite, the sweep and the boots.
-                LoadLogEvent($"ACTIVATE-AT-BOUNDARY P=0x{Regs.P:X8} CS={Convert.ToString(address, 8)}B S2=0x{Regs.S2:X}");
-                State.Mpc = TrapForcedEntry;
-                State.JmpmapStalled = false;
-            }
             else
             {
                 int mapAddress = Prefetch.HasInstruction ? Prefetch.MapEntry : -1;

@@ -154,6 +154,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
+        /// TAG-OUT code 5, reset activate. Bit 3 is 0 for the interface of the ND-100 (NEC-01, 3.13).
+        /// </summary>
+        private const int TagResetActivate = 5;
+
+        /// <summary>
         /// Executes the pending TAG-OUT transaction (a word with <c>W,IO</c>): moves
         /// the TAG-selected 16-bit half of IODOUT out, or latches the returned 16
         /// bits into the TAG-selected half of IODIN (the other half is PRESERVED -
@@ -173,7 +178,14 @@ namespace RetroCore.CPU.Microcode.ND500UC
             bool most = (tag & 0x80) != 0;      // bit 7 = MOST half of the 32-bit IODIN/IODOUT
             ushort dataOut = most ? (ushort)(_regs.IodOut >> 16) : (ushort)_regs.IodOut;
 
-            if (_cpu.IoSink.TagStrobe(tag, dataOut, out ushort dataIn))
+            bool hasData = _cpu.IoSink.TagStrobe(tag, dataOut, out ushort dataIn);
+            if ((tag & 0xF) == TagResetActivate)
+            {
+                // The interface on the ND-100 side drops the activate line (NEC-01, 3.13).
+                _regs.S2 &= ~(uint)S2TrapStatus.ActivateFromNd100;
+            }
+
+            if (hasData)
             {
                 if (most)
                 {

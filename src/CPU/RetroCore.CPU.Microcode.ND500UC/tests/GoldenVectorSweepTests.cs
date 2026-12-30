@@ -411,8 +411,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Registers r = cpu.Regs;
             r.S2 = 0;                                   // a previous vector's 453B spin sets S2 bit 1
             // The microprogram switches the trap system on (011402B, called from 011327B and 011342B) before it starts
-            // an instruction, and a trap switches it off. The cases start after that word.
+            // an instruction. The cases start after that word, with no trap latched from the case before.
             r.TrapOnOff = 1;
+            r.TrapLatched = false;
             r.P = pc;
             r.L = RegU(iRegs, "l", 0);
             r.B = RegU(iRegs, "b", 0);
