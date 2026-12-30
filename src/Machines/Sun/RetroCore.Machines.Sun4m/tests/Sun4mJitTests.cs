@@ -7,13 +7,11 @@
 
 using System;
 using System.IO;
-using System.Runtime.InteropServices;
+using System.Text;
 using NUnit.Framework;
 using RetroCore.Abstractions.Input;
 using RetroCore.Abstractions.Storage;
-using RetroCore.CPU.Base;
 using RetroCore.CPU.Jit;
-using RetroCore.CPU.SPARC;
 using RetroCore.Testing;
 
 namespace RetroCore.Machines.Sun4m.Tests
@@ -103,10 +101,13 @@ namespace RetroCore.Machines.Sun4m.Tests
                 pair.Type("n");
                 pair.Type("boot disk");
                 pair.RunMilliseconds(90_000, "the start from the disk");
+                Assert.That(pair.Text, Does.Contain("SunOS Release 4.1.4").And.Contain("login:"), "SunOS started: " + pair.Text);
                 pair.Type("root");
                 pair.RunMilliseconds(8_000, "the login");
-                pair.Type("ls -lR /usr > /dev/null");
+                pair.Type("ls -lR /usr > /dev/null; echo listed");
                 pair.RunMilliseconds(20_000, "the listing");
+                TestContext.Out.WriteLine(pair.Text);
+                Assert.That(pair.Text, Does.Contain("Last login").Or.Contain("# "), "root is logged in");
                 pair.CompareMemory("SunOS");
                 TestContext.Out.WriteLine($"{pair.Generated.Sparc.JitInstructions:N0} of {pair.Generated.Sparc.TotalInstructionsExecuted:N0} instructions as generated code");
                 Assert.That(pair.Generated.Sparc.JitInstructions, Is.GreaterThan(pair.Generated.Sparc.TotalInstructionsExecuted / 2));
@@ -126,6 +127,11 @@ namespace RetroCore.Machines.Sun4m.Tests
             public readonly Sun4mMachine Plain;
             public readonly Sun4mMachine Generated;
 
+            // What the plain machine sent to ttya: it has no screen card.
+            private readonly StringBuilder _text = new StringBuilder();
+
+            public string Text => _text.ToString();
+
             public Pair(string model, string prom, string folder)
             {
                 string path = Path.Combine(RetroCore.Abstractions.Paths.RetroCorePaths.ResolveUserDataRoot(), "Machines", "Sun4m", "ROMs", prom);
@@ -140,6 +146,7 @@ namespace RetroCore.Machines.Sun4m.Tests
                     Generated = Make(model, image, Path.Combine(folder, "generated"));
                 }
                 while (second != DateTime.Now.Second);
+                Plain.SccConsole.OnChannelATransmit += value => _text.Append((char)(value & 0x7F));
                 Plain.ConfigureFromArgs(new[] { "--jit=false" });
                 Plain.Reset();
                 Generated.Reset();
