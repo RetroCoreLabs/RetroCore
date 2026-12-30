@@ -16,10 +16,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - `CpuBase.SpeedFactor` (default 1.0): the speed setting reaches the CPU throttle. At 2.0
   `DelayClockSpeedTicks` gives each cycle half the wall time, at 0.5 twice. The guest's own
   cycle counts do not change.
-- `IDebuggerHost.HasBreakpoints` (default true) and `CpuBase.BreakpointChecksArmed`: a CPU that
-  runs several instructions in one call asks once whether any breakpoint or register watch can
-  stop it, and while none can, skips `CheckBreakpointAndHaltIfHit` for all but the first. A host
-  that does not answer is asked at every instruction, as before.
+- A debugger that is attached and has nothing to do no longer slows the CPU: `CpuBase` keeps in one
+  field whether anything looks at every instruction (a breakpoint, a register watch, a trace, a client
+  that wants the recent addresses). `IDebuggerHost.HasBreakpoints` and
+  `IDebuggerHost.WantsRecentAddresses` (both true by default) are read when the host is attached and
+  after `CpuBase.DebuggerNeedsChanged()`, which a host calls each time one of its answers changes.
+  `CpuBase.BreakpointChecksArmed` tells whether a breakpoint or a register watch can stop the CPU.
+
+### Changed
+- `CpuBase.Tracer` and `CpuBase.TracingEnabled` are properties. The list of recent addresses
+  (`CopyRecentPcs`) is filled only while a client is connected or a breakpoint is set.
 
 ### Fixed
 - Continue and step from a breakpoint stop now run the instruction under the breakpoint.

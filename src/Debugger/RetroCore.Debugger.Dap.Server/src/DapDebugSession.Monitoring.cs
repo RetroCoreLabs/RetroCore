@@ -157,11 +157,15 @@ namespace RetroCore.Debugger.Dap.Server
         private void OnTcpClientConnected(DapClientConnectionInfo connection)
         {
             Statistics.RecordConnection(connection);
+            System.Threading.Interlocked.Increment(ref _tcpClients);
+            ClientsChanged();
             ActivityLog.AddEvent("client.connected", connection.ClientAddress + ":" + connection.ClientPort);
         }
 
         private void OnTcpClientDisconnected(DapClientConnectionInfo connection, string reason)
         {
+            System.Threading.Interlocked.Decrement(ref _tcpClients);
+            ClientsChanged();
             ActivityLog.AddEvent("client.disconnected", connection.ClientAddress + ":" + connection.ClientPort);
         }
     }

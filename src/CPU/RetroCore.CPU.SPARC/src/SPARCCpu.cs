@@ -534,13 +534,17 @@ public partial class SPARCCpu : CpuBase
     public int ExecuteOne()
     {
         ref CpuState state = ref _regs.State;
-        if ((state.HaltedFlag | state.Annulled) != 0 || (state.SpcFlags != 0 && SpecialFlagIsDue(ref state)) || IsObserved)
+        if ((state.HaltedFlag | state.Annulled) != 0 || (state.SpcFlags != 0 && SpecialFlagIsDue(ref state)) || (IsObserved && !WantsOnlyRecentAddresses))
         {
             int finished = BeforeInstruction();
             if (finished >= 0)
             {
                 return finished;
             }
+        }
+        else if (IsObserved)
+        {
+            NoteRecentAddress(state.PC);
         }
 
 #if CYCLE_ACCURATE

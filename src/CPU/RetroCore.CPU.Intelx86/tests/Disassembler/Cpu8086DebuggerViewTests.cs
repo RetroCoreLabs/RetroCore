@@ -166,6 +166,81 @@ namespace RetroCore.CPU.Intelx86.Tests.Disassembler
             Assert.That(t.Log, Is.Empty);
         }
 
+        [TestCase(new byte[] { 0xE8, 0x10, 0x00, 0x00, 0x00 }, 5, 0x10015, 0x7FFC)]
+        [TestCase(new byte[] { 0x66, 0xE8, 0x10, 0x00 }, 4, 0x14, 0x7FFE)]
+        [TestCase(new byte[] { 0x2E, 0xE8, 0x10, 0x00, 0x00, 0x00 }, 6, 0x10016, 0x7FFC)]
+        public void CallStack_NearCall_IsReportedWithItsLength(byte[] code, int length, int target, int slot)
+        {
+            (Cpu8086 cpu, _) = Make32(code);
+            cpu.Registers.State.ESP = 0x8000;
+            cpu.Registers.State.SsAccess = 0x4C93;
+            cpu.Registers.State.SsLimit = 0xFFFF_FFFFu;
+            RecordingTracker t = new RecordingTracker();
+            cpu.CallStack = t;
+
+            cpu.ExecuteOne();
+
+            Assert.That(t.Log, Is.EqualTo(new List<string> { $"call 10000->{target:X} ret {0x10000 + length:X} slot {slot:X}" }));
+        }
+
+        [Test]
+        public void CallStack_AttachedAndTakenAway_WhileTheProgramRuns()
+        {
+            // call 0x0200; 0x200: jmp back to 0x100. The tracker comes after the first call and leaves after the second.
+            TestBus bus = new TestBus();
+            Cpu8086 cpu = new Cpu8086(bus);
+            cpu.Reset();
+            cpu.Registers.CS = 0; cpu.Registers.IP = 0x100; cpu.Registers.SS = 0; cpu.Registers.SP = 0x8000;
+            bus.Memory[0x100] = 0xE8; bus.Memory[0x101] = 0xFD; bus.Memory[0x102] = 0x00;
+            bus.Memory[0x200] = 0xE9; bus.Memory[0x201] = 0xFD; bus.Memory[0x202] = 0xFE;
+            RecordingTracker t = new RecordingTracker();
+
+            cpu.ExecuteOne();
+            cpu.ExecuteOne();
+            cpu.CallStack = t;
+            cpu.ExecuteOne();
+            cpu.ExecuteOne();
+            cpu.CallStack = null;
+            cpu.ExecuteOne();
+
+            Assert.That(t.Log, Is.EqualTo(new List<string> { "call 100->200 ret 103 slot 7FFC" }));
+
+            // Back again: each call is still reported once.
+            cpu.ExecuteOne();
+            cpu.CallStack = t;
+            cpu.ExecuteOne();
+            Assert.That(t.Log, Has.Count.EqualTo(2));
+        }
+
+        [Test]
+        public void ADebuggerThatOnlyWantsTheRecentAddresses_GetsThem_AndABreakpointSetMeanwhileStops()
+        {
+            (Cpu8086 cpu, _) = Make32(0x90, 0x90, 0x90, 0x90);
+            ChangingHost host = new ChangingHost();
+            cpu.Debugger = host;
+            cpu.ExecuteOne();
+            cpu.ExecuteOne();
+            uint[] h = new uint[8];
+            Assert.That(cpu.CopyRecentPcs(h), Is.EqualTo(2));
+            Assert.That(h[0], Is.EqualTo(0x10000u));
+            Assert.That(h[1], Is.EqualTo(0x10001u));
+
+            host.At = 0x10002;
+            cpu.DebuggerNeedsChanged();
+            Assert.That(cpu.ExecuteOne(), Is.Zero);
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.PAUSED));
+            Assert.That(cpu.Registers.State.EIP, Is.EqualTo(0x10002u));
+        }
+
+        /// <summary>A debugger host whose breakpoint may come later.</summary>
+        private sealed class ChangingHost : IDebuggerHost
+        {
+            public uint? At { get; set; }
+            public bool HasBreakpoints => At != null;
+            public bool ShouldBreak(uint pc) => pc == At;
+            public void OnInstructionExecuted(uint pc, InstructionFlags flags) { }
+        }
+
         /// <summary>Writes each report as a line.</summary>
         private sealed class RecordingTracker : ICallStackTracker
         {

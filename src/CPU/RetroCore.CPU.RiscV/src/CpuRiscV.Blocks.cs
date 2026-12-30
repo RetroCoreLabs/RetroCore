@@ -130,7 +130,8 @@ namespace RetroCore.CPU.RiscV
         /// counters and trap entry as in <see cref="ExecuteOne"/>. What the run saves is the
         /// fetch, the C expansion and the decode lookup. The debugger's breakpoint check is made
         /// before the first instruction, and before each of the others while
-        /// <see cref="CpuBase.BreakpointChecksArmed"/> said yes at the start of the run.
+        /// <see cref="CpuBase.BreakpointChecksArmed"/> is true. Generated code does not ask: a breakpoint set
+        /// from another thread is seen when it returns, after <paramref name="maxSteps"/> at most.
         /// </para>
         /// <para>
         /// An interrupt is taken before the run, as <see cref="ExecuteOne"/> takes it before an
@@ -176,13 +177,12 @@ namespace RetroCore.CPU.RiscV
                 BlockStepsForCode++;
                 return StepOne();
             }
-            bool checkEach = BreakpointChecksArmed;
             DecodedBlockCache cache = _blocks ??= new DecodedBlockCache();
 
             // Generated code is looked for first: when there is code for this PC that runs at least
             // one instruction, the decoded run is not looked up (nor its bytes compared) unless the
             // code ends up running nothing. Never while the debugger's breakpoint checks are armed.
-            bool jit = _jitOn && !checkEach && FindJitBlock(ref s, ram, offset);
+            bool jit = _jitOn && !BreakpointChecksArmed && FindJitBlock(ref s, ram, offset);
             if (jit && s.JitExitSite != 0) PatchJitExit(ref s);
             ref DecodedBlockCache.Block block = ref Unsafe.NullRef<DecodedBlockCache.Block>();
             if (!jit)
@@ -266,7 +266,9 @@ namespace RetroCore.CPU.RiscV
                     return done;
                 }
                 pc = next;
-                if (checkEach && CheckBreakpointAndHaltIfHit())
+                // Looked at each time: a breakpoint or a trace may be switched on meanwhile. A trace is
+                // not made here, so it ends the run.
+                if (IsObserved && !WantsOnlyRecentAddresses && (TraceActive || CheckBreakpointAndHaltIfHit()))
                 {
                     cache.Steps += done;
                     return done;
@@ -329,7 +331,7 @@ namespace RetroCore.CPU.RiscV
         {
             CSRFile csrs = s.Csrs;
             ulong last = started;
-            while (done < maxSteps && s.JitRecheck == 0 && (csrs.Mip & csrs.Mie) == pending && s.stopMode == StopMode.NONE && StopMode == StopMode.NONE)
+            while (done < maxSteps && !BreakpointChecksArmed && s.JitRecheck == 0 && (csrs.Mip & csrs.Mie) == pending && s.stopMode == StopMode.NONE && StopMode == StopMode.NONE)
             {
                 if (!CodeAddress(ref s, s.PC, out _, out byte[] ram, out int offset)) break;
                 bool found = FindJitBlock(ref s, ram, offset);

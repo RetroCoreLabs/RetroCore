@@ -179,6 +179,41 @@ public class TrapExhaustiveTests
     }
 
     [Test]
+    public void TheRecentAddresses_AreKeptForADebuggerWithoutBreakpoints_WithoutTheAnnulledSlot()
+    {
+        var bus = new TestBus(0x100000);
+        var cpu = new SPARCCpu(bus, CpuLevel.CY7C601);
+        bus.WriteInstruction(0x1000, 0x30800002); // ba,a 0x1008  (its delay slot is annulled)
+        bus.WriteInstruction(0x1008, 0x01000000); // NOP
+        cpu.State.PC = 0x1000;
+        cpu.State.NPC = 0x1004;
+        cpu.Debugger = new Onlooker();
+
+        while (cpu.State.PC != 0x100C) cpu.ExecuteOne();
+
+        uint[] recent = new uint[4];
+        Assert.That(cpu.CopyRecentPcs(recent), Is.EqualTo(2));
+        Assert.That(recent[0], Is.EqualTo(0x1000u));
+        Assert.That(recent[1], Is.EqualTo(0x1008u));
+    }
+
+    // A debugger with a client and no breakpoint.
+    private sealed class Onlooker : RetroCore.CPU.Base.IDebuggerHost
+    {
+        public bool HasBreakpoints => false;
+
+        public bool ShouldBreak(uint pc)
+        {
+            Assert.Fail("asked without a breakpoint");
+            return false;
+        }
+
+        public void OnInstructionExecuted(uint pc, RetroCore.Debugger.Abstractions.InstructionFlags flags)
+        {
+        }
+    }
+
+    [Test]
     public void Trap32_InterruptOnAnAnnulledDelaySlot_ReturnsPastIt()
     {
         // SPARC V8 manual, Appendix C.8, execute_trap: when the trap is taken with annul set, the
