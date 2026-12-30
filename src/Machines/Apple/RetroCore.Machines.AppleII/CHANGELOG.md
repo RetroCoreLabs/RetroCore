@@ -22,6 +22,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   `SectorImage_EveryTrackFitsOneTurnOfTheDisk`, `SectorImage_OfTheWrongSize_IsRefused`,
   `MountDisk_WithoutTheSequencerPROM_IsRefused`.
 
+### Fixed
+
+- The display shows graphics. Until now it drew the text page in every mode, so a program that used GR, HGR or HGR2 ran with
+  text on the screen. Low resolution, high resolution, mixed mode and page 2 are drawn on every model; 80-column text and
+  double high resolution on the IIe models and the clone. The picture is now 560 x 192 dots, each drawn twice as high as wide
+  (it was 280 x 192, drawn at the same size). Page 1 stays on the screen while 80STORE is on, and the display reads its pages
+  from RAM itself, so RAMRD does not change the picture. `AppleIIDisplay` takes the `AppleIIMemoryMap` and the soft switches;
+  its `Page2` can no longer be set. `ReadScreenText` returns the text that is on the screen: 80 columns when they are shown,
+  nothing when only graphics are. Tests: `AppleIIGraphicsTests`, `AppleIIBasicGraphicsTests`.
+
+- On the IIe models and the clone a write to `$C000` turns 80STORE off. The keyboard kept the write to itself, so 80STORE stayed
+  on after the first time the ROM scrolled the screen, and PAGE2 then never showed page 2. Test:
+  `IIe_WriteToTheKeyboardAddress_Turns80StoreOff`.
+
 ### Added
 
 - The Disk II reads `.woz` bit-stream disks (WOZ 1 and WOZ 2, 5.25", not flux tracks) the way the

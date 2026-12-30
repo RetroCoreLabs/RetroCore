@@ -44,10 +44,10 @@ namespace RetroCore.Machines.AppleII
         CpuClockHz = AppleIIClock.CpuHz,
         FolderName = "AppleII",
         WindowTitle = "Apple ][ Emulator",
-        Description = "Apple II machine — 6502 CPU, 48 KB main RAM + 48 KB aux RAM (IIe), Language Card, internal ROM, soft switches, memory-mapped keyboard at $C000, text-mode display.",
-        ScreenWidth = 280,
+        Description = "Apple II machine — 6502 CPU, 48 KB main RAM + 48 KB aux RAM (IIe), Language Card, internal ROM, soft switches, memory-mapped keyboard at $C000, text, low-resolution and high-resolution colour display.",
+        ScreenWidth = 560,
         ScreenHeight = 192,
-        XFactor = 2,
+        XFactor = 1,
         YFactor = 2,
         Id = "appleii",
         DisplayName = "Apple II",
@@ -734,6 +734,7 @@ namespace RetroCore.Machines.AppleII
             {
                 AllowLowercase = config.AllowLowercase,
                 FullKeyboard = config.FullKeyboard,
+                SoftSwitches = sw,
             };
             AppleIISpeaker spk = new AppleIISpeaker();
 
@@ -750,10 +751,9 @@ namespace RetroCore.Machines.AppleII
                     .Chip(mem, "Memory")
                 .Build();
 
-            // Display reads video memory through the bus and Page2/TextMode/HiRes
-            // straight from the soft switches — no back-reference from switches needed.
-            // The video-rendering personality comes from the model config.
-            AppleIIDisplay disp = new AppleIIDisplay(bus, sw)
+            // The display reads RAM itself, as the display logic does, and the soft switches for the
+            // mode and the page. The model config gives the character set.
+            AppleIIDisplay disp = new AppleIIDisplay(mem, sw)
             {
                 VideoModel = config.Video,
             };
@@ -1017,10 +1017,9 @@ namespace RetroCore.Machines.AppleII
         }
 
         /// <summary>
-        /// Reads the 40 x 24 text page as text (<see cref="AppleIIDisplay.ReadTextScreen"/>). A
-        /// debug read.
+        /// Reads the text on the screen (<see cref="AppleIIDisplay.ReadTextScreen"/>). A debug read.
         /// </summary>
-        /// <returns>24 rows of 40 characters.</returns>
+        /// <returns>24 rows of 40 or 80 characters; an empty array when only graphics are shown.</returns>
         public string[] ReadScreenText() => _display.ReadTextScreen();
 
         /// <summary>

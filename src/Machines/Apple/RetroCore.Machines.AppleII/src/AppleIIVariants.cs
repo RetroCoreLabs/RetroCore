@@ -26,7 +26,7 @@ namespace RetroCore.Machines.AppleII
     /// <summary>Apple ][ (1977) — 6502, Integer BASIC + non-autostart Monitor, uppercase-only, no IIe memory management.</summary>
     [Machine(CpuClockHz = AppleIIClock.CpuHz, FolderName = "AppleII", Id = "appleii-original", DisplayName = "Apple ][ (Original)",
         WindowTitle = "Apple ][", Description = "Apple ][ (1977) — 6502, Integer BASIC + Monitor, 40x24 text, uppercase-only keyboard.",
-        ScreenWidth = 280, ScreenHeight = 192, XFactor = 2, YFactor = 2,
+        ScreenWidth = 560, ScreenHeight = 192, XFactor = 1, YFactor = 2,
         Family = "6502", Vendor = "Apple Computer", Tags = new[] { "micro", "6502", "1977" })]
     [MachineRom("system", Required = true, Description = "Integer BASIC + Monitor.",
         Files = new[] { "apple2o.rom", "apple2.rom", "appleII.rom", "intbasic.rom" },
@@ -46,7 +46,7 @@ namespace RetroCore.Machines.AppleII
     /// <summary>Apple ][+ (1979) — 6502, Applesoft + Autostart Monitor, uppercase-only.</summary>
     [Machine(CpuClockHz = AppleIIClock.CpuHz, FolderName = "AppleII", Id = "appleiiplus", DisplayName = "Apple ][+",
         WindowTitle = "Apple ][+", Description = "Apple ][+ (1979) — 6502, Applesoft BASIC + Autostart Monitor, 48K + Language Card.",
-        ScreenWidth = 280, ScreenHeight = 192, XFactor = 2, YFactor = 2,
+        ScreenWidth = 560, ScreenHeight = 192, XFactor = 1, YFactor = 2,
         Family = "6502", Vendor = "Apple Computer", Tags = new[] { "micro", "6502", "1979" })]
     [MachineRom("system", Required = true, Description = "Applesoft + Autostart Monitor.",
         Files = new[] { "apple.rom", "apple2plus.rom", "appleII+.rom", "appleii+.rom", "apple2p.rom" },
@@ -66,7 +66,7 @@ namespace RetroCore.Machines.AppleII
     /// <summary>Apple ][ J-Plus — Japanese ][+ with a katakana character ROM selected by annunciator 2.</summary>
     [Machine(CpuClockHz = AppleIIClock.CpuHz, FolderName = "AppleII", Id = "appleii-jplus", DisplayName = "Apple ][ J-Plus",
         WindowTitle = "Apple ][ J-Plus", Description = "Apple ][ J-Plus — Japanese ][+ with katakana character set (AN2-selected).",
-        ScreenWidth = 280, ScreenHeight = 192, XFactor = 2, YFactor = 2,
+        ScreenWidth = 560, ScreenHeight = 192, XFactor = 1, YFactor = 2,
         Family = "6502", Vendor = "Apple Computer", Tags = new[] { "micro", "6502", "japan" })]
     [MachineRom("system", Required = true, Description = "J-Plus Applesoft + Monitor.",
         Files = new[] { "apple2jp.rom", "a2jp.rom", "apple.rom" },
@@ -85,7 +85,7 @@ namespace RetroCore.Machines.AppleII
     /// <summary>Apple //e (1983) — 6502, 16K ROM, 128K, lowercase + alt-charset (no MouseText), full keyboard.</summary>
     [Machine(CpuClockHz = AppleIIClock.CpuHz, FolderName = "AppleII", Id = "appleiie", DisplayName = "Apple //e",
         WindowTitle = "Apple //e", Description = "Apple //e (1983) — 6502, 128K, 80-column firmware, lowercase, full keyboard.",
-        ScreenWidth = 280, ScreenHeight = 192, XFactor = 2, YFactor = 2,
+        ScreenWidth = 560, ScreenHeight = 192, XFactor = 1, YFactor = 2,
         Family = "6502", Vendor = "Apple Computer", Tags = new[] { "micro", "6502", "1983", "diskii" })]
     [MachineRom("system", Required = true, Description = "Apple //e 16K ROM (CD + EF).",
         Files = new[] { "apple2e.rom", "APPLE2E.ROM", "appleIIe.rom" },
@@ -105,7 +105,7 @@ namespace RetroCore.Machines.AppleII
     /// <summary>Enhanced Apple //e (1985) — 65C02, enhanced 16K ROM, lowercase + MouseText, double-hi-res.</summary>
     [Machine(CpuClockHz = AppleIIClock.CpuHz, FolderName = "AppleII", Id = "appleiie-enhanced", DisplayName = "Enhanced Apple //e",
         WindowTitle = "Enhanced Apple //e", Description = "Enhanced Apple //e (1985) — 65C02, 128K, MouseText, double-hi-res, full keyboard.",
-        ScreenWidth = 280, ScreenHeight = 192, XFactor = 2, YFactor = 2,
+        ScreenWidth = 560, ScreenHeight = 192, XFactor = 1, YFactor = 2,
         Family = "6502", Vendor = "Apple Computer", Tags = new[] { "micro", "65c02", "1985", "diskii" })]
     [MachineRom("system", Required = true, Description = "Enhanced //e 16K ROM (65C02).",
         Files = new[] { "apple2e.rom", "APPLE2E.ROM", "apple2ee.rom", "appleIIe.rom" },
@@ -125,7 +125,7 @@ namespace RetroCore.Machines.AppleII
     /// <summary>An Apple II clone (Pravetz, Unitron, …) — generic IIe-class base; supply system + character ROM via the ROMs folder or --rom overrides.</summary>
     [Machine(CpuClockHz = AppleIIClock.CpuHz, FolderName = "AppleII", Id = "appleii-clone", DisplayName = "Apple II Clone",
         WindowTitle = "Apple II Clone", Description = "Generic Apple II clone — IIe-class base; provide the system + character ROM yourself.",
-        ScreenWidth = 280, ScreenHeight = 192, XFactor = 2, YFactor = 2,
+        ScreenWidth = 560, ScreenHeight = 192, XFactor = 1, YFactor = 2,
         Family = "6502", Vendor = "Clone", Tags = new[] { "micro", "6502", "clone" })]
     [MachineRom("system", Required = true, Description = "Clone system ROM (any supported Apple II size).",
         Files = new[] { "apple2e.rom", "apple.rom", "clone.rom" },

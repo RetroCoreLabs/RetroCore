@@ -87,7 +87,19 @@ using RetroCore.Machines.AppleII;
 
 Game I/O: one controller port, `gameport` (a joystick on PDL0 and PDL1, 0 to 150K ohms each, and three buttons), through the shared controller code. Any access to $C070-$C07F fires the four timers of the shared NE558 (`Ne558QuadTimer`), each running R x 0.022 uF counted in CPU cycles (Apple IIe Technical Reference Manual, pages 41-42 and 190); PDL2 and PDL3 have nothing connected and stay 1 once fired. See `src/docs/architecture/controller-input-design.md`.
 
-`machine.screen.text` prints the 40 x 24 text page (page 1 or 2, as shown).
+## Display
+
+The display draws what the soft switches `$C050` to `$C057` select, on page 1 or 2: 40-column text, low resolution (40 x 48
+blocks, 16 colours), high resolution (280 x 192) and mixed graphics with four lines of text. The IIe models and the clone add
+80-column text (`$C00D`) and double high resolution (80 columns with `$C057` and `$C05E`). The picture is 560 x 192 dots, each
+drawn twice as high as wide.
+
+High-resolution colours follow the rules of the Apple IIe Technical Reference Manual, page 24: a lone dot is purple or green,
+with bit 7 of its byte on blue or orange, and dots beside each other are white. The picture is always the one of a colour
+monitor, and text is always white.
+
+`machine.screen.text` prints the text on the screen, 24 rows of 40 or 80 characters. In mixed mode the rows under the graphics
+are empty, and with graphics alone it prints nothing.
 
 ## Test reports
 

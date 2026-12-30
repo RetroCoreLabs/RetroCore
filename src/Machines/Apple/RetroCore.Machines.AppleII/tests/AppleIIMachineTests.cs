@@ -217,7 +217,7 @@ namespace RetroCore.Machines.AppleII.Tests
             }
             machine.Bus.WriteMemory(0x0400, 0x60);
 
-            // Render a frame and read back the 280×192 ARGB buffer.
+            // Render a frame and read back the 560×192 ARGB buffer (a dot is two wide).
             machine.Video.RenderFrame();
             uint[]? fb = machine.Video.GetDisplayBuffer();
             Assert.That(fb, Is.Not.Null);
@@ -229,7 +229,7 @@ namespace RetroCore.Machines.AppleII.Tests
             {
                 for (int x = 0; x < 7; x++)
                 {
-                    uint px = fb[y * 280 + x];
+                    uint px = fb[y * 560 + (x * 2)];
                     Assert.That(px, Is.EqualTo(first),
                         $"Cursor cell pixel ({x},{y}) differs — the $60 cursor is rendering a glyph (backtick) instead of a solid block.");
                 }
@@ -241,12 +241,12 @@ namespace RetroCore.Machines.AppleII.Tests
             machine.Video.RenderFrame();
             fb = machine.Video.GetDisplayBuffer();
             bool letterHasVariation = false;
-            uint letterFirst = fb![7];  // column 1 starts at pixel x = 7.
+            uint letterFirst = fb![14];  // column 1 starts at dot 7.
             for (int y = 0; y < 8 && !letterHasVariation; y++)
             {
                 for (int x = 7; x < 14; x++)
                 {
-                    if (fb[y * 280 + x] != letterFirst) { letterHasVariation = true; break; }
+                    if (fb[y * 560 + (x * 2)] != letterFirst) { letterHasVariation = true; break; }
                 }
             }
             Assert.That(letterHasVariation, Is.True, "The 'A' glyph should not be a uniform block — renderer sanity check.");

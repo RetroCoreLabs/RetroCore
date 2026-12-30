@@ -14,17 +14,18 @@ using RetroCore.Abstractions.Scheduling;
 namespace RetroCore.Machines.AppleII
 {
     /// <summary>
-    /// Apple II display chip — ports the text-mode rendering from the legacy
-    /// <c>Emulated.HW\Apple\Video\AppleII\AppleIIVideo.cs</c>. This minimal drop
-    /// implements the 40×24 text mode only; hi-res, lo-res, mixed mode, and
-    /// soft-switch-driven mode selection are left to a later revision (the
-    /// legacy file has the full rendering for reference).
+    /// Apple II display chip: 40 and 80-column text, low resolution, high resolution, double high
+    /// resolution and mixed graphics and text, as the soft switches select.
     ///
-    /// <para>The Apple II has no dedicated video chip — the display logic
-    /// simply reads the framebuffer region of main memory. Our implementation
-    /// holds a bus reference and samples <c>$0400..$07FF</c> (page 1 text) on
-    /// every frame. Output is a 280×192 ARGB framebuffer so the window size
-    /// matches what the full hi-res mode will produce once it lands.</para>
+    /// <para>The Apple II has no dedicated video chip: the display logic reads the display pages of
+    /// RAM. It has its own address on the RAM, so the switches that choose what the processor sees
+    /// (RAMRD, the language card) do not change the picture, and this class reads
+    /// <see cref="AppleIIMemoryMap.MainRam"/> and <see cref="AppleIIMemoryMap.AuxRam"/> itself.</para>
+    ///
+    /// <para>The picture is 560 x 192: 560 is the number of dot positions the display logic can tell
+    /// apart on a line (80-column text and double high resolution use them one by one, high
+    /// resolution moves its dots by one position, 40-column dots are two wide). A dot is drawn twice
+    /// as high as wide.</para>
     ///
     /// <para>Character set layout preserved from the legacy port:</para>
     /// <list type="bullet">
@@ -35,18 +36,28 @@ namespace RetroCore.Machines.AppleII
     /// </summary>
     [Chip(60,
         Name = "Apple II Video",
-        Description = "Apple II / IIe video — composite NTSC, 40×24 text, 40×48 LORES, 280×192 HGR, 80-col text on IIe (discrete TTL, no single VDC).",
+        Description = "Apple II / IIe video — composite NTSC, 40×24 text, 40×48 LORES, 280×192 HGR; 80-col text and 560×192 DHGR on IIe (discrete TTL, no single VDC).",
         Manufacturer = "Apple Computer",
         PartNumber = "(discrete TTL)",
         Year = 1977)]
-    public sealed class AppleIIDisplay : IDisplayChip, ISchedulableDevice
+    public sealed partial class AppleIIDisplay : IDisplayChip, ISchedulableDevice
     {
-        private const int ScreenWidth = 280;
+        private const int ScreenWidth = 560;
         private const int ScreenHeight = 192;
         private const int CharCellWidth = 7;
         private const int CharCellHeight = 8;
+        // A 40-column character: every dot is two positions wide.
+        private const int WideCellWidth = CharCellWidth * 2;
         private const int TextCols = 40;
         private const int TextRows = 24;
+        // Mixed mode: the last four rows are text (Apple IIe Technical Reference Manual, chapter 2).
+        private const int MixedTextRow = 20;
+
+        private const string Text40Mode = "40x24 text";
+        private const string Text80Mode = "80x24 text";
+        private const string LowResMode = "40x48 LORES";
+        private const string HighResMode = "280x192 HGR";
+        private const string DoubleHighResMode = "560x192 DHGR";
         // IIe flash cadence: the video scanner toggles the flash bit every 16
         // frames (16 on, 16 off → ~1.87 Hz at NTSC 60 Hz) — equivalent to testing
         // bit 4 of the frame counter. Match that exactly.
@@ -55,15 +66,14 @@ namespace RetroCore.Machines.AppleII
         private const uint ColorBlack = 0xFF000000;
         private const uint ColorWhite = 0xFFFFFFFF;
 
-        private readonly ISystemBus _bus;
-        private readonly AppleIISoftSwitches? _softSwitches;
+        private readonly AppleIIMemoryMap _memory;
+        private readonly AppleIISoftSwitches _softSwitches;
         private readonly uint[] _displayBuffer = new uint[ScreenWidth * ScreenHeight];
         private DisplayCapabilities _capabilities;
         private DisplayStatistics _displayStats;
         private bool _hasNewFrame;
         private bool _flashState;
         private int _flashCounter;
-        private bool _page2Override;
 
         // Video-rendering personality, set by the owning machine from its model
         // config. Default to the Enhanced //e (the most capable) so a display
@@ -74,11 +84,13 @@ namespace RetroCore.Machines.AppleII
         // replaced by LoadCharacterRom when the machine injects a real video ROM.
         private byte[] _activePrimaryRom = CharacterROM;
 
-        /// <summary>Construct the display bound to <paramref name="bus"/>. Optional <paramref name="softSwitches"/> drives Page2 / Text / HiRes state; when omitted the display uses its own <see cref="Page2"/> setter (legacy smoke-test path).</summary>
-        public AppleIIDisplay(ISystemBus bus, AppleIISoftSwitches? softSwitches = null)
+        /// <summary>Makes the display.</summary>
+        /// <param name="memory">The RAM that holds the display pages.</param>
+        /// <param name="softSwitches">The switches that select the mode and the page.</param>
+        public AppleIIDisplay(AppleIIMemoryMap memory, AppleIISoftSwitches softSwitches)
         {
-            _bus = bus ?? throw new ArgumentNullException(nameof(bus));
-            _softSwitches = softSwitches;
+            _memory = memory ?? throw new ArgumentNullException(nameof(memory));
+            _softSwitches = softSwitches ?? throw new ArgumentNullException(nameof(softSwitches));
 
             // The display starts on the baked fallback character ROM. When a real
             // Apple II/IIe video ROM is available the OWNING MACHINE resolves it
@@ -90,21 +102,24 @@ namespace RetroCore.Machines.AppleII
             {
                 Width = ScreenWidth,
                 Height = ScreenHeight,
-                ScaleFactor = 2,
+                XFactor = 1,
+                YFactor = 2,
+                ScaleFactor = 1,
                 RefreshRate = AppleIIClock.PictureHz,
-                ColorDepth = 1,
+                ColorDepth = 16,
                 DisplayName = "Apple II Display",
                 Type = DisplayType.Primary,
                 IsActive = true,
                 Priority = 100,
-                VideoMode = "40x24 Text",
+                VideoMode = Text40Mode,
                 RenderingMode = DisplayRenderingMode.Frame,
                 SupportedVideoModes = new[]
                 {
                     "40×24 text (mono)",
+                    "80×24 text (//e, mono)",
                     "40×48 LORES (16 colour)",
                     "280×192 HGR (6 colour)",
-                    "80×24 text (//e, mono)",
+                    "560×192 DHGR (//e, 16 colour)",
                 },
                 // Drives the 6502 and the video TTL network.
                 CrystalHz = (long)AppleIIClock.CrystalHz,
@@ -114,22 +129,16 @@ namespace RetroCore.Machines.AppleII
             {
                 FrameCount = 0,
                 CurrentFPS = AppleIIClock.PictureHz,
-                VideoMode = "40x24 Text",
+                VideoMode = Text40Mode,
             };
         }
 
         /// <summary>
-        /// Select text page 1 (<c>$0400..$07FF</c>) or page 2 (<c>$0800..$0BFF</c>).
-        /// Soft-switch <c>$C055</c> / <c>$C054</c> drives this on silicon; when the display
-        /// was constructed with a soft-switch reference the switch state takes precedence
-        /// and this setter has no effect. The setter exists for smoke-test machines
-        /// with no soft switches.
+        /// Page 2 is shown. PAGE2 (<c>$C055</c>) selects it, but not with 80STORE on: then PAGE2 picks
+        /// the memory the processor sees and page 1 stays on the screen (Apple IIe Technical Reference
+        /// Manual, chapter 2, "Display Mode Switching").
         /// </summary>
-        public bool Page2
-        {
-            get => _softSwitches?.Page2 ?? _page2Override;
-            set => _page2Override = value;
-        }
+        public bool Page2 => _softSwitches.Page2 && !_softSwitches.Store80;
 
         /// <summary>
         /// Video-rendering personality. Set by the owning machine from its
@@ -257,59 +266,100 @@ namespace RetroCore.Machines.AppleII
         /// <param name="tick">The scheduler's tick; not used.</param>
         public void Clock(in SchedulerTick tick) => RenderFrame();
 
-        /// <summary>Render one text-mode frame by reading the page-1 or page-2 text memory and composing ARGB pixels into the framebuffer.</summary>
+        /// <summary>Draws one picture: the mode and the page the soft switches select now.</summary>
         public void RenderFrame()
         {
-            Array.Fill(_displayBuffer, ColorBlack);
-
             if (++_flashCounter >= FlashRateFrames)
             {
                 _flashCounter = 0;
                 _flashState = !_flashState;
             }
 
-            ushort textBase = (ushort)(Page2 ? 0x0800 : 0x0400);
-            for (int row = 0; row < TextRows; row++)
+            bool col80 = _softSwitches.Col80;
+            int textPage = Page2 ? 0x0800 : 0x0400;
+            int highResPage = Page2 ? 0x4000 : 0x2000;
+            int textRow = FirstTextRow;
+            string mode;
+            if (_softSwitches.TextMode)
             {
-                RenderTextRow(textBase, row);
+                mode = col80 ? Text80Mode : Text40Mode;
+            }
+            else if (!_softSwitches.HiRes)
+            {
+                mode = LowResMode;
+                RenderLowRes(textPage, textRow);
+            }
+            else if (col80 && !_softSwitches.An3)
+            {
+                // $C05E, which turns annunciator 3 off on a ][, turns DHIRES on.
+                mode = DoubleHighResMode;
+                RenderDoubleHighRes(highResPage, textRow * CharCellHeight);
+            }
+            else
+            {
+                mode = HighResMode;
+                RenderHighRes(highResPage, textRow * CharCellHeight);
             }
 
+            for (int row = textRow; row < TextRows; row++)
+            {
+                RenderTextRow(textPage, row, col80);
+            }
+
+            _capabilities.VideoMode = mode;
+            _displayStats.VideoMode = mode;
             _hasNewFrame = true;
             // TODO: RecordFrameRendered — chip extends ChipBase directly, needs Path C tracker (see Chips.Sun/TODO.md)
             _displayStats.FrameCount++;
         }
 
+        // The first of the 24 rows that shows text: 0 in text mode, 24 (none) with graphics alone.
+        private int FirstTextRow
+            => _softSwitches.TextMode ? 0 : _softSwitches.MixedMode ? MixedTextRow : TextRows;
+
         /// <summary>
-        /// Reads the 40 x 24 text page this display shows (page 1 at $0400, page 2 at $0800, the
-        /// interleaved rows of <see cref="RenderFrame"/>) as text. A debug read: the display does
-        /// not change, and the text page is RAM.
+        /// Reads the text this display shows (page 1 at $0400 or page 2 at $0800, the interleaved rows
+        /// of <see cref="RenderFrame"/>). A debug read: nothing changes.
         /// </summary>
         /// <returns>
-        /// 24 rows of 40 characters. This display draws only the text page, so the text is read in
-        /// every mode. $80-$FF are normal characters, $00-$3F inverse and $40-$7F flashing ones,
-        /// all of the same upper-case set; on a IIe with the alternate set on, $40-$5F are
-        /// MouseText ('?') and $60-$7F and $E0-$FF lower case. The original ][, the ][+ and the
-        /// J-Plus show upper case for $E0-$FF too, and the J-Plus katakana half reads as '?'.
+        /// 24 rows of 40 or 80 characters; in mixed mode the rows under the graphics are spaces, and
+        /// with graphics alone the array is empty. $80-$FF are normal characters, $00-$3F inverse and
+        /// $40-$7F flashing ones, all of the same upper-case set; on a IIe with the alternate set on,
+        /// $40-$5F are MouseText ('?') and $60-$7F and $E0-$FF lower case. The original ][, the ][+
+        /// and the J-Plus show upper case for $E0-$FF too, and the J-Plus katakana half reads as '?'.
         /// </returns>
         public string[] ReadTextScreen()
         {
+            int firstRow = FirstTextRow;
+            if (firstRow == TextRows) return Array.Empty<string>();
+
             bool isIIe = _videoModel == AppleIIVideoModel.IIe || _videoModel == AppleIIVideoModel.IIeEnhanced;
-            bool altCharSet = isIIe && (_softSwitches?.AltCharSet ?? false);
-            bool kana = _videoModel == AppleIIVideoModel.JPlus && (_softSwitches?.An2 ?? false);
-            ushort textBase = (ushort)(Page2 ? 0x0800 : 0x0400);
+            bool altCharSet = isIIe && _softSwitches.AltCharSet;
+            bool kana = _videoModel == AppleIIVideoModel.JPlus && _softSwitches.An2;
+            bool col80 = _softSwitches.Col80;
+            int textPage = Page2 ? 0x0800 : 0x0400;
             string[] rows = new string[TextRows];
-            Span<char> line = stackalloc char[TextCols];
+            Span<char> line = stackalloc char[col80 ? TextCols * 2 : TextCols];
             for (int row = 0; row < TextRows; row++)
             {
-                int rowOffset = TextRowOffset(row);
-                for (int col = 0; col < TextCols; col++)
+                for (int col = 0; col < line.Length; col++)
                 {
-                    byte code = _bus.ReadMemory((ushort)(textBase + rowOffset + col));
-                    line[col] = kana ? '?' : TextCodeToChar(code, isIIe, altCharSet);
+                    line[col] = row < firstRow ? ' '
+                        : kana ? '?'
+                        : TextCodeToChar(ReadTextCode(textPage, row, col, col80), isIIe, altCharSet);
                 }
                 rows[row] = new string(line);
             }
             return rows;
+        }
+
+        // The code of one character. With 80 columns the even ones are in auxiliary memory and the odd
+        // ones in main memory, two to an address.
+        private byte ReadTextCode(int page, int row, int col, bool col80)
+        {
+            int address = page + TextRowOffset(row);
+            if (!col80) return _memory.MainRam[address + col];
+            return ((col & 1) == 0 ? _memory.AuxRam : _memory.MainRam)[address + (col >> 1)];
         }
 
         // Apple II text memory uses the classic interleaved layout with 8-byte
@@ -317,14 +367,13 @@ namespace RetroCore.Machines.AppleII
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static int TextRowOffset(int row) => ((row & 0x07) << 7) + ((row >> 3) * TextCols);
 
-        private void RenderTextRow(ushort textBase, int row)
+        private void RenderTextRow(int page, int row, bool col80)
         {
-            int rowOffset = TextRowOffset(row);
-            for (int col = 0; col < TextCols; col++)
+            int columns = col80 ? TextCols * 2 : TextCols;
+            int dotWidth = col80 ? 1 : 2;
+            for (int col = 0; col < columns; col++)
             {
-                ushort address = (ushort)(textBase + rowOffset + col);
-                byte charCode = _bus.ReadMemory(address);
-                RenderCharacter(charCode, col * CharCellWidth, row * CharCellHeight);
+                RenderCharacter(ReadTextCode(page, row, col, col80), col * CharCellWidth * dotWidth, row * CharCellHeight, dotWidth);
             }
         }
 
@@ -340,7 +389,7 @@ namespace RetroCore.Machines.AppleII
             return c < 0x20 ? (char)(c + 0x40) : (char)c;                    // @ A-Z [ \ ] ^ _, space to ?
         }
 
-        private void RenderCharacter(byte charCode, int x, int y)
+        private void RenderCharacter(byte charCode, int x, int y, int dotWidth)
         {
             // Map the text screen code → (ROM glyph index, inverse, flash). This
             // mirrors the silicon video generator's character lookup. The whole
@@ -371,7 +420,7 @@ namespace RetroCore.Machines.AppleII
             // J-Plus instead uses annunciator 2 (AN2) to select its katakana
             // half of the glyph set (ROM index |= $80).
             bool isIIe = _videoModel == AppleIIVideoModel.IIe || _videoModel == AppleIIVideoModel.IIeEnhanced;
-            bool altCharSet = isIIe && (_softSwitches?.AltCharSet ?? false);
+            bool altCharSet = isIIe && _softSwitches.AltCharSet;
 
             int romIndex = charCode;
             bool inverse = false;
@@ -405,7 +454,7 @@ namespace RetroCore.Machines.AppleII
             // else $80-$FF — normal, glyph = code.
 
             // J-Plus katakana: annunciator 2 selects the kana half of the set.
-            if (_videoModel == AppleIIVideoModel.JPlus && (_softSwitches?.An2 ?? false))
+            if (_videoModel == AppleIIVideoModel.JPlus && _softSwitches.An2)
             {
                 romIndex |= 0x80;
             }
@@ -428,15 +477,11 @@ namespace RetroCore.Machines.AppleII
             for (int dy = 0; dy < CharCellHeight; dy++)
             {
                 byte rowBits = charRom[charRomOffset + dy];
-                int pixelY = y + dy;
-                if (pixelY >= ScreenHeight) break;
-
-                for (int dx = 0; dx < CharCellWidth; dx++)
+                Span<uint> line = _displayBuffer.AsSpan(((y + dy) * ScreenWidth) + x, CharCellWidth * dotWidth);
+                for (int dx = 0; dx < line.Length; dx++)
                 {
-                    int pixelX = x + (CharCellWidth - 1 - dx);
-                    if (pixelX >= ScreenWidth) continue;
-                    bool pixelOn = (rowBits & (1 << dx)) != 0;
-                    _displayBuffer[pixelY * ScreenWidth + pixelX] = pixelOn ? fgColor : bgColor;
+                    // Bit 6 is the left dot.
+                    line[dx] = (rowBits & (0x40 >> (dx / dotWidth))) != 0 ? fgColor : bgColor;
                 }
             }
         }
