@@ -100,6 +100,9 @@ namespace RetroCore.Devices.IEC.Tests
         public void TheCylinders_FollowTheSizeOfTheDiskPutIn()
         {
             StorageSlotRegistry storage = NewStorage(out CmdHdDrive drive);
+            // The drive holds its disk file open until it is disposed, and Windows does not delete a
+            // folder with an open file in it: the tear-down failed with "used by another process".
+            using CmdHdDrive closesItsDiskFile = drive;
             for (int i = 0; i < 2; i++)
             {
                 CmdHdModel model = i == 0 ? CmdHdModel.Hd100 : CmdHdModel.Hd20;
@@ -119,6 +122,9 @@ namespace RetroCore.Devices.IEC.Tests
         public void WhatDoesNotFit_IsRefusedWithTheReason()
         {
             StorageSlotRegistry storage = NewStorage(out CmdHdDrive drive);
+            // The drive holds its disk file open until it is disposed, and Windows does not delete a
+            // folder with an open file in it: the tear-down failed with "used by another process".
+            using CmdHdDrive closesItsDiskFile = drive;
             string good = Path.Combine(_folder, "good.dhd");
             string used = Path.Combine(_folder, "used.dhd");
             string empty = Path.Combine(_folder, "empty.dhd");
