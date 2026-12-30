@@ -391,7 +391,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             _operandRunning = true;
             _at = Counters.Next;
             OperandFormat format = Format.Operands[Step.Operand];
-            Operand.Start(_at, format.Type, format.ImplicitDescriptor);
+            Operand.Start(_at, format.Type, format.ImplicitDescriptor, format.NoAlternative);
         }
 
         private bool FinishOperand()

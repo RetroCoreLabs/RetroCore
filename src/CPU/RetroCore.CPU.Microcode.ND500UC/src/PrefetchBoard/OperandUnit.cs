@@ -86,6 +86,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
     {
         private readonly IOperandPorts _ports;
         private OperandSpecifier _specifier;
+        private bool _noAlternative;
 
         /// <summary>Creates the unit.</summary>
         /// <param name="ports">Memory and registers.</param>
@@ -156,8 +157,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <param name="at">Program address of the address code.</param>
         /// <param name="type">Operand type from the instruction.</param>
         /// <param name="implicitDescriptor">The operand of a string instruction.</param>
-        public void Start(uint at, OperandType type, bool implicitDescriptor = false)
+        /// <param name="noAlternative">The prefix ALT is illegal for this operand.</param>
+        public void Start(uint at, OperandType type, bool implicitDescriptor = false, bool noAlternative = false)
         {
+            _noAlternative = noAlternative;
             _specifier = default;
             NextByte = at;
             Type = type;
@@ -232,7 +235,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             {
                 case OperandClass.AlternativePrefix:
                     // The only legal pair of prefixes is ALT(DESC(...)), in that order.
-                    if (Alternative || Descriptor)
+                    if (Alternative || Descriptor || _noAlternative)
                     {
                         Next = OperandStep.IllegalOperand;
                     }

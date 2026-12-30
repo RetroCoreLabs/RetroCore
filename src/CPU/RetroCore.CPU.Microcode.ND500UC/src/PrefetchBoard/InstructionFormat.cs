@@ -112,6 +112,15 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// </summary>
         public readonly bool Repeats;
 
+        /// <summary>
+        /// The prefix ALT is an illegal operand specifier here: the arguments of a call, the operands of an entry point and the address of JUMPG.
+        /// </summary>
+        /// <remarks>
+        /// ND-05.009.4, 6.5.5 ("ALT prefix on routine argument"), 13.2, 13.7 and 13.10. On the trap board the prefix that was found, LALT, and
+        /// the signal ALTILL make IOS (gates 15B, 15C and 16C, 5109 sheet 4; ND-500/2). Which board makes ALTILL is not known.
+        /// </remarks>
+        public readonly bool NoAlternative;
+
         /// <summary>Creates an operand that takes the usual number of steps.</summary>
         /// <param name="access">The access code.</param>
         /// <param name="type">The data type.</param>
@@ -128,9 +137,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <param name="implicitDescriptor">The operand is the descriptor of a string.</param>
         /// <param name="ownRequests">The microprogram writes it with its own requests.</param>
         /// <param name="repeats">More operands of this format can follow.</param>
+        /// <param name="noAlternative">The prefix ALT is illegal.</param>
         public OperandFormat(OperandAccess access, OperandType type, int steps, bool implicitDescriptor = false, bool ownRequests = false,
-            bool repeats = false)
+            bool repeats = false, bool noAlternative = false)
         {
+            NoAlternative = noAlternative;
             Repeats = repeats;
             OwnRequests = ownRequests;
             ImplicitDescriptor = implicitDescriptor;
@@ -251,7 +262,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
             if (arguments != ArgumentPlace.None)
             {
-                Operands[all - 1] = new OperandFormat(OperandAccess.Address, OperandType.Word, 1, repeats: true);
+                Operands[all - 1] = new OperandFormat(OperandAccess.Address, OperandType.Word, 1, repeats: true, noAlternative: true);
                 Steps[at] = new PrefetchStep(all - 1, true, ResultPlace.CodeRegister);
             }
         }
@@ -389,23 +400,24 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             Reg(t, 0xFF7C, F, R); Reg(t, 0xFFA8, D, R); Reg(t, 0xFF80, F, R); Reg(t, 0xFFAC, D, R);
             // 13.2 jump general. The microprogram takes the address from the operand and starts the prefetch there (000267B, 002220B). With
             // a descriptor and an index outside the table it goes on after the instruction instead (002222B to 002225B).
-            One(t, 0xB4, W, R);
+            t[0xB4] = new InstructionFormat(true, W, false, [new OperandFormat(R, W, 1, noAlternative: true)]);
             // 13.7 to 13.10: calls, stack initialization and entry points. The number of empty steps is the number of prefetch
             // commands before the first operand is used and after the last: 000317B and 002341B, 002343B; 000324B, 002415B; 000326B, 002467B,
             // 002470B, 002471B; and so on. After the number of arguments a call has two. A call never gets there itself, but the
             // trap routine that takes the arguments of a monitor call does: 010511B and 010512B.
             OperandFormat word = new OperandFormat(R, W);
             OperandFormat count = new OperandFormat(R, By);
+            OperandFormat own = new OperandFormat(R, W, 1, noAlternative: true);
             t[0xC3] = new InstructionFormat(true, 2, [count], 2, ArgumentPlace.AfterOperands);
             t[0xB5] = new InstructionFormat(false, 0, [word, count], 2, ArgumentPlace.AfterOperands);
             t[0xDC] = new InstructionFormat(true, 2, [word, word], 1, ArgumentPlace.None);
-            t[0xDF] = new InstructionFormat(true, 2, [word, word], 2, ArgumentPlace.InTheCaller);
+            t[0xDF] = new InstructionFormat(true, 2, [own, own], 2, ArgumentPlace.InTheCaller);
             t[0x9C] = new InstructionFormat(false, 2, [], 0, ArgumentPlace.InTheCaller);
-            t[0xB8] = new InstructionFormat(false, 1, [word], 1, ArgumentPlace.InTheCaller);
-            t[0xBA] = new InstructionFormat(false, 1, [word, word], 2, ArgumentPlace.InTheCaller);
+            t[0xB8] = new InstructionFormat(false, 1, [own], 1, ArgumentPlace.InTheCaller);
+            t[0xBA] = new InstructionFormat(false, 1, [own, own], 2, ArgumentPlace.InTheCaller);
             t[0xDD] = new InstructionFormat(true, 3, [], 0, ArgumentPlace.InTheCaller);
-            t[0xDE] = new InstructionFormat(true, 2, [word], 2, ArgumentPlace.InTheCaller);
-            t[0xBC] = new InstructionFormat(false, 1, [word, word], 1, ArgumentPlace.None);
+            t[0xDE] = new InstructionFormat(true, 2, [own], 2, ArgumentPlace.InTheCaller);
+            t[0xBC] = new InstructionFormat(false, 1, [own, own], 1, ArgumentPlace.None);
             t[0xBD] = new InstructionFormat(false, 1, [count], 1, ArgumentPlace.InTheCaller);
 
             // 15.4 load address, 15.5 into R, 15.6 into B. W and F share a code; both scale by 4.

@@ -224,6 +224,36 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             ExpectIllegalOperand(Build(Call, 1, [0x44], [0xBA, Demand, 0x01, 0x00, 0x00], out _), 2);
         }
 
+        /// <summary>"The parameters to the subroutine entry point instructions may not be prefixed by the operand specifier prefix ALT" (13.10).</summary>
+        /// <param name="entry">The entry point instruction, with ALT(B.8) as an operand.</param>
+        [TestCase(new byte[] { 0xB8, 0xC8, 0x42 }, Description = "ENTS")]
+        [TestCase(new byte[] { 0xBA, 0xC8, 0x42, 0x01 }, Description = "ENTSN, the stack demand")]
+        [TestCase(new byte[] { 0xBA, 0x42, 0xC8, 0x44 }, Description = "ENTSN, the maximum")]
+        [TestCase(new byte[] { 0xDF, 0x00, 0x00, 0x70, 0x00, 0xC8, 0x42, 0x42 }, Description = "ENTM, the first demand")]
+        [TestCase(new byte[] { 0xDF, 0x00, 0x00, 0x70, 0x00, 0x42, 0xC8, 0x42 }, Description = "ENTM, the second demand")]
+        [TestCase(new byte[] { 0xDE, 0x00, 0x00, 0x70, 0x00, 0xC8, 0x44 }, Description = "ENTFN, the maximum")]
+        public void AlternativeParameterOfAnEntryPoint_Traps(byte[] entry)
+        {
+            ExpectIllegalOperand(Build(Call, 0, [], entry, out _), 2);
+        }
+
+        /// <summary>"The arguments may not be prefixed by the operand specifier prefix ALT" (13.7); the entry point fetches them.</summary>
+        /// <param name="count">The number of arguments.</param>
+        /// <param name="arguments">The arguments, one of them ALT(B.16).</param>
+        [TestCase((byte)1, new byte[] { 0xC8, 0x44 })]
+        [TestCase((byte)2, new byte[] { 0x42, 0xC8, 0x44 })]
+        public void AlternativeArgument_Traps(byte count, byte[] arguments)
+        {
+            ExpectIllegalOperand(Build(Call, count, arguments, EntsBig, out _), 2);
+        }
+
+        /// <summary>"The address operand may not be prefixed by the operand specifier prefix ALT" (13.2).</summary>
+        [Test]
+        public void AlternativeAddressOfJumpGeneral_Traps()
+        {
+            ExpectIllegalOperand([0xB4, 0xC8, 0x42], 1);
+        }
+
         private static void ExpectIllegalOperand(byte[] code, long instructions)
         {
             bool trapped = false;
