@@ -19,14 +19,51 @@ namespace RetroCore.CPU.SPARC;
 /// SETHI) the upper three of them are op2, so eight entries in a row hold the same handler. In
 /// format 1 (op=01, CALL) they belong to the displacement, and all 64 entries hold CALL. One table
 /// makes one look-up and one call for each instruction, with no branch on op.
+/// <para>
+/// A CPU calls the routines by their addresses, not through the delegates the table is built with: a
+/// delegate to a static method goes through a small piece of code that moves the arguments first.
+/// On the SPARCstation 10 that piece alone took 3 to 4 percent of the time.
+/// </para>
 /// </remarks>
-internal static class DispatchTable
+internal static unsafe class DispatchTable
 {
     private const int EntryCount = 256;
     private const int EntriesPerOp = 64;
     private const int EntriesPerOp2 = 8;
 
     private static readonly OpHandler _illegal = Instructions.OpILLEGAL;
+
+    private static readonly object _tablesLock = new();
+    private static readonly IntPtr[] _tables = new IntPtr[(int)CpuLevel.STP1031 + 1];
+
+    /// <summary>
+    /// The addresses of the routines of one CPU level, made when the first CPU of that level asks.
+    /// </summary>
+    /// <param name="level">
+    /// The CPU level.
+    /// </param>
+    /// <returns>
+    /// 256 addresses. They lie in memory that never moves and stays until the program ends, so a CPU
+    /// can keep the pointer.
+    /// </returns>
+    public static delegate*<ref CpuState, uint, void>* For(CpuLevel level)
+    {
+        lock (_tablesLock)
+        {
+            IntPtr addresses = _tables[(int)level];
+            if (addresses == IntPtr.Zero)
+            {
+                OpHandler[] table = Build(level);
+                addresses = RuntimeHelpers.AllocateTypeAssociatedMemory(typeof(DispatchTable), EntryCount * sizeof(IntPtr));
+                for (int i = 0; i < EntryCount; i++)
+                {
+                    ((IntPtr*)addresses)[i] = table[i].Method.MethodHandle.GetFunctionPointer();
+                }
+                _tables[(int)level] = addresses;
+            }
+            return (delegate*<ref CpuState, uint, void>*)addresses;
+        }
+    }
 
     /// <summary>
     /// Builds the table of one CPU level from the [Opcode] attributes.
@@ -35,7 +72,7 @@ internal static class DispatchTable
     /// The CPU level.
     /// </param>
     /// <returns>
-    /// The table, for one CPU: two CPUs of different levels can run side by side.
+    /// The handlers, 256 of them.
     /// </returns>
     public static OpHandler[] Build(CpuLevel level)
     {
@@ -107,8 +144,8 @@ internal static class DispatchTable
     /// <summary>
     /// Runs one instruction.
     /// </summary>
-    /// <param name="table">
-    /// The CPU's table.
+    /// <param name="routines">
+    /// The table of the CPU's level (<see cref="For"/>).
     /// </param>
     /// <param name="cpu">
     /// The CPU state the instruction works on.
@@ -117,8 +154,9 @@ internal static class DispatchTable
     /// The instruction word.
     /// </param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void Execute(OpHandler[] table, ref CpuState cpu, uint instr)
+    public static void Execute(delegate*<ref CpuState, uint, void>* routines, ref CpuState cpu, uint instr)
     {
-        table[(int)(((instr >> 24) & 0xC0) | ((instr >> 19) & 0x3F))](ref cpu, instr);
+        // The two masks keep the place below 256, so there is no bound to check.
+        routines[((instr >> 24) & 0xC0) | ((instr >> 19) & 0x3F)](ref cpu, instr);
     }
 }

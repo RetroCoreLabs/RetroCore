@@ -39,7 +39,7 @@ namespace RetroCore.CPU.SPARC;
 public partial class SPARCCpu : CpuBase
 {
     // The instructions of this CPU's level.
-    private readonly OpHandler[] _handlers;
+    private readonly unsafe delegate*<ref CpuState, uint, void>* _routines;
     private readonly SPARCRegisters _regs;
     private readonly CpuLevel _level;
     private BranchFoldingRead? _branchFolding;
@@ -208,7 +208,10 @@ public partial class SPARCCpu : CpuBase
 
         _disassembler = new SPARCDisassembler(this);
 
-        _handlers = DispatchTable.Build(level);
+        unsafe
+        {
+            _routines = DispatchTable.For(level);
+        }
     }
 
     /// <summary>
@@ -582,7 +585,10 @@ public partial class SPARCCpu : CpuBase
             TraceStage(currentPC, instr, CpuTraceStage.BeforeExecution);
         }
 
-        DispatchTable.Execute(_handlers, ref state, instr);
+        unsafe
+        {
+            DispatchTable.Execute(_routines, ref state, instr);
+        }
 
         if (trace)
         {
