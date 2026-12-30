@@ -76,15 +76,16 @@ namespace RetroCore.Machines.Amiga
         private void ResetExpansion()
         {
             _resetAt = DeviceScheduler!.CurrentTick;
-            if (_chosenFolder == null && _shownFolder == null)
+            if (!_model.IsAdvanced)
             {
                 _board.Expansion.Reset();
                 return;
             }
             _shownFolder = _chosenFolder;
             _isShownReadOnly = _isChosenReadOnly;
-            IAutoconfigCard[] cards = new IAutoconfigCard[_fastMemory.Length + (_shownFolder == null ? 0 : 1)];
-            Array.Copy(_fastMemory, cards, _fastMemory.Length);
+            IAutoconfigCard[] trapdoor = TrapdoorCards();
+            IAutoconfigCard[] cards = new IAutoconfigCard[trapdoor.Length + (_shownFolder == null ? 0 : 1)];
+            Array.Copy(trapdoor, cards, trapdoor.Length);
             if (_shownFolder != null)
             {
                 FolderVolume volume = new FolderVolume(_shownFolder, FolderChangesHome, _isShownReadOnly, MachineTime);

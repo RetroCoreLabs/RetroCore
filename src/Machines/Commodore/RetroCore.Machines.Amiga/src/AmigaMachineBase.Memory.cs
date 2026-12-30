@@ -9,6 +9,7 @@ using System;
 using System.Globalization;
 using RetroCore.Machines.Amiga.Board;
 using RetroCore.Machines.Amiga.Expansion;
+using RetroCore.Machines.Base;
 
 namespace RetroCore.Machines.Amiga
 {
@@ -34,10 +35,11 @@ namespace RetroCore.Machines.Amiga
             for (int i = 0; i < _fastMemory.Length; i++) _fastMemory[i].PowerOff();
         }
 
-        // True when there was an option for the memory and the machine must start again. Both sizes are looked at before
-        // anything is changed, because they depend on each other.
-        private bool TakeMemoryOptions(string[] args)
+        // True when there was an option for the memory or the processor card and the machine must start again. All are looked
+        // at before anything is changed, because they depend on each other.
+        private bool TakeTrapdoorOptions(string[] args)
         {
+            int card = _blizzardMegabytes;
             int chip = _chipKilobytes;
             int fast = _fastKilobytes;
             bool found = false;
@@ -59,13 +61,23 @@ namespace RetroCore.Machines.Amiga
                     fast = int.Parse(size, CultureInfo.InvariantCulture);
                     found = true;
                 }
+                else if (args[i].StartsWith(ProcessorCardOption, StringComparison.Ordinal))
+                {
+                    card = MegabytesOfProcessorCard(args[i].Substring(ProcessorCardOption.Length).Trim());
+                    found = true;
+                }
             }
             // Kickstart puts a card at the lowest free address from $200000. It cannot know of chip memory there.
             if (chip > MostRealChipKilobytes && fast != 0)
                 throw new ArgumentException("More than 2 MB of chip memory leaves no room for fast memory: use --fastram=0 with --chipram=" + chip, nameof(args));
+            if (card != 0 && fast != 0)
+                throw new ArgumentException("There is one trapdoor: use --fastram=0 with a processor card, which has its own memory.", nameof(args));
             if (!found) return false;
+            RomSlotResult? cardRom = card != 0 && card != _blizzardMegabytes ? BlizzardRom() : null;
+            if (card == 0) RemoveProcessorCard();
             if (chip != _chipKilobytes) FitChipMemory(chip);
             if (fast != _fastKilobytes) FitFastMemory(fast);
+            if (cardRom != null) FitProcessorCard(card, cardRom);
             return true;
         }
 

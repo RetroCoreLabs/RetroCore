@@ -42,7 +42,7 @@ namespace RetroCore.Machines.Amiga
         private void PowerOnClock() => _powerOnTime = _hostTime();
 
         private DateTime MachineTime() =>
-            _powerOnTime.AddTicks((long)(DeviceScheduler!.CurrentTick * (TimeSpan.TicksPerSecond / CpuClockHz)));
+            _powerOnTime.AddTicks((long)(DeviceScheduler!.CurrentTick * (TimeSpan.TicksPerSecond / DeviceScheduler.CpuClockSpeed)));
 
         // True when the option was for this part and the machine must start again.
         private bool TakeClockOption(string option)

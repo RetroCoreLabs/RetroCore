@@ -80,6 +80,17 @@ namespace RetroCore.Machines.Amiga.Tests
         }
 
         [Test]
+        public void Memory_ShowsEachHalfAtASecondPlace()
+        {
+            AmigaBoard board = Board();
+            Fitted(board, 2);
+            board.Bus.WriteMemory32(Middle - 4, Pattern);
+            board.Bus.WriteMemory32(Middle, OtherPattern);
+            Assert.That(board.Bus.ReadMemory32(0x57FFFFFC), Is.EqualTo(Pattern));
+            Assert.That(board.Bus.ReadMemory32(0x68000000), Is.EqualTo(OtherPattern));
+        }
+
+        [Test]
         public void TakenOut_LeavesTheBoardAsItWas()
         {
             AmigaBoard board = Board();

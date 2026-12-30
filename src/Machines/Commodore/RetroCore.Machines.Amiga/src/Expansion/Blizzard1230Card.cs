@@ -30,6 +30,14 @@ namespace RetroCore.Machines.Amiga.Expansion
         private const uint UpperHalf = 0x48000000;
         private const uint MappedRom = 0x4FF80000;
         private const uint End = 0x4FFFFFFF;
+
+        // Each half shows at a second place. The driver uses it to put the lower half of this memory in one piece with the
+        // upper half of a second module at $78000000, which only the SCSI kit has a socket for, or the other way round.
+        // With 1 MB the upper half is all Kickstart's, and the driver gives the lower half out at its second place.
+        private const uint LowerHalfAgain = 0x50000000;
+        private const uint UpperHalfAgain = 0x68000000;
+        private const uint MappedRomAgain = 0x6FF80000;
+        private const uint HalfBytes = 0x08000000;
         private const uint Kickstart = 0xF80000;
         private const uint KickstartEnd = 0xFFFFFF;
 
@@ -78,6 +86,9 @@ namespace RetroCore.Machines.Amiga.Expansion
             _bus.InstallFastMemory(MappedRom, End, _mappedRom, false, "Blizzard RAM for Kickstart");
             _bus.InstallFastMemory(LowerHalf, UpperHalf - 1, _lower, false, "Blizzard RAM, lower half");
             _bus.InstallFastMemory(UpperHalf, End, _upper, false, "Blizzard RAM, upper half");
+            _bus.InstallFastMemory(LowerHalfAgain, LowerHalfAgain + HalfBytes - 1, _lower, false, "Blizzard RAM, lower half again");
+            _bus.InstallFastMemory(MappedRomAgain, UpperHalfAgain + HalfBytes - 1, _mappedRom, false, "Blizzard RAM for Kickstart again");
+            _bus.InstallFastMemory(UpperHalfAgain, UpperHalfAgain + HalfBytes - 1, _upper, false, "Blizzard RAM, upper half again");
         }
 
         public void TakeOut()
@@ -87,6 +98,9 @@ namespace RetroCore.Machines.Amiga.Expansion
             _bus.RemoveFastMemory(MappedRom);
             _bus.RemoveFastMemory(LowerHalf);
             _bus.RemoveFastMemory(UpperHalf);
+            _bus.RemoveFastMemory(LowerHalfAgain);
+            _bus.RemoveFastMemory(MappedRomAgain);
+            _bus.RemoveFastMemory(UpperHalfAgain);
             _bus.SetAddressBusMask(24);
         }
 
