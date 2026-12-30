@@ -72,6 +72,10 @@ namespace RetroCore.Machines.Amiga.Tests
 
         private void Start(bool readOnly)
         {
+            // A second start in one test is the machine switched off and on: the first machine lets go of the
+            // folder before the next takes it. It keeps opened archive files open until then, and Windows
+            // will not delete an open file when the test cleans up.
+            _machine?.Storage.Unmount("folder", 0);
             _machine = new Amiga1200Machine(TestRom.With(0x60FE)) { FolderChangesHome = Path.Combine(_home, "Saves") };
             Assert.That(_machine.Storage.MountFile("folder", 0, _folder, readOnly), Is.True);
             _machine.Reset();
