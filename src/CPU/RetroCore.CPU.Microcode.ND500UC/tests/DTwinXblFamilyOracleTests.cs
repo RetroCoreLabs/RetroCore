@@ -33,10 +33,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// <b>D LOOPI</b>: 002244B AD#20 := index + AM#6 (+1.0) DOUBLE, 002246B
     /// EX,DIFF DOUBLE vs the limit pair, COND,MSORZ (continue while index
     /// &lt;= limit), CEOPT + the pair write-back into the 002325B exit.
-    /// <b>D LOOPD</b>: 002261B decrements with a SINGLE EX,SUM - only the
-    /// MOST word is rewritten, the AD#20 LEAST half takes the XBL latch =
-    /// the index's own least word passed through (item 98, pinned by
-    /// <see cref="DLoopd_LeastHalf_PassesThrough_Pin"/>); COND,MSGN + CEOPF
+    /// <b>D LOOPD</b>: 002261B decrements with a SINGLE EX,SUM, so the
+    /// least half of the index is cleared
+    /// (<see cref="DLoopd_LeastHalf_IsClearedByTheSingleSum"/>); COND,MSGN + CEOPF
     /// (continue while index &gt;= limit).</para>
     /// <para><b>Oracle policy</b>: RunBoth for values exact in both models
     /// (the functional D path drops 2 mantissa bits by design - survey §1.6 -
@@ -266,21 +265,18 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
-        /// INFERRED item 98, pinned micro-only: D LOOPD's decrement 002261B
-        /// is a SINGLE EX,SUM (no DOUBLE) - the MOST word is rewritten and
-        /// the AD#20 LEAST half takes the XBL latch, i.e. the index's own
-        /// least word passes through UNCHANGED. Exact when the exponent does
-        /// not change across the decrement (the least bits keep their scale):
-        /// (5.0 + 2^-30) - 1.0 must come out 4.0 + 2^-30 with the least half
-        /// bit-identical. (Alternative refuted by this value: a both-halves
-        /// AD write of the single sum would garble the least; a zero-fill
-        /// would drop the 2^-30.)
+        /// D LOOPD's decrement 002261B is a SINGLE EX,SUM, and D,AD#20 takes
+        /// all 64 bits of the unit's result (5014 sheet 5), so the old least
+        /// half does not stay. INFERRED: a SINGLE sum gives zero there, so
+        /// (5.0 + 2^-30) - 1.0 gives 4.0 (see Arithmetic.SingleFloat). Item 98
+        /// had the least half pass through from the XBL latch; the drawing
+        /// refutes that.
         /// </summary>
         [Test]
-        public void DLoopd_LeastHalf_PassesThrough_Pin()
+        public void DLoopd_LeastHalf_IsClearedByTheSingleSum()
         {
             double index = 5.0 + System.Math.Pow(2, -30);
-            double expected = 4.0 + System.Math.Pow(2, -30);
+            double expected = 4.0;
             OracleState s = Seed();
             SeedD(s, 1, index);
             SeedD(s, 2, 10.0);                                  // limit above: no loop taken
@@ -288,7 +284,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             OracleState final = OracleRunner.RunMicroOnly(code, s, null, null, out _);
             Float500.PairFromDouble(expected, out uint em, out uint el, out _, out _);
             Assert.That(final.A[0], Is.EqualTo(em), "decremented MOST word (single EX,SUM at 002261B)");
-            Assert.That(final.E[0], Is.EqualTo(el), "LEAST half passed through off the XBL latch (item 98)");
+            Assert.That(final.E[0], Is.EqualTo(el), "LEAST half of the single sum");
         }
     }
 }

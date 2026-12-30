@@ -231,6 +231,28 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             }));
         }
 
+        /// <summary>
+        /// IF ST GO with the bit number in an array of bytes. K is bit 8 of the status and the only one of the two that is set.
+        /// </summary>
+        /// <param name="index">Element: 8 and 9 are the bit numbers.</param>
+        /// <param name="target">P after, from the start of the jump.</param>
+        [TestCase(0, 0x10u)]
+        [TestCase(1, 5u)]
+        public void JumpOnAStatusBit(int index, uint target)
+        {
+            OracleState seed = new OracleState { B = Local, K = 1 };
+            seed.X[2] = (uint)index;
+            OracleRunner.MemCell[] memory =
+            [
+                new OracleRunner.MemCell(Local + 8, 4, 2), new OracleRunner.MemCell(Local + 12, 4, Array),
+                new OracleRunner.MemCell(Array, 1, 8), new OracleRunner.MemCell(Array + 1, 1, 9),
+            ];
+            long jumps = 0;
+            OracleState after = OracleRunner.RunMicroOnly([0xFC, 0x7B, Desc3, At, 0x10], seed, memory, null, out _,
+                microInspect: cpu => jumps = cpu.Prefetch.Board.JumpsTaken);
+            Assert.That((jumps, after.P, after.X[2]), Is.EqualTo((1L, OracleRunner.Program + target, (uint)index + 1)));
+        }
+
         private static void Run3(int index, System.Action<CpuND500UC> perTick)
         {
             OracleState seed = new OracleState { B = Local };

@@ -176,11 +176,17 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <summary>Next P: the first byte not used yet, or where a jump goes.</summary>
         public uint Next => _unit.Counters.Next;
 
-        /// <summary>The address after the instruction, with the displacement of a jump.</summary>
+        /// <summary>The address after the part of the instruction that is read; after the last step, the end of it.</summary>
         public uint End { get; private set; }
 
         /// <summary>True until the microprogram of a jump has given PRF,CEOPT or PRF,CEOPF.</summary>
         public bool JumpWanted { get; private set; }
+
+        /// <summary>
+        /// The microprogram of a jump has given PRF,CEOPT or PRF,CEOPF: the prefetch goes on with the next instruction, and
+        /// P is its address when PRF,WFIN has waited for it. The loops read P there (002253B, 002255B).
+        /// </summary>
+        public bool JumpEnded { get; private set; }
 
         /// <summary>True when the result goes to a register, so that no memory request is made.</summary>
         public bool ResultGoesToRegister => !ResultToOperand || Selected.Register;
@@ -205,6 +211,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             _sourceLeast = false;
             _resultLeast = false;
             JumpWanted = false;
+            JumpEnded = false;
         }
 
         /// <summary>PRF,CLEAR: no operand is presented any more.</summary>
@@ -251,7 +258,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
             Active = true;
             JumpWanted = _unit.Format.DisplacementBytes != 0;
-            End = _unit.Counters.Next + (uint)_unit.Format.DisplacementBytes;
+            End = _unit.Counters.Next;
             InstructionsTaken++;
             if (_unit.HasOperand)
             {
@@ -430,6 +437,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             Kept before = _this;
             bool beforeIsFirst = _unit.HasOperand && _unit.Step.Operand == 0;
             bool finished = _unit.NextStep();
+            End = _unit.Counters.Next;
             if (_unit.Step.BringsOperand)
             {
                 if (beforeIsFirst)
@@ -466,19 +474,14 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             }
         }
 
-        /// <summary>PRF,CEOPT and PRF,CEOPF: takes the displacement of the jump.</summary>
+        /// <summary>PRF,CEOPT and PRF,CEOPF: next P is the address to jump to, or the one after the jump.</summary>
         /// <param name="branch">True when the jump is taken.</param>
-        /// <returns>False on a memory fault; the instruction is then started again.</returns>
-        public bool EndWithBranch(bool branch)
+        public void EndWithBranch(bool branch)
         {
-            if (!_unit.TakeJump(branch))
-            {
-                return false;
-            }
-
+            _unit.TakeJump(branch);
             JumpWanted = false;
+            JumpEnded = true;
             JumpsTaken++;
-            return true;
         }
 
         /// <summary>ORA.</summary>
@@ -609,13 +612,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             // Not built: the index scaling trap.
             OperandUnit o = _unit.Operand;
             if (o.IndexScalingError)
-            {
-                return false;
-            }
-
-            // Not built: a descriptor in a jump. The engine fetches the next instruction in the word with CEOPT or
-            // CEOPF, and a fault there would undo the index step of the jump, which is finished.
-            if (o.Descriptor && _unit.Format.DisplacementBytes != 0)
             {
                 return false;
             }

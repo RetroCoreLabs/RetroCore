@@ -305,12 +305,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             return cellAfter;
         }
 
-        /// <summary>What is not built stays whole on the old code: a loop, which has two operands and a displacement.</summary>
+        /// <summary>What is not built stays whole on the old code: a block move.</summary>
         [Test]
-        public void Loops_StayOnTheOldUnit()
+        public void BlockMoves_StayOnTheOldUnit()
         {
-            Run([0xBF, Memory, Five, 0x00], new OracleState(), 5, out uint cell, 0);
-            Assert.That(cell, Is.EqualTo(6));
+            Run([0xFE, 0x79, Memory, Memory, 0x01], new OracleState(), 5, out uint cell, 0);
+            Assert.That(cell, Is.EqualTo(5));
         }
     }
 }

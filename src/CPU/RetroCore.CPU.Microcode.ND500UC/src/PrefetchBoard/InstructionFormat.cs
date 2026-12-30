@@ -106,7 +106,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
     /// instruction formats printed in ND-05.009.4, chapters 10 to 16, and the tests check each row
     /// against the microcode that has to fit it.</para>
     /// <para>Rows so far: instructions with no general operand and with one, and those with two or three
-    /// that are not loops, strings or calls. A code without a row has <see cref="Known"/> false.</para>
+    /// that are not strings, block moves or calls. A code without a row has <see cref="Known"/> false.</para>
     /// <para>The steps are a list because the microcode asks for more of them than there are operands: F ADD2 stores
     /// its sum in a step of its own (001110B), W ADD2 in the step of its second operand (001150B).
     /// Where a result goes is a choice of three in each step: 5104 sheet 5, 3A and 6A.</para>
@@ -296,6 +296,16 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             // the table the byte form is listed first.
             Jump(t, 0xFC7B, By, 1); Jump(t, 0xFD64, By, 2); Jump(t, 0xFD65, By, 1); Jump(t, 0xFC84, By, 2);
 
+            // 13.4 loop with increment, 13.5 with decrement, 13.6 with a general step. The table of 13.6 is misprinted (BY, H and
+            // W with a byte displacement all have 0FD32H); the codes are those of the octal table of all instructions at the
+            // end of the manual, rows 176450 and 176460, where 108 is LOOP:B and 109 is LOOP:H.
+            Loop(t, 0xFCDE, By, 2, 1); Loop(t, 0xFCDF, H, 2, 1); Loop(t, 0xBF, W, 2, 1); Loop(t, 0xFD1C, F, 2, 1); Loop(t, 0xFD1D, D, 2, 1);
+            Loop(t, 0xFD1E, By, 2, 2); Loop(t, 0xFD1F, H, 2, 2); Loop(t, 0xE1, W, 2, 2); Loop(t, 0xFD21, F, 2, 2); Loop(t, 0xFD22, D, 2, 2);
+            Loop(t, 0xFD23, By, 2, 1); Loop(t, 0xFD24, H, 2, 1); Loop(t, 0xFD25, W, 2, 1); Loop(t, 0xFD26, F, 2, 1); Loop(t, 0xFD27, D, 2, 1);
+            Loop(t, 0xFD28, By, 2, 2); Loop(t, 0xFD29, H, 2, 2); Loop(t, 0xFD2A, W, 2, 2); Loop(t, 0xFD2B, F, 2, 2); Loop(t, 0xFD2C, D, 2, 2);
+            Loop(t, 0xFD2D, By, 3, 1); Loop(t, 0xFD2E, H, 3, 1); Loop(t, 0xFD2F, W, 3, 1); Loop(t, 0xFD30, F, 3, 1); Loop(t, 0xFD31, D, 3, 1);
+            Loop(t, 0xFD32, By, 3, 2); Loop(t, 0xFD33, H, 3, 2); Loop(t, 0xFD34, W, 3, 2); Loop(t, 0xFD35, F, 3, 2); Loop(t, 0xFD36, D, 3, 2);
+
             // 15.10 no operation, 15.11 set flag, 15.12 clear flag
             None(t, 0x03); None(t, 0xFE02); None(t, 0xFE03);
             // 16.9 load and store half a double register
@@ -460,6 +470,21 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         private static void Jump(InstructionFormat[] t, int code, OperandType type, int displacementBytes)
         {
             t[OperationCode(code)] = new InstructionFormat(true, type, false, [new OperandFormat(OperandAccess.Read, type)], displacementBytes);
+        }
+
+        // The index is stepped, and the limit (and before it the step) is read. The displacement comes in a step after the last
+        // operand. The index is stored in that step, 002323B or for D 002251B and 002252B.
+        private static void Loop(InstructionFormat[] t, int code, OperandType type, int count, int displacementBytes)
+        {
+            OperandFormat[] operands = new OperandFormat[count];
+            operands[0] = new OperandFormat(OperandAccess.ReadWrite, type, type == OperandType.Double ? 2 : 1);
+            for (int i = 1; i < count; i++)
+            {
+                operands[i] = new OperandFormat(OperandAccess.Read, type);
+            }
+
+            t[OperationCode(code)] = new InstructionFormat(true, type, false, operands, displacementBytes,
+                ResultPlace.CodeRegister, ResultPlace.FirstOperand);
         }
 
         private static void Reg(InstructionFormat[] t, int code, OperandType type)

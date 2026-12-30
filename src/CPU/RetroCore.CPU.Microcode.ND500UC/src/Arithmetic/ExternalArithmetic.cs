@@ -36,17 +36,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
         internal bool PairDelivery;
 
         /// <summary>
-        /// Set while the current word delivers a SINGLE (non-pair) XRES
-        /// result under the D-twin XBL shape (milestone 19, INFERRED item
-        /// 98): an AD#n destination then takes the XBL latch as its LEAST
-        /// half instead of the result-bus value - D LOOPD's decrement
-        /// 002261B (`EX,SUM XRES D,AD#20`, NO DOUBLE) rewrites only the
-        /// index's MOST word while the least half (parked on the XBL latch
-        /// by the entry read / the register delivery) passes through
-        /// unchanged. Gated on the prefetch shape so every previously
-        /// executed single-XRES AD write keeps the both-halves semantics.
+        /// Set while the current word gives the result of a SINGLE floating function. The adder puts all 64 bits on the
+        /// floating bus (RESEN, 5014 sheet 5), so D,AD#n gets the least half of the unit and not what was there before. The
+        /// only such word is 002261B, D LOOPD. INFERRED: that half is zero. SINGLE goes to the PAL that clears the parts of the
+        /// operands (21E, 5008 sheet 4: CLLA, CLLB), whose contents are not printed, and a sum is rounded to 32 bits.
+        /// Plan phase 5 has the bits below the rounding.
         /// </summary>
-        internal bool LeastFromXbl;
+        internal bool SingleFloat;
 
         /// <summary>
         /// Whether the LAST executed external function delivered a 64-bit PAIR
@@ -75,7 +71,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         {
             bool known = true;
             PairDelivery = false;
-            LeastFromXbl = false;
+            SingleFloat = false;
             // On a C,ALU word the function bits are the second ALU function, never an external function.
             if (w.ExAct != 0 && w.CAlu == 0)
             {
@@ -97,7 +93,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         internal void Reset()
         {
             PairDelivery = false;
-            LeastFromXbl = false;
+            SingleFloat = false;
             _lastResultIsPair = false;
         }
 

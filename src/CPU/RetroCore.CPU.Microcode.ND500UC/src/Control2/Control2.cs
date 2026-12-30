@@ -134,7 +134,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         break;
                     case PrfWfin:
                         // WFIN = "wait for previous prefetch finished" - the
-                        // synchronous model has nothing outstanding; counted.
+                        // synchronous model has nothing outstanding, but P
+                        // has then moved on to the instruction after a jump.
+                        _prefetch.WaitFinished();
                         break;
                     case PrfIsamp:
                         // ISAMP = interrupt sample (nothing delivers macro

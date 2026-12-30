@@ -37,6 +37,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
     /// so its first step is done before the word ends.</description></item>
     /// <item><description>PRF,PCONT goes to the next step. With a map jump (002347B) there is no step to go to: the
     /// word takes the instruction that PRF,START asked for.</description></item>
+    /// <item><description>The displacement of a jump is read in the last step, before PRF,CEOPT or PRF,CEOPF.</description></item>
     /// <item><description>PRF,CEOPT and PRF,CEOPF take the branch or not and start on the next instruction at once. The word
     /// after an IF has PRF,EOP (000266B), and the loops read the new P without any EOP (002253B,
     /// 002255B).</description></item>
@@ -53,8 +54,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         private bool _codeTaken;
         private int _step;                              // of the instruction, from 0
         private bool _operandRunning;
-        private bool _displacementWanted;
-        private bool _branch;
+        private bool _displacementTaken;
+        private uint _displacement;
         private bool _keepSaved;
         private uint _at;
 
@@ -104,7 +105,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             State = PrefetchState.Cleared;
             _codeTaken = false;
             _operandRunning = false;
-            _displacementWanted = false;
+            _displacementTaken = false;
             HasOperand = false;
             _step = 0;
         }
@@ -148,25 +149,29 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         public bool EndWithBranch(bool branch, bool keepSaved)
         {
             _keepSaved = keepSaved;
-            return TakeJump(branch) && Run();
+            TakeJump(branch);
+            return Run();
         }
 
         /// <summary>
-        /// The first half of <see cref="EndWithBranch"/>: takes the displacement and sets next P. While the
-        /// old fetch code is there the engine starts the next instruction, which may belong to it.
+        /// The first half of <see cref="EndWithBranch"/>: sets next P. While the old fetch code is there the engine
+        /// starts the next instruction, which may belong to it.
         /// </summary>
         /// <param name="branch">True when the jump is taken.</param>
-        /// <returns>False on a memory fault; the instruction is still the running one.</returns>
-        public bool TakeJump(bool branch)
+        public void TakeJump(bool branch)
         {
-            if (State != PrefetchState.Executing || Format.DisplacementBytes == 0)
+            if (State != PrefetchState.Executing || !_displacementTaken)
             {
                 throw new InvalidOperationException(Name() + " has no jump displacement to use");
             }
 
-            _displacementWanted = true;
-            _branch = branch;
-            return TakeDisplacement();
+            if (branch)
+            {
+                // "P + displacement -> P" (13.1, 13.3); P is the address of the jump itself.
+                Counters.LoadNext(Counters.P + _displacement);
+            }
+
+            FetchNext();
         }
 
         /// <summary>PRF,PCONT inside an instruction: the next step.</summary>
@@ -184,12 +189,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             }
 
             _step++;
-            if (!Step.BringsOperand)
+            if (Step.BringsOperand)
             {
-                return true;
+                StartOperand();
             }
 
-            StartOperand();
             return Run();
         }
 
@@ -197,11 +201,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <returns>False on a memory fault; the same step is still the next one.</returns>
         public bool Run()
         {
-            if (_displacementWanted && !TakeDisplacement())
-            {
-                return false;
-            }
-
             if (State == PrefetchState.Cleared)
             {
                 throw new InvalidOperationException("an instruction is wanted but the prefetch is cleared");
@@ -213,6 +212,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             }
 
             if (_operandRunning && !FinishOperand())
+            {
+                return false;
+            }
+
+            if (DisplacementIsNext && !TakeDisplacement())
             {
                 return false;
             }
@@ -238,10 +242,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
         private void FetchNext()
         {
+            // The step stays until the next operation code is taken. The loops store their index after PRF,CEOPT (002323B),
+            // and the registers that say where it goes (4A and 1A, 5104 sheet 5) are clocked by PCONT and EOP only (AMCONT).
             State = PrefetchState.Fetching;
             _codeTaken = false;
-            HasOperand = false;
-            _step = 0;
+            _displacementTaken = false;
         }
 
         private bool TakeCode()
@@ -273,6 +278,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
             Counters.PrefetchClock(length, true, _keepSaved);
             _codeTaken = true;
+            HasOperand = false;
             _step = 0;
             if (Format.Operands.Length != 0)
             {
@@ -305,6 +311,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             return true;
         }
 
+        // The displacement comes with the last step. The microcode of the loops shows it: they give a PRF,PCONT after the last
+        // operand also when no result is stored (002331B, 002334B), and a page that is missing then traps in the word
+        // after that PCONT, before the index is stored (002254B; 5109 sheet 4, 14C and 28H).
+        private bool DisplacementIsNext => _codeTaken && !_displacementTaken && Format.DisplacementBytes != 0
+            && _step + 1 >= Format.Steps.Length;
+
         private bool TakeDisplacement()
         {
             int bytes = Format.DisplacementBytes;
@@ -313,15 +325,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 return false;
             }
 
-            _displacementWanted = false;
+            _displacementTaken = true;
+            _displacement = bytes == 1 ? (uint)(sbyte)value : (uint)(short)value;
             Counters.PrefetchClock((uint)bytes, false, false);
-            if (_branch)
-            {
-                // "P + displacement -> P" (13.1, 13.3); P is the address of the jump itself.
-                Counters.LoadNext(Counters.P + (bytes == 1 ? (uint)(sbyte)value : (uint)(short)value));
-            }
-
-            FetchNext();
             return true;
         }
 

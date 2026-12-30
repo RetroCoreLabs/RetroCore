@@ -2030,23 +2030,26 @@ namespace RetroCore.CPU.Microcode.ND500UC
             RequireInstruction(csAddress);
             if (Board.Active)
             {
-                if (Board.EndWithBranch(conditionValue == branchIfTrue))
-                {
-                    FallThrough = Board.Next;
-                    _regs.NpcLatch = Board.Next;
-                }
-                else
-                {
-                    // The page of the displacement is missing. The next map jump waits, the trap
-                    // system takes over there, and the jump starts again.
-                    _decodeFault = true;
-                }
-
+                Board.EndWithBranch(conditionValue == branchIfTrue);
+                FallThrough = Board.Next;
+                _regs.NpcLatch = Board.Next;
                 return;
             }
 
             _branchArmed = true;
             _branchTake = conditionValue == branchIfTrue;
+        }
+
+        /// <summary>
+        /// PRF,WFIN: "wait for previous prefetch operation to be finished". After the end of a jump that operation is the
+        /// start of the next instruction, which loads P with its address.
+        /// </summary>
+        public void WaitFinished()
+        {
+            if (Board.Active && Board.JumpEnded)
+            {
+                _regs.P = Board.Next;
+            }
         }
 
         /// <summary>

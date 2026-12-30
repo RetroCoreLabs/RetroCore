@@ -499,11 +499,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 {
                     // Same-word compute or a later collect.
                     result = Regs.Fpu.Result;
-                    // D-twin shape: a single (non-pair) XRES delivery routes
-                    // the XBL latch into an AD destination's LEAST half
-                    // (item 98 - see the field remarks).
-                    Arithmetic.LeastFromXbl = !Arithmetic.PairDelivery && w.ExAct != 0
-                        && Prefetch.DoubleXblShape;
+                    Arithmetic.SingleFloat = !Arithmetic.PairDelivery && w.ExAct != 0 && typ == 1;
                 }
                 // else: BSEL 700B - the ALU already CONSUMED the external
                 // result on the B bus, and the ALU output is what the
