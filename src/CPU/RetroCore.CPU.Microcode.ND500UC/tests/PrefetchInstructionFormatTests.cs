@@ -19,7 +19,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     public sealed class PrefetchInstructionFormatTests
     {
         private const int Eop = 1;
+        private const int Fadc = 4;
         private const int Pcont = 7;
+        private const int Clear = 9;
         private const int TrapEntry = 0x197;
         private const int SeqJump = 0xC1;
         private const int SeqNext = 0xE9;
@@ -94,8 +96,29 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 Microword w = store.Words[p.Address];
                 int usedB = w.OrB != 0 ? p.UsedB | (1 << p.Step) : p.UsedB;
                 int usedD = w.OrD != 0 ? p.UsedD | (1 << p.Step) : p.UsedD;
-                int step = w.Prf == Pcont ? p.Step + 1 : p.Step;
-                if (w.Prf == Eop)
+                int step = w.Prf is Pcont or Fadc ? p.Step + 1 : p.Step;
+                InstructionFormat row = InstructionFormat.Find(InstructionFormat.OperationCode(code));
+                bool repeats = row.Operands.Length != 0 && row.Operands[^1].Repeats;
+                if (w.Prf == Fadc)
+                {
+                    // One more operand of the last format: the step after this one is its first again.
+                    if (!repeats || step + 1 != row.Steps.Length)
+                    {
+                        wrong.Add($"{Octal(code)}: PRF,FADC in step {step + 1}, the row has {row.Steps.Length}");
+                    }
+
+                    // An ORB before the next command is then counted one operand too early; the ends are what is checked.
+                    Follow(w.SeqTrue, w.CsaAddress, p, step - row.Operands[^1].Steps, usedB, usedD, open);
+                    if (w.CSeq != 0)
+                    {
+                        Follow(w.SeqFalse, w.CsaAddress, p, step - row.Operands[^1].Steps, usedB, usedD, open);
+                    }
+
+                    continue;
+                }
+
+                // POLY takes its result, clears the prefetch and starts it again.
+                if (w.Prf == Eop || (repeats && w.Prf == Clear))
                 {
                     ends++;
                     Judge(code, steps, read, p.Step + 1, usedB, usedD, wrong);

@@ -91,6 +91,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <summary>The operand is written, but by the memory requests of the microprogram and not as the result of a step.</summary>
         public readonly bool OwnRequests;
 
+        /// <summary>
+        /// The operand can come again and again; the microprogram says with PRF,FADC that one more follows. Only the last one can.
+        /// </summary>
+        public readonly bool Repeats;
+
         /// <summary>Creates an operand that takes the usual number of steps.</summary>
         /// <param name="access">The access code.</param>
         /// <param name="type">The data type.</param>
@@ -106,8 +111,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <param name="steps">Prefetch steps.</param>
         /// <param name="implicitDescriptor">The operand is the descriptor of a string.</param>
         /// <param name="ownRequests">The microprogram writes it with its own requests.</param>
-        public OperandFormat(OperandAccess access, OperandType type, int steps, bool implicitDescriptor = false, bool ownRequests = false)
+        /// <param name="repeats">More operands of this format can follow.</param>
+        public OperandFormat(OperandAccess access, OperandType type, int steps, bool implicitDescriptor = false, bool ownRequests = false,
+            bool repeats = false)
         {
+            Repeats = repeats;
             OwnRequests = ownRequests;
             ImplicitDescriptor = implicitDescriptor;
             Access = access;
@@ -397,6 +405,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             RegOf(t, 0xFCC0, F, [Code], new OperandFormat(R, F), new OperandFormat(R, W)); RegOf(t, 0xFCC4, D, [Code], new OperandFormat(R, D), new OperandFormat(R, W));
             RegOf(t, 0xFCC8, By, [Code], new OperandFormat(R, By), new OperandFormat(R, By)); RegOf(t, 0xFCCC, H, [Code], new OperandFormat(R, H), new OperandFormat(R, H));
             RegOf(t, 0xFCD0, W, [Code], new OperandFormat(R, W), new OperandFormat(R, W));
+
+            // 12.3 POLY: x, the degree and the coefficients. The degree has a step more: after the word that reads it there are two
+            // prefetch commands before the first coefficient is used (002033B and then 002034B or 002040B; 002055B and 002056B or 002063B).
+            RegOf(t, 0xFCE0, F, [], new OperandFormat(R, F), new OperandFormat(R, By, 2), new OperandFormat(R, F, 1, repeats: true));
+            RegOf(t, 0xFCE4, D, [], new OperandFormat(R, D), new OperandFormat(R, By, 2), new OperandFormat(R, D, 2, repeats: true));
 
             // Chapter 14. The prefetch reads the length of a string, also of one that is written: the first word of every
             // instruction takes it from the B bus and reads the address itself (000665B to 000730B). All have a step after the last operand,

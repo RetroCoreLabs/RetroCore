@@ -1699,10 +1699,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
             if (Board.Active)
             {
-                Board.NextStep(ea1Inhibited);
-                FallThrough = Board.Next;
-                ByteEnd = Board.End;
-                _regs.NpcLatch = Board.Next;
+                NextStepOnBoard(ea1Inhibited, false);
                 return;
             }
 
@@ -1923,6 +1920,14 @@ namespace RetroCore.CPU.Microcode.ND500UC
             return false;
         }
 
+        private void NextStepOnBoard(bool ea1Inhibited, bool anotherFollows)
+        {
+            Board.NextStep(ea1Inhibited, anotherFollows);
+            FallThrough = Board.Next;
+            ByteEnd = Board.End;
+            _regs.NpcLatch = Board.Next;
+        }
+
         /// <summary>
         /// PRF,FADC ("fetch address code"): fetches the next CALL ARGUMENT operand
         /// from the pending walk list - the ENTS argument loop's per-argument step
@@ -1930,8 +1935,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// address through EA2 (read back complemented - see
         /// <see cref="ConsumeWalkOperand"/>) and sets <see cref="DatopFlag"/>.
         /// </summary>
-        public void FetchArgOperand(int csAddress)
+        /// <param name="csAddress">Address of the microword.</param>
+        /// <param name="ea1Inhibited">The word has EA1INH.</param>
+        public void FetchArgOperand(int csAddress, bool ea1Inhibited = false)
         {
+            if (Board.Active)
+            {
+                NextStepOnBoard(ea1Inhibited, true);
+                return;
+            }
+
             // ── POLY reaches PRF,FADC with no CALL walk armed, and that is correct
             // (2026-09-21). Its coefficients are NOT fetched by FADC - they arrive on the
             // ordinary ORB cursor, one per loop iteration (002035B `ORB TYP,F`), because

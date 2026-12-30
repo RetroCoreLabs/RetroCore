@@ -440,13 +440,14 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             return _unit.HasOperand ? BytesOf(Selected.Type) : Prefetch500.ElementSize(type);
         }
 
-        /// <summary>PRF,PCONT inside an instruction: the next step.</summary>
+        /// <summary>PRF,PCONT or PRF,FADC inside an instruction: the next step.</summary>
         /// <param name="ea1Inhibited">The word has EA1INH.</param>
-        public void NextStep(bool ea1Inhibited)
+        /// <param name="anotherFollows">PRF,FADC: one more operand follows.</param>
+        public void NextStep(bool ea1Inhibited, bool anotherFollows = false)
         {
             Kept before = _this;
             bool beforeIsFirst = _unit.HasOperand && _unit.Step.Operand == 0;
-            bool finished = _unit.NextStep();
+            bool finished = _unit.NextStep(anotherFollows);
             End = _unit.Counters.Next;
             if (_unit.Step.BringsOperand)
             {

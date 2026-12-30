@@ -305,12 +305,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             return cellAfter;
         }
 
-        /// <summary>What is not built stays whole on the old code: F1 POLY of degree 0, with the coefficient 5.0 in memory.</summary>
+        /// <summary>What is not built stays whole on the old code: JUMPG, with the target in memory.</summary>
         [Test]
-        public void Polynomials_StayOnTheOldUnit()
+        public void JumpGeneral_StaysOnTheOldUnit()
         {
-            OracleState after = Run([0xFC, 0xE0, 0x01, 0x00, Memory], new OracleState(), 0x40D00000, out _, 0);
-            Assert.That(after.A[0], Is.EqualTo(0x40D00000u));
+            OracleState after = Run([0xB4, Memory], new OracleState(), 0x5010, out _, 0);
+            Assert.That(after.P, Is.EqualTo(0x5010u));
         }
     }
 }

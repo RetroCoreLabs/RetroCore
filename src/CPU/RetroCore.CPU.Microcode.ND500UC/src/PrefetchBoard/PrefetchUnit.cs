@@ -58,6 +58,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         private uint _displacement;
         private bool _keepSaved;
         private uint _at;
+        private bool _anotherFollows;
 
         /// <summary>Creates the unit.</summary>
         /// <param name="ports">Memory and registers.</param>
@@ -106,6 +107,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             _codeTaken = false;
             _operandRunning = false;
             _displacementTaken = false;
+            _anotherFollows = false;
             HasOperand = false;
             _step = 0;
         }
@@ -174,21 +176,40 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             FetchNext();
         }
 
-        /// <summary>PRF,PCONT inside an instruction: the next step.</summary>
+        /// <summary>PRF,PCONT or PRF,FADC inside an instruction: the next step.</summary>
+        /// <param name="anotherFollows">
+        /// PRF,FADC, "start fetch of a general operand" (guide, chapter 10). It takes the next step like PCONT, and the prefetch,
+        /// which works one step ahead, then goes on with one more operand. POLY shows it: with a degree of 0 the only
+        /// coefficient comes with a PCONT (002040B), otherwise each but the last comes with FADC (002034B). For D
+        /// it is the second step of a coefficient (002057B), and the next one comes with the PCONT in 002056B.
+        /// </param>
         /// <returns>False on a memory fault.</returns>
-        public bool NextStep()
+        public bool NextStep(bool anotherFollows = false)
         {
             if (State != PrefetchState.Executing || !HasOperand)
             {
                 throw new InvalidOperationException(Name() + " has no next step");
             }
 
-            if (_step + 1 >= Format.Steps.Length)
+            if (_anotherFollows)
+            {
+                _step = Format.Steps.Length - Format.Operands[^1].Steps;
+            }
+            else if (_step + 1 < Format.Steps.Length)
+            {
+                _step++;
+            }
+            else
             {
                 throw new InvalidOperationException(Name() + " has no step after its last");
             }
 
-            _step++;
+            if (anotherFollows && (_step + 1 != Format.Steps.Length || !Format.Operands[^1].Repeats))
+            {
+                throw new InvalidOperationException(Name() + " cannot have one more operand after this step");
+            }
+
+            _anotherFollows = anotherFollows;
             if (Step.BringsOperand)
             {
                 StartOperand();
@@ -232,7 +253,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         private void EndInstruction()
         {
             // An instruction that leaves an operand in the program would run it as code.
-            if (Format.DisplacementBytes != 0 || (HasOperand && Step.Operand + 1 < Format.Operands.Length))
+            if (_anotherFollows || Format.DisplacementBytes != 0 || (HasOperand && Step.Operand + 1 < Format.Operands.Length))
             {
                 throw new InvalidOperationException(Name() + " ended before its last operand or jump");
             }

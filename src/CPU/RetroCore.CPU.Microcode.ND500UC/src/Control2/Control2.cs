@@ -130,7 +130,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         // argument operand from the pending walk (the ENTS
                         // argument loop 002440B; EA -> EA2, DATOP flag).
                         _prefetch.Memory = _cpu.Memory;
-                        _prefetch.FetchArgOperand(address);
+                        _prefetch.FetchArgOperand(address, w.Ea1Inh != 0);
                         break;
                     case PrfWfin:
                         // WFIN = "wait for previous prefetch finished" - the
