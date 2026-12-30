@@ -78,9 +78,9 @@ namespace RetroCore.Machines.Sun4m.Tests
             // Snapshot the CMAP and frame counter BEFORE boot so we can see
             // what OpenBIOS changed.
             DisplayStatistics statsBeforeBoot = cg3!.GetDisplayStatistics();
-            byte[] cmapRBefore = ReadCmap(cg3, "_cmapR");
-            byte[] cmapGBefore = ReadCmap(cg3, "_cmapG");
-            byte[] cmapBBefore = ReadCmap(cg3, "_cmapB");
+            byte[] cmapRBefore = ReadCmap(cg3, RedShift);
+            byte[] cmapGBefore = ReadCmap(cg3, GreenShift);
+            byte[] cmapBBefore = ReadCmap(cg3, BlueShift);
 
             machine.Reset();
 
@@ -230,9 +230,9 @@ namespace RetroCore.Machines.Sun4m.Tests
             }
 
             // ── Step 4: CMAP reprogramming ────────────────────────────
-            byte[] cmapRAfter = ReadCmap(cg3, "_cmapR");
-            byte[] cmapGAfter = ReadCmap(cg3, "_cmapG");
-            byte[] cmapBAfter = ReadCmap(cg3, "_cmapB");
+            byte[] cmapRAfter = ReadCmap(cg3, RedShift);
+            byte[] cmapGAfter = ReadCmap(cg3, GreenShift);
+            byte[] cmapBAfter = ReadCmap(cg3, BlueShift);
             int cmapChanged = 0;
             for (int i = 0; i < 256; i++)
             {
@@ -304,15 +304,31 @@ namespace RetroCore.Machines.Sun4m.Tests
             FrameProof.AssertShowsSomething(display, "SS5_FullDisplayChain", 0.002, screenshot: "ss5-openbios-boot");
         }
 
-        /// <summary>Reflect into SunCgThree's private CMAP array (test-only diagnostic).</summary>
-        private static byte[] ReadCmap(SunCgThree chip, string fieldName)
+        // Where each colour part sits in a colour the Bt458 hands out (0xAARRGGBB).
+        private const int RedShift = 16;
+        private const int GreenShift = 8;
+        private const int BlueShift = 0;
+
+        /// <summary>
+        /// One colour part (red, green or blue) of all 256 colours of the card's Bt458 colour chip
+        /// (test-only diagnostic). The card keeps the chip in the private field <c>_dac</c>; the chip
+        /// hands out its colours through <see cref="SunBt458.Argb"/>, the same table the card draws from.
+        /// </summary>
+        /// <param name="chip">The screen card.</param>
+        /// <param name="shift">Which part: <see cref="RedShift"/>, <see cref="GreenShift"/> or <see cref="BlueShift"/>.</param>
+        /// <returns>256 bytes, one per colour.</returns>
+        private static byte[] ReadCmap(SunCgThree chip, int shift)
         {
-            FieldInfo? field = typeof(SunCgThree).GetField(fieldName, BindingFlags.NonPublic | BindingFlags.Instance);
-            if (field == null) throw new InvalidOperationException($"SunCgThree.{fieldName} not found");
-            byte[] arr = (byte[])field.GetValue(chip)!;
-            byte[] copy = new byte[arr.Length];
-            Array.Copy(arr, copy, arr.Length);
-            return copy;
+            FieldInfo? field = typeof(SunCgThree).GetField("_dac", BindingFlags.NonPublic | BindingFlags.Instance);
+            if (field == null) throw new InvalidOperationException("SunCgThree._dac not found");
+            SunBt458 dac = (SunBt458)field.GetValue(chip)!;
+            ReadOnlySpan<uint> colours = dac.Argb;
+            byte[] part = new byte[colours.Length];
+            for (int i = 0; i < colours.Length; i++)
+            {
+                part[i] = (byte)(colours[i] >> shift);
+            }
+            return part;
         }
     }
 }
