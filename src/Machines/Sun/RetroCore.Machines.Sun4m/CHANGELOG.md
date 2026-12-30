@@ -12,6 +12,12 @@
 - It was taken and never hit. The bus did not tell of the accesses to its memory spaces, and the machines took main
   memory straight while only a breakpoint watched.
 
+### Added: the SPARCstation 10 and 20 run generated code
+
+- On x86-64 Windows and Linux the CPU turns the SPARC instructions it runs often into x86-64 code. The machine runs
+  exactly as before, clock for clock. The option `jit` (`--jit=false`) switches it off; on other computers it changes
+  nothing.
+
 ### Added: sound on the LX, SPARCstation 10 and 20
 
 - The DBRI plays and records from memory, and the CS4215 codec turns it into sound in every rate and format it has.

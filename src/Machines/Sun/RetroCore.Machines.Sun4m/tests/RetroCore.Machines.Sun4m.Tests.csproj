@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>RetroCore.Machines.Sun4m.Tests</RootNamespace>
+    <!-- SparcCpuComparison.cs reads the CPU's fixed register file. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Every [Explicit] OS/screen test writes RetroCoreTestReports/Sun4m/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
     <OsTestReportMachine>Sun4m</OsTestReportMachine>
   </PropertyGroup>
@@ -10,6 +12,7 @@
     <Compile Include="..\..\..\..\eng\test-helpers\SunOsDiskStart.cs" Link="Helpers\SunOsDiskStart.cs" />
     <Compile Include="..\..\..\..\eng\test-helpers\SunDiskImages.cs" Link="Helpers\SunDiskImages.cs" />
     <Compile Include="..\..\..\..\eng\test-helpers\SunScreenSlotCheck.cs" Link="Helpers\SunScreenSlotCheck.cs" />
+    <Compile Include="..\..\..\..\eng\test-helpers\SparcCpuComparison.cs" Link="Helpers\SparcCpuComparison.cs" />
   </ItemGroup>
 
   <ItemGroup>

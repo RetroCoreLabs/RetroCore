@@ -169,6 +169,16 @@ namespace RetroCore.Machines.Sun4m
         private const uint Sun4mLanceBase = 0x78C00000;
         private const uint Sun4mPromBase = 0xFFD00000;   // OpenBIOS / OBP 1 MiB
 
+        /// <summary>
+        /// Name of the machine option of the SPARCstation 10 and 20 that switches the CPU's generated
+        /// code (<see cref="SPARCCpu.JitEnabled"/>) on or off (<c>--jit=true|false</c>).
+        /// </summary>
+        public const string JitOption = "jit";
+
+        // What the option says in the machine's list of options.
+        internal const string JitDescription = "Run the CPU's instructions as generated x86-64 code, which is faster. The machine runs the same with it off. "
+            + "It works on x86-64 Windows and Linux; elsewhere the setting changes nothing.";
+
         // ── SPARCstation 10 / 20 (SuperSPARC) physical map, PA bits 35:32 = bus space ──
         // No Sun document for the SS10 / SS20 board address map has been found. Each address
         // below is one the real Sun PROM (ss10_v2.25_rom / ss20_v2.25_rom, OBP 2.25) uses:
@@ -1141,6 +1151,7 @@ namespace RetroCore.Machines.Sun4m
                 _cpu.State.MemoryPath = this;
                 _cpu.State.FetchWindow = _superSparcCachePath!.FetchWindow;
                 _cpu.State.DataWindow = _superSparcCachePath.DataWindow;
+                _cpu.JitEnabled = true;
                 // Every one of the 16 spaces PA[35:32] can name: a space with nothing built in it
                 // must not answer 0xFF either.
                 for (int space = 0; space < 16; space++)
@@ -2813,6 +2824,7 @@ namespace RetroCore.Machines.Sun4m
                 _serialPrinters.TryConfigure(args[i]);
             }
             if (_sbus == null) return;
+            ConfigureJit(args);
 
             // Last, because a refused card ends this method.
             bool cardsChanged = Screens.ApplyOptions(args, out string? refused);
@@ -2823,6 +2835,21 @@ namespace RetroCore.Machines.Sun4m
             if (refused != null)
             {
                 throw new ArgumentException(refused);
+            }
+        }
+
+        // SS10 / SS20: the option --jit=true|false. Where the computer cannot run generated code, "true"
+        // changes nothing: the machine is the same, only slower.
+        private void ConfigureJit(string[] args)
+        {
+            const string Prefix = "--" + JitOption + "=";
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (!args[i].StartsWith(Prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                string value = args[i].Substring(Prefix.Length).Trim();
+                if (string.Equals(value, "true", StringComparison.OrdinalIgnoreCase)) _cpu.JitEnabled = true;
+                else if (string.Equals(value, "false", StringComparison.OrdinalIgnoreCase)) _cpu.JitEnabled = false;
+                else throw new ArgumentException("sun4m: " + JitOption + " must be true or false, not '" + value + "'.");
             }
         }
 
@@ -2877,7 +2904,9 @@ namespace RetroCore.Machines.Sun4m
         /// </summary>
         public override long Run(int maxInstructions)
         {
-            long executed = RunScheduled(new BoardStep(this), maxInstructions);
+            long executed = _cpu.JitEnabled
+                ? RunScheduledAhead(new BoardStep(this), maxInstructions)
+                : RunScheduled(new BoardStep(this), maxInstructions);
             // Saves the MK48T08 a while after the PROM changed it (SS10 / SS20 only).
             ServiceNonVolatileMemory(executed);
             return executed;
@@ -2939,7 +2968,7 @@ namespace RetroCore.Machines.Sun4m
         }
 
         // One turn of the shared run loop (MachineBase.RunScheduled).
-        private readonly struct BoardStep : IScheduledCpuStep
+        private readonly struct BoardStep : IScheduledCpuRunAhead
         {
             private readonly Sun4mMachine _machine;
 
@@ -2947,6 +2976,21 @@ namespace RetroCore.Machines.Sun4m
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public void Execute() => _machine.Step();
+
+            // As generated code, SS10 / SS20 only. It takes one clock for each instruction and reaches
+            // only the CPU's caches, so no chip sees anything of it until the next one is due. The last
+            // instruction may end on that very clock: the chip then runs behind it, as in Step.
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public int RunAhead(int most)
+            {
+                RetroCore.Machines.Base.Scheduler.DeviceScheduler scheduler = _machine.DeviceScheduler!;
+                long free = scheduler.NextDueTick - scheduler.CurrentTick;
+                // A reset that waited for the debugger to let the CPU go comes with the next Step.
+                if (free <= 0 || _machine._softwareResetPending) return 0;
+                int ran = _machine._cpu.RunGenerated((int)Math.Min(most, free));
+                if (ran != 0) scheduler.ProcessTicks(ran);
+                return ran;
+            }
         }
     }
 }
