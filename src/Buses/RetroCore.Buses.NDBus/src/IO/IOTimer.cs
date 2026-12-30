@@ -62,7 +62,7 @@ namespace RetroCore.Buses.NDBus.IO
         /// Calculate time to cpu ticks
         /// </summary>
         /// <param name="time"></param>
-        /// <param name=""></param>
+        /// <param name="scale">The unit of <paramref name="time"/>.</param>
         /// <returns></returns>
         internal int CalcTimeToTicks(int time, TimeScale scale)
         {
@@ -156,7 +156,7 @@ namespace RetroCore.Buses.NDBus.IO
         /// <summary>
         /// Adjust timer to do callback after ns 'nanoseconds' 
         /// </summary>
-        /// <param name="ms"></param>
+        /// <param name="ns">Nanoseconds from now to the callback.</param>
         /// <param name="param"></param>
         public void AdjustTimerNS(int ns, int param = 0)
         {

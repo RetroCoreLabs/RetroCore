@@ -306,6 +306,7 @@ namespace RetroCore.Buses.NDBus
         /// <param name="proxy"></param>
         /// <param name="maxunits"></param>
         /// <param name="enableDMA"></param>
+        /// <param name="modem">The modem on the line; null when none is given.</param>
         /// <exception cref="Exception"></exception>
         public NDBusHDLC(byte thumbwheel, string proxy, byte maxunits = 1, bool enableDMA = true, IModem? modem = null) : base("HDLC", maxunits)
         {
@@ -1047,9 +1048,9 @@ namespace RetroCore.Buses.NDBus
 
 
             // TransmitterEnable bit 5
-            /// A 1 in this bit will cause the interface to operate in a half duplex mode.
-            /// The request to send (RQTS) (CCITT circuit 1065) signal is not turned ON unless the Signal Detector (SD) (CCITT circuit 109) is off.
-            /// A 0 in this bit will cause the interface to operate in a full duplex mode.
+            // A 1 in this bit will cause the interface to operate in a half duplex mode.
+            // The request to send (RQTS) (CCITT circuit 1065) signal is not turned ON unless the Signal Detector (SD) (CCITT circuit 109) is off.
+            // A 0 in this bit will cause the interface to operate in a full duplex mode.
 
 
             bool c = regs.TransmitterTransferControl.HasFlag(TTCBits.HalfDuplex);

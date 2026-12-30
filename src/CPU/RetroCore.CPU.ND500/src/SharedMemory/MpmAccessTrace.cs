@@ -288,6 +288,7 @@ namespace RetroCore.CPU.ND500.SharedMemory
         /// Requested ring size (kept small by default - "the last ~100"). Rounded UP
         /// to the next power of two so the slot index is a cheap AND, not a modulo.
         /// </param>
+        /// <param name="label">Name of this trace in the text it prints.</param>
         public MpmAccessTrace(int capacity = 128, string? label = null)
         {
             Label = label;

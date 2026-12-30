@@ -22,11 +22,6 @@ namespace RetroCore.Buses.NDBus
         #region Shared Memory Initialization
 
         /// <summary>
-        /// Initialize shared memory RAM accessible by both ND-100 and ND-500
-        /// </summary>
-        /// <param name="startAddress">Physical start address in ND-100 address space</param>
-        /// <param name="size">Size in bytes</param>
-        /// <summary>
         /// The ND-100 context to stamp on a traced shared-memory access: the currently executing
         /// program counter in the low half, the interrupt level in the high half.
         /// </summary>
@@ -123,6 +118,11 @@ namespace RetroCore.Buses.NDBus
             return RetroCore.CPU.ND500.SharedMemory.MpmAccessTrace.WriterUnattributed;
         }
 
+        /// <summary>
+        /// Initialize shared memory RAM accessible by both ND-100 and ND-500
+        /// </summary>
+        /// <param name="startAddress">Physical start address in ND-100 address space</param>
+        /// <param name="size">Size in bytes</param>
         private void InitializeSharedMemory(uint startAddress, uint size)
         {
             // TracingRam (not plain RAM) so the MPM5 access ring buffer can observe

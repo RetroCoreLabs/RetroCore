@@ -59,7 +59,6 @@ namespace RetroCore.Buses.NDBus.HDLC
         /// Set DMA flag, and raise an interrupt on level 12 (TX) 
         /// </summary>
         /// <param name="flag"></param>
-        /// <param name="isTx"></param>
         private void SetTXDMAFlag(TTSBits flag)
         {
             string irq_reason = "";

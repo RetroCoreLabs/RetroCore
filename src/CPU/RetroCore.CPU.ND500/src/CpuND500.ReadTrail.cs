@@ -162,6 +162,9 @@ namespace RetroCore.CPU.ND500
         /// 2026-08-29, where 0xB00127B8 returned the correct 0x3B9ACA00 on most reads and faulted
         /// on exactly one, which was the one the divide used.
         /// </remarks>
+        /// <param name="virtualAddress">The address the access asked for.</param>
+        /// <param name="width">Access width in bytes.</param>
+        /// <param name="isWrite">True for a store, false for a load.</param>
         /// <param name="abortedInstruction">
         /// Whether this failure UNWOUND the instruction rather than handing it a substitute
         /// value. Passed in from the same condition that decides the throw, so the trail cannot

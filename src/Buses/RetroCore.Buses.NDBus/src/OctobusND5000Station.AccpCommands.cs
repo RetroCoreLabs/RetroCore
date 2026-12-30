@@ -292,6 +292,24 @@ namespace RetroCore.Buses.NDBus
             SendMultibyteMessage(Fabric, _accpMessage.Source, replyOmd, sourceOmd: 3, payload);
         }
 
+        /// <summary>
+        /// Send a canned ACCP Messack (status = OK) to the ND-100 on <paramref name="replyOmd"/>.
+        ///
+        /// Per the carves (CARVE-ANSWER-OCTOBUS-ACCP-SELFTEST-CSLOAD-2026-07-18.md +
+        /// CARVE-ANSWER-OCTOBUS-CPU-PRESENCE-2026-07-18.md) the ACCP command library
+        /// answers EVERY OMD-3 command with a multibyte Messack whose leading status /
+        /// ETYPE high byte = MFACK(0). The same all-zero reply satisfies:
+        ///  - the CMSYSPAR presence ACK (sets CPUAVAILABLE.5ALIVE in 5OMBREAD, MP-P2-N500.NPL:3470),
+        ///  - the RTEST/CMRSE 060B self-test poll ("2-byte self-test status = 0 = OK", §5.3.54),
+        ///  - each LOCSD/LOCSM control-store-load message (§5.3.17/18), and
+        ///  - the post-terminate CMALI 037B alive-check (§5.3.26).
+        /// The wire body is [srcOMD, count, payload...]; the requester reads the status/
+        /// ETYPE from the first payload word, so payload[0] (its high byte) must be
+        /// MFACK = 0. The fabric stamps OUR station (70B) as the source, which SINTRAN
+        /// verifies is in FN5DEST..LN5DEST.
+        /// </summary>
+        /// <param name="replyOmd">Reply-to OMD: the command's srcOMD (body[0]) for most
+        /// commands, or the CMSYSPAR S5 field (body[4] = 5OMDNO) for the presence ACK.</param>
         private void SendAccpMessack(int replyOmd)
         {
             if (Fabric == null)

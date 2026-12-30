@@ -69,6 +69,7 @@ namespace RetroCore.CPU.ND500.Servicer
             /// <param name="micfu">MICFU as read before the node was served.</param>
             /// <param name="link">The node's link word.</param>
             /// <param name="served">Whether <see cref="ProcessMessage"/> accepted it.</param>
+            /// <param name="afterSta">N5STA as read after the node was served.</param>
             public void NoteChainVisit(
                 int hop, uint msgBase, ushort sta, ushort micfu, uint link, bool served, ushort afterSta)
             {

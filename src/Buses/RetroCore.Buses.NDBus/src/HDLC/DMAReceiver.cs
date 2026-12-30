@@ -129,7 +129,6 @@ namespace RetroCore.Buses.NDBus.HDLC
         /// Set DMA flag, and raise an interrupt on level 13 (if its RX)
         /// </summary>
         /// <param name="flag"></param>
-        /// <param name="isTx"></param>
         internal void SetRXDMAFlag(RTSBits flag)
         {
 

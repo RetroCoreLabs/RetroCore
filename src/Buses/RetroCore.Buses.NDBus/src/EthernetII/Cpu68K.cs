@@ -208,6 +208,7 @@ namespace RetroCore.Buses.NDBus
         /// Level 7 is a Non-maskable interrupt (NMI) and can't be ignored. Level 1 can be interrupted by any higher level, and level 0 means no interrupts at all (or interrupts are disabled).
         /// </summary>
         /// <param name="interruptLevel"></param>
+        /// <param name="state">True sets the level, false clears it.</param>
         public void InterruptControllerSetInterrupt(byte interruptLevel, bool state = true)
         {
             if (state)
@@ -362,7 +363,7 @@ namespace RetroCore.Buses.NDBus
             InterruptAck iack = new InterruptAck(pendingInterruptLevel);
             iack.VectorNumber = vectorNumber;
 
-            /// Raise event to allow external logic to handle the interrupt
+            // Raise event to allow external logic to handle the interrupt
             if (OnInterruptAck != null)
             {
                 OnInterruptAck(iack);

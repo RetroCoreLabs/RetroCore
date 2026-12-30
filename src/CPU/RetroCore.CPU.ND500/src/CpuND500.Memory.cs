@@ -256,7 +256,6 @@ namespace RetroCore.CPU.ND500
         /// FETCH instruction from ND Memory (ie read memory for execution)
         /// </summary>
         /// <param name="virtualAddress"></param>
-        /// <param name="pt"></param>
         /// <returns></returns>
         public uint FetchVirtualMemory(uint virtualAddress)
         {
@@ -358,7 +357,6 @@ namespace RetroCore.CPU.ND500
         /// READ instruction from ND-500 Memory (ie read memory for data)
         /// </summary>
         /// <param name="virtualAddress"></param>
-        /// <param name="pt"></param>
         /// <returns></returns>
         public uint ReadVirtualMemory(uint virtualAddress)
         {

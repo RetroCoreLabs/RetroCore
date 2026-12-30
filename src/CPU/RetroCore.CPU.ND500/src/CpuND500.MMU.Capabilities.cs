@@ -38,22 +38,6 @@ namespace RetroCore.CPU.ND500
         // <returns>PST entry for the specified PSN</returns>
 
         /// <summary>
-        /// Fetches one physical-segment-table entry, from SINTRAN's real table when
-        /// <see cref="PSTP"/> is set and from the emulator-built array otherwise.
-        /// </summary>
-        /// <param name="psn">Physical segment number (0..8191 - the capability's 13-bit field).</param>
-        /// <param name="isZero">
-        /// True when the raw entry is zero, which the architecture defines as "no mapping".
-        /// </param>
-        /// <returns>The decoded entry.</returns>
-        /// <remarks>
-        /// Entry format, ND-05.009.4 section 4.3 / ND-05.020.01 chapter 6: 4 bytes, bits 30-31 =
-        /// access mode (0 direct, 1 single indexing, 2 double indexing, 3 unused), bits 0-29 =
-        /// physical page number. The emulator-built path cannot report "zero" the same way - its
-        /// entries are constructed, not raw - so it reports zero only for the all-default entry,
-        /// which carries the same meaning.
-        /// </remarks>
-        /// <summary>
         /// TRUE when the guest's Physical Segment Table uses the ND500
         /// layout: <b>16-bit</b> entries on a 2-byte stride, with the index mode
         /// in bits 15-14. FALSE keeps the 32-bit layout (4-byte stride, mode in
@@ -157,6 +141,22 @@ namespace RetroCore.CPU.ND500
         private uint ReadPstPfn(uint psn)
             => Nd500HalfwordTables ? (ReadPstRaw(psn) & 0x3FFFu) : (ReadPstRaw(psn) & 0x3FFFFFFFu);
 
+        /// <summary>
+        /// Fetches one physical-segment-table entry, from SINTRAN's real table when
+        /// <see cref="PSTP"/> is set and from the emulator-built array otherwise.
+        /// </summary>
+        /// <param name="psn">Physical segment number (0..8191 - the capability's 13-bit field).</param>
+        /// <param name="isZero">
+        /// True when the raw entry is zero, which the architecture defines as "no mapping".
+        /// </param>
+        /// <returns>The decoded entry.</returns>
+        /// <remarks>
+        /// Entry format, ND-05.009.4 section 4.3 / ND-05.020.01 chapter 6: 4 bytes, bits 30-31 =
+        /// access mode (0 direct, 1 single indexing, 2 double indexing, 3 unused), bits 0-29 =
+        /// physical page number. The emulator-built path cannot report "zero" the same way - its
+        /// entries are constructed, not raw - so it reports zero only for the all-default entry,
+        /// which carries the same meaning.
+        /// </remarks>
         private PhysicalSegmentTableEntry ReadPstEntry(int psn, out bool isZero)
         {
             if (PSTP != 0 && Nd500HalfwordTables)
@@ -228,6 +228,51 @@ namespace RetroCore.CPU.ND500
         }
 
         /// <summary>
+        /// One flag per (logical segment, program/data) pair: has a shadow-capability fallback for
+        /// that combination already been reported? 32 segments * 2 spaces = 64. Fixed array, no
+        /// allocation and no dictionary lookup on the translate path, which runs on every access.
+        /// </summary>
+        private readonly bool[] _shadowCapabilityReported = new bool[64];
+
+        /// <summary>
+        /// How many times a translation outside segment 1 fell back to the emulator's shadow
+        /// capability table instead of walking SINTRAN's own. Non-zero means some access was
+        /// resolved from a table the guest never wrote - see the report at the fallback site.
+        /// A run that ends with this at zero has translated every non-segment-1 access for real.
+        /// </summary>
+        public long ShadowCapabilityHits => _shadowCapabilityHits;
+        private long _shadowCapabilityHits;
+
+        /// <summary>
+        /// How many address translations OUTSIDE segment 1 were attempted at all - the
+        /// denominator for <see cref="ShadowCapabilityHits"/>. Segment 31 is excluded because
+        /// it is the SINTRAN trampoline and never translates through a capability.
+        /// <para>Read the pair together, never the numerator alone: 0 fallbacks out of a large
+        /// number is a real result, and 0 out of 0 is a run that never exercised the thing.</para>
+        /// </summary>
+        public long NonSegment1Translations => _nonSegment1Translations;
+        private long _nonSegment1Translations;
+
+        /// <summary>
+        /// One line saying what the segment-translation instrument actually observed, phrased so
+        /// it cannot be misread as a pass when nothing was measured.
+        /// </summary>
+        public string SegmentTranslationReport()
+        {
+            if (_nonSegment1Translations == 0)
+                return "NOTHING MEASURED - no address outside segment 1 was translated in this run, "
+                     + "so the shadow-fallback count says nothing either way. Run a program that "
+                     + "lives outside segment 1 (BM-FILERE-B02 is segment 2; LINKER-B01 and "
+                     + "LINKAGE-LOAD-H02 are segment 22).";
+            if (_shadowCapabilityHits == 0)
+                return $"{_nonSegment1Translations} translations outside segment 1, ALL walked "
+                     + "SINTRAN's own tables - no shadow fallbacks.";
+            return $"{_shadowCapabilityHits} of {_nonSegment1Translations} translations outside "
+                 + "segment 1 were resolved from the EMULATOR SHADOW, not SINTRAN's tables - see "
+                 + "the per-segment ND-500 MMU lines for which segment and why.";
+        }
+
+        /// <summary>
         /// Reads a segment's capability out of the GUEST's own capability table, the way the
         /// hardware does, instead of out of the emulator's <see cref="PCBTable"/> shadow.
         /// </summary>
@@ -286,51 +331,6 @@ namespace RetroCore.CPU.ND500
         /// page fault. Diagnostics MUST pass false - a dump that traps would both corrupt the
         /// run it is trying to describe and, since faults throw, abort the caller.
         /// </param>
-        /// <summary>
-        /// One flag per (logical segment, program/data) pair: has a shadow-capability fallback for
-        /// that combination already been reported? 32 segments * 2 spaces = 64. Fixed array, no
-        /// allocation and no dictionary lookup on the translate path, which runs on every access.
-        /// </summary>
-        private readonly bool[] _shadowCapabilityReported = new bool[64];
-
-        /// <summary>
-        /// How many times a translation outside segment 1 fell back to the emulator's shadow
-        /// capability table instead of walking SINTRAN's own. Non-zero means some access was
-        /// resolved from a table the guest never wrote - see the report at the fallback site.
-        /// A run that ends with this at zero has translated every non-segment-1 access for real.
-        /// </summary>
-        public long ShadowCapabilityHits => _shadowCapabilityHits;
-        private long _shadowCapabilityHits;
-
-        /// <summary>
-        /// How many address translations OUTSIDE segment 1 were attempted at all - the
-        /// denominator for <see cref="ShadowCapabilityHits"/>. Segment 31 is excluded because
-        /// it is the SINTRAN trampoline and never translates through a capability.
-        /// <para>Read the pair together, never the numerator alone: 0 fallbacks out of a large
-        /// number is a real result, and 0 out of 0 is a run that never exercised the thing.</para>
-        /// </summary>
-        public long NonSegment1Translations => _nonSegment1Translations;
-        private long _nonSegment1Translations;
-
-        /// <summary>
-        /// One line saying what the segment-translation instrument actually observed, phrased so
-        /// it cannot be misread as a pass when nothing was measured.
-        /// </summary>
-        public string SegmentTranslationReport()
-        {
-            if (_nonSegment1Translations == 0)
-                return "NOTHING MEASURED - no address outside segment 1 was translated in this run, "
-                     + "so the shadow-fallback count says nothing either way. Run a program that "
-                     + "lives outside segment 1 (BM-FILERE-B02 is segment 2; LINKER-B01 and "
-                     + "LINKAGE-LOAD-H02 are segment 22).";
-            if (_shadowCapabilityHits == 0)
-                return $"{_nonSegment1Translations} translations outside segment 1, ALL walked "
-                     + "SINTRAN's own tables - no shadow fallbacks.";
-            return $"{_shadowCapabilityHits} of {_nonSegment1Translations} translations outside "
-                 + "segment 1 were resolved from the EMULATOR SHADOW, not SINTRAN's tables - see "
-                 + "the per-segment ND-500 MMU lines for which segment and why.";
-        }
-
         private bool TryReadGuestCapability(int segment, bool isInstruction, uint virtualAddress,
             out ushort capability, bool raiseFaults = true)
         {

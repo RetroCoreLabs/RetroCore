@@ -157,6 +157,12 @@ namespace RetroCore.CPU.ND500
         private int _ufNext;
 
         /// <summary>
+        /// True only while <c>ExecuteDecodedInstruction</c> is on the stack, which is the only
+        /// place an abort has a frame to unwind to. Set and cleared in CpuND500.Execute.cs.
+        /// </summary>
+        private bool _insideInstructionExecution;
+
+        /// <summary>
         /// Records one uncaught protection fault. Called from every site in
         /// <c>CpuND500.Memory.cs</c> that used to bump the counter inline.
         /// </summary>
@@ -175,12 +181,6 @@ namespace RetroCore.CPU.ND500
         /// each other but shift every other stream's numbering, which is the more expensive
         /// mistake.
         /// </remarks>
-        /// <summary>
-        /// True only while <c>ExecuteDecodedInstruction</c> is on the stack, which is the only
-        /// place an abort has a frame to unwind to. Set and cleared in CpuND500.Execute.cs.
-        /// </summary>
-        private bool _insideInstructionExecution;
-
         private void NoteUncaughtProtectionFault(uint virtualAddress, byte width, bool isWrite)
         {
             UncaughtProtectionFaults++;

@@ -415,6 +415,7 @@ namespace RetroCore.Buses.NDBus.Network
         /// Using Byte Stuffing to ensure that FLAG and ESCAPE bytes are properly escaped.
         /// </summary>
         /// <param name="frame"></param>
+        /// <param name="enableByteStuffing">False puts the bytes between the flags without escaping any.</param>
         /// <returns></returns>
         public byte[] EscapeFrame(byte[] frame, bool enableByteStuffing = true)
         {

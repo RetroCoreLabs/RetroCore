@@ -378,7 +378,7 @@ namespace RetroCore.Buses.NDBus
         /// <summary>
         /// Helper function to be used for delayed Interrupt
         /// </summary>
-        /// <param name="drive"></param>
+        /// <param name="param">The number that was given when the timer was set.</param>
         /// <returns></returns>
         internal bool DelayedIRQ(int param)
         {
@@ -587,12 +587,6 @@ namespace RetroCore.Buses.NDBus
         #region DMA Memory Access
 
         /// <summary>
-        /// Write word to memory via DMA.
-        /// Uses DMABus if available, falls back to events for backward compatibility.
-        /// </summary>
-        /// <param name="coreAddress">Physical word address</param>
-        /// <param name="data">16-bit word to write</param>
-        /// <summary>
         /// Non-zero while a device DMA transfer is in progress on this thread.
         /// </summary>
         /// <remarks>
@@ -606,6 +600,12 @@ namespace RetroCore.Buses.NDBus
         /// </remarks>
         public static int DeviceDmaDepth;
 
+        /// <summary>
+        /// Write word to memory via DMA.
+        /// Uses DMABus if available, falls back to events for backward compatibility.
+        /// </summary>
+        /// <param name="coreAddress">Physical word address</param>
+        /// <param name="data">16-bit word to write</param>
         public void DMAWrite(uint coreAddress, ushort data)
         {
             DeviceDmaDepth++;

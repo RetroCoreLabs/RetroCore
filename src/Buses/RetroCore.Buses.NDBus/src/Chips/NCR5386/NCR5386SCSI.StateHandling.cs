@@ -412,7 +412,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
         /// <summary>
         /// Set DREQ
         /// </summary>
-        /// <param name="v"></param>
+        /// <param name="dreq">True when the chip asks for a data transfer.</param>
         private void set_dreq(bool dreq)
         {
             if (m_dreq_state != dreq)

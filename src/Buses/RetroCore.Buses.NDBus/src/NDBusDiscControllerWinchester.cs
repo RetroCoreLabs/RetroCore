@@ -1474,6 +1474,12 @@ namespace RetroCore.Buses.NDBus
         /// BUGS.md W3); it cannot go on to the next cylinder without a seek, so a transfer
         /// that runs off the arm's cylinder ends in address mismatch.
         /// </summary>
+        /// <param name="disk">The disk to look on.</param>
+        /// <param name="cylinder">Cylinder of the first sector.</param>
+        /// <param name="head">Head of the first sector.</param>
+        /// <param name="sector">The first sector.</param>
+        /// <param name="count">Number of sectors in the transfer.</param>
+        /// <param name="acceptBadTrackFlag">True when control word bit 15 is set: an address field with the bad track flag is accepted.</param>
         /// <param name="found">How many sectors were found before the first one that was not.</param>
         private static bool AddressFieldsFound(WDDisk disk, int cylinder, int head, int sector, int count, bool acceptBadTrackFlag, out int found)
         {

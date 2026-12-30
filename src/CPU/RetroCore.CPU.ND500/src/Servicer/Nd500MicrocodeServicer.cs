@@ -904,6 +904,9 @@ namespace RetroCore.CPU.ND500.Servicer
         /// <summary>The block copies done: direction, addresses, count and the first word moved.</summary>
         public IReadOnlyList<string> CopyLog => _copier.CopyLog;
 
+        /// <summary>How many queue walks ended early because a message had started a process.</summary>
+        public long WalksStoppedAtExecutingCpu;
+
         /// <summary>
         /// Walk a message chain starting at <paramref name="firstMsgByteAddress"/> —
         /// the microcode's MSG_NEXTL loop (017442/017453/017455, pseudocode doc §3.2):
@@ -914,9 +917,6 @@ namespace RetroCore.CPU.ND500.Servicer
         /// message (LINK = -1), so multi-message chains are test-covered only.]
         /// </summary>
         /// <returns>true when at least one message was executed and answered.</returns>
-        /// <summary>How many queue walks ended early because a message had started a process.</summary>
-        public long WalksStoppedAtExecutingCpu;
-
         public bool ProcessChain(uint firstMsgByteAddress)
         {
             lock (_engineLock)

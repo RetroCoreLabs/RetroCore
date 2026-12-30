@@ -208,6 +208,7 @@ namespace RetroCore.Buses.NDBus
         /// </summary>
         /// <param name="thumbwheel">Thumbweel setting TH2</param>
         /// <param name="maxunits">Max SCSI units, default 7 (0-6). Unit #7 is the controller)</param>
+        /// <param name="controllerType">Which ND SCSI card this is.</param>
         /// <param name="clockSpeed">CPU clock speed for time calculation</param>		
         public NDBusDiscControllerSCSI(byte thumbwheel, byte maxunits = 7, SCSIControllerType controllerType = SCSIControllerType.SCSI_3201, int clockSpeed = 40_000_000) : base("SCSI Bus", maxunits)
         {

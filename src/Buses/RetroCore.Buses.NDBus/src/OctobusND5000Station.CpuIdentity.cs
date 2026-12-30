@@ -118,47 +118,6 @@ namespace RetroCore.Buses.NDBus
         }
 
         /// <summary>
-        /// Send a canned ACCP Messack (status = OK) to the ND-100 on <paramref name="replyOmd"/>.
-        ///
-        /// Per the carves (CARVE-ANSWER-OCTOBUS-ACCP-SELFTEST-CSLOAD-2026-07-18.md +
-        /// CARVE-ANSWER-OCTOBUS-CPU-PRESENCE-2026-07-18.md) the ACCP command library
-        /// answers EVERY OMD-3 command with a multibyte Messack whose leading status /
-        /// ETYPE high byte = MFACK(0). The same all-zero reply satisfies:
-        ///  - the CMSYSPAR presence ACK (sets CPUAVAILABLE.5ALIVE in 5OMBREAD, MP-P2-N500.NPL:3470),
-        ///  - the RTEST/CMRSE 060B self-test poll ("2-byte self-test status = 0 = OK", §5.3.54),
-        ///  - each LOCSD/LOCSM control-store-load message (§5.3.17/18), and
-        ///  - the post-terminate CMALI 037B alive-check (§5.3.26).
-        /// The wire body is [srcOMD, count, payload...]; the requester reads the status/
-        /// ETYPE from the first payload word, so payload[0] (its high byte) must be
-        /// MFACK = 0. The fabric stamps OUR station (70B) as the source, which SINTRAN
-        /// verifies is in FN5DEST..LN5DEST.
-        /// </summary>
-        /// <param name="replyOmd">Reply-to OMD: the command's srcOMD (body[0]) for most
-        /// commands, or the CMSYSPAR S5 field (body[4] = 5OMDNO) for the presence ACK.</param>
-        /// <summary>
-        /// Send the microprogram's model/version report to the ND-100 as a TRAP_OCBM multibyte,
-        /// which is what a real ND-5000 does at the end of its post-STAMIC0 INIT sequence
-        /// (CPU_READ @017130 validates model+version, then CPU_AVAIL @017266 / CPU_UNAVA1 @017276
-        /// -> CPU_MESSAGE @017301 -> TRAP_OCBM @016727) [V MICRO-5800-B30.md].
-        ///
-        /// Wire format [V manual ND-05.017.01 "Multibyte Message Description"]:
-        ///   FaultType 202B (0x82) = NotFatal, 203B (0x83) = Fatal, both 6 bytes total;
-        ///   NumberOfBytes = MessageBody + 2, where the 2 are FaultType + ErrorReporter;
-        ///   ErrorReporter 1 = MicroProgram; MessageBody = Current CPUModel (1B),
-        ///   My CPUModel (1B), MicroprogramVersion (2B); SourceCmd = 4.
-        /// The manual labels BOTH codes "Wrong microprogram" - that is a naming artefact. It is
-        /// one model/version report: NotFatal(202B) means the model matched and the version was
-        /// in range ("CPU available"), Fatal(203B) means it did not. We therefore MUST send 202B
-        /// with matching models, or SINTRAN prints "Wrong microprogram" again.
-        ///
-        /// "Current CPUModel" (what the ACCP/backplane reports) and "My CPUModel" (word 7 of the
-        /// loaded control store) are both taken from the image we modelled as loaded, so they are
-        /// equal by construction and the version is necessarily inside its own model's window
-        /// [V CARVE-ANSWER-OCTOBUS-WRONG-MICROPROGRAM-2026-07-19.md]. Addressed to SINTRAN's
-        /// receive OMD (5OMDNO = LSYSPAR word 1 &gt;&gt; 8) exactly like the GIVEINT answer word;
-        /// 5OMBREAD (MP-P2-N500.NPL:3459-3511) decodes it and sets 5ALIVE.
-        /// </summary>
-        /// <summary>
         /// Trace how the CPU model we hand the ACCP was derived from the loaded control store.
         /// Enabled with DEBUGTRACE 2 (Logger.LogLevel.Device) like all other station tracing.
         ///
@@ -249,6 +208,29 @@ namespace RetroCore.Buses.NDBus
                     + $" csWord1=0x{ReadCsHalfword(1, 7):X4} version=0x{version:X4}");
         }
 
+        /// <summary>
+        /// Send the microprogram's model/version report to the ND-100 as a TRAP_OCBM multibyte,
+        /// which is what a real ND-5000 does at the end of its post-STAMIC0 INIT sequence
+        /// (CPU_READ @017130 validates model+version, then CPU_AVAIL @017266 / CPU_UNAVA1 @017276
+        /// -> CPU_MESSAGE @017301 -> TRAP_OCBM @016727) [V MICRO-5800-B30.md].
+        ///
+        /// Wire format [V manual ND-05.017.01 "Multibyte Message Description"]:
+        ///   FaultType 202B (0x82) = NotFatal, 203B (0x83) = Fatal, both 6 bytes total;
+        ///   NumberOfBytes = MessageBody + 2, where the 2 are FaultType + ErrorReporter;
+        ///   ErrorReporter 1 = MicroProgram; MessageBody = Current CPUModel (1B),
+        ///   My CPUModel (1B), MicroprogramVersion (2B); SourceCmd = 4.
+        /// The manual labels BOTH codes "Wrong microprogram" - that is a naming artefact. It is
+        /// one model/version report: NotFatal(202B) means the model matched and the version was
+        /// in range ("CPU available"), Fatal(203B) means it did not. We therefore MUST send 202B
+        /// with matching models, or SINTRAN prints "Wrong microprogram" again.
+        ///
+        /// "Current CPUModel" (what the ACCP/backplane reports) and "My CPUModel" (word 7 of the
+        /// loaded control store) are both taken from the image we modelled as loaded, so they are
+        /// equal by construction and the version is necessarily inside its own model's window
+        /// [V CARVE-ANSWER-OCTOBUS-WRONG-MICROPROGRAM-2026-07-19.md]. Addressed to SINTRAN's
+        /// receive OMD (5OMDNO = LSYSPAR word 1 &gt;&gt; 8) exactly like the GIVEINT answer word;
+        /// 5OMBREAD (MP-P2-N500.NPL:3459-3511) decodes it and sets 5ALIVE.
+        /// </summary>
         private void SendMicroprogramModelReport()
         {
             if (Fabric == null || !HaveControlStore)

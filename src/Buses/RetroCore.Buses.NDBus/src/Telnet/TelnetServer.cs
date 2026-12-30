@@ -371,7 +371,6 @@ namespace RetroCore.Buses.NDBus.Telnet
         /// <summary>
         /// Disconnect client
         /// </summary>
-        /// <param name="connection"></param>
         private void RemoveConnection()
         {
             if (clientSocket != null)

@@ -52,6 +52,7 @@ namespace RetroCore.Buses.NDBus.Memory
         /// </summary>
         /// <param name="address"></param>
         /// <param name="data">Return -1 if error</param>
+        /// <param name="size">Width of the transfer.</param>
         public delegate bool ReadDMADelegate(uint address, out uint data, DMA_SIZE size);
 
         /// <summary>
@@ -61,6 +62,7 @@ namespace RetroCore.Buses.NDBus.Memory
         /// </summary>
         /// <param name="address"></param>
         /// <param name="data">Can be word or byte depending on architecture</param>
+        /// <param name="size">Width of the transfer.</param>
         public delegate bool WriteDMADelegate(uint address, uint data, DMA_SIZE size);
 
         // Hooked by the Ethernet II card. Nothing raises them: the LANCE model does its DMA

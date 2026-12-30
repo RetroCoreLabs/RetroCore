@@ -949,6 +949,12 @@ namespace RetroCore.CPU.ND500
         /// page tables -> physical address. Shared by the ordinary virtual-address path and by
         /// the RPHS/WPHS physical-segment path, which differ only in HOW they obtain the PSN.
         /// </summary>
+        /// <param name="psn">Physical segment number.</param>
+        /// <param name="L1_index">Index into the first level page table.</param>
+        /// <param name="L2_index">Index into the second level page table.</param>
+        /// <param name="offset">Byte offset in the page.</param>
+        /// <param name="isWrite">True for a write.</param>
+        /// <param name="isInstruction">True for an instruction fetch.</param>
         /// <param name="reportAddress">Address quoted in fault messages and passed to the fault triggers.</param>
         /// <param name="reportSegment">Logical segment for fault messages; -1 when none was involved.</param>
         /// <param name="reportCapability">Capability for fault messages; 0 when none was involved.</param>

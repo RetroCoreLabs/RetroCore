@@ -198,7 +198,6 @@ namespace RetroCore.Buses.NDBus.Network
         /// Send data (if there is)
         /// Returns FALSE if something bad happened and connection needs to close
         /// </summary>
-        /// <param name="textEncoding"></param>
         /// <returns></returns>
         internal bool ExecuteTcpSend()
         {
@@ -468,7 +467,6 @@ namespace RetroCore.Buses.NDBus.Network
         /// <summary>
         /// 
         /// </summary>
-        /// <param name="textEncoding"></param>
         /// <returns></returns>
         internal bool ExecuteTcpTryReceive()
         {
@@ -986,7 +984,7 @@ namespace RetroCore.Buses.NDBus.Network
         /// <summary>
         /// Send char-text via a ConnectionState object based on connectionID
         /// </summary>
-        /// <param name="connectionID"></param>
+        /// <param name="deviceReferenceID">Number of the device the client is attached to.</param>
         /// <param name="data"></param>
         /// <returns></returns>
         public bool SendData(int deviceReferenceID, char data)
@@ -1003,7 +1001,7 @@ namespace RetroCore.Buses.NDBus.Network
         /// <summary>
         /// Send string-text via a ConnectionState object based on connectionID
         /// </summary>
-        /// <param name="connectionID"></param>
+        /// <param name="deviceReferenceID">Number of the device the client is attached to.</param>
         /// <param name="data"></param>
         public void SendData(int deviceReferenceID, string data)
         {

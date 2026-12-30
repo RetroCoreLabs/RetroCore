@@ -222,17 +222,6 @@ namespace RetroCore.CPU.ND500
             return dataPfn;
         }
 
-        /// <summary>
-        /// Allocate the missing page behind a faulting address, if it lies in a growable segment.
-        /// </summary>
-        /// <param name="virtualAddress">The address that faulted.</param>
-        /// <param name="domain">Domain whose tables were being walked.</param>
-        /// <returns>True when a page was mapped and the access should be retried.</returns>
-        /// <remarks>
-        /// This is what makes a connected output file grow as the program writes past its current
-        /// extent - the ND linker writes ~4.2 MB into a segment it connected while the file was
-        /// empty.
-        /// </remarks>
         // ── THE GROW-ATTEMPT RING ────────────────────────────────────────────────────────
         //
         // WHY, 2026-08-29. The report printed `calls=41 ok=1 noSlot=40` and ONE `lastMiss`
@@ -258,6 +247,11 @@ namespace RetroCore.CPU.ND500
         private int _grNext;
 
         /// <summary>Records one <see cref="GrowSegmentOnFault"/> attempt and how it ended.</summary>
+        /// <param name="virtualAddress">The address that faulted.</param>
+        /// <param name="domain">Domain whose tables were being walked.</param>
+        /// <param name="segment">Logical segment number of the address.</param>
+        /// <param name="l1Index">Index into the first level page table.</param>
+        /// <param name="l2Index">Index into the second level page table.</param>
         /// <param name="outcome">0 = no slot registered, 1 = grown, 2 = slot found but mapping failed.</param>
         private void NoteGrowAttempt(uint virtualAddress, byte domain, uint segment, uint l1Index, uint l2Index, byte outcome)
         {
@@ -284,6 +278,17 @@ namespace RetroCore.CPU.ND500
             _grNext++;
         }
 
+        /// <summary>
+        /// Allocate the missing page behind a faulting address, if it lies in a growable segment.
+        /// </summary>
+        /// <param name="virtualAddress">The address that faulted.</param>
+        /// <param name="domain">Domain whose tables were being walked.</param>
+        /// <returns>True when a page was mapped and the access should be retried.</returns>
+        /// <remarks>
+        /// This is what makes a connected output file grow as the program writes past its current
+        /// extent - the ND linker writes ~4.2 MB into a segment it connected while the file was
+        /// empty.
+        /// </remarks>
         private bool GrowSegmentOnFault(uint virtualAddress, byte domain)
         {
             uint segment = (virtualAddress >> SGSHIFT) & 0x1F;

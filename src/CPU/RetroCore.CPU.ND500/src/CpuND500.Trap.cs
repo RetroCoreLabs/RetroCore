@@ -449,17 +449,6 @@ namespace RetroCore.CPU.ND500
         }
 
         /// <summary>
-        /// Raise a trap condition in the ND-500 CPU
-        /// This sets the status bit and checks if the trap is enabled
-        /// For non-ignorable and fatal traps, throws CPUException immediately
-        /// Reference: ND-500 Reference Manual, Chapter 6
-        /// </summary>
-        /// <param name="trap">The trap condition to raise</param>
-        /// <param name="trapAddress">Address where trap occurred (usually PC)</param>
-        /// <param name="dataAddress">Optional data address related to trap</param>
-        /// <param name="description">Human-readable description of trap</param>
-        /// <exception cref="CPUException">Thrown for non-ignorable and fatal traps</exception>
-        /// <summary>
         /// Nesting depth of trap dispatch. Non-zero means we are already handling a trap, so a
         /// further trap is a DOUBLE FAULT and must not re-enter the dispatch path.
         /// </summary>
@@ -691,6 +680,17 @@ namespace RetroCore.CPU.ND500
         /// </summary>
         public bool DeliverTrapFaultInfo { get; set; }
 
+        /// <summary>
+        /// Raise a trap condition in the ND-500 CPU
+        /// This sets the status bit and checks if the trap is enabled
+        /// For non-ignorable and fatal traps, throws CPUException immediately
+        /// Reference: ND-500 Reference Manual, Chapter 6
+        /// </summary>
+        /// <param name="trap">The trap condition to raise</param>
+        /// <param name="trapAddress">Address where trap occurred (usually PC)</param>
+        /// <param name="dataAddress">Optional data address related to trap</param>
+        /// <param name="description">Human-readable description of trap</param>
+        /// <exception cref="CPUException">Thrown for non-ignorable and fatal traps</exception>
         public void RaiseTrap(TrapCondition trap, uint trapAddress = 0, uint dataAddress = 0, string description = "")
         {
             if (_trapDispatchDepth > 0)
@@ -1978,18 +1978,18 @@ namespace RetroCore.CPU.ND500
             TrapHandlerMissing(context.TrappingPC, GetTrapNumber(context.TrapCondition));
         }
 
-        /// <summary>
-        /// Save the pending CALL/ENT* sequence-interlock state into the trap context on
-        /// dispatch, then clear the live global so the handler starts with a clean interlock.
-        /// </summary>
-        /// <param name="pcb">Process control block that owns the trap context being built.</param>
-        /// <remarks>
-        /// This is the C# side of the microcode-adjudicated fix (MICRO-5800-B30): the sequence
-        /// state lives in the trap-saved IDU status (C,SEQ carried by ENTT1 @014042), so it must
-        /// be saved-and-restored across trap-and-restart rather than left as a naked global that
-        /// the kernel handler's own CALL/ENT* pairs would trample - which produced a FALSE ISE
-        /// on the resumed ENT* after a page fault during the callee's entry instruction.
-        /// </remarks>
+        // <summary>
+        // Save the pending CALL/ENT* sequence-interlock state into the trap context on
+        // dispatch, then clear the live global so the handler starts with a clean interlock.
+        // </summary>
+        // <param name="pcb">Process control block that owns the trap context being built.</param>
+        // <remarks>
+        // This is the C# side of the microcode-adjudicated fix (MICRO-5800-B30): the sequence
+        // state lives in the trap-saved IDU status (C,SEQ carried by ENTT1 @014042), so it must
+        // be saved-and-restored across trap-and-restart rather than left as a naked global that
+        // the kernel handler's own CALL/ENT* pairs would trample - which produced a FALSE ISE
+        // on the resumed ENT* after a page fault during the callee's entry instruction.
+        // </remarks>
         private const int TrapSeqRing = 16;
         private const int TrapSeqMaxArg = 256;
 

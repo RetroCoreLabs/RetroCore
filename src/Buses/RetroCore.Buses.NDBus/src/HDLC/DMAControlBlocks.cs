@@ -377,7 +377,9 @@ namespace RetroCore.Buses.NDBus.HDLC
         /// ==>  If the DMA processor reaches the NEW LIST POINTER and than Full Receiver Block, a LIST EMPTY interrupt is generated.
         /// 
         /// </summary>
-        /// <param name="address"></param>
+        /// <param name="list_pointer">Address of the first block of the list.</param>
+        /// <param name="offset">Number of the block in the list, counted from 0.</param>
+        /// <param name="isRX">True for the receiver list, false for the transmitter list.</param>
         /// <returns></returns>
         internal DCB LoadBufferDescription(uint list_pointer, ushort offset, bool isRX = false)
         {
@@ -521,7 +523,7 @@ namespace RetroCore.Buses.NDBus.HDLC
         /// <summary>
         /// Read next byte via DMA from ND-100 memory
         /// </summary>
-        /// <param name="description">Buffer description keeping all neccesary meta-information</param>
+        /// <param name="isRx">True to use the buffer description of the receiver, false that of the transmitter.</param>
         /// <returns>byte of data read from ND-100 memory</returns>
         internal byte ReadNextByteDMA(bool isRx = true)
         {
@@ -576,8 +578,8 @@ namespace RetroCore.Buses.NDBus.HDLC
         /// <summary>
         /// Write next byte via DMA to ND-100 memory (which is WORD size)
         /// </summary>
-        /// <param name="description">Buffer description keeping all neccesary meta-information</param>
         /// <param name="data">Byte of data to write to ND-100 word memory</param>
+        /// <param name="isRx">True to use the buffer description of the receiver, false that of the transmitter.</param>
         internal void WriteNextByteDMA(byte data, bool isRx = true)
         {
             ushort dma_write_data;

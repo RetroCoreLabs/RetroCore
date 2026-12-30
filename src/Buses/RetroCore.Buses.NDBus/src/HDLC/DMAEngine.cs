@@ -259,16 +259,16 @@ namespace RetroCore.Buses.NDBus.HDLC
         /// </summary>
         private void CommandDeviceClear()
         {
-            /// Recommended program for Device Clear is:
-            ///
-            /// SAA 0 % A register = 0
-            /// IOXGP + 11 (octal) % Write Receiver Transfer Control
-            /// BSET ONE 50 DA % A register = 40(octal)
-            /// IOX GP + 11 (octal) % Device Clear to Data Module
-            /// IOX GP + 17 (octal) % Device Clear to DMA Module
-            /// The Device Clear sequence as described above will stop all data transfers to and
-            /// from the interface and it can be used at any time. Device Clear will clear all
-            /// interrupts from the interface and a dialed up modem connection will be broken.
+            // Recommended program for Device Clear is:
+            //
+            // SAA 0 % A register = 0
+            // IOXGP + 11 (octal) % Write Receiver Transfer Control
+            // BSET ONE 50 DA % A register = 40(octal)
+            // IOX GP + 11 (octal) % Device Clear to Data Module
+            // IOX GP + 17 (octal) % Device Clear to DMA Module
+            // The Device Clear sequence as described above will stop all data transfers to and
+            // from the interface and it can be used at any time. Device Clear will clear all
+            // interrupts from the interface and a dialed up modem connection will be broken.
 
 
             regs.Clear();
@@ -288,31 +288,31 @@ namespace RetroCore.Buses.NDBus.HDLC
         {
 
 
-            /// The Initialize sequence uses 7 locations in memory. The contents of the locations are:
-            ///
-            ///		1.Parameter Control Reg.	(8 least significant bits)
-            ///		2.Sync/Address Register		(8 least significant bits)
-            ///		3.Character Length			(8 least significant bits)
-            ///		4.Displacement 1			(No.of bytes, first block in frame)
-            ///		5.Displacement 2			(No.of bytes, other blocks in frame)
-            ///		6.Max.Rec.Block Length(No.of bytes, including displacement)
-            ///		7.Checksum(102164 is written back from interface
-            ///
-            /// The content of the 3 first locations are written into the Data Module and the
-            /// mapping of the control bits are described in data sheets for SMC COM 5025 and
-            /// Signetics MPCC 2652.
-            ///
-            /// Displacement 1 is the number of free bytes reserved at the
-            /// beginning of each buffer containing the start of a message(Frame).
-            ///
-            /// Displacement 2 is the number of free bytes reserved at the beginning of each buffer which
-            /// does not contain the start of a message(Frame).
-            ///
-            /// Maximum Receiver Block Length is the total number of bytes in a receiver buffer, including displacement.
-            ///
-            /// The Checksum written back from the interface may be used as a control.
-            ///
-            /// The interface should not be used in DMA mode if this checksum is wrong.
+            // The Initialize sequence uses 7 locations in memory. The contents of the locations are:
+            //
+            //		1.Parameter Control Reg.	(8 least significant bits)
+            //		2.Sync/Address Register		(8 least significant bits)
+            //		3.Character Length			(8 least significant bits)
+            //		4.Displacement 1			(No.of bytes, first block in frame)
+            //		5.Displacement 2			(No.of bytes, other blocks in frame)
+            //		6.Max.Rec.Block Length(No.of bytes, including displacement)
+            //		7.Checksum(102164 is written back from interface
+            //
+            // The content of the 3 first locations are written into the Data Module and the
+            // mapping of the control bits are described in data sheets for SMC COM 5025 and
+            // Signetics MPCC 2652.
+            //
+            // Displacement 1 is the number of free bytes reserved at the
+            // beginning of each buffer containing the start of a message(Frame).
+            //
+            // Displacement 2 is the number of free bytes reserved at the beginning of each buffer which
+            // does not contain the start of a message(Frame).
+            //
+            // Maximum Receiver Block Length is the total number of bytes in a receiver buffer, including displacement.
+            //
+            // The Checksum written back from the interface may be used as a control.
+            //
+            // The interface should not be used in DMA mode if this checksum is wrong.
 
 
             uint dma_address = regs.DMA_Address;

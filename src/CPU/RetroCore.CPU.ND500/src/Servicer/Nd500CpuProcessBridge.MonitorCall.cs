@@ -566,6 +566,7 @@ namespace RetroCore.CPU.ND500.Servicer
         /// <param name="sb">Line being built.</param>
         /// <param name="label">Short prefix naming which argument, and whether direct or followed.</param>
         /// <param name="address">Candidate ND-500 virtual address of the text.</param>
+        /// <param name="allowLow">True also takes addresses below segment 1, down to 0x40.</param>
         private void AppendStringIfAny(System.Text.StringBuilder sb, string label, uint address, bool allowLow = false)
         {
             // Segment 1 of the domain lives at 0x08000000; anything outside that neighbourhood

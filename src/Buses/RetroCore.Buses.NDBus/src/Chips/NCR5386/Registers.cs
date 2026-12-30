@@ -270,7 +270,6 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
         /// <summary>
         /// Get TransferCounter MSB
         /// </summary>
-        /// <param name="b"></param>
         public byte GetTransferCounterMSB()
         {
             return (byte)((TransferCounter >> 16) & 0xFF);
@@ -279,7 +278,6 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
         /// <summary>
         /// Get TransferCounter Middle Byte
         /// </summary>
-        /// <param name="b"></param>
         public byte GetTransferCounterMIB()
         {
             return (byte)((TransferCounter >> 8) & 0xFF);
@@ -287,7 +285,6 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
         /// <summary>
         /// Get TransferCounter LSB
         /// </summary>
-        /// <param name="b"></param>
         public byte GetTransferCounterLSB()
         {
             return (byte)(TransferCounter & 0xFF);

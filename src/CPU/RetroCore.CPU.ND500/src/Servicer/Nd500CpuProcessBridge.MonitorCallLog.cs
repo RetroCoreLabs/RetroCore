@@ -308,21 +308,21 @@ namespace RetroCore.CPU.ND500.Servicer
         private const uint SwapperFnCellVirtual = 0x080240B0;   // 0o440260, SINTRAN writes here
         private const uint SwapperDispatchCellVirtual = 0x080240B8; // 0o440270, jumpg indexes on this
 
-        /// <summary>
-        /// Append the swapper's work-order cells to a log line.
-        /// <para>
-        /// Uses the INSPECTION translate/read path, never <c>ReadVirtualMemory32</c>: a diagnostic
-        /// must not be able to raise a page fault and change the run it is measuring. An operand
-        /// that will not translate prints "unmapped" rather than throwing - and "unmapped" is
-        /// itself information, because these cells only mean anything while the SWAPPER (process 0)
-        /// is the mapped process. Read them while the domain is mapped and you are reading the
-        /// DOMAIN's memory at that address, which is a different thing entirely.
-        /// </para>
-        /// </summary>
-        /// <param name="msgByteAddress">The message these cells belong with, or 0 when not known.
-        /// X5CPU comes from the MESSAGE, not from <c>regs.CED</c> - CED is the current execution
-        /// DOMAIN and X5CPU is the PROCESS number, and conflating them would mislabel every line
-        /// the moment the two diverge.</param>
+        // <summary>
+        // Append the swapper's work-order cells to a log line.
+        // <para>
+        // Uses the INSPECTION translate/read path, never <c>ReadVirtualMemory32</c>: a diagnostic
+        // must not be able to raise a page fault and change the run it is measuring. An operand
+        // that will not translate prints "unmapped" rather than throwing - and "unmapped" is
+        // itself information, because these cells only mean anything while the SWAPPER (process 0)
+        // is the mapped process. Read them while the domain is mapped and you are reading the
+        // DOMAIN's memory at that address, which is a different thing entirely.
+        // </para>
+        // </summary>
+        // <param name="msgByteAddress">The message these cells belong with, or 0 when not known.
+        // X5CPU comes from the MESSAGE, not from <c>regs.CED</c> - CED is the current execution
+        // DOMAIN and X5CPU is the PROCESS number, and conflating them would mislabel every line
+        // the moment the two diverge.</param>
         // ─────────────────────────────────────────────────────────────────────
         // TABLE A - the swapper's per-segment descriptor array.
         //

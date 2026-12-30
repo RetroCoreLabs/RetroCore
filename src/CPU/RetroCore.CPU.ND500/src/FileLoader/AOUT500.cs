@@ -351,7 +351,10 @@ namespace RetroCore.CPU.ND500.FileLoader
         /// <param name="fname">Path to a.out file</param>
         /// <param name="systemBus">System bus for memory access</param>
         /// <param name="baseAddress">Base address to load text segment (default: 0)</param>
-        /// <param name="displayOptions">Optional display flags: H=hex dump, D=symbols, R=relocations, S=strings (e.g., "HDRS" or "H D R S")</param>
+        /// <param name="dumpHex">Show a hex dump.</param>
+        /// <param name="showSymbols">Show the symbols.</param>
+        /// <param name="showRelocs">Show the relocations.</param>
+        /// <param name="showStrings">Show the strings.</param>
         /// <returns>True if successful, false on error</returns>
         public bool LoadAOUT(string fname, ISystemBus systemBus, uint baseAddress = 0, bool dumpHex=false, bool showSymbols=false, bool showRelocs=false, bool showStrings=false)
         {

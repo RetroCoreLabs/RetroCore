@@ -1887,7 +1887,7 @@ namespace RetroCore.Buses.NDBus
         }
 
         /// <summary>Where a message received on the card's server port goes, from the XFRRE reply
-        /// (<paramref name="mesad"/> = message handle, <paramref name="nbytes"/> = its length) and the XROUT
+        /// (<c>mesad</c> = message handle, <c>nbytes</c> = its length) and the XROUT
         /// header word left in the receive buffer (byte 0 = serial number, byte 1 = service or status).</summary>
         internal enum PortLetterKind { Empty, RouteDefine, ConnectLetter, StartNetRecord, ServerParams, Drain }
 

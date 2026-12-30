@@ -18,13 +18,6 @@ namespace RetroCore.CPU.ND500
     public partial class CpuND500
     {
         /// <summary>
-        /// Stop the CPU with a reason that is ALWAYS logged.
-        /// Use this instead of directly setting stopMode to ensure visibility.
-        /// </summary>
-        /// <param name="mode">The stop mode to set</param>
-        /// <param name="reason">Human-readable reason for stopping</param>
-        /// <param name="faultingPC">The actual PC where the fault occurred (before any increment)</param>
-        /// <summary>
         /// The reason an opcode is listed in ND-05.009.4 but not built, or null.
         /// </summary>
         /// <remarks>
@@ -40,6 +33,7 @@ namespace RetroCore.CPU.ND500
         /// W PLCCN FFFDH is decoded with the manual's two operands (Plccn.cs); its third operand is
         /// just as unknown. The same list is in nd500x src/cpu/cpu_instr.c not_built_reason.
         /// </remarks>
+        /// <param name="opcode">The whole operation code, prefix byte included.</param>
         private static string NotBuiltReason(int opcode)
         {
             switch (opcode)
@@ -59,6 +53,13 @@ namespace RetroCore.CPU.ND500
             }
         }
 
+        /// <summary>
+        /// Stop the CPU with a reason that is ALWAYS logged.
+        /// Use this instead of directly setting stopMode to ensure visibility.
+        /// </summary>
+        /// <param name="mode">The stop mode to set</param>
+        /// <param name="reason">Human-readable reason for stopping</param>
+        /// <param name="faultingPC">The actual PC where the fault occurred (before any increment)</param>
         private void StopCpuWithReason(StopMode mode, string reason, uint faultingPC)
         {
             // Stop mode, reason and faulting address are on the CPU class in this repository.
@@ -147,9 +148,6 @@ namespace RetroCore.CPU.ND500
             }
         }
 
-        /// <summary>
-        /// Tick one clock cycle in the CPU - unsafe version that can throw CPUException
-        /// </summary>
         // ── Instruction trace ring (opt-in diagnostic) ──
         // A crash reports one PC. That is enough to see WHERE a process died and useless for
         // seeing HOW it got there - which instruction computed the bad operand, what the base
@@ -653,6 +651,9 @@ namespace RetroCore.CPU.ND500
             _traceOp[slot] = opcode;
         }
 
+        /// <summary>
+        /// Tick one clock cycle in the CPU - unsafe version that can throw CPUException
+        /// </summary>
         private void TickCpuUnsafe()
         {
             // A process the bridge has just made active takes a trap that is already pending and

@@ -756,8 +756,6 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
         internal void InitiateResetSCSIBus()
         {
             if (scsi_bus is null) return;
-            /// <param name="mask"></param>
-            ///
             scsi_bus.ControlWrite(scsi_refid, 0, SCSIControl.S_ALL); // clear all
             scsi_bus.ControlWrite(scsi_refid, SCSIControl.S_RST, SCSIControl.S_RST);
             scsi_bus.ControlWrite(scsi_refid, 0, SCSIControl.S_ALL); // clear all

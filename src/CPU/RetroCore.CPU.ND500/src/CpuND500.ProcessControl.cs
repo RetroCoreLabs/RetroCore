@@ -453,71 +453,6 @@ namespace RetroCore.CPU.ND500
         }
 
         /// <summary>
-        /// DIAGNOSTIC: print WHERE the capability walk looks for a segment's program capability,
-        /// beside WHAT is actually stored at ND-500 physical 0, so the two can be compared.
-        /// </summary>
-        /// <param name="segment">Logical segment number to resolve, 0-31.</param>
-        /// <returns>A multi-line report; never throws.</returns>
-        /// <remarks>
-        /// <para><b>Why both halves are printed together</b></para>
-        /// T4 (standoff 268) turns on one question: real SINTRAN sends a 256-byte PHYSWR whose
-        /// payload begins <c>pc[0]=0x0000 pc[1]=0x000B</c>, and the MMU still reports
-        /// "capability is ZERO - segment 1 is not in domain 0". Either the walk lands somewhere
-        /// other than where that block was stored, or the block was stored somewhere other than
-        /// where SINTRAN meant. Printing only one side settles neither - the address the walk
-        /// computes and the bytes at physical 0 have to appear in the same report.
-        /// <para>
-        /// The walk mirrors TryReadGuestCapability exactly: PST entry for the process segment
-        /// PS, then <c>CED*256 + (program ? 0 : 64) + segment*2</c> inside it. If that ever
-        /// diverges from the real routine this report becomes a second implementation to keep in
-        /// step - which is why it recomputes rather than caching, and why it prints every
-        /// intermediate value instead of a verdict.
-        /// </para>
-        /// </remarks>
-        /// <summary>
-        /// Resolves a PHYSICAL SEGMENT number plus a byte offset inside it to an ND-500 physical
-        /// byte address, using the same physical segment table the MMU walks.
-        /// </summary>
-        /// <param name="physicalSegment">Physical segment number, as carried in a message MSWMC field.</param>
-        /// <param name="offsetInSegment">Byte offset inside that segment.</param>
-        /// <param name="nd500PhysicalByteAddress">Resolved ND-500 physical byte address.</param>
-        /// <returns>False when there is no physical segment table, or the entry is zero.</returns>
-        /// <remarks>
-        /// <para><b>Why this lives on the CPU and not in the servicer</b></para>
-        /// The physical segment table entry is a DIFFERENT WIDTH on the two generations - a
-        /// halfword with the mode in bits 15-14 on the ND-500, a full word on the ND-5000 - and
-        /// <see cref="ReadPstEntry"/> is the one place that knows which. A second decoder in the
-        /// message servicer would be a second thing to keep in step, and this project has already
-        /// paid for exactly that with the 6+10+11 versus 7+9+11 page-table split.
-        /// <para>
-        /// Needed because PHYSRD/PHYSWR are segment-relative on BOTH transports: the message
-        /// carries the segment in MSWMC and the offset in N500A, and the B30 microcode's own
-        /// handler at 011453B walks the table (011460 -&gt; 007771, DP = PSTbase + segment*2)
-        /// before transferring. The octobus copy path used to ignore MSWMC and treat the offset
-        /// as a raw physical address, which put the whole domain information table 0xD9000 bytes
-        /// away from where the capability walk reads it. [standoff 269]
-        /// </para>
-        /// </remarks>
-        /// <summary>
-        /// DIAGNOSTIC: dump the named tail fields of a process control block (the domain
-        /// information table entry) at an ND-500 physical base address.
-        /// </summary>
-        /// <param name="nd500PhysBase">ND-500 physical byte address of the 256-byte block.</param>
-        /// <returns>One line naming every field; never throws.</returns>
-        /// <remarks>
-        /// The offsets are the verified layout (standoff 115, corroborated by the NDIX
-        /// <c>struct pcb</c>): trap enables and limits from 0x96, with 0xBA and 0xBB the only
-        /// single-BYTE fields in the span and 0xC8 the first byte past it.
-        /// <para>
-        /// Needed because the domain stops on "ENTS stack overflow", whose test is
-        /// <c>newB + demand &gt;= TOS</c> - so a TOS of zero overflows on any frame at all. TOS,
-        /// LL and HL live at 0xBC, 0xC0 and 0xC4 of this block, and SINTRAN writes the block
-        /// twice: twelve four-byte transfers and then a 256-byte one that covers all of them.
-        /// Only the last one counts, and the copy trace prints just its first word - so what
-        /// those three fields actually hold has never been read. Read them, do not infer them.
-        /// </para>
-        /// </remarks>
-        /// <summary>
         /// DIAGNOSTIC: dump the process control block belonging to the process whose context block
         /// is at the given address, resolving its process segment through the physical segment table.
         /// </summary>
@@ -549,6 +484,25 @@ namespace RetroCore.CPU.ND500
             }
         }
 
+        /// <summary>
+        /// DIAGNOSTIC: dump the named tail fields of a process control block (the domain
+        /// information table entry) at an ND-500 physical base address.
+        /// </summary>
+        /// <param name="nd500PhysBase">ND-500 physical byte address of the 256-byte block.</param>
+        /// <returns>One line naming every field; never throws.</returns>
+        /// <remarks>
+        /// The offsets are the verified layout (standoff 115, corroborated by the NDIX
+        /// <c>struct pcb</c>): trap enables and limits from 0x96, with 0xBA and 0xBB the only
+        /// single-BYTE fields in the span and 0xC8 the first byte past it.
+        /// <para>
+        /// Needed because the domain stops on "ENTS stack overflow", whose test is
+        /// <c>newB + demand &gt;= TOS</c> - so a TOS of zero overflows on any frame at all. TOS,
+        /// LL and HL live at 0xBC, 0xC0 and 0xC4 of this block, and SINTRAN writes the block
+        /// twice: twelve four-byte transfers and then a 256-byte one that covers all of them.
+        /// Only the last one counts, and the copy trace prints just its first word - so what
+        /// those three fields actually hold has never been read. Read them, do not infer them.
+        /// </para>
+        /// </remarks>
         public string DumpPcbTail(uint nd500PhysBase)
         {
             try
@@ -578,6 +532,30 @@ namespace RetroCore.CPU.ND500
             }
         }
 
+        /// <summary>
+        /// Resolves a PHYSICAL SEGMENT number plus a byte offset inside it to an ND-500 physical
+        /// byte address, using the same physical segment table the MMU walks.
+        /// </summary>
+        /// <param name="physicalSegment">Physical segment number, as carried in a message MSWMC field.</param>
+        /// <param name="offsetInSegment">Byte offset inside that segment.</param>
+        /// <param name="nd500PhysicalByteAddress">Resolved ND-500 physical byte address.</param>
+        /// <returns>False when there is no physical segment table, or the entry is zero.</returns>
+        /// <remarks>
+        /// <para><b>Why this lives on the CPU and not in the servicer</b></para>
+        /// The physical segment table entry is a DIFFERENT WIDTH on the two generations - a
+        /// halfword with the mode in bits 15-14 on the ND-500, a full word on the ND-5000 - and
+        /// <see cref="ReadPstEntry"/> is the one place that knows which. A second decoder in the
+        /// message servicer would be a second thing to keep in step, and this project has already
+        /// paid for exactly that with the 6+10+11 versus 7+9+11 page-table split.
+        /// <para>
+        /// Needed because PHYSRD/PHYSWR are segment-relative on BOTH transports: the message
+        /// carries the segment in MSWMC and the offset in N500A, and the B30 microcode's own
+        /// handler at 011453B walks the table (011460 -&gt; 007771, DP = PSTbase + segment*2)
+        /// before transferring. The octobus copy path used to ignore MSWMC and treat the offset
+        /// as a raw physical address, which put the whole domain information table 0xD9000 bytes
+        /// away from where the capability walk reads it. [standoff 269]
+        /// </para>
+        /// </remarks>
         public bool TryResolvePhysicalSegment(uint physicalSegment, uint offsetInSegment,
             out uint nd500PhysicalByteAddress)
         {
@@ -593,6 +571,28 @@ namespace RetroCore.CPU.ND500
             return true;
         }
 
+        /// <summary>
+        /// DIAGNOSTIC: print WHERE the capability walk looks for a segment's program capability,
+        /// beside WHAT is actually stored at ND-500 physical 0, so the two can be compared.
+        /// </summary>
+        /// <param name="segment">Logical segment number to resolve, 0-31.</param>
+        /// <returns>A multi-line report; never throws.</returns>
+        /// <remarks>
+        /// <para><b>Why both halves are printed together</b></para>
+        /// T4 (standoff 268) turns on one question: real SINTRAN sends a 256-byte PHYSWR whose
+        /// payload begins <c>pc[0]=0x0000 pc[1]=0x000B</c>, and the MMU still reports
+        /// "capability is ZERO - segment 1 is not in domain 0". Either the walk lands somewhere
+        /// other than where that block was stored, or the block was stored somewhere other than
+        /// where SINTRAN meant. Printing only one side settles neither - the address the walk
+        /// computes and the bytes at physical 0 have to appear in the same report.
+        /// <para>
+        /// The walk mirrors TryReadGuestCapability exactly: PST entry for the process segment
+        /// PS, then <c>CED*256 + (program ? 0 : 64) + segment*2</c> inside it. If that ever
+        /// diverges from the real routine this report becomes a second implementation to keep in
+        /// step - which is why it recomputes rather than caching, and why it prints every
+        /// intermediate value instead of a verdict.
+        /// </para>
+        /// </remarks>
         public string DumpCapabilityWalk(int segment)
         {
             var sb = new System.Text.StringBuilder();

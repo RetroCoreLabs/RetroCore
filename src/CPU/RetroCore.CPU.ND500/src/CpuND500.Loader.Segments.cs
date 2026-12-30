@@ -34,6 +34,7 @@ namespace RetroCore.CPU.ND500
         /// <param name="domain">Target domain number (0-255)</param>
         /// <param name="writable">True if segment should be writable</param>
         /// <param name="indexMode">PST indexing mode (PS_AZI, PS_ASI, PS_ADI)</param>
+        /// <param name="userAccessible">Asks for a segment a user program may use. This method does not use it.</param>
         /// <returns>Physical page frame number where program was loaded</returns>
         public uint LoadProgramToSegment(byte[] programData, uint segment, uint domain,
                                          bool writable = false, byte indexMode = PS_AZI, bool userAccessible = false)
