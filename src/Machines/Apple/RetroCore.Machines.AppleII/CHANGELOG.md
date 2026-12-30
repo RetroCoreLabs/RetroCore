@@ -49,6 +49,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- Machine option `monitor`: `color` (the default), `white`, `green` or `amber`, also while the machine runs. A monochrome
+  monitor shows the dots of the signal without colour. Tests: `AppleIIMonitorTests`.
+
 - The Disk II reads `.woz` bit-stream disks (WOZ 1 and WOZ 2, 5.25", not flux tracks) the way the
   card does: `WozImage` reads the file (CRC checked), `DiskIIWozDrive` turns the disk under the
   head one bit cell at a time with the MC3470 read window of the WOZ reference, and

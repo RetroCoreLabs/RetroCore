@@ -95,8 +95,12 @@ blocks, 16 colours), high resolution (280 x 192) and mixed graphics with four li
 drawn twice as high as wide.
 
 High-resolution colours follow the rules of the Apple IIe Technical Reference Manual, page 24: a lone dot is purple or green,
-with bit 7 of its byte on blue or orange, and dots beside each other are white. The picture is always the one of a colour
-monitor, and text is always white.
+with bit 7 of its byte on blue or orange, and dots beside each other are white. This is the picture of
+a colour monitor, the default; its text is always white.
+
+The option `monitor` connects another one: `color`, `white`, `green` or `amber`. It can be changed while the machine runs. A
+monochrome monitor shows the dots of the signal, lit or dark: each of the 560 dots of double high resolution, and a block of
+low resolution as its four bits over and over. No Apple manual gives values for the green and the amber; they are chosen.
 
 `machine.screen.text` prints the text on the screen, 24 rows of 40 or 80 characters. In mixed mode the rows under the graphics
 are empty, and with graphics alone it prints nothing.

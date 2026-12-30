@@ -61,6 +61,7 @@ What each file proves:
 | `DiskIICardTests` | Disk II controller hardware: phase stepper, motor/drive gating, nibble read stream, address-field track read. |
 | `AppleIISoftSwitchesTests` | `$C000–$C0FF` switches: video, IIe memory mgmt, Language-Card state machine. |
 | `AppleIIMemoryMapTests` | Main/aux/LC routing + ROM windows. |
+| `AppleIIMonitorTests` | The `monitor` option: on a monochrome monitor every dot is lit or dark, in all modes. |
 | `AppleIIDisplayRenderTests` | Screen-code → glyph remap (block cursor, inverse/flash, MouseText, lowercase). |
 | `AppleIIGraphicsTests` | The drawn dots in every mode: low and high resolution, mixed, page 2, 80-column text, double high resolution. |
 | `AppleIIText80Tests` | `PR#3` and double high resolution from BASIC on the IIe models and the clone (needs the ROM files). |

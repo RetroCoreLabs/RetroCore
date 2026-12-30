@@ -64,7 +64,11 @@ namespace RetroCore.Machines.AppleII
         private const int FlashRateFrames = 16;
 
         private const uint ColorBlack = 0xFF000000;
-        private const uint ColorWhite = 0xFFFFFFFF;
+        private const uint ColorWhite = AppleIIMonitor.WhiteDot;
+
+        // The monitor (SetMonitor).
+        private bool _monochrome;
+        private uint _litDot = AppleIIMonitor.WhiteDot;
 
         private readonly AppleIIMemoryMap _memory;
         private readonly AppleIISoftSwitches _softSwitches;
@@ -250,6 +254,18 @@ namespace RetroCore.Machines.AppleII
             if ((bits & 0x20) != 0) result |= 0x02;
             if ((bits & 0x40) != 0) result |= 0x01;
             return (byte)result;
+        }
+
+        /// <summary>
+        /// Connects another monitor. The next picture is drawn for it. A monochrome monitor shows the
+        /// dots of the signal, lit or dark; the colours are made by a colour monitor only.
+        /// </summary>
+        /// <param name="monitor">One of <see cref="AppleIIMonitor.Values"/>.</param>
+        /// <exception cref="System.ArgumentException">There is no such monitor.</exception>
+        internal void SetMonitor(string monitor)
+        {
+            _litDot = AppleIIMonitor.LitDot(monitor);
+            _monochrome = monitor != AppleIIMonitor.Color;
         }
 
         /// <summary>Reset — clear the framebuffer to black and reset flash / frame counters.</summary>
@@ -480,11 +496,11 @@ namespace RetroCore.Machines.AppleII
             if ((flash && _flashState) || (inverse && !flash))
             {
                 fgColor = ColorBlack;
-                bgColor = ColorWhite;
+                bgColor = _litDot;
             }
             else
             {
-                fgColor = ColorWhite;
+                fgColor = _litDot;
                 bgColor = ColorBlack;
             }
 

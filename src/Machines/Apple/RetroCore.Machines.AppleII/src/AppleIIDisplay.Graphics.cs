@@ -63,9 +63,23 @@ namespace RetroCore.Machines.AppleII
                     int x = col * WideCellWidth;
                     for (int y = 0; y < CharCellHeight; y++)
                     {
-                        lines.Slice((y * ScreenWidth) + x, WideCellWidth).Fill(y < BlockHeight ? upper : lower);
+                        Span<uint> cell = lines.Slice((y * ScreenWidth) + x, WideCellWidth);
+                        if (_monochrome) DrawBlockDots(cell, y < BlockHeight ? blocks & 0x0F : blocks >> 4, x);
+                        else cell.Fill(y < BlockHeight ? upper : lower);
                     }
                 }
+            }
+        }
+
+        // One line of a block on a monochrome monitor. The four bits go out over and over at 14 MHz, the
+        // lowest first ("Low-Resolution Display", chapter 7; the order gives the colours of Table 2-6). A
+        // cell is three and a half rounds long, and the character ROM turns the pattern half a round in
+        // every second column, so the pattern goes on unbroken from cell to cell.
+        private void DrawBlockDots(Span<uint> cell, int color, int firstDot)
+        {
+            for (int i = 0; i < cell.Length; i++)
+            {
+                cell[i] = (color & (1 << ((firstDot + i) & 3))) != 0 ? _litDot : ColorBlack;
             }
         }
 
@@ -86,7 +100,8 @@ namespace RetroCore.Machines.AppleII
         // neighbour that is on, and else has the colour of its column. The manual also says that dots
         // of one colour merge to a larger area and that alternating dots are what makes the colour, so
         // the dot between two lone ones has their colour too; every other dot that is off is black.
-        private static void RenderHighResLine(ReadOnlySpan<byte> bytes, Span<bool> dots, Span<uint> line)
+        // A monochrome monitor shows every dot that is on, and nothing else.
+        private void RenderHighResLine(ReadOnlySpan<byte> bytes, Span<bool> dots, Span<uint> line)
         {
             dots.Clear();
             for (int i = 0; i < HighResDots; i++)
@@ -108,7 +123,11 @@ namespace RetroCore.Machines.AppleII
                 {
                     int d = DotMargin + i;
                     uint color = ColorBlack;
-                    if (dots[d])
+                    if (_monochrome)
+                    {
+                        if (dots[d]) color = _litDot;
+                    }
+                    else if (dots[d])
                     {
                         color = dots[d - 1] || dots[d + 1] ? ColorWhite : HighResColors[(delay * 2) + (i & 1)];
                     }
@@ -128,6 +147,7 @@ namespace RetroCore.Machines.AppleII
         // Double high resolution: 560 dots, seven from auxiliary memory and then seven from main
         // memory; bit 7 is not used. The colour comes from the four dots of a window that moves over
         // the line; here the window reaches from one dot left of a position to two dots right of it.
+        // A monochrome monitor shows the 560 dots themselves.
         private void RenderDoubleHighRes(int page, int lines)
         {
             for (int y = 0; y < lines; y++)
@@ -137,21 +157,30 @@ namespace RetroCore.Machines.AppleII
                 ReadOnlySpan<byte> main = _memory.MainRam.AsSpan(address, TextCols);
                 Span<uint> line = _displayBuffer.AsSpan(y * ScreenWidth, ScreenWidth);
 
+                if (_monochrome)
+                {
+                    for (int x = 0; x < ScreenWidth; x++) line[x] = DoubleHighResDot(aux, main, x) ? _litDot : ColorBlack;
+                    continue;
+                }
+
                 int color = 0;
                 for (int next = 0; next < ScreenWidth + 2; next++)
                 {
                     // The dot that comes into the window has the same weight as the one that leaves it.
                     int weight = DoubleHighResWeight[next & 3];
                     color &= ~weight;
-                    if (next < ScreenWidth)
-                    {
-                        int cell = next / DotsPerByte;
-                        byte bits = (cell & 1) == 0 ? aux[cell >> 1] : main[cell >> 1];
-                        if ((bits & (1 << (next % DotsPerByte))) != 0) color |= weight;
-                    }
+                    if (next < ScreenWidth && DoubleHighResDot(aux, main, next)) color |= weight;
                     if (next >= 2) line[next - 2] = Colors[color];
                 }
             }
+        }
+
+        // Whether one of the 560 dots of a line is on.
+        private static bool DoubleHighResDot(ReadOnlySpan<byte> aux, ReadOnlySpan<byte> main, int x)
+        {
+            int cell = x / DotsPerByte;
+            byte bits = (cell & 1) == 0 ? aux[cell >> 1] : main[cell >> 1];
+            return (bits & (1 << (x % DotsPerByte))) != 0;
         }
 
         // The groups of eight lines lie like the text rows; the line in its group is on address bits
