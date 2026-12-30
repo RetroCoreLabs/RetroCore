@@ -124,6 +124,10 @@ namespace RetroCore.Chips.Sun
         // access in progress; 0 for none.
         private uint _busError;
 
+        // Whole lines straight from and to main memory, or null (UseWholeLines).
+        private LineReader? _readLine;
+        private LineWriter? _writeLine;
+
         // The state of the translations and of the TLB that the remembered lines belong to
         // (SuperSparcCaches, RememberFetch and on).
         private int _readTranslations;
@@ -140,6 +144,11 @@ namespace RetroCore.Chips.Sun
         /// access are the same either way; a test compares the two.
         /// </summary>
         internal bool RemembersLines = true;
+
+        /// <summary>
+        /// The CPU's own way to the lines its last loads and stores hit.
+        /// </summary>
+        public DataWindow DataWindow => _caches.DataWindow;
 
         /// <summary>
         /// Reads main memory or a device at a 36-bit physical address.
@@ -176,6 +185,41 @@ namespace RetroCore.Chips.Sun
         public delegate void PhysicalWriter(uint physicalAddress, int space, int sizeBytes, uint value);
 
         /// <summary>
+        /// Reads a whole cache line of main memory in one step.
+        /// </summary>
+        /// <param name="physicalAddress">
+        /// PA bits 31:0 of the first word.
+        /// </param>
+        /// <param name="space">
+        /// PA bits 35:32.
+        /// </param>
+        /// <param name="words">
+        /// The eight words, in address order.
+        /// </param>
+        /// <returns>
+        /// <c>false</c> when the line has to come word by word: it is not in main memory, or something
+        /// looks at the single accesses.
+        /// </returns>
+        public delegate bool LineReader(uint physicalAddress, int space, Span<uint> words);
+
+        /// <summary>
+        /// Writes a whole cache line to main memory in one step.
+        /// </summary>
+        /// <param name="physicalAddress">
+        /// PA bits 31:0 of the first word.
+        /// </param>
+        /// <param name="space">
+        /// PA bits 35:32.
+        /// </param>
+        /// <param name="words">
+        /// The eight words, in address order.
+        /// </param>
+        /// <returns>
+        /// <c>false</c> when the line has to go word by word, as in <see cref="LineReader"/>.
+        /// </returns>
+        public delegate bool LineWriter(uint physicalAddress, int space, ReadOnlySpan<uint> words);
+
+        /// <summary>
         /// Creates the path.
         /// </summary>
         /// <param name="mmu">
@@ -205,6 +249,26 @@ namespace RetroCore.Chips.Sun
                     "SuperSPARC in CC mode (MCNTL.MB = 0): the data cache then writes through to an MXCC (Viking manual 4.8.1), which is not built.");
             }
             _caches.FetchWindow = mmu.Walker.FetchWindow;
+            mmu.ReportChangesTo(_caches);
+        }
+
+        /// <summary>
+        /// Lets whole lines move between main memory and the caches in one step.
+        /// </summary>
+        /// <param name="read">
+        /// Reads a line.
+        /// </param>
+        /// <param name="write">
+        /// Writes a line.
+        /// </param>
+        /// <remarks>
+        /// A program with more pages than the caches hold misses about 50 times in 1000 instructions,
+        /// and eight accesses over the bus for each miss are then a large part of the host's time.
+        /// </remarks>
+        public void UseWholeLines(LineReader read, LineWriter write)
+        {
+            _readLine = read ?? throw new ArgumentNullException(nameof(read));
+            _writeLine = write ?? throw new ArgumentNullException(nameof(write));
         }
 
         /// <summary>
@@ -401,6 +465,8 @@ namespace RetroCore.Chips.Sun
                         _storeTlb = tlb;
                     }
                     _caches.RememberStore(virtualAddr, asi, line);
+                    // Everything remembered of stores now belongs to these translations and this TLB.
+                    _caches.DataWindow.StoresOpen = true;
                 }
             }
             else
@@ -633,6 +699,8 @@ namespace RetroCore.Chips.Sun
                 _caches.ForgetReadLines();
                 _readTranslations = translations;
             }
+            // Everything remembered of loads now belongs to these translations.
+            _caches.DataWindow.LoadsOpen = true;
             return true;
         }
 
@@ -831,10 +899,19 @@ namespace RetroCore.Chips.Sun
             uint oldTag = _caches.DataTagOf(index);
             int oldSpace = (int)(oldTag >> 20);
             uint oldPa = ((oldTag & 0xF_FFFFu) << 12) | ((uint)set << 5);
+            Span<uint> words = stackalloc uint[WordsPerHalfLine];
+            for (int i = 0; i < WordsPerHalfLine; i++)
+            {
+                words[i] = _caches.DataWordAt(index, i);
+            }
+            if (_writeLine != null && _writeLine(oldPa, oldSpace, words))
+            {
+                return;
+            }
             InLineTransfer = true;
             for (int i = 0; i < WordsPerHalfLine; i++)
             {
-                _write(oldPa + (uint)(i * 4), oldSpace, 4, _caches.DataWordAt(index, i));
+                _write(oldPa + (uint)(i * 4), oldSpace, 4, words[i]);
             }
             InLineTransfer = false;
         }
@@ -872,6 +949,10 @@ namespace RetroCore.Chips.Sun
         // address order in 'words'.
         private void ReadBlock(uint lineAddr, int space, uint pa, Span<uint> words)
         {
+            if (_readLine != null && _readLine(lineAddr, space, words))
+            {
+                return;
+            }
             InLineTransfer = true;
             int firstDouble = (int)((pa >> 3) & 3);
             for (int d = 0; d < 4; d++)

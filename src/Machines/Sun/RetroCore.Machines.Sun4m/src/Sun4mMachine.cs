@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using RetroCore.Abstractions.Memory;
 using RetroCore.Abstractions.Chips;
@@ -363,6 +364,9 @@ namespace RetroCore.Machines.Sun4m
         private readonly IChip? _displayChip;
 
         private readonly byte[] _ramData;
+
+        // A line of the SuperSPARC's caches, as it goes to and from memory.
+        private const int CacheLineBytes = 32;
         private readonly byte[] _promData;
 
         /// <summary>Strongly-typed accessor for the SPARC CPU.</summary>
@@ -930,6 +934,7 @@ namespace RetroCore.Machines.Sun4m
             _superSparcCachePath = IsSuperSparc(config)
                 ? new SuperSparcCachePath(_superSparcMmu!, _superSparcCaches!, ReadPhysicalSized, WritePhysicalSized)
                 : null;
+            _superSparcCachePath?.UseWholeLines(ReadMemoryLine, WriteMemoryLine);
             _bridge = bundle.Bridge;
             _eccMemoryController = bundle.EccMemoryController;
             _eprom = bundle.Eprom;
@@ -1141,6 +1146,7 @@ namespace RetroCore.Machines.Sun4m
                 // (Viking manual Tables 4-6 and 4-7 decide whether it is cached).
                 _cpu.State.MemoryPath = this;
                 _cpu.State.FetchWindow = _superSparcCachePath!.FetchWindow;
+                _cpu.State.DataWindow = _superSparcCachePath.DataWindow;
                 // Every one of the 16 spaces PA[35:32] can name: a space with nothing built in it
                 // must not answer 0xFF either.
                 for (int space = 0; space < 16; space++)
@@ -2348,6 +2354,43 @@ namespace RetroCore.Machines.Sun4m
         bool ISparcMemoryPath.TryReadStoredForDebugger(uint physicalAddress, int space, out byte value)
         {
             return _superSparcCachePath!.TryReadStoredForDebugger(physicalAddress, space, out value);
+        }
+
+        // A cache line goes straight from and to main memory when nothing has to see its words one by
+        // one: the memory controller, while the check bits of some doubleword are wrong, and a recording
+        // of the bus (the streamer).
+        private bool IsPlainMemoryLine(uint pa, int space)
+        {
+            return space == 0 && pa <= (uint)_ramData.Length - CacheLineBytes
+                && !_eccMemoryController!.WatchesMemory && Bus.MemoryStreamer == null;
+        }
+
+        private bool ReadMemoryLine(uint pa, int space, Span<uint> words)
+        {
+            if (!IsPlainMemoryLine(pa, space))
+            {
+                return false;
+            }
+            Span<byte> line = _ramData.AsSpan((int)pa, CacheLineBytes);
+            for (int i = 0; i < words.Length; i++)
+            {
+                words[i] = BinaryPrimitives.ReadUInt32BigEndian(line.Slice(i * 4, 4));
+            }
+            return true;
+        }
+
+        private bool WriteMemoryLine(uint pa, int space, ReadOnlySpan<uint> words)
+        {
+            if (!IsPlainMemoryLine(pa, space))
+            {
+                return false;
+            }
+            Span<byte> line = _ramData.AsSpan((int)pa, CacheLineBytes);
+            for (int i = 0; i < words.Length; i++)
+            {
+                BinaryPrimitives.WriteUInt32BigEndian(line.Slice(i * 4, 4), words[i]);
+            }
+            return true;
         }
 
         // A 1-, 2- or 4-byte read of PA space:pa on the space-aware bus.

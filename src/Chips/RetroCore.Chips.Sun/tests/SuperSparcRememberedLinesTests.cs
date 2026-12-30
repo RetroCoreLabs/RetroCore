@@ -30,6 +30,7 @@ namespace RetroCore.Chips.Sun.Tests
         private const uint PageTables = 0x4000;
         private const uint TagPtag = 0x8000_0000u;
         private const uint TagStag = 0x4000_0000u;
+        private const int SupervisorData = 0x0B;
 
         private sealed class Processor
         {
@@ -80,6 +81,33 @@ namespace RetroCore.Chips.Sun.Tests
                     return instruction;
                 }
                 return Answer(Path.Read(address, AccessKind.InstructionFetch, 0x08 + supervisor, 4, out uint v, out TranslationFault f), v, f);
+            }
+
+            // A load as the CPU makes it: from the window, or else through the path.
+            public uint Load(uint address, int asi, int size)
+            {
+                if (Path.DataWindow.TryLoad(address, asi, size, out uint value))
+                {
+                    return value;
+                }
+                return Answer(Path.Read(address, AccessKind.Read, asi, size, out uint v, out TranslationFault f), v, f);
+            }
+
+            // A store as the CPU makes it.
+            public uint Store(uint address, int asi, int size, uint value)
+            {
+                if (Path.DataWindow.TryStore(address, asi, size, value))
+                {
+                    return 0;
+                }
+                return Answer(Path.Write(address, asi, size, value, out TranslationFault f), 0, f);
+            }
+
+            // One page of context 0 or 1, all accesses allowed, on one of the frames 0x80 up.
+            public void MapPage(uint context, uint page, uint frame)
+            {
+                uint level3 = PageTables + (context * 0x4000) + 0x800 + ((page >> 8) * 0x100);
+                Memory[(level3 >> 2) + (page & 63)] = (frame << 8) | 0x80u | (3u << 2) | 2u;
             }
 
             private uint Word(uint pa) => (pa >> 2) & (uint)(Memory.Length - 1);
@@ -180,7 +208,11 @@ namespace RetroCore.Chips.Sun.Tests
             }
             Assert.That(remembering.Memory, Is.EqualTo(lookingUp.Memory));
             Assert.That(remembering.Path.FetchWindow.Fetches, Is.GreaterThan(3_000), "fetches from the window");
+            Assert.That(remembering.Path.DataWindow.Loads, Is.GreaterThan(3_000), "loads from the window");
+            Assert.That(remembering.Path.DataWindow.Stores, Is.GreaterThan(1_000), "stores through the window");
             Assert.That(lookingUp.Path.FetchWindow.Fetches, Is.Zero);
+            Assert.That(lookingUp.Path.DataWindow.Loads, Is.Zero);
+            Assert.That(lookingUp.Path.DataWindow.Stores, Is.Zero);
             Assert.That(lookingUp.Walker.TlbHits, Is.GreaterThan(20_000), "the accesses hit often enough to be remembered");
         }
 
@@ -221,11 +253,333 @@ namespace RetroCore.Chips.Sun.Tests
             Both(remembering, lookingUp, 0, p => { MapAllPages(p); p.Mmu.WriteRegister(0x000, CachesOn | AlternateCacheable); return 0; });
             // The other three lines come in first: taking them in would end what is remembered.
             LoadOtherLines(remembering, lookingUp);
-            Both(remembering, lookingUp, 0, p => Answer(p.Path.Read(0x40, AccessKind.Read, 0x0B, 4, out uint v, out TranslationFault f), v, f));
+            Both(remembering, lookingUp, 0, p => p.Load(0x40, SupervisorData, 4));
             LoadOtherLines(remembering, lookingUp);
             CompareState(remembering, lookingUp, 0);
-            Both(remembering, lookingUp, 4, p => Answer(p.Path.Read(0x40, AccessKind.Read, 0x0B, 4, out uint v, out TranslationFault f), v, f));
+            Both(remembering, lookingUp, 4, p => p.Load(0x40, SupervisorData, 4));
             CompareState(remembering, lookingUp, 1);
+        }
+
+        /// <summary>
+        /// The three ways the CPU uses a remembered line.
+        /// </summary>
+        public enum Way
+        {
+            /// <summary>
+            /// An instruction fetch.
+            /// </summary>
+            Fetch,
+
+            /// <summary>
+            /// A load.
+            /// </summary>
+            Load,
+
+            /// <summary>
+            /// A store.
+            /// </summary>
+            Store,
+        }
+
+        // Address 0x40 of page 0, on frame 0x80, used until the CPU takes it from its window.
+        private static Processor WithARememberedLine(Way way)
+        {
+            Processor p = new Processor(remembers: true);
+            MapAllPages(p);
+            long before = Windowed(p);
+            for (int i = 0; i < 4; i++)
+            {
+                Use(p, way);
+            }
+            Assert.That(Windowed(p), Is.GreaterThan(before), "the window answered: without that the test proves nothing");
+            return p;
+        }
+
+        private static long Windowed(Processor p) => p.Path.FetchWindow.Fetches + p.Path.DataWindow.Loads + p.Path.DataWindow.Stores;
+
+        private const uint Used = 0x40;
+        private const uint Stored = 0x1234_5678u;
+
+        private static uint Use(Processor p, Way way)
+        {
+            return way switch
+            {
+                Way.Fetch => p.Fetch(Used, 1),
+                Way.Load => p.Load(Used, SupervisorData, 4),
+                _ => p.Store(Used, SupervisorData, 4, Stored),
+            };
+        }
+
+        // The next use of address 0x40 has to reach the frame, and no other.
+        private static void AssertReaches(Processor p, Way way, uint frame)
+        {
+            // Nothing else may come in between: another access could end what is remembered by itself.
+            uint got = Use(p, way);
+            if (way == Way.Store)
+            {
+                // The frame as another page shows it: page n is on frame 0x80 + n.
+                Assert.That(p.Load(((frame - 0x80u) << 12) | Used, SupervisorData, 4), Is.EqualTo(Stored), "the store reached the new frame");
+            }
+            else
+            {
+                Assert.That(got, Is.EqualTo(p.Memory[((frame << 12) | Used) >> 2]), "what the new frame holds");
+            }
+        }
+
+        [Test]
+        public void ANewPageTableEntry_AfterADemap_EndsWhatIsRemembered([Values] Way way)
+        {
+            Processor p = WithARememberedLine(way);
+            p.MapPage(0, 0, 0x81);
+            p.Mmu.Demap(0);
+            AssertReaches(p, way, 0x81);
+        }
+
+        [Test]
+        public void AnotherContext_EndsWhatIsRemembered([Values] Way way)
+        {
+            Processor p = WithARememberedLine(way);
+            for (uint page = 0; page < 8; page++)
+            {
+                p.MapPage(1, page, 0x80u + page);
+            }
+            p.MapPage(1, 0, 0x82);
+            p.Mmu.WriteRegister(0x200, 1);
+            AssertReaches(p, way, 0x82);
+        }
+
+        // No demap: the page falls out of the 64 entries of the TLB, and the walk of a store then
+        // finds the new entry in the tables.
+        [Test]
+        public void AStoreThatWalksToAnotherFrame_EndsWhatLoadsAndFetchesRemember([Values(Way.Fetch, Way.Load)] Way way)
+        {
+            Processor p = WithARememberedLine(way);
+            p.MapPage(0, 0, 0x83);
+            for (uint round = 0; round < 2; round++)
+            {
+                for (uint page = 1; page < 64; page++)
+                {
+                    p.Load((page << 12) | 0x800u, SupervisorData, 4);
+                }
+                p.Load(0x10_1800u, SupervisorData, 4);
+            }
+            p.Store(0x20, SupervisorData, 4, 1);
+            AssertReaches(p, way, 0x83);
+        }
+
+        [Test]
+        public void ADeviceThatWritesTheLine_EndsWhatIsRemembered([Values(Way.Fetch, Way.Load)] Way way)
+        {
+            Processor p = WithARememberedLine(way);
+            p.Path.SnoopDvmaWrite(0x8_0040, 0);
+            p.Memory[0x8_0040 >> 2] = 0x5555_AAAA;
+            Assert.That(Use(p, way), Is.EqualTo(0x5555_AAAAu));
+        }
+
+        [Test]
+        public void AFlashClear_EndsWhatIsRemembered([Values(Way.Fetch, Way.Load)] Way way)
+        {
+            Processor p = WithARememberedLine(way);
+            p.Memory[0x8_0040 >> 2] = 0x5555_AAAA;
+            p.Caches.FlashClearInstruction(0);
+            p.Caches.FlashClearData(0);
+            Assert.That(Use(p, way), Is.EqualTo(0x5555_AAAAu));
+        }
+
+        [Test]
+        public void CodeThatChangesItself_IsFetchedAnew([Values] bool throughTheWindow)
+        {
+            Processor p = WithARememberedLine(Way.Fetch);
+            if (throughTheWindow)
+            {
+                // The data cache owns the line; the fetch after it takes the line from there, and both
+                // caches then share it.
+                for (int i = 0; i < 4; i++)
+                {
+                    p.Store(Used, SupervisorData, 4, 2);
+                }
+                Assert.That(p.Path.DataWindow.Stores, Is.GreaterThan(0));
+                Assert.That(p.Fetch(Used, 1), Is.EqualTo(2u));
+                Assert.That(p.Fetch(Used, 1), Is.EqualTo(2u));
+            }
+            p.Store(Used, SupervisorData, 4, Stored);
+            Assert.That(p.Fetch(Used, 1), Is.EqualTo(Stored));
+        }
+
+        [Test]
+        public void AStoreToALineAnInstructionFetchHasShared_TakesTheLongWay()
+        {
+            Processor p = WithARememberedLine(Way.Store);
+            Assert.That(p.Fetch(Used, 1), Is.EqualTo(Stored));
+            p.Store(Used, SupervisorData, 4, 7);
+            Assert.That(p.Fetch(Used, 1), Is.EqualTo(7u));
+        }
+
+        [Test]
+        public void ALineThatIsReplaced_IsNotUsedAnyMore([Values(Way.Load, Way.Store)] Way way)
+        {
+            Processor p = WithARememberedLine(way);
+            // Seven other frames in the same set of four lines.
+            for (uint page = 1; page < 8; page++)
+            {
+                p.Load((page << 12) | Used, SupervisorData, 4);
+            }
+            uint expected = way == Way.Store ? Stored : 0xA000_0000u | (0x8_0040u >> 2);
+            Assert.That(p.Load(Used, SupervisorData, 4), Is.EqualTo(expected));
+            p.Store(Used, SupervisorData, 4, 9);
+            Assert.That(p.Load((8u << 12) | Used, SupervisorData, 4), Is.EqualTo(9u), "page 8 is on the same frame");
+        }
+
+        // Pages 0 and 0x100 share a place in the 256 kept translations. The load of page 0 after page
+        // 0x100 looks in the TLB, and sets the mark there again if it has gone.
+        [Test]
+        public void APageThatLosesItsPlace_IsLookedUpInTheTlbAgain([Values(Way.Load, Way.Store)] Way way)
+        {
+            Processor remembering = new Processor(remembers: true);
+            Processor lookingUp = new Processor(remembers: false);
+            Both(remembering, lookingUp, 0, p => { MapAllPages(p); return 0; });
+            for (int i = 0; i < 3; i++)
+            {
+                Both(remembering, lookingUp, 1, p => Use(p, way));
+            }
+            Both(remembering, lookingUp, 2, p => p.Load(0x10_0800u, SupervisorData, 4));
+            Both(remembering, lookingUp, 3, p => Use(p, way));
+            Assert.That(remembering.Walker.TlbHits, Is.EqualTo(lookingUp.Walker.TlbHits), "hits");
+            Assert.That(remembering.Walker.TlbMisses, Is.EqualTo(lookingUp.Walker.TlbMisses), "misses");
+            // The other pages set their marks; the last one clears the rest, that of page 0 as well.
+            for (uint page = 1; page < 63; page++)
+            {
+                uint address = (page << 12) | 0x800u;
+                Both(remembering, lookingUp, 4, p => p.Load(address, SupervisorData, 4));
+            }
+            Both(remembering, lookingUp, 5, p => p.Load(0x10_0800u, SupervisorData, 4));
+            Both(remembering, lookingUp, 6, p => Use(p, way));
+            // Two pages more: which entries they take shows the marks.
+            Both(remembering, lookingUp, 7, p => p.Load(0x10_1800u, SupervisorData, 4));
+            Both(remembering, lookingUp, 8, p => p.Load(0x10_2800u, SupervisorData, 4));
+            CompareState(remembering, lookingUp, 9);
+        }
+
+        // The TLB remembers what its last searches found. Each change to an entry ends that.
+        [Test]
+        public void WhatASearchFound_EndsWithEachChangeOfAnEntry()
+        {
+            const uint Pte = (0x80u << 8) | (3u << 2) | 2u;
+            SuperSparcTlb tlb = new SuperSparcTlb();
+            tlb.Fill(0x1000, 0, Pte, 3);
+            int entry = tlb.Find(0x1000, 0);
+            Assert.That(tlb.Find(0x1000, 0), Is.EqualTo(entry).And.GreaterThanOrEqualTo(0));
+            Assert.That(tlb.Find(0x1000, 1), Is.EqualTo(-1), "another context");
+
+            tlb.TryWriteDiagnostic(((uint)entry << 12) | 0x000u, 0x5000);
+            Assert.That(tlb.Find(0x1000, 0), Is.EqualTo(-1), "the entry got another address");
+            Assert.That(tlb.Find(0x5000, 0), Is.EqualTo(entry));
+
+            tlb.Demap(0x5000, 0, 0);
+            Assert.That(tlb.Find(0x5000, 0), Is.EqualTo(-1), "demapped");
+
+            tlb.Fill(0x1000, 0, Pte, 3);
+            Assert.That(tlb.Find(0x1000, 0), Is.GreaterThanOrEqualTo(0));
+            for (uint page = 2; page < 200; page++)
+            {
+                tlb.Fill(page << 12, 0, Pte, 3);
+            }
+            Assert.That(tlb.Find(0x1000, 0), Is.EqualTo(-1), "its entry was given to another page");
+        }
+
+        // A large page can come in over the page of a remembered store and be the first one a search
+        // finds. A store must then look the TLB up, because it has to set the M bit of that page.
+        [Test]
+        public void ALargerPage_EndsWhatStoresRemember()
+        {
+            Processor remembering = new Processor(remembers: true);
+            Processor lookingUp = new Processor(remembers: false);
+            Both(remembering, lookingUp, 0, p => { MapAllPages(p); return 0; });
+            // Page 1 takes entry 0 and leaves it; page 0 has entry 1.
+            StoreBoth(remembering, lookingUp, 0x1020);
+            StoreBoth(remembering, lookingUp, 0x20);
+            Both(remembering, lookingUp, 1, p => p.Mmu.Demap(0x1000) ? 1u : 0u);
+            for (int i = 0; i < 3; i++)
+            {
+                StoreBoth(remembering, lookingUp, 0x20);
+            }
+            // The segment as one page of 256 KB, brought in by a load from an address no entry maps.
+            Both(remembering, lookingUp, 2, p => p.Memory[(PageTables + 0x400) >> 2] = (0x80u << 8) | 0x80u | (3u << 2) | 2u);
+            Both(remembering, lookingUp, 3, p => p.Load(0x3_0820u, SupervisorData, 4));
+            StoreBoth(remembering, lookingUp, 0x20);
+            CompareState(remembering, lookingUp, 4);
+            Assert.That(remembering.Memory, Is.EqualTo(lookingUp.Memory));
+        }
+
+        // With every entry either used or locked, a page that comes in takes the first entry that is
+        // not locked, here that of a remembered store. The next store then has to walk the tables.
+        [Test]
+        public void AFillOverAUsedEntry_EndsWhatStoresRemember()
+        {
+            Processor remembering = new Processor(remembers: true);
+            Processor lookingUp = new Processor(remembers: false);
+            Both(remembering, lookingUp, 0, p =>
+            {
+                MapAllPages(p);
+                // Entry 63: page 0x13F, locked and never used, so that the marks are never all set.
+                const uint Entry = 63u << 12;
+                p.Mmu.TryWriteTlb(Entry | 0x000u, 0x13_F000u);
+                p.Mmu.TryWriteTlb(Entry | 0x100u, 0);
+                p.Mmu.TryWriteTlb(Entry | 0x200u, (0x87u << 8) | 0x80u | (1u << 5) | (3u << 2) | 3u);
+                p.Mmu.TryWriteTlb(Entry | 0x300u, 1);
+                return 0;
+            });
+            for (uint page = 0; page < 63; page++)
+            {
+                StoreBoth(remembering, lookingUp, (page << 12) | 0x20u);
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                StoreBoth(remembering, lookingUp, 0x20);
+            }
+            // Not page 0x100: that one also takes the place of page 0 in the 256 kept translations.
+            Both(remembering, lookingUp, 1, p => p.Load(0x10_1820u, SupervisorData, 4));
+            StoreBoth(remembering, lookingUp, 0x20);
+            CompareState(remembering, lookingUp, 2);
+        }
+
+        [Test]
+        public void WholeLines_GiveTheSameMemoryAndState_AsWordByWord()
+        {
+            Processor whole = new Processor(remembers: true);
+            Processor words = new Processor(remembers: true);
+            int linesRead = 0;
+            int linesWritten = 0;
+            whole.Path.UseWholeLines(
+                (uint pa, int space, Span<uint> line) =>
+                {
+                    linesRead++;
+                    whole.Memory.AsSpan((int)(pa >> 2), 8).CopyTo(line);
+                    return true;
+                },
+                (uint pa, int space, ReadOnlySpan<uint> line) =>
+                {
+                    linesWritten++;
+                    line.CopyTo(whole.Memory.AsSpan((int)(pa >> 2), 8));
+                    return true;
+                });
+            // This one is asked and says no.
+            words.Path.UseWholeLines((uint pa, int space, Span<uint> line) => false, (uint pa, int space, ReadOnlySpan<uint> line) => false);
+            Both(whole, words, 0, p => { MapAllPages(p); return 0; });
+            Random random = new Random(5);
+            for (int step = 1; step <= 20_000; step++)
+            {
+                uint address = ((uint)random.Next(16) << 12) | ((uint)random.Next(1024) << 2);
+                uint value = (uint)random.Next();
+                int choice = random.Next(3);
+                Both(whole, words, step, p => choice == 0 ? p.Fetch(address, 1)
+                    : choice == 1 ? p.Load(address, SupervisorData, 4)
+                    : p.Store(address, SupervisorData, 4, value));
+            }
+            CompareState(whole, words, 20_000);
+            Assert.That(whole.Memory, Is.EqualTo(words.Memory));
+            Assert.That(linesRead, Is.GreaterThan(1_000));
+            Assert.That(linesWritten, Is.GreaterThan(500));
         }
 
         private static void LoadOtherLines(Processor remembering, Processor lookingUp)
@@ -251,7 +605,7 @@ namespace RetroCore.Chips.Sun.Tests
 
         private static void StoreBoth(Processor remembering, Processor lookingUp, uint address)
         {
-            Both(remembering, lookingUp, (int)(address >> 12), p => Answer(p.Path.Write(address, 0x0B, 4, address, out TranslationFault f), 0, f));
+            Both(remembering, lookingUp, (int)(address >> 12), p => p.Store(address, SupervisorData, 4, address));
         }
 
         private static Operation NextOperation(Random random, uint block)
@@ -267,14 +621,14 @@ namespace RetroCore.Chips.Sun.Tests
             }
             if (choice < 700)
             {
-                return p => Answer(p.Path.Read(address, AccessKind.Read, 0x0A + user, size, out uint v, out TranslationFault f), v, f);
+                return p => p.Load(address, 0x0A + user, size);
             }
             if (choice < 940)
             {
-                return p => Answer(p.Path.Write(address, 0x0A + user, size, value, out TranslationFault f), 0, f);
+                return p => p.Store(address, 0x0A + user, size, value);
             }
             uint line = (uint)random.Next(4) << 26;
-            switch (choice % 15)
+            switch (random.Next(19))
             {
                 case 0:
                     return p => { p.Mmu.WriteRegister(0x200, value & 1); return 0; };
@@ -309,6 +663,27 @@ namespace RetroCore.Chips.Sun.Tests
                     return p => { p.Path.TryReadPhysical(0x8_0000u | (address & 0x7FFCu), 0, 4, out uint v); return v; };
                 case 13:
                     return p => { p.Path.TryWritePhysical(0x8_0000u | (address & 0x7FFCu), 0, 4, value); return 0; };
+                case 14:
+                    // The first 256 KB as one large page, and back, both without a demap.
+                    return p =>
+                    {
+                        p.Memory[(PageTables + 0x400) >> 2] = (value & 1) != 0
+                            ? (0x80u << 8) | 0x80u | (3u << 2) | 2u
+                            : ((PageTables + 0x800) >> 4) | 1u;
+                        return 0;
+                    };
+                case 15:
+                    // A device writes to memory.
+                    return p =>
+                    {
+                        p.Path.SnoopDvmaWrite(0x8_0000u | (address & 0x7FFCu), 0);
+                        p.Memory[(0x8_0000u | (address & 0x7FFCu)) >> 2] = value;
+                        return 0;
+                    };
+                case 16:
+                    return p => p.Path.TrySnoopDvmaRead(0x8_0000u | (address & 0x7FFCu), 0, out uint v) ? v : 0u;
+                case 17:
+                    return p => { p.Path.UpdateByteForDebugger(0x8_0000u | (address & 0x7FFFu), 0, (byte)value); return 0; };
                 default:
                     return p => p.Mmu.ReadRegister(0x300);
             }

@@ -6,6 +6,8 @@
 //
 
 using System;
+using RetroCore.Abstractions.Diagnostics;
+using RetroCore.Abstractions.Memory;
 using RetroCore.Chips.Sun;
 using RetroCore.Chips.Sun.SCSI;
 using RetroCore.Common;
@@ -688,6 +690,132 @@ namespace RetroCore.Machines.Sun4m.Tests
             Sun4mMachine machine = RunAStoreToNothing(0xC2A0_8400u, trapsEnabled: true);
             Assert.That(TrapType(machine), Is.EqualTo(0x09u));
             Assert.That(machine.Sparc.ReadIntegerRegister(17), Is.EqualTo(0x10u), "%l1: the store");
+        }
+
+        // An SS20 whose data cache takes the bypass spaces as well (MCNTL.AC, 4.5.3, page 62), so that a
+        // load or store with ASI 0x20 fills and writes back cache lines without page tables.
+        private static void UseDataCacheWithoutPageTables(Sun4mMachine machine)
+        {
+            AsiStore(machine, 0x0000_0000u, 0x37, 0);
+            AsiStore(machine, 0x8000_0000u, 0x37, 0);
+            AsiStore(machine, 0x0000_0000u, 0x36, 0);
+            AsiStore(machine, 0x8000_0000u, 0x36, 0);
+            const uint BootMode = 1u << 13;
+            const uint AlternateCacheable = 1u << 15;
+            const uint DataCache = 1u << 8;
+            AsiStore(machine, 0, 4, BootMode | AlternateCacheable | DataCache);
+        }
+
+        private static void AsiStore(Sun4mMachine machine, uint address, int asi, uint value)
+        {
+            machine.Sparc.State.IR = 0xC0A0_0000u;
+            machine.Sparc.State.AsiWrite!(address, asi, 4, value);
+        }
+
+        private static uint AsiLoad(Sun4mMachine machine, uint address, int asi)
+        {
+            machine.Sparc.State.IR = 0xC080_0000u;
+            return machine.Sparc.State.AsiRead!(address, asi, 4);
+        }
+
+        // A line comes from memory and goes back to it whole, with its words in order.
+        [Test]
+        public void ACacheLine_ComesFromMemory_AndGoesBack()
+        {
+            Sun4mMachine machine = NewSs20();
+            SystemBus.SystemBus bus = (SystemBus.SystemBus)machine.Bus;
+            for (uint i = 0; i < 8; i++)
+            {
+                bus.WritePhysical32(0x1000 + (i * 4), 0, 0x1020_3040u + i);
+            }
+            UseDataCacheWithoutPageTables(machine);
+
+            for (uint i = 0; i < 8; i++)
+            {
+                Assert.That(AsiLoad(machine, 0x1000 + (i * 4), 0x20), Is.EqualTo(0x1020_3040u + i));
+            }
+            AsiStore(machine, 0x1008, 0x20, 0xCAFE_F00Du);
+            Assert.That(bus.ReadPhysical32(0x1008, 0), Is.EqualTo(0x1020_3042u), "the store is still in the cache");
+
+            // Four more lines of the same set: the changed one has to go.
+            for (uint page = 2; page < 6; page++)
+            {
+                AsiLoad(machine, page << 12, 0x20);
+            }
+            for (uint i = 0; i < 8; i++)
+            {
+                Assert.That(bus.ReadPhysical32(0x1000 + (i * 4), 0), Is.EqualTo(i == 2 ? 0xCAFE_F00Du : 0x1020_3040u + i));
+            }
+        }
+
+        // Somebody who records the bus sees each word of a line.
+        [Test]
+        public void ACacheLine_IsRecordedWordByWord()
+        {
+            Sun4mMachine machine = NewSs20();
+            UseDataCacheWithoutPageTables(machine);
+            WordCounter counter = new WordCounter();
+            machine.Bus.MemoryStreamer = counter;
+
+            AsiStore(machine, 0x1008, 0x20, 1);
+            Assert.That(counter.Reads, Is.EqualTo(8), "the line of a store comes in first");
+            Assert.That(counter.Writes, Is.Zero);
+            for (uint page = 2; page < 6; page++)
+            {
+                AsiLoad(machine, page << 12, 0x20);
+            }
+            Assert.That(counter.Reads, Is.EqualTo(40));
+            Assert.That(counter.Writes, Is.EqualTo(8), "the changed line went back");
+        }
+
+        // A line with a doubleword whose check bits are wrong is still checked by the memory controller.
+        [Test]
+        public void ACacheLine_WithAMemoryError_Traps()
+        {
+            Sun4mMachine machine = NewSs20();
+            machine.Sparc.State.PSR |= CpuState.PSR_ET;
+            SystemBus.SystemBus bus = (SystemBus.SystemBus)machine.Bus;
+            const uint EnableRegister = 0x00;
+            const uint DiagnosticRegister = 0x18;
+            bus.WritePhysical32(EnableRegister, 0xF, 1);
+            // Two check bits wrong for a doubleword of zeros: an error that cannot be corrected.
+            bus.WritePhysical32(DiagnosticRegister, 0xF, (1u << 10) | (uint)(SunEccMemoryController.CheckBits(0) ^ 0x03));
+            AsiStore(machine, 0x1010, 0x20, 0);
+            bus.WritePhysical32(DiagnosticRegister, 0xF, 0);
+            UseDataCacheWithoutPageTables(machine);
+
+            AsiLoad(machine, 0x1000, 0x20);
+
+            Assert.That(TrapType(machine), Is.EqualTo(0x09u));
+        }
+
+        // Counts the 32-bit accesses of memory space 0.
+        private sealed class WordCounter : IMemoryStreamer
+        {
+            public int Reads;
+            public int Writes;
+
+            public bool IsEnabled => true;
+
+            public void RecordMemoryAccess(uint address, uint value, MemoryAccessType accessType)
+            {
+            }
+
+            public void RecordMemoryAccess(uint address, uint value, MemoryAccessType accessType, int space)
+            {
+                if (space != 0)
+                {
+                    return;
+                }
+                if (accessType == MemoryAccessType.Write)
+                {
+                    Writes++;
+                }
+                else
+                {
+                    Reads++;
+                }
+            }
         }
 
         // 4.3.5.4 and Table 4-3 (page 56): a word store to ASI 0x39 runs the self test, which ends with a

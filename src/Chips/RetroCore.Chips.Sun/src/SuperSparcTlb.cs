@@ -7,6 +7,7 @@
 
 using System;
 using System.Runtime.CompilerServices;
+using RetroCore.Abstractions.Cpu;
 
 namespace RetroCore.Chips.Sun
 {
@@ -62,6 +63,8 @@ namespace RetroCore.Chips.Sun
         private const uint EntryTypeMask = 3u;
         private const int FirstSupervisorAccess = 6;          // ACC 6 and 7: in every context
 
+        private const int PageLevel = 3;                      // the level of a 4 KB page's PTE
+
         private const uint ContextMask = 0xFFFFu;
         private const uint PageTagMask = 0xFFFF_F000u;
         private const uint SegmentTagMask = 0xFFFC_0000u;
@@ -92,20 +95,38 @@ namespace RetroCore.Chips.Sun
         private readonly bool[] _used = new bool[EntryCount];
         private uint _rootPointer;
 
-        /// <summary>
-        /// Counts the changes to entries, locks and used marks. While it stands still, a look-up
-        /// that found an entry finds the same one again and changes nothing.
-        /// </summary>
-        internal int Generation;
         private uint _level2Pointer;
         private uint _level2Address;
+
+        // What the last searches found, one place for each of 64 page numbers. A search compares up to
+        // 64 entries, and SunOS makes about 30 searches in 1000 instructions. An answer holds only while
+        // _entryChanges stands still.
+        private readonly FoundEntry[] _found = new FoundEntry[EntryCount];
+
+        // Counts the changes to the address, context, valid bit or PTE of any entry. It starts at 1, so
+        // that an empty place of _found never fits.
+        private int _entryChanges = 1;
+
+        /// <summary>
+        /// The CPU's window on the data cache, closed for stores when <see cref="Generation"/> moves,
+        /// or null.
+        /// </summary>
+        internal DataWindow? DataWindow;
+
+        /// <summary>
+        /// Counts what can take the used mark from an entry or give a page another entry: a fill over
+        /// a used entry, the clearing of the marks, a demap, a diagnostic store, a reset. While it
+        /// stands still, a look-up that found an entry finds the same one again, with its mark set, and
+        /// changes nothing.
+        /// </summary>
+        internal int Generation { get; private set; }
 
         /// <summary>
         /// A hardware reset: the lock bits are cleared (page 89); the entries stay.
         /// </summary>
         public void Reset()
         {
-            Generation++;
+            NewGeneration();
             Array.Clear(_locked, 0, EntryCount);
         }
 
@@ -123,9 +144,20 @@ namespace RetroCore.Chips.Sun
         /// </returns>
         public int Find(uint virtualAddr, uint context)
         {
+            uint page = virtualAddr >> 12;
+            ref FoundEntry found = ref _found[page & (EntryCount - 1)];
+            if (found.EntryChanges == _entryChanges && found.Page == page && found.Context == context)
+            {
+                MarkUsed(found.Entry);
+                return found.Entry;
+            }
             int entry = Match(virtualAddr, context, anyContextForSupervisor: true);
             if (entry >= 0)
             {
+                found.EntryChanges = _entryChanges;
+                found.Page = page;
+                found.Context = context;
+                found.Entry = entry;
                 MarkUsed(entry);
             }
             return entry;
@@ -167,9 +199,9 @@ namespace RetroCore.Chips.Sun
         /// </remarks>
         public void Fill(uint virtualAddr, uint context, uint pte, int level)
         {
-            Generation++;
             int entry = Match(virtualAddr, context, anyContextForSupervisor: true);
-            if (entry < 0)
+            bool another = entry < 0;
+            if (another)
             {
                 entry = ChooseVictim();
                 if (entry < 0)
@@ -177,6 +209,15 @@ namespace RetroCore.Chips.Sun
                     return;
                 }
             }
+            // A page that comes in over an entry without a used mark takes nothing from a store that
+            // is remembered: the store set the mark of its own entry, and a mark goes only with a new
+            // generation. A larger page can lie over the page of such a store and be found first, and
+            // the store then has to set its M bit.
+            if (!another || _used[entry] || level != PageLevel)
+            {
+                NewGeneration();
+            }
+            _entryChanges++;
             _virtualAddress[entry] = virtualAddr & PageTagMask;
             _context[entry] = context & ContextMask;
             _pte[entry] = (pte & ~(EntryTypeMask | PteReferenced)) | PteValid | (uint)level;
@@ -258,7 +299,8 @@ namespace RetroCore.Chips.Sun
         /// </param>
         public void Demap(uint virtualAddr, uint context, int type)
         {
-            Generation++;
+            _entryChanges++;
+            NewGeneration();
             for (int i = 0; i < EntryCount; i++)
             {
                 if (type == TypeEntire || DemapMatches(i, virtualAddr, context, type))
@@ -335,7 +377,8 @@ namespace RetroCore.Chips.Sun
         /// </returns>
         public bool TryWriteDiagnostic(uint address, uint value)
         {
-            Generation++;
+            _entryChanges++;
+            NewGeneration();
             int entry = (int)((address >> 12) & (EntryCount - 1));
             switch ((int)((address >> 8) & 7))
             {
@@ -442,7 +485,6 @@ namespace RetroCore.Chips.Sun
             {
                 return;
             }
-            Generation++;
             _used[entry] = true;
             for (int i = 0; i < EntryCount; i++)
             {
@@ -451,10 +493,29 @@ namespace RetroCore.Chips.Sun
                     return;
                 }
             }
+            NewGeneration();
             for (int i = 0; i < EntryCount; i++)
             {
                 _used[i] = i == entry || _locked[i];
             }
+        }
+
+        private void NewGeneration()
+        {
+            Generation++;
+            if (DataWindow != null)
+            {
+                DataWindow.StoresOpen = false;
+            }
+        }
+
+        // The answer of a search: the entry that maps a page in a context.
+        private struct FoundEntry
+        {
+            public int EntryChanges;
+            public uint Page;
+            public uint Context;
+            public int Entry;
         }
     }
 }
