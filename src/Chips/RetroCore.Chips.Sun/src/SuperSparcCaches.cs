@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using RetroCore.Abstractions.Cpu;
 
@@ -111,7 +112,7 @@ namespace RetroCore.Chips.Sun
         private readonly byte[] _dPtagKnown = new byte[DSets * DLines];
         private readonly uint[] _dStag = new uint[DSets];
         private readonly byte[] _dStagKnown = new byte[DSets];
-        private readonly uint[] _dData = new uint[DSets * DLines * DWordsPerLine];
+        private readonly uint[] _dData = GC.AllocateArray<uint>(DSets * DLines * DWordsPerLine, pinned: true);
         private readonly bool[] _dDataKnown = new bool[DSets * DLines * DWordsPerLine];
 
         // The lines the last fetches, loads and stores hit, by virtual address, so that a repeated
@@ -121,6 +122,7 @@ namespace RetroCore.Chips.Sun
         // 5 bits. What is remembered of a set ends with every change to the set's tags; for a fetch
         // or a load also when another line of the set is used, because then the next use changes the
         // history bits. The words are read from the data arrays, so stores need not end anything.
+        // The arrays of loads and stores are pinned: the CPU's generated code finds them by their address.
         private const uint NoKey = 31;                        // no access has ASI 31
         private const uint BlockMask = ~31u;
         private const int BlocksPerPage = 128;
@@ -129,6 +131,10 @@ namespace RetroCore.Chips.Sun
         /// The CPU's window on the blocks it fetches from. It is open only on lines used last of
         /// their set, and closes with the first change to a set's tags or to the translations.
         /// </summary>
+        /// <remarks>
+        /// It only ever holds blocks that are remembered here too, in the same place (bits 11:5 of the
+        /// address), so what is forgotten here for one place needs to close only that place.
+        /// </remarks>
         internal InstructionWindow FetchWindow = new InstructionWindow(manyBlocks: true);
 
         /// <summary>
@@ -139,17 +145,17 @@ namespace RetroCore.Chips.Sun
 
         private readonly uint[] _fetchKey = new uint[BlocksPerPage];
         private readonly int[] _fetchLine = new int[BlocksPerPage];
-        private readonly uint[] _loadKey = new uint[BlocksPerPage];
-        private readonly int[] _loadLine = new int[BlocksPerPage];
-        private readonly uint[] _storeKey = new uint[BlocksPerPage];
-        private readonly int[] _storeLine = new int[BlocksPerPage];
+        private readonly uint[] _loadKey = GC.AllocateArray<uint>(BlocksPerPage, pinned: true);
+        private readonly int[] _loadLine = GC.AllocateArray<int>(BlocksPerPage, pinned: true);
+        private readonly uint[] _storeKey = GC.AllocateArray<uint>(BlocksPerPage, pinned: true);
+        private readonly int[] _storeLine = GC.AllocateArray<int>(BlocksPerPage, pinned: true);
 
         /// <summary>
         /// Creates the caches in their power-on state: every tag and data word undefined.
         /// </summary>
         public SuperSparcCaches()
         {
-            DataWindow = new DataWindow(_loadKey, _loadLine, _storeKey, _storeLine, _dData);
+            DataWindow = new DataWindow(_loadKey, _loadLine, _storeKey, _storeLine, _dData, pinned: true);
             PowerOn();
         }
 
@@ -362,6 +368,8 @@ namespace RetroCore.Chips.Sun
             int word = InstructionDataWord(address);
             _iData[word] = value;
             _iDataKnown[word] = true;
+            // The CPU may have made host code from the old word.
+            FetchWindow.Close();
         }
 
         /// <summary>
@@ -609,6 +617,8 @@ namespace RetroCore.Chips.Sun
         internal void SetInstructionWordAt(int index, int word, uint value)
         {
             _iData[(index * IWordsPerLine) + word] = value;
+            // The CPU may have made host code from the old word.
+            FetchWindow.Close();
         }
 
         /// <summary>
@@ -1053,6 +1063,8 @@ namespace RetroCore.Chips.Sun
             _fetchKey[block] = AllKnown(_iDataKnown, (index * IWordsPerLine) + ((block & 1) * IWordsPerHalf), IWordsPerHalf)
                 ? (virtualAddr & BlockMask) | (uint)asi
                 : NoKey;
+            // Two virtual pages can share the line, so the window may still hold the other one here.
+            FetchWindow.Close(block);
         }
 
         /// <summary>
@@ -1106,22 +1118,37 @@ namespace RetroCore.Chips.Sun
         /// </param>
         internal void ForgetLinesOfPage(uint page)
         {
-            for (int block = 0; block < BlocksPerPage; block++)
+            // Every new page a program touches comes here, so the keys are compared several at a time.
+            // A vector holds 4, 8 or 16 of them, and each divides the 128 of a page.
+            Vector<uint> pages = new Vector<uint>(page);
+            for (int block = 0; block < BlocksPerPage; block += Vector<uint>.Count)
+            {
+                if (Vector.EqualsAny(new Vector<uint>(_fetchKey, block) >>> 12, pages))
+                {
+                    ForgetFetchesOfPage(page, block, Vector<uint>.Count);
+                }
+                ForgetPage(_loadKey, block, pages);
+                ForgetPage(_storeKey, block, pages);
+            }
+        }
+
+        private void ForgetFetchesOfPage(uint page, int first, int count)
+        {
+            for (int block = first; block < first + count; block++)
             {
                 if (_fetchKey[block] >> 12 == page)
                 {
                     _fetchKey[block] = NoKey;
-                }
-                if (_loadKey[block] >> 12 == page)
-                {
-                    _loadKey[block] = NoKey;
-                }
-                if (_storeKey[block] >> 12 == page)
-                {
-                    _storeKey[block] = NoKey;
+                    FetchWindow.Close(block);
                 }
             }
-            FetchWindow.Close();
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void ForgetPage(uint[] keys, int first, Vector<uint> page)
+        {
+            Vector<uint> now = new Vector<uint>(keys, first);
+            Vector.ConditionalSelect(Vector.Equals(now >>> 12, page), new Vector<uint>(NoKey), now).CopyTo(keys, first);
         }
 
         /// <summary>
@@ -1152,7 +1179,8 @@ namespace RetroCore.Chips.Sun
         {
             _fetchKey[set * 2] = NoKey;
             _fetchKey[(set * 2) + 1] = NoKey;
-            FetchWindow.Close();
+            FetchWindow.Close(set * 2);
+            FetchWindow.Close((set * 2) + 1);
         }
 
         private void ForgetDataSet(int set)

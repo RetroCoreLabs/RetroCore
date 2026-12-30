@@ -190,6 +190,7 @@ namespace RetroCore.Chips.Sun.Tests
             Both(remembering, lookingUp, 0, p => { p.Mmu.WriteRegister(0x000, CachesOn); return 0; });
 
             uint block = 0;
+            uint[] blocks = new uint[InstructionWindow.BlocksPerPage * 8];
             for (int step = 1; step <= 120_000; step++)
             {
                 // Mostly the block of the access before, or one of a few near it.
@@ -201,6 +202,7 @@ namespace RetroCore.Chips.Sun.Tests
                     block = (page << 12) | ((uint)random.Next(6) << 5);
                 }
                 Both(remembering, lookingUp, step, NextOperation(random, block));
+                CheckBlocksOfTheWindow(remembering, blocks, step);
                 if ((step & 15) == 0)
                 {
                     CompareState(remembering, lookingUp, step);
@@ -214,6 +216,27 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(lookingUp.Path.DataWindow.Loads, Is.Zero);
             Assert.That(lookingUp.Path.DataWindow.Stores, Is.Zero);
             Assert.That(lookingUp.Walker.TlbHits, Is.GreaterThan(20_000), "the accesses hit often enough to be remembered");
+        }
+
+        // The CPU's generated code is made from the eight words a block had when the window was opened on
+        // it, and is used until the window closes there: until then no word of it may change.
+        private static void CheckBlocksOfTheWindow(Processor p, uint[] blocks, int step)
+        {
+            InstructionWindow window = p.Path.FetchWindow;
+            for (int place = 0; place < InstructionWindow.BlocksPerPage; place++)
+            {
+                if ((window.Keys[place] & 3) != 0) continue;          // closed
+                Span<uint> kept = blocks.AsSpan(place * 8, 8);
+                if (window.Translations[place] == window.NoTranslation)
+                {
+                    window.Translations[place] = window.NoTranslation + 1;
+                    window.Block(place).CopyTo(kept);
+                }
+                else if (!window.Block(place).SequenceEqual(kept))
+                {
+                    Assert.Fail($"step {step}: the words of place {place} changed while the window held them");
+                }
+            }
         }
 
         // When every entry of the TLB is marked used, all marks but the last go (page 88). A store to
@@ -365,6 +388,31 @@ namespace RetroCore.Chips.Sun.Tests
             }
             p.Store(0x20, SupervisorData, 4, 1);
             AssertReaches(p, way, 0x83);
+        }
+
+        // As above, but the last fetch went to the same line through another page: only that page is
+        // still remembered for the block, and the window must not go on holding the first one.
+        [Test]
+        public void AFetchThroughAnotherPageOfTheFrame_ClosesTheWindowOfTheFirst()
+        {
+            Processor p = WithARememberedLine(Way.Fetch);
+            // Both halves of the line are used, so another use of it does not end what is remembered.
+            p.Fetch(Used + 0x20, 1);
+            for (int i = 0; i < 3; i++) p.Fetch(Used, 1);
+            p.Fetch(0x8000 | Used, 1);           // page 8 is on frame 0x80 too
+            p.MapPage(0, 0, 0x83);
+            for (uint round = 0; round < 2; round++)
+            {
+                // Not page 8: a new translation of it would close the window at the block by itself.
+                for (uint page = 1; page < 64; page++)
+                {
+                    if (page != 8) p.Load((page << 12) | 0x800u, SupervisorData, 4);
+                }
+                p.Load(0x10_1800u, SupervisorData, 4);
+                p.Load(0x10_2800u, SupervisorData, 4);
+            }
+            p.Store(0x20, SupervisorData, 4, 1);
+            AssertReaches(p, Way.Fetch, 0x83);
         }
 
         [Test]
@@ -628,7 +676,7 @@ namespace RetroCore.Chips.Sun.Tests
                 return p => p.Store(address, 0x0A + user, size, value);
             }
             uint line = (uint)random.Next(4) << 26;
-            switch (random.Next(19))
+            switch (random.Next(20))
             {
                 case 0:
                     return p => { p.Mmu.WriteRegister(0x200, value & 1); return 0; };
@@ -682,6 +730,8 @@ namespace RetroCore.Chips.Sun.Tests
                     };
                 case 16:
                     return p => p.Path.TrySnoopDvmaRead(0x8_0000u | (address & 0x7FFCu), 0, out uint v) ? v : 0u;
+                case 18:
+                    return p => { p.Caches.WriteInstructionData(line | (address & 0xFFCu), value); return 0; };
                 case 17:
                     return p => { p.Path.UpdateByteForDebugger(0x8_0000u | (address & 0x7FFFu), 0, (byte)value); return 0; };
                 default:
