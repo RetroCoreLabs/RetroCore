@@ -19,10 +19,14 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
     /// <list type="bullet">
     /// <item><description>ORA: the register named in the code.</description></item>
     /// <item><description>ORB: the operand; for "Rn =: destination" the register named in the code.</description></item>
-    /// <item><description>ORD: the operand when it is written and is a register, or else the register
-    /// named in the code. A destination in memory is written by the memory request of the
+    /// <item><description>ORD: what the step chooses (<see cref="ResultPlace"/>): the register named in the code, the operand
+    /// of the step, or the first operand. A destination in memory is written by the memory request of the
     /// microword, and a register destination makes no memory request.</description></item>
     /// </list>
+    /// <para>In a step with the first operand as destination the signals for register, constant and ALT are also
+    /// those of the first operand (multiplexer 6A, 5104 sheet 5). The source on the B bus is always the
+    /// operand of the step (2A, and BREG on 5111 sheet 2). So W ADD2 reads one and writes the other in
+    /// the same word, 001150B.</para>
     /// <para>The unit is not finished. An instruction with something that is not built yet is refused
     /// before anything in the engine has changed, and then the old code runs it: see
     /// <see cref="CanRun"/> and <see cref="OperandIsBuilt"/>.</para>
@@ -35,6 +39,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         private uint _data;
         private bool _toPresent;
         private bool _descriptorToFinish;
+        private bool _operandMissing;
 
         // Flip-flops BLEAST and DLEAST (5111 sheet 2, 10F): the next ORB or ORD of a 64-bit operand is for the
         // least significant half. End of operation and a new operand clear them: ORCLR, gates 28G, where ORP
@@ -42,12 +47,33 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         private bool _sourceLeast;
         private bool _resultLeast;
 
-        // REGCON (5109 sheet 4): the operand presented is a register or a constant.
-        private bool _registerOrConstant;
+        // The operand of this step has been presented, and no PRF,CLEAR or trap has come after it.
+        private bool _presented;
 
-        // Where the data of the operand is: the address, or with a descriptor the address of the element.
-        private uint _dataAddress;
-        private bool _dataIsKnown;
+        // The operand of this step, and the first operand (register 4A, 5104 sheet 5).
+        private Kept _this;
+        private Kept _first;
+
+        // What is kept about an operand.
+        private struct Kept
+        {
+            internal bool Register;
+            internal bool Constant;
+            internal bool Alternative;
+            internal int Number;
+            internal OperandType Type;
+
+            // Where the data is: the address, or with a descriptor the address of the element.
+            internal uint Address;
+            internal bool AddressIsKnown;
+
+            internal readonly bool Memory => !Register && !Constant;
+
+            internal readonly bool Holds(uint address)
+            {
+                return AddressIsKnown && address - Address < (Type == OperandType.Double ? 8u : (uint)BytesOf(Type));
+            }
+        }
 
         /// <summary>Creates the connection.</summary>
         /// <param name="regs">The registers of the engine.</param>
@@ -74,8 +100,19 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <summary>True while the instruction being executed belongs to the new unit.</summary>
         public bool Active { get; private set; }
 
-        /// <summary>The operand is in memory (COND,DATOP).</summary>
-        public bool OperandInMemory => _unit.HasOperand && !_unit.Operand.RegisterOperand && !_unit.Operand.ConstantOperand;
+        /// <summary>
+        /// The operand is in memory (COND,DATOP). In a step with the first operand as destination it is that one: BI SWAP tests
+        /// its second operand in 002003B and its first in 002007B and 002012B.
+        /// </summary>
+        public bool OperandInMemory => _unit.HasOperand && Selected.Memory;
+
+        // Multiplexer 6A. While the descriptor of this operand is worked on it must be this operand that counts, or
+        // W ADD2 with a register first and a descriptor after it could not read the descriptor (000565B). The
+        // drawing has no gate for that; the control memory has steps of its own for descriptors. INFERRED.
+        private ref Kept Selected => ref ResultToFirst ? ref _first : ref _this;
+
+        private bool ResultToFirst => _unit.HasOperand && _unit.Step.Result == ResultPlace.FirstOperand
+            && !DescriptorSelected && !_descriptorToFinish;
 
         /// <summary>
         /// The register selects go to the index register of a descriptor (flip-flop ORDESC, 5111 sheet 2). The
@@ -95,7 +132,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         private bool OperandIsIllegal => _unit.HasOperand
             && (_unit.Operand.Next == OperandStep.IllegalOperand
                 || (_unit.Operand.ConstantOperand
-                    && (OperandIsWritten || _unit.Operand.Treatment == ConstantTreatment.IllegalOperand)));
+                    && (Access is OperandAccess.Write or OperandAccess.ReadWrite || _unit.Operand.Treatment == ConstantTreatment.IllegalOperand)));
 
         /// <summary>
         /// The trap raised by the presented operand stops the word after it, not the word that presented it.
@@ -106,32 +143,35 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// No memory request is made: the operand is a register or a constant (REGCON at gate 13A, 5109
         /// sheet 2). The words for 64-bit operands ask for the least half without knowing the kind of operand.
         /// </summary>
-        public bool StopsMemoryRequest => _registerOrConstant;
+        public bool StopsMemoryRequest => _presented && _unit.HasOperand && !Selected.Memory;
 
         /// <summary>The operand is 64 bits.</summary>
         public bool OperandIsDouble => _unit.HasOperand && _unit.Operand.Type == OperandType.Double;
 
         /// <summary>The result of the instruction is 64 bits.</summary>
-        public bool ResultIsDouble => OperandIsWritten ? OperandIsDouble
-            : _unit.Format.Type == OperandType.Double
-                && !(_unit.HasOperand && _unit.Format.Operands[0].Access == OperandAccess.Address);
+        public bool ResultIsDouble => ResultType == OperandType.Double;
+
+        // An address is a whole number whatever the type of the operand it points at.
+        private OperandType ResultType => ResultToOperand ? Selected.Type
+            : _unit.HasOperand && Access == OperandAccess.Address ? OperandType.Word
+            : _unit.Format.Type;
 
         /// <summary>
         /// The operand is on the alternative domain (ALTO). A microword that takes the memory type from the
         /// instruction (ORMEM) makes its request there: gate 26B, 5109 sheet 2.
         /// </summary>
-        public bool OperandIsAlternative => _unit.HasOperand && _unit.Operand.Alternative;
+        public bool OperandIsAlternative => _unit.HasOperand && Selected.Alternative;
 
         /// <summary>True for an address inside the data of an operand with the ALT prefix.</summary>
         /// <param name="address">Logical data address.</param>
         /// <returns>False for its descriptor and for everything else.</returns>
         public bool IsAlternativeData(uint address)
         {
-            return OperandIsAlternative && _dataIsKnown && address - _dataAddress < (OperandIsDouble ? 8u : (uint)Bytes());
+            return _unit.HasOperand && ((_this.Alternative && _this.Holds(address)) || (_first.Alternative && _first.Holds(address)));
         }
 
         /// <summary>The operand is a constant (COND,CONOP).</summary>
-        public bool OperandIsConstant => _unit.HasOperand && _unit.Operand.ConstantOperand;
+        public bool OperandIsConstant => _unit.HasOperand && Selected.Constant;
 
         /// <summary>Next P: the first byte not used yet, or where a jump goes.</summary>
         public uint Next => _unit.Counters.Next;
@@ -143,21 +183,25 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         public bool JumpWanted { get; private set; }
 
         /// <summary>True when the result goes to a register, so that no memory request is made.</summary>
-        public bool ResultGoesToRegister => !OperandIsWritten || _unit.Operand.RegisterOperand;
+        public bool ResultGoesToRegister => !ResultToOperand || Selected.Register;
 
-        private bool OperandIsWritten => _unit.HasOperand
-            && _unit.Format.Operands[0].Access is OperandAccess.Write or OperandAccess.ReadWrite;
+        private bool ResultToOperand => _unit.HasOperand && _unit.Step.Result != ResultPlace.CodeRegister;
+
+        // What the instruction does with the operand of this step.
+        private OperandAccess Access => _unit.Format.Operands[_unit.Step.Operand].Access;
 
         /// <summary>The old code has the instruction.</summary>
         public void Release()
         {
             Active = false;
-            _dataIsKnown = false;
+            _this = default;
+            _first = default;
             _toPresent = false;
+            _operandMissing = false;
             _descriptorToFinish = false;
             DescriptorSelected = false;
             TrapsNextWord = false;
-            _registerOrConstant = false;
+            _presented = false;
             _sourceLeast = false;
             _resultLeast = false;
             JumpWanted = false;
@@ -166,14 +210,14 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <summary>PRF,CLEAR: no operand is presented any more.</summary>
         public void Cleared()
         {
-            _registerOrConstant = false;
+            _presented = false;
         }
 
         /// <summary>A trap clears the descriptor select (STRAP, 5111 sheet 2).</summary>
         public void Trapped()
         {
             TrapsNextWord = false;
-            _registerOrConstant = false;
+            _presented = false;
             DescriptorSelected = false;
         }
 
@@ -212,22 +256,37 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             if (_unit.HasOperand)
             {
                 OperandInstructionsTaken++;
-            }
-
-            if (_unit.HasOperand && _unit.Operand.Type == OperandType.Bit && !_unit.Operand.Descriptor)
-            {
-                // The first words of the bit instructions use A,BMR (000001B, 000033B, 000141B) and no
-                // microword has loaded it, so the prefetch does.
-                _regs.Bmr = (uint)_unit.Operand.BitNumber;
-            }
-
-            if (OperandInMemory && !OperandIsIllegal)
-            {
-                FetchOperand();
+                BringOperand(false);
             }
 
             _toPresent = true;
             return true;
+        }
+
+        // The prefetch has worked out an operand: its data is fetched. The address goes to EA2, and to EA1 unless the word has EA1INH.
+        // That is how the address of a destination that comes first stays in EA1 (000071B, 000073B and 001154B).
+        private void BringOperand(bool ea1Inhibited)
+        {
+            OperandUnit operand = _unit.Operand;
+            _this = new Kept
+            {
+                Register = operand.RegisterOperand,
+                Constant = operand.ConstantOperand,
+                Alternative = operand.Alternative,
+                Number = operand.RegisterNumber,
+                Type = operand.Type,
+            };
+            if (operand.Type == OperandType.Bit && !operand.Descriptor)
+            {
+                // The first words of the bit instructions use A,BMR (000001B, 000033B, 000141B) and no
+                // microword has loaded it, so the prefetch does.
+                _regs.Bmr = (uint)operand.BitNumber;
+            }
+
+            if (_this.Memory && !OperandIsIllegal)
+            {
+                FetchOperand(ea1Inhibited);
+            }
         }
 
         /// <summary>
@@ -250,7 +309,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
             _toPresent = false;
             OperandUnit operand = _unit.Operand;
-            _registerOrConstant = _unit.HasOperand && !OperandInMemory;
+            _presented = _unit.HasOperand;
+            bool first = !_unit.HasOperand || _unit.Step.Operand == 0;
             if (OperandIsIllegal)
             {
                 // The trap comes when the next word is loaded: STRAP stops its destination clocks (5107
@@ -266,11 +326,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 // reads the address and does the rest.
                 _regs.StageMemData(_data);
                 DescriptorSelected = true;
-                entry = HardwareBranch.EntryForDescriptor(_unit.Format.Operands[0].Access, true);
+                entry = HardwareBranch.EntryForDescriptor(Access, first);
                 return true;
             }
 
-            if (!OperandIsConstant)
+            if (!_unit.HasOperand || !operand.ConstantOperand)
             {
                 return false;
             }
@@ -282,8 +342,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 return false;
             }
 
-            // One operand is all that is built, so it is always the one of the first step.
-            entry = HardwareBranch.EntryForConstant(operand.Treatment, true);
+            entry = HardwareBranch.EntryForConstant(operand.Treatment, first);
             return true;
         }
 
@@ -330,7 +389,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             _descriptorToFinish = true;
         }
 
-        /// <summary>The last word for a descriptor operand: the address of the element is in EA1.</summary>
+        /// <summary>
+        /// The last word for a descriptor operand: the address of the element is in EA2. It is in EA1 too, except for a later
+        /// operand that is read (EA1INH in 000566B), where EA1 may hold the address of the destination.
+        /// </summary>
         public void DescriptorReady()
         {
             if (!_descriptorToFinish)
@@ -339,17 +401,17 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             }
 
             _descriptorToFinish = false;
-            _dataAddress = _regs.Ea1;
-            _dataIsKnown = true;
+            _this.Address = _regs.Ea2;
+            _this.AddressIsKnown = true;
             _data = _regs.MemData;                      // the element, or its most significant half
-            if (_unit.Format.Operands[0].Access == OperandAccess.Address)
+            if (Access == OperandAccess.Address)
             {
-                _engine.Mem.PresentDataAddress(_regs.Ea1);
+                _engine.Mem.PresentDataAddress(_regs.Ea2);
             }
-            else if (OperandIsWritten)
+            else if (Access != OperandAccess.Read)
             {
                 // As in FetchOperand: a write fault must come before the word that ends the instruction.
-                ProbeForWriting(_regs.Ea1);
+                ProbeForWriting(_regs.Ea2);
             }
         }
 
@@ -358,29 +420,49 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <returns>1, 2 or 4.</returns>
         public int OperandBytes(int type)
         {
-            return _unit.HasOperand ? Bytes() : Prefetch500.ElementSize(type);
+            return _unit.HasOperand ? BytesOf(Selected.Type) : Prefetch500.ElementSize(type);
         }
 
         /// <summary>PRF,PCONT inside an instruction: the next step.</summary>
-        public void NextStep()
+        /// <param name="ea1Inhibited">The word has EA1INH.</param>
+        public void NextStep(bool ea1Inhibited)
         {
-            if (!_unit.NextStep())
+            Kept before = _this;
+            bool beforeIsFirst = _unit.HasOperand && _unit.Step.Operand == 0;
+            bool finished = _unit.NextStep();
+            if (_unit.Step.BringsOperand)
             {
-                throw new InvalidOperationException("a second operand has met a memory fault, and that is not built yet");
-            }
+                if (beforeIsFirst)
+                {
+                    _first = before;
+                }
 
-            if (OperandIsDouble)
-            {
-                // The words go on with the operand they have: 000003B gives PCONT and 000004B still uses it.
+                _sourceLeast = false;
+                _resultLeast = false;
+                if (!finished)
+                {
+                    // A memory fault while the operand was worked out. The trap is forced before the next word, and
+                    // the instruction is then started again.
+                    _operandMissing = true;
+                    return;
+                }
+
+                if (_unit.Operand.IndexScalingError)
+                {
+                    throw new NotImplementedException(
+                        $"the index scaling trap for operand {_unit.Step.Operand + 1} at P {Convert.ToString(_regs.P, 8)}B is not built yet");
+                }
+
+                BringOperand(ea1Inhibited);
+                _toPresent = true;
                 return;
             }
 
-            if (OperandInMemory)
+            if (_unit.Operand.Type == OperandType.Bit && Access == OperandAccess.Write && _this.Memory)
             {
                 // Store bit, 001116B: the old byte, to change one bit of it. The page was checked for
                 // writing in the first step.
-                uint address = _unit.Operand.Descriptor ? _regs.Ea1 : _unit.Operand.Address;
-                _engine.Mem.ChannelRead(_regs.Dmm, address, Bytes(), out _data, DataIsAlternative);
+                _engine.Mem.ChannelRead(_regs.Dmm, _this.Address, 1, out _data, DataIsAlternative);
             }
         }
 
@@ -436,6 +518,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 throw new InvalidOperationException($"ORB without an operand, operation code {Convert.ToString(_unit.OperationCode, 8)}B");
             }
 
+            if (_operandMissing)
+            {
+                throw new InvalidOperationException("an operand is used that met a memory fault: the trap system was off");
+            }
+
             if (OperandIsIllegal)
             {
                 throw new InvalidOperationException("an illegal operand is used: the trap system was off, and what the hardware does then is not known");
@@ -449,7 +536,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             OperandUnit operand = _unit.Operand;
             bool least = _sourceLeast;
             _sourceLeast = operand.Type == OperandType.Double;
-            if (_unit.Format.Operands[0].Access == OperandAccess.Write && (operand.Type == OperandType.Double || !_unit.SecondStep))
+            if (Access == OperandAccess.Write && (operand.Type == OperandType.Double || !_unit.SecondStep))
             {
                 RequireRegister("ORB in a store");
                 return ReadRegister(_unit.Register, _unit.Format.Type, least);
@@ -471,18 +558,18 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 return;
             }
 
+            // DLEAST turns round at each word: D SWAP stores most, least, most, least with no new operand between
+            // (002023B to 002026B).
             bool least = _resultLeast;
-            _resultLeast = ResultIsDouble;
-            if (!OperandIsWritten)
+            _resultLeast = ResultIsDouble && !least;
+            if (!ResultToOperand)
             {
                 RequireRegister("ORD");
-                // An address is an integer whatever the type of the operand it points at.
-                bool address = _unit.HasOperand && _unit.Format.Operands[0].Access == OperandAccess.Address;
-                WriteRegister(_unit.Register, address ? OperandType.Word : _unit.Format.Type, value, least);
+                WriteRegister(_unit.Register, ResultType, value, least);
             }
-            else if (_unit.Operand.RegisterOperand)
+            else if (Selected.Register)
             {
-                WriteRegister(_unit.Operand.RegisterNumber, _unit.Operand.Type, value, least);
+                WriteRegister(Selected.Number, Selected.Type, value, least);
             }
         }
 
@@ -491,12 +578,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <param name="least">The least significant half.</param>
         public void WriteDPair(uint most, uint least)
         {
-            if (OperandIsWritten && !_unit.Operand.RegisterOperand)
+            if (!ResultGoesToRegister)
             {
                 throw new InvalidOperationException("a 64-bit result for memory in one word: a word writes only 32 bits");
             }
 
-            int number = OperandIsWritten ? _unit.Operand.RegisterNumber : _unit.Register;
+            int number = ResultToOperand ? Selected.Number : _unit.Register;
             _regs.Am[number] = most;
             _regs.Al[number] = least;
             _resultLeast = true;
@@ -507,8 +594,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <returns>False for what still belongs to the old code.</returns>
         private static bool CanRun(InstructionFormat format)
         {
-            // Not built: more than one operand.
-            return format.Known && format.Operands.Length <= 1;
+            return format.Known;
         }
 
         /// <summary>True when this kind of operand is built.</summary>
@@ -537,10 +623,14 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             return true;
         }
 
-        private void FetchOperand()
+        private void FetchOperand(bool ea1Inhibited)
         {
             uint address = _unit.Operand.Address;
-            _regs.Ea1 = address;
+            if (!ea1Inhibited)
+            {
+                _regs.Ea1 = address;
+            }
+
             _regs.Ea2 = address;
             if (_unit.Operand.Descriptor)
             {
@@ -550,24 +640,24 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 return;
             }
 
-            _dataAddress = address;
-            _dataIsKnown = true;
-            switch (_unit.Format.Operands[0].Access)
+            _this.Address = address;
+            _this.AddressIsKnown = true;
+            switch (Access)
             {
                 case OperandAccess.Address:
                     _engine.Mem.PresentDataAddress(address);
                     break;
                 case OperandAccess.Read:
                     // A fault raises the memory trap; the instruction is then started again.
-                    _engine.Mem.ChannelRead(_regs.Dmm, address, Bytes(), out _data, DataIsAlternative);
+                    _engine.Mem.ChannelRead(_regs.Dmm, address, BytesOf(_this.Type), out _data, DataIsAlternative);
                     break;
                 default:
                     // The engine sees a write fault in the word that also ends the
                     // instruction, too late to start it again, so the page is checked here.
                     ProbeForWriting(address);
-                    if (_unit.Format.Operands[0].Access == OperandAccess.ReadWrite)
+                    if (Access == OperandAccess.ReadWrite)
                     {
-                        _engine.Mem.ChannelRead(_regs.Dmm, address, Bytes(), out _data, DataIsAlternative);
+                        _engine.Mem.ChannelRead(_regs.Dmm, address, BytesOf(_this.Type), out _data, DataIsAlternative);
                     }
 
                     break;
@@ -575,15 +665,15 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         }
 
         // The prefetch's own request for the data, and the default of the memory modus register (5109 sheet 2).
-        private bool DataIsAlternative => _engine.Mem.DataAltDefault || OperandIsAlternative;
+        private bool DataIsAlternative => _engine.Mem.DataAltDefault || _this.Alternative;
 
         private void ProbeForWriting(uint address)
         {
-            _engine.Mem.ProbeData(address, true, OperandIsAlternative);
+            _engine.Mem.ProbeData(address, true, _this.Alternative);
             if (OperandIsDouble)
             {
                 // The least significant half may be on the next page.
-                _engine.Mem.ProbeData(address + 4, true, OperandIsAlternative);
+                _engine.Mem.ProbeData(address + 4, true, _this.Alternative);
             }
         }
 
@@ -597,9 +687,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             return least ? _regs.Constant : _regs.MemData;
         }
 
-        private int Bytes()
+        private static int BytesOf(OperandType type)
         {
-            return _unit.Operand.Type switch
+            return type switch
             {
                 OperandType.Bit or OperandType.Byte => 1,
                 OperandType.Halfword => 2,

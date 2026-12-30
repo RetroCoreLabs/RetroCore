@@ -638,6 +638,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     // executing - a later PRF,EOP advances past it (milestone 8:
                     // clears the fresh-start state the RET/CALL tails rely on).
                     Prefetch.MarkDispatched();
+                }
+
+                if (jmpmapFamily || (seqCode & 0xF9) == (Sequencer.CodeHbRet & 0xF9))
+                {
                     Prefetch.Board.DescriptorReady();
                 }
 

@@ -2507,21 +2507,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 { "FLOAT_MATH_pwconv.json", 36 },
                 { "FLOAT_MATH_wpconv.json", 36 },
 
-                // ── THE D-TYPED REGISTER DESTINATION PAIR WRITE, CS 1106B: 520 vectors, 10 families.
-                // The test's own note has called this "a real engine gap" since 2026-09-09c. A
-                // D-typed result whose destination is a register pair is not written. Every one of
-                // these families runs its other type variants clean, so the gap is narrow and named.
-                { "ARITHMETIC_add3.json", 100 },
-                { "ARITHMETIC_sub3.json", 100 },
-                { "ARITHMETIC_mul3.json", 100 },
-                { "ARITHMETIC_div3.json", 100 },
-                { "ARITHMETIC_add2.json", 20 },
-                { "ARITHMETIC_sub2.json", 20 },
-                { "ARITHMETIC_mul2.json", 20 },
-                { "ARITHMETIC_div2.json", 20 },
-                { "MOVE_move.json", 20 },
-                { "MOVE_swap.json", 20 },
-
                 // ── THE CALL / ENTER FAMILY: 253 vectors, 9 families.
                 // CALLG and the ENT* variants. ENTT itself is green on a REAL trap frame
                 // (EnttRettMilestoneTests.EnttRett_LocalTrapHandler_FullCycle), so these are the

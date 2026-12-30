@@ -1676,7 +1676,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// the next argument operand instead - the ENTS last-argument fetch
         /// idiom (002442B <c>PRF,PCONT</c> after the FADC loop).
         /// </summary>
-        public void PcontStep(int csAddress, bool datopSelected = false)
+        public void PcontStep(int csAddress, bool datopSelected = false, bool ea1Inhibited = false)
         {
             if (!HasInstruction)
             {
@@ -1699,7 +1699,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
             if (Board.Active)
             {
-                Board.NextStep();
+                Board.NextStep(ea1Inhibited);
+                FallThrough = Board.Next;
+                ByteEnd = Board.End;
+                _regs.NpcLatch = Board.Next;
                 return;
             }
 

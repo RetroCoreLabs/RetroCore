@@ -123,7 +123,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         // mode consumes a walk argument only then (see
                         // Prefetch500.PcontStep).
                         _prefetch.PcontStep(address,
-                            w.Set != 0 && w.Cond == Conditions.CondDatop);
+                            w.Set != 0 && w.Cond == Conditions.CondDatop, w.Ea1Inh != 0);
                         break;
                     case PrfFadc:
                         // FADC = "fetch address code" (milestone 8): one CALL

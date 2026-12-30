@@ -51,13 +51,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
     {
         private readonly IOperandPorts _ports;
         private bool _codeTaken;
-        private int _step;                              // of the running operand, from 0
+        private int _step;                              // of the instruction, from 0
         private bool _operandRunning;
         private bool _displacementWanted;
         private bool _branch;
         private bool _keepSaved;
         private uint _at;
-        private int _operand;
 
         /// <summary>Creates the unit.</summary>
         /// <param name="ports">Memory and registers.</param>
@@ -90,8 +89,14 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// </summary>
         public bool HasOperand { get; private set; }
 
-        /// <summary>The step is the least significant half of a double, or the second of BI store.</summary>
-        public bool SecondStep => _step != 0;
+        /// <summary>The step this is.</summary>
+        public PrefetchStep Step => Format.Steps[_step];
+
+        /// <summary>
+        /// The step goes on with the operand of the step before: the least significant half of a double, the
+        /// second of BI store, or a step that only takes a result.
+        /// </summary>
+        public bool SecondStep => HasOperand && !Step.BringsOperand;
 
         /// <summary>PRF,CLEAR: forgets the instruction and anything half fetched.</summary>
         public void Clear()
@@ -173,19 +178,17 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 throw new InvalidOperationException(Name() + " has no next step");
             }
 
-            OperandFormat[] operands = Format.Operands;
-            if (_step + 1 < operands[_operand].Steps)
+            if (_step + 1 >= Format.Steps.Length)
             {
-                _step++;
+                throw new InvalidOperationException(Name() + " has no step after its last");
+            }
+
+            _step++;
+            if (!Step.BringsOperand)
+            {
                 return true;
             }
 
-            if (_operand + 1 >= operands.Length)
-            {
-                throw new InvalidOperationException(Name() + " has no step after its last operand");
-            }
-
-            _operand++;
             StartOperand();
             return Run();
         }
@@ -225,7 +228,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         private void EndInstruction()
         {
             // An instruction that leaves an operand in the program would run it as code.
-            if (Format.DisplacementBytes != 0 || (HasOperand && _operand + 1 < Format.Operands.Length))
+            if (Format.DisplacementBytes != 0 || (HasOperand && Step.Operand + 1 < Format.Operands.Length))
             {
                 throw new InvalidOperationException(Name() + " ended before its last operand or jump");
             }
@@ -270,7 +273,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
             Counters.PrefetchClock(length, true, _keepSaved);
             _codeTaken = true;
-            _operand = 0;
+            _step = 0;
             if (Format.Operands.Length != 0)
             {
                 StartOperand();
@@ -282,10 +285,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         private void StartOperand()
         {
             HasOperand = true;
-            _step = 0;
             _operandRunning = true;
             _at = Counters.Next;
-            Operand.Start(_at, Format.Operands[_operand].Type);
+            Operand.Start(_at, Format.Operands[Step.Operand].Type);
         }
 
         private bool FinishOperand()

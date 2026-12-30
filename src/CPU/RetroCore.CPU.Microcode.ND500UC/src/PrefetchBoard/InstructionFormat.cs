@@ -23,6 +23,43 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         Address = 3,
     }
 
+    /// <summary>Where the result of a microword with ORD goes (DXEN and FDXEN of the prefetch control memory).</summary>
+    public enum ResultPlace : byte
+    {
+        /// <summary>The register named in the operation code.</summary>
+        CodeRegister = 0,
+
+        /// <summary>The operand of this step.</summary>
+        ThisOperand = 1,
+
+        /// <summary>The first operand, kept in register 4A since the first step.</summary>
+        FirstOperand = 2,
+    }
+
+    /// <summary>One step of the prefetch, as its control memory gives it.</summary>
+    public readonly struct PrefetchStep
+    {
+        /// <summary>Index of the operand that the step has.</summary>
+        public readonly int Operand;
+
+        /// <summary>The step brings that operand; false when it keeps the operand of the step before.</summary>
+        public readonly bool BringsOperand;
+
+        /// <summary>Where a result goes in this step.</summary>
+        public readonly ResultPlace Result;
+
+        /// <summary>Creates a step.</summary>
+        /// <param name="operand">Index of the operand.</param>
+        /// <param name="bringsOperand">The step brings that operand.</param>
+        /// <param name="result">Where a result goes.</param>
+        public PrefetchStep(int operand, bool bringsOperand, ResultPlace result)
+        {
+            Operand = operand;
+            BringsOperand = bringsOperand;
+            Result = result;
+        }
+    }
+
     /// <summary>One general operand as the manual lists it: access and type.</summary>
     public readonly struct OperandFormat
     {
@@ -68,8 +105,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
     /// prefetch status register, NEC-01 3.17.1). The PROMs are not copied. The rows here are the
     /// instruction formats printed in ND-05.009.4, chapters 10 to 16, and the tests check each row
     /// against the microcode that has to fit it.</para>
-    /// <para>Rows so far: instructions with no general operand and with one. A code without a row
-    /// has <see cref="Known"/> false.</para>
+    /// <para>Rows so far: instructions with no general operand and with one, and those with two or three
+    /// that are not loops, strings or calls. A code without a row has <see cref="Known"/> false.</para>
+    /// <para>The steps are a list because the microcode asks for more of them than there are operands: F ADD2 stores
+    /// its sum in a step of its own (001110B), W ADD2 in the step of its second operand (001150B).
+    /// Where a result goes is a choice of three in each step: 5104 sheet 5, 3A and 6A.</para>
     /// </remarks>
     public sealed class InstructionFormat
     {
@@ -93,16 +133,57 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <summary>The general operands in the order they follow the code.</summary>
         public readonly OperandFormat[] Operands;
 
+        /// <summary>The steps, one for each PRF,PCONT and one for the first; empty without an operand.</summary>
+        public readonly PrefetchStep[] Steps;
+
         /// <summary>Bytes of the jump displacement after the operands: 0, 1 or 2.</summary>
         public readonly int DisplacementBytes;
 
-        private InstructionFormat(bool known, OperandType type, bool hasRegister, OperandFormat[] operands, int displacementBytes = 0)
+        private InstructionFormat(bool known, OperandType type, bool hasRegister, OperandFormat[] operands, int displacementBytes = 0,
+            ResultPlace last = ResultPlace.CodeRegister, params ResultPlace[] more)
         {
             Known = known;
             Type = type;
             HasRegister = hasRegister;
             Operands = operands;
             DisplacementBytes = displacementBytes;
+            Steps = ListSteps(operands, last, more);
+        }
+
+        // The steps of each operand, then those that only take a result. "last" is for a result that is stored in the
+        // last step of the last operand.
+        private static PrefetchStep[] ListSteps(OperandFormat[] operands, ResultPlace last, ResultPlace[] more)
+        {
+            int count = more.Length;
+            for (int i = 0; i < operands.Length; i++)
+            {
+                count += operands[i].Steps;
+            }
+
+            PrefetchStep[] steps = new PrefetchStep[count];
+            int at = 0;
+            for (int i = 0; i < operands.Length; i++)
+            {
+                // An operand that is written takes the result, but in a list of several that begins with the
+                // destination the result comes later.
+                bool written = operands[i].Access is OperandAccess.Write or OperandAccess.ReadWrite && (operands.Length == 1 || i != 0);
+                for (int s = 0; s < operands[i].Steps; s++)
+                {
+                    steps[at++] = new PrefetchStep(i, s == 0, written ? ResultPlace.ThisOperand : ResultPlace.CodeRegister);
+                }
+            }
+
+            if (last != ResultPlace.CodeRegister)
+            {
+                steps[at - 1] = new PrefetchStep(operands.Length - 1, steps[at - 1].BringsOperand, last);
+            }
+
+            for (int i = 0; i < more.Length; i++)
+            {
+                steps[at++] = new PrefetchStep(operands.Length - 1, false, more[i]);
+            }
+
+            return steps;
         }
 
         /// <summary>
@@ -219,7 +300,151 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             None(t, 0x03); None(t, 0xFE02); None(t, 0xFE03);
             // 16.9 load and store half a double register
             Reg(t, 0xFE30, W, R); Reg(t, 0xFE34, W, R); Reg(t, 0xFE38, W, Wr); Reg(t, 0xFE3C, W, Wr);
+
+            const ResultPlace Code = ResultPlace.CodeRegister;
+            const ResultPlace This = ResultPlace.ThisOperand;
+            const ResultPlace First = ResultPlace.FirstOperand;
+
+            // 10.7 move. A bit that is written is read first: the microcode changes one bit of the old byte (001120B).
+            Two(t, 0xFC0B, new OperandFormat(R, Bi), new OperandFormat(Rw, Bi));
+            Two(t, 0x19, new OperandFormat(R, By), new OperandFormat(Wr, By)); Two(t, 0xFC14, new OperandFormat(R, H), new OperandFormat(Wr, H));
+            Two(t, 0x1A, new OperandFormat(R, W), new OperandFormat(Wr, W)); Two(t, 0x1B, new OperandFormat(R, F), new OperandFormat(Wr, F));
+            Two(t, 0x2C, new OperandFormat(R, D), new OperandFormat(Wr, D));
+            // 10.8 swap: the second operand is stored first (002016B, 002017B)
+            Swap(t, 0xFCBD, Bi); Swap(t, 0xFCBE, By); Swap(t, 0xFCBF, H); Swap(t, 0x52, W); Swap(t, 0xFCDC, F);
+            t[OperationCode(0xFCDD)] = new InstructionFormat(true, D, false, [new OperandFormat(Rw, D, 2), new OperandFormat(Rw, D, 2)],
+                0, Code, This, This, First, First);
+            // 10.10 compare two operands
+            Two(t, 0xFC15, new OperandFormat(R, Bi), new OperandFormat(R, Bi)); Two(t, 0x2D, new OperandFormat(R, By), new OperandFormat(R, By));
+            Two(t, 0xFC16, new OperandFormat(R, H), new OperandFormat(R, H)); Two(t, 0x2E, new OperandFormat(R, W), new OperandFormat(R, W));
+            Two(t, 0x2F, new OperandFormat(R, F), new OperandFormat(R, F)); Two(t, 0x40, new OperandFormat(R, D), new OperandFormat(R, D));
+            // 10.24 to 10.26 shifts: the count is a byte
+            Into(t, 0xFCA8, By, By); Into(t, 0xFCA9, H, By); Into(t, 0xFCAA, W, By);
+            Into(t, 0xFCAB, By, By); Into(t, 0xFCAC, H, By); Into(t, 0xFCAD, W, By);
+            Into(t, 0xFCAE, By, By); Into(t, 0xFCAF, H, By); Into(t, 0xFCB0, W, By);
+            // 10.27 get bit, 10.28 put bit, 10.29 clear bit, 10.30 set bit. The manual prints "w" for the last three,
+            // but the microcode reads the operand first.
+            RegOf(t, 0xFCB4, By, [Code], new OperandFormat(R, By), new OperandFormat(R, By));
+            RegOf(t, 0xFCB8, H, [Code], new OperandFormat(R, H), new OperandFormat(R, By));
+            RegOf(t, 0xFDD0, W, [Code], new OperandFormat(R, W), new OperandFormat(R, By));
+            RegOf(t, 0xFDD4, By, [First], new OperandFormat(Rw, By), new OperandFormat(R, By));
+            RegOf(t, 0xFDD8, H, [First], new OperandFormat(Rw, H), new OperandFormat(R, By));
+            RegOf(t, 0xFDDC, W, [First], new OperandFormat(Rw, W), new OperandFormat(R, By));
+            Into(t, 0xFE7D, By, By); Into(t, 0xFE7E, H, By); Into(t, 0xFE7F, W, By);
+            Into(t, 0xFE80, By, By); Into(t, 0xFE81, H, By); Into(t, 0xFE82, W, By);
+            // 10.31 get bit field, 10.32 put bit field
+            RegOf(t, 0xFDE0, By, [Code], new OperandFormat(R, By), new OperandFormat(R, By), new OperandFormat(R, By));
+            RegOf(t, 0xFDE4, H, [Code], new OperandFormat(R, H), new OperandFormat(R, By), new OperandFormat(R, By));
+            RegOf(t, 0xFDE8, W, [Code], new OperandFormat(R, W), new OperandFormat(R, By), new OperandFormat(R, By));
+            RegOf(t, 0xFDEC, By, [First], new OperandFormat(Rw, By), new OperandFormat(R, By), new OperandFormat(R, By));
+            RegOf(t, 0xFDF0, H, [First], new OperandFormat(Rw, H), new OperandFormat(R, By), new OperandFormat(R, By));
+            RegOf(t, 0xFDF4, W, [First], new OperandFormat(Rw, W), new OperandFormat(R, By), new OperandFormat(R, By));
+            // 10.33 remainder: the quotient to the third operand, then the remainder to the register. For D that takes one
+            // step more (002123B).
+            ThreeAndRegister(t, 0xFE58, F, Code); ThreeAndRegister(t, 0xFE5C, D, Code, Code);
+            // 11.5 add, 11.6 subtract: whole numbers are stored in the step of the second operand (001150B)
+            IntoAtOnce(t, 0xFC17, By); IntoAtOnce(t, 0xFC54, H); IntoAtOnce(t, 0x53, W); Into(t, 0xFC56, F, F); IntoDouble(t, 0xFC57);
+            IntoAtOnce(t, 0xFC58, By); IntoAtOnce(t, 0xFC59, H); IntoAtOnce(t, 0xE0, W); Into(t, 0xFC5B, F, F); IntoDouble(t, 0xFC5C);
+            // 11.7 multiply (the manual prints three operands; the microcode takes two and stores in the first), 11.8 divide
+            Into(t, 0xFC5D, By, By); Into(t, 0xFC5E, H, H); Into(t, 0xFC5F, W, W); Into(t, 0xFC60, F, F); IntoDouble(t, 0xFC61);
+            Into(t, 0xFC62, By, By); Into(t, 0xFC63, H, H); Into(t, 0xFC64, W, W); Into(t, 0xFC65, F, F); IntoDouble(t, 0xFC66);
+            // 11.9 to 11.12: add, subtract, multiply, divide with three operands
+            Three(t, 0xFC67, By); Three(t, 0xFC68, H); Three(t, 0xFC69, W); Three(t, 0xFC6A, F); Three(t, 0xFC6B, D);
+            Three(t, 0xFC6C, By); Three(t, 0xFC6D, H); Three(t, 0xFC6E, W); Three(t, 0xFC6F, F); Three(t, 0xFC70, D);
+            Three(t, 0xFC71, By); Three(t, 0xFC72, H); Three(t, 0xFC73, W); Three(t, 0xFC74, F); Three(t, 0xFC75, D);
+            Three(t, 0xFC76, By); Three(t, 0xFC77, H); Three(t, 0xFC78, W); Three(t, 0xFC79, F); Three(t, 0xFC7A, D);
+            // 11.13 to 11.16: the third operand, then the register
+            ThreeAndRegister(t, 0xFC20, By, Code); ThreeAndRegister(t, 0xFC24, H, Code); ThreeAndRegister(t, 0xFC28, W, Code);
+            ThreeAndRegister(t, 0xFC2C, By, Code); ThreeAndRegister(t, 0xFC30, H, Code); ThreeAndRegister(t, 0xFC7C, W, Code);
+            ThreeAndRegister(t, 0xFC80, W, Code); ThreeAndRegister(t, 0xFE48, W, Code);
+            // 11.19 multiply and add, 11.20 sum of products
+            RegOf(t, 0xFCE8, By, [], new OperandFormat(R, By), new OperandFormat(R, By)); RegOf(t, 0xFCEC, H, [], new OperandFormat(R, H), new OperandFormat(R, H));
+            RegOf(t, 0xA8, W, [], new OperandFormat(R, W), new OperandFormat(R, W)); RegOf(t, 0xFCF0, F, [], new OperandFormat(R, F), new OperandFormat(R, F));
+            RegOf(t, 0xFCF4, D, [], new OperandFormat(R, D), new OperandFormat(R, D));
+            RegOf(t, 0xFCF8, By, [Code], new OperandFormat(R, By), new OperandFormat(R, By)); RegOf(t, 0xFCFC, H, [Code], new OperandFormat(R, H), new OperandFormat(R, H));
+            RegOf(t, 0xFD00, W, [Code], new OperandFormat(R, W), new OperandFormat(R, W)); RegOf(t, 0xFD04, F, [Code], new OperandFormat(R, F), new OperandFormat(R, F));
+            RegOf(t, 0xFD08, D, [], new OperandFormat(R, D), new OperandFormat(R, D));
+            // 12.1, 12.2: powers with a whole exponent
+            RegOf(t, 0xFCC0, F, [Code], new OperandFormat(R, F), new OperandFormat(R, W)); RegOf(t, 0xFCC4, D, [Code], new OperandFormat(R, D), new OperandFormat(R, W));
+            RegOf(t, 0xFCC8, By, [Code], new OperandFormat(R, By), new OperandFormat(R, By)); RegOf(t, 0xFCCC, H, [Code], new OperandFormat(R, H), new OperandFormat(R, H));
+            RegOf(t, 0xFCD0, W, [Code], new OperandFormat(R, W), new OperandFormat(R, W));
+
+            // 15.2 convert, in the order of the table: from each type to the five others
+            OperandType[] types = [Bi, By, H, W, F, D];
+            int convert = 0xFD44;
+            for (int from = 0; from < types.Length; from++)
+            {
+                for (int to = 0; to < types.Length; to++)
+                {
+                    if (to != from)
+                    {
+                        Two(t, convert++, new OperandFormat(R, types[from]), new OperandFormat(types[to] == Bi ? Rw : Wr, types[to]));
+                    }
+                }
+            }
+
+            // 15.3 convert with rounding
+            Two(t, 0xFE70, new OperandFormat(R, F), new OperandFormat(Wr, By)); Two(t, 0xFE71, new OperandFormat(R, D), new OperandFormat(Wr, By));
+            Two(t, 0xFE72, new OperandFormat(R, F), new OperandFormat(Wr, H)); Two(t, 0xFE73, new OperandFormat(R, D), new OperandFormat(Wr, H));
+            Two(t, 0xFE74, new OperandFormat(R, F), new OperandFormat(Wr, W)); Two(t, 0xFE75, new OperandFormat(R, D), new OperandFormat(Wr, W));
+            Two(t, 0xFE83, new OperandFormat(R, W), new OperandFormat(Wr, F)); Two(t, 0xFE84, new OperandFormat(R, D), new OperandFormat(Wr, F));
             return t;
+        }
+
+        // Two operands, and no result or one to the second.
+        private static void Two(InstructionFormat[] t, int code, OperandFormat first, OperandFormat second)
+        {
+            t[OperationCode(code)] = new InstructionFormat(true, first.Type, false, [first, second]);
+        }
+
+        private static void Swap(InstructionFormat[] t, int code, OperandType type)
+        {
+            OperandFormat operand = new OperandFormat(OperandAccess.ReadWrite, type);
+            t[OperationCode(code)] = new InstructionFormat(true, type, false, [operand, operand], 0,
+                ResultPlace.CodeRegister, ResultPlace.ThisOperand, ResultPlace.FirstOperand);
+        }
+
+        // The result goes to the first operand, in a step after the second.
+        private static void Into(InstructionFormat[] t, int code, OperandType first, OperandType second)
+        {
+            t[OperationCode(code)] = new InstructionFormat(true, first, false,
+                [new OperandFormat(OperandAccess.ReadWrite, first), new OperandFormat(OperandAccess.Read, second)], 0,
+                ResultPlace.CodeRegister, ResultPlace.FirstOperand);
+        }
+
+        // The result goes to the first operand, in the step of the second.
+        private static void IntoAtOnce(InstructionFormat[] t, int code, OperandType type)
+        {
+            t[OperationCode(code)] = new InstructionFormat(true, type, false,
+                [new OperandFormat(OperandAccess.ReadWrite, type), new OperandFormat(OperandAccess.Read, type)], 0, ResultPlace.FirstOperand);
+        }
+
+        private static void IntoDouble(InstructionFormat[] t, int code)
+        {
+            t[OperationCode(code)] = new InstructionFormat(true, OperandType.Double, false,
+                [new OperandFormat(OperandAccess.ReadWrite, OperandType.Double, 2), new OperandFormat(OperandAccess.Read, OperandType.Double)], 0,
+                ResultPlace.CodeRegister, ResultPlace.FirstOperand, ResultPlace.FirstOperand);
+        }
+
+        private static OperandFormat[] ReadReadWrite(OperandType type)
+        {
+            return [new OperandFormat(OperandAccess.Read, type), new OperandFormat(OperandAccess.Read, type), new OperandFormat(OperandAccess.Write, type)];
+        }
+
+        private static void Three(InstructionFormat[] t, int code, OperandType type)
+        {
+            t[OperationCode(code)] = new InstructionFormat(true, type, false, ReadReadWrite(type));
+        }
+
+        private static void ThreeAndRegister(InstructionFormat[] t, int code, OperandType type, params ResultPlace[] more)
+        {
+            Four(t, code, new InstructionFormat(true, type, true, ReadReadWrite(type), 0, ResultPlace.CodeRegister, more));
+        }
+
+        // Several operands and a register; "more" are the steps after the last operand.
+        private static void RegOf(InstructionFormat[] t, int code, OperandType type, ResultPlace[] more, params OperandFormat[] operands)
+        {
+            Four(t, code, new InstructionFormat(true, type, true, operands, 0, ResultPlace.CodeRegister, more));
         }
 
         private static void None(InstructionFormat[] t, int code)

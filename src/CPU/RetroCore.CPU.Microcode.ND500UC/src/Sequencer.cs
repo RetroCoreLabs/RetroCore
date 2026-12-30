@@ -66,6 +66,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <summary>SEQ code JMPMAP (207B): jump to the opcode-map address (macro dispatch).</summary>
         public const int CodeJmpMap = 0x87;
 
+        /// <summary>HBRET (107B): back to the word that a hardware branch interrupted.</summary>
+        public const int CodeHbRet = 0x47;
+
         /// <summary>SEQ code POPRET (365B): jump to stack word 1, stack POP (subroutine return).</summary>
         public const int CodePopRet = 0xF5;
 

@@ -27,12 +27,14 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private const int SeqRepeat = 0xF9;
         private const int SeqMap = 0x81;
 
-        /// <summary>One place in a walk: address, subroutine stack, prefetch step, steps that used the B operand.</summary>
-        private readonly record struct Place(int Address, int Stack1, int Stack2, int Step, int UsedB);
+        /// <summary>One place in a walk: address, subroutine stack, prefetch step, and the steps that used the B operand and the destination (ORB, ORD).</summary>
+        private readonly record struct Place(int Address, int Stack1, int Stack2, int Step, int UsedB, int UsedD);
 
         /// <summary>
         /// For every row: the operand is on the B bus in no step beyond its own steps, and
-        /// no path ends the instruction before the last step of an operand that is read.
+        /// no path ends the instruction before the last step of an operand that is read. No path takes
+        /// more steps than the row has, no result goes to a register that the code does not name, and each step that has
+        /// an operand as its destination has a result on some path.
         /// </summary>
         [Test]
         public void EveryRow_FitsTheMicrocode()
@@ -71,15 +73,16 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
             TestContext.Out.WriteLine($"{rows} codes, {paths} ends reached");
             Assert.That(wrong, Is.Empty, string.Join("\n", wrong));
-            Assert.That(rows, Is.GreaterThan(300));
+            Assert.That(rows, Is.GreaterThan(500));
         }
 
         private static int Walk(MicrowordCache store, int code, int entry, int steps, bool read, List<string> wrong)
         {
             HashSet<Place> seen = new HashSet<Place>();
             Stack<Place> open = new Stack<Place>();
-            open.Push(new Place(entry, -1, -1, 0, 0));
+            open.Push(new Place(entry, -1, -1, 0, 0, 0));
             int ends = 0;
+            int anyD = 0;
             while (open.Count > 0)
             {
                 Place p = open.Pop();
@@ -90,25 +93,43 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
                 Microword w = store.Words[p.Address];
                 int usedB = w.OrB != 0 ? p.UsedB | (1 << p.Step) : p.UsedB;
+                int usedD = w.OrD != 0 ? p.UsedD | (1 << p.Step) : p.UsedD;
                 int step = w.Prf == Pcont ? p.Step + 1 : p.Step;
                 if (w.Prf == Eop)
                 {
                     ends++;
-                    Judge(code, steps, read, p.Step + 1, usedB, wrong);
+                    Judge(code, steps, read, p.Step + 1, usedB, usedD, wrong);
+                    anyD |= usedD;
                     continue;
                 }
 
-                Follow(w.SeqTrue, w.CsaAddress, p, step, usedB, open);
+                Follow(w.SeqTrue, w.CsaAddress, p, step, usedB, usedD, open);
                 if (w.CSeq != 0)
                 {
-                    Follow(w.SeqFalse, w.CsaAddress, p, step, usedB, open);
+                    Follow(w.SeqFalse, w.CsaAddress, p, step, usedB, usedD, open);
+                }
+            }
+
+            PrefetchStep[] list = InstructionFormat.Find(InstructionFormat.OperationCode(code)).Steps;
+            for (int i = 0; i < list.Length; i++)
+            {
+                // An operand that is read first and written after has its result in a later step of its own.
+                bool later = false;
+                for (int k = i + 1; k < list.Length; k++)
+                {
+                    later |= list[k].Operand == list[i].Operand && list[k].Result == ResultPlace.ThisOperand;
+                }
+
+                if (list[i].Result != ResultPlace.CodeRegister && !later && (anyD & (1 << i)) == 0)
+                {
+                    wrong.Add($"{Octal(code)}: no result in step {i + 1}, which has {list[i].Result} as destination");
                 }
             }
 
             return ends;
         }
 
-        private static void Follow(int seq, int jump, Place p, int step, int usedB, Stack<Place> open)
+        private static void Follow(int seq, int jump, Place p, int step, int usedB, int usedD, Stack<Place> open)
         {
             int s1 = p.Stack1;
             int s2 = p.Stack2;
@@ -140,11 +161,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             };
             if (next >= 0)
             {
-                open.Push(new Place(next, s1, s2, step, usedB));
+                open.Push(new Place(next, s1, s2, step, usedB, usedD));
             }
         }
 
-        private static void Judge(int code, int steps, bool read, int taken, int usedB, List<string> wrong)
+        private static void Judge(int code, int steps, bool read, int taken, int usedB, int usedD, List<string> wrong)
         {
             InstructionFormat f = InstructionFormat.Find(InstructionFormat.OperationCode(code));
             if (steps == 0 && usedB != 0)
@@ -154,6 +175,19 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             else if (steps != 0 && (usedB >> steps) != 0)
             {
                 wrong.Add($"{Octal(code)}: operand used after its {steps} step(s): {usedB:B}");
+            }
+
+            if (f.Operands.Length != 0 && taken > f.Steps.Length)
+            {
+                wrong.Add($"{Octal(code)}: {taken} steps, the row has {f.Steps.Length}");
+            }
+
+            for (int i = 0; !f.HasRegister && i < f.Steps.Length; i++)
+            {
+                if ((usedD & (1 << i)) != 0 && f.Steps[i].Result == ResultPlace.CodeRegister && f.Operands[f.Steps[i].Operand].Access != OperandAccess.Address)
+                {
+                    wrong.Add($"{Octal(code)}: a result in step {i + 1}, but the code names no register");
+                }
             }
 
             // The least significant half may be fetched by the microcode itself, so only the

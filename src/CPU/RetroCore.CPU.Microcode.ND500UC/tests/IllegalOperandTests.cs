@@ -80,6 +80,14 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [TestCase(new byte[] { 0x0C, 0xC8, 0xD1 }, Description = "ALT of a register")]
         [TestCase(new byte[] { 0x0C, 0xC8, 0x05 }, Description = "ALT of a constant")]
         [TestCase(new byte[] { 0x0C, 0xC0 }, Description = "address code 300B, not used")]
+        [TestCase(new byte[] { 0x53, 0x05, 0x42 }, Description = "add to a constant")]
+        [TestCase(new byte[] { 0x53, 0x42, 0xCC, 1, 2, 3, 4, 5, 6, 7, 8 }, Description = "add a double constant to a word")]
+        [TestCase(new byte[] { 0x53, 0xD0, 0xCC, 1, 2, 3, 4, 5, 6, 7, 8 }, Description = "the same, to R1")]
+        [TestCase(new byte[] { 0x1A, 0x42, 0x05 }, Description = "move to a constant")]
+        [TestCase(new byte[] { 0xFC, 0x69, 0xCC, 1, 2, 3, 4, 5, 6, 7, 8, 0x42, 0x42 }, Description = "ADD3, the first operand")]
+        [TestCase(new byte[] { 0xFC, 0x69, 0x42, 0xCC, 1, 2, 3, 4, 5, 6, 7, 8, 0x42 }, Description = "ADD3, the second operand")]
+        [TestCase(new byte[] { 0xFC, 0x69, 0x42, 0x42, 0x05 }, Description = "ADD3, the third operand")]
+        [TestCase(new byte[] { 0xFC, 0x69, 0x42, 0x42, 0xF2, 0xD1 }, Description = "ADD3 to DESC of a register")]
         public void Traps_AndNothingIsStored(byte[] code)
         {
             Run(code);

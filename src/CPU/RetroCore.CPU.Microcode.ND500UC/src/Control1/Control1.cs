@@ -149,6 +149,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     _prefetch.Board.WriteD(result);
                 }
             }
+            else if (w.OrD != 0 && _prefetch.Board.Active)
+            {
+                // 32 bits or fewer, also when the float unit worked with 64: D FCONV, 002755B.
+                _prefetch.Board.WriteD(result);
+            }
             else if (w.OrD != 0)
             {
                 if (w.XRes != 0 && !exUnknown && typ == 1 && w.BSelect == BselExtResultLeast)
