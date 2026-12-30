@@ -58,3 +58,22 @@ machine.start appleiiplus --args "--slot3=videoterm"
 
 `PR#3` turns the 80 columns on. A reset (Ctrl with the reset key) goes back to the 40 columns. The window shows one of the two
 pictures, as the Soft Video Switch of Videx did: the card's text, or the computer's own while a program shows graphics.
+
+## Apple II SCSI Card: hard disks
+
+Value `scsi`, for slot 7. It needs its ROM, `341-0437-A.bin` (16,384 bytes, MD5 `d260e5ea815f73c8b15155fa2ffb97c3`), in the ROM
+folder. The card adds seven hard disks to the list of drives, numbers 0 to 6.
+
+```
+machine.create appleiie-enhanced --args "--slot7=scsi"
+machine.mount scsi "MyDisk.hdv"
+machine.run
+```
+
+Another disk goes in with `--unit 1` behind its name.
+
+A hard disk file holds the blocks of a ProDOS disk one after the other, 32 MB at most. Its name ends in `.hdv`, `.po`, `.img` or
+`.hda`. What a program saves goes into the file. A `.2mg` file does not work: it has something in front of the first block.
+
+With a disk in drive 0 the Apple IIe starts from it before it looks at the floppy drives. The Apple ][+ looks for floppy drives only: type
+`PR#7` there.

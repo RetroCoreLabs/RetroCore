@@ -20,6 +20,9 @@ namespace RetroCore.Machines.AppleII.Tests
         /// <summary>The DOS 3.3 system disk.</summary>
         public static string Dos33Disk => Path.Combine(Home, "Media", "Disks", "Apple_DOS_v3.3_1980_Apple.do");
 
+        /// <summary>ProDOS 2.4.1, sectors in DOS 3.3 order.</summary>
+        public static string ProDosDisk => Path.Combine(Home, "Media", "Disks", "ProDOS_2_4_1.dsk");
+
         private static string Home => RetroCorePaths.GetMachineHome(typeof(AppleIIPlusMachine));
 
         /// <summary>Where a ROM belongs, whether it is there or not.</summary>

@@ -5,6 +5,7 @@ Put your files in these folders of the RetroCore data folder.
 | What | Folder | Files |
 |---|---|---|
 | floppies | <!--=folder:Media/Disks-->`Machines/AppleII/Media/Disks`<!--/--> | `.dsk`, `.do`, `.po`, `.woz` |
+| hard disks, for the [SCSI card](cards.md) | <!--=folder:Media/HardDisks-->`Machines/AppleII/Media/HardDisks`<!--/--> | `.hdv`, `.po`, `.img`, `.hda` |
 | tapes | <!--=folder:Media/Tapes-->`Machines/AppleII/Media/Tapes`<!--/--> | `.wav`, `.cas` |
 
 ## DOS 3.3

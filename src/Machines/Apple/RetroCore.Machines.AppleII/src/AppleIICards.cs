@@ -34,6 +34,11 @@ namespace RetroCore.Machines.AppleII
         public const string Slot3Values = Values + "|" + Videoterm;
         public const string Slot3Labels = Labels + "|" + Videoterm + "=Videoterm (80 columns)";
 
+        // The card starts the computer from its slot, so it goes where the start looks first: slot 7.
+        public const string Scsi = "scsi";
+        public const string Slot7Values = Values + "|" + Scsi;
+        public const string Slot7Labels = Labels + "|" + Scsi + "=Apple II SCSI Card (hard disks)";
+
         public const string Description = "The card in this slot. Slot 6 holds the floppy drives. Most programs look for a "
             + "Mockingboard in slot 4. In an .ini script: machine.start appleiiplus --args \"--slot4=mockingboard\".";
     }

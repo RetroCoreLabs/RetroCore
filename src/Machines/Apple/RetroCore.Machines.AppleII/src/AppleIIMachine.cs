@@ -48,6 +48,7 @@ namespace RetroCore.Machines.AppleII
     /// </summary>
     [MediaDirectory(MachineMediaType.Firmware, "ROMs", "Apple II ROMs: the system ROM (Monitor / Applesoft / IIe) and the optional video character ROM")]
     [MediaDirectory(MachineMediaType.Disks, "Disks", "Floppy disk images (.dsk, .nib, .do, .po, .2mg, .woz)")]
+    [MediaDirectory(MachineMediaType.HardDisks, "HardDisks", "Hard disk files for the SCSI card (.hdv, .po)")]
     [MediaDirectory(MachineMediaType.Tapes, "Tapes", "Cassette tape files (.wav, .cas)")]
     [MediaDirectory(MachineMediaType.Programs, "Programs", "Apple II programs (.bas, .prg, .bin)")]
     [MachineOption(Name = AppleIIMonitor.Option, Kind = MachineOptionKind.Enum, Default = AppleIIMonitor.Color, RequiresReset = false,
@@ -64,7 +65,7 @@ namespace RetroCore.Machines.AppleII
     [MachineOption(Name = AppleIICards.Option + "5", Kind = MachineOptionKind.Enum, Tab = MachineOptionTab.Cards, Default = AppleIICards.Empty,
         Values = AppleIICards.Values, ValueLabels = AppleIICards.Labels, Description = AppleIICards.Description)]
     [MachineOption(Name = AppleIICards.Option + "7", Kind = MachineOptionKind.Enum, Tab = MachineOptionTab.Cards, Default = AppleIICards.Empty,
-        Values = AppleIICards.Values, ValueLabels = AppleIICards.Labels, Description = AppleIICards.Description)]
+        Values = AppleIICards.Slot7Values, ValueLabels = AppleIICards.Slot7Labels, Description = AppleIICards.Description)]
     [MachineOption(Name = AppleIISerialPorts.Line1, Kind = MachineOptionKind.Choice, Tab = MachineOptionTab.Ports, Default = Base.Console.SerialConnectionSetting.Printer, RequiresReset = false,
         Values = AppleIISerialPorts.Values, ValueLabels = AppleIISerialPorts.Labels, ValueDescriptions = AppleIISerialPorts.ValueDescriptions,
         ValueParameters = AppleIISerialPorts.Parameters, Description = AppleIISerialPorts.Description)]
@@ -348,6 +349,7 @@ namespace RetroCore.Machines.AppleII
         private static readonly string[] s_diskSequencerRom = { "3410028A.bin", "341-0028A.bin", "341-0028.bin", "3410028.bin" };
         private static readonly string[] s_superSerialRom = { "3410065A.BIN", "3410065A.bin", "341-0065-A.bin", "341-0065A.bin" };
 
+        private static readonly string[] s_scsiRom = { "341-0437-A.bin", "341-0437A.bin", "3410437A.bin" };
         private static readonly string[] s_videotermRom = { "Videx Videoterm ROM 2.4.bin" };
         private static readonly string[] s_videotermCharacters = { "Videx Videoterm Character ROM Normal.bin" };
         private static readonly string[] s_videotermInverse = { "Videx Videoterm Character ROM Inverse.bin" };
@@ -926,6 +928,8 @@ namespace RetroCore.Machines.AppleII
                     return new MockingboardCard();
                 case AppleIICards.SuperSerial when slot <= 2:
                     return new SuperSerialCard(FindCardRom("Super Serial Card", s_superSerialRom, SuperSerialCard.RomSize), _serialPorts);
+                case AppleIICards.Scsi when slot == 7:
+                    return new AppleIIScsiCard(FindCardRom("Apple II SCSI Card", s_scsiRom, AppleIIScsiCard.RomSize), Storage, StorageManager);
                 case AppleIICards.Videoterm when slot == 3 && Model != AppleIIModel.AppleIIe && Model != AppleIIModel.AppleIIeEnhanced:
                     TryFindCardRom(s_videotermInverse, VideotermCard.CharacterRomSize, out byte[] inverse);
                     return new VideotermCard(
