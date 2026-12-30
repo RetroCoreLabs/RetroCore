@@ -14,6 +14,7 @@ using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Media;
 using RetroCore.Abstractions.Paths;
 using RetroCore.Abstractions.Storage;
+using RetroCore.Common;
 using RetroCore.Machines.Base;
 using RetroCore.Media.Catalogue.Ratings;
 
@@ -1428,16 +1429,25 @@ namespace RetroCore.Media.Catalogue
             }
 
             Directory.CreateDirectory(_machineHome);
-            using FileStream stream = new FileStream(RecentFilePath, FileMode.Create, FileAccess.Write, FileShare.None);
-            using Utf8JsonWriter w = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true });
-            w.WriteStartObject();
-            w.WriteStartArray("recent");
-            for (int i = 0; i < list.Count; i++)
+            using MemoryStream bytes = new MemoryStream();
+            using (Utf8JsonWriter w = new Utf8JsonWriter(bytes, new JsonWriterOptions { Indented = true }))
             {
-                w.WriteStringValue(list[i]);
+                w.WriteStartObject();
+                w.WriteStartArray("recent");
+                for (int i = 0; i < list.Count; i++)
+                {
+                    w.WriteStringValue(list[i]);
+                }
+                w.WriteEndArray();
+                w.WriteEndObject();
             }
-            w.WriteEndArray();
-            w.WriteEndObject();
+
+            // The list is written again at every mount, and a virus scanner holds a file for a
+            // moment after it was written: opening the same file once more straight away failed
+            // with "used by another process". WholeFile writes a new file beside it, puts it in
+            // place and waits a short while for whoever holds the old one; after that the error
+            // goes to the caller unchanged.
+            WholeFile.Write(RecentFilePath, bytes.ToArray());
         }
 
         private string[] ReadRecent()

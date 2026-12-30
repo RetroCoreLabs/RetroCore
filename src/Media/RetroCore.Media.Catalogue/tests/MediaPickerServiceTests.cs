@@ -405,6 +405,30 @@ namespace RetroCore.Media.Catalogue.Tests
             Assert.That(files[1].Path, Is.EqualTo(Path.GetFullPath(paths[24])));
         }
 
+        /// <summary>
+        /// The recent list is written again at every mount. A program that holds the file for a
+        /// moment, as a virus scanner does after a write, only delays the next write.
+        /// </summary>
+        [Test]
+        public void RememberMounted_WaitsForARecentFileHeldForAMoment()
+        {
+            MediaCatalogueService service = NewService();
+            MediaPickRequest disks = new MediaPickRequest(MachineMediaType.Disks, new[] { ".dsk" }, "drive");
+            string first = WriteFile(Path.Combine(_tempRoot, "Held", "First.dsk"), 1);
+            string second = WriteFile(Path.Combine(_tempRoot, "Held", "Second.dsk"), 1);
+            service.RememberMounted(first);
+
+            FileStream held = new FileStream(service.RecentFilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using (System.Threading.Timer letGo = new System.Threading.Timer(_ => held.Dispose(), null, 200, System.Threading.Timeout.Infinite))
+            {
+                service.RememberMounted(second);
+            }
+
+            LocalMediaFile[] files = service.ListLocalFiles(disks);
+            Assert.That(files[0].Path, Is.EqualTo(Path.GetFullPath(second)), "written when the file was let go");
+            Assert.That(files[1].Path, Is.EqualTo(Path.GetFullPath(first)));
+        }
+
         [Test]
         public void ListLocalFiles_DamagedRecentFile_StartsAgain()
         {
