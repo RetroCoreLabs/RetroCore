@@ -408,22 +408,11 @@ namespace RetroCore.Chips.Sun.SCSI
                     }
                     else
                     {
-                        // Legacy preserved verbatim: the selection-timeout branch is intentionally
-                        // gated off (the original developer left `if (false)` in place of
-                        // `if (timeOut)` to keep the Sun-2 PROM happy). Pragma suppresses the
-                        // unreachable-code warning on the else-branch's `delay = 4000`.
-#pragma warning disable CS0162 // Unreachable code detected
-                        if (false)
-                        //if (timeOut)
-                        {
-                            Log("Selection timeout");
-                            // Clear SEL
-                            scsi_bus.ControlWrite(scsi_refid, 0, SCSIControl.S_SEL);
-                            SetState(Sun2SCSIState.IDLE);
-                        }
-                        else
-                            delay = 4000;
-#pragma warning restore CS0162
+                        // No target has answered yet. BSY from a target, or the host taking SEL
+                        // back, starts the timer again, so there is nothing to look for until then.
+                        // There is no selection timeout: the Sun-2 PROM had trouble with one (what
+                        // trouble was not written down).
+                        delay = -1;
                     }
                     break;
 

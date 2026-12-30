@@ -568,6 +568,31 @@ namespace RetroCore.Chips.Sun.Tests
         }
 
         /// <summary>
+        /// A selection nobody answers leaves the card asleep, not looking at the bus on every step. The answer of a
+        /// disk wakes it: two steps after BSY the card has taken its ID bits off the bus and is ready for the command.
+        /// </summary>
+        [Test]
+        [Category("Integration")]
+        public void SelectionWithoutAnAnswer_TheCardSleeps_AndADisksAnswerWakesIt()
+        {
+            SCSIConfigurableHDDRegistration.Register();
+            Sun2SCSIBoard board = new Sun2SCSIBoard(Base, Window, "sc", Sun2SCSIBoard.Sun2SCSIBoardType.Multibus);
+            board.WriteByte(Base + OFF_DATA_HI, 1);
+            board.WriteByte(Base + OFF_INTERFACE_CONTROL_LO, ICR_SEL);
+            for (int i = 0; i < 10; i++) board.Tick();
+
+            Assert.That(board.ClocksUntilWork(), Is.EqualTo(IWakeableDevice.NoWorkUntilWoken), "nobody there");
+            Assert.That(board.ReadByte(Base + OFF_INTERFACE_CONTROL_LO) & ICR_SEL, Is.Not.Zero, "SEL is still up: no selection timeout");
+
+            Sun2SCSIBoard answered = SelectDiskZero();
+            for (int i = 0; i < 5000 && ((SCSIControl)answered.Bus.ControlRead() & SCSIControl.S_BSY) == 0; i++) answered.Tick();
+            Assert.That(answered.Bus.DataRead(), Is.Not.Zero, "the ID bits, when the disk answers");
+            answered.Tick();
+            answered.Tick();
+            Assert.That(answered.Bus.DataRead(), Is.Zero, "the card has seen the answer");
+        }
+
+        /// <summary>
         /// DMA that is enabled after the disk has asked for data starts, and takes back the interrupt
         /// request that stood for "ready for data" (Sun 2 SCSI Interface specification, "Interrupts").
         /// </summary>
