@@ -5,7 +5,7 @@
 #
 # Re-runs every CPU's DAP integration tests and stitches the per-fixture
 # Markdown reports (emitted by DapTestReporter) into a single aggregate
-# at DOCS/DAP_Integration_Test_Report.md.
+# at src/docs/DAP_Integration_Test_Report.md.
 #
 # Usage:
 #   pwsh src\eng\scripts\aggregate-dap-test-report.ps1            # run tests + aggregate
@@ -20,8 +20,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-# Resolve the repo root from this script's location (scripts/ → ../..).
-$RepoRoot = Resolve-Path (Join-Path $PSScriptRoot '..\..')
+# The repository root, three folders above this script (src/eng/scripts): the paths below start with src/.
+$RepoRoot = Resolve-Path (Join-Path $PSScriptRoot '..\..\..')
 Push-Location $RepoRoot
 
 try {
@@ -54,7 +54,7 @@ try {
             $job = Start-Job -Name "dap-$($name -replace ' ', '_')" -ScriptBlock {
                 param($projPath, $cpuName, $repoRoot)
                 Set-Location $repoRoot
-                $output = & dotnet test $projPath --filter 'Category=DapIntegration' --nologo 2>&1
+                $output = & dotnet test $projPath --filter 'Category=DapIntegration' --nologo -nodeReuse:false 2>&1
                 @{
                     CpuName = $cpuName
                     ExitCode = $LASTEXITCODE
@@ -103,7 +103,7 @@ try {
         throw "No per-fixture reports found anywhere; nothing to aggregate."
     }
 
-    $outFile = Join-Path $RepoRoot 'DOCS/DAP_Integration_Test_Report.md'
+    $outFile = Join-Path $RepoRoot 'src/docs/DAP_Integration_Test_Report.md'
     $outDir = Split-Path -Parent $outFile
     if (-not (Test-Path $outDir)) { New-Item -ItemType Directory -Path $outDir -Force | Out-Null }
 
@@ -137,7 +137,10 @@ try {
     $null = $sb.AppendLine("- **Total tests across $($reportFiles.Count) fixture(s):** $totalTests")
     $null = $sb.AppendLine("- **Generated:** $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz')")
     $null = $sb.AppendLine("- **.NET SDK:** $dotnetVersion")
-    $null = $sb.AppendLine("- **Target framework:** net10.0")
+    # The framework is the name of the folder the test run wrote its report into
+    # (tests/bin/<configuration>/<framework>/DapTestReport.md), not a fixed text.
+    $targetFramework = if ($reportFiles.Count -gt 0) { Split-Path -Leaf (Split-Path -Parent $reportFiles[0].Path) } else { 'unknown' }
+    $null = $sb.AppendLine("- **Target framework:** $targetFramework")
     $null = $sb.AppendLine("- **Build configuration:** $buildConfig")
     $null = $sb.AppendLine("- **OS:** $osDescription")
     $null = $sb.AppendLine()

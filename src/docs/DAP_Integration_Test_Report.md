@@ -4,24 +4,24 @@
 
 ## Summary
 
-- **Total tests across 5 fixture(s):** 105
-- **Generated:** 2026-05-24 06:25:01 +02:00
-- **.NET SDK:** 10.0.102
-- **Target framework:** net9.0
-- **Build configuration:** Debug
-- **OS:** Microsoft Windows 10.0.26200
+- **Total tests across 5 fixture(s):** 189
+- **Generated:** 2026-12-30 14:44:52 +01:00
+- **.NET SDK:** 11.0.101
+- **Target framework:** net11.0
+- **Build configuration:** unchanged from previous run
+- **OS:** Microsoft Windows 10.0.26300
 
 ## Index
 
-- [Intel 8080](#intel-8080-dap-integration-tests) — **37 test(s)**  *(updated 2026-05-23 21:16:52)*
-- [Zilog Z80](#zilog-z80-dap-integration-tests) — **16 test(s)**  *(updated 2026-05-24 06:25:01)*
-- [MOS 6502](#mos-6502-dap-integration-tests) — **8 test(s)**  *(updated 2026-05-23 21:16:51)*
-- [Motorola MC6809](#motorola-mc6809-dap-integration-tests) — **8 test(s)**  *(updated 2026-05-24 06:25:00)*
-- [Motorola MC68000](#motorola-mc68000-dap-integration-tests) — **36 test(s)**  *(updated 2026-05-24 06:23:27)*
+- [Intel 8080](#intel-8080-dap-integration-tests) — **37 test(s)**  *(updated 2026-12-29 23:21:55)*
+- [Zilog Z80](#zilog-z80-dap-integration-tests) — **35 test(s)**  *(updated 2026-12-29 23:25:27)*
+- [MOS 6502](#mos-6502-dap-integration-tests) — **38 test(s)**  *(updated 2026-12-29 23:24:21)*
+- [Motorola MC6809](#motorola-mc6809-dap-integration-tests) — **42 test(s)**  *(updated 2026-12-29 23:22:52)*
+- [Motorola MC68000](#motorola-mc68000-dap-integration-tests) — **37 test(s)**  *(updated 2026-12-29 23:22:58)*
 
 ## Frame Quadruple Contract
 
-Every DAP-renderable frame in this report is formally defined by **four** PC values. Each surface in the tests below reads from exactly one of these — picking the wrong one is the bug class the tests pin against. The full ADR lives at [`DOCS/ADR/0002-dap-frame-semantics.md`](ADR/0002-dap-frame-semantics.md).
+Every DAP-renderable frame in this report is formally defined by **four** PC values. Each surface in the tests below reads from exactly one of these — picking the wrong one is the bug class the tests pin against. The full ADR lives at [`src/docs/adr/0002-dap-frame-semantics.md`](ADR/0002-dap-frame-semantics.md).
 
 | Field | Meaning | Read by |
 |---|---|---|
@@ -973,7 +973,7 @@ After a BP halts execution, clearing stopMode and calling Run again must execute
 
 Pins the contract that bit us in real GUI use: install an instruction BP via DAP, continue, then let the machine's Run loop tick. The CPU MUST halt at the BP address — Run must consult cpu.Debugger.ShouldBreak before each ExecuteOne. Existing fixtures called cpu.ExecuteOne() directly, bypassing the Run loop and hiding this bug from CI.
 
-### Step 1 — After Run(50): PC = $0015, instructions executed = 5, stopMode = NONE
+### Step 1 — After Run(50): PC = $0015, instructions executed = 4, stopMode = NONE
 
 - **PC** = `$0015`
 - **Call-stack depth** = 1
@@ -1062,11 +1062,12 @@ $0011   76
 { "command": "scopes", "arguments": { "frameId": 0 } }
 ```
 
-Response — **1 scope(s)**:
+Response — **2 scope(s)**:
 
 | Name | variablesReference | expensive |
 |------|-------------------|-----------|
 | `Registers` | 1 | False |
+| `Memory` | 4 | True |
 
 `variables` request against the **Registers** scope:
 
@@ -1074,7 +1075,7 @@ Response — **1 scope(s)**:
 { "command": "variables", "arguments": { "variablesReference": 1 } }
 ```
 
-Response — **11 variable(s)**:
+Response — **10 variable(s)**:
 
 | Name | Value | Type |
 |------|-------|------|
@@ -1088,7 +1089,6 @@ Response — **11 variable(s)**:
 | `SP` | `0xFFFF` | `16-bit` |
 | `PC` | `0x12` | `16-bit` |
 | `FLAGS` | `0x2` | `8-bit` |
-| `Flags` | `szapc` | `string` |
 
 **Assertions:** scopes returned ≥1 ✅, variables returned ≥7 registers ✅, all probe values surface on the wire ✅
 
@@ -1439,7 +1439,7 @@ RECUR recurses 3 deep. Innermost call corrupts the OUTERMOST frame's pushed PCL.
 
 ### Step 1 — After corrupted-recursion — A=$CC, max depth=3, final depth=0
 
-- **PC** = `$000C`  (in `REDIRECT` + $3)
+- **PC** = `$000B`  (in `REDIRECT` + $2)
 - **Call-stack depth** = 0
 
 **Assertions:** Max depth = 3 ✅, depth never negative ✅, A=$CC (REDIRECT) ✅, drained ✅
@@ -1452,7 +1452,7 @@ MAIN→SUB1→SUB2; SUB2 rewrites SUB1's pushed return PC, then RETs cleanly. SU
 
 ### Step 1 — After both RETs — A = $EE, max depth = 2, final depth = 0
 
-- **PC** = `$000A`  (in `REDIRECT` + $3)
+- **PC** = `$0009`  (in `REDIRECT` + $2)
 - **Call-stack depth** = 0
 
 **Assertions:** max depth = 2 ✅, depth never negative ✅, A=$EE ✅, drained ✅
@@ -1465,7 +1465,7 @@ Z80 analog of the 8080 TRAP-during-corruption test. SUB corrupts its return PC, 
 
 ### Step 1 — After interleave — A=$DD (REDIRECT ran), calls=2, rets=2, final depth = 0
 
-- **PC** = `$000A`  (in `REDIRECT` + $3)
+- **PC** = `$0009`  (in `REDIRECT` + $2)
 - **Call-stack depth** = 0
 
 **Assertions:** NMI serviced mid-SUB ✅, corrupted-RET landed at REDIRECT (A=$DD) ✅, depth ≥ 0 ✅, drained ✅
@@ -1478,7 +1478,7 @@ Z80 analog of the 8080 TRAP-during-corruption test. SUB corrupts its return PC, 
 
 ### Step 1 — Loop done — calls=4, rets=4, B=0, A=$DA, depth=0.
 
-- **PC** = `$000D`  (in `MAIN` + $D)
+- **PC** = `$000C`  (in `MAIN` + $C)
 - **Call-stack depth** = 0
 
 **Assertions:** 4× call/return cycles ✅, depth ∈ {0,1} ✅, no leak ✅, A=$DA + B=0 ✅
@@ -1506,9 +1506,9 @@ Note on caller-PC semantics for interrupts: unlike a CALL instruction (where `ca
 
 Attach, step into SUB2 (tracker depth = 2), Detach. CPU continues; both RETs fire; tracker drains to 0; program halts at MAIN's HLT.
 
-### Step 1 — Detached at depth = 2. Resumed sans session. Final depth = 0, PC = $0007
+### Step 1 — Detached at depth = 2. Resumed sans session. Final depth = 0, PC = $0006
 
-- **PC** = `$0007`  (in `MAIN` + $7)
+- **PC** = `$0006`  (in `MAIN` + $6)
 - **Call-stack depth** = 0
 
 **Assertions:** Detach mid-frame ✅, tracker survived ✅, CPU ran cleanly to HLT ✅, drained ✅
@@ -1552,10 +1552,23 @@ Z80 binary-compatible 8080 program: SUB rewrites the stored return PC, RET pulls
 
 ### Step 1 — After HALT at REDIRECT — A = $EE, tracker depth = 0.
 
-- **PC** = `$000A`  (in `REDIRECT` + $3)
+- **PC** = `$0009`  (in `REDIRECT` + $2)
 - **Call-stack depth** = 0
 
 **Assertions:** Corrupted-return completed safely ✅, A=$EE (REDIRECT ran) ✅, tracker drained to 0 ✅
+
+---
+
+## DAP disassemble — one entry per instruction (not per byte)
+
+Pins the DAP `disassemble` handler contract for Z80: response entries must advance the address by each instruction's actual byte length. The 3-byte `LD SP,$FFFF` must produce ONE row with InstructionBytes='31 FF FF' and the next row at $0003. The ED-prefix RETI at $0012 covers the prefix-table path (2 bytes ED 4D, one row).
+
+### Step 1 — DAP disassemble (5 entries from $0000): 0x0000 31 FF FF | 0x0003 CD 10 00 | 0x0006 76 | 0x0007 3E EE | 0x0009 76
+
+- **PC** = `$0000`
+- **Call-stack depth** = 0
+
+**Assertions:** 5 entries, each advances by InstructionSize ✅, multi-byte opcodes return full bytes ✅
 
 ---
 
@@ -1593,7 +1606,7 @@ $0013   00
 
 ### Step 2 — After HALT at $0006 — RET balanced the CALL
 
-- **PC** = `$0007`  (in `ENTRY` + $7)
+- **PC** = `$0006`  (in `ENTRY` + $6)
 - **Call-stack depth** = 0
 
 ### Step 3 — DAP `stackTrace` request
@@ -1608,7 +1621,7 @@ Response — **1 frame(s)**:
 
 | # | Name | InstructionPointerReference |
 |---|------|------------------------------|
-| 0 | `ENTRY+0x7 (0x7)` | `0x7` |
+| 0 | `ENTRY+0x6 (0x6)` | `0x6` |
 
 **Assertions:** A=$42 ✅, stackFrames.Count=1 ✅
 
@@ -1654,7 +1667,7 @@ $0023   00
 
 ### Step 2 — After HALT inside SUB2
 
-- **PC** = `$0023`  (in `SUB2` + $3)
+- **PC** = `$0022`  (in `SUB2` + $2)
 - **Call-stack depth** = 2
 - **Frames** (innermost first, same order as DAP `stackTrace`):
   1. caller-PC = `$0010` (`SUB1`)
@@ -1672,7 +1685,7 @@ Response — **3 frame(s)**:
 
 | # | Name | InstructionPointerReference |
 |---|------|------------------------------|
-| 0 | `SUB2+0x3 (0x23)` | `0x23` |
+| 0 | `SUB2+0x2 (0x22)` | `0x22` |
 | 1 | `SUB1` | `0x10` |
 | 2 | `MAIN+0x3 (0x3)` | `0x3` |
 
@@ -1724,7 +1737,7 @@ $0013   4D
 
 ### Step 2 — After HALT — RETI returned to main, frame popped
 
-- **PC** = `$0007`  (in `MAIN` + $7)
+- **PC** = `$0006`  (in `MAIN` + $6)
 - **Call-stack depth** = 0
 
 ### Step 3 — DAP `stackTrace` request
@@ -1739,9 +1752,649 @@ Response — **1 frame(s)**:
 
 | # | Name | InstructionPointerReference |
 |---|------|------------------------------|
-| 0 | `MAIN+0x7 (0x7)` | `0x7` |
+| 0 | `MAIN+0x6 (0x6)` | `0x6` |
 
 **Assertions:** A=$88 ✅, stackFrames.Count=1 ✅ (RETI behaves as RET)
+
+---
+
+## RET-without-CALL — tracker must not crash on unbalanced flow
+
+The guest manually sets SP, pushes a fake return address via PUSH HL, then issues RET without a matching CALL. Real firmware (jump tables, dispatch trampolines, custom return-via-jump idioms) produces unbalanced stacks. The tracker must handle OnReturn on an empty stack without throwing — clean drift, never a crash.
+
+**Program** (loaded at $0000):
+
+```
+addr   bytes              symbol
+$0000   31                 MAIN
+$0001   FF                 
+$0002   FF                 
+$0003   21                 
+$0004   50                 
+$0005   00                 
+$0006   E5                 
+$0007   C9                 
+$0008    72 zero bytes
+$0050   3E                 HANDLER
+$0051   7E                 
+$0052   76                 
+$0053   00                 
+```
+
+**Symbols attached to the debugger:**
+
+- `MAIN` @ $0000
+- `HANDLER` @ $0050
+
+### Step 1 — Reset state
+
+- **PC** = `$0000`  (in `MAIN`)
+- **Call-stack depth** = 0
+
+### Step 2 — After HALT inside HANDLER — RET-without-CALL transferred control to $0050 successfully. Tracker depth = 0 (unbalanced flow tolerated; no crash).
+
+- **PC** = `$0052`  (in `HANDLER` + $2)
+- **Call-stack depth** = 0
+
+### Step 3 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **1 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `HANDLER+0x2 (0x52)` | `0x52` |
+
+**Assertions:** RET-without-CALL completed safely ✅, A=$7E (handler ran) ✅, tracker non-negative ✅, DAP stackTrace returned a valid response ✅
+
+---
+
+## JP into the middle of SUB — tracker stays empty, DAP shows SUB+offset
+
+Real firmware regularly JPs into a function past its entry (jump tables, dispatch trampolines, optimised entry shortcuts). Per ADR 0002, JP must NOT push a tracker frame — only CALL does. The DAP stackTrace name must render via the symbol provider's nearest-preceding lookup, showing `SUB+0x2` for PC = $0012.
+
+**Program** (disassembled — loaded at $0000):
+
+```
+addr   bytes               disassembly                  symbol
+-----  ------------------- ----------------------------  ------
+$0000  31 FF FF            LD SP,$FFFF                  MAIN
+$0003  C3 12 00            JP $0012                     
+$0006  00                  NOP                          
+$0007  00                  NOP                          
+$0008  00                  NOP                          
+$0009  00                  NOP                          
+$000A  00                  NOP                          
+$000B  00                  NOP                          
+$000C  00                  NOP                          
+$000D  00                  NOP                          
+$000E  00                  NOP                          
+$000F  00                  NOP                          
+$0010  3E 11               LD A,$11                     SUB
+$0012  3E 22               LD A,$22                     
+$0014  76                  HALT                         
+$0015  00                  NOP                          
+```
+
+**Symbols attached to the debugger:**
+
+- `MAIN` @ $0000
+- `SUB` @ $0010
+
+### Step 1 — Reset state
+
+- **PC** = `$0000`  (in `MAIN`)
+- **Call-stack depth** = 0
+
+### Step 2 — After HALT — A = $22 (jump-target ran), SUB's entry LD A,$11 was skipped. Tracker depth = 0 (JP doesn't push a frame).
+
+- **PC** = `$0014`  (in `SUB` + $4)
+- **Call-stack depth** = 0
+
+### Step 3 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **1 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `SUB+0x4 (0x14)` | `0x14` |
+
+**Assertions:** A=$22 (JP target ran) ✅, tracker depth = 0 (no fake frame) ✅, DAP renders SUB+offset ✅
+
+---
+
+## Mid-execution attach — tracker has no history, DAP reports current PC only
+
+Runs the nested program a few instructions WITHOUT the DAP session attached, stopping while the CPU is paused inside SUB2 (mid-call). THEN attaches the DAP session and sends a stackTrace request. Per ADR 0001 (pure-tracker source-of-truth) the tracker missed every prior CALL so DAP returns only the current PC — no fake frames invented from memory. This test pins the contract so a future hybrid-mode implementation can replace the assertion deliberately.
+
+**Program** (loaded at $0000):
+
+```
+addr   bytes              symbol
+$0000   31                 MAIN
+$0001   FF                 
+$0002   FF                 
+$0003   CD                 
+$0004   10                 
+$0005   00                 
+$0006   76                 
+$0007     9 zero bytes
+$0010   CD                 SUB1
+$0011   20                 
+$0012   00                 
+$0013   C9                 
+$0014    12 zero bytes
+$0020   3E                 SUB2
+$0021   99                 
+$0022   C9                 
+$0023   00                 
+```
+
+**Symbols attached to the debugger:**
+
+- `MAIN` @ $0000
+- `SUB1` @ $0010
+- `SUB2` @ $0020
+
+### Step 1 — Pre-attach state — CPU paused inside SUB2 (PC = $0022, A = $99). The hardware stack holds two return addresses but the tracker has NO history because no debugger was attached during the CALLs.
+
+- **PC** = `$0022`
+- **Call-stack depth** = 0
+
+### Step 2 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **1 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `0x22` | `0x22` |
+
+### Step 3 — Post-attach DAP stackTrace returned exactly 1 frame — the current PC. The two still-pending return addresses on the hardware stack are invisible to the tracker. Documented limit of pure-tracker architecture (ADR 0001).
+
+- **PC** = `$0022`
+- **Call-stack depth** = 0
+
+**Assertions:** Mid-attach correctly reports 1 frame (current PC) — no fake-history invention. Lifted via ADR 0001 to hybrid mode whenever ND-100 / OS-context machines land.
+
+---
+
+## Nested interrupt — NMI fires while inside a CALL
+
+MAIN issues CALL SUB. Mid-way through SUB we raise NMI — the interrupt-service path pushes a second tracker frame on top of the existing CALL frame. NMIH (vector $0066) runs an LD then RETN ($ED $45); then SUB RETs back to MAIN. Both pops must drain the tracker to zero — interrupt + regular CALL frames interleave cleanly.
+
+**Program** (disassembled — loaded at $0000):
+
+```
+addr   bytes               disassembly                  symbol
+-----  ------------------- ----------------------------  ------
+$0000  31 FF FF            LD SP,$FFFF                  MAIN
+$0003  CD 10 00            CALL $0010                   
+$0006  76                  HALT                         
+$0007  00                  NOP                          
+$0008  00                  NOP                          
+$0009  00                  NOP                          
+$000A  00                  NOP                          
+$000B  00                  NOP                          
+$000C  00                  NOP                          
+$000D  00                  NOP                          
+$000E  00                  NOP                          
+$000F  00                  NOP                          
+$0010  00                  NOP                          SUB
+$0011  00                  NOP                          
+$0012  C9                  RET                          
+$0013  00                  NOP                          
+$0014  00                  NOP                          
+$0015  00                  NOP                          
+$0016  00                  NOP                          
+$0017  00                  NOP                          
+$0018  00                  NOP                          
+$0019  00                  NOP                          
+$001A  00                  NOP                          
+$001B  00                  NOP                          
+$001C  00                  NOP                          
+$001D  00                  NOP                          
+$001E  00                  NOP                          
+$001F  00                  NOP                          
+$0020  00                  NOP                          
+$0021  00                  NOP                          
+$0022  00                  NOP                          
+$0023  00                  NOP                          
+$0024  00                  NOP                          
+$0025  00                  NOP                          
+$0026  00                  NOP                          
+$0027  00                  NOP                          
+$0028  00                  NOP                          
+$0029  00                  NOP                          
+$002A  00                  NOP                          
+$002B  00                  NOP                          
+$002C  00                  NOP                          
+$002D  00                  NOP                          
+$002E  00                  NOP                          
+$002F  00                  NOP                          
+$0030  00                  NOP                          
+$0031  00                  NOP                          
+$0032  00                  NOP                          
+$0033  00                  NOP                          
+$0034  00                  NOP                          
+$0035  00                  NOP                          
+$0036  00                  NOP                          
+$0037  00                  NOP                          
+$0038  00                  NOP                          
+$0039  00                  NOP                          
+$003A  00                  NOP                          
+$003B  00                  NOP                          
+$003C  00                  NOP                          
+$003D  00                  NOP                          
+$003E  00                  NOP                          
+$003F  00                  NOP                          
+$0040  00                  NOP                          
+$0041  00                  NOP                          
+$0042  00                  NOP                          
+$0043  00                  NOP                          
+$0044  00                  NOP                          
+$0045  00                  NOP                          
+$0046  00                  NOP                          
+$0047  00                  NOP                          
+$0048  00                  NOP                          
+$0049  00                  NOP                          
+$004A  00                  NOP                          
+$004B  00                  NOP                          
+$004C  00                  NOP                          
+$004D  00                  NOP                          
+$004E  00                  NOP                          
+$004F  00                  NOP                          
+$0050  00                  NOP                          
+$0051  00                  NOP                          
+$0052  00                  NOP                          
+$0053  00                  NOP                          
+$0054  00                  NOP                          
+$0055  00                  NOP                          
+$0056  00                  NOP                          
+$0057  00                  NOP                          
+$0058  00                  NOP                          
+$0059  00                  NOP                          
+$005A  00                  NOP                          
+$005B  00                  NOP                          
+$005C  00                  NOP                          
+$005D  00                  NOP                          
+$005E  00                  NOP                          
+$005F  00                  NOP                          
+$0060  00                  NOP                          
+$0061  00                  NOP                          
+$0062  00                  NOP                          
+$0063  00                  NOP                          
+$0064  00                  NOP                          
+$0065  00                  NOP                          
+$0066  3E 5A               LD A,$5A                     NMIH
+$0068  ED 45               RETN                         
+```
+
+**Symbols attached to the debugger:**
+
+- `MAIN` @ $0000
+- `SUB` @ $0010
+- `NMIH` @ $0066
+
+### Step 1 — Reset state
+
+- **PC** = `$0000`  (in `MAIN`)
+- **Call-stack depth** = 0
+
+### Step 2 — Inside SUB (PC = $0010). Tracker depth = 1 (the CALL frame).
+
+- **PC** = `$0010`  (in `SUB`)
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$0003` (`MAIN`)
+
+### Step 3 — After NMI fired inside SUB — NMIH ran (A = $5A). Tracker peak depth = 2 (CALL + interrupt frames stacked).
+
+- **PC** = `$0068`  (in `NMIH` + $2)
+- **Call-stack depth** = 2
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$0010` (`SUB`)
+  2. caller-PC = `$0003` (`MAIN`)
+
+### Step 4 — After NMIH's RETN — interrupt frame popped. Tracker depth = 1 (back to the CALL frame in SUB).
+
+- **PC** = `$0010`  (in `SUB`)
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$0003` (`MAIN`)
+
+### Step 5 — After SUB's RET + HALT — tracker fully drained. Nested-interrupt unwind clean.
+
+- **PC** = `$0006`  (in `MAIN` + $6)
+- **Call-stack depth** = 0
+
+**Assertions:** Depth grew 1 → 2 on NMI ✅, NMIH ran (A=$5A) ✅, depth dropped 2 → 1 → 0 cleanly ✅
+
+---
+
+## Partial symbols — stripped binary (no symbols at all)
+
+When ISymbolProvider holds zero entries, every frame name must fall back to the bare hex PC. The DAP `stackTrace` request must still return successfully and the IDE must see well-formed (non-empty) frame names.
+
+### Step 1 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **3 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `0x40` | `0x40` |
+| 1 | `0x20` | `0x20` |
+| 2 | `0x3` | `0x3` |
+
+**Assertions:** All 3 frames non-empty hex labels ✅, stackTrace OK ✅
+
+---
+
+## Partial symbols — overlapping entries at the same address
+
+Real map files sometimes list multiple names for the same address (canonical + alias, or duplicate stab entries). The MutableSymbolProvider must accept these without throwing — last write wins — and the DAP surface must render exactly one name per frame.
+
+### Step 1 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **3 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `SUB2` | `0x40` |
+| 1 | `SUB1` | `0x20` |
+| 2 | `MAIN+0x3 (0x3)` | `0x3` |
+
+**Assertions:** Overlapping symbols at $0020 resolved to 'SUB1' (last write wins) ✅, no duplicate names in frames ✅
+
+---
+
+## Partial symbols — only SUB1 is named
+
+Real maps are often partial: SUB1 is named, MAIN and SUB2 aren't. The DAP must render SUB1's frame with its symbolic name and the other two with hex fallback labels.
+
+### Step 1 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **3 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `SUB1+0x20 (0x40)` | `0x40` |
+| 1 | `SUB1` | `0x20` |
+| 2 | `0x3` | `0x3` |
+
+**Assertions:** Frame 0 = 'SUB1+0x20 (0x40)' (offset rendering) ✅, Frame 1 = 'SUB1' (exact) ✅, Frame 2 = '0x3' (hex fallback) ✅
+
+---
+
+## Recursion — depth grows + DAP stackTrace shows duplicate frames
+
+RECURSE calls itself 4 times (A=3 down to A=0), then unwinds. While paused at the deepest level the DAP `stackTrace` response should show 5 frames — current PC + 4 recursive call-sites — all labelled `RECURSE`. After full unwind the tracker depth returns to 0. This catches debugger bugs that collapse identical frame names.
+
+**Program** (loaded at $0000):
+
+```
+addr   bytes              symbol
+$0000   31                 MAIN
+$0001   FF                 
+$0002   FF                 
+$0003   3E                 
+$0004   03                 
+$0005   CD                 
+$0006   10                 
+$0007   00                 
+$0008   76                 
+$0009     7 zero bytes
+$0010   FE                 RECURSE
+$0011   00                 
+$0012   CA                 
+$0013   1A                 
+$0014   00                 
+$0015   3D                 
+$0016   CD                 
+$0017   10                 
+$0018   00                 
+$0019   C9                 
+$001A   C9                 
+$001B   00                 
+```
+
+**Symbols attached to the debugger:**
+
+- `MAIN` @ $0000
+- `RECURSE` @ $0010
+
+### Step 1 — Reset state
+
+- **PC** = `$0000`  (in `MAIN`)
+- **Call-stack depth** = 0
+
+### Step 2 — At the deepest recursion (A=0, PC=$0010). Tracker depth = 4.
+
+- **PC** = `$0010`  (in `RECURSE`)
+- **Call-stack depth** = 4
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$0016` (`RECURSE`)
+  2. caller-PC = `$0016` (`RECURSE`)
+  3. caller-PC = `$0016` (`RECURSE`)
+  4. caller-PC = `$0005` (`MAIN`)
+
+### Step 3 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **5 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `RECURSE` | `0x10` |
+| 1 | `RECURSE+0x6 (0x16)` | `0x16` |
+| 2 | `RECURSE+0x6 (0x16)` | `0x16` |
+| 3 | `RECURSE+0x6 (0x16)` | `0x16` |
+| 4 | `MAIN+0x5 (0x5)` | `0x5` |
+
+### Step 4 — After HALT — tracker depth = 0 (all recursive frames unwound cleanly).
+
+- **PC** = `$0008`  (in `MAIN` + $8)
+- **Call-stack depth** = 0
+
+**Assertions:** max depth = 4 ✅, DAP stackTrace shows 5 frames (no collapse) ✅, final depth = 0 ✅
+
+---
+
+## Resume after BP hit — second Run continues past the BP
+
+After a BP halts execution, clearing stopMode and calling Run again must execute the instruction AT the BP (not endlessly re-hit it). Otherwise continuing from a BP would infinite-loop. The contract: Run checks BP, halts; user issues continue (ClearStopMode); Run executes one instruction at the BP address, then checks BP on the next iteration.
+
+### Step 1 — BP hit at $10, BP removed, resumed — second Run executed 5 instructions, A = $EE.
+
+- **PC** = `$0009`
+- **Call-stack depth** = 0
+
+**Assertions:** BP hit + remove + resume works ✅, second Run made forward progress past the previously-stopped PC ✅
+
+---
+
+## Run loop honors instruction breakpoints
+
+Pins the contract: install an instruction BP via DAP, continue, then let the machine's Run loop tick. The CPU MUST halt at the BP address — Run must consult cpu.Debugger.ShouldBreak (via CheckBreakpointAndHaltIfHit inside ExecuteOne) before each instruction.
+
+### Step 1 — After Run(50): PC = $0015, instructions executed = 4, stopMode = NONE
+
+- **PC** = `$0015`
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$0003`
+
+**Assertions:** machine.Run honored BP at $0015 ✅, halted exactly at BP ✅, executed < 50 ✅
+
+---
+
+## Run loop honors multiple BPs and stops at the first hit
+
+Install BPs at $0010 (SUB entry) and $0015 (SUB RET). The CPU executes $0000-$0006, then CALL → lands on $0010 = first BP. Run must halt there, BEFORE reaching $0015.
+
+### Step 1 — After Run with BPs at $10 + $15: stopped at $0010
+
+- **PC** = `$0010`
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$0003`
+
+**Assertions:** First-hit BP wins (halted at $10, not $15) ✅
+
+---
+
+## Run loop with no BPs executes through to HLT
+
+Negative control: with no breakpoints installed, machine.Run must execute past every PC the program visits and stop only when the CPU itself signals HLT/WAIT. Proves the BP check doesn't trigger on PCs that aren't in the BP table, AND that the Z80 Run loop honours the silicon WAIT bit (mirrors the Generic8080 pattern; wired by the 2026-05-29 source fix).
+
+### Step 1 — After Run(50) with no BPs: PC = $0009, executed = 7, stopMode = WAIT
+
+- **PC** = `$0009`
+- **Call-stack depth** = 0
+
+**Assertions:** No BP -> ran through to HALT OK, no spurious early stop OK
+
+---
+
+## DAP scopes + variables — register layout wire-format
+
+Closes the gap that the register-layout reflection cache (CpuBase.GetRegisterLayout) isn't otherwise exercised at the DAP wire level. Loads a program that sets A/B/C/D/E/H/L to known values, HALTs, then sends DAP `scopes` to fetch the Registers scope and `variables` against that scope. Asserts every main-bank register appears with the value we just loaded. Z80's shadow bank is exposed too but its initial value depends on reset state; we don't assert on it here.
+
+**Program** (loaded at $0000):
+
+```
+addr   bytes              symbol
+$0000   31                 MAIN
+$0001   FF                 
+$0002   FF                 
+$0003   3E                 
+$0004   42                 
+$0005   06                 
+$0006   11                 
+$0007   0E                 
+$0008   22                 
+$0009   16                 
+$000A   33                 
+$000B   1E                 
+$000C   44                 
+$000D   26                 
+$000E   55                 
+$000F   2E                 
+$0010   66                 
+$0011   76                 
+```
+
+**Symbols attached to the debugger:**
+
+- `MAIN` @ $0000
+
+### Step 1 — Reset state
+
+- **PC** = `$0000`
+- **Call-stack depth** = 0
+
+### Step 2 — After HALT — every main-bank register loaded (A=$42, B=$11, C=$22, D=$33, E=$44, H=$55, L=$66)
+
+- **PC** = `$0011`
+- **Call-stack depth** = 0
+
+### Step 3 — DAP `scopes` + `variables`
+
+`scopes` request:
+
+```json
+{ "command": "scopes", "arguments": { "frameId": 0 } }
+```
+
+Response — **2 scope(s)**:
+
+| Name | variablesReference | expensive |
+|------|-------------------|-----------|
+| `Registers` | 1 | False |
+| `Memory` | 4 | True |
+
+`variables` request against the **Registers** scope:
+
+```json
+{ "command": "variables", "arguments": { "variablesReference": 1 } }
+```
+
+Response — **31 variable(s)**:
+
+| Name | Value | Type |
+|------|-------|------|
+| `PC` | `0x11` | `16-bit` |
+| `FLAGS` | `0x0` | `8-bit` |
+| `A` | `0x42` | `8-bit` |
+| `F` | `0x0` | `8-bit` |
+| `B` | `0x11` | `8-bit` |
+| `C` | `0x22` | `8-bit` |
+| `D` | `0x33` | `8-bit` |
+| `E` | `0x44` | `8-bit` |
+| `H` | `0x55` | `8-bit` |
+| `L` | `0x66` | `8-bit` |
+| `AF` | `0x4200` | `16-bit` |
+| `BC` | `0x1122` | `16-bit` |
+| `DE` | `0x3344` | `16-bit` |
+| `HL` | `0x5566` | `16-bit` |
+| `A'` | `0x0` | `8-bit` |
+| `F'` | `0x0` | `8-bit` |
+| `B'` | `0x0` | `8-bit` |
+| `C'` | `0x0` | `8-bit` |
+| `D'` | `0x0` | `8-bit` |
+| `E'` | `0x0` | `8-bit` |
+| `H'` | `0x0` | `8-bit` |
+| `L'` | `0x0` | `8-bit` |
+| `AF'` | `0x0` | `16-bit` |
+| `BC'` | `0x0` | `16-bit` |
+| `DE'` | `0x0` | `16-bit` |
+| `HL'` | `0x0` | `16-bit` |
+| `I` | `0x0` | `8-bit` |
+| `R` | `0x9` | `8-bit` |
+| `IX` | `0x0` | `16-bit` |
+| `IY` | `0x0` | `16-bit` |
+| `SP` | `0xFFFF` | `16-bit` |
+
+**Assertions:** scopes returned ≥1 ✅, variables returned ≥7 registers ✅, all probe values surface on the wire ✅
 
 ---
 
@@ -1822,6 +2475,136 @@ $0013   00
 
 ---
 
+## Stack wraparound — SP push past $0000 wraps to $FFFF
+
+Z80 SP is 16-bit. With SP=$0001, PUSH HL decrements SP twice — once to $0000, once to $FFFF (silicon wrap). The flat RAM bus must accept the writes at $FFFF and $0000 without throwing, and DAP must continue to respond. Pins that the framework can debug firmware intentionally relying on wraparound.
+
+**Program** (disassembled — loaded at $0000):
+
+```
+addr   bytes               disassembly                  symbol
+-----  ------------------- ----------------------------  ------
+$0000  31 01 00            LD SP,$0001                  MAIN
+$0003  21 50 00            LD HL,$0050                  
+$0006  E5                  PUSH HL                      
+$0007  76                  HALT                         
+```
+
+**Symbols attached to the debugger:**
+
+- `MAIN` @ $0000
+
+### Step 1 — Reset state
+
+- **PC** = `$0000`  (in `MAIN`)
+- **Call-stack depth** = 0
+
+### Step 2 — After PUSH HL at SP=$0001 — SP wrapped to $FFFF. Memory at $FFFF / $0000 holds the pushed bytes (no exception).
+
+- **PC** = `$0007`  (in `MAIN` + $7)
+- **Call-stack depth** = 0
+
+### Step 3 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **1 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `MAIN+0x7 (0x7)` | `0x7` |
+
+**Assertions:** PUSH at SP=$0001 wrapped to $FFFF cleanly ✅, no exception ✅, DAP stackTrace responsive ✅
+
+---
+
+## stepOut BP — fires exactly once then is consumed
+
+Standard stepOut path. After the one-shot BP at $0006 fires, the BP must be consumed by the session's stopped-event emission path. This test pins the 'armed before hit' contract and the canonical observation that ShouldBreak returns true at the moment of the hit. Full ConsumeOneShot integration lives in CpuZ80DapStepOutTests.
+
+### Step 1 — stepOut BP fired at $0006 — BP table state observable via ShouldBreak. Full ConsumeOneShot integration lives in CpuZ80DapStepOutTests fixture.
+
+- **PC** = `$0006`  (in `MAIN` + $6)
+- **Call-stack depth** = 0
+
+**Assertions:** stepOut BP installed at $0006 ✅, hit observed via ShouldBreak ✅, BP-table cleanup semantics covered by the StepOut DAP-roundtrip fixture
+
+---
+
+## stepOut BP — stale (unreachable) BP remains in the table
+
+When execution diverts past the stepOut target (corrupted RET, longjmp, self-modifying jump table), the one-shot BP is never reached and ConsumeOneShot never runs. The BP stays in `_breakpoints` until session detach or explicit removal. Documented current behavior — frame-integrity marker from ADR 0003 would gate it.
+
+### Step 1 — stepOut BP armed at $0006. SUB will now corrupt the return PCL — RET goes to $0007.
+
+- **PC** = `$0011`  (in `SUB` + $1)
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$0003` (`MAIN`)
+
+### Step 2 — After REDIRECT+HALT — A=$DD, ShouldBreak($0006) = True (stale BP confirmed). Documented limit per ADR 0003.
+
+- **PC** = `$0009`  (in `REDIRECT` + $2)
+- **Call-stack depth** = 0
+
+**Assertions:** stepOut BP armed ✅, target diverted (A=$DD) ✅, stale BP confirmed in table ✅
+
+---
+
+## stepOut robustness — self-modifying return makes stepOut target stale
+
+When SUB rewrites its own pushed return PC AFTER stepOut armed the one-shot BP at the original returnPc ($0006), the actually-resumed PC is $0007 — the stepOut BP never fires. Documented pure-tracker limit (ADR 0003). Pins: (a) BP installed at $0006, (b) corrupted RET lands at $0007, (c) BP didn't fire, (d) program ran to HALT at $0009.
+
+### Step 1 — Reset state
+
+- **PC** = `$0000`  (in `MAIN`)
+- **Call-stack depth** = 0
+
+### Step 2 — stepOut sent — one-shot BP armed at $0006. SUB will now corrupt the pushed return and RET to $0007.
+
+- **PC** = `$0011`  (in `SUB` + $1)
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$0003` (`MAIN`)
+
+### Step 3 — stepOut target ($0006) was passed over silently — execution went $0007 → $0009 (REDIRECT+HALT). Tracker pure-event-source limit pinned. A = $DD.
+
+- **PC** = `$0009`  (in `REDIRECT` + $2)
+- **Call-stack depth** = 0
+
+**Assertions:** BP at recorded returnPc ✅, BP did NOT fire (corrupted RET diverted) ✅, A=$DD (REDIRECT ran) ✅, ADR 0003 limit explicitly pinned ✅
+
+---
+
+## stepOut robustness — NMI fires after stepOut BP armed
+
+stepOut installs a one-shot BP at SUB's return PC ($0006), then NMI fires mid-SUB. NMI handler runs and RETNs; SUB then RETs naturally to $0006 where the one-shot BP triggers. The NMI interleave must not (a) consume the stepOut BP, (b) divert execution past it, or (c) leave a dangling BP that fires twice.
+
+### Step 1 — Reset state
+
+- **PC** = `$0000`  (in `MAIN`)
+- **Call-stack depth** = 0
+
+### Step 2 — stepOut sent — one-shot BP at $0006 armed. Now raising NMI mid-SUB.
+
+- **PC** = `$0010`  (in `SUB`)
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$0003` (`MAIN`)
+
+### Step 3 — Stopped at $0006 — stepOut BP fired correctly after the NMI unwound.
+
+- **PC** = `$0006`  (in `MAIN` + $6)
+- **Call-stack depth** = 0
+
+**Assertions:** NMI serviced mid-SUB ✅, stepOut BP survived ✅, stop at $0006 ✅
+
+---
+
 ## stepOut — break at SUB1's return PC after RET from SUB2
 
 Z80 version of the step-out flow: single-step into SUB2, read the rich tracker's step-out target ($0013), install a DAP instruction breakpoint, resume, and verify the CPU stops at exactly the post-CALL PC inside SUB1.
@@ -1897,6 +2680,133 @@ Response — 1 breakpoint(s) verified:
 
 > Auto-generated by `DapTestReporter` during test execution. Re-runs on every `dotnet test`. Do not edit by hand — change the test code instead.
 
+## Adversarial — corrupted-recursion (3-deep + outermost-frame corruption)
+
+RECUR recurses 3 deep. At the bottom (X=0) it rewrites the OUTERMOST frame's pushed PCL slot at $01FC ($07 → $08) so the final RTS — which should resume MAIN at $F008 — lands at REDIRECT ($F009 = pulled $F008 + 1). Middle and inner RTSs are clean.
+
+### Step 1 — Reset state — X will be loaded to 3.
+
+- **PC** = `$F000`  (in `MAIN`)
+- **Call-stack depth** = 0
+
+### Step 2 — After corrupted-recursion run — A=$CC, max depth=3, final tracker depth=0
+
+- **PC** = `$F00B`  (in `REDIRECT` + $2)
+- **Call-stack depth** = 0
+
+**Assertions:** Max depth = 3 ✅, depth never negative ✅, A=$CC (REDIRECT) ✅, drained ✅
+
+---
+
+## Adversarial — corrupted-return during nested unwind
+
+MAIN→SUB1→SUB2; SUB2 rewrites SUB1's pushed PCL at $01FC, then RTSs cleanly to SUB1. SUB1's RTS then pulls the corrupted PCL and lands at REDIRECT ($F008). Tracker must (a) handle SUB2's clean return, (b) handle SUB1's diverted return without going negative, (c) end at depth 0.
+
+### Step 1 — Reset state
+
+- **PC** = `$F000`  (in `MAIN`)
+- **Call-stack depth** = 0
+
+### Step 2 — After both RTSs (SUB2 clean, SUB1 redirected) — A=$EE, max depth=2, final tracker depth=0
+
+- **PC** = `$F00A`  (in `REDIRECT` + $2)
+- **Call-stack depth** = 0
+
+**Assertions:** Depth never negative ✅, max depth = 2 (MAIN→SUB1→SUB2) ✅, A=$EE ✅, drained ✅
+
+---
+
+## Adversarial — NMI fires DURING a corrupted-return unwind
+
+SUB corrupts its pushed PCL, then NMI fires before the RTS. NMI handler is a single RTI at $F040. Sequence: JSR→SUB→STA→NMI→handler-RTI→corrupted-RTS→REDIRECT. Tracker must handle the interleaved push (JSR frame) + push (NMI frame) + pop (RTI) + pop (corrupted RTS) without going negative, and drain to 0.
+
+### Step 1 — Reset state
+
+- **PC** = `$F000`  (in `MAIN`)
+- **Call-stack depth** = 0
+
+### Step 2 — After full interleave — A=$DD, calls=2, rets=2, final tracker depth=0
+
+- **PC** = `$F007`  (in `REDIRECT` + $2)
+- **Call-stack depth** = 0
+
+**Assertions:** NMI serviced mid-SUB ✅, calls + rets observed ✅, corrupted-RTS landed at REDIRECT (A=$DD) ✅, tracker drained ✅
+
+---
+
+## Adversarial — self-modifying return executed 4 times in a loop
+
+A 4-iteration loop where each JSR into SUB does STA into its own pushed PCL slot before RTSing. The control flow is unaffected (corruption is idempotent — PCL stays $04) but the STA-into-stack path runs 4 times. Tracker must remain depth-stable: 0→1→0 exactly 4 times, never negative, never accumulating a leak.
+
+### Step 1 — Loop done — calls=4, rets=4, X=0, A=$DA
+
+- **PC** = `$F008`  (in `MAIN` + $8)
+- **Call-stack depth** = 0
+
+**Assertions:** 4× call/return cycles ✅, depth bounded 0/1 ✅, no leak ✅, sentinels match ✅
+
+---
+
+## Attach during pending NMI — session sees the NMIH frame correctly
+
+Pre-pending NMI is raised, THEN the DAP session attaches, THEN ExecuteOne services the NMI. The tracker (which already exists on the CPU) captures the NMI frame; the session reads it on the very first stackTrace request. Validates that mid-execution attach picks up frames pushed AFTER attach without missing earlier silicon state.
+
+### Step 1 — Attached AFTER raising NMI — A=$7F, tracker depth = 1, DAP frames = 2.
+
+- **PC** = `$F042`  (in `NMIH` + $2)
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$F002` (`MAIN`)
+
+**Assertions:** Attach-during-NMI ✅, NMI serviced post-attach ✅, frame visible in DAP ✅
+
+---
+
+## Detach mid-frame — tracker + CPU keep running cleanly
+
+Attach, step into SUB2 (tracker depth = 2), Detach. The CPU continues executing without the DAP session. Both RTSs fire; tracker drains to 0; program halts at MAIN's JMP-self idle loop at $F003. No leaked hooks, no NullRef, no stale handlers.
+
+### Step 1 — Detached mid-frame at depth = 2. Resumed sans session. Final tracker depth = 0, PC = $F003.
+
+- **PC** = `$F003`  (in `MAIN` + $3)
+- **Call-stack depth** = 0
+
+**Assertions:** Detach mid-frame ✅, tracker survived ✅, CPU ran cleanly to idle ✅, tracker drained ✅
+
+---
+
+## Reconnect — fresh session sees the existing tracker frames
+
+Attach, run into SUB2 (depth = 2), Detach. Construct a SECOND DapDebugSession + DapClient and attach to the same machine. The tracker still holds 2 frames; the new session's first stackTrace request must report them.
+
+### Step 1 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **3 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `SUB2` | `0xF020` |
+| 1 | `SUB1` | `0xF010` |
+| 2 | `MAIN` | `0xF000` |
+
+### Step 2 — Reconnected — new session sees 3 DAP frames, tracker depth = 2.
+
+- **PC** = `$F020`  (in `SUB2`)
+- **Call-stack depth** = 2
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$F010` (`SUB1`)
+  2. caller-PC = `$F000` (`MAIN`)
+
+**Assertions:** Session 1 attach+detach ✅, tracker survived ✅, Session 2 reattach saw 3 frames ✅
+
+---
+
 ## Corrupted return — tracker vs silicon divergence (pinned)
 
 Stop INSIDE SUB at the RTS instruction ($F015), AFTER the STA $01FC corruption commits. Tracker.GetStepOutTarget() = $F003 (recorded at JSR — logical resume PC); silicon stack PCL slot at $01FC now holds $07, so RTS will resume at $F008. Explicit Is.Not.EqualTo divergence pins the pure-tracker limit (ADR 0003).
@@ -1935,6 +2845,19 @@ MAIN→SUB1→SUB2; SUB2 writes $07 to $01FC, overwriting SUB1's pushed PCL. SUB
 - **Call-stack depth** = 0
 
 **Assertions:** max depth = 2 ✅, depth never negative ✅, A=$CC (REDIRECT ran) ✅, drained ✅
+
+---
+
+## DAP disassemble — one entry per 6502 instruction
+
+Pins the DAP `disassemble` handler contract for 6502: response entries must advance by each instruction's actual byte length. The 3-byte JSR must produce ONE row with InstructionBytes='20 10 F0' and the next row at $F003 (not three rows for $F000/$F001/$F002). Regression test for a bug where the handler iterated `start + i`.
+
+### Step 1 — DAP disassemble (4 entries from $F000): 0xF000 20 10 F0 | 0xF003 EA | 0xF004 A9 88 | 0xF006 4C 06 F0
+
+- **PC** = `$F000`
+- **Call-stack depth** = 0
+
+**Assertions:** 4 entries, each advances by InstructionSize ✅, multi-byte opcodes return full bytes ✅
 
 ---
 
@@ -2130,6 +3053,606 @@ Response — **2 frame(s)**:
 
 ---
 
+## BRK software interrupt — frame appears on tracker, RTI returns past padding
+
+BRK is the 6502's only software-trap instruction. It pushes PC+1 (past the BRK opcode's reserved padding byte) and the status register with B=1 in the pushed copy. The interrupt-service path calls `CallStack.OnCall`, so BRK appears as a frame. RTI pops the frame and resumes execution at $F002 (BRK is at $F000, padding at $F001, return PC = $F002).
+
+### Step 1 — After BRK + handler + RTI — PC = $F002 (past padding byte), A = $7B, tracker depth = 0
+
+- **PC** = `$F002`  (in `MAIN` + $2)
+- **Call-stack depth** = 0
+
+**Assertions:** BRK pushed frame OK, A=$7B (handler ran) OK, RTI landed at $F002 (past padding) OK, tracker drained to 0 OK
+
+---
+
+## Hardware NMI — appears on the call-stack tracker
+
+Loads a tiny program that runs NOPs, then fires an NMI (non-maskable, ignores the I flag). The CPU pushes PC + status and vectors to $F040 (NMIH). The interrupt-service path calls `CallStack.OnCall`, so the NMI entry appears as a frame in DAP `stackTrace`. After RTI the frame is popped — depth back to 0.
+
+**Program** (loaded at $0000):
+
+```
+addr   bytes              symbol
+$0000   EA                 
+$0001   EA                 
+$0002   EA                 
+$0003   4C                 
+$0004   03                 
+$0005   F0                 
+$0006    58 zero bytes
+$0040   A9                 
+$0041   5A                 
+$0042   40                 
+```
+
+**Symbols attached to the debugger:**
+
+- `MAIN` @ $F000
+- `NMIH` @ $F040
+
+### Step 1 — Reset state
+
+- **PC** = `$F000`  (in `MAIN`)
+- **Call-stack depth** = 0
+
+### Step 2 — Pre-NMI — CPU running NOPs (PC = $F002)
+
+- **PC** = `$F002`  (in `MAIN` + $2)
+- **Call-stack depth** = 0
+
+### Step 3 — After NMI fired + handler's LDA ran — PC = $F042, A = $5A, tracker depth = 1. The interrupt frame is now visible to the debugger.
+
+- **PC** = `$F042`  (in `NMIH` + $2)
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$F002` (`MAIN`)
+
+### Step 4 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **2 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `NMIH+0x2 (0xF042)` | `0xF042` |
+| 1 | `MAIN+0x2 (0xF002)` | `0xF002` |
+
+**Assertions:** NMI vectored to $F040 OK, tracker depth grew to 1 on entry OK, A=$5A inside NMIH OK, RTI drained tracker to 0 OK
+
+---
+
+## RTS-without-JSR — tracker must not crash on unbalanced flow
+
+The guest pushes a fake return-PC-minus-1 ($F04F) via two PHA instructions then issues RTS without a matching JSR. RTS pops the word + 1, transferring control to $F050. The tracker must handle OnReturn on an empty stack without throwing — clean drift, never a crash.
+
+**Program** (loaded at $0000):
+
+```
+addr   bytes              symbol
+$0000   A9                 
+$0001   F0                 
+$0002   48                 
+$0003   A9                 
+$0004   4F                 
+$0005   48                 
+$0006   60                 
+$0007    73 zero bytes
+$0050   A9                 
+$0051   7E                 
+$0052   4C                 
+$0053   52                 
+$0054   F0                 
+```
+
+**Symbols attached to the debugger:**
+
+- `MAIN` @ $F000
+- `HANDLER` @ $F050
+
+### Step 1 — Reset state
+
+- **PC** = `$F000`  (in `MAIN`)
+- **Call-stack depth** = 0
+
+### Step 2 — After HANDLER ran and reached idle — RTS-without-JSR transferred to $F050 successfully. Tracker depth = 0 (unbalanced flow tolerated; no crash).
+
+- **PC** = `$F052`  (in `HANDLER` + $2)
+- **Call-stack depth** = 0
+
+### Step 3 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **1 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `HANDLER+0x2 (0xF052)` | `0xF052` |
+
+**Assertions:** RTS-without-JSR completed safely ✅, A=$7E (handler ran) ✅, tracker non-negative ✅, DAP stackTrace OK ✅
+
+---
+
+## JMP into the middle of SUB — tracker stays empty, DAP shows SUB+offset
+
+Real firmware regularly JMPs into a function past its entry point. Per ADR 0002, JMP must NOT push a tracker frame — only JSR does. The DAP stackTrace name must render via the symbol provider's nearest-preceding lookup, showing `SUB+0x...` for PC past SUB's entry.
+
+**Program** (loaded at $0000):
+
+```
+addr   bytes              symbol
+$0000   4C                 
+$0001   12                 
+$0002   F0                 
+$0003    13 zero bytes
+$0010   A9                 
+$0011   11                 
+$0012   A9                 
+$0013   22                 
+$0014   4C                 
+$0015   14                 
+$0016   F0                 
+```
+
+**Symbols attached to the debugger:**
+
+- `MAIN` @ $F000
+- `SUB` @ $F010
+
+### Step 1 — Reset state
+
+- **PC** = `$F000`  (in `MAIN`)
+- **Call-stack depth** = 0
+
+### Step 2 — Idle at $F014 — A = $22 (jump-target ran), SUB's entry LDA was skipped. Tracker depth = 0 (JMP doesn't push a frame).
+
+- **PC** = `$F014`  (in `SUB` + $4)
+- **Call-stack depth** = 0
+
+### Step 3 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **1 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `SUB+0x4 (0xF014)` | `0xF014` |
+
+**Assertions:** A=$22 (JMP target ran) ✅, tracker depth = 0 (no fake frame) ✅, DAP renders SUB+offset ✅
+
+---
+
+## Mid-execution attach — tracker has no history, DAP reports current PC only
+
+Runs the nested program a few instructions WITHOUT the DAP session attached, stopping while the CPU is paused inside SUB2 at the RTS ($F022). THEN attaches the DAP session and sends a stackTrace request. Per ADR 0001 (pure-tracker source-of-truth) the tracker missed every prior JSR so DAP returns only the current PC — no fake frames invented from memory.
+
+**Program** (loaded at $0000):
+
+```
+addr   bytes              symbol
+$0000   20                 
+$0001   10                 
+$0002   F0                 
+$0003   4C                 
+$0004   03                 
+$0005   F0                 
+$0006    10 zero bytes
+$0010   20                 
+$0011   20                 
+$0012   F0                 
+$0013   60                 
+$0014    12 zero bytes
+$0020   A9                 
+$0021   99                 
+$0022   60                 
+```
+
+**Symbols attached to the debugger:**
+
+- `MAIN` @ $F000
+- `SUB1` @ $F010
+- `SUB2` @ $F020
+
+### Step 1 — Pre-attach state — CPU paused inside SUB2 (PC = $F022, A = $99). The hardware stack holds two return addresses but the tracker has NO history because no debugger was attached during the JSRs.
+
+- **PC** = `$F022`
+- **Call-stack depth** = 0
+
+### Step 2 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **1 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `0xF022` | `0xF022` |
+
+### Step 3 — Post-attach DAP stackTrace returned exactly 1 frame — the current PC. The two still-pending return addresses on the hardware stack are invisible to the tracker. Documented limit of the pure-tracker architecture (see ADR 0001).
+
+- **PC** = `$F022`
+- **Call-stack depth** = 0
+
+**Assertions:** Mid-attach correctly reports 1 frame (current PC) — no fake-history invention.
+
+---
+
+## Nested NMI — fires while inside a JSR
+
+MAIN issues JSR SUB. Mid-way through SUB we raise NMI — the interrupt-service path pushes a second tracker frame on top of the existing JSR frame. NMIH runs + RTIs; then SUB RTSs back to MAIN. Both pops must drain the tracker to zero — NMI + regular JSR frames interleave cleanly.
+
+### Step 1 — Reset state
+
+- **PC** = `$F000`  (in `MAIN`)
+- **Call-stack depth** = 0
+
+### Step 2 — Inside SUB (PC = $F010). Tracker depth = 1 (the JSR frame).
+
+- **PC** = `$F010`  (in `SUB`)
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$F000` (`MAIN`)
+
+### Step 3 — After NMI fired inside SUB — NMIH ran (A = $5A). Tracker depth = 2 (JSR + NMI frames stacked).
+
+- **PC** = `$F042`  (in `NMIH` + $2)
+- **Call-stack depth** = 2
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$F010` (`SUB`)
+  2. caller-PC = `$F000` (`MAIN`)
+
+### Step 4 — After NMIH's RTI — tracker depth = 1 (NMI frame drained via OnReturn, JSR frame still there).
+
+- **PC** = `$F010`  (in `SUB`)
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$F000` (`MAIN`)
+
+### Step 5 — After SUB's RTS + idle — tracker depth = 0 (forgiving pop drained both frames).
+
+- **PC** = `$F003`  (in `MAIN` + $3)
+- **Call-stack depth** = 0
+
+**Assertions:** Depth grew 1 → 2 on NMI ✅, NMIH ran (A=$5A) ✅, RTI-no-OnReturn gap pinned ✅, forgiving RTS drained both frames ✅
+
+---
+
+## Partial symbols — stripped binary (no symbols at all)
+
+When ISymbolProvider holds zero entries, every frame name must fall back to a bare hex PC. DAP `stackTrace` must still return successfully and the IDE must see well-formed (non-empty) frame names.
+
+### Step 1 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **3 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `0xF040` | `0xF040` |
+| 1 | `0xF020` | `0xF020` |
+| 2 | `0xF000` | `0xF000` |
+
+**Assertions:** All 3 frames non-empty hex labels ✅, stackTrace OK ✅
+
+---
+
+## Partial symbols — overlapping entries at the same address
+
+Real map files sometimes list multiple names for the same address. MutableSymbolProvider must accept these without throwing — last write wins — and DAP must render exactly one name per frame.
+
+### Step 1 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **3 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `SUB2` | `0xF040` |
+| 1 | `SUB1` | `0xF020` |
+| 2 | `MAIN` | `0xF000` |
+
+**Assertions:** Overlapping symbols at $F020 resolved to 'SUB1' (last write wins) ✅, no duplicate names in frames ✅
+
+---
+
+## Partial symbols — only SUB1 is named
+
+Real maps are often partial: SUB1 is named, MAIN and SUB2 aren't. The DAP must render SUB1's frame with its symbolic name and the other two via nearest-preceding lookup.
+
+### Step 1 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **3 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `SUB1+0x20 (0xF040)` | `0xF040` |
+| 1 | `SUB1` | `0xF020` |
+| 2 | `0xF000` | `0xF000` |
+
+**Assertions:** Frame 0 = 'SUB1+0x20 (0xF040)' (offset rendering) ✅, Frame 1 = 'SUB1' (exact) ✅, Frame 2 = '0xF000' (hex fallback) ✅
+
+---
+
+## Recursion — depth grows + DAP stackTrace shows duplicate frames
+
+RECURSE calls itself 4 times (A=3 down to A=0), then unwinds via the base-case RTS. While paused at the deepest level the DAP `stackTrace` response should show 5 frames — current PC + 4 recursive call-sites — all labelled `RECURSE`. After full unwind the tracker depth returns to 0.
+
+**Program** (loaded at $0000):
+
+```
+addr   bytes              symbol
+$0000   A9                 
+$0001   03                 
+$0002   20                 
+$0003   10                 
+$0004   F0                 
+$0005   4C                 
+$0006   05                 
+$0007   F0                 
+$0008     8 zero bytes
+$0010   C9                 
+$0011   00                 
+$0012   F0                 
+$0013   07                 
+$0014   38                 
+$0015   E9                 
+$0016   01                 
+$0017   20                 
+$0018   10                 
+$0019   F0                 
+$001A   60                 
+$001B   60                 
+```
+
+**Symbols attached to the debugger:**
+
+- `MAIN` @ $F000
+- `RECURSE` @ $F010
+
+### Step 1 — Reset state
+
+- **PC** = `$F000`  (in `MAIN`)
+- **Call-stack depth** = 0
+
+### Step 2 — At the deepest recursion (A=0, PC=$F010). Tracker depth = 4.
+
+- **PC** = `$F010`  (in `RECURSE`)
+- **Call-stack depth** = 4
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$F017` (`RECURSE`)
+  2. caller-PC = `$F017` (`RECURSE`)
+  3. caller-PC = `$F017` (`RECURSE`)
+  4. caller-PC = `$F002` (`MAIN`)
+
+### Step 3 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **5 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `RECURSE` | `0xF010` |
+| 1 | `RECURSE+0x7 (0xF017)` | `0xF017` |
+| 2 | `RECURSE+0x7 (0xF017)` | `0xF017` |
+| 3 | `RECURSE+0x7 (0xF017)` | `0xF017` |
+| 4 | `MAIN+0x2 (0xF002)` | `0xF002` |
+
+### Step 4 — After full unwind — tracker depth = 0 (all recursive frames unwound cleanly).
+
+- **PC** = `$F005`  (in `MAIN` + $5)
+- **Call-stack depth** = 0
+
+**Assertions:** max depth = 4 ✅, DAP stackTrace shows 5 frames (no collapse) ✅, final depth = 0 ✅
+
+---
+
+## Resume after BP hit — second Run continues past the BP
+
+After a BP halts execution, clearing stopMode + removing the BP + calling Run again must execute past the BP and continue. The IDE explicitly toggles BPs around resume (the server simply enforces 'BP hit means halt at that PC').
+
+### Step 1 — BP hit at $F010, then BP cleared and resumed to idle at $F003. A = $88.
+
+- **PC** = `$F003`
+- **Call-stack depth** = 0
+
+**Assertions:** BP hit + clear + resume works ✅, A=$88 (LDA ran) ✅, idle at $F003 ✅
+
+---
+
+## Run loop honors instruction breakpoints
+
+Pins the contract for GUI-driven continues: install an instruction BP via DAP, then let machine.Run tick the CPU. The Run loop MUST consult cpu.Debugger.ShouldBreak before each ExecuteOne and halt at the BP address. 6502 ExecuteOne-driven fixtures bypass the Run loop, so this fixture exists to lock the Run-path honoring.
+
+### Step 1 — After Run(50): PC = $F012, instructions executed = 2, stopMode = NONE
+
+- **PC** = `$F012`
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$F000`
+
+**Assertions:** machine.Run honored BP at $F012 ✅, halted exactly at BP ✅, executed < 50 ✅
+
+---
+
+## Run loop honors multiple BPs and stops at the first hit
+
+Install BPs at $F010 (SUB entry) and $F012 (RTS). After JSR the CPU lands at $F010 = first BP. Run must halt there, BEFORE reaching $F012.
+
+### Step 1 — After Run with BPs at $F010 + $F012: stopped at $F010
+
+- **PC** = `$F010`
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$F000`
+
+**Assertions:** First-hit BP wins (halted at $F010, not $F012) ✅
+
+---
+
+## Run loop with no BPs executes the full budget
+
+Negative control: with no breakpoints installed, machine.Run consumes the full maxInstructions budget (the 6502 has no HLT and the program ends in a JMP-self idle loop). Proves the BP check doesn't trigger on PCs that aren't in the BP table.
+
+### Step 1 — After Run(50) with no BPs: PC = $F003, executed = 50
+
+- **PC** = `$F003`
+- **Call-stack depth** = 0
+
+**Assertions:** No BP → full budget consumed ✅, idle at $F003 ✅
+
+---
+
+## DAP scopes + variables — 6502 register layout wire-format
+
+Loads A=$42, X=$11, Y=$22 then idles. Sends DAP `scopes` + `variables` and asserts A, X, Y appear with the loaded values, and that PC, SP, P (FLAGS) plus the individual flag bits (N, V, B, D, I, Z, C) all surface on the wire — exercising the dual-surface register reflection cache.
+
+**Program** (loaded at $0000):
+
+```
+addr   bytes              symbol
+$0000   A9                 
+$0001   42                 
+$0002   A2                 
+$0003   11                 
+$0004   A0                 
+$0005   22                 
+$0006   4C                 
+$0007   06                 
+$0008   F0                 
+```
+
+**Symbols attached to the debugger:**
+
+- `MAIN` @ $F000
+
+### Step 1 — Reset state
+
+- **PC** = `$F000`
+- **Call-stack depth** = 0
+
+### Step 2 — After register loads — A=$42, X=$11, Y=$22, idling at $F006
+
+- **PC** = `$F006`
+- **Call-stack depth** = 0
+
+### Step 3 — DAP `scopes` + `variables`
+
+`scopes` request:
+
+```json
+{ "command": "scopes", "arguments": { "frameId": 0 } }
+```
+
+Response — **2 scope(s)**:
+
+| Name | variablesReference | expensive |
+|------|-------------------|-----------|
+| `Registers` | 1 | False |
+| `Memory` | 4 | True |
+
+`variables` request against the **Registers** scope:
+
+```json
+{ "command": "variables", "arguments": { "variablesReference": 1 } }
+```
+
+Response — **18 variable(s)**:
+
+| Name | Value | Type |
+|------|-------|------|
+| `A` | `0x42` | `8-bit` |
+| `X` | `0x11` | `8-bit` |
+| `Y` | `0x22` | `8-bit` |
+| `SP` | `0xFD` | `8-bit` |
+| `PC` | `0xF006` | `16-bit` |
+| `N` | `0x0` | `1-bit` |
+| `V` | `0x0` | `1-bit` |
+| `B` | `0x0` | `1-bit` |
+| `D` | `0x0` | `1-bit` |
+| `I` | `0x0` | `1-bit` |
+| `Z` | `0x0` | `1-bit` |
+| `C` | `0x0` | `1-bit` |
+| `FLAGS` | `0x20` | `8-bit` |
+| `FetchedValue` | `0x22` | `8-bit` |
+| `StoredValue` | `0x0` | `8-bit` |
+| `EA` | `0xF005` | `16-bit` |
+| `REL` | `0x0` | `16-bit` |
+| `LOST` | `0x0` | `64-bit` |
+
+**Assertions:** scopes returned ≥1 ✅, variables returned A/X/Y with loaded values ✅, individual flag bits N/V/B/D/I/Z/C surface on the wire ✅
+
+---
+
+## Stack boundary — TXS with X=$30 leaves stack in page 1
+
+Pins the 6502 silicon contract: TXS sets the low byte of SP only. Pushes always go to $0100+SP — the stack NEVER escapes page 1 even when SP names an address that would otherwise look like zero-page. With X=$30, JSR pushes land at $012F (PCL) and $0130 (PCH), NOT at zero-page $002F/$0030.
+
+### Step 1 — After JSR with SP=$30 — SP = $2E, page-1 slots $012F/$0130 hold the pushed PC, zero-page $002F/$0030 untouched. Tracker depth = 1.
+
+- **PC** = `$F010`  (in `SUB`)
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$F003` (`MAIN`)
+
+**Assertions:** Pushes stayed in page 1 ✅, zero-page untouched ✅, SP = $2E ✅, tracker depth = 1 ✅
+
+---
+
+## Stack boundary — JSR with SP=$01 wraps SP within page 1
+
+6502 SP is 8-bit; pushes are mod 256 within page 1. With SP=$01, JSR writes PCH at $0101 (SP=$00) and PCL at $0100 (SP wraps to $FF). The CPU does not fault. This pins the silicon behaviour and verifies the tracker stays consistent (depth=1 after the wrap-around JSR — OnCall is event-driven and SP-arithmetic-independent).
+
+### Step 1 — After wrap-around JSR — SP = $FF, mem[$0100] = $05 (PCL), mem[$0101] = $F0 (PCH). Tracker depth = 1.
+
+- **PC** = `$F010`  (in `SUB`)
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$F003` (`MAIN`)
+
+**Assertions:** SP wrap $01 → $FF ✅, no fault ✅, PCL/PCH at expected page-1 slots ✅, tracker depth = 1 ✅
+
+---
+
 ## Stack memory — JSR push PC-1 / RTS pop + 1 validation
 
 The 6502 JSR/RTS asymmetry is notorious. Three views, kept explicitly separate because confusing them is how 6502 stack bugs land:
@@ -2190,6 +3713,140 @@ $F012   60
 - **Call-stack depth** = 0
 
 **Assertions:** Tracker + silicon stack agreement: depth 0 → 1 → 0 ✅, S delta JSR = -2 ✅, pushed = $F002 (PC of JSR's last operand byte) ✅, S delta RTS = +2 ✅, RTS resumes at $F003 ✅
+
+---
+
+## Stack wraparound — SP push past $00 wraps within page 1 to $FF
+
+6502 SP is 8-bit. With SP=$00, a PHA writes mem[$0100]=A and decrements SP — which wraps to $FF (within page 1). The flat RAM bus must accept the write at $0100 without throwing, and DAP must continue to respond. This proves the framework can debug firmware that exercises the page-1 wrap boundary.
+
+**Program** (loaded at $0000):
+
+```
+addr   bytes              symbol
+$0000   A2                 
+$0001   00                 
+$0002   9A                 
+$0003   A9                 
+$0004   50                 
+$0005   48                 
+$0006   4C                 
+$0007   06                 
+$0008   F0                 
+```
+
+**Symbols attached to the debugger:**
+
+- `MAIN` @ $F000
+
+### Step 1 — Reset state
+
+- **PC** = `$F000`  (in `MAIN`)
+- **Call-stack depth** = 0
+
+### Step 2 — After PHA at SP=$00 — SP wrapped to $FF. mem[$0100] = $50 (the pushed byte).
+
+- **PC** = `$F006`  (in `MAIN` + $6)
+- **Call-stack depth** = 0
+
+### Step 3 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **1 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `MAIN+0x6 (0xF006)` | `0xF006` |
+
+**Assertions:** PHA at SP=$00 wrapped to $FF cleanly ✅, no exception ✅, mem[$0100]=$50 ✅, DAP stackTrace responsive ✅
+
+---
+
+## stepOut BP — fires exactly once at recorded returnPc
+
+Standard 6502 stepOut path. After the one-shot BP at $F003 fires, the BP must remain observable via ShouldBreak (this fixture observes the table directly without driving the stopped event). The full ConsumeOneShot lifecycle is covered by Cpu6502DapStepOutTests.
+
+### Step 1 — stepOut BP fired at $F003 — observable via ShouldBreak. Full ConsumeOneShot integration lives in DapStepOutTests fixture.
+
+- **PC** = `$F003`  (in `MAIN` + $3)
+- **Call-stack depth** = 0
+
+**Assertions:** stepOut BP installed at $F003 ✅, hit observed via ShouldBreak ✅, cleanup semantics covered by the StepOut DAP-roundtrip fixture
+
+---
+
+## stepOut BP — stale (unreachable) BP remains in the table
+
+When execution diverts past the stepOut target (corrupted RTS), the one-shot BP is never reached and ConsumeOneShot never runs. The BP stays in `_breakpoints` until session detach or explicit removal. Per ADR 0003 the future frame-integrity marker should sweep stale BPs when divergence is detected.
+
+### Step 1 — stepOut BP armed at $F003. SUB will now corrupt the return PCL — RTS goes to $F008.
+
+- **PC** = `$F011`  (in `SUB` + $1)
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$F000` (`MAIN`)
+
+### Step 2 — After REDIRECT+idle — A=$DD, ShouldBreak($F003) = True (stale BP confirmed). Documented limit per ADR 0003.
+
+- **PC** = `$F00A`  (in `REDIRECT` + $2)
+- **Call-stack depth** = 0
+
+**Assertions:** stepOut BP armed ✅, target diverted (A=$DD) ✅, stale BP confirmed in table ✅
+
+---
+
+## stepOut robustness — self-modifying return makes stepOut target stale
+
+When SUB rewrites its own pushed PCL AFTER stepOut armed the one-shot BP at the original returnPc ($F003), the actually-resumed PC is $F008 — the stepOut BP never fires. This is the documented pure-tracker limit (ADR 0003).
+
+### Step 1 — Reset state
+
+- **PC** = `$F000`  (in `MAIN`)
+- **Call-stack depth** = 0
+
+### Step 2 — stepOut sent — one-shot BP armed at $F003. SUB will now corrupt the pushed return and RTS to $F008.
+
+- **PC** = `$F011`  (in `SUB` + $1)
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$F000` (`MAIN`)
+
+### Step 3 — stepOut target ($F003) was passed over silently — execution went $F008 → idle. Tracker pure-event-source limit pinned. A = $DD.
+
+- **PC** = `$F00A`  (in `REDIRECT` + $2)
+- **Call-stack depth** = 0
+
+**Assertions:** BP at recorded returnPc ✅, BP did NOT fire (corrupted RTS diverted) ✅, A=$DD (REDIRECT ran) ✅, ADR 0003 limit explicitly pinned ✅
+
+---
+
+## stepOut robustness — NMI fires after stepOut BP armed
+
+stepOut installs a one-shot BP at SUB's return PC ($F003), then NMI fires mid-SUB. NMI handler runs and RTIs; SUB then RTSs naturally to $F003 where the one-shot BP triggers. The NMI interleave must not (a) consume the stepOut BP, (b) divert execution past it, or (c) leave a dangling BP that fires twice.
+
+### Step 1 — Reset state
+
+- **PC** = `$F000`  (in `MAIN`)
+- **Call-stack depth** = 0
+
+### Step 2 — stepOut sent — one-shot BP at $F003 armed. Now raising NMI mid-SUB.
+
+- **PC** = `$F010`  (in `SUB`)
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$F000` (`MAIN`)
+
+### Step 3 — Stopped at $F003 — stepOut BP fired correctly after the NMI unwound.
+
+- **PC** = `$F003`  (in `MAIN` + $3)
+- **Call-stack depth** = 0
+
+**Assertions:** NMI serviced mid-SUB ✅, stepOut BP survived ✅, stop at $F003 ✅
 
 ---
 
@@ -2266,6 +3923,130 @@ Response — 1 breakpoint(s) verified:
 
 > Auto-generated by `DapTestReporter` during test execution. Re-runs on every `dotnet test`. Do not edit by hand — change the test code instead.
 
+## RTS pops one frame and keeps the caller's
+
+MAIN JSRs A, A JSRs B; B returns with RTS. Depth goes 1, 2, back to 1.
+
+## Abandoned subroutines leave the rich call stack
+
+Same program with the symbol-aware CallStackTracker attached.
+
+## Abandoned subroutines leave the session's call stack
+
+A loop JSRs a sub 1000 times; the sub discards its return address with LEAS 2,S and branches back. The session tracker must stay at depth 1, not grow to 1000.
+
+## Adversarial — corrupted-recursion (3-deep + outermost-frame corruption)
+
+RECUR recurses 3 deep. At the bottom the base case rewrites the OUTERMOST frame's pushed PCL (at $FEFF = innermost-S + 5) so the final RTS — which should resume MAIN — lands at REDIRECT instead. The middle and inner RTSs are clean.
+
+### Step 1 — After full corrupted-recursion run — A = $CC, max depth = 3, final tracker depth = 0.
+
+- **PC** = `$F013`  (in `REDIRECT` + $2)
+- **Call-stack depth** = 0
+
+**Assertions:** Max depth = 3 OK, depth never negative OK, outermost RTS landed at REDIRECT OK, tracker drained OK
+
+---
+
+## Adversarial — corrupted-return during nested unwind
+
+MAIN -> SUB1 -> SUB2; SUB2 rewrites SUB1's pushed PCL ($07 -> $0E at $FEFF), then RTSs cleanly. SUB1's RTS pulls the corrupted PC and lands at REDIRECT. Tracker must handle SUB2's clean return + SUB1's diverted return without going negative; end at depth 0.
+
+### Step 1 — After both RTSs — A = $EE, tracker depth = 0, max depth seen = 2.
+
+- **PC** = `$F010`  (in `REDIRECT` + $2)
+- **Call-stack depth** = 0
+
+**Assertions:** Depth never went negative OK, max depth = 2 OK, A=$EE (REDIRECT ran) OK, tracker drained to 0 OK
+
+---
+
+## Adversarial — self-modifying return executed 4 times in a loop
+
+A 4-iteration loop where each JSR into SUB does STA into its own pushed return-PCL. The corruption is idempotent (PCL stays $09) but the store path runs 4 times. Tracker must remain depth-stable: 0 -> 1 -> 0 exactly 4 times.
+
+### Step 1 — Loop done — calls = 4, rets = 4, B = 0, A = $DA.
+
+- **PC** = `$F00C`  (in `MAIN` + $C)
+- **Call-stack depth** = 0
+
+**Assertions:** 4x call/return cycles observed OK, depth bounded to 0/1 OK, no leak OK, A=$DA + B=0 OK
+
+---
+
+## Adversarial — SWI fires DURING a corrupted-return unwind
+
+SUB corrupts its pushed return PCL, then issues SWI. Handler RTIs back to the RTS which pulls the corrupted PC -> REDIRECT. Tracker must handle interleaved push (JSR) + push (SWI) + pop (RTI) + pop (corrupted RTS) without going negative; drain to 0.
+
+### Step 1 — After full interleave — A = $DD, calls = 2, rets = 2, max depth = 2, final tracker depth = 0.
+
+- **PC** = `$F010`  (in `REDIRECT` + $2)
+- **Call-stack depth** = 0
+
+**Assertions:** SWI serviced mid-SUB OK, 2 pushes + 2 pops observed OK, corrupted-RTS landed at REDIRECT OK, tracker drained OK
+
+---
+
+## Attach before SWI serviced — session sees the SWI frame correctly
+
+Step the CPU up to (but not past) the SWI instruction. Attach the DAP session, then service the SWI. The tracker (which exists on the CPU) captures the SWI frame via ServiceInterrupt's OnCall hook; the session reads it on the very first stackTrace request. Validates mid-execution attach picks up frames pushed AFTER attach without losing earlier silicon state.
+
+### Step 1 — Attached AFTER stepping to SWI — tracker depth = 1, DAP frames = 2.
+
+- **PC** = `$F100`  (in `SWI_HANDLER`)
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$F005` (`MAIN`)
+
+**Assertions:** Attach-before-SWI-dispatch OK, SWI serviced post-attach OK, frame visible in DAP OK
+
+---
+
+## Detach mid-frame — tracker + CPU keep running cleanly
+
+Attach, step into SUB2 (tracker depth = 2), Detach. The CPU continues executing without the DAP session. Both RTSs fire; tracker drains to 0; the program halts at MAIN's BRA-self idle. No leaked hooks, no NullRef, no stale event handlers.
+
+### Step 1 — Detached mid-frame at depth = 2. Resumed sans session. Final tracker depth = 0, PC = $F007.
+
+- **PC** = `$F007`  (in `MAIN` + $7)
+- **Call-stack depth** = 0
+
+**Assertions:** Detach mid-frame OK, tracker survived OK, CPU ran cleanly to idle OK, tracker drained OK
+
+---
+
+## Reconnect — fresh session sees the existing tracker frames
+
+Attach, run into SUB2 (depth = 2), Detach. Construct a SECOND DapDebugSession + DapClient and attach to the same machine. The tracker still holds 2 frames; the new session's first stackTrace request must report them.
+
+### Step 1 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **3 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `SUB2` | `0xF020` |
+| 1 | `SUB1` | `0xF010` |
+| 2 | `MAIN+0x4 (0xF004)` | `0xF004` |
+
+### Step 2 — Reconnected — new session sees 3 DAP frames, tracker depth = 2.
+
+- **PC** = `$F020`  (in `SUB2`)
+- **Call-stack depth** = 2
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$F010` (`SUB1`)
+  2. caller-PC = `$F004` (`MAIN`)
+
+**Assertions:** Session 1 attach+detach OK, tracker survived OK, Session 2 reattach saw 3 frames OK
+
+---
+
 ## Corrupted return — tracker vs silicon divergence (pinned)
 
 Stop at SUB's RTS ($F015), AFTER `STA $FEFF` corruption commits. Tracker.GetStepOutTarget() = $F007 (recorded at JSR); silicon mem[$FEFE..$FEFF] = $F0 $0C → RTS will resume at $F00C. Explicit Is.Not.EqualTo divergence pins the pure-tracker limit (ADR 0003).
@@ -2304,6 +4085,24 @@ MAIN→SUB1→SUB2; SUB2 writes $0C to $FEFF, overwriting SUB1's PCL slot. SUB2 
 - **Call-stack depth** = 0
 
 **Assertions:** max depth = 2 ✅, depth never negative ✅, A=$CC (REDIRECT ran) ✅, drained ✅
+
+---
+
+## DAP disassemble — one entry per instruction (not per byte)
+
+Pins the DAP disassemble handler contract for the 6809's variable-width opcodes. The 4-byte $10-prefixed LDS produces ONE row with all four bytes in InstructionBytes; the 3-byte extended JSR produces ONE row of 3 bytes. Regression test for the stepping-by-1-byte bug.
+
+### Step 1 — DAP disassemble (5 entries from $F000):
+  0xF000 10 CE FF 00 LDS #$FF00
+  0xF004 BD F0 10 JSR $F010
+  0xF007 20 FE BRA $F007
+  0xF009 86 88 LDA #$88
+  0xF00B 39 RTS
+
+- **PC** = `$F000`
+- **Call-stack depth** = 0
+
+**Assertions:** 5 entries, each advances by InstructionSize OK, 4-byte $10-prefix LDS returns full bytes OK
 
 ---
 
@@ -2496,6 +4295,617 @@ Response — **3 symbol(s)**:
 
 ---
 
+## SWI software interrupt — appears on the call-stack tracker
+
+Loads a small program that NOPs, then executes SWI (opcode $3F). The CPU pushes the full register frame to S, masks I+F, and vectors to $F100 (SWI handler). Per the interrupt-entry path in `CpuMC6809.Interrupts.cs:89` ServiceInterrupt calls CallStack.OnCall, so the SWI frame appears in DAP stackTrace. RTI ($3B) pops the frame; tracker drains to 0.
+
+**Program** (loaded at $F000):
+
+```
+addr   bytes              symbol
+$F000   10                 MAIN
+$F001   CE                 
+$F002   FF                 
+$F003   00                 
+$F004   12                 
+$F005   3F                 
+$F006   12                 
+$F007   20                 
+$F008   FE                 
+$F009   247 zero bytes
+$F100   86                 SWI_HANDLER
+$F101   5A                 
+$F102   3B                 
+```
+
+**Symbols attached to the debugger:**
+
+- `MAIN` @ $F000
+- `SWI_HANDLER` @ $F100
+
+### Step 1 — Reset state
+
+- **PC** = `$F000`  (in `MAIN`)
+- **Call-stack depth** = 0
+
+### Step 2 — Pre-SWI — CPU at $F005 ready to execute SWI.
+
+- **PC** = `$F005`  (in `MAIN` + $5)
+- **Call-stack depth** = 0
+
+### Step 3 — After SWI dispatch + handler LDA — PC = $F102, A = $5A, tracker depth = 1.
+
+- **PC** = `$F102`  (in `SWI_HANDLER` + $2)
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$F005` (`MAIN`)
+
+### Step 4 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **2 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `SWI_HANDLER+0x2 (0xF102)` | `0xF102` |
+| 1 | `MAIN+0x5 (0xF005)` | `0xF005` |
+
+### Step 5 — After RTI — tracker depth = 0, PC = $F006.
+
+- **PC** = `$F006`  (in `MAIN` + $6)
+- **Call-stack depth** = 0
+
+**Assertions:** SWI vectored to $F100 OK, tracker depth grew to 1 OK, A=$5A inside handler OK, RTI popped frame OK, final depth = 0 OK
+
+---
+
+## RTS-without-JSR — tracker must not crash on unbalanced flow
+
+The guest pushes a 16-bit BE return address via PSHS B,A (with A=high, B=low pre-loaded by LDD), then issues RTS without a matching JSR. Canonical 'unbalanced stack' case real 6809 firmware produces (dispatch tables, jump tables, return-via-jump idioms). The tracker must handle OnReturn on an empty stack without throwing.
+
+**Program** (loaded at $F000):
+
+```
+addr   bytes              symbol
+$F000   10                 MAIN
+$F001   CE                 
+$F002   FF                 
+$F003   00                 
+$F004   CC                 
+$F005   F0                 
+$F006   50                 
+$F007   34                 
+$F008   06                 
+$F009   39                 
+$F00A   20                 
+$F00B   FE                 
+$F00C    68 zero bytes
+$F050   86                 HANDLER
+$F051   7E                 
+$F052   20                 
+$F053   FE                 
+```
+
+**Symbols attached to the debugger:**
+
+- `MAIN` @ $F000
+- `HANDLER` @ $F050
+
+### Step 1 — Reset state
+
+- **PC** = `$F000`  (in `MAIN`)
+- **Call-stack depth** = 0
+
+### Step 2 — After idle inside HANDLER — RTS-without-JSR transferred control to $F050. Tracker depth = 0 (unbalanced flow tolerated; no crash).
+
+- **PC** = `$F052`  (in `HANDLER` + $2)
+- **Call-stack depth** = 0
+
+### Step 3 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **1 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `HANDLER+0x2 (0xF052)` | `0xF052` |
+
+**Assertions:** RTS-without-JSR completed safely OK, A=$7E (handler ran) OK, tracker non-negative OK, DAP stackTrace OK
+
+---
+
+## JMP into the middle of SUB — tracker stays empty, DAP shows SUB+offset
+
+Real 6809 firmware regularly JMPs into a function past its entry point (jump tables, dispatch trampolines, optimised entry shortcuts). Per ADR 0002, JMP must NOT push a tracker frame — only JSR/BSR do. The DAP stackTrace name must render via the symbol provider's nearest-preceding lookup, showing SUB+offset for PC = $F014.
+
+**Program** (loaded at $F000):
+
+```
+addr   bytes              symbol
+$F000   10                 MAIN
+$F001   CE                 
+$F002   FF                 
+$F003   00                 
+$F004   7E                 
+$F005   F0                 
+$F006   14                 
+$F007   20                 
+$F008   FE                 
+$F009     7 zero bytes
+$F010   86                 SUB
+$F011   11                 
+$F012   20                 
+$F013   FE                 
+$F014   86                 
+$F015   22                 
+$F016   20                 
+$F017   FE                 
+```
+
+**Symbols attached to the debugger:**
+
+- `MAIN` @ $F000
+- `SUB` @ $F010
+
+### Step 1 — Reset state
+
+- **PC** = `$F000`  (in `MAIN`)
+- **Call-stack depth** = 0
+
+### Step 2 — After idle — A = $22 (jump-target ran), SUB's entry LDA was skipped. Tracker depth = 0 (JMP doesn't push a frame).
+
+- **PC** = `$F016`  (in `SUB` + $6)
+- **Call-stack depth** = 0
+
+### Step 3 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **1 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `SUB+0x6 (0xF016)` | `0xF016` |
+
+**Assertions:** A=$22 (JMP target ran) OK, tracker depth = 0 (no fake frame) OK, DAP renders SUB+offset OK
+
+---
+
+## Mid-execution attach — tracker has no history, DAP reports current PC only
+
+Runs the nested program without the DAP session attached, stopping while the CPU is paused inside SUB2 (mid-call). Then attaches the DAP session and sends a stackTrace request. Per ADR 0001 the tracker missed every prior JSR so DAP returns only the current PC — no fake frames invented from the system-stack memory. Pins that behaviour so a future hybrid-mode implementation can replace the assertion.
+
+**Program** (loaded at $F000):
+
+```
+addr   bytes              symbol
+$F000   10                 MAIN
+$F001   CE                 
+$F002   FF                 
+$F003   00                 
+$F004   BD                 
+$F005   F0                 
+$F006   10                 
+$F007   20                 
+$F008   FE                 
+$F009     7 zero bytes
+$F010   BD                 SUB1
+$F011   F0                 
+$F012   20                 
+$F013   39                 
+$F014    12 zero bytes
+$F020   86                 SUB2
+$F021   99                 
+$F022   39                 
+```
+
+**Symbols attached to the debugger:**
+
+- `MAIN` @ $F000
+- `SUB1` @ $F010
+- `SUB2` @ $F020
+
+### Step 1 — Pre-attach state — CPU paused inside SUB2 (PC = $F022, A = $99). The system stack holds two return addresses but the tracker has NO history because no debugger was attached during the JSRs.
+
+- **PC** = `$F022`
+- **Call-stack depth** = 0
+
+### Step 2 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **1 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `0xF022` | `0xF022` |
+
+### Step 3 — Post-attach DAP stackTrace returned exactly 1 frame — the current PC. The two still-pending return addresses on the system stack are invisible to the tracker.
+
+- **PC** = `$F022`
+- **Call-stack depth** = 0
+
+**Assertions:** Mid-attach correctly reports 1 frame (current PC) — no fake-history invention.
+
+---
+
+## Nested interrupt — SWI fires while inside a JSR
+
+MAIN JSRs SUB. Mid-way through SUB an SWI fires — the interrupt-service path pushes a second tracker frame on top of the existing JSR frame. The handler runs and RTIs; then SUB RTSs back to MAIN. Both pops drain the tracker to zero — interrupt + regular JSR frames interleave cleanly.
+
+### Step 1 — Inside SUB about to execute SWI (PC = $F011). Tracker depth = 1 (the JSR frame).
+
+- **PC** = `$F011`  (in `SUB` + $1)
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$F004` (`MAIN`)
+
+### Step 2 — After SWI fired inside SUB — handler ran (A = $5A). Tracker depth = 2 (JSR + interrupt frames stacked).
+
+- **PC** = `$F102`  (in `SWI_HANDLER` + $2)
+- **Call-stack depth** = 2
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$F011` (`SUB`)
+  2. caller-PC = `$F004` (`MAIN`)
+
+### Step 3 — After RTI + RTS — tracker fully drained. Nested-interrupt unwind clean. PC = $F007.
+
+- **PC** = `$F007`  (in `MAIN` + $7)
+- **Call-stack depth** = 0
+
+**Assertions:** Depth grew 1 -> 2 on SWI OK, handler ran (A=$5A) OK, depth dropped 2 -> 1 -> 0 cleanly OK
+
+---
+
+## Partial symbols — stripped binary (no symbols at all)
+
+When ISymbolProvider holds zero entries, every frame name must fall back to the bare hex PC. The DAP stackTrace request must still return successfully and the IDE must see well-formed (non-empty) frame names.
+
+### Step 1 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **3 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `0xF040` | `0xF040` |
+| 1 | `0xF020` | `0xF020` |
+| 2 | `0xF004` | `0xF004` |
+
+**Assertions:** All 3 frames non-empty hex labels OK, stackTrace OK
+
+---
+
+## Partial symbols — overlapping entries at the same address
+
+Real map files sometimes list multiple names for the same address (canonical + alias). The MutableSymbolProvider must accept these without throwing — last write wins.
+
+### Step 1 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **3 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `SUB2` | `0xF040` |
+| 1 | `SUB1` | `0xF020` |
+| 2 | `MAIN+0x4 (0xF004)` | `0xF004` |
+
+**Assertions:** Overlapping symbols at $F020 resolved to 'SUB1' (last write wins) OK
+
+---
+
+## Partial symbols — only SUB1 is named
+
+Real maps are often partial: SUB1 is named, MAIN and SUB2 aren't. DAP must render SUB1's frame with its symbolic name and the other two with hex fallback or nearest-preceding symbol + offset.
+
+### Step 1 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **3 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `SUB1+0x20 (0xF040)` | `0xF040` |
+| 1 | `SUB1` | `0xF020` |
+| 2 | `0xF004` | `0xF004` |
+
+**Assertions:** Frame 0 = 'SUB1+0x20 (0xF040)' (offset rendering) OK, Frame 1 = 'SUB1' (exact) OK, Frame 2 = '0xF004' (hex) OK
+
+---
+
+## PULS …,PC return pops the call-stack frame
+
+MAIN JSRs SUB; SUB returns via the canonical PSHS A,B / PULS A,B,PC idiom (not RTS). The tracker must pop the JSR frame on the PULS-PC, leaving depth 0.
+
+## Repeated PULS-PC returns don't leak frames
+
+A loop JSRs a sub 16 times; the sub always returns via PULS …,PC. With the leak the tracker would grow to 16; balanced, it returns to 0 after the loop.
+
+## Recursion — depth grows + DAP stackTrace shows duplicate frames
+
+RECURSE calls itself 4 times (A = 3 down to A = 0), then unwinds. While paused at the deepest level the DAP stackTrace response shows 5 frames — current PC + 4 recursive call-sites — all labelled RECURSE. After full unwind the tracker depth returns to 0. Catches debugger bugs that collapse identical frame names into one.
+
+**Program** (loaded at $F000):
+
+```
+addr   bytes              symbol
+$F000   10                 MAIN
+$F001   CE                 
+$F002   FF                 
+$F003   00                 
+$F004   86                 
+$F005   03                 
+$F006   BD                 
+$F007   F0                 
+$F008   10                 
+$F009   20                 
+$F00A   FE                 
+$F00B     5 zero bytes
+$F010   4D                 RECURSE
+$F011   27                 
+$F012   06                 
+$F013   4A                 
+$F014   BD                 
+$F015   F0                 
+$F016   10                 
+$F017   39                 
+$F018   00                 
+$F019   39                 
+$F01A   00                 
+```
+
+**Symbols attached to the debugger:**
+
+- `MAIN` @ $F000
+- `RECURSE` @ $F010
+
+### Step 1 — Reset state
+
+- **PC** = `$F000`  (in `MAIN`)
+- **Call-stack depth** = 0
+
+### Step 2 — At the deepest recursion (A = 0, PC = $F010). Tracker depth = 4.
+
+- **PC** = `$F010`  (in `RECURSE`)
+- **Call-stack depth** = 4
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$F014` (`RECURSE`)
+  2. caller-PC = `$F014` (`RECURSE`)
+  3. caller-PC = `$F014` (`RECURSE`)
+  4. caller-PC = `$F006` (`MAIN`)
+
+### Step 3 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **5 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `RECURSE` | `0xF010` |
+| 1 | `RECURSE+0x4 (0xF014)` | `0xF014` |
+| 2 | `RECURSE+0x4 (0xF014)` | `0xF014` |
+| 3 | `RECURSE+0x4 (0xF014)` | `0xF014` |
+| 4 | `MAIN+0x6 (0xF006)` | `0xF006` |
+
+### Step 4 — After idle — tracker depth = 0 (all recursive frames unwound).
+
+- **PC** = `$F009`  (in `MAIN` + $9)
+- **Call-stack depth** = 0
+
+**Assertions:** max depth = 4 OK, DAP stackTrace shows 5 frames (no collapse) OK, final depth = 0 OK
+
+---
+
+## Resume after BP hit — second Run continues past the BP
+
+After a BP halts execution, clearing the BP + ClearStopMode then calling Run again must continue execution from where it stopped. Pinning the contract so future implementations don't try to silently skip past a BP on resume — IDEs explicitly toggle BPs around resume.
+
+### Step 1 — BP hit at $F010, then BP cleared + resumed. Final A = $77, PC = $F007.
+
+- **PC** = `$F007`
+- **Call-stack depth** = 0
+
+**Assertions:** BP hit + clear + resume works OK, A=$77 proves the full path executed OK
+
+---
+
+## Run loop honors instruction breakpoints
+
+Pins the contract that bit GUI integration: install an instruction BP via DAP, continue, then let the machine's Run loop tick. The CPU MUST halt at the BP address — Run advances via ExecuteOne, which calls CheckBreakpointAndHaltIfHit at the top. Existing fixtures called MC6809.ExecuteOne() directly, bypassing the Run loop.
+
+### Step 1 — After Run(50): PC = $F012, instructions executed = 3, StopMode = PAUSED
+
+- **PC** = `$F012`
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$F004`
+
+**Assertions:** machine.Run honored BP at $F012 OK, halted exactly at BP OK, executed < 50 OK
+
+---
+
+## Run loop honors multiple BPs and stops at the first hit
+
+Install BPs at $F010 (SUB entry) and $F012 (RTS). The CPU executes the JSR, lands at $F010 = first BP. Run must halt there, before reaching $F012.
+
+### Step 1 — After Run with BPs at $F010 + $F012: stopped at $F010
+
+- **PC** = `$F010`
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$F004`
+
+**Assertions:** First-hit BP wins (halted at $F010, not $F012) OK
+
+---
+
+## Run loop with no BPs settles at BRA-self idle
+
+Negative control: with no breakpoints installed, machine.Run executes past every PC the program visits and stops only via budget exhaustion. 6809's BRA-self does not set StopMode — the budget naturally exhausts and PC ends at the idle.
+
+### Step 1 — After Run(50) with no BPs: PC = $F007, executed = 50, StopMode = NONE
+
+- **PC** = `$F007`
+- **Call-stack depth** = 0
+
+**Assertions:** No BP -> ran through to idle OK, no spurious early stop OK
+
+---
+
+## DAP scopes + variables — register layout wire-format
+
+Closes the gap that the register-layout reflection cache isn't otherwise exercised at the DAP wire level for 6809. Loads probe values into A, B, X, Y, U, S, settles at BRA-self, then sends DAP scopes + variables and asserts every probed register appears with the value we loaded.
+
+**Program** (loaded at $F000):
+
+```
+addr   bytes              symbol
+$F000   86                 MAIN
+$F001   42                 
+$F002   C6                 
+$F003   11                 
+$F004   8E                 
+$F005   12                 
+$F006   34                 
+$F007   10                 
+$F008   8E                 
+$F009   56                 
+$F00A   78                 
+$F00B   CE                 
+$F00C   AB                 
+$F00D   CD                 
+$F00E   10                 
+$F00F   CE                 
+$F010   FF                 
+$F011   00                 
+$F012   20                 
+$F013   FE                 
+```
+
+**Symbols attached to the debugger:**
+
+- `MAIN` @ $F000
+
+### Step 1 — Reset state
+
+- **PC** = `$F000`
+- **Call-stack depth** = 0
+
+### Step 2 — After register seeds — A=$42, B=$11, X=$1234, Y=$5678, U=$ABCD, S=$FF00.
+
+- **PC** = `$F012`
+- **Call-stack depth** = 0
+
+### Step 3 — DAP `scopes` + `variables`
+
+`scopes` request:
+
+```json
+{ "command": "scopes", "arguments": { "frameId": 0 } }
+```
+
+Response — **2 scope(s)**:
+
+| Name | variablesReference | expensive |
+|------|-------------------|-----------|
+| `Registers` | 1 | False |
+| `Memory` | 4 | True |
+
+`variables` request against the **Registers** scope:
+
+```json
+{ "command": "variables", "arguments": { "variablesReference": 1 } }
+```
+
+Response — **13 variable(s)**:
+
+| Name | Value | Type |
+|------|-------|------|
+| `PC` | `0xF012` | `16-bit` |
+| `FLAGS` | `0x58` | `8-bit` |
+| `A` | `0x42` | `8-bit` |
+| `B` | `0x11` | `8-bit` |
+| `D` | `0x4211` | `16-bit` |
+| `X` | `0x1234` | `16-bit` |
+| `Y` | `0x5678` | `16-bit` |
+| `S` | `0xFF00` | `16-bit` |
+| `U` | `0xABCD` | `16-bit` |
+| `DP` | `0x0` | `8-bit` |
+| `FTCH` | `0xFF00` | `16-bit` |
+| `EA` | `0xFFFF` | `16-bit` |
+| `REL` | `0x0` | `16-bit` |
+
+**Assertions:** scopes returned >=1 OK, variables returned >=8 registers OK, all probe values surface OK
+
+---
+
+## Stack boundary — S=$0001 wraps on JSR push
+
+6809 S is 16-bit. With S=$0001, JSR pushes a 16-bit BE return PC: cycle A decrements S to $0000 and writes PCL there; cycle B decrements S to $FFFF and writes PCH there. Final S=$FFFF, mem[$FFFF]=PCH=$F0, mem[$0000]=PCL=$07 — silicon-defined wraparound. RTS pops them back; PC resumes at $F007.
+
+### Step 1 — After JSR at S=$0001 — S=$FFFF, mem[$FFFF]=$F0 (PCH), mem[$0000]=$07 (PCL). Silicon wraparound clean.
+
+- **PC** = `$F010`  (in `SUB`)
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$F004` (`MAIN`)
+
+**Assertions:** S=$0001 JSR wrapped to $FFFF OK, mem[$FFFF/$0000] = $F0/$07 OK, RTS pulled wrapped PC OK
+
+---
+
+## Stack boundary — S set into the code area, JSR overwrites silently
+
+6809 has no ROM enforcement on the flat-RAM harness. After LDS #$F030 the system stack points into the program region. JSR $F050 decrements S by 2 (S becomes $F02E) and writes the 2-byte BE return PC ($F007) at $F02E..$F02F — silently overwriting pad bytes. RTS pops the same bytes and resumes at $F007 cleanly.
+
+### Step 1 — After JSR+RTS with S=$F030 into code area — silently overwrote $F02E..$F02F. Final S = $F030, PC = $F007, A = $AA, tracker depth = 0.
+
+- **PC** = `$F007`  (in `MAIN` + $7)
+- **Call-stack depth** = 0
+
+**Assertions:** Stack-into-code silent overwrite OK, no fault OK, RTS round-tripped OK, tracker consistent OK
+
+---
+
 ## Stack memory — JSR push / RTS pop validation (big-endian)
 
 MC6809 system-stack push order — per the Motorola 6809E datasheet plus `MC6809Instructionset.Helpers.cs:123-129`. Three views of the same fact, kept explicitly separate because confusing them is how endianness bugs land:
@@ -2556,6 +4966,116 @@ $F012   39
 - **Call-stack depth** = 0
 
 **Assertions:** Tracker + silicon stack agreement: depth 0 → 1 → 0 ✅, S delta JSR = -2 ✅, pushed = $F0 $07 (BE return-PC $F007) ✅, S delta RTS = +2 ✅, PC = $F007 ✅
+
+---
+
+## Stack wraparound — S push past $0000 wraps to $FFFF
+
+6809 S is 16-bit. With S=$0001, pushing one byte decrements S to $0000 (first byte lands at $0000); pushing a second byte decrements S to $FFFF (second byte lands at $FFFF) — silicon wrap. The flat RAM bus must accept the writes at $FFFF and $0000 without throwing, and DAP must continue to respond. This proves the framework can debug 6809 firmware that intentionally relies on wraparound.
+
+### Step 1 — After PSHS B,A at S=$0001 — S wrapped to $FFFF. Memory at $FFFF=$33 / $0000=$44 (no exception).
+
+- **PC** = `$F00A`  (in `MAIN` + $A)
+- **Call-stack depth** = 0
+
+### Step 2 — DAP `stackTrace` request
+
+Request sent over `InProcessTransport`:
+
+```json
+{ "command": "stackTrace", "arguments": { "threadId": 1 } }
+```
+
+Response — **1 frame(s)**:
+
+| # | Name | InstructionPointerReference |
+|---|------|------------------------------|
+| 0 | `MAIN+0xA (0xF00A)` | `0xF00A` |
+
+**Assertions:** PSHS at S=$0001 wrapped to $FFFF cleanly OK, no exception OK, DAP stackTrace responsive OK
+
+---
+
+## stepOut BP — armed at returnPc and fires on hit
+
+Standard stepOut path. Pause inside SUB ($F020 or $F021), send DAP stepOut, verify the one-shot BP gets armed at the recorded returnPc ($F007), resume and verify the BP fires there.
+
+### Step 1 — stepOut BP fired at $F007 — BP table state observable via ShouldBreak.
+
+- **PC** = `$F007`  (in `MAIN` + $7)
+- **Call-stack depth** = 0
+
+**Assertions:** stepOut BP installed at $F007 OK, hit observed via ShouldBreak OK
+
+---
+
+## stepOut BP — stale (unreachable) BP remains in the table
+
+When execution diverts past the stepOut target (corrupted RTS, longjmp, self-modifying jump table), the one-shot BP is never reached and ConsumeOneShot never runs. The BP stays in _breakpoints until session detach. Documented current behaviour — frame-integrity marker from ADR 0003 would gate it.
+
+### Step 1 — stepOut BP armed at $F007. SUB will now corrupt the pushed return-PCL — RTS goes to $F00E (REDIRECT).
+
+- **PC** = `$F020`  (in `SUB`)
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$F004` (`MAIN`)
+
+### Step 2 — After REDIRECT+idle — A=$DD, ShouldBreak($F007) = True (stale BP confirmed). Documented limit per ADR 0003.
+
+- **PC** = `$F010`  (in `REDIRECT` + $2)
+- **Call-stack depth** = 0
+
+**Assertions:** stepOut BP armed OK, target diverted (A=$DD) OK, stale BP confirmed OK
+
+---
+
+## stepOut robustness — self-modifying return makes stepOut target stale
+
+When SUB rewrites its own pushed return PC AFTER stepOut armed the one-shot BP at the original returnPc ($F007), the actually-resumed PC is $F00C — the stepOut BP never fires. Documented pure-tracker limit (ADR 0003).
+
+### Step 1 — Reset state
+
+- **PC** = `$F000`  (in `MAIN`)
+- **Call-stack depth** = 0
+
+### Step 2 — stepOut sent — one-shot BP armed at $F007. SUB will now corrupt the pushed return + RTS to $F00C.
+
+- **PC** = `$F021`  (in `SUB` + $1)
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$F004` (`MAIN`)
+
+### Step 3 — stepOut target ($F007) was passed over — execution went via REDIRECT to idle. A = $DD.
+
+- **PC** = `$F00E`  (in `REDIRECT` + $2)
+- **Call-stack depth** = 0
+
+**Assertions:** BP at recorded returnPc OK, BP did NOT fire (corrupted RTS diverted) OK, A=$DD (REDIRECT ran) OK, ADR 0003 limit pinned OK
+
+---
+
+## stepOut robustness — SWI fires after stepOut BP armed
+
+stepOut installs a one-shot BP at SUB's return PC ($F007), then SUB issues an SWI mid-execution. The handler runs and RTIs; SUB then RTSs to $F007 where the one-shot BP triggers. The SWI interleave must not consume the stepOut BP or divert past it.
+
+### Step 1 — Reset state
+
+- **PC** = `$F000`  (in `MAIN`)
+- **Call-stack depth** = 0
+
+### Step 2 — stepOut sent — one-shot BP at $F007 armed. SUB will hit SWI next, then RTS.
+
+- **PC** = `$F010`  (in `SUB`)
+- **Call-stack depth** = 1
+- **Frames** (innermost first, same order as DAP `stackTrace`):
+  1. caller-PC = `$F004` (`MAIN`)
+
+### Step 3 — Stopped at $F007 — stepOut BP fired correctly after the SWI unwound. Final tracker depth = 0
+
+- **PC** = `$F007`  (in `MAIN` + $7)
+- **Call-stack depth** = 0
+
+**Assertions:** SWI serviced mid-SUB OK, stepOut BP survived OK, stop at $F007 OK
 
 ---
 
@@ -2658,6 +5178,19 @@ MAIN -> SUB1 -> SUB2; SUB2 rewrites SUB1's pushed return PC (low byte $06 -> $0E
 - **Call-stack depth** = 0
 
 **Assertions:** Depth never went negative OK, max depth = 2 OK, D0=$FFFFFFEE (REDIRECT ran via SUB1's redirected RTS) OK, tracker drained to 0 OK
+
+---
+
+## Adversarial — 6-deep recursion + TWO corrupted returns interleaved across the unwind
+
+RECUR recurses 6 deep (D1 = 6 → 0). At the bottom the base case corrupts TWO pushed return PCs: the 2nd-from-outermost frame (low byte at A7+$13: $2A → $10 = REDIRECT1) AND the 4th-from-outermost frame (low byte at A7+$0B: $2A → $18 = REDIRECT2). Unwind order is clean, clean, REDIRECT2, clean, REDIRECT1, clean. REDIRECT2 sets D2 = $BB then RTSes; REDIRECT1 sets D0 = $AA then RTSes. Tracker must never go negative even though the unwind interleaves four clean RTSes with two diverted ones; depth peaks at 6; both sentinel registers reach their values; tracker drains to 0.
+
+### Step 1 — After 6-deep mixed corrupted+clean unwind — D0 = $FFFFFFAA, D2 = $FFFFFFBB, max depth = 6, final tracker depth = 0.
+
+- **PC** = `$1008`  (in `MAIN` + $8)
+- **Call-stack depth** = 0
+
+**Assertions:** Depth peaked at 6 OK, never negative OK, REDIRECT2 fired before REDIRECT1 OK, D0=$AA + D2=$BB sentinels both set OK, tracker drained to 0 OK, MAIN landed at $1008 OK
 
 ---
 
@@ -3428,7 +5961,7 @@ After a BP halts execution, clearing the BP and ClearStopMode then calling Run a
 
 Pins the contract that bit us in real GUI use: install an instruction BP via DAP, continue, then let the machine's Run loop tick. The CPU MUST halt at the BP address — Run must consult cpu.Debugger.ShouldBreak before each ExecuteOne. Existing fixtures called cpu.ExecuteOneSafe() directly, bypassing the Run loop and hiding this bug from CI.
 
-### Step 1 — After Run(50): PC = $00001012, instructions executed = 3, StopMode = PAUSED
+### Step 1 — After Run(50): PC = $00001012, instructions executed = 2, StopMode = PAUSED
 
 - **PC** = `$1012`
 - **Call-stack depth** = 1
@@ -3527,11 +6060,12 @@ $101B   FE
 { "command": "scopes", "arguments": { "frameId": 0 } }
 ```
 
-Response — **1 scope(s)**:
+Response — **2 scope(s)**:
 
 | Name | variablesReference | expensive |
 |------|-------------------|-----------|
 | `Registers` | 1 | False |
+| `Memory` | 4 | True |
 
 `variables` request against the **Registers** scope:
 
@@ -3539,7 +6073,7 @@ Response — **1 scope(s)**:
 { "command": "variables", "arguments": { "variablesReference": 1 } }
 ```
 
-Response — **69 variable(s)**:
+Response — **68 variable(s)**:
 
 | Name | Value | Type |
 |------|-------|------|
@@ -3567,18 +6101,18 @@ Response — **69 variable(s)**:
 | `VBR` | `0x0` | `32-bit` |
 | `SR` | `0x2700` | `16-bit` |
 | `CCR` | `0x0` | `8-bit` |
-| `X` | `0x0` | `8-bit` |
-| `N` | `0x0` | `8-bit` |
-| `Z` | `0x0` | `8-bit` |
-| `V` | `0x0` | `8-bit` |
-| `C` | `0x0` | `8-bit` |
-| `S` | `0x1` | `8-bit` |
-| `M` | `0x0` | `8-bit` |
-| `T1` | `0x0` | `8-bit` |
-| `T0` | `0x0` | `8-bit` |
+| `X` | `0x0` | `1-bit` |
+| `N` | `0x0` | `1-bit` |
+| `Z` | `0x0` | `1-bit` |
+| `V` | `0x0` | `1-bit` |
+| `C` | `0x0` | `1-bit` |
+| `S` | `0x1` | `1-bit` |
+| `M` | `0x0` | `1-bit` |
+| `T1` | `0x0` | `1-bit` |
+| `T0` | `0x0` | `1-bit` |
 | `IPL` | `0x7` | `8-bit` |
-| `Stop` | `0x0` | `8-bit` |
-| `Halted` | `0x0` | `8-bit` |
+| `Stop` | `0x0` | `1-bit` |
+| `Halted` | `0x0` | `1-bit` |
 | `SFC` | `0x1` | `8-bit` |
 | `DFC` | `0x1` | `8-bit` |
 | `CACR` | `0x0` | `32-bit` |
@@ -3594,24 +6128,23 @@ Response — **69 variable(s)**:
 | `CRP` | `0x0` | `32-bit` |
 | `SRPLimit` | `0x0` | `32-bit` |
 | `CRPLimit` | `0x0` | `32-bit` |
-| `FP0` | `0x0` | `0-bit` |
-| `FP1` | `0x0` | `0-bit` |
-| `FP2` | `0x0` | `0-bit` |
-| `FP3` | `0x0` | `0-bit` |
-| `FP4` | `0x0` | `0-bit` |
-| `FP5` | `0x0` | `0-bit` |
-| `FP6` | `0x0` | `0-bit` |
-| `FP7` | `0x0` | `0-bit` |
+| `FP0` | `0x0` | `64-bit` |
+| `FP1` | `0x0` | `64-bit` |
+| `FP2` | `0x0` | `64-bit` |
+| `FP3` | `0x0` | `64-bit` |
+| `FP4` | `0x0` | `64-bit` |
+| `FP5` | `0x0` | `64-bit` |
+| `FP6` | `0x0` | `64-bit` |
+| `FP7` | `0x0` | `64-bit` |
 | `FPCR` | `0x0` | `32-bit` |
 | `FPSR` | `0x0` | `32-bit` |
 | `FPIAR` | `0x0` | `32-bit` |
 | `PCR` | `0x0` | `32-bit` |
-| `Cycles` | `0x0` | `32-bit` |
-| `TotalCycles` | `0x0` | `0-bit` |
+| `Cycles` | `0xC` | `32-bit` |
+| `TotalCycles` | `0x34` | `64-bit` |
 | `FC` | `0x6` | `8-bit` |
 | `FCOverride` | `0x0` | `8-bit` |
-| `HasFCOverride` | `0x0` | `8-bit` |
-| `Flags` | `xnzvc` | `string` |
+| `HasFCOverride` | `0x0` | `1-bit` |
 
 **Assertions:** scopes returned >=1 OK, variables returned >=12 registers OK, all probe values surface OK
 
