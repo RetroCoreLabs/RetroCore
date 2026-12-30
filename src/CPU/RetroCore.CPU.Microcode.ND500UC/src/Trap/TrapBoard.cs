@@ -55,9 +55,37 @@ namespace RetroCore.CPU.Microcode.ND500UC
         private const uint S2ForcingMask = 0xFFFu & ~((1u << 4) | (1u << 5) | (1u << 6) | (1u << 7) | (1u << 10));
 
         /// <summary>
+        /// Bits 9 to 29 of status register 1: each traps when the same bit of the trap enable register is on
+        /// (5109 sheet 5, gates 28E to 30D; NEC-01, 3.17.2).
+        /// </summary>
+        private const uint EnabledByTe = 0x3FFFFE00;
+
+        /// <summary>
+        /// Bits 30 and 31, the time-out and the error of a disabled process switch. They have no enable bit (5109 sheet 5, gate 27E).
+        /// </summary>
+        private const uint SwitchFaults = 0xC0000000;
+
+        /// <summary>
+        /// A trap condition of status register 1 is on and enabled, at a sample point.
+        /// <para>While a program has the process switch disabled (SOLO) they are held back, until the time-out or the error comes
+        /// (5109 sheet 6, gate 17F, TDIS; "ignorable trap conditions are ignored in SOLO-TUTTI sequences", ND-05.009.4, 6.5.4).</para>
+        /// </summary>
+        private bool EnabledTrapAtSample()
+        {
+            if (!_regs.LastWordSampled || (_regs.S1 & ((_regs.Te & EnabledByTe) | SwitchFaults)) == 0)
+            {
+                return false;
+            }
+
+            bool heldBack = (_regs.S1 & (uint)S1Status.ProcessSwitchDisable) != 0 && (_regs.S1 & SwitchFaults) == 0;
+            return !heldBack;
+        }
+
+        /// <summary>
         /// Looks at the trap conditions before a microword and goes to the trap entry when one of them forces it.
         /// </summary>
-        internal void Sample()
+        /// <returns>True when the trap entry is the next word.</returns>
+        internal bool Sample()
         {
             // ----- 5010 trap force (milestone 5). With the trap system armed
             // (TRAPONOFF != 0) and a FORCING S2 bit pending, the special-entry
@@ -69,7 +97,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // of the trap writer (011327), and the IDLE head re-arms every spin.
             // Without the disarm, the sorter itself (S2 still set until the
             // TRAPCLR at 011232) would re-force in an endless loop. -----
-            if (_regs.TrapOnOff != 0 && (_regs.S2 & S2ForcingMask) != 0)
+            bool enabledTrap = EnabledTrapAtSample();
+            if (_regs.TrapOnOff != 0 && (enabledTrap || (_regs.S2 & S2ForcingMask) != 0))
             {
                 // ── Milestone 9: DEFER a pure INSTRUCTION-failure force (S2
                 // bit 8 alone) while the faulted decode's own microwords are
@@ -81,7 +110,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // takes over (the stall latch below). Any other forcing bit
                 // (data failure, illegal instruction...) forces immediately -
                 // the milestone-5/6 behavior, unchanged. ──
-                bool deferInstrFault = (_regs.S2 & S2ForcingMask) == (1u << 8)
+                bool deferInstrFault = !enabledTrap && (_regs.S2 & S2ForcingMask) == (1u << 8)
                     && _prefetch.DecodeFaulted && !_cpu.State.JmpmapStalled;
                 if (!deferInstrFault)
                 {
@@ -165,8 +194,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     _regs.TrapForces++;
                     _cpu.State.Mpc = CpuND500UC.TrapForcedEntry;
                     _cpu.State.JmpmapStalled = false;
+                    return true;
                 }
             }
+
+            return false;
         }
 
         /// <summary>

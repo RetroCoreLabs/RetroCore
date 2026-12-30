@@ -89,8 +89,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         // in-place 002221B) - INFERRED item 83, see
                         // Prefetch500.EndOfOperation.
                         // EOP is an interrupt sample too (5107 sheet 3, 19A), and that clears the
-                        // index counters: the instruction is past the point where it can start again.
-                        Array.Clear(_regs.IndexCount);
+                        // index counters: see CpuND500UC.Tick.
                         _prefetch.EndOfOperation(address, w.SpareBit != 0);
                         break;
                     case PrfCeopT:
@@ -140,8 +139,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         break;
                     case PrfIsamp:
                         // ISAMP = interrupt sample (nothing delivers macro
-                        // interrupts yet). It clears the index counters (5106 sheet 5).
-                        Array.Clear(_regs.IndexCount);
+                        // interrupts yet). It clears the index counters (5106 sheet 5), in the word
+                        // after it: see CpuND500UC.Tick.
                         break;
                     default:
                         // FOPC/FARG/FOPR/ACONT - operand-pipeline steps no

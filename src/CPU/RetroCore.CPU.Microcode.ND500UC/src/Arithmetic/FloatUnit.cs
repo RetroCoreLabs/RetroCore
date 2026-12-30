@@ -996,6 +996,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </remarks>
         public bool ResultLeastValid;
 
+        /// <summary>
+        /// The last function the microprogram started is one that is not built (the decimal arithmetic, or a function code), so there is no result.
+        /// The words that take one stop.
+        /// </summary>
+        public bool ResultMissing;
+
         /// <summary>EX,CTF DOUBLE: signed integer -&gt; ND double pair (001212B
         /// converts the dividend into AD#20, sub word 001217B the ORB divisor
         /// into AD#21).</summary>

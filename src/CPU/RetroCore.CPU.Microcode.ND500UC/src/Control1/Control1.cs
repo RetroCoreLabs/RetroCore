@@ -685,6 +685,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 }
                 return v;
             }
+            if (_regs.Fpu.ResultMissing && (sel == BselExtResult || sel == BselExtResultLeast || sel == BselExtResultLeastRaw))
+            {
+                throw new NotImplementedException(
+                    $"the word at CS {Convert.ToString(address, 8)}B takes a result of the arithmetic, and there is no result: the function that was started last is not built");
+            }
             if (sel == BselExtResult)
             {
                 // Raw BSEL 700B (no Appendix A mnemonic): the external ARITH

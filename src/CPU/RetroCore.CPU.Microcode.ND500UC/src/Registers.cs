@@ -365,9 +365,55 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public uint R;
 
         /// <summary>
-        /// Saved P register SP.
+        /// Saved P register SP: the P before the last P clock (5108 sheet 4). See <see cref="ClockProgramCounter"/>.
         /// </summary>
         public uint Sp;
+
+        /// <summary>
+        /// Microword bit 142 of the word that runs: "SP (old program counter) clock inhibit" (ND-05.012.01). Saved P keeps its value.
+        /// </summary>
+        public bool HoldSavedP;
+
+        // P before the last PRF,START. The engine sets P in that word, but the clock comes in the word that takes the instruction, and it is the
+        // bit 142 of that word that counts: 002325B, 002347B, 002450B and 002666B have it, and not the START before them.
+        private uint _pBeforeStart;
+        private bool _startWaitsForClock;
+
+        /// <summary>
+        /// The clock of P. Saved P takes the old P on the same clock (5108 sheet 4). So after the end of an instruction P is the next one and
+        /// saved P is the one that ended: a store that met a fault in its last word is started again at saved P (011103B).
+        /// </summary>
+        /// <param name="next">The new P.</param>
+        public void ClockProgramCounter(uint next)
+        {
+            _startWaitsForClock = false;
+            if (!HoldSavedP)
+            {
+                Sp = P;
+            }
+
+            P = next;
+        }
+
+        /// <summary>P at PRF,START. The clock itself comes with <see cref="TakeStartedInstruction"/>.</summary>
+        /// <param name="next">The address of the instruction that is started.</param>
+        public void StartProgramCounter(uint next)
+        {
+            _pBeforeStart = P;
+            _startWaitsForClock = true;
+            P = next;
+        }
+
+        /// <summary>The first word after PRF,START that takes the instruction.</summary>
+        public void TakeStartedInstruction()
+        {
+            if (_startWaitsForClock && !HoldSavedP)
+            {
+                Sp = _pBeforeStart;
+            }
+
+            _startWaitsForClock = false;
+        }
 
         /// <summary>
         /// MMS lower limit register LL (milestone 5). Written by D,LL (1460B), read
@@ -505,6 +551,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
         /// <summary>The last word executed had PRF,EOP.</summary>
         public bool LastWordHadEop;
+
+        /// <summary>
+        /// The word that just ran has a sample point: PRF,EOP or PRF,ISAMP. Only after such a word can a trap that a program can switch off, or a
+        /// request from outside, take the next word (5109 sheet 5, SMP).
+        /// </summary>
+        public bool LastWordSampled;
 
         /// <summary>
         /// PSTAT - the 5018 "PREFETCH STATUS" register (A,XD,PSTAT = 725B,

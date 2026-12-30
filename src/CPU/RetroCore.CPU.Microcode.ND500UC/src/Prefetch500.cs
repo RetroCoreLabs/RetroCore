@@ -1398,8 +1398,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 OperandDest = false;
                 _destFirst = false;
                 _registerFieldOrd = false;
-            _tableOperandLast = false;
-            _probeAddressOnly = false;
+                _tableOperandLast = false;
+                _probeAddressOnly = false;
                 _doubleXbl = false;
                 _ordPairIndex = 0;
                 OrTyp = 0;                          // TYP,W
@@ -1478,11 +1478,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
             if (csAddress == SpareExitStartWord
                 && _regs.Dp >= _lastDispatchStart && _regs.Dp < _lastDispatchEnd)
             {
-                Decode(_lastDispatchEnd, csAddress);
+                Decode(_lastDispatchEnd, csAddress, true);
                 _freshStart = true;
                 return;
             }
-            Decode(_regs.Dp, csAddress);
+            Decode(_regs.Dp, csAddress, true);
             // A started-but-not-yet-dispatched instruction: the next PRF,EOP
             // completes it IN PLACE (see _freshStart).
             _freshStart = true;
@@ -1569,6 +1569,18 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
+        /// Counts an instruction that has ended. One whose last word met a data fault has not: the trap comes in the next word, and the
+        /// microprogram starts the instruction again.
+        /// </summary>
+        private void CountCompleted()
+        {
+            if ((_regs.S2 & (uint)S2TrapStatus.DataFailure) == 0)
+            {
+                InstructionsCompleted++;
+            }
+        }
+
+        /// <summary>
         /// PRF,EOP (and the completing half of CEOPT/CEOPF): end of operation.
         /// Advances to the next instruction - the armed branch target when a
         /// conditional end-of-operation took the branch, else the fall-through -
@@ -1636,15 +1648,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 _freshStart = false;
                 _branchArmed = false;
-                InstructionsCompleted++;
+                CountCompleted();
                 Decode(_lastDispatchEnd, csAddress);
                 return;
             }
             if (_freshStart)
             {
+                _regs.TakeStartedInstruction();
                 _freshStart = false;
                 _branchArmed = false;
-                InstructionsCompleted++;
+                CountCompleted();
                 return;
             }
             if (Board.JumpWanted)
@@ -1660,7 +1673,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
             uint next = _branchArmed && _branchTake ? _branchTarget : FallThrough;
             _branchArmed = false;
-            InstructionsCompleted++;
+            CountCompleted();
             Decode(next, csAddress);
         }
 
@@ -1686,11 +1699,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 // The first command after PRF,START takes the instruction, and Present then gives its first operand: 011401B with a map
                 // jump, and 010505B without one, where the trap routine reads a CALL again to find its arguments.
+                _regs.TakeStartedInstruction();
                 _freshStart = false;
                 return;
             }
             if (_freshStart)
             {
+                _regs.TakeStartedInstruction();
                 // ── Milestone 10: the PCONT paired with a fresh PRF,START's
                 // dispatch (011401B `JMPMAP PRF,PCONT`) is a pipeline
                 // ALIGNMENT step - it consumes NO operand. Without this, the
@@ -2072,7 +2087,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         {
             if (Board.Active && Board.JumpEnded)
             {
-                _regs.P = Board.Next;
+                _regs.ClockProgramCounter(Board.Next);
             }
         }
 
@@ -2898,7 +2913,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// shape declares. Sets P to the instruction start (the ND-500 P register
         /// addresses the CURRENT instruction).
         /// </summary>
-        private void Decode(uint address, int csAddress)
+        private void Decode(uint address, int csAddress, bool start = false)
         {
             if (Memory == null)
             {
@@ -2917,54 +2932,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
             if (csAddress != 0x1396)
             {
                 FaultRestartStart = address;
-                // SP, the hardware SAVED-P latch - see the KNOWN GAP note below, now closed.
-                _regs.Sp = address;
             }
             // A real decode supersedes any re-parse resume latch: from here on
             // InstructionStart describes THIS prefetch run (see
             // ReparseResumeStart).
             ReparseResumeStart = 0;
             _decodeStateProcess = _currentProcess;      // detector only
-            // ── KNOWN GAP, deliberately left unmodelled: SP, the hardware
-            // SAVED-P latch (DETAILS at 011074B: `A,SP => SAVED P`). NO
-            // microword anywhere in CONT-STORE-10611 writes it - it is loaded
-            // by hardware - yet the microcode READS it in five places, every
-            // one a resume-address decision:
-            //   011074B  A,SP D,DP  -> the "P := DP" sub, i.e. resume AT SP
-            //   011103B / 011115B   A,SP D,AM#20  (twice the microcode loads P
-            //                       and then deliberately overwrites it with SP)
-            //   011121B  A,SP D,AM#21
-            //   012417B  A,SP B,AM#36 D,DP C,ALU  -> choose the CALL anchor or SP
-            // Regs.Sp is declared and read at A,SP but never written, so all
-            // five decisions see 0. That is certainly wrong.
-            //
-            // TRIED 2026-08-20 and REVERTED: `_regs.Sp = address;` here, i.e.
-            // latch at every macro decode. The argument was 012417B, which
-            // CHOOSES between SP and AM#36 - and since AM#36 is proven
-            // mid-instruction, SP should be the instruction BOUNDARY. The
-            // package suite stayed 268/0, but the boot was byte-for-byte
-            // unchanged (same ILLEGAL INSTRUCTION, trap 41B) because our fault
-            // path goes through 011076B, which reads P, not 011074B. Worse, the
-            // context trail then showed SP=0xF80000FF for long stretches - the
-            // segment-31 trampoline, latched from a decode that FAULTED, which
-            // real hardware would not save as "saved P".
-            //
-            // So the latch TIMING is unknown and no executed path tests it.
-            // Shipping it would be an unverified model that changes nothing
-            // observable. Left at 0 until a path actually consumes SP, or until
-            // the latch condition is read out of the hardware documentation.
-            //
-            // CLOSED 2026-09-19 (T2.1): a path now consumes it. With TRAPINF bit 1
-            // (DMM locked by a WRITE, Registers.TrapInf) the sorter's 011046 goes
-            // to 011102, and 011103 `A,SP D,AM#20` then 011104 `DP := AM#20`, JSR
-            // 010460 make SP the restart address. With SP left at 0, 11 package
-            // tests restarted a faulted store at P = 0 (illegal entry 000453, 41B).
-            // SP is latched here, at the same point and with the same ENTT
-            // exception (CS 011626B) as FaultRestartStart - the start of the
-            // instruction being executed. Measured: the package suite passes with
-            // the latch alone and with the latch plus the write bit. The earlier
-            // 0xF80000FF worry (a latch from a decode that faulted) is not
-            // answered by this; watch for it in the SINTRAN-lane runs.
             // P-WINDOW (2026-09-02): when armed, record only in-range instructions
             // (the loader's own, not the swapper's - see MacroTrailWindowLow).
             bool inWindow = MacroTrailWindowLow > MacroTrailWindowHigh
@@ -2985,7 +2958,15 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 _userTrail.Add($"{address:X8} B={_regs.B:X8} L={_regs.L:X8}");
             }
-            _regs.P = address;
+            if (start)
+            {
+                _regs.StartProgramCounter(address);
+            }
+            else
+            {
+                _regs.ClockProgramCounter(address);
+            }
+
             // NPC (the prefetch consumption pointer AD,PC transfers into P) tracks
             // P at every decode/PCONT step; AD,NPC overrides it with the
             // address-arithmetic output (the context-load pair 010460/010461).

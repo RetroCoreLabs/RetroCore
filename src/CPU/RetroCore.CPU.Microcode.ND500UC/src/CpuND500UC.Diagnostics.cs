@@ -556,39 +556,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </remarks>
         public int SetLimWriteCount => _setLimWrites;
 
-        /// <summary>
-        /// How many times the SP (saved-P) latch fired at the context-load <c>AD,PC</c> word.
-        /// </summary>
-        /// <remarks>
-        /// Plan item 1.2. The latch is keyed on a control-store ADDRESS, so zero firings in a run
-        /// that performed a context switch means the address match has stopped matching - the
-        /// silent half of the failure. See also <see cref="CtxLoadWordWasPatched"/>.
-        /// </remarks>
-        public int SpLatchLoadCount => _spLatchLoads;
-
-        /// <summary>
-        /// Whether the word at the context-load <c>AD,PC</c> address differs from the image loaded
-        /// at construction.
-        /// </summary>
-        /// <remarks>
-        /// True means a control-store patch has changed the word the SP latch is keyed on, so the
-        /// address match is a claim about a word nobody reasoned about. Evaluated the first time the
-        /// latch fires; false before that and when no patch has happened.
-        /// </remarks>
-        public bool CtxLoadWordWasPatched => _ctxLoadWordPatched;
-
-        internal int _spLatchLoads;
-
-        internal readonly ulong _ctxLoadWordHiAtLoad;
-
-        internal readonly ulong _ctxLoadWordMidAtLoad;
-
-        internal readonly ushort _ctxLoadWordArgAtLoad;
-
-        internal bool _ctxLoadWordChecked;
-
-        internal bool _ctxLoadWordPatched;
-
         /// <summary>Control-store address of the first <c>D,SETLIM</c>, or -1.</summary>
         public int SetLimFirstCs => _setLimFirstCs;
 
@@ -1087,14 +1054,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // protection is absent rather than approximate. Plan item 1.3.
             // Three writers share the MemData latch (plan item 1.5). This is the only way the
             // sharing can change behaviour: a value overwritten before anything read it.
-            // The SP latch is keyed on a control-store address (plan item 1.2). Both failure
-            // directions are reported: a patched word, and zero firings after a context switch.
-            LoadLogWrite(
-                $"FAB SP latch loads at the context-load AD,PC word: {SpLatchLoadCount}"
-                + (CtxLoadWordWasPatched
-                    ? "   <-- THAT WORD HAS BEEN PATCHED; the address match is no longer about the word we reasoned about"
-                    : "   (word unchanged since load)"));
-
             LoadLogWrite(
                 $"FAB MemData values lost to the shared latch: {Regs.MemDataLostWrites}"
                 + (Regs.MemDataLostWrites == 0

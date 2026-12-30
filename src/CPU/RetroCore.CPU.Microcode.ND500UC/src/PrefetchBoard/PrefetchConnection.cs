@@ -457,11 +457,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             {
                 _engine.Mem.PresentDataAddress(_regs.Ea2);
             }
-            else if (Access != OperandAccess.Read)
-            {
-                // As in FetchOperand: a write fault must come before the word that ends the instruction.
-                ProbeForWriting(_regs.Ea2);
-            }
         }
 
         /// <summary>The number of bytes of a memory request with the type from the prefetch.</summary>
@@ -505,8 +500,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
             if (_unit.HasOperand && _unit.Operand.Type == OperandType.Bit && Access == OperandAccess.Write && _this.Memory)
             {
-                // Store bit, 001116B: the old byte, to change one bit of it. The page was checked for
-                // writing in the first step.
+                // Store bit, 001116B: the old byte, to change one bit of it.
                 Request(_this.Address, 1, DataIsAlternative);
                 if (_dataArrived)
                 {
@@ -703,15 +697,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                     // A fault raises the memory trap; the instruction is then started again.
                     Request(address, BytesOf(_this.Type), DataIsAlternative);
                     break;
+                case OperandAccess.ReadWrite:
+                    Request(address, BytesOf(_this.Type), DataIsAlternative);
+                    break;
                 default:
-                    // The engine sees a write fault in the word that also ends the
-                    // instruction, too late to start it again, so the page is checked here.
-                    ProbeForWriting(address);
-                    if (Access == OperandAccess.ReadWrite)
-                    {
-                        Request(address, BytesOf(_this.Type), DataIsAlternative);
-                    }
-
+                    // The operand is only written, so the prefetch makes no request. The word that stores it meets the fault, and the
+                    // microprogram starts the instruction again at saved P (011103B).
                     break;
             }
         }
@@ -723,16 +714,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
         // The prefetch's own request for the data, and the default of the memory modus register (5109 sheet 2).
         private bool DataIsAlternative => _engine.Mem.DataAltDefault || _this.Alternative;
-
-        private void ProbeForWriting(uint address)
-        {
-            _engine.Mem.ProbeData(address, true, _this.Alternative);
-            if (OperandIsDouble)
-            {
-                // The least significant half may be on the next page.
-                _engine.Mem.ProbeData(address + 4, true, _this.Alternative);
-            }
-        }
 
         // ORB for an operand in memory is the data-in register, also when the microprogram has read something itself since the
         // operand came: the least half of a double (000003B), and the start of a string, which 004213B takes with B,DATA and

@@ -78,6 +78,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 _regs.ExternalUnitOps++;
                 known = ExecuteExternalOp(in w, a, b, typ, address);
                 _lastResultIsPair = known && PairDelivery;
+                _regs.Fpu.ResultMissing = !known;
             }
             else if (w.XRes != 0 && w.CAlu == 0)
             {
@@ -85,6 +86,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // function produced - a pair if that was a DOUBLE op. See the
                 // _lastResultIsPair remarks (A1, 2026-09-02).
                 PairDelivery = _lastResultIsPair;
+                known = !_regs.Fpu.ResultMissing;
             }
             return known;
         }

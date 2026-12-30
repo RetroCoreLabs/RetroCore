@@ -38,7 +38,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
     /// </remarks>
     public sealed partial class CpuND500UC
     {
-        internal const int CtxLoadAdPcWord = 0x1131; // 010461B `AD,PC` - the context-load P write (after 010460 AD,NPC)
 
         /// <summary>
         /// The control store (loaded via image files or, later, the 5015 CS-load path).
@@ -144,13 +143,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
             Cs = controlStore;
             Cache = new MicrowordCache(controlStore);
             Prefetch = new Prefetch500(Regs, this);
-            // Plan item 1.2: the SP latch fires because a word sits at CS 010461B, so if that
-            // word is ever changed the address match becomes a claim about a word nobody
-            // reasoned about. Snapshot it now, while it is still the loaded image, so a later
-            // patch can be DETECTED rather than silently changing what SP means.
-            _ctxLoadWordHiAtLoad = controlStore.Hi[CtxLoadAdPcWord];
-            _ctxLoadWordMidAtLoad = controlStore.Mid[CtxLoadAdPcWord];
-            _ctxLoadWordArgAtLoad = controlStore.Arg[CtxLoadAdPcWord];
             // Milestone 8: the prefetch-driven test conditions (COND,ENTER /
             // COND,CONOP / COND,DATOP) are evaluated live through the registers.
             Regs.Prefetch = Prefetch;
@@ -288,7 +280,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public void Tick()
         {
             NoteStep();
-            Trap.Sample();
+            if (!Trap.Sample() && Regs.LastWordSampled)
+            {
+                // The sample clears the index counters in the word after the PRF,EOP or PRF,ISAMP. They are not clocked in a trap cycle
+                // (5106 sheet 5), so when that word is trapped the microprogram can still undo the steps (012057B): it does so
+                // for a store that met a fault in the last word of an instruction.
+                Array.Clear(Regs.IndexCount);
+            }
 
             int address = State.Mpc;
             ExecCount[address]++;
@@ -368,6 +366,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             NoteWordAfterSwitch(address);
 
             ref readonly Microword w = ref Cache.Words[address];
+            Regs.HoldSavedP = w.SpareBit != 0;
 
             // ----- Guards: features not modeled yet -----
             // ORA/ORB/ORD/ORT are REAL since milestone 3a; ORMEM + MEMRQ (the
@@ -490,7 +489,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     {
                         throw new NotImplementedException(
                             $"XRES external-unit function {Convert.ToString(w.ExFunc, 8)}B (EXUNIT {w.ExUnit}) consumed by a destination at CS {Convert.ToString(address, 8)}B "
-                            + $"(ORD={w.OrD} ORMEM={w.OrMem} MEMWR={w.MemWr} DSEL={Convert.ToString(w.DSelect, 8)}B): not modeled yet");
+                            + $"(ORD={w.OrD} ORMEM={w.OrMem} MEMWR={w.MemWr} DSEL={Convert.ToString(w.DSelect, 8)}B): not modeled yet, there is no result");
                     }
                     result = 0;
                 }
@@ -575,6 +574,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             Interface.Wait(in w, address);
             Interface.PrefetchCommand(in w, condCurrent, address);
             Regs.LastWordHadEop = w.Prf == Control2.PrfEop;
+            Regs.LastWordSampled = w.Prf is Control2.PrfEop or Control2.PrfIsamp;
             if (w.MvBus != 0)
             {
                 Regs.MoveBusOps++;

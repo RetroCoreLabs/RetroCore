@@ -132,43 +132,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     _cpu._pTrail.RemoveAt(0);
                 }
                 _cpu._pTrail.Add($"AD,PC at CS {Convert.ToString(address, 8)}B: P 0x{_regs.P:X8} -> 0x{_regs.NpcLatch:X8}");
-                _regs.P = _regs.NpcLatch;
-                if (address == CpuND500UC.CtxLoadAdPcWord)
-                {
-                    // SP (saved P) also follows the CONTEXT-LOAD P write (T2.1,
-                    // 2026-09-19). Measured on the SINTRAN lane (CONVERT-DOM): after
-                    // a domain fault the swapper is switched back in by 010460/010461
-                    // (P := 0x08008255 from its context block), and while the switch
-                    // microcode is still loading registers (010273...) the swapper
-                    // takes a data WRITE fault. With TRAPINF bit 1 the sorter goes
-                    // 011046 -> 011102 -> 011103 `A,SP D,AM#20`, so the restart
-                    // address is SP. No macro instruction has been decoded since the
-                    // switch, so the decode latch in Prefetch500 still held the
-                    // DOMAIN's address 0x08001633 -> the swapper restarted there,
-                    // mid-instruction in its own segment -> illegal instruction,
-                    // "The Swapper stopped". With this latch it restarts at its own P.
-                    // INFERRED: no manual or listing states when the hardware loads
-                    // SP; ND-30.013.02 §8.4.1 (TST03) exercises `A,SP` but its
-                    // microprogram is not on hand. Guarded by the whole package and
-                    // ND500 suites plus the CONVERT-DOM microcode-lane run.
-                    // ── 2026-09-28, plan item 1.2: the address match is now CHECKED rather
-                    // than trusted. Keying behaviour on "the word happens to live at 010461B"
-                    // breaks silently if SINTRAN patches the control store - the latch either
-                    // stops firing or fires on a word nobody reasoned about, and either way SP
-                    // quietly means something else. The word is snapshotted at construction and
-                    // compared here, and the firings are counted, so both failure directions
-                    // are visible: a changed word says so, and a run that should have loaded SP
-                    // but shows zero firings says that too.
-                    if (!_cpu._ctxLoadWordChecked)
-                    {
-                        _cpu._ctxLoadWordChecked = true;
-                        _cpu._ctxLoadWordPatched = _cpu.Cs.Hi[CpuND500UC.CtxLoadAdPcWord] != _cpu._ctxLoadWordHiAtLoad
-                            || _cpu.Cs.Mid[CpuND500UC.CtxLoadAdPcWord] != _cpu._ctxLoadWordMidAtLoad
-                            || _cpu.Cs.Arg[CpuND500UC.CtxLoadAdPcWord] != _cpu._ctxLoadWordArgAtLoad;
-                    }
-                    _cpu._spLatchLoads++;
-                    _regs.Sp = _regs.P;
-                }
+                // This is a clock of P like any other, so saved P takes the old P, unless bit 142 holds it.
+                _regs.ClockProgramCounter(_regs.NpcLatch);
                 _prefetch.AdPcSeen = true;
                 if (w.SpareBit != 0 && w.DSelect == DselDp)
                 {
