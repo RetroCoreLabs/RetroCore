@@ -34,6 +34,13 @@ BASIC is ready at once, with the `]` sign.
 The option "monitor" in the settings of the machine: a colour monitor, or one that is black and white, green or amber. Text in
 80 columns is easiest to read on the last three.
 
+<!--only: appleii-original-->
+## The board
+
+The option "board" in the settings of the machine: revision 1, or revision 0, the first one. Revision 0 has four colours in high
+resolution (black, white, violet and green), and all its text has violet and green edges.
+<!--end-->
+
 ## Keys
 
 | Apple | PC |

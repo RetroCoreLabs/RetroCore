@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Machines.Base.Help;
 
@@ -36,11 +37,35 @@ namespace RetroCore.Machines.AppleII
         Files = new[] { "a2.chr", "341-0036.chr", "3410036.bin", "APPLE2E_VIDEO.ROM" },
         Sizes = new[] { 0x0800, 0x1000 },
         TestedMd5 = "9123fff3442c0e688cc6816be88dd4ab")]
+    [MachineOption(Name = BoardOption, Kind = MachineOptionKind.Enum, Default = "1", RequiresReset = false,
+        Values = "1|0", ValueLabels = "1=Revision 1|0=Revision 0",
+        Description = "The revision of the board. Revision 0, the first one, has four colours in high resolution (black, white, violet and green) and violet and green edges on all text. In an .ini script: machine.start appleii-original --args \"--board=0\".")]
     [MachineHelp("AppleII")]
     public sealed class AppleIIOriginalMachine : AppleIIMachine
     {
         /// <summary>Construct an original Apple ][.</summary>
         public AppleIIOriginalMachine() : base(AppleIIModel.AppleII) { }
+
+        private const string BoardOption = "board";
+        private const string BoardArg = "--" + BoardOption + "=";
+
+        /// <summary>Takes <c>--board=0|1</c> and what every Apple II takes.</summary>
+        /// <param name="args">The arguments.</param>
+        /// <exception cref="ArgumentException">There is no such board.</exception>
+        public override void ConfigureFromArgs(string[] args)
+        {
+            base.ConfigureFromArgs(args);
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (!args[i].StartsWith(BoardArg, StringComparison.OrdinalIgnoreCase)) continue;
+                Video.IsRevision0 = args[i].Substring(BoardArg.Length).Trim() switch
+                {
+                    "0" => true,
+                    "1" => false,
+                    _ => throw new ArgumentException(args[i] + ": the board is revision 0 or 1."),
+                };
+            }
+        }
     }
 
     /// <summary>Apple ][+ (1979) — 6502, Applesoft + Autostart Monitor, uppercase-only.</summary>

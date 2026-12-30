@@ -106,6 +106,35 @@ namespace RetroCore.Machines.AppleII.Tests
         }
 
         /// <summary>
+        /// "Apples with Revision 0 boards can generate only four colors in the High-Resolution Graphics mode: black,
+        /// white, violet, and green. The high bit of each byte ... is ignored", and "text characters ... appear
+        /// tinted or with colored fringes" (Apple II Reference Manual, page 26).
+        /// </summary>
+        [Test]
+        public void Revision0_HasFourColors_AndColoredEdgesOnAllText()
+        {
+            AppleIIOriginalMachine machine = new AppleIIOriginalMachine();
+            for (uint a = 0x0400; a < 0x0800; a++) machine.Bus.WriteMemory(a, 0xC9);     // I
+            machine.Memory.MainRam[0x2000] = 0x81;
+            machine.Bus.ReadMemory(0xC057);
+            machine.Bus.ReadMemory(0xC050);
+            machine.Video.RenderFrame();
+            Assert.That(Dot(machine, 1, 0), Is.EqualTo(0xFF2222FFu), "blue on the later boards");
+
+            machine.ConfigureFromArgs(new[] { "--board=0" });
+            machine.Video.RenderFrame();
+            Assert.That(Dot(machine, 1, 0), Is.EqualTo(0xFFDD22DDu), "violet");
+            machine.Bus.ReadMemory(0xC051);
+            machine.Video.RenderFrame();
+            Assert.That(ColorsOfTheLastTextRow(machine), Does.Contain(0xFFDD22DDu));
+
+            machine.ConfigureFromArgs(new[] { "--board=1" });
+            machine.Video.RenderFrame();
+            Assert.That(ColorsOfTheLastTextRow(machine), Does.Not.Contain(0xFFDD22DDu));
+            Assert.That(() => machine.ConfigureFromArgs(new[] { "--board=2" }), Throws.ArgumentException);
+        }
+
+        /// <summary>
         /// A read that nothing answers gives the byte the display reads in that cycle, also in the blank cycles
         /// (Sather, "Understanding the Apple II", chapter 5: "Reading Video Data From a Program" and the maps of
         /// the scanned memory; "Understanding the Apple IIe", appendix, "Differences": the //e reads the shown page

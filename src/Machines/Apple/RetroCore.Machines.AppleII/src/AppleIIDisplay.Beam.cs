@@ -51,6 +51,13 @@ namespace RetroCore.Machines.AppleII
         private bool _hasBurst;
 
         /// <summary>
+        /// Gets or sets whether this is the first board of the Apple II, revision 0. It takes no notice of bit 7 in
+        /// high resolution, so it has no blue and orange, and it sends the colour burst with text too, so text has
+        /// coloured edges (Apple II Reference Manual, page 26).
+        /// </summary>
+        public bool IsRevision0 { get; set; }
+
+        /// <summary>
         /// Sets where the display reads the time from: the CPU cycles since power-on. Line 0 starts at 0.
         /// </summary>
         /// <param name="cycles">Gives the number of the CPU cycle that is running.</param>
@@ -98,7 +105,7 @@ namespace RetroCore.Machines.AppleII
             if (line == 0 && from == 0) FlashText();
             if (line < ScreenHeight)
             {
-                if (from <= BurstCycle && to > BurstCycle) _hasBurst = !_softSwitches.TextMode;
+                if (from <= BurstCycle && to > BurstCycle) _hasBurst = IsRevision0 || !_softSwitches.TextMode;
                 for (int cycle = Math.Max(from, FirstShownCycle); cycle < to; cycle++)
                 {
                     ReadCell(line, cycle - FirstShownCycle, ScannedAddress(line, cycle));
@@ -168,7 +175,7 @@ namespace RetroCore.Machines.AppleII
             {
                 _cellKind[col] = WideDots;
                 _cellBits[col] = (ushort)(main & 0x7F);
-                _cellDelayed[col] = (main & HighBit) != 0;
+                _cellDelayed[col] = (main & HighBit) != 0 && !IsRevision0;
             }
         }
 

@@ -66,6 +66,8 @@ What each file proves:
 | `AppleIIGraphicsTests` | The drawn dots in every mode: low and high resolution, mixed, page 2, 80-column text, double high resolution. |
 | `AppleIIText80Tests` | `PR#3` and double high resolution from BASIC on the IIe models and the clone (needs the ROM files). |
 | `AppleIIBasicGraphicsTests` | GR, HGR and HGR2 typed into the BASIC in ROM, on every model (needs the ROM files). |
+| `AppleIIBeamTests` | The picture made as the beam goes: switches and bytes changed in the middle of it, the byte an address that nothing answers gives, coloured edges of text, board revision 0. |
+| `AppleIIKeyboardTests` | The keys of every model, Control and Shift, `$C000` and `$C010`. |
 | `AppleIIResetTests` | Memory after a reset and after power off, the RESET key on every model and on the on-screen keyboard. |
 | `AppleIIMachineTests` | Machine construction, CPU level per model, cursor fix, etc. |
 

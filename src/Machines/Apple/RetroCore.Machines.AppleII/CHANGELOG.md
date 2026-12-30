@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- `appleii-original` can be the first board, revision 0 (option `board`): four colours in high resolution and coloured edges on text.
 - A write to an odd address of the language card (`$C081`, `$C083`) leaves its RAM open for writing, and the card of a ][+ starts open
   for writing, as a //e does.
 - A read that nothing answers gives the byte the display has just read, not 0, so programs that find the beam that way work. The

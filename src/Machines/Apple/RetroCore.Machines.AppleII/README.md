@@ -106,6 +106,10 @@ The option `monitor` connects another one: `color`, `white`, `green` or `amber`.
 monochrome monitor shows the dots of the signal, lit or dark: each of the 560 dots of double high resolution, and a block of
 low resolution as its four bits over and over. No Apple manual gives values for the green and the amber; they are chosen.
 
+The option `board` of `appleii-original` chooses the revision of the board, `1` or `0`. Revision 0 has only black, white, violet
+and green in high resolution, and coloured edges on all text (Apple II Reference Manual, page 26). Its other differences, no reset
+at power-on and the memory map fault with 20 or 24 KB, are not there.
+
 `machine.screen.text` prints the text on the screen, 24 rows of 40 or 80 characters. In mixed mode the rows under the graphics
 are empty, and with graphics alone it prints nothing.
 

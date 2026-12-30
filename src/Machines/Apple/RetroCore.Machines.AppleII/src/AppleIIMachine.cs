@@ -847,7 +847,7 @@ namespace RetroCore.Machines.AppleII
         ///   <item><description><c>--monitor=color|white|green|amber</c> — the monitor.</description></item>
         /// </list>
         /// </summary>
-        public void ConfigureFromArgs(string[] args)
+        public virtual void ConfigureFromArgs(string[] args)
         {
             bool slotOverrideChanged = false;
             for (int i = 0; i < args.Length; i++)
