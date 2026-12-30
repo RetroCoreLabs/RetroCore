@@ -300,7 +300,7 @@ namespace RetroCore.Machines.AppleII
         /// <summary>True when the alternate character set (MouseText on the IIe Enhanced) is selected.</summary>
         public bool AltCharSet => _altCharSet;
 
-        /// <summary>Annunciator 2 state ($C05C off / $C05D on). On the J-Plus this selects the katakana glyph set.</summary>
+        /// <summary>Annunciator 2 state ($C05C off / $C05D on). On the J-Plus $C05C shows the katakana.</summary>
         public bool An2 => _an2;
 
         /// <summary>Annunciator 3 state ($C05E off / $C05F on). On the //e the same addresses are the DHIRES switch, the other way round: $C05E turns double high resolution on and $C05F off (Apple IIe Technical Reference Manual, Table 2-10).</summary>
@@ -585,8 +585,8 @@ namespace RetroCore.Machines.AppleII
                 // connector). AN0/AN1 ($C058-$C05B) have no observable behaviour
                 // here. AN2 selects the J-Plus katakana glyph set; AN3 gates //e
                 // double-hi-res — both are tracked for the video model to read.
-                case 0x5C: _an2 = false; break;         // AN2 off
-                case 0x5D: _an2 = true; break;          // AN2 on  (J-Plus: kana)
+                case 0x5C: _an2 = false; break;         // AN2 off (J-Plus: katakana)
+                case 0x5D: _an2 = true; break;          // AN2 on  (J-Plus: Latin only)
                 case 0x5E: _an3 = false; break;         // AN3 off (//e: DHIRES on)
                 case 0x5F: _an3 = true; break;          // AN3 on  (//e: DHIRES off)
             }

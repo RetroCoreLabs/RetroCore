@@ -326,7 +326,8 @@ namespace RetroCore.Machines.AppleII
         /// with graphics alone the array is empty. $80-$FF are normal characters, $00-$3F inverse and
         /// $40-$7F flashing ones, all of the same upper-case set; on a IIe with the alternate set on,
         /// $40-$5F are MouseText ('?') and $60-$7F and $E0-$FF lower case. The original ][, the ][+
-        /// and the J-Plus show upper case for $E0-$FF too, and the J-Plus katakana half reads as '?'.
+        /// and the J-Plus show upper case for $E0-$FF too. With annunciator 2 off ($C05C) the J-Plus shows
+        /// katakana for $00-$7F; its Monitor turns the annunciator on at a reset.
         /// </returns>
         public string[] ReadTextScreen()
         {
@@ -335,7 +336,7 @@ namespace RetroCore.Machines.AppleII
 
             bool isIIe = _videoModel == AppleIIVideoModel.IIe || _videoModel == AppleIIVideoModel.IIeEnhanced;
             bool altCharSet = isIIe && _softSwitches.AltCharSet;
-            bool kana = _videoModel == AppleIIVideoModel.JPlus && _softSwitches.An2;
+            bool kana = _videoModel == AppleIIVideoModel.JPlus && !_softSwitches.An2;
             bool col80 = _softSwitches.Col80;
             int textPage = Page2 ? 0x0800 : 0x0400;
             string[] rows = new string[TextRows];
@@ -344,9 +345,13 @@ namespace RetroCore.Machines.AppleII
             {
                 for (int col = 0; col < line.Length; col++)
                 {
-                    line[col] = row < firstRow ? ' '
-                        : kana ? '?'
-                        : TextCodeToChar(ReadTextCode(textPage, row, col, col80), isIIe, altCharSet);
+                    if (row < firstRow)
+                    {
+                        line[col] = ' ';
+                        continue;
+                    }
+                    byte code = ReadTextCode(textPage, row, col, col80);
+                    line[col] = kana && code < 0x80 ? Katakana[code & 0x3F] : TextCodeToChar(code, isIIe, altCharSet);
                 }
                 rows[row] = new string(line);
             }
@@ -376,6 +381,15 @@ namespace RetroCore.Machines.AppleII
                 RenderCharacter(ReadTextCode(page, row, col, col80), col * CharCellWidth * dotWidth, row * CharCellHeight, dotWidth);
             }
         }
+
+        // The first 64 characters of the J-Plus character ROM: "Apple II J-Plus Video ROM Notes" of the
+        // Apple II Documentation Project. \u309B and \u309C are the two voice marks; $29-$2B hold RO,
+        // WA and the second mark once more.
+        private const string Katakana =
+            "\u30BF\u30C1\u30C4\u30C6\u30C8\u30CA\u30CB\u30CC\u30CD\u30CE\u30CF\u30D2\u30D5\u30D8\u30DB\u30DE" +
+            "\u30DF\u30E0\u30E1\u30E2\u30E4\u30E6\u30E8\u30E9\u30EA\u30EB\u30EC\u30ED\u30EF\u30F3\u309B\u309C" +
+            " \u3002\u300C\u300D\u3001\u30FB\u30F2\u30A1\u30A3\u30ED\u30EF\u309C\u30E3\u30E5\u30E7\u30C3" +
+            "\u30FC\u30A2\u30A4\u30A6\u30A8\u30AA\u30AB\u30AD\u30AF\u30B1\u30B3\u30B5\u30B7\u30B9\u30BB\u30BD";
 
         // One text-page byte as a character (see ReadTextScreen).
         private static char TextCodeToChar(byte code, bool isIIe, bool altCharSet)
@@ -417,8 +431,9 @@ namespace RetroCore.Machines.AppleII
             //
             // The original ][ / ][+ (VideoModel.II) and the J-Plus have no
             // alternate character set, so ALTCHAR is forced off for them. The
-            // J-Plus instead uses annunciator 2 (AN2) to select its katakana
-            // half of the glyph set (ROM index |= $80).
+            // J-Plus has annunciator 2 on address line A10 of its character ROM: on,
+            // the state after a reset, takes the upper half, which is Latin only;
+            // off takes the lower half, whose first 64 characters are katakana.
             bool isIIe = _videoModel == AppleIIVideoModel.IIe || _videoModel == AppleIIVideoModel.IIeEnhanced;
             bool altCharSet = isIIe && _softSwitches.AltCharSet;
 
@@ -453,7 +468,6 @@ namespace RetroCore.Machines.AppleII
             }
             // else $80-$FF — normal, glyph = code.
 
-            // J-Plus katakana: annunciator 2 selects the kana half of the set.
             if (_videoModel == AppleIIVideoModel.JPlus && _softSwitches.An2)
             {
                 romIndex |= 0x80;

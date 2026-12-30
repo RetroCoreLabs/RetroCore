@@ -63,7 +63,7 @@ namespace RetroCore.Machines.AppleII
         public AppleIIPlusMachine() : base(AppleIIModel.AppleIIPlus) { }
     }
 
-    /// <summary>Apple ][ J-Plus — Japanese ][+ with a katakana character ROM selected by annunciator 2.</summary>
+    /// <summary>Apple ][ J-Plus — Japanese ][+ with katakana in its character ROM, shown with annunciator 2 off.</summary>
     [Machine(CpuClockHz = AppleIIClock.CpuHz, FolderName = "AppleII", Id = "appleii-jplus", DisplayName = "Apple ][ J-Plus",
         WindowTitle = "Apple ][ J-Plus", Description = "Apple ][ J-Plus — Japanese ][+ with katakana character set (AN2-selected).",
         ScreenWidth = 560, ScreenHeight = 192, XFactor = 1, YFactor = 2,

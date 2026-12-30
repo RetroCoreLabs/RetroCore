@@ -460,5 +460,13 @@ namespace RetroCore.Machines.AppleII.Tests
             uint shown = machine.Video.GetDisplayBuffer()![(y * width) + (x * width / 560)];
             Assert.That(shown.ToString("X8"), Is.EqualTo(color.ToString("X8")), what);
         }
+
+        [Test]
+        public void JPlus_ItsScreenReadsAsTextAfterAStart()
+        {
+            AppleIIMachine machine = AppleIIBasic.Start(typeof(AppleIIJPlusMachine));
+            AppleIIBasic.Type(machine, "PRINT 6*7\r");
+            Assert.That(string.Join("\n", machine.ReadScreenText()), Does.Contain("\n42 "));
+        }
     }
 }

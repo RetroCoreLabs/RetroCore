@@ -47,7 +47,7 @@ namespace RetroCore.Machines.AppleII
         /// <summary>Original ][ / ][+ : $00-$3F inverse, $40-$7F flash, $80-$FF normal; uppercase-only ROM; no alternate character set.</summary>
         II,
 
-        /// <summary>][ J-Plus : like <see cref="II"/> but annunciator 2 (AN2) switches the glyph set to katakana (ROM index |= $80).</summary>
+        /// <summary>][ J-Plus : like <see cref="II"/> but annunciator 2 (AN2) chooses the half of the character ROM: on ($C05D, the state after a reset) Latin only, off ($C05C) katakana for $00-$7F.</summary>
         JPlus,
 
         /// <summary>//e (unenhanced) : alternate character set adds lowercase; $40-$5F in alt mode is INVERSE (no MouseText).</summary>

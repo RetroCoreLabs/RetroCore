@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.AppleII.Tests
@@ -90,6 +91,57 @@ namespace RetroCore.Machines.AppleII.Tests
             Assert.That(rows[0].Length, Is.EqualTo(40));
             Assert.That(rows[0].Substring(0, 4), Is.EqualTo("AAA0"));
             Assert.That(rows[8][0], Is.EqualTo('Z'));
+        }
+
+        /// <summary>
+        /// The J-Plus shows Latin letters after a start: its Monitor turns annunciator 2 on ($C05D), and
+        /// the character ROM has katakana with annunciator 2 off ($C05C), for the codes $00-$7F.
+        /// </summary>
+        [Test]
+        public void JPlus_ReadsLatinAfterC05D_AndKatakanaAfterC05C()
+        {
+            AppleIIMachine m = new AppleIIJPlusMachine();
+            m.Reset();
+            m.Bus.WriteMemory(0x0400, 0xC1);
+            m.Bus.WriteMemory(0x0401, 0x01);
+            m.Bus.WriteMemory(0x0402, 0x71);
+
+            m.Bus.ReadMemory(0xC05D);
+            string latin = m.ReadScreenText()[0].Substring(0, 3);
+            m.Bus.ReadMemory(0xC05C);
+            string kana = m.ReadScreenText()[0].Substring(0, 3);
+
+            Assert.That(latin, Is.EqualTo("AA1"));
+            Assert.That(kana, Is.EqualTo("A\u30C1\u30A2"), "A, chi, a flashing a");
+        }
+
+        /// <summary>
+        /// Annunciator 2 is address line A10 of the J-Plus character ROM and bit 7 of the code is A9, so
+        /// the 64 katakana lie at the start of the ROM and nowhere else.
+        /// </summary>
+        [Test]
+        public void JPlus_TakesKatakanaFromTheFirst64Characters()
+        {
+            AppleIIMachine m = new AppleIIJPlusMachine();
+            m.Reset();
+            byte[] rom = new byte[0x0800];
+            Array.Fill(rom, (byte)0x7F, 0, 64 * 8);          // the katakana: all dots on
+            Array.Fill(rom, (byte)0x7F, 128 * 8, 128 * 8);   // the upper half is stored the other way round: no dots
+            Assert.That(m.Video.LoadCharacterRom(rom), Is.True);
+            m.Bus.WriteMemory(0x0400, 0x81);
+
+            m.Bus.WriteMemory(0x0401, 0x01);
+            m.Bus.ReadMemory(0xC05C);
+            m.Video.RenderFrame();
+            int kana = WhitePixels(m.Video.GetDisplayBuffer()!, 1);
+            int normal = WhitePixels(m.Video.GetDisplayBuffer()!, 0);
+            m.Bus.ReadMemory(0xC05D);
+            m.Video.RenderFrame();
+            int latin = WhitePixels(m.Video.GetDisplayBuffer()!, 1);
+
+            Assert.That(kana, Is.Zero, "a full character, inverted");
+            Assert.That(normal, Is.Zero, "$80-$FF never shows katakana");
+            Assert.That(latin, Is.EqualTo(56), "an empty character, inverted");
         }
     }
 }

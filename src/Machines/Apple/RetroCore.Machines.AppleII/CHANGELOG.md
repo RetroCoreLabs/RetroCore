@@ -43,6 +43,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   `ExpansionRom_IsTheMachinesOwn_AfterTheC3Page_UntilCFFF`.
 - A card in slot 3 of an Apple II, II+ or J-Plus shows its ROM at `$C300`. Test: `SlotThree_OnAPlus_IsTheCards`.
 
+- `machine.screen.text` reads the J-Plus: its Monitor turns annunciator 2 on at a reset, which means Latin letters, and that
+  was taken for katakana, so every character came out as '?'. With annunciator 2 off (`$C05C`) the katakana are given as such.
+  Tests: `JPlus_ReadsLatinAfterC05D_AndKatakanaAfterC05C`, `JPlus_ItsScreenReadsAsTextAfterAStart`.
+
 ### Added
 
 - The Disk II reads `.woz` bit-stream disks (WOZ 1 and WOZ 2, 5.25", not flux tracks) the way the
