@@ -324,8 +324,11 @@ namespace RetroCore.Chips.Ncr.SCSI.Legacy.NCR5380
         PartNumber = "NCR5380",
         Year = 1981)]
     [ChipRegisterMap(typeof(Ncr5380Register))]
-    public class NCR5380SCSI : SCSIDevice, IChip, ISchedulableDevice, IMemoryDevice
+    public class NCR5380SCSI : SCSIDevice, IChip, ISchedulableDevice, IMemoryDevice, IMovableDevice
     {
+        /// <inheritdoc/>
+        public event AddressesChangedHandler? AddressesChanged;
+
         // Width of the chip's register window in bytes (eight 8-bit registers).
         /// <summary>Width of the chip's register window in bytes.</summary>
         public const uint Window = 8;
@@ -455,6 +458,7 @@ namespace RetroCore.Chips.Ncr.SCSI.Legacy.NCR5380
         {
             _startAddress = startAddress;
             _endAddress = endAddress;
+            AddressesChanged?.Invoke();
         }
 
         /// <inheritdoc/>

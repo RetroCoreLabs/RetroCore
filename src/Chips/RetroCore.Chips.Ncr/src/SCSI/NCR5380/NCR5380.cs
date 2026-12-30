@@ -369,6 +369,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5380
         {
             _startAddress = startAddress;
             _endAddress = endAddress;
+            OnAddressesChanged();
         }
 
         /// <summary>

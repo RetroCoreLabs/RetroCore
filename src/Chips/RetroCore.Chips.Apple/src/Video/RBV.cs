@@ -337,6 +337,7 @@ namespace RetroCore.Chips.Apple.Video
             ResetStartAddress(startAddress);
             _endAddress = endAddress;
             _length = endAddress - startAddress + 1;
+            OnAddressesChanged();
         }
 
         /// <summary>

@@ -226,6 +226,7 @@ namespace RetroCore.Chips.Motorola.DUART.SCN2681
         {
             _startAddress = startAddress;
             _endAddress = startAddress + 0x0F;
+            OnAddressesChanged();
         }
 
         /// <summary>Returns the chip to its power-on state.</summary>

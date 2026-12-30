@@ -279,6 +279,7 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
         {
             _startAddress = startAddress;
             _endAddress = endAddress;
+            OnAddressesChanged();
         }
 
 

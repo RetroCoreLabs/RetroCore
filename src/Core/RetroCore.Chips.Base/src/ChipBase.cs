@@ -27,7 +27,7 @@ namespace RetroCore.Chips.Base
     /// at least two concrete chip families actually need them (see PACKAGE-STANDARD.md
     /// §4 and the YAGNI note in the project plan).
     /// </summary>
-    public abstract class ChipBase : IChip, ISchedulableDevice
+    public abstract class ChipBase : IChip, ISchedulableDevice, IMovableDevice
     {
         private bool _isEnabled = true;
 
@@ -64,6 +64,9 @@ namespace RetroCore.Chips.Base
         /// </summary>
         public event ChipEnabledChangedHandler? EnabledChanged;
 
+        /// <inheritdoc/>
+        public event AddressesChangedHandler? AddressesChanged;
+
         /// <summary>
         /// Reset the chip to its power-on state. Derived chips must implement this.
         /// </summary>
@@ -85,5 +88,10 @@ namespace RetroCore.Chips.Base
         /// counter is needed.
         /// </summary>
         public virtual void Clock(in SchedulerTick tick) => Tick();
+
+        /// <summary>
+        /// Tells the bus that the chip answers at other addresses. A method that moves the chip calls it last.
+        /// </summary>
+        protected void OnAddressesChanged() => AddressesChanged?.Invoke();
     }
 }

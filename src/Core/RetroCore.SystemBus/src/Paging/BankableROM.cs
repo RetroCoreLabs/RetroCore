@@ -15,12 +15,16 @@ namespace RetroCore.SystemBus.Paging
     /// the region's banks can point into a single ROM image with different
     /// offsets (Dragon64-style 32K/64K mode switching).
     /// </summary>
-    public class BankableROM : IMemoryDevice
+    public class BankableROM : IMemoryDevice, IMovableDevice
     {
         private readonly byte[] _data;
         private readonly uint _baseAddress;
         private readonly uint _size;
         private readonly string _name;
+        private bool _isEnabled = true;
+
+        /// <inheritdoc/>
+        public event AddressesChangedHandler? AddressesChanged;
 
         /// <inheritdoc/>
         public string Name => _name;
@@ -29,7 +33,19 @@ namespace RetroCore.SystemBus.Paging
         public string ChipType => "BankableROM";
 
         /// <inheritdoc/>
-        public bool IsEnabled { get; set; } = true;
+        /// <remarks>
+        /// A switched off ROM claims no address, so this moves it as far as the bus is concerned.
+        /// </remarks>
+        public bool IsEnabled
+        {
+            get => _isEnabled;
+            set
+            {
+                if (value == _isEnabled) return;
+                _isEnabled = value;
+                AddressesChanged?.Invoke();
+            }
+        }
 
         /// <inheritdoc/>
         public uint StartAddress => _baseAddress;
