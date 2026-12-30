@@ -91,12 +91,16 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <summary>The general operands in the order they follow the code.</summary>
         public readonly OperandFormat[] Operands;
 
-        private InstructionFormat(bool known, OperandType type, bool hasRegister, OperandFormat[] operands)
+        /// <summary>Bytes of the jump displacement after the operands: 0, 1 or 2.</summary>
+        public readonly int DisplacementBytes;
+
+        private InstructionFormat(bool known, OperandType type, bool hasRegister, OperandFormat[] operands, int displacementBytes = 0)
         {
             Known = known;
             Type = type;
             HasRegister = hasRegister;
             Operands = operands;
+            DisplacementBytes = displacementBytes;
         }
 
         /// <summary>
@@ -197,6 +201,13 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             Reg(t, 0xFE20, Bi, Aa); Reg(t, 0xFE24, By, Aa); Reg(t, 0xFE28, H, Aa); Reg(t, 0xFD3C, W, Aa); Reg(t, 0xFE2C, D, Aa);
             One(t, 0xFC55, Bi, Aa); One(t, 0xFC5A, By, Aa); One(t, 0xFCB1, H, Aa); One(t, 0xBE, W, Aa); One(t, 0xFCB2, D, Aa);
             One(t, 0xFCB3, Bi, Aa); One(t, 0xFCBC, By, Aa); One(t, 0xFD37, H, Aa); One(t, 0xFD63, W, Aa); One(t, 0xFD38, D, Aa);
+            // 13.3 conditional jumps 304B to 333B: the even code has a byte displacement, the odd a halfword.
+            // Bit 0 of the code is part of the condition's pair here, not a register number.
+            for (int code = 0xC4; code <= 0xDB; code++)
+            {
+                t[OperationCode(code)] = new InstructionFormat(true, W, false, [], 1 + (code & 1));
+            }
+
             // 15.10 no operation, 15.11 set flag, 15.12 clear flag
             None(t, 0x03); None(t, 0xFE02); None(t, 0xFE03);
             // 16.9 load and store half a double register

@@ -1,0 +1,319 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System;
+
+namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
+{
+    /// <summary>Where the prefetch is in the stream of instructions.</summary>
+    public enum PrefetchState : byte
+    {
+        /// <summary>Cleared: nothing is fetched until PRF,START.</summary>
+        Cleared = 0,
+
+        /// <summary>The next instruction is wanted but its first step is not finished.</summary>
+        Fetching = 1,
+
+        /// <summary>The first step is finished; no microword has taken the instruction yet.</summary>
+        Ready = 2,
+
+        /// <summary>The microprogram of the instruction runs.</summary>
+        Executing = 3,
+    }
+
+    /// <summary>
+    /// The prefetch: takes instructions from program memory and gives the microprogram one step at a
+    /// time, as the PRF field of the microword asks.
+    /// </summary>
+    /// <remarks>
+    /// <para>The commands are those of ND-05.012.01. What each does here comes from how the
+    /// microcode uses it:</para>
+    /// <list type="bullet">
+    /// <item><description>PRF,EOP ends the instruction. The map jump in the same word needs the next one,
+    /// so its first step is done before the word ends.</description></item>
+    /// <item><description>PRF,PCONT goes to the next step. With a map jump (002347B) there is no step to go to: the
+    /// word takes the instruction that PRF,START asked for.</description></item>
+    /// <item><description>PRF,CEOPT and PRF,CEOPF take the branch or not and start on the next instruction at once. The word
+    /// after an IF has PRF,EOP (000266B), and the loops read the new P without any EOP (002253B,
+    /// 002255B).</description></item>
+    /// <item><description>PRF,START fetches from an address, but P changes first in a word that waits for the
+    /// instruction. That is why the words that hold saved P (bit 142) are the map jumps after a START
+    /// (002325B, 002347B, 002450B, 002666B) and not the START words.</description></item>
+    /// </list>
+    /// <para>A method that returns false met a memory fault. Nothing is lost: <see cref="Run"/>
+    /// goes on with the same step.</para>
+    /// </remarks>
+    public sealed class PrefetchUnit
+    {
+        private readonly IOperandPorts _ports;
+        private bool _codeTaken;
+        private bool _operandRunning;
+        private bool _displacementWanted;
+        private bool _branch;
+        private bool _keepSaved;
+        private uint _at;
+        private int _operand;
+
+        /// <summary>Creates the unit.</summary>
+        /// <param name="ports">Memory and registers.</param>
+        public PrefetchUnit(IOperandPorts ports)
+        {
+            _ports = ports;
+            Operand = new OperandUnit(ports);
+        }
+
+        /// <summary>Next P, P and saved P.</summary>
+        public ProgramCounters Counters { get; } = new ProgramCounters();
+
+        /// <summary>The operand of the current step.</summary>
+        public OperandUnit Operand { get; }
+
+        /// <summary>Where the prefetch is.</summary>
+        public PrefetchState State { get; private set; }
+
+        /// <summary>The 11-bit operation code (EP of PSTAT, not complemented).</summary>
+        public int OperationCode { get; private set; }
+
+        /// <summary>The format of the instruction.</summary>
+        public InstructionFormat Format => InstructionFormat.Find(OperationCode);
+
+        /// <summary>Register number 0 to 3 from the code.</summary>
+        public int Register => OperationCode & 3;
+
+        /// <summary>
+        /// True when this step has a general operand; false in an instruction without one.
+        /// </summary>
+        public bool HasOperand { get; private set; }
+
+        /// <summary>The step is the least significant half of a double, or the second of BI store.</summary>
+        public bool SecondStep { get; private set; }
+
+        /// <summary>PRF,CLEAR: forgets the instruction and anything half fetched.</summary>
+        public void Clear()
+        {
+            State = PrefetchState.Cleared;
+            _codeTaken = false;
+            _operandRunning = false;
+            _displacementWanted = false;
+            HasOperand = false;
+            SecondStep = false;
+        }
+
+        /// <summary>PRF,START: the next instruction is at an address.</summary>
+        /// <param name="address">The sum of the address unit.</param>
+        public void Start(uint address)
+        {
+            Clear();
+            Counters.LoadNext(address);
+            State = PrefetchState.Fetching;
+        }
+
+        /// <summary>
+        /// A word with a map jump (PRF,EOP, or PRF,PCONT after a START): ends the running
+        /// instruction, if there is one, and takes the next.
+        /// </summary>
+        /// <param name="keepSaved">Microword bit 142.</param>
+        /// <returns>False on a memory fault.</returns>
+        public bool TakeNext(bool keepSaved)
+        {
+            if (State == PrefetchState.Executing)
+            {
+                EndInstruction();
+            }
+
+            _keepSaved = keepSaved;
+            if (!Run())
+            {
+                return false;
+            }
+
+            State = PrefetchState.Executing;
+            return true;
+        }
+
+        /// <summary>PRF,CEOPT and PRF,CEOPF, after the condition is known.</summary>
+        /// <param name="branch">True when the jump is taken.</param>
+        /// <param name="keepSaved">Microword bit 142.</param>
+        /// <returns>False on a memory fault.</returns>
+        public bool EndWithBranch(bool branch, bool keepSaved)
+        {
+            if (State != PrefetchState.Executing || Format.DisplacementBytes == 0)
+            {
+                throw new InvalidOperationException(Name() + " has no jump displacement to use");
+            }
+
+            _displacementWanted = true;
+            _branch = branch;
+            _keepSaved = keepSaved;
+            return Run();
+        }
+
+        /// <summary>PRF,PCONT inside an instruction: the next step.</summary>
+        /// <returns>False on a memory fault.</returns>
+        public bool NextStep()
+        {
+            if (State != PrefetchState.Executing || !HasOperand)
+            {
+                throw new InvalidOperationException(Name() + " has no next step");
+            }
+
+            OperandFormat[] operands = Format.Operands;
+            if (!SecondStep && operands[_operand].Steps == 2)
+            {
+                SecondStep = true;
+                return true;
+            }
+
+            if (_operand + 1 >= operands.Length)
+            {
+                throw new InvalidOperationException(Name() + " has no step after its last operand");
+            }
+
+            _operand++;
+            StartOperand();
+            return Run();
+        }
+
+        /// <summary>Goes on with what is not finished; PRF,WFIN waits for this.</summary>
+        /// <returns>False on a memory fault; the same step is still the next one.</returns>
+        public bool Run()
+        {
+            if (_displacementWanted && !TakeDisplacement())
+            {
+                return false;
+            }
+
+            if (State == PrefetchState.Cleared)
+            {
+                throw new InvalidOperationException("an instruction is wanted but the prefetch is cleared");
+            }
+
+            if (State == PrefetchState.Fetching && !_codeTaken && !TakeCode())
+            {
+                return false;
+            }
+
+            if (_operandRunning && !FinishOperand())
+            {
+                return false;
+            }
+
+            if (State == PrefetchState.Fetching)
+            {
+                State = PrefetchState.Ready;
+            }
+
+            return true;
+        }
+
+        private void EndInstruction()
+        {
+            // An instruction that leaves an operand in the program would run it as code.
+            if (Format.DisplacementBytes != 0 || (HasOperand && _operand + 1 < Format.Operands.Length))
+            {
+                throw new InvalidOperationException(Name() + " ended before its last operand or jump");
+            }
+
+            FetchNext();
+        }
+
+        private void FetchNext()
+        {
+            State = PrefetchState.Fetching;
+            _codeTaken = false;
+            HasOperand = false;
+            SecondStep = false;
+        }
+
+        private bool TakeCode()
+        {
+            uint at = Counters.Next;
+            if (!_ports.ReadInstruction(at, 1, out uint first))
+            {
+                return false;
+            }
+
+            int code = (int)first;
+            uint length = 1;
+            if (InstructionFormat.IsLongCode((byte)first))
+            {
+                if (!_ports.ReadInstruction(at + 1, 1, out uint second))
+                {
+                    return false;
+                }
+
+                code = (code << 8) | (int)second;
+                length = 2;
+            }
+
+            OperationCode = InstructionFormat.OperationCode(code);
+            if (!Format.Known)
+            {
+                throw new NotSupportedException(Name() + " has no format in the prefetch yet");
+            }
+
+            Counters.PrefetchClock(length, true, _keepSaved);
+            _codeTaken = true;
+            _operand = 0;
+            if (Format.Operands.Length != 0)
+            {
+                StartOperand();
+            }
+
+            return true;
+        }
+
+        private void StartOperand()
+        {
+            HasOperand = true;
+            SecondStep = false;
+            _operandRunning = true;
+            _at = Counters.Next;
+            Operand.Start(_at, Format.Operands[_operand].Type);
+        }
+
+        private bool FinishOperand()
+        {
+            while (Operand.Next != OperandStep.Done && Operand.Next != OperandStep.IllegalOperand)
+            {
+                if (!Operand.Step())
+                {
+                    return false;
+                }
+            }
+
+            _operandRunning = false;
+            Counters.PrefetchClock(Operand.NextByte - _at, false, false);
+            return true;
+        }
+
+        private bool TakeDisplacement()
+        {
+            int bytes = Format.DisplacementBytes;
+            if (!_ports.ReadInstruction(Counters.Next, bytes, out uint value))
+            {
+                return false;
+            }
+
+            _displacementWanted = false;
+            Counters.PrefetchClock((uint)bytes, false, false);
+            if (_branch)
+            {
+                // "P + displacement -> P" (13.1, 13.3); P is the address of the jump itself.
+                Counters.LoadNext(Counters.P + (bytes == 1 ? (uint)(sbyte)value : (uint)(short)value));
+            }
+
+            FetchNext();
+            return true;
+        }
+
+        private string Name()
+        {
+            return $"operation code {Convert.ToString(OperationCode, 8)}B at P {Convert.ToString(Counters.P, 8)}B";
+        }
+    }
+}
