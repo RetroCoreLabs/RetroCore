@@ -47,7 +47,8 @@ namespace RetroCore.Machines.AppleII.Tests
                 Assert.That(sw.SlotC3Rom, Is.False);
                 Assert.That(sw.LcBank2, Is.True);    // bank 2 selected on power-up
                 Assert.That(sw.LcReadRam, Is.False); // reads from ROM
-                Assert.That(sw.LcWriteRam, Is.False);
+                // Written to at once: Apple IIe Technical Reference Manual, page 81.
+                Assert.That(sw.LcWriteRam, Is.True);
                 Assert.That(sw.An2, Is.False);
                 Assert.That(sw.An3, Is.False);
             });
@@ -139,6 +140,7 @@ namespace RetroCore.Machines.AppleII.Tests
         public void LanguageCard_WriteEnable_NeedsTwoReads()
         {
             AppleIISoftSwitches sw = New();
+            sw.Read(0xC082);   // x=2: write off
             sw.Read(0xC081);   // x=1: read ROM, arm write (1st read)
             Assert.That(sw.LcWriteRam, Is.False, "one read does not arm write");
             sw.Read(0xC081);   // 2nd read → write enabled
@@ -184,6 +186,25 @@ namespace RetroCore.Machines.AppleII.Tests
             Assert.That(sw.LcBank2, Is.False);
             Assert.That(sw.LcReadRam, Is.True);
             Assert.That(sw.LcWriteRam, Is.True);
+        }
+
+        /// <summary>
+        /// "When you turn power on or reset the Apple IIe, it initializes the bank switches for reading the ROM and
+        /// writing the RAM, using the second bank of RAM. Note that this is different from the reset on the
+        /// Apple II Plus, which didn't affect the bank-switched memory" (Technical Reference Manual, page 81).
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void LanguageCard_Reset_SetsTheSwitchesOnTheIIeOnly(bool iie)
+        {
+            AppleIISoftSwitches sw = new AppleIISoftSwitches { IIeMemoryManagement = iie };
+            sw.Read(0xC088);   // read RAM, bank 1, write off
+
+            sw.Reset();
+
+            Assert.That(sw.LcReadRam, Is.EqualTo(!iie), "read RAM");
+            Assert.That(sw.LcBank2, Is.EqualTo(iie), "bank 2");
+            Assert.That(sw.LcWriteRam, Is.EqualTo(iie), "write RAM");
         }
 
         // ── IIe-memory-management gate (off on the ][ / ][+) ────────────────────

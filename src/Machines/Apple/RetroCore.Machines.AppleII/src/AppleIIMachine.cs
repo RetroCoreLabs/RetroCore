@@ -1082,6 +1082,7 @@ namespace RetroCore.Machines.AppleII
             _ticksBeforePowerOn += DeviceScheduler!.CurrentTick;
             ResetDeviceScheduler();   // power was off: the board's time starts again
             _memory.PowerOff();       // the memory map routes RAM itself, so the bus does not know it
+            _softSwitches.PowerOn();
             base.ColdReset();
         }
 

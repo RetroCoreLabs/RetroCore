@@ -24,6 +24,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- A reset of the IIe models and the clone leaves the memory at `$D000-$FFFF` ready to be written to, bank 2, with the ROM read.
+  On the others it does not touch the switches of the language card, so a program there gets control back. Tests:
+  `LanguageCard_Reset_SetsTheSwitchesOnTheIIeOnly`, `ResetVector_ComesFromTheLanguageCardOnTheIIPlus`.
+
 - A floppy can be changed while the program runs. Every mount reset the machine and emptied its memory. Now only the first one
   switches the machine off and on, which puts the Disk II card in slot 6 and starts from the floppy. A reset also leaves the
   head of the drive where it is. Tests: `ChangingTheFloppy_LeavesTheProgramAlone`, `Reset_LeavesTheDriveHeadWhereItIs`.

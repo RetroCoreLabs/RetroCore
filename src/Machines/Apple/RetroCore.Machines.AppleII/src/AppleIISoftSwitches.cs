@@ -116,7 +116,7 @@ namespace RetroCore.Machines.AppleII
         private bool _slotC3Rom;       // SLOTC3ROM: $C300..$C3FF reads peripheral slot 3 ROM
 
         // ── Language Card state ($D000..$FFFF bank switching) ────────────────
-        private bool _lcBank2;         // selects $D000..$DFFF bank (1 or 2). Default = bank 2 selected on IIe power-up? no: LC write disabled, ROM read active.
+        private bool _lcBank2;         // selects $D000..$DFFF bank (1 or 2).
         private bool _lcReadRam;       // when true, reads from $D000..$FFFF come from LC RAM; otherwise ROM.
         private bool _lcWriteRam;      // when true, writes land in LC RAM (needs two consecutive odd-address reads to arm).
         private int _lcPreWriteCount;  // counts consecutive reads of $C08x where x & 1 == 1 (arming write).
@@ -275,6 +275,7 @@ namespace RetroCore.Machines.AppleII
             _paddleTimer = new Ne558QuadTimer(PaddleCycles, PaddleClockHz, 0, PaddlePicofarads, 1_000);
             _paddleTimer.SetResistance(0, PaddleMaxOhms / 2);
             _paddleTimer.SetResistance(1, PaddleMaxOhms / 2);
+            SetBankSwitches(writeRam: false);   // the model is not known yet
         }
 
         // ── Video flag accessors (bus / display consume these) ───────────────
@@ -332,7 +333,11 @@ namespace RetroCore.Machines.AppleII
         /// <summary>True when writes to <c>$D000..$FFFF</c> should go to Language Card RAM (armed by two consecutive reads of the odd LC addresses).</summary>
         public bool LcWriteRam => _lcWriteRam;
 
-        /// <summary>Reset every switch to the IIe power-on default — text mode, full screen, page 1, 40-col, main memory, ROM read, LC write disabled.</summary>
+        /// <summary>
+        /// The RESET line: text mode, full screen, page 1, 40 columns, main memory. The bank switches of
+        /// <c>$D000-$FFFF</c> go back to reading the ROM and writing bank 2 of the RAM on a //e only; on a
+        /// ][+ the language card keeps them (Apple IIe Technical Reference Manual, page 81).
+        /// </summary>
         public void Reset()
         {
             _textMode = true;
@@ -349,9 +354,21 @@ namespace RetroCore.Machines.AppleII
             _altZp = false;
             _intCxRom = false;          // On power-up, slot ROMs are the default. IIe boot code sets INTCXROM shortly afterward.
             _slotC3Rom = false;
-            _lcBank2 = true;            // LC bank 2 is selected by default on power-up.
-            _lcReadRam = false;         // LC reads from ROM by default.
-            _lcWriteRam = false;
+            if (IIeMemoryManagement) SetBankSwitches(writeRam: true);
+        }
+
+        /// <summary>
+        /// Power on. A machine with a language card must start in its ROM; the state of the card's write
+        /// switch is not in the manuals, so it is off.
+        /// </summary>
+        public void PowerOn() => SetBankSwitches(writeRam: IIeMemoryManagement);
+
+        // Reading the ROM, bank 2 of the RAM selected.
+        private void SetBankSwitches(bool writeRam)
+        {
+            _lcBank2 = true;
+            _lcReadRam = false;
+            _lcWriteRam = writeRam;
             _lcPreWriteCount = 0;
         }
 

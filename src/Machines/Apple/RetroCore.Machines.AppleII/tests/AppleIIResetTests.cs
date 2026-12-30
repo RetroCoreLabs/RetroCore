@@ -125,6 +125,28 @@ namespace RetroCore.Machines.AppleII.Tests
         }
 
         /// <summary>
+        /// "On the Apple IIe, you can't use the reset vector to return control to a program in bank-switched memory,
+        /// as you could on the Apple II Plus" (Technical Reference Manual, page 81).
+        /// </summary>
+        [TestCase(AppleIIModel.AppleIIPlus, 0x5678)]
+        [TestCase(AppleIIModel.AppleIIe, 0x0300)]
+        public void ResetVector_ComesFromTheLanguageCardOnTheIIPlus(AppleIIModel model, int start)
+        {
+            AppleIIMachine machine = WithResetVector(model);
+            Assert.That(machine.SoftSwitches.LcWriteRam, Is.EqualTo(model == AppleIIModel.AppleIIe), "a new machine");
+            machine.Bus.ReadMemory(0xC083);
+            machine.Bus.ReadMemory(0xC083);
+            machine.Bus.WriteMemory(0xFFFC, 0x78);
+            machine.Bus.WriteMemory(0xFFFD, 0x56);
+
+            Press(machine, HostKey.LeftCtrl, HostKey.Pause);
+            Assert.That(machine.MOS6502.Registers.State.PC, Is.EqualTo(start));
+
+            machine.ColdReset();
+            Assert.That(machine.MOS6502.Registers.State.PC, Is.EqualTo(0x0300), "after power off");
+        }
+
+        /// <summary>
         /// A floppy is changed while the program runs on. Only the first one switches the machine off and on,
         /// for that puts the drive card in its slot, which nobody does with the power on; the machine then
         /// starts from the floppy (Technical Reference Manual, page 92).

@@ -55,6 +55,7 @@ namespace RetroCore.Machines.AppleII.Tests
             AppleIISoftSwitches switches = machine.SoftSwitches;
             machine.Bus.ReadMemory(0xC050);              // graphics
             machine.Bus.ReadMemory(0xC054);              // page 1
+            machine.Bus.ReadMemory(0xC082);              // language card: no writing
             machine.Bus.ReadMemory(0xC083);              // language card: read RAM, first read of the pair
 
             for (int pass = 0; pass < 2; pass++)
