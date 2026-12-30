@@ -62,12 +62,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
                                                     // the MON writer's privilege test 010506B reads bit 1)
         internal const int AselXdSarg = 0x1D0;       // A,XD,SARG = 720B
         internal const int AselXdLarg = 0x1D1;       // A,XD,LARG = 721B
-        internal const int AselXdIdat = 0x1F0;       // A,XD,IDAT = 760B "INSTRUCTION MEMORY DATA" (milestone 18:
-                                                    //   the 5018 instruction-channel data read-back - ENTT's
-                                                    //   program-memory copy sub 007557B reads the I-side MEMRQ)
-        internal const int AselXdConst = 0x1F1;      // A,XD,CONST = 761B "INSTRUCTION CONSTANT" (milestone 18:
-                                                    //   read back COMPLEMENTED - 007560B pairs it with ALU,ADIRC;
-                                                    //   see INFERRED item 92)
+        internal const int AselXdIdat = 0x1F0;       // A,XD,IDAT = 760B "INSTRUCTION MEMORY DATA": the bus from
+                                                    //   instruction memory, active low (5111 sheet 1)
+        internal const int AselXdConst = 0x1F1;      // A,XD,CONST = 761B "INSTRUCTION CONSTANT": the constant register
         internal const int AselXdShc = 0x1D3;        // A,XD,SHC = 723B ("SHIFT COUNT REGISTER" read-back,
                                                     // Appendix A row 171; no word in CONT-STORE-10611 uses it)
 
@@ -199,18 +196,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
                                                     // Same correction as 1514B: not a prefetch strobe.
                                                     // Counted no-op; module certain, function not.
         internal const int DselConst = 0x372;        // D,CONST     = 1562B (constant register)
-        internal const int DselRaw1762 = 0x3F2;      // DSEL 1762B IS NAMED: group 7 = XDMOV, module 7,
-                                                    // function 2 -> D,CONST, the CONSTANT REGISTER,
-                                                    // written bypassing the ALU. Clearing bit 113 gives
-                                                    // the group-6 form 1562B, which Appendix A does
-                                                    // spell as D,CONST - the table lists no group-7
-                                                    // code at all because every one of them is derived.
-                                                    // This repo's own labelled listing already decoded
-                                                    // the word correctly:
-                                                    //   007557: ALU,A-1 A,XD,IDAT XDMOV D,CONST MEM,RD4 ...
+        internal const int DselIdat = 0x371;         // D,IDAT      = 1561B (the bus to instruction memory)
+        internal const int DselConstMove = 0x3F2;    // XDMOV D,CONST = 1762B: group 7 (no ALU), module 7, function 2.
+                                                    //   007557: A,XD,IDAT XDMOV D,CONST MEM,RD4 W,MEM
                                                     //   007560: ALU,ADIRC A,XD,CONST D,AM#20 POPRET
-                                                    // i.e. CONST := IDAT, then AM#20 := complement(CONST).
-                                                    // STILL COUNTED NO-OP, and that is now a known
-                                                    // defect rather than an unknown - see the case body.
     }
 }

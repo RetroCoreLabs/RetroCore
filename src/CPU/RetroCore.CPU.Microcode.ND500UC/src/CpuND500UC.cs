@@ -533,6 +533,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 Mem.Request(in w, result, typ, condDelayed, aaActive, aaOut, address);
             }
 
+            Select.MoveOnXdBus(in w, address);
+
             // ----- MV,DTODP (MVBUS code 2, "ADDR SAVE FR MEM TO DP1-DP2" -
             // milestone 8): the memory data just read moves into DP1 with the
             // usual DP1 -> DP2 push. Pinned by the ENTS frame build: 002417B

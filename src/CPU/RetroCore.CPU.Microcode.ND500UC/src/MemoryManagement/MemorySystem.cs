@@ -247,29 +247,32 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // after by the 7766 sub). -----
             if ((_regs.Mmod & 0x20) != 0)
             {
-                // Milestone 18 upgrade: the I-side request is a REAL READ, not
-                // only a presentation. ENTT's program-memory copy (the 007555B
-                // sub: AD,ILC presentation + `MEM,RD1` at 007557B, collected
-                // through A,XD,IDAT / A,XD,CONST) must deliver the program
-                // word into the data-in latch. The walker-probe semantics are
-                // PRESERVED because a LOCKED channel's ChannelRead only
-                // re-presents (no access, no new S2 edge, returns false -
-                // items 33/37) and MemData is latched ONLY on a completed
-                // read - the probe idioms 012145B/012271B-012275B stay
-                // byte-identical. I-side WRITES (the 007563B D,IDAT patch
-                // twin - no executed path) stay presentation-only.
+                // The request goes to instruction memory, at the address that AD,ILC latched. A LOCKED channel
+                // only presents the address again: no access, no new S2 edge, and no data (items 33/37; the walker's
+                // probes 012145B and 012271B to 012275B).
                 if (w.MemWr == 0)
                 {
                     if (ChannelRead(_regs.Imm, _regs.IlcLatch, width, out uint idata, false))
                     {
-                        _regs.MemData = idata;
+                        _regs.InstructionData = idata;
                         _regs.MemoryReads++;
                         return;
                     }
                 }
                 else
                 {
-                    _regs.Imm.Translate(_regs.IlcLatch, false, false, out _);
+                    if (w.DSelect != DselIdat)
+                    {
+                        throw new NotImplementedException(
+                            $"CS {Convert.ToString(address, 8)}B: a write to instruction memory without D,IDAT; no data is on the bus");
+                    }
+
+                    // 007563B. The bus is active low, and the word gives the complement (5111 sheet 1).
+                    if (ChannelWrite(_regs.Imm, _regs.IlcLatch, width, ~result, false))
+                    {
+                        _regs.MemoryWrites++;
+                        return;
+                    }
                 }
                 _regs.MemoryRequestsSkipped++;
                 return;

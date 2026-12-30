@@ -541,26 +541,32 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     return _regs.MemData;
 
                 case AselXdIdat:
-                    // A,XD,IDAT 760B "INSTRUCTION MEMORY DATA" (milestone 18): the
-                    // 5018 instruction-channel data read-back. ENTT's program-memory
-                    // copy sub (007555B-007560B) presents the word-aligned cursor
-                    // via AD,ILC under MMOD bit 5 and issues a plain MEMRQ (007557B)
-                    // - the I-side read; the data is the same MemData latch here
-                    // (the request executes synchronously at its own word).
-                    return _regs.MemData;
+                    // A,XD,IDAT 760B "INSTRUCTION MEMORY DATA". The bus from instruction memory is active low
+                    // and the drivers 28A to 34A do not invert (5111 sheet 1), so this is the complement.
+                    return ~_regs.InstructionData;
                 case AselXdConst:
-                    // A,XD,CONST 761B "INSTRUCTION CONSTANT" (milestone 18): the
-                    // 5018 constant-port read-back, COMPLEMENTED - 007560B collects
-                    // the fetched program word with `ALU,ADIRC A,XD,CONST` and only
-                    // an inverted port delivers the TRUE program bytes into the
-                    // ENTT frame's arg41-50 "copy of program memory" (ND-05.009.4
-                    // Table 5). Same inversion family as the B,EA1/EA2 read ports
-                    // (item 51). INFERRED item 92, pinned by the ENTT frame test.
-                    return ~_regs.MemData;
+                    // A,XD,CONST 761B: the constant register (28C to 34C). It holds what was put in it. 007560B
+                    // takes the complement because 007557B filled it from the active low bus.
+                    return _regs.Constant;
 
                 default:
                     throw new NotImplementedException(
                         $"ASEL code {Convert.ToString(sel, 8)}B at CS {Convert.ToString(address, 8)}B not implemented yet");
+            }
+        }
+
+        /// <summary>
+        /// The moves over the XD bus that do not use the ALU (<c>XDMOV</c>). The destination takes the bus at the end of
+        /// the word. With W,MEM that is after the data of the request in the same word has come (ND-05.012.01, W,MEM:
+        /// "wait at end of cycle for memory request generated in current cycle").
+        /// </summary>
+        /// <param name="w">The microword.</param>
+        /// <param name="address">Its address in the control store.</param>
+        internal void MoveOnXdBus(in Microword w, int address)
+        {
+            if (w.DSelect == DselConstMove)
+            {
+                _regs.Constant = ReadA(in w, address);
             }
         }
 
@@ -1112,35 +1118,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
                                     // company from PRF,START, and the prefetch destinations
                                     // are a different module entirely)
                     return;         // counted via DselWrites above
-                case DselRaw1762:
-                    // ── 1762B IS "XDMOV D,CONST": a REAL WRITE TO THE CONSTANT REGISTER,
-                    // silently discarded here. Carved 2026-09-28 (plan item 6.1).
-                    //
-                    // The register is genuinely shared - FIVE microwords write it: the four
-                    // float-conversion words 000557B/000562B/000563B/000564B
-                    // (`ALU,BDIR B,XRESL NSEXCONV D,CONST`) in the group-6 encoding 1562B,
-                    // and 007557B here in the XDMOV encoding. So the SAME register write is
-                    // LOUD in one encoding and SILENT in the other: 1562B has no case at all
-                    // and would hit the throw below, while 1762B returns quietly. That split
-                    // is an accident of which encoding happened to execute first, not a
-                    // decision.
-                    //
-                    // It also undermines INFERRED item 92. ReadA makes A,XD,CONST return
-                    // ~Regs.MemData so that 007560B's ALU,ADIRC complements it back to the
-                    // true program word. But CONST is a PLAIN REGISTER loaded by XDMOV - it
-                    // cannot invert anything. If a port inverts on this path it has to be the
-                    // IDAT read-back at 007557B, with CONST holding whatever IDAT delivered
-                    // and ADIRC doing the single documented complement. The current code
-                    // lands the right value at AM#20 by cancelling an invented inversion
-                    // against a real one, which is a value-level fold: correct today, and
-                    // wrong the moment anything else reads CONST or IDAT.
-                    //
-                    // NOT fixed here rather than half-fixed: writing CONST properly needs the
-                    // RAW XD operand at the destination (XDMOV bypasses the ALU, so the
-                    // `result` this method receives is the wrong value to store), which means
-                    // plumbing the A operand into WriteD. That is a real change to a
-                    // milestone-18 pinned path and wants the boot lane to verify it.
-                    return;         // counted via DselWrites above
+                case DselIdat:
+                    // Puts the value on the bus to instruction memory. The request of the same word stores it.
+                    return;
+                case DselConstMove:
+                    return;         // at the end of the word: MoveOnXdBus
 
                 default:
                     throw new NotImplementedException(

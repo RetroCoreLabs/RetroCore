@@ -167,18 +167,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// examples). Value is right-aligned, zero-extended from the access width.
         /// </summary>
         /// <remarks>
-        /// <para><b>THREE THINGS SHARE THIS ONE LATCH</b> (plan item 1.5)</para>
-        /// The data-side read latches here, the INSTRUCTION-side read latches here
-        /// (<c>A,XD,IDAT</c> reads it back, on the stated ground that "the data is the same
-        /// MemData latch here"), <c>D,DATAIN</c> - the "DATA-IN HOLD REG. ON SLICE" written by
-        /// five microwords - is a third writer, and the packed-descriptor staging in the prefetch
-        /// is a fourth. On the real machine the instruction channel has its own data register and
-        /// DATAIN is a separate hold register, so an intervening real read cannot disturb a staged
-        /// value; here it can.
-        /// <para>Rather than split the latch on the strength of that reasoning, the setter counts
-        /// how often a value is OVERWRITTEN BEFORE ANYTHING READS IT. A lost value is the only way
-        /// the aliasing can actually change behaviour, so that count is the evidence the split
-        /// should rest on: see <see cref="MemDataLostWrites"/>.</para>
+        /// One register, 20B on the slice (5108 sheet 2). Data from memory, <c>D,DATAIN</c> and a constant from the
+        /// prefetch all go into it. 005347B shows it: it reads <c>A,DATA</c> both after a read from memory and after
+        /// 005352B, which has <c>D,DATAIN</c>. Data from instruction memory does not come here, see
+        /// <see cref="InstructionData"/>.
+        /// <para>The setter counts how often a value is OVERWRITTEN BEFORE ANYTHING READS IT: see
+        /// <see cref="MemDataLostWrites"/>.</para>
         /// </remarks>
         public uint MemData
         {
@@ -239,6 +233,15 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public uint Constant;
 
         /// <summary>
+        /// The word that the last request to instruction memory gave (<c>A,XD,IDAT</c>), as it is in memory.
+        /// </summary>
+        /// <remarks>
+        /// The bus to instruction memory is active low, and its drivers on control 1 do not invert (5111 sheet 1, 28A
+        /// to 34A). So the microprogram sees the complement, both here and in what it gives with <c>D,IDAT</c>.
+        /// </remarks>
+        public uint InstructionData;
+
+        /// <summary>
         /// The index counters of the sequencer (5106 sheet 5), one per index register: how many times the running
         /// instruction has stepped it through a descriptor. The trap microcode subtracts them (012057B to
         /// 012066B) when the instruction must start again. PRF,EOP, PRF,ISAMP and D,ICCLR clear them.
@@ -259,10 +262,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// How many times <see cref="MemData"/> was overwritten before anything read it.
         /// </summary>
         /// <remarks>
-        /// Non-zero means the shared latch really does lose values, which is the case for giving
-        /// the instruction channel and the DATAIN hold register their own storage. Zero means the
-        /// aliasing is harmless on the paths exercised, and the split would be tidiness rather
-        /// than a fix. Either answer is worth more than the argument.
+        /// A read that nobody uses is overwritten all the time and does no harm. See
+        /// <see cref="MemDataStagedLost"/> for the ones that matter.
         /// </remarks>
         public int MemDataLostWrites => _memDataLostWrites;
 
