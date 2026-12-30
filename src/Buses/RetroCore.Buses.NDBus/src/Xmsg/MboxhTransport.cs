@@ -33,7 +33,7 @@ using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
 namespace RetroCore.Buses.NDBus.Xmsg
 {
-    /// <summary>Minimal card-DRAM access the MBOXH transport needs. A board (e.g. NDBusEthernetIIHle)
+    /// <summary>Minimal card-DRAM access the MBOXH transport needs. A board
     /// implements this over its own DRAM helpers, keeping the transport board-independent. All addresses
     /// are 0-based card-DRAM byte offsets; word/long access is big-endian (the 68K byte order).</summary>
     public interface IMboxhCardMemory

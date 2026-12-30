@@ -27,13 +27,13 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
         };
 
         [Test]
-        public void BothKindsOfCard_AreListed_EachWithItsOwnNetwork()
+        public void TwoCards_AreListed_EachWithItsOwnNetwork()
         {
             ND100Machine machine = new ND100Machine(MachineEnvironment.Test);
             SetUpScriptRunner run = new SetUpScriptRunner(machine);
             Assert.That(machine.Ethernet.Cards.Count, Is.EqualTo(0));
 
-            run.RunText("device.add ETH 0\ndevice.add ETHHLE 1");
+            run.RunText("device.add ETH 0\ndevice.add ETH 1");
 
             Assert.That(run.Errors, Is.Empty);
             Assert.That(machine.Ethernet.Cards.Count, Is.EqualTo(2));
@@ -44,12 +44,12 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             FakeEthernetBackend second = new FakeEthernetBackend();
             machine.Ethernet.Cards[0].SetBackend(first, "nat");
             machine.Ethernet.Cards[1].SetBackend(second, "hub:3094");
-            NDBusEthernetII firmwareCard = (NDBusEthernetII)machine.GetController("ethernet0");
-            NDBusEthernetIIShared otherCard = (NDBusEthernetIIShared)machine.GetController("ethernet1");
+            NDBusEthernetII firstCard = (NDBusEthernetII)machine.GetController("ethernet0");
+            NDBusEthernetII secondCard = (NDBusEthernetII)machine.GetController("ethernet1");
 
             // What net.* puts on the connection is what the card itself uses.
-            Assert.That(firmwareCard.NetworkDescription, Does.StartWith("nat ("));
-            Assert.That(otherCard.NetworkDescription, Does.StartWith("hub:3094 ("));
+            Assert.That(firstCard.NetworkDescription, Does.StartWith("nat ("));
+            Assert.That(secondCard.NetworkDescription, Does.StartWith("hub:3094 ("));
 
             // The host does not fetch frames for a card that does it by its own clock.
             second.Inject(Broadcast, Broadcast.Length);
@@ -57,7 +57,7 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
             Assert.That(second.Waiting, Is.EqualTo(1));
             for (int i = 0; i < LanceHostLink.PollIntervalClocks; i++)
             {
-                otherCard.Clock();
+                secondCard.Clock();
             }
             Assert.That(second.Waiting, Is.EqualTo(0), "the card did not fetch the frame");
             Assert.That(machine.Ethernet.Cards[1].RxFrames, Is.EqualTo(1));

@@ -140,20 +140,15 @@ namespace RetroCore.Machines.ND100
                     if (HasController(controllerId)) continue;
                     AddController(controllerId, device);
                 }
-                else if (device is NDBusEthernetII || device is NDBusEthernetIIShared)
+                else if (device is NDBusEthernetII ethernetCard)
                 {
-                    // Both the 68K-firmware card (NDBusEthernetII) and the native HLE card
-                    // (NDBusEthernetIIHle : NDBusEthernetIIShared) get an "ethernet{n}" controller id.
                     string controllerId = $"ethernet{ethernetIndex}";
                     ethernetIndex++;
                     if (HasController(controllerId)) continue;
                     AddController(controllerId, device);
-                    if (device is NDBusEthernetII parityCard)
-                        ConnectBusParity(parityCard);
+                    ConnectBusParity(ethernetCard);
                     // On the machine's list of network cards, for the net.* commands.
-                    Ethernet.Adopt(device is NDBusEthernetII firmwareCard
-                        ? firmwareCard.NetworkConnection
-                        : ((NDBusEthernetIIShared)device).NetworkConnection, controllerId);
+                    Ethernet.Adopt(ethernetCard.NetworkConnection, controllerId);
                 }
             }
 
@@ -188,7 +183,7 @@ namespace RetroCore.Machines.ND100
         /// <param name="tcpPort">TCP server port for --port= flag (0 = not specified)</param>
         /// <param name="listenPort">HDLC --listen= port (0 = not specified)</param>
         /// <param name="connectEndpoint">HDLC --connect= host:port (null = not specified)</param>
-        /// <param name="netSpec">ETH / ETHHLE --net= host network spec, read by the shared host path
+        /// <param name="netSpec">ETH --net= host network spec, read by the shared host path
         /// (RetroCore.Buses.NDBus.Network.LanceHostLink.SpecHelp): "nat" (built-in NAT), "pcap[:&lt;adapter&gt;]" (host NIC),
         /// "tcp:host:port" / "listen:port" / "hub:port" / "udp" (links to other emulators). null = card not networked.</param>
         /// <param name="serialSpec">HDLC --serial= host serial port: "COM10", "COM10:115200",
@@ -243,26 +238,6 @@ namespace RetroCore.Machines.ND100
                     }
 
                     device = eth;
-                }
-                break;
-
-                case "ETHHLE":
-                {
-                    // Native high-level-emulation Ethernet II card (no 68K CPU / no ENCOS firmware) -
-                    // the nd100x C-port target. Same bus address / IDENT / level as "ETH"; a machine
-                    // boots one or the other at a given thumbwheel slot.
-                    var ethHle = new NDBusEthernetIIHle(deviceParam);
-                    if (IsIoAddressTaken(ethHle, deviceType, deviceParam)) return null;
-
-                    if (!string.IsNullOrEmpty(netSpec))
-                    {
-                        if (ethHle.AttachNetwork(netSpec, out string netMessage))
-                            Logger.Log($"[ND100] ETHHLE {deviceParam} {netMessage}", Logger.LogLevel.Device);
-                        else
-                            Logger.Log($"[ND100] ETHHLE {deviceParam} --net={netSpec}: {netMessage}", Logger.LogLevel.Error);
-                    }
-
-                    device = ethHle;
                 }
                 break;
 

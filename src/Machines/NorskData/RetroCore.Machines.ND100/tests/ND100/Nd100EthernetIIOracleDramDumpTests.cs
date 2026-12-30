@@ -8,8 +8,8 @@
 // FILE: Nd100EthernetIIOracleDramDumpTests.cs
 // PURPOSE: Capture BYTE-EXACT ground-truth card DRAM from the WORKING real-68K
 //          ND Ethernet II controller oracle (NDBusEthernetII) after a successful
-//          SINTRAN START-NETWORK-SERVER (ENNS0), so the native C# High-Level-
-//          Emulation card (NDBusEthernetIIHle) can be validated to reproduce it.
+//          SINTRAN START-NETWORK-SERVER (ENNS0), so that another implementation
+//          of the card can be held against it.
 //
 //   This harness is a DIRECT clone of Nd100SintranEthernetIIBootHarnessTests
 //   (the oracle boot harness): same machine build (ND100CX / MMS2 / FPP48 /
