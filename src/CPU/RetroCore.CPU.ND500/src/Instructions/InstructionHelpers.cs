@@ -205,17 +205,12 @@ namespace RetroCore.CPU.ND500
         }
 
         /// <summary>
-        /// Update Z, S, and C (Carry) status flags
-        /// Used by arithmetic instructions
-        /// </summary>
-        /// <param name="value">Result value</param>
-        /// <param name="dataType">Data type</param>
-        /// <param name="carry">Carry flag value</param>
-        /// <summary>
         /// Z and S for a float or double ARITHMETIC result, where Z follows the VALUE: a result of
         /// minus zero is zero, so Z is set and S with it. C and O are reset as everywhere else.
         /// A store uses the bit-pattern rule instead (SetStatusZS).
         /// </summary>
+        /// <param name="value">The result, as the bits of a float or a double.</param>
+        /// <param name="isDouble">True for a double, false for a float.</param>
         protected void SetStatusZSFloat(ulong value, bool isDouble)
         {
             regs.ST.C = false;
@@ -232,6 +227,13 @@ namespace RetroCore.CPU.ND500
             }
         }
 
+        /// <summary>
+        /// Update Z, S, and C (Carry) status flags
+        /// Used by arithmetic instructions
+        /// </summary>
+        /// <param name="value">Result value</param>
+        /// <param name="dataType">Data type</param>
+        /// <param name="carry">Carry flag value</param>
         protected void SetStatusZSC(ulong value, DataType dataType, bool carry)
         {
             SetStatusZS(value, dataType);
@@ -1305,26 +1307,19 @@ namespace RetroCore.CPU.ND500
         }
 
         /// <summary>
-        /// Read a LOOP/LOOPI/LOOPD step or limit operand as an IEEE-754 double, honoring
-        /// the ND-500 rule that an integer CONSTANT operand supplied to a float-typed
-        /// instruction is converted from its plain integer value (not reinterpreted as
-        /// float bits). Register/memory float operands are read via
-        /// <see cref="ReadOperandAsIeeeFloat"/> as usual.
+        /// Read a LOOP/LOOPI/LOOPD step or limit operand as an IEEE-754 double. A CONSTANT
+        /// operand follows ND-05.009.4 Table 13 as in every other F and D instruction: a short,
+        /// byte or halfword constant is an integer and is converted; a word constant is the float
+        /// itself (F) or the upper half of the double (D); a :D constant is the double itself (D)
+        /// or an illegal operand specifier (F). <see cref="ReadOperandAsIeeeFloat"/> does all of it.
         /// </summary>
         /// <param name="operand">Decoded step/limit operand (constant, register, or memory)</param>
-        /// <param name="isDouble">True to read register/memory operands as double (D) precision, false for single (F)</param>
+        /// <param name="isDouble">True to read the operand as double (D) precision, false for single (F)</param>
         /// <returns>The operand's value converted to an IEEE-754 double</returns>
         protected double ReadOperandAsIeeeFloatOrIntConstant(DecodedOperand operand, bool isDouble)
         {
-            if (operand.Mode == AddressingMode.CONSTANT || operand.Mode == AddressingMode.CONSTANT_SHORT)
-            {
-                // Integer constant: sign-extend as a WORD (matches the C reference's
-                // nd500_sign_extend_by_dtype(..., ND500_DTYPE_WORD)) then convert the
-                // plain integer value to double -- NOT a reinterpretation of the bits.
-                int intValue = (int)ReadOperandValue(operand, DataType.W, 4);
-                return (double)intValue;
-            }
-
+            // Until 2026-12-30 every constant was read here as a 32-bit INTEGER. A word constant
+            // 2.0 became the limit 1082130432, and a :D constant ended in an illegal operand trap.
             return ReadOperandAsIeeeFloat(operand, isDouble);
         }
 
