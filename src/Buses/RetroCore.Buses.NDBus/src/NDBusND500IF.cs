@@ -530,11 +530,8 @@ namespace RetroCore.Buses.NDBus
 #endif
         }
 
-        /// <summary>The macro CpuND500 bridge from <see cref="AttachRealCpu"/>, kept so the ND-100
-        /// STATUS-register poll (Read -&gt; ReadStatusRegister) can drive the page-in coupling's
-        /// poll-based demand-zero fallback while a parked process waits on an unbacked page and the
-        /// swapper spins (OnStationPollTick). Null until a real CPU is attached; the call is a no-op
-        /// unless the coupling env gates are on and a wait is held.</summary>
+        /// <summary>The ND-500 bridge from <see cref="AttachRealCpu"/>, which an ACTIVATE of this
+        /// interface works on. Null until a real CPU is attached.</summary>
         private RetroCore.CPU.ND500.Servicer.Nd500CpuProcessBridge? _realCpuBridge;
 
         /// <summary>
@@ -581,7 +578,7 @@ namespace RetroCore.Buses.NDBus
                 cpu.StartRunThread($"ND500-CPU-{NDBusAddressBase:X}");
             }
 
-            _realCpuBridge = bridge;   // kept so ReadStatusRegister can drive the coupling poll fallback
+            _realCpuBridge = bridge;   // kept for ACTIVATE (NDBusND500IF.Activate.cs)
             return bridge;
         }
 

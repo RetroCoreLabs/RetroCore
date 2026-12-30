@@ -1850,18 +1850,6 @@ namespace RetroCore.CPU.ND100
                 AccountInstruction(1);
                 DiagTotalInstructions++;   // static mirror for cross-component diagnostics - see its declaration
 
-                // PAGE-IN COUPLING driver (ND-100 instruction loop). The octobus-WRITE-driven tick STOPS
-                // firing during the swapper spin - the spin's station writes bypass NDBusND500IF.Write, so
-                // 17,294 writes ran to instr #1.88M without ever invoking the coupling. But the ND-100 keeps
-                // executing instructions to the very end of the spin, so drive the coupling's demand-zero
-                // fallback from HERE instead. Every 512 instrs (cheap gate; the call itself is a null-check
-                // + non-blocking TryEnter, no-op unless a coupling is active) it accrues/fires only for a
-                // genuinely-unbacked held page. N=256 at this 512-instr cadence => ~131k instrs to fire,
-                // ~6.5x over the ~20k-instr page-in latency, so a backed page clears (servicer, under lock)
-                // long before it could reach the threshold.
-                // (The call is no longer made here: the ND-100 machine's scheduler makes it, every 512
-                // ticks, see ND100Machine.RegisterNd500PageWaitClock.)
-
                 // XMSG monitor-return capture (see MonRetArmed): when the guest has returned to the armed
                 // caller PC at the armed PIL, the result registers now hold the XMSG return (T/A/D/X). Log
                 // and disarm. Guarded by MonRetArmed so it costs nothing on the normal path.

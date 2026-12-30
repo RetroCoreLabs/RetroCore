@@ -26,18 +26,6 @@ namespace RetroCore.CPU.ND500.Servicer
             if (TryResumePreempted(msgByteAddress))
                 return true;
 
-            // PAGE-IN COUPLING (HOOK 3): a 3TRACO resume of a process parked on a PS_ASI page the
-            // guest swapper has not populated yet is HELD PARKED (answered, not run) instead of
-            // resumed into an immediate re-fault that churns SINTRAN into NO SUCH PAGE. The wait is
-            // cleared by RecheckPageinWaits once the swapper's late batch populates the PTE, so a
-            // later resume proceeds. No-op unless the coupling env var is set and this exact process
-            // is registered waiting (PageinGateHoldsResume returns false otherwise).
-            if (micfu == (ushort)N5MicroFunction.TrapContinue && (cpu.StopMode & StopMode.WAIT) != 0
-                && PageinGateHoldsResume(servicer.Messages.ReadMessageX5Cpu(msgByteAddress)))
-            {
-                return true;   // answered; the process stays parked until its PTE is present
-            }
-
             // R2-6 (bus R2 review): 25B 3TRACO on a WAIT-parked process is a
             // RESUME, not a fresh start - reloading the 21B image here would
             // reset P to the swapper ENTRY POINT after every trap stop (the

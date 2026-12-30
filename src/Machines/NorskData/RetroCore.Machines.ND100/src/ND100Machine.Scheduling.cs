@@ -147,29 +147,6 @@ namespace RetroCore.Machines.ND100
             }
         }
 
-        /// <summary>Device ticks between two looks at the pages an ND-500 waits for.</summary>
-        internal const int TicksPerPageWaitLook = 512;
-
-        /// <summary>The clock of the ND-500 page wait trial has been registered.</summary>
-        private bool _pageWaitClockRegistered;
-
-        /// <summary>
-        /// Gives the ND-500 page wait trial its clock, when the trial is switched on (environment
-        /// setting <c>RETROCORE_ND500_PAGEIN_COUPLE</c>). Called each time an ND-500 is attached;
-        /// one clock serves all of them, because the call looks at every waiting ND-500.
-        /// </summary>
-        /// <remarks>
-        /// The ND-100 CPU made this call itself, after every 512th instruction. A CPU does not step
-        /// other parts of the machine: the scheduler does, at the same rate (one instruction is one tick).
-        /// </remarks>
-        /// <param name="trialIsOn">Whether the trial is switched on.</param>
-        internal void RegisterNd500PageWaitClock(bool trialIsOn)
-        {
-            if (!trialIsOn || _pageWaitClockRegistered) return;
-            RegisterDeviceByFrequency(new Nd500PageWaitClock(), DeviceTicksPerSecond / TicksPerPageWaitLook, "ND-500 page wait trial");
-            _pageWaitClockRegistered = true;
-        }
-
         /// <inheritdoc/>
         public override long Run(int maxInstructions)
         {
@@ -230,16 +207,6 @@ namespace RetroCore.Machines.ND100
             public void Clock(in SchedulerTick tick)
             {
                 _machine.ClockIODevice(_index, in tick);
-            }
-        }
-
-        /// <summary>The scheduler's clock for the ND-500 page wait trial.</summary>
-        private sealed class Nd500PageWaitClock : ISchedulableDevice
-        {
-            /// <inheritdoc/>
-            public void Clock(in SchedulerTick tick)
-            {
-                RetroCore.CPU.ND500.Servicer.Nd500CpuProcessBridge.PollActiveCouplingFromStationWrite();
             }
         }
 
