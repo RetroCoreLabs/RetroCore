@@ -153,6 +153,7 @@
     <Project Path="CPU/RetroCore.CPU.Microcode.ND5000UC/tools/McRead/McRead.csproj" />
     <Project Path="CPU/RetroCore.CPU.Microcode.ND5000UC/tools/ND5000FieldGen/ND5000FieldGen.csproj" />
     <Project Path="CPU/RetroCore.CPU.Microcode.ND500UC/src/RetroCore.CPU.Microcode.ND500UC.csproj" />
+    <Project Path="CPU/RetroCore.CPU.Microcode.ND500UC/tests/RetroCore.CPU.Microcode.ND500UC.Tests.csproj" />
     <Project Path="CPU/RetroCore.CPU.PIC16C5x/src/RetroCore.CPU.PIC16C5x.csproj" />
     <Project Path="CPU/RetroCore.CPU.PIC16C5x/tests/RetroCore.CPU.PIC16C5x.Tests.csproj" />
     <Project Path="CPU/RetroCore.CPU.PowerPC/src/RetroCore.CPU.PowerPC.csproj" />

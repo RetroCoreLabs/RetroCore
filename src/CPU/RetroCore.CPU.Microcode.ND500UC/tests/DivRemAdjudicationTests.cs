@@ -16,7 +16,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// <c>ARITHMETIC_neg</c> (2 diverging), <c>ARITHMETIC_rem</c> (480) and
     /// <c>ARITHMETIC__div_</c> (68 new). Full reasoning, control-store quotes
     /// and the <c>staleGoldenFiles</c> lines are in
-    /// <c>E:\Dev\Ronny\ND500UC\docs\opcode-map-fill\ADJ-A1-DIVREM-2026-09-04.md</c>.
+    /// <c>ND500UC\docs\opcode-map-fill\ADJ-A1-DIVREM-2026-09-04.md</c>.
     /// </summary>
     /// <remarks>
     /// <para><b>Some of these tests are RED on purpose</b> - they state what

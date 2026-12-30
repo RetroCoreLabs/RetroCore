@@ -34,7 +34,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// <para><b>What this means for a reader chasing a segment-0 bug:</b> the defect is
     /// NOT here. Look at what CSEG actually holds, and at whether a capability/TSB entry
     /// exists for it. See
-    /// E:\Dev\Ronny\ND500UC\docs\MON422-RETURN-PATH-MEASURED-2026-08-20.md §3h.</para>
+    /// ND500UC\docs\MON422-RETURN-PATH-MEASURED-2026-08-20.md §3h.</para>
     /// </remarks>
     [TestFixture]
     public sealed class SegmentZeroSemanticsTests

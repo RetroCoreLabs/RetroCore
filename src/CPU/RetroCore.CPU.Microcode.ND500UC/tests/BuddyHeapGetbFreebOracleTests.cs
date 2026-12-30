@@ -13,7 +13,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// Wn GETB (177114B-177117B -&gt; entry 000456B) and FREEB (176666B -&gt;
     /// entry 000457B): the STANDALONE heap pair on the REAL microcode, found by
     /// the control-flow reconstruction in
-    /// <c>E:\Dev\Ronny\ND500UC\docs\GETB-FREEB-MICROCODE-ENTRY-2026-09-04.md</c>.
+    /// <c>ND500UC\docs\GETB-FREEB-MICROCODE-ENTRY-2026-09-04.md</c>.
     /// </summary>
     /// <remarks>
     /// <para><b>GETB</b>: 000456B <c>JMP 002563B</c>; 002563B reads the ONE BY

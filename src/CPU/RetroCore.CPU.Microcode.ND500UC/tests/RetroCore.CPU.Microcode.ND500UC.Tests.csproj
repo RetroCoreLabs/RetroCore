@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The tests of the processor that runs the ND-500's real microcode, one microword at a time.
+
+    Data files (not in the source code, read from the test data folder with TestDataFiles):
+      Nd500Microcode/CONT-STORE-10611.DATA   the microcode image
+      NdSwapper/SWAPPER-K01.PSEG and .DSEG   the SINTRAN swapper, program and data
+      Nd500Comprehensive/*.json              the recorded cases of the ND-500 processor tests
+  -->
+  <PropertyGroup>
+    <RootNamespace>RetroCore.CPU.Microcode.ND500UC.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.CPU.Microcode.ND500UC.csproj" />
+    <!-- The ND-500 processor that runs instruction by instruction: the same instruction runs on both
+         and the results are compared. A comparison only; the microcode and the manuals decide. -->
+    <ProjectReference Include="..\..\RetroCore.CPU.ND500\src\RetroCore.CPU.ND500.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The instruction list the opcode census counts against. -->
+    <None Include="..\..\RetroCore.CPU.ND500\src\Instructions\instructions.json" Link="instructions.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

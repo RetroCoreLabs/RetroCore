@@ -18,7 +18,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// <remarks>
     /// <para><b>The staged physical layout mirrors the LIVE SINTRAN-L boot</b>
     /// (recon 2026-08-11; sources: the D4/GATE1 traces referenced from
-    /// <c>E:\Dev\Ronny\NDInsight\SINTRAN\ND500\swapper\README.md</c> and
+    /// <c>NDInsight\SINTRAN\ND500\swapper\README.md</c> and
     /// <c>ND500-MAILBOX-MESSAGE-CATALOG.md</c>, and the functional bridge
     /// <c>Nd500CpuProcessBridge.InstallSwapperMapping</c>):</para>
     /// <list type="bullet">
@@ -166,7 +166,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private const uint DsegPage240Phys = 0xC5800;
 
         private static string SwapperPath(string name) =>
-            System.IO.Path.Combine(TestContext.CurrentContext.TestDirectory, "SWAPPER", name);
+            RetroCore.Testing.TestDataFiles.Require("NdSwapper", name);
 
         /// <summary>
         /// Boots the real init path to IDLE and stages the swapper world:
@@ -180,7 +180,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// 43 program pages, and never maps DSEG page 236. Sub 1000075410's
         /// free-page probe then faults at LA 0x0807679C, the address the REAL
         /// machine printed. See
-        /// E:\Dev\Ronny\ND500UC\docs\CARVE-ANSWER-ITEMS-89-90-ADJUDICATION-2026-08-18.md
+        /// ND500UC\docs\CARVE-ANSWER-ITEMS-89-90-ADJUDICATION-2026-08-18.md
         /// </param>
         private static CpuND500UC BootSwapperWorld(bool populateDseg,
             out Nd3022Model nd3022, out ArrayMicroMemory mem,
@@ -557,7 +557,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// MILESTONE 11 - a REAL N5SWAP work function driven END TO END through
         /// the swapper's 29-way jumpg dispatch table (DSEG 0x08026198), the way
         /// SINTRAN drives it. Protocol per the milestone-11 carve
-        /// (<c>E:\Dev\Ronny\NDInsight\SINTRAN\ND500\CARVE-ANSWER-N5SWAP-FUNCTION-VOCABULARY-2026-08-17.md</c>):
+        /// (<c>NDInsight\SINTRAN\ND500\CARVE-ANSWER-N5SWAP-FUNCTION-VOCABULARY-2026-08-17.md</c>):
         /// the swapper's main-loop MON 377B announce (sub-function selector 1 =
         /// LNEWSWAP, savedP 0x08008255) offers the fn cell 0x080240B0 and the
         /// SWMSG-address cell 0x080240B4 as by-reference OUT arguments; SINTRAN's
@@ -664,7 +664,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// wrote that boot's trap record too, so the boot never corroborated
         /// the fault - it was the same engine failing the same way twice.</para>
         /// <para>Full adjudication:
-        /// <c>E:\Dev\Ronny\ND500UC\docs\CARVE-ANSWER-ITEMS-89-90-ADJUDICATION-2026-08-18.md</c></para>
+        /// <c>ND500UC\docs\CARVE-ANSWER-ITEMS-89-90-ADJUDICATION-2026-08-18.md</c></para>
         /// </summary>
         [Test]
         public void Fn5_Dseg236Unmapped_CompletesIdentically_LaddrIsAddressOnly()

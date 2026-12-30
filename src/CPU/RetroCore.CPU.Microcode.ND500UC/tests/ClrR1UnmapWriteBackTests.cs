@@ -15,7 +15,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// </summary>
     /// <remarks>
     /// <para>Item 90 recorded a disagreement: the fn-5 carve relay
-    /// (<c>E:\Dev\Ronny\NDInsight\SINTRAN\ND500\FN5-COMPLETION-STAGING-CARVE-RELAY-2026-08-17.md</c>)
+    /// (<c>NDInsight\SINTRAN\ND500\FN5-COMPLETION-STAGING-CARVE-RELAY-2026-08-17.md</c>)
     /// read the three <c>call 1000001755</c> sites at 1000067133, 1000067267
     /// and 1000065222 as IDENTITY rewrites - "A[100] unchanged", "the
     /// page-number identity overwrite of A[pA..]" - while the engine executed
@@ -34,7 +34,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// <c>Clr.cs:18</c> says "BIn CLR (bit register clear) Hex 0x0084 +
     /// (n-1)", and <c>DispatchMap500</c> maps 0x84-0x87 to microcode entry
     /// 000137B. The WIDTH comes off the listing
-    /// (<c>E:\Dev\Repos\Ronny\ND110Compile\ND110Compile\uCode\CONT-STORE-10611.LISTING.TXT</c>
+    /// (<c>NDMicroAsm\src\NDMicroAsm\microcode\ND-500\CONT-STORE-10611.LISTING.TXT</c>
     /// line 97):</para>
     /// <code>000137/ ALU,FZRO ORD ORT JMPMAP PRF,EOP SLOW2 ST,SAVA ;</code>
     /// <para>There is NO TYP field on that word, so the ORD register write is
@@ -50,7 +50,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// 1000067006. Both arms are pinned end to end in
     /// <c>SwapperAttemptTests.SwapperN5Swap_Fn22B_SetConfig_ThroughJumpgTable</c>.</para>
     /// <para>Full adjudication:
-    /// <c>E:\Dev\Ronny\ND500UC\docs\CARVE-ANSWER-ITEMS-89-90-ADJUDICATION-2026-08-18.md</c></para>
+    /// <c>ND500UC\docs\CARVE-ANSWER-ITEMS-89-90-ADJUDICATION-2026-08-18.md</c></para>
     /// </remarks>
     [TestFixture]
     public class ClrR1UnmapWriteBackTests

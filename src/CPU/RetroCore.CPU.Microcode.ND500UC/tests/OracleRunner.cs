@@ -25,8 +25,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// IDLE, then entered through the real dispatch sequence 011377-011401 and
     /// run until the prefetch retires exactly one instruction (PRF,EOP).</para>
     /// <para><b>Answer key</b>: the functional CpuND500 interpreter
-    /// (Emulated.HW\ND\CPU\ND500 - the SINTRAN-proven CPU), run one instruction
-    /// (ExecuteOneClockCycle until the cycle count drains - the same convention
+    /// (package RetroCore.CPU.ND500 - the SINTRAN-proven CPU), run one instruction
+    /// (one ExecuteOne call - the same convention
     /// as the ND5000 package's MacroInstructionOracle, which this driver
     /// mirrors).</para>
     /// <para><b>Outcomes</b>: MATCH (all compared state equal), DIVERGE (a
@@ -488,19 +488,17 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// <summary>
         /// One instruction on the functional CpuND500 (mirrors the ND5000
         /// package's MacroInstructionOracle.RunFunctional): seed the same state,
-        /// run ExecuteOneClockCycle until the instruction's cycle count drains.
+        /// run one ExecuteOne call per instruction.
         /// </summary>
         private static OracleState RunFunctional(byte[] code, OracleState seed,
             MemCell[]? memSeed, MemCell[]? memCheck, MmuPage[]? mmu, bool dataWritePermit,
             int functionalInstructions, out uint[] memVals,
             bool privileged = false, Action<RetroCore.CPU.ND500.CpuND500>? functionalSetup = null)
         {
-            GenericMachineMemory mem = new GenericMachineMemory(1 * 1024 * 1024);
-#pragma warning disable CS0618 // SystemBusAdapter deprecated - still the minimal bare-CPU bus
-            Emulated.HW.Common.Chips.SystemBusAdapter bus = new Emulated.HW.Common.Chips.SystemBusAdapter(mem);
-#pragma warning restore CS0618
+            // A bus with nothing but 1 MB of RAM on it, from address 0.
+            RetroCore.SystemBus.SystemBus mem = FunctionalMemory.Create(1 * 1024 * 1024);
             RetroCore.CPU.ND500.CpuND500 cpu = new RetroCore.CPU.ND500.CpuND500(
-                new RetroCore.CPU.ND500.Registers(), bus);
+                new RetroCore.CPU.ND500.Registers(), mem);
             RetroCore.CPU.ND500.IND500Cpu icpu = cpu;
 
             if (mmu != null)
@@ -559,19 +557,14 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             functionalSetup?.Invoke(cpu);
 
             cpu.regs.PC = Program;
-            int guard = 0;
             for (int n = 0; n < functionalInstructions; n++)
             {
-                do
+                // One call is one whole instruction (or one trap taken). 0 means nothing ran.
+                if (cpu.ExecuteOne() == 0)
                 {
-                    cpu.ExecuteOneClockCycle(false);
-                    if (++guard > 10000 * functionalInstructions)
-                    {
-                        throw new InvalidOperationException(
-                            $"functional instruction did not retire within budget at PC=0x{cpu.regs.PC:X8}");
-                    }
+                    throw new InvalidOperationException(
+                        $"functional instruction did not run at PC=0x{cpu.regs.PC:X8}");
                 }
-                while (cpu.regs.Cycles > 0);
             }
 
             memVals = ReadBackFunc(mem, memCheck);
@@ -600,9 +593,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             return s;
         }
 
-        // GenericMachineMemory is byte-addressed; write/read MSB-first so both
+        // The RAM is byte-addressed; write/read MSB-first so both
         // engines' memory is byte-identical (the ND-500 is big-endian).
-        private static void WriteFuncMem(GenericMachineMemory mem, uint addr, byte width, uint value)
+        private static void WriteFuncMem(RetroCore.SystemBus.SystemBus mem, uint addr, byte width, uint value)
         {
             for (int i = 0; i < width; i++)
             {
@@ -611,7 +604,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             }
         }
 
-        private static uint[] ReadBackFunc(GenericMachineMemory mem, MemCell[]? memCheck)
+        private static uint[] ReadBackFunc(RetroCore.SystemBus.SystemBus mem, MemCell[]? memCheck)
         {
             if (memCheck == null)
             {

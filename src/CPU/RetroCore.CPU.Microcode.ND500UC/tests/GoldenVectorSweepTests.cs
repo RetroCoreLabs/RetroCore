@@ -280,24 +280,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
 
-        /// <summary>Walks up from the test directory to the sibling functional
-        /// test project's golden-vector folder (repo-relative, like the ND5000
-        /// sweep's VectorDir).</summary>
-        private static string? VectorDir()
-        {
-            DirectoryInfo? d = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
-            while (d != null && !Directory.Exists(Path.Combine(d.FullName, "RetroCore.CPU.ND500.Tests")))
-            {
-                d = d.Parent;
-            }
-            if (d == null)
-            {
-                return null;
-            }
-            string p = Path.Combine(d.FullName, "RetroCore.CPU.ND500.Tests", "TestData", "JsonTests", "Comprehensive");
-            return Directory.Exists(p) ? p : null;
-        }
-
         private static uint RegU(JsonElement regs, string key, uint dflt)
             => regs.ValueKind == JsonValueKind.Object && regs.TryGetProperty(key, out JsonElement e)
                 ? unchecked((uint)e.GetInt64()) : dflt;
@@ -757,13 +739,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [Test]
         public void Sweep_GoldenVectors_ReportAndGate()
         {
-            string? dir = VectorDir();
-            if (dir == null)
-            {
-                Assert.Ignore("golden-vector directory (RetroCore.CPU.ND500.Tests/TestData/JsonTests/Comprehensive) not found");
-                return;
-            }
-
             // Plan item 1.5: start the cross-instance MemData-loss aggregate from zero so the count
             // printed at the end belongs to THIS sweep and not to whatever ran before it in the
             // process. The sweep is the broad measurement the item is waiting for - it exercises the
@@ -782,7 +757,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
             ArrayMicroMemory mem = new ArrayMicroMemory(MemBytes);
 
-            string[] files = Directory.GetFiles(dir, "*.json");
+            // The recorded cases of the ND-500 processor tests, from the test data folder. The test
+            // fails when they are not there: a skipped comparison looks green and proves nothing.
+            string[] files = RetroCore.Testing.TestDataFiles.RequireFiles("Nd500Comprehensive", "*.json");
             Array.Sort(files, StringComparer.OrdinalIgnoreCase);
             var opts = new JsonDocumentOptions { AllowTrailingCommas = true };
 

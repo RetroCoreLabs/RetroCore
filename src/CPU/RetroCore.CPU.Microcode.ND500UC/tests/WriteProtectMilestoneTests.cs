@@ -405,13 +405,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(nd3022.Nd100Memory[MsgBase + 14], Is.EqualTo((ushort)0x24), "micro: TRAPN 44B (PV)");
 
             // ── functional side: same mapping, same read-only capability ──
-            Emulated.HW.Common.Memory.GenericMachineMemory mem =
-                new Emulated.HW.Common.Memory.GenericMachineMemory(1024 * 1024);
-#pragma warning disable CS0618
-            Emulated.HW.Common.Chips.SystemBusAdapter bus = new Emulated.HW.Common.Chips.SystemBusAdapter(mem);
-#pragma warning restore CS0618
+            RetroCore.SystemBus.SystemBus mem = FunctionalMemory.Create(1024 * 1024);
             RetroCore.CPU.ND500.CpuND500 func = new RetroCore.CPU.ND500.CpuND500(
-                new RetroCore.CPU.ND500.Registers(), bus);
+                new RetroCore.CPU.ND500.Registers(), mem);
 
             const uint pstp = 0x80000;
             const uint ptPage = 0x81000 / 2048;
@@ -439,7 +435,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             {
                 for (int i = 0; i < 100; i++)
                 {
-                    func.ExecuteOneClockCycle(false);
+                    func.ExecuteOne();
                     if (func.regs.ST.PV)
                     {
                         break;
@@ -457,7 +453,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             TestContext.Out.WriteLine("write-protect oracle: both sides refused the store and classified PV (44B)");
         }
 
-        private static void WriteBe(Emulated.HW.Common.Memory.GenericMachineMemory mem, uint addr, uint value)
+        private static void WriteBe(RetroCore.SystemBus.SystemBus mem, uint addr, uint value)
         {
             for (int i = 0; i < 4; i++)
             {
@@ -465,7 +461,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             }
         }
 
-        private static uint ReadBe(Emulated.HW.Common.Memory.GenericMachineMemory mem, uint addr)
+        private static uint ReadBe(RetroCore.SystemBus.SystemBus mem, uint addr)
         {
             uint v = 0;
             for (int i = 0; i < 4; i++)

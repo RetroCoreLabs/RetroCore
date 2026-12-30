@@ -10,16 +10,16 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Microcode.ND500UC.Tests
 {
     /// <summary>
-    /// Shared access to the real CONT-STORE-10611 control-store image (copied into
-    /// tests\MC, byte-identical to the ND110Compile round-trip source).
+    /// Shared access to the real CONT-STORE-10611 control-store image, read from the test data
+    /// folder (area Nd500Microcode; byte-identical to the NDMicroAsm round-trip source).
     /// </summary>
     public static class TestImage
     {
         /// <summary>
-        /// Full path to the PACKED18 image in the test output directory.
+        /// Full path to the PACKED18 image in the test data folder; fails the test when it is not there.
         /// </summary>
         public static string Path =>
-            System.IO.Path.Combine(TestContext.CurrentContext.TestDirectory, "MC", "CONT-STORE-10611.DATA");
+            RetroCore.Testing.TestDataFiles.Require("Nd500Microcode", "CONT-STORE-10611.DATA");
 
         /// <summary>
         /// Loads a fresh control store from the image (fresh per call - tests mutate
