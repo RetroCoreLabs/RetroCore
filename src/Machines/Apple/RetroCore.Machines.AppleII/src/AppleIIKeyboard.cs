@@ -30,6 +30,8 @@ namespace RetroCore.Machines.AppleII
     ///          STA $C010      ; clear strobe
     ///          RTS
     /// </code>
+    ///
+    /// <para>Ported from the legacy <c>Emulated.HW\Apple\Keyboard\AppleIIKeyboard.cs</c>, and changed since.</para>
     /// </summary>
     public sealed class AppleIIKeyboard : IMemoryDevice
     {
