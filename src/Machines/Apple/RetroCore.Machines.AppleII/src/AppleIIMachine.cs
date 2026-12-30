@@ -687,6 +687,8 @@ namespace RetroCore.Machines.AppleII
             // The scheduler's own time, not ReadClock: the pictures start again with it at power-on.
             _display.SetCycleSource(() => DeviceScheduler!.CurrentTick);
             _softSwitches.DisplayChanging = _display.CatchUp;
+            _softSwitches.OpenBus = _display.ByteOnTheBus;
+            _softSwitches.Keyboard = _keyboard;
             _softSwitches.VerticalBlanking = () => AppleIIClock.IsVerticalBlanking(DeviceScheduler!.CurrentTick);
 
             // One game port: a joystick on two paddle inputs (PDL0 across, PDL1 up/down), each 0 to

@@ -178,9 +178,9 @@ namespace RetroCore.Machines.AppleII.Tests
                 long cycles = 0;
                 DiskIICard card = new DiskIICard(new byte[256], p6, () => cycles, CpuClockHz);
                 card.MountWoz(image);
-                card.ReadIo(Drive1);
-                card.ReadIo(ReadMode);
-                card.ReadIo(MotorOn);
+                card.ReadIo(Drive1, 0);
+                card.ReadIo(ReadMode, 0);
+                card.ReadIo(MotorOn, 0);
 
                 // One turn is 200 ms; poll every 7 cycles for that long.
                 long end = CpuClockHz / 5;
@@ -190,7 +190,7 @@ namespace RetroCore.Machines.AppleII.Tests
                 while (cycles < end && count < stream.Length)
                 {
                     cycles += 7;
-                    byte value = card.ReadIo(DataShift);
+                    byte value = card.ReadIo(DataShift, 0);
                     bool ready = (value & 0x80) != 0;
                     if (ready && !wasReady)
                     {
@@ -230,9 +230,9 @@ namespace RetroCore.Machines.AppleII.Tests
             long cycles = 0;
             DiskIICard card = new DiskIICard(new byte[256], p6, () => cycles, CpuClockHz);
             card.MountWoz(image);
-            card.ReadIo(Drive1);
-            card.ReadIo(ReadMode);
-            card.ReadIo(MotorOn);
+            card.ReadIo(Drive1, 0);
+            card.ReadIo(ReadMode, 0);
+            card.ReadIo(MotorOn, 0);
 
             // Poll the data register every 7 cycles, as LDA $C0EC,X / BPL does, and keep each byte
             // the moment its top bit comes up.
@@ -242,7 +242,7 @@ namespace RetroCore.Machines.AppleII.Tests
             while (count < stream.Length)
             {
                 cycles += 7;
-                byte value = card.ReadIo(DataShift);
+                byte value = card.ReadIo(DataShift, 0);
                 bool ready = (value & 0x80) != 0;
                 if (ready && !wasReady)
                 {
@@ -294,20 +294,20 @@ namespace RetroCore.Machines.AppleII.Tests
             long cycles = 0;
             DiskIICard card = new DiskIICard(new byte[256], p6, () => cycles, CpuClockHz);
             card.MountWoz(image);
-            card.ReadIo(Drive1);
-            card.ReadIo(ReadMode);
-            card.ReadIo(MotorOn);
+            card.ReadIo(Drive1, 0);
+            card.ReadIo(ReadMode, 0);
+            card.ReadIo(MotorOn, 0);
             cycles += 1000;
-            card.ReadIo(MotorOff);
+            card.ReadIo(MotorOff, 0);
 
             cycles += CpuClockHz / 2;
-            card.ReadIo(DataShift);
+            card.ReadIo(DataShift, 0);
             int halfSecond = card.WozDrive!.BitPosition;
             cycles += CpuClockHz;
-            card.ReadIo(DataShift);
+            card.ReadIo(DataShift, 0);
             int later = card.WozDrive.BitPosition;
             cycles += CpuClockHz;
-            card.ReadIo(DataShift);
+            card.ReadIo(DataShift, 0);
 
             Assert.That(card.MotorOn, Is.False, "the switch is off at once");
             Assert.That(later, Is.Not.EqualTo(halfSecond), "the disk turns on until one second after the switch");
@@ -328,23 +328,23 @@ namespace RetroCore.Machines.AppleII.Tests
             // where the state machine keeps stepping round its states, so a wrong number of clocks
             // shows up in the state (sense write protect would settle at $FF and hide it).
             const byte WriteMode = 15;
-            everyCycle.ReadIo(WriteMode);
-            oneGap.ReadIo(WriteMode);
+            everyCycle.ReadIo(WriteMode, 0);
+            oneGap.ReadIo(WriteMode, 0);
 
             const long Gap = 123457;
             for (long i = 0; i < Gap; i++)
             {
                 slowCycles++;
-                everyCycle.ReadIo(0);   // phase 0 off: changes nothing but runs the sequencer
+                everyCycle.ReadIo(0, 0);   // phase 0 off: changes nothing but runs the sequencer
             }
             fastCycles += Gap;
-            oneGap.ReadIo(0);
+            oneGap.ReadIo(0, 0);
 
             Assert.That(oneGap.Sequencer!.State, Is.EqualTo(everyCycle.Sequencer!.State));
             Assert.That(oneGap.Sequencer.Register, Is.EqualTo(everyCycle.Sequencer.Register));
             int stateNow = everyCycle.Sequencer.State;
             slowCycles++;
-            everyCycle.ReadIo(0);
+            everyCycle.ReadIo(0, 0);
             Assert.That(everyCycle.Sequencer.State, Is.Not.EqualTo(stateNow), "write mode keeps the state moving, so the check above means something");
         }
 

@@ -75,11 +75,13 @@ namespace RetroCore.Machines.AppleII
 
         /// <summary>Read a slot device-I/O byte in <c>$C090-$C0FF</c>.</summary>
         /// <param name="address">Full bus address (low byte <c>$90-$FF</c>).</param>
-        public byte ReadDeviceIo(uint address)
+        /// <param name="openBus">The byte that is read when no card answers.</param>
+        /// <returns>The byte.</returns>
+        public byte ReadDeviceIo(uint address, byte openBus)
         {
             int slot = (int)((address >> 4) & 0x0F) - 8;   // $9x→1 … $Fx→7
             IAppleIICard? card = CardInSlot(slot);
-            return card != null ? card.ReadIo((byte)(address & 0x0F)) : (byte)0;
+            return card != null ? card.ReadIo((byte)(address & 0x0F), openBus) : openBus;
         }
 
         /// <summary>
@@ -114,13 +116,14 @@ namespace RetroCore.Machines.AppleII
         /// <c>$CFFF</c> releases the expansion window.
         /// </summary>
         /// <param name="address">Full bus address in <c>$C100-$CFFF</c>.</param>
-        /// <returns>The ROM byte, or 0 when no card / no ROM serves it.</returns>
-        public byte ReadRom(uint address)
+        /// <param name="openBus">The byte that is read when no card answers.</param>
+        /// <returns>The byte.</returns>
+        public byte ReadRom(uint address, byte openBus)
         {
             // $CFFF releases the shared window; touching a slot's own page claims it.
             if (address == 0xCFFF) ReleaseExpansionRom();
             else if (address < 0xC800) _expansionSlot = (int)((address >> 8) & 0x07);
-            return PeekRom(address);
+            return PeekRom(address, openBus);
         }
 
         /// <summary>
@@ -136,25 +139,28 @@ namespace RetroCore.Machines.AppleII
         /// <param name="address">
         /// Full bus address in $C100-$CFFF.
         /// </param>
+        /// <param name="openBus">
+        /// The byte that is read when no card answers.
+        /// </param>
         /// <returns>
-        /// The ROM byte, or 0 when no card serves it.
+        /// The byte.
         /// </returns>
-        public byte PeekRom(uint address)
+        public byte PeekRom(uint address, byte openBus)
         {
-            if (address == 0xCFFF) return 0;
+            if (address == 0xCFFF) return openBus;
             if (address >= 0xC800)
             {
                 IAppleIICard? exp = CardInSlot(_expansionSlot);
                 byte[]? rom = exp?.ExpansionRom;
                 uint off = address - 0xC800;
-                return (rom != null && off < rom.Length) ? rom[off] : (byte)0;
+                return (rom != null && off < rom.Length) ? rom[off] : openBus;
             }
 
             // Per-slot 256-byte ROM at $Cn00.
             int slot = (int)((address >> 8) & 0x07);   // $C1xx→1 … $C7xx→7
             IAppleIICard? card = CardInSlot(slot);
             byte[]? slotRom = card?.SlotRom;
-            return slotRom != null ? slotRom[address & 0xFF] : (byte)0;
+            return slotRom != null ? slotRom[address & 0xFF] : openBus;
         }
     }
 }

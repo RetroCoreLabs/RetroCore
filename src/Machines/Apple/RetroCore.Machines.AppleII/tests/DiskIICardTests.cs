@@ -59,7 +59,7 @@ namespace RetroCore.Machines.AppleII.Tests
             while (n < count)
             {
                 _cycles += 7;
-                byte value = card.ReadIo(DATA);
+                byte value = card.ReadIo(DATA, 0);
                 bool ready = (value & 0x80) != 0;
                 if (ready && !wasReady)
                 {
@@ -89,9 +89,9 @@ namespace RetroCore.Machines.AppleII.Tests
         {
             DiskIICard card = new DiskIICard(FakeBootRom());
             Assert.That(card.Track, Is.EqualTo(0));
-            card.ReadIo(PHASE1_ON);   // half-track 0 → 1
-            card.ReadIo(PHASE2_ON);   // between the two magnets
-            card.ReadIo(PHASE1_OFF);  // half-track 2 = track 1
+            card.ReadIo(PHASE1_ON, 0);   // half-track 0 → 1
+            card.ReadIo(PHASE2_ON, 0);   // between the two magnets
+            card.ReadIo(PHASE1_OFF, 0);  // half-track 2 = track 1
             Assert.That(card.HalfTrack, Is.EqualTo(2));
             Assert.That(card.Track, Is.EqualTo(1));
         }
@@ -106,14 +106,14 @@ namespace RetroCore.Machines.AppleII.Tests
         {
             DiskIICard card = new DiskIICard(FakeBootRom());
 
-            card.ReadIo(PHASE1_ON);
+            card.ReadIo(PHASE1_ON, 0);
             Assert.That(card.QuarterTrack, Is.EqualTo(2), "track 0.50");
-            card.ReadIo(PHASE2_ON);
+            card.ReadIo(PHASE2_ON, 0);
             Assert.That(card.QuarterTrack, Is.EqualTo(3), "track 0.75");
-            card.ReadIo(PHASE2_OFF);
+            card.ReadIo(PHASE2_OFF, 0);
             Assert.That(card.QuarterTrack, Is.EqualTo(2), "back to the magnet that is left");
-            card.ReadIo(PHASE1_OFF);
-            card.ReadIo(PHASE3_ON);
+            card.ReadIo(PHASE1_OFF, 0);
+            card.ReadIo(PHASE3_ON, 0);
             Assert.That(card.QuarterTrack, Is.EqualTo(2), "magnet 3 is as far up as down");
         }
 
@@ -122,8 +122,8 @@ namespace RetroCore.Machines.AppleII.Tests
         {
             DiskIICard card = RealCard();
             card.MountDisk(FakeDisk(), prodosOrder: false);
-            card.ReadIo(READMODE);
-            card.ReadIo(DRIVE1);
+            card.ReadIo(READMODE, 0);
+            card.ReadIo(DRIVE1, 0);
 
             // Motor never started, so the disk stands still and no read pulses reach the
             // sequencer. The data register then holds one value (the PROM leaves $80 there with
@@ -134,7 +134,7 @@ namespace RetroCore.Machines.AppleII.Tests
             for (int i = 0; i < 60_000; i++)
             {
                 _cycles += 7;
-                bool now = (card.ReadIo(DATA) & 0x80) != 0;
+                bool now = (card.ReadIo(DATA, 0) & 0x80) != 0;
                 if (now && !wasReady)
                 {
                     ready++;
@@ -190,13 +190,13 @@ namespace RetroCore.Machines.AppleII.Tests
             bool last = false;
             card.MotorChanged += on => { events++; last = on; };
 
-            card.ReadIo(MOTOR_ON);     // off → on : 1 event
-            card.ReadIo(MOTOR_ON);     // on → on  : no event
+            card.ReadIo(MOTOR_ON, 0);     // off → on : 1 event
+            card.ReadIo(MOTOR_ON, 0);     // on → on  : no event
             Assert.That(events, Is.EqualTo(1));
             Assert.That(last, Is.True);
 
             const byte MOTOR_OFF = 8;
-            card.ReadIo(MOTOR_OFF);    // on → off : 1 event
+            card.ReadIo(MOTOR_OFF, 0);    // on → off : 1 event
             Assert.That(events, Is.EqualTo(2));
             Assert.That(last, Is.False);
         }
@@ -206,9 +206,9 @@ namespace RetroCore.Machines.AppleII.Tests
         {
             DiskIICard card = RealCard();
             card.MountDisk(FakeDisk(), prodosOrder: false);
-            card.ReadIo(MOTOR_ON);
-            card.ReadIo(DRIVE1);
-            card.ReadIo(READMODE);
+            card.ReadIo(MOTOR_ON, 0);
+            card.ReadIo(DRIVE1, 0);
+            card.ReadIo(READMODE, 0);
 
             // The sequencer builds the bytes off the turning disk.
             byte[] nibbles = ReadBytes(card, 2000);
@@ -238,14 +238,14 @@ namespace RetroCore.Machines.AppleII.Tests
         {
             DiskIICard card = RealCard();
             card.MountDisk(FakeDisk(), prodosOrder: false);
-            card.ReadIo(MOTOR_ON);
-            card.ReadIo(DRIVE1);
-            card.ReadIo(READMODE);
+            card.ReadIo(MOTOR_ON, 0);
+            card.ReadIo(DRIVE1, 0);
+            card.ReadIo(READMODE, 0);
 
             // Step to track 1 and confirm an address field decodes track = 1.
-            card.ReadIo(PHASE1_ON);
-            card.ReadIo(PHASE2_ON);
-            card.ReadIo(PHASE1_OFF);
+            card.ReadIo(PHASE1_ON, 0);
+            card.ReadIo(PHASE2_ON, 0);
+            card.ReadIo(PHASE1_OFF, 0);
             Assert.That(card.Track, Is.EqualTo(1));
 
             byte[] win = ReadBytes(card, 2000);

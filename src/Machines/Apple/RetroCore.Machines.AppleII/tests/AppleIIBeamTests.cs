@@ -105,6 +105,61 @@ namespace RetroCore.Machines.AppleII.Tests
             Assert.That(ColorsOfTheLastTextRow(machine), Is.EquivalentTo(new[] { Black, 0xFFFFFFFF }));
         }
 
+        /// <summary>
+        /// A read that nothing answers gives the byte the display reads in that cycle, also in the blank cycles
+        /// (Sather, "Understanding the Apple II", chapter 5: "Reading Video Data From a Program" and the maps of
+        /// the scanned memory; "Understanding the Apple IIe", appendix, "Differences": the //e reads the shown page
+        /// in the blank cycles, a ][ $1000 above it).
+        /// </summary>
+        [TestCase(AppleIIModel.AppleIIPlus, 0, 25, 0x0400)]
+        [TestCase(AppleIIModel.AppleIIPlus, 0, 64, 0x0427)]
+        [TestCase(AppleIIModel.AppleIIPlus, 8, 25, 0x0480)]
+        [TestCase(AppleIIModel.AppleIIPlus, 64, 30, 0x042D)]
+        [TestCase(AppleIIModel.AppleIIPlus, 0, 24, 0x147F)]
+        [TestCase(AppleIIModel.AppleIIPlus, 0, 0, 0x1468)]
+        [TestCase(AppleIIModel.AppleIIPlus, 0, 1, 0x1468)]
+        [TestCase(AppleIIModel.AppleIIPlus, 192, 25, 0x0478)]
+        [TestCase(AppleIIModel.AppleIIPlus, 256, 25, 0x07F8)]
+        [TestCase(AppleIIModel.AppleIIe, 0, 25, 0x0400)]
+        [TestCase(AppleIIModel.AppleIIe, 0, 24, 0x047F)]
+        public void AnAddressThatNothingAnswers_ReadsTheByteOfTheDisplay(AppleIIModel model, int line, int cycle, int address)
+        {
+            AppleIIMachine machine = new AppleIIMachine(model);
+            machine.Memory.MainRam[address] = 0x5A;
+            GoTo(machine, line, cycle);
+
+            Assert.That(machine.Bus.ReadMemory(0xC051), Is.EqualTo(0x5A), "a switch of the display");
+            Assert.That(machine.Bus.ReadMemory(0xC0D0), Is.EqualTo(0x5A), "an empty slot");
+            Assert.That(machine.Bus.ReadMemory(0xC061), Is.EqualTo(0x5A), "a button that is not pressed: bit 7 is 0");
+        }
+
+        /// <summary>The same in high resolution: page 1, line 1, and the text rows of mixed mode.</summary>
+        [TestCase(1, 25, 0x2400)]
+        [TestCase(159, 64, 0x3DF7)]
+        [TestCase(160, 25, 0x0650)]
+        public void InHighResolution_TheByteOfTheDisplayIsOfThatPage(int line, int cycle, int address)
+        {
+            AppleIIMachine machine = new AppleIIMachine(AppleIIModel.AppleIIPlus);
+            machine.Bus.ReadMemory(0xC050);
+            machine.Bus.ReadMemory(0xC053);
+            machine.Bus.ReadMemory(0xC057);
+            machine.Memory.MainRam[address] = 0x5A;
+            GoTo(machine, line, cycle);
+
+            Assert.That(machine.Bus.ReadMemory(0xC058), Is.EqualTo(0x5A));
+        }
+
+        /// <summary>On a //e the character of the keyboard is in the low bits of $C010-$C01F.</summary>
+        [Test]
+        public void StatusOfTheIIe_HasTheKeyboardCharacterInTheLowBits()
+        {
+            AppleIIMachine machine = new AppleIIMachine(AppleIIModel.AppleIIe);
+            machine.Keyboard.SetKeyboardInput((byte)'Q');
+
+            Assert.That(machine.Bus.ReadMemory(0xC01A), Is.EqualTo(0x80 | 'Q'), "text is on");
+            Assert.That(machine.Bus.ReadMemory(0xC01B), Is.EqualTo('Q'), "mixed is off");
+        }
+
         private static System.Collections.Generic.HashSet<uint> ColorsOfTheLastTextRow(AppleIIMachine machine)
         {
             var colors = new System.Collections.Generic.HashSet<uint>();

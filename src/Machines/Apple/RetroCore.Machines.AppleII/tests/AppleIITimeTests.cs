@@ -88,7 +88,7 @@ namespace RetroCore.Machines.AppleII.Tests
             public byte[]? SlotRom => null;
             public byte[]? ExpansionRom => null;
 
-            public byte ReadIo(byte reg)
+            public byte ReadIo(byte reg, byte openBus)
             {
                 ReadAt = _machine.DeviceScheduler!.CurrentTick;
                 return 0;

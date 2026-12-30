@@ -40,8 +40,8 @@ namespace RetroCore.Machines.AppleII.Tests
                 ExpansionRom = exp;
             }
 
-            public byte ReadIo(byte reg) => (byte)(0xA0 | reg);
-            public byte PeekIo(byte reg) => ReadIo(reg);
+            public byte ReadIo(byte reg, byte openBus) => (byte)(0xA0 | reg);
+            public byte PeekIo(byte reg) => ReadIo(reg, 0);
             public void WriteIo(byte reg, byte value) { LastWriteReg = reg; LastWriteValue = value; }
             public void Reset() => ResetCount++;
         }

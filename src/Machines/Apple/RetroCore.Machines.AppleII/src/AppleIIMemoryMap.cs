@@ -285,7 +285,8 @@ namespace RetroCore.Machines.AppleII
             else if (SlotManager != null)
             {
                 // Slot space ($C100-$CFFF): the installed cards.
-                value = peek ? SlotManager.PeekRom(address) : SlotManager.ReadRom(address);
+                byte openBus = _sw.ByteOnTheBus();
+                value = peek ? SlotManager.PeekRom(address, openBus) : SlotManager.ReadRom(address, openBus);
             }
             else
             {

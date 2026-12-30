@@ -28,7 +28,7 @@ namespace RetroCore.Machines.AppleII.Tests
             public string Name => "counting card";
             public byte[]? SlotRom { get; } = new byte[256];
             public byte[]? ExpansionRom { get; } = new byte[2048];
-            public byte ReadIo(byte reg) { Reads++; return 0xAA; }
+            public byte ReadIo(byte reg, byte openBus) { Reads++; return 0xAA; }
             public byte PeekIo(byte reg) => 0x55;
             public void WriteIo(byte reg, byte value) { }
             public void Reset() { }

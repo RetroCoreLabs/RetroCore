@@ -324,9 +324,9 @@ namespace RetroCore.Machines.AppleII.Tests
                 AppleIIPlusMachine m2 = new AppleIIPlusMachine();
                 m2.LoadDisk(image, prodosOrder: false);
                 DiskIICard c2 = (DiskIICard)m2.Slots.CardInSlot(6)!;
-                c2.ReadIo(9); c2.ReadIo(10); c2.ReadIo(14);   // motor on, drive1, read mode
+                c2.ReadIo(9, 0); c2.ReadIo(10, 0); c2.ReadIo(14, 0);   // motor on, drive1, read mode
                 byte[] str = new byte[7000];
-                for (int i = 0; i < str.Length; i++) str[i] = c2.ReadIo(12);
+                for (int i = 0; i < str.Length; i++) str[i] = c2.ReadIo(12, 0);
                 int q = 0; while (q + 3 < str.Length && !(str[q] == 0xD5 && str[q + 1] == 0xAA && str[q + 2] == 0xAD)) q++;
                 q += 3;
                 byte[] d2 = new byte[256];

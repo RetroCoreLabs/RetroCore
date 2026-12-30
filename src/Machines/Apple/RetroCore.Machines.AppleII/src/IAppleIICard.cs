@@ -40,8 +40,9 @@ namespace RetroCore.Machines.AppleII
 
         /// <summary>Read one of the card's 16 device-I/O registers (<c>$C0n0 + reg</c>).</summary>
         /// <param name="reg">Register index 0..15.</param>
-        /// <returns>The byte the card drives onto the bus.</returns>
-        byte ReadIo(byte reg);
+        /// <param name="openBus">The byte that is on the bus when nothing answers. A card gives it back for a register, or the bits of one, that it does not drive.</param>
+        /// <returns>The byte the CPU reads.</returns>
+        byte ReadIo(byte reg, byte openBus);
 
         /// <summary>
         /// Reads one of the card's 16 device-I/O registers for a debugger. On this bus a read works a

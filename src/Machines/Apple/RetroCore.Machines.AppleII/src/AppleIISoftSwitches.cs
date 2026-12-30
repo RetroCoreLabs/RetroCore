@@ -83,9 +83,9 @@ namespace RetroCore.Machines.AppleII
             if (reg >= 0x7E && reg <= 0x7F) return ReadDoubleHighResSwitch(reg);
 
             // $C011-$C01F and $C060-$C06F only report. Every other address of the page works a switch
-            // when it is read and gives 0 (see Read).
+            // when it is read and answers nothing (see Read).
             bool reports = (reg >= 0x11 && reg <= 0x1F) || (reg >= 0x60 && reg <= 0x6F);
-            return reports ? Read(address) : (byte)0;
+            return reports ? Read(address) : ByteOnTheBus();
         }
 
         /// <inheritdoc/>
@@ -197,6 +197,31 @@ namespace RetroCore.Machines.AppleII
         /// the register says that the picture is being shown.
         /// </summary>
         public VerticalBlankingState? VerticalBlanking { get; set; }
+
+        /// <summary>
+        /// Gives the byte that is on the data bus when nothing answers the CPU.
+        /// </summary>
+        /// <returns>The byte.</returns>
+        public delegate byte OpenBusByte();
+
+        /// <summary>
+        /// Gets or sets where the byte of an address that nothing answers comes from: the one the display has just
+        /// read. The machine sets it; without it such a read gives 0.
+        /// </summary>
+        public OpenBusByte? OpenBus { get; set; }
+
+        /// <summary>
+        /// Gets or sets the keyboard, whose character is in the low seven bits of every read of $C000-$C01F of a
+        /// //e ("Understanding the Apple IIe", chapter 7).
+        /// </summary>
+        public AppleIIKeyboard? Keyboard { get; set; }
+
+        /// <summary>The byte a read gets when nothing answers it.</summary>
+        /// <returns>The byte.</returns>
+        public byte ByteOnTheBus() => OpenBus?.Invoke() ?? 0;
+
+        // An input that drives bit 7 only.
+        private byte WithBit7(bool on) => (byte)((ByteOnTheBus() & 0x7F) | (on ? 0x80 : 0));
 
         /// <summary>
         /// Something the picture is made of is about to change: a switch, or a byte of a display page.
@@ -406,12 +431,13 @@ namespace RetroCore.Machines.AppleII
         /// Bus-facing read. Behaviour depends on the register:
         /// <list type="bullet">
         ///   <item><description><c>$C010..$C01F</c>: status register. Returns bit 7 = current switch state, does NOT toggle.</description></item>
-        ///   <item><description><c>$C050..$C057</c>, <c>$C058..$C05F</c>: video / annunciator toggles. Read acts like a write — flips the switch. Returns 0.</description></item>
+        ///   <item><description><c>$C050..$C057</c>, <c>$C058..$C05F</c>: video / annunciator toggles. Read acts like a write — flips the switch. Nothing answers.</description></item>
         ///   <item><description><c>$C061..$C063</c>: push buttons PB0-PB2, bit 7 = 1 while held; <c>$C064..$C067</c>: paddle timers PDL0-PDL3, bit 7 = 1 while running; <c>$C060</c>: cassette input.</description></item>
         ///   <item><description><c>$C070..$C07F</c>: fires the four paddle timers (any access). On a //e <c>$C07E</c> and <c>$C07F</c> return IOUDIS and DHIRES.</description></item>
         ///   <item><description><c>$C080..$C08F</c>: Language Card state machine — reads drive the LC state.</description></item>
-        ///   <item><description>Anything else: returns 0.</description></item>
         /// </list>
+        /// <para>Where nothing answers, and for the bits an input does not drive, the read gets the byte the display
+        /// has just read (<see cref="OpenBus"/>).</para>
         /// </summary>
         public byte Read(uint address)
         {
@@ -423,49 +449,48 @@ namespace RetroCore.Machines.AppleII
 
             if (reg >= 0x11 && reg <= 0x1F)
             {
-                // IIe status register. On the original ][ / ][+ these addresses
-                // don't decode to anything — the data bus floats (we return 0).
-                return IIeMemoryManagement ? ReadStatus(reg) : (byte)0;
+                // The status registers of a //e. A ][ has the keyboard strobe there.
+                return IIeMemoryManagement ? ReadStatus(reg) : ByteOnTheBus();
             }
 
             // $C020..$C02F — TAPEOUT: each access flips the cassette output line.
             if (reg >= 0x20 && reg <= 0x2F)
             {
                 Cassette?.ToggleOutput();
-                return 0;
+                return ByteOnTheBus();
             }
 
             // $C030 — speaker toggle. Real silicon flips the cone on every
-            // access (read OR write); the value returned is undefined /
-            // floating bus (0 here).
+            // access (read OR write).
             if (IsSpeaker(reg))
             {
                 Speaker?.Click();
-                return 0;
+                return ByteOnTheBus();
             }
 
             // $C060 — TAPEIN: bit 7 = cassette input line level.
             if (reg == 0x60)
             {
-                return Cassette?.ReadInput() ?? 0;
+                return WithBit7(Cassette != null && Cassette.ReadInput() != 0);
             }
 
             if (reg >= 0x50 && reg <= 0x5F)
             {
                 ToggleVideoAnnunciator(reg);
-                return 0;
+                return ByteOnTheBus();
             }
 
             if (reg >= 0x80 && reg <= 0x8F)
             {
                 ApplyLanguageCard(reg, isRead: true);
-                return 0;
+                return ByteOnTheBus();
             }
 
             // $C090..$C0FF — peripheral-slot device I/O (slots 1-7).
             if (reg >= 0x90)
             {
-                return SlotManager != null ? SlotManager.ReadDeviceIo(address) : (byte)0;
+                byte openBus = ByteOnTheBus();
+                return SlotManager != null ? SlotManager.ReadDeviceIo(address, openBus) : openBus;
             }
 
             // $C070 (and its $C07x mirror) — PTRIG: trigger the paddle 558 timers.
@@ -478,9 +503,9 @@ namespace RetroCore.Machines.AppleII
             // $C061..$C063 — game pushbuttons 0/1/2. Bit 7 high = pressed. PB0/PB1
             // mirror the Open-Apple / Solid-Apple keys; all three are also driven
             // by host joystick/gamepad buttons.
-            if (reg == 0x61) return (byte)((OpenAppleDown || _joyButton0) ? 0x80 : 0x00);
-            if (reg == 0x62) return (byte)((SolidAppleDown || _joyButton1) ? 0x80 : 0x00);
-            if (reg == 0x63) return (byte)(_joyButton2 ? 0x80 : 0x00);
+            if (reg == 0x61) return WithBit7(OpenAppleDown || _joyButton0);
+            if (reg == 0x62) return WithBit7(SolidAppleDown || _joyButton1);
+            if (reg == 0x63) return WithBit7(_joyButton2);
 
             // $C064..$C067 — PADDL0..3 analog reads. After PTRIG ($C070) the 558
             // one-shot holds bit 7 high for a time proportional to the paddle
@@ -489,11 +514,10 @@ namespace RetroCore.Machines.AppleII
             if (reg >= 0x64 && reg <= 0x67)
             {
                 int p = (int)(reg - 0x64);
-                return (byte)(_paddleTimer.IsRunning(p) ? 0x80 : 0x00);
+                return WithBit7(_paddleTimer.IsRunning(p));
             }
 
-            // Other $C060..$C06F reads (cassette input $C060, etc.) — idle.
-            return 0;
+            return ByteOnTheBus();
         }
 
         // The board of a ][ selects the speaker for the whole group $C030-$C03F (Apple II Reference Manual,
@@ -566,8 +590,7 @@ namespace RetroCore.Machines.AppleII
 
         // ── $C010..$C01F: STATUS REGISTER READS ──────────────────────────────
         //
-        // These return bit 7 = current switch state. bit 6..0 = floating bus
-        // data (we just return 0).
+        // Bit 7 is the switch, the others are the character of the keyboard.
         //
         private byte ReadStatus(uint reg)
         {
@@ -592,7 +615,7 @@ namespace RetroCore.Machines.AppleII
                 0x1F => _col80,
                 _ => false,
             };
-            return (byte)(bit7 ? 0x80 : 0x00);
+            return (byte)((bit7 ? 0x80 : 0x00) | (Keyboard != null ? Keyboard.KeyboardRegister & 0x7F : 0));
         }
 
         // ── $C000..$C00F: CONTROL WRITES ─────────────────────────────────────
@@ -660,8 +683,8 @@ namespace RetroCore.Machines.AppleII
         // Technical Reference Manual, page 29.
         private byte ReadDoubleHighResSwitch(uint reg)
         {
-            bool bit7 = reg == 0x7E ? !_iouDis : reg == 0x7F && _dhires;
-            return IIeMemoryManagement && bit7 ? (byte)0x80 : (byte)0x00;
+            if (!IIeMemoryManagement || reg < 0x7E) return ByteOnTheBus();
+            return WithBit7(reg == 0x7E ? !_iouDis : _dhires);
         }
 
         // ── $C080..$C08F: LANGUAGE CARD STATE MACHINE ────────────────────────

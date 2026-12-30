@@ -70,8 +70,13 @@ namespace RetroCore.Machines.AppleII
         public void SetCpuCycleSource(System.Func<long> cycles) => _cpuCycles = cycles;
 
         // Bit 7 of $C010: "1 if a key is down, and 0 if no key is down" (Apple IIe Technical Reference Manual,
-        // page 12). The ][ has only the strobe there.
-        private byte ReadAnyKeyDown() => AnyKeyDown && !HasWholeGroups ? (byte)0x80 : (byte)0x00;
+        // page 12), with the character in the other bits ("Understanding the Apple IIe", chapter 7). The ][ has
+        // only the strobe there and answers nothing.
+        private byte ReadAnyKeyDown()
+        {
+            if (HasWholeGroups) return SoftSwitches!.ByteOnTheBus();
+            return (byte)((_keyboardRegister & 0x7F) | (AnyKeyDown ? 0x80 : 0x00));
+        }
 
         /// <summary>
         /// When <c>true</c> the encoder delivers lowercase letters (//e and

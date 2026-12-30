@@ -241,7 +241,12 @@ namespace RetroCore.Machines.AppleII
         }
 
         /// <inheritdoc/>
-        public byte ReadIo(byte reg) => Access(reg, isWrite: false, 0);
+        public byte ReadIo(byte reg, byte openBus)
+        {
+            byte register = Access(reg, isWrite: false, 0);
+            // Address line 0 low puts the data register on the bus.
+            return (reg & 1) == 0 ? register : openBus;
+        }
 
         /// <inheritdoc/>
         /// <remarks>
