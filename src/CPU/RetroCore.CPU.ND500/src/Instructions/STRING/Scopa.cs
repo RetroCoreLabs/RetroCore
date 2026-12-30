@@ -86,6 +86,16 @@ namespace RetroCore.CPU.ND500
             uint index1 = regs.I1;
             uint index2 = regs.I2;
 
+            // A string addressed outside its length is all pad (its pointer stays), but it is
+            // reported: ND-05.009.4 14.12 and 14.13, "a descriptor range trap condition arises".
+            bool outside1 = index1 >= source1Desc.ElementCount;
+            bool outside2 = index2 >= source2Desc.ElementCount;
+            if (StringOutsideStops(outside1 || outside2,
+                    outside1 ? source1DescAddress : source2DescAddress, outside1 ? (byte)1 : (byte)2,
+                    outside1 ? index1 : index2,
+                    outside1 ? source1Desc.ElementCount : source2Desc.ElementCount))
+                return;
+
             bool stringsEqual = true;
             bool source1Less = false;
 

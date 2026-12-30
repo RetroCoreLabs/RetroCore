@@ -74,14 +74,34 @@ namespace RetroCore.CPU.ND500
             uint stringDescAddress = GetDescriptorAddress(fi.Operands[0]);
             uint mode = (uint)ReadOperandValue(fi.Operands[1], fi.DataType, fi.DataWidth) & 0xFF;
 
+            var stringDesc = StringDescriptor.LoadFromMemory(cpu, stringDescAddress);
+
+            // ND-05.009.4 14.1: a string addressed outside its length gives a descriptor range trap
+            // condition; the loop below then finds nothing and the instruction ends with K=1.
+            bool outside = regs.I1 >= stringDesc.ElementCount;
+            if (StringOutsideStops(outside, stringDescAddress, 1, regs.I1, stringDesc.ElementCount))
+                return;
+
             // Manual: "<mode> in 0..3, any other value -> illegal operand value trap".
-            if (mode > 3)
+            // The control store leaves at 004624B when the string is empty, before 004634B tests
+            // the mode, so an empty string never reports an illegal mode.
+            if (!outside && mode > 3)
             {
+                bool iovEnabled = cpu.IsIgnorableTrapEnabled((ulong)CpuND500.TrapCondition.IOV);
                 cpu.RaiseTrap(CpuND500.TrapCondition.IOV, regs.PC, 0, "SSPAR illegal parity mode");
+                // Trap not enabled: nothing is written, I1 stays, and the one terminating
+                // condition of 14.19 holds, K=1. The other data status bits are cleared: word
+                // 004742B saves the status of the constant 2.
+                if (!iovEnabled)
+                {
+                    regs.ST.K = true;
+                    regs.ST.Z = false;
+                    regs.ST.S = false;
+                    regs.ST.C = false;
+                    regs.ST.O = false;
+                }
                 return;
             }
-
-            var stringDesc = StringDescriptor.LoadFromMemory(cpu, stringDescAddress);
 
             // "parity according to <mode> -> bit 7 of S(I1); I1 + 1 -> I1" from I1 to end.
             uint index = regs.I1;
