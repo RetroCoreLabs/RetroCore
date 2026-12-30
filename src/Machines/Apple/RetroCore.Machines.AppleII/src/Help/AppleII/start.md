@@ -29,6 +29,11 @@ This model starts in the monitor, with the `*` sign. Ctrl+B and Enter start BASI
 BASIC is ready at once, with the `]` sign.
 <!--end-->
 
+## The monitor
+
+The option "monitor" in the settings of the machine: a colour monitor, or one that is black and white, green or amber. Text in
+80 columns is easiest to read on the last three.
+
 ## Keys
 
 | Apple | PC |

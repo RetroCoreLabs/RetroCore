@@ -7,6 +7,7 @@
 
 using NUnit.Framework;
 using RetroCore.Chips.Commodore.Bus;
+using RetroCore.Chips.Commodore.Denise;
 
 namespace RetroCore.Chips.Commodore.Tests
 {
@@ -97,6 +98,38 @@ namespace RetroCore.Chips.Commodore.Tests
             // Lisa shows it one high resolution dot later (not in the Commodore documents).
             Assert.That(ChipSet.Dot(picture, Line, (2 * H) - 8, 0), Is.EqualTo(_advanced ? Black : Red));
             Assert.That(ChipSet.Dot(picture, Line, (2 * H) - 8, 1), Is.EqualTo(Red));
+        }
+
+        // A demo does this. The row of the short picture is the last one of the buffer, with no room for a second.
+        [Test]
+        public void InterlaceOff_OnTheLastLineOfAShortPicture_KeepsTheLineInItsRow()
+        {
+            ChipSet set = Screen(0x0204);
+            do set.RunTo(311, 0x80);
+            while (set.Agnus.Beam.LongFrame);
+            set.Set(AmigaRegister.COLOR00, 0xF00);
+            set.Set(AmigaRegister.BPLCON0, 0x0200);
+            _ = set.Denise.HasNewFrame;
+            set.Clock(227);
+            Assert.That(set.Denise.HasNewFrame, Is.True);
+            uint[] picture = set.Denise.GetDisplayBuffer()!;
+            Assert.That(picture[picture.Length - 100], Is.EqualTo(Red));
+        }
+
+        [Test]
+        public void InterlaceOn_InTheMiddleOfALine_StillFillsBothRowsOfTheLine()
+        {
+            ChipSet set = Screen(0x0200);
+            set.RunTo(Line - 1, 0x10);
+            set.Set(AmigaRegister.COLOR00, 0xF00);
+            set.RunTo(Line, 0x80);
+            set.Set(AmigaRegister.BPLCON0, 0x0204);
+            _ = set.Denise.HasNewFrame;
+            while (!set.Denise.HasNewFrame) set.Clock();
+            uint[] picture = set.Denise.GetDisplayBuffer()!;
+            int row = (Line - DeniseBase.FirstPictureLine) * 2;
+            Assert.That(picture[(row * DeniseBase.PictureWidth) + 200], Is.EqualTo(Red));
+            Assert.That(picture[((row + 1) * DeniseBase.PictureWidth) + 200], Is.EqualTo(Red));
         }
 
         // What a slot of the processor shows must be the same as a slot of the copper with the same count.

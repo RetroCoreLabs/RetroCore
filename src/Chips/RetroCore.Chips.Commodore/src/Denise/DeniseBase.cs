@@ -76,6 +76,10 @@ namespace RetroCore.Chips.Commodore.Denise
         private int _planeCount;
         private int _row;
 
+        // The line fills two rows. Decided where the line starts, as the row is: a program can switch interlace
+        // in the middle of a line, and the second row of the last line would be behind the end of the picture.
+        private bool _fillsTwoRows;
+
         // The one register write that still has to take effect, and the count in which it came. A slot
         // carries one word, so there is never more than one.
         private bool _late;
@@ -300,12 +304,13 @@ namespace RetroCore.Chips.Commodore.Denise
             }
             // The long picture holds the upper line of each pair.
             _row = (line << 1) + (_beam.Interlace && !_beam.LongFrame ? 1 : 0);
+            _fillsTwoRows = !_beam.Interlace;
         }
 
         private void FinishRow()
         {
             if (_row < 0) return;
-            if (!_beam.Interlace) Array.Copy(_drawing, _row * PictureWidth, _drawing, (_row + 1) * PictureWidth, PictureWidth);
+            if (_fillsTwoRows) Array.Copy(_drawing, _row * PictureWidth, _drawing, (_row + 1) * PictureWidth, PictureWidth);
             _row = -1;
         }
 

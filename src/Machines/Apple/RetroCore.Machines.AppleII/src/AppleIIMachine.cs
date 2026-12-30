@@ -88,10 +88,14 @@ namespace RetroCore.Machines.AppleII
         },
         Sizes = new[] { 0x0800, 0x1000 },
         TestedMd5 = "9123fff3442c0e688cc6816be88dd4ab")]
+    [MachineOption(Name = AppleIIMonitor.Option, Kind = MachineOptionKind.Enum, Default = AppleIIMonitor.Color, RequiresReset = false,
+        Values = AppleIIMonitor.Values, ValueLabels = AppleIIMonitor.Labels,
+        Description = "The monitor. A monochrome one shows every dot of the picture lit or dark, so 80-column text and double high resolution are sharp and colours become patterns of dots. In an .ini script: machine.start appleiie --args \"--monitor=green\".")]
     [MachineHelp("AppleII")]
     public class AppleIIMachine : MachineBase, IGraphicsMachine, IInputMachine, IVirtualKeyboardMachine, IAudioMachine, IConfigurableMachine, IScreenTextMachine
     {
         private const int AudioSampleRate = 44100;
+        private const string MonitorArg = "--" + AppleIIMonitor.Option + "=";
 
         private readonly AppleIIModelConfig _config;
         private readonly RetroCore.SystemBus.SystemBus _bus;
@@ -830,6 +834,7 @@ namespace RetroCore.Machines.AppleII
         ///   <item><description><c>--monitor-rom=PATH</c> — force-load a 2 KB Monitor ROM at <c>$F800..$FFFF</c>.</description></item>
         ///   <item><description><c>--system-rom=PATH</c> — force-load a 10 KB Applesoft / Integer BASIC ROM at <c>$D000..$F7FF</c>.</description></item>
         ///   <item><description><c>--tape=PATH</c> — mount a cassette: a <c>.wav</c> is decoded as audio, anything else is synthesised as a raw payload tape.</description></item>
+        ///   <item><description><c>--monitor=color|white|green|amber</c> — the monitor.</description></item>
         /// </list>
         /// </summary>
         public void ConfigureFromArgs(string[] args)
@@ -855,6 +860,10 @@ namespace RetroCore.Machines.AppleII
                             slotOverrideChanged = true;
                         }
                     }
+                }
+                else if (a.StartsWith(MonitorArg, StringComparison.OrdinalIgnoreCase))
+                {
+                    _display.SetMonitor(a.Substring(MonitorArg.Length).Trim());
                 }
                 else if (a.StartsWith("--rom=", StringComparison.OrdinalIgnoreCase))
                 {

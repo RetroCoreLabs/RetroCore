@@ -118,10 +118,16 @@ namespace RetroCore.Machines.AppleII
         public byte ReadRom(uint address)
         {
             // $CFFF releases the shared window; touching a slot's own page claims it.
-            if (address == 0xCFFF) _expansionSlot = 0;
+            if (address == 0xCFFF) ReleaseExpansionRom();
             else if (address < 0xC800) _expansionSlot = (int)((address >> 8) & 0x07);
             return PeekRom(address);
         }
+
+        /// <summary>
+        /// Takes the expansion window at <c>$C800-$CFFF</c> away from the card that has it. Every card
+        /// sees a reference to <c>$CFFF</c>, a write too, also while the //e shows its own ROM there.
+        /// </summary>
+        public void ReleaseExpansionRom() => _expansionSlot = 0;
 
         /// <summary>
         /// Reads the slot-ROM and expansion-ROM space ($C100-$CFFF) for a debugger: the expansion

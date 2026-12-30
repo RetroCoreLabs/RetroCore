@@ -39,7 +39,7 @@ same checksums. Licence of every Apple ROM: **not known** (Apple's copyright).
 |---|---|---|---|---|---|---|
 | `system` | Apple ][ | `apple2o.rom` (Integer BASIC + Monitor) | 12,288 | `2a68f049d44e326574b95c0ec638c1ca` | `78008be557f643e956a106121bcc182c0fb9ea6d` | Asimov, loose file `apple2o.rom` |
 | `system` | Apple ][+ | `apple.rom` (Applesoft + Autostart Monitor) | 12,288 | `5be2fd85a99905d57785390b8b6c4ed6` | `8c5ca0c39005dfb0898af2c0992f797cc77530c0` | Asimov, loose file `apple.rom` |
-| `system` | //e and Enhanced //e | `APPLE2E.ROM` (the Enhanced //e ROM, 65C02) | 32,768 | `003a780b461c96ae3e72861ed0f4d3d9` | `d756eba578a6c5a4807510dfee30ee585c63755e` | Asimov, `apple_iie_rom.zip` |
+| `system` | //e, Enhanced //e and clone | `APPLE2E.ROM` (the Enhanced //e ROM, 65C02) | 32,768 | `003a780b461c96ae3e72861ed0f4d3d9` | `d756eba578a6c5a4807510dfee30ee585c63755e` | Asimov, `apple_iie_rom.zip` |
 | `system` | J-Plus | a J-Plus ROM (`apple2jp.rom`, `a2jp.rom`) | - | - | - | **NOT FOUND** (checked the user's folder and the Asimov listing); the J-Plus falls back to `apple.rom`, the US ][+ ROM |
 | `video` | //e, Enhanced //e, ][ / ][+ and clone (as a fallback) | `APPLE2E_VIDEO.ROM` and `3420265A.bin` (the same bytes: character ROM 342-0265-A, with MouseText) | 4,096 | `9123fff3442c0e688cc6816be88dd4ab` | `b2b5d87f52693817fc747df087a4aa1ddcdb1f10` | Asimov, `Apple II ROMs.zip` |
 | `video` | ][ / ][+ | `3410036.bin` (uppercase character ROM 341-0036) | 2,048 | - | - | not in the ROMs folder; a copy (CRC32 `64f415c6`) is inside `allroms/ROMS.ZIP` in that folder; Asimov, `Apple II ROMs.zip` |
@@ -91,12 +91,16 @@ Game I/O: one controller port, `gameport` (a joystick on PDL0 and PDL1, 0 to 150
 
 The display draws what the soft switches `$C050` to `$C057` select, on page 1 or 2: 40-column text, low resolution (40 x 48
 blocks, 16 colours), high resolution (280 x 192) and mixed graphics with four lines of text. The IIe models and the clone add
-80-column text (`$C00D`) and double high resolution (80 columns with `$C057` and `$C05E`). The picture is 560 x 192 dots, each
+80-column text (`$C00D`, or `PR#3` in BASIC) and double high resolution (80 columns with `$C057` and `$C05E`). The picture is 560 x 192 dots, each
 drawn twice as high as wide.
 
 High-resolution colours follow the rules of the Apple IIe Technical Reference Manual, page 24: a lone dot is purple or green,
-with bit 7 of its byte on blue or orange, and dots beside each other are white. The picture is always the one of a colour
-monitor, and text is always white.
+with bit 7 of its byte on blue or orange, and dots beside each other are white. This is the picture of
+a colour monitor, the default; its text is always white.
+
+The option `monitor` connects another one: `color`, `white`, `green` or `amber`. It can be changed while the machine runs. A
+monochrome monitor shows the dots of the signal, lit or dark: each of the 560 dots of double high resolution, and a block of
+low resolution as its four bits over and over. No Apple manual gives values for the green and the amber; they are chosen.
 
 `machine.screen.text` prints the text on the screen, 24 rows of 40 or 80 characters. In mixed mode the rows under the graphics
 are empty, and with graphics alone it prints nothing.

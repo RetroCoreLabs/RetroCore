@@ -385,8 +385,8 @@ namespace RetroCore.Machines.AppleII.Tests
         [TestCaseSource(nameof(ApplesoftModels))]
         public void Applesoft_Gr_DrawsColoredBlocks(Type model)
         {
-            AppleIIMachine machine = Start(model);
-            Type(machine, "10 GR\r20 COLOR=9\r30 HLIN 0,39 AT 10\r40 COLOR=6\r50 VLIN 0,39 AT 20\rRUN\r");
+            AppleIIMachine machine = AppleIIBasic.Start(model);
+            AppleIIBasic.Type(machine, "10 GR\r20 COLOR=9\r30 HLIN 0,39 AT 10\r40 COLOR=6\r50 VLIN 0,39 AT 20\rRUN\r");
 
             AssertColor(machine, 100, 41, 0xFFFF6600, "the orange line across");
             AssertColor(machine, 285, 100, 0xFF2222FF, "the blue line down");
@@ -397,8 +397,8 @@ namespace RetroCore.Machines.AppleII.Tests
         [TestCaseSource(nameof(ApplesoftModels))]
         public void Applesoft_Hgr_DrawsColoredLines(Type model)
         {
-            AppleIIMachine machine = Start(model);
-            Type(machine, HighResProgram("HGR"));
+            AppleIIMachine machine = AppleIIBasic.Start(model);
+            AppleIIBasic.Type(machine, HighResProgram("HGR"));
 
             AssertHighResColors(machine);
             Assert.That(WhiteDotsUnderTheGraphics(machine), Is.GreaterThan(0), "BASIC writes under the graphics");
@@ -407,8 +407,8 @@ namespace RetroCore.Machines.AppleII.Tests
         [TestCaseSource(nameof(ApplesoftModels))]
         public void Applesoft_Hgr2_DrawsOnTheFullScreen(Type model)
         {
-            AppleIIMachine machine = Start(model);
-            Type(machine, HighResProgram("HGR2"));
+            AppleIIMachine machine = AppleIIBasic.Start(model);
+            AppleIIBasic.Type(machine, HighResProgram("HGR2"));
 
             AssertHighResColors(machine);
             AssertColor(machine, 300, 190, 0xFFFFFFFF, "a line in the last rows, where HGR has text");
@@ -417,9 +417,9 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void IntegerBasic_Gr_DrawsColoredBlocks()
         {
-            AppleIIMachine machine = Start(typeof(AppleIIOriginalMachine));
+            AppleIIMachine machine = AppleIIBasic.Start(typeof(AppleIIOriginalMachine));
             // The first Monitor starts with its own prompt; Control-B starts BASIC.
-            Type(machine, "\u0002\r10 GR\r20 COLOR=9\r30 HLIN 0,39 AT 10\r40 END\rRUN\r");
+            AppleIIBasic.Type(machine, "\u0002\r10 GR\r20 COLOR=9\r30 HLIN 0,39 AT 10\r40 END\rRUN\r");
 
             AssertColor(machine, 100, 41, 0xFFFF6600, "the orange line across");
             AssertColor(machine, 100, 60, 0xFF000000, "an empty block");
@@ -461,35 +461,12 @@ namespace RetroCore.Machines.AppleII.Tests
             Assert.That(shown.ToString("X8"), Is.EqualTo(color.ToString("X8")), what);
         }
 
-        private static AppleIIMachine Start(Type model)
+        [Test]
+        public void JPlus_ItsScreenReadsAsTextAfterAStart()
         {
-            AppleIIMachine machine = (AppleIIMachine)Activator.CreateInstance(model)!;
-            for (int i = 0; i < machine.RomReport.Count; i++)
-            {
-                if (machine.RomReport[i].Slot == "system" && !machine.RomReport[i].IsSatisfied)
-                {
-                    Assert.Ignore(AppleIIFiles.Missing(AppleIIFiles.Rom("the system ROM of the " + model.Name)));
-                }
-            }
-            machine.Cpu.TurboMode = true;
-            machine.Run(2_000_000);
-            return machine;
-        }
-
-        // Types on the keyboard: the next key comes when the machine has taken the last one ($C010).
-        private static void Type(AppleIIMachine machine, string keys)
-        {
-            for (int i = 0; i < keys.Length; i++)
-            {
-                machine.Keyboard.SetKeyboardInput((byte)keys[i]);
-                for (int wait = 0; wait < 2000 && (machine.Keyboard.KeyboardRegister & 0x80) != 0; wait++)
-                {
-                    machine.Run(1000);
-                }
-                Assert.That(machine.Keyboard.KeyboardRegister & 0x80, Is.Zero,
-                    "key " + i + " was not taken\n" + string.Join("\n", machine.ReadScreenText()));
-            }
-            machine.Run(6_000_000);
+            AppleIIMachine machine = AppleIIBasic.Start(typeof(AppleIIJPlusMachine));
+            AppleIIBasic.Type(machine, "PRINT 6*7\r");
+            Assert.That(string.Join("\n", machine.ReadScreenText()), Does.Contain("\n42 "));
         }
     }
 }
