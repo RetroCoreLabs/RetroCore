@@ -66,10 +66,13 @@ namespace RetroCore.Chips.Commodore.Tests
             ChipSet set = new ChipSet();
             set.RunTo(100, 0);
             set.Set(AmigaRegister.INTREQ, 0x7FFF);
-            set.RunTo(0, 2);
+            // The strobe is in slot 3, and the request shows one clock later. A program that waits for line 0
+            // needs the time between count 2 and count 5 to see it before the interrupt comes.
+            set.RunTo(0, 3);
             Assert.That(set.Get(AmigaRegister.INTREQR), Is.Zero);
             set.Clock();
             Assert.That(set.Get(AmigaRegister.INTREQR), Is.EqualTo(0x20));
+            Assert.That(set.Get(AmigaRegister.VHPOSR), Is.EqualTo(0x0005));
             set.Set(AmigaRegister.INTREQ, 0x20);
             set.RunTo(312, 0);
             Assert.That(set.Get(AmigaRegister.INTREQR), Is.Zero);
