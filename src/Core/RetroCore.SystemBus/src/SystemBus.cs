@@ -22,10 +22,13 @@ namespace RetroCore.SystemBus
     /// <summary>
     /// Canonical three-tier <see cref="ISystemBus"/> implementation.
     /// <list type="bullet">
-    ///   <item><description><b>Tier 0 (Overlays)</b>: runtime-toggleable ROM/GFX regions checked BEFORE the fast path. Zero overhead when no overlays are installed (<see cref="_overlayCount"/> == 0).</description></item>
+    ///   <item><description><b>Tier 0 (Overlays)</b>: runtime-toggleable ROM/GFX regions checked BEFORE the fast path.</description></item>
     ///   <item><description><b>Tier 1 (Fast Path)</b>: direct byte[] array access for RAM and ROM — handles 99% of accesses without virtual dispatch.</description></item>
     ///   <item><description><b>Tier 2 (Slow Path)</b>: per-device <see cref="MemoryMapper"/> / <see cref="IOPortMapper"/> dispatch — covers memory-mapped chipset registers and I/O ports.</description></item>
     /// </list>
+    ///
+    /// <para>The search goes in that order, but only once for each run of addresses: the answers of tiers 0 and 1 are kept in a
+    /// <see cref="MemoryAreaTable"/> and those of the memory devices in a <see cref="DeviceMap"/>, until the map changes.</para>
     ///
     /// <para><b>How machines use it</b> (per PACKAGE-STANDARD.md — never subclass):</para>
     /// <list type="number">
@@ -99,6 +102,15 @@ namespace RetroCore.SystemBus
         private PagedMemoryWindow[] _pagedWindows = Array.Empty<PagedMemoryWindow>();
         private MemoryAccessedHandler? _memoryAccessed;
 
+        // What answers each address, found before, so the overlays and ranges are not searched for each access. There is
+        // one table for each setting of the overlays, so a machine that switches banks finds its tables again.
+        private readonly List<MemoryAreaTable> _areaTables = new List<MemoryAreaTable>();
+        // The places of the table in use.
+        private MemoryArea[] _areas;
+        private int _areaShift;
+        // True while an intercept, a streamer or a listener wants to know of each access.
+        private bool _isObserved;
+
         /// <summary>Construct an empty bus. Pass optional chip lists (usually left to default) for frequency-based scheduling metadata.</summary>
         public SystemBus(List<ScheduledChipInfo>? scheduledChips = null, List<ScheduledChipInfo>? registeredChips = null)
             : this(new MemoryMapper(), new IOPortMapper(), scheduledChips, registeredChips)
@@ -126,6 +138,8 @@ namespace RetroCore.SystemBus
             // A device added or removed, or the mapper's per-access logging switched, changes
             // whether a paged read window may stay open.
             _memoryMapper.Changed = RefreshDirectWindows;
+            _areaShift = MemoryAreaTable.ShiftFor(_addressMask);
+            _areas = AreaTableInUse().Places;
         }
 
         // ── Fast-memory install (RAM / ROM) ─────────────────────────────────
@@ -175,7 +189,7 @@ namespace RetroCore.SystemBus
                 : string.Empty;
             Logger.Log($"[SystemBus] Installed fast {(isReadOnly ? "ROM" : "RAM")}: {name} at 0x{startAddr:X5}-0x{endAddr:X5} ({data.Length} bytes){mirrorInfo}",
                 Logger.LogLevel.Device);
-            RefreshDirectWindows();
+            ChangeMemoryMap();
         }
 
         /// <summary>
@@ -225,7 +239,7 @@ namespace RetroCore.SystemBus
             if (removed > 0)
             {
                 Logger.Log($"[SystemBus] Removed {removed} fast range(s) at 0x{startAddr:X5}", Logger.LogLevel.Device);
-                RefreshDirectWindows();
+                ChangeMemoryMap();
             }
             return removed;
         }
@@ -290,7 +304,7 @@ namespace RetroCore.SystemBus
                 Name = name
             };
             _overlayCount++;
-            RefreshDirectWindows();
+            ChangeMemoryMap();
 
             Logger.Log($"[SystemBus] Installed overlay '{name}' at 0x{startAddress:X4}-0x{endAddress:X4} " +
                 $"({(readOnly ? "ROM" : "RAM")}, {(enabled ? "enabled" : "disabled")})", Logger.LogLevel.Device);
@@ -303,6 +317,8 @@ namespace RetroCore.SystemBus
             {
                 if (_overlays[i].Name == name)
                 {
+                    // Machines that bank by overlay set all of them at each change of bank.
+                    if (_overlays[i].Enabled == enabled) return true;
                     _overlays[i].Enabled = enabled;
                     RefreshDirectWindows();
                     return true;
@@ -468,7 +484,8 @@ namespace RetroCore.SystemBus
         public void SetAddressBusMask(int addressBits)
         {
             _addressMask = addressBits <= 0 || addressBits > 32 ? 0xFFFFFFFF : (uint)((1UL << addressBits) - 1);
-            RefreshDirectWindows();
+            _areaShift = MemoryAreaTable.ShiftFor(_addressMask);
+            ChangeMemoryMap();
         }
 
         // ── Memory read / write (three-tier) ────────────────────────────────
@@ -484,7 +501,16 @@ namespace RetroCore.SystemBus
         private byte ReadByteCore(uint address, bool report)
         {
             address &= _addressMask;
+            if (_isObserved) return ReadObservedByte(address, report);
+            MemoryArea area = AreaAt(address);
+            byte[]? data = area.ReadData;
+            return data != null ? data[(address - area.ReadBase) & area.ReadMask] : ReadDevice(address);
+        }
 
+        // The byte read while somebody wants to know of it.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private byte ReadObservedByte(uint address, bool report)
+        {
             // Pre-overlay intercept: a banked expansion (e.g. Dragon NX32) can
             // override ROM overlays AND base RAM in its active window.
             if (_memoryIntercept != null && _memoryIntercept.TryReadMemory(address, out byte interceptValue))
@@ -494,48 +520,27 @@ namespace RetroCore.SystemBus
                 return interceptValue;
             }
 
-            if (_overlayCount > 0)
-            {
-                for (int i = 0; i < _overlayCount; i++)
-                {
-                    ref readonly MemoryOverlay overlay = ref _overlays[i];
-                    if (overlay.Enabled && address >= overlay.StartAddress && address <= overlay.EndAddress)
-                    {
-                        byte value = overlay.Data[address - overlay.StartAddress];
-                        if (report) _memoryStreamer?.RecordMemoryAccess(address, value, MemoryAccessType.Read);
-                        _memoryAccessed?.Invoke(address, 0, value, isWrite: false, "overlay", MemoryAccessType.Read);
-                        return value;
-                    }
-                }
-            }
+            // Found only now: the intercept may have changed the map.
+            MemoryArea area = AreaAt(address);
+            byte[]? data = area.ReadData;
+            byte value = data != null ? data[(address - area.ReadBase) & area.ReadMask] : ReadDevice(address);
+            if (report) _memoryStreamer?.RecordMemoryAccess(address, value, MemoryAccessType.Read);
+            _memoryAccessed?.Invoke(address, 0, value, isWrite: false, data != null ? area.ReadBy : "mapper", MemoryAccessType.Read);
+            return value;
+        }
 
-            for (int i = 0; i < _fastRangeCount; i++)
-            {
-                ref readonly FastMemoryRange range = ref _fastRanges[i];
-                if (address >= range.StartAddress && address <= range.EndAddress)
-                {
-                    byte value = range.Read(address);
-                    if (report) _memoryStreamer?.RecordMemoryAccess(address, value, MemoryAccessType.Read);
-                    _memoryAccessed?.Invoke(address, 0, value, isWrite: false, "ram", MemoryAccessType.Read);
-                    return value;
-                }
-            }
-
-            {
-                if (!_memoryMapper.TryRead(address, out byte slowValue))
-                {
-                    // Unmapped: consult the flat-path unmapped-access policy. The
-                    // handler may latch a cause register and/or throw (e.g. MC68K
-                    // BusErrorException, which propagates to the CPU's exception
-                    // handler). If it returns normally (or is null) the read
-                    // yields the configured default byte (0xFF bus-float default).
-                    _unmappedHandler?.Invoke(address, 0, isRead: true);
-                    slowValue = _unmappedDefault;
-                }
-                if (report) _memoryStreamer?.RecordMemoryAccess(address, slowValue, MemoryAccessType.Read);
-                _memoryAccessed?.Invoke(address, 0, slowValue, isWrite: false, "mapper", MemoryAccessType.Read);
-                return slowValue;
-            }
+        // The byte read of an address that no overlay and no range has.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private byte ReadDevice(uint address)
+        {
+            if (_memoryMapper.TryRead(address, out byte value)) return value;
+            // Unmapped: consult the flat-path unmapped-access policy. The
+            // handler may latch a cause register and/or throw (e.g. MC68K
+            // BusErrorException, which propagates to the CPU's exception
+            // handler). If it returns normally (or is null) the read
+            // yields the configured default byte (0xFF bus-float default).
+            _unmappedHandler?.Invoke(address, 0, isRead: true);
+            return _unmappedDefault;
         }
 
         /// <summary>
@@ -609,6 +614,22 @@ namespace RetroCore.SystemBus
         private void WriteByteCore(uint address, byte value, bool report)
         {
             address &= _addressMask;
+            if (_isObserved)
+            {
+                WriteObservedByte(address, value, report);
+                return;
+            }
+            MemoryArea area = AreaAt(address);
+            byte[]? data = area.WriteData;
+            if (data != null) data[(address - area.WriteBase) & area.WriteMask] = value;
+            else if (area.IsForDevices) WriteDevice(address, value);
+            else WriteBySearch(address, value);
+        }
+
+        // The byte write while somebody wants to know of it.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void WriteObservedByte(uint address, byte value, bool report)
+        {
             if (report) _memoryStreamer?.RecordMemoryAccess(address, value, MemoryAccessType.Write);
 
             // Pre-overlay intercept (banked expansion). Returns true when it
@@ -620,6 +641,22 @@ namespace RetroCore.SystemBus
                 return;
             }
 
+            // Found only now: the intercept may have changed the map.
+            MemoryArea area = AreaAt(address);
+            byte[]? data = area.WriteData;
+            if (data != null)
+            {
+                data[(address - area.WriteBase) & area.WriteMask] = value;
+                _memoryAccessed?.Invoke(address, 0, value, isWrite: true, area.WriteBy, MemoryAccessType.Write);
+            }
+            else if (area.IsForDevices) WriteDevice(address, value);
+            else WriteBySearch(address, value);
+        }
+
+        // The byte write that does more than store: it falls on a read-only overlay or range.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void WriteBySearch(uint address, byte value)
+        {
             if (_overlayCount > 0)
             {
                 for (int i = 0; i < _overlayCount; i++)
@@ -683,6 +720,13 @@ namespace RetroCore.SystemBus
                 return;
             }
 
+            WriteDevice(address, value);
+        }
+
+        // The byte write to an address that no overlay and no range takes.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void WriteDevice(uint address, byte value)
+        {
             if (!_memoryMapper.TryWrite(address, value))
             {
                 // Unmapped: same flat-path policy as reads. The handler may throw
@@ -703,7 +747,7 @@ namespace RetroCore.SystemBus
         public uint ReadMemory32(uint address)
         {
             address &= _addressMask;
-            int offset = WholeInOneRange(address, 4, forWrite: false, mayRepeat: true, out byte[] data);
+            int offset = ReadOffset(address, 4, out byte[] data);
             if (offset >= 0)
             {
                 return _endian == Endian.LittleEndian
@@ -723,7 +767,7 @@ namespace RetroCore.SystemBus
         public void WriteMemory32(uint address, uint value)
         {
             address &= _addressMask;
-            int offset = WholeInOneRange(address, 4, forWrite: true, mayRepeat: true, out byte[] data);
+            int offset = WriteOffset(address, 4, out byte[] data);
             if (offset >= 0)
             {
                 if (_endian == Endian.LittleEndian)
@@ -751,7 +795,7 @@ namespace RetroCore.SystemBus
         private ushort ReadHalfCore(uint address, bool report)
         {
             address &= _addressMask;
-            int offset = WholeInOneRange(address, 2, forWrite: false, mayRepeat: true, out byte[] data);
+            int offset = ReadOffset(address, 2, out byte[] data);
             if (offset >= 0)
             {
                 return _endian == Endian.LittleEndian
@@ -779,7 +823,7 @@ namespace RetroCore.SystemBus
         private void WriteHalfCore(uint address, ushort value, bool report)
         {
             address &= _addressMask;
-            int offset = WholeInOneRange(address, 2, forWrite: true, mayRepeat: true, out byte[] data);
+            int offset = WriteOffset(address, 2, out byte[] data);
             if (offset >= 0)
             {
                 if (_endian == Endian.LittleEndian)
@@ -1807,7 +1851,38 @@ namespace RetroCore.SystemBus
             return ms != null && ms.IsAddressMapped(address);
         }
 
-        // A 16- or 32-bit access in one step, when doing it byte by byte would read or write
+        // What answers an address, found before or searched now. The address is masked already.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private MemoryArea AreaAt(uint address)
+        {
+            MemoryArea area = _areas[MemoryAreaTable.PlaceOf(address, _areaShift)];
+            return address - area.Start < area.Bytes ? area : area.Table.Find(address);
+        }
+
+        // A 16- or 32-bit read in one step, when all its bytes lie side by side in the memory of one area and nobody
+        // wants to know of the access: the offset of the first byte in data, or -1 to go byte by byte.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private int ReadOffset(uint address, int size, out byte[] data)
+        {
+            MemoryArea area = AreaAt(address);
+            data = area.ReadData!;
+            if (_isObserved || data == null || address - area.Start >= (size == 2 ? area.Words : area.Longs)) return -1;
+            uint offset = (address - area.ReadBase) & area.ReadMask;
+            return offset + (ulong)size <= (ulong)data.Length ? (int)offset : -1;
+        }
+
+        // The same for a write.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private int WriteOffset(uint address, int size, out byte[] data)
+        {
+            MemoryArea area = AreaAt(address);
+            data = area.WriteData!;
+            if (_isObserved || data == null || address - area.Start >= (size == 2 ? area.Words : area.Longs)) return -1;
+            uint offset = (address - area.WriteBase) & area.WriteMask;
+            return offset + (ulong)size <= (ulong)data.Length ? (int)offset : -1;
+        }
+
+        // A run of bytes that a window may read or write past the bus, when doing it byte by byte would read or write
         // exactly the same bytes of one fast range and nothing else would see it: no intercept,
         // no memory streamer, no MemoryAccessed subscriber, no enabled overlay over any of the
         // bytes, no wrap past the address mask, and the first fast range that holds any of the
@@ -1847,18 +1922,8 @@ namespace RetroCore.SystemBus
         private IWordBusDevice? WordDeviceAt(uint address)
         {
             if ((address & 1) != 0 || _memoryIntercept != null) return null;
-            if (_memoryMapper.DeviceForWord(address) is not IWordBusDevice device) return null;
-            for (int i = 0; i < _overlayCount; i++)
-            {
-                ref readonly MemoryOverlay overlay = ref _overlays[i];
-                if (overlay.Enabled && address + 1 >= overlay.StartAddress && address <= overlay.EndAddress) return null;
-            }
-            for (int i = 0; i < _fastRangeCount; i++)
-            {
-                ref readonly FastMemoryRange range = ref _fastRanges[i];
-                if (address + 1 >= range.StartAddress && address <= range.EndAddress) return null;
-            }
-            return device;
+            MemoryArea area = AreaAt(address);
+            return area.IsForDevices && address - area.Start < area.Words ? _memoryMapper.WordDeviceAt(address) : null;
         }
 
         // Watchpoints work on bytes, so a word is told as its two bytes.
@@ -1872,13 +1937,36 @@ namespace RetroCore.SystemBus
             _memoryAccessed.Invoke(address + 1, 0, little ? high : low, isWrite, "mapper", type);
         }
 
-        // Opens or closes each DirectMemoryWindow and PagedMemoryWindow after anything that decides
-        // whether a direct access is the same as a bus access has changed (see the two classes
-        // for the lists).
+        // The table for the overlays as they are switched now.
+        private MemoryAreaTable AreaTableInUse()
+        {
+            for (int i = 0; i < _areaTables.Count; i++)
+            {
+                if (_areaTables[i].IsFor(_overlays, _overlayCount)) return _areaTables[i];
+            }
+            // Enough for the banks a program switches between; one that uses more starts again.
+            if (_areaTables.Count == 16) _areaTables.Clear();
+            MemoryAreaTable table = new MemoryAreaTable(_addressMask, _overlays, _overlayCount, _fastRanges, _fastRangeCount);
+            _areaTables.Add(table);
+            return table;
+        }
+
+        // An overlay or a range came or went, or the address lines changed.
+        private void ChangeMemoryMap()
+        {
+            _areaTables.Clear();
+            RefreshDirectWindows();
+        }
+
+        // Takes the table of what answers each address, and opens or closes each DirectMemoryWindow and PagedMemoryWindow, after anything that decides
+        // what answers an address, or whether a direct access is the same as a bus access, has changed (see the
+        // two classes for the lists).
         private void RefreshDirectWindows()
         {
             DirectMemoryWindow[] windows = _windows;
             bool observed = _memoryIntercept != null || _memoryStreamer != null || _memoryAccessed != null;
+            _isObserved = observed;
+            _areas = AreaTableInUse().Places;
             for (int w = 0; w < windows.Length; w++)
             {
                 DirectMemoryWindow window = windows[w];
