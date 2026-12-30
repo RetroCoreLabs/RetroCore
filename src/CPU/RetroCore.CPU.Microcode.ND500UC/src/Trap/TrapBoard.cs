@@ -114,82 +114,14 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     && _prefetch.DecodeFaulted && !_cpu.State.JmpmapStalled;
                 if (!deferInstrFault)
                 {
-                    // ── Milestone 10: MID-BODY fault restart - roll P back to
-                    // the instruction START. The TSB-miss walk ends in a FULL
-                    // instruction restart (walk tail -> 011370 -> 011377
-                    // `DP := P` -> PRF,START re-decode), and P must then hold
-                    // the FAULTED instruction's start - but the entry-word /
-                    // preamble PRF,PCONTs have already advanced P past the
-                    // consumed operands (CALL's 002345B A,P return-address
-                    // capture pins that P DOES advance mid-instruction). The
-                    // swapper's INIT was the first mid-body fault ever
-                    // executed: its frame write missed the TSB with P already
-                    // past the whole instruction, and the restart re-decoded
-                    // the NEXT instruction with a half-built frame. INFERRED:
-                    // the real 5018 restores P from its instruction-start
-                    // latch when the MM failure traps; rollback only on the
-                    // MM-failure bits (8/9) - stop-class traps keep the
-                    // milestone-5 behavior (their writers position P
-                    // themselves, e.g. the MOCALL 010527B AD,PC). ──
-                    // The guard is BodyInFlight, not HasInstruction: ENTT's
-                    // 011666B PRF,CLEAR drops HasInstruction while its frame
-                    // build is still writing, and the fault at 011673B then
-                    // skipped this rollback, resuming cpu-stat's handler PAST
-                    // its ENTT (2026-09-05, EnttFaultRestartTests).
-                    // EXPERIMENT 2026-09-05: every trap forced from inside an
-                    // instruction body, not only MM failures. cpu-stat's STO
-                    // inside GETB reached the same restart chooser (011075B/
-                    // 011076B -> P) with P already past GETB, so RETT resumed
-                    // after GETB and it was never retried. Judged by the sweep.
                     // The trapped word is the one that just ran, or, for an illegal operand, the one
                     // that is not run now.
                     _regs.TrappedAtEop = _prefetch.Board.TrapsNextWord
                         ? _cpu.Cache.Words[_cpu.State.Mpc].Prf == Control2.PrfEop
                         : _regs.LastWordHadEop;
                     _prefetch.Board.Trapped();
-                    if (_prefetch.HasInstruction || _prefetch.BodyInFlight)
-                    {
-                        // ── ROLLBACK PROBE (2026-08-23). MEASURED in
-                        // m-run.txt: at CS 011400B (`DP := P; PRF,START`, the
-                        // full-instruction restart) a fetch fault at
-                        // 0x08000952 moved P from 0x08000951 to 0xF80000FF -
-                        // a segment-31 monitor-call address belonging to the
-                        // PREVIOUS process, from before a context switch. P
-                        // landing in segment 31 with no CALL having run means
-                        // AM#37 is still -1, so the capability gate at
-                        // 002357B takes the ISE arm (002353B) and SINTRAN
-                        // reports TRAP HANDLER MISSING. This records WHICH of
-                        // InstructionStart / the re-parse anchor supplied the
-                        // stale value; it writes into the uncapped load log,
-                        // so there is no ring to fill and no cap to hit.
-                        // Prefer the re-parse resume latch: the re-parse arm
-                        // of PRF,START never decodes, so InstructionStart can
-                        // still belong to another process. See
-                        // Prefetch500.ReparseResumeStart for the measurement.
-                        // FaultRestartStart differs from InstructionStart only
-                        // inside a locally invoked trap handler's ENTT, where
-                        // it still names the instruction that trapped (see the
-                        // field's remarks).
-                        uint rollbackTo = _prefetch.ReparseResumeStart != 0
-                            ? _prefetch.ReparseResumeStart
-                            : (_prefetch.FaultRestartStart != 0 ? _prefetch.FaultRestartStart : _prefetch.InstructionStart);
-                        if (rollbackTo != _regs.P)
-                        {
-                            _cpu.LoadLogEvent(
-                                $"ROLLBACK P 0x{_regs.P:X8} -> 0x{rollbackTo:X8}"
-                                + $" reparseResume=0x{_prefetch.ReparseResumeStart:X8}"
-                                + $" instrStart=0x{_prefetch.InstructionStart:X8}"
-                                + $" S2=0x{_regs.S2:X} CS={Convert.ToString(_cpu.State.Mpc, 8)}B"
-                                + $" lastStartDp=0x{_prefetch.LastStartDp:X8}"
-                                + $" prevStart=0x{_prefetch.PreviousInstructionStart:X8}"
-                                + $" decodeFault={_prefetch.DecodeFaulted}");
-                        }
-                        _regs.P = rollbackTo;
-                        _regs.NpcLatch = rollbackTo;
-                        // (Milestone 14: the milestone-12 MarkRestartPending
-                        // guard is retired - PRF,CLEAR no longer moves P, so
-                        // nothing can undo this rollback before the re-decode.)
-                    }
+                    // P is not touched. It is clocked by AD,PC and by the PRF,EOP that takes an instruction only (Registers.cs), so inside an
+                    // instruction it still is the address of that instruction, and the microprogram starts it again there (011377B).
                     _regs.TrapOnOff = 0;
                     _regs.TrapForces++;
                     _cpu.State.Mpc = CpuND500UC.TrapForcedEntry;
@@ -199,34 +131,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
 
             return false;
-        }
-
-        /// <summary>
-        /// Puts P back to the start of the instruction at the trap entry word.
-        /// </summary>
-        internal void PutBackProgramCounter(int address)
-        {
-            // ── TRAP FORCED FROM INSIDE A BODY (000627B = 0x197). The microcode
-            // raises its own traps with a plain `JMP 627` (STO at 002636B, ISE
-            // at 002353B, ...), so they never pass the MM-failure rollback above.
-            // On the hardware P is not moved by operand consumption; only AD,PC
-            // moves it. So a trap raised before this instruction's AD,PC must
-            // present the instruction START as P - that is what the sorter's
-            // restart chooser (011075B/011076B -> P) and the trap prelude
-            // (011243B `A,P` -> ctx[240B]) read, and what RETT resumes at.
-            // Measured 2026-09-05: cpu-stat's STO inside GETB recorded GETB+3,
-            // RETT resumed after GETB, GETB was never retried and the program
-            // used a stale W1. The prefetch pointer (NpcLatch) is left alone so a
-            // later AD,PC (the MOCALL writer 010527B) still lands after the
-            // instruction. INFERRED from 011735B/002344B/007530B; judged by the
-            // boot.
-            if (address == 0x197 && _prefetch.BodyInFlight && !_prefetch.AdPcSeen
-                && _prefetch.FaultRestartStart != 0 && _regs.P != _prefetch.FaultRestartStart)
-            {
-                _cpu.LoadLogEvent($"ROLLBACK-TRAP P 0x{_regs.P:X8} -> 0x{_prefetch.FaultRestartStart:X8}"
-                    + $" instrStart=0x{_prefetch.InstructionStart:X8} S1=0x{_regs.S1:X8} S2=0x{_regs.S2:X}");
-                _regs.P = _prefetch.FaultRestartStart;
-            }
         }
 
         /// <summary>

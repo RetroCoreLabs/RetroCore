@@ -374,9 +374,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         public bool HoldSavedP;
 
-        // P before the last PRF,START. The engine sets P in that word, but the clock comes in the word that takes the instruction, and it is the
-        // bit 142 of that word that counts: 002325B, 002347B, 002450B and 002666B have it, and not the START before them.
-        private uint _pBeforeStart;
+        // The address PRF,START was given, until the instruction is taken.
+        private uint _startedAt;
         private bool _startWaitsForClock;
 
         /// <summary>
@@ -395,21 +394,29 @@ namespace RetroCore.CPU.Microcode.ND500UC
             P = next;
         }
 
-        /// <summary>P at PRF,START. The clock itself comes with <see cref="TakeStartedInstruction"/>.</summary>
+        /// <summary>
+        /// PRF,START. P does not move: the clock is in the PRF,EOP that takes the instruction (<see cref="TakeStartedInstruction"/>).
+        /// </summary>
         /// <param name="next">The address of the instruction that is started.</param>
         public void StartProgramCounter(uint next)
         {
-            _pBeforeStart = P;
+            _startedAt = next;
             _startWaitsForClock = true;
-            P = next;
         }
 
-        /// <summary>The first word after PRF,START that takes the instruction.</summary>
-        public void TakeStartedInstruction()
+        /// <summary>
+        /// The first command after PRF,START takes the instruction. PRF,EOP clocks P, PRF,PCONT does not. The microprogram shows it: a trap
+        /// handler and a called routine are taken with PRF,PCONT (011630B, 002347B), and when they do not begin with an ENTER the
+        /// microprogram clocks P itself with AD,PC (011631B, 002350B). ENTT keeps P on the instruction that trapped until its last word
+        /// (011735B). A page fault in ENTT is started again at P with AM#37 = -1 (011370B, 011377B), and ENTT does not accept that
+        /// (000330B, 011640B), so P has to be the instruction that trapped.
+        /// </summary>
+        /// <param name="clock">The command is PRF,EOP.</param>
+        public void TakeStartedInstruction(bool clock)
         {
-            if (_startWaitsForClock && !HoldSavedP)
+            if (_startWaitsForClock && clock)
             {
-                Sp = _pBeforeStart;
+                ClockProgramCounter(_startedAt);
             }
 
             _startWaitsForClock = false;

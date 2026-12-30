@@ -175,7 +175,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
             Am37LastWriterTick = 0;
             Am37LastWriterP = 0;
             _am37GateCount = 0;
-            _am37EngineWrites = 0;
             _setLimWrites = 0;
             _setLimFirstCs = -1;
             _unlockWrites = 0;
@@ -290,7 +289,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
             int address = State.Mpc;
             ExecCount[address]++;
-            Trap.PutBackProgramCounter(address);
             NoteCapabilityGate(address);
 
             // ── P-BECOMES-THE-ANCHOR PROBE (2026-08-22). Three specific paths
@@ -658,42 +656,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 }
             }
             NoteAnchor(_pBeforeWord, address);
-
-            // ── D6 P-RESUME FIX (2026-09-02): close the AM#37 ordering race that
-            // pins P on the CALL's own argument bytes. Once a re-parsed CALL's
-            // target ENTER has PUSHED its frame, B has advanced past the value
-            // captured when the anchor was armed - the call transfer is OVER. The
-            // microcode's own "call over" writes (010542B/002450B, AM#37 := -1) do
-            // not land until AFTER the callee's first fetch, so a callee-page
-            // instruction-side TSB miss meanwhile finds AM#37 == 0 and runs 012337B
-            // (`P := AM#36` -> the 10460B/10461B restart) which pins P on the anchor
-            // (measured: instr=DD75, P 0xDD75 -> 0xD352, tick 3536411, BEFORE 010542B
-            // at 3536536). Establishing AM#37 := -1 at the frame-push boundary routes
-            // that walk to 011370B (keep P at the faulting instruction) instead.
-            //
-            // Gated on the FRAME PUSH (B != arm-time B), so the legitimate
-            // target-page-unmapped restart - whose ENTER faults BEFORE pushing a
-            // frame, B unchanged - is untouched and still restarts at the anchor.
-            // ── THIS IS AN ISLAND, AND IT IS NOW VISIBLE (2026-09-28, plan item 1.1).
-            // It writes a machine register outside any microword, making it a NINTH
-            // writer to a register whose whole semantics is "which writer ran last".
-            // It is NOT deleted, because it fixes a measured failure and deleting it
-            // would restore that failure - the real cause is a timing difference
-            // between this engine and the hardware that nobody has traced yet. What is
-            // fixed here is the part that was actively misleading: it now records
-            // itself in the AM#37 instrument, so the diagnostic can no longer blame a
-            // microword for a value this line wrote, and it counts its firings so its
-            // reachability is a number rather than an assumption.
-            if (Prefetch.ReparsePending && Prefetch.IsEnterInstruction && Regs.Am[31] == 0
-                && Regs.B != Prefetch.ReparseCallB)
-            {
-                Regs.Am[31] = 0xFFFFFFFF;   // AM#37 := -1 ("the call transfer is over")
-                Am37LastWriterCs = Am37EngineWriterCs;
-                Am37LastWriterValue = 0xFFFFFFFF;
-                Am37LastWriterTick = TickCount;
-                Am37LastWriterP = Regs.P;
-                _am37EngineWrites++;
-            }
         }
     }
 }

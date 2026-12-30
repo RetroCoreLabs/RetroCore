@@ -373,8 +373,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 TestContext.Out.WriteLine($"DIAG:   {fab[i]}");
             }
 
-            // Plan items 1.1 and 1.3, reported from a scenario that runs real microcode end to end:
-            // how often the engine wrote AM#37 outside a microword, and whether D,SETLIM was reached
+            // Reported from a scenario that runs real microcode end to end: whether D,SETLIM was reached
             // while limit checking is not modelled. Numbers, not assumptions.
             TestContext.Out.WriteLine(
                 $"DIAG: MemData values lost to the shared latch = {cpu.Regs.MemDataLostWrites} "
@@ -385,8 +384,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                     ? " (never reached on this path)"
                     : $" first at CS {System.Convert.ToString(cpu.UnlockFirstCs, 8)}B"));
             TestContext.Out.WriteLine(
-                $"DIAG: AM#37 engine writes = {cpu.Am37EngineWriteCount}, "
-                + $"D,SETLIM executions = {cpu.SetLimWriteCount}"
+                $"DIAG: D,SETLIM executions = {cpu.SetLimWriteCount}"
                 + (cpu.SetLimFirstCs < 0
                     ? " (SETLIM never reached on this path)"
                     : $" first at CS {System.Convert.ToString(cpu.SetLimFirstCs, 8)}B"));
@@ -400,9 +398,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // These are EXACT pins, not floors, for the same reason the sweep's per-family
             // diverge counts are exact: a change in either direction is news. If one trips, the
             // microcode path through this scenario changed - find out why before re-pinning.
-            Assert.That(cpu.Am37EngineWriteCount, Is.Zero,
-                "the AM#37 frame-push island must NOT fire on a plain translated 3START - plan item 1.1 "
-                + "records it as reachable only on the re-parsed CALL path");
             Assert.That(cpu.SetLimWriteCount, Is.EqualTo(16),
                 "D,SETLIM executes 16 times in one process start (plan item 1.3 / ND5000UC BUGS.md B37) - "
                 + "the microcode asking 16 times for limit conditions the engine does not set");

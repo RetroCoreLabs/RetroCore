@@ -170,6 +170,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 new OracleRunner.MemCell(Frame + 20, 4, 0), new OracleRunner.MemCell(Frame + 24, 4, 0), new OracleRunner.MemCell(Frame + 40, 4, 0),
             ];
             uint statusInHandler = uint.MaxValue;
+            uint programCounterInEntt = 0;
             OracleState after = OracleRunner.RunMicroOnly([0x54, 0x01, 0x0D, 0x05], seed, memory, check, out uint[] cells, microCompletions: 5,
                 microSetup: cpu =>
                 {
@@ -179,6 +180,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 budgetOverride: 5000,
                 microPerTick: cpu =>
                 {
+                    if (programCounterInEntt == 0 && cpu.ExecCount[0x13A0] != 0)            // 011640B, the ENTT
+                    {
+                        programCounterInEntt = cpu.Regs.P;
+                    }
+
                     if (statusInHandler == uint.MaxValue && cpu.ExecCount[0x13DD] != 0)     // 011735B, the end of ENTT
                     {
                         statusInHandler = cpu.Regs.S1;
@@ -186,6 +192,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 });
             Assert.That((cells[0], cells[1], cells[2]), Is.EqualTo((OracleRunner.Program, OracleRunner.Program + 2, 0x80000000u)));
             Assert.That(statusInHandler & Overflow, Is.Zero);
+            Assert.That(programCounterInEntt, Is.EqualTo(OracleRunner.Program + 2), "ENTT does not move P before its last word");
             Assert.That((after.X[0], after.X[1], after.P), Is.EqualTo((0x80000000u, 5u, OracleRunner.Program + 4)));
         }
 

@@ -134,7 +134,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 _cpu._pTrail.Add($"AD,PC at CS {Convert.ToString(address, 8)}B: P 0x{_regs.P:X8} -> 0x{_regs.NpcLatch:X8}");
                 // This is a clock of P like any other, so saved P takes the old P, unless bit 142 holds it.
                 _regs.ClockProgramCounter(_regs.NpcLatch);
-                _prefetch.AdPcSeen = true;
                 if (w.SpareBit != 0 && w.DSelect == DselDp)
                 {
                     // The ENTS/ENTM argument-walk redirect idiom (002435/002403:

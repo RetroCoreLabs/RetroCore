@@ -11,8 +11,8 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Microcode.ND500UC.Tests
 {
     /// <summary>
-    /// A page fault INSIDE ENTT's frame build must restart ENTT itself, not the
-    /// instruction after it. This is the cpu-stat RETT wall on the microword
+    /// A page fault INSIDE ENTT's frame build must restart the instruction that trapped, not
+    /// the one after ENTT. This is the cpu-stat RETT wall on the microword
     /// lane, lifted out of a 3-minute boot into a one-second test.
     /// </summary>
     /// <remarks>
@@ -27,29 +27,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// from B = 0x1A4, got the F0F0F0F0 fill pattern for THA, and the next trap
     /// vectored through 0xF0F0F0F0 to the "Traphandler missing" report.
     /// ENTT's body word 011640B executed exactly ONCE in the whole run.</para>
-    /// <para><b>Why the engine got it wrong.</b> The microcode restarts a data
-    /// fault at "P" (012426B <c>DP := AM#37==0 ? AM#36 : P</c>), and the engine
-    /// rolls the live P back to the instruction start when an MM failure traps
-    /// (<c>CpuND500UC.Tick</c>, the milestone-10 rollback). That rollback was
-    /// gated on <c>Prefetch.HasInstruction</c> - and ENTT's own 011666B carries
-    /// <c>PRF,CLEAR</c> (it borrows the instruction channel for the program
-    /// copy), which clears that flag. So the fault at 011673B found the guard
-    /// false, skipped the rollback, and the record carried the advanced P.
-    /// The guard now asks whether an instruction BODY is in flight, which
-    /// PRF,CLEAR does not end.</para>
-    /// <para><b>And WHERE it restarts.</b> With the rollback merely un-gated the
-    /// boot stopped one step later with "instruction sequence error": the
-    /// restarted ENTT found AM#37 = -1, written by the continue path's 011370B,
-    /// and took its ISE arm (000330B sets the test, 011640B jumps to 002353B).
-    /// Every process continue runs 011370B, so restart-at-ENTT can never be the
-    /// design. What the microcode does support: the handler dispatch
-    /// (011622B-011630B) never writes P, and ENTT moves P only at its last word
-    /// (011735B <c>AD,PC</c>). So on the hardware P still names the ORIGINAL
-    /// trapping instruction while ENTT runs, a fault inside ENTT restarts THAT
-    /// instruction, the trap is raised again, and ENTT is re-entered from the
-    /// top with the page now present. <c>Prefetch.FaultRestartStart</c> models
-    /// exactly that one exception. INFERRED from those words; the boot is the
-    /// only executed path that exercises it.</para>
+    /// <para><b>Where it starts again.</b> The microprogram starts a data fault again at P (011377B), and every start of a process
+    /// sets AM#37 to -1 first (011370B). ENTT does not accept that (000330B, 011640B), so P cannot be the ENTT. The words that go to
+    /// the handler (011622B to 011630B) take its first instruction with <c>PRF,PCONT</c>, which does not clock P, and ENTT clocks P only
+    /// in its last word (011735B <c>AD,PC</c>). So P is the instruction that trapped as long as ENTT runs. After a page fault that
+    /// instruction runs again, traps again, and ENTT begins from the top with the page present.</para>
     /// <para><b>The staging</b> is the ENTT/RETT milestone fixture under the
     /// classic MM tables of <c>DivideOnFaultedOperandTests</c>: logical page 4
     /// maps to physical page 6, logical page 5 has no index entry. THA sits so

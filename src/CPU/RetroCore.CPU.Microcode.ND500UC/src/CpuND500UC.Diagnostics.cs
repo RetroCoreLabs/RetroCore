@@ -476,24 +476,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <summary>DSEL code for <c>D,AM#37</c> (0637B) - the interlock register.</summary>
         internal const int DselAm37 = DselAmBase + 31;
 
-        /// <summary>
-        /// Sentinel for <see cref="Am37LastWriterCs"/> meaning the ENGINE wrote AM#37, not a
-        /// microword.
-        /// </summary>
-        /// <remarks>
-        /// The D6 P-resume workaround writes <c>Regs.Am[31]</c> directly at a frame-push boundary,
-        /// outside any microword. Until 2026-09-28 it bypassed this instrument completely, so
-        /// <see cref="Am37LastWriterCs"/> went on naming the last MICROWORD and the gate diagnostic
-        /// attributed the value to a microword when this C# line had actually written it - the
-        /// instrument built to identify the last writer was being lied to by the one writer it could
-        /// not see. Negative so it can never collide with a control-store address, and distinct from
-        /// the -1 that means "nothing has written it".
-        /// </remarks>
-        public const int Am37EngineWriterCs = -2;
-
         /// <summary>Control-store address of the microword that most recently
-        /// wrote AM#37, <see cref="Am37EngineWriterCs"/> when the engine wrote it
-        /// outside any microword, or -1 when none has. This is the single fact the
+        /// wrote AM#37, or -1 when none has. This is the single fact the
         /// two failing gate visits needed and did not have.</summary>
         public int Am37LastWriterCs = -1;
 
@@ -533,17 +517,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
         // handoff records ("a first-N cap is not a ring").
         private readonly Am37GateVisit[] _am37Gates = new Am37GateVisit[64];
         private int _am37GateCount;
-
-        /// <summary>
-        /// How many times the engine's D6 P-resume workaround has written AM#37 outside a microword.
-        /// </summary>
-        /// <remarks>
-        /// Zero means the island never fired in this run, which is worth knowing before anyone
-        /// reasons about what AM#37 held. See the write site for why it is not simply deleted.
-        /// </remarks>
-        public int Am37EngineWriteCount => _am37EngineWrites;
-
-        private int _am37EngineWrites;
 
         /// <summary>
         /// How many times <c>D,SETLIM</c> executed while limit checking is not modelled.
@@ -604,17 +577,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// exactly the confusion this instrument exists to prevent.
         /// </remarks>
         /// <param name="writerCs">
-        /// A control-store address, <see cref="Am37EngineWriterCs"/>, or -1 for none.
+        /// A control-store address, or -1 for none.
         /// </param>
         /// <returns>
         /// A human-readable description of the writer.
         /// </returns>
         private static string DescribeAm37Writer(int writerCs)
         {
-            if (writerCs == Am37EngineWriterCs)
-            {
-                return "THE ENGINE (C# frame-push workaround, NOT a microword - plan item 1.1)";
-            }
             if (writerCs < 0)
             {
                 return "none";
@@ -1042,13 +1011,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
             LoadLogWrite($"REG P={Regs.P:X8} DP={Regs.Dp:X8} S1={Regs.S1:X8} S2={Regs.S2:X8} "
                 + $"THA(AL#7)={Regs.Al[7]:X8} TrapOnOff={Regs.TrapOnOff}");
-
-            // The AM#37 island (plan item 1.1): how often the engine wrote a machine
-            // register outside any microword in this run. Zero is the good answer, and
-            // either way it belongs beside the registers rather than in someone's head.
-            LoadLogWrite(
-                $"FAB AM#37 engine writes (C# frame-push workaround): {Am37EngineWriteCount}"
-                + (Am37EngineWriteCount == 0 ? "   (island did not fire)" : "   <-- ISLAND FIRED"));
 
             // D,SETLIM asks for LL/HL limit conditions and the engine sets none, so bounds
             // protection is absent rather than approximate. Plan item 1.3.
