@@ -31,6 +31,30 @@ namespace RetroCore.Machines.Base
         void Execute();
     }
 
+    /// <summary>
+    /// The step of a machine whose CPU can also run many instructions at once, for
+    /// <see cref="MachineBase.RunScheduledAhead{TStep}"/>.
+    /// </summary>
+    public interface IScheduledCpuRunAhead : IScheduledCpuStep
+    {
+        /// <summary>
+        /// Runs instructions at once as long as nothing outside the CPU has to happen between them.
+        /// </summary>
+        /// <remarks>
+        /// The machine lets no instruction in it end after the clock on which the next chip is due, and
+        /// gives the scheduler the clocks, so the chips see every access at the same clock as when each
+        /// instruction is run alone. A stop asked for from another thread waits until it ends, so it must
+        /// end soon.
+        /// </remarks>
+        /// <param name="most">
+        /// The most instructions to run, at least 1.
+        /// </param>
+        /// <returns>
+        /// The instructions run; 0 when the next one has to be run alone.
+        /// </returns>
+        int RunAhead(int most);
+    }
+
     public abstract partial class MachineBase
     {
         /// <summary>
@@ -66,6 +90,51 @@ namespace RetroCore.Machines.Base
             {
                 while (executed < maxInstructions && !StopRequested)
                 {
+                    step.Execute();
+                    if (cpu.StopMode != StopMode.NONE)
+                    {
+                        EnterStoppedByCpu(cpu.StopMode, cpu.LastStopReason);
+                        return executed;
+                    }
+                    executed++;
+                }
+            }
+            finally
+            {
+                if (RunState == MachineRunState.Running) EnterStopped();
+            }
+            return executed;
+        }
+
+        /// <summary>
+        /// The run loop of <see cref="RunScheduled{TStep}"/> for a CPU that can run many instructions at
+        /// once: before each single instruction it lets the step run ahead.
+        /// </summary>
+        /// <typeparam name="TStep">
+        /// The machine's step, a struct.
+        /// </typeparam>
+        /// <param name="step">
+        /// Runs instructions.
+        /// </param>
+        /// <param name="maxInstructions">
+        /// The most instructions to run.
+        /// </param>
+        /// <returns>
+        /// The number of instructions run. A stop in front of an instruction does not count it.
+        /// </returns>
+        protected long RunScheduledAhead<TStep>(TStep step, int maxInstructions)
+            where TStep : struct, IScheduledCpuRunAhead
+        {
+            EnterRunning();   // also clears StopRequested
+            CpuBase cpu = Cpu;
+            long executed = 0;
+            try
+            {
+                while (executed < maxInstructions && !StopRequested)
+                {
+                    int ahead = step.RunAhead((int)(maxInstructions - executed));
+                    executed += ahead;
+                    if (executed >= maxInstructions) break;
                     step.Execute();
                     if (cpu.StopMode != StopMode.NONE)
                     {
