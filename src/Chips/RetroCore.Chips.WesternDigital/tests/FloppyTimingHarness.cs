@@ -18,7 +18,7 @@ namespace RetroCore.Chips.WesternDigital.Tests
     /// stamps every edge with the emulated time it fired — which is what lets a
     /// test assert that, in <see cref="FdcTimingMode.Accurate"/>, the interrupt
     /// lands at the datasheet-derived time (per
-    /// <c>E:\Dev\Emulators\mame\WD17XX_FDC_Timing_Analysis.md</c>), not just that
+    /// <c>mame/WD17XX_FDC_Timing_Analysis.md</c>), not just that
     /// it eventually fired.
     ///
     /// Usage pattern:

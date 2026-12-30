@@ -590,7 +590,7 @@ private void ClockIODevice(int i, in SchedulerTick tick)
         /// Now an instance field, seeded once at construction and settable afterwards. It is still
         /// a plain field read on the per-tick path, so the fix costs nothing where it matters.
         /// Full catalog and root cause:
-        /// E:\Dev\Ronny\ND5000UC\docs\RETROCORE-ENV-VAR-CATALOG-AND-CONFIG-DESIGN-2026-08-26.md
+        /// ND5000UC/docs/RETROCORE-ENV-VAR-CATALOG-AND-CONFIG-DESIGN-2026-08-26.md
         /// </remarks>
         // NOTE: the fallback helper is used rather than a bare read because MachineBase has an
         // instance member named Environment which shadows System.Environment in this class.

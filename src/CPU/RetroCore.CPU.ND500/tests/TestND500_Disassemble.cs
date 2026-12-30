@@ -17,7 +17,7 @@ namespace RetroCore.CPU.ND500.Tests
     /// Tests for ND-500 disassembly functionality
     /// Loads DOM/SEG files and disassembles the code to verify instruction decoding
     ///
-    /// Test file: D:\ND\500\FraTor\nc\nc-a06.dom (333KB, NC compiler/assembler)
+    /// Test file: ND/500/FraTor/nc/nc-a06.dom (333KB, NC compiler/assembler)
     /// </summary>
     [TestFixture]
     [Category("ND500")]
@@ -25,7 +25,7 @@ namespace RetroCore.CPU.ND500.Tests
     public class TestND500_Disassemble
     {
         // Test file path
-        private const string TEST_DOM_FILE = @"D:\ND\500\FraTor\nc\nc-a06.dom";
+        private static readonly string TEST_DOM_FILE = Path.Combine(RetroCore.Testing.TestDataFiles.Folder("Nd500Domains"), "nc-a06.dom");
 
         private RetroCore.SystemBus.SystemBus mem;
         private RetroCore.SystemBus.SystemBus systemBus;

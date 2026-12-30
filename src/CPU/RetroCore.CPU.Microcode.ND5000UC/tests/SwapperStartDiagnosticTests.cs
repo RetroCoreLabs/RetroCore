@@ -57,8 +57,8 @@ namespace RetroCore.CPU.Microcode.ND5000UC.Tests
         // Real swapper binaries live in the NDInsight repo (carved SWAPPER-K01). Absolute paths are
         // deliberate for this cross-repo diagnostic; if absent (CI without NDInsight), the test is
         // ignored rather than failed.
-        private const string PsegPath = @"E:\Dev\Ronny\NDInsight\SINTRAN\ND500\swapper\SWAPPER-K01.PSEG";
-        private const string DsegPath = @"E:\Dev\Ronny\NDInsight\SINTRAN\ND500\swapper\SWAPPER-K01.DSEG";
+        private static readonly string PsegPath = System.IO.Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdSwapper"), "SWAPPER-K01.PSEG");
+        private static readonly string DsegPath = System.IO.Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdSwapper"), "SWAPPER-K01.DSEG");
 
         // ------------------------------------------------------------------------------------------
         // Domain Information Table (DIT) == Process Control Block (PCB) - the per-domain protection

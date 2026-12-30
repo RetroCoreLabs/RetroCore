@@ -1039,7 +1039,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             // than sign-extended when data is loaded to the register." Corroborated at
             // line 4183 (load), 4680 (INV) and 4758 (ABS), all "the rest of the register
             // is cleared", and by the ND-5800-B30 microcode
-            // (/mnt/d/ND/5000/Decode/MICRO-5800-B30.LIST), whose LOOPD write-back path
+            // (ND/5000/Decode/MICRO-5800-B30.LIST), whose LOOPD write-back path
             // contains no sign-extension micro-operation.
             //
             // So BY LOOPD 0 -> -1 leaves I1 = 0x000000FF and H LOOPD leaves I1 = 0x0000FFFF.

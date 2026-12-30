@@ -150,7 +150,7 @@ namespace RetroCore.Buses.NDBus
         /// 244B TERMINATE is dropped again for the rest of the run. Used to produce the 244B
         /// TERMINATE snapshot the ACCP team asked for, which the FIXED build cannot produce
         /// because a fixed run never sends 244B. Default false; never set in a normal run.
-        /// See E:\Dev\Ronny\NDInsight\SINTRAN\ND5000\OCTOBUS-KICK-AND-MAILBOX-GAP-REGISTER-2026-07-30.md (G10).
+        /// See NDInsight/SINTRAN/ND5000/OCTOBUS-KICK-AND-MAILBOX-GAP-REGISTER-2026-07-30.md (G10).
         /// </summary>
         public bool Diag_SuppressAccpIdleClearOnMicroStart;
 

@@ -67,7 +67,7 @@ namespace RetroCore.Machines.ND100.Tests.ND110
         /// <remarks>
         /// The BPUN images live in the ND110Compile repo (which this fixture is already coupled to -
         /// it drives that repo's microcode server over gRPC). This previously pointed at a hardcoded
-        /// D:\BPUN\ that existed on one machine only. Set the ND110_BPUN_DIR environment variable to
+        /// BPUN/ that existed on one machine only. Set the ND110_BPUN_DIR environment variable to
         /// override the location.
         /// </remarks>
         /// <param name="fileName">Image file name, e.g. "INSTRUCTION-B.BPUN".</param>
@@ -77,8 +77,7 @@ namespace RetroCore.Machines.ND100.Tests.ND110
             string?[] candidateDirs =
             {
                 Environment.GetEnvironmentVariable("ND110_BPUN_DIR"),
-                @"E:\Dev\Repos\Ronny\ND110Compile\ND110Machine\BPUN",
-                @"D:\BPUN",
+                RetroCore.Testing.TestDataFiles.Folder("Nd110Bpun"),
             };
 
             for (int i = 0; i < candidateDirs.Length; i++)

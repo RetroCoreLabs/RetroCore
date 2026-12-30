@@ -2229,9 +2229,9 @@ Device; Winchester Bus 1: Read from ReadStatusRegister value 040000
 
 nd
 DEBUGTRACE 2 5
-attach fd0 D:\S\211067a02-xx-01d.img
+attach fd0 S/211067a02-xx-01d.img
 attach hd0 d:\wd.img
-bpun D:\S\211067a02-xx-01d.img
+bpun S/211067a02-xx-01d.img
 run
 -------------
 
@@ -2239,15 +2239,15 @@ run
 
 nd
 DEBUGTRACE 2 5
-attach fd0 D:\S\210523E00-XX-01D.image
+attach fd0 S/210523E00-XX-01D.image
 attach hd0 d:\wd.img
-bpun D:\S\210523E00-XX-01D.image
+bpun S/210523E00-XX-01D.image
 run
 
 
 DISC-74MB-1
 
-bpun D:\BPUN\FILSYS-INV-Q04.BPUN
+bpun BPUN/FILSYS-INV-Q04.BPUN
 
 
 READ 500 => 500IO/ => 072467 

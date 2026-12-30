@@ -31,7 +31,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 	/// 3. MON calls are correctly intercepted via segment 31
 	/// 4. Captures which MON calls the program makes during execution
 	///
-	/// Test file: D:\ND\500\FraTor\test-real\test-real.dom
+	/// Test file: ND/500/FraTor/test-real/test-real.dom
 	/// </summary>
 	[TestFixture]
 	[Category("ND500")]
@@ -44,9 +44,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
         private static readonly string TEST_DOM_FILE = GetTestDomFile();
         private static string GetTestDomFile()
         {
-            string windowsPath = @"D:\ND\500\FraTor\nc\nc-a06.dom";
-            string linuxPath = "/mnt/d/ND/500/FraTor/nc/nc-a06.dom";
-            return File.Exists(windowsPath) ? windowsPath : linuxPath;
+            return Path.Combine(RetroCore.Testing.TestDataFiles.Folder("Nd500Domains"), "nc-a06.dom");
         }
 
         private CpuND500 _cpu;
@@ -701,9 +699,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		public void Test_NCA06_CALL_Investigation()
 		{
 			// Support both Windows and Linux paths
-			string NC_A06_DOM = @"D:\ND\500\FraTor\nc\nc-a06.dom";
-			if (!File.Exists(NC_A06_DOM))
-				NC_A06_DOM = "/mnt/d/ND/500/FraTor/nc/nc-a06.dom";
+			string NC_A06_DOM = Path.Combine(RetroCore.Testing.TestDataFiles.Folder("Nd500Domains"), "nc-a06.dom");
 
 			// Skip if file doesn't exist
 			if (!File.Exists(NC_A06_DOM))
@@ -1083,9 +1079,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		public void Test_NCA06_Help_Command()
 		{
 			// Support both Windows and Linux paths
-			string NC_A06_DOM = @"D:\ND\500\FraTor\nc\nc-a06.dom";
-			if (!File.Exists(NC_A06_DOM))
-				NC_A06_DOM = "/mnt/d/ND/500/FraTor/nc/nc-a06.dom";
+			string NC_A06_DOM = Path.Combine(RetroCore.Testing.TestDataFiles.Folder("Nd500Domains"), "nc-a06.dom");
 
 			// Skip if file doesn't exist
 			if (!File.Exists(NC_A06_DOM))
@@ -1249,9 +1243,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		public void Test_NCA06_Exit_Command()
 		{
 			// Support both Windows and Linux paths
-			string NC_A06_DOM = @"D:\ND\500\FraTor\nc\nc-a06.dom";
-			if (!File.Exists(NC_A06_DOM))
-				NC_A06_DOM = "/mnt/d/ND/500/FraTor/nc/nc-a06.dom";
+			string NC_A06_DOM = Path.Combine(RetroCore.Testing.TestDataFiles.Folder("Nd500Domains"), "nc-a06.dom");
 
 			// Skip if file doesn't exist
 			if (!File.Exists(NC_A06_DOM))

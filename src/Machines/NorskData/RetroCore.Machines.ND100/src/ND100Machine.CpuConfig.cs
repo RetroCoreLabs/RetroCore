@@ -608,7 +608,7 @@ namespace RetroCore.Machines.ND100
                     // Applied to EVERY attached CPU, not just the first, and the result is the OR of
                     // the attempts - a two-CPU machine would otherwise silently configure one of
                     // them. Full analysis:
-                    // E:\Dev\Ronny\ND5000UC\docs\RETROCORE-ENV-VAR-CATALOG-AND-CONFIG-DESIGN-2026-08-26.md
+                    // ND5000UC/docs/RETROCORE-ENV-VAR-CATALOG-AND-CONFIG-DESIGN-2026-08-26.md
                     return SetComponentConfigValue(key, value);
             }
         }

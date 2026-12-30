@@ -15,7 +15,7 @@ namespace RetroCore.CPU.ND500
     /// DESC Prefix: Descriptor-based array bounds checking
     /// ALT Prefix: Alternative domain data access
     ///
-    /// Reference: E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\ND\CPU\ND500\spec\instructions.md
+    /// Reference: RetroCore/Emulated.HW/ND/CPU/ND500/spec/instructions.md
     /// </summary>
     public partial class CpuND500
     {

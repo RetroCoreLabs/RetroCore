@@ -24,7 +24,7 @@ namespace RetroCore.CPU.Microcode.ND5000UC.Tests
     public class NllLoadRealDomTests
     {
         // Smallest real ND-500 domain program on this box (a temp/stub .dom has no DOM header).
-        private const string CpuStatDom = @"D:\ND\500\FraTor\cpu-stat\cpu-stat.dom";
+        private static readonly string CpuStatDom = System.IO.Path.Combine(RetroCore.Testing.TestDataFiles.Folder("Nd500Domains"), "cpu-stat.dom");
 
         // Mailbox geography (same as MailboxStartTests).
         private const uint ExtBlock = 0x1000;

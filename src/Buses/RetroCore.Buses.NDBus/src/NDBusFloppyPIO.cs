@@ -1153,8 +1153,8 @@ namespace RetroCore.Buses.NDBus
 
 nd
 debugtrace 2 5
-attach fd0 d:\s\test.img
-bpun D:\BPUN\FLOPPY-FU-1986F.BPUN
+attach fd0 s/test.img
+bpun BPUN/FLOPPY-FU-1986F.BPUN
 
 
 FLOPPY FUNCTION TEST

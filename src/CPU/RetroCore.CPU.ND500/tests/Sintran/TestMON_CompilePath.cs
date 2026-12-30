@@ -79,7 +79,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 
 		private static string GetUsersRoot()
 		{
-			string windowsPath = @"D:\ND\500\ND500USERS";
+			string windowsPath = RetroCore.Testing.TestDataFiles.Folder("Nd500Users");
 			if (Directory.Exists(windowsPath)) return windowsPath;
 
 			string home = Environment.GetEnvironmentVariable("HOME");

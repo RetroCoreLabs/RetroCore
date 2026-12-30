@@ -26,7 +26,7 @@ namespace RetroCore.Machines.ND100.Tests.NDBusDevices
         {
             string path = Path.Combine(TestContext.CurrentContext.TestDirectory, "NDBusDevices", "pioc-ether-68k-code.srec");
             if (File.Exists(path)) return path;
-            path = @"E:\Dev\Repos\Ronny\NDGen\docs\pioc-ether-68k-code.srec";
+            path = Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdEthernetFirmware"), "pioc-ether-68k-code.srec");
             if (File.Exists(path)) return path;
             return null;
         }

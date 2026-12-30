@@ -21,7 +21,7 @@ namespace RetroCore.CPU.Microcode.ND5000UC.Tests
     /// 5MPM message is BUILT, and the process RESTARTS when the answer comes back. These tests read
     /// the ACTUAL message bytes offset-by-offset and the ACTUAL register state so the observed
     /// contract can be compared against the microcode pseudocode
-    /// (E:\Dev\Ronny\ND5000UC\microcode\MAILBOX-MICROCODE-PSEUDOCODE.md sec 3.8-3.10).
+    /// (ND5000UC/microcode/MAILBOX-MICROCODE-PSEUDOCODE.md sec 3.8-3.10).
     /// </summary>
     /// <remarks>
     /// <para><b>ARCHITECTURE FINDING measured here (read this first):</b></para>

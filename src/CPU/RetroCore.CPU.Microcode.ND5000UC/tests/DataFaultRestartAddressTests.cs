@@ -58,7 +58,7 @@ namespace RetroCore.CPU.Microcode.ND5000UC.Tests
             CpuND5000UC cpu = MmsSegmentZeroDataMappingTests.Build(out ArrayMicroMemory mem, program);
             cpu.Regs.Mod |= CpuND5000UC.ModPondBit;
             string path = System.IO.Path.Combine(System.Environment.GetEnvironmentVariable("TEMP") ?? ".", "rung16-bed-trace.log");
-            using (MicroStateTrace trace = MicroStateTrace.ToFile(path, @"E:\Dev\Ronny\ND5000UC\docs\MC\MICRO-5800-B30.LABE"))
+            using (MicroStateTrace trace = MicroStateTrace.ToFile(path, System.IO.Path.Combine(RetroCore.Testing.TestDataFiles.Folder("Nd5000Microcode"), "MICRO-5800-B30.LABE")))
             {
                 cpu.StateTrace = trace;
                 string outcome;

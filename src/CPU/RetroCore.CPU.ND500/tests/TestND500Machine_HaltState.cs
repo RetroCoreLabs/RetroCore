@@ -17,7 +17,7 @@ namespace RetroCore.CPU.ND500.Tests
     /// Tests for ND500Machine HALT state behavior.
     /// Verifies that the machine starts halted and only executes after a DOM file is loaded.
     ///
-    /// Reference: E:\Dev\Repos\Ronny\RetroCore\Emulated.Machines\ND\ND500\ND500Machine.cs
+    /// Reference: RetroCore/Emulated.Machines/ND/ND500/ND500Machine.cs
     /// </summary>
     [TestFixture]
     [Category("ND500")]
@@ -26,7 +26,7 @@ namespace RetroCore.CPU.ND500.Tests
     public class TestND500Machine_HaltState
     {
         // Test file path
-        private const string TEST_DOM_FILE = @"D:\ND\500\FraTor\nc\nc-a06.dom";
+        private static readonly string TEST_DOM_FILE = Path.Combine(RetroCore.Testing.TestDataFiles.Folder("Nd500Domains"), "nc-a06.dom");
 
         [Test]
         public void Test_NewMachine_StartsInHaltState()

@@ -36,7 +36,7 @@ namespace RetroCore.CPU.ND500.Tests
     public class TestND500_DomainManagement
     {
         // Same real-world sample the existing DOM loading tests use
-        private const string TEST_DOM_FILE = @"D:\ND\500\FraTor\nc\nc-a06.dom";
+        private static readonly string TEST_DOM_FILE = Path.Combine(RetroCore.Testing.TestDataFiles.Folder("Nd500Domains"), "nc-a06.dom");
 
         private RetroCore.SystemBus.SystemBus mem;
         private RetroCore.SystemBus.SystemBus systemBus;

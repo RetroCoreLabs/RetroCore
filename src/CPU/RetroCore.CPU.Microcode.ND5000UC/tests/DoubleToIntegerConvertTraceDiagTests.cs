@@ -47,7 +47,7 @@ namespace RetroCore.CPU.Microcode.ND5000UC.Tests
 
             string path = Path.Combine(Environment.GetEnvironmentVariable("TEMP") ?? ".", name + "-trace.log");
             string outcome;
-            using (MicroStateTrace trace = MicroStateTrace.ToFile(path, @"E:\Dev\Ronny\ND5000UC\docs\MC\MICRO-5800-B30.LABE"))
+            using (MicroStateTrace trace = MicroStateTrace.ToFile(path, System.IO.Path.Combine(RetroCore.Testing.TestDataFiles.Folder("Nd5000Microcode"), "MICRO-5800-B30.LABE")))
             {
                 cpu.StateTrace = trace;
                 // The first step retires the NOOP the CPU is parked on; the second is the convert itself.

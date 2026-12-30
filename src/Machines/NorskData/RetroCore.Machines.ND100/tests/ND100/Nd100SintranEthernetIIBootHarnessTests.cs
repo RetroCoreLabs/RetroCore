@@ -17,7 +17,7 @@
 //         cpu config --cpu=ND100CX --mms=MMS2 --fpp=FPP48 --memory=4096
 //         device add FX 0 / SMD 0 / TERM 5 / TERM 6 / ETH 0 / HDLC 1
 //       RetroCore\INI\ND100Script.ini  label ND-BOOT-ETHII-SINTRAN:
-//         attach bd0 D:\BIGDISK0-L.IMG
+//         attach bd0 BIGDISK0-L.IMG
 //         boot bd0
 //   NOTE the 4 MB RAM: XMSG fails to RT-load with the old 512 KB config
 //   ("XMSG startup error: Not loaded correctly with RT loader"), so this
@@ -81,13 +81,13 @@ namespace RetroCore.Machines.ND100.Tests
     {
         // The boot pack used by the ETHII-SINTRAN CLI label. READ-ONLY here: we mount
         // an in-memory copy, so SINTRAN's boot/login writes never reach the file.
-        private const string ImagePath = @"D:\BIGDISK0-L.IMG";
+        private static readonly string ImagePath = Environment.GetEnvironmentVariable("RETROCORE_BIGDISK0L") ?? Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdHardDisks"), "BIGDISK0-L.IMG");
 
         // SINTRAN K, with XMSG L03 + COSMOS Basic E04 installed and wired to start from the boot
         // batch job. Used by tests whose name ends "_OnK". It is NOT interchangeable with the L
         // pack: only K accepts COSMOS revision E, so remote FILE ACCESS (the *FA-SERVER path) can
         // only be exercised here.
-        private const string ImagePathK = @"D:\BIGDISK0-K.IMG";
+        private static readonly string ImagePathK = Environment.GetEnvironmentVariable("RETROCORE_BIGDISK0K") ?? Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdHardDisks"), "BIGDISK0-K.IMG");
 
         // 4 MB RAM - REQUIRED: XMSG will not RT-load under the old 512 KB config
         // ("Not loaded correctly with RT loader"). Matches ND100-ETH --memory=4096.
@@ -98,7 +98,7 @@ namespace RetroCore.Machines.ND100.Tests
 
         // Where the captured Ethernet-controller Device log + console transcript land.
         private static readonly string ScratchDir =
-            @"C:\Users\ronny\AppData\Local\Temp\claude\E--Dev-Repos-Ronny-RetroCore-Emulated-HW-ND-CPU-NDBUS\37a0478f-30f0-4e59-ab6b-17b6944f56c9\scratchpad";
+            Path.Combine(Path.GetTempPath(), "retrocore-nd-ethernet");
         private static readonly string EthLogPath = Path.Combine(ScratchDir, "ethii-controller-log.txt");
         private static readonly string ConsolePath = Path.Combine(ScratchDir, "ethii-console.txt");
         // Transcript for the XROUT-registry probe test (separate so it is not overwritten
@@ -426,7 +426,7 @@ namespace RetroCore.Machines.ND100.Tests
         // ─────────────────────────────────────────────────────────────────────
         // ─────────────────────────────────────────────────────────────────────
         // START-XMSG must not halt SINTRAN. Reproduces the 2026-09-26 report on the
-        // F:\RC\RonnyTest\TCP pack: "@SINTRAN-SERVICE-PROGRAM / START-XMSG" answered
+        // TCP pack: "@SINTRAN-SERVICE-PROGRAM / START-XMSG" answered
         // "System malfunction. Sintran halt in ERRFATAL. L-reg: 072013 ... Level: 000016".
         // Point ND_SINTRAN_IMAGE at the pack to test; the file is only read.
         // ─────────────────────────────────────────────────────────────────────

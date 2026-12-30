@@ -25,7 +25,7 @@ namespace RetroCore.Machines.ND100.Tests.NDBusDevices
                 TestContext.CurrentContext.TestDirectory, "NDBusDevices", "pioc-ether-68k-code.srec");
             if (!File.Exists(srecPath))
             {
-                srecPath = @"E:\Dev\Repos\Ronny\NDGen\docs\pioc-ether-68k-code.srec";
+                srecPath = Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdEthernetFirmware"), "pioc-ether-68k-code.srec");
                 if (!File.Exists(srecPath))
                 {
                     Assert.Ignore("Firmware not found");

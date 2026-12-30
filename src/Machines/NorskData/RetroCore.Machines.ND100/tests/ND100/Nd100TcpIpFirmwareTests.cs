@@ -56,7 +56,7 @@ namespace RetroCore.Machines.ND100.Tests
         // ---- where the firmware image lives -------------------------------
         private static readonly string ImagePath =
             Environment.GetEnvironmentVariable("RETROCORE_TCPSER_D02")
-            ?? @"E:\Dev\Ronny\NDInsight\Installation\Communication\TCP\RE\TCP-SER-B0-D02.BIN";
+            ?? Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdEthernetFirmware"), "TCP-SER-B0-D02.BIN");
 
         // ---- structures inside the firmware, from the RE write-up ---------
         private const int ImageSize = 524288;          // four 128 KB banks, merged flat

@@ -63,7 +63,6 @@ namespace RetroCore.Machines.ND100.Tests
             {
                 Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdFloppies"), FloppyImageName),
                 Path.Combine(baseDir, "TestData", FloppyImageName),
-                @"E:\Dev\Repos\Ronny\RetroCore\Emulated.Tests\ND100\TestData\" + FloppyImageName,
             };
             for (int i = 0; i < candidates.Length; i++)
                 if (File.Exists(candidates[i]))

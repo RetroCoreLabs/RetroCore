@@ -165,7 +165,7 @@ namespace RetroCore.Buses.NDBus
 		 * 123537, appearing nowhere else in the segment), i.e. interface 0 uses
 		 * idents 37B (input) and 40B (output) on level 13. The formula above
 		 * yields 60B and is also wrong. See the constructor comment and
-		 * E:\Dev\Ronny\NDInsight\SINTRAN\ND5000\OCTOBUS-ND100-ND5000-REFERENCE.md.
+		 * NDInsight/SINTRAN/ND5000/OCTOBUS-ND100-ND5000-REFERENCE.md.
 		 */
 
         /*
@@ -797,7 +797,7 @@ namespace RetroCore.Buses.NDBus
         ///   Bits 6-0 = Command code / data
         ///
         /// NPL-VERIFIED (PH-P2-OPPSTART.NPL:3930-3932, via
-        /// E:\Dev\Ronny\NDInsight\SINTRAN\Devices\Octobus\OCTOBUS-PROTOCOL-REFERENCE.md):
+        /// NDInsight/SINTRAN/Devices/Octobus/OCTOBUS-PROTOCOL-REFERENCE.md):
         ///   A SH 10 BONE CBIT BONE EBIT =: X    % 10 octal = shift left 8: station into bits 13-8
         ///   T:=100405; A \/ CMMACLE; *IOXT      % frame = C | E | station&lt;&lt;8 | CM-code
         ///

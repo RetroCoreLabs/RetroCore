@@ -28,7 +28,7 @@ namespace RetroCore.CPU.ND500
     /// Level 3b: Single-level (PS_ASI) → PTE → Physical Page
     /// Level 3c: Two-level (PS_ADI) → L1 PTE → L2 PTE → Physical Page
     ///
-    /// Reference: E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\ND\CPU\ND500\spec\ND500_MMU_SPECIFICATION.md
+    /// Reference: RetroCore/Emulated.HW/ND/CPU/ND500/spec/ND500_MMU_SPECIFICATION.md
     /// </summary>
     public partial class CpuND500
     {

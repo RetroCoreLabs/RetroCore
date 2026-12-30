@@ -38,14 +38,14 @@ namespace RetroCore.Machines.ND100.Tests
 
         readonly ushort test_value = 0x7766;
 
-        //string test_img = @"D:\CV\BIGDISK0-K.IMG"; // @"d:\test.img";
-        string test_img = @"d:\nd\cv\ronny-hd\bigdisk0-l.img";
+        //string test_img = @"CV/BIGDISK0-K.IMG"; // @"d:\test.img";
+        string test_img = Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdHardDisks"), "BIGDISK0-L-2024.IMG");
 
-        //string test_img = @"F:\RC\Public-Server-L\HDD\PACK2.IMG"; <== FAILS WTF??
+        //string test_img = @"Public-Server-L/HDD/PACK2.IMG"; <== FAILS WTF??
 
         bool useMemory = true;
 
-        //string test_img = @"D:\CV\BD.IMG";
+        //string test_img = @"CV/BD.IMG";
         //bool useMemory = false;
 
 
@@ -320,7 +320,7 @@ namespace RetroCore.Machines.ND100.Tests
             // Give-user-space 1000
             //bool giveResult = fs.Dir.GiveUserSpaceByID(idx, 1000);
 
-            byte[] data = File.ReadAllBytes(@"D:\nd\cv\KERMIT.PROG");
+            byte[] data = File.ReadAllBytes(Path.Combine(RetroCore.Testing.TestDataFiles.Folder("Nd100Programs"), "KERMIT.PROG"));
 
             DoAddFile(idx, data, fileName, false);
 
@@ -626,7 +626,7 @@ namespace RetroCore.Machines.ND100.Tests
         {
             //Assert.Pass();//
 
-            string strDir = @"E:\Dev\Emulators\ND-Emulators\ND110-02-07-2021";
+            string strDir = RetroCore.Testing.TestDataFiles.Folder("Nd110Files");
 
             CheckInit();
 

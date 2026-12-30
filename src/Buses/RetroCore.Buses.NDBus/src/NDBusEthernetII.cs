@@ -1108,7 +1108,7 @@ namespace RetroCore.Buses.NDBus
         /// Now a plain instance field, seeded once at construction and settable afterwards through
         /// the ethii_rx_inject configuration key. Still a bare field read on the per-tick path, so
         /// nothing is paid for the fix. Catalog and root cause:
-        /// E:\Dev\Ronny\ND5000UC\docs\RETROCORE-ENV-VAR-CATALOG-AND-CONFIG-DESIGN-2026-08-26.md
+        /// ND5000UC/docs/RETROCORE-ENV-VAR-CATALOG-AND-CONFIG-DESIGN-2026-08-26.md
         /// </remarks>
         private bool RxInjectEnabled =
             LegacyEnvFallback.GetFlag("ETHII_RX_INJECT", "ethii_rx_inject") ?? false;
@@ -1389,7 +1389,8 @@ namespace RetroCore.Buses.NDBus
 
 
                 // Write to file, but do not overwrite existing file
-                string directoryPath = @"D:\ND\ETHII\";
+                string directoryPath = Path.Combine(Path.GetTempPath(), "retrocore-ethernet-ram");
+                Directory.CreateDirectory(directoryPath);
                 string fileName = $"RAM_{cpu.regs.PC:X8}.BIN";
                 string fullPath = Path.Combine(directoryPath, fileName);
 
@@ -2591,20 +2592,20 @@ Timer exceed seriously the expected count limits.
 
  ---
   Continue debugging the Ethernet II controller test program (pioc-ether-b01.test) in RetroCore. Read the memory file at
-   C:\Users\ronny\.claude\projects\E--Dev-Repos-Ronny-NDGen\memory\project_ethernet_debug.md for full context.
+   project_ethernet_debug.md for full context.
 
   Current state: Tests 1-5, 7-8 pass. Tests 6, 11, 12 fail. All three are integration issues in
-  E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\ND\CPU\NDBUS\NDBusEthernetII.cs — the wiring between ND-100, 68000 firmware,
+  RetroCore/Emulated.HW/ND/CPU/NDBUS/NDBusEthernetII.cs — the wiring between ND-100, 68000 firmware,
   MFP, and SCIP. The MFP chip itself is verified correct (11 unit tests pass).
 
   Key files:
-  - RetroCore Ethernet II: E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\ND\CPU\NDBUS\NDBusEthernetII.cs
-  - RetroCore MFP: E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\Motorola\MFP\MC68901\MC68901MFP.cs
-  - MFP unit tests: E:\Dev\Repos\Ronny\RetroCore\Emulated.Tests.Chips\MC68901MFPTests.cs
-  - MAME MFP reference: E:\Dev\Emulators\mame\src\devices\machine\mc68901.cpp
+  - RetroCore Ethernet II: RetroCore/Emulated.HW/ND/CPU/NDBUS/NDBusEthernetII.cs
+  - RetroCore MFP: RetroCore/Emulated.HW/Motorola/MFP/MC68901/MC68901MFP.cs
+  - MFP unit tests: RetroCore/Emulated.Tests.Chips/MC68901MFPTests.cs
+  - MAME MFP reference: mame/src/devices/machine/mc68901.cpp
   - 68000 firmware in Ghidra: pioc-ether-68k-code.bin (fully analyzed, 70 functions named)
-  - Analysis doc: E:\Dev\Repos\Ronny\NDGen\docs\pioc-ethernet-test-analysis.md
-  - Stack analysis: E:\Dev\Repos\Ronny\RetroCore\docs\stack-instructions-analysis.md
+  - Analysis doc: NDGen/docs/pioc-ethernet-test-analysis.md
+  - Stack analysis: RetroCore/docs/stack-instructions-analysis.md
 
   Three failing tests to fix:
 

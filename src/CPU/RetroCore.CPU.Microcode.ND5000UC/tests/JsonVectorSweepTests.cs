@@ -1168,7 +1168,7 @@ namespace RetroCore.CPU.Microcode.ND5000UC.Tests
         // the microword to set them, and do NOT drive the ceiling below them expecting a microword
         // change to clear them. Only decoding the ND-5000 packed STATUS-bit layout (meaning of bits
         // 8/15/25) + correcting functional/nd500x to match could retire them via a golden regen.
-        // Full writeup: E:\Dev\Ronny\ND5000UC\ND5000-PACKED-DECIMAL-Z-FLAG-BOTH-CORES-WRONG-2026-07-28.md.
+        // Full writeup: ND5000UC/ND5000-PACKED-DECIMAL-Z-FLAG-BOTH-CORES-WRONG-2026-07-28.md.
                                                      // RAISED 22248 -> 33713 (2026-09-22). The
                                                      // decimal/string descriptor-address fetch
                                                      // (c7267ea1d, c7ba59a5d) and B,BCD

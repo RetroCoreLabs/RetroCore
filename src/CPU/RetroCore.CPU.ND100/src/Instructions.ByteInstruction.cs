@@ -237,7 +237,7 @@ namespace RetroCore.CPU.ND100
              * MEASURED: SINTRAN's ND-500 monitor builds "(user)TERMINAL-1" at 100236B-100244B
              * with exactly this call - source == dest, s_lr = 0, d_lr = 1, len = 16 - and the
              * old test made "SYSTEM" print as "YSTSMS S S S S S". See
-             * E:\Dev\Ronny\ND500UC\docs\ (the MOVB investigation) and
+             * ND500UC/docs/ (the MOVB investigation) and
              * DOCS\BUG_SINTRAN_M_ErrorText_Garbled.md for the earlier sighting of the same
              * instruction family garbling SINTRAN text.
              *

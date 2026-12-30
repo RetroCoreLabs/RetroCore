@@ -45,9 +45,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		private static readonly string NC_DOM_FILE = GetNcDomFile();
 		private static string GetNcDomFile()
 		{
-			string windowsPath = @"D:\ND\500\FraTor\nc\nc-a06.dom";
-			string linuxPath = "/mnt/d/ND/500/FraTor/nc/nc-a06.dom";
-			return File.Exists(windowsPath) ? windowsPath : linuxPath;
+			return Path.Combine(RetroCore.Testing.TestDataFiles.Folder("Nd500Domains"), "nc-a06.dom");
 		}
 
 		private CpuND500 _cpu;

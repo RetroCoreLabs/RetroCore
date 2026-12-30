@@ -47,20 +47,20 @@ namespace RetroCore.Machines.ND100.Tests
     {
         // Node A boots the L image (comes up as ND system 100). Node B defaults to a distinct-sysno
         // (node-102) pack so the two cards get distinct MACs and are genuinely separate stations.
-        private const string ImagePathA = @"D:\BIGDISK0-L.IMG";
-        // NOTE: the intended distinct-sysno node-102 pack F:\RC\RonnyTest\HDLC2\BIGDISK0-L2-100.IMG
+        private static readonly string ImagePathA = Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdHardDisks"), "BIGDISK0-L.IMG");
+        // NOTE: the intended distinct-sysno node-102 pack HDLC2/BIGDISK0-L2-100.IMG
         // is LOCKED by a live process on this machine, so nodeB falls back to the same L image as
         // nodeA. That means both cards program the SAME MAC (sysno 100) - a collision the harness
         // detects and REPORTS - but it lets the full boot/login/XMSG/ENNS0/HLE-card ladder actually
         // run so we can measure how far the native HLE card drives it. Point this at a free
         // distinct-sysno pack to restore a genuine second station.
-        private const string ImagePathB = @"D:\BIGDISK0-L.IMG";
+        private static readonly string ImagePathB = Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdHardDisks"), "BIGDISK0-L.IMG");
 
         private const uint MemoryKB = 4096;             // XMSG will not RT-load under 512 KB
         private const int BatchCycles = 2_000_000;      // app-like batch, matches single-node harness
 
         private static readonly string ScratchDir =
-            @"C:\Users\ronny\AppData\Local\Temp\claude\E--Dev-Ronny-NDInsight\b17a7474-33c0-4d7f-b9cb-f921c3ad419b\scratchpad";
+            Path.Combine(Path.GetTempPath(), "retrocore-nd-ethernet");
         private static readonly string LogPath = Path.Combine(ScratchDir, "two-node-ethhle-harness.txt");
         private static readonly string DevLogPath = Path.Combine(ScratchDir, "two-node-ethhle-device.txt");
         private static readonly string ConsoleAPath = Path.Combine(ScratchDir, "two-node-ethhle-consoleA.txt");

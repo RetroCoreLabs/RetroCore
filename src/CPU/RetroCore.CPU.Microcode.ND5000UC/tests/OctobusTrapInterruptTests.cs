@@ -25,7 +25,7 @@ namespace RetroCore.CPU.Microcode.ND5000UC.Tests
     /// store (one 128-bit microword per <see cref="CpuND5000UC.Tick"/>). Nothing is asserted
     /// from prose; every CS address is cited from <c>tests\MC\MICRO-5800-B30.LABE</c> (the
     /// microprogram cross-reference, CR-stripped) and the disassembly
-    /// <c>E:\Dev\Ronny\ND5000UC\microcode\MICRO-5800-B30.md</c>.
+    /// <c>ND5000UC/microcode/MICRO-5800-B30.md</c>.
     ///
     /// <para><b>The idle poll spine [V, traced from the .md]</b></para>
     /// IDLE (0o24670) runs a cooperative poll each pass:

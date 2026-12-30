@@ -68,7 +68,7 @@ namespace RetroCore.Machines.ND100.Tests
         // Overridable so the harness is not tied to one machine's drive letter: set
         // RETROCORE_BIGDISK0L to point at your own copy. Falls back to the original D:\ location.
         private static readonly string ImagePath =
-            Environment.GetEnvironmentVariable("RETROCORE_BIGDISK0L") ?? @"D:\BIGDISK0-L.IMG";
+            Environment.GetEnvironmentVariable("RETROCORE_BIGDISK0L") ?? Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdHardDisks"), "BIGDISK0-L.IMG");
 
         // 4 MB RAM - REQUIRED: XMSG will not RT-load under the old 512 KB config.
         private const uint MemoryKB = 4096;

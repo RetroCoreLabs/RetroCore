@@ -122,14 +122,14 @@ namespace RetroCore.CPU.ND100
         /// They are the ND-110/ND-120 BACK-WIRING PROM, read by VERSN itself through the dedicated
         /// microcode IDB source IDBS,INR (code 35 octal) which is wired to eight backplane pins; the
         /// CPU board drives PIL[3:0] out to the B-plug and reads INR[7:0] back.
-        ///   - E:\Dev\Ronny\nd-120\Verilog\DECODE-GateArray\DGA\circuit\DECODE_DGA_IDBS.v line 32
-        ///   - E:\Dev\Ronny\nd-120\Verilog\CPU-BOARD-3202\circuit\ND3202D.v lines 83 and 89
+        ///   - nd-120/Verilog/DECODE-GateArray/DGA/circuit/DECODE_DGA_IDBS.v line 32
+        ///   - nd-120/Verilog/CPU-BOARD-3202/circuit/ND3202D.v lines 83 and 89
         /// The byte address is the PIL, loaded from A bits 8-11 by COMM,LDPIL. A documented microcode
         /// bug (LDPIL has not settled when the next microword samples IDBS,INR) means the CURRENT PIL
         /// is used, which is why SINTRAN's GCPUNR runs VERSN once on each of levels 0-7 to collect
         /// bytes 0-7 ("DUE TO ERROR IN MICROPROGRAM THE VERSN INSTRUCTION HAS TO BE EXECUTED ON THE
         /// LEVEL CORRESPONDING TO THE BYT NO. TO BE READ",
-        /// E:\Dev\Ronny\NDInsight\SINTRAN\NPL-SOURCE\NPL\PH-P2-OPPSTART.NPL lines 3534-3570).
+        /// NDInsight/SINTRAN/NPL-SOURCE/NPL/PH-P2-OPPSTART.NPL lines 3534-3570).
         /// GCPUNR also sets A = level &lt;&lt; 8 before each VERSN, so the A-based index used here returns
         /// exactly the same byte the real hardware would return. No separate device, memory region or
         /// IOX port is needed to model the PROM.
@@ -250,7 +250,7 @@ namespace RetroCore.CPU.ND100
         /// CHOSEN DEFAULTS for bytes 0-5 (these are CHOICES, not documentation - see the report). They
         /// are only read once a friendly key has armed the signature:
         ///  - SYSNO = 102. This is a REAL observed value: it is the SYSNO recorded for this SINTRAN
-        ///    family in E:\Dev\Ronny\NDInsight\SINTRAN\SINTRAN Structures\SINTRAN-STRUCTURES.md
+        ///    family in NDInsight/SINTRAN/SINTRAN Structures/SINTRAN-STRUCTURES.md
         ///    lines 2036-2039 ("SYSNO = 000146 octal = 102 decimal"). It is NOT the value any specific
         ///    physical PROM held - no PROM dump was available. SYSNO is FUNCTIONAL (COSMOS uses it to
         ///    decide local vs remote, MP-P2-1.NPL line 232) so it should be made distinct per machine
@@ -1333,7 +1333,7 @@ namespace RetroCore.CPU.ND100
         // segment. The ND-500 System Monitor segment S3SM5 (load base 40000B) DOES hold a
         // worker for monitor call 0422 at 0134066B - read out of a correct ND-100
         // disassembly, see
-        // E:\Dev\Ronny\ND500UC\docs\R1-R4-SETTLED-GSWSP-IS-IMPLEMENTED-2026-08-20.md.
+        // ND500UC/docs/R1-R4-SETTLED-GSWSP-IS-IMPLEMENTED-2026-08-20.md.
         // Two candidates remain: the hand-off never reaches the worker, or it reaches it
         // and takes the error exit. Counting entry (0134066B) against the error path
         // (0134077B, the `SAA 2` behind the `SAT 31` limit test) and the dispatch

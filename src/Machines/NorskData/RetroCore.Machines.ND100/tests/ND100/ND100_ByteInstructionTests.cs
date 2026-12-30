@@ -459,7 +459,7 @@ namespace RetroCore.Machines.ND100.Tests
         /// <c>thebyte = ((i + d_lr) &amp; 1) ? thebyte : (thebyte &gt;&gt; 8) &amp; 0xFF;</c>
         /// with a comment saying "byte-half select uses d_lr on the read side too - exactly
         /// as the C reference". nd100x really does that
-        /// (E:\Dev\Emulators\ND\nd100x\src\cpu\cpu_instr.c, DoMOVB), so this was a faithful
+        /// (nd100x/src/cpu/cpu_instr.c, DoMOVB), so this was a faithful
         /// port of a real defect: the line ABOVE it picks the source WORD with s_lr, and the
         /// two together identify ONE source byte, so they must use the SAME selector.
         ///
@@ -513,7 +513,7 @@ namespace RetroCore.Machines.ND100.Tests
         ///
         /// The nd100x C reference does not implement this case at all - it has an explicit
         /// <c>else if (source - dest == 0) { /* :TODO: check bytes to determine direction ... */ }</c>
-        /// (E:\Dev\Emulators\ND\nd100x\src\cpu\cpu_instr.c, DoMOVB), so the reference author
+        /// (nd100x/src/cpu/cpu_instr.c, DoMOVB), so the reference author
         /// knew the case was unfinished. The manual states MOVB "takes care of source- and
         /// destination-field overlap", so the direction must come from the real BYTE positions.
         ///

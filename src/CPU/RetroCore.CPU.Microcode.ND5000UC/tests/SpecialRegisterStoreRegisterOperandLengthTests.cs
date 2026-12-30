@@ -94,7 +94,7 @@ namespace RetroCore.CPU.Microcode.ND5000UC.Tests
             cpu.StepOneMacroInstruction();   // parked NOOP
             // Word-by-word state trace of the three instructions (observational, for the fix).
             string tracePath = Path.Combine(System.Environment.GetEnvironmentVariable("TEMP") ?? ".", "tha-store-seq-trace.log");
-            MicroStateTrace seqTrace = MicroStateTrace.ToFile(tracePath, @"E:\Dev\Ronny\ND5000UC\docs\MC\MICRO-5800-B30.LABE");
+            MicroStateTrace seqTrace = MicroStateTrace.ToFile(tracePath, System.IO.Path.Combine(RetroCore.Testing.TestDataFiles.Folder("Nd5000Microcode"), "MICRO-5800-B30.LABE"));
             cpu.StateTrace = seqTrace;
             // After the third instruction the store's G,OOPS dispatches the ret, which transfers to RETA.
             uint[] expectNpc = { Program + 7, Program + 10, 0x7000 };

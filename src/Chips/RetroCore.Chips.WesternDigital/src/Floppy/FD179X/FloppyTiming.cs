@@ -55,7 +55,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
     /// <para>
     /// Values and source lines are taken from MAME's reference WD-FDC implementation,
     /// cross-checked against the WD179X-02 datasheet. See
-    /// <c>E:\Dev\Emulators\mame\WD17XX_FDC_Timing_Analysis.md</c> and the cited
+    /// <c>mame/WD17XX_FDC_Timing_Analysis.md</c> and the cited
     /// <c>src/devices/machine/wd_fdc.{cpp,h}</c> line numbers next to each constant.
     /// </para>
     /// <para>

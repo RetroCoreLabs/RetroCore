@@ -59,8 +59,7 @@ namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
         // Same SINTRAN pack the functional harness uses (read-only originals).
         private static readonly string[] SourceImageCandidates =
         {
-            @"F:\ND\SINTRAN-L - 2026\HDD\BIGDISK0-L.IMG",
-            @"C:\Users\ronny\AppData\Local\Temp\claude\E--Dev-Ronny-NDInsight\b2585abf-9e77-4b2e-ba0f-0063296fc872\scratchpad\BIGDISK0-L.IMG",
+            Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdHardDisks"), "BIGDISK0-L-2026.IMG"),
         };
 
         // Writable working copy in this fixture's OWN temp dir (never the originals - SINTRAN writes).
@@ -2325,7 +2324,7 @@ namespace RetroCore.Machines.ND100.Tests.ControllerOctobus
         // ─────────────────────────────────────────────────────────────
         // TPE / SEMICS ORACLE (2026-08-22). Boot the COMBINED pack that carries BOTH the ND-500
         // monitor (+CONTROL-STORE microcode) AND the 211124 "ND-5000 Test Microprograms" (SEMICS
-        // suite, user ND5000-SEMICS) - set ND5000_BOOT_IMAGE=F:\RC\RonnyTest\HDLC1\BIGDISK0-L-SEMICS.IMG.
+        // suite, user ND5000-SEMICS) - set ND5000_BOOT_IMAGE=HDLC1/BIGDISK0-L-SEMICS.IMG.
         // Then drive the real TPE-MON test executive on the ND-100: start it, LOAD SEMICS,
         // INVESTIGATE-AND-RESERVE, RUN a microtest (default IDA-VERIFY-B00). The microtest is ND-100
         // code that downloads its diagnostic MICROCODE to the microword ND-5000 over the ACCP and

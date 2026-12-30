@@ -325,7 +325,9 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 			});
 
 			// Wait for both to complete
-			bool completed = Task.WaitAll(new[] { sendTask, readTask }, 5000);
+			// 100 reads that each may wait ReadTimeoutMs (100 ms) take up to 10 seconds when the sender gets
+			// little processor time. The limit lies well above that, so only a real deadlock reaches it.
+			bool completed = Task.WaitAll(new[] { sendTask, readTask }, 30000);
 
 			// Assert
 			Assert.That(completed, Is.True, "Should complete without deadlock");

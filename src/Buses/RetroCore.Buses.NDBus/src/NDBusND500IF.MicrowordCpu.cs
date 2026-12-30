@@ -191,7 +191,7 @@ namespace RetroCore.Buses.NDBus
                     {
                         // PART INDEX == CS INDEX (MEASURED 2026-08-18, P6v3, from a
                         // real SINTRAN load of CONT-STORE-10611 off
-                        // D:\BIGDISK0-L-JULY.IMG). The file's PACKED18 word 0 is
+                        // BIGDISK0-L-JULY.IMG). The file's PACKED18 word 0 is
                         // CS8-first: 0000 0000 0000 000C 7000 9000 0000 0198 2973.
                         // The strobes arrived at the 5015 in the REVERSE of that
                         // order - part 0 held 2973B, the microcode version word,

@@ -64,10 +64,6 @@ namespace RetroCore.Machines.ND100.Tests
             {
                 Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdFloppies"), FloppyImageName),
                 Path.Combine(baseDir, "TestData", FloppyImageName),
-                // 2) Source tree fallbacks (developer machine).
-                @"E:\Dev\Repos\Ronny\RetroCore\Emulated.Tests\ND100\TestData\" + FloppyImageName,
-                @"D:\ND\S\" + FloppyImageName,
-                @"E:\Dev\Emulators\ND\nd100x\images\" + FloppyImageName,
             };
             for (int i = 0; i < candidates.Length; i++)
             {

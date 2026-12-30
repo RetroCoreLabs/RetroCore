@@ -22,7 +22,7 @@ namespace RetroCore.CPU.ND500.Servicer
     /// S0 extraction: the engine below is NDBusND500IF.ProcessMailboxMessage moved
     /// verbatim (zero behavior change) — same reads, same writes, same answer rules.
     /// Architecture + phase plan: ND500-MICROCODE-INTEGRATION-ARCHITECTURE-2026-07-16.md.
-    /// Microcode ground truth: E:\Dev\Ronny\ND5000UC\microcode\MAILBOX-MICROCODE-PSEUDOCODE.md.
+    /// Microcode ground truth: ND5000UC/microcode/MAILBOX-MICROCODE-PSEUDOCODE.md.
     ///
     /// THREADING (architecture §3.2): this class is single-threaded by construction,
     /// like the microcode it replaces — one servicer + one CPU per instance, all

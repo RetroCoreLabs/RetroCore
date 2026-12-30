@@ -31,8 +31,8 @@ namespace RetroCore.Machines.ND100.Tests.NDBusDevices
         private static string GetFirmwareSrecPath() => Path.Combine(
             TestContext.CurrentContext.TestDirectory, "NDBusDevices", "pioc-ether-68k-code.srec");
         // Fallback: original external paths
-        private const string FIRMWARE_SREC_EXTERNAL = @"E:\Dev\Repos\Ronny\NDGen\docs\pioc-ether-68k-code.srec";
-        private const string FIRMWARE_PATH = @"E:\Dev\Repos\Ronny\NDGen\docs\pioc-ether-68k-code.bin";
+        private static readonly string FIRMWARE_SREC_EXTERNAL = Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdEthernetFirmware"), "pioc-ether-68k-code.srec");
+        private static readonly string FIRMWARE_PATH = Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdEthernetFirmware"), "pioc-ether-68k-code.bin");
 
         [SetUp]
         public void Setup()
@@ -3605,8 +3605,8 @@ namespace RetroCore.Machines.ND100.Tests.NDBusDevices
         /// </summary>
         // Full 512 KB ENCOS/COSMOS firmware (all four 68K banks concatenated, MC68000 big-endian,
         // base 0x0). Copied from the NDInsight repo into the test project.
-        private const string ENCOS_FIRMWARE_PATH =
-            @"E:\Dev\Repos\Ronny\RetroCore\Emulated.Tests\NDBusDevices\TestData\encos-ser-all-banks-68k.bin";
+        private static readonly string ENCOS_FIRMWARE_PATH =
+            Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdEthernetFirmware"), "encos-ser-all-banks-68k.bin");
 
         /// <summary>
         /// FIRMWARE-IN-THE-LOOP receive: load the REAL ENCOS firmware, boot the 68K, then inject a

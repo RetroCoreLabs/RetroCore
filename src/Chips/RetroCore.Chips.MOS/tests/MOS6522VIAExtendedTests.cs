@@ -28,7 +28,7 @@ namespace RetroCore.Chips.MOS.Tests
     ///   8=T2CL 9=T2CH A=SR  B=ACR  C=PCR  D=IFR  E=IER  F=RA_ALT
     ///
     /// MAME reference (semantics oracle):
-    ///   E:\Dev\Emulators\mame\src\devices\machine\6522via.cpp
+    ///   mame/src/devices/machine/6522via.cpp
     /// </summary>
     [TestFixture]
     public class MOS6522VIAExtendedTests

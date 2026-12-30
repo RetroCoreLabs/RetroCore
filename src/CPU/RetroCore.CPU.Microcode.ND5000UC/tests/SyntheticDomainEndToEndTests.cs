@@ -374,7 +374,7 @@ namespace RetroCore.CPU.Microcode.ND5000UC.Tests
         [Test]
         public void RealDom_LoadsIntoMappedDomain_RunsRealCodeUnderMms()
         {
-            const string domPath = @"D:\ND\500\FraTor\cpu-stat\cpu-stat.dom";
+            string domPath = System.IO.Path.Combine(RetroCore.Testing.TestDataFiles.Folder("Nd500Domains"), "cpu-stat.dom");
             if (!File.Exists(domPath)) Assert.Ignore($"real dom not present on this box: {domPath}");
 
             DomFile? dom = DOMLoaders.LoadDomFile(domPath);

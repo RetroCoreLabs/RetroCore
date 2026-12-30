@@ -118,7 +118,7 @@ namespace RetroCore.CPU.ND100
 
             // Opcodes are listed with Octal values. In the C# code its Hex, as C# doesnt support litteral Octal value
 
-            // LOOK AT SIMH D:\Dev\Repos\Emulators\simh\PDP11  pdp11_sys.c
+            // LOOK AT SIMH simh/PDP11  pdp11_sys.c
 
 
             // NoOperands (0 bits are not the opcode)

@@ -40,7 +40,7 @@ using RetroCore.Abstractions.Configuration; namespace RetroCore.CPU.ND500.Config
     /// </para>
     /// <para>
     /// Background, the full 111-variable catalog and the migration plan:
-    /// <c>E:\Dev\Ronny\ND5000UC\docs\RETROCORE-ENV-VAR-CATALOG-AND-CONFIG-DESIGN-2026-08-26.md</c>.
+    /// <c>ND5000UC/docs/RETROCORE-ENV-VAR-CATALOG-AND-CONFIG-DESIGN-2026-08-26.md</c>.
     /// </para>
     /// </remarks>
     public static class LegacyEnvFallback

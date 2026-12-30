@@ -1295,7 +1295,7 @@ namespace RetroCore.Machines.ND100.Tests.ND110.MicrocodeGenerator
                           "so the likely suspects are the client/server `protobuf-net.Grpc` version skew (1.2.2 vs 1.1.1) or the " +
                           "trace flag not arming. **This must be resolved before the memory-trace half of Phase 2 can be " +
                           "trusted.** (The oracle used here was built and launched from " +
-                          "`E:\\Dev\\Repos\\Ronny\\ND110Compile\\ND110Debugger\\ND110DebuggerServer` because nothing was " +
+                          "`ND110Compile/ND110Debugger/ND110DebuggerServer` because nothing was " +
                           "listening on port 9000 when the run started.)");
             md.AppendLine();
             md.AppendLine("### The oracle INSTANCE differs from the one increment 1 used");

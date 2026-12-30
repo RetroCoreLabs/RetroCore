@@ -34,7 +34,7 @@ namespace RetroCore.Chips.MOS.Tests
     ///         TWO CB1 transitions (one high, one low). 8 bits ⇒ 16 CB1 transitions.
     ///       - Data shifts on CB2; the IFR "Shift Register" flag (bit 2) is set on the
     ///         completion of eight shifts and is cleared by reading OR writing SR.
-    ///   • MAME 6522via.cpp (E:\Dev\Emulators\mame\src\devices\machine\6522via.cpp):
+    ///   • MAME 6522via.cpp (mame/src/devices/machine/6522via.cpp):
     ///       - shift_out():  m_out_cb2 = (m_sr>>7)&1; m_sr = (m_sr<<1)|m_out_cb2;
     ///                       ⇒ MSB-FIRST, rotate-left (the shifted-out MSB wraps back
     ///                       into bit 0, so after 8 shifts the SR holds its original

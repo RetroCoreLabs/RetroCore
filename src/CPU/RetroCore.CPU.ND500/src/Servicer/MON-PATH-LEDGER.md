@@ -1,6 +1,6 @@
 # MON / MICFU path ledger — who actually answers each message
 
-**Full path:** `E:\Dev\Ronny\ND5000UC\MON-PATH-LEDGER.md`
+**Full path:** `ND5000UC/MON-PATH-LEDGER.md`
 **Created:** 2026-08-28 · **Recommended:** 2026-08-08 (as R5), rebuilt as R14 after it cost a day.
 
 ---

@@ -38,7 +38,7 @@ namespace RetroCore.CPU.ND500
     ///   int domain = cpu.AllocateDomain();
     ///   cpu.LoadUserSegments("program.pseg", "program.dseg", (byte)domain);
     ///
-    /// Reference: E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\ND\CPU\ND500\spec\ND500_LOADING_SCENARIOS_ANALYSIS.md
+    /// Reference: RetroCore/Emulated.HW/ND/CPU/ND500/spec/ND500_LOADING_SCENARIOS_ANALYSIS.md
     /// </summary>
     public partial class CpuND500
     {

@@ -8,7 +8,7 @@ namespace RetroCore.Machines.ND100.Tests
     /// <remarks>
     /// <para><b>Why this exists</b></para>
     /// Both ND-500 boot harnesses hardcoded
-    /// <c>C:\Users\ronny\Downloads\210319H02-XX-01D.img</c> for the LINKAGE-LOADER
+    /// <c>210319H02-XX-01D.img</c> for the LINKAGE-LOADER
     /// distribution floppy, and one of them additionally hardcoded a path inside a
     /// deleted session scratchpad. The file has since been moved to
     /// <c>Downloads\OLD\</c>, so BOTH paths were dead on 2026-08-27.
@@ -46,9 +46,7 @@ namespace RetroCore.Machines.ND100.Tests
         /// </remarks>
         internal static string? NllFloppy => Resolve(
             System.Environment.GetEnvironmentVariable("RETROCORE_NLL_FLOPPY_IMAGE"),
-            Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdFloppies"), "210319H02-XX-01D.img"),
-            @"C:\Users\ronny\Downloads\OLD\210319H02-XX-01D.img",
-            @"C:\Users\ronny\Downloads\210319H02-XX-01D.img");
+            Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdFloppies"), "210319H02-XX-01D.img"));
 
         /// <summary>
         /// First candidate path that exists, or null.

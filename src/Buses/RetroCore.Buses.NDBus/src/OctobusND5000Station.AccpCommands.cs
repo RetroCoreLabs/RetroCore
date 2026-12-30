@@ -43,7 +43,7 @@ namespace RetroCore.Buses.NDBus
         ///      wire: 6 frames per station decoding as SOMB, 05, 02, 03, station, EOMB
         ///      - i.e. own-OMD 5, length 2, two body bytes.
         /// Full working:
-        ///   E:\Dev\Ronny\NDInsight\SINTRAN\ND5000\OCTOBUS-OBCON-PROTOCOL-AND-ACCP-DRIVER-2026-07-27.md
+        ///   NDInsight/SINTRAN/ND5000/OCTOBUS-OBCON-PROTOCOL-AND-ACCP-DRIVER-2026-07-27.md
         ///   sections 1a, 1b and 4y.
         ///
         /// NOTE the two vocabularies are SEPARATE. The command table below is what

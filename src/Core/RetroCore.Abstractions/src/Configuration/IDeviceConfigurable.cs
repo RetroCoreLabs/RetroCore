@@ -36,7 +36,7 @@ namespace RetroCore.Abstractions.Configuration
     /// handler the process environment was the only globally reachable namespace. This interface
     /// is the bottom half of the fix - the component states what it can be told, and the machine
     /// pushes values down into it. Full analysis, catalog and plan:
-    /// <c>E:\Dev\Ronny\ND5000UC\docs\RETROCORE-ENV-VAR-CATALOG-AND-CONFIG-DESIGN-2026-08-26.md</c>.
+    /// <c>ND5000UC/docs/RETROCORE-ENV-VAR-CATALOG-AND-CONFIG-DESIGN-2026-08-26.md</c>.
     /// </para>
     /// <para>
     /// PUSH-DOWN, NOT PULL. A component must never reach upwards for its configuration. The

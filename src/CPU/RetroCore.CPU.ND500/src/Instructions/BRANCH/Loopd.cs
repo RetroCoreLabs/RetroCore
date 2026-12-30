@@ -112,7 +112,7 @@ namespace RetroCore.CPU.ND500
                 // same data type, which may be BY, H, W, F or D."
                 //
                 // Confirmed in the ND-5800-B30 microcode listing
-                // (/mnt/d/ND/5000/Decode/MICRO-5800-B30.LIST): LOOPDB @000612 and
+                // (ND/5000/Decode/MICRO-5800-B30.LIST): LOOPDB @000612 and
                 // LOOPDH @000616 run every step -- the decrement ALU,A-1, the compare
                 // ALU,B-A and the write-back ALU,A ... WRITE -- under TYP,DR, which
                 // MICROCODE-FIELDS.md bits 100-98 define as "data type controlled by

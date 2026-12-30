@@ -55,7 +55,7 @@ namespace RetroCore.Buses.NDBus
 	    * http://sintran.com/sintran/hardware/nd-500/nd-322515.html
 
 	    AUTHORITY: register semantics below come from the byte-verified SINTRAN carve:
-	      E:\Dev\Ronny\NDInsight\SINTRAN\ND500\ND500-BUS-INTERFACE-REFERENCE.md  (sections 3, 10)
+	      NDInsight/SINTRAN/ND500/ND500-BUS-INTERFACE-REFERENCE.md  (sections 3, 10)
 	    Design spec + phased plan for this emulation:
 	      ND500-BUS-INTERFACE-DESIGN.md  (this folder)
 	    The training-manual PDF is a reference only and MAY HAVE BUGS - where they
@@ -243,7 +243,7 @@ namespace RetroCore.Buses.NDBus
         // neither the hardware nor SINTRAN: the TAG-IN code field is 4 bits (16 is
         // unrepresentable), code 8 is DIEN and code 9 is DUEN. Monitor calls travel in the
         // 5MPM message block, not in TAG codes. Authority: carve section 10.3 of
-        // E:\Dev\Ronny\NDInsight\SINTRAN\ND500\ND500-BUS-INTERFACE-REFERENCE.md
+        // NDInsight/SINTRAN/ND500/ND500-BUS-INTERFACE-REFERENCE.md
 
         // The 5MPM mailbox protocol vocabulary (N5MessageStatus, N5MicroFunction -
         // formerly nested MicroFunction - and N5MessageOffsets) moved VERBATIM to
@@ -606,7 +606,7 @@ namespace RetroCore.Buses.NDBus
             // The invented "code 8 = MonitorCall / 9 = PageFault / 16 = OperationComplete" scheme is
             // FABRICATED - it exists in neither the ND hardware nor SINTRAN - and is removed here.
             // Authority: byte-verified carve, section 10 of
-            //   E:\Dev\Ronny\NDInsight\SINTRAN\ND500\ND500-BUS-INTERFACE-REFERENCE.md
+            //   NDInsight/SINTRAN/ND500/ND500-BUS-INTERFACE-REFERENCE.md
             // Completion / level-12 interrupt is driven by the REAL activate/finish protocol
             // (ExecuteND500Operation -> ND500Finished -> LatchLevel12Request), not by TAG codes.
             ProcessTagOut(tagValue);

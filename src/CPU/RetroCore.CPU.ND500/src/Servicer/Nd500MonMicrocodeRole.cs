@@ -93,7 +93,7 @@ namespace RetroCore.CPU.ND500.Servicer
     /// reads the evidence instead of re-deriving it.
     ///
     /// SOURCE OF RECORD (ND500 store, CONT-STORE-10611, 8192 words x 18 bytes):
-    ///   E:\Dev\Ronny\ND5000UC\docs\ND500-STORE-MON-SCREENING-CARVE-2026-08-25.md
+    ///   ND5000UC/docs/ND500-STORE-MON-SCREENING-CARVE-2026-08-25.md
     /// The screening chain is 010511 / 010657 / 010660 / 010661 F,POPRET. It is
     /// SINGLE-ENTRY (exactly one word, 010507, reaches 010511; 010660 and 010661 have zero
     /// inbound jumps) and it ENDS at the POPRET, so there is structurally no fourth compare.

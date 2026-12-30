@@ -16,8 +16,8 @@ namespace RetroCore.CPU.ND500.Tests
     /// <summary>
     /// CORRECTED Unit tests for ND-500 DOM (Domain) file loading after fixing format misunderstandings
     /// Tests the corrected DOMStructure implementation (2025-10-20)
-    /// Reference: E:\Dev\Repos\Ronny\RetroCore\DOM_SEG_FORMAT_ANALYSIS.md
-    /// Reference: C:\Users\ronny\Downloads\domain_segment_layout.md
+    /// Reference: RetroCore/DOM_SEG_FORMAT_ANALYSIS.md
+    /// Reference: domain_segment_layout.md
     /// </summary>
     [TestFixture]
     [Category("ND500")]
@@ -27,12 +27,12 @@ namespace RetroCore.CPU.ND500.Tests
     public class TestND500_DOM_Corrected
     {
         // Test file paths
-        private const string TEST_DOM_FILE = @"D:\ND\500\backup-manager-500\bm-filere-b02.dom";
-        private const string TEST_DOM_FILE2 = @"D:\ND\500\CONVERT-DOMAIN\convert-dom-a03.dom";
-        private const string TEST_DOM_FILE3 = @"D:\ND\500\nd-linker\linker-b01.dom";
-        private const string TEST_DOM_PASCAL = @"D:\ND\500\FraTor\cpu-stat\cpu-stat.dom";
-        private const string TEST_DOM_NC = @"D:\ND\500\FraTor\nc\nc-a06.dom";
-        private const string TEST_DOM_REAL = @"D:\ND\500\FraTor\test-real\test-real.dom";
+        private static readonly string TEST_DOM_FILE = Path.Combine(RetroCore.Testing.TestDataFiles.Folder("Nd500Domains"), "bm-filere-b02.dom");
+        private static readonly string TEST_DOM_FILE2 = Path.Combine(RetroCore.Testing.TestDataFiles.Folder("Nd500Domains"), "convert-dom-a03.dom");
+        private static readonly string TEST_DOM_FILE3 = Path.Combine(RetroCore.Testing.TestDataFiles.Folder("Nd500Domains"), "linker-b01.dom");
+        private static readonly string TEST_DOM_PASCAL = Path.Combine(RetroCore.Testing.TestDataFiles.Folder("Nd500Domains"), "cpu-stat.dom");
+        private static readonly string TEST_DOM_NC = Path.Combine(RetroCore.Testing.TestDataFiles.Folder("Nd500Domains"), "nc-a06.dom");
+        private static readonly string TEST_DOM_REAL = Path.Combine(RetroCore.Testing.TestDataFiles.Folder("Nd500Domains"), "test-real.dom");
 
         [Test]
         public void Test_CorrectedDOMStructure_Constants()

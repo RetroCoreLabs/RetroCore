@@ -35,7 +35,7 @@ namespace RetroCore.CPU.ND500.Tests.Configuration
     /// </para>
     /// <para>
     /// Full catalog, root cause and migration plan:
-    /// <c>E:\Dev\Ronny\ND5000UC\docs\RETROCORE-ENV-VAR-CATALOG-AND-CONFIG-DESIGN-2026-08-26.md</c>
+    /// <c>ND5000UC/docs/RETROCORE-ENV-VAR-CATALOG-AND-CONFIG-DESIGN-2026-08-26.md</c>
     /// </para>
     /// </remarks>
     [TestFixture]

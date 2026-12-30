@@ -113,7 +113,7 @@ namespace RetroCore.CPU.ND500
                 //
                 // ND-05.009.4 section 13.4: "The <index> and <limit> operands are of the
                 // same data type, which may be BY, H, W, F or D." Confirmed in the
-                // ND-5800-B30 microcode (/mnt/d/ND/5000/Decode/MICRO-5800-B30.LIST),
+                // ND-5800-B30 microcode (ND/5000/Decode/MICRO-5800-B30.LIST),
                 // where the whole LOOP family runs under TYP,DR = "data type controlled
                 // by ICA" (MICROCODE-FIELDS.md bits 100-98).
                 //

@@ -67,8 +67,7 @@ namespace RetroCore.Machines.ND100.Tests
         // copy the first that exists to a writable working copy before mounting.
         private static readonly string[] SourceImageCandidates =
         {
-            @"F:\ND\SINTRAN-L - 2026\HDD\BIGDISK0-L.IMG",
-            @"C:\Users\ronny\AppData\Local\Temp\claude\E--Dev-Ronny-NDInsight\b2585abf-9e77-4b2e-ba0f-0063296fc872\scratchpad\BIGDISK0-L.IMG",
+            Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdHardDisks"), "BIGDISK0-L-2026.IMG"),
         };
 
         // Writable working copy (never the originals - SINTRAN writes to the pack).
@@ -122,8 +121,8 @@ namespace RetroCore.Machines.ND100.Tests
         /// The ND-500 LINKAGE-LOADER distribution floppy, product 210319 (210319H02-XX-01D).
         /// Volume label read with ndtool; carries 8 files under FLOPPY-USER, including the
         /// installer IN-NLL-XX-H02:PROG and a complete runnable LINKAGE-LOAD-H02 domain
-        /// (:PSEG/:DSEG/:LINK/:UTIL). Nothing matching 210319 exists anywhere under F:\ND.
-        /// See E:\Dev\Ronny\NDInsight\Installation\ND500-PROGRAM-INSTALL-LINKAGE-LOADER-210319.md
+        /// (:PSEG/:DSEG/:LINK/:UTIL). Nothing matching 210319 exists anywhere under ND.
+        /// See NDInsight/Installation/ND500-PROGRAM-INSTALL-LINKAGE-LOADER-210319.md
         ///
         /// RENAMED 2026-07-30: the media used to be called ND-disk-00042.img and that name no
         /// longer exists on this box. The file is now named after the volume label / product
@@ -759,7 +758,7 @@ namespace RetroCore.Machines.ND100.Tests
                         {
                             _uwTrace = RetroCore.CPU.Microcode.ND5000UC.MicroStateTrace.ToFile(
                                 System.IO.Path.Combine(Environment.GetEnvironmentVariable("TEMP") ?? ".", "run-uwtrace-descriptor.log"),
-                                @"E:\Dev\Ronny\ND5000UC\docs\MC\MICRO-5800-B30.LABE");
+                                System.IO.Path.Combine(RetroCore.Testing.TestDataFiles.Folder("Nd5000Microcode"), "MICRO-5800-B30.LABE"));
                             mw.StateTrace = _uwTrace;
                         }
                         // SINTRAN'S ANSWER, AS THE MICROCODE READS IT (2026-09-09, rung 12). On the macro
@@ -860,7 +859,7 @@ namespace RetroCore.Machines.ND100.Tests
                             {
                                 _uwTrace = RetroCore.CPU.Microcode.ND5000UC.MicroStateTrace.ToFile(
                                     System.IO.Path.Combine(Environment.GetEnvironmentVariable("TEMP") ?? ".", "run-uwtrace-descriptor.log"),
-                                    @"E:\Dev\Ronny\ND5000UC\docs\MC\MICRO-5800-B30.LABE");
+                                    System.IO.Path.Combine(RetroCore.Testing.TestDataFiles.Folder("Nd5000Microcode"), "MICRO-5800-B30.LABE"));
                                 mw.StateTrace = _uwTrace;
                             }
                         }
@@ -1127,7 +1126,7 @@ namespace RetroCore.Machines.ND100.Tests
                                 {
                                     _uwTrace = RetroCore.CPU.Microcode.ND5000UC.MicroStateTrace.ToFile(
                                         System.IO.Path.Combine(Environment.GetEnvironmentVariable("TEMP") ?? ".", "run-uwtrace-boundary.log"),
-                                        @"E:\Dev\Ronny\ND5000UC\docs\MC\MICRO-5800-B30.LABE");
+                                        System.IO.Path.Combine(RetroCore.Testing.TestDataFiles.Folder("Nd5000Microcode"), "MICRO-5800-B30.LABE"));
                                     cpuForWatch.StateTrace = _uwTrace;
                                     TestContext.Out.WriteLine($"----- UW TRACE ARMED at boundary P=0x{p:X8} L=0x{r.L:X8} B=0x{r.B:X8} -> run-uwtrace-boundary.log -----");
                                 }
@@ -1612,7 +1611,7 @@ namespace RetroCore.Machines.ND100.Tests
             // WHY THIS EXISTS: LED-B03 is registered in the pack's DESCRIPTION-FILE:DESC with its
             // segment records naming `(211160B03-XX-01D:FLOPPY-USER)LED-B03`, so `place-domain
             // LED-B03` answers DIRECTORY NOT ENTERED until that volume is mounted AND entered.
-            // The media does exist on this box - D:\ND\500\LED\211160B03-XX-01D.img - so the
+            // The media does exist on this box - ND/500/LED/211160B03-XX-01D.img - so the
             // defect was a missing bring-up step, not missing files.
             //
             // Deliberately a PATH and not a product name: the NLL block above resolves ONE
@@ -5148,7 +5147,7 @@ namespace RetroCore.Machines.ND100.Tests
         // floppy crashes SINTRAN boot - because if it still crashes, every install route that
         // goes through the running OS is dead and that has to be known before writing more steps.
         //
-        // Procedure per E:\Dev\Ronny\NDInsight\Installation\ND500-PROGRAM-INSTALL-LINKAGE-LOADER-210319.md
+        // Procedure per NDInsight/Installation/ND500-PROGRAM-INSTALL-LINKAGE-LOADER-210319.md
         // section 5.0: ENTER-DIRECTORY prompts for DIRECTORY NAME (empty CR - taken from the
         // floppy label), DEVICE NAME (FLOPPY-DISC-1), DEVICE UNIT (0).
         // ─────────────────────────────────────────────────────────────────────
@@ -5229,7 +5228,7 @@ namespace RetroCore.Machines.ND100.Tests
         // Run with:  RETROCORE_NLL_FLOPPY=1  RETROCORE_ND5000_RUNTHREAD=0
         //
         // Route B from
-        // E:\Dev\Ronny\NDInsight\Installation\ND500-PROGRAM-INSTALL-LINKAGE-LOADER-210319.md
+        // NDInsight/Installation/ND500-PROGRAM-INSTALL-LINKAGE-LOADER-210319.md
         // section 5.2 - the recovery path, chosen because this pack's Route A install already
         // failed silently at module 4: (UTILITY)LINKAGE-LOAD-H02:UTIL and the (SYSTEM) installer
         // leftovers are present but DOMAIN-USER has ZERO files.
@@ -5269,7 +5268,7 @@ namespace RetroCore.Machines.ND100.Tests
             // WHY THIS BLOCK EXISTS (measured 2026-08-28, three independent facts):
             //
             //  1. The SOURCE pack has NO swapping space. Enumerated with the ndfs Python library
-            //     against F:\ND\SINTRAN-L - 2026\HDD\BIGDISK0-L.IMG (volume PACK-ONE): the ONLY
+            //     against ND/SINTRAN-L - 2026/HDD/BIGDISK0-L.IMG (volume PACK-ONE): the ONLY
             //     objects whose name contains "SWAP" are (SYSTEM)SWAPPER-K:PSEG and :DSEG - the
             //     swapper's own CODE. There is not one :SWAP file on the pack.
             //
@@ -5333,7 +5332,7 @@ namespace RetroCore.Machines.ND100.Tests
             // whole timeout.
             //
             // READ OUT OF THE SHIPPED BINARY, not from the manual. The DSEG at
-            // D:\ND\500\linkage-loader\linkage-load-h02.dseg is even-parity text; mask each
+            // ND/500/linkage-loader/linkage-load-h02.dseg is even-parity text; mask each
             // byte with 0x7F and the strings are plain:
             //     0x0046F0  'ND-Linkage-Loader -  H.02'   the banner
             //     0x00472F  'Nll entered:'
@@ -5390,7 +5389,7 @@ namespace RetroCore.Machines.ND100.Tests
         //
         // PACK: needs the ND-5000 CONTROL-STORE (262144B) AND convert-dom-a03 +
         // (DOMAIN-USER)WP-DUMMY-ENCRYPT + SWAP-FILE + DESCRIPTION-FILE. Built as
-        // D:\BIGDISK0-L-CONVDOM-CS5000.IMG (ndtool: ND-5000 store onto a copy of CONVDOM-REG).
+        // BIGDISK0-L-CONVDOM-CS5000.IMG (ndtool: ND-5000 store onto a copy of CONVDOM-REG).
         // Point the harness at it with RETROCORE_ND5000_PACK.
         //
         // KNOWN RISK (surfaced to Ronny, he chose to proceed): the octobus place-domain has
@@ -5399,7 +5398,7 @@ namespace RetroCore.Machines.ND100.Tests
         // stall ARE the finding; reaching the exact psn14/STATE-0xA output connect needs
         // place-domain to complete (microword swapper rungs).
         //
-        // Run with: RETROCORE_ND5000_CONVDOM=1 RETROCORE_ND5000_PACK=D:\BIGDISK0-L-CONVDOM-CS5000.IMG
+        // Run with: RETROCORE_ND5000_CONVDOM=1 RETROCORE_ND5000_PACK=BIGDISK0-L-CONVDOM-CS5000.IMG
         // ─────────────────────────────────────────────────────────────────────
         [Test]
         public void Nd5000Octobus_ConvertDom_MicrocodeConnect_Capture()
@@ -7372,9 +7371,9 @@ namespace RetroCore.Machines.ND100.Tests
             // (SYSTEM)SWAP-FILE:DATA, contiguous, 2000 pages - verified with ndfs". That is true
             // of the DOMs pack and FALSE of the pack this harness picks on its own. Measured with
             // `ndtool -t`:
-            //   F:\ND\SINTRAN-L - 2026\HDD\BIGDISK0-L.IMG  (the default)
+            //   ND/SINTRAN-L - 2026/HDD/BIGDISK0-L.IMG  (the default)
             //       no SWAP-FILE, no CPU-STAT, no DESCRIPTION-FILE - only SWAPPER-K:PSEG/:DSEG
-            //   D:\BIGDISK0-L-DOMS.IMG   and   D:\BIGDISK0-L-CPUSTAT.IMG
+            //   BIGDISK0-L-DOMS.IMG   and   BIGDISK0-L-CPUSTAT.IMG
             //       (SYSTEM)CPU-STAT:DOM, (SYSTEM)SWAP-FILE:DATA 2000 pages, and on the DOMs
             //       one (SYSTEM)DESCRIPTION-FILE:DESC - but CONTROL-STORE:DATA is 147456 bytes,
             //       which is the CLASSIC ND-500 store. Placing a domain on that pack over the

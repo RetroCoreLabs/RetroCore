@@ -64,9 +64,6 @@ namespace RetroCore.Machines.ND100.Tests.NDBusDevices
             {
                 Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdFloppies"), FloppyImageName),
                 Path.Combine(baseDir, "TestData", FloppyImageName),
-                @"E:\Dev\Repos\Ronny\RetroCore\Emulated.Tests\ND100\TestData\" + FloppyImageName,
-                @"D:\ND\S\" + FloppyImageName,
-                @"E:\Dev\Emulators\ND\nd100x\images\" + FloppyImageName,
             };
             for (int i = 0; i < candidates.Length; i++)
             {

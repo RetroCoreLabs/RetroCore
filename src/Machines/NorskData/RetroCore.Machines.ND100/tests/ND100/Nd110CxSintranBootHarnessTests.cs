@@ -92,7 +92,7 @@ namespace RetroCore.Machines.ND100.Tests
         // boot-time pack writes never touch the file. The previous hardcoded path pointed
         // into a deleted session scratchpad, which silently skipped this whole gate.
         private static readonly string ImagePath =
-            Environment.GetEnvironmentVariable("RETROCORE_BIGDISK0L") ?? @"D:\BIGDISK0-L.IMG";
+            Environment.GetEnvironmentVariable("RETROCORE_BIGDISK0L") ?? Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdHardDisks"), "BIGDISK0-L.IMG");
 
         private ND100Machine _machine = null!;
         private readonly StringBuilder _console = new StringBuilder();

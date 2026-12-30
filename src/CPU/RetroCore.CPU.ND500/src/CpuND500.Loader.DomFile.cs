@@ -37,8 +37,8 @@ namespace RetroCore.CPU.ND500
         /// 7. Initialize trap handlers and domain state
         /// 8. Optionally set entry point and enable MMU
         ///
-        /// Reference: E:\Dev\Ronny\NDInsight\Developer\Workflow\LINKING-GUIDE-500-DEEP-DIVE.md
-        /// Reference: E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\ND\CPU\ND500\Helpers\DOMStructure.cs
+        /// Reference: NDInsight/Developer/Workflow/LINKING-GUIDE-500-DEEP-DIVE.md
+        /// Reference: RetroCore/Emulated.HW/ND/CPU/ND500/Helpers/DOMStructure.cs
         /// </summary>
         /// <param name="domFilePath">Path to DOM file (e.g., "program.dom")</param>
         /// <param name="targetDomain">Target domain number (0-255, 0=kernel)</param>

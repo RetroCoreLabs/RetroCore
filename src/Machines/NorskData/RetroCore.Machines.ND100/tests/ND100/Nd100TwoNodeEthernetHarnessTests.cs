@@ -43,14 +43,14 @@ namespace RetroCore.Machines.ND100.Tests
         // Node A boots the L image (comes up as ND system 100). Node B defaults to the SAME
         // image for now (=> MAC collision, which the run will REPORT) - point ImagePathB at a
         // distinct-sysno image (e.g. a node-102 pack) to make it a genuine second station.
-        private const string ImagePathA = @"D:\BIGDISK0-L.IMG";
-        private const string ImagePathB = @"F:\RC\RonnyTest\HDLC2\BIGDISK0-L2-100.IMG"; // node-102 pack (HDLC2)
+        private static readonly string ImagePathA = Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdHardDisks"), "BIGDISK0-L.IMG");
+        private static readonly string ImagePathB = Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdHardDisks"), "BIGDISK0-L2-100.IMG"); // node-102 pack (HDLC2)
 
         private const uint MemoryKB = 4096;             // XMSG will not RT-load under 512 KB
         private const int BatchCycles = 2_000_000;      // app-like batch, matches single-node harness
 
         private static readonly string ScratchDir =
-            @"C:\Users\ronny\AppData\Local\Temp\claude\E--Dev-Ronny-NDInsight\b17a7474-33c0-4d7f-b9cb-f921c3ad419b\scratchpad";
+            Path.Combine(Path.GetTempPath(), "retrocore-nd-ethernet");
         private static readonly string LogPath = Path.Combine(ScratchDir, "two-node-eth-harness.txt");
         private static readonly string DevLogPath = Path.Combine(ScratchDir, "two-node-eth-device.txt");
         private static readonly string ConsoleAPath = Path.Combine(ScratchDir, "two-node-consoleA.txt");

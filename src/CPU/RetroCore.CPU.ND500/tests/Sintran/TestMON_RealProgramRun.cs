@@ -55,9 +55,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		private static string GetUsersRoot()
 		{
 			// Same Windows/Linux pair TestDOMExecution_MonitorCalls uses for its DOM.
-			string windowsPath = @"D:\ND\500\ND500USERS";
-			string linuxPath = "/mnt/d/ND/500/ND500USERS";
-			return Directory.Exists(windowsPath) ? windowsPath : linuxPath;
+			return RetroCore.Testing.TestDataFiles.Folder("Nd500Users");
 		}
 
 		private CpuND500 _cpu;
@@ -261,8 +259,8 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		public void ConvertDom_GrowsAndPersistsOutput_OnEmulationLane()
 		{
 			// Stage the source domain + DESCRIPTION-FILE the convert reads, extracted from
-			// D:\BIGDISK0-L-CONVDOM.IMG into D:\ND\500\ND500USERS-CONVSTAGE (ndtool -x -d).
-			string stage = @"D:\ND\500\ND500USERS-CONVSTAGE";
+			// BIGDISK0-L-CONVDOM.IMG into ND/500/ND500USERS-CONVSTAGE (ndtool -x -d).
+			string stage = RetroCore.Testing.TestDataFiles.Folder("Nd500ConvertStage");
 			Assert.That(Directory.Exists(stage), Is.True, $"staged source domain not found at {stage}");
 			CopyStagedDir(Path.Combine(stage, "DOMAIN-USER"), Path.Combine(_scratchRoot, "DOMAIN-USER"));
 			CopyStagedDir(Path.Combine(stage, "SYSTEM"), Path.Combine(_scratchRoot, "SYSTEM"));
@@ -351,7 +349,7 @@ namespace RetroCore.CPU.ND500.Tests.Sintran
 		[Test]
 		public void ConvertDom_LedB03_MatchesNd500xGolden_OnEmulationLane()
 		{
-			string stage = @"D:\ND\500\CONVERT-DOMAIN\nd500x-align";
+			string stage = RetroCore.Testing.TestDataFiles.Folder("Nd500LedConvert");
 			string stageSystem = Path.Combine(stage, "SYSTEM");
 			Assert.That(Directory.Exists(stageSystem), Is.True,
 				$"staged LED-B03 source not found at {stageSystem} (needs LED-B03.PSEG/DSEG + DESCRIPTION-FILE.DESC + golden LED-NEW.DOM)");

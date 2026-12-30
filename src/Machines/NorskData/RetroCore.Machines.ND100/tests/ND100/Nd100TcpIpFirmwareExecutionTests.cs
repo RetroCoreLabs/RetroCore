@@ -67,7 +67,7 @@ namespace RetroCore.Machines.ND100.Tests
     {
         private static readonly string ImagePath =
             Environment.GetEnvironmentVariable("RETROCORE_TCPSER_D02")
-            ?? @"E:\Dev\Ronny\NDInsight\Installation\Communication\TCP\RE\TCP-SER-B0-D02.BIN";
+            ?? Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdEthernetFirmware"), "TCP-SER-B0-D02.BIN");
 
         // ---- firmware structures -----------------------------------------
         private const uint FsmrStateMachineStep = 0x00B216;

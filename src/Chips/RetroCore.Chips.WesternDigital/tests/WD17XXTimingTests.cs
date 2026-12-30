@@ -13,7 +13,7 @@ namespace RetroCore.Chips.WesternDigital.Tests
 {
     /// <summary>
     /// Timing-accuracy tests for <see cref="WD17XXFDC"/>, validated against the
-    /// MAME-derived reference <c>E:\Dev\Emulators\mame\WD17XX_FDC_Timing_Analysis.md</c>.
+    /// MAME-derived reference <c>mame/WD17XX_FDC_Timing_Analysis.md</c>.
     ///
     /// Three layers:
     ///  1. CONSTANT tests pin the <see cref="FloppyTiming"/> oracle values against

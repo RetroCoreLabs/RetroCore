@@ -40,8 +40,8 @@ namespace RetroCore.CPU.Microcode.ND5000UC.Tests
     [TestFixture]
     public class Nd5000CpuProcessBridgeTests
     {
-        private const string PsegPath = @"E:\Dev\Ronny\NDInsight\SINTRAN\ND500\swapper\SWAPPER-K01.PSEG";
-        private const string DsegPath = @"E:\Dev\Ronny\NDInsight\SINTRAN\ND500\swapper\SWAPPER-K01.DSEG";
+        private static readonly string PsegPath = System.IO.Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdSwapper"), "SWAPPER-K01.PSEG");
+        private static readonly string DsegPath = System.IO.Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdSwapper"), "SWAPPER-K01.DSEG");
 
         // Mailbox geometry - the same addresses SwapperStartDiagnosticTests and
         // MailboxOracleRunner build at, so the servicer host's header/extension bases match.

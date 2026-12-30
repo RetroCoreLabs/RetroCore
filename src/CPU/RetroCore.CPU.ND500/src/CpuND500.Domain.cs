@@ -24,7 +24,7 @@ namespace RetroCore.CPU.ND500
     /// - Cross-domain calls: Only via ENTM instruction
     /// - Memory Protection: LL register enforced on all accesses
     ///
-    /// Reference: E:\Dev\Repos\Ronny\RetroCore\Emulated.HW\ND\CPU\ND500\spec\DOMAIN_CHANGE_IMPLEMENTATION.md
+    /// Reference: RetroCore/Emulated.HW/ND/CPU/ND500/spec/DOMAIN_CHANGE_IMPLEMENTATION.md
     /// </summary>
     public partial class CpuND500
     {

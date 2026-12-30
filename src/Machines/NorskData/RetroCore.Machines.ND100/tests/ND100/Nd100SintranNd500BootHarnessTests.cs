@@ -10,7 +10,7 @@
 //          status / start-swapper harness, headless and captured for analysis.
 //
 //   Reproduces (line-for-line) the known-good interactive boot from
-//   F:\ND\SINTRAN-L - 2026\RetroCore.ini:
+//   ND/SINTRAN-L - 2026/RetroCore.ini:
 //       cpu config --cpu=ND100CX --mms=MMS2 --fpp=FPP48 --memory=2048   (== ND100Machine defaults)
 //       device add FX 0 / SMD 0 / HD 0 / nd500 0 / TERM 5 / TERM 6 / TERM 7
 //       attach bd0 HDD/BIGDISK0-L.IMG
@@ -71,22 +71,22 @@ namespace RetroCore.Machines.ND100.Tests
         // writes during boot/login never touch the image. The previous hardcoded path
         // pointed into a deleted session scratchpad, which silently skipped these tests.
         private static readonly string ImagePath =
-            Environment.GetEnvironmentVariable("RETROCORE_BIGDISK0L") ?? @"D:\BIGDISK0-L.IMG";
+            Environment.GetEnvironmentVariable("RETROCORE_BIGDISK0L") ?? Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdHardDisks"), "BIGDISK0-L.IMG");
 
         /// <summary>
         /// A SECOND pack, used only by the CPU-STAT tests, because the default pack does not carry
         /// the domain they run. VERIFIED with ndtool 2026-08-24:
-        ///     D:\BIGDISK0-L.IMG          FLOPPY-USER has 0 files, no CPU-STAT anywhere
-        ///     D:\BIGDISK0-L-CPUSTAT.IMG  (SYSTEM)CPU-STAT:DOM;1  38912 bytes, 19 pages
+        ///     BIGDISK0-L.IMG          FLOPPY-USER has 0 files, no CPU-STAT anywhere
+        ///     BIGDISK0-L-CPUSTAT.IMG  (SYSTEM)CPU-STAT:DOM;1  38912 bytes, 19 pages
         ///                                (UTILITY)LINKAGE-LOAD-H02:UTIL;1
         /// The CPU-STAT.DOM on it is byte-identical to the preserved copy at
-        ///   E:\Dev\Ronny\NDInsight\SINTRAN\ND500-APPS\CPU-STAT\files\CPU-STAT.DOM (38912 bytes).
+        ///   NDInsight/SINTRAN/ND500-APPS/CPU-STAT/files/CPU-STAT.DOM (38912 bytes).
         /// Override with RETROCORE_BIGDISK0L_CPUSTAT. Put a file on a pack with:
         ///   ndtool.exe --put &lt;hostfile&gt; SYSTEM/CPU-STAT:DOM &lt;image&gt;
-        /// (E:\Dev\Ronny\norskdata-ndfs\ndfs-c\build\ndtool.exe - see the ndfs-disk-tool note).
+        /// (norskdata-ndfs/ndfs-c/build/ndtool.exe - see the ndfs-disk-tool note).
         /// </summary>
         private static readonly string CpuStatImagePath =
-            Environment.GetEnvironmentVariable("RETROCORE_BIGDISK0L_CPUSTAT") ?? @"D:\BIGDISK0-L-CPUSTAT.IMG";
+            Environment.GetEnvironmentVariable("RETROCORE_BIGDISK0L_CPUSTAT") ?? Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdHardDisks"), "BIGDISK0-L-CPUSTAT.IMG");
 
         /// <summary>
         /// The pack carrying the WHOLE ND-500 program corpus, used by every
@@ -116,7 +116,7 @@ namespace RetroCore.Machines.ND100.Tests
         /// only has the smaller pack still runs CPU-STAT and LED-FORTRAN.
         /// </summary>
         private static readonly string DomainsImagePath =
-            Environment.GetEnvironmentVariable("RETROCORE_BIGDISK0L_DOMS") ?? @"D:\BIGDISK0-L-ALLDOMS.IMG";
+            Environment.GetEnvironmentVariable("RETROCORE_BIGDISK0L_DOMS") ?? Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdHardDisks"), "BIGDISK0-L-ALLDOMS.IMG");
 
         /// <summary>
         /// The pack BIGDISK0-L-ALLDOMS.IMG was built from, kept as a fallback.
@@ -129,7 +129,7 @@ namespace RetroCore.Machines.ND100.Tests
         /// was written against a quota edge.
         /// </remarks>
         private static readonly string DomainsImagePathFallback =
-            Environment.GetEnvironmentVariable("RETROCORE_BIGDISK0L_DOMS_BASE") ?? @"D:\BIGDISK0-L-DOMS.IMG";
+            Environment.GetEnvironmentVariable("RETROCORE_BIGDISK0L_DOMS_BASE") ?? Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdHardDisks"), "BIGDISK0-L-DOMS.IMG");
 
         /// <summary>
         /// The pack this particular test actually mounted. Chosen in Setup from the test's own
@@ -143,7 +143,7 @@ namespace RetroCore.Machines.ND100.Tests
         // Mounted on fd0 as a WRITABLE SCRATCHPAD COPY so ENTER-DIRECTORY (which marks the pack
         // "entered" and may write directory metadata) never touches the original in Downloads.
         // This is the phase-D prerequisite from
-        //   E:\Dev\Ronny\NDInsight\SINTRAN\ND500\ND500-DOMAIN-HANDLING-TEST-COMMAND-SEQUENCE.md
+        //   NDInsight/SINTRAN/ND500/ND500-DOMAIN-HANDLING-TEST-COMMAND-SEQUENCE.md
         // The media file name is the ND volume label 210319H02-XX-01D (the NLL distribution floppy),
         // not the earlier "ND-disk-00042.img" placeholder path which no longer exists on this host.
         // RESOLVED AT RUN TIME (2026-08-27): the hardcoded Downloads path was dead - the
@@ -173,7 +173,7 @@ namespace RetroCore.Machines.ND100.Tests
         /// </remarks>
         private static readonly string? LedFloppySource = FirstExisting(
             System.Environment.GetEnvironmentVariable("RETROCORE_LED_FLOPPY_IMAGE"),
-            @"D:\ND\500\LED\211160B03-XX-01D.img");
+            System.IO.Path.Combine(RetroCore.Testing.TestDataFiles.Folder("NdFloppies"), "211160B03-XX-01D.img"));
 
         /// <summary>Writable working copy of the LED floppy - the distribution media stays pristine.</summary>
         private static readonly string LedFloppyPath = System.IO.Path.Combine(
@@ -598,11 +598,11 @@ namespace RetroCore.Machines.ND100.Tests
             // then "boot bd0" - raw 2048-word block-0 boot, sets runState=RUN, returns 0.
             // ── THE LINKAGE-LOADER DISTRIBUTION FLOPPY, only for the tests that need it ────
             // LINKAGE-LOAD-H02 cannot be placed from any hard pack here. Its :PSEG and :DSEG
-            // ARE on D:\BIGDISK0-L-DOMS.IMG, and PLACE-DOMAIN still answers NO SUCH DOMAIN,
+            // ARE on BIGDISK0-L-DOMS.IMG, and PLACE-DOMAIN still answers NO SUCH DOMAIN,
             // because a domain has to be REGISTERED in that pack's DESCRIPTION-FILE:DESC and
             // a file copy does not register anything. Read out of the two description files
             // directly (2026-08-26, and re-read 2026-08-27):
-            //     D:\BIGDISK0-L-DOMS.IMG (SYSTEM)      LED-B03, SCRATCH-DOMAIN, SCRATCH-SEG-01
+            //     BIGDISK0-L-DOMS.IMG (SYSTEM)      LED-B03, SCRATCH-DOMAIN, SCRATCH-SEG-01
             //     210319H02-XX-01D.img (FLOPPY-USER)   LINKAGE-LOAD-H02, SCRATCH-DOMAIN, ...
             // So the floppy's own description file is the ONLY one on this box that names it,
             // and mounting the floppy is the supported route rather than a workaround.
@@ -1707,7 +1707,7 @@ namespace RetroCore.Machines.ND100.Tests
         // So the guest is healthy and correct, and is rejecting a fault message WE send:
         // swapper error 22B is literally "Illegal physical segment number in a page fault".
         //
-        // RESULT, MEASURED 2026-08-31, D:\BIGDISK0-L-ALLDOMS.IMG, 4 m 26 s:
+        // RESULT, MEASURED 2026-08-31, BIGDISK0-L-ALLDOMS.IMG, 4 m 26 s:
         //     [RESULT] first failing placement = none (of 10)
         // TEN clean placements in one boot, every one printing the full CPU-STAT report.
         // So REPEATED CLEAN PLACEMENT ALONE IS NOT THE TRIGGER, and this fixture stands as
@@ -2678,7 +2678,7 @@ namespace RetroCore.Machines.ND100.Tests
         //   "UnderRealSintran" -> mounts DomainsImagePath (RETROCORE_BIGDISK0L_DOMS). Without it
         //                         the harness mounts ImagePath and IGNORES that env var entirely.
         //   "LinkageLoader"    -> attaches the floppies, NLL on FD0 and LED on FD1.
-        // MEASURED 2026-08-31: named without either, this test booted D:\BIGDISK0-L.IMG with NO
+        // MEASURED 2026-08-31: named without either, this test booted BIGDISK0-L.IMG with NO
         // floppy in any drive, and ENTER-DIRECTORY answered "DEVICE ERROR" - which reads as a
         // device/unit problem and is nothing of the kind. The pack boots perfectly and SINTRAN
         // answers normally, so there is no symptom pointing at the real cause.
@@ -2880,7 +2880,7 @@ namespace RetroCore.Machines.ND100.Tests
             // On a COPY-DOMAIN-repaired pack it is the whole question: the domain entry exists at
             // description-file offset 0x174, but the segment entry at 0x4184 still carries a
             // floppy prefix, and that prefix is not consulted until :PSEG/:DSEG are OPENED.
-            //     RETROCORE_BIGDISK0L_DOMS=D:\BIGDISK0-L-ALLDOMS-FIXED.IMG
+            //     RETROCORE_BIGDISK0L_DOMS=BIGDISK0-L-ALLDOMS-FIXED.IMG
             Step("place-domain LINKAGE-LOAD-H02", 120_000, "N500:");
 
 
@@ -3044,9 +3044,9 @@ namespace RetroCore.Machines.ND100.Tests
         /// SYSTEM) then finds it by bare name. Source carries (dir:user); destination is quoted
         /// (the quotes CREATE it). One boot: reach Nll: -> rename-default -> copy-domain -> exit ->
         /// place+run CONVERT-DOM -> convert. Needs the NLL floppy (name has "LinkageLoader") and the
-        /// staged pack: RETROCORE_BIGDISK0L_DOMS=D:\BIGDISK0-L-CONVDOM.IMG.
+        /// staged pack: RETROCORE_BIGDISK0L_DOMS=BIGDISK0-L-CONVDOM.IMG.
         /// </summary>
-        [Test, Explicit("T1.6 register-then-convert; needs NLL floppy + RETROCORE_BIGDISK0L_DOMS=D:/BIGDISK0-L-CONVDOM.IMG")]
+        [Test, Explicit("T1.6 register-then-convert; needs NLL floppy + RETROCORE_BIGDISK0L_DOMS=BIGDISK0-L-CONVDOM.IMG")]
         public void Nd500_LinkageLoader_RegisterAndConvertWpDummy_UnderRealSintran_Probe()
         {
             Assert.That(RunUntil("SINTRAN III RUNNING", 300_000), Is.True, "boot reached RUNNING");
@@ -3133,7 +3133,7 @@ namespace RetroCore.Machines.ND100.Tests
             // with correct (PACK-ONE:SYSTEM) segment refs. Running CONVERT-DOM in this SAME boot after the
             // loader failed (convert-dom did not banner; the source went to N500: and executed WPD-COPY ->
             // PROTECT VIOLATION). So split it: export the registered pack here and convert in a FRESH boot
-            // (Nd500_ConvertDom_ConvertWpDummy_... against RETROCORE_BIGDISK0L_DOMS=D:\BIGDISK0-L-CONVDOM-REG.IMG).
+            // (Nd500_ConvertDom_ConvertWpDummy_... against RETROCORE_BIGDISK0L_DOMS=BIGDISK0-L-CONVDOM-REG.IMG).
             ExportPack(cdExport);
 
             DumpConsole("register-domain");
@@ -3685,7 +3685,7 @@ namespace RetroCore.Machines.ND100.Tests
 
         // ─────────────────────────────────────────────────────────────────────
         // PHASE 1 MILESTONE - CPU-STAT UNDER REAL SINTRAN
-        // Plan: E:\Dev\Ronny\ND5000UC\PRIORITY-PLAN-2026-08-24-REAL-SINTRAN-DOM.md, items 1.1-1.4.
+        // Plan: ND5000UC/PRIORITY-PLAN-2026-08-24-REAL-SINTRAN-DOM.md, items 1.1-1.4.
         //
         // MON PATH: REAL SINTRAN over the 3022 bus. NOT the C# SintranEmulation layer.
         //
@@ -3710,7 +3710,7 @@ namespace RetroCore.Machines.ND100.Tests
         // it stopped is the deliverable. What must NEVER happen is a pass produced by falling back
         // to the emulated MON layer, and that is what the assertions guard.
         //
-        // THE PACK: mounted from CpuStatImagePath (D:\BIGDISK0-L-CPUSTAT.IMG), the only pack on
+        // THE PACK: mounted from CpuStatImagePath (BIGDISK0-L-CPUSTAT.IMG), the only pack on
         // this box carrying (SYSTEM)CPU-STAT:DOM. Setup selects it from this test's NAME, which
         // must therefore keep containing "CpuStat".
         // ─────────────────────────────────────────────────────────────────────
@@ -3909,7 +3909,7 @@ namespace RetroCore.Machines.ND100.Tests
         // searches from the point RUN was typed, but a marker containing the domain name would
         // still be a trap the day someone reorders the dialogue.
         //
-        // ALL SIX ARE ON D:\BIGDISK0-L-DOMS.IMG (verified with ndfs 2026-08-27, sizes and page
+        // ALL SIX ARE ON BIGDISK0-L-DOMS.IMG (verified with ndfs 2026-08-27, sizes and page
         // counts read out of the pack's own object file). Setup picks that pack from the test
         // NAME containing "UnderRealSintran", so these names must keep that substring.
         // ─────────────────────────────────────────────────────────────────────
@@ -3973,9 +3973,9 @@ namespace RetroCore.Machines.ND100.Tests
         /// THE BLOCKER AND THE UNBLOCK (2026-09-09). CONVERT-DOMAIN converts an old-format domain
         /// (:PSEG+:DSEG+:LINK + a DESCRIPTION-FILE:DESC entry) into a :DOM (ND Linker manual App. F).
         /// The normal boot pack has NO complete old-format domain (every :LINK is empty). But
-        /// D:\ND\HDD\HD00_imaged.img DOMAIN-USER has 7 complete convertible domains + a real DESC.
+        /// ND/HDD/HD00_imaged.img DOMAIN-USER has 7 complete convertible domains + a real DESC.
         /// Smallest is WP-DUMMY-ENCRYPT (PSEG 71/DSEG 1029/LINK 2113). Staged onto a scratch copy of
-        /// the boot pack with ndfs-py: D:\BIGDISK0-L-CONVDOM.IMG carries WP-DUMMY-ENCRYPT's three files
+        /// the boot pack with ndfs-py: BIGDISK0-L-CONVDOM.IMG carries WP-DUMMY-ENCRYPT's three files
         /// plus HD00's whole DESCRIPTION-FILE:DESC under DOMAIN-USER (CONVERT-DOM-A03 itself is on the
         /// pack under SYSTEM/FLOPPY-USER, so the tool and the source now share one bootable pack).
         ///
@@ -3987,9 +3987,9 @@ namespace RetroCore.Machines.ND100.Tests
         /// UNKNOWNS this run answers: whether the copied DESC (HD00's, "definitions valid for the source
         /// user - must be corrected" per System Supervisor p.123) lets CONVERT-DOM find the source, and
         /// the exact prompt flow. If the DESC is rejected, the error names the correction needed.
-        /// Run: RETROCORE_BIGDISK0L_DOMS=D:\BIGDISK0-L-CONVDOM.IMG.
+        /// Run: RETROCORE_BIGDISK0L_DOMS=BIGDISK0-L-CONVDOM.IMG.
         /// </summary>
-        [Test, Explicit("T1.6 real conversion; needs the staged CONVDOM pack and RETROCORE_BIGDISK0L_DOMS=D:/BIGDISK0-L-CONVDOM.IMG")]
+        [Test, Explicit("T1.6 real conversion; needs the staged CONVDOM pack and RETROCORE_BIGDISK0L_DOMS=BIGDISK0-L-CONVDOM.IMG")]
         public void Nd500_ConvertDom_ConvertWpDummy_UnderRealSintran_RealCpu_Probe()
         {
             // A03's measured flow is per-prompt: the first line triggers the banner and lands at
@@ -4077,7 +4077,7 @@ namespace RetroCore.Machines.ND100.Tests
         ///   1. Pre-stage the pack RETROCORE_BIGDISK0L_DOMS with (SYSTEM)A:C (nd500x sample
         ///      "int x;main(){ x = 1;}") plus EMPTY (SYSTEM)A:NRF and (SYSTEM)A:LIST - SINTRAN never
         ///      creates on an unquoted open-for-write (056B), so the outputs MUST pre-exist. Stage
-        ///      with ndtool.exe --put into a scratch pack copy (e.g. D:\BIGDISK0-L-NCTEST.IMG).
+        ///      with ndtool.exe --put into a scratch pack copy (e.g. BIGDISK0-L-NCTEST.IMG).
         ///   2. Drive NC INTERACTIVELY: a leading CR (switches NC's input from device 0, the command
         ///      buffer, to device 1, the terminal - without it NC swallows the command), then bare
         ///      "COMPILE" and the BARE name "A" for each of source/list/object on its own line. NC
@@ -4086,7 +4086,7 @@ namespace RetroCore.Machines.ND100.Tests
         /// A:LIST (MON 50B, file 101B) and writes it, then hits the same codegen page-fault nd500x
         /// stops on (~1.5M instr) - nd500x never produces a verified object either. So "reaches
         /// codegen" is the T1.1/T1.2 bar today. Needs the NCTEST pack; [Explicit] so the normal
-        /// suite does not boot it. Run: RETROCORE_BIGDISK0L_DOMS=D:\BIGDISK0-L-NCTEST.IMG.
+        /// suite does not boot it. Run: RETROCORE_BIGDISK0L_DOMS=BIGDISK0-L-NCTEST.IMG.
         /// </summary>
         [Test, Explicit("Needs a pack pre-staged with (SYSTEM)A:C + empty A:NRF/A:LIST and RETROCORE_BIGDISK0L_DOMS pointing at it")]
         public void Nd500_NcA06_CompileA_UnderRealSintran_RealCpu_Capture()
@@ -4122,7 +4122,7 @@ namespace RetroCore.Machines.ND100.Tests
         /// says standard domains are (re)loaded after every cold start from EXTRA-HENT - a step our
         /// fresh boot never performs. So this fixture performs it at N500: before NC runs, with the
         /// exact names NC sends. Rule 3: SYSTEM only (we are SYSTEM).
-        /// Run: RETROCORE_BIGDISK0L_DOMS=D:\BIGDISK0-L-NCTEST.IMG.
+        /// Run: RETROCORE_BIGDISK0L_DOMS=BIGDISK0-L-NCTEST.IMG.
         /// </summary>
         [Test, Explicit("Needs the NCTEST pack (see Nd500_NcA06_CompileA_UnderRealSintran_RealCpu_Capture)")]
         public void Nd500_NcA06_CompileA_WithStandardDomains_UnderRealSintran_RealCpu_Capture()
@@ -4169,7 +4169,7 @@ namespace RetroCore.Machines.ND100.Tests
         /// NAME MATTERS: the runner mounts RETROCORE_BIGDISK0L_DOMS only for tests whose name contains
         /// "UnderRealSintran" - the first version of this probe lacked it and booted the base pack.
         /// </summary>
-        [Test, Explicit("Probe: needs RETROCORE_BIGDISK0L_DOMS=D:/BIGDISK0-L-NCTEST.IMG")]
+        [Test, Explicit("Probe: needs RETROCORE_BIGDISK0L_DOMS=BIGDISK0-L-NCTEST.IMG")]
         public void Nd500_MonitorPseudoCommandCatCat5_UnderRealSintran_RealCpu_Probe()
             => RunDomainUnderRealSintran("nc-a06", "Norsk Data C - Version", "N500PSEUDOCMD",
                 // RUN 1 (2026-09-09 13:40): "list-domain" PROMPTS ("Domain name:") and ate the next
@@ -4208,8 +4208,8 @@ namespace RetroCore.Machines.ND100.Tests
 
         // ─────────────────────────────────────────────────────────────────────
         // THE REST OF THE CORPUS. These five DOMs were not on any pack here - they were
-        // written into D:\BIGDISK0-L-ALLDOMS.IMG from the preserved bundle
-        // E:\Dev\Ronny\NDInsight\SINTRAN\ND500-APPS\<PROGRAM>\files\ and VERIFIED BY READING
+        // written into BIGDISK0-L-ALLDOMS.IMG from the preserved bundle
+        // NDInsight/SINTRAN/ND500-APPS/<PROGRAM>/files/ and VERIFIED BY READING
         // THEM BACK OUT of the saved image (exact byte counts, prefix-identical to the host
         // files). Writing a file and then trusting the in-memory object is how a pack that
         // never actually got the file still looks correct.
@@ -4893,7 +4893,7 @@ namespace RetroCore.Machines.ND100.Tests
         // These fixtures pass it as prePlaceCommands, which the runner issues at "@".
         //
         // WHAT IS ALREADY MEASURED, and what these fixtures re-check on THIS pack. Measured
-        // 2026-08-27 on D:\BIGDISK0-L-DOMS.IMG running LED-FORTRAN-A01, one boot per case:
+        // 2026-08-27 on BIGDISK0-L-DOMS.IMG running LED-FORTRAN-A01, one boot per case:
         //
         //     nothing        printed the whole type table, stopped at "Terminal type "
         //     SET-T-T,,93    ACCEPTED - full-screen init (ESC Q, ESC[30;7;80l, four key
@@ -5165,7 +5165,7 @@ namespace RetroCore.Machines.ND100.Tests
         /// </summary>
         /// <remarks>
         /// I HAVE NOT VERIFIED that type 6 is absent on THIS pack - the 2026-08-27
-        /// measurement was on D:\BIGDISK0-L-DOMS.IMG with LED-FORTRAN-A01. This fixture
+        /// measurement was on BIGDISK0-L-DOMS.IMG with LED-FORTRAN-A01. This fixture
         /// exists to answer that, so the expected outcome is deliberately not asserted:
         /// "THIS TERMINAL TYPE IS UNKNOWN" and a working full-screen init are BOTH useful
         /// answers, and only the transcript can say which one this pack gives.
@@ -5266,7 +5266,7 @@ namespace RetroCore.Machines.ND100.Tests
         /// </summary>
         /// <remarks>
         /// <para><b>Why the floppy and not the pack</b></para>
-        /// D:\BIGDISK0-L-DOMS.IMG carries LINKAGE-LOAD-H02:PSEG and :DSEG and STILL answers
+        /// BIGDISK0-L-DOMS.IMG carries LINKAGE-LOAD-H02:PSEG and :DSEG and STILL answers
         /// NO SUCH DOMAIN. Its DESCRIPTION-FILE:DESC registers LED-B03, SCRATCH-DOMAIN and
         /// SCRATCH-SEG-01 and nothing else - read out of the pack, not inferred. The floppy's
         /// own description file is the only one on this box that registers the loader, so it is
@@ -5312,7 +5312,7 @@ namespace RetroCore.Machines.ND100.Tests
                 // of "210319H02-XX-01D". If that is not how COMPS works the transcript will say
                 // NO SUCH FILE NAME instead, which is a different and equally informative answer.
                 // THE MARKER IS THE BANNER, CARVED FROM THE 1988 DSEG - not the initials "NLL".
-                // Read out of D:\\ND\\500\\linkage-loader\\linkage-load-h02.dseg, the shipped
+                // Read out of ND/500/linkage-loader/linkage-load-h02.dseg, the shipped
                 // artefact dated 3 March 1988, the program's own text is
                 //     ND-Linkage-Loader -  H.02
                 // with the prompt "Nll entered:" and an error set that includes
@@ -5447,7 +5447,7 @@ namespace RetroCore.Machines.ND100.Tests
                 //
                 // PLANC-LIB-B:NRF is real, 18466 bytes, and IS on this box - on the ND-10340
                 // (SIBAS-II for ND-500) floppy set at
-                //     D:\ND\tingo\8_nd_f0b_nd-10340d-part5.img   (FLOPPY-USER)PLANC-LIB-B:NRF
+                //     ND/tingo/8_nd_f0b_nd-10340d-part5.img   (FLOPPY-USER)PLANC-LIB-B:NRF
                 // Its first bytes decode to the ASCII run-time name "PLANC-500-RUN-821019", so
                 // the extraction is confirmed by CONTENT and not just by size.
                 //
@@ -5456,7 +5456,7 @@ namespace RetroCore.Machines.ND100.Tests
                 // SINTRAN already uses):
                 //     fs.write_file('SYSTEM/PLANC-LIB-B:NRF', data, parity='none')
                 // verify_integrity() was True before AND after, and the readback was byte-exact.
-                // Point the run at it with RETROCORE_BIGDISK0L=D:\BIGDISK0-L-NRF.IMG.
+                // Point the run at it with RETROCORE_BIGDISK0L=BIGDISK0-L-NRF.IMG.
                 //
                 // If the pack in use does NOT carry it, this answers "NO SUCH FILE NAME" again -
                 // still a valid, self-explaining outcome rather than a hang.
@@ -7111,7 +7111,7 @@ namespace RetroCore.Machines.ND100.Tests
                 // in the ND5000 microcode tests asserts MARG=0x36/AA=2 at 0o14011 and the 0x50/0x58
                 // context reads at 0o14022/0o14024.
                 //
-                // Full carve: E:\Dev\Ronny\ND5000UC\docs\CLASSIC-STORE-TRAP-ENABLE-CARVE-2026-08-28.md
+                // Full carve: ND5000UC/docs/CLASSIC-STORE-TRAP-ENABLE-CARVE-2026-08-28.md
                 Flush($"[START] TOS=0x{_nd500cpu.Registers.TOS:X8} LL=0x{_nd500cpu.Registers.LL:X8} " +
                       $"HL=0x{_nd500cpu.Registers.HL:X8} THA=0x{_nd500cpu.Registers.THA:X8} " +
                       "(ctx 0x4C-0x58; on this CLASSIC lane the microcode DOES save and restore " +

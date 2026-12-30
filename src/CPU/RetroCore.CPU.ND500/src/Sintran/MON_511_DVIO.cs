@@ -39,7 +39,7 @@ namespace RetroCore.CPU.ND500.Sintran
         /// <remarks>
         /// <para><b>ARGUMENT MAPPING - ESTABLISHED FROM EVIDENCE (2026-07-16), NOT GUESSED</b></para>
         /// <para>
-        /// The ND LINKER (/mnt/d/ND/500/nd-linker/linker-b01.dom.asm) has exactly ONE call site for
+        /// The ND LINKER (ND/500/nd-linker/linker-b01.dom.asm) has exactly ONE call site for
         /// each of 503B/504B/511B, and each is a bare pass-through thunk:
         /// </para>
         /// <code>

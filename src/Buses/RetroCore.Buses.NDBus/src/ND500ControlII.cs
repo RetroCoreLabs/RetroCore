@@ -13,10 +13,10 @@
 //          cover every observed WA), and the ND-500 CPU attach point.
 //
 // AUTHORITY: register semantics from the byte-verified carve
-// (E:\Dev\Ronny\NDInsight\SINTRAN\ND500\ND500-BUS-INTERFACE-REFERENCE.md
+// (NDInsight/SINTRAN/ND500/ND500-BUS-INTERFACE-REFERENCE.md
 // section 10.1 - the full 16-code TAG-IN table) and the live CS-load trace
 // (2026-07-16). The ND500 microcode's own use of the card is disassembled
-// in E:\Dev\Ronny\ND500UC\docs\MC\CONT-STORE-10611.md (TAG access library
+// in ND500UC/docs/MC/CONT-STORE-10611.md (TAG access library
 // 007540-007613, UNLOCK at 007775/011404).
 //
 // DATA PATHS (TMP sections 3.12/3.13):

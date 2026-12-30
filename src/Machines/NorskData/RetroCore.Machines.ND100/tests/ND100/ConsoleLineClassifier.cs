@@ -42,8 +42,8 @@
 //   must carry a REASON - "looks fine" is not a classification. The classifier only
 //   guarantees that no line escapes that decision.
 //
-//   See E:\Dev\Ronny\ND5000UC\DETECTION.md for the method and
-//       E:\Dev\Ronny\ND5000UC\BUGS.md for the defects it is currently tracking.
+//   See ND5000UC/DETECTION.md for the method and
+//       ND5000UC/BUGS.md for the defects it is currently tracking.
 // ============================================================================
 
 using System;
