@@ -586,29 +586,19 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
-        /// FINDING (2026-08-21): BY SMOVN END-ALIGNS its destination whenever
-        /// the SOURCE descriptor's base address is numerically ABOVE the
-        /// destination's - the exact "reverse copy when
-        /// sourceDesc.BaseAddress &gt; destDesc.BaseAddress" branch that
-        /// Smove.cs (lines 81-95) documents as WRONG and removed, still live in
-        /// Smovn.cs lines 83-110.
-        ///
-        /// The case: move 6 bytes "SYSTEM" (source at 0x6100) into a 16-byte
-        /// space-filled buffer at 0x6000, m = 6, I1 = I2 = 0. SMOVN's own
-        /// operation pseudocode (Smovn.cs line 29-35) says S(I1) -&gt; D(I2)
-        /// forward from the index registers, so the name belongs at
-        /// buffer[0..5]. The reverse branch instead computes
-        /// destIdx = endDestIndex - 1 - k and lands it at buffer[10..15].
-        ///
-        /// This runs on the FUNCTIONAL CpuND500 only: SMOVN (0xFD76-0xFD7B) is
-        /// UNMAPPED in the microword dispatch map, so no differential run is
-        /// possible - see StringFamily_DispatchCoverage_Report.
+        /// BY SMOVN moves S(I1) to D(I2) and counts both up (ND-05.009.4, 14.7), whichever of the two
+        /// strings has the higher address. "SYSTEM" at 0x6100 goes to the first six bytes of a 16-byte
+        /// buffer at 0x6000. The other emulator once put it in the last six bytes when the source lay
+        /// above the destination; that was found here on 2026-08-21 and has been repaired.
+        /// With a source of 8 bytes only the count ends the move: K=0 Z=1, "m items moved".
+        /// With a source of 6 bytes the source ends as well, and the manual gives two answers for Z.
         /// </summary>
-        [Test]
-        public void Smovn_By_SourceBaseAboveDest_EndAlignsTheDestination_FINDING()
+        [TestCase(6)]
+        [TestCase(8)]
+        public void Smovn_By_SourceBaseAboveDest_LandsAtIndexZero(int sourceLength)
         {
-            const uint SrcHi = 0x6100;      // source base ABOVE...
-            const uint DstLo = 0x6000;      // ...the destination base -> the reverse branch
+            const uint SrcHi = 0x6100;
+            const uint DstLo = 0x6000;
 
             byte[] code =
             {
@@ -618,15 +608,15 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 0x06,                                       // m = 6
             };
             OracleState seed = new OracleState();
-
             OracleRunner.MemCell[] memSeed =
             {
-                new OracleRunner.MemCell(SrcDesc, 4, 6),
+                new OracleRunner.MemCell(SrcDesc, 4, (uint)sourceLength),
                 new OracleRunner.MemCell(SrcDesc + 4, 4, SrcHi),
                 new OracleRunner.MemCell(DstDesc, 4, 16),           // a 16-byte line buffer
                 new OracleRunner.MemCell(DstDesc + 4, 4, DstLo),
                 new OracleRunner.MemCell(SrcHi, 4, SystWord),
                 new OracleRunner.MemCell(SrcHi + 4, 2, EmHalf),
+                new OracleRunner.MemCell(SrcHi + 6, 2, 0x5858),     // "XX", must not be moved
                 new OracleRunner.MemCell(DstLo, 4, 0x20202020),     // the buffer, space-filled
                 new OracleRunner.MemCell(DstLo + 4, 4, 0x20202020),
                 new OracleRunner.MemCell(DstLo + 8, 4, 0x20202020),
@@ -640,36 +630,28 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 new OracleRunner.MemCell(DstLo + 12, 4, 0),
             };
 
-            OracleState end = OracleRunner.RunFunctionalOnly(code, seed, memSeed, memCheck, out uint[] fv);
-            System.Text.StringBuilder sb = new System.Text.StringBuilder();
-            for (int i = 0; i < fv.Length; i++)
+            OracleState end = OracleRunner.RunMicroOnly(code, seed, memSeed, memCheck, out uint[] buffer,
+                budgetOverride: 4000);
+            Assert.Multiple(() =>
             {
-                sb.Append(Vis((byte)(fv[i] >> 24))).Append(Vis((byte)(fv[i] >> 16)))
-                  .Append(Vis((byte)(fv[i] >> 8))).Append(Vis((byte)fv[i]));
-            }
-            TestContext.Out.WriteLine(
-                $"functional buffer: {fv[0]:X8} {fv[1]:X8} {fv[2]:X8} {fv[3]:X8} -> \"{sb}\"  I1={end.X[0]} I2={end.X[1]}");
-
-            // The microword side cannot answer at all - record that.
-            OracleRunner.Result r = OracleRunner.RunBoth(code, seed, memSeed, memCheck, budgetOverride: 4000);
-            TestContext.Out.WriteLine($"microword outcome={r.Outcome} {r.UnsupportedReason}{r.Diff}");
-
-            // THE DEFECT, pinned as OBSERVED (not as the desired behaviour):
-            // the name lands at buffer[10..15] instead of buffer[0..5].
-            Assert.That(fv[0], Is.EqualTo(0x20202020u),
-                "OBSERVED DEFECT: buffer[0..3] is still spaces - the moved name did not land at I2 = 0");
-            Assert.That(fv[3], Is.Not.EqualTo(0x20202020u),
-                "OBSERVED DEFECT: the name was END-ALIGNED into the tail of the destination");
-            Assert.That(sb.ToString(), Is.EqualTo("          SYSTEM"),
-                "OBSERVED DEFECT: SMOVN end-aligned \"SYSTEM\" into buffer[10..15]; "
-                + "its own pseudocode (S(I1) -> D(I2)) puts it at buffer[0..5]");
+                Assert.That(buffer,
+                    Is.EqualTo(new[] { SystWord, (EmHalf << 16) | 0x2020, 0x20202020u, 0x20202020u }),
+                    "\"SYSTEM\" and ten spaces");
+                Assert.That(end.X[0], Is.EqualTo(6u), "I1 is at the next element");
+                Assert.That(end.X[1], Is.EqualTo(6u), "I2 is at the next element");
+                Assert.That(end.K, Is.Zero, "K");
+                if (sourceLength > 6)
+                {
+                    Assert.That(end.Zro, Is.EqualTo(1), "Z: m items moved");
+                }
+            });
+            OracleRunner.Result both = OracleRunner.RunBoth(code, seed, memSeed, memCheck, budgetOverride: 4000);
+            Assert.That(both.Outcome, Is.EqualTo(OracleRunner.Outcome.Match), both.Diff);
         }
 
         /// <summary>
-        /// The COUNTER-CASE that shows why the SMOVN end-alignment defect hides:
-        /// the SAME move with the source base BELOW the destination base takes
-        /// the forward branch and lands "SYSTEM" at buffer[0..5], correctly.
-        /// Only the relative order of two unrelated base addresses decides it.
+        /// The same move with the source base BELOW the destination base. "SYSTEM" lands at
+        /// buffer[0..5] here too: the order of the two addresses must not matter.
         /// </summary>
         [Test]
         public void Smovn_By_SourceBaseBelowDest_LandsAtIndexZero_Control()
