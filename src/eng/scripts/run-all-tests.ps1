@@ -21,16 +21,25 @@
 #   BUILD   -- project failed to compile (build errors)
 #   SKIPPED -- not run (e.g. unreachable script error)
 #
-# Project order: small/fast first, biggest last. Sun-3 (12 min) and
-# CPU.MC68K go at the end so failures in cheap projects surface early.
+# Project order: by area of the source tree, the small ones first (Core,
+# Commands, Hosting, ...), CPU and Machines late, and the projects known to
+# take many minutes last, so failures in cheap projects surface early.
+#
+# Test data: the tests read RETROCORE_TESTDATA. A shell that was started
+# before the variable was set for the user does not have it, and every test
+# that needs a data file then reports it as missing. The script takes the
+# user's setting in that case and says so in the progress log.
+#
+# -Only <text> runs just the projects whose short name contains the text.
 
 param(
-    [int] $HangBudgetMinutes = 15
+    [int] $HangBudgetMinutes = 15,
+    [string] $Only = ''
 )
 
 $ErrorActionPreference = 'Continue'
-$repoRoot = Resolve-Path (Join-Path $PSScriptRoot '..\..')
-$nuget    = Join-Path $repoRoot 'Nuget'
+# This script is in src/eng/scripts; two folders up is src, where every project is.
+$srcRoot  = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 $out      = Join-Path $PSScriptRoot 'test-output'
 $progLog  = Join-Path $PSScriptRoot 'test-progress.log'
 $resCsv   = Join-Path $PSScriptRoot 'test-results.csv'
@@ -39,35 +48,59 @@ if (-not (Test-Path $out)) { New-Item -ItemType Directory -Path $out -Force | Ou
 "started=$(Get-Date -Format o)" | Set-Content -Path $progLog
 "project,status,passed,failed,skipped,duration_sec" | Set-Content -Path $resCsv
 
-# Bucket projects by expected duration so quick wins surface first.
-$fast   = @('Abstractions','Common','Diagnostics.Perf','Debugger.Abstractions','SystemBus','Machines.Base.Scheduler','Cli.Core','Cli.Scripting','Cli.Console','Cli.Console.Spectre','Cli.Overlay','Cli.Hosts.Abstractions','Cli.Mcp','Debugger.Symbols','Debugger.Dap.Protocol','Debugger.Dap.Client','Debugger.Dap.Cli','Debugger.Dap.Parity','Transports.Tcp','Transports.Modem','Buses.SCSI','Devices.SCSI')
-$chips  = @('Chips.Base','Chips.Apple','Chips.Atari','Chips.Amd','Chips.GeneralInstruments','Chips.Intel','Chips.Intersil','Chips.Mostek','Chips.Motorola','Chips.MOS','Chips.NationalSemi','Chips.Ncr','Chips.Terminal','Chips.ThreeCom','Chips.WesternDigital','Chips.Zilog','Chips.Sun','Adapters.Console.Zilog')
-$cpu    = @('CPU.Base','CPU.Intel8080','CPU.MOS6502','CPU.Z80','CPU.MC6809','CPU.RiscV','CPU.PowerPC','CPU.Intelx86','CPU.SPARC','CPU.MC68K')
-$cli    = @('Cli.BuiltInCommands','Cli.Hosts','Cli.Hosts.Sdl2','Cli.IntegrationTests')
-$dap    = @('Debugger.Dap.Server','Machines.Base')
-$machines = @('Machines.CpmZ80','Machines.CPM80','Machines.Generic8080','Machines.Generic68K','Machines.AppleI','Machines.AppleII','Machines.Tiki100','Machines.Dragon','Machines.AtariST','Machines.M68000','Machines.MacClassic','Machines.MacIIci','Machines.Sun2','Machines.Sun4c','Machines.Sun4m','Machines.Sun3')
+if (-not $env:RETROCORE_TESTDATA) {
+    $userTestData = [Environment]::GetEnvironmentVariable('RETROCORE_TESTDATA', 'User')
+    if ($userTestData) {
+        $env:RETROCORE_TESTDATA = $userTestData
+        Add-Content -Path $progLog -Value "RETROCORE_TESTDATA was not set in this shell; taken from the user's setting: $userTestData"
+    } else {
+        Add-Content -Path $progLog -Value "RETROCORE_TESTDATA is not set; tests use the TestData folder of the RetroCore data folder."
+    }
+}
 
-$orderedSuffixes = $fast + $chips + $cpu + $cli + $dap + $machines
+# The areas of the source tree, in the order they are run.
+$areaOrder = @('Core','Commands','Hosting','Media','Debugger','Chips','Devices','Buses','UI','tools','tests','CPU','Machines','Apps')
 
-# Find all .Tests.csproj files; map each to its short name.
-$allTests = Get-ChildItem -Path $nuget -Recurse -Filter '*.Tests.csproj' -File `
+# Projects that take many minutes; they run after everything else, in this order.
+$longLast = @('CPU.Intelx86','CPU.MC68K','Machines.Sun3','Machines.Sun4m','Machines.TDV2200','Machines.Dragon','Machines.C128','Desktop')
+
+# Find every test project (named *.Tests.csproj or *Tests.csproj) under src.
+$allTests = Get-ChildItem -Path $srcRoot -Recurse -Filter '*Tests.csproj' -File `
     | Where-Object { $_.FullName -notmatch '\\_template\\' } `
+    | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' } `
     | Where-Object { $_.FullName -notmatch '\\Generators\.Tests\.csproj$' } # ROS-generator tests use a different runner
 
 function Get-ShortName($csprojPath) {
     $base = [IO.Path]::GetFileNameWithoutExtension($csprojPath)
-    return $base -replace '^RetroCoreLabs\.(Emulation|Cli)\.', '' -replace '\.Tests$', ''
+    return $base -replace '^RetroCore\.', '' -replace '\.?Tests$', ''
+}
+
+# The first folder under src that the project is in: its area.
+function Get-Area($csprojPath) {
+    $rel = $csprojPath.Substring($srcRoot.Path.Length).TrimStart('\', '/')
+    return ($rel -split '[\\/]')[0]
 }
 
 # Index by short name for ordered iteration.
 $index = @{}
-foreach ($t in $allTests) { $index[(Get-ShortName $t.FullName)] = $t.FullName }
+foreach ($t in $allTests) {
+    $short = Get-ShortName $t.FullName
+    if ($Only -and ($short -notlike "*$Only*")) { continue }
+    $index[$short] = $t.FullName
+}
 
-# Build the ordered list, then append anything we didn't enumerate above
-# so a future test project still runs even if I forgot to bucket it.
+# Build the ordered list: area by area and by name inside an area, the long
+# projects held back to the end, then anything in an area not listed above,
+# so a new test project still runs.
+$held = @{}
+foreach ($s in $longLast) { if ($index.ContainsKey($s)) { $held[$s] = $index[$s]; $index.Remove($s) } }
 $ordered = @()
-foreach ($s in $orderedSuffixes) { if ($index.ContainsKey($s)) { $ordered += $index[$s]; $index.Remove($s) } }
-foreach ($k in $index.Keys) { $ordered += $index[$k] }
+foreach ($area in $areaOrder) {
+    $names = @($index.Keys | Where-Object { (Get-Area $index[$_]) -eq $area } | Sort-Object)
+    foreach ($n in $names) { $ordered += $index[$n]; $index.Remove($n) }
+}
+foreach ($k in @($index.Keys | Sort-Object)) { $ordered += $index[$k] }
+foreach ($s in $longLast) { if ($held.ContainsKey($s)) { $ordered += $held[$s] } }
 
 Add-Content -Path $progLog -Value "discovered=$($ordered.Count) projects"
 
@@ -100,12 +133,11 @@ foreach ($csproj in $ordered) {
     # written to during boot (superblock / lastlog / utmp / swap), so a
     # second test run on a "dirty" image fails its mount preconditions.
     # Refresh from the read-only master before the suite runs.
-    # See feedback_always_refresh_sun3_disk_before_test in memory.
     if ($shortName -eq 'Machines.Sun3') {
         # The user's data folder: RETROCORE_HOME, else RetroCore in the documents folder.
         $dataHome = if ($env:RETROCORE_HOME) { $env:RETROCORE_HOME } else { Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'RetroCore' }
         $sun3Master = Join-Path $dataHome 'Machines\Sun3\Media\HardDisks\org\HD0.sun360.sunos-4-1-1.img'
-        $sun3Working = Join-Path $repoRoot 'src\Machines\Sun\RetroCore.Machines.Sun3\test-fixtures\HD0.sun360.sunos-4-1-1.img'
+        $sun3Working = Join-Path $srcRoot 'Machines\Sun\RetroCore.Machines.Sun3\test-fixtures\HD0.sun360.sunos-4-1-1.img'
         if (Test-Path $sun3Master) {
             try {
                 Copy-Item -Path $sun3Master -Destination $sun3Working -Force -ErrorAction Stop
@@ -124,7 +156,8 @@ foreach ($csproj in $ordered) {
     # upstream by the editor's first build; dotnet test will re-use it.
     $hangArg = "--blame-hang-timeout"
     $hangVal = "{0}m" -f $HangBudgetMinutes
-    $args = @('test', $csproj, '-c', 'Release', '--nologo', '--logger', 'console;verbosity=minimal', $hangArg, $hangVal, '--blame-hang-dump-type', 'none')
+    # -nodeReuse:false: no build helper processes are left behind after each project.
+    $args = @('test', $csproj, '-c', 'Release', '-nodeReuse:false', '--nologo', '--logger', 'console;verbosity=minimal', $hangArg, $hangVal, '--blame-hang-dump-type', 'none')
 
     $proc = Start-Process -FilePath 'dotnet' -ArgumentList $args `
         -NoNewWindow -PassThru -RedirectStandardOutput $logPath -RedirectStandardError ($logPath + '.err')

@@ -10,7 +10,6 @@ Scripts that work on many packages at once, or that build files the tests and th
 | [`run-all-tests.ps1`](#run-all-testsps1) | Sequential per-project `dotnet test` runner with hang detection + a progress log you can tail mid-run. |
 | [`aggregate-dap-test-report.ps1`](#aggregate-dap-test-reportps1) | Re-runs the DAP integration tests of five CPUs + stitches per-fixture Markdown into `src/docs/DAP_Integration_Test_Report.md`. |
 | [`expand-dap-doc.ps1`](#expand-dap-docps1) | Regenerates per-CPU `DAP.md` from the shared template + per-CPU tail. |
-| [`audit-readme-quality.ps1`, `sync-package-readme-template-sections.ps1`, `migrate-readmes-to-root.ps1`](#package-readme-scripts) | Check and repair the README files of the packages. |
 
 Six of these scripts still look for the folders of an older layout of the repository, and do not find the packages where they are now. Each part below says where its script looks.
 
@@ -45,13 +44,14 @@ pwsh src\eng\scripts\riscv\build-guests.ps1 -Only linux      # one set
 
 Sequential test runner for every `*.Tests.csproj` it finds. Each project gets its own bounded `--blame-hang-timeout`, so a single hanging test cannot hang the whole sweep. Real-time progress is written to a flat log file you can `cat` from another shell to confirm forward motion.
 
-**Where it looks:** in a folder named `Nuget` beside `eng` (`src/Nuget`). The test projects are in `src/<area>/.../tests/` now and there is no such folder, so the script finds no project until its search folder is changed.
+**Where it looks:** everywhere under `src`, for project files whose name ends in `Tests.csproj` (the template in `src/eng/_template` is left out). **Test data:** the tests read the folder that `RETROCORE_TESTDATA` names. A shell opened before that setting was made does not have it; the script then takes the user's setting and writes that into the progress log.
 
 ### Usage
 
 ```powershell
 pwsh src\eng\scripts\run-all-tests.ps1                  # default: 15 min per-project budget
 pwsh src\eng\scripts\run-all-tests.ps1 -HangBudgetMinutes 10
+pwsh src\eng\scripts\run-all-tests.ps1 -Only Media     # only the projects with Media in their name
 ```
 
 ### Outputs
@@ -80,7 +80,7 @@ pwsh src\eng\scripts\run-all-tests.ps1 -HangBudgetMinutes 10
 
 ### Project order
 
-Small/fast suites first (Abstractions, Common, Diagnostics, Cli.*, Dap.* protocol/client), then chip packages, then CPU emulators, then Cli runtime hosts + integration, then DAP server + Machines.Base, then the heavy machine boot suites (CpmZ80 … Sun3). Failures in cheap projects surface early instead of being hidden behind Sun-3's 12-minute multi-user boot.
+By area of the source tree: Core, Commands, Hosting, Media, Debugger, Chips, Devices, Buses, UI, tools, tests, CPU, Machines, Apps, and by name inside an area. The projects that take many minutes (the x86 and 68000 processors, Sun-3, Sun-4m, TDV 2200, Dragon, C128 and the desktop program) run last, so a failure in a small project shows early.
 
 ### Project-specific preconditions
 
@@ -90,7 +90,7 @@ The runner handles preconditions inline before invoking `dotnet test`:
 
 ### Adding a new project to the order
 
-The runner discovers `*.Tests.csproj` automatically — any new test project is picked up without code changes. To control its ordering relative to the existing buckets, add its short name to the appropriate `$fast` / `$chips` / `$cpu` / `$cli` / `$dap` / `$machines` array near the top of the script. The short name is the project name without the `.Tests` suffix and without a leading `RetroCoreLabs.Emulation.` or `RetroCoreLabs.Cli.`; the names in the arrays are of that older kind (`CPU.Z80`, `Machines.Sun3`). Projects not in any bucket run last in arbitrary order — the runner does not skip anything.
+The runner finds test projects by itself; a new one is picked up with no change to the script. Its short name is the project name without a leading `RetroCore.` and without `Tests` at the end. A project that takes many minutes can be added to the `$longLast` list near the top of the script, and a new area folder to `$areaOrder`.
 
 ---
 
@@ -98,7 +98,7 @@ The runner discovers `*.Tests.csproj` automatically — any new test project is 
 
 Re-runs the DAP integration tests of five CPU packages (Intel 8080, Z80, MOS 6502, MC6809, MC68000), captures the per-fixture Markdown emitted by `DapTestReporter`, and stitches them into a single aggregate, `DAP_Integration_Test_Report.md` in `src/docs`.
 
-**Where it looks:** it takes `src` as the top of the repository and then names the test projects `src/CPU/...` under it, so it does not find them where they are now. It names the output folder `DOCS`, which is `src/docs` only where file names ignore upper and lower case.
+**Where it looks:** the test projects of the five processors under `src/CPU`, and the newest `DapTestReport.md` each test run left in its `tests/bin` folder.
 
 ### Usage
 
@@ -126,15 +126,3 @@ pwsh src\eng\scripts\expand-dap-doc.ps1 -Cpu MC68K     # regenerate just one
 ```
 
 Run after editing either the shared template or any per-CPU tail; commit the regenerated `src/CPU/RetroCore.CPU.<CPU>/DAP.md` files alongside the source change.
-
----
-
-## Package README scripts
-
-| Script | What it does |
-|---|---|
-| `audit-readme-quality.ps1` | Grades the `README.md` of every package against the package template (`src/eng/_template/README.md`): a heading with the package name, a description, Installation with a `dotnet add package` line, Usage with code, License. Exit 0 when every README passes. `-Filter` takes part of a package name, `-ShowAll` prints the table for clean packages too. |
-| `sync-package-readme-template-sections.ps1` | Puts the Installation, Usage and License parts that are missing into every package README, between the marks `<!-- BEGIN nuget-template-sections -->` and `<!-- END nuget-template-sections -->`. A second run replaces what is between the marks. |
-| `migrate-readmes-to-root.ps1` | Leaves one `README.md` and one `CHANGELOG.md` per package, in the package folder, and makes the project file pack those. |
-
-**Where they look:** for folders named `RetroCoreLabs.*` in the folder above the scripts (`src/eng`). The packages are named `RetroCore.*` and are in `src/<area>/` now, so `audit-readme-quality.ps1` finds no package, and the other two find only the package template.
