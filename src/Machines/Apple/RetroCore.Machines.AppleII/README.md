@@ -113,6 +113,16 @@ at power-on and the memory map fault with 20 or 24 KB, are not there.
 `machine.screen.text` prints the text on the screen, 24 rows of 40 or 80 characters. In mixed mode the rows under the graphics
 are empty, and with graphics alone it prints nothing.
 
+## Cards
+
+The options `slot1` to `slot5` and `slot7` choose the card in each slot; slot 6 holds the two floppy drives. A new choice takes
+effect at the next power-on.
+
+| Card | Value | What it is |
+|---|---|---|
+| Mockingboard A | `mockingboard` | Two AY-3-8913 sound chips, the first for the left loudspeaker and the second for the right one, each behind a 6522. The sockets for speech chips are empty. |
+| Super Serial Card | `ssc`, slots 1 and 2 | A 6551 with a printer, a terminal, a modem or the shared serial server on its cable (options `serial1` and `serial2`). It needs its ROM 341-0065-A, `3410065A.BIN` (2,048 bytes, MD5 `67c0d61ab0911183faf05270f881a97e`). |
+
 ## Test reports
 
 Every long `[Explicit]` test of this package (a boot, an install, a ROM start-up) writes a Markdown report of its last run, passed or failed, to `RetroCoreTestReports\AppleII\Reports\<test name>.md` in the computer's temporary folder, with its settings, steps, measurements, the reason it passed or failed, and links to its pictures (`Screenshots\` beside `Reports\`), recordings and logs. See [OS-Test-Reports.md](../../../docs/OS-Test-Reports.md).

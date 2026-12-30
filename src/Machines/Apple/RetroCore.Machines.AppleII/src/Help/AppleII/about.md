@@ -13,4 +13,5 @@ a floppy drive.
 
 1. [First start](start.md): the ROM files and the keys.
 2. [Floppies and tapes](media.md).
-3. [Problems](problems.md).
+3. [Cards](cards.md): sound, printer, modem.
+4. [Problems](problems.md).

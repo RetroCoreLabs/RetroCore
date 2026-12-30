@@ -17,9 +17,9 @@ namespace RetroCore.Machines.AppleII
     ///   <item><description><b>Expansion ROM</b> — the shared 2 KB window at <c>$C800-$CFFF</c>, exposed via <see cref="ExpansionRom"/>. The window belongs to whichever slot's ROM was last accessed, and is released by a read of <c>$CFFF</c>.</description></item>
     /// </list>
     ///
-    /// <para>Cards that need to move data into main memory (e.g. a block device
-    /// copying a sector into the ProDOS buffer) take an <c>ISystemBus</c> in their
-    /// own constructor — the card interface itself stays minimal.</para>
+    /// <para>A card with chips on it takes their clock, its place in the sound and the interrupt line from
+    /// the <see cref="AppleIISlot"/> it is given in <see cref="PlugIn"/>. A card with registers or RAM
+    /// where others have ROM answers <see cref="ReadSlotPage"/> and <see cref="ReadExpansion"/> itself.</para>
     /// </summary>
     public interface IAppleIICard
     {
@@ -61,7 +61,53 @@ namespace RetroCore.Machines.AppleII
         /// <param name="value">The byte written by the CPU.</param>
         void WriteIo(byte reg, byte value);
 
-        /// <summary>Power-on / hardware reset the card.</summary>
+        /// <summary>The card is put in a slot.</summary>
+        /// <param name="slot">What the slot gives the card.</param>
+        void PlugIn(AppleIISlot slot) { }
+
+        /// <summary>The card is taken out of its slot: it gives back all it took from it.</summary>
+        void PullOut() { }
+
+        /// <summary>The CPU reads the card's page <c>$Cn00</c>.</summary>
+        /// <param name="offset">The place in the page.</param>
+        /// <param name="openBus">The byte that is on the bus when nothing answers.</param>
+        /// <returns>The byte.</returns>
+        byte ReadSlotPage(byte offset, byte openBus) => PeekSlotPage(offset, openBus);
+
+        /// <summary>Reads the card's page <c>$Cn00</c> for a debugger, with nothing on the card changed.</summary>
+        /// <param name="offset">The place in the page.</param>
+        /// <param name="openBus">The byte that is on the bus when nothing answers.</param>
+        /// <returns>The byte.</returns>
+        byte PeekSlotPage(byte offset, byte openBus)
+        {
+            byte[]? rom = SlotRom;
+            return rom != null ? rom[offset] : openBus;
+        }
+
+        /// <summary>The CPU writes to the card's page <c>$Cn00</c>.</summary>
+        /// <param name="offset">The place in the page.</param>
+        /// <param name="value">The byte.</param>
+        void WriteSlotPage(byte offset, byte value) { }
+
+        /// <summary>Reads <c>$C800-$CFFF</c> while the card has it. Reading there changes nothing on a card.</summary>
+        /// <param name="offset">The place in the 2 KB.</param>
+        /// <param name="openBus">The byte that is on the bus when nothing answers.</param>
+        /// <returns>The byte.</returns>
+        byte ReadExpansion(int offset, byte openBus)
+        {
+            byte[]? rom = ExpansionRom;
+            return rom != null && offset < rom.Length ? rom[offset] : openBus;
+        }
+
+        /// <summary>The CPU writes to <c>$C800-$CFFF</c> while the card has it.</summary>
+        /// <param name="offset">The place in the 2 KB.</param>
+        /// <param name="value">The byte.</param>
+        void WriteExpansion(int offset, byte value) { }
+
+        /// <summary>The power is switched on. <see cref="Reset"/> follows.</summary>
+        void PowerOn() { }
+
+        /// <summary>The RESET line of the slots.</summary>
         void Reset();
     }
 }

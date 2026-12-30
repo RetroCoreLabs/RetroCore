@@ -29,8 +29,15 @@ namespace RetroCore.Machines.AppleII
         // ][ / ][+ and does not exist on the //e).
         private readonly IAppleIICard?[] _cards = new IAppleIICard?[8];
 
+        // What each slot gives its card; null for slots without a machine around them.
+        private readonly AppleIISlot[]? _lines;
+
         // Which slot currently owns the $C800-$CFFF expansion ROM window (0 = none).
         private int _expansionSlot;
+
+        /// <summary>Makes the slots.</summary>
+        /// <param name="lines">What each slot gives its card, slot 1 first; null for slots on their own.</param>
+        public AppleIISlotManager(AppleIISlot[]? lines = null) => _lines = lines;
 
         /// <summary>True when at least one slot has a card installed.</summary>
         public bool HasAnyCard
@@ -50,19 +57,29 @@ namespace RetroCore.Machines.AppleII
         public void Install(int slot, IAppleIICard card)
         {
             if (slot < 1 || slot > 7) throw new ArgumentOutOfRangeException(nameof(slot), slot, "Apple II slots are 1..7.");
-            _cards[slot] = card ?? throw new ArgumentNullException(nameof(card));
+            if (card == null) throw new ArgumentNullException(nameof(card));
+            Remove(slot);
+            _cards[slot] = card;
+            if (_lines != null) card.PlugIn(_lines[slot - 1]);
         }
 
         /// <summary>Remove any card from <paramref name="slot"/>.</summary>
         /// <param name="slot">Slot number 1..7.</param>
         public void Remove(int slot)
         {
+            CardInSlot(slot)?.PullOut();
             if (slot >= 1 && slot <= 7) _cards[slot] = null;
         }
 
         /// <summary>Return the card in <paramref name="slot"/>, or <c>null</c> when empty / out of range.</summary>
         /// <param name="slot">Slot number 1..7.</param>
         public IAppleIICard? CardInSlot(int slot) => (slot >= 1 && slot <= 7) ? _cards[slot] : null;
+
+        /// <summary>The power is switched on.</summary>
+        public void PowerOn()
+        {
+            for (int s = 1; s <= 7; s++) _cards[s]?.PowerOn();
+        }
 
         /// <summary>Reset every installed card and release the expansion-ROM window.</summary>
         public void Reset()
@@ -120,10 +137,29 @@ namespace RetroCore.Machines.AppleII
         /// <returns>The byte.</returns>
         public byte ReadRom(uint address, byte openBus)
         {
-            // $CFFF releases the shared window; touching a slot's own page claims it.
+            SelectExpansionRom(address);
+            if (address >= 0xC800) return PeekRom(address, openBus);
+            IAppleIICard? card = CardInSlot((int)(address >> 8) & 0x07);
+            return card != null ? card.ReadSlotPage((byte)address, openBus) : openBus;
+        }
+
+        /// <summary>
+        /// Writes to <c>$C100-$CFFF</c>. A ROM takes nothing; a card can have registers or RAM there.
+        /// </summary>
+        /// <param name="address">Full bus address in <c>$C100-$CFFF</c>.</param>
+        /// <param name="value">The byte.</param>
+        public void WriteRom(uint address, byte value)
+        {
+            SelectExpansionRom(address);
+            if (address < 0xC800) CardInSlot((int)(address >> 8) & 0x07)?.WriteSlotPage((byte)address, value);
+            else if (address != 0xCFFF) CardInSlot(_expansionSlot)?.WriteExpansion((int)(address - 0xC800), value);
+        }
+
+        // $CFFF releases the shared window; touching a slot's own page claims it.
+        private void SelectExpansionRom(uint address)
+        {
             if (address == 0xCFFF) ReleaseExpansionRom();
             else if (address < 0xC800) _expansionSlot = (int)((address >> 8) & 0x07);
-            return PeekRom(address, openBus);
         }
 
         /// <summary>
@@ -151,16 +187,13 @@ namespace RetroCore.Machines.AppleII
             if (address >= 0xC800)
             {
                 IAppleIICard? exp = CardInSlot(_expansionSlot);
-                byte[]? rom = exp?.ExpansionRom;
-                uint off = address - 0xC800;
-                return (rom != null && off < rom.Length) ? rom[off] : openBus;
+                return exp != null ? exp.ReadExpansion((int)(address - 0xC800), openBus) : openBus;
             }
 
             // Per-slot 256-byte ROM at $Cn00.
             int slot = (int)((address >> 8) & 0x07);   // $C1xx→1 … $C7xx→7
             IAppleIICard? card = CardInSlot(slot);
-            byte[]? slotRom = card?.SlotRom;
-            return slotRom != null ? slotRom[address & 0xFF] : openBus;
+            return card != null ? card.PeekSlotPage((byte)address, openBus) : openBus;
         }
     }
 }

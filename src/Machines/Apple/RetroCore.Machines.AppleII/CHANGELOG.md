@@ -11,6 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Programs can write on a floppy. The card's own sequencer makes the bits, and each time a program is done writing the track goes
   into the file: the sectors of a `.dsk`, `.do` or `.po` file, the bits and the checksum of a `.woz` file. A floppy put in
   read-only is write protected (`AppleIIDiskWriteTests`).
+- Cards for the slots, chosen with the options `slot1` to `slot5` and `slot7`. The first one is the Mockingboard A: two sound
+  chips, left and right (`MockingboardTests`). A card can answer on its page `$Cn00` and at `$C800`, has a clock and the
+  interrupt line.
+- The Super Serial Card for slot 1 and slot 2, with a printer, a terminal or a modem on it (`SuperSerialCardTests`).
 - The second Disk II drive. Only the selected drive turns, moves its head, reads and writes.
 - `SAVE` records on tape: a new or empty `.wav` file is a blank one.
 

@@ -231,8 +231,9 @@ namespace RetroCore.Machines.AppleII
 
             if (address <= 0xCFFF)
             {
-                // The ROM takes no data, but the address alone switches $C800-$CFFF: the 80-column
-                // firmware itself lets the other cards go with STA $CFFF.
+                // A ROM takes no data, but the address alone switches $C800-$CFFF: the 80-column
+                // firmware itself lets the other cards go with STA $CFFF. A card can have registers there.
+                if (!ServesInternalRom(address)) SlotManager?.WriteRom(address, value);
                 SelectExpansionRom(address);
                 return;
             }

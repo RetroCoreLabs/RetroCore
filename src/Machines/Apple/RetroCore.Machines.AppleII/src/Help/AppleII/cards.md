@@ -1,0 +1,42 @@
+# Cards
+
+The machine has slots for cards. Choose them on the tab "Cards" of the machine's settings, or in the console before the machine
+starts:
+
+```
+machine.start appleiiplus --args "--slot4=mockingboard"
+```
+
+Slot 6 always holds the two floppy drives. A card goes in or out only when the power is switched on again.
+
+## Mockingboard: music in stereo
+
+Value `mockingboard`. Two sound chips of three voices each, one for the left and one for the right loudspeaker. Many games play
+music on it. Most of them look for it in slot 4.
+
+The card has no speech chip, so it does not talk. When a program stops in the middle of a tone and you press Reset, the tone goes on, as on the
+real card. Power Off and On stops it.
+
+## Super Serial Card: printer, terminal and modem
+
+Value `ssc`, for slot 1 and slot 2. It needs its ROM, `3410065A.BIN` (2,048 bytes, MD5 `67c0d61ab0911183faf05270f881a97e`), in the
+ROM folder. `serial1` says what the card in slot 1 is connected to, and `serial2` the one in slot 2:
+
+| Choice | What it is |
+|---|---|
+| `printer` | a printer, for slot 1 the usual one: an Apple ImageWriter II. Its pages are in the printer window. |
+| `terminal` | a terminal tab in the window, for slot 2 the usual one |
+| `modem` | a modem that dials over the internet: `ATDT` and an address |
+| `shared` | the serial server of the program: see `console.mux` |
+
+```
+machine.start appleiiplus --args "--slot1=ssc --serial1=printer"
+```
+
+In BASIC `PR#1` sends everything to the printer, and `PR#0` goes back to the screen. `PR#1`, `LIST`, `PR#0` prints a program.
+
+The switches of the card are set for you as its manual says: 9600 baud for a printer, 1200 baud, 7 data bits and no parity for a
+terminal or modem. A program can choose another speed by itself.
+
+BASIC sends each character with an extra eighth bit, as the real computer does. The ImageWriter II drops it. The model "Plain text
+printer" does not know such characters and prints nothing.
