@@ -624,7 +624,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // read parked (D DIV3's 001323B/001324B pair; the 2-operand D
                 // entries 000051B..000067B share the shape). See Registers.XblLatch.
                 most = mostFallback;
-                least = _regs.XblLatch;
+                least = _prefetch.Board.Active && _prefetch.Board.OperandIsDouble
+                    ? _prefetch.Board.ReadBLeast()
+                    : _regs.XblLatch;
                 return true;
             }
             int sel = w.BSelect;

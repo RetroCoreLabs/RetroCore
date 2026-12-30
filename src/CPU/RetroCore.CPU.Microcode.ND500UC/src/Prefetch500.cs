@@ -1177,6 +1177,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         public void Clear()
         {
+            Board.Cleared();
             // ── Milestone 14 REVISION of the milestone-12 item-78 model:
             // PRF,CLEAR does NOT move P. The milestone-12 reading (CLEAR
             // resyncs P to the ORB-consumption boundary) explained the
@@ -2845,6 +2846,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         public void ReadRegisterAPair(int csAddress, out uint most, out uint least)
         {
+            if (Board.Active)
+            {
+                Board.ReadAPair(out most, out least);
+                return;
+            }
+
             RequireInstruction(csAddress);
             if (RegisterNumber == 0)
             {

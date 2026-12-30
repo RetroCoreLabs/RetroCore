@@ -51,6 +51,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
     {
         private readonly IOperandPorts _ports;
         private bool _codeTaken;
+        private int _step;                              // of the running operand, from 0
         private bool _operandRunning;
         private bool _displacementWanted;
         private bool _branch;
@@ -90,7 +91,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         public bool HasOperand { get; private set; }
 
         /// <summary>The step is the least significant half of a double, or the second of BI store.</summary>
-        public bool SecondStep { get; private set; }
+        public bool SecondStep => _step != 0;
 
         /// <summary>PRF,CLEAR: forgets the instruction and anything half fetched.</summary>
         public void Clear()
@@ -100,7 +101,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             _operandRunning = false;
             _displacementWanted = false;
             HasOperand = false;
-            SecondStep = false;
+            _step = 0;
         }
 
         /// <summary>PRF,START: the next instruction is at an address.</summary>
@@ -173,9 +174,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             }
 
             OperandFormat[] operands = Format.Operands;
-            if (!SecondStep && operands[_operand].Steps == 2)
+            if (_step + 1 < operands[_operand].Steps)
             {
-                SecondStep = true;
+                _step++;
                 return true;
             }
 
@@ -237,7 +238,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             State = PrefetchState.Fetching;
             _codeTaken = false;
             HasOperand = false;
-            SecondStep = false;
+            _step = 0;
         }
 
         private bool TakeCode()
@@ -281,7 +282,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         private void StartOperand()
         {
             HasOperand = true;
-            SecondStep = false;
+            _step = 0;
             _operandRunning = true;
             _at = Counters.Next;
             Operand.Start(_at, Format.Operands[_operand].Type);

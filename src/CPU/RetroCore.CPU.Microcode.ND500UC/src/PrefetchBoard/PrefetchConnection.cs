@@ -36,6 +36,15 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         private bool _toPresent;
         private bool _descriptorToFinish;
 
+        // Flip-flops BLEAST and DLEAST (5111 sheet 2, 10F): the next ORB or ORD of a 64-bit operand is for the
+        // least significant half. End of operation and a new operand clear them: ORCLR, gates 28G, where ORP
+        // is only a pulse of the clock (5111 sheet 3).
+        private bool _sourceLeast;
+        private bool _resultLeast;
+
+        // REGCON (5109 sheet 4): the operand presented is a register or a constant.
+        private bool _registerOrConstant;
+
         /// <summary>Creates the connection.</summary>
         /// <param name="regs">The registers of the engine.</param>
         /// <param name="engine">The engine, for its memory channels.</param>
@@ -89,6 +98,20 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// </summary>
         public bool TrapsNextWord { get; private set; }
 
+        /// <summary>
+        /// No memory request is made: the operand is a register or a constant (REGCON at gate 13A, 5109
+        /// sheet 2). The words for 64-bit operands ask for the least half without knowing the kind of operand.
+        /// </summary>
+        public bool StopsMemoryRequest => _registerOrConstant;
+
+        /// <summary>The operand is 64 bits.</summary>
+        public bool OperandIsDouble => _unit.HasOperand && _unit.Operand.Type == OperandType.Double;
+
+        /// <summary>The result of the instruction is 64 bits.</summary>
+        public bool ResultIsDouble => OperandIsWritten ? OperandIsDouble
+            : _unit.Format.Type == OperandType.Double
+                && !(_unit.HasOperand && _unit.Format.Operands[0].Access == OperandAccess.Address);
+
         /// <summary>The operand is a constant (COND,CONOP).</summary>
         public bool OperandIsConstant => _unit.HasOperand && _unit.Operand.ConstantOperand;
 
@@ -115,13 +138,23 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             _descriptorToFinish = false;
             DescriptorSelected = false;
             TrapsNextWord = false;
+            _registerOrConstant = false;
+            _sourceLeast = false;
+            _resultLeast = false;
             JumpWanted = false;
+        }
+
+        /// <summary>PRF,CLEAR: no operand is presented any more.</summary>
+        public void Cleared()
+        {
+            _registerOrConstant = false;
         }
 
         /// <summary>A trap clears the descriptor select (STRAP, 5111 sheet 2).</summary>
         public void Trapped()
         {
             TrapsNextWord = false;
+            _registerOrConstant = false;
             DescriptorSelected = false;
         }
 
@@ -198,6 +231,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
             _toPresent = false;
             OperandUnit operand = _unit.Operand;
+            _registerOrConstant = _unit.HasOperand && !OperandInMemory;
             if (OperandIsIllegal)
             {
                 // The trap comes when the next word is loaded: STRAP stops its destination clocks (5107
@@ -286,6 +320,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             }
 
             _descriptorToFinish = false;
+            _data = _regs.MemData;                      // the element, or its most significant half
             if (_unit.Format.Operands[0].Access == OperandAccess.Address)
             {
                 _engine.Mem.PresentDataAddress(_regs.Ea1);
@@ -293,7 +328,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             else if (OperandIsWritten)
             {
                 // As in FetchOperand: a write fault must come before the word that ends the instruction.
-                _engine.Mem.ProbeData(_regs.Ea1, true, false);
+                ProbeForWriting(_regs.Ea1);
             }
         }
 
@@ -311,6 +346,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             if (!_unit.NextStep())
             {
                 throw new InvalidOperationException("a second operand has met a memory fault, and that is not built yet");
+            }
+
+            if (OperandIsDouble)
+            {
+                // The words go on with the operand they have: 000003B gives PCONT and 000004B still uses it.
+                return;
             }
 
             if (OperandInMemory)
@@ -342,7 +383,27 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         public uint ReadA()
         {
             RequireRegister("ORA");
-            return ReadRegister(_unit.Register, _unit.Format.Type);
+            return ReadRegister(_unit.Register, _unit.Format.Type, false);
+        }
+
+        /// <summary>The least significant half of the operand, for a word that starts a 64-bit function.</summary>
+        /// <returns>What is on the least significant half of the float B bus.</returns>
+        public uint ReadBLeast()
+        {
+            OperandUnit operand = _unit.Operand;
+            return operand.RegisterOperand ? _regs.Al[operand.RegisterNumber]
+                : operand.ConstantOperand ? _regs.Constant
+                : _regs.XblLatch;                       // the word before read it with MV,DTOXBL
+        }
+
+        /// <summary>ORA in a word that starts a 64-bit function: both halves.</summary>
+        /// <param name="most">The most significant half.</param>
+        /// <param name="least">The least significant half.</param>
+        public void ReadAPair(out uint most, out uint least)
+        {
+            RequireRegister("ORA");
+            most = _regs.Am[_unit.Register];
+            least = _regs.Al[_unit.Register];
         }
 
         /// <summary>ORB.</summary>
@@ -364,16 +425,18 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 return _regs.X[_unit.Operand.DescriptorRegister];
             }
 
-            if (_unit.Format.Operands[0].Access == OperandAccess.Write && !_unit.SecondStep)
+            OperandUnit operand = _unit.Operand;
+            bool least = _sourceLeast;
+            _sourceLeast = operand.Type == OperandType.Double;
+            if (_unit.Format.Operands[0].Access == OperandAccess.Write && (operand.Type == OperandType.Double || !_unit.SecondStep))
             {
                 RequireRegister("ORB in a store");
-                return ReadRegister(_unit.Register, _unit.Format.Type);
+                return ReadRegister(_unit.Register, _unit.Format.Type, least);
             }
 
-            OperandUnit operand = _unit.Operand;
-            return operand.RegisterOperand ? ReadRegister(operand.RegisterNumber, operand.Type)
-                : operand.ConstantOperand ? ReadConstant()
-                : operand.Descriptor && !_unit.SecondStep ? _regs.MemData
+            return operand.RegisterOperand ? ReadRegister(operand.RegisterNumber, operand.Type, least)
+                : operand.ConstantOperand ? ReadConstant(least)
+                : least ? _regs.MemData                 // the microprogram has read it: 000003B, MEM,RD4 at EA1 + 4
                 : _data;
         }
 
@@ -384,18 +447,38 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             if (DescriptorSelected)
             {
                 _regs.X[_unit.Operand.DescriptorRegister] = value;
+                return;
             }
-            else if (!OperandIsWritten)
+
+            bool least = _resultLeast;
+            _resultLeast = ResultIsDouble;
+            if (!OperandIsWritten)
             {
                 RequireRegister("ORD");
                 // An address is an integer whatever the type of the operand it points at.
                 bool address = _unit.HasOperand && _unit.Format.Operands[0].Access == OperandAccess.Address;
-                WriteRegister(_unit.Register, address ? OperandType.Word : _unit.Format.Type, value);
+                WriteRegister(_unit.Register, address ? OperandType.Word : _unit.Format.Type, value, least);
             }
             else if (_unit.Operand.RegisterOperand)
             {
-                WriteRegister(_unit.Operand.RegisterNumber, _unit.Operand.Type, value);
+                WriteRegister(_unit.Operand.RegisterNumber, _unit.Operand.Type, value, least);
             }
+        }
+
+        /// <summary>ORD in a word that takes a 64-bit result from the float unit: both halves at once.</summary>
+        /// <param name="most">The most significant half.</param>
+        /// <param name="least">The least significant half.</param>
+        public void WriteDPair(uint most, uint least)
+        {
+            if (OperandIsWritten && !_unit.Operand.RegisterOperand)
+            {
+                throw new InvalidOperationException("a 64-bit result for memory in one word: a word writes only 32 bits");
+            }
+
+            int number = OperandIsWritten ? _unit.Operand.RegisterNumber : _unit.Register;
+            _regs.Am[number] = most;
+            _regs.Al[number] = least;
+            _resultLeast = true;
         }
 
         /// <summary>True when the parts an instruction needs are built.</summary>
@@ -403,8 +486,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <returns>False for what still belongs to the old code.</returns>
         private static bool CanRun(InstructionFormat format)
         {
-            // Not built: both halves of a double, more than one operand.
-            return format.Known && format.Operands.Length <= 1 && format.Type != OperandType.Double;
+            // Not built: more than one operand.
+            return format.Known && format.Operands.Length <= 1;
         }
 
         /// <summary>True when this kind of operand is built.</summary>
@@ -457,7 +540,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 default:
                     // The engine sees a write fault in the word that also ends the
                     // instruction, too late to start it again, so the page is checked here.
-                    _engine.Mem.ProbeData(address, true, false);
+                    ProbeForWriting(address);
                     if (_unit.Format.Operands[0].Access == OperandAccess.ReadWrite)
                     {
                         _engine.Mem.ChannelRead(_regs.Dmm, address, Bytes(), out _data, _engine.Mem.DataAltDefault);
@@ -467,14 +550,24 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             }
         }
 
-        private uint ReadConstant()
+        private void ProbeForWriting(uint address)
+        {
+            _engine.Mem.ProbeData(address, true, false);
+            if (OperandIsDouble)
+            {
+                // The least significant half may be on the next page.
+                _engine.Mem.ProbeData(address + 4, true, false);
+            }
+        }
+
+        private uint ReadConstant(bool least)
         {
             if (_toPresent)
             {
                 throw new InvalidOperationException("a constant is read before the prefetch command that presents it");
             }
 
-            return _regs.MemData;
+            return least ? _regs.Constant : _regs.MemData;
         }
 
         private int Bytes()
@@ -487,14 +580,28 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             };
         }
 
-        private uint ReadRegister(int number, OperandType type)
+        private uint ReadRegister(int number, OperandType type, bool least)
         {
-            return type == OperandType.Float ? _regs.Am[number] : _regs.X[number];
+            return type is not (OperandType.Float or OperandType.Double) ? _regs.X[number]
+                : least ? _regs.Al[number]
+                : _regs.Am[number];
         }
 
-        private void WriteRegister(int number, OperandType type, uint value)
+        private void WriteRegister(int number, OperandType type, uint value, bool least)
         {
-            if (type == OperandType.Float)
+            if (type == OperandType.Double)
+            {
+                // The PROMs that choose the register for ORD (5111 sheet 2) do not see XRES. The first choice
+                // is therefore the same whether the float unit gives 64 bits or the ALU gives 32: both halves,
+                // like D,AD#n. The second choice is the least significant half alone.
+                if (!least)
+                {
+                    _regs.Am[number] = value;
+                }
+
+                _regs.Al[number] = value;
+            }
+            else if (type == OperandType.Float)
             {
                 _regs.Am[number] = value;
             }

@@ -305,12 +305,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             return cellAfter;
         }
 
-        /// <summary>What is not built stays whole on the old code: a double load.</summary>
+        /// <summary>What is not built stays whole on the old code: an instruction with two operands.</summary>
         [Test]
-        public void DoubleLoad_StaysOnTheOldUnit()
+        public void TwoOperands_StayOnTheOldUnit()
         {
-            OracleState s = Run([0x14, Memory], new OracleState(), 0x40400000, out _, 0);
-            Assert.That(s.A[0], Is.EqualTo(0x40400000));
+            Run([0x1A, Five, Memory], new OracleState(), 0, out uint cell, 0);
+            Assert.That(cell, Is.EqualTo(5));
         }
     }
 }

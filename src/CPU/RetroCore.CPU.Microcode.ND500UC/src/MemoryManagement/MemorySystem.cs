@@ -78,6 +78,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 return;
             }
 
+            if (board && _prefetch.Board.StopsMemoryRequest)
+            {
+                _regs.MemoryRequestsSkipped++;
+                return;
+            }
+
             // ── ALT-mode selection (milestone 6b). ALTMOD = "SELECT BIT 1 IN
             // MEMORY MODUS" (Appendix A row) / "select APT/PTI according to
             // first operand" (guide ch.16 symbol list): an ALTMOD request

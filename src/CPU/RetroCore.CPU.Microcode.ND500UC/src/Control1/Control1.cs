@@ -135,7 +135,21 @@ namespace RetroCore.CPU.Microcode.ND500UC
         {
             // ----- Destination write (ORD dominates: the prefetch delivers the
             // macro instruction's register destination) -----
-            if (w.OrD != 0)
+            if (w.OrD != 0 && _prefetch.Board.Active && _prefetch.Board.ResultIsDouble)
+            {
+                // A result straight from the float unit is 64 bits wide and fills both halves of the register. One
+                // that comes through the ALU (B,XRESM, B,XRESL and the plain moves) is 32: one half in each word.
+                if (_arithmetic.PairDelivery && w.XRes != 0 && !exUnknown
+                    && w.BSelect != BselExtResult && w.BSelect != BselExtResultLeast && w.BSelect != BselExtResultLeastRaw)
+                {
+                    _prefetch.Board.WriteDPair(result, _regs.Fpu.ResultLeast);
+                }
+                else
+                {
+                    _prefetch.Board.WriteD(result);
+                }
+            }
+            else if (w.OrD != 0)
             {
                 if (w.XRes != 0 && !exUnknown && typ == 1 && w.BSelect == BselExtResultLeast)
                 {

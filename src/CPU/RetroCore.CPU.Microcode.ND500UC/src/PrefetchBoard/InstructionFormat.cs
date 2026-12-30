@@ -34,7 +34,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
         /// <summary>
         /// Prefetch steps this operand takes: one, or two for a double that is read or
-        /// written (most significant half first).
+        /// written (most significant half first), or four for a double that is read and then
+        /// written: 000156B, 001431B, 001106B and 001107B for D INCR.
         /// </summary>
         public readonly int Steps;
 
@@ -42,7 +43,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <param name="access">The access code.</param>
         /// <param name="type">The data type.</param>
         public OperandFormat(OperandAccess access, OperandType type)
-            : this(access, type, type == OperandType.Double && access != OperandAccess.Address ? 2 : 1)
+            : this(access, type, type != OperandType.Double || access == OperandAccess.Address ? 1
+                : access == OperandAccess.ReadWrite ? 4 : 2)
         {
         }
 
