@@ -8,6 +8,13 @@ All notable changes to `RetroCore.CPU.MC68K`.
   Musashi. `THIRD-PARTY-NOTICES.txt` holds its licence and MAME's, and is in the package and in the DLL.
 - New page: `src/docs/CSharp-Templates.md`, how the C# templates work and how they differ from Musashi's.
 
+## Unreleased — faster, with the same clocks and accesses
+
+- **`RoutineTable`**: an instruction is called through the address of its routine, not through a delegate, and all
+  CPUs of one level share the table (512 KB). Test `RoutineTableTests`.
+- **`SavedRegisters`**: the registers a bus or address error puts back are kept as one block. Test
+  `SavedRegistersTests`.
+
 ## Unreleased — reset turns the 68030 MMU off
 
 ### Changed

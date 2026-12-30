@@ -901,11 +901,7 @@ namespace RetroCore.CPU.MC68K
         public int ExecuteOneSafe()
         {
             // Snapshot registers for rollback on bus/address error.
-            uint sD0 = _state.D0, sD1 = _state.D1, sD2 = _state.D2, sD3 = _state.D3;
-            uint sD4 = _state.D4, sD5 = _state.D5, sD6 = _state.D6, sD7 = _state.D7;
-            uint sA0 = _state.A0, sA1 = _state.A1, sA2 = _state.A2, sA3 = _state.A3;
-            uint sA4 = _state.A4, sA5 = _state.A5, sA6 = _state.A6;
-            uint sUSP = _state.USP, sSSP = _state.SSP, sMSP = _state.MSP;
+            SavedRegisters saved = SavedRegisters.Of(ref _state);
 
             try
             {
@@ -926,8 +922,7 @@ namespace RetroCore.CPU.MC68K
 
                 try
                 {
-                    RollbackRegisters(sD0, sD1, sD2, sD3, sD4, sD5, sD6, sD7,
-                        sA0, sA1, sA2, sA3, sA4, sA5, sA6, sUSP, sSSP, sMSP);
+                    SavedRegisters.Of(ref _state) = saved;
                     ExceptionHandling.ProcessBusAddressError(
                         ref _state, trap.Vector, trap.AccessAddress, trap.IsRead, _state.IR);
                 }
@@ -953,8 +948,7 @@ namespace RetroCore.CPU.MC68K
 
                 try
                 {
-                    RollbackRegisters(sD0, sD1, sD2, sD3, sD4, sD5, sD6, sD7,
-                        sA0, sA1, sA2, sA3, sA4, sA5, sA6, sUSP, sSSP, sMSP);
+                    SavedRegisters.Of(ref _state) = saved;
                     ExceptionHandling.ProcessBusAddressError(
                         ref _state, TrapVector.BusError, busError.Address, busError.IsRead, _state.IR);
                 }
@@ -1119,19 +1113,6 @@ namespace RetroCore.CPU.MC68K
             _state.ReportedClocks = 0;
             _state.WaitClocks = 0;
             _state.ClocksInTable = 0;
-        }
-
-        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-        private void RollbackRegisters(
-            uint d0, uint d1, uint d2, uint d3, uint d4, uint d5, uint d6, uint d7,
-            uint a0, uint a1, uint a2, uint a3, uint a4, uint a5, uint a6,
-            uint usp, uint ssp, uint msp)
-        {
-            _state.D0 = d0; _state.D1 = d1; _state.D2 = d2; _state.D3 = d3;
-            _state.D4 = d4; _state.D5 = d5; _state.D6 = d6; _state.D7 = d7;
-            _state.A0 = a0; _state.A1 = a1; _state.A2 = a2; _state.A3 = a3;
-            _state.A4 = a4; _state.A5 = a5; _state.A6 = a6;
-            _state.USP = usp; _state.SSP = ssp; _state.MSP = msp;
         }
 
         /// <summary>
