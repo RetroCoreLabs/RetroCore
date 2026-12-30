@@ -121,9 +121,62 @@ namespace RetroCore.Machines.Amiga.Tests
             Assert.That(machine.Blizzard!.IsKickstartInMemory, Is.False, "power off");
         }
 
-        // What the card's program does for key 2: the two start addresses at 0, the ROM away from there, and $CAFE.
         [Test]
-        public void SwitchedOffByItsRegister_The68EC020GoesOn_AndAResetBringsTheCardBack()
+        public void SwitchedOffByItsRegister_The68EC020GoesOn_UntilThePowerIsOff()
+        {
+            Amiga1200Machine machine = SwitchedOff();
+            Assert.That(machine.Processor.State.PC, Is.EqualTo(0xF80200u));
+            Assert.That(machine.CpuClockHz, Is.EqualTo(BoardHz));
+            Assert.That(machine.Expansion.IsMappedAddress(0xE80000), Is.False, "no card in the slot");
+            long clocks = machine.Cpu.TotalCycles;
+            long ticks = machine.DeviceScheduler!.CurrentTick;
+            machine.Run(1000);
+            Assert.That(machine.DeviceScheduler.CurrentTick - ticks, Is.EqualTo(machine.Cpu.TotalCycles - clocks));
+
+            machine.Reset();
+            Assert.That(machine.Blizzard, Is.Null, "an ordinary reset");
+            Assert.That(machine.Processor.Level, Is.EqualTo(CpuLevel.M68020), "an ordinary reset");
+
+            machine.ColdReset();
+            Assert.That(machine.Processor.Level, Is.EqualTo(CpuLevel.M68030));
+            Assert.That(machine.Blizzard, Is.Not.Null);
+            Assert.That(machine.Expansion.IsMappedAddress(0xE80000), Is.True);
+        }
+
+        // phase5, "Blizzard 1230-IV Turbo Board User's Manual": Ctrl and both Amiga keys, for more than 10 seconds.
+        [TestCase(9.5, false)]
+        [TestCase(10.5, true)]
+        public void TheThreeKeys_BringTheCardBack_WhenHeldForMoreThanTenSeconds(double seconds, bool isBack)
+        {
+            Amiga1200Machine machine = SwitchedOff();
+            HoldTheThreeKeys(machine, seconds);
+            Assert.That(machine.Processor.Level, Is.EqualTo(isBack ? CpuLevel.M68030 : CpuLevel.M68020));
+            Assert.That(machine.Blizzard, isBack ? Is.Not.Null : Is.Null);
+            Assert.That(machine.Processor.State.HaltedFlag, Is.Zero, "the machine goes again");
+        }
+
+        private static void HoldTheThreeKeys(Amiga1200Machine machine, double seconds)
+        {
+            RunSeconds(machine, 2);
+            machine.PressKey(0x63);
+            machine.PressKey(0x66);
+            machine.PressKey(0x67);
+            RunSeconds(machine, seconds);
+            Assert.That(machine.Processor.State.HaltedFlag, Is.Not.Zero, "held in reset");
+            machine.ReleaseKey(0x67);
+            // The program in the ROM would switch the card off again, so the run ends when the 68030 is there.
+            long end = machine.DeviceScheduler!.CurrentTick + (long)(0.2 * BoardHz);
+            while (machine.DeviceScheduler.CurrentTick < end && machine.Processor.Level != CpuLevel.M68030) machine.Run(1);
+        }
+
+        private static void RunSeconds(Amiga1200Machine machine, double seconds)
+        {
+            long end = machine.DeviceScheduler!.CurrentTick + (long)(seconds * BoardHz);
+            while (machine.DeviceScheduler.CurrentTick < end) machine.Run(100);
+        }
+
+        // What the card's program does for key 2: the two start addresses at 0, the ROM away from there, and $CAFE.
+        private static Amiga1200Machine SwitchedOff()
         {
             Amiga1200Machine machine = WithCard(4, TestRom.With(
                 0x13FC, 0x0003, 0x00BF, 0xE201,   // MOVE.B #3,$BFE201
@@ -133,21 +186,9 @@ namespace RetroCore.Machines.Amiga.Tests
                 0x303C, 0xCAFE,   // MOVE.W #$CAFE,D0
                 0x0E79, 0x0800, 0x80F0, 0x0000));   // MOVES.W D0,$80F00000
             machine.Run(7);
-
-            Assert.That(machine.Processor.Level, Is.EqualTo(CpuLevel.M68020));
-            Assert.That(machine.Processor.State.PC, Is.EqualTo(0xF80200u));
-            Assert.That(machine.CpuClockHz, Is.EqualTo(BoardHz));
-            Assert.That(machine.Blizzard, Is.Null);
-            Assert.That(machine.Expansion.IsMappedAddress(0xE80000), Is.False, "no card in the slot");
-            long clocks = machine.Cpu.TotalCycles;
-            long ticks = machine.DeviceScheduler!.CurrentTick;
-            machine.Run(1000);
-            Assert.That(machine.DeviceScheduler.CurrentTick - ticks, Is.EqualTo(machine.Cpu.TotalCycles - clocks));
-
-            machine.Reset();
-            Assert.That(machine.Processor.Level, Is.EqualTo(CpuLevel.M68030));
-            Assert.That(machine.Blizzard, Is.Not.Null);
-            Assert.That(machine.Expansion.IsMappedAddress(0xE80000), Is.True);
+            Assert.That(machine.Processor.Level, Is.EqualTo(CpuLevel.M68020), "switched off");
+            Assert.That(machine.Blizzard, Is.Null, "switched off");
+            return machine;
         }
 
         [Test]

@@ -80,7 +80,20 @@ line at the top. Close the first window, or mount the disk read-only in the seco
 
 Kickstart 3.0, 3.1 and 3.1.4 for the A1200 are known by their checksum, under any file name: `--rom=3.0`. With no
 choice the machine takes `kick-a1200.rom`, and without that file the first of 3.1, 3.0, 3.1.4 in the folder. The options
-are `--rom`, `--chipram`, `--fastram`, `--floppy-drives` and `--keyboard`. The IDE port is always there, and there is no battery clock.
+are `--rom`, `--chipram`, `--fastram`, `--cpucard`, `--floppy-drives` and `--keyboard`. The IDE port is always there, and there is no battery clock.
+
+### Processor card
+
+`--cpucard=blizzard1230-16` puts a Blizzard 1230 IV (1995) in the trapdoor: a 68030 with its MMU at 50 MHz, and memory
+of its own. The number is the memory in MB: 1, 2, 4, 8, 16, 32, 64 or 128. `--cpucard=none` takes the card out. The card
+takes the place of `--fastram`; the two together are refused.
+
+- The card needs its own ROM, `blizzard-1230-iv.rom` (32,768 bytes), in the `ROMs` folder.
+- Its memory lies round `$48000000`, half below and half above: 128 MB is `$44000000-$4BFFFFFF`.
+- Hold the key `2` while the machine starts to switch the card off, for old programs. The 68EC020 then runs, without the
+  card's memory. Power off brings the card back, and so do Ctrl and both Amiga keys held for more than 10 seconds.
+- Not there: the socket for a 68882, the battery clock and the SCSI kit.
+- How long the card waits for the main board and for its own memory is an assumption. No source for it was found.
 
 A folder of the host can be a disk (`PC0:`): `machine.mount folder <path>`, then a reset. Archives (`.lha`, `.lzh`) in it are
 shown as open drawers. The folder is never written to: changes go to `Saves` in the machine's home. It is a made-up

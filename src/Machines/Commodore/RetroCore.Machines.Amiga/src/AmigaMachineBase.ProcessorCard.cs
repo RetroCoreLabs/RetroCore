@@ -27,9 +27,14 @@ namespace RetroCore.Machines.Amiga
         private RomSlotResult? _blizzardRom;
         private int _blizzardMegabytes;
 
-        // The key 2 at the start switches the card off until the next reset.
+        // The key 2 at the start switches the card off, and an ordinary reset leaves it so. Power off brings it back, and so
+        // does the reset with the three keys when they are held for more than 10 seconds (phase5, "Blizzard 1230-IV
+        // Turbo Board User's Manual").
+        private const int SecondsToTheCard = 10;
         private bool _isCardOff;
         private bool _isCardLeaving;
+        private bool _isCardComing;
+        private long _resetHeldAt;
 
         internal Blizzard1230Card? Blizzard => _isCardOff ? null : _blizzard;
 
@@ -100,31 +105,47 @@ namespace RetroCore.Machines.Amiga
             CpuClockHz = DeviceScheduler!.CpuClockSpeed;
         }
 
-        // The instruction that writes the register must end first. The machine looks at this mark after each one.
+        // The processor cannot be changed in the middle of an instruction. The machine looks at this mark after each one.
         private void AskForTheCardOff()
         {
             _isCardLeaving = true;
             _cpu.State.ResetPending = 1;
         }
 
-        // The other processor starts with the two addresses the card's program has left at the start of the memory.
-        private bool SwitchCardOff()
+        private void AskForTheCardOn()
         {
+            if (!_isCardOff || DeviceScheduler!.CurrentTick - _resetHeldAt <= SecondsToTheCard * DeviceScheduler.CpuClockSpeed) return;
+            _isCardComing = true;
+            _cpu.State.ResetPending = 1;
+        }
+
+        // False when it was not the card that asked.
+        private bool ChangeProcessor()
+        {
+            if (_isCardComing)
+            {
+                _isCardComing = false;
+                PlugIn();
+                Reset();
+                return true;
+            }
             if (!_isCardLeaving) return false;
             _isCardLeaving = false;
             PullOut();
             _isCardOff = true;
             ResetExpansion();
             _timing.Reset();
+            // This processor starts with the two addresses that the card's program has left at the start of the memory.
             _cpu.Reset();
             _cpu.PendingInterruptLevel = _board.Paula.InterruptLevel;
             return true;
         }
 
-        // ASSUMPTION: a reset brings a card back that key 2 has switched off. Its manual tells to hold the key at each start.
-        private void SwitchCardOn()
+        private void PowerOnProcessorCard()
         {
             _isCardLeaving = false;
+            _isCardComing = false;
+            _blizzard?.PowerOff();
             if (_isCardOff) PlugIn();
         }
 

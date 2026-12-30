@@ -77,7 +77,7 @@ namespace RetroCore.Machines.Amiga
                 cpu.ExecuteOneSafe();
                 if (cpu.State.ResetPending == 0) return;
                 cpu.State.ResetPending = 0;
-                if (!_machine.SwitchCardOff()) _machine.ResetChips();
+                if (!_machine.ChangeProcessor()) _machine.ResetChips();
             }
         }
 
@@ -153,7 +153,6 @@ namespace RetroCore.Machines.Amiga
         /// <inheritdoc/>
         public override void Reset()
         {
-            SwitchCardOn();
             ResetChips();
             _timing.Reset();
             _cpu.PendingInterruptLevel = 0;
@@ -170,7 +169,7 @@ namespace RetroCore.Machines.Amiga
             PowerOnInput();
             PowerOnScsi();
             PowerOnFastMemory();
-            _blizzard?.PowerOff();
+            PowerOnProcessorCard();
             PowerOnClock();
             base.ColdReset();
         }

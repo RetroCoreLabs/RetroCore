@@ -204,7 +204,7 @@ namespace RetroCore.Machines.Amiga.Tests
         /// The key 2, held down at the start, makes the card's program switch the card off. Kickstart then runs on the 68EC020.
         /// </summary>
         [Test]
-        public void Key2_SwitchesTheBlizzard1230Off_UntilTheNextReset()
+        public void Key2_SwitchesTheBlizzard1230Off_UntilThePowerIsOff()
         {
             byte[] kickstart = Amiga500KickstartPictureTests.Kickstart("3.1", typeof(Amiga1200Machine));
             Amiga1200Machine machine = Amiga1200ProcessorCardTests.WithCard(
@@ -218,7 +218,7 @@ namespace RetroCore.Machines.Amiga.Tests
             Assert.That(machine.Processor.Level, Is.EqualTo(CPU.MC68K.CpuLevel.M68020));
             Assert.That(Amiga500KickstartPictureTests.CountDots(machine, 0xFFFF0000u), Is.GreaterThan(200), "the picture that asks for a disk");
 
-            machine.Reset();
+            machine.ColdReset();
             Wait(machine, 10);
             Assert.That(machine.Processor.Level, Is.EqualTo(CPU.MC68K.CpuLevel.M68030));
             Assert.That(Amiga500KickstartPictureTests.CountDots(machine, 0xFFFF0000u), Is.GreaterThan(200), "the picture again");
