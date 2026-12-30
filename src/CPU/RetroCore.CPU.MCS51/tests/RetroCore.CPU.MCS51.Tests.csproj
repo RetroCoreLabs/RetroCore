@@ -14,4 +14,7 @@
   <ItemGroup>
     <Compile Include="..\..\..\eng\test-helpers\DapTestReporter.cs" Link="Shared\DapTestReporter.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\eng\test-helpers\DebuggerNeedsCheck.cs" Link="Helpers\DebuggerNeedsCheck.cs" />
+  </ItemGroup>
 </Project>

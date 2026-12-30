@@ -107,6 +107,7 @@ namespace RetroCore.Debugger.Dap.Server
         private readonly object _transportsLock = new object();
         private TcpServerTransport? _tcpTransport;
         private bool _waitForClient;
+        private DapEventEmittedHandler? _eventEmitted;
 
         /// <summary>Raised when the DAP client issues <c>continue</c>. Hosts that own a per-frame auto-tick (retrocore-cli, future Avalonia host) wire this to their run-control gate so the CPU resumes ticking when the IDE clicks Continue.</summary>
         public delegate void RunRequestedHandler();
@@ -159,6 +160,7 @@ namespace RetroCore.Debugger.Dap.Server
         public DapDebugSession(DapSessionOptions? options = null)
         {
             _options = options ?? new DapSessionOptions();
+            _breakpoints.HasAnyChanged += OnHasBreakpointsChanged;
         }
 
         /// <summary>
@@ -433,8 +435,9 @@ namespace RetroCore.Debugger.Dap.Server
                 writer.Write(resp);
             });
             Statistics.Initialize(tcp.ActualPort);
-            lock (_transportsLock) { _transports.Add(tcp); }
             _tcpTransport = tcp;
+            lock (_transportsLock) { _transports.Add(tcp); }
+            ClientsChanged();
         }
 
         /// <summary>Port the TCP listener is actually bound to (0 when <see cref="StartTcp"/> hasn't been called).</summary>
@@ -458,6 +461,7 @@ namespace RetroCore.Debugger.Dap.Server
                 writer.Write(resp);
             });
             lock (_transportsLock) { _transports.Add(transport); }
+            ClientsChanged();
         }
 
         /// <summary>Stops and unregisters a transport previously added via <see cref="AddTransport"/>.</summary>
@@ -466,6 +470,7 @@ namespace RetroCore.Debugger.Dap.Server
         {
             if (transport == null) return;
             lock (_transportsLock) { _transports.Remove(transport); }
+            ClientsChanged();
             transport.Stop();
         }
 
@@ -478,6 +483,7 @@ namespace RetroCore.Debugger.Dap.Server
                 snapshot = _transports.ToArray();
                 _transports.Clear();
             }
+            ClientsChanged();
             for (int i = 0; i < snapshot.Length; i++)
             {
                 snapshot[i].Dispose();
@@ -492,6 +498,7 @@ namespace RetroCore.Debugger.Dap.Server
             UnixSocketServerTransport u = new UnixSocketServerTransport(path);
             u.Start((req, writer) => writer.Write(SendRequest(req)));
             lock (_transportsLock) { _transports.Add(u); }
+            ClientsChanged();
         }
 
         /// <summary>Start a named-pipe listener at <paramref name="pipeName"/>.</summary>
@@ -501,6 +508,7 @@ namespace RetroCore.Debugger.Dap.Server
             NamedPipeServerTransport p = new NamedPipeServerTransport(pipeName);
             p.Start((req, writer) => writer.Write(SendRequest(req)));
             lock (_transportsLock) { _transports.Add(p); }
+            ClientsChanged();
         }
 
         /// <summary>Start stdio adapter mode — reads from stdin, writes to stdout.</summary>
@@ -510,6 +518,7 @@ namespace RetroCore.Debugger.Dap.Server
             StdioServerTransport s = new StdioServerTransport();
             s.Start((req, writer) => writer.Write(SendRequest(req)));
             lock (_transportsLock) { _transports.Add(s); }
+            ClientsChanged();
         }
 
         /// <summary>
@@ -522,12 +531,26 @@ namespace RetroCore.Debugger.Dap.Server
             StdioServerTransport s = new StdioServerTransport(input, output);
             s.Start((req, writer) => writer.Write(SendRequest(req)));
             lock (_transportsLock) { _transports.Add(s); }
+            ClientsChanged();
         }
 
         // ── IDapRequestSink ───────────────────────────────────────────────
 
         /// <inheritdoc/>
-        public event DapEventEmittedHandler? EventEmitted;
+        /// <remarks>Somebody who listens counts as a client (<see cref="HasClient"/>).</remarks>
+        public event DapEventEmittedHandler? EventEmitted
+        {
+            add
+            {
+                lock (_transportsLock) { _eventEmitted += value; }
+                ClientsChanged();
+            }
+            remove
+            {
+                lock (_transportsLock) { _eventEmitted -= value; }
+                ClientsChanged();
+            }
+        }
 
         /// <inheritdoc/>
         public DapResponse SendRequest(DapRequest request)
@@ -569,7 +592,7 @@ namespace RetroCore.Debugger.Dap.Server
         {
             evt.Seq = System.Threading.Interlocked.Increment(ref _nextSeq);
             NoteEventOut(evt);
-            EventEmitted?.Invoke(evt);
+            _eventEmitted?.Invoke(evt);
             IDapServerTransport[] snapshot;
             lock (_transportsLock) { snapshot = _transports.ToArray(); }
             for (int i = 0; i < snapshot.Length; i++)
@@ -3470,6 +3493,9 @@ namespace RetroCore.Debugger.Dap.Server
 
         /// <inheritdoc/>
         public bool HasBreakpoints => _breakpoints.HasAny;
+
+        /// <inheritdoc/>
+        public bool WantsRecentAddresses => HasClient;
 
         /// <inheritdoc/>
         public void OnInstructionExecuted(uint pc, InstructionFlags flags)

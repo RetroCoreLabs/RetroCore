@@ -40,4 +40,7 @@
     <Compile Remove="nd500if\Nd500UC*.cs" />
     <Compile Remove="nd500if\DispatchMapStaticTests.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\eng\test-helpers\DebuggerNeedsCheck.cs" Link="Helpers\DebuggerNeedsCheck.cs" />
+  </ItemGroup>
 </Project>

@@ -13,9 +13,10 @@ namespace RetroCore.CPU.Base
     /// <remarks>
     /// Intentionally tiny so that CPU.Base does not pull in the full breakpoint-manager or disassembler
     /// contracts (those live in <c>RetroCore.Debugger.Abstractions</c>). A concrete CPU
-    /// invokes <see cref="ShouldBreak"/> inside its execute loop before fetching the next instruction.
-    /// When no host is attached, the call site is a null-check and a single virtual call on the null
-    /// path — branch-predictor friendly.
+    /// invokes <see cref="ShouldBreak"/> inside its execute loop before fetching the next instruction, but
+    /// only while <see cref="HasBreakpoints"/> is true. The CPU asks <see cref="HasBreakpoints"/> and
+    /// <see cref="WantsRecentAddresses"/> when the host is attached and each time the host calls
+    /// <see cref="CpuBase.DebuggerNeedsChanged"/>, not for every instruction.
     /// </remarks>
     public interface IDebuggerHost
     {
@@ -33,12 +34,20 @@ namespace RetroCore.CPU.Base
 
         /// <summary>Indicates whether <see cref="ShouldBreak"/> can answer true for any address right now.</summary>
         /// <remarks>
-        /// A CPU that runs several instructions in one call asks this once per call and, while it is
-        /// false, does not call <see cref="ShouldBreak"/> for the rest of them. A breakpoint set while
-        /// such a call runs is then seen from the next call on. The default, true, keeps a host that
-        /// does not answer it asked at every instruction.
+        /// While it is false no CPU calls <see cref="ShouldBreak"/>. A host whose answer changes calls
+        /// <see cref="CpuBase.DebuggerNeedsChanged"/> after the change. The default, true, keeps a host
+        /// that does not answer it asked at every instruction.
         /// </remarks>
         /// <returns><see langword="false"/> when no address has a breakpoint; otherwise <see langword="true"/>.</returns>
         bool HasBreakpoints => true;
+
+        /// <summary>Indicates whether the CPU keeps the addresses of its last instructions (<see cref="CpuBase.CopyRecentPcs"/>).</summary>
+        /// <remarks>
+        /// Wanted while a client is there that may show the code in front of a stop. The addresses are also
+        /// kept while there are breakpoints. A host whose answer changes calls
+        /// <see cref="CpuBase.DebuggerNeedsChanged"/> after the change.
+        /// </remarks>
+        /// <returns><see langword="true"/> while a client may ask for them; otherwise <see langword="false"/>.</returns>
+        bool WantsRecentAddresses => true;
     }
 }

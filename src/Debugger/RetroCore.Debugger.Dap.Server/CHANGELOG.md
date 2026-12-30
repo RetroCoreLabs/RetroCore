@@ -18,6 +18,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   comes back unverified with the reason.
 
 ### Changed
+- An attached session without a client and without breakpoints costs the CPU next to nothing.
+  `DapDebugSession.HasClient` tells whether somebody may be debugging. The recent addresses are kept
+  from the moment a client connects, or while there is a breakpoint.
 - `source` gives the text of a file the loaded symbols name, or says why it cannot. It gave an empty text.
 - A `launch` whose program file is refused says why, when the machine tells.
 - `setInstructionBreakpoints` no longer removes breakpoints set by `setFunctionBreakpoints`. An address

@@ -59,6 +59,7 @@ namespace RetroCore.CPU.Base
         private void RegisterWatchesChanged()
         {
             _registerWatchArmed = _registerWatchCount > 0;
+            DebuggerNeedsChanged();
             bool wanted = false;
             for (int i = 0; i < _registerWatchCount; i++)
             {

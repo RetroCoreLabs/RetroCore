@@ -35,6 +35,13 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
         // On or off, count and last time, per address. Made the first time it is needed.
         private readonly Dictionary<uint, DapBreakpointUse> _uses = new Dictionary<uint, DapBreakpointUse>();
         private int _nextId = 1;
+        private bool _hadAny;
+
+        /// <summary>Raised when <see cref="HasAny"/> has changed.</summary>
+        public delegate void HasAnyChangedHandler();
+
+        /// <summary>Raised when the first breakpoint has come or the last one has gone.</summary>
+        public event HasAnyChangedHandler? HasAnyChanged;
 
         /// <summary>True when at least one breakpoint is installed.</summary>
         public bool HasAny => _byAddress.Count > 0;
@@ -131,6 +138,7 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
             if (check != null) _checks[address] = check;
             else _checks.Remove(address);
             _byId[id] = address;
+            CountChanged();
             return id;
         }
 
@@ -181,6 +189,7 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
             BreakpointEntry entry = new BreakpointEntry(id, address, condition: null, hitCondition: null, isOneShot: true);
             _byAddress[address] = entry;
             _byId[id] = address;
+            CountChanged();
             return id;
         }
 
@@ -212,6 +221,7 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
             {
                 _byAddress.Remove(address);
                 _byId.Remove(e.Id);
+                CountChanged();
                 return true;
             }
             return false;
@@ -240,6 +250,7 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
                 _byId.Remove(_byAddress[addresses[i]].Id);
                 _byAddress.Remove(addresses[i]);
             }
+            CountChanged();
             System.Buffers.ArrayPool<uint>.Shared.Return(addresses);
         }
 
@@ -253,6 +264,7 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
             _uses.Remove(address);
             // A one-time stop that lay on top of it stays, now alone.
             if (_oneShotOver.Remove(address)) AddOneShot(address);
+            CountChanged();
             return true;
         }
 
@@ -264,6 +276,15 @@ namespace RetroCore.Debugger.Dap.Server.Breakpoints
             _checks.Clear();
             _uses.Clear();
             _oneShotOver.Clear();
+            CountChanged();
+        }
+
+        private void CountChanged()
+        {
+            bool any = HasAny;
+            if (any == _hadAny) return;
+            _hadAny = any;
+            HasAnyChanged?.Invoke();
         }
 
         /// <summary>

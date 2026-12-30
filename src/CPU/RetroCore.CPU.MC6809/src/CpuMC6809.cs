@@ -292,10 +292,10 @@ namespace RetroCore.CPU.MC6809
                 TraceInstruction(in evt, CpuTraceStage.AfterExecution);
             }
 
-            // Stamp last EA for disassembler / debugger display — only when
-            // someone's watching. The EA field stays live in State regardless;
-            // this stamp is purely a "snapshot at last instruction" convenience.
-            if (needsEA && (trace || Debugger != null))
+            // Stamp last EA for disassembler / debugger display. Always: a client may
+            // connect and look after the instruction has run, and one store costs less
+            // than asking whether somebody watches.
+            if (needsEA)
             {
                 _regs.State.LastExecutedEA = (ushort)_regs.State.AddressAbsolute;
             }

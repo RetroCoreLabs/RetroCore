@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Bus;
@@ -39,6 +40,22 @@ namespace RetroCore.CPU.Base
     /// </remarks>
     public abstract partial class CpuBase
     {
+        // The bits of _watchers: who looks at every instruction.
+        private const int WatchBreakpoints = 1 << 0;       // the debugger has a breakpoint
+        private const int WatchRegisters = 1 << 1;         // a register watch is armed
+        private const int WatchResume = 1 << 2;            // the next check lets a breakpoint pass
+        private const int WatchTrace = 1 << 3;             // a tracer is switched on
+        private const int WatchRecentAddresses = 1 << 4;   // a client may want to see what ran
+
+        // 0 while nobody looks. Every instruction reads it and only DebuggerNeedsChanged writes it, so a
+        // debugger that is attached and idle costs one test.
+        private int _watchers;
+        private readonly object _watchersLock = new object();
+        private IDebuggerHost? _debugger;
+        private ICallStackTracker? _callStack;
+        private ICpuTracer? _tracer;
+        private bool _tracingEnabled;
+
         /// <summary>System bus the CPU reads memory / IO through. Set in the derived constructor.</summary>
         public ISystemBus Bus { get; protected set; }
 
@@ -200,8 +217,21 @@ namespace RetroCore.CPU.Base
         /// <param name="value">The byte to store.</param>
         public virtual void WriteByteForDebugger(uint address, byte value) => Bus.WriteMemory(address, value);
 
-        /// <summary>Optional debugger hook. When non-null, concrete CPUs invoke <see cref="IDebuggerHost.ShouldBreak"/> before every instruction fetch.</summary>
-        public IDebuggerHost? Debugger { get; set; }
+        /// <summary>
+        /// Optional debugger hook. The host program keeps one attached to every machine, so this alone
+        /// does not mean that somebody debugs: what the CPU does before each instruction follows from
+        /// <see cref="IDebuggerHost.HasBreakpoints"/> and <see cref="IDebuggerHost.WantsRecentAddresses"/>
+        /// (see <see cref="DebuggerNeedsChanged"/>).
+        /// </summary>
+        public IDebuggerHost? Debugger
+        {
+            get => _debugger;
+            set
+            {
+                _debugger = value;
+                DebuggerNeedsChanged();
+            }
+        }
 
         /// <summary>
         /// Optional symbol-resolution oracle. When non-null, the CPU's
@@ -227,7 +257,15 @@ namespace RetroCore.CPU.Base
         /// a single null-check per CALL / RET — zero overhead when no
         /// debugger is attached. <see cref="Reset"/> clears the tracker.
         /// </summary>
-        public ICallStackTracker? CallStack { get; set; }
+        public ICallStackTracker? CallStack
+        {
+            get => _callStack;
+            set
+            {
+                _callStack = value;
+                CallStackChanged();
+            }
+        }
 
         /// <summary>
         /// Convenience forward for the legacy <c>cpu.AddSymbol(address, name)</c> ergonomics.
@@ -286,26 +324,36 @@ namespace RetroCore.CPU.Base
         /// <summary>
         /// Attachable trace sink. When null, the CPU skips the tracer call entirely —
         /// zero overhead on the hot path. Combined with <see cref="TracingEnabled"/>
-        /// so a stateful tracer can pause without being detached. Declared as a public
-        /// field (not a property) so reads inline to a single <c>mov</c> on the hot
-        /// path with no accessor overhead.
+        /// so a stateful tracer can pause without being detached.
         /// </summary>
-        public ICpuTracer? Tracer;
+        public ICpuTracer? Tracer
+        {
+            get => _tracer;
+            set
+            {
+                _tracer = value;
+                DebuggerNeedsChanged();
+            }
+        }
 
         /// <summary>
-        /// Gate for <see cref="Tracer"/>. Concrete CPUs read <see cref="TraceActive"/>
-        /// (single-instruction inline AND) and skip the tracer branch entirely when
-        /// false. Two public fields on the same cache line; the JIT folds both reads
-        /// into a load-test pair that the branch predictor pins to "not taken" when
-        /// tracing is off.
+        /// Switches <see cref="Tracer"/> on and off. Concrete CPUs read <see cref="TraceActive"/>.
         /// </summary>
-        public bool TracingEnabled;
+        public bool TracingEnabled
+        {
+            get => _tracingEnabled;
+            set
+            {
+                _tracingEnabled = value;
+                DebuggerNeedsChanged();
+            }
+        }
 
         /// <summary>Single-check fast gate for hot-path trace branches.</summary>
         /// <remarks>
         /// <para>
-        /// Reads both <see cref="Tracer"/> and <see cref="TracingEnabled"/> and collapses to a single inline
-        /// test at the call site. Concrete CPUs cache this into a local once per instruction and use the
+        /// True while there is a <see cref="Tracer"/> and <see cref="TracingEnabled"/> is set: one field,
+        /// worked out when either changes. Concrete CPUs cache this into a local once per instruction and use the
         /// local to skip both trace-event construction and the before / after <c>TraceInstruction</c> calls
         /// when tracing is disabled — so the full off-path cost is one field read, one AND, one predictable
         /// branch.
@@ -322,7 +370,7 @@ namespace RetroCore.CPU.Base
         public bool TraceActive
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => Tracer != null && TracingEnabled;
+            get => (_watchers & WatchTrace) != 0;
         }
 
         /// <summary>
@@ -331,29 +379,41 @@ namespace RetroCore.CPU.Base
         /// (<see cref="IDebuggerHost.HasBreakpoints"/>).
         /// </summary>
         /// <remarks>
-        /// A CPU that runs several instructions in one call may read this once and, while it is
-        /// false, skip <see cref="CheckBreakpointAndHaltIfHit"/> for all but the first of them. The
-        /// first one is always checked: that check also ends a resume from a breakpoint.
+        /// A CPU that has a faster way to run several instructions leaves it while this is true. It may
+        /// become true at any moment, from another thread, so it is read before each part that runs
+        /// without <see cref="CheckBreakpointAndHaltIfHit"/>.
         /// </remarks>
         public bool BreakpointChecksArmed
         {
-            get
-            {
-                if (_registerWatchArmed) return true;
-                IDebuggerHost? dbg = Debugger;
-                return dbg != null && dbg.HasBreakpoints;
-            }
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get => (_watchers & (WatchBreakpoints | WatchRegisters)) != 0;
         }
 
         /// <summary>
-        /// True when something outside the CPU looks at every instruction: an armed register watch, a
-        /// debugger, a tracer or a call-stack tracker. While it is false a CPU can leave out
-        /// <see cref="CheckBreakpointAndHaltIfHit"/>, the trace calls and the call-stack reports.
+        /// True when something outside the CPU looks at every instruction: breakpoints, a register
+        /// watch, a trace, a client that wants the recent addresses, or the first instruction after a
+        /// breakpoint stop. While it is false a CPU can leave out
+        /// <see cref="CheckBreakpointAndHaltIfHit"/> and the trace calls.
         /// </summary>
+        /// <remarks>
+        /// One field, worked out when a need changes (<see cref="DebuggerNeedsChanged"/>), so a CPU pays
+        /// one test for all of them. The call-stack reports are not among them: each CPU makes those
+        /// from its call and return instructions.
+        /// </remarks>
         protected bool IsObserved
         {
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get => _registerWatchArmed || Debugger != null || Tracer != null || CallStack != null;
+            get => _watchers != 0;
+        }
+
+        /// <summary>
+        /// True while nothing but the recent addresses is wanted: the CPU can go its fast way after
+        /// <see cref="NoteRecentAddress"/>.
+        /// </summary>
+        protected bool WantsOnlyRecentAddresses
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get => _watchers == WatchRecentAddresses;
         }
 
         /// <summary>
@@ -568,9 +628,12 @@ namespace RetroCore.CPU.Base
         /// parsed. This makes silently-wrong endian (the class of bug that quietly
         /// fetched SPARC PROM bytes in little-endian word order) impossible.</para>
         /// </remarks>
-        protected CpuBase(ISystemBus bus)
+        protected unsafe CpuBase(ISystemBus bus)
         {
             Bus = bus;
+            _pcHistory = GC.AllocateUninitializedArray<uint>(PcHistoryCapacity, pinned: true);
+            _pcHistoryFirst = (uint*)Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(_pcHistory));
+            ClearRecentPcs();
 
             // Every concrete CPU that ships from the Nuget/RetroCore.CPU.*
             // packages declares [CpuDescription]; CpuBaseEndianContractTests +
@@ -641,6 +704,7 @@ namespace RetroCore.CPU.Base
             LastFaultingPC = 0;
             _stoppedOnBreakpoint = false;
             _resumingFromBreakpoint = false;
+            DebuggerNeedsChanged();
             TotalInstructionsExecuted = 0;
             TotalCycles = 0;
             CpuRegisters?.ClearAllIrqFlags();
@@ -663,21 +727,28 @@ namespace RetroCore.CPU.Base
         /// </summary>
         private uint _breakpointStopPc;
 
-        /// <summary>How many instruction addresses <see cref="_pcHistory"/> keeps. A power of two, so the index wraps with a mask.</summary>
+        /// <summary>How many instruction addresses <see cref="_pcHistory"/> keeps: as many as a byte can number, so that <see cref="_pcHistorySlot"/> wraps by itself.</summary>
         public const int PcHistoryCapacity = 256;
 
         /// <summary>
         /// Ring of the addresses (<see cref="BreakpointAddress"/>) of the last
         /// <see cref="PcHistoryCapacity"/> instructions that reached the breakpoint check,
-        /// written only while a debugger is attached. Read with <see cref="CopyRecentPcs"/>.
+        /// written only while a debugger is at work. Read with <see cref="CopyRecentPcs"/>.
         /// </summary>
-        private readonly uint[] _pcHistory = new uint[PcHistoryCapacity];
+        /// <remarks>
+        /// A slot not written yet holds <see cref="NoAddress"/>. The array never moves, so
+        /// <see cref="_pcHistoryFirst"/> can point into it.
+        /// </remarks>
+        private readonly uint[] _pcHistory;
 
-        /// <summary>Next slot of <see cref="_pcHistory"/> to write.</summary>
-        private int _pcHistoryHead;
+        private readonly unsafe uint* _pcHistoryFirst;
 
-        /// <summary>How many slots of <see cref="_pcHistory"/> hold an address.</summary>
-        private int _pcHistoryCount;
+        /// <summary>The slot of <see cref="_pcHistory"/> written last.</summary>
+        private byte _pcHistorySlot;
+
+        // Not a place where a program has an instruction: it would have to be one byte long and the last
+        // of 4 GB. One there would be left out of the list, no more.
+        private const uint NoAddress = uint.MaxValue;
 
         /// <summary>
         /// Per-instruction breakpoint check shared by every machine's Run loop.
@@ -687,45 +758,30 @@ namespace RetroCore.CPU.Base
         /// DAP server's <c>StopModeChanged</c> handler then emits the <c>stopped</c>
         /// event with reason <c>breakpoint</c>.
         ///
-        /// Hot-path policy: when no debugger is attached, this is a single
-        /// null-check branch (predicted not-taken). When a debugger IS
-        /// attached, one dictionary lookup per instruction. Acceptable for
-        /// every machine to call unconditionally inside its tight Run loop.
+        /// Costs one test of a field while nobody debugs, also with a debugger attached
+        /// (<see cref="DebuggerNeedsChanged"/>), and one dictionary lookup per instruction while there
+        /// are breakpoints.
         /// </summary>
         /// <returns><see langword="true"/> when a BP fired and the Run loop should return.</returns>
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
         public bool CheckBreakpointAndHaltIfHit()
         {
-            // Register-watch gate. When no watch is armed this is a single
-            // bool test predicted not-taken — zero added cost on the real
-            // hot path (no debugger / no watches). Only when armed do we
-            // call the non-inlined evaluator. Placed BEFORE the debugger
-            // null-check so register watches work whether or not a DAP host
-            // is attached (tests arm them directly), and so the change is
-            // sampled on every instruction boundary.
-            if (_registerWatchArmed && EvaluateRegisterWatches()) return true;
+            return _watchers != 0 && AskDebugger();
+        }
 
-            IDebuggerHost? dbg = Debugger;
-            if (dbg == null) return false;
-            RegistersBase? regs = CpuRegisters;
-            if (regs == null) return false;
-            // The address a breakpoint names. For most CPUs this is the program counter; a
-            // segmented CPU (the x86) overrides BreakpointAddress to give the linear address
-            // of CS:EIP. Read only here, after the debugger check, so the run without a
-            // debugger pays nothing for the virtual call.
-            uint pc = BreakpointAddress;
-
-            // Recent-instruction history for the disassembly view: the address of every
-            // instruction that reaches this check, so a stopped debugger can show what ran
-            // before the current line. Only here, behind the debugger check: a run without a
-            // debugger pays nothing. A repeat of the same address (a REP string instruction
-            // checked once per repetition, a step that did not move) is kept once.
-            if (pc != _pcHistory[(_pcHistoryHead - 1) & (PcHistoryCapacity - 1)] || _pcHistoryCount == 0)
+        // What CheckBreakpointAndHaltIfHit does while a debugger is at work. Kept out of the run loops:
+        // hardly any run needs it.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private bool AskDebugger()
+        {
+            if (_watchers == WatchRecentAddresses)
             {
-                _pcHistory[_pcHistoryHead] = pc;
-                _pcHistoryHead = (_pcHistoryHead + 1) & (PcHistoryCapacity - 1);
-                if (_pcHistoryCount < PcHistoryCapacity) _pcHistoryCount++;
+                NoteRecentAddress(BreakpointAddress);
+                return false;
             }
+
+            // Before the debugger is asked, so that register watches work without one.
+            if (_registerWatchArmed && EvaluateRegisterWatches()) return true;
 
             // A breakpoint stops the CPU BEFORE the instruction at its address. Continue and
             // step resume at that same PC, so without this the check would stop there again
@@ -734,12 +790,23 @@ namespace RetroCore.CPU.Base
             // hardware debugger steps over the breakpoint it stopped on. The breakpoint stays
             // set and fires the next time execution reaches it. If the PC was changed while
             // stopped, the new PC is checked normally.
-            if (_resumingFromBreakpoint)
+            bool resumed = _resumingFromBreakpoint;
+            if (resumed)
             {
                 _resumingFromBreakpoint = false;
-                if (pc == _breakpointStopPc) return false;
+                DebuggerNeedsChanged();
             }
 
+            IDebuggerHost? dbg = _debugger;
+            if (dbg == null || CpuRegisters == null) return false;
+            // The address a breakpoint names. For most CPUs this is the program counter; a
+            // segmented CPU (the x86) overrides BreakpointAddress to give the linear address
+            // of CS:EIP.
+            uint pc = BreakpointAddress;
+            NoteRecentAddress(pc);
+            if (resumed && pc == _breakpointStopPc) return false;
+            // Left out while there is no breakpoint: only the recent addresses are wanted then.
+            if ((_watchers & WatchBreakpoints) == 0) return false;
             if (!dbg.ShouldBreak(pc)) return false;
             _stoppedOnBreakpoint = true;
             _breakpointStopPc = pc;
@@ -748,14 +815,76 @@ namespace RetroCore.CPU.Base
         }
 
         /// <summary>
+        /// Puts the address of the instruction about to run in the recent-instruction history
+        /// (<see cref="CopyRecentPcs"/>). <see cref="CheckBreakpointAndHaltIfHit"/> does this itself; a CPU
+        /// that goes past that check calls this while <see cref="WantsOnlyRecentAddresses"/> is true.
+        /// </summary>
+        /// <remarks>
+        /// A repeat of the same address (a REP string instruction checked once per repetition, a jump to
+        /// itself, a step that did not move) is kept once.
+        /// </remarks>
+        /// <param name="address">
+        /// The address, as <see cref="BreakpointAddress"/> gives it.
+        /// </param>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        protected unsafe void NoteRecentAddress(uint address)
+        {
+            // As short as it can be: with a client connected this is done for each instruction. A byte
+            // cannot go past the PcHistoryCapacity (256) entries, so there is no bounds check, and it
+            // wraps by itself.
+            byte slot = _pcHistorySlot;
+            if (_pcHistoryFirst[slot] == address) return;
+            slot++;
+            _pcHistorySlot = slot;
+            _pcHistoryFirst[slot] = address;
+        }
+
+        /// <summary>
+        /// Works out anew what has to be done before each instruction. The debugger calls it each time
+        /// its answers to <see cref="IDebuggerHost.HasBreakpoints"/> or
+        /// <see cref="IDebuggerHost.WantsRecentAddresses"/> change, after the change.
+        /// </summary>
+        /// <remarks>
+        /// May be called from any thread while the CPU runs. The CPU sees the new answer at the next
+        /// instruction it starts, so a breakpoint set in a running machine stops the next time its
+        /// address is reached. The lock keeps two callers from leaving the older answer behind.
+        /// </remarks>
+        public void DebuggerNeedsChanged()
+        {
+            lock (_watchersLock)
+            {
+                int watchers = 0;
+                if (_registerWatchArmed) watchers |= WatchRegisters;
+                if (_resumingFromBreakpoint) watchers |= WatchResume;
+                if (_tracer != null && _tracingEnabled) watchers |= WatchTrace;
+                IDebuggerHost? debugger = _debugger;
+                if (debugger != null)
+                {
+                    if (debugger.HasBreakpoints) watchers |= WatchBreakpoints;
+                    if (debugger.WantsRecentAddresses) watchers |= WatchRecentAddresses;
+                }
+                _watchers = watchers;
+            }
+        }
+
+        /// <summary>
+        /// Called when <see cref="CallStack"/> has changed, for a CPU that puts reporting call and return
+        /// instructions in place of the ordinary ones.
+        /// </summary>
+        protected virtual void CallStackChanged()
+        {
+        }
+
+        /// <summary>
         /// Copy the addresses of the most recent instructions, oldest first, into
         /// <paramref name="destination"/>. The newest entry is normally the current
         /// instruction, which has not run yet.
         /// </summary>
         /// <remarks>
-        /// Filled by <see cref="CheckBreakpointAndHaltIfHit"/> while a debugger is attached
-        /// (<see cref="Debugger"/> not null), one entry per instruction that reached the
-        /// check, so it holds only addresses that really started an instruction. Used by
+        /// Filled by <see cref="CheckBreakpointAndHaltIfHit"/> while the debugger has a breakpoint or
+        /// wants the addresses (<see cref="IDebuggerHost.WantsRecentAddresses"/>), one entry per
+        /// instruction that reached the check, so it holds only addresses that really started an
+        /// instruction. Used by
         /// <see cref="DisassemblyWindow"/> to show the code before the current line. A CPU
         /// whose run loop does not call <see cref="CheckBreakpointAndHaltIfHit"/> keeps it
         /// empty. Cold path; call it while the CPU is stopped.
@@ -764,11 +893,16 @@ namespace RetroCore.CPU.Base
         /// <returns>The number of addresses copied.</returns>
         public int CopyRecentPcs(System.Span<uint> destination)
         {
-            int n = _pcHistoryCount < destination.Length ? _pcHistoryCount : destination.Length;
-            int start = (_pcHistoryHead - n) & (PcHistoryCapacity - 1);
+            // Back from the newest one, to the end of what was written.
+            int n = 0;
+            while (n < destination.Length && n < PcHistoryCapacity && _pcHistory[(byte)(_pcHistorySlot - n)] != NoAddress)
+            {
+                n++;
+            }
+
             for (int i = 0; i < n; i++)
             {
-                destination[i] = _pcHistory[(start + i) & (PcHistoryCapacity - 1)];
+                destination[i] = _pcHistory[(byte)(_pcHistorySlot - n + 1 + i)];
             }
             return n;
         }
@@ -776,8 +910,7 @@ namespace RetroCore.CPU.Base
         /// <summary>Forget the recent-instruction history (see <see cref="CopyRecentPcs"/>).</summary>
         public void ClearRecentPcs()
         {
-            _pcHistoryHead = 0;
-            _pcHistoryCount = 0;
+            System.Array.Fill(_pcHistory, NoAddress);
         }
 
         // ── Register watchpoints ────────────────────────────────────────────
@@ -1075,6 +1208,7 @@ namespace RetroCore.CPU.Base
             {
                 _stoppedOnBreakpoint = false;
                 _resumingFromBreakpoint = true;
+                DebuggerNeedsChanged();
             }
             if (oldMode != StopMode.NONE)
             {

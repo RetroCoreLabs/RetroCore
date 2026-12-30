@@ -126,7 +126,7 @@ namespace RetroCore.CPU.Intelx86
         numericPresentation: "Hex",
         callStackConvention: "StackBased",
         stackRegister: "SP")]
-    public sealed class Cpu8086 : CpuBase
+    public sealed partial class Cpu8086 : CpuBase
     {
         private readonly CpuLevel _level;
         private readonly Intel8086Registers _regs;
@@ -407,19 +407,26 @@ namespace RetroCore.CPU.Intelx86
         /// </remarks>
         public override uint BreakpointAddress
         {
-            get
+            get => LinearCodeAddress(ref _regs.State, _regs.State.EIP);
+        }
+
+        // The linear address of an offset in the current code segment. In line and in this order, because
+        // each instruction needs it while a client is connected; protected mode takes no jump.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static uint LinearCodeAddress(ref CpuState8086 s, uint eip)
+        {
+            uint address = s.CsBase + eip;
+            if ((s.CR0 & 0x1u) == 0)
             {
-                ref CpuState8086 s = ref _regs.State;
-                if ((s.CR0 & 0x1u) != 0)
+                // Real mode. The cached base is that of CS when it was loaded with this value, and there
+                // is one from the 80386 on (CpuState8086.RealModeBase).
+                if (s.CS != s.CsShadowSelector || s.Level < (byte)CpuLevel.Intel80386)
                 {
-                    return s.CsBase + s.EIP;
+                    address = ((uint)s.CS << 4) + eip;
                 }
-                uint segBase = s.Level >= (byte)CpuLevel.Intel80386
-                    ? CpuState8086.RealModeBase(ref s, Translation.SegmentRegisterIndex.Tag(s.CS, Translation.SegmentRegisterIndex.Cs))
-                    : (uint)s.CS << 4;
-                uint mask = s.RealModeAddressMask != 0 ? s.RealModeAddressMask : 0x000FFFFFu;
-                return (segBase + s.EIP) & mask;
+                address &= s.RealModeAddressMask != 0 ? s.RealModeAddressMask : 0x000FFFFFu;
             }
+            return address;
         }
 
         /// <summary>
@@ -1092,15 +1099,24 @@ namespace RetroCore.CPU.Intelx86
         /// <remarks>
         /// Almost every instruction follows the one before it with nothing in between: no interrupt, no
         /// debugger, no trap. Those run here, in one straight piece, after three tests that say so; the
-        /// others go to <see cref="ExecuteWithBoundary"/>. Both are put together from the same parts.
+        /// others go to <see cref="ExecuteWithBoundary"/>. Both are put together from the same parts. A
+        /// debugger that only wants the recent addresses does not take the instruction off this path.
         /// </remarks>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int ExecuteOne()
         {
             ref CpuState8086 s = ref _regs.State;
-            if (s.BoundaryFields != 0 || s.TF || IsObserved)
+            if (s.BoundaryFields != 0 || s.TF)
             {
                 return ExecuteWithBoundary(ref s);
+            }
+            if (IsObserved)
+            {
+                if (!WantsOnlyRecentAddresses)
+                {
+                    return ExecuteWithBoundary(ref s);
+                }
+                NoteRecentAddress(LinearCodeAddress(ref s, s.EIP));
             }
             try
             {
@@ -1147,8 +1163,7 @@ namespace RetroCore.CPU.Intelx86
             // ── Debugger breakpoint ─────────────────────────────────────────
             // Checked at the instruction boundary, before an interrupt is taken and
             // before the fetch, the same place the 8080, Z80, 6502, 6809, 68K and
-            // RISC-V cores check it. Without a debugger and without a register watch
-            // this is a bool test and a null test, both not taken. On a hit the CPU
+            // RISC-V cores check it. While nobody debugs this is one test. On a hit the CPU
             // is in StopMode.PAUSED and nothing of this instruction has run; it
             // returns 0 cycles so the machine's run loop sees the stop and returns.
             // The address compared is BreakpointAddress (the linear CS:EIP).
@@ -1202,24 +1217,12 @@ namespace RetroCore.CPU.Intelx86
             // the fault is delivered once (Intel SDM Vol 3A §6.5: faults report
             // the faulting instruction).
             //
-            // The tracer and the debugger's call stack (BUGS.md "Debugger call stack, CPUs other
-            // than the 6809") name an instruction by its LINEAR address (segment base + EIP, before
+            // The tracer names an instruction by its LINEAR address (segment base + EIP, before
             // paging), as the address breakpoints and the disassembler do. It is worked out only
-            // for them, and here, before the prefix loop moves EIP.
-            // With a tracker attached, a CALL / INT is reported with the stack slot its return
-            // address went to, and a RET / IRET with the stack pointer after it, so the tracker
-            // drops a subroutine the guest left by moving the stack.
+            // for it, and here, before the prefix loop moves EIP.
             bool trace = TraceActive;
-            ICallStackTracker? callStack = CallStack;
-            uint startLinear = 0u;
-            bool callCode32 = false;
-            if (trace || callStack != null)
-            {
-                startLinear = BreakpointAddress;
-                callCode32 = _disasm.CodeIs32Bit;
-            }
+            uint startLinear = trace ? BreakpointAddress : 0u;
             bool opcodeFetched = false;
-            bool faulted = false;
             // Single-step: the trap is decided by TF as it was BEFORE this instruction, so the
             // POPF or IRET that sets TF is not itself followed by a trap (i486 PRM 1992,
             // section 11.3.1.4, 486prm.txt lines 12842-12845). See the delivery after the
@@ -1257,17 +1260,11 @@ namespace RetroCore.CPU.Intelx86
             }
             catch (Cpu8086FaultException fault)
             {
-                faulted = true;
                 if (!continuing) b = s.FirstOpcode;
                 AbandonInstruction(ref s, fault);
             }
 
             if (trace) Trace(startLinear, b, opcodeFetched, CpuTraceStage.AfterExecution);
-
-            if (callStack != null && !faulted && !s.RepContinuing)
-            {
-                ReportCall(callStack, b, startLinear, callCode32);
-            }
 
             // Single-step trap (interrupt 1): see DeliverSingleStep.
             if (singleStep && !s.RepPaused && !s.FaultRaisedThisInstruction && !s.Shutdown)
@@ -1777,57 +1774,6 @@ namespace RetroCore.CPU.Intelx86
         /// section 11.2.3 and Table 11-2).
         /// </summary>
         private const uint DebugStatusSingleStep = 1u << 14;
-
-
-        /// <summary>
-        /// Report a call or return that has just run (cold: only with a call-stack tracker).
-        /// <paramref name="op"/> is the opcode byte after the prefixes. A call is CALL near or far
-        /// (E8, 9A, FF /2, FF /3), INT3, INT n or INTO; a return is RET, RETF or IRET. The stack
-        /// slot is the LINEAR address of SS:ESP (SS:SP with a 16-bit stack), so slots compare
-        /// across the whole stack.
-        /// </summary>
-        private void ReportCall(ICallStackTracker callStack, byte op, uint callerLinear, bool code32)
-        {
-            if (_level < CpuLevel.Intel80186)
-            {
-                // 8086 / 8088: C0 / C1 / C8 / C9 repeat C2 / C3 / CA / CB.
-                if (op == 0xC0 || op == 0xC1 || op == 0xC8 || op == 0xC9) op = (byte)(op + 2);
-            }
-            bool isCall;
-            switch (op)
-            {
-                case 0xE8: case 0x9A: case 0xCC: case 0xCD: case 0xCE: case 0xFF:
-                    isCall = true;
-                    break;
-                case 0xC2: case 0xC3: case 0xCA: case 0xCB: case 0xCF:
-                    isCall = false;
-                    break;
-                default:
-                    return;
-            }
-
-            ref CpuState8086 s = ref _regs.State;
-            bool stack32 = s.Pmode && _level >= CpuLevel.Intel80386 && ((s.SsAccess >> 8) & 0x04) != 0;
-            uint sp = stack32 ? s.ESP : (s.ESP & 0xFFFFu);
-            uint ssBase = s.Pmode ? s.SsBase : ((uint)s.SS << 4);
-            uint slot = ssBase + sp;
-            uint now = BreakpointAddress;
-            if (!isCall)
-            {
-                callStack.OnReturnFromStack(now, slot);
-                return;
-            }
-
-            // The length (for the return address) and, for FF, whether it is a call at all, from
-            // the bytes of the instruction (read without any effect on the machine). The code
-            // size is the one the instruction ran with: a far call may have changed CS since.
-            DecodedInstruction8086 d = Cpu8086Decoder.Decode(
-                new CodeBytes(Bus, _protectedSegmenter), callerLinear, code32, _level >= CpuLevel.Intel80186);
-            if (op == 0xFF && d.Mnemonic != Mnemonic8086.Call && d.Mnemonic != Mnemonic8086.CallFar) return;
-            uint returnLinear = callerLinear + d.Length;
-            if (now == returnLinear) return;   // INTO that did not trap
-            callStack.OnCallOnStack(callerPc: callerLinear, targetPc: now, returnPc: returnLinear, returnSlot: slot);
-        }
 
         /// <summary>
         /// Retire up to <paramref name="count"/> instructions in a tight

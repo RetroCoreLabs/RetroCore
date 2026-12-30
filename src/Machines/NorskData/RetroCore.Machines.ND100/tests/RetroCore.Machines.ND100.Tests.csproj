@@ -62,4 +62,7 @@
     <Compile Remove="ND100\Nd100FlomonAutostartTests.cs" />
     <Compile Remove="Telnet\TelnetPerformanceTests.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\..\eng\test-helpers\DebuggerNeedsCheck.cs" Link="Helpers\DebuggerNeedsCheck.cs" />
+  </ItemGroup>
 </Project>

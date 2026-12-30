@@ -30,8 +30,9 @@ namespace RetroCore.CPU.MCS51
         /// the external interrupts and of the serial port. So the answer ends before a timer sets a flag
         /// that is clear, and is 0 while a change at a pin has not worked its way through yet, a serial byte
         /// is on its way, or an interrupt request is waiting for its polling cycle (page 3-24).</para>
-        /// <para>It is also 0 while a debugger, a trace or a register watch is at work: they must see every
-        /// instruction.</para>
+        /// <para>It is also 0 while a breakpoint, a trace or a register watch is set: they must see every
+        /// instruction. The recent addresses lose nothing: an instruction that jumps to itself is in them
+        /// once.</para>
         /// </remarks>
         /// <returns>
         /// The machine cycles, a whole number of loops.
@@ -41,7 +42,7 @@ namespace RetroCore.CPU.MCS51
             ref CpuStateMcs51 s = ref _regs.State;
             if (s.PC != s.PrevPC || (s.Opcode != 0x20 && s.Opcode != 0x30)) return 0;
             if (s.PendingVector != 0 || s.stopMode != StopMode.NONE) return 0;
-            if (Debugger != null || TraceActive || BreakpointChecksArmed) return 0;
+            if (IsObserved && !WantsOnlyRecentAddresses) return 0;
             if (InterruptRequests(in s) != s.PolledRequests || s.IP != s.PolledPriority) return 0;
             if (!PinsAreSteady(in s) || !SerialPortIsIdle(in s)) return 0;
             // The bit may have changed since the instruction read it.
