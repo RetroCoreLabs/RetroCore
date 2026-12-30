@@ -24,6 +24,11 @@
 // snapshot. The CALL entry is self-contained, so it is driven here directly and
 // every step is observable.
 //
+// CORRECTED: AM#36 IS THE ADDRESS OF THE CALL ITSELF, not of the count operand as the notes below first said. 010503B and 010504B start
+// the prefetch at AM#36, two PCONTs follow, and 010506B then tests a bit of the operation code in PSTAT. That can only work when AM#36
+// points at an operation code. The register P that `A,P` reads keeps the address of the instruction until the prefetch has passed its
+// last operand; only then, at 002345B, is it the return address. What follows is kept because the refutations in it still stand.
+//
 // THE CONTRACT, straight from the microcode (CONT-STORE-10611):
 //   002341B  ALU,ADIR A,P D,AM#36 JMP PRF,PCONT 2343,0
 //              AM#36 := P  (the COUNT OPERAND'S ADDRESS = the re-parse anchor)
@@ -89,6 +94,11 @@ namespace RetroCore.CPU.ND500.Tests.nd500if
         /// </summary>
         private const uint Base = 0x00010000;
 
+        // The idle loop, 011014B to 011021B, and 011377B, where a started process loads DP from P and starts the prefetch.
+        private const int IdleLow = 0x120C;
+        private const int IdleHigh = 0x1211;
+        private const int DispatchEntry = 0x12FF;
+
         private CpuND500UC _cpu = null!;
         private ArrayMicroMemory _mem = null!;
 
@@ -151,90 +161,42 @@ namespace RetroCore.CPU.ND500.Tests.nd500if
         }
 
         [Test]
-        public void ZeroArgCall_AnchorAndReturnAddress_MustDifferByExactlyOneByte()
+        public void ZeroArgCall_CountByteAndReturnAddress_DifferByExactlyOneByte()
         {
-            // THE CONTRACT. 002341B captures the anchor from P and the same
-            // word's PCONT steps P past the count operand, so 002345B's L is one
-            // byte further on. For `call $target,$0x0`:
-            //     anchor        = 0x08000017  (the count byte)
+            // The layout of `call $target,$0x0`:
+            //     count byte    = 0x08000017
             //     return / L    = 0x08000018  (one past it)
             //
-            // These are NOT equal. The retire-site comment in Prefetch500 says a
-            // zero-argument CALL's return address "EQUALS the anchor" and treats
-            // a later PRF,START landing there as a benign coincidence to be
-            // decoded normally. Under the contract above that is wrong by one
-            // byte, and decoding at the anchor hits the undefined opcode 0x00.
-            //
-            // This test states the contract independently of the engine so the
-            // two readings cannot both quietly survive.
+            // An earlier version called the count byte "the anchor", the value of AM#36. That was wrong, see the top of this file: AM#36 is
+            // the address of the CALL, 0x08000012. Decoding at the count byte would meet the undefined operation code 0x00.
             const uint callStart = Base + 0x12;
-            const uint anchor = Base + 0x17;
+            const uint countByte = Base + 0x17;
             const uint returnAddr = Base + 0x18;
 
-            Assert.That(anchor - callStart, Is.EqualTo(5u),
+            Assert.That(countByte - callStart, Is.EqualTo(5u),
                 "C3 + 4 target bytes, so the count operand is the 6th byte");
-            Assert.That(returnAddr - anchor, Is.EqualTo(1u),
-                "the count operand is one byte, so the return address is anchor+1");
-            Assert.That(returnAddr, Is.Not.EqualTo(anchor),
-                "anchor and return address are ADJACENT, never equal - the "
-                + "Prefetch500 retire-site comment claims otherwise");
+            Assert.That(returnAddr - countByte, Is.EqualTo(1u),
+                "the count operand is one byte, so the return address is one past it");
         }
 
         [Test]
-        public void ZeroArgCall_PcontMustAdvancePPastTheCountOperand()
+        public void ZeroArgCall_KeepsItsOwnAddress_AndReturnsPastTheCountOperand()
         {
-            // THE ENGINE TEST. 002341B is `A,P D,AM#36 JMP PRF,PCONT` - one word
-            // that captures the anchor from P AND issues the PCONT that steps P
-            // past the count operand. By 002345B, P must therefore be the RETURN
-            // address, not the anchor.
+            // THE ENGINE TEST. 002341B is `A,P D,AM#36 JMP PRF,PCONT` and keeps the address of the CALL, where it is started again.
+            // 002345B is `A,P D,L`, and by then P must be the RETURN address, one past the count operand.
             //
-            // Driven at the prefetch level rather than by executing microwords,
-            // because that isolates exactly the step in question: decode the
-            // CALL, take its dispatch, issue the PCONT, and read P back.
+            // The microprogram itself runs here, through both PCONTs (000317B and 002341B). An earlier version called the steps of the first
+            // fetch unit (Prefetch500) by hand and expected its own bookkeeping, the address of the count byte, as the anchor.
             PlaceZeroArgCall();
-            _cpu.Reset();
-            // Reset clears the attachments; the PREFETCH carries its own program
-            // memory reference, separate from the engine's data path.
-            _cpu.Memory = _mem;
-            _cpu.Prefetch.Memory = _mem;
-            _cpu.Regs.Dp = Base + 0x12;
+            Assert.That(_cpu.RunUntil(IdleLow, IdleHigh, 200), Is.True, "the start-up must reach IDLE");
+            _cpu.Regs.P = Base + 0x12;
+            _cpu.State.Mpc = DispatchEntry;
 
-            // 002341B's route: the CALL is decoded by a PRF,START...
-            _cpu.Prefetch.Start(0x4E1);
+            Assert.That(_cpu.RunUntil(0x4E5, 0x4E5, 40), Is.True, "002345B must be reached");
+            _cpu.Tick();
 
-            Assert.That(_cpu.Prefetch.ReparseAnchorForDiag, Is.EqualTo(Base + 0x17),
-                "the anchor is the COUNT OPERAND'S address");
-
-            // ...then dispatched (JMPMAP), which is what clears the fresh-start
-            // state that makes a PCONT an alignment no-op...
-            _cpu.Prefetch.MarkDispatched();
-
-            // THE CALL ENTRY TAKES **TWO** PCONTs, and driving only one was the
-            // bug in an earlier version of this test - not a bug in the engine.
-            // 000317B is the entry word:
-            //   000317  ALU,ADIR A,XD,DISP D,AM#31 SET COND,CONOP
-            //           JMP ADDR=002341 PRF,PCONT SLOW2
-            // It takes the 4-byte absolute target into AM#31 and its OWN PCONT
-            // consumes that inline part, leaving P ON the count operand.
-            _cpu.Prefetch.PcontStep(0xCF);          // 000317B
-
-            Assert.That(_cpu.Regs.P, Is.EqualTo(Base + 0x17),
-                "after 000317B's PCONT, P sits ON the count operand - which is "
-                + "exactly what 002341B's `A,P D,AM#36` then captures as the anchor");
-            Assert.That(_cpu.Regs.P, Is.EqualTo(_cpu.Prefetch.ReparseAnchorForDiag),
-                "the anchor IS the count operand's address, so P and the anchor "
-                + "agree at this point in the sequence - and only at this point");
-
-            // ...and then 002341B's own PCONT consumes the count operand, so
-            // that 002345B's `A,P D,L` captures the RETURN address into L.
-            _cpu.Prefetch.PcontStep(0x4E1);         // 002341B
-
-            Assert.That(_cpu.Regs.P, Is.Not.EqualTo(_cpu.Prefetch.ReparseAnchorForDiag),
-                $"after 002341B's PCONT, P must NOT still be the anchor "
-                + $"(anchor=0x{_cpu.Prefetch.ReparseAnchorForDiag:X8})");
-            Assert.That(_cpu.Regs.P, Is.EqualTo(Base + 0x18),
-                "P must be the RETURN address - one past the count operand - so that "
-                + "002345B's `A,P D,L` captures it into L");
+            Assert.That(_cpu.Regs.Am[30], Is.EqualTo(Base + 0x12), "AM#36 is the address of the CALL");
+            Assert.That(_cpu.Regs.L, Is.EqualTo(Base + 0x18), "L is the RETURN address, one past the count operand");
         }
 
         [Test]
