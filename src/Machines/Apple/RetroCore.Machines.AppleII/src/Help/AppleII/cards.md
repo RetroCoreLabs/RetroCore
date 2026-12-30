@@ -28,7 +28,7 @@ machine.start appleiie-enhanced --args "--slot4=mouse"
 
 Click in the picture and the mouse of your computer moves the one of the Apple. The left button is its button.
 
-This BASIC program shows the position and the button until you press a key. The third number is 1 while the button is held and 4
+This program for BASIC without a disk shows the position and the button until you press a key. The third number is 1 while the button is held and 4
 while it is up, and a minus sign stands in front of it after a key.
 
 ```
@@ -38,8 +38,34 @@ while it is up, and a minus sign stands in front of it after a key.
 40 IF S > 0 THEN 20
 ```
 
+Under ProDOS or DOS 3.3 write `PRINT CHR$(4) "PR#4"` for `PR#4`, and the same for `PR#0`, `IN#4` and `IN#0`.
+
 The card has a small processor of its own, whose program has not been read. RetroCore's was written from the messages that the ROM
 of the card exchanges with it and from Apple's manual. The commands of the ROM that are only for tests do nothing.
+
+## TimeMaster II H.O.: the time
+
+Value `clock`, for any slot. It needs its ROM, `TimeMaster II H.O. rev 5.bin` (4,096 bytes, MD5
+`56cc526ebb3c33142c401a581afa622e`), in the ROM folder.
+
+```
+machine.start appleiie-enhanced --args "--slot4=clock"
+```
+
+The card has the time of your computer when the power goes on. A program cannot set it.
+
+ProDOS finds the card by itself and gives each file that you save its date and time. The year is wrong. The card gives ProDOS no year, and ProDOS
+takes one from an old list: ProDOS 2.4.1 writes 98 for 30 December 2026.
+
+This program shows the time in BASIC under ProDOS or DOS 3.3, with the card in slot 4:
+
+```
+10 D$ = CHR$(4)
+20 PRINT D$ "PR#4": PRINT D$ "IN#4"
+30 INPUT ":";T$
+40 PRINT D$ "PR#0": PRINT D$ "IN#0"
+50 PRINT T$
+```
 
 ## Super Serial Card: printer, terminal and modem
 

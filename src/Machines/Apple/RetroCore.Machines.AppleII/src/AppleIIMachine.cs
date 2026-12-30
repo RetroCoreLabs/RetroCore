@@ -366,6 +366,7 @@ namespace RetroCore.Machines.AppleII
         private static readonly string[] s_superSerialRom = { "3410065A.BIN", "3410065A.bin", "341-0065-A.bin", "341-0065A.bin" };
 
         private static readonly string[] s_mouseRom = { "342-0270-C.bin", "342-0270C.bin", "3420270C.bin" };
+        private static readonly string[] s_clockRom = { "TimeMaster II H.O. rev 5.bin" };
         private static readonly string[] s_scsiRom = { "341-0437-A.bin", "341-0437A.bin", "3410437A.bin" };
         private static readonly string[] s_videotermRom = { "Videx Videoterm ROM 2.4.bin" };
         private static readonly string[] s_videotermCharacters = { "Videx Videoterm Character ROM Normal.bin" };
@@ -945,6 +946,8 @@ namespace RetroCore.Machines.AppleII
                     return new MockingboardCard();
                 case AppleIICards.Mouse:
                     return new MouseCard(FindCardRom("AppleMouse II", s_mouseRom, MouseCard.RomSize));
+                case AppleIICards.Clock:
+                    return new TimeMasterCard(FindCardRom("TimeMaster II H.O.", s_clockRom, TimeMasterCard.RomSize));
                 case AppleIICards.SuperSerial when slot <= 2:
                     return new SuperSerialCard(FindCardRom("Super Serial Card", s_superSerialRom, SuperSerialCard.RomSize), _serialPorts);
                 case AppleIICards.Scsi when slot == 7:

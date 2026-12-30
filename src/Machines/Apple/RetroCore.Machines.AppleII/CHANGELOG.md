@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Cards for the slots, chosen with the options `slot1` to `slot5` and `slot7`. The first one is the Mockingboard A: two sound
   chips, left and right (`MockingboardTests`). A card can answer on its page `$Cn00` and at `$C800`, has a clock and the
   interrupt line.
+- The TimeMaster II H.O. clock card: ProDOS writes date and time to the files it saves (`TimeMasterCardTests`).
 - The AppleMouse II card: the mouse of the computer moves the one of the Apple II (`MouseCardTests`).
 - The Apple II SCSI Card for slot 7: hard disk files that ProDOS starts from and writes to (`AppleIIScsiCardTests`).
 - The Videoterm of Videx, 80 columns for slot 3 of the ][, ][+ and J-Plus (`VideotermCardTests`).
