@@ -91,6 +91,36 @@ Two parallel paths, both fully gated when off:
   `DisassemblyTracer` subclasses, ring-buffer recording, and CpuBase's trace
   file all work without per-CPU plumbing.
 
+### Generated code
+
+`JitEnabled` lets the CPU run its instructions as x86-64 code it makes itself, on x86-64 Windows and
+Linux. A machine that uses it calls `RunGenerated(most)` before each `ExecuteOne()`; it runs as many
+instructions as there is code for and gives their number, or 0 when the next one is for
+`ExecuteOne()`. The program cannot see the difference: registers, windows, traps, memory and clocks
+are the same after every instruction.
+
+- **What it needs.** A Version 7 or 8 CPU with eight register windows that charges one clock per
+  instruction, and a machine that gives it windows on its caches (`CpuState.FetchWindow`,
+  `CpuState.DataWindow`), as the SuperSPARC machines do. Anywhere else, and on a computer that gives
+  no memory for code, `JitEnabled` stays false and nothing changes.
+- **What is translated.** 32-byte blocks of eight instructions, after they have run a few times:
+  arithmetic but SUBXcc, tagged and MULScc; logic; shifts; UMUL and SMUL; SETHI; RDY and WRY; SAVE and
+  RESTORE; the integer branches, CALL and JMPL with their delay slots; and the integer loads and
+  stores that hit the data window.
+- **What is not.** Everything else runs in the CPU's own routine: a load or store the window does not
+  hold, a misaligned address, window overflow and underflow, privileged instructions, floating
+  point, alternate spaces, atomics and FLUSH. Generated code stops in front of such an instruction,
+  so a trap sees PC, nPC and the registers as they should be.
+- **Changed code.** Generated code goes to a block only while the fetch window holds it, and the
+  eight words are compared each time the window opens on it. A new page table, a store to an
+  instruction, or another process at the same addresses all close the window.
+- **Debugging.** With a breakpoint, a register or memory watch, a trace, or a client that asks for the
+  recent addresses, every instruction goes through `ExecuteOne()` from the next one on. Calls and
+  returns are reported to the debugger's call stack in both ways.
+
+`SparcBlockTranslator` makes the code, `SparcJit` keeps it; the assembler and the code memory are
+those of `RetroCore.CPU.Jit`, which the RISC-V CPU uses too.
+
 ### Pattern B NuGet Package
 Standalone library that builds on the lean RetroCore `CpuBase`. Uses
 `ref CpuState` mutable struct for zero-allocation hot paths.
@@ -116,6 +146,7 @@ commodity x64 is **~30–35 M instr/sec** for the SPARC v7 dispatcher.
 | `src/RegisterAccess.cs` | Windowed register file access (g0-g7, o0-o7, l0-l7, i0-i7) |
 | `src/ConditionCodes.cs` | ICC/XCC/FCC evaluation for all 16 branch conditions |
 | `src/ExceptionHandling.cs` | Trap dispatch — v7/v8 (TBR) and v9 (TBA/TL) |
+| `src/SPARCCpu.Jit.cs`, `src/SparcJit.cs`, `src/SparcBlockTranslator.cs` | Generated x86-64 code |
 | `src/MemoryAccess.cs` | Bus read/write with ActiveASI side-channel |
 | `src/Instructions/*.cs` | Instruction handlers (12 files) with `[Opcode]` attributes |
 | `src/SPARCCpu.Trace.cs` | Execution tracing with register snapshots |
