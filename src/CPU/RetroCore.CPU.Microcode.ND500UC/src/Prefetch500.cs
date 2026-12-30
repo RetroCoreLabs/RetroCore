@@ -846,7 +846,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         public bool DatopFlag
         {
-            get => _datopWalkOverride
+            get => Board.Active ? Board.OperandInMemory : _datopWalkOverride
                    ?? (_opCount > 0
                        && _ops[_datopPresented < _opCount ? _datopPresented : _opCount - 1].Kind == BOperandKind.Memory);
             set => _datopWalkOverride = value;
@@ -900,7 +900,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         // _orbCursor there asked about the first COEFFICIENT, which is normally a memory
         // operand, so every POLY took the illegal-operand arm (measured: the path ran
         // 244 -> 2027 -> 2030 -> 2352).
-        public bool NextOperandIsConstant => _polyArgs
+        public bool NextOperandIsConstant => Board.Active ? Board.OperandIsConstant : _polyArgs
             ? _orbCursor >= 1 && _orbCursor - 1 < _opCount && _ops[_orbCursor - 1].Kind == BOperandKind.Constant
             : _orbCursor < _opCount && _ops[_orbCursor].Kind == BOperandKind.Constant;
 
@@ -1162,7 +1162,14 @@ namespace RetroCore.CPU.Microcode.ND500UC
         {
             _regs = regs;
             _engine = engine;
+            Board = new PrefetchBoard.PrefetchConnection(regs, engine);
         }
+
+        /// <summary>
+        /// The new fetch unit. When its Active is true the instruction being executed is its,
+        /// and every OR-selected read and write below goes there.
+        /// </summary>
+        public PrefetchBoard.PrefetchConnection Board { get; }
 
         /// <summary>
         /// PRF,CLEAR: clear the prefetch. The map output becomes invalid; a JMPMAP
@@ -1316,6 +1323,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         + $" byteEnd=0x{ByteEnd:X8} instrStart=0x{InstructionStart:X8}"
                         + $" anchor=0x{_reparseAnchor:X8}");
                 }
+                Board.Release();                    // the re-parsed CALL is on this unit
                 _reparseMode = true;
                 _reparsePcontStage = 0;
                 // 011400B = 0o11400 = 0x1300 is the I-walk CALL restart, whose
@@ -2023,6 +2031,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public uint ReadRegisterA(int csAddress)
         {
             RequireInstruction(csAddress);
+            if (Board.Active)
+            {
+                return Board.ReadA();
+            }
+
             if (RegisterNumber == 0)
             {
                 throw new NotImplementedException(
@@ -2066,6 +2079,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
             bool pcont = false)
         {
             RequireInstruction(csAddress);
+            if (Board.Active)
+            {
+                return Board.ReadB();
+            }
+
 
             if (StoreShape)
             {
@@ -2520,6 +2538,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public void WriteRegisterD(uint value, int csAddress, int wordTyp)
         {
             RequireInstruction(csAddress);
+            if (Board.Active)
+            {
+                Board.WriteD(value);
+                return;
+            }
+
             // An explicit non-W TYP on the delivering word decides; a word with no
             // TYP field routes by the row's DESTINATION type (MapRow.DestTyp).
             // Both halves were measured on 2026-09-02: the F/D->W convert collect
@@ -2896,6 +2920,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // address-arithmetic output (the context-load pair 010460/010461).
             _regs.NpcLatch = address;
             _decodeFault = false;
+            Board.Release();
             _reparseMode = false;                   // a real decode ends any re-parse (milestone 9)
 
             // Opcode: 1 byte below 0xFC, else 2 bytes big-endian (ND-05.009.4).
@@ -2996,6 +3021,36 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // and the ENTS at the target consumes it (the microcode equivalent of
             // the functional PendingCallArgAddresses). A new CallArgs decode
             // replaces it below.
+
+            // The new fetch unit takes the instruction whole, or not at all. The flags of the old
+            // unit are cleared then, so that nothing in the engine acts on them.
+            if (row.Grade != MapGrade.Unmapped && Board.TryTake(address, opcode, out _decodeFault))
+            {
+                StoreShape = false;
+                OperandDest = false;
+                _destFirst = false;
+                _registerFieldOrd = false;
+                _tableOperandLast = false;
+                _doublePair = false;
+                _doubleXbl = false;
+                _bitOperand = false;
+                _swapShape = false;
+                _polyArgs = false;
+                _probeAddressOnly = false;
+                _probeWrite = false;
+                _datopWalkOverride = null;
+                FallThrough = Board.Next;
+                ByteEnd = Board.Next;
+                _regs.NpcLatch = Board.Next;
+                HasInstruction = true;
+                return;
+            }
+
+            if (_decodeFault)
+            {
+                AbortDecode(at);
+                return;
+            }
 
             switch (row.Shape)
             {

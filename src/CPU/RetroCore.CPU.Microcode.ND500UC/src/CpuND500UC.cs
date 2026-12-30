@@ -3615,6 +3615,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 throw new NotImplementedException(
                     $"MEMMV (memory move, {w.MemNby + 1} words) at CS {Convert.ToString(address, 8)}B: the move buffer is not modeled yet");
             }
+
+            // On the new fetch unit a result goes to a register or to memory, never to both. The
+            // memory case needs nothing special: the address is in EA1 like any other.
+            bool board = Prefetch.Board.Active;
+            if (board && w.MemWr != 0 && w.OrD != 0 && Prefetch.Board.ResultGoesToRegister)
+            {
+                Regs.OrMemRegisterRedirects++;
+                return;
+            }
+
             // ── ALT-mode selection (milestone 6b). ALTMOD = "SELECT BIT 1 IN
             // MEMORY MODUS" (Appendix A row) / "select APT/PTI according to
             // first operand" (guide ch.16 symbol list): an ALTMOD request
@@ -3681,7 +3691,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 return;
             }
 
-            if (w.OrMem != 0)
+            if (w.OrMem != 0 && !board)
             {
                 // OR'ed type/address: the prefetch's operand drives the request.
                 // 2026-09-02: with the DOUBLE delivery shape, so a register
@@ -3755,7 +3765,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
 
             uint memAddress = aaActive ? aaOut : Regs.Ea1;
-            int width = w.MemNby + 1;
+            int width = board && w.OrMem != 0 ? Prefetch500.ElementSize(typ) : w.MemNby + 1;
 
             // ----- MMOD bit 5 (milestone 6): "instruction memory reference from
             // micro code" (NEC-01 §3.17.5). A plain MEMRQ under this bit does NOT

@@ -918,6 +918,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             TestContext.Out.WriteLine(
                 $"=== golden-vector sweep: {files.Length} files, match={totMatch} diverge={totDiverge} "
                 + $"notfound={totNotFound} unsupported={totUnsup} reserved={totReserved} ===");
+            TestContext.Out.WriteLine(
+                $"    instructions on the new fetch unit: {cpu.Prefetch.Board.InstructionsTaken}, "
+                + $"with an operand: {cpu.Prefetch.Board.OperandInstructionsTaken}");
 
             // The type split, with its own total printed so it can be RECONCILED against
             // diverge= above. A grouping that does not add up to the header is the tell that
