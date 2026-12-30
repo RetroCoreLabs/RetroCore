@@ -1572,7 +1572,10 @@ namespace RetroCore.Hosting
                     // RunFullSpeedFrame), so there is nothing to wait for - neither the wall clock nor
                     // the sound device. Waiting on the sound backlog here would hold the machine back
                     // to real time again, which is the one thing full speed is asked not to do.
-                    if (_fullSpeed)
+                    //
+                    // Only when the machine ran. Paused, halted, at a debugger stop or not there at all, the
+                    // tick takes no time, and without a wait the loop kept a whole processor core busy.
+                    if (_fullSpeed && _tickEmulatedMs > 0.0)
                     {
                         _pacer.Restart();
                         PlaySoundNormally(_clock.NowMs);

@@ -5,4 +5,7 @@
   <ItemGroup>
     <ProjectReference Include="..\src\RetroCore.Hosting.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\eng\test-helpers\SimulatedClock.cs" Link="Helpers\SimulatedClock.cs" />
+  </ItemGroup>
 </Project>

@@ -55,7 +55,14 @@ namespace RetroCore.Testing
         public override double NowMs => Volatile.Read(ref _nowMs);
 
         /// <inheritdoc/>
-        public override void Sleep(int milliseconds) => Pass(milliseconds);
+        public override void Sleep(int milliseconds)
+        {
+            SleptMs += milliseconds;
+            Pass(milliseconds);
+        }
+
+        /// <summary>How long the engine has slept, in milliseconds of the simulated time.</summary>
+        public double SleptMs { get; private set; }
 
         /// <inheritdoc/>
         public override void Yield() => Pass(YieldMs);
