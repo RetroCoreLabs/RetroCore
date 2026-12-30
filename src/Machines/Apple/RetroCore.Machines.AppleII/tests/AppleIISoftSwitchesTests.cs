@@ -120,8 +120,54 @@ namespace RetroCore.Machines.AppleII.Tests
             AppleIISoftSwitches sw = New();
             sw.Read(0xC05D); Assert.That(sw.An2, Is.True);
             sw.Read(0xC05C); Assert.That(sw.An2, Is.False);
+            sw.SetCpuCycleSource(() => 0);
+            sw.Write(0xC07F, 0);   // IOUDIS off: the next pair is annunciator 3 and not DHIRES
             sw.Read(0xC05F); Assert.That(sw.An3, Is.True);
             sw.Read(0xC05E); Assert.That(sw.An3, Is.False);
+        }
+
+        /// <summary>
+        /// The switches of double high resolution (Apple IIe Technical Reference Manual, page 29): $C07E and $C07F
+        /// written to turn IOUDIS on and off, and read they give IOUDIS (1 = off) and DHIRES (1 = on) in
+        /// bit 7. $C05E and $C05F work DHIRES only while IOUDIS is on.
+        /// </summary>
+        [Test]
+        public void IIe_DoubleHighResSwitches_AreReadAtC07EAndC07F()
+        {
+            AppleIISoftSwitches sw = New();
+            sw.SetCpuCycleSource(() => 0);
+            Assert.That(sw.Read(0xC07E), Is.Zero, "the firmware normally leaves IOUDIS on");
+
+            sw.Read(0xC05E);
+            Assert.That(sw.Read(0xC07F), Is.EqualTo(0x80), "DHIRES on");
+            Assert.That(sw.PeekByte(0xC07F), Is.EqualTo(0x80), "for the debugger");
+            sw.Write(0xC05F, 0);
+            Assert.That(sw.Read(0xC07F), Is.Zero, "DHIRES off");
+
+            sw.Write(0xC07F, 0);
+            Assert.That(sw.Read(0xC07E), Is.EqualTo(0x80), "IOUDIS off");
+            sw.Read(0xC05E);
+            Assert.That(sw.Read(0xC07F), Is.Zero, "DHIRES is out of reach");
+            Assert.That(sw.DoubleHighRes, Is.False);
+
+            sw.Write(0xC07E, 0);
+            sw.Read(0xC05E);
+            Assert.That(sw.Read(0xC07E), Is.Zero, "IOUDIS on again");
+            Assert.That(sw.DoubleHighRes, Is.True);
+            sw.Reset();
+            Assert.That(sw.DoubleHighRes, Is.False, "after a reset");
+        }
+
+        /// <summary>A ][ has annunciator 3 at these addresses and nothing to read at $C07E.</summary>
+        [Test]
+        public void II_HasNoDoubleHighResSwitches()
+        {
+            AppleIISoftSwitches sw = new AppleIISoftSwitches { IIeMemoryManagement = false };
+            sw.SetCpuCycleSource(() => 0);
+            sw.Read(0xC05E);
+            sw.Write(0xC07F, 0);
+            Assert.That(sw.Read(0xC07E) | sw.Read(0xC07F), Is.Zero);
+            Assert.That(sw.DoubleHighRes, Is.False);
         }
 
         // ── $C08x Language-Card state machine ───────────────────────────────────

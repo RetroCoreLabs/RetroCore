@@ -79,6 +79,9 @@ namespace RetroCore.Machines.AppleII
             uint reg = address & 0x00FF;
             if (reg >= 0x90) return SlotManager != null ? SlotManager.PeekDeviceIo(address) : (byte)0;
 
+            // These two report a switch, and start the paddle timers besides.
+            if (reg >= 0x7E && reg <= 0x7F) return ReadDoubleHighResSwitch(reg);
+
             // $C011-$C01F and $C060-$C06F only report. Every other address of the page works a switch
             // when it is read and gives 0 (see Read).
             bool reports = (reg >= 0x11 && reg <= 0x1F) || (reg >= 0x60 && reg <= 0x6F);
@@ -97,7 +100,9 @@ namespace RetroCore.Machines.AppleII
         private bool _col80;           // SET80COL: 80-column mode
         private bool _altCharSet;      // SETALTCHAR: alternate character set (MouseText on IIe)
         private bool _an2;             // Annunciator 2 ($C05C/$C05D) — J-Plus katakana glyph-set select
-        private bool _an3;             // Annunciator 3 ($C05E/$C05F); off turns //e double-hi-res on
+        private bool _an3;             // Annunciator 3 ($C05E/$C05F)
+        private bool _iouDis = true;   // //e: $C058-$C05F work DHIRES and not the annunciators
+        private bool _dhires;          // //e: double high resolution
 
         /// <summary>
         /// When <c>true</c> the IIe memory-management soft switches are live: the
@@ -304,8 +309,17 @@ namespace RetroCore.Machines.AppleII
         /// <summary>Annunciator 2 state ($C05C off / $C05D on). On the J-Plus $C05C shows the katakana.</summary>
         public bool An2 => _an2;
 
-        /// <summary>Annunciator 3 state ($C05E off / $C05F on). On the //e the same addresses are the DHIRES switch, the other way round: $C05E turns double high resolution on and $C05F off (Apple IIe Technical Reference Manual, Table 2-10).</summary>
+        /// <summary>
+        /// Annunciator 3 state ($C05E off / $C05F on). On a //e the same addresses work
+        /// <see cref="DoubleHighRes"/> while IOUDIS is on.
+        /// </summary>
         public bool An3 => _an3;
+
+        /// <summary>
+        /// The DHIRES switch of a //e: $C05E turns it on and $C05F off, while the switch IOUDIS is on (Apple IIe
+        /// Technical Reference Manual, page 29).
+        /// </summary>
+        public bool DoubleHighRes => _dhires;
 
         // ── Memory-routing flag accessors (bus consumes these) ───────────────
 
@@ -349,6 +363,8 @@ namespace RetroCore.Machines.AppleII
             _altCharSet = false;
             _an2 = false;
             _an3 = false;
+            _iouDis = true;             // the ROM never writes it and "normally leaves IOUDIS on" (page 29)
+            _dhires = false;
             _auxRead = false;
             _auxWrite = false;
             _altZp = false;
@@ -380,7 +396,7 @@ namespace RetroCore.Machines.AppleII
         ///   <item><description><c>$C010..$C01F</c>: status register. Returns bit 7 = current switch state, does NOT toggle.</description></item>
         ///   <item><description><c>$C050..$C057</c>, <c>$C058..$C05F</c>: video / annunciator toggles. Read acts like a write — flips the switch. Returns 0.</description></item>
         ///   <item><description><c>$C061..$C063</c>: push buttons PB0-PB2, bit 7 = 1 while held; <c>$C064..$C067</c>: paddle timers PDL0-PDL3, bit 7 = 1 while running; <c>$C060</c>: cassette input.</description></item>
-        ///   <item><description><c>$C070..$C07F</c>: fires the four paddle timers (any access), returns 0.</description></item>
+        ///   <item><description><c>$C070..$C07F</c>: fires the four paddle timers (any access). On a //e <c>$C07E</c> and <c>$C07F</c> return IOUDIS and DHIRES.</description></item>
         ///   <item><description><c>$C080..$C08F</c>: Language Card state machine — reads drive the LC state.</description></item>
         ///   <item><description>Anything else: returns 0.</description></item>
         /// </list>
@@ -444,7 +460,7 @@ namespace RetroCore.Machines.AppleII
             if (reg >= 0x70 && reg <= 0x7F)
             {
                 TriggerPaddleTimers();
-                return 0;
+                return ReadDoubleHighResSwitch(reg);
             }
 
             // $C061..$C063 — game pushbuttons 0/1/2. Bit 7 high = pressed. PB0/PB1
@@ -505,6 +521,8 @@ namespace RetroCore.Machines.AppleII
             if (reg >= 0x70 && reg <= 0x7F)
             {
                 TriggerPaddleTimers();
+                if (reg == 0x7E) _iouDis = true;
+                else if (reg == 0x7F) _iouDis = false;
                 return;
             }
 
@@ -608,13 +626,27 @@ namespace RetroCore.Machines.AppleII
                 case 0x57: _hiRes = true; break;        // HIRES
                 // $C058..$C05F — annunciators (game-I/O output pins on the DB-19
                 // connector). AN0/AN1 ($C058-$C05B) have no observable behaviour
-                // here. AN2 selects the J-Plus katakana glyph set; AN3 gates //e
-                // double-hi-res — both are tracked for the video model to read.
+                // here. AN2 selects the J-Plus katakana glyph set.
                 case 0x5C: _an2 = false; break;         // AN2 off (J-Plus: katakana)
                 case 0x5D: _an2 = true; break;          // AN2 on  (J-Plus: Latin only)
-                case 0x5E: _an3 = false; break;         // AN3 off (//e: DHIRES on)
-                case 0x5F: _an3 = true; break;          // AN3 on  (//e: DHIRES off)
+                case 0x5E: SetAnnunciator3(on: false); break;
+                case 0x5F: SetAnnunciator3(on: true); break;
             }
+        }
+
+        // One address pair, two switches: annunciator 3, or on a //e with IOUDIS on, DHIRES the other way round.
+        private void SetAnnunciator3(bool on)
+        {
+            if (IIeMemoryManagement && _iouDis) _dhires = !on;
+            else _an3 = on;
+        }
+
+        // $C07E "Read IOUDIS switch (1 = off)", $C07F "Read DHIRES switch (1 = on)", bit 7: Apple IIe
+        // Technical Reference Manual, page 29.
+        private byte ReadDoubleHighResSwitch(uint reg)
+        {
+            bool bit7 = reg == 0x7E ? !_iouDis : reg == 0x7F && _dhires;
+            return IIeMemoryManagement && bit7 ? (byte)0x80 : (byte)0x00;
         }
 
         // ── $C080..$C08F: LANGUAGE CARD STATE MACHINE ────────────────────────

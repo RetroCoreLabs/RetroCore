@@ -315,9 +315,8 @@ namespace RetroCore.Machines.AppleII
                 mode = LowResMode;
                 RenderLowRes(textPage, textRow);
             }
-            else if (col80 && !_softSwitches.An3)
+            else if (col80 && _softSwitches.DoubleHighRes)
             {
-                // $C05E, which turns annunciator 3 off on a ][, turns DHIRES on.
                 mode = DoubleHighResMode;
                 RenderDoubleHighRes(highResPage, textRow * CharCellHeight);
             }

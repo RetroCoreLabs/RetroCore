@@ -24,7 +24,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
-- Control works with every key it works with on the real keyboards: `@ [ ] \\ ^ _` give their control codes on the IIe models and
+- The IIe models and the clone have the switch IOUDIS (`$C07E`, `$C07F`), and a program can read it and DHIRES there. Double high
+  resolution is off after a reset. New `AppleIISoftSwitches.DoubleHighRes`. Test:
+  `IIe_DoubleHighResSwitches_AreReadAtC07EAndC07F`.
+
+- Control works with every key it works with on the real keyboards: `@ [ ] \ ^ _` give their control codes on the IIe models and
   the clone, Shift with N, M and P does on the ][. It worked with the letters only. When the keys are taken as keys and not as
   text, the symbol keys now work too. Tests: `IIe_Control_GivesTheControlCodes`, `II_ShiftAndControl_FollowItsTable`.
 
