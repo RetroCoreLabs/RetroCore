@@ -474,7 +474,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public const int IseArmCs = 0x4EB;
 
         /// <summary>DSEL code for <c>D,AM#37</c> (0637B) - the interlock register.</summary>
-        private const int DselAm37 = DselAmBase + 31;
+        internal const int DselAm37 = DselAmBase + 31;
 
         /// <summary>
         /// Sentinel for <see cref="Am37LastWriterCs"/> meaning the ENGINE wrote AM#37, not a
@@ -577,24 +577,24 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </remarks>
         public bool CtxLoadWordWasPatched => _ctxLoadWordPatched;
 
-        private int _spLatchLoads;
+        internal int _spLatchLoads;
 
-        private readonly ulong _ctxLoadWordHiAtLoad;
+        internal readonly ulong _ctxLoadWordHiAtLoad;
 
-        private readonly ulong _ctxLoadWordMidAtLoad;
+        internal readonly ulong _ctxLoadWordMidAtLoad;
 
-        private readonly ushort _ctxLoadWordArgAtLoad;
+        internal readonly ushort _ctxLoadWordArgAtLoad;
 
-        private bool _ctxLoadWordChecked;
+        internal bool _ctxLoadWordChecked;
 
-        private bool _ctxLoadWordPatched;
+        internal bool _ctxLoadWordPatched;
 
         /// <summary>Control-store address of the first <c>D,SETLIM</c>, or -1.</summary>
         public int SetLimFirstCs => _setLimFirstCs;
 
-        private int _setLimWrites;
+        internal int _setLimWrites;
 
-        private int _setLimFirstCs = -1;
+        internal int _setLimFirstCs = -1;
 
         /// <summary>
         /// How many times <c>UNLOCK</c> executed while the 3022 interface lock is not modelled.
@@ -609,9 +609,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <summary>Control-store address of the first <c>UNLOCK</c>, or -1.</summary>
         public int UnlockFirstCs => _unlockFirstCs;
 
-        private int _unlockWrites;
+        internal int _unlockWrites;
 
-        private int _unlockFirstCs = -1;
+        internal int _unlockFirstCs = -1;
 
         /// <summary>Number of times 002356B / 002353B have been reached.</summary>
         public int Am37GateVisitCount => _am37GateCount;
@@ -684,17 +684,17 @@ namespace RetroCore.CPU.Microcode.ND500UC
         //
         // Counting is not gating. A consultation is not automatically wrong; it is the thing
         // you must be able to SEE before deciding.
-        private const int FabPstat = 0;
-        private const int FabIndxc0 = 1;
+        internal const int FabPstat = 0;
+        internal const int FabIndxc0 = 1;
         private const int FabIndxc1 = 2;
         private const int FabIndxc2 = 3;
         private const int FabIndxc3 = 4;
-        private const int FabIzpa = 5;
-        private const int FabDzpa = 6;
-        private const int FabMistat = 7;
-        private const int FabAdNpc = 8;
-        private const int FabAdPc = 9;
-        private const int FabAdIlc = 10;
+        internal const int FabIzpa = 5;
+        internal const int FabDzpa = 6;
+        internal const int FabMistat = 7;
+        internal const int FabAdNpc = 8;
+        internal const int FabAdPc = 9;
+        internal const int FabAdIlc = 10;
         private const int FabCount = 11;
 
         /// <summary>Names of the fabricated A-bus sources, indexed by the <c>Fab*</c> constants.</summary>
@@ -717,7 +717,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <param name="csAddress">
         /// The control-store address of the consulting microword.
         /// </param>
-        private void NoteFabricatedRead(int which, int csAddress)
+        internal void NoteFabricatedRead(int which, int csAddress)
         {
             if (_fabReadCount[which] == 0)
             {
@@ -758,7 +758,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <summary>The last <paramref name="count"/> executed microword
         /// addresses as an octal string, oldest first - the path INTO a
         /// fault.</summary>
-        private string CsTail(int count)
+        internal string CsTail(int count)
         {
             ushort[] ring = CsRing();
             int from = ring.Length > count ? ring.Length - count : 0;
@@ -796,9 +796,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <summary>The recorded MM faults (see RaiseMmFault) - diagnostic only.</summary>
         public System.Collections.Generic.IReadOnlyList<string> FaultTrail => _faultTrail;
 
-        private readonly System.Collections.Generic.List<string> _trapTrail = new System.Collections.Generic.List<string>();
+        internal readonly System.Collections.Generic.List<string> _trapTrail = new System.Collections.Generic.List<string>();
 
-        private readonly System.Collections.Generic.List<string> _pTrail = new System.Collections.Generic.List<string>();
+        internal readonly System.Collections.Generic.List<string> _pTrail = new System.Collections.Generic.List<string>();
 
         private uint _lastSampledP;
         private readonly System.Collections.Generic.List<string> _pChanges = new System.Collections.Generic.List<string>();
@@ -1661,6 +1661,545 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         _watchLog.Add($"# WATCH ROW CAP {WatchLogMax} REACHED - see WatchHits for the total; rows past here are counted but not stored");
                     }
                 }
+            }
+        }
+
+        /// <summary>
+        /// Trails written before the trap conditions are looked at.
+        /// </summary>
+        private void NoteStep()
+        {
+            _csRing[_csRingCount % _csRing.Length] = (ushort)State.Mpc;
+            _csRingP[_csRingCount % _csRing.Length] = Regs.P;
+            _csRingCount++;
+            // Every CHANGE of P, with the microword that was running when it
+            // happened - a ring, so the last changes survive a whole boot.
+            if (Regs.P != _lastSampledP)
+            {
+                if (_pChanges.Count >= 400)
+                {
+                    _pChanges.RemoveAt(0);
+                }
+                _pChanges.Add($"P 0x{_lastSampledP:X8} -> 0x{Regs.P:X8} (seen entering CS {Convert.ToString(State.Mpc, 8)}B)");
+                // Same change, interleaved into the traced process's own trail
+                // (off unless Prefetch.UserTrailProcess is set). cpu-stat's
+                // `entd` at 0x0800453A lands back in the CALLER instead of
+                // falling through to 0x0800453B, and only the microword that
+                // moved P can say which of the two PRF,PCONT paths did it.
+                Prefetch.UserNote(
+                    $"      P 0x{_lastSampledP:X8} -> 0x{Regs.P:X8} at CS {Convert.ToString(State.Mpc, 8)}B");
+                _lastSampledP = Regs.P;
+            }
+
+            // ── MON-CALL PARAMETER TRAIL (diagnostic, rides the user trail so
+            // it is off unless Prefetch.UserTrailProcess is set). A MON call
+            // passes its arguments as (address, value) pairs through the
+            // message and the answer comes back the same way:
+            //   OUT  010514B-010521B / 010522B-010526B - the argument walk.
+            //        010515B/010523B `A,XD,DLADDR D,AM#20 MEM,RD1 ... AA,EA1`
+            //        take the operand's ADDRESS and read its VALUE; 010516B/
+            //        010520B ship them out (AL#20 is the message cursor).
+            //   BACK 010303B reads an ADDRESS, 010304B `DP := AM#20`,
+            //        010305B reads the VALUE, 010306B stores it at [DP].
+            // Measured 2026-08-20: for MON 422B GSWSP the copy-back writes the
+            // right cell (0x08000E04) with a ZERO value, so the returned
+            // logical segment number never arrives and the runtime's
+            // `b:= $0x8000E2C` builds B in segment 0. This names the cursor and
+            // the words at every step so the OUT side and the BACK side can be
+            // lined up against each other.
+            int monWord = State.Mpc;
+            if (monWord == 0x114C || monWord == 0x114D || monWord == 0x114E
+                || monWord == 0x1150 || monWord == 0x1152 || monWord == 0x1153
+                || monWord == 0x1156
+                || monWord == 0x10C3 || monWord == 0x10C4 || monWord == 0x10C5
+                || monWord == 0x10C6)
+            {
+                Prefetch.UserNote(
+                    $"      MONPARM CS {Convert.ToString(monWord, 8)}B "
+                    + $"AL#20=0x{Regs.Al[16]:X8} AM#20=0x{Regs.Am[16]:X8} "
+                    + $"DP=0x{Regs.Dp:X8} DP2=0x{Regs.Dp2:X8} AM#12=0x{Regs.Am[10]:X8}");
+            }
+        }
+
+        /// <summary>
+        /// Records the state at the two words that decide on a monitor call.
+        /// </summary>
+        private void NoteCapabilityGate(int address)
+        {
+            // ── AM#37 GATE RECORD (see the block above Tick). Two integer
+            // compares per tick, and the ring write only fires on the ~90 gate
+            // visits a whole boot makes. Recorded BEFORE the word runs, because
+            // 002356B's own ALU result IS the AM#37 the gate tests. ──
+            if (address == MonCapGateCs || address == IseArmCs)
+            {
+                ref Am37GateVisit slot = ref _am37Gates[_am37GateCount % _am37Gates.Length];
+                slot.Cs = (ushort)address;
+                slot.WriterCs = Am37LastWriterCs;
+                slot.Am37 = Regs.Am[31];
+                slot.Cap = Regs.Am[28];         // AM#34 - the capability 012251B fetched
+                slot.P = Regs.P;
+                slot.Tick = TickCount;
+                _am37GateCount++;
+            }
+        }
+
+        /// <summary>
+        /// Trails written before a microword runs.
+        /// </summary>
+        private void NoteWord(int address)
+        {
+            // ── CALL-RESTART TRAIL (diagnostic only, 2026-08-20). The walk tail
+            // decides whether a faulted CALL resumes at its mid-instruction
+            // anchor or just keeps P:
+            //   012334B `ALU,AND A,AL#10 B,BM#1 COND,MZRO NEXT SET`  (select)
+            //   012335B `ALU,ADIR A,AM#37 C,SEQ NEXT F,JMP 12363,0`  (latch AM#37==0)
+            //   012336B `C,SEQ NEXT F,JMP 11370,0`
+            //       AM#37 == 0 -> NEXT -> 012337B `A,AM#36 D,DP JMPNS 10460` (P := AM#36)
+            //       AM#37 != 0 -> JMP 011370B, P kept as it stands
+            // and 011370B itself then sets AM#37 := -1, so a SECOND fault inside
+            // the same CALL legitimately skips the restore. A full boot's 24-word
+            // fault path only shows the LAST walk, which cannot tell "the restore
+            // never happened" apart from "it happened on an earlier walk". Record
+            // every visit with the registers that decide it, so the boot can say
+            // which. Reads registers BEFORE the word runs - that is what the
+            // condition chain already latched. A RING: a boot walks the TSB
+            // thousands of times.
+            // ── CONTEXT P TRAIL (diagnostic only, 2026-08-20). The boot dies
+            // with the context block handing P back as 0x08000009 on a process
+            // START (010200B in the fault path, B = 0). The walk and the CALL
+            // restart are both proven innocent, so the question is which SAVE
+            // wrote that P and which LOAD read it:
+            //   010330B save entry / 010363B `ALU,ADIR A,P D,AM#20`  (P -> ctx)
+            //   010337B load entry / 010423B `A,AM#20 D,DP`          (ctx -> P)
+            //   011074B `A,SP D,DP`   -> the hardware saved-P restart selector
+            //   011076B `A,P B,AM#36 D,DP C,ALU` -> the AM#37 selector: DP
+            //            becomes AM#36 when AM#37 == 0, else P. For a mid-CALL
+            //            fault this hands the SWAPPER the mid-instruction
+            //            anchor - which is why a stale anchor can reach the
+            //            context block at all.
+            // Records the registers BEFORE the word runs. A RING - a boot
+            // switches context constantly.
+            // 010365B (0x10F5) `A,B D,AM#20` = the B SAVE slot and 010425B
+            // (0x1115) `A,AM#20 D,B` = the B LOAD slot of the same 29-entry
+            // context table. cpu-stat stores into its own frame at its THIRD
+            // instruction (`w1 =: b.0xC` at 0x08000010) without ever executing
+            // an ENTD of its own, so the B it uses can only come from the
+            // context block SINTRAN built. Measured 2026-08-20: B is 0 for the
+            // whole process and that store faults. These two entries say
+            // whether the block holds a zero or whether the load never ran.
+            if (address == 0x10D8 || address == 0x10F3 || address == 0x10DF
+                || address == 0x1113 || address == 0x123C || address == 0x123E
+                || address == 0x10F5 || address == 0x1115 || address == 0x10E4
+                || address == 0x1364 || address == 0x1362)
+            {
+                // 011542B (0x1362) `AM#23 := (AM#22 << 8) + base` and 011544B
+                // (0x1364) the 32-bit store itself are the WRITE side of the
+                // context block - the path MICFU 21B (3WREG, register block)
+                // and MICFU 17B (3DEPR, single deposit) both end in. AM#25 is
+                // the byte offset (register number * 4) and AM#20 the value,
+                // so these two say WHICH register number SINTRAN seeds with
+                // WHICH value - the only way to line the write side up against
+                // the 29-entry LOAD table that drives B from slot 2.
+                // 010344B (0x10E4) `ALU,ADIR A,DATA D,AM#20 JMPNS 10420` is the
+                // per-slot READ of the context LOAD loop: AM#20 holds the word
+                // just fetched out of the block and AL#23 is the slot counter,
+                // so logging it dumps the WHOLE 29-slot block as SINTRAN wrote
+                // it - which is the only way to tell a zero in memory apart
+                // from a load that never applied it.
+                if (_ctxPTrail.Count >= 1200)
+                {
+                    _ctxPTrail.RemoveAt(0);
+                }
+                _ctxPTrail.Add(
+                    $"CS {Convert.ToString(address, 8)}B: P=0x{Regs.P:X8} B=0x{Regs.B:X8} SP=0x{Regs.Sp:X8} "
+                    + $"AM#36=0x{Regs.Am[30]:X8} AM#37=0x{Regs.Am[31]:X8} "
+                    + $"AM#20=0x{Regs.Am[16]:X8} AM#22=0x{Regs.Am[18]:X8} "
+                    + $"AL#23={Regs.Al[19]} AM#23=0x{Regs.Am[19]:X8} AM#25=0x{Regs.Am[21]:X8} "
+                    + $"instr=0x{Prefetch.InstructionStart:X8} tick={TickCount}"
+                    // The SAVE entry gets its path too: 010330B is reached both
+                    // from the ND-100 command handlers and from the process-switch
+                    // compare (011473B/011474B, AM#10 vs AM#22). Which one commands
+                    // the save that captures a mid-instruction P decides whether
+                    // the engine is being preempted somewhere the real machine
+                    // would not be.
+                    + (address == 0x10D8 ? $" path=[{CsTail(40)}]" : ""));
+            }
+
+            // ── CAPABILITY-ADDRESS TRAIL (see the _capTrail declaration for the full
+            // reasoning). 011454B / 011456B / 011465B are the MICFU 31B address-forming
+            // words; 012106B is the capability READ. AM#<octal> maps to Am[<octal read as
+            // decimal>], the same convention the context trail above uses (AM#20 -> Am[16]).
+            // 012106B (0x1446) IS DELIBERATELY NOT WATCHED HERE - see the note below.
+            if (address == 0x132C || address == 0x132E || address == 0x1335)
+            {
+                if (_capTrail.Count < 400)
+                {
+                    // AM#23 >> 8 is B[54]; AM#32 is that same value once 011455B has run.
+                    // DOMR is printed beside it so the decisive equality can be read off a
+                    // single line rather than reconstructed across two.
+                    string capLine =
+                        $"CS {Convert.ToString(address, 8)}B: "
+                        + $"AM#20=0x{Regs.Am[16]:X8} AM#23=0x{Regs.Am[19]:X8} "
+                        + $"AM#31=0x{Regs.Am[25]:X8} AM#32=0x{Regs.Am[26]:X8} "
+                        + $"AM#34=0x{Regs.Am[28]:X8} AM#35=0x{Regs.Am[29]:X8} "
+                        + $"DDOMR=0x{Regs.Dmm.Domr:X2} IDOMR=0x{Regs.Imm.Domr:X2} "
+                        + $"tick={TickCount}";
+                    _capTrail.Add(capLine);
+                    if (_capTrailFile != null)
+                    {
+                        // Eager append: a host crash mid-boot must not lose this.
+                        try { System.IO.File.AppendAllText(_capTrailFile, capLine + "\n"); }
+                        catch { /* diagnostics must never break the run */ }
+                    }
+                }
+            }
+
+            // ── THE SEGMENT-31 MON GATE (2026-08-23) ─────────────────────────
+            // cpu-stat now reaches a MON call and SINTRAN answers "TRAP HANDLER
+            // MISSING at program address: 37 377B" (P = 0xF80000FF = the
+            // segment-31 trampoline for MON 377B). The microcode gate is exact:
+            //   012250  A,XD,ILADDR D,AM#31 MEM,RD2      form + fetch the capability
+            //   012251  A,DATA D,AM#34 TYP,HW SET COND,MZRO   AM#34 := capability
+            //   012252  ALU,AND A,AM#34 B,BM#17 ...            test BIT 15
+            //   012253  ... T,NEXT F,JMP ADDR=002354           bit15 SET -> MOCALL arm
+            // So a CALL into segment 31 reaches the monitor path ONLY when the
+            // capability has bit 15. We take the normal arm, so either the entry
+            // is zero (SINTRAN never wrote one for this domain) or we are reading
+            // a DIFFERENT address than SINTRAN wrote - open question, task #68.
+            // Both are visible here: AM#31 is the address the walk formed, AM#34
+            // is the value it got.
+            //
+            // FILTERED HARD on purpose. The note below records that a capability
+            // probe at 012106B PERTURBED the run and became the prime suspect for
+            // a divergence, so this watches ONE word (012252B = 0x14AA), reads
+            // registers only, and caps at 64 entries.
+            // A RING, not a first-64 cap. MEASURED: a first-64 cap filled by tick
+            // ~509000 - all of them IDOMR=0 swapper lookups, including the one that
+            // PROVES segment 31 works (capAddr=0xF80000FF cap=0xC000 bit15=SET at
+            // tick 168198) - and never reached cpu-stat's MON call at ~4.2M ticks.
+            // The interesting lookup is the LAST one, so keep the tail.
+            if (address == 0x14AA)
+            {
+                if (_capGateTrail.Count >= 64)
+                {
+                    _capGateTrail.RemoveAt(0);
+                }
+                _capGateTrail.Add(
+                    $"CS 012252B: capAddr(AM#31)=0x{Regs.Am[25]:X8} cap(AM#34)=0x{Regs.Am[28]:X4} "
+                    + $"bit15={((Regs.Am[28] & 0x8000) != 0 ? "SET" : "clear")} "
+                    + $"capBase(AM#35)=0x{Regs.Am[29]:X8} ilc=0x{Regs.IlcLatch:X8} "
+                    + $"IDOMR=0x{Regs.Imm.Domr:X2} P=0x{Regs.P:X8} tick={TickCount}");
+            }
+        }
+
+        /// <summary>
+        /// Trails written before a microword runs, after the fetch state of a process has been exchanged.
+        /// </summary>
+        private void NoteWordAfterSwitch(int address)
+        {
+            // 012334B=0x14DC 012335B=0x14DD 012336B=0x14DE 012337B=0x14DF
+            // 011370B=0x12F8 002346B=0x04E6 (the AM#37 := 0 word inside CALL).
+            if (!_trailsFrozen
+                && (address == 0x14DC || address == 0x14DD || address == 0x14DE
+                    || address == 0x14DF || address == 0x12F8 || address == 0x04E6))
+            {
+                if (_callRestartTrail.Count >= 64)
+                {
+                    _callRestartTrail.RemoveAt(0);
+                }
+                // AM#37 is octal 37 = index 31; AM#36 is octal 36 = index 30.
+                _callRestartTrail.Add(
+                    $"CS {Convert.ToString(address, 8)}B: AM#37=0x{Regs.Am[31]:X8} "
+                    + $"AM#36=0x{Regs.Am[30]:X8} P=0x{Regs.P:X8} "
+                    + $"instr=0x{Prefetch.InstructionStart:X8} tick={TickCount}");
+            }
+
+            // ── 002345B = 0x4E5 `ALU,ADIR A,P D,L COND,ENTER NEXT SET PRF,START`
+            // - the CALL's RETURN-ADDRESS write (2026-08-22).
+            //
+            // The microcode's own sequence says what P must be here:
+            //   002341B `A,P D,AM#36 ; PRF,PCONT`  - AM#36 := P (the count
+            //            operand's address = the anchor), and the SAME word's
+            //            PCONT then advances P PAST the count operand
+            //   002343B `D,LC ORB TYP,BY`          - LC := the count
+            //   002345B `A,P D,L`                  - L := P = the RETURN address
+            // So by 002345B, P must be argsStart (one past the count byte). If it
+            // is still the ANCHOR, L is one byte short, RET lands on the count
+            // operand, and the next instruction-side walk restarts there and
+            // decodes it as an opcode - which is exactly the measured failure
+            // (retire correct at P in the callee, then P back on the anchor).
+            //
+            // The suspected mechanism is PcontStep's _freshStart guard: a PCONT
+            // paired with a fresh PRF,START consumes NO operand, so 002341B's
+            // PCONT would not advance P.
+            //
+            // Filtered on the FAILURE PREDICATE (P == anchor at this word), not on
+            // the category "reaches 002345B" - that category runs constantly and
+            // has flooded three previous logs.
+            // FILTER WIDENED 2026-08-23. The old predicate (P == anchor) recorded
+            // NOTHING on the run that dies, because the failing route is the MON /
+            // CALLG one, not the I-walk restart it was written for. MEASURED: the
+            // MON return sets P = 0x08000017, the argument-count byte of the CALL at
+            // 0x08000012 whose count is 0 - so the correct resume is 0x08000018 and
+            // L is ONE BYTE SHORT. That is the same defect the predicate was looking
+            // for, arriving by a path it could not see. Record EVERY capture with
+            // the anchor and argsStart beside it so "short by one" is visible
+            // directly instead of inferred; the trail is frozen at the first illegal
+            // dispatch and capped, so it cannot flood.
+            // A RING, not a first-64 cap: MEASURED, a first-64 cap filled during the
+            // swapper's own boot at tick ~194000 and never reached cpu-stat's failure
+            // at ~4241000. Keeping the LAST 64 before the freeze puts the window
+            // exactly on the failing call.
+            if (!_trailsFrozen && address == 0x4E5)
+            {
+                if (_retAddrTrail.Count >= 64)
+                {
+                    _retAddrTrail.RemoveAt(0);
+                }
+                bool shortByOne = Regs.P == Prefetch.ReparseAnchorForDiag;
+                _retAddrTrail.Add(
+                    $"L:=P at 002345B: P=0x{Regs.P:X8} anchor=0x{Prefetch.ReparseAnchorForDiag:X8} "
+                    + (shortByOne ? "SHORT-BY-ONE " : "ok ")
+                    + $"[{Prefetch.ReparseDiag}] tick={TickCount}");
+            }
+
+            // ── THE ILLEGAL ENTRY, 000453B = 0x12B (2026-08-22). Every undefined
+            // opcode routes here (the ~69 `JMP 453` stubs in the entry region),
+            // and it is what raises S2 bit 1.
+            //
+            // A DEDICATED ring, because the CALL-restart ring above cannot answer
+            // this: its words fire thousands of times per boot and its 64-entry
+            // window had already flushed the two hits that matter by the time the
+            // run ended. Landing here is RARE - twice in a whole boot - so every
+            // hit is kept.
+            //
+            // WHAT IT DECIDES. cpu-stat dies because two restarts land on a
+            // MID-INSTRUCTION address: 0x08000017 is the argument-count byte of
+            // the CALL at 0x08000012, i.e. exactly the re-parse anchor 002341B
+            // stores into AM#36. The re-parse itself is healthy (32 good entries
+            // in the same run) and its state is saved per process, so the fault
+            // is upstream at 012334B-012337B, which restart at AM#36 when
+            // AM#37 == 0. That arm runs 566 times and nearly all are correct.
+            //
+            // So the open question is why the AM#37 == 0 guard is true for a CALL
+            // that already retired - either AM#37 is not re-armed to -1 on some
+            // completion path, or AM#36 is being read from a process whose CALL
+            // is no longer live. AM#37/AM#36 plus the prefetch's own re-parse
+            // state (pending flag and anchor) separate those two outright.
+            if (address == 0x12B && _illegalTrail.Count < 64)
+            {
+                _illegalTrail.Add(
+                    $"ILLEGAL 453B: P=0x{Regs.P:X8} DP=0x{Regs.Dp:X8} "
+                    + $"AM#37=0x{Regs.Am[31]:X8} AM#36=0x{Regs.Am[30]:X8} "
+                    + $"instr=0x{Prefetch.InstructionStart:X8} opcode={Convert.ToString(Prefetch.Opcode, 8)}B "
+                    + $"procc=0x{Regs.Dmm.Procc:X2} [{Prefetch.ReparseDiag}] tick={TickCount}");
+                // THE BYTES (2026-08-23). Read while the dying process's mapping is
+                // still installed - after the run it is gone. "prev" is the
+                // instruction that branched here, which is the one worth reading:
+                // cpu-stat's trail ended 0x4533 -> 0x0, so 0x0 holds no instruction
+                // at all and 0x4533 holds whatever sent it there.
+                _illegalTrail.Add(
+                    $"    bytes @P     0x{Prefetch.InstructionStart:X8}: {DumpProgramBytes(Prefetch.InstructionStart, 16)}");
+                _illegalTrail.Add(
+                    $"    bytes @prev  0x{Prefetch.PreviousInstructionStart:X8}: {DumpProgramBytes(Prefetch.PreviousInstructionStart, 16)}");
+                // 24 bytes BEFORE the previous instruction. Deciding whether the
+                // previous address is a REAL instruction boundary needs the bytes
+                // leading into it - if the decode desynced earlier, "prev" is just
+                // another byte in the middle of something.
+                _illegalTrail.Add(
+                    $"    bytes @pre-24 0x{Prefetch.PreviousInstructionStart - 24:X8}: {DumpProgramBytes(Prefetch.PreviousInstructionStart - 24, 24)}");
+                // THE RUN-UP, captured HERE rather than after the run. The trail is a
+                // 256-entry ring and cpu-stat keeps executing after the trap (its
+                // handler prints, then calls MON 0 LEAVE), so by the end of the run
+                // the window has rolled past the failure entirely. MEASURED: the
+                // post-run trail ended on the LEAVE, showing nothing of the fault.
+                // 64 entries, not 24: the failing CALL and its whole argument walk
+                // must both be inside the window. With 24 the CALL itself (five
+                // bytes earlier plus its callee) fell off the front, which left the
+                // stride of the walk ambiguous.
+                uint[] tr = Prefetch.MacroTrail();
+                var trb = new System.Text.StringBuilder("    run-up: ");
+                for (int t = tr.Length >= 64 ? tr.Length - 64 : 0; t < tr.Length; t++)
+                {
+                    trb.Append("0x").Append(tr[t].ToString("X8")).Append(' ');
+                }
+                _illegalTrail.Add(trb.ToString());
+                // FREEZE every other trail here. cpu-stat keeps executing after the
+                // trap (its handler prints, then MON 0 LEAVE), and the CALL-restart
+                // trail is a 64-entry window - MEASURED, it had rolled completely
+                // past the failure by the end of the run, showing only ticks
+                // 4303xxx for a fault at 4299780. Freezing aligns every trail on the
+                // moment that matters.
+                _trailsFrozen = true;
+                // WHO MOVED THE PENDING FLAG. The failure reads "pending=False", and
+                // two guesses at why have already been wrong, so print the actual
+                // transitions rather than reasoning about them.
+                Prefetch.PendingTrailFrozen = true;
+                var pt = Prefetch.PendingTrail;
+                for (int q = 0; q < pt.Count; q++)
+                {
+                    _illegalTrail.Add("    pending " + pt[q]);
+                }
+            }
+
+            // THE LOAD LOG - one line per microword, uncapped, while armed. The
+            // register set is the one the capability walk and the domain/segment
+            // machinery actually use, so the transcript is replayable: AM#15 is the
+            // current-domain register, AM#14 the alternative-domain register, AM#35
+            // the capability-table base the walker produces, AM#31/AM#33/AM#34 the
+            // address-formation and value registers of 012245B-012253B.
+            if (_loadLog != null)
+            {
+                LoadLogWrite(
+                    $"W {Convert.ToString(address, 8),-6} P={Regs.P:X8} DP={Regs.Dp:X8} "
+                    + $"AM#14={Regs.Am[12]:X8} AM#15={Regs.Am[13]:X8} "
+                    + $"AM#31={Regs.Am[25]:X8} AM#33={Regs.Am[27]:X8} "
+                    + $"AM#34={Regs.Am[28]:X8} AM#35={Regs.Am[29]:X8} "
+                    + $"AL#17={Regs.Al[15]:X8} AL#20={Regs.Al[16]:X8} "
+                    + $"THA={Regs.Al[7]:X8} AM#21={Regs.Am[17]:X8} "
+                    + $"IDOMR={Regs.Imm.Domr:X2} DDOMR={Regs.Dmm.Domr:X2} "
+                    + $"LC={Regs.Lc:X4} t={TickCount}");
+
+                // ── THE THA TRAP-VECTOR SEQUENCE, called out by name ─────────
+                // THA is AL#7 (the microcode writes it as `D,AL#7/D,THA`). The
+                // vector is 64 x 32-bit entries and the handler for trap N lives
+                // at THA + 4*N (ND-05.017.01 p.152). The microcode:
+                //   011622  AM#33 := trapNumber * 4        (shift of AM#21)
+                //   011623  DP := THA + AM#33              the vector CELL address
+                //   011624  MEM,RD4 at DP                  read the handler address
+                //   011625  DP := DATA, SET COND,MZRO      IS THE HANDLER ZERO?
+                //   011626  SET COND,ENTER ... PRF,START   does the target hold ENTT?
+                // 011625B is the "trap handler missing" decision the manual
+                // describes, and 011626B is the ENTT half of it. 010451B is the
+                // only word that WRITES THA, 010411B reads it back.
+                // Octal -> hex: 011622=0x1392 011623=0x1393 011624=0x1394
+                //               011625=0x1395 011626=0x1396 011640=0x13A0
+                //               010451=0x1129 010411=0x1109
+                switch (address)
+                {
+                    case 0x1129:
+                        LoadLogWrite($"THA-WRITE  THA := AM#20 = {Regs.Am[16]:X8} (old THA={Regs.Al[7]:X8}) t={TickCount}");
+                        break;
+                    // ── THE MONITOR-CALL CAPABILITY GATE (2026-08-23) ──
+                    // 012253B routes an INDIRECT capability (0xC000) to
+                    // 002354B; 002356B sets the condition from AM#37 and
+                    // 002357B consumes it: AM#37 == 0 (a CALL ran 002346B
+                    // `FZRO D,AM#37`) continues to 002360B, anything else
+                    // falls into 002353B `S2 |= BM#3` = instruction sequence
+                    // error. MEASURED over a whole boot: 88 gates preceded by
+                    // 002346B passed, the 2 preceded by 011370B/011624B took
+                    // the ISE arm - which is the whole TRAP HANDLER MISSING
+                    // failure. Logging AM#37 at the gate makes that visible
+                    // without re-deriving it from the microword stream.
+                    // The WRITER is the fact the two failing visits needed: the
+                    // gate's verdict is decided entirely by which of AM#37's
+                    // seven writers ran last (002346B = a CALL is in flight =
+                    // pass; anything else = ISE). Kept as O(1) engine state so
+                    // the line costs nothing to produce - see the AM#37
+                    // instrument block above Tick.
+                    case 0x4EE:     // 002356B - AM#37 -> COND
+                        LoadLogWrite($"MONGATE    002356B AM#37={Regs.Am[31]:X8} P={Regs.P:X8} "
+                            + $"AM#34(cap)={Regs.Am[28]:X8} "
+                            + $"writtenBy={DescribeAm37Writer(Am37LastWriterCs)} "
+                            + $"writerVal={Am37LastWriterValue:X8} writerP={Am37LastWriterP:X8} "
+                            + $"writerT={Am37LastWriterTick} "
+                            + $"arm={(Regs.Am[31] == 0 ? "PASS" : "ISE")} t={TickCount}");
+                        break;
+                    case 0x4EB:     // 002353B - S2 |= BM#3 (ISE)
+                        LoadLogWrite($"ISE-ARM    002353B S2|=bit3  P={Regs.P:X8} AM#31={Regs.Am[25]:X8} "
+                            + $"AM#37={Regs.Am[31]:X8} "
+                            + $"writtenBy={DescribeAm37Writer(Am37LastWriterCs)} "
+                            + $"writerP={Am37LastWriterP:X8} writerT={Am37LastWriterTick} t={TickCount}");
+                        break;
+                    case 0x1109:
+                        LoadLogWrite($"THA-READ   THA = {Regs.Al[7]:X8} t={TickCount}");
+                        break;
+                    case 0x1392:
+                        LoadLogWrite($"THA-VEC    trapNo(AM#21)={Regs.Am[17]:X8} -> index calc, THA={Regs.Al[7]:X8} t={TickCount}");
+                        break;
+                    case 0x1393:
+                        LoadLogWrite($"THA-VEC    cell = THA({Regs.Al[7]:X8}) + AM#33({Regs.Am[27]:X8}) = {Regs.Al[7] + Regs.Am[27]:X8} t={TickCount}");
+                        break;
+                    case 0x1394:
+                        LoadLogWrite($"THA-VEC    reading handler at DP={Regs.Dp:X8} t={TickCount}");
+                        break;
+                    case 0x1395:
+                        LoadLogWrite($"THA-VEC    handler value(DATA)={Regs.MemData:X8} <- ZERO here means TRAP HANDLER MISSING t={TickCount}");
+                        break;
+                    case 0x1396:
+                        LoadLogWrite($"THA-VEC    ENTT test at DP={Regs.Dp:X8} t={TickCount}");
+                        break;
+                    case 0x13A0:
+                        LoadLogWrite($"THA-VEC    011640 THA({Regs.Al[7]:X8}) + BM#10 -> AM#33 t={TickCount}");
+                        break;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Records the branches of the page table walk in <see cref="WalkTrail"/>.
+        /// </summary>
+        private void NoteWalk(ref readonly Microword w, uint a, uint b, bool seqCondition, int address)
+        {
+            // ══════════════════════════════════════════════════════════════════
+            // WALKER BRANCH TRAIL (diagnostic, 2026-08-22).
+            //
+            // The data TSB walker's arm selection cannot be reconciled with the
+            // listing by reading alone - two static predictions came out BACKWARDS
+            // against the measured execution counts:
+            //
+            //   012147B `AL#33 AND BM#6`  (DMSTS bit 6 TSEF, measured SET)
+            //   012150B `C,SEQ JMP F,NEXT 12402` -> predicted the jump; 12402B = 0
+            //
+            //   012152B `AL#33 AND BM#15` (DMSTS bit 13 FAS2A, measured SET)
+            //   012153B `C,SEQ NEXT F,JMP 12164` -> predicted no jump; taken 43528x
+            //
+            // (BM#n is OCTAL-indexed onto bit n decimal - BM#15 = bit 13,
+            // BM#17 = bit 15 - confirmed by Registers.cs "BM#10 (octal = bit 8
+            // decimal)". So the constants are not the discrepancy.)
+            //
+            // When reading predicts the opposite of what ran, the model of the
+            // condition/branch encoding is what is wrong - so MEASURE the encoding
+            // instead of arguing about it. This records, for each decision word of
+            // the walk, both ALU operands, the resolved condition, both candidate
+            // successors and the one actually taken. That pins polarity, operand
+            // source and condition selection together, in one boot.
+            //
+            // Why it mattered: 012165B is the branch to 012170B, the SEQUENTIAL-TSB
+            // write. Before the MISTAT bit-15 model (commit 647ed65fd) it NEVER
+            // fired, so two logical addresses that collide in the hashed section
+            // evicted each other forever - the entire `ND-500(0) timeout`. With
+            // that model it now fires on a collision and the refill goes to the
+            // sequential section; this trail stays as the instrument that pinned
+            // the branch polarity. A RING, so the window is the LAST walks.
+            if (_walkTrail != null
+                && (address == 0x1466 || address == 0x1467 || address == 0x1468     // 012146/47/50
+                    || address == 0x146A || address == 0x146B                        // 012152/53
+                    || address == 0x1474 || address == 0x1475))                      // 012164/65
+            {
+                _walkTrail[(int)(_walkTrailNext % WalkTrailSize)] =
+                    $"CS {Convert.ToString(address, 8)}B a=0x{a:X8} b=0x{b:X8} "
+                    + $"cond={seqCondition} sel={State.CondSelected} set={w.Set} cnd={w.Cond} "
+                    + $"seqT={w.SeqTrue} seqF={w.SeqFalse} csa={Convert.ToString(w.CsaAddress, 8)}B "
+                    + $"DMSTS=0x{Regs.Dmm.Sts:X4} DPROCC=0x{Regs.Dmm.Procc:X2}";
+                _walkTrailNext++;
+            }
+        }
+
+        /// <summary>
+        /// Records in <see cref="PAnchorTrail"/> when P is set to the resume point of a CALL.
+        /// </summary>
+        private void NoteAnchor(uint _pBeforeWord, int address)
+        {
+            // The other half of the P-becomes-the-anchor probe. Filtered on the
+            // failure precondition itself, so it is rare by construction: P must
+            // CHANGE, and the new value must equal the live re-parse anchor.
+            if (Regs.P != _pBeforeWord && Regs.P == Prefetch.ReparseAnchorForDiag
+                && _pAnchorTrail.Count < 64)
+            {
+                _pAnchorTrail.Add(
+                    $"P:=ANCHOR at CS {Convert.ToString(address, 8)}B: 0x{_pBeforeWord:X8} -> 0x{Regs.P:X8} "
+                    + $"[{Prefetch.ReparseDiag}] tick={TickCount}");
             }
         }
     }
