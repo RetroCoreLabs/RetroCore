@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - `IMemoryDevice.Peek16` and `Peek32`: a wide read that changes nothing, put together from `PeekByte` unless the chip says otherwise.
 - `IIndirectRegisterFile.PeekIndirectRegister32`, and `RegisterWidthBytes = 4` on the indirect map.
 - `IRegisterRegionFilter`: a class with several shapes says which of its register maps an object has.
+- A member of a register enum or a bit enum marked `[Browsable(false)]` is not listed.
 - `ChipRegisterInspection.TryResolveRegister`, `WriteRegister` and `TryReadRegister`, which hands over the reason when a
   chip cannot say what a register holds.
 

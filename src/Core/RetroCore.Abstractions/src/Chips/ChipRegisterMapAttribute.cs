@@ -50,6 +50,9 @@ namespace RetroCore.Abstractions.Chips
     /// 0x2000) declares one attribute per bank, each with its own enum,
     /// <see cref="BaseOffset"/>, <see cref="Stride"/> and <see cref="RegionName"/>.
     /// Tooling enumerates all of them.
+    /// A member of the enum that is no register, such as a count of them, carries
+    /// <see cref="System.ComponentModel.BrowsableAttribute"/> with false and is not listed. The same goes for a member of a bit enum
+    /// that names again what a wider member shows.
     /// </remarks>
     [AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
     public sealed class ChipRegisterMapAttribute : Attribute

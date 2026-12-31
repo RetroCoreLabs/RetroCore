@@ -268,7 +268,7 @@ namespace RetroCore.Abstractions.Chips
                 {
                     FieldInfo f = fields[i];
                     object? raw = f.GetRawConstantValue();
-                    if (raw == null) continue;
+                    if (raw == null || !IsShown(f)) continue;
                     ChipRegisterBitsAttribute? bits = f.GetCustomAttribute<ChipRegisterBitsAttribute>();
                     int width = RegisterWidth(map.RegisterEnum, f, map.RegisterWidthBytes);
                     if (width > 1 && map.ByteOrder == RegisterByteOrder.NotStated)
@@ -298,7 +298,7 @@ namespace RetroCore.Abstractions.Chips
                 {
                     FieldInfo f = fields[i];
                     object? raw = f.GetRawConstantValue();
-                    if (raw == null) continue;
+                    if (raw == null || !IsShown(f)) continue;
                     ChipRegisterBitsAttribute? bits = f.GetCustomAttribute<ChipRegisterBitsAttribute>();
                     int index = (int)Convert.ToInt64(raw, CultureInfo.InvariantCulture);
                     result.Add(new ChipRegisterDescriptor(
@@ -317,6 +317,18 @@ namespace RetroCore.Abstractions.Chips
 
             return result.ToArray();
         }
+
+        /// <summary>
+        /// Says whether tools list a member of a register enum or a bit enum. A member that is there for the code only (a
+        /// count of the registers, a second name of a bit that a wider member shows) carries <c>[Browsable(false)]</c>.
+        /// </summary>
+        /// <param name="field">
+        /// The enum member.
+        /// </param>
+        /// <returns>
+        /// False for a member marked <c>[Browsable(false)]</c>.
+        /// </returns>
+        private static bool IsShown(FieldInfo field) => field.GetCustomAttribute<BrowsableAttribute>()?.Browsable ?? true;
 
         /// <summary>
         /// The width of one register: its own <see cref="ChipRegisterWidthAttribute"/>, else that of its map.
@@ -784,7 +796,7 @@ namespace RetroCore.Abstractions.Chips
 
         /// <summary>
         /// Decode a register value against its bit enum: one entry per enum member with a non-zero
-        /// mask, in declaration order.
+        /// mask, in declaration order. A member marked <c>[Browsable(false)]</c> is left out.
         /// </summary>
         /// <param name="value">The register value.</param>
         /// <param name="bitsEnum">The <see cref="FlagsAttribute"/> enum naming the bits.</param>
@@ -798,7 +810,7 @@ namespace RetroCore.Abstractions.Chips
             {
                 FieldInfo f = fields[i];
                 object? raw = f.GetRawConstantValue();
-                if (raw == null) continue;
+                if (raw == null || !IsShown(f)) continue;
                 ulong mask = Convert.ToUInt64(raw, CultureInfo.InvariantCulture);
                 if (mask == 0) continue;
                 int shift = LowestBitIndex(mask);
