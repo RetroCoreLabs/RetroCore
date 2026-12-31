@@ -265,19 +265,17 @@ namespace RetroCore.Chips.Atari.Tests.Blitter
         public void Nfsr_FinalWord_ReusesLastBusWord_NotAFreshFetch()
         {
             // A 2-word line with NFSR set: the FINAL source word ($1002 = 0xBBBB)
-            // must NOT be read from memory. Instead the blitter reuses the last word
-            // that crossed the bus (the value just written, 0xAAAA). So both
-            // destination words become 0xAAAA — the 0xBBBB source word is skipped.
-            // (This is the Hatari bus_word behaviour; the earlier buffer-low-half
-            // approximation wrote 0x0000 here, which corrupted GEM cursor/menu
-            // save-restore blits.)
+            // must NOT be read from memory. Atari's BLiTTER manual says on page 4 that
+            // the move between the halves of the source buffer "still occurs", and
+            // nothing about the half that would have taken the new word. AtariBlitter
+            // lets that half keep its word, so both destination words become 0xAAAA.
             _ram[0x1000 >> 1] = 0xAAAA;
             _ram[0x1002 >> 1] = 0xBBBB;
             SetupSingleWord(0x1000, 0x2000, hop: 2, lop: 0x3);
             WriteWordReg(0x36, 2);   // x count = 2 words
             StartBlit(skew: 0x40);   // NFSR (bit 6), skew 0
             Assert.That(_ram[0x2000 >> 1], Is.EqualTo(0xAAAA));
-            Assert.That(_ram[0x2002 >> 1], Is.EqualTo(0xAAAA), "NFSR final word must reuse the last bus word, not fetch 0xBBBB");
+            Assert.That(_ram[0x2002 >> 1], Is.EqualTo(0xAAAA), "NFSR final word must keep the word in the source buffer, not fetch 0xBBBB");
         }
 
         // ── Halftone path ───────────────────────────────────────────────────
