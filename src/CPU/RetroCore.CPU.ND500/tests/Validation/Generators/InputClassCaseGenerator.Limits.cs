@@ -263,7 +263,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
         private static void AddJumpOnStatusCases(List<JObject> cases)
         {
             int[] opcodes = { 0xFC7B, 0xFD64, 0xFD65, 0xFC84 };     // ST with a byte and a halfword displacement, -ST with both
-            int[] numbers = { 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 25, 26, 27, 28, 30, 31, 32, 127, -1, -100 };
+            int[] numbers = { 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 25, 26, 27, 28, 30, 31, 32, 127, -1, -100, 16 };
             for (int op = 0; op < 4; op++)
             {
                 bool negated = op >= 2;

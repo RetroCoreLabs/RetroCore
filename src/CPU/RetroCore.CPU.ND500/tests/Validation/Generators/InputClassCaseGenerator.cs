@@ -251,6 +251,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             AddTranslatedMoveCases(cases);
             AddBothEndCases(cases);
             AddLocateOutsideCases(cases);
+            AddStringInsideCases(cases);
             AddCalculateIndexCases(cases);
             return cases;
         }

@@ -57,6 +57,10 @@ namespace RetroCore.CPU.ND500
 
             // Check if specified bit in status register is set
             bool bitSet = !outside && IsStatusBitSet(bitNumber);
+            if (!outside)
+            {
+                cpu.ResetLimitBit();
+            }
 
             // "IF -ST GO" branches when the named status bit is CLEAR, which is what the
             // minus in the mnemonic says and what the negated opcodes 0xFD65 and 0xFC84 are

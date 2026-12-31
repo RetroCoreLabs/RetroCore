@@ -119,20 +119,16 @@ namespace RetroCore.CPU.ND500
 
                 case DataType.F:
                     // Float to halfword: convert to integer first, then to halfword
-                    ND500Float floatValue = (uint)(sourceValue & 0xFFFFFFFF);
-                    int floatAsInt = floatValue.ToInt32();
-                    halfwordResult = (ushort)(floatAsInt & 0xFFFF);
+                    halfwordResult = (ushort)ND500ExactFloat.ToInteger(sourceValue, isDouble: false, rounded: false, 16, out bool floatFits);
                     // Check for overflow
-                    overflow = floatAsInt < -32768 || floatAsInt > 32767;
+                    overflow = !floatFits;
                     break;
 
                 case DataType.D:
                     // Double to halfword: convert to integer first, then to halfword
-                    ND500Double doubleValue = sourceValue;
-                    long doubleAsLong = doubleValue.ToInt64();
-                    halfwordResult = (ushort)(doubleAsLong & 0xFFFF);
+                    halfwordResult = (ushort)ND500ExactFloat.ToInteger(sourceValue, isDouble: true, rounded: false, 16, out bool doubleFits);
                     // Check for overflow
-                    overflow = doubleAsLong < -32768 || doubleAsLong > 32767;
+                    overflow = !doubleFits;
                     break;
             }
 

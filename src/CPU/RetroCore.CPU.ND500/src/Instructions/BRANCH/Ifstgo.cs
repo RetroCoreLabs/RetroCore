@@ -62,6 +62,7 @@ namespace RetroCore.CPU.ND500
 
             // Check if specified bit in status register IS SET
             bool bitSet = IsStatusBitSet(bitNumber);
+            cpu.ResetLimitBit();
 
             if (bitSet)
             {
