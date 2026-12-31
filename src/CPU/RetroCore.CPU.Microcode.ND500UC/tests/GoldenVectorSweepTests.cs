@@ -53,19 +53,21 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     {
         // The real boot/dispatch anchors (same values as OracleRunner - kept
         // locally because the sweep drives its own shared-CPU lifecycle).
-        private const int IdleLow = 0x120C;             // 011014B
-        private const int IdleHigh = 0x1211;            // 011021B
+        internal const int IdleLow = 0x120C;             // 011014B
+        internal const int IdleHigh = 0x1211;            // 011021B
         private const int DispatchEntry = 0x12FF;       // 011377B
 
-        private const int MemBytes = 512 * 1024;        // corpus max ram addr 0x50003
-        private const int NoopTerminatorRun = 8;        // 0x03 bytes after the code (boundary decode)
+        internal const int MemBytes = 512 * 1024;        // corpus max ram addr 0x50003
+        internal const int NoopTerminatorRun = 8;        // 0x03 bytes after the code (boundary decode)
         // 96 was too few for the longest string moves, and the guard's message
         // asserted a cause it had never checked ("unmapped opcode spins at
         // 453B"). A genuine illegal spin is DETECTABLE - the microprogram parks
         // ON the illegal entry - so bail immediately on that and give everything
         // else room to finish. 2026-09-04.
-        private const int GuardTicksPerInstruction = 4096;
+        // CWIP and CPGU go through a whole table of pages, so 4096 was too few too. 2026-12-31.
+        private const int GuardTicksPerInstruction = 65536;
         private const int IllegalSpinEntry = 0x12B;     // 000453B
+        private const int PrefetchContinue = 7;         // PRF,PCONT, the next step of the prefetch
 
         /// <summary>
         /// The word of the trap routine after P is put back: 011075B and 011076B take the address of the call from AM#36 when the trap came inside a call,
@@ -139,7 +141,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         };
 
         /// <summary>True when the manual marks this family's opcode reserved.</summary>
-        private static bool IsReservedOpcode(string fileName)
+        internal static bool IsReservedOpcode(string fileName)
         {
             for (int i = 0; i < ReservedOpcodeFamilies.Length; i++)
             {
@@ -227,7 +229,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// code, bit 3 the unit select, bit 7 (+200B) the MOST-half select. So 201B
         /// is "write MAR, most half" - the mailbox address going out.</para>
         /// </remarks>
-        private sealed class RecordingTagSink : ITagOutSink
+        internal sealed class RecordingTagSink : ITagOutSink
         {
             private readonly Dictionary<int, int> _counts = new Dictionary<int, int>();
 
@@ -259,7 +261,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>True when the family needs PIA set to get past its entry gate.</summary>
-        private static bool IsPrivilegedFamily(string fileName)
+        internal static bool IsPrivilegedFamily(string fileName)
         {
             for (int i = 0; i < PrivilegedFamilies.Length; i++)
             {
@@ -287,14 +289,14 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
 
         /// <summary>Names of the status bits in S1 (ND-05.009.4 6.5), by bit number.</summary>
-        private static readonly string[] StatusBitNames =
+        internal static readonly string[] StatusBitNames =
         {
             "S0", "PIA", "PD", "IR", "PSD", "Z", "C", "S", "K", "O", "S10", "IVO", "DZ", "FU", "FO", "BO",
             "IOV", "SIT", "BT", "CT", "BPT", "ATF", "ATR", "ATW", "AZ", "DR", "IX", "STO", "STU", "PRT", "DT", "DE",
         };
 
         /// <summary>Registers that live in the process context block, with their offset.</summary>
-        private static readonly (string Name, uint Offset)[] ContextRegisters =
+        internal static readonly (string Name, uint Offset)[] ContextRegisters =
         {
             ("ote1", 0x74), ("ote2", 0x78), ("temm1", 0x8C), ("temm2", 0x90),
         };
@@ -310,11 +312,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// The trap conditions in S2 that an instruction itself can cause and that cannot be
         /// switched off: XSE, IIC, IOS and ISE (NEC-01 3.17.3; ND-05.009.4 6.5.3.2, bits 32 to 35).
         /// </summary>
-        private const uint InstructionTraps = 0xF;
+        internal const uint InstructionTraps = 0xF;
 
         private static readonly string[] InstructionTrapNames = { "XSE", "IIC", "IOS", "ISE" };
 
-        private static string TrapName(uint s2)
+        internal static string TrapName(uint s2)
         {
             string names = "";
             for (int i = 0; i < InstructionTrapNames.Length; i++)
@@ -335,33 +337,71 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private static int Bit(ulong v, int pos) => (int)((v >> pos) & 1);
 
         /// <summary>
-        /// Runs one golden vector on the shared, already-booted engine and diffs
-        /// the result against the vector's recorded final state.
+        /// Clears a memory and puts the instruction and the data of a case in it.
         /// </summary>
-        private static (Bucket bucket, string detail) RunVector(JsonElement v, CpuND500UC cpu,
-            ArrayMicroMemory mem, in CpuState bootState, bool grantPia)
+        /// <param name="v">
+        /// The recorded case.
+        /// </param>
+        /// <param name="bytes">
+        /// The memory.
+        /// </param>
+        /// <returns>
+        /// The address of the instruction.
+        /// </returns>
+        internal static uint LoadMemory(JsonElement v, byte[] bytes)
         {
-            // ---- wipe + seed memory ----
-            Array.Clear(mem.Bytes, 0, mem.Bytes.Length);
-
+            Array.Clear(bytes);
             JsonElement bytesEl = v.GetProperty("bytes");
             int len = bytesEl.GetArrayLength();
             JsonElement initial = v.GetProperty("initial");
             JsonElement iRegs = initial.TryGetProperty("regs", out JsonElement ir) ? ir : default;
             uint pc = RegU(iRegs, "pc", 0x5000);
-
             for (int i = 0; i < len; i++)
             {
-                mem.Bytes[pc + (uint)i] = (byte)bytesEl[i].GetInt32();
+                bytes[pc + (uint)i] = (byte)bytesEl[i].GetInt32();
             }
+
             for (int i = 0; i < NoopTerminatorRun; i++)
             {
                 // NOOP terminators: the final PRF,EOP decodes the NEXT
                 // instruction to close the boundary; the byte after the code
                 // must decode (NOOP -> the bare 000452B word, never executed).
-                mem.Bytes[pc + (uint)(len + i)] = 0x03;
+                bytes[pc + (uint)(len + i)] = 0x03;
             }
-            SeedRam(mem, initial);
+
+            SeedRam(bytes, initial);
+            return pc;
+        }
+
+        /// <summary>
+        /// Runs one golden vector on the shared, already-booted engine.
+        /// </summary>
+        /// <param name="v">
+        /// The recorded case.
+        /// </param>
+        /// <param name="cpu">
+        /// The processor. Its registers hold the result.
+        /// </param>
+        /// <param name="mem">
+        /// The memory. It is cleared first.
+        /// </param>
+        /// <param name="bootState">
+        /// The state of the microprogram in IDLE.
+        /// </param>
+        /// <param name="grantPia">
+        /// Whether privileged instructions are allowed.
+        /// </param>
+        /// <param name="p">
+        /// The address of the instruction that comes next, or of the one that trapped.
+        /// </param>
+        /// <returns>
+        /// Null, or why the case did not run to its end.
+        /// </returns>
+        internal static string? RunCase(JsonElement v, CpuND500UC cpu, ArrayMicroMemory mem, in CpuState bootState, bool grantPia, out uint p)
+        {
+            p = 0;
+            uint pc = LoadMemory(v, mem.Bytes);
+            JsonElement iRegs = v.GetProperty("initial").TryGetProperty("regs", out JsonElement ir) ? ir : default;
 
             // ---- restore the post-boot microengine state + seed registers ----
             cpu.State = bootState;
@@ -521,7 +561,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
             // ---- the real dispatch sequence + run ----
             long target = cpu.Prefetch.InstructionsCompleted + maxInstr;
+            long handedOver = 0;
             long trapsBefore = cpu.ExecCount[CpuND500UC.TrapForcedEntry];
+            long trapsAtEnd = trapsBefore;
+            bool atHandOver = false;
             try
             {
                 cpu.State.Mpc = DispatchEntry;          // 011377 DP:=P / 011400 PRF,START / 011401 JMPMAP
@@ -529,9 +572,23 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 cpu.Tick();
                 cpu.Tick();
                 int guard = 0;
-                while (cpu.Prefetch.InstructionsCompleted < target)
+                while (cpu.Prefetch.InstructionsCompleted + handedOver < target)
                 {
+                    bool handsOver = HandsOver(cpu);
                     cpu.Tick();
+                    atHandOver = handsOver && !cpu.State.JmpmapStalled;
+                    if (atHandOver)
+                    {
+                        // The trap routine starts the handler in the same way (011630B). That is not the end of an instruction.
+                        long traps = cpu.ExecCount[CpuND500UC.TrapForcedEntry];
+                        if (traps == trapsAtEnd)
+                        {
+                            handedOver++;
+                        }
+
+                        trapsAtEnd = traps;
+                    }
+
                     // A trap of the instruction: the microprogram set the bit and the trap entry
                     // word has run, reached by a jump or forced. The trap routine after it has not
                     // cleared the bit yet. The illegal code word 000453B has its own answer below.
@@ -544,7 +601,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                             cpu.Tick();
                             if (++guard > GuardTicksPerInstruction * maxInstr)
                             {
-                                return (Bucket.NotFound, $"the trap routine did not put P back (parked at CS {Convert.ToString(cpu.State.Mpc, 8)}B)");
+                                return $"the trap routine did not put P back (parked at CS {Convert.ToString(cpu.State.Mpc, 8)}B)";
                             }
                         }
 
@@ -560,18 +617,30 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                     // turned every taken-branch family from 36/36 match into
                     // 36/36 unsupported.
                     if (cpu.State.Mpc == IllegalSpinEntry
-                        && cpu.Prefetch.InstructionsCompleted < target)
+                        && cpu.Prefetch.InstructionsCompleted + handedOver < target)
                     {
-                        return (Bucket.NotFound, "illegal-instruction spin at 000453B (opcode unmapped or undefined)");
+                        return "illegal-instruction spin at 000453B (opcode unmapped or undefined)";
                     }
                     if (++guard > GuardTicksPerInstruction * maxInstr)
                     {
-                        return (Bucket.NotFound,
-                            $"did not retire within {GuardTicksPerInstruction * maxInstr} ticks (parked at CS {Convert.ToString(cpu.State.Mpc, 8)}B)");
+                        return $"did not retire within {GuardTicksPerInstruction * maxInstr} ticks (parked at CS {Convert.ToString(cpu.State.Mpc, 8)}B)";
+                    }
+                }
+
+                // A trap that is switched on comes in the word after the instruction. The case ends where the handler starts. Without a table of
+                // handlers (THA is 0) the process would stop, and the case ends with its instruction.
+                while ((r.S1 & r.Te) != 0 && r.Al[7] != 0 && !atHandOver)
+                {
+                    bool handsOver = HandsOver(cpu);
+                    cpu.Tick();
+                    atHandOver = handsOver && !cpu.State.JmpmapStalled;
+                    if (++guard > GuardTicksPerInstruction * (maxInstr + 1))
+                    {
+                        return $"the trap routine did not start the handler (parked at CS {Convert.ToString(cpu.State.Mpc, 8)}B)";
                     }
                 }
             }
-            catch (Exception ex) when (cpu.Prefetch.InstructionsCompleted >= target)
+            catch (Exception ex) when (cpu.Prefetch.InstructionsCompleted + handedOver >= target)
             {
                 // The FINAL instruction retired; the throw came from the same
                 // word's boundary decode of the NEXT instruction (e.g. a taken
@@ -583,8 +652,28 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             catch (Exception ex)
             {
                 string msg = ex.Message.Length > 90 ? ex.Message.Substring(0, 90) : ex.Message;
-                return (Bucket.NotFound, $"{ex.GetType().Name}: {msg}");
+                return $"{ex.GetType().Name}: {msg}";
             }
+
+            // P is the address of the instruction that started last, except between CALL and its entry instruction, and between a trap and the
+            // first instruction of the handler: PRF,PCONT does not clock P, and the address is still in DP.
+            p = atHandOver ? r.Dp : r.P;
+            return null;
+        }
+
+        /// <summary>
+        /// Runs one golden vector and compares the result with the recorded final state.
+        /// </summary>
+        private static (Bucket bucket, string detail) RunVector(JsonElement v, CpuND500UC cpu,
+            ArrayMicroMemory mem, in CpuState bootState, bool grantPia)
+        {
+            string? stopped = RunCase(v, cpu, mem, in bootState, grantPia, out uint p);
+            if (stopped != null)
+            {
+                return (Bucket.NotFound, stopped);
+            }
+
+            Registers r = cpu.Regs;
 
             // ---- diff against the golden final ----
             JsonElement final = v.GetProperty("final");
@@ -605,7 +694,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                     DiffReg(diff, fRegs, $"a{i + 1}", r.Am[i]);
                     DiffReg(diff, fRegs, $"e{i + 1}", r.Al[i]);
                 }
-                DiffReg(diff, fRegs, "pc", r.P);        // decode-at-EOP lands P on the functional PC
+                DiffReg(diff, fRegs, "pc", p);          // decode-at-EOP lands P on the functional PC
                 DiffReg(diff, fRegs, "b", r.B);
                 DiffReg(diff, fRegs, "r", r.R);
                 DiffReg(diff, fRegs, "l", r.L);
@@ -631,6 +720,25 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             DiffRam(diff, mem, final);
 
             return diff.Length == 0 ? (Bucket.Match, "") : (Bucket.Diverge, diff.ToString());
+        }
+
+        /// <summary>
+        /// Whether the next word ends an instruction by starting the next one without PRF,EOP.
+        /// </summary>
+        /// <remarks>
+        /// CALL and CALLG do that. Their last word (002347B) is <c>JMPMAP PRF,PCONT</c>: the entry instruction runs at once, with no
+        /// interrupt taken in between, and the counter of completed instructions counts the two as one.
+        /// </remarks>
+        /// <param name="cpu">
+        /// The processor.
+        /// </param>
+        /// <returns>
+        /// True for such a word.
+        /// </returns>
+        private static bool HandsOver(CpuND500UC cpu)
+        {
+            ref readonly Microword word = ref cpu.Cache.Words[cpu.State.Mpc];
+            return word.SeqTrue == Sequencer.CodeJmpMap && word.Prf == PrefetchContinue;
         }
 
         private static (Bucket Bucket, string Detail) RunRecord(string json)
@@ -678,7 +786,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// <summary>Seeds initial RAM cells - [address, value] pairs; the width
         /// heuristic mirrors the generator's ND500OpcodeTester.ApplyState
         /// (big-endian; same rule as the ND5000 sweep's SeedRam).</summary>
-        private static void SeedRam(ArrayMicroMemory mem, JsonElement state)
+        private static void SeedRam(byte[] bytes, JsonElement state)
         {
             if (!state.TryGetProperty("ram", out JsonElement ram) || ram.ValueKind != JsonValueKind.Array)
             {
@@ -696,15 +804,15 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 long val = cell[1].GetInt64();
                 if (val >= -128 && val <= 255)
                 {
-                    mem.Write(addr, 1, (uint)(val & 0xFF));
+                    bytes[addr] = (byte)val;
                 }
                 else if (val >= -32768 && val <= 65535)
                 {
-                    mem.Write(addr, 2, (uint)(val & 0xFFFF));
+                    System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan((int)addr), (ushort)val);
                 }
                 else
                 {
-                    mem.Write(addr, 4, (uint)val);
+                    System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan((int)addr), (uint)val);
                 }
             }
         }
