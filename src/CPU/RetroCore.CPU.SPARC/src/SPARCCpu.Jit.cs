@@ -39,7 +39,7 @@ public partial class SPARCCpu
             if (value)
             {
 #if !CYCLE_ACCURATE
-                _jit = SparcJit.TryCreate(ref _regs.State);
+                _jit = SparcJit.TryCreate(ref _regs.State, CodeMemory);
 #endif
                 return;
             }
@@ -47,6 +47,11 @@ public partial class SPARCCpu
             _jit = null;
         }
     }
+
+    /// <summary>
+    /// Asks the computer for the memory generated code goes to. A test puts one here that refuses.
+    /// </summary>
+    internal SparcJit.CodeMemoryMaker CodeMemory = SparcJit.MakeCodeMemory;
 
     /// <summary>
     /// The generated code, for tests and measurements; null while it is off.

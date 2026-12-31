@@ -14,9 +14,10 @@
 
 ### Added: the SPARCstation 10 and 20 run generated code
 
-- On x86-64 Windows and Linux the CPU turns the SPARC instructions it runs often into x86-64 code. The machine runs
-  exactly as before, clock for clock. The option `jit` (`--jit=false`) switches it off; on other computers it changes
-  nothing.
+- On x86-64 Linux the CPU turns the SPARC instructions it runs often into x86-64 code. The machine runs exactly as
+  before, clock for clock. The option `jit` (`--jit=false`) switches it off.
+- On x86-64 Windows it is off until it has been tried there; `--jit=true` switches it on. On other computers the option
+  changes nothing.
 
 ### Added: sound on the LX, SPARCstation 10 and 20
 

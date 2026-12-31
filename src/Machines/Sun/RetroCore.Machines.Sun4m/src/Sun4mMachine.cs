@@ -7,6 +7,7 @@
 
 using System;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using RetroCore.Abstractions.Memory;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Cpu;
@@ -171,13 +172,34 @@ namespace RetroCore.Machines.Sun4m
 
         /// <summary>
         /// Name of the machine option of the SPARCstation 10 and 20 that switches the CPU's generated
-        /// code (<see cref="SPARCCpu.JitEnabled"/>) on or off (<c>--jit=true|false</c>).
+        /// code (<see cref="SPARCCpu.JitEnabled"/>) on or off (<c>--jit=auto|true|false</c>).
         /// </summary>
         public const string JitOption = "jit";
 
         // What the option says in the machine's list of options.
         internal const string JitDescription = "Run the CPU's instructions as generated x86-64 code, which is faster. The machine runs the same with it off. "
-            + "It works on x86-64 Windows and Linux; elsewhere the setting changes nothing.";
+            + "It works on x86-64 Linux and Windows; elsewhere the setting changes nothing. Automatic is on for Linux and off for Windows, where it has not been tried yet.";
+
+        internal const string JitValues = "auto|true|false";
+        internal const string JitLabels = "auto=Automatic|true=On|false=Off";
+        internal const string JitValueDescriptions = "auto=On for x86-64 Linux, off for every other system.";
+
+        /// <summary>
+        /// Whether <c>--jit=auto</c> means on.
+        /// </summary>
+        /// <param name="system">
+        /// The system the program runs on.
+        /// </param>
+        /// <returns>
+        /// True for Linux. False for Windows, where generated code can be switched on but nobody has tried
+        /// it, and for every other system, which has none.
+        /// </returns>
+        public static bool JitByDefault(OSPlatform system) => system == OSPlatform.Linux;
+
+        private static bool JitByDefaultHere()
+        {
+            return JitByDefault(OperatingSystem.IsLinux() ? OSPlatform.Linux : OperatingSystem.IsWindows() ? OSPlatform.Windows : OSPlatform.OSX);
+        }
 
         // ── SPARCstation 10 / 20 (SuperSPARC) physical map, PA bits 35:32 = bus space ──
         // No Sun document for the SS10 / SS20 board address map has been found. Each address
@@ -1151,7 +1173,7 @@ namespace RetroCore.Machines.Sun4m
                 _cpu.State.MemoryPath = this;
                 _cpu.State.FetchWindow = _superSparcCachePath!.FetchWindow;
                 _cpu.State.DataWindow = _superSparcCachePath.DataWindow;
-                _cpu.JitEnabled = true;
+                _cpu.JitEnabled = JitByDefaultHere();
                 // Every one of the 16 spaces PA[35:32] can name: a space with nothing built in it
                 // must not answer 0xFF either.
                 for (int space = 0; space < 16; space++)
@@ -2838,7 +2860,7 @@ namespace RetroCore.Machines.Sun4m
             }
         }
 
-        // SS10 / SS20: the option --jit=true|false. Where the computer cannot run generated code, "true"
+        // SS10 / SS20: the option --jit=auto|true|false. Where the computer cannot run generated code, "true"
         // changes nothing: the machine is the same, only slower.
         private void ConfigureJit(string[] args)
         {
@@ -2847,9 +2869,10 @@ namespace RetroCore.Machines.Sun4m
             {
                 if (!args[i].StartsWith(Prefix, StringComparison.OrdinalIgnoreCase)) continue;
                 string value = args[i].Substring(Prefix.Length).Trim();
-                if (string.Equals(value, "true", StringComparison.OrdinalIgnoreCase)) _cpu.JitEnabled = true;
+                if (string.Equals(value, "auto", StringComparison.OrdinalIgnoreCase)) _cpu.JitEnabled = JitByDefaultHere();
+                else if (string.Equals(value, "true", StringComparison.OrdinalIgnoreCase)) _cpu.JitEnabled = true;
                 else if (string.Equals(value, "false", StringComparison.OrdinalIgnoreCase)) _cpu.JitEnabled = false;
-                else throw new ArgumentException("sun4m: " + JitOption + " must be true or false, not '" + value + "'.");
+                else throw new ArgumentException("sun4m: " + JitOption + " must be auto, true or false, not '" + value + "'.");
             }
         }
 

@@ -39,11 +39,50 @@ public class JitSideBySideTests
         Assert.That(byGeneratedCode, Is.GreaterThan(all / 4), $"instructions run as generated code, of {all}");
     }
 
+    /// <summary>
+    /// A computer that gives no memory for code: the CPU says so by staying at false, and runs the same
+    /// programs to the same end with its own routines. The kinds are those the code memory gives on Linux
+    /// and Windows, and the runtime when it has no memory.
+    /// </summary>
+    /// <param name="kind">
+    /// The exception of the refusal.
+    /// </param>
+    [TestCase(typeof(InvalidOperationException))]
+    [TestCase(typeof(OutOfMemoryException))]
+    [TestCase(typeof(System.IO.IOException))]
+    [TestCase(typeof(System.ComponentModel.Win32Exception))]
+    public void WithoutMemoryForCode_ProgramsAreTheSame(Type kind)
+    {
+        int asked = 0;
+        for (int seed = 0; seed < 10; seed++)
+        {
+            using JitTestCpu refused = new JitTestCpu(generated: false);
+            refused.Cpu.CodeMemory = _ =>
+            {
+                asked++;
+                throw (Exception)Activator.CreateInstance(kind, "refused by the test")!;
+            };
+            refused.Cpu.JitEnabled = true;
+            Assert.That(refused.Cpu.JitEnabled, Is.False);
+            (long generated, long ran) = RunBoth(seed, refused);
+            Assert.That(ran, Is.GreaterThan(0));
+            Assert.That(generated, Is.Zero);
+            refused.Cpu.JitEnabled = false;
+        }
+        // Where no generated code is made at all, nobody asks for memory.
+        Assert.That(asked, Is.EqualTo(RetroCore.CPU.Jit.ExecutableMemory.IsSupported ? 10 : 0), "the memory was asked for");
+    }
+
     private static (long Generated, long Ran) RunBoth(int seed)
+    {
+        using JitTestCpu generated = new JitTestCpu(generated: true);
+        return RunBoth(seed, generated);
+    }
+
+    private static (long Generated, long Ran) RunBoth(int seed, JitTestCpu generated)
     {
         Random random = new Random(seed);
         using JitTestCpu plain = new JitTestCpu(generated: false);
-        using JitTestCpu generated = new JitTestCpu(generated: true);
         MakeMemory(random, plain.Words);
         plain.Words.CopyTo(generated.Words, 0);
         uint[] registers = new uint[136];

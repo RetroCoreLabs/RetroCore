@@ -106,17 +106,42 @@ internal sealed unsafe class SparcJit : IDisposable
     }
 
     /// <summary>
+    /// Asks the computer for memory that code can run from.
+    /// </summary>
+    /// <param name="bytes">
+    /// How much of it.
+    /// </param>
+    /// <returns>
+    /// The memory. A computer that refuses it gives an exception.
+    /// </returns>
+    public delegate ExecutableMemory CodeMemoryMaker(int bytes);
+
+    /// <summary>
+    /// The maker every machine uses.
+    /// </summary>
+    /// <param name="bytes">
+    /// How much of it.
+    /// </param>
+    /// <returns>
+    /// The memory.
+    /// </returns>
+    public static ExecutableMemory MakeCodeMemory(int bytes) => new ExecutableMemory(bytes);
+
+    /// <summary>
     /// Creates the generated code's parts for a CPU.
     /// </summary>
     /// <param name="state">
     /// The CPU state, with its windows set.
+    /// </param>
+    /// <param name="makeMemory">
+    /// Where the memory for the code comes from.
     /// </param>
     /// <returns>
     /// The parts, or null when this computer or this machine cannot run generated code: not x86-64
     /// Windows or Linux, the host gives no memory for code, or the CPU has no windows on caches. The
     /// CPU then runs everything with its own routines.
     /// </returns>
-    public static SparcJit? TryCreate(ref CpuState state)
+    public static SparcJit? TryCreate(ref CpuState state, CodeMemoryMaker makeMemory)
     {
         InstructionWindow? fetch = state.FetchWindow;
         DataWindow? data = state.DataWindow;
@@ -130,7 +155,7 @@ internal sealed unsafe class SparcJit : IDisposable
         ExecutableMemory code;
         try
         {
-            code = new ExecutableMemory(CodeBytes);
+            code = makeMemory(CodeBytes);
         }
         catch (Exception refused) when (refused is InvalidOperationException or OutOfMemoryException or System.IO.IOException or System.ComponentModel.Win32Exception)
         {

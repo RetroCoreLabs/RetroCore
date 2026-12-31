@@ -132,7 +132,7 @@ the picture is updated.
 |-------------|-------------|-----------------------|---------|
 | `display`   | `1024x768`  | `1024x768 \| off`     | Framebuffer resolution / disable. |
 | `display` (SS10, SS20) | `cgsix` | `cgsix \| none` | The TurboGX+ card, or no screen. |
-| `jit` (SS10, SS20) | `true` | `true \| false` | Run the CPU's instructions as generated x86-64 code, on x86-64 Windows and Linux. The machine runs the same with it off, only slower. |
+| `jit` (SS10, SS20) | `auto` | `auto \| true \| false` | Run the CPU's instructions as generated x86-64 code. The machine runs the same with it off, only slower. `auto` is on for x86-64 Linux and off for Windows, where it has not been tried yet; `true` switches it on there. macOS, ARM64 and a computer that gives no memory for code always run without it. |
 | `ram`       | `32`        | `16 \| 32 \| 64 \| 128 \| 256` | Main RAM in MB (FW_CFG_RAM_SIZE). |
 | `boot`      | `disk`      | `disk \| disk:a \| net \| cdrom` | OBP boot device hint (FW_CFG_BOOT_DEVICE). |
 | `prom-env`  | (repeatable)| `K=V`                 | Extra OpenBoot env vars written into the NVRAM CHRP system partition. |

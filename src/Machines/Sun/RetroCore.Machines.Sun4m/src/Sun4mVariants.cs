@@ -162,7 +162,7 @@ namespace RetroCore.Machines.Sun4m
     [MachineOption(Name = SunSbusScreenSlots.Slot3, Default = SunSbusScreenSlots.EmptyValue, Values = SunSbusScreenSlots.Values,
         ValueLabels = SunSbusScreenSlots.ValueLabels, ValueDescriptions = SunSbusScreenSlots.ValueDescriptions,
         Description = SunSbusScreenSlots.Description)]
-    [MachineOption(Name = JitOption, Kind = MachineOptionKind.Bool, Default = "true",
+    [MachineOption(Name = JitOption, Default = "auto", Values = JitValues, ValueLabels = JitLabels, ValueDescriptions = JitValueDescriptions,
         Description = JitDescription)]
     [MediaDirectory(MachineMediaType.OpticalDisks, "CD", "Sun-4m SCSI CD-ROM images (.iso)")]
     public sealed class Sun4mSS10Machine : Sun4mMachine, IPointerInputMachine, IMultiDisplayMachine, IAudioMachine, IAudioPortsMachine
@@ -251,7 +251,7 @@ namespace RetroCore.Machines.Sun4m
     [MachineOption(Name = SunSbusScreenSlots.Slot3, Default = SunSbusScreenSlots.EmptyValue, Values = SunSbusScreenSlots.Values,
         ValueLabels = SunSbusScreenSlots.ValueLabels, ValueDescriptions = SunSbusScreenSlots.ValueDescriptions,
         Description = SunSbusScreenSlots.Description)]
-    [MachineOption(Name = JitOption, Kind = MachineOptionKind.Bool, Default = "true",
+    [MachineOption(Name = JitOption, Default = "auto", Values = JitValues, ValueLabels = JitLabels, ValueDescriptions = JitValueDescriptions,
         Description = JitDescription)]
     [MediaDirectory(MachineMediaType.OpticalDisks, "CD", "Sun-4m SCSI CD-ROM images (.iso)")]
     public sealed class Sun4mSS20Machine : Sun4mMachine, IPointerInputMachine, IMultiDisplayMachine, IAudioMachine, IAudioPortsMachine

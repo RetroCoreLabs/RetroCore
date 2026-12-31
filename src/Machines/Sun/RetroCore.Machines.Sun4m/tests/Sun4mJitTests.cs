@@ -7,11 +7,13 @@
 
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using NUnit.Framework;
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Diagnostics;
 using RetroCore.Abstractions.Input;
+using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Memory;
 using RetroCore.Abstractions.Storage;
 using RetroCore.CPU.Jit;
@@ -47,12 +49,36 @@ namespace RetroCore.Machines.Sun4m.Tests
             if (Directory.Exists(_folder)) Directory.Delete(_folder, recursive: true);
         }
 
+        [TestCase("LINUX", true)]
+        [TestCase("WINDOWS", false)]
+        [TestCase("OSX", false)]
+        [TestCase("FREEBSD", false)]
+        public void GeneratedCode_IsOnByDefault_OnLinuxOnly(string system, bool on)
+        {
+            Assert.That(Sun4mMachine.JitByDefault(OSPlatform.Create(system)), Is.EqualTo(on));
+        }
+
+        [Test]
+        public void TheOption_StandsAtAutomatic([Values(typeof(Sun4mSS10Machine), typeof(Sun4mSS20Machine))] Type model)
+        {
+            MachineOptionAttribute[] options = (MachineOptionAttribute[])Attribute.GetCustomAttributes(model, typeof(MachineOptionAttribute), inherit: false);
+            MachineOptionAttribute? jit = Array.Find(options, option => option.Name == Sun4mMachine.JitOption);
+            Assert.That(jit, Is.Not.Null);
+            Assert.That(jit!.Default, Is.EqualTo("auto"));
+            Assert.That(jit.Values.Split('|'), Is.EqualTo(new[] { "auto", "true", "false" }));
+        }
+
         [TestCase("ss10")]
         [TestCase("ss20")]
-        public void TheOption_SwitchesGeneratedCode_WhichIsOnByDefault(string model)
+        public void TheOption_SwitchesGeneratedCode_WhichIsOnByDefaultOnLinux(string model)
         {
             Sun4mMachine machine = new Sun4mMachine(model, new byte[512 * 1024]);
-            Assert.That(machine.Sparc.JitEnabled, Is.True);
+            bool byDefault = OperatingSystem.IsLinux();
+            Assert.That(machine.Sparc.JitEnabled, Is.EqualTo(byDefault));
+            machine.ConfigureFromArgs(new[] { "--jit=" + (byDefault ? "false" : "true") });
+            Assert.That(machine.Sparc.JitEnabled, Is.EqualTo(!byDefault));
+            machine.ConfigureFromArgs(new[] { "--jit=auto" });
+            Assert.That(machine.Sparc.JitEnabled, Is.EqualTo(byDefault));
             machine.ConfigureFromArgs(new[] { "--jit=false" });
             Assert.That(machine.Sparc.JitEnabled, Is.False);
             machine.ConfigureFromArgs(new[] { "--jit=TRUE" });
@@ -221,6 +247,7 @@ namespace RetroCore.Machines.Sun4m.Tests
                 while (second != DateTime.Now.Second);
                 Plain.SccConsole.OnChannelATransmit += value => _text.Append((char)(value & 0x7F));
                 Plain.ConfigureFromArgs(new[] { "--jit=false" });
+                Generated.ConfigureFromArgs(new[] { "--jit=true" });     // off by default on Windows
                 Plain.Reset();
                 Generated.Reset();
             }
