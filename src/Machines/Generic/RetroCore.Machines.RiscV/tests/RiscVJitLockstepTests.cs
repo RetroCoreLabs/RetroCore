@@ -37,7 +37,7 @@ namespace RetroCore.Machines.RiscV.Tests;
 /// </para>
 /// </remarks>
 [TestFixture]
-[Explicit("Two machines in lockstep: the xv6 boot takes about 10 seconds, the desktop boot's first 2 billion instructions several minutes. Run by name: dotnet test --filter FullyQualifiedName~RiscVJitLockstepTests")]
+[Explicit("Two machines in lockstep: FreeRTOS, NuttX and the xv6 boot take from seconds to a minute, the desktop boot's first 2 billion instructions several minutes. Run by name: dotnet test --filter FullyQualifiedName~RiscVJitLockstepTests")]
 public class RiscVJitLockstepTests
 {
     private const int Slice = 10_000;
@@ -61,6 +61,41 @@ public class RiscVJitLockstepTests
         Assert.That(File.Exists(kernel), Is.True, "image missing: " + kernel + " - run src/eng/scripts/riscv/build-guests.ps1 -Only xv6");
         Assert.That(File.Exists(fileSystem), Is.True, "image missing: " + fileSystem + " - run src/eng/scripts/riscv/build-guests.ps1 -Only xv6");
         Lockstep(new RiscV64Xv6Machine(), new RiscV64Xv6Machine(), 600_000_000);
+    }
+
+    /// <summary>
+    /// FreeRTOS on the 32-bit machine: two tasks, a queue and the timer interrupt, for ten seconds of machine time.
+    /// </summary>
+    /// <param name="threshold">
+    /// How often a block must be entered before it is translated: at once, or as a user has it.
+    /// </param>
+    [TestCase(1u)]
+    [TestCase(1000u)]
+    public void FreeRtos_SameWithTheJitOnAsOff(uint threshold)
+    {
+        string demo = RiscV32RtosMachine.DemoPath();
+        Assert.That(File.Exists(demo), Is.True, "image missing: " + demo + " - run src/eng/scripts/riscv/build-guests.sh --only freertos");
+        string printed = Lockstep(new RiscV32RtosMachine(), new RiscV32RtosMachine(), 100_000_000, threshold);
+        Assert.That(printed, Does.StartWith("Hello FreeRTOS!\n0: Tx: Transfer1\n0: Rx: Blink1\n0: Tx: Transfer2\n0: Rx: Blink2\n0: Tx: Transfer1\n"));
+    }
+
+    /// <summary>
+    /// NuttX on the 64-bit machine: start to the prompt, then commands typed at the same instruction on both.
+    /// </summary>
+    /// <param name="threshold">
+    /// How often a block must be entered before it is translated: at once, or as a user has it.
+    /// </param>
+    [TestCase(1u)]
+    [TestCase(1000u)]
+    public void Nuttx_SameWithTheJitOnAsOff(uint threshold)
+    {
+        string kernel = RiscV64NuttxMachine.KernelPath();
+        Assert.That(File.Exists(kernel), Is.True, "image missing: " + kernel + " - run src/eng/scripts/riscv/build-guests.sh --only nuttx");
+        string printed = Lockstep(new RiscV64NuttxMachine(), new RiscV64NuttxMachine(), 4_000_000_000, threshold,
+            "uname -a", "ls /dev", "ps", "free", "sleep 1", "getprime", "echo done");
+        Assert.That(printed, Does.Contain("NuttX 13.1.0"));
+        Assert.That(printed, Does.Contain("\r\n ttyS0\r\n"));
+        Assert.That(printed, Does.Contain("echo done\r\ndone\r\n"), "every command was answered");
     }
 
     /// <summary>
@@ -108,15 +143,22 @@ public class RiscVJitLockstepTests
         return machine;
     }
 
-    // Runs both machines slice by slice and fails at the first slice after which they differ.
-    private static void Lockstep(RiscVVirt off, RiscVVirt on, long instructions)
+    // Runs both machines slice by slice and fails at the first slice after which they differ. The lines are
+    // typed one by one, each when the machine stands at NuttX' prompt. Returns what the machines printed.
+    private static string Lockstep(RiscVVirt off, RiscVVirt on, long instructions, uint threshold = 1, params string[] lines)
     {
         if (!RetroCore.NativeCode.ExecutableMemory.IsSupported) Assert.Fail("the JIT runs only on x86-64 Windows and Linux; this host is neither");
         off.ConfigureFromArgs(new[] { Entropy, RtcBase });
         on.ConfigureFromArgs(new[] { Entropy, RtcBase });
         Assert.That(on.DeviceTree.SequenceEqual(off.DeviceTree), Is.True, "both machines boot with the same device tree");
         on.RiscVCpu.Use(new CpuOptions { Jit = CpuJit.On });
-        on.RiscVCpu.JitThreshold = 1;
+        on.RiscVCpu.JitThreshold = threshold;
+        StringBuilder printedOff = new StringBuilder();
+        StringBuilder printedOn = new StringBuilder();
+        off.PrimaryConsole.OnByteOutput += b => printedOff.Append((char)b);
+        on.PrimaryConsole.OnByteOutput += b => printedOn.Append((char)b);
+        int typed = 0;
+        int typedAt = -1;
 
         long executed = 0;
         long slices = 0;
@@ -132,12 +174,32 @@ public class RiscVJitLockstepTests
             string differences = Differences(off, on, full);
             Assert.That(differences, Is.Empty, $"{where} ({(full ? "full" : "registers")} compare): JIT off and JIT on differ:\n{differences}");
             Assert.That(on.PoweredOff, Is.EqualTo(off.PoweredOff), $"{where}: one machine powered off and the other did not");
+            Assert.That(printedOn.Length, Is.EqualTo(printedOff.Length), $"{where}: one machine printed more than the other");
+            if (typed < lines.Length && printedOff.Length > typedAt && printedOff.ToString().EndsWith("nsh> \u001b[K", StringComparison.Ordinal))
+            {
+                Type(off, lines[typed]);
+                Type(on, lines[typed]);
+                typed++;
+                typedAt = printedOff.Length;
+            }
         }
+        Assert.That(printedOn.ToString(), Is.EqualTo(printedOff.ToString()), "what the two machines printed");
         string last = Differences(off, on, true);
         Assert.That(last, Is.Empty, $"at the end, after {executed} instructions: JIT off and JIT on differ:\n{last}");
-        TestContext.Out.WriteLine($"{executed} instructions in {slices} slices, the same on both; JIT on: {on.RiscVCpu.JitBlocksMade} blocks made, {on.RiscVCpu.JitBlockCalls} calls, {on.RiscVCpu.JitSteps} instructions run in generated code");
+        // A processor that waits for an interrupt uses clocks and runs no instruction.
+        TestContext.Out.WriteLine($"{executed} clocks in {slices} slices with {off.RiscVCpu.State.TotalInstructionsExecuted} instructions, the same on both; JIT on: {on.RiscVCpu.JitBlocksMade} blocks made, {on.RiscVCpu.JitBlockCalls} calls, {on.RiscVCpu.JitSteps} instructions run in generated code");
         Assert.That(on.RiscVCpu.JitBlockCalls, Is.GreaterThan(0), "no generated block was called");
         Assert.That(on.RiscVCpu.JitSteps, Is.GreaterThan(0), "generated code ran no instruction, so nothing translated was compared");
+        return printedOff.ToString();
+    }
+
+    private static void Type(RiscVVirt machine, string line)
+    {
+        for (int i = 0; i <= line.Length; i++)
+        {
+            byte key = i < line.Length ? (byte)line[i] : (byte)'\r';
+            Assert.That(machine.PrimaryConsole.TryWriteByte(key), Is.True, "the console took " + line);
+        }
     }
 
     // What differs between the two harts, one line each; empty when nothing does. With full, every
