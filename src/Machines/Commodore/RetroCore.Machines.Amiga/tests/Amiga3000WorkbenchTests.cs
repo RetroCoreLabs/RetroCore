@@ -64,6 +64,8 @@ namespace RetroCore.Machines.Amiga.Tests
             OsTestReport.Current!.SaveScreen(machine.Display, "after 15 seconds");
             TestContext.Out.WriteLine($"PC {machine.Processor.State.PC:X8}");
             Assert.That(Amiga500WorkbenchTests.OtherDots(machine, Amiga500WorkbenchTests.s_iconsInWindow), Is.GreaterThan(200));
+            // Commodore's Unix looks at this too, and does not start when the 68030 is taken for a 68020.
+            Assert.That(KickstartMemory.ProcessorFlags(machine), Is.EqualTo(0x37), "a 68030 with a 68882");
         }
 
         private static void AssertWorkbench(Amiga3000Machine machine, string title)
