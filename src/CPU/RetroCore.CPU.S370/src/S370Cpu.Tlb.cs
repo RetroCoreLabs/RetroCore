@@ -6,10 +6,8 @@
 //
 
 using System;
-using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using RetroCore.SystemBus;
 
 namespace RetroCore.CPU.S370
 {
@@ -36,9 +34,7 @@ namespace RetroCore.CPU.S370
     /// <para><b>Storage keys are not copied.</b> Each access looks at the key of its block, so SET
     /// STORAGE KEY, RESET REFERENCE BIT and the operator's keys need no clearing, and the reference
     /// and change bits are recorded on every access.</para>
-    /// <para><b>The direct way</b> to storage is open while nothing on the bus has to see the
-    /// accesses (<see cref="DirectMemoryWindow"/>): no watch, no panel sample, nothing laid over
-    /// main storage. Otherwise the same accesses go through the bus.</para>
+    /// <para><b>Storage itself</b> is reached over the bus for every fetch and store.</para>
     /// </remarks>
     public sealed partial class S370Cpu
     {
@@ -83,15 +79,6 @@ namespace RetroCore.CPU.S370
 
         /// <summary>The control-register values of <see cref="_translatedSpace"/>.</summary>
         private ulong _translatedControls;
-
-        /// <summary>Main storage on the bus, or null when the bus has no plain memory at address 0.</summary>
-        private DirectMemoryWindow? _window;
-
-        // The direct way the bus gave, also while a debugger watches the data and _window is closed.
-        private DirectMemoryWindow? _storageWindow;
-
-        /// <summary>Main storage while the direct way is open, else null.</summary>
-        private byte[]? _ram;
 
         /// <summary>The tag of the block instructions are fetched from; zero for none.</summary>
         private uint _fetchTag;
@@ -173,32 +160,6 @@ namespace RetroCore.CPU.S370
             _nextKnownSpace = (_nextKnownSpace + 1) % KnownSpaces;
         }
 
-        /// <summary>Open the direct way to main storage, when the bus has plain memory for all of it.</summary>
-        private void OpenDirectStorage()
-        {
-            _storageWindow = _bus.TryOpenDirectWindow(0, _storageSize);
-            UseStorageWindow();
-            BeginSteps();
-        }
-
-        // BeginSteps takes _window up at the next instruction.
-        private void UseStorageWindow() => _window = _dataWatcher == null ? _storageWindow : null;
-
-        /// <summary>What may have changed from outside since the last instruction: the direct way, the registers.</summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private void BeginSteps()
-        {
-            DirectMemoryWindow? window = _window;
-            byte[]? ram = window != null ? window.Data : null;
-            if (!ReferenceEquals(ram, _ram))
-            {
-                _ram = ram;
-                _fetchTag = 0;
-            }
-
-            SelectSpace();
-        }
-
         /// <summary>
         /// The absolute address of a logical (or real) address, from the buffer or the tables.
         /// </summary>
@@ -260,23 +221,25 @@ namespace RetroCore.CPU.S370
         }
 
         /// <summary>
-        /// Main storage under an operand that lies in one block, after the same checks, for a loop
-        /// over its bytes. Null when the checked way has to be taken.
+        /// The absolute address of an operand that lies in one block, after the same checks, for a loop
+        /// over its bytes with <see cref="Storage"/>.
         /// </summary>
         /// <param name="address">First byte.</param>
         /// <param name="length">Length in bytes, 1 or more.</param>
         /// <param name="store">True for a store.</param>
-        /// <returns>The first byte, or a null reference.</returns>
-        internal ref byte OperandBytes(uint address, uint length, bool store)
+        /// <param name="absolute">The absolute address.</param>
+        /// <returns>False when the checked way has to be taken: a check failed, or a debugger or program-event
+        /// recording has to be told the logical address of each byte.</returns>
+        internal bool OperandInOneBlock(uint address, uint length, bool store, out uint absolute)
         {
-            byte[]? ram = _ram;
-            if (ram == null || (store && _perRecording) || !TryOperand(address, length, store, out uint absolute))
-            {
-                return ref Unsafe.NullRef<byte>();
-            }
-
-            return ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(ram), (nint)absolute);
+            absolute = 0;
+            return _dataWatcher == null && !(store && _perRecording) && TryOperand(address, length, store, out absolute);
         }
+
+        /// <summary>
+        /// The bus, for the absolute addresses <see cref="OperandInOneBlock"/> gives.
+        /// </summary>
+        internal RetroCore.SystemBus.SystemBus Storage => _bus;
 
         /// <summary>Fetch a word operand: the checks of <see cref="CheckOperand"/>, then the read.</summary>
         /// <param name="address">Its address, 24 bits.</param>
@@ -285,10 +248,9 @@ namespace RetroCore.CPU.S370
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal bool Fetch32(uint address, out uint value)
         {
-            byte[]? ram = _ram;
-            if (ram != null && (address & 3) == 0 && TryOperand(address, 4, false, out uint absolute))
+            if (_dataWatcher == null && (address & 3) == 0 && TryOperand(address, 4, false, out uint absolute))
             {
-                value = BinaryPrimitives.ReverseEndianness(Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(ram), (nint)absolute)));
+                value = _bus.ReadMemory32(absolute);
                 return true;
             }
 
@@ -302,10 +264,9 @@ namespace RetroCore.CPU.S370
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal bool Fetch16(uint address, out ushort value)
         {
-            byte[]? ram = _ram;
-            if (ram != null && (address & 1) == 0 && TryOperand(address, 2, false, out uint absolute))
+            if (_dataWatcher == null && (address & 1) == 0 && TryOperand(address, 2, false, out uint absolute))
             {
-                value = BinaryPrimitives.ReverseEndianness(Unsafe.ReadUnaligned<ushort>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(ram), (nint)absolute)));
+                value = _bus.ReadMemory16(absolute);
                 return true;
             }
 
@@ -319,10 +280,9 @@ namespace RetroCore.CPU.S370
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal bool Fetch8(uint address, out byte value)
         {
-            byte[]? ram = _ram;
-            if (ram != null && TryOperand(address, 1, false, out uint absolute))
+            if (_dataWatcher == null && TryOperand(address, 1, false, out uint absolute))
             {
-                value = Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(ram), (nint)absolute);
+                value = _bus.ReadMemory(absolute);
                 return true;
             }
 
@@ -335,10 +295,9 @@ namespace RetroCore.CPU.S370
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal void Store32(uint address, uint value)
         {
-            byte[]? ram = _ram;
-            if (ram != null && (address & 3) == 0 && !_perRecording && TryOperand(address, 4, true, out uint absolute))
+            if (_dataWatcher == null && (address & 3) == 0 && !_perRecording && TryOperand(address, 4, true, out uint absolute))
             {
-                Unsafe.WriteUnaligned(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(ram), (nint)absolute), BinaryPrimitives.ReverseEndianness(value));
+                _bus.WriteMemory32(absolute, value);
                 return;
             }
 
@@ -351,10 +310,9 @@ namespace RetroCore.CPU.S370
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal void Store16(uint address, ushort value)
         {
-            byte[]? ram = _ram;
-            if (ram != null && (address & 1) == 0 && !_perRecording && TryOperand(address, 2, true, out uint absolute))
+            if (_dataWatcher == null && (address & 1) == 0 && !_perRecording && TryOperand(address, 2, true, out uint absolute))
             {
-                Unsafe.WriteUnaligned(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(ram), (nint)absolute), BinaryPrimitives.ReverseEndianness(value));
+                _bus.WriteMemory16(absolute, value);
                 return;
             }
 
@@ -367,10 +325,9 @@ namespace RetroCore.CPU.S370
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         internal void Store8(uint address, byte value)
         {
-            byte[]? ram = _ram;
-            if (ram != null && !_perRecording && TryOperand(address, 1, true, out uint absolute))
+            if (_dataWatcher == null && !_perRecording && TryOperand(address, 1, true, out uint absolute))
             {
-                Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(ram), (nint)absolute) = value;
+                _bus.WriteMemory(absolute, value);
                 return;
             }
 

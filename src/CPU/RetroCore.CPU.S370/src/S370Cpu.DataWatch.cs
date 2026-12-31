@@ -15,8 +15,7 @@ namespace RetroCore.CPU.S370
     /// The debugger's watch over the operands in storage.
     /// </summary>
     /// <remarks>
-    /// While somebody watches, the direct way to main storage is closed, so every operand goes over the bus, and there
-    /// each access is told. The direct way itself has nothing to test.
+    /// While somebody watches, every operand takes the slower routines of S370Cpu.Storage.cs, which tell each access.
     /// </remarks>
     public sealed partial class S370Cpu
     {
@@ -32,7 +31,6 @@ namespace RetroCore.CPU.S370
         public override bool WatchLogicalAccesses(MemoryAccessedHandler? handler)
         {
             _dataWatcher = handler;
-            UseStorageWindow();
             return true;
         }
 

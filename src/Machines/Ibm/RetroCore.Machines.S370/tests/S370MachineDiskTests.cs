@@ -276,9 +276,14 @@ namespace RetroCore.Machines.S370.Tests
             System370Machine m = NewMachine();
             m.ConfigureFromArgs(new[] { "--device1=3350:190:" + path, "--ipl-device=190" });
 
+            // The loading is an access of the CPU, so a listener on the bus hears it.
+            string heard = " ";
+            m.Bus.MemoryAccessed += (address, _, _, isWrite, _, _) => heard += (isWrite ? "W" : "R") + address + " ";
+
             m.PressLoadKey();
             m.Run(100_000);
 
+            Assert.That(heard, Does.Contain(" R0 R1 R2 R3 R4 R5 R6 R7 W2 W3 "));
             Assert.That(m.LoadIndicator, Is.False, "the load completed");
             Assert.That(Read16(m, 2), Is.EqualTo((ushort)0x0190), "BC-mode PSW: the I/O address stored at 2-3 (page 54)");
             Assert.That(m.S370.Registers.GetGeneral(1), Is.EqualTo(0x5Au), "the program ran");
@@ -303,9 +308,14 @@ namespace RetroCore.Machines.S370.Tests
             m.ConfigureFromArgs(new[] { "--device1=3350:190:" + path, "--ipl-device=190" });
             m.MainStorage[185] = 0xA5;
 
+            // The loading is an access of the CPU, so a listener on the bus hears it.
+            string heard = " ";
+            m.Bus.MemoryAccessed += (address, _, _, isWrite, _, _) => heard += (isWrite ? "W" : "R") + address + " ";
+
             m.PressLoadKey();
             m.Run(100_000);
 
+            Assert.That(heard, Does.Contain(" R0 R1 R2 R3 R4 R5 R6 R7 W185 W186 W187 "));
             Assert.That(m.LoadIndicator, Is.False, m.LoadFailure);
             Assert.That(m.MainStorage[185], Is.EqualTo((byte)0));
             Assert.That(Read16(m, 186), Is.EqualTo((ushort)0x0190));

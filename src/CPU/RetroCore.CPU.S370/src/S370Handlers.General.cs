@@ -316,22 +316,18 @@ namespace RetroCore.CPU.S370
             uint a1 = cpu.AddressBD1(i);
             uint a2 = cpu.AddressBD2(i);
             int any = 0;
-            ref byte second = ref cpu.OperandBytes(a2, len, false);
-            if (!Unsafe.IsNullRef(ref second))
+            if (cpu.OperandInOneBlock(a2, len, false, out uint second) && cpu.OperandInOneBlock(a1, len, true, out uint first))
             {
-                ref byte first = ref cpu.OperandBytes(a1, len, true);
-                if (!Unsafe.IsNullRef(ref first))
+                RetroCore.SystemBus.SystemBus bus = cpu.Storage;
+                for (uint n = 0; n < len; n++)
                 {
-                    for (uint n = 0; n < len; n++)
-                    {
-                        byte v = (byte)(Unsafe.Add(ref first, n) ^ Unsafe.Add(ref second, n));
-                        Unsafe.Add(ref first, n) = v;
-                        any |= v;
-                    }
-
-                    cpu.Registers.ConditionCode = any == 0 ? 0 : 1;
-                    return;
+                    byte v = (byte)(bus.ReadMemory(first + n) ^ bus.ReadMemory(second + n));
+                    bus.WriteMemory(first + n, v);
+                    any |= v;
                 }
+
+                cpu.Registers.ConditionCode = any == 0 ? 0 : 1;
+                return;
             }
 
             if (!cpu.CheckOperand(a2, len, 1, false) || !cpu.CheckOperand(a1, len, 1, true)) return;
@@ -371,15 +367,11 @@ namespace RetroCore.CPU.S370
             uint len = (uint)S370Fields.Byte1(i) + 1;
             uint a1 = cpu.AddressBD1(i);
             uint a2 = cpu.AddressBD2(i);
-            ref byte source = ref cpu.OperandBytes(a2, len, false);
-            if (!Unsafe.IsNullRef(ref source))
+            if (cpu.OperandInOneBlock(a2, len, false, out uint source) && cpu.OperandInOneBlock(a1, len, true, out uint target))
             {
-                ref byte target = ref cpu.OperandBytes(a1, len, true);
-                if (!Unsafe.IsNullRef(ref target))
-                {
-                    MoveBytes(ref target, ref source, len);
-                    return;
-                }
+                RetroCore.SystemBus.SystemBus bus = cpu.Storage;
+                for (uint n = 0; n < len; n++) bus.WriteMemory(target + n, bus.ReadMemory(source + n));
+                return;
             }
 
             if (!cpu.CheckOperand(a2, len, 1, false) || !cpu.CheckOperand(a1, len, 1, true)) return;
@@ -526,27 +518,6 @@ namespace RetroCore.CPU.S370
         }
 
         // ---------------------------------------------------------------- helpers
-
-        /// <summary>
-        /// Move bytes left to right, one at a time as the move instructions do (GA22-7000-4 page
-        /// 133: "When the operands overlap, the result is obtained as if the operands were
-        /// processed one byte at a time"); operands that do not overlap that way are moved at once.
-        /// </summary>
-        /// <param name="target">First byte of the first operand.</param>
-        /// <param name="source">First byte of the second operand.</param>
-        /// <param name="length">How many.</param>
-        private static void MoveBytes(ref byte target, ref byte source, uint length)
-        {
-            nint ahead = Unsafe.ByteOffset(ref source, ref target);
-            if (ahead > 0 && ahead < (nint)length)
-            {
-                for (uint n = 0; n < length; n++) Unsafe.Add(ref target, n) = Unsafe.Add(ref source, n);
-                return;
-            }
-
-            System.Runtime.InteropServices.MemoryMarshal.CreateReadOnlySpan(ref source, (int)length)
-                .CopyTo(System.Runtime.InteropServices.MemoryMarshal.CreateSpan(ref target, (int)length));
-        }
 
         /// <summary>
         /// Signed add into R1 with the condition code of ADD (page 117).
