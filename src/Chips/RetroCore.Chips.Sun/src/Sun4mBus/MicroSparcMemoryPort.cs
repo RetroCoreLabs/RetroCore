@@ -79,6 +79,8 @@ namespace RetroCore.Chips.Sun.Sun4mBus
                 MicroSparcMemoryAccess.InstructionFetch => _memory.ReadInstruction(address, cached: false),
                 MicroSparcMemoryAccess.InstructionFetchCached => _memory.ReadInstruction(address, cached: true),
                 MicroSparcMemoryAccess.Data => _memory.ReadData(address, cached: false),
+                MicroSparcMemoryAccess.TableWalk => throw WordsOnly(address),
+                MicroSparcMemoryAccess.Dma => _memory.ReadForDma(address),
                 _ => _memory.ReadData(address, cached: true),
             };
         }
@@ -181,6 +183,11 @@ namespace RetroCore.Chips.Sun.Sun4mBus
                 case MicroSparcMemoryAccess.DataCached:
                     _memory.WriteData(address, value, cached: true);
                     return;
+                case MicroSparcMemoryAccess.TableWalk:
+                    throw WordsOnly(address);
+                case MicroSparcMemoryAccess.Dma:
+                    _memory.WriteForDma(address, value);
+                    return;
                 default:
                     throw new InvalidOperationException($"{Name}: a write at PA 0x{address:X8} on the instruction fetch path.");
             }
@@ -215,12 +222,36 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         // A big-endian store of 2 or 4 bytes at an address aligned to its size.
         private void WriteAligned(uint address, int widthBytes, uint value)
         {
+            if (_access == MicroSparcMemoryAccess.TableWalk)
+            {
+                if (widthBytes != 4) throw WordsOnly(address);
+                _memory.WriteWordForTableWalk(address, value);
+                return;
+            }
+            if (_access == MicroSparcMemoryAccess.Dma)
+            {
+                for (int i = 0; i < widthBytes; i++)
+                {
+                    _memory.WriteForDma(address + (uint)i, (byte)(value >> (8 * (widthBytes - 1 - i))));
+                }
+                return;
+            }
             if (_access != MicroSparcMemoryAccess.Data && _access != MicroSparcMemoryAccess.DataCached)
             {
                 throw new InvalidOperationException($"{Name}: a write at PA 0x{address:X8} on the instruction fetch path.");
             }
             _memory.WriteData(address, widthBytes, value, cached: _access == MicroSparcMemoryAccess.DataCached);
         }
+
+        private uint ReadDma(uint address, int widthBytes)
+        {
+            uint value = 0;
+            for (int i = 0; i < widthBytes; i++) value = (value << 8) | _memory.ReadForDma(address + (uint)i);
+            return value;
+        }
+
+        private InvalidOperationException WordsOnly(uint address)
+            => new InvalidOperationException($"{Name}: a table walk at PA 0x{address:X8} that is not a whole word.");
 
         // A big-endian access of 2 or 4 bytes at an address aligned to its size.
         private uint ReadAligned(uint address, int widthBytes)
@@ -230,13 +261,15 @@ namespace RetroCore.Chips.Sun.Sun4mBus
                 MicroSparcMemoryAccess.InstructionFetch => _memory.ReadInstruction(address, widthBytes, cached: false),
                 MicroSparcMemoryAccess.InstructionFetchCached => _memory.ReadInstruction(address, widthBytes, cached: true),
                 MicroSparcMemoryAccess.Data => _memory.ReadData(address, widthBytes, cached: false),
+                MicroSparcMemoryAccess.TableWalk => widthBytes == 4 ? _memory.ReadWordForTableWalk(address) : throw WordsOnly(address),
+                MicroSparcMemoryAccess.Dma => ReadDma(address, widthBytes),
                 _ => _memory.ReadData(address, widthBytes, cached: true),
             };
         }
     }
 
     /// <summary>
-    /// The four kinds of CPU access to main memory.
+    /// The kinds of access to main memory.
     /// </summary>
     public enum MicroSparcMemoryAccess
     {
@@ -259,5 +292,15 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         /// A cacheable load or store.
         /// </summary>
         DataCached,
+
+        /// <summary>
+        /// A word the MMU or the IOMMU reads or writes in its tables; never cached.
+        /// </summary>
+        TableWalk,
+
+        /// <summary>
+        /// A byte an SBus master moves.
+        /// </summary>
+        Dma,
     }
 }

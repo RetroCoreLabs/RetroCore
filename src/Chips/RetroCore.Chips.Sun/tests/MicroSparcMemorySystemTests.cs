@@ -396,6 +396,31 @@ namespace RetroCore.Chips.Sun.Tests
         }
 
         /// <summary>
+        /// The table walks and the SBus masters have a port of their own, which keeps their rules: no cache
+        /// answers or is changed, and a walk moves whole words only.
+        /// </summary>
+        [Test]
+        public void ThePortsOfTableWalksAndDma_GoToMemoryPastTheCaches()
+        {
+            PutWord(0x1000u, 0x1122_3344u);
+            ReadDataWord(0x1000u, cached: true);
+            RetroCore.Abstractions.Chips.IMemoryDevice walk = new MicroSparcMemoryPort(_memory, MicroSparcMemoryAccess.TableWalk);
+            RetroCore.Abstractions.Chips.IMemoryDevice dma = new MicroSparcMemoryPort(_memory, MicroSparcMemoryAccess.Dma);
+
+            walk.Write32(0x1000u, 0x5566_7788u, true);
+            Assert.That(walk.Read32(0x1000u, true), Is.EqualTo(0x5566_7788u));
+            Assert.That(ReadDataWord(0x1000u, cached: true), Is.EqualTo(0x1122_3344u), "the line in the cache stays");
+            Assert.Throws<InvalidOperationException>(() => walk.ReadByte(0x1000u));
+            Assert.Throws<InvalidOperationException>(() => walk.Write16(0x1000u, 0, true));
+
+            dma.WriteByte(0x1001u, 0xAA);
+            dma.Write16(0x1002u, 0xBBCC, true);
+            Assert.That(dma.Read32(0x1000u, true), Is.EqualTo(0x55AA_BBCCu));
+            Assert.That(ReadDataWord(0x1000u, cached: true), Is.EqualTo(0x1122_3344u), "the line in the cache stays");
+            Assert.That(_memory.DmaWritesToCachedLines, Is.EqualTo(3));
+        }
+
+        /// <summary>
         /// A look through the memory port shows the byte the processor would read, and fills no cache
         /// line, drives nothing on the data bus and costs the processor no clocks.
         /// </summary>

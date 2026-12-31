@@ -205,12 +205,6 @@ namespace RetroCore.Machines.Sun4m
         private readonly MicroSparcMemoryDataBus _dataBus;
         private readonly MicroSparcMemorySystem _memory;
         private readonly byte[] _promData;
-        // The mappers of the four memory bus spaces, asked only whether their access event is on.
-        private readonly SystemBus.MemoryMapper _fetchMapper;
-        private readonly SystemBus.MemoryMapper _fetchCachedMapper;
-        private readonly SystemBus.MemoryMapper _dataMapper;
-        private readonly SystemBus.MemoryMapper _dataCachedMapper;
-
         // True once a real PROM image is in place: the bytes constructor, or TryLoadRomFromDirectory.
         private bool _promLoaded;
 
@@ -447,15 +441,8 @@ namespace RetroCore.Machines.Sun4m
             _mmu.SplitMemoryBusSpaces = true;
             _cpu.State.Translator = _mmu;
             _cpu.State.PhysicalBus = _bus;
-            // The machine takes the CPU's fetches, loads and stores whole, so that those of main
-            // memory reach MicroSparcMemorySystem without the search for a device on the bus.
+            // The machine takes the CPU's fetches, loads and stores whole and puts each on the bus once.
             _cpu.State.MemoryPath = this;
-            _cpu.State.FetchWindow = _mmu.FetchWindow;
-            _caches.FetchWindow = _mmu.FetchWindow;
-            _fetchMapper = _bus.GetSpaceMapper(MicroSparcMmu.BusSpaceFetch);
-            _fetchCachedMapper = _bus.GetSpaceMapper(MicroSparcMmu.BusSpaceFetchCached);
-            _dataMapper = _bus.GetSpaceMapper(MicroSparcMmu.BusSpaceData);
-            _dataCachedMapper = _bus.GetSpaceMapper(MicroSparcMmu.BusSpaceDataCached);
             _cpu.State.AsiRead = ReadAlternate;
             _cpu.State.AsiWrite = WriteAlternate;
             // FLUSH clears the instruction cache line at VA 11:5, whatever its tag (6.0.7).
@@ -791,8 +778,6 @@ namespace RetroCore.Machines.Sun4m
         /// </returns>
         public override long Run(int maxInstructions)
         {
-            // A listener may have been put on the bus since the last run: it must hear every fetch.
-            _mmu.FetchWindow.Close();
             long executed = RunScheduled(new BoardStep(this), maxInstructions);
             // Writes the battery memory to its file a while after software changed it.
             ServiceNonVolatileMemory(executed);
@@ -839,14 +824,6 @@ namespace RetroCore.Machines.Sun4m
                 value = 0;
                 return false;
             }
-            // Most fetches: a word the instruction cache holds, and nobody listening on the bus.
-            if (space == MicroSparcMmu.BusSpaceFetchCached
-                && GoesStraightToMemory(space, pa, sizeBytes)
-                && _memory.TryReadCachedInstruction(pa, sizeBytes, out value))
-            {
-                _memory.OpenFetchWindow(_mmu, virtualAddress, asi, pa);
-                return true;
-            }
             value = ReadPhysical(pa, space, sizeBytes);
             return true;
         }
@@ -873,27 +850,6 @@ namespace RetroCore.Machines.Sun4m
         }
 
         // ── Private methods ──────────────────────────────────────────────
-
-        // True for an aligned access in one of the four memory bus spaces while nobody listens on
-        // the bus. Each of those spaces holds one port, which hands the access to
-        // MicroSparcMemorySystem, so the machine can do that itself. With a recorder, a listener or a
-        // mapper's access event on, the access goes over the bus, which reports it.
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private bool GoesStraightToMemory(int space, uint physicalAddress, int sizeBytes)
-        {
-            if ((physicalAddress & (uint)(sizeBytes - 1)) != 0 || _bus.IsWatched)
-            {
-                return false;
-            }
-            return space switch
-            {
-                MicroSparcMmu.BusSpaceFetch => !_fetchMapper.DebuggingEnabled,
-                MicroSparcMmu.BusSpaceFetchCached => !_fetchCachedMapper.DebuggingEnabled,
-                MicroSparcMmu.BusSpaceData => !_dataMapper.DebuggingEnabled,
-                MicroSparcMmu.BusSpaceDataCached => !_dataCachedMapper.DebuggingEnabled,
-                _ => false,
-            };
-        }
 
         // CPU clocks the last instruction waited: on the SBus, its boot PROM byte cycles (its own
         // fetch included) and its counter/timer reads; on main memory, the reads the caches did
@@ -1024,8 +980,8 @@ namespace RetroCore.Machines.Sun4m
             // The on-board SBus devices, each in its slot's window.
             sbus.Install(space0);
 
-            // The memory bus spaces: one port each, covering main memory (MicroSparcMmu.BusSpaceFetch
-            // and the three after it). Space 0 keeps the plain view of memory for the debugger.
+            // The memory bus spaces: one port each, covering main memory: four for the CPU (MicroSparcMmu.BusSpaceFetch
+            // and the three after it), one for the table walks and one for the SBus masters. Space 0 keeps the plain view of memory for the debugger.
             mb.Space(MicroSparcMmu.BusSpaceFetch, "Memory: instruction fetch, not cached")
                 .Device(new MicroSparcMemoryPort(memory, MicroSparcMemoryAccess.InstructionFetch), "Memory: fetch");
             mb.Space(MicroSparcMmu.BusSpaceFetchCached, "Memory: instruction fetch, cached")
@@ -1034,6 +990,10 @@ namespace RetroCore.Machines.Sun4m
                 .Device(new MicroSparcMemoryPort(memory, MicroSparcMemoryAccess.Data), "Memory: data");
             mb.Space(MicroSparcMmu.BusSpaceDataCached, "Memory: data, cached")
                 .Device(new MicroSparcMemoryPort(memory, MicroSparcMemoryAccess.DataCached), "Memory: cached data");
+            mb.Space(MicroSparcMmu.BusSpaceTableWalk, "Memory: table walks")
+                .Device(new MicroSparcMemoryPort(memory, MicroSparcMemoryAccess.TableWalk), "Memory: table walk");
+            mb.Space(MicroSparcMmu.BusSpaceDma, "Memory: SBus DMA")
+                .Device(new MicroSparcMemoryPort(memory, MicroSparcMemoryAccess.Dma), "Memory: DMA");
             mb.Space(MicroSparcMmu.BusSpaceNoFaultSink, "Supervisor accesses whose fault NF suppressed")
                 .Device(new MicroSparcNoFaultSink(), "NF sink");
 
@@ -1151,11 +1111,11 @@ namespace RetroCore.Machines.Sun4m
         }
 
         /// <summary>
-        /// A word read by the MMU or IOMMU table walk; main memory goes through the memory controller.
+        /// A word read by the MMU or IOMMU table walk; main memory has a bus space for it.
         /// </summary>
         private uint ReadPhysicalWord(uint physicalAddress)
             => physicalAddress < MemorySpaceEnd
-                ? _memory.ReadWordForTableWalk(physicalAddress)
+                ? _bus.ReadPhysical32(physicalAddress, MicroSparcMmu.BusSpaceTableWalk)
                 : _bus.ReadMemory32(physicalAddress);
 
         /// <summary>
@@ -1165,7 +1125,7 @@ namespace RetroCore.Machines.Sun4m
         {
             if (physicalAddress < MemorySpaceEnd)
             {
-                _memory.WriteWordForTableWalk(physicalAddress, value);
+                _bus.WritePhysical32(physicalAddress, MicroSparcMmu.BusSpaceTableWalk, value);
                 return;
             }
             _bus.WriteMemory32(physicalAddress, value);
@@ -1501,7 +1461,7 @@ namespace RetroCore.Machines.Sun4m
             _lastDmaMemoryAccessAt = _cpu.TotalInstructionsExecuted;
             if (_iommu.Translate(dvma, isWrite: false, out uint pa))
             {
-                value = pa < MemorySpaceEnd ? _memory.ReadForDma(pa) : _bus.ReadMemory(pa);
+                value = pa < MemorySpaceEnd ? _bus.ReadPhysical(pa, MicroSparcMmu.BusSpaceDma) : _bus.ReadMemory(pa);
                 return true;
             }
             value = 0;
@@ -1517,7 +1477,7 @@ namespace RetroCore.Machines.Sun4m
             }
             if (pa < MemorySpaceEnd)
             {
-                _memory.WriteForDma(pa, value);
+                _bus.WritePhysical(pa, MicroSparcMmu.BusSpaceDma, value);
             }
             else
             {
@@ -1852,24 +1812,8 @@ namespace RetroCore.Machines.Sun4m
             }
         }
 
-        // The CPU's read of a translated address: from the memory system itself, or over the bus.
+        // The CPU's read of a translated address.
         private uint ReadPhysical(uint pa, int space, int sizeBytes)
-        {
-            if (GoesStraightToMemory(space, pa, sizeBytes))
-            {
-                if (space <= MicroSparcMmu.BusSpaceFetchCached)
-                {
-                    return _memory.ReadInstruction(pa, sizeBytes, cached: space == MicroSparcMmu.BusSpaceFetchCached);
-                }
-                bool cached = space == MicroSparcMmu.BusSpaceDataCached;
-                return sizeBytes == 1 ? _memory.ReadData(pa, cached) : _memory.ReadData(pa, sizeBytes, cached);
-            }
-            return ReadPhysicalOverTheBus(pa, space, sizeBytes);
-        }
-
-        // Out of ReadPhysical, so that its stack room is not cleared for every access.
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        private uint ReadPhysicalOverTheBus(uint pa, int space, int sizeBytes)
         {
             return sizeBytes switch
             {
@@ -1879,28 +1823,8 @@ namespace RetroCore.Machines.Sun4m
             };
         }
 
-        // The CPU's store to a translated address: to the memory system itself, or over the bus.
+        // The CPU's store to a translated address.
         private void WritePhysical(uint pa, int space, int sizeBytes, uint value)
-        {
-            // A store is never in a fetch space (MicroSparcMmu.MemoryBusSpace).
-            if (GoesStraightToMemory(space, pa, sizeBytes))
-            {
-                bool cached = space == MicroSparcMmu.BusSpaceDataCached;
-                if (sizeBytes == 1)
-                {
-                    _memory.WriteData(pa, (byte)value, cached);
-                }
-                else
-                {
-                    _memory.WriteData(pa, sizeBytes, value, cached);
-                }
-                return;
-            }
-            WritePhysicalOverTheBus(pa, space, sizeBytes, value);
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        private void WritePhysicalOverTheBus(uint pa, int space, int sizeBytes, uint value)
         {
             switch (sizeBytes)
             {

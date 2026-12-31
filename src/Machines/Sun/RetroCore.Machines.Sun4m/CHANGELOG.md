@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed: the SPARCstation LX and Classic do every memory access over the bus
+
+- Fetches, loads, stores, the table walks of the MMU and the IOMMU and the DMA of the SBus devices call the bus, watched
+  or not. Table walks and DMA have a bus space of their own.
+
 ### Fixed: a data breakpoint on a physical address (`phys:`) stops the CPU
 
 - It was taken and never hit. The bus did not tell of the accesses to its memory spaces, and the machines took main

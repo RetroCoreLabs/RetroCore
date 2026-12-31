@@ -10,6 +10,7 @@ using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
+using RetroCore.Abstractions.Bus;
 using RetroCore.Abstractions.Cpu;
 using RetroCore.Chips.Sun;
 using RetroCore.CPU.Base;
@@ -222,15 +223,23 @@ namespace RetroCore.Machines.Sun4m.Tests
                 if (machine is Sun4mMachine) cpu.State.AsiWrite!(0, MmuRegisters, 4, 1);
             }
 
+            bool walkHeard = false;
+            MemoryAccessedHandler walks = (address, space, _, isWrite, _, _) =>
+                walkHeard |= space == MicroSparcMmu.BusSpaceTableWalk && !isWrite && address >= 0x4008 && address < 0x400C;
+            machine.Bus.MemoryAccessed += walks;
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, cpu, LogicalAccessProgram.ForSparc(logical, logical + 0x100), sameMemory + 0x100);
+            machine.Bus.MemoryAccessed -= walks;
+            if (machine is Sun4mMicroSparcMachine) Assert.That(walkHeard, Is.True, "the table walk is heard on the bus");
 
             // The page behind them shows the auxiliary register 1 of the SLAVIO: PA[35:12] stands in bits 31:8.
             const uint chip = 0x0104_4000;
             uint auxiliary = machine is Sun4mMachine ? 0xF180_0000u : 0x7180_0000u;
             cpu.State.IR = StoreByte;
             WriteWord(machine, 0x4010, (machine is Sun4mMachine ? 0xF000_0000u : 0) | ((auxiliary >> 12) << 8) | 0x0Eu);
-            DataBreakpointFormsCheck.Run(machine, cpu, AccessLoop.ForSparc(logical, logical + 0x100, chip),
-                address => address < sameMemory ? address - logical + 0x5000 : address - chip + auxiliary);
+            AccessLoop loop = AccessLoop.ForSparc(logical, logical + 0x100, chip);
+            Func<uint, uint> toPhysical = address => address < sameMemory ? address - logical + 0x5000 : address - chip + auxiliary;
+            LoopOnTheBusCheck.Run(machine, cpu, loop, toPhysical);
+            DataBreakpointFormsCheck.Run(machine, cpu, loop, toPhysical);
         }
 
         [Test]
