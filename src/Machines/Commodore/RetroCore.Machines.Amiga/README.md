@@ -160,7 +160,8 @@ Amiga Unix (System V Release 4) starts from the IDE port with the ready disk "68
 --cpu=68030 --fpu=68882
 ```
 
-- Seen running with Kickstart 3.1 and 16 MB, and with Kickstart 3.1.4 and 8 MB.
+- Seen running with Kickstart 3.1 and 16 MB: login, the C compiler and the X window system (`startx`). With Kickstart 3.1.4
+  and 8 MB it was started to its first question.
 - Unix writes to its disk. Halt it with `init 0` before the machine is switched off, as on the real one.
 - The first start asks some questions and then works for a long time before it shows the login.
 - On an Amiga 1200 with the Blizzard 1230 IV its loader stops with "no fast memory below 0x40000000": the memory of that
