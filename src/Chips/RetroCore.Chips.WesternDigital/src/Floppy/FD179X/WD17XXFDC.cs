@@ -450,12 +450,15 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                     if (!peek && !_floppyDriver.IrqImmediateInterrupt)
                         _floppyDriver.ResetIntrq();
 
-                    if (_floppyDriver.StatusType1)
+                    if (_floppyDriver.StatusType1 && !peek)
                     {
                         _floppyDriver.UpdateStatusRegister();
                     }
 
-                    retval = _floppyDriver.StatusRegister;
+                    // A look works out the ready and index bits without storing them and without turning the disk.
+                    retval = peek && _floppyDriver.StatusType1
+                        ? _floppyDriver.WithDriveBits(_floppyDriver.StatusRegister)
+                        : _floppyDriver.StatusRegister;
                     break;
                 case Registers.TrackRegister:
                     retval = _floppyDriver.TrackRegister;

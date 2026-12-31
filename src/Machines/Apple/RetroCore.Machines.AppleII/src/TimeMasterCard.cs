@@ -6,6 +6,8 @@
 //
 
 using System;
+using System.Collections.Generic;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Motorola.PIA.MC6821;
 
@@ -24,7 +26,7 @@ namespace RetroCore.Machines.AppleII
     /// open, so the interrupts are IRQ and never NMI. The clock starts with the time of the host and cannot be set: how the card writes
     /// a digit is not in these sources.</para>
     /// </remarks>
-    public sealed class TimeMasterCard : IAppleIICard, ISchedulableDevice
+    public sealed class TimeMasterCard : IAppleIICard, ISchedulableDevice, IChipHost
     {
         /// <summary>The size of the ROM file. Its first half is empty.</summary>
         public const int RomSize = 0x1000;
@@ -110,6 +112,11 @@ namespace RetroCore.Machines.AppleII
 
         /// <inheritdoc/>
         public byte PeekIo(byte reg) => _pia.PeekByte((uint)(reg & 3));
+
+        /// <summary>
+        /// The 6821 of the card.
+        /// </summary>
+        public IReadOnlyList<object> ChipsOnBoard => new object[] { _pia };
 
         /// <inheritdoc/>
         public void WriteIo(byte reg, byte value) => _pia.WriteByte((uint)(reg & 3), value);

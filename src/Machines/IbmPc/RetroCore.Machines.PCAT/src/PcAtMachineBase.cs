@@ -916,7 +916,7 @@ namespace RetroCore.Machines.PCAT
                     // ports on the bus (AtFixedDiskDisketteCard).
                     .Chip(postPort)
                     // DMA page registers (motherboard latches), 0x81-0x8F.
-                    .LambdaHandler(0x81, 0x8F, readPage, writePage, "DMA Page Registers")
+                    .Chip(new PcAtDmaPagePorts(readPage, writePage))
                 .Build();
 
             // The VGA chip is not on the board: the video card (VgaDisplayAdapterCard) puts its
@@ -1528,7 +1528,7 @@ namespace RetroCore.Machines.PCAT
                 _speaker.SetControlBits(value);               // bits 0-1 → speaker (gate + data)
             };
             _bus.AttachIODevice(
-                new LambdaIOHandler(0x61, 0x61, readPort61, writePort61, "AT Port-61h System Control"));
+                new PcAtSystemPortB(readPort61, writePort61));
         }
 
         // ── Serial ports (NS16450 UART) — COM1 0x3F8 / IRQ4, COM2 0x2F8 / IRQ3, COM3 0x3E8 / IRQ4, COM4 0x2E8 / IRQ3 ──
@@ -1610,7 +1610,7 @@ namespace RetroCore.Machines.PCAT
                 }
             };
             _bus.AttachIODevice(
-                new LambdaIOHandler(0x92, 0x92, readPort92, writePort92, "AT Port-92h System Control A (fast A20/reset)"));
+                new PcAtSystemPortA(readPort92, writePort92));
         }
 
         // ── BIOS debug-log capture ──────────────────────────────────────────

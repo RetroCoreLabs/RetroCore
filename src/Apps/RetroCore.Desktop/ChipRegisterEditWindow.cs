@@ -40,6 +40,7 @@ namespace RetroCore.Desktop
         private const double MaxBitPanelHeight = 420;
 
         private readonly ChipRegisterDescriptor _register;
+        private readonly bool _octal;
         private readonly TextBox _hexBox;
         private readonly TextBox _binaryBox;
         private readonly List<CheckBox> _bitBoxes = new List<CheckBox>();
@@ -60,8 +61,12 @@ namespace RetroCore.Desktop
         /// <param name="currentValue">
         /// Its current value.
         /// </param>
-        public ChipRegisterEditWindow(string chipName, ChipRegisterDescriptor register, ulong currentValue)
+        /// <param name="octal">
+        /// True on a machine whose numbers are octal: the first box then shows and takes octal instead of hex.
+        /// </param>
+        public ChipRegisterEditWindow(string chipName, ChipRegisterDescriptor register, ulong currentValue, bool octal = false)
         {
+            _octal = octal;
             _register = register ?? throw new ArgumentNullException(nameof(register));
             _value = currentValue;
 
@@ -81,7 +86,7 @@ namespace RetroCore.Desktop
                 FontWeight = FontWeight.Bold,
                 Foreground = Themes.ThemeBrushes.Accent,
             });
-            root.Children.Add(UiParts.MonoCaption("Offset 0x" + register.Offset.ToString("X2", CultureInfo.InvariantCulture)
+            root.Children.Add(UiParts.MonoCaption("Offset " + ChipNumberText.Format(register.Offset, 8, octal)
                 + "   Access " + register.Access));
             if (register.Description.Length > 0)
             {
@@ -98,7 +103,7 @@ namespace RetroCore.Desktop
                 ColumnDefinitions = new ColumnDefinitions("Auto,120,Auto,*"),
                 ColumnSpacing = 8,
             };
-            TextBlock hexCaption = UiParts.MonoCaption("Hex");
+            TextBlock hexCaption = UiParts.MonoCaption(ChipNumberText.Caption(octal));
             Grid.SetColumn(hexCaption, 0);
             values.Children.Add(hexCaption);
             _hexBox = new TextBox { FontFamily = UiParts.MonoFont };
@@ -152,12 +157,15 @@ namespace RetroCore.Desktop
         }
 
         /// <summary>
-        /// Hex format with two digits for each byte of the register.
+        /// A value or a mask with all the digits the register's width needs, in hex or octal.
         /// </summary>
-        private string HexFormat
-        {
-            get { return "X" + (_register.WidthBytes * 2).ToString(CultureInfo.InvariantCulture); }
-        }
+        /// <param name="value">
+        /// The number.
+        /// </param>
+        /// <returns>
+        /// The text, with its prefix.
+        /// </returns>
+        private string FullWidth(ulong value) => ChipNumberText.Format(value, _register.WidthBytes * 8, _octal);
 
         /// <summary>
         /// What a value of the register's width is called in an error text.
@@ -194,7 +202,7 @@ namespace RetroCore.Desktop
                     else
                     {
                         // A field wider than one bit: show its mask and name, edited through the hex box.
-                        panel.Children.Add(UiParts.MonoCaption("mask 0x" + bit.Mask.ToString(HexFormat, CultureInfo.InvariantCulture)
+                        panel.Children.Add(UiParts.MonoCaption("mask " + FullWidth(bit.Mask)
                             + "  " + bit.Name + (bit.Description.Length > 0 ? " — " + bit.Description : string.Empty)));
                     }
                 }
@@ -256,7 +264,7 @@ namespace RetroCore.Desktop
             _applying = true;
             try
             {
-                _hexBox.Text = "0x" + value.ToString(HexFormat, CultureInfo.InvariantCulture);
+                _hexBox.Text = FullWidth(value);
                 _binaryBox.Text = Convert.ToString((long)value, 2).PadLeft(_register.WidthBytes * 8, '0');
                 for (int i = 0; i < _bitBoxes.Count; i++)
                 {
@@ -305,10 +313,11 @@ namespace RetroCore.Desktop
         {
             if (_applying) return;
             string text = (_hexBox.Text ?? string.Empty).Trim();
-            // A bare hex number is the natural thing to type here, so accept it without a prefix.
-            if (!text.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && !text.StartsWith("$", StringComparison.Ordinal))
+            // A bare number in the box's own number system is the natural thing to type here, so accept it without a prefix.
+            if (!text.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && !text.StartsWith("$", StringComparison.Ordinal)
+                && !text.StartsWith("0o", StringComparison.OrdinalIgnoreCase))
             {
-                text = "0x" + text;
+                text = (_octal ? "0o" : "0x") + text;
             }
 
             if (ChipRegisterInspection.TryParseNumber(text, out ulong parsed) && ChipRegisterInspection.FitsIn(_register, parsed))
@@ -317,7 +326,7 @@ namespace RetroCore.Desktop
             }
             else
             {
-                ShowError("Not a " + WidthText + " in hex: " + (_hexBox.Text ?? string.Empty));
+                ShowError("Not a " + WidthText + (_octal ? " in octal: " : " in hex: ") + (_hexBox.Text ?? string.Empty));
             }
         }
 

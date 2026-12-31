@@ -426,6 +426,25 @@ namespace RetroCore.Devices.S370.Comm3705.Tests
             Assert.That(rig.Adapter.TryInput(0x60, out _), Is.False);
         }
 
+        /// <summary>
+        /// A look needs no request, does not stop the machine in diagnosis, and gives what the program's Input gives.
+        /// </summary>
+        [Test]
+        public void A_look_works_without_a_request_and_in_diagnosis()
+        {
+            Comm3705TestRig rig = Parked();
+            Assert.That(rig.Adapter.TryInput(0x55, out _), Is.False);
+            Assert.That(rig.Adapter.PeekIndirectRegister16(0, 0x55) & 1, Is.EqualTo(1), "adapter 1 is there");
+            rig.Output(0x57, 0x0009);
+            for (int register = 0x50; register <= 0x5C; register++) rig.Adapter.PeekIndirectRegister16(0, register);
+            Assert.That(rig.Controller.LastProblem, Is.Empty);
+            for (int register = 0x50; register <= 0x5C; register++)
+            {
+                if (register is 0x58 or 0x5B) continue;
+                Assert.That(rig.Adapter.PeekIndirectRegister16(0, register), Is.EqualTo(rig.Input(register)), "X'" + register.ToString("X") + "'");
+            }
+        }
+
         [Test]
         public void Program_attention_is_presented_when_level_three_is_reset()
         {

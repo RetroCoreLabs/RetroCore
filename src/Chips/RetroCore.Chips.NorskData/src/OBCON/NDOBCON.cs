@@ -68,6 +68,19 @@ namespace RetroCore.Chips.NorskData.OBCON
         /// </summary>
         [Description("B (bit 14) — broadcast; destination field is a node TYPE, not a number")]
         Broadcast = 1 << 14,
+
+        /// <summary>
+        /// Bits 13-8 - the destination of a frame that is sent, the source of one that is received. In a broadcast it is
+        /// a node type.
+        /// </summary>
+        [Description("bits 13-8 - destination when sending, source when receiving; node type in a broadcast")]
+        Address = 0x3F00,
+
+        /// <summary>
+        /// Bits 7-0 - the information byte.
+        /// </summary>
+        [Description("bits 7-0 - information byte")]
+        Information = 0x00FF,
     }
 
     /// <summary>
@@ -126,7 +139,8 @@ namespace RetroCore.Chips.NorskData.OBCON
         Manufacturer = "Norsk Data",
         PartNumber = "OBCON",
         Year = 1985)]
-    public sealed class NDOBCON : ChipBase, IWakeableDevice
+    [ChipIndirectRegisterMap(typeof(NdObconRegister), RegisterWidthBytes = 2)]
+    public sealed class NDOBCON : ChipBase, IWakeableDevice, IIndirectRegisterFile
     {
         /// <summary>
         /// Frames a second on the octobus: 8 microseconds a frame at its full speed of 1 Mbit/s
@@ -380,6 +394,40 @@ namespace RetroCore.Chips.NorskData.OBCON
             return QueueReceiveFrame(frame);
         }
 
+        /// <summary>
+        /// Gives a register of the controller. A frame in the receive FIFO stays there.
+        /// </summary>
+        /// <param name="channel">
+        /// Not used, there is one set.
+        /// </param>
+        /// <param name="registerIndex">
+        /// A <see cref="NdObconRegister"/>.
+        /// </param>
+        /// <returns>
+        /// The register. Nothing changes.
+        /// </returns>
+        public ushort PeekIndirectRegister16(int channel, int registerIndex)
+        {
+            switch ((NdObconRegister)registerIndex)
+            {
+                case NdObconRegister.ReceiverStatus:
+                    return (ushort)((_rxCount > 0 ? (int)NdObconReceiverStatusBits.InputReady : 0) | ((_stationNumber & 0x3F) << 8));
+                case NdObconRegister.TransmitData:
+                    return _txCount == 0 ? (ushort)0 : _txHistory[(_txHistoryIndex + TransmitHistoryDepth - 1) % TransmitHistoryDepth];
+                case NdObconRegister.TransmitterStatus:
+                    return TransmitReady ? (ushort)NdObconTransmitterStatusBits.ReadyForTransfer : (ushort)0;
+                case NdObconRegister.ReceiveData:
+                    return DequeueReceiveFrame(peek: true);
+                case NdObconRegister.ReceiveCount:
+                    return (ushort)_rxCount;
+                default:
+                    return 0;
+            }
+        }
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)PeekIndirectRegister16(channel, registerIndex);
+
         /// <summary>Copies the transmitted-frame history, oldest first.</summary>
         /// <returns>Frames the guest has sent, up to <see cref="TransmitHistoryDepth"/>.</returns>
         public ushort[] TransmittedFrames()
@@ -520,6 +568,7 @@ namespace RetroCore.Chips.NorskData.OBCON
         }
 
         /// <summary>The 16-bit transmit data register. Writing the LOW byte commits the frame.</summary>
+        [Chip(0, Name = "OBCON-TX", Description = "Transmit data port; the registers are on the NDOBCON", Manufacturer = "Norsk Data", PartNumber = "OBCON")]
         private sealed class ObconTransmitPort : ObconPort
         {
             private byte _high;
@@ -544,6 +593,7 @@ namespace RetroCore.Chips.NorskData.OBCON
         }
 
         /// <summary>The 16-bit receive data register — reading the LOW byte pops the FIFO.</summary>
+        [Chip(0, Name = "OBCON-RX", Description = "Receive data port; the registers are on the NDOBCON", Manufacturer = "Norsk Data", PartNumber = "OBCON")]
         private sealed class ObconReceivePort : ObconPort
         {
             private ushort _latched;
@@ -594,6 +644,7 @@ namespace RetroCore.Chips.NorskData.OBCON
         }
 
         /// <summary>The transmit-status byte. Bit 3 = transmit ready.</summary>
+        [Chip(0, Name = "OBCON-STATUS", Description = "Transmit status port; the registers are on the NDOBCON", Manufacturer = "Norsk Data", PartNumber = "OBCON")]
         private sealed class ObconStatusPort : ObconPort
         {
             internal ObconStatusPort(NDOBCON chip, uint address)

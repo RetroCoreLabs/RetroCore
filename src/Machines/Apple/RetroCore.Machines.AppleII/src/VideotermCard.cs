@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 using System;
+using System.Collections.Generic;
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Scheduling;
@@ -33,7 +34,8 @@ namespace RetroCore.Machines.AppleII
         Manufacturer = "Videx",
         PartNumber = "V8010",
         Year = 1980)]
-    public sealed class VideotermCard : IAppleIICard, IDisplayChip, ISchedulableDevice
+    [ChipIndirectRegisterMap(typeof(VideotermCardRegister))]
+    public sealed class VideotermCard : IAppleIICard, IDisplayChip, ISchedulableDevice, IIndirectRegisterFile, IChipHost
     {
         /// <summary>The size of the ROM.</summary>
         public const int RomSize = 0x400;
@@ -156,6 +158,28 @@ namespace RetroCore.Machines.AppleII
 
         /// <inheritdoc/>
         public byte PeekIo(byte reg) => _crtc.PeekByte(reg & 1u);
+
+        /// <summary>
+        /// Gives what the last access to the card's addresses left in its two latches.
+        /// </summary>
+        /// <param name="channel">
+        /// Not used, there is one set.
+        /// </param>
+        /// <param name="registerIndex">
+        /// A <see cref="VideotermCardRegister"/>.
+        /// </param>
+        /// <returns>
+        /// The latches on the address lines that set them.
+        /// </returns>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+            => registerIndex == (int)VideotermCardRegister.AddressLatch
+                ? (byte)(((_window / RamWindowSize) << 2) | (_narrow ? (int)VideotermLatchBits.NarrowCharacters : 0))
+                : (byte)0;
+
+        /// <summary>
+        /// The 6845 of the card.
+        /// </summary>
+        public IReadOnlyList<object> ChipsOnBoard => new object[] { _crtc };
 
         /// <inheritdoc/>
         public void WriteIo(byte reg, byte value)

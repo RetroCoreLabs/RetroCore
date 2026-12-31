@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added - chips behind a card, chips only the clock knows, and word ports (2026-12-31)
+- `IIODevice16.PeekPort16`: the word a read would give, with nothing changed. A card must write its own; there is no
+  default that reads.
+- The registers of an `IIODevice16` are words, one port each; `ChipRegisterInspection.TryResolveWordPort` finds one by number.
+- `IChipHost.ChipsOnBoard`: a card or a board hands out the chips behind it, and `ChipDiscovery` lists them.
+- `ISystemBus.ClockedDevices`: what the machine's clock steps. `ChipDiscovery` lists the chips among it.
+- `ChipRegisterDescriptor.IsReadable` is true for every register behind an address register, also a write-only one: the
+  chip hands over what it keeps.
+
 ### Added - chip registers of two and four bytes (2026-12-31)
 - `ChipRegisterMapAttribute.RegisterWidthBytes` and `ByteOrder`, and `[ChipRegisterWidth(n)]` on one register. A map
   with a register wider than a byte must state its byte order.

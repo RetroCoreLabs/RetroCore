@@ -1461,17 +1461,18 @@ namespace RetroCore.Chips.Nec.Tests
             fdc.ReadPort(PortMsr);
             Assert.That(wakes, Is.EqualTo(1), "a port read");
             fdc.PeekPort(PortMsr);
-            Assert.That(wakes, Is.EqualTo(2), "a debug peek");
+            // A look changes nothing, and what can be read does not move while the controller sleeps.
+            Assert.That(wakes, Is.EqualTo(1), "a debug peek");
             fdc.WritePort(PortDor, 0x1C);
-            Assert.That(wakes, Is.EqualTo(3), "a port write");
+            Assert.That(wakes, Is.EqualTo(2), "a port write");
             fdc.DmaRead();
-            Assert.That(wakes, Is.EqualTo(4), "a DMA read");
+            Assert.That(wakes, Is.EqualTo(3), "a DMA read");
             fdc.DmaWrite(0);
-            Assert.That(wakes, Is.EqualTo(5), "a DMA write");
+            Assert.That(wakes, Is.EqualTo(4), "a DMA write");
             fdc.TerminalCount();
-            Assert.That(wakes, Is.EqualTo(6), "the Terminal Count");
+            Assert.That(wakes, Is.EqualTo(5), "the Terminal Count");
             fdc.Reset();
-            Assert.That(wakes, Is.EqualTo(7), "a chip reset");
+            Assert.That(wakes, Is.EqualTo(6), "a chip reset");
         }
 
         /// <summary>

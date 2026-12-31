@@ -9,6 +9,7 @@ using System;
 using RetroCore.Machines.Base; using RetroCore.Machines.Base.Storage; using RetroCore.Abstractions.Machines; using RetroCore.Abstractions.Storage; using RetroCore.Buses.NDBus.OldFramework.Machine;
 using RetroCore.Buses.NDBus.Telnet;
 using RetroCore.Chips.Smc.COM.COM2601;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
 namespace RetroCore.Buses.NDBus
@@ -95,6 +96,12 @@ namespace RetroCore.Buses.NDBus
     /// The card is not the cause and cannot fix it (see above). Trace analysis:
     /// DOCS/TPE_SyncModem_B00_IdentPL12_Trace_2026-11-23.md.
     /// </remarks>
+    [Chip(0,
+        Name = "ND synchronous modem buffer",
+        Description = "Synchronous modem interface, input on level 12 and output on level 10",
+        Manufacturer = "Norsk Data",
+        PartNumber = "1050")]
+    [ChipRegisterMap(typeof(NDBusSyncModemRegister), RegisterWidthBytes = 2)]
     public class NDBusSyncModem : NDBusDeviceBase, IStreamDevice
     {
         #region Fields
@@ -380,25 +387,43 @@ namespace RetroCore.Buses.NDBus
         }
 
         /// <inheritdoc/>
-        public override ushort Read(int address)
+        public override ushort Read(int address) => ReadRegister(address, peek: false);
+
+        /// <inheritdoc/>
+        public override ushort Peek(int address) => ReadRegister(address, peek: true);
+
+        /// <summary>
+        /// The one place where a register number is turned into a word, for a read and for a look.
+        /// </summary>
+        /// <param name="address">
+        /// The register number.
+        /// </param>
+        /// <param name="peek">
+        /// True for a look: nothing in the card changes and nothing is logged.
+        /// </param>
+        /// <returns>
+        /// The word.
+        /// </returns>
+        private ushort ReadRegister(int address, bool peek)
         {
             ushort value;
             switch (address)
             {
                 case 0: // IDR: RD1-RD8 (RDE tied high), and RDAR resets RDA (11D, chip pin 24)
                     value = _usrt.ReceivedData;
+                    if (peek) break;
                     _usrt.ReceiverDataAvailableReset();
                     UpdateStatus();
                     UpdateInterrupts();
                     break;
 
                 case 2: // ISR: the modem lines are wires into the 74153s, sampled by the read
-                    UpdateStatus();
+                    if (!peek) UpdateStatus();
                     value = InputStatus;
                     break;
 
                 case 6: // OSR: the modem lines are wires into the 74153s, sampled by the read
-                    UpdateStatus();
+                    if (!peek) UpdateStatus();
                     value = OutputStatus;
                     break;
 
@@ -408,7 +433,7 @@ namespace RetroCore.Buses.NDBus
                         "behaviour unknown (BUGS.md \"Sync modem register 4\").");
             }
 #if DEBUG_DETAIL
-            Log($"IOX Read from {Numeric.Num2Str(address)} value {Numeric.Num2Str(value)}");
+            if (!peek) Log($"IOX Read from {Numeric.Num2Str(address)} value {Numeric.Num2Str(value)}");
 #endif
             return value;
         }

@@ -85,6 +85,42 @@ namespace RetroCore.Chips.Ibm.Video.Vga
         }
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// The numbers are those of <see cref="VgaCardRegister"/>: bits 8 to 10 name the part of the card, bits 0 to 7
+        /// the register in it. No index register and not the state of port 3C0 is changed.
+        /// </remarks>
+        public virtual byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            int number = registerIndex & 0xFF;
+            switch (registerIndex >> 8)
+            {
+                case 0: return number < _crtc.Length ? _crtc[number] : (byte)0;
+                case 1: return number < _seq.Length ? _seq[number] : (byte)0;
+                case 2: return number < _gfx.Length ? _gfx[number] : (byte)0;
+                case 3: return number < _attr.Length ? _attr[number] : (byte)0;
+            }
+            switch ((VgaCardRegister)registerIndex)
+            {
+                case VgaCardRegister.MiscellaneousOutput: return _miscOutput;
+                case VgaCardRegister.FeatureControl: return _featureControl;
+                case VgaCardRegister.InputStatus0: return GetInputStatus0();
+                case VgaCardRegister.InputStatus1: return GetInputStatus1();
+                case VgaCardRegister.CrtcAddress: return _crtcIndex;
+                case VgaCardRegister.SequencerAddress: return _seqIndex;
+                case VgaCardRegister.GraphicsAddress: return _gfxIndex;
+                case VgaCardRegister.AttributeAddress:
+                    return (byte)(_attrIndex | (_attrPaletteAddressSource ? (byte)VgaAttributeAddressBits.PaletteAddressSource : (byte)0));
+                case VgaCardRegister.AttributeWriteState: return _attrFlipFlop ? (byte)1 : (byte)0;
+                case VgaCardRegister.PelMask: return _dacPelMask;
+                case VgaCardRegister.DacState: return _dacReading ? (byte)3 : (byte)0;
+                case VgaCardRegister.DacReadAddress: return _dacReadIndex;
+                case VgaCardRegister.DacWriteAddress: return _dacWriteIndex;
+                case VgaCardRegister.DacComponent: return (byte)_dacRgbPhase;
+                default: return 0;
+            }
+        }
+
+        /// <inheritdoc/>
         public void WritePort(uint port, byte value)
         {
             if (!DecodesPort(port))

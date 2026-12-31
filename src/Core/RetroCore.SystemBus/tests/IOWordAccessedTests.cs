@@ -44,6 +44,8 @@ namespace RetroCore.SystemBus.Tests
             public bool IsMappedPort(uint port) => port >= 0x100 && port < 0x108;
             public ushort ReadPort16(uint port) => Words[port - 0x100];
 
+            public ushort PeekPort16(uint port) => Words[port - 0x100];
+
             public void WritePort16(uint port, ushort value)
             {
                 ToldWhenWritten = Told?.Count ?? 0;

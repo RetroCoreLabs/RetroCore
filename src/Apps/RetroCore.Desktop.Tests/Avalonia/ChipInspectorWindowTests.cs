@@ -291,6 +291,44 @@ namespace RetroCore.Desktop.Tests.Avalonia
             }
         }
 
+        /// <summary>
+        /// On a machine that counts in octal the first box shows and takes octal; a hex number with its prefix is still taken.
+        /// </summary>
+        [AvaloniaTest]
+        public void TheEditWindowShowsAndTakesOctalOnAnOctalMachine()
+        {
+            ChipRegisterDescriptor register = new ChipRegisterDescriptor(null, "Status", "Status", 2, 2, false, 1, 2, RegisterAccess.ReadWrite, null);
+            ChipRegisterEditWindow window = new ChipRegisterEditWindow("WORDS", register, 0x1234, octal: true);
+            try
+            {
+                window.Show();
+                List<TextBox> boxes = new List<TextBox>();
+                IEnumerator<global::Avalonia.LogicalTree.ILogical> all = global::Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(window).GetEnumerator();
+                while (all.MoveNext())
+                {
+                    if (all.Current is TextBox text) boxes.Add(text);
+                }
+
+                Assert.That(boxes[0].Text, Is.EqualTo("0o011064"));
+
+                boxes[0].Text = "177777";
+                global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                Assert.That(window.Value, Is.EqualTo(0xFFFFUL));
+
+                boxes[0].Text = "200000";
+                global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                Assert.That(window.Value, Is.EqualTo(0xFFFFUL), "17 bits do not fit and change nothing");
+
+                boxes[0].Text = "0x1F";
+                global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                Assert.That(window.Value, Is.EqualTo(0x1FUL));
+            }
+            finally
+            {
+                window.Close();
+            }
+        }
+
         [AvaloniaTest]
         public void TheEditWindowTakesA32BitValueAndRefusesOneThatIsTooLarge()
         {

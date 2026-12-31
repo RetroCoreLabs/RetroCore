@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Collections.Generic;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Scheduling;
 using RetroCore.Buses.SCSI;
@@ -53,7 +54,7 @@ namespace RetroCore.Chips.Apple.SCSI
         Manufacturer = "Apple",
         PartNumber = "N/A",
         Year = 1987)]
-    public sealed class MacScsiController : ChipBase, IWakeableDevice
+    public sealed class MacScsiController : ChipBase, IWakeableDevice, IChipHost
     {
         /// <summary>
         /// Upper bound on pump steps spent waiting for one pseudo-DMA byte's DRQ.
@@ -99,6 +100,11 @@ namespace RetroCore.Chips.Apple.SCSI
         /// The SCSI initiator silicon; register access / pseudo-DMA are driven through it.
         /// </value>
         public NCR5380SCSI Ncr => _ncr;
+
+        /// <summary>
+        /// The NCR5380, which holds the registers of this card.
+        /// </summary>
+        public IReadOnlyList<object> ChipsOnBoard => new object[] { _ncr };
 
         /// <summary>The SCSI bus this card drives.</summary>
         /// <value>

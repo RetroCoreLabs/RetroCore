@@ -681,6 +681,7 @@ namespace RetroCore.Machines.TDV2200
         // Set-up byte 0Bh brought in step with option graphics (G when the board is fitted).
         private void SyncGraphicsSetupByte()
         {
+            _link.Board = _graphicsFitted ? _board : null;
             byte wanted = _graphicsFitted ? GraphicsSetupValue : (byte)0x00;
             byte current = Earom.ReadPackedByte(GraphicsSetupByte);
             if (_graphicsFitted ? current != GraphicsSetupValue : current == GraphicsSetupValue)

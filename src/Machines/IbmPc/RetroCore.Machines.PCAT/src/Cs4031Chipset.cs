@@ -65,121 +65,141 @@ namespace RetroCore.Machines.PCAT
         /// <summary>
         /// 84035: DMA wait states and DMA clock select.
         /// </summary>
-        [Description("84035 DMA wait state control (index 01h)")]
+        [Description("DMA wait states and clock (84035)")]
+        [ChipRegisterBits(typeof(Cs4031DmaWaitBits), Access = RegisterAccess.ReadWrite)]
         DmaWaitStates = 0x01,
 
         /// <summary>
         /// 84031: ISA-bus command delays.
         /// </summary>
-        [Description("84031 ISA-bus command delays (index 05h, default 05h)")]
+        [Description("ISA bus command delays, starts as 05h (84031)")]
+        [ChipRegisterBits(typeof(Cs4031CommandDelayBits), Access = RegisterAccess.ReadWrite)]
         IsaCommandDelays = 0x05,
 
         /// <summary>
         /// 84031: ISA-bus wait states and address hold.
         /// </summary>
-        [Description("84031 ISA-bus wait states and address hold (index 06h)")]
+        [Description("ISA bus wait states and address hold (84031)")]
+        [ChipRegisterBits(typeof(Cs4031IsaWaitBits), Access = RegisterAccess.ReadWrite)]
         IsaWaitStates = 0x06,
 
         /// <summary>
         /// 84031: ISA-bus clock selection.
         /// </summary>
-        [Description("84031 ISA-bus clock selection (index 07h)")]
+        [Description("ISA bus clock (84031)")]
+        [ChipRegisterBits(typeof(Cs4031IsaClockBits), Access = RegisterAccess.ReadWrite)]
         IsaClock = 0x07,
 
         /// <summary>
         /// 84035: performance control (CPU hold after each refresh).
         /// </summary>
-        [Description("84035 performance control (index 08h)")]
+        [Description("Performance control: slows the CPU after each refresh (84035)")]
+        [ChipRegisterBits(typeof(Cs4031PerformanceBits), Access = RegisterAccess.ReadWrite)]
         Performance = 0x08,
 
         /// <summary>
         /// 84035: miscellaneous control (deturbo, refresh, A20M# pin, 8042 emulation, FPU mode).
         /// </summary>
-        [Description("84035 miscellaneous control (index 09h)")]
+        [Description("Miscellaneous control (84035)")]
+        [ChipRegisterBits(typeof(Cs4031MiscellaneousBits), Access = RegisterAccess.ReadWrite)]
         Miscellaneous = 0x09,
 
         /// <summary>
         /// 84035: DMA clock selection and RTC disable.
         /// </summary>
-        [Description("84035 DMA clock selection (index 0Ah)")]
+        [Description("DMA clock and clock chip disable (84035)")]
+        [ChipRegisterBits(typeof(Cs4031DmaClockBits), Access = RegisterAccess.ReadWrite)]
         DmaClock = 0x0A,
 
         /// <summary>
         /// 84031: DRAM timing.
         /// </summary>
-        [Description("84031 DRAM timing (index 10h)")]
+        [Description("DRAM timing (84031)")]
+        [ChipRegisterBits(typeof(Cs4031DramTimingBits), Access = RegisterAccess.ReadWrite)]
         DramTiming = 0x10,
 
         /// <summary>
         /// 84031: DRAM setup (parity, interleave per bank).
         /// </summary>
-        [Description("84031 DRAM setup: bank interleave bits 3-0, parity bit 7 (index 11h)")]
+        [Description("DRAM setup: interleave and parity (84031)")]
+        [ChipRegisterBits(typeof(Cs4031DramSetupBits), Access = RegisterAccess.ReadWrite)]
         DramSetup = 0x11,
 
         /// <summary>
         /// 84031: DRAM type of blocks 0 and 1.
         /// </summary>
-        [Description("84031 DRAM configuration, blocks 0 (bits 2-0) and 1 (bits 6-4) (index 12h)")]
+        [Description("DRAM type of blocks 0 and 1 (84031)")]
+        [ChipRegisterBits(typeof(Cs4031DramConfig01Bits), Access = RegisterAccess.ReadWrite)]
         DramConfig01 = 0x12,
 
         /// <summary>
         /// 84031: DRAM type of blocks 2 and 3.
         /// </summary>
-        [Description("84031 DRAM configuration, blocks 2 (bits 2-0) and 3 (bits 6-4) (index 13h)")]
+        [Description("DRAM type of blocks 2 and 3 (84031)")]
+        [ChipRegisterBits(typeof(Cs4031DramConfig23Bits), Access = RegisterAccess.ReadWrite)]
         DramConfig23 = 0x13,
 
         /// <summary>
         /// 84031: starting address A26-A20 of block 0.
         /// </summary>
-        [Description("84031 DRAM block 0 starting address A26-A20 (index 14h)")]
+        [Description("Start address of DRAM block 0 (84031)")]
+        [ChipRegisterBits(typeof(Cs4031BlockStartBits), Access = RegisterAccess.ReadWrite)]
         Block0Start = 0x14,
 
         /// <summary>
         /// 84031: starting address A26-A20 of block 1.
         /// </summary>
-        [Description("84031 DRAM block 1 starting address A26-A20 (index 15h)")]
+        [Description("Start address of DRAM block 1 (84031)")]
+        [ChipRegisterBits(typeof(Cs4031BlockStartBits), Access = RegisterAccess.ReadWrite)]
         Block1Start = 0x15,
 
         /// <summary>
         /// 84031: starting address A26-A20 of block 2.
         /// </summary>
-        [Description("84031 DRAM block 2 starting address A26-A20 (index 16h)")]
+        [Description("Start address of DRAM block 2 (84031)")]
+        [ChipRegisterBits(typeof(Cs4031BlockStartBits), Access = RegisterAccess.ReadWrite)]
         Block2Start = 0x16,
 
         /// <summary>
         /// 84031: starting address A26-A20 of block 3.
         /// </summary>
-        [Description("84031 DRAM block 3 starting address A26-A20 (index 17h)")]
+        [Description("Start address of DRAM block 3 (84031)")]
+        [ChipRegisterBits(typeof(Cs4031BlockStartBits), Access = RegisterAccess.ReadWrite)]
         Block3Start = 0x17,
 
         /// <summary>
         /// 84031: video area shadow (A0000, B0000) and local bus control.
         /// </summary>
-        [Description("84031 video area shadow and local bus control (index 18h)")]
+        [Description("Video area shadow and local bus control (84031)")]
+        [ChipRegisterBits(typeof(Cs4031VideoShadowBits), Access = RegisterAccess.ReadWrite)]
         VideoShadow = 0x18,
 
         /// <summary>
         /// 84031: DRAM shadow read enable, C0000-FFFFF.
         /// </summary>
-        [Description("84031 DRAM shadow read enable C0000-FFFFF (index 19h)")]
+        [Description("Reads from C0000-FFFFF that go to DRAM (84031)")]
+        [ChipRegisterBits(typeof(Cs4031ShadowBits), Access = RegisterAccess.ReadWrite)]
         ShadowRead = 0x19,
 
         /// <summary>
         /// 84031: DRAM shadow write enable, C0000-FFFFF.
         /// </summary>
-        [Description("84031 DRAM shadow write enable C0000-FFFFF (index 1Ah)")]
+        [Description("Writes to C0000-FFFFF that go to DRAM (84031)")]
+        [ChipRegisterBits(typeof(Cs4031ShadowBits), Access = RegisterAccess.ReadWrite)]
         ShadowWrite = 0x1A,
 
         /// <summary>
         /// 84031: ROMCS# enable per range, and on writes.
         /// </summary>
-        [Description("84031 ROMCS enable (index 1Bh, default 60h)")]
+        [Description("Ranges that select the BIOS ROM, starts as 60h (84031)")]
+        [ChipRegisterBits(typeof(Cs4031RomSelectBits), Access = RegisterAccess.ReadWrite)]
         RomcsEnable = 0x1B,
 
         /// <summary>
         /// 84031: soft reset and GATEA20 (8042 emulation).
         /// </summary>
-        [Description("84031 soft reset and GATEA20 (index 1Ch)")]
+        [Description("Soft reset and A20 gate (84031)")]
+        [ChipRegisterBits(typeof(Cs4031SoftResetBits), Access = RegisterAccess.ReadWrite)]
         SoftResetGateA20 = 0x1C,
     }
 

@@ -42,8 +42,8 @@ namespace RetroCore.Devices.Isa
     /// because the adapter's ports must be one run of eight, and this port is not next to them.
     /// </para>
     /// <para>
-    /// Reading Alternate Status changes nothing (ATA/ATAPI-4), so the default
-    /// <see cref="IIODevice.PeekPort"/>, which calls <see cref="ReadPort"/>, is already safe.
+    /// Reading Alternate Status changes nothing in the devices (ATA/ATAPI-4), but the channel reports it as a read of the
+    /// guest, so <see cref="PeekPort"/> looks at the status past that report.
     /// </para>
     /// </remarks>
     [Chip(0,
@@ -97,6 +97,17 @@ namespace RetroCore.Devices.Isa
         /// The Alternate Status byte.
         /// </returns>
         public byte ReadPort(uint port) => _bus.ReadAltStatus();
+
+        /// <summary>
+        /// Looks at Alternate Status without the channel reporting a read of the guest.
+        /// </summary>
+        /// <param name="port">
+        /// The control-block port.
+        /// </param>
+        /// <returns>
+        /// What <see cref="ReadPort"/> would return.
+        /// </returns>
+        public byte PeekPort(uint port) => _bus.PeekRegister(AtaRegister.Status);
 
         /// <summary>
         /// Write Device Control: bit 1 (nIEN) masks the interrupt line, bit 2 (SRST) resets the

@@ -46,8 +46,8 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
         Manufacturer = "Western Digital",
         PartNumber = "WD33C93A",
         Year = 1990)]
-    [ChipRegisterMap(typeof(WD33C93Register))]
-    public sealed partial class WD33C93A : SCSIDevice, IChip
+    [ChipIndirectRegisterMap(typeof(WD33C93Register))]
+    public sealed partial class WD33C93A : SCSIDevice, IChip, IIndirectRegisterFile
     {
         /// <summary>
         /// The bytes the internal buffer holds (data sheet, section 6.2.21).
@@ -217,6 +217,9 @@ namespace RetroCore.Chips.WesternDigital.SCSI.WD33C93
             if (register == (int)WD33C93Register.Data && _dataIn && _bufferCount > 0) return _buffer[_bufferStart];
             return _registers[register];
         }
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => PeekRegister((byte)registerIndex);
 
         /// <summary>
         /// Writes the chip.

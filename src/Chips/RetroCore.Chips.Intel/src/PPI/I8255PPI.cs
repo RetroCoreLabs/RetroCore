@@ -35,7 +35,8 @@ namespace RetroCore.Chips.Intel.PPI
         PartNumber = "8255A",
         Year = 1976)]
     [ChipRegisterMap(typeof(I8255Register))]
-    public class I8255PPI : ChipBase, IIODevice
+    [ChipIndirectRegisterMap(typeof(I8255InternalRegister))]
+    public class I8255PPI : ChipBase, IIODevice, IIndirectRegisterFile
     {
         private readonly uint _startPort;
         private readonly uint _endPort;
@@ -122,6 +123,33 @@ namespace RetroCore.Chips.Intel.PPI
                 I8255Register.ControlWord => _controlWord,
                 _ => 0xFF,
             };
+        }
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            switch ((I8255InternalRegister)registerIndex)
+            {
+                case I8255InternalRegister.PortAOutput: return _portA;
+                case I8255InternalRegister.PortBOutput: return _portB;
+                case I8255InternalRegister.PortCOutput: return _portC;
+                case I8255InternalRegister.PortAInput: return _portAInput;
+                case I8255InternalRegister.PortBInput: return _portBInput;
+                case I8255InternalRegister.PortCInput: return _portCInput;
+                case I8255InternalRegister.GroupAFlags: return PackFlags(_ibfA, _obfA, _intrA, _inteA);
+                case I8255InternalRegister.GroupBFlags: return PackFlags(_ibfB, _obfB, _intrB, _inteB);
+                default: return 0;
+            }
+        }
+
+        private static byte PackFlags(bool inputFull, bool outputFull, bool request, bool enable)
+        {
+            PpiGroupFlags flags = 0;
+            if (inputFull) flags |= PpiGroupFlags.InputBufferFull;
+            if (outputFull) flags |= PpiGroupFlags.OutputBufferFull;
+            if (request) flags |= PpiGroupFlags.InterruptRequest;
+            if (enable) flags |= PpiGroupFlags.InterruptEnable;
+            return (byte)flags;
         }
 
         /// <inheritdoc/>

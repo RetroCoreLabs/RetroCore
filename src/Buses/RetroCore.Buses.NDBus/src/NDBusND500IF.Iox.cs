@@ -22,7 +22,25 @@ namespace RetroCore.Buses.NDBus
         // ── 3022-side DATAX register (carried to the 5015 on the DBU pairs) ──
         private ushort csDataX;          // last DATAX value (LLOW5 write)
 
-        public override ushort Read(int address)
+        /// <inheritdoc/>
+        public override ushort Read(int address) => ReadRegister(address, peek: false);
+
+        /// <inheritdoc/>
+        public override ushort Peek(int address) => ReadRegister(address, peek: true);
+
+        /// <summary>
+        /// The one place where a register number is turned into a word, for a read and for a look.
+        /// </summary>
+        /// <param name="address">
+        /// The register number.
+        /// </param>
+        /// <param name="peek">
+        /// True for a look: nothing in the card changes and nothing is logged.
+        /// </param>
+        /// <returns>
+        /// The word.
+        /// </returns>
+        private ushort ReadRegister(int address, bool peek)
         {
             Register r = (Register)address;
             ushort value = 0;
@@ -45,7 +63,7 @@ namespace RetroCore.Buses.NDBus
                         // First read, lower 16 of 24 bit
                         value = (ushort)(mar & 0xFFFF);
                     }
-                    mar_read_ff = !mar_read_ff;
+                    if (!peek) mar_read_ff = !mar_read_ff;
 
                     break;
 
@@ -71,7 +89,7 @@ namespace RetroCore.Buses.NDBus
                         // In test mode: Read DATA (low 16 bits)
                         value = (ushort)(dataRegister & 0xFFFF);
                     }
-                    else if (!isTestMode)
+                    else if (!isTestMode && !peek)
                     {
                         // MCLR5 strobe fires on IOX READ too - trace-proven 2026-07-16
                         // ("Read from MasterClear" in the 5MCLE sequence; carve: AAT 6; IOXT).
@@ -117,17 +135,17 @@ namespace RetroCore.Buses.NDBus
                     // ("Loading Control Store" hang). The strobe must fire on read
                     // AND write. Return value: prior lock state (diagnostic).
                     value = isLocked ? (ushort)1 : (ushort)0;
-                    SetStatusBits(StatusRegisterBits.InterfaceLocked);
+                    if (!peek) SetStatusBits(StatusRegisterBits.InterfaceLocked);
                     break;
 
                 case Register.ReleaseLock:
                     value = isLocked ? (ushort)1 : (ushort)0;
-                    ClearStatusBits(StatusRegisterBits.InterfaceLocked);
+                    if (!peek) ClearStatusBits(StatusRegisterBits.InterfaceLocked);
                     break;
             }
 
 #if DEBUG_DETAIL
-            Log($"Read from {r} value {Numeric.Num2Str(value)}");
+            if (!peek) Log($"Read from {r} value {Numeric.Num2Str(value)}");
 #endif
             return value;
         }

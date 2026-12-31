@@ -253,7 +253,8 @@ namespace RetroCore.Commands.BuiltIn.Modules
             string chipLabel = ChipRegisterInspection.DisplayName(chip);
 
             // By name: the whole register, at its own width, from whichever map it stands in.
-            if (ChipRegisterInspection.TryResolveRegister(chip, register, out ChipRegisterDescriptor? named))
+            if (ChipRegisterInspection.TryResolveRegister(chip, register, out ChipRegisterDescriptor? named)
+                || ChipRegisterInspection.TryResolveWordPort(chip, register, out named))
             {
                 ReadNamed(ctx, chip, chipLabel, named!, channel, live);
                 return;
@@ -271,7 +272,9 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
 
-            if (!ChipRegisterInspection.TryResolveOffset(chip, register, out ulong offset, out ChipRegisterBitsAttribute? bits, out string regLabel))
+            // A chip with word ports has no bytes to go to: its ports were all tried above.
+            if (ChipRegisterInspection.IsWordPort(chip, out _)
+                || !ChipRegisterInspection.TryResolveOffset(chip, register, out ulong offset, out ChipRegisterBitsAttribute? bits, out string regLabel))
             {
                 ctx.Output.WriteError("Cannot resolve '" + register + "' on " + chipLabel + ".");
                 return;
@@ -310,7 +313,9 @@ namespace RetroCore.Commands.BuiltIn.Modules
             string chipLabel = ChipRegisterInspection.DisplayName(chip);
 
             // By name: one write of the register's own width.
-            if (ChipRegisterInspection.TryResolveRegister(chip, register, out ChipRegisterDescriptor? named) && !named!.IsIndirect)
+            if ((ChipRegisterInspection.TryResolveRegister(chip, register, out ChipRegisterDescriptor? named)
+                    || ChipRegisterInspection.TryResolveWordPort(chip, register, out named))
+                && !named!.IsIndirect)
             {
                 WriteNamed(ctx, chip, chipLabel, named, value);
                 return;
@@ -325,7 +330,9 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
 
-            if (!ChipRegisterInspection.TryResolveOffset(chip, register, out ulong offset, out ChipRegisterBitsAttribute? bits, out string regLabel))
+            // A chip with word ports has no bytes to go to: its ports were all tried above.
+            if (ChipRegisterInspection.IsWordPort(chip, out _)
+                || !ChipRegisterInspection.TryResolveOffset(chip, register, out ulong offset, out ChipRegisterBitsAttribute? bits, out string regLabel))
             {
                 ctx.Output.WriteError("Cannot resolve '" + register + "' on " + chipLabel + ".");
                 return;
@@ -359,7 +366,8 @@ namespace RetroCore.Commands.BuiltIn.Modules
             if (chip == null) return;
             string chipLabel = ChipRegisterInspection.DisplayName(chip);
 
-            if (ChipRegisterInspection.TryResolveRegister(chip, register, out ChipRegisterDescriptor? named))
+            if (ChipRegisterInspection.TryResolveRegister(chip, register, out ChipRegisterDescriptor? named)
+                || ChipRegisterInspection.TryResolveWordPort(chip, register, out named))
             {
                 if (named!.BitsEnum == null)
                 {

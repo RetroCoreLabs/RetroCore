@@ -29,44 +29,108 @@ namespace RetroCore.Chips.Apple.Sound
     public enum AppleSoundRegister
     {
         /// <summary>Chip version / variant identifier.</summary>
-        [System.ComponentModel.Description("Version — chip variant ID (0x00=ASC, 0xB0/0xBC/0xE8=V8/Sonora/EagleVASP family).")]
+        [System.ComponentModel.Description("Version of the chip; 0x00 is the first ASC")]
         [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
         Version = 0x800,
 
         /// <summary>Mode register (0=off, 1=FIFO, 2=wavetable).</summary>
-        [System.ComponentModel.Description("Mode — 0=off, 1=FIFO playback, 2=wavetable. Writing changes mode and may clear the FIFOs.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Mode: off, sample buffers or wavetable; a change of mode empties the buffers")]
+        [ChipRegisterBits(typeof(AppleSoundModeBits), Access = RegisterAccess.ReadWrite)]
         Mode = 0x801,
 
         /// <summary>Control register (analog/PWM, stereo/mono).</summary>
-        [System.ComponentModel.Description("Control — bit0 analog/PWM, bit1 stereo/mono, bit7 time-exceeded.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Control: analog or pulse-width output, stereo, and the overrun flag")]
+        [ChipRegisterBits(typeof(AppleSoundControlBits), Access = RegisterAccess.ReadWrite)]
         Control = 0x802,
 
         /// <summary>FIFO mode register (bit 7 clears both FIFOs).</summary>
-        [System.ComponentModel.Description("FIFO mode — writing bit7=1 clears both FIFOs; bits0-1 companding select.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Buffer control; writing bit 7 empties both buffers")]
+        [ChipRegisterBits(typeof(AppleSoundFifoModeBits), Access = RegisterAccess.ReadWrite)]
         FifoMode = 0x803,
 
         /// <summary>FIFO status / IRQ flags. Reading clears all bits and the IRQ.</summary>
-        [System.ComponentModel.Description("FIFO status — chA/chB half/full IRQ flags. READING CLEARS all bits and the IRQ line.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
+        [System.ComponentModel.Description("Buffer status and interrupt cause; reading clears all bits and the interrupt line")]
+        [ChipRegisterBits(typeof(AppleSoundFifoStatusBits), Access = RegisterAccess.ReadHasSideEffects)]
         FifoStatus = 0x804,
 
         /// <summary>Wavetable control (per-voice enables).</summary>
-        [System.ComponentModel.Description("Wavetable control — bits0-3 enable wavetable voices 0-3.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Wavetable control, one bit for each voice")]
+        [ChipRegisterBits(typeof(AppleSoundWavetableBits), Access = RegisterAccess.ReadWrite)]
         WavetableControl = 0x805,
 
         /// <summary>Volume register.</summary>
-        [System.ComponentModel.Description("Volume — bits2-4 ASC internal volume, bits5-7 Sony chip control.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Volume")]
+        [ChipRegisterBits(typeof(AppleSoundVolumeBits), Access = RegisterAccess.ReadWrite)]
         Volume = 0x806,
 
         /// <summary>Clock rate select.</summary>
-        [System.ComponentModel.Description("Clock rate — 0=22.257kHz, 2=22.05kHz, 3=44.1kHz.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Sample rate select")]
+        [ChipRegisterBits(typeof(AppleSoundClockRateBits), Access = RegisterAccess.ReadWrite)]
         ClockRate = 0x807,
+
+        /// <summary>
+        /// Voice 0 phase, 24 bits.
+        /// </summary>
+        [System.ComponentModel.Description("Voice 0 phase, 24 bits: the place in the 512-byte wavetable")]
+        [ChipRegisterBits(typeof(AppleSoundPhaseBits), Access = RegisterAccess.ReadWrite)]
+        [ChipRegisterWidth(4)]
+        Voice0Phase = 0x810,
+
+        /// <summary>
+        /// Voice 0 increment, 24 bits.
+        /// </summary>
+        [System.ComponentModel.Description("Voice 0 increment, 24 bits: added to the phase at every sample")]
+        [ChipRegisterBits(typeof(AppleSoundPhaseBits), Access = RegisterAccess.ReadWrite)]
+        [ChipRegisterWidth(4)]
+        Voice0Increment = 0x814,
+
+        /// <summary>
+        /// Voice 1 phase, 24 bits.
+        /// </summary>
+        [System.ComponentModel.Description("Voice 1 phase, 24 bits")]
+        [ChipRegisterBits(typeof(AppleSoundPhaseBits), Access = RegisterAccess.ReadWrite)]
+        [ChipRegisterWidth(4)]
+        Voice1Phase = 0x818,
+
+        /// <summary>
+        /// Voice 1 increment, 24 bits.
+        /// </summary>
+        [System.ComponentModel.Description("Voice 1 increment, 24 bits")]
+        [ChipRegisterBits(typeof(AppleSoundPhaseBits), Access = RegisterAccess.ReadWrite)]
+        [ChipRegisterWidth(4)]
+        Voice1Increment = 0x81C,
+
+        /// <summary>
+        /// Voice 2 phase, 24 bits.
+        /// </summary>
+        [System.ComponentModel.Description("Voice 2 phase, 24 bits")]
+        [ChipRegisterBits(typeof(AppleSoundPhaseBits), Access = RegisterAccess.ReadWrite)]
+        [ChipRegisterWidth(4)]
+        Voice2Phase = 0x820,
+
+        /// <summary>
+        /// Voice 2 increment, 24 bits.
+        /// </summary>
+        [System.ComponentModel.Description("Voice 2 increment, 24 bits")]
+        [ChipRegisterBits(typeof(AppleSoundPhaseBits), Access = RegisterAccess.ReadWrite)]
+        [ChipRegisterWidth(4)]
+        Voice2Increment = 0x824,
+
+        /// <summary>
+        /// Voice 3 phase, 24 bits.
+        /// </summary>
+        [System.ComponentModel.Description("Voice 3 phase, 24 bits")]
+        [ChipRegisterBits(typeof(AppleSoundPhaseBits), Access = RegisterAccess.ReadWrite)]
+        [ChipRegisterWidth(4)]
+        Voice3Phase = 0x828,
+
+        /// <summary>
+        /// Voice 3 increment, 24 bits.
+        /// </summary>
+        [System.ComponentModel.Description("Voice 3 increment, 24 bits")]
+        [ChipRegisterBits(typeof(AppleSoundPhaseBits), Access = RegisterAccess.ReadWrite)]
+        [ChipRegisterWidth(4)]
+        Voice3Increment = 0x82C,
     }
 
     /// <summary>
@@ -82,7 +146,7 @@ namespace RetroCore.Chips.Apple.Sound
         Channels = 4,                  // 4 wavetable voices (FIFO playback adds a 2-channel PCM path)
         HasNoiseGenerator = false,     // ASC has no dedicated noise generator
         HasEnvelopeGenerator = false)] // no hardware envelope generator (the Sound Manager shapes amplitude)
-    [ChipRegisterMap(typeof(AppleSoundRegister))]
+    [ChipRegisterMap(typeof(AppleSoundRegister), ByteOrder = RegisterByteOrder.BigEndian)]
     public class AppleSoundChip : ChipBase, IMemoryDevice, ISoundChip
     {
         #region Fields

@@ -1210,6 +1210,19 @@ namespace RetroCore.Machines.Base.Scheduler
         }
 
         /// <summary>
+        /// Gives the devices on the clock.
+        /// </summary>
+        /// <returns>
+        /// A new list, in the order the devices were registered.
+        /// </returns>
+        public List<ISchedulableDevice> GetDevices()
+        {
+            List<ISchedulableDevice> devices = new List<ISchedulableDevice>(DeviceCount);
+            for (int i = 0; i < DeviceCount; i++) devices.Add(_scheduledDevices![i].Device);
+            return devices;
+        }
+
+        /// <summary>
         /// Get count of currently scheduled devices
         /// </summary>
         public int DeviceCount => _scheduledDevices?.Count ?? 0;

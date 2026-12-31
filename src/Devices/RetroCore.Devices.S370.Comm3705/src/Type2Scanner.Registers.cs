@@ -31,24 +31,51 @@ namespace RetroCore.Devices.S370.Comm3705
             value = 0;
             if (register == 0x40)
             {
-                value = (ushort)(0x0800 | (_abar << 1));
+                value = RegisterValue(register);
                 if (_cpu.Registers.State.Level == 2) FreeSelectedPriority();
                 return true;
             }
 
             if (register is < 0x43 or > 0x47 || !ScannerSelected) return false;
-            switch (register)
-            {
-                // The check register: none of the circuits it checks can fail here.
-                case 0x43: break;
-                case 0x44: value = _input.Input44; break;
-                case 0x45: value = _input.Input45; break;
-                case 0x46: value = _displayRegister; break;
-                case 0x47: value = _input.Input47; break;
-            }
-
+            value = RegisterValue(register);
             return true;
         }
+
+        /// <summary>
+        /// Gives a register as the program would read it, and the two it can only write as they were written, whether or not the scanner would answer the program now. Nothing
+        /// is taken and nothing moves on.
+        /// </summary>
+        /// <param name="channel">
+        /// Not used, there is one set.
+        /// </param>
+        /// <param name="registerIndex">
+        /// The number of the external register.
+        /// </param>
+        /// <returns>
+        /// The register, or 0 for a number that is not one.
+        /// </returns>
+        public ushort PeekIndirectRegister16(int channel, int registerIndex) => registerIndex switch
+        {
+            0x41 => (ushort)(_substitution << 2),
+            0x42 => (ushort)_scanLimit,
+            _ => RegisterValue(registerIndex),
+        };
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)PeekIndirectRegister16(channel, registerIndex);
+
+        /// <summary>What an Input gives. Changes nothing.</summary>
+        private ushort RegisterValue(int register) => register switch
+        {
+            0x40 => (ushort)(0x0800 | (_abar << 1)),
+            0x44 => _input.Input44,
+            0x45 => _input.Input45,
+            0x46 => _displayRegister,
+            0x47 => _input.Input47,
+
+            // X'43', the check register: none of the circuits it checks can fail here.
+            _ => 0,
+        };
 
         /// <summary>Output to a register.</summary>
         /// <param name="register">The register.</param>

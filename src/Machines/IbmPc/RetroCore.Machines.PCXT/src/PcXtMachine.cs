@@ -603,7 +603,7 @@ namespace RetroCore.Machines.PCXT
                     .Chip(fdc)
                     .Chip(postPort)
                     // DMA page registers (74LS670 motherboard latches).
-                    .LambdaHandler(0x81, 0x87, readPage, writePage, "DMA Page Registers")
+                    .Chip(new PcXtDmaPagePorts(readPage, writePage))
                 .Build();
 
             builtBus = bus;

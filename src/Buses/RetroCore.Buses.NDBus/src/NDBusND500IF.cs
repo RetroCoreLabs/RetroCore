@@ -234,6 +234,12 @@ namespace RetroCore.Buses.NDBus
 	    it exists in neither the hardware nor SINTRAN and has been removed (carve 10.3).
 	 */
 
+    [Chip(0,
+        Name = "ND-500-INTERFACE",
+        Description = "ND-500 interface",
+        Manufacturer = "Norsk Data",
+        PartNumber = "3022")]
+    [ChipRegisterMap(typeof(NDBusND500IFRegister), RegisterWidthBytes = 2)]
     public partial class NDBusND500IF : NDBusDeviceBase, IServicerHost
     {
 

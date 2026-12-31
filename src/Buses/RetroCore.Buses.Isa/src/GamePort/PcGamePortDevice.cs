@@ -27,6 +27,7 @@ namespace RetroCore.Buses.Isa.GamePort
         Manufacturer = "IBM (circuit); Signetics (NE558)",
         PartNumber = "Game Control Adapter",
         Year = 1981)]
+    [ChipRegisterMap(typeof(PcGamePortRegister))]
     public sealed class PcGamePortDevice : ChipBase, IIODevice
     {
         // ── Fields ──

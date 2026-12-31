@@ -44,26 +44,27 @@ namespace RetroCore.Chips.Ibm.Video
     public enum IbmVideoRegister
     {
         /// <summary>CRTC address register (0x3B4 / 0x3D4) — selects which internal 6845 register the data port accesses.</summary>
-        [Description("CRTC address register — selects the internal 6845 register (forwarded to the MC6845)")]
+        [Description("CRTC address register: the 6845 register selected, 0 to 17 (write only on the real card)")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         CrtcIndex = 0x04,
 
         /// <summary>CRTC data register (0x3B5 / 0x3D5) — reads/writes the selected 6845 register. Reading R16/R17 clears the light-pen latch.</summary>
-        [Description("CRTC data register — reads/writes the selected 6845 register")]
-        [ChipRegisterBits(typeof(VideoModeBits), Access = RegisterAccess.ReadHasSideEffects)]
+        [Description("CRTC data register: the selected 6845 register; reading the light pen registers clears the light pen flag")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         CrtcData = 0x05,
 
         /// <summary>Mode control register (0x3B8 / 0x3D8) — text/graphics select, video enable, blink.</summary>
-        [Description("Mode control — text/graphics, resolution, video-enable and blink bits")]
+        [Description("Mode control: text or graphics, resolution, video on, blink; the monochrome adapter uses only bits 0, 3 and 5")]
         [ChipRegisterBits(typeof(VideoModeBits), Access = RegisterAccess.ReadWrite)]
         ModeControl = 0x08,
 
         /// <summary>Colour-select register (0x3D9, CGA only) — border/background colour, palette and intensity.</summary>
-        [Description("Colour select (CGA) — border/background colour, palette and intensity")]
-        [ChipRegisterBits(typeof(VideoColorSelectBits), Access = RegisterAccess.WriteOnly)]
+        [Description("Colour select: border and background colour, palette; not present on the monochrome adapter")]
+        [ChipRegisterBits(typeof(VideoColorSelectBits), Access = RegisterAccess.ReadWrite)]
         ColorSelect = 0x09,
 
         /// <summary>Status register (0x3BA / 0x3DA) — display-enable / retrace bits the BIOS polls.</summary>
-        [Description("Status — display-enable / horizontal + vertical retrace bits")]
+        [Description("Status: display enable and vertical sync; on the monochrome adapter bit 0 is the horizontal drive and bit 3 the video signal")]
         [ChipRegisterBits(typeof(VideoStatusBits), Access = RegisterAccess.ReadOnly)]
         Status = 0x0A,
     }
@@ -127,15 +128,27 @@ namespace RetroCore.Chips.Ibm.Video
     public enum VideoStatusBits : byte
     {
         /// <summary>Bit 0 — set while the display is in retrace / blanking (safe to access video RAM without snow).</summary>
-        [Description("Display in retrace / blanking — safe to access video RAM")]
+        [Description("No picture is being drawn: the display memory can be used without disturbing the screen")]
         RetraceOrBlanking = 1 << 0,
 
         /// <summary>Bit 3 — set while the vertical retrace (VSYNC) is active.</summary>
-        [Description("Vertical retrace (VSYNC) active")]
+        [Description("Vertical sync is active")]
         VerticalRetrace = 1 << 3,
 
         /// <summary>Bit 5 — set while outside the vertical display window (VBLANK).</summary>
-        [Description("Vertical blanking — outside the active display window")]
+        [Description("Outside the lines that show a picture; not documented by IBM, which lists bits 4 to 7 as unused")]
         VerticalBlank = 1 << 5,
+
+        /// <summary>
+        /// Light pen trigger.
+        /// </summary>
+        [Description("Light pen trigger: a light pen pulse has been latched")]
+        LightPenTrigger = 1 << 1,
+
+        /// <summary>
+        /// Light pen switch.
+        /// </summary>
+        [Description("Light pen switch: 0 = pressed")]
+        LightPenSwitchOff = 1 << 2,
     }
 }

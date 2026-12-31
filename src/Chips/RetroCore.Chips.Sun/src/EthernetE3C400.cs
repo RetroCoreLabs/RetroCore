@@ -37,6 +37,7 @@ namespace RetroCore.Chips.Sun.Ethernet
         Manufacturer = "Sun Microsystems",
         PartNumber = "3C400/MBMEM",
         Year = 1983)]
+    [ChipRegisterMap(typeof(E3C400Register), RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
     public class EthernetE3C400 : ChipBase, IMemoryDevice
     {
         // ── State ──

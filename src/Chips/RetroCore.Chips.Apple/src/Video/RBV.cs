@@ -28,18 +28,25 @@ namespace RetroCore.Chips.Apple.Video
     /// </summary>
     public enum RbvRamdacRegister
     {
-        /// <summary>Palette address register (write sets it; read resets the R/G/B sub-index).</summary>
-        [System.ComponentModel.Description("RAMDAC address register. Reading resets the R/G/B sub-index.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
+        /// <summary>Palette address register (a write sets it and starts at red; a read changes nothing).</summary>
+        [System.ComponentModel.Description("Colour address; writing it starts a write of a colour at red, reading it changes nothing")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Address = 0,
         /// <summary>Palette data register — R then G then B, auto-advancing.</summary>
-        [System.ComponentModel.Description("RAMDAC palette data (R/G/B in sequence). Reading advances the R/G/B sub-index.")]
+        [System.ComponentModel.Description("Colour data, red then green then blue; every read or write goes on to the next one")]
         [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         PaletteData = 1,
         /// <summary>Pixel read mask.</summary>
-        [System.ComponentModel.Description("RAMDAC pixel read mask.")]
+        [System.ComponentModel.Description("Pixel read mask, ANDed with every pixel")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         PixelMask = 2,
+
+        /// <summary>
+        /// Colour address for reading colours.
+        /// </summary>
+        [System.ComponentModel.Description("Colour address for reading colours; the same register as number 0 here")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        AddressReadMode = 3,
     }
 
     /// <summary>
@@ -51,33 +58,62 @@ namespace RetroCore.Chips.Apple.Video
     public enum RbvPseudoViaRegister
     {
         /// <summary>Port B — bit 7 toggles the NuBus ROM overlay.</summary>
-        [System.ComponentModel.Description("Port B (bit 7 = NuBus overlay enable).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Data register B: cache card, bus lock, power and NuBus status; this chip model always reads 0")]
+        [ChipRegisterBits(typeof(RbvPortBBits), Access = RegisterAccess.ReadWrite)]
         PortB = 0x00,
         /// <summary>Config (write) / Port A (read).</summary>
-        [System.ComponentModel.Description("Config (write) / Port A (read).")]
+        [System.ComponentModel.Description("Expansion register, always reads 0; a write is not kept")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         ConfigPortA = 0x01,
         /// <summary>Slot interrupt status (inverted: 0 = asserted).</summary>
-        [System.ComponentModel.Description("Slot interrupt status (inverted; bit6=VBL, bits1-5=slots A-E).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Slot interrupts waiting, 0 is active; writing bit 6 takes the video interrupt away")]
+        [ChipRegisterBits(typeof(RbvSlotInterruptBits), Access = RegisterAccess.ReadWrite)]
         SlotInterruptStatus = 0x02,
         /// <summary>Interrupt flag register (W1S/W1C).</summary>
-        [System.ComponentModel.Description("Interrupt flag register (SCSI DRQ, slot, ASC, master IRQ).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Interrupt flags; bit 7 of a write says whether the other bits written are set or cleared")]
+        [ChipRegisterBits(typeof(RbvInterruptFlagBits), Access = RegisterAccess.ReadWrite)]
         InterruptFlag = 0x03,
         /// <summary>Monitor type (read) / video config (write) — different registers at one offset.</summary>
-        [System.ComponentModel.Description("Monitor type (read) / video config: depth + disable (write) — read and write are different registers.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Pixel depth, monitor type and video off; the monitor type cannot be written")]
+        [ChipRegisterBits(typeof(RbvVideoConfigBits), Access = RegisterAccess.ReadWrite)]
         VideoConfig_MonitorType = 0x10,
         /// <summary>Slot interrupt enable (bit 7 reads 0).</summary>
-        [System.ComponentModel.Description("Slot interrupt enable (W1S/W1C; bit7 reads 0).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Slot interrupt enable; bit 7 of a write says whether the bits are set or cleared")]
+        [ChipRegisterBits(typeof(RbvSlotInterruptBits), Access = RegisterAccess.ReadWrite)]
         SlotInterruptEnable = 0x12,
         /// <summary>AIV3-mode interrupt enable (bit 7 reads 0).</summary>
         [System.ComponentModel.Description("AIV3-mode interrupt enable (W1S/W1C; bit7 reads 0).")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Browsable(false)] // the same register as InterruptEnable
         Aiv3InterruptEnable = 0x13,
+
+        /// <summary>
+        /// Chip test register.
+        /// </summary>
+        [System.ComponentModel.Description("Chip test register")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        ChipTest = 0x11,
+
+        /// <summary>
+        /// Interrupt enable.
+        /// </summary>
+        [System.ComponentModel.Description("Interrupt enable; bit 7 of a write says whether the bits are set or cleared")]
+        [ChipRegisterBits(typeof(RbvInterruptFlagBits), Access = RegisterAccess.ReadWrite)]
+        InterruptEnable = 0x13,
+
+        /// <summary>
+        /// Interrupt flags at the address a VIA has them.
+        /// </summary>
+        [System.ComponentModel.Description("Interrupt flags at the address a VIA has them")]
+        [ChipRegisterBits(typeof(RbvInterruptFlagBits), Access = RegisterAccess.ReadWrite)]
+        InterruptFlagAtViaAddress = 0x1A00,
+
+        /// <summary>
+        /// Interrupt enable at the address a VIA has it.
+        /// </summary>
+        [System.ComponentModel.Description("Interrupt enable at the address a VIA has it")]
+        [ChipRegisterBits(typeof(RbvInterruptFlagBits), Access = RegisterAccess.ReadWrite)]
+        InterruptEnableAtViaAddress = 0x1C00,
     }
 
     /// <summary>
@@ -92,7 +128,7 @@ namespace RetroCore.Chips.Apple.Video
     /// also has a high-offset (address right-shifted by 9) alias path for a few
     /// 6522-compatible registers, and 0x10 reads monitor type but writes video
     /// config — those nuances are documented per register but not separately
-    /// mapped.) RAMDAC reads of Address/PaletteData mutate the R/G/B sub-index,
+    /// mapped.) A RAMDAC read of PaletteData moves the R/G/B sub-index,
     /// so the debug-only PeekByte skips that; the real ReadByte is unchanged.
     /// </remarks>
     [Chip(60,

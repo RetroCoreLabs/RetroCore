@@ -85,7 +85,7 @@ namespace RetroCore.Machines.Accp.Devices
         Manufacturer = "Norsk Data",
         PartNumber = "ND-324716",
         Year = 1986)]
-    [ChipRegisterMap(typeof(AccpSignaturePortRegister))]
+    [ChipRegisterMap(typeof(AccpSignaturePortRegister), RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
     public sealed class AccpSignatureReadPort : IMemoryDevice
     {
         private readonly uint _start;

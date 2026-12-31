@@ -151,7 +151,8 @@ namespace RetroCore.Chips.Apple.FDD.SWIM
         PartNumber = "344-0062 (IWM) / 344S0061 (SWIM)",
         Year = 1986)]
     [ChipRegisterMap(typeof(SwimRegister), Stride = 0x200)]
-    public class SWIM1Controller : ChipBase, IMemoryDevice, IWakeableDevice
+    [ChipIndirectRegisterMap(typeof(SwimInternalRegister))]
+    public class SWIM1Controller : ChipBase, IMemoryDevice, IWakeableDevice, IIndirectRegisterFile
     {
         #region Fields
 
@@ -478,6 +479,9 @@ namespace RetroCore.Chips.Apple.FDD.SWIM
         /// <summary>Diagnostic: head position of the enabled drive (drive 0 when none is enabled).</summary>
         public int DiagTrack => DiagDrive.Track;
 
+        // The head the drive has chosen, for the tests.
+        internal int DiagHead => DiagDrive.Head;
+
         /// <summary>Diagnostic: track whose bytes the enabled drive is streaming, or -1 when no track is built.</summary>
         public int DiagEncodedTrack => DiagDrive.StreamTrack;
 
@@ -681,6 +685,46 @@ namespace RetroCore.Chips.Apple.FDD.SWIM
 
         /// <inheritdoc/>
         public byte PeekByte(uint address) => Access(address, isWrite: false, data: 0, peek: true);
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Both register sets are shown whichever one is in use, each as a read would give it.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            switch ((SwimInternalRegister)registerIndex)
+            {
+                case SwimInternalRegister.ChipState: return (byte)StateBits();
+                case SwimInternalRegister.IwmSwitches:
+                    return (byte)((_phases & 0x0F) | (_motorOn ? 0x10 : 0) | (_driveSelect ? 0x20 : 0) | (_l6 ? 0x40 : 0) | (_l7 ? 0x80 : 0));
+                case SwimInternalRegister.IwmData: return ReadDataRegister(peek: true);
+                case SwimInternalRegister.IwmMode: return _mode;
+                case SwimInternalRegister.IwmStatus: return ReadStatusRegister(peek: true);
+                case SwimInternalRegister.IwmHandshake: return ReadHandshakeRegister();
+                case SwimInternalRegister.IsmData: return IsmReadData(peek: true, throughMarkRegister: false);
+                case SwimInternalRegister.IsmMark: return IsmReadData(peek: true, throughMarkRegister: true);
+                case SwimInternalRegister.IsmError: return _ismError;
+                case SwimInternalRegister.IsmParameter: return _ismParam[_ismParamIndex];
+                case SwimInternalRegister.IsmPhases: return IsmReadPhases();
+                case SwimInternalRegister.IsmSetup: return _ismSetup;
+                case SwimInternalRegister.IsmMode: return _ismMode;
+                case SwimInternalRegister.IsmHandshake: return IsmReadHandshake(peek: true);
+                case SwimInternalRegister.IsmIwmConfiguration: return _ismIwmConfig;
+                case SwimInternalRegister.IsmParameterCounter: return (byte)_ismParamIndex;
+                default: return 0;
+            }
+        }
+
+        private SwimChipStateBits StateBits()
+        {
+            SwimChipStateBits bits = (SwimChipStateBits)(_ismFifoCount << 5);
+            if (_ism) bits |= SwimChipStateBits.IsmSelected;
+            if (_writing) bits |= SwimChipStateBits.Writing;
+            if (_enabledDrive >= 0) bits |= SwimChipStateBits.DriveEnabled;
+            if (_enabledDrive == 1) bits |= SwimChipStateBits.ExternalDrive;
+            if (_headSelect) bits |= SwimChipStateBits.HeadSelect;
+            return bits;
+        }
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
@@ -1144,7 +1188,7 @@ namespace RetroCore.Chips.Apple.FDD.SWIM
         {
             int status = _mode & 0x1F;
             if (_enabledDrive >= 0) status |= 0x20;
-            bool sense = SenseLine();
+            bool sense = SenseLine(peek);
             if (sense) status |= 0x80;
             if (!peek)
             {
@@ -1238,7 +1282,7 @@ namespace RetroCore.Chips.Apple.FDD.SWIM
 
         // The SENSE input: the addressed register of the enabled drive. With no drive enabled,
         // or an empty connector, nothing drives the line and it reads 1.
-        private bool SenseLine()
+        private bool SenseLine(bool peek)
         {
             if (_enabledDrive < 0) return true;
             SonyDrive d = _drives[_enabledDrive];
@@ -1255,10 +1299,10 @@ namespace RetroCore.Chips.Apple.FDD.SWIM
                 case SenseDiskSwitched: return !d.DiskSwitched;                     // 0 after a disk change
                 case SenseTach: return d.TachHigh;                                  // 60 pulses per rotation
                 case SenseReadDataLower:
-                    d.Head = 0;                                                     // sensing it configures the drive for the lower head
+                    if (!peek) d.Head = 0;                                          // sensing it configures the drive for the lower head
                     return d.InstantaneousReadData;
                 case SenseReadDataUpper:
-                    d.Head = 1;                                                     // sensing it configures the drive for the upper head
+                    if (!peek) d.Head = 1;                                          // sensing it configures the drive for the upper head
                     return d.InstantaneousReadData;
                 case SenseSides: return DriveKind == SonyDriveKind.DoubleSided800K;  // 1 = double-sided drive, 0 = the 400K drive
                 case 0b1010: return IsHighDensityDrive;
@@ -1425,7 +1469,7 @@ namespace RetroCore.Chips.Apple.FDD.SWIM
                 case 4: return IsmReadPhases();
                 case 5: return _ismSetup;
                 case 6: return _ismMode;                 // status: the mode register read back
-                case 7: return IsmReadHandshake();
+                case 7: return IsmReadHandshake(peek);
                 default: return 0xFF;
             }
         }
@@ -1533,14 +1577,14 @@ namespace RetroCore.Chips.Apple.FDD.SWIM
             UpdateEnabledDrive();
         }
 
-        private byte IsmReadHandshake()
+        private byte IsmReadHandshake(bool peek)
         {
             int v = 0;
             if (_ismFifoCount > 0 && _ismFifoMark[0]) v |= 0x01;                 // next byte is the mark the chip found
             // bit 1: CRC error - MFM only, stays 0 for GCR
             SonyDrive? spinning = EnabledDriveWithSpinningDisk();
             if (spinning != null && spinning.InstantaneousReadData) v |= 0x04;   // RDDATA level
-            if (SenseLine()) v |= 0x08;                                           // SENSE level
+            if (SenseLine(peek)) v |= 0x08;                                       // SENSE level
             if ((_ismMode & 0x80) != 0 || _ismMotorHoldNs > 0) v |= 0x10;         // MotorOn set or its timer running
             if (_ismError != 0) v |= 0x20;
             bool writeMode = (_ismMode & 0x10) != 0;

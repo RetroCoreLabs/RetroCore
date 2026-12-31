@@ -112,10 +112,13 @@ namespace RetroCore.Abstractions.Chips
         /// <summary>The <see cref="FlagsAttribute"/> enum that names the register's bits, or null.</summary>
         public Type? BitsEnum { get; }
 
-        /// <summary>True unless the register is declared write-only.</summary>
+        /// <summary>
+        /// True unless the register is declared write-only. An indirect register is always readable: the chip hands
+        /// over what it keeps, also when a program cannot read it back.
+        /// </summary>
         public bool IsReadable
         {
-            get { return Access != RegisterAccess.WriteOnly; }
+            get { return IsIndirect || Access != RegisterAccess.WriteOnly; }
         }
 
         /// <summary>True unless the register is declared read-only. Indirect registers are never writable through tooling.</summary>

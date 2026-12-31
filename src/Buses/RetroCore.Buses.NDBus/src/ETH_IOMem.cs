@@ -27,6 +27,11 @@ namespace RetroCore.Buses.NDBus
     /// Handles special I/O registers in the EF_0000-EF_00FF address range.
     /// Reference: ND-12.055.1 EN Ethernet II Controller, Page 37
     /// </summary>
+    [Chip(0,
+        Name = "ETH-IO",
+        Description = "Ethernet II card registers",
+        Manufacturer = "Norsk Data")]
+    [ChipRegisterMap(typeof(EthernetIICardRegister), RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
     class ETH_IOMem : IOMemoryBase
     {
         /// <summary>
@@ -58,6 +63,11 @@ namespace RetroCore.Buses.NDBus
         /// Delegate for querying MERRSTAT value (memory error status)
         /// </summary>
         public Func<ushort>? GetMERRSTATValue;
+
+        /// <summary>
+        /// Asks for one of the four MODCR bits, which the card's memory class keeps. The number is address bits 1 and 2.
+        /// </summary>
+        public Func<int, bool>? GetModeBit;
 
         /// <summary>
         /// Event fired when AM9519 area is written (for interrupt controller reset simulation)
@@ -253,6 +263,87 @@ namespace RetroCore.Buses.NDBus
             return handleIoRw(address, 00, false);
         }
 
+        /// <summary>
+        /// The byte a read would give, without the log, without a read of the MFP and without clearing "character
+        /// available" of a SCIP channel.
+        /// </summary>
+        /// <param name="address">
+        /// The address on the bus of the card's 68000.
+        /// </param>
+        /// <returns>
+        /// The byte. A register that is only written answers 0, as its read does.
+        /// </returns>
+        public override byte ReadDebug(uint address)
+        {
+            if ((address >= 0xEF_0100) && (address <= 0xEF_01FF))
+            {
+                address &= 0xFF_FEFF; // the mirror, as in handleIoRw
+            }
+            uint offset = address - 0xEF_0000;
+            if (offset <= 0x0F) return PeekScipChannel((byte)offset);
+            if (offset >= 0x20 && offset <= 0x3F)
+            {
+                // MODCR: one bit on data line 0, so in the odd byte.
+                return (offset & 1) != 0 && GetModeBit is not null && GetModeBit((int)(offset >> 1) & 3) ? (byte)1 : (byte)0;
+            }
+            if (offset >= 0x40 && offset <= 0x5F) return HalfOf(GetMERRSTATValue?.Invoke() ?? 0, offset);
+            if (offset >= 0x60 && offset <= 0x7F) return HalfOf(GetEARENValue?.Invoke() ?? 0, offset);
+            if (offset >= 0x80 && offset <= 0x81) return MfpChip?.PeekByte(address + 0x40) ?? 0xFF;
+            if (offset >= 0xB8 && offset <= 0xBF) return HardwareStatus();
+            return 0;
+        }
+
+        /// <summary>
+        /// ETHSTAT: bit 2 is 0 when the transceiver has power, bit 0 is 0 when the LANCE asks for an interrupt.
+        /// </summary>
+        /// <returns>
+        /// The byte.
+        /// </returns>
+        private byte HardwareStatus()
+        {
+            byte status = 0xFF; // All bits high = inactive state
+
+            // Bit 2: Power enable - clear when transceiver power is enabled
+            if (transceiverPowerEnabled)
+                status &= unchecked((byte)~(1 << 2)); // Clear bit 2
+
+            // Bit 0: LAN Interrupt - clear when LANCE interrupt is active
+            if (GetLANCEInterruptState is not null && GetLANCEInterruptState())
+                status &= unchecked((byte)~(1 << 0)); // Clear bit 0
+
+            return status;
+        }
+
+        /// <summary>
+        /// One byte of a word register, the high byte at the even address.
+        /// </summary>
+        /// <param name="word">
+        /// The word.
+        /// </param>
+        /// <param name="offset">
+        /// The address of the byte.
+        /// </param>
+        /// <returns>
+        /// The byte.
+        /// </returns>
+        private static byte HalfOf(ushort word, uint offset) => (offset & 1) == 0 ? (byte)(word >> 8) : (byte)word;
+
+        /// <summary>
+        /// Data or status of a SCIP channel, with "character available" left as it is.
+        /// </summary>
+        /// <param name="offset">
+        /// The offset in the register window.
+        /// </param>
+        /// <returns>
+        /// The byte.
+        /// </returns>
+        private byte PeekScipChannel(byte offset)
+        {
+            int side = GetSCIPSide(offset, out int regType);
+            if (regType == 0) return _scipRxData[side];
+            return _scipRxReady[side] ? (byte)(_scipStatus[side] | 0x01) : _scipStatus[side];
+        }
+
         public override void Reset()
         {
             transceiverPowerEnabled = false;
@@ -287,15 +378,7 @@ namespace RetroCore.Buses.NDBus
                 // Only two of the bits read are significant when ZERO:
                 // Bit 2 - power enable (0 = power ON, 1 = power OFF)
                 // Bit 0 - LAN Interrupt (0 = interrupt active, 1 = no interrupt)
-                byte status = 0xFF; // All bits high = inactive state
-
-                // Bit 2: Power enable - clear when transceiver power is enabled
-                if (transceiverPowerEnabled)
-                    status &= unchecked((byte)~(1 << 2)); // Clear bit 2
-
-                // Bit 0: LAN Interrupt - clear when LANCE interrupt is active
-                if (GetLANCEInterruptState is not null && GetLANCEInterruptState())
-                    status &= unchecked((byte)~(1 << 0)); // Clear bit 0
+                byte status = HardwareStatus();
 
                 Logger.Log($"ETHSTAT: 0x{status:X2} (Power:{(transceiverPowerEnabled ? "ON" : "OFF")}, LAN_INT:{((status & 1) == 0 ? "ACTIVE" : "inactive")})", Logger.LogLevel.Device);
 

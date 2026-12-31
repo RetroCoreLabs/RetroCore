@@ -35,9 +35,14 @@ namespace RetroCore.Chips.Intel.DMA
         Manufacturer = "Intel",
         PartNumber = "8237A",
         Year = 1976)]
-    [ChipRegisterMap(typeof(I8237Register))]
-    public class I8237A : ChipBase, IIODevice, IWakeableDevice
+    [ChipRegisterMap(typeof(I8237Register), RegionName = PortsRegion)]
+    [ChipRegisterMap(typeof(I8237Register), RegionName = SpacedPortsRegion, Stride = 2)]
+    [ChipIndirectRegisterMap(typeof(I8237InternalRegister), RegisterWidthBytes = 2)]
+    public class I8237A : ChipBase, IIODevice, IWakeableDevice, IIndirectRegisterFile, IRegisterRegionFilter
     {
+        private const string PortsRegion = "Ports";
+        private const string SpacedPortsRegion = "Ports, two apart";
+
         private sealed class DMAChannel
         {
             public ushort CurrentAddress;
@@ -234,6 +239,50 @@ namespace RetroCore.Chips.Intel.DMA
         public byte PeekPort(uint port) => ReadImpl(port, peek: true);
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// The ports lie two apart when address line 0 is not decoded.
+        /// </remarks>
+        public bool HasRegisterRegion(string? regionName)
+        {
+            if (regionName == PortsRegion) return _registerShift == 0;
+            if (regionName == SpacedPortsRegion) return _registerShift == 1;
+            return true;
+        }
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)PeekIndirectRegister16(channel, registerIndex);
+
+        /// <inheritdoc/>
+        public ushort PeekIndirectRegister16(int channel, int registerIndex)
+        {
+            if (registerIndex < 0x20)
+            {
+                DMAChannel ch = _channels[registerIndex >> 3];
+                switch (registerIndex & 7)
+                {
+                    case (int)I8237InternalRegister.Ch0CurrentAddress: return ch.CurrentAddress;
+                    case (int)I8237InternalRegister.Ch0CurrentCount: return ch.CurrentCount;
+                    case (int)I8237InternalRegister.Ch0BaseAddress: return ch.BaseAddress;
+                    case (int)I8237InternalRegister.Ch0BaseCount: return ch.BaseCount;
+                    case (int)I8237InternalRegister.Ch0Mode: return ch.ModeRegister;
+                    default: return 0;
+                }
+            }
+            switch ((I8237InternalRegister)registerIndex)
+            {
+                case I8237InternalRegister.Command: return _commandRegister;
+                case I8237InternalRegister.Status: return ReadStatusRegister(peek: true);
+                case I8237InternalRegister.SoftwareRequest: return SoftwareRequests();
+                case I8237InternalRegister.Mask: return ReadMaskRegister();
+                case I8237InternalRegister.Temporary: return _temporaryRegister;
+                case I8237InternalRegister.BytePointer: return _flipFlop ? (ushort)1 : (ushort)0;
+                case I8237InternalRegister.RequestLines: return RequestLines();
+                case I8237InternalRegister.HighestPriority: return (ushort)_priorityBase;
+                default: return 0;
+            }
+        }
+
+        /// <inheritdoc/>
         public void WritePort(uint port, byte value)
         {
             I8237Register r = (I8237Register)((port - _startPort) >> _registerShift);
@@ -348,6 +397,27 @@ namespace RetroCore.Chips.Intel.DMA
             }
 
             return status;
+        }
+
+        // One bit for each channel, for the chip tools.
+        private byte SoftwareRequests()
+        {
+            byte bits = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                if (_channels[i].Request) bits |= (byte)(1 << i);
+            }
+            return bits;
+        }
+
+        private byte RequestLines()
+        {
+            byte bits = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                if (_dreqState[i]) bits |= (byte)(1 << i);
+            }
+            return bits;
         }
 
         private byte ReadMaskRegister()

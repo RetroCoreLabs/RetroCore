@@ -51,7 +51,7 @@ public sealed class Sun4cChipBrowserTests
         ("Sun4cCounterTimer", 4),
         ("Sun-4c Memory Error Register", 1),  // Parity (offset 3); MER (offset 7) is on the SS2 and IPX only
         ("Sun-4c Interrupt Register", 1),
-        ("Intel 82072", 2),
+        ("Intel 82072", 14),
         ("Sun-4c Auxiliary I/O", 1),
         ("Am79C30A", 59),
         ("Sun LANCE", 6),

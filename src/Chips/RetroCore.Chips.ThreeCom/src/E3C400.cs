@@ -25,22 +25,40 @@ namespace RetroCore.Chips.ThreeCom
         /// <summary>CSR high byte (bits 8-15): board/buffer switches, JAM, RESET.</summary>
         [System.ComponentModel.Description("CSR high byte — BBSW/ABSW/TBSW switches, JAM, AMSW, RBBA, RESET (bit8). RESET reads 0.")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Browsable(false)] // half of Csr
         CsrHigh = 0,
 
         /// <summary>CSR low byte (bits 0-7): interrupt enables and the classes of packets to accept.</summary>
         [System.ComponentModel.Description("CSR low byte — BINT/AINT/TINT/JINT interrupt enables and PA[3:0], the packets to accept.")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Browsable(false)] // half of Csr
         CsrLow = 1,
 
         /// <summary>Retransmission backoff counter, high byte. Write only: a read gives the CSR.</summary>
         [System.ComponentModel.Description("BACKOFF high byte — slot times to wait after a collision, two's complement (write only).")]
         [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
+        [System.ComponentModel.Browsable(false)] // half of Backoff
         BackoffHigh = 2,
 
         /// <summary>Retransmission backoff counter, low byte. Write only: a read gives the CSR.</summary>
         [System.ComponentModel.Description("BACKOFF low byte — slot times to wait after a collision, two's complement (write only).")]
         [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
+        [System.ComponentModel.Browsable(false)] // half of Backoff
         BackoffLow = 3,
+
+        /// <summary>
+        /// MECSR.
+        /// </summary>
+        [System.ComponentModel.Description("MECSR: control and status")]
+        [ChipRegisterBits(typeof(E3C400CsrBits), Access = RegisterAccess.ReadWrite)]
+        Csr = 0x000,
+
+        /// <summary>
+        /// MEBACK.
+        /// </summary>
+        [System.ComponentModel.Description("MEBACK: slot times to wait after a collision, two's complement; a read gives MECSR")]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
+        Backoff = 0x002,
     }
 
     /// <summary>
@@ -86,7 +104,7 @@ namespace RetroCore.Chips.ThreeCom
         Manufacturer = "3Com",
         PartNumber = "3C400",
         Year = 1982)]
-    [ChipRegisterMap(typeof(E3C400Register))]
+    [ChipRegisterMap(typeof(E3C400Register), RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
     public class E3C400 : ChipBase, IMemoryDevice
     {
         // ── CSR bit masks ──

@@ -58,7 +58,9 @@ namespace RetroCore.Chips.Intel.Floppy
         Manufacturer = "Intel",
         PartNumber = "82077AA",
         Year = 1990)]
-    public sealed class Intel82077AA : FloppyControllerCore
+    [ChipRegisterMap(typeof(Intel82077AARegister))]
+    [ChipIndirectRegisterMap(typeof(Intel82077AAInternalRegister))]
+    public sealed class Intel82077AA : FloppyControllerCore, IIndirectRegisterFile
     {
         // ── Register offsets (page 8-32) ──────────────────────────────────
 
@@ -187,6 +189,9 @@ namespace RetroCore.Chips.Intel.Floppy
         /// The byte read.
         /// </returns>
         public override byte PeekByte(uint address) => Read(address, consume: false);
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => PeekInternalRegister(registerIndex);
 
         /// <summary>
         /// A CPU write.

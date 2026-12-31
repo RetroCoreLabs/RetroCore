@@ -5,6 +5,8 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
+using System.Collections.Generic;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Machines.Base.Expansion;
 
@@ -45,7 +47,7 @@ namespace RetroCore.Machines.C64
     /// "Additional Product Terms for #CASRAM"). A write in character ROM mode does reach the RAM,
     /// because the PLA selects that ROM for reads only.
     /// </remarks>
-    public sealed class C64IoBlock : IMemoryDevice
+    public sealed class C64IoBlock : IMemoryDevice, IChipHost
     {
         private const uint Base = 0xD000;
 
@@ -65,6 +67,13 @@ namespace RetroCore.Machines.C64
         /// class serves the C128 (shared code in <see cref="CommodoreExpansionIo"/>).
         /// </summary>
         public CommodoreExpansionIo Expansion { get; } = new CommodoreExpansionIo();
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The device in the expansion port, if there is one.
+        /// </remarks>
+        public IReadOnlyList<object> ChipsOnBoard
+            => Expansion.Device != null ? new object[] { Expansion.Device } : Array.Empty<object>();
 
         /// <summary>Cartridge handler for writes to $DE00-$DFFF, or <c>null</c> when no cartridge is fitted.</summary>
         public CommodoreExpansionWrite? OnExpansionWrite

@@ -187,6 +187,80 @@ namespace RetroCore.Commands.BuiltIn.Tests
             Assert.That(chip.ReadByte(0x300), Is.EqualTo((byte)0x80));
         }
 
+        /// <summary>
+        /// Four word ports; a real read of one empties it.
+        /// </summary>
+        [Chip(0, Name = "FAKE-WORDS", Manufacturer = "TestCorp", Year = 1975)]
+        [ChipRegisterMap(typeof(FakeWordRegister))]
+        private sealed class FakeWords : IIODevice16
+        {
+            public readonly ushort[] Words = new ushort[4];
+            public string Name => "FAKE-WORDS";
+            public string ChipType => "WORDS";
+            public bool IsEnabled { get; set; } = true;
+            public uint IOBase => 0x180;
+            public uint IOLength => 4;
+            public ushort InterruptBits => 0;
+            public ushort IdentCode => 0;
+            public void Reset() { }
+            public void Clock() { }
+            public ushort Identify(ushort level) => 0;
+            public bool IsMappedPort(uint port) => port >= 0x180 && port < 0x184;
+            public ushort PeekPort16(uint port) => Words[port - 0x180];
+            public ushort ReadPort16(uint port)
+            {
+                ushort word = Words[port - 0x180];
+                Words[port - 0x180] = 0;
+                return word;
+            }
+            public void WritePort16(uint port, ushort value) => Words[port - 0x180] = value;
+        }
+
+        /// <summary>
+        /// Two of the four ports have a name.
+        /// </summary>
+        private enum FakeWordRegister
+        {
+            /// <summary>
+            /// The data port.
+            /// </summary>
+            [System.ComponentModel.Description("Data")]
+            WordData = 0,
+
+            /// <summary>
+            /// The status port.
+            /// </summary>
+            [System.ComponentModel.Description("Status")]
+            WordStatus = 2,
+        }
+
+        /// <summary>
+        /// On a chip with word ports a name and a bare port number both mean one 16-bit word, and a look leaves it.
+        /// </summary>
+        [Test]
+        public void A_word_port_is_read_and_written_by_name_and_by_number()
+        {
+            FakeWords chip = new FakeWords();
+            AttachContext ctx = new AttachContext(new ChipFakeAttachmentInfo(chip));
+            ChipBrowserCommandModule module = new ChipBrowserCommandModule();
+
+            module.Write("FAKE-WORDS", "WordStatus", "0xBEEF", ctx);
+            module.Write("FAKE-WORDS", "3", "0x1234", ctx);
+            Assert.That(chip.Words, Is.EqualTo(new ushort[] { 0, 0, 0xBEEF, 0x1234 }));
+
+            module.Read("FAKE-WORDS", "WordStatus", 0, false, ctx);
+            module.Read("FAKE-WORDS", "3", 0, false, ctx);
+            Assert.That(ContainsLine(ctx.Sink.Lines, "WordStatus = 0xBEEF"), Is.True);
+            Assert.That(ContainsLine(ctx.Sink.Lines, ".3 = 0x1234"), Is.True);
+            Assert.That(chip.Words[2], Is.EqualTo(0xBEEF), "a look leaves the word");
+
+            module.Read("FAKE-WORDS", "WordStatus", 0, true, ctx);
+            Assert.That(chip.Words[2], Is.Zero, "a live read is the program's read");
+
+            module.Read("FAKE-WORDS", "4", 0, false, ctx);
+            Assert.That(ctx.Sink.Errors, Has.Count.EqualTo(1), "there is no fifth port");
+        }
+
         [Test]
         public void An_indirect_register_prints_all_8_digits()
         {

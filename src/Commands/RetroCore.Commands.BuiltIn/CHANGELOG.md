@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added - word ports in the chip commands (2026-12-31)
+- `chip.read`, `chip.write` and `chip.decode` take the number of a port on a chip whose ports are 16-bit words, as on the
+  ND-100 bus.
+
 ### Changed - chip registers of two and four bytes
 - `chip.read`, `chip.decode`, `chip.write` and `chip.dump` take a register by name at its full width; `chip.ports` shows the width.
   A register the chip cannot answer for right now is shown with the reason.

@@ -24,12 +24,21 @@ namespace RetroCore.Machines.Accp.Devices
         /// <summary>High byte of the current burst word.</summary>
         [System.ComponentModel.Description("0x220000 — high byte of the next signature word (does not consume the entry)")]
         [ChipRegisterBits(typeof(AccpSignaturePortStatus), Access = RegisterAccess.ReadHasSideEffects)]
+        [System.ComponentModel.Browsable(false)] // half of the word below
         SignatureWordHigh = 0,
 
         /// <summary>Low byte — a live read consumes the entry and may disarm the burst.</summary>
         [System.ComponentModel.Description("0x220001 — low byte; a LIVE read consumes the entry and can disarm the burst")]
         [ChipRegisterBits(typeof(AccpSignaturePortStatus), Access = RegisterAccess.ReadHasSideEffects)]
+        [System.ComponentModel.Browsable(false)] // half of the word below
         SignatureWordLow = 1,
+
+        /// <summary>
+        /// Next word of the sixteen-word CPU signature.
+        /// </summary>
+        [System.ComponentModel.Description("Next word of the sixteen-word CPU signature; a read takes the word and moves to the next. Its bits have no meaning one by one")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
+        SignatureWord = 0,
     }
 
     /// <summary>

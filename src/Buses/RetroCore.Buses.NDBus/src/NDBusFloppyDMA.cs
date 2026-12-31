@@ -7,6 +7,7 @@
 
 using System;
 using System.Diagnostics;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
 // TODO: Find out what is the correct response for ReadData register
@@ -53,6 +54,12 @@ namespace RetroCore.Buses.NDBus
 	* The floppy controller could use any of its supported formats on any media, 8" or 5 1/4", so it is also possible to have a format 17b 8" floppy disk. 
 	* This became feasible when media with higher density became available.
 	*/
+    [Chip(0,
+        Name = "ND floppy DMA controller",
+        Description = "Floppy and streamer controller with DMA",
+        Manufacturer = "Norsk Data",
+        PartNumber = "3112")]
+    [ChipRegisterMap(typeof(NDBusFloppyDmaRegister), RegisterWidthBytes = 2)]
     public partial class NDBusFloppyDMA : NDBusDeviceBase
     {
         internal enum Register
@@ -500,7 +507,25 @@ namespace RetroCore.Buses.NDBus
         }
 
 
-        override public ushort Read(int address)
+        /// <inheritdoc/>
+        public override ushort Read(int address) => ReadRegister(address, peek: false);
+
+        /// <inheritdoc/>
+        public override ushort Peek(int address) => ReadRegister(address, peek: true);
+
+        /// <summary>
+        /// The one place where a register number is turned into a word, for a read and for a look.
+        /// </summary>
+        /// <param name="address">
+        /// The register number.
+        /// </param>
+        /// <param name="peek">
+        /// True for a look: nothing in the card changes and nothing is logged.
+        /// </param>
+        /// <returns>
+        /// The word.
+        /// </returns>
+        private ushort ReadRegister(int address, bool peek)
         {
             Register r = (Register)address;
             ushort value = 0;
@@ -527,7 +552,7 @@ namespace RetroCore.Buses.NDBus
                     break;
             }
 #if DEBUG_DETAIL
-			Log($"Read from {r} value {Numeric.Num2Str(value)}");
+			if (!peek) Log($"Read from {r} value {Numeric.Num2Str(value)}");
 #endif
             return value;
         }

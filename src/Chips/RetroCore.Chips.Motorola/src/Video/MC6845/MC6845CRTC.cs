@@ -61,13 +61,9 @@ namespace RetroCore.Chips.Motorola.Video.MC6845
     // NOTE on Cli chip-browser decoration (retrocore-chip-cli-decoration skill):
     // The MC6845 uses INDIRECT register access — a two-port window (even bus offset =
     // address register, odd = data register) that opens the 18 internal registers
-    // R0-R17 behind an address latch. The chip browser's chip.read assumes
-    // offset = bus-port-offset from StartAddress, which would address bytes outside
-    // the chip's 8-byte window rather than the 18 logical registers. So
-    // [ChipRegisterMap] is deliberately NOT applied (same as the AY-3-8910 / SID).
-    // The CrtcRegister enum still carries [Description] for documentation and is used
-    // by SelectRegister/ReadRegister/WriteRegister; it just isn't exposed to chip.read
-    // until an indirect-access Cli command exists. The light-pen registers (R16/R17)
+    // R0-R17 behind an address latch. The flat map shows the two ports, the indirect map
+    // the 18 registers, whichever one the address latch has picked and whether or not a
+    // program can read it back. The light-pen registers (R16/R17)
     // have a read side effect (clearing the latch) which PeekByte avoids.
     [Chip(2_000_000,
         Name = "MC6845 CRTC",
@@ -75,7 +71,9 @@ namespace RetroCore.Chips.Motorola.Video.MC6845
         Manufacturer = "Motorola",
         PartNumber = "MC6845",
         Year = 1977)]
-    public class MC6845CRTC : ChipBase, IMemoryDevice
+    [ChipRegisterMap(typeof(CrtcPort))]
+    [ChipIndirectRegisterMap(typeof(CrtcRegister), RegionName = "Internal registers")]
+    public class MC6845CRTC : ChipBase, IMemoryDevice, IIndirectRegisterFile
     {
         // ── Capability tables (indexed by CrtcVariant) ───────────────────────────
         // Mirrors the MAME mc6845.c tables. Order MUST match the CrtcVariant enum:
@@ -669,6 +667,48 @@ namespace RetroCore.Chips.Motorola.Video.MC6845
                 default:
                     return 0x00;
             }
+        }
+
+        /// <summary>
+        /// What one of the registers R0 to R17 holds, whether or not a program can read it. Selects nothing and leaves
+        /// the light pen flag as it is.
+        /// </summary>
+        /// <param name="index">
+        /// Register number, 0 to 17.
+        /// </param>
+        /// <returns>
+        /// The stored value; 0 for a number with no register.
+        /// </returns>
+        public byte PeekRegister(int index)
+        {
+            switch ((CrtcRegister)index)
+            {
+                case CrtcRegister.HorizontalTotal: return _horizTotal;
+                case CrtcRegister.HorizontalDisplayed: return _horizDisplayed;
+                case CrtcRegister.HorizontalSyncPosition: return _horizSyncPos;
+                case CrtcRegister.SyncWidths: return _syncWidths;
+                case CrtcRegister.VerticalTotal: return _vertTotal;
+                case CrtcRegister.VerticalTotalAdjust: return _vertTotalAdjust;
+                case CrtcRegister.VerticalDisplayed: return _vertDisplayed;
+                case CrtcRegister.VerticalSyncPosition: return _vertSyncPos;
+                case CrtcRegister.InterlaceMode: return _interlaceMode;
+                case CrtcRegister.MaxRasterAddress: return _maxRasterAddr;
+                case CrtcRegister.CursorStart: return _cursorStart;
+                case CrtcRegister.CursorEnd: return _cursorEnd;
+                case CrtcRegister.DisplayStartAddressHigh: return (byte)(_dispStartAddr >> 8);
+                case CrtcRegister.DisplayStartAddressLow: return (byte)_dispStartAddr;
+                case CrtcRegister.CursorAddressHigh: return (byte)(_cursorAddr >> 8);
+                case CrtcRegister.CursorAddressLow: return (byte)_cursorAddr;
+                case CrtcRegister.LightPenHigh: return (byte)(_lightPenAddr >> 8);
+                case CrtcRegister.LightPenLow: return (byte)_lightPenAddr;
+                default: return 0;
+            }
+        }
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            return channel == 0 ? PeekRegister(registerIndex) : (byte)0;
         }
 
         /// <inheritdoc/>

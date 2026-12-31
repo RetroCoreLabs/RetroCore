@@ -173,7 +173,7 @@ namespace RetroCore.Abstractions.Chips
 
         /// <summary>
         /// The bus window the chip answers on: memory addresses for an <see cref="IMemoryDevice"/>,
-        /// ports for an <see cref="IIODevice"/>.
+        /// ports for an <see cref="IIODevice"/>, word ports for an <see cref="IIODevice16"/>.
         /// </summary>
         /// <param name="chip">Chip instance.</param>
         /// <param name="start">First address or port.</param>
@@ -195,17 +195,24 @@ namespace RetroCore.Abstractions.Chips
                 return true;
             }
 
+            if (chip is IIODevice16 words && words.IOLength > 0)
+            {
+                start = words.IOBase;
+                end = words.IOBase + words.IOLength - 1;
+                return true;
+            }
+
             start = 0;
             end = 0;
             return false;
         }
 
-        /// <summary>True when the chip can be read and written by byte offset (memory- or port-mapped).</summary>
+        /// <summary>True when the chip can be read and written by offset (memory- or port-mapped).</summary>
         /// <param name="chip">Chip instance.</param>
-        /// <returns>True for memory and IO devices.</returns>
+        /// <returns>True for memory and IO devices, also those with 16-bit word ports.</returns>
         public static bool CanAccessByOffset(object chip)
         {
-            return chip is IMemoryDevice || chip is IIODevice;
+            return chip is IMemoryDevice || chip is IIODevice || chip is IIODevice16;
         }
 
         /// <summary>
@@ -219,7 +226,7 @@ namespace RetroCore.Abstractions.Chips
         /// </exception>
         public static ChipRegisterDescriptor[] DescribeRegisters(object chip)
         {
-            return Describe(GetRegisterMaps(chip), GetIndirectMap(chip));
+            return Describe(GetRegisterMaps(chip), GetIndirectMap(chip), chip is IIODevice16);
         }
 
         /// <summary>
@@ -238,7 +245,8 @@ namespace RetroCore.Abstractions.Chips
         public static ChipRegisterDescriptor[] DescribeRegistersOfType(Type chipType)
         {
             if (chipType == null) throw new ArgumentNullException(nameof(chipType));
-            return Describe(GetRegisterMapsOfType(chipType), chipType.GetCustomAttribute<ChipIndirectRegisterMapAttribute>(false));
+            return Describe(GetRegisterMapsOfType(chipType), chipType.GetCustomAttribute<ChipIndirectRegisterMapAttribute>(false),
+                typeof(IIODevice16).IsAssignableFrom(chipType));
         }
 
         /// <summary>
@@ -250,10 +258,13 @@ namespace RetroCore.Abstractions.Chips
         /// <param name="indirect">
         /// The indirect map, or null.
         /// </param>
+        /// <param name="wordPorts">
+        /// True for an <see cref="IIODevice16"/>: a register is one 16-bit port whatever its map says, and has no byte order.
+        /// </param>
         /// <returns>
         /// The descriptors.
         /// </returns>
-        private static ChipRegisterDescriptor[] Describe(ChipRegisterMapAttribute[] maps, ChipIndirectRegisterMapAttribute? indirect)
+        private static ChipRegisterDescriptor[] Describe(ChipRegisterMapAttribute[] maps, ChipIndirectRegisterMapAttribute? indirect, bool wordPorts)
         {
             List<ChipRegisterDescriptor> result = new List<ChipRegisterDescriptor>();
 
@@ -270,8 +281,8 @@ namespace RetroCore.Abstractions.Chips
                     object? raw = f.GetRawConstantValue();
                     if (raw == null || !IsShown(f)) continue;
                     ChipRegisterBitsAttribute? bits = f.GetCustomAttribute<ChipRegisterBitsAttribute>();
-                    int width = RegisterWidth(map.RegisterEnum, f, map.RegisterWidthBytes);
-                    if (width > 1 && map.ByteOrder == RegisterByteOrder.NotStated)
+                    int width = wordPorts ? 2 : RegisterWidth(map.RegisterEnum, f, map.RegisterWidthBytes);
+                    if (!wordPorts && width > 1 && map.ByteOrder == RegisterByteOrder.NotStated)
                     {
                         throw new InvalidOperationException(map.RegisterEnum.Name + "." + f.Name + " is "
                             + width.ToString(CultureInfo.InvariantCulture) + " bytes wide and its [ChipRegisterMap] states no ByteOrder.");
@@ -428,6 +439,32 @@ namespace RetroCore.Abstractions.Chips
             }
 
             return TryParseNumber(register, out offset);
+        }
+
+        /// <summary>
+        /// Makes a register of a bare port number on a chip whose ports are words, so that a number can be read and
+        /// written like a named register.
+        /// </summary>
+        /// <param name="chip">
+        /// The chip instance.
+        /// </param>
+        /// <param name="number">
+        /// The port, counted from the first one, in any supported radix.
+        /// </param>
+        /// <param name="register">
+        /// The register, two bytes wide and without bit names.
+        /// </param>
+        /// <returns>
+        /// False when the chip has no word ports or the text is not the number of one of them.
+        /// </returns>
+        public static bool TryResolveWordPort(object chip, string number, out ChipRegisterDescriptor? register)
+        {
+            register = null;
+            if (!IsWordPort(chip, out IIODevice16? words)) return false;
+            if (!TryParseNumber(number, out ulong offset) || offset >= words!.IOLength) return false;
+            register = new ChipRegisterDescriptor(null, number.Trim(), string.Empty, offset, (int)offset, false, 1, 2,
+                RegisterAccess.Unspecified, null);
+            return true;
         }
 
         /// <summary>
@@ -601,7 +638,7 @@ namespace RetroCore.Abstractions.Chips
         /// <remarks>
         /// A memory-mapped chip sees one write of the register's width. An <see cref="IWordBusDevice"/> gets a 4-byte
         /// register as two 16-bit writes, lower address first, as from its bus. A port-mapped chip gets the bytes in
-        /// rising port order.
+        /// rising port order. An <see cref="IIODevice16"/> gets one word at its port.
         /// </remarks>
         /// <param name="chip">
         /// Chip instance.
@@ -627,6 +664,12 @@ namespace RetroCore.Abstractions.Chips
             if (!FitsIn(register, value))
             {
                 throw new ArgumentOutOfRangeException(nameof(value), value, "Too large for the " + register.Name + " register.");
+            }
+
+            if (IsWordPort(chip, out IIODevice16? words))
+            {
+                words!.WritePort16(words.IOBase + (uint)register.Offset, (ushort)value);
+                return;
             }
 
             if (register.WidthBytes == 1)
@@ -661,6 +704,24 @@ namespace RetroCore.Abstractions.Chips
             {
                 WriteByte(chip, register.Offset + (ulong)i, (byte)(value >> ByteShift(register, i)));
             }
+        }
+
+        /// <summary>
+        /// Says whether the chip answers on 16-bit word ports only, so that an offset counts words and not bytes.
+        /// </summary>
+        /// <param name="chip">
+        /// Chip instance.
+        /// </param>
+        /// <param name="words">
+        /// The chip as a word device, or null.
+        /// </param>
+        /// <returns>
+        /// True for an <see cref="IIODevice16"/> that is not on a byte bus as well.
+        /// </returns>
+        public static bool IsWordPort(object chip, out IIODevice16? words)
+        {
+            words = chip is IMemoryDevice || chip is IIODevice ? null : chip as IIODevice16;
+            return words != null;
         }
 
         /// <summary>
@@ -725,6 +786,7 @@ namespace RetroCore.Abstractions.Chips
         /// </returns>
         private static ulong PeekWide(object chip, ChipRegisterDescriptor register)
         {
+            if (IsWordPort(chip, out IIODevice16? words)) return words!.PeekPort16(words.IOBase + (uint)register.Offset);
             if (register.WidthBytes == 1) return PeekByte(chip, register.Offset);
             if (chip is IMemoryDevice mem)
             {
@@ -755,6 +817,7 @@ namespace RetroCore.Abstractions.Chips
         /// </returns>
         private static ulong ReadWide(object chip, ChipRegisterDescriptor register)
         {
+            if (IsWordPort(chip, out IIODevice16? words)) return words!.ReadPort16(words.IOBase + (uint)register.Offset);
             if (register.WidthBytes == 1) return ReadByte(chip, register.Offset);
             if (chip is IMemoryDevice mem)
             {

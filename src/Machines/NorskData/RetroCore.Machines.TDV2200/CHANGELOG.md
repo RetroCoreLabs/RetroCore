@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The registers of the TD720 link and the graphics board, with its display chip, are shown with their names and bits by the Chip Inspector and the chip commands. The board has a bus of its own; its chips are in
+  the terminal's list while it is fitted (2026-12-31).
+
 ### Changed
 
 - PC keys, the same in every TDV emulator (2026-12-11): Tab is tab right (A49, as Alt+T),

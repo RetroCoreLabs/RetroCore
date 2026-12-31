@@ -6,6 +6,7 @@
 //
 
 using System;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
 namespace RetroCore.Buses.NDBus
@@ -53,6 +54,12 @@ namespace RetroCore.Buses.NDBus
 			If the interface ts activated, i will become ‘ready for transfer’ after a while.
 	 
 	 */
+    [Chip(0,
+        Name = "ND paper tape punch interface",
+        Description = "Paper tape punch interface",
+        Manufacturer = "Norsk Data",
+        PartNumber = "1026")]
+    [ChipRegisterMap(typeof(NDBusPapertapeWriterRegister), RegisterWidthBytes = 2)]
     public class NDBusPapertapeWriter : NDBusDeviceBase
     {
         internal enum Register
@@ -163,7 +170,25 @@ namespace RetroCore.Buses.NDBus
             control = 0;
         }
 
-        override public ushort Read(int address)
+        /// <inheritdoc/>
+        public override ushort Read(int address) => ReadRegister(address, peek: false);
+
+        /// <inheritdoc/>
+        public override ushort Peek(int address) => ReadRegister(address, peek: true);
+
+        /// <summary>
+        /// The one place where a register number is turned into a word, for a read and for a look.
+        /// </summary>
+        /// <param name="address">
+        /// The register number.
+        /// </param>
+        /// <param name="peek">
+        /// True for a look: nothing in the card changes and nothing is logged.
+        /// </param>
+        /// <returns>
+        /// The word.
+        /// </returns>
+        private ushort ReadRegister(int address, bool peek)
         {
             Register r = (Register)address;
             ushort value = 0;
@@ -181,7 +206,7 @@ namespace RetroCore.Buses.NDBus
                     break;
             }
 
-            Logger.Log($"{base.MemoryName}: Read from {r} value {Numeric.Num2Str(value)}", Logger.LogLevel.Device);
+            if (!peek) Logger.Log($"{base.MemoryName}: Read from {r} value {Numeric.Num2Str(value)}", Logger.LogLevel.Device);
             return value;
         }
         override public void Write(int address, ushort value)

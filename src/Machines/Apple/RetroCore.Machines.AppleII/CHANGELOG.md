@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added - registers by name (2026-12-31)
+
+- The soft switches, the keyboard and the cards in the slots (Disk II, Super Serial, Videoterm, SCSI) are shown by the Chip
+  Inspector and the chip commands, with the chips on the cards. A look works no switch.
+
 ### Added
 
 - Programs can write on a floppy. The card's own sequencer makes the bits, and each time a program is done writing the track goes

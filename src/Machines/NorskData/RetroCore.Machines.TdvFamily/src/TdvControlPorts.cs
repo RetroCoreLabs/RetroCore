@@ -20,21 +20,22 @@ namespace RetroCore.Machines.TdvFamily
         /// <summary>
         /// Control port 1, 74LS377 U29: C0 C1 NVSEL V24EN ECSA /SSE /SETSEL DISBRD (write only).
         /// </summary>
-        [System.ComponentModel.Description("Control port 1, 74LS377 U29: C0 C1 NVSEL V24EN ECSA /SSE /SETSEL DISBRD (write only)")]
+        [System.ComponentModel.Description("Control port 1, 74LS377 U29 (write only): memory map select, line interface select and test signals")]
         [ChipRegisterBits(typeof(TdvControlPort1Bits), Access = RegisterAccess.WriteOnly)]
         ControlPort1 = 0x00,
 
         /// <summary>
         /// Control port 2, 74LS377 U81 (write): ATRW CHRW BKCUR VOF CEN /SELDOM /BAC /DISSEL; status port, 74LS240 U82 (read): RXPR1 MOBAC /CAR /CI.
         /// </summary>
-        [System.ComponentModel.Description("Control port 2, 74LS377 U81 (write): ATRW CHRW BKCUR VOF CEN /SELDOM /BAC /DISSEL; status port, 74LS240 U82 (read): RXPR1 MOBAC /CAR /CI")]
-        [ChipRegisterBits(typeof(TdvControlPort2Bits), Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Read: status port, 74LS240 U82, bits 0 to 3. Write: control port 2, 74LS377 U81")]
+        [ChipRegisterBits(typeof(TdvStatusPortBits), Access = RegisterAccess.ReadWrite)]
         StatusAndControlPort2 = 0x10,
 
         /// <summary>
         /// Attribute register, 74LS173 U71/U72: the 4-bit attribute stored with the next character RAM write, and the attribute read back after a character RAM read.
         /// </summary>
-        [System.ComponentModel.Description("Attribute register, 74LS173 U71/U72: the 4-bit attribute stored with the next character RAM write, and the attribute read back after a character RAM read")]
+        [System.ComponentModel.Description("Attribute register, 74LS173 U71/U72: the attribute stored with the next character RAM write, and the attribute that came with the last character RAM read")]
+        [ChipRegisterBits(typeof(TdvAttributeBits), Access = RegisterAccess.ReadWrite)]
         AttributeRegister = 0x20,
     }
 
@@ -162,7 +163,8 @@ namespace RetroCore.Machines.TdvFamily
         PartNumber = "74LS377/74LS240/74LS173",
         Year = 1982)]
     [ChipRegisterMap(typeof(TdvControlRegister))]
-    public sealed class TdvControlPorts : ChipBase, IIODevice
+    [ChipIndirectRegisterMap(typeof(TdvLatchRegister))]
+    public sealed class TdvControlPorts : ChipBase, IIODevice, IIndirectRegisterFile
     {
         private const uint BasePort = 0x50;
         private const uint LastPort = 0x7F;
@@ -217,6 +219,25 @@ namespace RetroCore.Machines.TdvFamily
         /// The last value written to control port 2.
         /// </summary>
         public TdvControlPort2Bits ControlPort2 => _controlPort2;
+
+        /// <summary>
+        /// Gives what was last written to a control port; the ports themselves read as the status or not at all.
+        /// </summary>
+        /// <param name="channel">
+        /// Not used, there is one set.
+        /// </param>
+        /// <param name="registerIndex">
+        /// A <see cref="TdvLatchRegister"/>.
+        /// </param>
+        /// <returns>
+        /// The register. Nothing changes.
+        /// </returns>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (TdvLatchRegister)registerIndex switch
+        {
+            TdvLatchRegister.ControlPort1 => (byte)_controlPort1,
+            TdvLatchRegister.ControlPort2 => (byte)_controlPort2,
+            _ => 0,
+        };
 
         /// <summary>
         /// C0, input A5 of the memory mapper PROM.

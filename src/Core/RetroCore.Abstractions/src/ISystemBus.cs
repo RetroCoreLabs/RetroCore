@@ -383,6 +383,17 @@ namespace RetroCore.Abstractions
         IReadOnlyList<ScheduledChipInfo> GetScheduledChips();
 
         /// <summary>
+        /// Gets or sets where the list of the devices comes from that the clock of the machine steps. The machine sets it.
+        /// A chip that is on no other list of the bus, because the processor reaches it through another chip or a card,
+        /// is found through this one. A bus without a machine around it has none.
+        /// </summary>
+        ClockedDeviceSource? ClockedDevices
+        {
+            get => null;
+            set { }
+        }
+
+        /// <summary>
         /// Gets the clocks and interrupt lines given in the machine's fluent chain, or <see langword="null"/>
         /// for a bus made another way. The machine puts them to work with <c>MachineBase.ConnectBoard()</c>.
         /// </summary>

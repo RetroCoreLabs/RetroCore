@@ -9,6 +9,7 @@ using System;
 using System.Diagnostics;
 using System.Net.Http;
 using RetroCore.Buses.NDBus.IO;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
 /*
@@ -45,6 +46,12 @@ namespace RetroCore.Buses.NDBus
     /// 
     /// See ND-06.015.02 100 - Functional Description - Chapter B-4 (ND-100 Floppy Disk Programmin Specificaion) - Page 286
 
+    [Chip(0,
+        Name = "ND floppy controller",
+        Description = "Floppy controller with programmed I/O",
+        Manufacturer = "Norsk Data",
+        PartNumber = "3010")]
+    [ChipRegisterMap(typeof(NDBusFloppyPioRegister), RegisterWidthBytes = 2)]
     public class NDBusFloppyPIO : NDBusDeviceBase
     {
         internal enum Register
@@ -436,7 +443,25 @@ namespace RetroCore.Buses.NDBus
         }
 
 
-        override public ushort Read(int address)
+        /// <inheritdoc/>
+        public override ushort Read(int address) => ReadRegister(address, peek: false);
+
+        /// <inheritdoc/>
+        public override ushort Peek(int address) => ReadRegister(address, peek: true);
+
+        /// <summary>
+        /// The one place where a register number is turned into a word, for a read and for a look.
+        /// </summary>
+        /// <param name="address">
+        /// The register number.
+        /// </param>
+        /// <param name="peek">
+        /// True for a look: nothing in the card changes and nothing is logged.
+        /// </param>
+        /// <returns>
+        /// The word.
+        /// </returns>
+        private ushort ReadRegister(int address, bool peek)
         {
             Register r = (Register)address;
             ushort value = 0;
@@ -445,6 +470,7 @@ namespace RetroCore.Buses.NDBus
             {
                 case Register.ReadDataBuffer:
                     value = DataBuffer[bufferPointer];
+                    if (peek) break;
 #if DEBUG_DATATRANSFER
 					Log($"{base.MemoryName}: Read offset {bufferPointer} value = {value:X4}");
 #endif
@@ -482,7 +508,7 @@ namespace RetroCore.Buses.NDBus
 						IOX WCWD
 					 */
 
-                    if (testmodeEnabled)
+                    if (testmodeEnabled && !peek)
                     {
 
                         // Calculate word pointer
@@ -519,7 +545,7 @@ namespace RetroCore.Buses.NDBus
             }
 
 #if DEBUG_DETAIL
-			if (r != Register.ReadDataBuffer)
+			if (!peek && r != Register.ReadDataBuffer)
 				Logger.Log($"{base.MemoryName}: Read from {r} value {Numeric.Num2Str(value)}", Logger.LogLevel.Device);
 #endif
 

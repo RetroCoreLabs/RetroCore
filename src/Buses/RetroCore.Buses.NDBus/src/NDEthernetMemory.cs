@@ -33,6 +33,11 @@ namespace RetroCore.Buses.NDBus
         public MC68901MFP MFP => mfp;
         public Am7990Lance Lance => lance;
 
+        /// <summary>
+        /// The card's own registers, as its 68000 sees them at EF0000.
+        /// </summary>
+        internal ETH_IOMem CardRegisters => ethIoMem;
+
         ETH_IOMem ethIoMem;
 
         public delegate void NDInterrupt();
@@ -510,6 +515,7 @@ namespace RetroCore.Buses.NDBus
             // Connect error register queries for EAREN and MERRSTAT
             ethIoMem.GetEARENValue = () => GetEAREN();
             ethIoMem.GetMERRSTATValue = () => _lastErrorStatus;
+            ethIoMem.GetModeBit = number => _modeBits[number];
 
             // When AM9519 reset area is written, mark that reset sequence has started
             // GPIO will go HIGH after the reset sequence completes (tracked by ISRB pattern writes)

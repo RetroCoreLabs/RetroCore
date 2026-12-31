@@ -24,102 +24,112 @@ namespace RetroCore.Chips.Creative
         /// <summary>
         /// C/MS music chips 1-6, data.
         /// </summary>
-        [Description("C/MS music chips 1-6, data (write only): socket empty from the factory, nothing answers")]
+        [Description("C/MS music chips 1-6, data; the socket is empty from the factory, so nothing answers")]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         CmsLowData = 0x0,
 
         /// <summary>
         /// C/MS music chips 1-6, register select.
         /// </summary>
-        [Description("C/MS music chips 1-6, register select (write only): socket empty from the factory, nothing answers")]
+        [Description("C/MS music chips 1-6, register select; the socket is empty from the factory")]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         CmsLowAddress = 0x1,
 
         /// <summary>
         /// Nothing (decoder output 1 is not connected).
         /// </summary>
-        [Description("Nothing: decoder output 1 is not connected")]
+        [Description("Nothing on this board, decoder output 1 is not connected; Creative's guide has C/MS chips 7-12 here")]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         Unused2 = 0x2,
 
         /// <summary>
         /// Nothing (decoder output 1 is not connected).
         /// </summary>
-        [Description("Nothing: decoder output 1 is not connected")]
+        [Description("Nothing on this board, decoder output 1 is not connected; Creative's guide has C/MS chips 7-12 here")]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         Unused3 = 0x3,
 
         /// <summary>
         /// C/MS music chips 7-12, data.
         /// </summary>
-        [Description("C/MS music chips 7-12, data (write only): socket empty from the factory, nothing answers")]
+        [Description("C/MS music chips 7-12, data; the socket is empty from the factory")]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         CmsHighData = 0x4,
 
         /// <summary>
         /// C/MS music chips 7-12, register select.
         /// </summary>
-        [Description("C/MS music chips 7-12, register select (write only): socket empty from the factory, nothing answers")]
+        [Description("C/MS music chips 7-12, register select; the socket is empty from the factory")]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         CmsHighAddress = 0x5,
 
         /// <summary>
         /// DSP reset, write only: bit 0 holds the DSP in reset.
         /// </summary>
-        [Description("DSP reset (write): bit 0 = 1 holds the 8051 in reset, 0 lets it run")]
+        [Description("DSP reset")]
+        [ChipRegisterBits(typeof(SoundBlaster20ResetBits), Access = RegisterAccess.WriteOnly)]
         DspReset = 0x6,
 
         /// <summary>
         /// Same as <see cref="DspReset"/> (A0 is not decoded).
         /// </summary>
-        [Description("DSP reset again (A0 is not decoded)")]
+        [Description("DSP reset again, A0 is not decoded")]
+        [ChipRegisterBits(typeof(SoundBlaster20ResetBits), Access = RegisterAccess.WriteOnly)]
         DspResetAlias = 0x7,
 
         /// <summary>
         /// FM chip: status (read), register select (write).
         /// </summary>
-        [Description("YM3812 FM chip: status (read), register select (write)")]
+        [Description("YM3812 FM chip, status (read) / register select (write)")]
+        [ChipRegisterBits(typeof(SoundBlaster20FmStatusBits), Access = RegisterAccess.ReadWrite)]
         FmAddress = 0x8,
 
         /// <summary>
         /// FM chip: data (write).
         /// </summary>
-        [Description("YM3812 FM chip: data (write)")]
+        [Description("YM3812 FM chip, data")]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         FmData = 0x9,
 
         /// <summary>
         /// DSP read data: the byte the DSP left for the PC.
         /// </summary>
-        [Description("DSP read data: the byte the DSP left for the PC; reading it clears DAV_PC")]
-        [ChipRegisterBits(typeof(SoundBlaster20NoBits), Access = RegisterAccess.ReadHasSideEffects)]
+        [Description("DSP read data, the byte the DSP left for the PC; the read says it is taken")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         ReadData = 0xA,
 
         /// <summary>
         /// Same as <see cref="ReadData"/>.
         /// </summary>
-        [Description("DSP read data again (A0 is not decoded)")]
-        [ChipRegisterBits(typeof(SoundBlaster20NoBits), Access = RegisterAccess.ReadHasSideEffects)]
+        [Description("DSP read data again, A0 is not decoded")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         ReadDataAlias = 0xB,
 
         /// <summary>
         /// DSP command or data (write), write-buffer status (read).
         /// </summary>
-        [Description("DSP command or data (write); write-buffer status in bit 7 (read): busy or a byte not yet taken")]
-        [ChipRegisterBits(typeof(SoundBlaster20StatusBits))]
+        [Description("DSP command or data (write) / Write-buffer status (read), bit 7 = 1 means wait")]
+        [ChipRegisterBits(typeof(SoundBlaster20StatusBits), Access = RegisterAccess.ReadWrite)]
         WriteCommand = 0xC,
 
         /// <summary>
         /// Same as <see cref="WriteCommand"/>.
         /// </summary>
-        [Description("DSP command again (A0 is not decoded)")]
-        [ChipRegisterBits(typeof(SoundBlaster20StatusBits))]
+        [Description("DSP command again, A0 is not decoded")]
+        [ChipRegisterBits(typeof(SoundBlaster20StatusBits), Access = RegisterAccess.ReadWrite)]
         WriteCommandAlias = 0xD,
 
         /// <summary>
         /// Read-buffer status in bit 7; the read acknowledges the DSP interrupt.
         /// </summary>
-        [Description("Read-buffer status in bit 7 (DAV_PC); the read clears the interrupt")]
+        [Description("Read-buffer status, bit 7 = 1 means a byte waits; the read clears the DSP interrupt")]
         [ChipRegisterBits(typeof(SoundBlaster20StatusBits), Access = RegisterAccess.ReadHasSideEffects)]
         DataAvailable = 0xE,
 
         /// <summary>
         /// Same as <see cref="DataAvailable"/>.
         /// </summary>
-        [Description("Read-buffer status again (A0 is not decoded)")]
+        [Description("Read-buffer status again, A0 is not decoded")]
         [ChipRegisterBits(typeof(SoundBlaster20StatusBits), Access = RegisterAccess.ReadHasSideEffects)]
         DataAvailableAlias = 0xF,
     }
@@ -133,13 +143,14 @@ namespace RetroCore.Chips.Creative
         /// <summary>
         /// No bits.
         /// </summary>
+        [Description("No bits")]
         None = 0,
 
         /// <summary>
         /// At base + Ch: the DSP is busy or has not taken the last byte (DSP_BUSY or DAV_DSP).
         /// At base + Eh: a byte waits for the PC (DAV_PC).
         /// </summary>
-        [Description("Busy or byte waiting (see the port)")]
+        [Description("At base + Ch the DSP is busy or has not taken the last byte, at base + Eh a byte waits for the PC")]
         Bit7 = 0x80,
     }
 
@@ -152,6 +163,7 @@ namespace RetroCore.Chips.Creative
         /// <summary>
         /// No bits.
         /// </summary>
+        [Description("No bits")]
         None = 0,
     }
 }

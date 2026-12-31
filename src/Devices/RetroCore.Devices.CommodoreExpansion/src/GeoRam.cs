@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Expansion;
 
@@ -34,7 +35,12 @@ namespace RetroCore.Devices.CommodoreExpansion
     /// The unit moves no memory by itself and has no interrupt, so it never uses the port's RAM
     /// calls or its IRQ line.
     /// </remarks>
-    public sealed class GeoRam : CommodoreExpansionRam
+    [Chip(0,
+        Name = "geoRAM",
+        Description = "RAM of 512 KB to 2 MB, seen 256 bytes at a time at $DE00",
+        PartNumber = "geoRAM")]
+    [ChipIndirectRegisterMap(typeof(GeoRamRegister))]
+    public sealed class GeoRam : CommodoreExpansionRam, IIndirectRegisterFile
     {
         // ── Fields ──
 
@@ -173,6 +179,13 @@ namespace RetroCore.Devices.CommodoreExpansion
             details.Add(new CartridgeDetail("Window", "$DE00-$DEFF"));
             details.Add(new CartridgeDetail("Registers", "$DFFE (page), $DFFF (block)"));
         }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A program cannot read the two registers back; this gives the numbers the unit holds.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+            => (GeoRamRegister)registerIndex == GeoRamRegister.Page ? (byte)_page : (byte)_block;
 
         // ── Private methods ──
 

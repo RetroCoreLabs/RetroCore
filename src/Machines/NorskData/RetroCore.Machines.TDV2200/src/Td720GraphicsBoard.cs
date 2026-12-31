@@ -6,6 +6,8 @@
 //
 
 using System;
+using System.Collections.Generic;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Motorola.Video.MC6845;
 using RetroCore.CPU.Z80;
 using RetroCore.SystemBus;
@@ -35,7 +37,7 @@ namespace RetroCore.Machines.TDV2200
     /// board itself, so both come in from the owner: the clock as a constructor argument, the NMI
     /// through <see cref="PulseNmi"/>. The board makes no NMI of its own.
     /// </remarks>
-    public sealed class Td720GraphicsBoard
+    public sealed class Td720GraphicsBoard : IChipHost
     {
         private readonly SystemBus _bus;
         private readonly CpuZ80 _cpu;
@@ -87,6 +89,11 @@ namespace RetroCore.Machines.TDV2200
             _cpu = new CpuZ80(_bus);
             Reset();
         }
+
+        /// <summary>
+        /// The chips of the board that have registers: its ports and the display chip.
+        /// </summary>
+        public IReadOnlyList<object> ChipsOnBoard => new object[] { _ports, _crtc };
 
         /// <summary>
         /// The board's Z80.

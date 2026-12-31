@@ -70,7 +70,8 @@ namespace RetroCore.Chips.Intel.Keyboard.I8042
         PartNumber = "8042",
         Year = 1984)]
     [ChipRegisterMap(typeof(I8042Register))]
-    public class I8042Controller : ChipBase, IIODevice
+    [ChipIndirectRegisterMap(typeof(I8042InternalRegister))]
+    public class I8042Controller : ChipBase, IIODevice, IIndirectRegisterFile
     {
         /// <summary>
         /// The rate of the keyboard's 'clock' line, in hertz: one call of
@@ -473,6 +474,20 @@ namespace RetroCore.Chips.Intel.Keyboard.I8042
         /// <remarks>Debug-safe read — same value as <see cref="ReadPort"/> but never consumes the output buffer or lowers IRQ1.</remarks>
         public byte PeekPort(uint port)
             => port == _statusPort ? BuildStatus() : _outputBuffer;
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            switch ((I8042InternalRegister)registerIndex)
+            {
+                case I8042InternalRegister.CommandByte: return _ram[RamCommandByte];
+                case I8042InternalRegister.InputPort: return _inputPort;
+                case I8042InternalRegister.OutputPort: return _outputPort;
+                case I8042InternalRegister.TestInputs: return ReadTestInputs();
+                case I8042InternalRegister.OutputBuffer: return _outputBuffer;
+                default: return 0;
+            }
+        }
 
         /// <inheritdoc/>
         public void WritePort(uint port, byte value)

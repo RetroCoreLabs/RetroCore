@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added - every clocked chip in the chip tools (2026-12-31)
+- `MachineBase` hands the devices of its scheduler to the bus (`ISystemBus.ClockedDevices`), so a chip that is on no bus
+  address is in the list of the Chip Inspector and `chip.list` too. `DeviceScheduler.GetDevices` gives them.
+
 ### Added
 - `MachineHelpChapters` has the chapter `cards`, for machines with slots.
 - `ProgramFileLoader` (2026-12-29) loads a program file into any machine: the machine's own formats its own way,

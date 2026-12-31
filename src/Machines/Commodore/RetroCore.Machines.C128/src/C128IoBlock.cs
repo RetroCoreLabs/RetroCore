@@ -5,6 +5,8 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
+using System.Collections.Generic;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.MOS.Video.VICII;
 using RetroCore.Machines.Base.Expansion;
@@ -65,7 +67,7 @@ namespace RetroCore.Machines.C128
     /// hold the I/O accesses; "The C64 PLA Dissected", Thomas Giesel, p.14). For the C128's own
     /// PLA in native mode no source was at hand; the same rule is used there (INFERRED).</para>
     /// </remarks>
-    public sealed class C128IoBlock : IMemoryDevice
+    public sealed class C128IoBlock : IMemoryDevice, IChipHost
     {
         private const uint Base = 0xD000;
 
@@ -196,6 +198,13 @@ namespace RetroCore.Machines.C128
         /// class serves the C64 (shared code in <see cref="CommodoreExpansionIo"/>).
         /// </summary>
         public CommodoreExpansionIo Expansion { get; } = new CommodoreExpansionIo();
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The device in the expansion port, if there is one.
+        /// </remarks>
+        public IReadOnlyList<object> ChipsOnBoard
+            => Expansion.Device != null ? new object[] { Expansion.Device } : Array.Empty<object>();
 
         /// <summary>Handler for writes to $DE00-$DFFF, or <c>null</c> when nothing listens (same shape as the C64's).</summary>
         public CommodoreExpansionWrite? OnExpansionWrite

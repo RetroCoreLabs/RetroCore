@@ -4035,6 +4035,7 @@ namespace RetroCore.Machines.ND100.Tests
         public ushort Identify(ushort level) => 0;
         public bool IsMappedPort(uint port) => port < 65536;
         public ushort ReadPort16(uint port) => _ioMem[port & 0xFFFF];
+        public ushort PeekPort16(uint port) => _ioMem[port & 0xFFFF];
         public void WritePort16(uint port, ushort value) => _ioMem[port & 0xFFFF] = value;
     }
 }

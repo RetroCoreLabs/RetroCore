@@ -63,81 +63,83 @@ namespace RetroCore.Chips.Intel.DMA
     public enum I8237Register
     {
         /// <summary>Channel 0 current address (DRAM refresh on the PC/XT).</summary>
-        [Description("Channel 0 address — 16-bit, LSB-then-MSB via the flip-flop")]
+        [Description("Channel 0 address, 16 bits: low byte then high byte, chosen by the byte pointer flip-flop")]
         [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         Ch0Address = 0x00,
 
         /// <summary>Channel 0 current word count.</summary>
-        [Description("Channel 0 word count — bytes minus one")]
+        [Description("Channel 0 word count: transfers less 1, low byte then high byte")]
         [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         Ch0Count = 0x01,
 
         /// <summary>Channel 1 current address.</summary>
-        [Description("Channel 1 address — 16-bit, LSB-then-MSB via the flip-flop")]
+        [Description("Channel 1 address, 16 bits: low byte then high byte, chosen by the byte pointer flip-flop")]
         [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         Ch1Address = 0x02,
 
         /// <summary>Channel 1 current word count.</summary>
-        [Description("Channel 1 word count — bytes minus one")]
+        [Description("Channel 1 word count: transfers less 1, low byte then high byte")]
         [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         Ch1Count = 0x03,
 
         /// <summary>Channel 2 current address (floppy disk on the PC/XT).</summary>
-        [Description("Channel 2 address — 16-bit, LSB-then-MSB via the flip-flop")]
+        [Description("Channel 2 address, 16 bits: low byte then high byte, chosen by the byte pointer flip-flop")]
         [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         Ch2Address = 0x04,
 
         /// <summary>Channel 2 current word count.</summary>
-        [Description("Channel 2 word count — bytes minus one")]
+        [Description("Channel 2 word count: transfers less 1, low byte then high byte")]
         [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         Ch2Count = 0x05,
 
         /// <summary>Channel 3 current address (hard disk on the PC/XT).</summary>
-        [Description("Channel 3 address — 16-bit, LSB-then-MSB via the flip-flop")]
+        [Description("Channel 3 address, 16 bits: low byte then high byte, chosen by the byte pointer flip-flop")]
         [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         Ch3Address = 0x06,
 
         /// <summary>Channel 3 current word count.</summary>
-        [Description("Channel 3 word count — bytes minus one")]
+        [Description("Channel 3 word count: transfers less 1, low byte then high byte")]
         [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         Ch3Count = 0x07,
 
         /// <summary>Status register (read) / command register (write).</summary>
-        [Description("Status (read, clears TC) / Command (write)")]
+        [Description("Status when read, which clears the terminal count bits; command register when written")]
         [ChipRegisterBits(typeof(DmaStatusBits), Access = RegisterAccess.ReadHasSideEffects)]
         StatusCommand = 0x08,
 
         /// <summary>Request register (write) — software DMA requests.</summary>
-        [Description("Request register (write) — software DMA requests")]
-        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
+        [Description("Request register: asks for a transfer from the program; write only")]
+        [ChipRegisterBits(typeof(DmaRequestBits), Access = RegisterAccess.WriteOnly)]
         Request = 0x09,
 
         /// <summary>Single mask register (write) — mask/unmask one channel.</summary>
-        [Description("Single mask (write) — bits 0-1 channel, bit 2 set=mask")]
-        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
+        [Description("Mask one channel; write only")]
+        [ChipRegisterBits(typeof(DmaSingleMaskBits), Access = RegisterAccess.WriteOnly)]
         SingleMask = 0x0A,
 
         /// <summary>Mode register (write) — per-channel transfer mode/type/direction.</summary>
-        [Description("Mode register (write) — transfer mode/type/autoinit/direction")]
+        [Description("Mode register of the channel in bits 1 and 0; write only")]
         [ChipRegisterBits(typeof(DmaModeBits), Access = RegisterAccess.WriteOnly)]
         Mode = 0x0B,
 
         /// <summary>Clear byte-pointer flip-flop (write).</summary>
-        [Description("Clear byte-pointer flip-flop (write)")]
+        [Description("Clear the byte pointer flip-flop: the next byte is the low one; any value written does it")]
         [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         ClearFlipFlop = 0x0C,
 
         /// <summary>Master clear / reset (write) — temporary register (read).</summary>
-        [Description("Master clear (write resets the chip) / temporary register (read)")]
+        [Description("Temporary register when read, the last byte of a memory-to-memory transfer; master clear when written")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         MasterClearTemp = 0x0D,
 
         /// <summary>Clear mask register (write) — unmask all channels.</summary>
-        [Description("Clear mask (write) — unmask all channels")]
+        [Description("Clear the mask of all four channels; any value written does it")]
         [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         ClearMask = 0x0E,
 
         /// <summary>All-mask register (read/write) — the four channel mask bits.</summary>
-        [Description("All-mask register (read/write) — four channel mask bits")]
+        [Description("Mask of all four channels, 1 = masked; the data sheet allows only the write")]
+        [ChipRegisterBits(typeof(DmaChannelBits), Access = RegisterAccess.ReadWrite)]
         AllMask = 0x0F,
     }
 
@@ -146,36 +148,43 @@ namespace RetroCore.Chips.Intel.DMA
     public enum DmaCommandBits : byte
     {
         /// <summary>Bit 0 — memory-to-memory transfer enable.</summary>
-        [Description("Memory-to-memory enable")]
+        [Description("Memory-to-memory transfers on channels 0 and 1")]
         MemoryToMemory = 1 << 0,
 
         /// <summary>Bit 1 — channel 0 address hold.</summary>
-        [Description("Channel 0 address hold")]
+        [Description("Channel 0 address is held, to fill memory with one value")]
         Channel0Hold = 1 << 1,
 
         /// <summary>Bit 2 — controller disable.</summary>
-        [Description("Controller disable")]
+        [Description("Controller off")]
         ControllerDisable = 1 << 2,
 
         /// <summary>Bit 3 — compressed timing.</summary>
-        [Description("Compressed timing")]
+        [Description("Compressed timing (0 = normal)")]
         CompressedTiming = 1 << 3,
 
         /// <summary>Bit 4 — rotating priority (vs fixed).</summary>
-        [Description("Rotating priority (0=fixed)")]
+        [Description("Rotating priority (0 = fixed)")]
         RotatingPriority = 1 << 4,
 
         /// <summary>Bit 5 — extended write selection.</summary>
-        [Description("Extended write selection")]
+        [Description("Extended write (0 = late write)")]
         ExtendedWrite = 1 << 5,
 
         /// <summary>Bit 6 — DREQ sense active high.</summary>
         [Description("DREQ sense active high")]
+        [System.ComponentModel.Browsable(false)] // shown under the name of what a 1 means, DreqActiveLow
         DreqActiveHigh = 1 << 6,
 
         /// <summary>Bit 7 — DACK sense active high.</summary>
-        [Description("DACK sense active high")]
+        [Description("DACK outputs are active high (0 = active low)")]
         DackActiveHigh = 1 << 7,
+
+        /// <summary>
+        /// DREQ inputs are active low.
+        /// </summary>
+        [Description("DREQ inputs are active low (0 = active high)")]
+        DreqActiveLow = 1 << 6,
     }
 
     /// <summary>Bit layout of the 8237A mode register (port 0x0B write).</summary>

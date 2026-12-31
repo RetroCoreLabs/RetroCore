@@ -1295,6 +1295,9 @@ namespace RetroCore.SystemBus
         public IReadOnlyList<ScheduledChipInfo> GetScheduledChips() => _registeredChips;
 
         /// <inheritdoc/>
+        public ClockedDeviceSource? ClockedDevices { get; set; }
+
+        /// <inheritdoc/>
         public BoardWiring? Wiring { get; internal set; }
 
         // ── Cartridge / banking (not implemented in basic SystemBus) ───────

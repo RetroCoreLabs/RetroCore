@@ -28,6 +28,7 @@ namespace RetroCore.Devices.Isa
         Manufacturer = "Ad Lib (board); Yamaha (YM3812)",
         PartNumber = "AdLib",
         Year = 0)]
+    [ChipRegisterMap(typeof(AdLibCardRegister))]
     public sealed class AdLibCardPorts : ChipBase, IIODevice
     {
         // ── Fields ──
