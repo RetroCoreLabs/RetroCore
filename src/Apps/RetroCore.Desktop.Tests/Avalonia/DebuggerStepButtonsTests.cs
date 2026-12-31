@@ -13,7 +13,7 @@ using NUnit.Framework;
 using RetroCore.Debugger.Dap.Server;
 using RetroCore.Desktop.Debugger.Services;
 using RetroCore.Hosting;
-using RetroCore.Machines.Generic6502;
+using RetroCore.Machines.Generic8080;
 
 namespace RetroCore.Desktop.Tests.Avalonia
 {
@@ -24,27 +24,29 @@ namespace RetroCore.Desktop.Tests.Avalonia
     [TestFixture]
     public class DebuggerStepButtonsTests
     {
-        private const uint Call = 0xF003;
-        private const uint AfterCall = 0xF006;
-        private const uint Subroutine = 0xF010;
+        private const uint Call = 0x0003;
+        private const uint AfterCall = 0x0006;
+        private const uint Subroutine = 0x0010;
 
         private EmulationEngine _engine = null!;
-        private Generic6502Machine _machine = null!;
+        private Generic8080Machine _machine = null!;
         private DapSession _dap = null!;
 
         [SetUp]
         public void Start()
         {
-            _machine = new Generic6502Machine();
-            _machine.MountProgram(new byte[]
+            _machine = new Generic8080Machine();
+            byte[] program =
             {
-                0xA2, 0xFF, 0x9A,               // LDX #$FF ; TXS
-                0x20, 0x10, 0xF0,               // JSR sub
-                0x4C, 0x03, 0xF0,               // JMP back to the JSR
-                0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA, 0xEA,
-                0xE8,                           // sub: INX
-                0x60,                           // RTS
-            }, 0xF000);
+                0x31, 0x00, 0x80,               // LXI SP,8000h
+                0xCD, 0x10, 0x00,               // CALL sub
+                0xC3, 0x03, 0x00,               // JMP back to the CALL
+                0, 0, 0, 0, 0, 0, 0,
+                0x04,                           // sub: INR B
+                0xC9,                           // RET
+            };
+            for (uint i = 0; i < program.Length; i++) _machine.Bus.WriteMemory(i, program[i]);
+            _machine.Cpu.CpuRegisters!.PC = 0;
             _engine = new EmulationEngine();
             _engine.AttachMachine(_machine);
             _engine.SetAutoRun(false);
@@ -75,7 +77,6 @@ namespace RetroCore.Desktop.Tests.Avalonia
         [AvaloniaTest]
         public void Over_In_AndOut_EachDoTheirOwnStep()
         {
-            _dap.StepIn();
             _dap.StepIn();
             Assert.That(WaitUntilItStands(), Is.EqualTo(Call));
 
