@@ -42,6 +42,8 @@ namespace RetroCore.Machines.Amiga
             int card = _blizzardMegabytes;
             int chip = _chipKilobytes;
             int fast = _fastKilobytes;
+            bool hasFloatingPoint = _hasFloatingPoint;
+            bool isFloatingPointAsked = false;
             bool found = false;
             for (int i = 0; i < args.Length; i++)
             {
@@ -66,18 +68,28 @@ namespace RetroCore.Machines.Amiga
                     card = MegabytesOfProcessorCard(args[i].Substring(ProcessorCardOption.Length).Trim());
                     found = true;
                 }
+                else if (ReadFloatingPointOption(args[i], ref hasFloatingPoint))
+                {
+                    isFloatingPointAsked = true;
+                    found = true;
+                }
             }
             // Kickstart puts a card at the lowest free address from $200000. It cannot know of chip memory there.
             if (chip > MostRealChipKilobytes && fast != 0)
                 throw new ArgumentException("More than 2 MB of chip memory leaves no room for fast memory: use --fastram=0 with --chipram=" + chip, nameof(args));
             if (card != 0 && fast != 0)
                 throw new ArgumentException("There is one trapdoor: use --fastram=0 with a processor card, which has its own memory.", nameof(args));
+            // It leaves with the card it sits on.
+            if (card == 0 && !isFloatingPointAsked) hasFloatingPoint = false;
+            if (card == 0 && hasFloatingPoint)
+                throw new ArgumentException("The socket for the 68882 is on the processor card: use --cpucard with --fpu=68882.", nameof(args));
             if (!found) return false;
             RomSlotResult? cardRom = card != 0 && card != _blizzardMegabytes ? BlizzardRom() : null;
             if (card == 0) RemoveProcessorCard();
             if (chip != _chipKilobytes) FitChipMemory(chip);
             if (fast != _fastKilobytes) FitFastMemory(fast);
             if (cardRom != null) FitProcessorCard(card, cardRom);
+            _hasFloatingPoint = hasFloatingPoint;
             return true;
         }
 

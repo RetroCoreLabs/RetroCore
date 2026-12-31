@@ -63,6 +63,8 @@ namespace RetroCore.Machines.Amiga
     [MachineOption(Name = "cpucard", Values = "none|blizzard1230-1|blizzard1230-2|blizzard1230-4|blizzard1230-8|blizzard1230-16|blizzard1230-32|blizzard1230-64|blizzard1230-128",
         ValueLabels = "none=None|blizzard1230-1=Blizzard 1230 IV, 1 MB|blizzard1230-2=Blizzard 1230 IV, 2 MB|blizzard1230-4=Blizzard 1230 IV, 4 MB|blizzard1230-8=Blizzard 1230 IV, 8 MB|blizzard1230-16=Blizzard 1230 IV, 16 MB|blizzard1230-32=Blizzard 1230 IV, 32 MB|blizzard1230-64=Blizzard 1230 IV, 64 MB|blizzard1230-128=Blizzard 1230 IV, 128 MB", Default = "none",
         Description = "A processor card in the trapdoor, in place of the fast memory: 68030 at 50 MHz with its own memory. Needs the card's ROM. In an .ini script: machine.start amiga1200 --args \"--cpucard=blizzard1230-64\".")]
+    [MachineOption(Name = "fpu", Values = "none|68882", ValueLabels = "none=None (as sold)|68882=68882", Default = "none",
+        Description = "The floating point chip in the socket of the processor card. Needs the card. In an .ini script: machine.start amiga1200 --args \"--cpucard=blizzard1230-64 --fpu=68882\".")]
     [MachineOption(Name = FloppyDrivesOption, Values = "1|2|3|4", ValueLabels = "1=DF0|2=DF0 and DF1|3=DF0 to DF2|4=DF0 to DF3", Default = "1", Tab = MachineOptionTab.Media,
         Description = "How many floppy drives the machine has. In an .ini script: machine.start amiga1200 --args \"--floppy-drives=2\".")]
     [MachineOption(Name = "keyboard", Values = "us|gb|no|dk|se",

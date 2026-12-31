@@ -38,7 +38,7 @@ Workbench 3.1.4 disk on the IDE port starts.
 
 ## A folder of your computer as a disk
 
-The Amiga 1200 shows a folder of your computer as a disk on the Workbench, with nothing to install on the Amiga.
+The Amiga 1200 and the Amiga 4000 show a folder of your computer as a disk on the Workbench, with nothing to install on the Amiga.
 
 1. Press "Disks".
 2. In the row "Folder of this computer as a disk" press "Folder..." and choose the folder.

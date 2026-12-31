@@ -36,7 +36,7 @@ namespace RetroCore.CPU.MC68K
         public override bool TryTranslateFetchForDebugger(uint address, out uint physical)
         {
             IAddressTranslator? translator = LogicalAccessWatch.Without(_state.Translator);
-            if (translator == null) return MmuTranslator.TryLook(ref _state, address, out physical);
+            if (translator == null) return MmuTranslator.TryLook(ref _state, address, isProgram: true, out physical);
             int functionCode = _state.SupervisorFlag != 0 ? SupervisorProgram : UserProgram;
             return translator.TestAddress(address, AccessKind.InstructionFetch, functionCode, out physical, out _, out _);
         }

@@ -32,6 +32,7 @@
 
             // Update FPIAR with instruction address
             cpu.Fpu.FPIAR = cpu.PPC;
+            cpu.Fpu.HasState = 1;
 
             ushort ext = MemoryAccess.FetchWord(ref cpu);
             int type = (ext >> 13) & 7;
@@ -90,6 +91,9 @@
                 cpu.PendingTrap = TrapVector.LineF;
                 return;
             }
+
+            // A conditional is work of a 68881 and 68882. The FPU inside a 68040 does not count it.
+            if (cpu.Is040Plus == 0) cpu.Fpu.HasState = 1;
 
             ushort ext = MemoryAccess.FetchWord(ref cpu);
             int condition = ext & 0x3F;
@@ -155,6 +159,9 @@
                 return;
             }
 
+            // A conditional is work of a 68881 and 68882. The FPU inside a 68040 does not count it.
+            if (cpu.Is040Plus == 0) cpu.Fpu.HasState = 1;
+
             int condition = opcode & 0x3F;
             bool is32bit = (opcode & 0x40) != 0;
 
@@ -189,10 +196,17 @@
                 return;
             }
 
+            if (cpu.Fpu.FpuEnabled == 0)
+            {
+                cpu.PendingTrap = TrapVector.LineF;
+                return;
+            }
+
             AddressingMode eaMode = EADecoder.GetMode(opcode);
             int eaReg = EADecoder.GetRegister(opcode);
 
-            // Write IDLE frame using FPU-type-specific format.
+            // With nothing to save: a null frame, the format word alone with version 0.
+            // Otherwise an IDLE frame in the format of the chip.
             // Frame header: [version(8) | size(8) | 0x0000(16)]
             // 68881: version=0x1F, size=0x18, total=28 bytes
             // 68882: version=0x40, size=0x38, total=60 bytes
@@ -207,6 +221,12 @@
                 { version = 0x41; frameSize = 0x00; }
                 else
                 { version = 0x1F; frameSize = 0x18; }
+            }
+
+            if (cpu.Fpu.HasState == 0)
+            {
+                version = 0;
+                frameSize = 0;
             }
 
             uint header = ((uint)version << 24) | ((uint)frameSize << 16);
@@ -236,10 +256,12 @@
 
             MemoryAccess.WriteLong(ref cpu, baseAddr, header);
 
-            // Write internal state bytes (all zeros for IDLE frame), ABOVE the header.
-            for (int i = 0; i < stateWords; i++)
+            // The state above the header. Its last long word holds the flags of the bus interface; this value says
+            // that no exception and no operation is pending. The rest is internal to the chip and written as 0.
+            const uint NothingPending = 0x5C0E_FFFF;
+            for (int i = 1; i <= stateWords; i++)
             {
-                MemoryAccess.WriteLong(ref cpu, baseAddr + (uint)((i + 1) * 4), 0);
+                MemoryAccess.WriteLong(ref cpu, baseAddr + (uint)(i * 4), i == stateWords ? NothingPending : 0);
             }
         }
 
@@ -257,15 +279,21 @@
                 return;
             }
 
+            if (cpu.Fpu.FpuEnabled == 0)
+            {
+                cpu.PendingTrap = TrapVector.LineF;
+                return;
+            }
+
             AddressingMode eaMode = EADecoder.GetMode(opcode);
             int eaReg = EADecoder.GetRegister(opcode);
             uint ea = EAExecute.GetEffectiveAddress(ref cpu, eaMode, eaReg, OperationSize.Long);
 
             // Read frame header
             uint header = MemoryAccess.ReadLong(ref cpu, ea);
-            if (header == 0)
+            if ((header >> 24) == 0)
             {
-                // NULL frame (4 bytes): reset FPU to power-on state
+                // Version 0 is a null frame of 4 bytes, whatever the size byte says: the state after a reset.
                 MC68881.ResetFpu(ref cpu);
                 // For postincrement: advance by 4 bytes
                 if (eaMode == AddressingMode.PostIncrement)
@@ -275,6 +303,7 @@
             {
                 // Non-NULL frame: version in byte 0, size in byte 1
                 // Skip the frame data (size bytes after the 4-byte header)
+                cpu.Fpu.HasState = 1;
                 int frameSize = (int)((header >> 16) & 0xFF);
                 // For postincrement: advance by header (4) + frameSize
                 if (eaMode == AddressingMode.PostIncrement)
@@ -333,7 +362,7 @@
                         uint dw1 = MemoryAccess.ReadLong(ref cpu, ea);
                         uint dw2 = MemoryAccess.ReadLong(ref cpu, ea + 4);
                         uint dw3 = MemoryAccess.ReadLong(ref cpu, ea + 8);
-                        return PackedDecimalToDouble(dw1, dw2, dw3);
+                        return PackedDecimal.Read(dw1, dw2, dw3);
                     }
                 default:
                     return 0.0;
@@ -455,17 +484,7 @@
             {
                 case 0x00: result = src; break;                          // FMOVE
                 case 0x01:                                                // FINT (uses current rounding mode)
-                    {
-                        int rndMode = (int)((cpu.Fpu.FPCR >> 4) & 3);
-                        switch (rndMode)
-                        {
-                            case 0: result = Math.Round(src, MidpointRounding.ToEven); break;
-                            case 1: result = Math.Truncate(src); break;
-                            case 2: result = Math.Floor(src); break;
-                            case 3: result = Math.Ceiling(src); break;
-                            default: result = Math.Round(src, MidpointRounding.ToEven); break;
-                        }
-                    }
+                    result = RoundAsControlled(ref cpu, src);
                     break;
                 case 0x02: result = Math.Sinh(src); break;               // FSINH
                 case 0x03: result = Math.Truncate(src); break;           // FINTRZ
@@ -490,16 +509,10 @@
                 case 0x1C: result = Math.Acos(src); break;               // FACOS
                 case 0x1D: result = Math.Cos(src); break;                // FCOS
                 case 0x1E:                                                // FGETEXP
-                    if (src == 0.0) result = 0.0;
-                    else result = Math.Floor(Math.Log2(Math.Abs(src)));
+                    result = src == 0.0 ? src : double.IsInfinity(src) ? double.NaN : double.IsNaN(src) ? src : Math.ILogB(src);
                     break;
                 case 0x1F:                                                // FGETMAN
-                    if (src == 0.0) result = 0.0;
-                    else
-                    {
-                        int exp = (int)Math.Floor(Math.Log2(Math.Abs(src)));
-                        result = src / Math.Pow(2.0, exp);
-                    }
+                    result = src == 0.0 ? src : double.IsInfinity(src) ? double.NaN : double.IsNaN(src) ? src : Math.ScaleB(src, -Math.ILogB(src));
                     break;
                 case 0x20: result = dst / src; break;                    // FDIV
                 case 0x21:                                                // FMOD
@@ -507,10 +520,7 @@
                     else
                     {
                         result = dst % src;
-                        // Set quotient byte (bits 23:16): sign in bit 23, 7-bit magnitude in bits 22:16
-                        int quotient = (int)Math.Truncate(dst / src);
-                        uint qByte = (uint)((quotient < 0 ? 0x80 : 0) | (Math.Abs(quotient) & 0x7F));
-                        cpu.Fpu.FPSR = (cpu.Fpu.FPSR & 0xFF00FFFF) | (qByte << 16);
+                        SetQuotient(ref cpu, dst, src, result);
                     }
                     break;
                 case 0x22: result = dst + src; break;                    // FADD
@@ -521,13 +531,11 @@
                     else
                     {
                         result = Math.IEEERemainder(dst, src);
-                        int quotientR = (int)Math.Round(dst / src);
-                        uint qByteR = (uint)((quotientR < 0 ? 0x80 : 0) | (Math.Abs(quotientR) & 0x7F));
-                        cpu.Fpu.FPSR = (cpu.Fpu.FPSR & 0xFF00FFFF) | (qByteR << 16);
+                        SetQuotient(ref cpu, dst, src, result);
                     }
                     break;
                 case 0x26:                                                // FSCALE
-                    result = dst * Math.Pow(2.0, Math.Truncate(src));
+                    result = Math.ScaleB(dst, (int)Math.Truncate(src));    // too large a factor is held to the largest int
                     break;
                 case 0x27: result = (float)(dst * src); break;           // FSGLMUL
                 case 0x28: result = dst - src; break;                    // FSUB
@@ -632,6 +640,38 @@
             }
         }
 
+        // The rounding mode is in bits 5 and 4 of FPCR.
+        private static double RoundAsControlled(ref CpuState cpu, double value)
+        {
+            switch ((cpu.Fpu.FPCR >> 4) & 3)
+            {
+                case 1: return Math.Truncate(value);
+                case 2: return Math.Floor(value);
+                case 3: return Math.Ceiling(value);
+                default: return Math.Round(value, MidpointRounding.ToEven);
+            }
+        }
+
+        // FMOVE to B, W or L. A number that does not fit becomes the largest of its sign, NaN the top bits of its
+        // mantissa, both with OPERR (MC68881/MC68882 User's Manual, "Operand Error").
+        private static uint ToWholeNumber(ref CpuState cpu, double value, int bits)
+        {
+            cpu.Fpu.FPSR &= ~0x0000FF00u;   // the exceptions of the instruction before
+            double limit = 1L << (bits - 1);
+            double rounded = RoundAsControlled(ref cpu, value);
+            uint number;
+            if (rounded >= -limit && rounded < limit) return (uint)(int)rounded & (uint)((1UL << bits) - 1);
+
+            if (double.IsNaN(value))
+            {
+                FpuState.DoubleToExtended(value, out _, out number, out _);
+                number >>= 32 - bits;
+            }
+            else number = value > 0 ? (uint)limit - 1 : (uint)limit;
+            if (cpu.Fpu.SetException(FpuState.FPSR_OPERR)) cpu.PendingTrap = TrapVector.FpuOperandError;
+            return number;
+        }
+
         private static void FpuRegToEa(ref CpuState cpu, ushort opcode, ushort ext)
         {
             int srcReg = (ext >> 7) & 7;
@@ -644,11 +684,8 @@
             switch (dstFormat)
             {
                 case 0: // Long integer
-                    {
-                        int ival = (int)Math.Truncate(value);
-                        EAExecute.WriteEA(ref cpu, eaMode, eaReg, OperationSize.Long, (uint)ival);
-                        break;
-                    }
+                    EAExecute.WriteEA(ref cpu, eaMode, eaReg, OperationSize.Long, ToWholeNumber(ref cpu, value, 32));
+                    break;
                 case 1: // Single precision
                     {
                         float fval = (float)value;
@@ -657,11 +694,8 @@
                         break;
                     }
                 case 4: // Word integer
-                    {
-                        short sval = (short)Math.Truncate(value);
-                        EAExecute.WriteEA(ref cpu, eaMode, eaReg, OperationSize.Word, (uint)(ushort)sval);
-                        break;
-                    }
+                    EAExecute.WriteEA(ref cpu, eaMode, eaReg, OperationSize.Word, ToWholeNumber(ref cpu, value, 16));
+                    break;
                 case 5: // Double precision
                     {
                         uint ea = FpuOperandAddress(ref cpu, eaMode, eaReg, 8, postIncrementAfter: true);
@@ -671,11 +705,8 @@
                         break;
                     }
                 case 6: // Byte integer
-                    {
-                        sbyte bval = (sbyte)Math.Truncate(value);
-                        EAExecute.WriteEA(ref cpu, eaMode, eaReg, OperationSize.Byte, (uint)(byte)bval);
-                        break;
-                    }
+                    EAExecute.WriteEA(ref cpu, eaMode, eaReg, OperationSize.Byte, ToWholeNumber(ref cpu, value, 8));
+                    break;
                 case 2: // Extended precision (80-bit in 96-bit container)
                     {
                         uint ea = FpuOperandAddress(ref cpu, eaMode, eaReg, 12, postIncrementAfter: true);
@@ -686,12 +717,16 @@
                         MemoryAccess.WriteLong(ref cpu, ea + 8, mantLo);
                         break;
                     }
-                case 3: // Packed decimal (12 bytes)
+                case 3: // Packed decimal (12 bytes), the number of digits in the instruction
+                case 7: // The same, the number of digits in a data register
                     {
                         uint ea = FpuOperandAddress(ref cpu, eaMode, eaReg, 12, postIncrementAfter: true);
-                        int kFactor = (ext >> 0) & 0x7F; // k-factor from extension word bits 6:0
-                        if ((kFactor & 0x40) != 0) kFactor |= unchecked((int)0xFFFFFF80); // sign-extend
-                        DoubleToPackedDecimal(value, kFactor, out uint dw1, out uint dw2, out uint dw3);
+                        int kFactor = dstFormat == 3 ? ext : (int)RegisterAccess.ReadD(ref cpu, (ext >> 4) & 7);
+                        kFactor = (kFactor << 25) >> 25;   // 7 bits with a sign
+                        cpu.Fpu.FPSR &= ~0x0000FF00u;      // the exceptions of the instruction before
+                        if (kFactor > PackedDecimal.MaxDigits && cpu.Fpu.SetException(FpuState.FPSR_OPERR))
+                            cpu.PendingTrap = TrapVector.FpuOperandError;
+                        PackedDecimal.Write(value, kFactor, out uint dw1, out uint dw2, out uint dw3);
                         MemoryAccess.WriteLong(ref cpu, ea, dw1);
                         MemoryAccess.WriteLong(ref cpu, ea + 4, dw2);
                         MemoryAccess.WriteLong(ref cpu, ea + 8, dw3);
@@ -756,132 +791,6 @@
         }
 
         /// <summary>
-        /// Convert 68881 packed decimal (3 longwords) to double.
-        /// Format: dw1 bits 31:28 = SM(1)|SE(1)|00, bits 27:16 = 3-digit BCD exponent,
-        ///         bits 15:12 = 0000, bits 11:8 = integer digit (d16), bits 7:0 = 00
-        ///         dw2 = 8 BCD digits (d15..d8), dw3 = 8 BCD digits (d7..d0)
-        /// The value is: (+/-)d16.d15d14...d0 * 10^(+/-)exp
-        /// </summary>
-        private static double PackedDecimalToDouble(uint dw1, uint dw2, uint dw3)
-        {
-            bool signMantissa = (dw1 & 0x80000000) != 0;
-            bool signExponent = (dw1 & 0x40000000) != 0;
-
-            // Special cases: infinity and NaN
-            uint yy = (dw1 >> 16) & 0xFFF;
-            if (yy == 0xFFF)
-            {
-                if (dw2 == 0 && dw3 == 0)
-                    return signMantissa ? double.NegativeInfinity : double.PositiveInfinity;
-                return double.NaN;
-            }
-
-            // Extract 3-digit BCD exponent from bits 27:16
-            int exp = (int)(((yy >> 8) & 0xF) * 100 + ((yy >> 4) & 0xF) * 10 + (yy & 0xF));
-            if (signExponent) exp = -exp;
-
-            // Extract 17-digit BCD mantissa: digit16 from dw1 bits 11:8, rest from dw2 and dw3
-            double mantissa = 0.0;
-            int intDigit = (int)((dw1 >> 8) & 0xF);
-            mantissa = intDigit;
-
-            // dw2: 8 BCD digits (bits 31:28=d15, 27:24=d14, ..., 3:0=d8)
-            double factor = 0.1;
-            for (int i = 7; i >= 0; i--)
-            {
-                int digit = (int)((dw2 >> (i * 4)) & 0xF);
-                mantissa += digit * factor;
-                factor *= 0.1;
-            }
-
-            // dw3: 8 BCD digits (bits 31:28=d7, ..., 3:0=d0)
-            for (int i = 7; i >= 0; i--)
-            {
-                int digit = (int)((dw3 >> (i * 4)) & 0xF);
-                mantissa += digit * factor;
-                factor *= 0.1;
-            }
-
-            if (signMantissa) mantissa = -mantissa;
-
-            return mantissa * Math.Pow(10.0, exp);
-        }
-
-        /// <summary>
-        /// Convert double to 68881 packed decimal format (3 longwords).
-        /// Produces the same 12-byte layout that PackedDecimalToDouble reads.
-        /// k-factor controls the number of significant digits (simplified: we use 17 digits).
-        /// </summary>
-        private static void DoubleToPackedDecimal(double value, int kFactor, out uint dw1, out uint dw2, out uint dw3)
-        {
-            dw1 = 0;
-            dw2 = 0;
-            dw3 = 0;
-
-            if (double.IsNaN(value))
-            {
-                dw1 = 0x7FFF0000; // NaN indicator
-                dw2 = 0xFFFFFFFF;
-                return;
-            }
-
-            if (double.IsInfinity(value))
-            {
-                dw1 = (double.IsNegativeInfinity(value) ? 0xFFFF0000u : 0x7FFF0000u);
-                return;
-            }
-
-            bool negative = value < 0;
-            double absVal = Math.Abs(value);
-
-            if (absVal == 0.0)
-            {
-                if (negative) dw1 = 0x80000000;
-                return;
-            }
-
-            // Compute exponent: find power of 10
-            int exp = (int)Math.Floor(Math.Log10(absVal));
-            double mantissa = absVal / Math.Pow(10.0, exp);
-
-            // Normalize mantissa to d16.d15d14...d0 form (integer part is single digit)
-            if (mantissa >= 10.0) { mantissa /= 10.0; exp++; }
-            if (mantissa < 1.0 && mantissa > 0.0) { mantissa *= 10.0; exp--; }
-
-            // Build dw1: sign bits + BCD exponent + integer digit
-            if (negative) dw1 |= 0x80000000;
-            int absExp = Math.Abs(exp);
-            if (exp < 0) dw1 |= 0x40000000;
-            uint bcdExp = (uint)(((absExp / 100) % 10) << 8 | ((absExp / 10) % 10) << 4 | (absExp % 10));
-            dw1 |= (bcdExp << 16);
-            int intDigit = (int)mantissa;
-            dw1 |= (uint)((intDigit & 0xF) << 8);
-
-            // Fractional digits
-            double frac = mantissa - intDigit;
-
-            // dw2: 8 BCD digits (d15..d8)
-            for (int i = 7; i >= 0; i--)
-            {
-                frac *= 10.0;
-                int digit = (int)frac;
-                if (digit > 9) digit = 9;
-                dw2 |= (uint)((digit & 0xF) << (i * 4));
-                frac -= digit;
-            }
-
-            // dw3: 8 BCD digits (d7..d0)
-            for (int i = 7; i >= 0; i--)
-            {
-                frac *= 10.0;
-                int digit = (int)frac;
-                if (digit > 9) digit = 9;
-                dw3 |= (uint)((digit & 0xF) << (i * 4));
-                frac -= digit;
-            }
-        }
-
-        /// <summary>
         /// The address of a memory operand of <paramref name="bytes"/> bytes, with the address
         /// register stepped by that size for -(An) and (An)+. The generic effective-address helper
         /// knows byte, word and long only, so a 12-byte extended or packed operand and an 8-byte
@@ -901,6 +810,13 @@
                 RegisterAccess.WriteA(ref cpu, reg, addr + (uint)bytes);
                 return addr;
             }
+            if (mode == AddressingMode.Extended && reg == (int)ExtendedMode.Immediate)
+            {
+                // The constant stands behind the instruction.
+                uint addr = cpu.PC;
+                cpu.PC += (uint)bytes;
+                return addr;
+            }
             return EAExecute.GetEffectiveAddress(ref cpu, mode, reg, OperationSize.Long);
         }
 
@@ -909,6 +825,15 @@
             int n = 0;
             for (int i = 0; i < 8; i++) if ((mask & (1 << i)) != 0) n++;
             return n;
+        }
+
+        // The quotient byte of FPSR (MC68881 User's Manual, section 2.3.2): bit 7 the sign of the division, the others the
+        // low bits of the quotient. The remainder is exact, so what is left divides without one.
+        private static void SetQuotient(ref CpuState cpu, double number, double divisor, double remainder)
+        {
+            long quotient = (long)Math.Abs(Math.Round((number - remainder) / divisor));
+            uint sign = double.IsNegative(number) != double.IsNegative(divisor) ? 0x80u : 0;
+            cpu.Fpu.FPSR = (cpu.Fpu.FPSR & 0xFF00FFFF) | ((sign | (uint)(quotient & 0x7F)) << 16);
         }
 
         private static void WriteExtendedToMem(ref CpuState cpu, uint ea, double value)
@@ -939,34 +864,27 @@
             if (dynamic)
                 regMask = (int)(RegisterAccess.ReadD(ref cpu, (ext >> 4) & 7) & 0xFF);
 
-            // The register list mask (68030/68881 reference, FMOVEM data registers, page 490):
-            // predecrement mode: bit 7 = FP0 ... bit 0 = FP7; every other mode: bit 7 = FP7 ...
-            // bit 0 = FP0. "The registers are always stored in memory FP0-FP7, in increasing
-            // address order", whatever the mode. The Macintosh IIci ROM's SANE pushes one
-            // register with F227 E001: predecrement, mask 01 = FP7. Before 2026-11-02 both forms
-            // were read the other way round, so that push took FP0.
+            // The register list (MC68881 User's Manual, page 4-76): predecrement has FP7 in bit 7 and FP0 in bit 0, every
+            // other form FP0 in bit 7 and FP7 in bit 0. In memory FP0 has the lowest address in both.
             if (isPreDec)
             {
-                // Mask bit i names FP(7 - i). FP7 (bit 0) goes down first, to the highest address,
-                // FP0 (bit 7) last, to the lowest, so memory reads FP0..FP7 upward.
                 uint addr = RegisterAccess.ReadA(ref cpu, eaReg);
-                for (int bit = 0; bit < 8; bit++)
+                for (int i = 7; i >= 0; i--)
                 {
-                    if ((regMask & (1 << bit)) != 0)
+                    if ((regMask & (1 << i)) != 0)
                     {
                         addr -= 12;
-                        WriteExtendedToMem(ref cpu, addr, cpu.Fpu.ReadFP(7 - bit));
+                        WriteExtendedToMem(ref cpu, addr, cpu.Fpu.ReadFP(i));
                     }
                 }
                 RegisterAccess.WriteA(ref cpu, eaReg, addr);
             }
             else
             {
-                // Mask bit i names FP(i); FP0 first at the lowest address.
                 uint ea = FpuOperandAddress(ref cpu, eaMode, eaReg, 12 * CountBits(regMask), postIncrementAfter: false);
                 for (int i = 0; i < 8; i++)
                 {
-                    if ((regMask & (1 << i)) != 0)
+                    if ((regMask & (0x80 >> i)) != 0)
                     {
                         WriteExtendedToMem(ref cpu, ea, cpu.Fpu.ReadFP(i));
                         ea += 12;
@@ -990,12 +908,11 @@
             if (dynamic)
                 regMask = (int)(RegisterAccess.ReadD(ref cpu, (ext >> 4) & 7) & 0xFF);
 
-            // Memory to registers is never predecrement. Mask bit i names FP(i) (reference page
-            // 490); FP0 comes from the lowest address.
+            // Memory to registers is never predecrement: FP0 is bit 7 and comes from the lowest address.
             uint ea = FpuOperandAddress(ref cpu, eaMode, eaReg, 12 * CountBits(regMask), postIncrementAfter: false);
             for (int i = 0; i < 8; i++)
             {
-                if ((regMask & (1 << i)) != 0)
+                if ((regMask & (0x80 >> i)) != 0)
                 {
                     cpu.Fpu.WriteFP(i, ReadExtendedFromMem(ref cpu, ea));
                     ea += 12;
