@@ -53,7 +53,12 @@ namespace RetroCore.Desktop.Tests.Avalonia
                     rig.Control.SetIndicatorState("capslock", true);
                     WriteableBitmap picture = rig.Capture();
                     string path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "keyboard-" + layout.Id + ".png");
-                    picture.Save(path, PngBitmapEncoderOptions.Default);
+                    // Written whole: two runs of the tests at once write the same picture here.
+                    using (MemoryStream png = new MemoryStream())
+                    {
+                        picture.Save(png, PngBitmapEncoderOptions.Default);
+                        RetroCore.Common.WholeFile.Write(path, png.ToArray());
+                    }
                     TestContext.Out.WriteLine(path);
                     // Space has no print, so its middle is bare cap; F1 is bare beside its print.
                     Assert.That(Colour(picture, rig.PointOn("$40", 0.5, 0.5)), Is.EqualTo(s_models[m].LightCap), layout.Id);
