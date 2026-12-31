@@ -15,6 +15,7 @@ using System.Text;
 using RetroCore.Hosting.Abstractions;
 using RetroCore.Hosting.Machines.Catalogue;
 using RetroCore.Abstractions.Machines;
+using RetroCore.Abstractions.Paths;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Machines.Base;
 
@@ -52,6 +53,11 @@ namespace RetroCore.Desktop.Tests
     public sealed class EveryMachineStorageSlotGateTests
     {
         private const string MachineDllPattern = "RetroCore.Machines.*.dll";
+
+        // The SCSI card of the Apple II goes in only with its ROM. An empty file of the right size does for its slot, so the
+        // test does not need the ROM of the user.
+        private const string HardDiskCardRom = "341-0437-A.bin";
+        private const int HardDiskCardRomSize = 0x4000;
 
         [Test]
         public void EveryDeclaredDiskTapeOrHardDiskFolder_HasAMatchingSlot_ThroughMachineBase()
@@ -275,6 +281,25 @@ namespace RetroCore.Desktop.Tests
         private static bool AnOptionBrings(Type type, MachineMediaType kind, StringBuilder report)
         {
             if (!typeof(IConfigurableMachine).IsAssignableFrom(type)) return false;
+            string folder = Path.Combine(TestContext.CurrentContext.WorkDirectory, "card-roms-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                using (RetroCorePaths.UseFoldersUntilDisposed(folder, Path.Combine(folder, "data")))
+                {
+                    string roms = RetroCorePaths.GetMachineRomsRoot(type);
+                    Directory.CreateDirectory(roms);
+                    File.WriteAllBytes(Path.Combine(roms, HardDiskCardRom), new byte[HardDiskCardRomSize]);
+                    return AnOptionBringsHere(type, kind, report);
+                }
+            }
+            finally
+            {
+                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            }
+        }
+
+        private static bool AnOptionBringsHere(Type type, MachineMediaType kind, StringBuilder report)
+        {
             object[] options = type.GetCustomAttributes(typeof(MachineOptionAttribute), true);
             for (int i = 0; i < options.Length; i++)
             {
@@ -298,7 +323,14 @@ namespace RetroCore.Desktop.Tests
             MachineBase machine = (MachineBase)Activator.CreateInstance(type)!;
             try
             {
-                ((IConfigurableMachine)machine).ConfigureFromArgs(new[] { argument });
+                try
+                {
+                    ((IConfigurableMachine)machine).ConfigureFromArgs(new[] { argument });
+                }
+                catch (ArgumentException)
+                {
+                    return false;    // another card whose ROM is not there; it is not the one that brings the slot
+                }
                 IReadOnlyList<StorageSlotDescriptor> slots = machine.GetStorageSlots();
                 for (int i = 0; i < slots.Count; i++)
                 {

@@ -5,7 +5,7 @@
   "groups": [
     {
       "name": "Apple II",
-      "machines": [ "appleii", "appleii-original", "appleiiplus", "appleii-jplus", "appleiie", "appleiie-enhanced", "appleii-clone" ],
+      "machines": [ "appleii-original", "appleiiplus", "appleii-jplus", "appleiie", "appleiie-enhanced", "appleii-clone" ],
       "sources": [
         { "site": "internetarchive",
           "root": "collection:softwarelibrary_apple",

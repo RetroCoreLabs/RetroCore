@@ -12,7 +12,7 @@ What is on the site, and what stays off (the policy):
   ON   README.md of every package: a folder RetroCore.<Name>/ that has a project under src/*.csproj,
        grouped by the folder it stands in (CPU, Chips, Machines, ...)
   ON   the written help of every machine, under the machine's package in the menu. The chapters come in
-       the order of CHAPTERS below (about, start, media, install, login, network, problems). They are
+       the order of CHAPTERS below (about, start, media, cards, install, login, network, problems). They are
        the files of
          - the package's own help sets:   Machines/<Family>/RetroCore.<Name>/src/Help/<Set>/<chapter>.md
          - the help sets of the family that the package's project file takes in as embedded resources:
@@ -75,6 +75,7 @@ CHAPTERS = [
     ("about", "About this machine"),
     ("start", "First start"),
     ("media", "Media"),
+    ("cards", "Cards in the slots"),
     ("install", "Install"),
     ("login", "Log in"),
     ("network", "Network"),

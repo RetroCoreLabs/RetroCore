@@ -2521,23 +2521,16 @@ namespace RetroCore.Desktop
             // 25 MHz machine, because nothing on screen says what it is being compared with.
             // "10.75 / 25.00 MHz (43%)" says the emulation is keeping up 43% of the way, which is
             // the actual message.
-            string cpu = FormatClock(measuredHz);
             // A machine that runs as fast as the host can has no rated clock to be compared with:
             // its CpuClockHz only counts machine time (the S/370 showed "1.00 MHz" at full speed).
-            bool hostSpeed = _host.Engine.CurrentMachine.RunsAtHostSpeed;
-
             // Its instructions per real second mostly say how long the guest waits, so it is shown
             // how fast the CPU goes while it goes, and how much of the time that is.
-            if (hostSpeed) cpu = _host.Engine.CurrentMachine.HostSpeedMeter.Describe();
-            if (ratedHz > 0.0 && !hostSpeed)
-            {
-                cpu += " / " + FormatClock(ratedHz);
-                if (measuredHz > 0.0)
-                {
-                    int percent = (int)System.Math.Round(measuredHz / ratedHz * 100.0);
-                    cpu += " (" + percent.ToString(ic) + "%)";
-                }
-            }
+            // All numbers have fixed places: the row must not move when they change.
+            bool hostSpeed = _host.Engine.CurrentMachine.RunsAtHostSpeed;
+            RetroCore.Machines.Base.HostSpeedMeter meter = _host.Engine.CurrentMachine.HostSpeedMeter;
+            string cpu = hostSpeed
+                ? SpeedReadout.HostSpeed(meter.HasReading, meter.BusyInstructionsPerSecond, meter.BusyShare)
+                : SpeedReadout.Clock(measuredHz, ratedHz);
 
             // Say so at full speed or at a speed setting other than 100 %, so a reading above or
             // below 100 % is not taken for a fault.
@@ -2551,41 +2544,9 @@ namespace RetroCore.Desktop
             }
 
             double shownFps = _vm.DisplayPanel.IsShowingPanel ? _vm.DisplayPanel.Panel.CurrentFps : _host.Engine.MeasuredFps;
-            string fps = shownFps.ToString("0.0", ic) + " fps";
-
-            _vm.MetricsText = cpu + "  |  " + fps;
+            _vm.MetricsText = cpu + "  |  " + SpeedReadout.Fps(shownFps);
             _vm.MachineNameText = name;
             UpdateNoMachineText();
-        }
-
-        /// <summary>
-        /// Formats a CPU clock in hertz as a compact MHz / kHz / Hz string.
-        /// </summary>
-        /// <param name="hz">
-        /// The clock in hertz (0 when unknown).
-        /// </param>
-        /// <returns>
-        /// A readable clock string such as <c>"1.02 MHz"</c>, or <c>"— MHz"</c> when not yet measured.
-        /// </returns>
-        private static string FormatClock(double hz)
-        {
-            System.Globalization.CultureInfo ic = System.Globalization.CultureInfo.InvariantCulture;
-            if (hz <= 0.0)
-            {
-                return "— MHz";
-            }
-
-            if (hz >= 1_000_000.0)
-            {
-                return (hz / 1_000_000.0).ToString("0.00", ic) + " MHz";
-            }
-
-            if (hz >= 1_000.0)
-            {
-                return (hz / 1_000.0).ToString("0.0", ic) + " kHz";
-            }
-
-            return hz.ToString("0", ic) + " Hz";
         }
 
         /// <summary>

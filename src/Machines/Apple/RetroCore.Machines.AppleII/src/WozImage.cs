@@ -55,6 +55,11 @@ namespace RetroCore.Machines.AppleII
 
         private const int HeaderSize = 12;
 
+        /// <summary>
+        /// Where the checksum stands in the file.
+        /// </summary>
+        public const int ChecksumAt = 8;
+
         // The volume number written into the address fields of a disk made from a sector image:
         // 254, the number DOS 3.3 gives a disk when none is asked for.
         private const int SectorImageVolume = 254;
@@ -77,12 +82,24 @@ namespace RetroCore.Machines.AppleII
 
         private readonly byte[] _map;
 
-        private readonly byte[][] _tracks;
+        private byte[][] _tracks;
 
-        private readonly int[] _bitCounts;
+        private int[] _bitCounts;
 
-        private WozImage(int version, bool writeProtected, int bitTiming, string creator, byte[] map, byte[][] tracks, int[] bitCounts)
+        private bool[] _changed;
+
+        // The file the disk was read from, and where in it the bits of each track start. Null for a disk made
+        // from sectors.
+        private readonly byte[]? _file;
+
+        private readonly int[]? _trackAt;
+
+        private WozImage(int version, bool writeProtected, int bitTiming, string creator, byte[] map, byte[][] tracks, int[] bitCounts,
+            byte[]? file = null, int[]? trackAt = null)
         {
+            _changed = new bool[tracks.Length];
+            _file = file;
+            _trackAt = trackAt;
             Version = version;
             WriteProtected = writeProtected;
             BitTiming = bitTiming;
@@ -226,6 +243,7 @@ namespace RetroCore.Machines.AppleII
             int count = highest + 1;
             byte[][] tracks = new byte[count][];
             int[] bitCounts = new int[count];
+            int[] trackAt = new int[count];
             for (int t = 0; t < count; t++)
             {
                 int offset, bytes, bits;
@@ -255,8 +273,9 @@ namespace RetroCore.Machines.AppleII
                 tracks[t] = new byte[(bits + 7) / 8];
                 Array.Copy(data, offset, tracks[t], 0, tracks[t].Length);
                 bitCounts[t] = bits;
+                trackAt[t] = offset;
             }
-            return new WozImage(version, writeProtected, bitTiming, creator, map, tracks, bitCounts);
+            return new WozImage(version, writeProtected, bitTiming, creator, map, tracks, bitCounts, (byte[])data.Clone(), trackAt);
         }
 
         /// <summary>
@@ -266,8 +285,7 @@ namespace RetroCore.Machines.AppleII
         /// <remarks>
         /// Each track is <see cref="DiskIIGcr.EncodeTrackBits"/> of its 16 sectors, at quarter tracks
         /// 4t - 1 to 4t + 1 (the way the WOZ reference maps a whole track), with 4-microsecond bit
-        /// cells. The disk is write protected, because writing to a disk is not modelled yet
-        /// (Nuget/BUGS.md).
+        /// cells.
         /// </remarks>
         /// <param name="image">
         /// The 143,360-byte sector image.
@@ -309,7 +327,7 @@ namespace RetroCore.Machines.AppleII
                     }
                 }
             }
-            return new WozImage(2, true, DefaultBitTiming, "RetroCore, from a sector image", map, tracks, bitCounts);
+            return new WozImage(2, false, DefaultBitTiming, "RetroCore, from a sector image", map, tracks, bitCounts);
         }
 
         /// <summary>
@@ -359,6 +377,79 @@ namespace RetroCore.Machines.AppleII
         public int Bit(int track, int bit)
         {
             return (_tracks[track][bit >> 3] >> (7 - (bit & 7))) & 1;
+        }
+
+        /// <summary>
+        /// Writes one bit of a track.
+        /// </summary>
+        /// <param name="track">The track's index.</param>
+        /// <param name="bit">The bit's index, below <see cref="BitCount"/>.</param>
+        /// <param name="value">True for a 1.</param>
+        public void SetBit(int track, int bit, bool value)
+        {
+            byte mask = (byte)(0x80 >> (bit & 7));
+            if (value) _tracks[track][bit >> 3] |= mask;
+            else _tracks[track][bit >> 3] &= (byte)~mask;
+            _changed[track] = true;
+        }
+
+        /// <summary>
+        /// Makes an empty track where the disk has none, for the head to write on. It covers the head position and
+        /// the quarter tracks beside it that are empty too.
+        /// </summary>
+        /// <param name="quarterTrack">The head position in quarter tracks, 0 to 159.</param>
+        /// <param name="bits">The length of the new track.</param>
+        /// <returns>The track's index.</returns>
+        public int AddTrack(int quarterTrack, int bits)
+        {
+            int track = _tracks.Length;
+            Array.Resize(ref _tracks, track + 1);
+            Array.Resize(ref _bitCounts, track + 1);
+            Array.Resize(ref _changed, track + 1);
+            _tracks[track] = new byte[(bits + 7) / 8];
+            _bitCounts[track] = bits;
+            for (int q = Math.Max(0, quarterTrack - 1); q <= Math.Min(QuarterTracks - 1, quarterTrack + 1); q++)
+            {
+                if (_map[q] == NoTrack) _map[q] = (byte)track;
+            }
+            return track;
+        }
+
+        /// <summary>
+        /// Tells whether a track was written on since the last call, and forgets it.
+        /// </summary>
+        /// <param name="track">The track's index.</param>
+        /// <returns>True when it was.</returns>
+        public bool TakeChanged(int track)
+        {
+            bool changed = _changed[track];
+            _changed[track] = false;
+            return changed;
+        }
+
+        /// <summary>
+        /// Puts a track into the bytes of the file the disk was read from.
+        /// </summary>
+        /// <param name="track">The track's index.</param>
+        /// <param name="at">Set to where the track starts in the file.</param>
+        /// <param name="bits">Set to the track's bits.</param>
+        /// <param name="crc">Set to the new checksum, which stands at byte 8 of the file; 0, for none, stays 0.</param>
+        /// <returns>False when the file has no room for this track.</returns>
+        public bool TryPutInFile(int track, out int at, out byte[] bits, out uint crc)
+        {
+            bits = _tracks[track];
+            at = 0;
+            crc = 0;
+            if (_file == null || track >= _trackAt!.Length) return false;
+            at = _trackAt[track];
+            Array.Copy(bits, 0, _file, at, bits.Length);
+            Span<byte> stored = _file.AsSpan(ChecksumAt, 4);
+            if (BinaryPrimitives.ReadUInt32LittleEndian(stored) != 0)
+            {
+                crc = Crc32(_file.AsSpan(HeaderSize));
+                BinaryPrimitives.WriteUInt32LittleEndian(stored, crc);
+            }
+            return true;
         }
 
         /// <summary>

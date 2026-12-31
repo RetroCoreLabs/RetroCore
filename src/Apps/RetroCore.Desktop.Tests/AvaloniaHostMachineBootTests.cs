@@ -525,15 +525,6 @@ namespace RetroCore.Desktop.Tests
         // ------------------------------------------------------------------------------------
 
         [Test]
-        public void AppleII_DrawsThroughTheAvaloniaHost()
-        {
-            AssertDraws("appleii",
-                "Settles to a blinking cursor on a dark screen: 114 to 191 pixels differing from "
-                + "the background, measured 2026-09-05. The 19 200-pixel frame it publishes at 0 ms "
-                + "is power-on RAM garbage, which is why this gate ignores the first second.");
-        }
-
-        [Test]
         public void AppleIIClone_DrawsThroughTheAvaloniaHost()
         {
             AssertDraws("appleii-clone",
@@ -1038,7 +1029,7 @@ namespace RetroCore.Desktop.Tests
         /// </remarks>
         private static readonly string[] UncoveredGraphicalMachines =
         {
-            "applei", "appleii", "appleii-clone", "appleii-jplus", "appleii-original",
+            "applei", "appleii-clone", "appleii-jplus", "appleii-original",
             "appleiie", "appleiie-enhanced", "appleiiplus",
             "atarist", "megast",
             "bbcmicro", "bbcmicroa", "bbcmicrobplus64", "bbcmicrobplus128", "bbcmaster128",

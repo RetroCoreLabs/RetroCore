@@ -52,7 +52,6 @@ namespace RetroCore.Machines.AppleII.Tests
             machine.Video.RenderFrame();
         }
 
-        [TestCase(typeof(AppleIIMachine))]
         [TestCase(typeof(AppleIIOriginalMachine))]
         [TestCase(typeof(AppleIIPlusMachine))]
         [TestCase(typeof(AppleIIJPlusMachine))]

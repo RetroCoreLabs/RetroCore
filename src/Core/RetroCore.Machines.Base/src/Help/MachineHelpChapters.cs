@@ -26,6 +26,7 @@ namespace RetroCore.Machines.Base.Help
             About,
             new MachineHelpChapter("start", "First start"),
             new MachineHelpChapter("media", "Disks, floppies, tapes and cartridges"),
+            new MachineHelpChapter("cards", "Cards in the slots"),
             new MachineHelpChapter("install", "Install the operating system"),
             new MachineHelpChapter("login", "Log in"),
             new MachineHelpChapter("network", "Network"),

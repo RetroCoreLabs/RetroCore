@@ -703,7 +703,7 @@ namespace RetroCore.SystemBus
         public uint ReadMemory32(uint address)
         {
             address &= _addressMask;
-            int offset = WholeInOneRange(address, 4, forWrite: false, out byte[] data);
+            int offset = WholeInOneRange(address, 4, forWrite: false, mayRepeat: true, out byte[] data);
             if (offset >= 0)
             {
                 return _endian == Endian.LittleEndian
@@ -723,7 +723,7 @@ namespace RetroCore.SystemBus
         public void WriteMemory32(uint address, uint value)
         {
             address &= _addressMask;
-            int offset = WholeInOneRange(address, 4, forWrite: true, out byte[] data);
+            int offset = WholeInOneRange(address, 4, forWrite: true, mayRepeat: true, out byte[] data);
             if (offset >= 0)
             {
                 if (_endian == Endian.LittleEndian)
@@ -751,7 +751,7 @@ namespace RetroCore.SystemBus
         private ushort ReadHalfCore(uint address, bool report)
         {
             address &= _addressMask;
-            int offset = WholeInOneRange(address, 2, forWrite: false, out byte[] data);
+            int offset = WholeInOneRange(address, 2, forWrite: false, mayRepeat: true, out byte[] data);
             if (offset >= 0)
             {
                 return _endian == Endian.LittleEndian
@@ -779,7 +779,7 @@ namespace RetroCore.SystemBus
         private void WriteHalfCore(uint address, ushort value, bool report)
         {
             address &= _addressMask;
-            int offset = WholeInOneRange(address, 2, forWrite: true, out byte[] data);
+            int offset = WholeInOneRange(address, 2, forWrite: true, mayRepeat: true, out byte[] data);
             if (offset >= 0)
             {
                 if (_endian == Endian.LittleEndian)
@@ -1784,11 +1784,12 @@ namespace RetroCore.SystemBus
         // exactly the same bytes of one fast range and nothing else would see it: no intercept,
         // no memory streamer, no MemoryAccessed subscriber, no enabled overlay over any of the
         // bytes, no wrap past the address mask, and the first fast range that holds any of the
-        // bytes holds all of them, unmirrored (and, for a write, is RAM: a ROM range hands its
-        // bytes on to a later range or the slow path, which only the byte path does).
+        // bytes holds all of them, inside one of its repeats (and, for a write, is RAM: a ROM range
+        // hands its bytes on to a later range or the slow path, which only the byte path does).
+        // mayRepeat = false for a window: that is told once where its pages are, and stays out of repeating memory.
         // Returns the offset of the first byte in data, or -1 to take the byte path.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private int WholeInOneRange(uint address, int size, bool forWrite, out byte[] data)
+        private int WholeInOneRange(uint address, int size, bool forWrite, bool mayRepeat, out byte[] data)
         {
             data = null!;
             if (_memoryIntercept != null || _memoryStreamer != null || _memoryAccessed != null) return -1;
@@ -1803,10 +1804,13 @@ namespace RetroCore.SystemBus
             {
                 ref readonly FastMemoryRange range = ref _fastRanges[i];
                 if (last < range.StartAddress || address > range.EndAddress) continue;
-                if (address < range.StartAddress || last > range.EndAddress
-                    || range.AddressMask != 0xFFFFFFFF || (forWrite && range.IsReadOnly)) return -1;
+                uint mask = range.AddressMask;
+                if (address < range.StartAddress || last > range.EndAddress || (forWrite && range.IsReadOnly)) return -1;
+                if (mask != 0xFFFFFFFF && (!mayRepeat || (mask & (mask + 1)) != 0)) return -1;
+                uint offset = (address - range.StartAddress) & mask;
+                if (offset + (uint)(size - 1) > mask) return -1;
                 data = range.Data;
-                return (int)(address - range.StartAddress);
+                return (int)offset;
             }
             return -1;
         }
@@ -1903,7 +1907,7 @@ namespace RetroCore.SystemBus
         }
 
         // The window on the bus's own memory. Whether a page is plain is asked of WholeInOneRange,
-        // the rule the bus itself uses for its 16-bit and 32-bit accesses.
+        // the rule the bus itself uses for its 16-bit and 32-bit accesses, but for repeating memory.
         private void RefreshOwnMemoryWindow(PagedMemoryWindow window, bool observed)
         {
             window.ReadPages = null;
@@ -1912,8 +1916,8 @@ namespace RetroCore.SystemBus
             for (int page = 0; page < window.ReadTable.Length; page++)
             {
                 uint address = (uint)page << PagedMemoryWindow.OwnPageShift;
-                int readBase = WholeInOneRange(address, PagedMemoryWindow.OwnPageBytes, forWrite: false, out byte[] read);
-                int writeBase = WholeInOneRange(address, PagedMemoryWindow.OwnPageBytes, forWrite: true, out byte[] write);
+                int readBase = WholeInOneRange(address, PagedMemoryWindow.OwnPageBytes, forWrite: false, mayRepeat: false, out byte[] read);
+                int writeBase = WholeInOneRange(address, PagedMemoryWindow.OwnPageBytes, forWrite: true, mayRepeat: false, out byte[] write);
                 window.SetPage(page, readBase >= 0 ? read : null, readBase, writeBase >= 0 ? write : null, writeBase);
             }
             window.ReadPages = window.ReadTable;

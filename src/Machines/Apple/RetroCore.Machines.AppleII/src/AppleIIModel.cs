@@ -196,7 +196,7 @@ namespace RetroCore.Machines.AppleII
                     return new AppleIIModelConfig(
                         model, "Apple //e", CpuLevel6502.NMOS, AppleIIVideoModel.IIe,
                         iieMemoryManagement: true, allowLowercase: true, fullKeyboard: true, hasAuxMemory: true,
-                        systemRomFiles: new[] { "apple2e.rom", "APPLE2E.ROM", "appleIIe.rom" },
+                        systemRomFiles: new[] { "apple2eu.rom", "apple2e.rom", "APPLE2E.ROM", "appleIIe.rom" },
                         systemRomSizes: new[] { 0x4000, 0x8000 },
                         videoRomFiles: IIeVideoFiles, videoRomSizes: VideoSizes);
 
@@ -220,26 +220,6 @@ namespace RetroCore.Machines.AppleII
 
                 default:
                     throw new ArgumentOutOfRangeException(nameof(model), model, "Unknown Apple II model.");
-            }
-        }
-
-        /// <summary>Parse a <c>--model=</c> value (case-insensitive; accepts a few aliases) into an <see cref="AppleIIModel"/>.</summary>
-        /// <param name="text">The textual model name.</param>
-        /// <param name="model">The parsed model on success.</param>
-        /// <returns><c>true</c> when <paramref name="text"/> matched a known model.</returns>
-        public static bool TryParse(string text, out AppleIIModel model)
-        {
-            model = AppleIIModel.AppleIIPlus;
-            if (string.IsNullOrWhiteSpace(text)) return false;
-            switch (text.Trim().ToLowerInvariant().Replace(" ", "").Replace("-", "").Replace("_", ""))
-            {
-                case "ii": case "appleii": case "2": case "original": model = AppleIIModel.AppleII; return true;
-                case "ii+": case "iiplus": case "appleiiplus": case "2plus": case "plus": model = AppleIIModel.AppleIIPlus; return true;
-                case "iijplus": case "jplus": case "appleiijplus": case "japan": model = AppleIIModel.AppleIIJPlus; return true;
-                case "iie": case "appleiie": case "e": model = AppleIIModel.AppleIIe; return true;
-                case "iieenhanced": case "enhanced": case "appleiieenhanced": case "enhancediie": model = AppleIIModel.AppleIIeEnhanced; return true;
-                case "clone": model = AppleIIModel.Clone; return true;
-                default: return false;
             }
         }
     }

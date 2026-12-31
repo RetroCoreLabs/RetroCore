@@ -79,10 +79,13 @@ namespace RetroCore.Machines.AppleII
             uint reg = address & 0x00FF;
             if (reg >= 0x90) return SlotManager != null ? SlotManager.PeekDeviceIo(address) : (byte)0;
 
+            // These two report a switch, and start the paddle timers besides.
+            if (reg >= 0x7E && reg <= 0x7F) return ReadDoubleHighResSwitch(reg);
+
             // $C011-$C01F and $C060-$C06F only report. Every other address of the page works a switch
-            // when it is read and gives 0 (see Read).
+            // when it is read and answers nothing (see Read).
             bool reports = (reg >= 0x11 && reg <= 0x1F) || (reg >= 0x60 && reg <= 0x6F);
-            return reports ? Read(address) : (byte)0;
+            return reports ? Read(address) : ByteOnTheBus();
         }
 
         /// <inheritdoc/>
@@ -96,8 +99,11 @@ namespace RetroCore.Machines.AppleII
         private bool _store80;         // 80STORE: when 1, PAGE2 switches aux mem instead of video page
         private bool _col80;           // SET80COL: 80-column mode
         private bool _altCharSet;      // SETALTCHAR: alternate character set (MouseText on IIe)
+        private bool _an0;             // Annunciator 0 ($C058/$C059), which no reset changes
         private bool _an2;             // Annunciator 2 ($C05C/$C05D) — J-Plus katakana glyph-set select
-        private bool _an3;             // Annunciator 3 ($C05E/$C05F); off turns //e double-hi-res on
+        private bool _an3;             // Annunciator 3 ($C05E/$C05F)
+        private bool _iouDis = true;   // //e: $C058-$C05F work DHIRES and not the annunciators
+        private bool _dhires;          // //e: double high resolution
 
         /// <summary>
         /// When <c>true</c> the IIe memory-management soft switches are live: the
@@ -116,7 +122,7 @@ namespace RetroCore.Machines.AppleII
         private bool _slotC3Rom;       // SLOTC3ROM: $C300..$C3FF reads peripheral slot 3 ROM
 
         // ── Language Card state ($D000..$FFFF bank switching) ────────────────
-        private bool _lcBank2;         // selects $D000..$DFFF bank (1 or 2). Default = bank 2 selected on IIe power-up? no: LC write disabled, ROM read active.
+        private bool _lcBank2;         // selects $D000..$DFFF bank (1 or 2).
         private bool _lcReadRam;       // when true, reads from $D000..$FFFF come from LC RAM; otherwise ROM.
         private bool _lcWriteRam;      // when true, writes land in LC RAM (needs two consecutive odd-address reads to arm).
         private int _lcPreWriteCount;  // counts consecutive reads of $C08x where x & 1 == 1 (arming write).
@@ -145,7 +151,7 @@ namespace RetroCore.Machines.AppleII
         // connected between one of these inputs and the +5V supply controls the charging time of
         // one of four .022-microfarad capacitors." The shared NE558 (Chips.Base) runs on the CPU's
         // cycle count; the time is R x C, the NE558 sheet's t = RC (no series resistor and no
-        // factor are in the Apple manual: Nuget/BUGS.md).
+        // factor are in the Apple manual).
 
         /// <summary>
         /// The largest resistance a hand control has: 150K ohms (Apple IIe Technical Reference
@@ -192,6 +198,42 @@ namespace RetroCore.Machines.AppleII
         /// the register says that the picture is being shown.
         /// </summary>
         public VerticalBlankingState? VerticalBlanking { get; set; }
+
+        /// <summary>
+        /// Gives the byte that is on the data bus when nothing answers the CPU.
+        /// </summary>
+        /// <returns>The byte.</returns>
+        public delegate byte OpenBusByte();
+
+        /// <summary>
+        /// Gets or sets where the byte of an address that nothing answers comes from: the one the display has just
+        /// read. The machine sets it; without it such a read gives 0.
+        /// </summary>
+        public OpenBusByte? OpenBus { get; set; }
+
+        /// <summary>
+        /// Gets or sets the keyboard, whose character is in the low seven bits of every read of $C000-$C01F of a
+        /// //e ("Understanding the Apple IIe", chapter 7).
+        /// </summary>
+        public AppleIIKeyboard? Keyboard { get; set; }
+
+        /// <summary>The byte a read gets when nothing answers it.</summary>
+        /// <returns>The byte.</returns>
+        public byte ByteOnTheBus() => OpenBus?.Invoke() ?? 0;
+
+        // An input that drives bit 7 only.
+        private byte WithBit7(bool on) => (byte)((ByteOnTheBus() & 0x7F) | (on ? 0x80 : 0));
+
+        /// <summary>
+        /// Something the picture is made of is about to change: a switch, or a byte of a display page.
+        /// </summary>
+        public delegate void BeforeDisplayChange();
+
+        /// <summary>
+        /// Gets or sets what is called before a switch of the display changes. The machine lets the display
+        /// draw up to the present place of the beam.
+        /// </summary>
+        public BeforeDisplayChange? DisplayChanging { get; set; }
 
         /// <summary>
         /// Gets the game I/O port as a controller port: a joystick on PDL0 (across) and PDL1 (up
@@ -275,6 +317,7 @@ namespace RetroCore.Machines.AppleII
             _paddleTimer = new Ne558QuadTimer(PaddleCycles, PaddleClockHz, 0, PaddlePicofarads, 1_000);
             _paddleTimer.SetResistance(0, PaddleMaxOhms / 2);
             _paddleTimer.SetResistance(1, PaddleMaxOhms / 2);
+            SetBankSwitches();
         }
 
         // ── Video flag accessors (bus / display consume these) ───────────────
@@ -300,11 +343,23 @@ namespace RetroCore.Machines.AppleII
         /// <summary>True when the alternate character set (MouseText on the IIe Enhanced) is selected.</summary>
         public bool AltCharSet => _altCharSet;
 
+        /// <summary>Annunciator 0 ($C058 off / $C059 on). The switch of a Videoterm is on it.</summary>
+        public bool An0 => _an0;
+
         /// <summary>Annunciator 2 state ($C05C off / $C05D on). On the J-Plus $C05C shows the katakana.</summary>
         public bool An2 => _an2;
 
-        /// <summary>Annunciator 3 state ($C05E off / $C05F on). On the //e the same addresses are the DHIRES switch, the other way round: $C05E turns double high resolution on and $C05F off (Apple IIe Technical Reference Manual, Table 2-10).</summary>
+        /// <summary>
+        /// Annunciator 3 state ($C05E off / $C05F on). On a //e the same addresses work
+        /// <see cref="DoubleHighRes"/> while IOUDIS is on.
+        /// </summary>
         public bool An3 => _an3;
+
+        /// <summary>
+        /// The DHIRES switch of a //e: $C05E turns it on and $C05F off, while the switch IOUDIS is on (Apple IIe
+        /// Technical Reference Manual, page 29).
+        /// </summary>
+        public bool DoubleHighRes => _dhires;
 
         // ── Memory-routing flag accessors (bus consumes these) ───────────────
 
@@ -332,9 +387,14 @@ namespace RetroCore.Machines.AppleII
         /// <summary>True when writes to <c>$D000..$FFFF</c> should go to Language Card RAM (armed by two consecutive reads of the odd LC addresses).</summary>
         public bool LcWriteRam => _lcWriteRam;
 
-        /// <summary>Reset every switch to the IIe power-on default — text mode, full screen, page 1, 40-col, main memory, ROM read, LC write disabled.</summary>
+        /// <summary>
+        /// The RESET line: text mode, full screen, page 1, 40 columns, main memory. The bank switches of
+        /// <c>$D000-$FFFF</c> go back to reading the ROM and writing bank 2 of the RAM on a //e only; on a
+        /// ][+ the language card keeps them (Apple IIe Technical Reference Manual, page 81).
+        /// </summary>
         public void Reset()
         {
+            DisplayChanging?.Invoke();
             _textMode = true;
             _mixedMode = false;
             _page2 = false;
@@ -344,14 +404,28 @@ namespace RetroCore.Machines.AppleII
             _altCharSet = false;
             _an2 = false;
             _an3 = false;
+            _iouDis = true;             // the ROM never writes it and "normally leaves IOUDIS on" (page 29)
+            _dhires = false;
             _auxRead = false;
             _auxWrite = false;
             _altZp = false;
             _intCxRom = false;          // On power-up, slot ROMs are the default. IIe boot code sets INTCXROM shortly afterward.
             _slotC3Rom = false;
-            _lcBank2 = true;            // LC bank 2 is selected by default on power-up.
-            _lcReadRam = false;         // LC reads from ROM by default.
-            _lcWriteRam = false;
+            if (IIeMemoryManagement) SetBankSwitches();
+        }
+
+        /// <summary>
+        /// Power on: the RAM of the language card is closed for reading and open for writing, like that of a //e
+        /// (J. Sather, "Understanding the Apple II", chapter 5).
+        /// </summary>
+        public void PowerOn() => SetBankSwitches();
+
+        // Reading the ROM, writing bank 2 of the RAM.
+        private void SetBankSwitches()
+        {
+            _lcBank2 = true;
+            _lcReadRam = false;
+            _lcWriteRam = true;
             _lcPreWriteCount = 0;
         }
 
@@ -361,77 +435,81 @@ namespace RetroCore.Machines.AppleII
         /// Bus-facing read. Behaviour depends on the register:
         /// <list type="bullet">
         ///   <item><description><c>$C010..$C01F</c>: status register. Returns bit 7 = current switch state, does NOT toggle.</description></item>
-        ///   <item><description><c>$C050..$C057</c>, <c>$C058..$C05F</c>: video / annunciator toggles. Read acts like a write — flips the switch. Returns 0.</description></item>
+        ///   <item><description><c>$C050..$C057</c>, <c>$C058..$C05F</c>: video / annunciator toggles. Read acts like a write — flips the switch. Nothing answers.</description></item>
         ///   <item><description><c>$C061..$C063</c>: push buttons PB0-PB2, bit 7 = 1 while held; <c>$C064..$C067</c>: paddle timers PDL0-PDL3, bit 7 = 1 while running; <c>$C060</c>: cassette input.</description></item>
-        ///   <item><description><c>$C070..$C07F</c>: fires the four paddle timers (any access), returns 0.</description></item>
+        ///   <item><description><c>$C070..$C07F</c>: fires the four paddle timers (any access). On a //e <c>$C07E</c> and <c>$C07F</c> return IOUDIS and DHIRES.</description></item>
         ///   <item><description><c>$C080..$C08F</c>: Language Card state machine — reads drive the LC state.</description></item>
-        ///   <item><description>Anything else: returns 0.</description></item>
         /// </list>
+        /// <para>Where nothing answers, and for the bits an input does not drive, the read gets the byte the display
+        /// has just read (<see cref="OpenBus"/>).</para>
         /// </summary>
         public byte Read(uint address)
         {
             uint reg = address & 0x00FF;
 
+            // The multiplexer of the game inputs has three address lines (Apple IIe Technical Reference
+            // Manual, page 190), so $C068-$C06F are $C060-$C067 again.
+            if ((reg & 0xF0) == 0x60) reg &= 0x67;
+
             if (reg >= 0x11 && reg <= 0x1F)
             {
-                // IIe status register. On the original ][ / ][+ these addresses
-                // don't decode to anything — the data bus floats (we return 0).
-                return IIeMemoryManagement ? ReadStatus(reg) : (byte)0;
+                // The status registers of a //e. A ][ has the keyboard strobe there.
+                return IIeMemoryManagement ? ReadStatus(reg) : ByteOnTheBus();
             }
 
             // $C020..$C02F — TAPEOUT: each access flips the cassette output line.
             if (reg >= 0x20 && reg <= 0x2F)
             {
                 Cassette?.ToggleOutput();
-                return 0;
+                return ByteOnTheBus();
             }
 
             // $C030 — speaker toggle. Real silicon flips the cone on every
-            // access (read OR write); the value returned is undefined /
-            // floating bus (0 here).
-            if (reg == 0x30)
+            // access (read OR write).
+            if (IsSpeaker(reg))
             {
                 Speaker?.Click();
-                return 0;
+                return ByteOnTheBus();
             }
 
             // $C060 — TAPEIN: bit 7 = cassette input line level.
             if (reg == 0x60)
             {
-                return Cassette?.ReadInput() ?? 0;
+                return WithBit7(Cassette != null && Cassette.ReadInput() != 0);
             }
 
             if (reg >= 0x50 && reg <= 0x5F)
             {
                 ToggleVideoAnnunciator(reg);
-                return 0;
+                return ByteOnTheBus();
             }
 
             if (reg >= 0x80 && reg <= 0x8F)
             {
                 ApplyLanguageCard(reg, isRead: true);
-                return 0;
+                return ByteOnTheBus();
             }
 
             // $C090..$C0FF — peripheral-slot device I/O (slots 1-7).
             if (reg >= 0x90)
             {
-                return SlotManager != null ? SlotManager.ReadDeviceIo(address) : (byte)0;
+                byte openBus = ByteOnTheBus();
+                return SlotManager != null ? SlotManager.ReadDeviceIo(address, openBus) : openBus;
             }
 
             // $C070 (and its $C07x mirror) — PTRIG: trigger the paddle 558 timers.
             if (reg >= 0x70 && reg <= 0x7F)
             {
                 TriggerPaddleTimers();
-                return 0;
+                return ReadDoubleHighResSwitch(reg);
             }
 
             // $C061..$C063 — game pushbuttons 0/1/2. Bit 7 high = pressed. PB0/PB1
             // mirror the Open-Apple / Solid-Apple keys; all three are also driven
             // by host joystick/gamepad buttons.
-            if (reg == 0x61) return (byte)((OpenAppleDown || _joyButton0) ? 0x80 : 0x00);
-            if (reg == 0x62) return (byte)((SolidAppleDown || _joyButton1) ? 0x80 : 0x00);
-            if (reg == 0x63) return (byte)(_joyButton2 ? 0x80 : 0x00);
+            if (reg == 0x61) return WithBit7(OpenAppleDown || _joyButton0);
+            if (reg == 0x62) return WithBit7(SolidAppleDown || _joyButton1);
+            if (reg == 0x63) return WithBit7(_joyButton2);
 
             // $C064..$C067 — PADDL0..3 analog reads. After PTRIG ($C070) the 558
             // one-shot holds bit 7 high for a time proportional to the paddle
@@ -440,12 +518,15 @@ namespace RetroCore.Machines.AppleII
             if (reg >= 0x64 && reg <= 0x67)
             {
                 int p = (int)(reg - 0x64);
-                return (byte)(_paddleTimer.IsRunning(p) ? 0x80 : 0x00);
+                return WithBit7(_paddleTimer.IsRunning(p));
             }
 
-            // Other $C060..$C06F reads (cassette input $C060, etc.) — idle.
-            return 0;
+            return ByteOnTheBus();
         }
+
+        // The board of a ][ selects the speaker for the whole group $C030-$C03F (Apple II Reference Manual,
+        // page 98). The manual of the //e names $C030 only.
+        private bool IsSpeaker(uint reg) => reg == 0x30 || (!IIeMemoryManagement && reg > 0x30 && reg <= 0x3F);
 
         // ── Bus write handler ─────────────────────────────────────────────────
 
@@ -480,11 +561,13 @@ namespace RetroCore.Machines.AppleII
             if (reg >= 0x70 && reg <= 0x7F)
             {
                 TriggerPaddleTimers();
+                if (reg == 0x7E) _iouDis = true;
+                else if (reg == 0x7F) _iouDis = false;
                 return;
             }
 
             // $C030 — speaker toggle on write as well as read.
-            if (reg == 0x30)
+            if (IsSpeaker(reg))
             {
                 Speaker?.Click();
                 return;
@@ -511,8 +594,7 @@ namespace RetroCore.Machines.AppleII
 
         // ── $C010..$C01F: STATUS REGISTER READS ──────────────────────────────
         //
-        // These return bit 7 = current switch state. bit 6..0 = floating bus
-        // data (we just return 0).
+        // Bit 7 is the switch, the others are the character of the keyboard.
         //
         private byte ReadStatus(uint reg)
         {
@@ -537,7 +619,7 @@ namespace RetroCore.Machines.AppleII
                 0x1F => _col80,
                 _ => false,
             };
-            return (byte)(bit7 ? 0x80 : 0x00);
+            return (byte)((bit7 ? 0x80 : 0x00) | (Keyboard != null ? Keyboard.KeyboardRegister & 0x7F : 0));
         }
 
         // ── $C000..$C00F: CONTROL WRITES ─────────────────────────────────────
@@ -546,6 +628,8 @@ namespace RetroCore.Machines.AppleII
         //
         private void ApplyC00xControl(uint reg)
         {
+            // 80STORE, 80COL and ALTCHAR; the others are about memory only.
+            if (reg <= 0x01 || reg >= 0x0C) DisplayChanging?.Invoke();
             switch (reg)
             {
                 case 0x00: _store80 = false; break;      // 80STOREOFF
@@ -571,6 +655,7 @@ namespace RetroCore.Machines.AppleII
 
         private void ToggleVideoAnnunciator(uint reg)
         {
+            DisplayChanging?.Invoke();
             switch (reg)
             {
                 case 0x50: _textMode = false; break;    // GRAPHICS
@@ -582,14 +667,30 @@ namespace RetroCore.Machines.AppleII
                 case 0x56: _hiRes = false; break;       // LORES
                 case 0x57: _hiRes = true; break;        // HIRES
                 // $C058..$C05F — annunciators (game-I/O output pins on the DB-19
-                // connector). AN0/AN1 ($C058-$C05B) have no observable behaviour
-                // here. AN2 selects the J-Plus katakana glyph set; AN3 gates //e
-                // double-hi-res — both are tracked for the video model to read.
+                // connector). AN0 works the video switch of a Videoterm. AN1 ($C05A-$C05B) has
+                // no observable behaviour here. AN2 selects the J-Plus katakana glyph set.
+                case 0x58: _an0 = false; break;
+                case 0x59: _an0 = true; break;
                 case 0x5C: _an2 = false; break;         // AN2 off (J-Plus: katakana)
                 case 0x5D: _an2 = true; break;          // AN2 on  (J-Plus: Latin only)
-                case 0x5E: _an3 = false; break;         // AN3 off (//e: DHIRES on)
-                case 0x5F: _an3 = true; break;          // AN3 on  (//e: DHIRES off)
+                case 0x5E: SetAnnunciator3(on: false); break;
+                case 0x5F: SetAnnunciator3(on: true); break;
             }
+        }
+
+        // One address pair, two switches: annunciator 3, or on a //e with IOUDIS on, DHIRES the other way round.
+        private void SetAnnunciator3(bool on)
+        {
+            if (IIeMemoryManagement && _iouDis) _dhires = !on;
+            else _an3 = on;
+        }
+
+        // $C07E "Read IOUDIS switch (1 = off)", $C07F "Read DHIRES switch (1 = on)", bit 7: Apple IIe
+        // Technical Reference Manual, page 29.
+        private byte ReadDoubleHighResSwitch(uint reg)
+        {
+            if (!IIeMemoryManagement || reg < 0x7E) return ByteOnTheBus();
+            return WithBit7(reg == 0x7E ? !_iouDis : _dhires);
         }
 
         // ── $C080..$C08F: LANGUAGE CARD STATE MACHINE ────────────────────────
@@ -604,7 +705,9 @@ namespace RetroCore.Machines.AppleII
         //
         // The "write-arm" latch: writes into LC RAM require TWO consecutive
         // reads (with bit 0 = 1) of an LC switch. Any write into $C080..$C08F
-        // or read of an even-bit-0 register resets the latch.
+        // or read of an even-bit-0 register resets the latch. Once open, the RAM
+        // stays open for writing until an even address is used (J. Sather,
+        // "Understanding the Apple II", chapter 5).
         //
         private void ApplyLanguageCard(uint reg, bool isRead)
         {
@@ -624,16 +727,7 @@ namespace RetroCore.Machines.AppleII
                     break;
                 case 0x01:
                     _lcReadRam = false;
-                    if (isRead)
-                    {
-                        _lcPreWriteCount++;
-                        if (_lcPreWriteCount >= 2) _lcWriteRam = true;
-                    }
-                    else
-                    {
-                        _lcPreWriteCount = 0;
-                        _lcWriteRam = false;
-                    }
+                    CountOddAccess(isRead);
                     break;
                 case 0x02:
                     _lcReadRam = false;
@@ -642,18 +736,15 @@ namespace RetroCore.Machines.AppleII
                     break;
                 case 0x03:
                     _lcReadRam = true;
-                    if (isRead)
-                    {
-                        _lcPreWriteCount++;
-                        if (_lcPreWriteCount >= 2) _lcWriteRam = true;
-                    }
-                    else
-                    {
-                        _lcPreWriteCount = 0;
-                        _lcWriteRam = false;
-                    }
+                    CountOddAccess(isRead);
                     break;
             }
+        }
+
+        private void CountOddAccess(bool isRead)
+        {
+            _lcPreWriteCount = isRead ? _lcPreWriteCount + 1 : 0;
+            if (_lcPreWriteCount >= 2) _lcWriteRam = true;
         }
     }
 }

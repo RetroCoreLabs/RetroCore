@@ -140,6 +140,11 @@ namespace RetroCore.Desktop.Input
                 case Key.NumLock: return HostKey.NumLock;
                 case Key.Scroll: return HostKey.Scroll;
 
+                // Pause/Break is one key; with Ctrl it reports itself as Cancel. The machines take it as
+                // their BREAK or RESET key.
+                case Key.Pause: return HostKey.Pause;
+                case Key.Cancel: return HostKey.Pause;
+
                 // Modifiers.
                 case Key.LeftShift: return HostKey.LeftShift;
                 case Key.RightShift: return HostKey.RightShift;

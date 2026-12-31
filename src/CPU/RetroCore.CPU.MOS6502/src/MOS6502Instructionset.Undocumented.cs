@@ -299,6 +299,7 @@ namespace RetroCore.CPU.MOS6502
             // When RDY holds the read before the write, the AND with the high byte is lost from the
             // value, though not from the address. Seen on real machines by the sha, shs and shxy
             // programs of the C64 test collection.
+            _cpu.ReportAccess(1, targetAddr, isWrite: true);
             _cpu.WriteBus(targetAddr, _cpu.LastReadWasHeld ? register : value);
         }
 

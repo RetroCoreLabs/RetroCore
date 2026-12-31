@@ -59,7 +59,7 @@ namespace RetroCore.Commands.BuiltIn.Tests
         {
             (CommandDispatcher d, RecordingContext ctx, FakeCatalogue cat, _) = Setup();
             cat.Add(Entry("tiki100", "Tiki-100", "Z80"));
-            cat.Add(Entry("appleii", "Apple II+", "6502"));
+            cat.Add(Entry("appleiiplus", "Apple II+", "6502"));
 
             ICommandResult r = d.InvokeText("machine.list", ctx);
 

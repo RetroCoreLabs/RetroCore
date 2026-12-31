@@ -268,6 +268,8 @@ namespace RetroCore.Media.Catalogue.Tests
             // Then 160 (2026-11-08): the fourth PC/AT model, pcat486-cs4031, joined the IBM PC/AT
             // group, which has five sources (5). That change did not move this number, so this
             // test failed from that day until 2026-12-26.
+            // Then 151 (2026-12-30): the machine appleii, an Apple ][+ under another name, left the list with
+            // its ten sources.
             // The per-machine tests in each machine package pin the sources one by one.
             ShippedOnlineSources shipped = ShippedOnlineSources.LoadShipped();
             int pairs = 0;
@@ -277,7 +279,7 @@ namespace RetroCore.Media.Catalogue.Tests
             }
 
             Assert.That(shipped.GroupNames.Count, Is.EqualTo(15));
-            Assert.That(pairs, Is.EqualTo(161));
+            Assert.That(pairs, Is.EqualTo(151));
             Assert.That(ShippedOnlineSources.LoadShipped(), Is.SameAs(shipped), "read once per process");
             MediaSourceDeclaration[] dragon = shipped.ForMachine("dragon32");
             Assert.That(dragon.Length, Is.GreaterThan(0));

@@ -63,7 +63,7 @@ namespace RetroCore.Machines.AppleII.Tests
                 }
                 checkedCount++;
             }
-            Assert.That(checkedCount, Is.EqualTo(7), "the catalogue entries in this package on 2026-10-31");
+            Assert.That(checkedCount, Is.EqualTo(6), "the machines of this package in the machine list");
         }
 
         private static bool Declares(MediaSourceDeclaration[] sources, string siteAndRoot)

@@ -35,8 +35,8 @@ namespace RetroCore.Desktop.Tests
 
             MachineCatalogueEntry entry = new MachineCatalogueEntry
             {
-                Id = "appleii",
-                MachineTypeFullName = "RetroCore.Machines.AppleII.AppleIIMachine",
+                Id = "appleiiplus",
+                MachineTypeFullName = "RetroCore.Machines.AppleII.AppleIIPlusMachine",
                 AssemblyPath = string.Empty,   // simulate a single-file publish
             };
 

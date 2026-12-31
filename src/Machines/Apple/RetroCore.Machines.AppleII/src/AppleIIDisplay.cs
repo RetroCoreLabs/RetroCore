@@ -51,6 +51,8 @@ namespace RetroCore.Machines.AppleII
         private const int ScreenHeight = 192;
         private const int CharCellWidth = 7;
         private const int CharCellHeight = 8;
+        // The normal space.
+        private const int SpaceCode = 0xA0;
         // A 40-column character: every dot is two positions wide.
         private const int WideCellWidth = CharCellWidth * 2;
         private const int TextCols = 40;
@@ -208,8 +210,12 @@ namespace RetroCore.Machines.AppleII
         ///   <item><description><b>4096 bytes</b> — two banks (e.g. 342-0265-A US + alternate-language). Only the first 2 KB (the US bank) is used; the US bank carries the full glyph set — uppercase + symbols at <c>$00-$3F</c>, MouseText at <c>$40-$5F</c>, and lowercase at <c>$E0-$FF</c> — which the renderer reaches by remapping the screen code (alternate character set + J-Plus kana are code remaps, not bank switches).</description></item>
         /// </list>
         ///
-        /// <para>Every byte is transformed on load to match the renderer's
-        /// expected layout — see <see cref="TransformRomByte"/>.</para>
+        /// <para>There are two kinds. The ROM of a //e has its leftmost dot in bit 0 and the characters
+        /// <c>$80-$FF</c> inverted; its bytes are turned round on load. The 341-0036 of a ][ has the leftmost
+        /// dot in the highest bit and nothing inverted, which is how the renderer wants them; bit 7, set in
+        /// every second group of 64, is no dot. The ROM of the J-Plus is of that kind too, with the katakana
+        /// inverted ("Apple II J-Plus Video ROM Notes", Apple II Documentation Project). The space at
+        /// <c>$A0</c> tells them apart: all dots in the ROM of a //e, none in the others.</para>
         /// </summary>
         /// <param name="raw">Raw character-ROM image (2048 or 4096 bytes).</param>
         /// <returns><c>true</c> when <paramref name="raw"/> was a supported size and was installed; <c>false</c> otherwise (the baked fallback stays active).</returns>
@@ -221,7 +227,11 @@ namespace RetroCore.Machines.AppleII
             // Use the first 2 KB bank (the US glyph set). A 4 KB image's second
             // bank is a non-US language set we don't select.
             byte[] primary = new byte[0x0800];
-            for (int j = 0; j < 0x0800; j++) primary[j] = TransformRomByte(raw[j], j >> 3);
+            bool iieLayout = (raw[SpaceCode * CharCellHeight] & 0x7F) == 0x7F;
+            for (int j = 0; j < 0x0800; j++)
+            {
+                primary[j] = iieLayout ? TransformRomByte(raw[j], j >> 3) : (byte)(raw[j] & 0x7F);
+            }
             _activePrimaryRom = primary;
 
             RetroCore.Common.Logger.Log(
@@ -283,55 +293,28 @@ namespace RetroCore.Machines.AppleII
             _displayStats.FrameCount = 0;
         }
 
-        /// <summary>Draws one picture. The scheduler calls it at the picture rate.</summary>
+        /// <summary>Draws the line that has just ended. The scheduler calls it at the line rate.</summary>
         /// <param name="tick">The scheduler's tick; not used.</param>
-        public void Clock(in SchedulerTick tick) => RenderFrame();
+        public void Clock(in SchedulerTick tick)
+        {
+            if (_cycles != null) DrawTo(_cycles());
+        }
 
-        /// <summary>Draws one picture: the mode and the page the soft switches select now.</summary>
+        /// <summary>
+        /// Draws a whole picture at once, with the RAM and the soft switches as they are now, and shows it.
+        /// </summary>
         public void RenderFrame()
         {
-            if (++_flashCounter >= FlashRateFrames)
-            {
-                _flashCounter = 0;
-                _flashState = !_flashState;
-            }
+            for (int line = 0; line < AppleIIClock.LinesPerPicture; line++) DrawPartOfLine(line, 0, AppleIIClock.CyclesPerLine);
+            // The beam goes on where it was: its line has to be read again.
+            _drawnTo -= _drawnTo % AppleIIClock.CyclesPerLine;
+        }
 
-            bool col80 = _softSwitches.Col80;
-            int textPage = Page2 ? 0x0800 : 0x0400;
-            int highResPage = Page2 ? 0x4000 : 0x2000;
-            int textRow = FirstTextRow;
-            string mode;
-            if (_softSwitches.TextMode)
-            {
-                mode = col80 ? Text80Mode : Text40Mode;
-            }
-            else if (!_softSwitches.HiRes)
-            {
-                mode = LowResMode;
-                RenderLowRes(textPage, textRow);
-            }
-            else if (col80 && !_softSwitches.An3)
-            {
-                // $C05E, which turns annunciator 3 off on a ][, turns DHIRES on.
-                mode = DoubleHighResMode;
-                RenderDoubleHighRes(highResPage, textRow * CharCellHeight);
-            }
-            else
-            {
-                mode = HighResMode;
-                RenderHighRes(highResPage, textRow * CharCellHeight);
-            }
-
-            for (int row = textRow; row < TextRows; row++)
-            {
-                RenderTextRow(textPage, row, col80);
-            }
-
-            _capabilities.VideoMode = mode;
-            _displayStats.VideoMode = mode;
-            _hasNewFrame = true;
-            // TODO: RecordFrameRendered — chip extends ChipBase directly, needs Path C tracker (see Chips.Sun/TODO.md)
-            _displayStats.FrameCount++;
+        private void FlashText()
+        {
+            if (++_flashCounter < FlashRateFrames) return;
+            _flashCounter = 0;
+            _flashState = !_flashState;
         }
 
         // The first of the 24 rows that shows text: 0 in text mode, 24 (none) with graphics alone.
@@ -393,16 +376,6 @@ namespace RetroCore.Machines.AppleII
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static int TextRowOffset(int row) => ((row & 0x07) << 7) + ((row >> 3) * TextCols);
 
-        private void RenderTextRow(int page, int row, bool col80)
-        {
-            int columns = col80 ? TextCols * 2 : TextCols;
-            int dotWidth = col80 ? 1 : 2;
-            for (int col = 0; col < columns; col++)
-            {
-                RenderCharacter(ReadTextCode(page, row, col, col80), col * CharCellWidth * dotWidth, row * CharCellHeight, dotWidth);
-            }
-        }
-
         // The first 64 characters of the J-Plus character ROM: "Apple II J-Plus Video ROM Notes" of the
         // Apple II Documentation Project. \u309B and \u309C are the two voice marks; $29-$2B hold RO,
         // WA and the second mark once more.
@@ -424,7 +397,8 @@ namespace RetroCore.Machines.AppleII
             return c < 0x20 ? (char)(c + 0x40) : (char)c;                    // @ A-Z [ \ ] ^ _, space to ?
         }
 
-        private void RenderCharacter(byte charCode, int x, int y, int dotWidth)
+        // The seven dots of one line of a character, the left one in bit 0, 1 for a lit one.
+        private int GlyphDots(byte charCode, int line)
         {
             // Map the text screen code → (ROM glyph index, inverse, flash). This
             // mirrors the silicon video generator's character lookup. The whole
@@ -494,31 +468,24 @@ namespace RetroCore.Machines.AppleII
                 romIndex |= 0x80;
             }
 
-            byte[] charRom = _activePrimaryRom;
-            int charRomOffset = (romIndex & 0xFF) * 8;
+            int dots = LeftDotLowest[_activePrimaryRom[((romIndex & 0xFF) * CharCellHeight) + line] & 0x7F];
+            return inverse || (flash && _flashState) ? dots ^ 0x7F : dots;
+        }
 
-            uint fgColor, bgColor;
-            if ((flash && _flashState) || (inverse && !flash))
-            {
-                fgColor = ColorBlack;
-                bgColor = _litDot;
-            }
-            else
-            {
-                fgColor = _litDot;
-                bgColor = ColorBlack;
-            }
+        // The character ROM here has the left dot in bit 6; the display shifts out bit 0 first.
+        private static readonly byte[] LeftDotLowest = MakeLeftDotLowest();
 
-            for (int dy = 0; dy < CharCellHeight; dy++)
+        private static byte[] MakeLeftDotLowest()
+        {
+            byte[] table = new byte[0x80];
+            for (int i = 0; i < table.Length; i++)
             {
-                byte rowBits = charRom[charRomOffset + dy];
-                Span<uint> line = _displayBuffer.AsSpan(((y + dy) * ScreenWidth) + x, CharCellWidth * dotWidth);
-                for (int dx = 0; dx < line.Length; dx++)
+                for (int bit = 0; bit < CharCellWidth; bit++)
                 {
-                    // Bit 6 is the left dot.
-                    line[dx] = (rowBits & (0x40 >> (dx / dotWidth))) != 0 ? fgColor : bgColor;
+                    if ((i & (1 << bit)) != 0) table[i] |= (byte)(0x40 >> bit);
                 }
             }
+            return table;
         }
 
         /// <summary>

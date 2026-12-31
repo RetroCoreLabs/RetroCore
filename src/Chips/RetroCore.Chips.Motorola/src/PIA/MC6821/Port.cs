@@ -305,19 +305,20 @@ namespace RetroCore.Chips.Motorola.PIA.MC6821
             }
 
 
+            // An input of port B has no pull-up inside the chip: it reads 0 until something outside drives it.
+            if (portType == PortType.PORT_B)
+                data = (byte)((out_source | in_source) & out_sink & in_sink);
+
             if (OnPortRead is not null)
                 OnPortRead(ref data);
-
-
-
 
             if (portType == PortType.PORT_A)
             {
                 retval = (byte)(out_sink & in_sink & data);
             }
-            else // Port_B
+            else // Port B: an output reads its register, whatever is on the pin.
             {
-                retval = (byte)((data & registerDDR) | ((out_source | in_source) & out_sink & in_sink & ~registerDDR));
+                retval = (byte)((registerData & registerDDR) | (data & ~registerDDR));
             }
 
             // MC6821 hardware behavior: reading the PERIPHERAL DATA register clears

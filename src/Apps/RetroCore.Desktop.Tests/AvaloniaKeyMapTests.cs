@@ -42,7 +42,18 @@ namespace RetroCore.Desktop.Tests
         [Test]
         public void Translate_UnmappedKey_ReturnsNone()
         {
-            Assert.That(AvaloniaKeyMap.Translate(Key.Cancel), Is.EqualTo(HostKey.None));
+            Assert.That(AvaloniaKeyMap.Translate(Key.Print), Is.EqualTo(HostKey.None));
+        }
+
+        /// <summary>
+        /// Pause/Break reaches the machine, also with Ctrl, when the computer calls it Cancel: it is BREAK on
+        /// the BBC Micro and RESET on the Apple II.
+        /// </summary>
+        [Test]
+        public void Translate_PauseBreak_IsOneKeyWithAndWithoutCtrl()
+        {
+            Assert.That(AvaloniaKeyMap.Translate(Key.Pause), Is.EqualTo(HostKey.Pause));
+            Assert.That(AvaloniaKeyMap.Translate(Key.Cancel), Is.EqualTo(HostKey.Pause));
         }
 
         /// <summary>

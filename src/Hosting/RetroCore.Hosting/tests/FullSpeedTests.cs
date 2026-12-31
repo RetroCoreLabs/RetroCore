@@ -10,6 +10,7 @@ using RetroCore.Abstractions;
 using RetroCore.CPU.Base;
 using RetroCore.Hosting.Tests.Fakes;
 using RetroCore.Machines.Base;
+using RetroCore.Testing;
 using NUnit.Framework;
 
 namespace RetroCore.Hosting.Tests
@@ -186,6 +187,40 @@ namespace RetroCore.Hosting.Tests
         }
 
         /// <summary>
+        /// With the speed limit off, a machine that does not run gets the frames of the normal speed, so the engine
+        /// sleeps between them. Paused, it took a whole processor core before.
+        /// </summary>
+        /// <param name="why">Why the machine does not run.</param>
+        [TestCase("paused")]
+        [TestCase("halted")]
+        [TestCase("no machine")]
+        public void Full_WaitsBetweenFrames_WhileNothingRuns(string why)
+        {
+            const double Second = 1000.0;
+            int frames = 0;
+            SimulatedClock clock = new SimulatedClock(Second, Second, static _ => { });
+            using EmulationEngine engine = new EmulationEngine { Clock = clock };
+            if (why != "no machine") engine.AttachMachine(new CountingMachine());
+            engine.FullSpeed = true;
+            if (why == "paused") engine.SetAutoRun(false);
+            if (why == "halted") ((CountingMachine)engine.CurrentMachine!).Halt();
+            engine.AddFrameServiceHook(() => { if (clock.NowMs < Second) frames++; });
+
+            engine.Start();
+            try
+            {
+                Assert.That(clock.WaitForEnd(20_000), Is.True);
+            }
+            finally
+            {
+                engine.Stop();
+            }
+
+            Assert.That(frames, Is.InRange(why == "no machine" ? 0 : 50, 62));
+            Assert.That(clock.SleptMs, Is.GreaterThan(Second * 0.9));
+        }
+
+        /// <summary>
         /// Full speed still lets another thread take control between frames, so a power-off or a
         /// machine swap is not shut out by a machine that never stops running.
         /// </summary>
@@ -305,6 +340,9 @@ namespace RetroCore.Hosting.Tests
                 _cpu = cpu;
                 CpuClockHz = ratedHz;
             }
+
+            /// <summary>Halts the machine.</summary>
+            public void Halt() => EnterHalted();
 
             /// <inheritdoc/>
             public override long Run(int maxInstructions)

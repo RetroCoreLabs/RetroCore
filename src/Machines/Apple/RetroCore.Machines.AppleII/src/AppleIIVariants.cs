@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Machines.Base.Help;
 
@@ -36,11 +37,37 @@ namespace RetroCore.Machines.AppleII
         Files = new[] { "a2.chr", "341-0036.chr", "3410036.bin", "APPLE2E_VIDEO.ROM" },
         Sizes = new[] { 0x0800, 0x1000 },
         TestedMd5 = "9123fff3442c0e688cc6816be88dd4ab")]
+    [MachineOption(Name = BoardOption, Kind = MachineOptionKind.Enum, Default = "1", RequiresReset = false,
+        Values = "1|0", ValueLabels = "1=Revision 1|0=Revision 0",
+        Description = "The revision of the board. Revision 0, the first one, has four colours in high resolution (black, white, violet and green) and violet and green edges on all text. In an .ini script: machine.start appleii-original --args \"--board=0\".")]
+    [MachineOption(Name = AppleIICards.Option + AppleIICards.VideotermSlot, Kind = MachineOptionKind.Enum, Tab = MachineOptionTab.Cards, Default = AppleIICards.Empty,
+        Values = AppleIICards.Slot3Values, ValueLabels = AppleIICards.Slot3Labels, Description = AppleIICards.Description)]
     [MachineHelp("AppleII")]
     public sealed class AppleIIOriginalMachine : AppleIIMachine
     {
         /// <summary>Construct an original Apple ][.</summary>
         public AppleIIOriginalMachine() : base(AppleIIModel.AppleII) { }
+
+        private const string BoardOption = "board";
+        private const string BoardArg = "--" + BoardOption + "=";
+
+        /// <summary>Takes <c>--board=0|1</c> and what every Apple II takes.</summary>
+        /// <param name="args">The arguments.</param>
+        /// <exception cref="ArgumentException">There is no such board.</exception>
+        public override void ConfigureFromArgs(string[] args)
+        {
+            base.ConfigureFromArgs(args);
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (!args[i].StartsWith(BoardArg, StringComparison.OrdinalIgnoreCase)) continue;
+                Video.IsRevision0 = args[i].Substring(BoardArg.Length).Trim() switch
+                {
+                    "0" => true,
+                    "1" => false,
+                    _ => throw new ArgumentException(args[i] + ": the board is revision 0 or 1."),
+                };
+            }
+        }
     }
 
     /// <summary>Apple ][+ (1979) — 6502, Applesoft + Autostart Monitor, uppercase-only.</summary>
@@ -56,6 +83,8 @@ namespace RetroCore.Machines.AppleII
         Files = new[] { "a2.chr", "341-0036.chr", "3410036.bin", "APPLE2E_VIDEO.ROM" },
         Sizes = new[] { 0x0800, 0x1000 },
         TestedMd5 = "9123fff3442c0e688cc6816be88dd4ab")]
+    [MachineOption(Name = AppleIICards.Option + AppleIICards.VideotermSlot, Kind = MachineOptionKind.Enum, Tab = MachineOptionTab.Cards, Default = AppleIICards.Empty,
+        Values = AppleIICards.Slot3Values, ValueLabels = AppleIICards.Slot3Labels, Description = AppleIICards.Description)]
     [MachineHelp("AppleII")]
     public sealed class AppleIIPlusMachine : AppleIIMachine
     {
@@ -75,6 +104,8 @@ namespace RetroCore.Machines.AppleII
     [MachineRom("video", Required = false, Description = "Katakana character generator (a2jp.chr).",
         Files = new[] { "a2jp.chr", "apple2jp.chr", "3410070.bin" },
         Sizes = new[] { 0x0800, 0x1000 })]
+    [MachineOption(Name = AppleIICards.Option + AppleIICards.VideotermSlot, Kind = MachineOptionKind.Enum, Tab = MachineOptionTab.Cards, Default = AppleIICards.Empty,
+        Values = AppleIICards.Slot3Values, ValueLabels = AppleIICards.Slot3Labels, Description = AppleIICards.Description)]
     [MachineHelp("AppleII")]
     public sealed class AppleIIJPlusMachine : AppleIIMachine
     {
@@ -87,10 +118,11 @@ namespace RetroCore.Machines.AppleII
         WindowTitle = "Apple //e", Description = "Apple //e (1983) — 6502, 128K, 80-column firmware, lowercase, full keyboard.",
         ScreenWidth = 560, ScreenHeight = 192, XFactor = 1, YFactor = 2,
         Family = "6502", Vendor = "Apple Computer", Tags = new[] { "micro", "6502", "1983", "diskii" })]
-    [MachineRom("system", Required = true, Description = "Apple //e 16K ROM (CD + EF).",
-        Files = new[] { "apple2e.rom", "APPLE2E.ROM", "appleIIe.rom" },
+    // Its own ROM first; the ROM of the enhanced //e works too and is what most ROM folders hold.
+    [MachineRom("system", Required = true, Description = "Apple //e ROM of 1983 (CD + EF); the enhanced one also works.",
+        Files = new[] { "apple2eu.rom", "apple2e.rom", "APPLE2E.ROM", "appleIIe.rom" },
         Sizes = new[] { 0x4000, 0x8000 },
-        TestedMd5 = "003a780b461c96ae3e72861ed0f4d3d9")]
+        TestedMd5 = "e14eae591b3569f54802f99c0355c817")]
     [MachineRom("video", Required = false, Description = "//e character generator with lowercase (342-0133).",
         Files = new[] { "342-0133.bin", "3420133.bin", "APPLE2E_VIDEO.ROM", "apple2e_video.rom", "342-0265-A.bin", "3420265A.bin" },
         Sizes = new[] { 0x0800, 0x1000 },
@@ -135,6 +167,8 @@ namespace RetroCore.Machines.AppleII
         Files = new[] { "clone.chr", "APPLE2E_VIDEO.ROM", "a2.chr", "342-0265-A.bin", "3420265A.bin" },
         Sizes = new[] { 0x0800, 0x1000 },
         TestedMd5 = "9123fff3442c0e688cc6816be88dd4ab")]
+    [MachineOption(Name = AppleIICards.Option + AppleIICards.VideotermSlot, Kind = MachineOptionKind.Enum, Tab = MachineOptionTab.Cards, Default = AppleIICards.Empty,
+        Values = AppleIICards.Slot3Values, ValueLabels = AppleIICards.Slot3Labels, Description = AppleIICards.Description)]
     [MachineHelp("AppleII")]
     public sealed class AppleIICloneMachine : AppleIIMachine
     {

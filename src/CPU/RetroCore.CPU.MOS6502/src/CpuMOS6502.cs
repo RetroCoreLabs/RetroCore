@@ -344,7 +344,14 @@ namespace RetroCore.CPU.MOS6502
             if (CheckBreakpointAndHaltIfHit()) return 0;
 
             if (_busClock != null) return ExecuteOneClocked();
+            if (_accessClock != null) return ExecuteOneReported(_accessClock);
+            return ExecuteInstruction();
+        }
 
+        // One instruction or one interrupt entry, its bus accesses all at once.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private int ExecuteInstruction()
+        {
             // RDY held low (e.g. VIC-II bad-line cycle-steal): the CPU is frozen.
             // Return one stall cycle so the scheduler advances time without retiring
             // an instruction or servicing interrupts.

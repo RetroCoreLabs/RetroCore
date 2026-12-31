@@ -157,6 +157,27 @@ namespace RetroCore.Machines.AppleII
             return _pulse && _phase < _pulseUnits;
         }
 
+        /// <summary>
+        /// Writes one bit at the place of the head and goes on to the next one.
+        /// </summary>
+        /// <remarks>
+        /// The controller writes a bit in eight of its clocks, 3.92 microseconds, and a cell of the disk here is
+        /// 4: each bit takes a cell, so what is written on one place takes as much room as what was there.
+        /// </remarks>
+        /// <param name="value">True for a 1, a change of the magnetic field.</param>
+        public void WriteBit(bool value)
+        {
+            if (_track < 0)
+            {
+                _track = _image.AddTrack(_quarterTrack, _trackBits);
+            }
+            _image.SetBit(_track, _bit, value);
+            _bit++;
+            if (_bit >= _trackBits) _bit = 0;
+            _phase = 0;
+            _pulse = false;
+        }
+
         // The MC3470 window of the WOZ reference: the bit two cells back, or noise when the
         // last four cells held no transition.
         private int NextAmplifiedBit()

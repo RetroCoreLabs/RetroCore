@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # ─────────────────────────────────────────────────────────────────────
-#  Start the Apple II machine in the generic SDL3 graphics runner
+#  Start an Apple II in the generic SDL3 graphics runner
 #  (Mac / Linux sibling of run-appleii.bat).
 #
-#  With no args, the machine's own TryAutoloadRoms() picks the best ROM
-#  from the user's ROMs directory under the AppleII machine home:
+#  With no args it is an Apple ][+. The machine finds its ROM in the
+#  user's ROMs directory under the AppleII machine home:
 #  <data folder>/Machines/AppleII/ROMs/. The data folder is the same on
 #  Mac and Linux: the folder $RETROCORE_HOME names when it is set, else
 #  the folder the pointer file ~/RetroCore/data-root.json names, else
@@ -19,8 +19,8 @@
 #  Examples:
 #    ./run-appleii.sh
 #    ./run-appleii.sh --rom=/path/to/APPLE2E.ROM
-#    ./run-appleii.sh iie                   # shortcut: load default APPLE2E.ROM
-#    ./run-appleii.sh ii+                   # shortcut: load default apple.rom
+#    ./run-appleii.sh iie                   # an Apple //e with APPLE2E.ROM
+#    ./run-appleii.sh ii+                   # an Apple ][+ with apple.rom
 # ─────────────────────────────────────────────────────────────────────
 
 set -euo pipefail
@@ -54,12 +54,14 @@ fi
 DEFAULT_IIE="${APPLEII_HOME}/ROMs/APPLE2E.ROM"
 DEFAULT_IIPLUS="${APPLEII_HOME}/ROMs/apple.rom"
 
-# Accept "iie" / "ii+" / "iiplus" shortcuts — expand to --rom= with the default path.
+# Accept "iie" / "ii+" / "iiplus" shortcuts — the machine, and --rom= with the default path.
+MACHINE=AppleIIPlusMachine
 if [[ $# -gt 0 ]]; then
     case "${1,,}" in
-        iie)            set -- "--rom=${DEFAULT_IIE}" ;;
+        iie)            MACHINE=AppleIIeMachine
+                        set -- "--rom=${DEFAULT_IIE}" ;;
         ii+|iiplus)     set -- "--rom=${DEFAULT_IIPLUS}" ;;
     esac
 fi
 
-exec "${RUNNER}" --dll "${APPLEII_DLL}" "$@"
+exec "${RUNNER}" --dll "${APPLEII_DLL}" --machine "${MACHINE}" "$@"

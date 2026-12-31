@@ -77,7 +77,7 @@ namespace RetroCore.Machines.Amiga
                 cpu.ExecuteOneSafe();
                 if (cpu.State.ResetPending == 0) return;
                 cpu.State.ResetPending = 0;
-                _machine.ResetChips();
+                if (!_machine.ChangeProcessor()) _machine.ResetChips();
             }
         }
 
@@ -169,6 +169,7 @@ namespace RetroCore.Machines.Amiga
             PowerOnInput();
             PowerOnScsi();
             PowerOnFastMemory();
+            PowerOnProcessorCard();
             PowerOnClock();
             base.ColdReset();
         }
@@ -182,7 +183,7 @@ namespace RetroCore.Machines.Amiga
         public void ConfigureFromArgs(string[] args)
         {
             if (args == null) return;
-            bool changed = _model.IsAdvanced && TakeMemoryOptions(args);
+            bool changed = _model.IsAdvanced && TakeTrapdoorOptions(args);
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i].StartsWith("--rom=", StringComparison.Ordinal))
@@ -352,6 +353,7 @@ namespace RetroCore.Machines.Amiga
             List<RomSlotResult> report = new List<RomSlotResult>();
             if (_kickstartRom != null) report.Add(_kickstartRom);
             if (_a590Rom != null) report.Add(_a590Rom);
+            if (_blizzardRom != null) report.Add(_blizzardRom);
             SetRomReport(report);
         }
 

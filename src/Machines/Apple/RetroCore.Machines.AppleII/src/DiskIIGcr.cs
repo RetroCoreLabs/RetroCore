@@ -281,6 +281,57 @@ namespace RetroCore.Machines.AppleII
             return bits;
         }
 
+        /// <summary>
+        /// Reads the sectors back from the bits of a track, the way the card and DOS do: a byte is ready when its
+        /// highest bit is a 1, an address field says which sector follows, and the data must fit its checksum.
+        /// </summary>
+        /// <param name="disk">The disk.</param>
+        /// <param name="trackIndex">The track's index on it.</param>
+        /// <param name="track">The track number that must stand in the address fields.</param>
+        /// <param name="sectors">Gets the 16 sectors in their physical order, 256 bytes each.</param>
+        /// <returns>A bit for every sector that was read, bit 0 for physical sector 0.</returns>
+        public static int DecodeTrack(WozImage disk, int trackIndex, int track, Span<byte> sectors)
+        {
+            // Two turns, so a sector that lies over the start of the track is whole in the second.
+            int bits = disk.BitCount(trackIndex);
+            byte[] bytes = new byte[(2 * bits) / 8];
+            int count = 0;
+            int value = 0;
+            for (int i = 0; i < 2 * bits; i++)
+            {
+                value = (value << 1) | disk.Bit(trackIndex, i % bits);
+                if (value < 0x80) continue;
+                bytes[count++] = (byte)value;
+                value = 0;
+            }
+
+            const int AddressFieldLength = 11;      // the mark and four pairs of bytes
+            const int LongestGap = 64;              // DOS looks for the data mark in the next 32 bytes
+            int read = 0;
+            for (int i = 0; i + AddressFieldLength < count; i++)
+            {
+                if (bytes[i] != 0xD5 || bytes[i + 1] != 0xAA || bytes[i + 2] != 0x96) continue;
+                byte volume = Decode44(bytes[i + 3], bytes[i + 4]);
+                byte trackNumber = Decode44(bytes[i + 5], bytes[i + 6]);
+                byte sector = Decode44(bytes[i + 7], bytes[i + 8]);
+                byte checksum = Decode44(bytes[i + 9], bytes[i + 10]);
+                if ((volume ^ trackNumber ^ sector) != checksum || trackNumber != track || sector >= SectorsPerTrack) continue;
+
+                for (int d = i + AddressFieldLength; d < i + AddressFieldLength + LongestGap; d++)
+                {
+                    if (d + 3 + DataFieldLen > count) break;
+                    if (bytes[d] != 0xD5 || bytes[d + 1] != 0xAA) continue;
+                    if (bytes[d + 2] != 0xAD) break;    // the address field of the next sector
+                    if (TryDecodeSector(bytes.AsSpan(d + 3, DataFieldLen), sectors.Slice(sector * SectorSize, SectorSize)))
+                    {
+                        read |= 1 << sector;
+                    }
+                    break;
+                }
+            }
+            return read;
+        }
+
         /// <summary>DOS 3.3 physical→logical sector interleave (for <c>.dsk</c> / <c>.do</c> images).</summary>
         public static readonly int[] Dos33Interleave =
             { 0, 7, 14, 6, 13, 5, 12, 4, 11, 3, 10, 2, 9, 1, 8, 15 };

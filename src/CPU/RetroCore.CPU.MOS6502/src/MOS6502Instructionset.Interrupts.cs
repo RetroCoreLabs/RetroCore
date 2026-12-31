@@ -198,7 +198,7 @@ namespace RetroCore.CPU.MOS6502
             if (_regs.ReadIrqFlag(IrqType.IRQ))
             {
                 if (_regs.State.I) return 0;   // IRQ masked — leave the latch set for the next check.
-                _regs.ClearIrqFlag(IrqType.IRQ);
+                if (!_cpu.IrqIsHeldByTheParts) _regs.ClearIrqFlag(IrqType.IRQ);
                 ServiceIRQ();
                 return 7;
             }

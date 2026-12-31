@@ -15,7 +15,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void ReadC030_TogglesSpeakerCone()
         {
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = new AppleIIPlusMachine();
             bool initial = machine.Speaker.ConeUp;
             machine.Bus.ReadMemory(0xC030);
             Assert.That(machine.Speaker.ConeUp, Is.Not.EqualTo(initial), "First $C030 read should toggle cone.");
@@ -26,10 +26,55 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void WriteC030_TogglesSpeakerCone()
         {
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = new AppleIIPlusMachine();
             bool initial = machine.Speaker.ConeUp;
             machine.Bus.WriteMemory(0xC030, 0);
             Assert.That(machine.Speaker.ConeUp, Is.Not.EqualTo(initial), "$C030 write should toggle cone same as read.");
+        }
+
+        /// <summary>
+        /// A program that clicks twice between two sound samples makes a short pulse. The longer the pulse,
+        /// the louder the sample: that is how programs play recorded sound on this speaker.
+        /// </summary>
+        [Test]
+        public void TwoClicksInOneSample_MakeAPulseOfTheirLength()
+        {
+            float quarter = PulseOf(5);
+            float half = PulseOf(10);
+            Assert.That(quarter, Is.GreaterThan(0.05f));
+            Assert.That(half, Is.EqualTo(2 * quarter).Within(0.001f));
+        }
+
+        // The sample a speaker gives when its cone is out for some of the 20 cycles of the sample.
+        private static float PulseOf(int cycles)
+        {
+            long now = 0;
+            AppleIISpeaker speaker = new AppleIISpeaker();
+            LastSample mixer = new LastSample();
+            speaker.SetCpuCycleSource(() => now);
+            speaker.RegisterWithSoundMixer(mixer);
+            speaker.EmitSample();
+            Assert.That(mixer.Value, Is.Zero, "a speaker at rest is silent");
+            now = 3;
+            speaker.Click();
+            now = 3 + cycles;
+            speaker.Click();
+            now = 20;
+            speaker.EmitSample();
+            return mixer.Value;
+        }
+
+        private sealed class LastSample : ISoundMixer
+        {
+            public float Value { get; private set; }
+
+            public int SampleRate => 44_100;
+
+            public void PushSample(ISoundChip chip, float sample) => Value = sample;
+
+            public void Render(float[] outputBuffer, int offset, int frameCount)
+            {
+            }
         }
 
         [Test]
@@ -41,7 +86,7 @@ namespace RetroCore.Machines.AppleII.Tests
                 Assert.Ignore(AppleIIFiles.Missing(romPath));
             }
 
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = new AppleIIPlusMachine();
             machine.LoadRomAutoDetect(System.IO.File.ReadAllBytes(romPath));
             machine.Reset();
 
@@ -89,7 +134,7 @@ namespace RetroCore.Machines.AppleII.Tests
                 Assert.Ignore(AppleIIFiles.Missing(romPath));
             }
 
-            AppleIIMachine machine = new AppleIIMachine();
+            AppleIIMachine machine = new AppleIIPlusMachine();
             machine.LoadRomAutoDetect(System.IO.File.ReadAllBytes(romPath));
             machine.Reset();
 

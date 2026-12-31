@@ -174,8 +174,10 @@ namespace RetroCore.Machines.Amiga
             if (!held)
             {
                 Reset();
+                AskForTheCardOn();
                 return;
             }
+            _resetHeldAt = DeviceScheduler!.CurrentTick;
             _typist.Clear();
             ResetChips();
             _cpu.PendingInterruptLevel = 0;

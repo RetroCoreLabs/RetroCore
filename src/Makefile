@@ -46,12 +46,12 @@ RUN = $(DOTNET) run -c $(CONFIG) --project
 # [Machine(FolderName=...)] value case-insensitively, because
 # GraphicsMachineRunner's --machine selector matches FolderName / class
 # name (not Id). All 15 entries today honour this convention.
-MACHINES := applei appleii atarist cpm80 cpmz80 dragon32 dragon64 \
+MACHINES := applei appleiiplus atarist cpm80 cpmz80 dragon32 dragon64 \
             generic8080 macclassic macIIci sun2 sun3 sun4c sun4m tiki100
 
 # id -> folder mapping (for --dll path lookup in graphics runner)
 FOLDER_applei      := AppleI
-FOLDER_appleii     := AppleII
+FOLDER_appleiiplus := AppleII
 FOLDER_atarist     := AtariST
 FOLDER_cpm80       := CPM80
 FOLDER_cpmz80      := CpmZ80

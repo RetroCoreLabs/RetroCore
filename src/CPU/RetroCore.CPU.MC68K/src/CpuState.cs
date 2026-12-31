@@ -473,7 +473,7 @@ namespace RetroCore.CPU.MC68K
         public int WaitClocks;
 
         /// <summary>
-        /// Clocks of one bus cycle without waits: 4 on a 68000 and 68010, 3 on a 68020.
+        /// Clocks of one bus cycle without waits: 4 on a 68000 and 68010, 3 on a 68020, 2 on a 68030.
         /// </summary>
         public int ClocksPerBusCycle;
 

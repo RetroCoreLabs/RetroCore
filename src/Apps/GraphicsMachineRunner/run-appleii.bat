@@ -1,13 +1,9 @@
 @echo off
 REM ─────────────────────────────────────────────────────────────────────
-REM  Start the Apple II machine in the generic SDL3 graphics runner.
+REM  Start an Apple II in the generic SDL3 graphics runner.
 REM
-REM  With no args, the machine's own TryAutoloadRoms() picks the best
-REM  ROM from the user's Documents\RetroCore\Machines\AppleII\ROMs\
-REM  directory (priority: apple.rom 12KB II+ → APPLE2.ROM → APPLE2E.ROM
-REM  32KB IIe). Both Apple II+ (apple.rom) and Apple IIe (APPLE2E.ROM)
-REM  boot to a working prompt — II+ goes straight to Applesoft ']',
-REM  IIe shows the "Apple //e" header plus the Monitor ']'.
+REM  With no args it is an Apple ][+. The machine finds its ROM in the
+REM  user's Documents\RetroCore\Machines\AppleII\ROMs\ directory.
 REM
 REM  The ROMs folder is resolved by querying the AppleII machine DLL via
 REM     machinerun --dll AppleII.dll --print-path home
@@ -22,7 +18,7 @@ REM    run-appleii.bat
 REM    run-appleii.bat --rom=C:\ROMS\APPLE2E.ROM
 REM    run-appleii.bat --rom=C:\ROMS\apple.rom
 REM
-REM  Shortcut — force IIe from the default ROM location:
+REM  An Apple //e with APPLE2E.ROM:
 REM    run-appleii.bat iie
 REM ─────────────────────────────────────────────────────────────────────
 
@@ -72,12 +68,14 @@ if not defined APPLEII_HOME (
 set "DEFAULT_IIE=%APPLEII_HOME%\ROMs\APPLE2E.ROM"
 set "DEFAULT_IIPLUS=%APPLEII_HOME%\ROMs\apple.rom"
 
-REM Accept "iie" / "ii+" shortcuts — expand to --rom= with the default path.
+REM Accept "iie" / "ii+" shortcuts — the machine, and --rom= with the default path.
 set "ARGS=%*"
+set "MACHINE=AppleIIPlusMachine"
+if /I "%~1"=="iie"  set "MACHINE=AppleIIeMachine"
 if /I "%~1"=="iie"  set "ARGS=--rom=%DEFAULT_IIE%"
 if /I "%~1"=="ii+"  set "ARGS=--rom=%DEFAULT_IIPLUS%"
 if /I "%~1"=="iiplus" set "ARGS=--rom=%DEFAULT_IIPLUS%"
 
-"%RUNNER%" --dll "%APPLEII_DLL%" %ARGS%
+"%RUNNER%" --dll "%APPLEII_DLL%" --machine %MACHINE% %ARGS%
 
 endlocal

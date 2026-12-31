@@ -89,17 +89,20 @@ namespace RetroCore.Machines.Amiga.Board
         // program runs in chip memory or slow memory.
         public bool FetchedFromChipBus(out ushort word)
         {
-            uint at = _cpu == null ? RomStart : _cpu.State.PC & 0xFFFFFE;
+            uint at = _cpu == null ? RomStart : FetchAddress(_cpu);
             bool chipBus = (at < ChipRamEnd && !(RomAtZero && at < StartAddress)) || (at >= SlowRamStart && at < SlowRamEnd);
             word = chipBus ? LastFetched() : (ushort)0;
             return chipBus;
         }
 
+        // A processor card has memory above the addresses of the board: that is not on the board's data lines either.
+        private static uint FetchAddress(MC68KCpu cpu) => cpu.State.PC & cpu.State.AddressMask & ~1u;
+
         private ushort LastFetched()
         {
             // A program that runs where nothing answers fetches the same word again and again.
             if (_looking || _cpu == null) return _word;
-            uint at = _cpu.State.PC & 0xFFFFFE;
+            uint at = FetchAddress(_cpu);
             if (at >= RomStart || (RomAtZero && at < StartAddress)) return _word = 0;
             _looking = true;
             _word = _bus!.ReadMemory16(at, ReadFlags.Debugger);

@@ -20,8 +20,8 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void AppleII_InShortSlices_HoldsItsSpeed()
         {
-            TestRoms.Require(typeof(AppleIIMachine));
-            SpeedLimiterCheck.HoldsTheSpeedInShortSlices(new AppleIIMachine());
+            TestRoms.Require(typeof(AppleIIPlusMachine));
+            SpeedLimiterCheck.HoldsTheSpeedInShortSlices(new AppleIIPlusMachine());
         }
     }
 }
