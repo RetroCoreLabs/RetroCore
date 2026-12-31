@@ -80,6 +80,20 @@ namespace RetroCore.Chips.Motorola.Tests.PIA
         }
 
         [Test]
+        public void ReadingPortB_GivesItsInputsFromOutsideAndItsOutputsFromTheRegister()
+        {
+            _pia.WriteByte(RegPB, 0x0F);     // the lower four lines are outputs
+            _pia.WriteByte(RegCRB, 0x04);
+            _pia.WriteByte(RegPB, 0x05);
+            _pia.OnPortRead += (PortType pt, ref byte v) =>
+            {
+                if (pt == PortType.PORT_B) v = 0xAA;
+            };
+
+            Assert.That(_pia.ReadByte(RegPB), Is.EqualTo(0xA5));
+        }
+
+        [Test]
         public void ReadingPeripheralRegister_InvokesOnPortRead_WithExternalDataInjected()
         {
             // Configure Port A as all inputs (DDR = 0x00) then select peripheral register.

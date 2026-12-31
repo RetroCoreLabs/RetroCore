@@ -23,7 +23,7 @@ namespace RetroCore.Hosting.Machines.Tips
         {
             ctx.Output.WriteLine("── Machine lifecycle ──");
             ctx.Output.WriteLine("  machine.list                      browse every machine the catalogue found");
-            ctx.Output.WriteLine("  machine.start <id>                attach + auto-run   (dragon32 / applei / appleii / tiki100)");
+            ctx.Output.WriteLine("  machine.start <id>                attach + auto-run   (dragon32 / applei / appleiiplus / tiki100)");
             ctx.Output.WriteLine("  machine.create <id>               attach paused (pre-mount workflow)");
             ctx.Output.WriteLine("  machine.mount <slot> <path>       attach media before running");
             ctx.Output.WriteLine("  machine.run / machine.pause       gate the host auto-tick");
@@ -62,7 +62,7 @@ namespace RetroCore.Hosting.Machines.Tips
             ctx.Output.WriteLine("  Apple I   ROM is embedded (Integer BASIC + WozMon + Krusader) — boots to \\");
             ctx.Output.WriteLine("  Apple II  needs a ROM: drop apple.rom / APPLE2E.ROM into");
             ctx.Output.WriteLine("            %UserProfile%\\Documents\\RetroCore\\Machines\\AppleII\\ROMs\\");
-            ctx.Output.WriteLine("            or pass machine.start appleii --args \"--rom=C:\\path\\to\\apple.rom\"");
+            ctx.Output.WriteLine("            or pass machine.start appleiiplus --args \"--rom=C:\\path\\to\\apple.rom\"");
         }
     }
 }

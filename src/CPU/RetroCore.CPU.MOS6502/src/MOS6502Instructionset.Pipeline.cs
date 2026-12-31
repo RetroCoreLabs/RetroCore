@@ -293,9 +293,11 @@ namespace RetroCore.CPU.MOS6502
                     // (MCS6500 Hardware Manual, appendix A).
                     if (current.WritesMemoryOperand || (baseX & 0xFF00) != (effX & 0xFF00))
                     {
-                        _bus.ReadMemory((ushort)((baseX & 0xFF00) | (effX & 0x00FF)));
+                        uint unfixedX = (ushort)((baseX & 0xFF00) | (effX & 0x00FF));
+                        _cpu.ReportAccess(OperandClocksLeft(current) + 1, unfixedX, isWrite: false);
+                        _bus.ReadMemory(unfixedX);
                     }
-                    if (current.ReadsMemoryOperand) _regs.FetchedValue = _data.ReadMemory(effX);
+                    if (current.ReadsMemoryOperand) _regs.FetchedValue = ReadOperand(current, effX);
                     break;
                 }
 
@@ -309,9 +311,11 @@ namespace RetroCore.CPU.MOS6502
                     // family SLO/RLA/SRE/RRA/DCP/ISC has $nnnn,Y forms).
                     if (current.WritesMemoryOperand || (baseY & 0xFF00) != (effY & 0xFF00))
                     {
-                        _bus.ReadMemory((ushort)((baseY & 0xFF00) | (effY & 0x00FF)));
+                        uint unfixedY = (ushort)((baseY & 0xFF00) | (effY & 0x00FF));
+                        _cpu.ReportAccess(OperandClocksLeft(current) + 1, unfixedY, isWrite: false);
+                        _bus.ReadMemory(unfixedY);
                     }
-                    if (current.ReadsMemoryOperand) _regs.FetchedValue = _data.ReadMemory(effY);
+                    if (current.ReadsMemoryOperand) _regs.FetchedValue = ReadOperand(current, effY);
                     break;
                 }
 
@@ -327,12 +331,25 @@ namespace RetroCore.CPU.MOS6502
                     // JMP and JSR do not read the place they go to either: its bytes are fetched as code.
                     if (current.ReadsMemoryOperand)
                     {
-                        _regs.FetchedValue = _data.ReadMemory(_regs.AddressAbsolute);
+                        _regs.FetchedValue = ReadOperand(current, _regs.AddressAbsolute);
                     }
                     break;
             }
 
             return _regs.FetchedValue;
+        }
+
+        // The operand is read or written in the last clock of an instruction. One that changes it reads it
+        // two clocks earlier, then writes the old byte back, then the new one (MCS6500 Hardware Manual,
+        // appendix A).
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static int OperandClocksLeft(MOS6502Instruction current) => current.IsReadModifyWrite ? 3 : 1;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private byte ReadOperand(MOS6502Instruction current, uint address)
+        {
+            _cpu.ReportAccess(OperandClocksLeft(current), address, isWrite: false);
+            return _data.ReadMemory(address);
         }
 
         // ── Operand store ─────────────────────────────────────────────────────
@@ -343,6 +360,7 @@ namespace RetroCore.CPU.MOS6502
         private void WriteBack()
         {
             if (((MOS6502Instruction)_regs.CurrentInstruction!).AddressingMode == AddressingMode.Accumulator) return;
+            _cpu.ReportAccess(2, _regs.AddressAbsolute, isWrite: true);
             _cpu.WriteBackOldValue(_regs.AddressAbsolute, _regs.FetchedValue);
         }
 
@@ -374,6 +392,7 @@ namespace RetroCore.CPU.MOS6502
                     break;
 
                 default:
+                    _cpu.ReportAccess(1, _regs.AddressAbsolute, isWrite: true);
                     _cpu.WriteBus(_regs.AddressAbsolute, value);
                     _regs.StoredValue = value;
                     break;

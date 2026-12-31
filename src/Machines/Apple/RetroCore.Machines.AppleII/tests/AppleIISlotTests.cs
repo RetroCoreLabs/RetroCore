@@ -40,8 +40,8 @@ namespace RetroCore.Machines.AppleII.Tests
                 ExpansionRom = exp;
             }
 
-            public byte ReadIo(byte reg) => (byte)(0xA0 | reg);
-            public byte PeekIo(byte reg) => ReadIo(reg);
+            public byte ReadIo(byte reg, byte openBus) => (byte)(0xA0 | reg);
+            public byte PeekIo(byte reg) => ReadIo(reg, 0);
             public void WriteIo(byte reg, byte value) { LastWriteReg = reg; LastWriteValue = value; }
             public void Reset() => ResetCount++;
         }
@@ -95,6 +95,20 @@ namespace RetroCore.Machines.AppleII.Tests
             // …then $CFFF releases it (subsequent $C800 reads see no card).
             m.Bus.ReadMemory(0xCFFF);
             Assert.That(m.Bus.ReadMemory(0xC800), Is.EqualTo((byte)0x00));
+        }
+
+        /// <summary>The switch of the window is on each card: a card without anything there, or an empty slot, leaves it.</summary>
+        [Test]
+        public void ExpansionRom_StaysWithItsCard_WhenACardWithoutOneIsUsed()
+        {
+            AppleIIPlusMachine m = new AppleIIPlusMachine();
+            FakeCard card = new FakeCard();
+            m.InstallCard(3, card);
+            m.InstallCard(4, new MockingboardCard());
+            m.Bus.ReadMemory(0xC300);
+            m.Bus.WriteMemory(0xC400, 0);
+            m.Bus.ReadMemory(0xC500);
+            Assert.That(m.Bus.ReadMemory(0xC800), Is.EqualTo(card.ExpansionRom![0]));
         }
 
         [Test]

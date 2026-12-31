@@ -13,6 +13,20 @@ namespace RetroCore.Machines.AppleII.Tests
     /// <summary>A person at the keyboard: starts a model with its real ROM and types.</summary>
     internal static class AppleIIBasic
     {
+        /// <summary>Makes a machine of a model.</summary>
+        /// <param name="model">The model.</param>
+        /// <returns>The machine.</returns>
+        public static AppleIIMachine Create(AppleIIModel model) => model switch
+        {
+            AppleIIModel.AppleII => new AppleIIOriginalMachine(),
+            AppleIIModel.AppleIIPlus => new AppleIIPlusMachine(),
+            AppleIIModel.AppleIIJPlus => new AppleIIJPlusMachine(),
+            AppleIIModel.AppleIIe => new AppleIIeMachine(),
+            AppleIIModel.AppleIIeEnhanced => new AppleIIeEnhancedMachine(),
+            AppleIIModel.Clone => new AppleIICloneMachine(),
+            _ => throw new ArgumentOutOfRangeException(nameof(model)),
+        };
+
         /// <summary>Switches a model on and runs it until BASIC waits for a key; stops the test when its ROM is not there.</summary>
         /// <param name="model">The class of the machine.</param>
         /// <returns>The running machine.</returns>

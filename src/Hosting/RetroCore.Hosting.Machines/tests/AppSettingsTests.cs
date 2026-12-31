@@ -100,16 +100,16 @@ namespace RetroCore.Hosting.Machines.Tests
         [Test]
         public void Config_IsReadAndSaved_AtTheTopOfTheDataRoot()
         {
-            File.WriteAllText(Path.Combine(_home, "config.json"), "{ \"FavouriteMachineIds\": [\"appleii\"] }");
+            File.WriteAllText(Path.Combine(_home, "config.json"), "{ \"FavouriteMachineIds\": [\"appleiiplus\"] }");
             AppSettings settings = new AppSettings(_home);
 
             Assert.That(settings.ConfigPath, Is.EqualTo(Path.Combine(_home, "config.json")));
             Assert.That(settings.PreferencesPath, Is.EqualTo(Path.Combine(_home, "preferences.txt")));
-            Assert.That(settings.LoadMachineList().FavouriteMachineIds, Is.EqualTo(new[] { "appleii" }));
+            Assert.That(settings.LoadMachineList().FavouriteMachineIds, Is.EqualTo(new[] { "appleiiplus" }));
             settings.RecordMachineStarted("c64");
             Assert.That(File.ReadAllText(Path.Combine(_home, "config.json")), Does.Contain("c64"), "the save writes the same file");
             Assert.That(Directory.Exists(Path.Combine(_home, "Settings")), Is.False, "no Settings folder");
-            Assert.That(settings.LoadMachineList().FavouriteMachineIds, Is.EqualTo(new[] { "appleii" }));
+            Assert.That(settings.LoadMachineList().FavouriteMachineIds, Is.EqualTo(new[] { "appleiiplus" }));
         }
 
         [Test]

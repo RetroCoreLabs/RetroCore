@@ -92,11 +92,18 @@ namespace RetroCore.CPU.MOS6502
         /// <exception cref="NotSupportedException">
         /// Thrown for the 65C02, whose unused bus accesses differ and are not covered here.
         /// </exception>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when <see cref="AttachAccessClock"/> is in use.
+        /// </exception>
         public void AttachBusClock(BusClock clock)
         {
             if (_cpuLevel != CpuLevel6502.NMOS)
             {
                 throw new NotSupportedException("Bus-clocked execution covers the NMOS 6502 only.");
+            }
+            if (_accessClock != null)
+            {
+                throw new InvalidOperationException("The CPU already reports its clocks (AttachAccessClock).");
             }
             _busClock = clock ?? throw new ArgumentNullException(nameof(clock));
         }

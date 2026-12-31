@@ -65,10 +65,10 @@ What you should see in the overlay after pressing F12 on first launch:
 
 ```
 RetroCoreLabs retrocore-cli — press F12 to toggle the CLI.
-Try: help, version, machine.list, machine.start {dragon32|applei|appleii|tiki100}, dap.status, exit.
+Try: help, version, machine.list, machine.start {dragon32|applei|appleiiplus|tiki100}, dap.status, exit.
 Apple II needs a ROM — drop apple.rom / APPLE2E.ROM into
   <RetroCore home>\Machines\AppleII\ROMs\  or pass
-  machine.start appleii --args "--rom=C:\path\to\apple.rom".
+  machine.start appleiiplus --args "--rom=C:\path\to\apple.rom".
 Clipboard: Ctrl+V paste (overlay), Ctrl+C copy, click-drag select, right-click copy.
 Overlay closed + right-click pastes the clipboard into the machine (drip-fed).
 ↑/↓ walk history, mouse wheel scrolls the scrollback.
@@ -120,13 +120,13 @@ cli> machine.list
 Expected (columns auto-align to the widest cell):
 
 ```
-Id        Display name  Family  Vendor           Files  Tags
---------  ------------  ------  ---------------  -----  ---------------------------------------
-applei    Apple I       6502    Apple Computer   ok     micro, 6502, vintage, 1976
-appleii   Apple II      6502    Apple Computer   ok     micro, 6502, 1977, diskii
-dragon32  Dragon 32     MC6809  Dragon Data      ok     micro, 6809, dragon, home-computer, 1982
-dragon64  Dragon 64     MC6809  Dragon Data      ok     micro, 6809, dragon, home-computer, 1983
-tiki100   TIKI 100      Z80     Tiki Data        ok     micro, z80, tiki, norwegian
+Id           Display name  Family  Vendor           Files  Tags
+-----------  ------------  ------  ---------------  -----  ---------------------------------------
+applei       Apple I       6502    Apple Computer   ok     micro, 6502, vintage, 1976
+appleiiplus  Apple ][+     6502    Apple Computer   ok     micro, 6502, 1979
+dragon32     Dragon 32     MC6809  Dragon Data      ok     micro, 6809, dragon, home-computer, 1982
+dragon64     Dragon 64     MC6809  Dragon Data      ok     micro, 6809, dragon, home-computer, 1983
+tiki100      TIKI 100      Z80     Tiki Data        ok     micro, z80, tiki, norwegian
 ```
 
 `machine.info <id>` gives the full record for one entry — assembly
@@ -138,7 +138,7 @@ path, type name, file presence, startup script, etc.
 cli> machine.start dragon32        # attach + reset; CPU starts running
 cli> machine.current               # show the attached entry
 cli> machine.stop                  # detach; CPU stops
-cli> machine.switch appleii        # atomic detach + attach a different one
+cli> machine.switch appleiiplus    # atomic detach + attach a different one
 ```
 
 Once attached, the machine's framebuffer fills the window (Dragon's
@@ -153,7 +153,7 @@ Machines implementing `IConfigurableMachine` accept an opaque arg
 string via `--args`. Most common: giving Apple II a ROM path.
 
 ```
-cli> machine.start appleii --args "--rom=C:\path\to\apple.rom"
+cli> machine.start appleiiplus --args "--rom=C:\path\to\apple.rom"
 ```
 
 Dragon / Apple I don't need args (Dragon's BASIC is a ProjectReference

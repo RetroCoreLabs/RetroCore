@@ -28,7 +28,7 @@ namespace RetroCore.Machines.AppleII.Tests
             public string Name => "counting card";
             public byte[]? SlotRom { get; } = new byte[256];
             public byte[]? ExpansionRom { get; } = new byte[2048];
-            public byte ReadIo(byte reg) { Reads++; return 0xAA; }
+            public byte ReadIo(byte reg, byte openBus) { Reads++; return 0xAA; }
             public byte PeekIo(byte reg) => 0x55;
             public void WriteIo(byte reg, byte value) { }
             public void Reset() { }
@@ -55,6 +55,7 @@ namespace RetroCore.Machines.AppleII.Tests
             AppleIISoftSwitches switches = machine.SoftSwitches;
             machine.Bus.ReadMemory(0xC050);              // graphics
             machine.Bus.ReadMemory(0xC054);              // page 1
+            machine.Bus.ReadMemory(0xC082);              // language card: no writing
             machine.Bus.ReadMemory(0xC083);              // language card: read RAM, first read of the pair
 
             for (int pass = 0; pass < 2; pass++)

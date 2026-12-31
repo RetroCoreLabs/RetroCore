@@ -32,7 +32,7 @@ namespace RetroCore.Machines.AppleII.Tests
         [Test]
         public void TapeSlot_IsListed_BesideTheDiskDrive()
         {
-            MachineBase machine = new AppleIIMachine();
+            MachineBase machine = new AppleIIPlusMachine();
 
             IReadOnlyList<StorageSlotDescriptor> slots = machine.GetStorageSlots();
 
@@ -56,7 +56,7 @@ namespace RetroCore.Machines.AppleII.Tests
             File.WriteAllBytes(path, new byte[] { 0xA9, 0x01, 0x60 });
             try
             {
-                AppleIIMachine apple = new AppleIIMachine();
+                AppleIIMachine apple = new AppleIIPlusMachine();
                 MachineBase machine = apple;
 
                 Assert.That(machine.IsMounted(TapeSlot, 0), Is.False, "no tape at power-on");
@@ -72,6 +72,44 @@ namespace RetroCore.Machines.AppleII.Tests
             {
                 File.Delete(path);
             }
+        }
+
+        /// <summary>
+        /// SAVE on a blank tape, then LOAD from it (Apple II Reference Manual, 1979, page 22: the cassette
+        /// interface; Applesoft SAVE and LOAD).
+        /// </summary>
+        [Test]
+        public void AProgramSavedOnABlankTape_LoadsAgain()
+        {
+            string path = Path.Combine(Path.GetTempPath(), "RetroCoreA2TapeSlot-" + Guid.NewGuid().ToString("N") + ".wav");
+            try
+            {
+                AppleIIMachine machine = AppleIIBasic.Start(typeof(AppleIIPlusMachine));
+                Assert.That(machine.Storage.MountFile(TapeSlot, 0, path, false), Is.True);
+                AppleIIBasic.Type(machine, "10 PRINT 6*7\rSAVE\r");
+                machine.Run(12_000_000);
+                Assert.That(new FileInfo(path).Length, Is.GreaterThan(10 * 44_100), "SAVE begins with ten seconds of leader");
+
+                AppleIIBasic.Type(machine, "NEW\rRUN\rLOAD\r");
+                Assert.That(machine.Storage.MountFile(TapeSlot, 0, path, false), Is.True);
+                machine.Run(12_000_000);
+                AppleIIBasic.Type(machine, "RUN\r");
+                Assert.That(string.Join("\n", machine.ReadScreenText()), Does.Contain("\n42"));
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        /// <summary>Bytes cannot be recorded, only sound.</summary>
+        [Test]
+        public void ANewTape_MustBeSound()
+        {
+            AppleIIMachine machine = new AppleIIPlusMachine();
+            string path = Path.Combine(Path.GetTempPath(), "RetroCoreA2TapeSlot-" + Guid.NewGuid().ToString("N") + ".cas");
+            Assert.That(machine.Storage.MountFile(TapeSlot, 0, path, false), Is.False);
+            Assert.That(File.Exists(path), Is.False);
         }
 
         [Test]

@@ -224,13 +224,13 @@ The built machine DLL lands under `src/bin/Debug/net9.0/` and is loaded at runti
 From `src/Apps/GraphicsMachineRunner/`:
 
 ```
-# Auto-detect the best ROM in Documents/RetroCore/Machines/AppleII/ROMs/
+# An Apple II+; its ROM is found in Documents/RetroCore/Machines/AppleII/ROMs/
 run-appleii.bat
 
-# Force Apple IIe (APPLE2E.ROM 32 KB)
+# An Apple IIe (APPLE2E.ROM 32 KB)
 run-appleii.bat iie
 
-# Force Apple II+
+# An Apple II+ with apple.rom
 run-appleii.bat ii+
 
 # Explicit path

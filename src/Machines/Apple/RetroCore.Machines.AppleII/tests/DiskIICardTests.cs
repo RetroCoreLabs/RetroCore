@@ -36,7 +36,7 @@ namespace RetroCore.Machines.AppleII.Tests
         }
 
         // Soft-switch register helpers (slot-relative reg index within $C0E0..$C0EF).
-        private const byte PHASE1_ON = 3, PHASE2_ON = 5, MOTOR_ON = 9, DRIVE1 = 10, DATA = 12, READMODE = 14;
+        private const byte PHASE1_ON = 3, PHASE1_OFF = 2, PHASE2_ON = 5, PHASE2_OFF = 4, PHASE3_ON = 7, MOTOR_ON = 9, DRIVE1 = 10, DATA = 12, READMODE = 14;
 
         // The CPU clock the card is told, and the CPU cycle count it reads.
         private const int CpuClockHz = 1022727;
@@ -59,7 +59,7 @@ namespace RetroCore.Machines.AppleII.Tests
             while (n < count)
             {
                 _cycles += 7;
-                byte value = card.ReadIo(DATA);
+                byte value = card.ReadIo(DATA, 0);
                 bool ready = (value & 0x80) != 0;
                 if (ready && !wasReady)
                 {
@@ -89,10 +89,34 @@ namespace RetroCore.Machines.AppleII.Tests
         {
             DiskIICard card = new DiskIICard(FakeBootRom());
             Assert.That(card.Track, Is.EqualTo(0));
-            card.ReadIo(PHASE1_ON);   // half-track 0 → 1
-            card.ReadIo(PHASE2_ON);   // half-track 1 → 2 = track 1
+            card.ReadIo(MOTOR_ON, 0);
+            card.ReadIo(PHASE1_ON, 0);   // half-track 0 → 1
+            card.ReadIo(PHASE2_ON, 0);   // between the two magnets
+            card.ReadIo(PHASE1_OFF, 0);  // half-track 2 = track 1
             Assert.That(card.HalfTrack, Is.EqualTo(2));
             Assert.That(card.Track, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// Two neighbouring magnets together hold the head half way between their places: a quarter track,
+        /// which WOZ also calls a half-phase (WOZ 2.1 reference, "Track Number"). A magnet two places away
+        /// pulls neither way.
+        /// </summary>
+        [Test]
+        public void TwoMagnetsTogether_HoldTheHeadOnAQuarterTrack()
+        {
+            DiskIICard card = new DiskIICard(FakeBootRom());
+
+            card.ReadIo(MOTOR_ON, 0);
+            card.ReadIo(PHASE1_ON, 0);
+            Assert.That(card.QuarterTrack, Is.EqualTo(2), "track 0.50");
+            card.ReadIo(PHASE2_ON, 0);
+            Assert.That(card.QuarterTrack, Is.EqualTo(3), "track 0.75");
+            card.ReadIo(PHASE2_OFF, 0);
+            Assert.That(card.QuarterTrack, Is.EqualTo(2), "back to the magnet that is left");
+            card.ReadIo(PHASE1_OFF, 0);
+            card.ReadIo(PHASE3_ON, 0);
+            Assert.That(card.QuarterTrack, Is.EqualTo(2), "magnet 3 is as far up as down");
         }
 
         [Test]
@@ -100,8 +124,8 @@ namespace RetroCore.Machines.AppleII.Tests
         {
             DiskIICard card = RealCard();
             card.MountDisk(FakeDisk(), prodosOrder: false);
-            card.ReadIo(READMODE);
-            card.ReadIo(DRIVE1);
+            card.ReadIo(READMODE, 0);
+            card.ReadIo(DRIVE1, 0);
 
             // Motor never started, so the disk stands still and no read pulses reach the
             // sequencer. The data register then holds one value (the PROM leaves $80 there with
@@ -112,7 +136,7 @@ namespace RetroCore.Machines.AppleII.Tests
             for (int i = 0; i < 60_000; i++)
             {
                 _cycles += 7;
-                bool now = (card.ReadIo(DATA) & 0x80) != 0;
+                bool now = (card.ReadIo(DATA, 0) & 0x80) != 0;
                 if (now && !wasReady)
                 {
                     ready++;
@@ -139,7 +163,7 @@ namespace RetroCore.Machines.AppleII.Tests
             // real drive cannot be longer than that.
             WozImage disk = WozImage.FromSectorImage(FakeDisk(), prodosOrder: false);
             Assert.That(disk.TrackCount, Is.EqualTo(DiskIIGcr.Tracks));
-            Assert.That(disk.WriteProtected, Is.True);
+            Assert.That(disk.WriteProtected, Is.False, "the file does not say; the mount does");
             for (int t = 0; t < disk.TrackCount; t++)
             {
                 Assert.That(disk.BitCount(t), Is.LessThanOrEqualTo(50_000), "track " + t);
@@ -166,15 +190,15 @@ namespace RetroCore.Machines.AppleII.Tests
             DiskIICard card = new DiskIICard(FakeBootRom());
             int events = 0;
             bool last = false;
-            card.MotorChanged += on => { events++; last = on; };
+            card.MotorChanged += (_, on) => { events++; last = on; };
 
-            card.ReadIo(MOTOR_ON);     // off → on : 1 event
-            card.ReadIo(MOTOR_ON);     // on → on  : no event
+            card.ReadIo(MOTOR_ON, 0);     // off → on : 1 event
+            card.ReadIo(MOTOR_ON, 0);     // on → on  : no event
             Assert.That(events, Is.EqualTo(1));
             Assert.That(last, Is.True);
 
             const byte MOTOR_OFF = 8;
-            card.ReadIo(MOTOR_OFF);    // on → off : 1 event
+            card.ReadIo(MOTOR_OFF, 0);    // on → off : 1 event
             Assert.That(events, Is.EqualTo(2));
             Assert.That(last, Is.False);
         }
@@ -184,9 +208,9 @@ namespace RetroCore.Machines.AppleII.Tests
         {
             DiskIICard card = RealCard();
             card.MountDisk(FakeDisk(), prodosOrder: false);
-            card.ReadIo(MOTOR_ON);
-            card.ReadIo(DRIVE1);
-            card.ReadIo(READMODE);
+            card.ReadIo(MOTOR_ON, 0);
+            card.ReadIo(DRIVE1, 0);
+            card.ReadIo(READMODE, 0);
 
             // The sequencer builds the bytes off the turning disk.
             byte[] nibbles = ReadBytes(card, 2000);
@@ -216,13 +240,14 @@ namespace RetroCore.Machines.AppleII.Tests
         {
             DiskIICard card = RealCard();
             card.MountDisk(FakeDisk(), prodosOrder: false);
-            card.ReadIo(MOTOR_ON);
-            card.ReadIo(DRIVE1);
-            card.ReadIo(READMODE);
+            card.ReadIo(MOTOR_ON, 0);
+            card.ReadIo(DRIVE1, 0);
+            card.ReadIo(READMODE, 0);
 
             // Step to track 1 and confirm an address field decodes track = 1.
-            card.ReadIo(PHASE1_ON);
-            card.ReadIo(PHASE2_ON);
+            card.ReadIo(PHASE1_ON, 0);
+            card.ReadIo(PHASE2_ON, 0);
+            card.ReadIo(PHASE1_OFF, 0);
             Assert.That(card.Track, Is.EqualTo(1));
 
             byte[] win = ReadBytes(card, 2000);

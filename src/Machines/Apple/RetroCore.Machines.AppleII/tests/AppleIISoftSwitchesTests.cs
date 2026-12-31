@@ -47,7 +47,8 @@ namespace RetroCore.Machines.AppleII.Tests
                 Assert.That(sw.SlotC3Rom, Is.False);
                 Assert.That(sw.LcBank2, Is.True);    // bank 2 selected on power-up
                 Assert.That(sw.LcReadRam, Is.False); // reads from ROM
-                Assert.That(sw.LcWriteRam, Is.False);
+                // Written to at once: Apple IIe Technical Reference Manual, page 81.
+                Assert.That(sw.LcWriteRam, Is.True);
                 Assert.That(sw.An2, Is.False);
                 Assert.That(sw.An3, Is.False);
             });
@@ -119,8 +120,54 @@ namespace RetroCore.Machines.AppleII.Tests
             AppleIISoftSwitches sw = New();
             sw.Read(0xC05D); Assert.That(sw.An2, Is.True);
             sw.Read(0xC05C); Assert.That(sw.An2, Is.False);
+            sw.SetCpuCycleSource(() => 0);
+            sw.Write(0xC07F, 0);   // IOUDIS off: the next pair is annunciator 3 and not DHIRES
             sw.Read(0xC05F); Assert.That(sw.An3, Is.True);
             sw.Read(0xC05E); Assert.That(sw.An3, Is.False);
+        }
+
+        /// <summary>
+        /// The switches of double high resolution (Apple IIe Technical Reference Manual, page 29): $C07E and $C07F
+        /// written to turn IOUDIS on and off, and read they give IOUDIS (1 = off) and DHIRES (1 = on) in
+        /// bit 7. $C05E and $C05F work DHIRES only while IOUDIS is on.
+        /// </summary>
+        [Test]
+        public void IIe_DoubleHighResSwitches_AreReadAtC07EAndC07F()
+        {
+            AppleIISoftSwitches sw = New();
+            sw.SetCpuCycleSource(() => 0);
+            Assert.That(sw.Read(0xC07E), Is.Zero, "the firmware normally leaves IOUDIS on");
+
+            sw.Read(0xC05E);
+            Assert.That(sw.Read(0xC07F), Is.EqualTo(0x80), "DHIRES on");
+            Assert.That(sw.PeekByte(0xC07F), Is.EqualTo(0x80), "for the debugger");
+            sw.Write(0xC05F, 0);
+            Assert.That(sw.Read(0xC07F), Is.Zero, "DHIRES off");
+
+            sw.Write(0xC07F, 0);
+            Assert.That(sw.Read(0xC07E), Is.EqualTo(0x80), "IOUDIS off");
+            sw.Read(0xC05E);
+            Assert.That(sw.Read(0xC07F), Is.Zero, "DHIRES is out of reach");
+            Assert.That(sw.DoubleHighRes, Is.False);
+
+            sw.Write(0xC07E, 0);
+            sw.Read(0xC05E);
+            Assert.That(sw.Read(0xC07E), Is.Zero, "IOUDIS on again");
+            Assert.That(sw.DoubleHighRes, Is.True);
+            sw.Reset();
+            Assert.That(sw.DoubleHighRes, Is.False, "after a reset");
+        }
+
+        /// <summary>A ][ has annunciator 3 at these addresses and nothing to read at $C07E.</summary>
+        [Test]
+        public void II_HasNoDoubleHighResSwitches()
+        {
+            AppleIISoftSwitches sw = new AppleIISoftSwitches { IIeMemoryManagement = false };
+            sw.SetCpuCycleSource(() => 0);
+            sw.Read(0xC05E);
+            sw.Write(0xC07F, 0);
+            Assert.That(sw.Read(0xC07E) | sw.Read(0xC07F), Is.Zero);
+            Assert.That(sw.DoubleHighRes, Is.False);
         }
 
         // ── $C08x Language-Card state machine ───────────────────────────────────
@@ -139,6 +186,7 @@ namespace RetroCore.Machines.AppleII.Tests
         public void LanguageCard_WriteEnable_NeedsTwoReads()
         {
             AppleIISoftSwitches sw = New();
+            sw.Read(0xC082);   // x=2: write off
             sw.Read(0xC081);   // x=1: read ROM, arm write (1st read)
             Assert.That(sw.LcWriteRam, Is.False, "one read does not arm write");
             sw.Read(0xC081);   // 2nd read → write enabled
@@ -150,9 +198,31 @@ namespace RetroCore.Machines.AppleII.Tests
         public void LanguageCard_Write_ResetsWriteArm()
         {
             AppleIISoftSwitches sw = New();
+            sw.Read(0xC082);            // write off
             sw.Read(0xC081);            // arm (1st)
             sw.Write(0xC081, 0);        // a WRITE access resets the arm
             sw.Read(0xC081);            // counts as 1st again
+            Assert.That(sw.LcWriteRam, Is.False);
+        }
+
+        /// <summary>
+        /// A write to $C081 with the RAM open for writing leaves it open; only an even address closes it (Sather,
+        /// "Understanding the Apple II", chapter 5: "write access to an odd address in the $C08X range controls the
+        /// READ ENABLE flip-flop without affecting the state of the WRITE ENABLE' flip-flop").
+        /// </summary>
+        [Test]
+        public void LanguageCard_AWriteToAnOddAddress_LeavesTheRamOpenForWriting()
+        {
+            AppleIISoftSwitches sw = New();
+            sw.Read(0xC083);
+            sw.Read(0xC083);
+            Assert.That(sw.LcWriteRam, Is.True);
+
+            sw.Write(0xC081, 0);
+
+            Assert.That(sw.LcReadRam, Is.False);
+            Assert.That(sw.LcWriteRam, Is.True);
+            sw.Write(0xC080, 0);
             Assert.That(sw.LcWriteRam, Is.False);
         }
 
@@ -184,6 +254,25 @@ namespace RetroCore.Machines.AppleII.Tests
             Assert.That(sw.LcBank2, Is.False);
             Assert.That(sw.LcReadRam, Is.True);
             Assert.That(sw.LcWriteRam, Is.True);
+        }
+
+        /// <summary>
+        /// "When you turn power on or reset the Apple IIe, it initializes the bank switches for reading the ROM and
+        /// writing the RAM, using the second bank of RAM. Note that this is different from the reset on the
+        /// Apple II Plus, which didn't affect the bank-switched memory" (Technical Reference Manual, page 81).
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void LanguageCard_Reset_SetsTheSwitchesOnTheIIeOnly(bool iie)
+        {
+            AppleIISoftSwitches sw = new AppleIISoftSwitches { IIeMemoryManagement = iie };
+            sw.Read(0xC088);   // read RAM, bank 1, write off
+
+            sw.Reset();
+
+            Assert.That(sw.LcReadRam, Is.EqualTo(!iie), "read RAM");
+            Assert.That(sw.LcBank2, Is.EqualTo(iie), "bank 2");
+            Assert.That(sw.LcWriteRam, Is.EqualTo(iie), "write RAM");
         }
 
         // ── IIe-memory-management gate (off on the ][ / ][+) ────────────────────

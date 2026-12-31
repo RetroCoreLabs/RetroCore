@@ -14,10 +14,20 @@
     <ProjectReference Include="..\..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
     <ProjectReference Include="..\..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
     <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.MOS6502\src\RetroCore.CPU.MOS6502.csproj" />
+    <!-- The processor of the SoftCard. -->
+    <ProjectReference Include="..\..\..\..\CPU\RetroCore.CPU.Z80\src\RetroCore.CPU.Z80.csproj" />
     <ProjectReference Include="..\..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
     <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
     <ProjectReference Include="..\..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
     <ProjectReference Include="..\..\..\..\Core\RetroCore.Chips.Base\src\RetroCore.Chips.Base.csproj" />
+    <!-- The chips of the cards. -->
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.MOS\src\RetroCore.Chips.MOS.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.GeneralInstruments\src\RetroCore.Chips.GeneralInstruments.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Motorola\src\RetroCore.Chips.Motorola.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Ncr\src\RetroCore.Chips.Ncr.csproj" />
+    <ProjectReference Include="..\..\..\..\Chips\RetroCore.Chips.Apple\src\RetroCore.Chips.Apple.csproj" />
+    <ProjectReference Include="..\..\..\..\Buses\RetroCore.Buses.SCSI\src\RetroCore.Buses.SCSI.csproj" />
+    <ProjectReference Include="..\..\..\..\Devices\RetroCore.Devices.SCSI\src\RetroCore.Devices.SCSI.csproj" />
     <!-- Authored on-screen keyboard layout for the Apple family (latch keyboard, no matrix). -->
     <ProjectReference Include="..\..\..\..\UI\RetroCore.Keyboards.Apple\src\RetroCore.Keyboards.Apple.csproj" />
   </ItemGroup>

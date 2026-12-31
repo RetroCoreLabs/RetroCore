@@ -9,7 +9,7 @@ files are on the [Asimov archive](https://mirrors.apple2.org.za/ftp.apple.asimov
 which ROM.
 
 <!--=roms-->
-The program shows the file names, the sizes and the MD5 sums here. In the console: `machine.help appleii start`.
+The program shows the file names, the sizes and the MD5 sums here. In the console: `machine.help appleiiplus start`.
 <!--/-->
 
 The floppy drive needs two more files in the same folder, 256 bytes each:
@@ -19,13 +19,13 @@ The floppy drive needs two more files in the same folder, 256 bytes each:
 
 ## Start the machine
 
-Choose "<!--=name-->Apple II<!--/-->" in the machine list and press Start. In the console:
-<!--=start-->`machine.start appleii`<!--/-->.
+Choose "<!--=name-->Apple ][+<!--/-->" in the machine list and press Start. In the console:
+<!--=start-->`machine.start appleiiplus`<!--/-->.
 
 <!--only: appleii-original-->
 This model starts in the monitor, with the `*` sign. Ctrl+B and Enter start BASIC.
 <!--end-->
-<!--only: appleii, appleiiplus, appleii-jplus, appleii-clone, appleiie, appleiie-enhanced-->
+<!--only: appleiiplus, appleii-jplus, appleii-clone, appleiie, appleiie-enhanced-->
 BASIC is ready at once, with the `]` sign.
 <!--end-->
 
@@ -34,11 +34,23 @@ BASIC is ready at once, with the `]` sign.
 The option "monitor" in the settings of the machine: a colour monitor, or one that is black and white, green or amber. Text in
 80 columns is easiest to read on the last three.
 
+<!--only: appleii-original-->
+## The board
+
+The option "board" in the settings of the machine: revision 1, or revision 0, the first one. Revision 0 has four colours in high
+resolution (black, white, violet and green), and all its text has violet and green edges.
+<!--end-->
+
 ## Keys
 
 | Apple | PC |
 |---|---|
 | Open Apple | left Alt |
 | Solid Apple | right Alt |
+| Reset on a ][, ][+ and J-Plus | Pause/Break |
+| Reset on an //e and the clone | Ctrl + Pause/Break |
+
+Reset keeps the program in memory. On an //e, Reset with Open Apple held starts the machine again from the beginning, as
+"Power cycle" does. The on-screen keyboard has the Reset key too.
 
 A game pad is the joystick. "Key joystick" in the toolbar makes one of the keyboard.

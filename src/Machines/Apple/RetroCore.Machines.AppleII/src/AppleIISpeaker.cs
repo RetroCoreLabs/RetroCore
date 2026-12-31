@@ -17,14 +17,10 @@ namespace RetroCore.Machines.AppleII
     /// <c>BELL</c> routine at <c>$FBDD</c> drives it ~500 times over ~100 ms
     /// to produce a ~1 kHz tone (CTRL-G or <c>PRINT CHR$(7)</c>).
     ///
-    /// <para><b>Emulation model.</b> The chip maintains a single-bit cone
-    /// state. <see cref="Click"/> (invoked from the soft-switch handler)
-    /// flips the bit. <see cref="EmitSample"/> is called at the audio
-    /// sample rate (by the scheduler) and pushes the current bit to the
-    /// mixer as a mono sample in the range <c>[-0.5, +0.5]</c>. This is a
-    /// naive square-wave model — no filtering, no cycle-exact pulse shaping
-    /// — but it matches the 1-bit hardware well enough that the bell,
-    /// Lemonade Stand SFX, and typical games sound right.</para>
+    /// <para>A sound sample is the mean position of the cone since the sample before it, so a pulse that is
+    /// shorter than a sample is heard as loud as it is long. The speaker hangs on a capacitor (Apple IIe
+    /// Technical Reference Manual, page 189: the signal is "AC coupled"), so a cone that stays where it is
+    /// goes silent.</para>
     /// </summary>
     public sealed class AppleIISpeaker : IChip, ISoundChip, ISchedulableDevice
     {
@@ -36,13 +32,16 @@ namespace RetroCore.Machines.AppleII
         private bool _cone;   // false = -Amplitude, true = +Amplitude.
         private long _clickCount;
 
-        // Emission model — see comment on EmitSample. We don't push the cone
-        // DC level directly because modern audio drivers HP-filter DC to
-        // silence; instead we track how many clicks happened since the last
-        // emit and push the *edge count* as a signed impulse. This gives an
-        // audible square-wave during BELL runs and silence when idle.
-        private int _pendingClickDelta;
-        private float _lastEmittedLevel;
+        // What the capacitor leaves of a steady level from one sample to the next: 1/2000 less, so half of it
+        // is gone after 31 ms at 44.1 kHz. The value of the capacitor is not in the manual.
+        private const float Decay = 0.9995f;
+
+        private System.Func<long>? _cpuCycles;
+        private long _sampleStart;           // the cycle of the last sample
+        private long _levelStart;            // the cycle from which _levelTime has not been counted
+        private double _levelTime;           // the position of the cone times cycles, since the last sample
+        private float _lastMean = -Amplitude;
+        private float _output;
 
         /// <summary>True while the speaker cone is in the "up" position — visible for tests / diagnostics.</summary>
         public bool ConeUp => _cone;
@@ -65,6 +64,10 @@ namespace RetroCore.Machines.AppleII
         public void Reset()
         {
             _cone = false;
+            _levelTime = 0;
+            _sampleStart = _levelStart = Now();
+            _lastMean = -Amplitude;
+            _output = 0f;
         }
 
         // ── ISoundChip ───────────────────────────────────────────────────────
@@ -85,9 +88,9 @@ namespace RetroCore.Machines.AppleII
         public int Render(float[] buffer, int offset, int length)
         {
             // Pull fallback — the push path (<see cref="EmitSample"/>) is the
-            // normal one; this fills silence if the mixer pulls without
-            // enough pushed samples.
-            float v = _cone ? Amplitude : -Amplitude;
+            // normal one; this goes on with the last sample if the mixer pulls
+            // without enough pushed samples.
+            float v = _output;
             for (int i = 0; i < length; i++)
             {
                 buffer[offset + i * 2] = v;
@@ -113,43 +116,47 @@ namespace RetroCore.Machines.AppleII
         /// <summary>Toggle the cone. Invoked once per CPU access to <c>$C030</c> (read or write — the real silicon doesn't distinguish).</summary>
         public void Click()
         {
+            CountLevel(Now());
             _cone = !_cone;
             _clickCount++;
-            _pendingClickDelta++;
+        }
+
+        /// <summary>Sets where the speaker reads the time from. Without it every sample takes the cone as it is.</summary>
+        /// <param name="cycles">Gives the time in CPU cycles.</param>
+        public void SetCpuCycleSource(System.Func<long> cycles)
+        {
+            _cpuCycles = cycles;
+            _sampleStart = _levelStart = cycles();
+        }
+
+        private long Now() => _cpuCycles != null ? _cpuCycles() : 0;
+
+        private float Level => _cone ? Amplitude : -Amplitude;
+
+        // Adds the time the cone has stood where it is.
+        private void CountLevel(long now)
+        {
+            _levelTime += (double)Level * (now - _levelStart);
+            _levelStart = now;
         }
 
         /// <summary>
-        /// Push one audio sample to the mixer. Emission model:
-        /// <list type="bullet">
-        ///   <item><description>If one or more clicks happened since the previous emit, push a sample reflecting the NEW cone state and decay the pending counter.</description></item>
-        ///   <item><description>If no clicks happened, push a sample that decays exponentially back toward zero.</description></item>
-        /// </list>
-        /// <para>This produces an audible square wave while <c>$C030</c> is
-        /// being toggled (BELL, game SFX, Moebius FX etc.) and clean silence
-        /// when the CPU stops accessing the speaker — which is what the
-        /// real hardware sounds like after audio-driver AC-coupling removes
-        /// the DC offset.</para>
+        /// Gives the mixer one sample: the mean position of the cone since the last one, behind the capacitor.
         /// </summary>
         public void EmitSample()
         {
-            if (!IsEnabled || _state.Muted) return;
-            ISoundMixer? mixer = _state.Mixer;
-            if (mixer == null) return;
+            long now = Now();
+            CountLevel(now);
+            float mean = now > _sampleStart ? (float)(_levelTime / (now - _sampleStart)) : Level;
+            _sampleStart = now;
+            _levelTime = 0;
 
-            float target;
-            if (_pendingClickDelta > 0)
-            {
-                target = _cone ? Amplitude : -Amplitude;
-                _pendingClickDelta = 0;
-            }
-            else
-            {
-                // Decay toward zero (~1-second time constant at 44.1 kHz).
-                target = _lastEmittedLevel * 0.9995f;
-                if (System.Math.Abs(target) < 0.0005f) target = 0f;
-            }
-            _lastEmittedLevel = target;
-            mixer.PushSample(this, target);
+            _output = (_output * Decay) + (mean - _lastMean);
+            _lastMean = mean;
+            if (System.Math.Abs(_output) < 0.0005f) _output = 0f;
+
+            if (!IsEnabled || _state.Muted) return;
+            _state.Mixer?.PushSample(this, _output);
         }
     }
 }

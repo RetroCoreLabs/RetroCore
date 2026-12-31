@@ -680,7 +680,7 @@ namespace RetroCore.Desktop.Hosting
         /// Runs a CLI command line through the same dispatcher the menus and console use.
         /// </summary>
         /// <param name="commandLine">
-        /// The command text, for example <c>machine.start appleii</c>.
+        /// The command text, for example <c>machine.start appleiiplus</c>.
         /// </param>
         /// <returns>
         /// <c>true</c> when the command succeeded; <c>false</c> when it reported an error.
@@ -740,7 +740,7 @@ namespace RetroCore.Desktop.Hosting
         /// Boots a machine by its catalogue id (equivalent to typing <c>machine.start &lt;id&gt;</c>).
         /// </summary>
         /// <param name="machineId">
-        /// The <c>[Machine]</c> id, for example <c>appleii</c> or <c>dragon</c>.
+        /// The <c>[Machine]</c> id, for example <c>appleiiplus</c> or <c>dragon</c>.
         /// </param>
         /// <returns>
         /// <c>true</c> when the machine attached/switched successfully; otherwise <c>false</c>.
@@ -871,7 +871,7 @@ namespace RetroCore.Desktop.Hosting
         /// <see cref="RunPreparedMachine"/>.
         /// </remarks>
         /// <param name="machineId">
-        /// The <c>[Machine]</c> id, for example <c>appleii</c>.
+        /// The <c>[Machine]</c> id, for example <c>appleiiplus</c>.
         /// </param>
         /// <returns>
         /// <c>true</c> when the machine attached; otherwise <c>false</c>.

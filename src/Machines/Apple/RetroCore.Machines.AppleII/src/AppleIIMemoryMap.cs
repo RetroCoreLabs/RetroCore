@@ -157,8 +157,14 @@ namespace RetroCore.Machines.AppleII
         /// <inheritdoc/>
         public ushort MemoryType { get => _memoryType; set => _memoryType = value; }
 
-        /// <summary>Zero all RAM arrays; leave ROM contents untouched. Invoked by <see cref="AppleIIMachine.Reset"/>.</summary>
-        public void Reset()
+        /// <summary>
+        /// The RESET line: the ROM space at $C800 is free again. Memory keeps what it holds, so BASIC finds its
+        /// program after the RESET key (Apple IIe Technical Reference Manual, page 92).
+        /// </summary>
+        public void Reset() => _internalExpansionRom = false;
+
+        /// <summary>Power off: all memory is lost. The ROMs stay.</summary>
+        public void PowerOff()
         {
             Array.Clear(_mainRam);
             Array.Clear(_auxRam);
@@ -168,7 +174,6 @@ namespace RetroCore.Machines.AppleII
             Array.Clear(_lcAuxBank1);
             Array.Clear(_lcAuxBank2);
             Array.Clear(_lcAuxShared);
-            _internalExpansionRom = false;
         }
 
         /// <summary>
@@ -211,6 +216,9 @@ namespace RetroCore.Machines.AppleII
         {
             if (address < 0xC000)
             {
+                // The text pages $0400-$0BFF and the high-resolution pages $2000-$5FFF: what the beam has
+                // passed stays as it was.
+                if (address - 0x0400 < 0x0800 || address - 0x2000 < 0x4000) _sw.DisplayChanging?.Invoke();
                 ReadRamBank(address, writing: true)[address] = value;
                 return;
             }
@@ -223,8 +231,9 @@ namespace RetroCore.Machines.AppleII
 
             if (address <= 0xCFFF)
             {
-                // The ROM takes no data, but the address alone switches $C800-$CFFF: the 80-column
-                // firmware itself lets the other cards go with STA $CFFF.
+                // A ROM takes no data, but the address alone switches $C800-$CFFF: the 80-column
+                // firmware itself lets the other cards go with STA $CFFF. A card can have registers there.
+                if (!ServesInternalRom(address)) SlotManager?.WriteRom(address, value);
                 SelectExpansionRom(address);
                 return;
             }
@@ -277,7 +286,8 @@ namespace RetroCore.Machines.AppleII
             else if (SlotManager != null)
             {
                 // Slot space ($C100-$CFFF): the installed cards.
-                value = peek ? SlotManager.PeekRom(address) : SlotManager.ReadRom(address);
+                byte openBus = _sw.ByteOnTheBus();
+                value = peek ? SlotManager.PeekRom(address, openBus) : SlotManager.ReadRom(address, openBus);
             }
             else
             {

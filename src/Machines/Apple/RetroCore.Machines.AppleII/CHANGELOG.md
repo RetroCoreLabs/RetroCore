@@ -6,6 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added
+
+- Programs can write on a floppy. The card's own sequencer makes the bits, and each time a program is done writing the track goes
+  into the file: the sectors of a `.dsk`, `.do` or `.po` file, the bits and the checksum of a `.woz` file. A floppy put in
+  read-only is write protected (`AppleIIDiskWriteTests`).
+- Cards for the slots, chosen with the options `slot1` to `slot5` and `slot7`. The first one is the Mockingboard A: two sound
+  chips, left and right (`MockingboardTests`). A card can answer on its page `$Cn00` and at `$C800`, has a clock and the
+  interrupt line.
+- The SoftCard: a Z80 that takes the bus from the 6502 and runs CP/M (`SoftCardTests`). The debugger sees both processors.
+- The TimeMaster II H.O. clock card: ProDOS writes date and time to the files it saves (`TimeMasterCardTests`).
+- The AppleMouse II card: the mouse of the computer moves the one of the Apple II (`MouseCardTests`).
+- The Apple II SCSI Card for slot 7: hard disk files that ProDOS starts from and writes to (`AppleIIScsiCardTests`).
+- The Videoterm of Videx, 80 columns for slot 3 of the ][, ][+ and J-Plus (`VideotermCardTests`).
+- The Super Serial Card for slot 1 and slot 2, with a printer, a terminal or a modem on it (`SuperSerialCardTests`).
+- The second Disk II drive. Only the selected drive turns, moves its head, reads and writes.
+- `SAVE` records on tape: a new or empty `.wav` file is a blank one.
+
+### Removed
+
+- The machine `appleii`: it was an Apple ][+ under another name. Use `appleiiplus`; the first model is `appleii-original`.
+
 ### Changed
 
 - Sector images (`.dsk`, `.do`, `.po`) are now read through the real P6 sequencer too: on mount
@@ -14,8 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   them like a `.woz` disk. The byte shortcut that handed the boot code ready-made bytes is gone
   (`ReadNibble` deleted), and the sequencer now also runs with the drive empty. So every disk
   needs the P6 dump in the ROMs folder; without it a mount is refused with a plain message, and a
-  card built without it holds no disk. Every disk is mounted write protected (writing is not
-  modelled). `DiskIICard.MountDisk` lost its unused read-only parameter, and `CanReadWoz` is now
+  card built without it holds no disk. `DiskIICard.MountDisk` lost its unused read-only parameter, and `CanReadWoz` is now
   `HasSequencerRom`. Tests: `DiskIICardTests` reads through the real sequencer (the motor-off
   test now checks that no bytes come off a still disk); new
   `SectorImageTrack_HeadDownMidByte_FallsIntoStepWithinOneTurn`,
@@ -23,6 +43,62 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   `MountDisk_WithoutTheSequencerPROM_IsRefused`.
 
 ### Fixed
+
+- A card with nothing at `$C800`, or an empty slot, no longer takes that space away from the card that has it.
+- `appleii-original` can be the first board, revision 0 (option `board`): four colours in high resolution and coloured edges on text.
+- A write to an odd address of the language card (`$C081`, `$C083`) leaves its RAM open for writing, and the card of a ][+ starts open
+  for writing, as a //e does.
+- A read that nothing answers gives the byte the display has just read, not 0, so programs that find the beam that way work. The
+  same for the bits a button, a paddle or the tape input does not drive. On a //e the low bits of `$C010-$C01F` are the character
+  of the keyboard.
+- The picture is made as the beam goes over the screen, not all at once at the end: a switch or a byte changed in the middle of a
+  picture changes the rest of it only (`AppleIIBeamTests`).
+- The four lines of text under graphics have purple and green edges on a colour monitor.
+- The disk controller, the paddles, the tape input and the soft switches are read and written in the right cycle of an
+  instruction. They were reached at its start, up to three cycles early for LDA and STA and more for INC. The CPU now
+  tells the scheduler its clocks before each access (`CpuMOS6502.AttachAccessClock`).
+- The disk head stops on quarter tracks: two neighbouring magnets hold it half way between them. Disks that keep data
+  there can now be read. Test: `TwoMagnetsTogether_HoldTheHeadOnAQuarterTrack`.
+
+- The speaker sounds right for pulses shorter than a sound sample: a sample is the mean position of the cone, not its last one.
+  Two clicks in one sample cancelled each other, so played-back speech and music came out as noise. Test:
+  `TwoClicksInOneSample_MakeAPulseOfTheirLength`.
+
+- The IIe models and the clone have the switch IOUDIS (`$C07E`, `$C07F`), and a program can read it and DHIRES there. Double high
+  resolution is off after a reset. New `AppleIISoftSwitches.DoubleHighRes`. Test:
+  `IIe_DoubleHighResSwitches_AreReadAtC07EAndC07F`.
+
+- Control works with every key it works with on the real keyboards: `@ [ ] \ ^ _` give their control codes on the IIe models and
+  the clone, Shift with N, M and P does on the ][. It worked with the letters only. When the keys are taken as keys and not as
+  text, the symbol keys now work too. Tests: `IIe_Control_GivesTheControlCodes`, `II_ShiftAndControl_FollowItsTable`.
+
+- Bit 7 of `$C010` ("any key down") goes back to 0. It stayed on after typed and pasted text, went off when one of two keys was
+  let go, and came on for keys the Apple does not have. It is there on the IIe models and the clone only. Tests:
+  `AnyKeyDown_IsSetWhileAKeyIsDown`, `AnyKeyDown_EndsAfterATypedCharacter`.
+
+- On the ][, ][+ and J-Plus the keyboard answers at `$C000-$C00F`, its strobe at `$C010-$C01F` and the speaker at
+  `$C030-$C03F`, as the board selects them; only the first address of each worked. The game inputs are at `$C068-$C06F` a second
+  time on every model. Tests: `II_EveryAddressOfAGroup_DoesTheSame`, `GameInputs_AreThereTwice`.
+
+- The //e that is not enhanced takes its own ROM, `apple2eu.rom`. No name of it was in the list, so it ran with the ROM of the
+  enhanced one, which stays the second choice. Test: `IIe_StartsWithItsOwnRom`.
+
+- The character ROM of the ][ and ][+ (341-0036) is read the right way round. Every file was taken for a ROM of the //e, so the
+  letters came out mirrored and black on white. `LoadCharacterRom` now knows both kinds. Test:
+  `CharacterRom_OfEitherKind_IsReadTheRightWayRound`.
+
+- A reset of the IIe models and the clone leaves the memory at `$D000-$FFFF` ready to be written to, bank 2, with the ROM read.
+  On the others it does not touch the switches of the language card, so a program there gets control back. Tests:
+  `LanguageCard_Reset_SetsTheSwitchesOnTheIIeOnly`, `ResetVector_ComesFromTheLanguageCardOnTheIIPlus`.
+
+- A floppy can be changed while the program runs. Every mount reset the machine and emptied its memory. Now only the first one
+  switches the machine off and on, which puts the Disk II card in slot 6 and starts from the floppy. A reset also leaves the
+  head of the drive where it is. Tests: `ChangingTheFloppy_LeavesTheProgramAlone`, `Reset_LeavesTheDriveHeadWhereItIs`.
+
+- The RESET key works, and a reset keeps what is in memory. `Reset()` cleared all RAM, so a BASIC program was lost, and the key
+  was not there. It is Pause/Break on the PC and RESET on the on-screen keyboard; the IIe models and the clone take it with
+  Control held, as their hardware does. `ColdReset()` is the power switch and empties the memory. New
+  `AppleIIMemoryMap.PowerOff`. Tests: `AppleIIResetTests`.
 
 - The display shows graphics. Until now it drew the text page in every mode, so a program that used GR, HGR or HGR2 ran with
   text on the screen. Low resolution, high resolution, mixed mode and page 2 are drawn on every model; 80-column text and

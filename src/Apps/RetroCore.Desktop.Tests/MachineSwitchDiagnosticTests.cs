@@ -84,7 +84,7 @@ namespace RetroCore.Desktop.Tests
                 }
             };
 
-            Assert.That(host.BootMachine("appleii"), Is.True, "Apple II failed to start");
+            Assert.That(host.BootMachine("appleiiplus"), Is.True, "Apple II failed to start");
             Assert.That(host.BootMachine("atarist"), Is.True, "switch to Atari ST failed");
             Assert.That(host.Engine.CurrentMachine, Is.InstanceOf<RetroCore.Machines.AtariST.AtariSTMachine>());
 

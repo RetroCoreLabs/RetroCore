@@ -133,7 +133,7 @@ namespace RetroCore.Desktop.Tests
             InputEventQueue queue = new InputEventQueue(16);
             KeyboardRouter router = new KeyboardRouter(queue, () => true);
 
-            bool consumed = router.KeyDown(Key.Cancel, shift: false, ctrlOrAlt: false);
+            bool consumed = router.KeyDown(Key.Print, shift: false, ctrlOrAlt: false);
 
             Assert.That(consumed, Is.False);
             Assert.That(queue.TryDequeue(out _), Is.False);
