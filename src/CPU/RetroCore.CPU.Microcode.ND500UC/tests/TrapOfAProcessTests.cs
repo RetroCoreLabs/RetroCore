@@ -1,0 +1,244 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System;
+using NUnit.Framework;
+
+namespace RetroCore.CPU.Microcode.ND500UC.Tests
+{
+    /// <summary>
+    /// Traps of a process that the ND-100 starts, with paging of the data on: which number the ND-100 gets, or what the handler sees.
+    /// </summary>
+    /// <remarks>
+    /// The process has no capability for data segment 0; everything it uses is in segment 1. Instructions are not paged. A program and a handler end in an instruction code that
+    /// does not exist (trap 33), so the place where the process stops tells which of them ran.
+    /// </remarks>
+    [TestFixture]
+    [Parallelizable(ParallelScope.Children)]
+    public sealed class TrapOfAProcessTests
+    {
+        private const int IdleLow = 0x120C;                 // 011014B
+        private const int IdleHigh = 0x1211;                // 011021B
+        private const uint Message = 0x40;
+        private const ushort X5Cpu = 2;
+        private const uint Context = (X5Cpu + 1) * 0x100;
+        private const uint Program = 0x600;
+        private const uint Handler = 0x700;
+        private const uint Segment = 0x08000000;            // data segment 1
+        private const uint Frame = Segment + 0x2000;
+        private const uint TrapHandlers = Segment + 0x2800;
+
+        private const uint IndexPage = 1;
+        private const uint CapabilityPage = 2;
+        private const uint PhysicalSegment = 3;
+        private const uint Moved = 8;
+
+        // Runs the process until it stops. Gives the number of the trap that the ND-100 gets and P.
+        private static (uint Number, uint P) Run(byte[] program, byte[] handler, int number, uint enable1, uint enable2, uint status, uint capabilityOfSegment0, out CpuND500UC cpu)
+        {
+            cpu = new CpuND500UC(TestImage.LoadStore());
+            cpu.Reset();
+            Nd3022Model card = new Nd3022Model();
+            cpu.IoSink = card;
+            Assert.That(cpu.RunUntil(IdleLow, IdleHigh, 200), Is.True, "the microprogram did not reach IDLE");
+            cpu.Run(10);
+            ArrayMicroMemory memory = new ArrayMicroMemory(64 * 1024);
+            cpu.Memory = memory;
+
+            memory.Write(1 * 2, 2, CapabilityPage);
+            memory.Write(PhysicalSegment * 2, 2, 0x4000 | IndexPage);
+            memory.Write(CapabilityPage * 2048 + 64, 2, capabilityOfSegment0);
+            memory.Write(CapabilityPage * 2048 + 66, 2, 0x8000 | PhysicalSegment);
+            for (uint page = 0; page < 8; page++)
+            {
+                memory.Write(IndexPage * 2048 + page * 2, 2, page + Moved);
+            }
+
+            memory.Write(Context, 4, Program);
+            memory.Write(Context + 2 * 4, 4, Frame);        // B
+            memory.Write(Context + 16 * 4, 4, status);      // S1
+            memory.Write(Context + 18 * 4, 4, (MmsChannel.ProccPon << 16) | 1);
+            memory.Write(Context + 19 * 4, 4, Frame + 0x400);
+            memory.Write(Context + 22 * 4, 4, TrapHandlers);
+            memory.Write(Context + 29 * 4, 4, enable1);
+            memory.Write(Context + 30 * 4, 4, enable2);
+            memory.Write(Moved * 2048 + (TrapHandlers & 0xFFFF) + (uint)number * 4, 4, Handler);
+            program.CopyTo(memory.Bytes, (int)Program);
+            handler.CopyTo(memory.Bytes, (int)Handler);
+
+            ushort[] m = card.Nd100Memory;
+            m[Message] = 0xFFFF;
+            m[Message + 1] = 0xFFFF;
+            m[Message + 2] = 1;
+            m[Message + 4] = X5Cpu;
+            m[Message + 6] = 0x13;                          // 23B, start
+            card.Activate(Message);
+            cpu.Regs.S2 = 1u << 5;
+            for (int left = 20; cpu.State.Mpc != 0xF78; left--)
+            {
+                Assert.That(left, Is.Positive, "the message was not taken");
+                cpu.Tick();
+            }
+
+            Assert.That(cpu.RunUntil(IdleLow, IdleHigh, 60000), Is.True, $"stands at {Convert.ToString(cpu.State.Mpc, 8)}B");
+            return (m[Message + 14], ((uint)m[Message + 12] << 16) | m[Message + 13]);
+        }
+
+        private static uint InTheFrame(CpuND500UC cpu, uint offset)
+        {
+            return cpu.Memory!.Read(Moved * 2048 + (TrapHandlers & 0xFFFF) + 0x100 + offset, 4);
+        }
+
+        /// <summary>
+        /// Address zero (trap 24) and a segment without a capability (trap 36): the protect violation is the one that is reported, also when trap 24 is enabled. The status bit for
+        /// address zero stays on. With a capability, address zero goes to the handler, or on to the next instruction when it is not enabled.
+        /// </summary>
+        /// <param name="capability">
+        /// True when the process has a capability for segment 0.
+        /// </param>
+        /// <param name="enabled">
+        /// True when trap 24 is enabled.
+        /// </param>
+        /// <param name="address">
+        /// The address that the program reads.
+        /// </param>
+        /// <param name="number">
+        /// The trap that the ND-100 gets.
+        /// </param>
+        /// <param name="place">
+        /// Where the process stopped.
+        /// </param>
+        /// <param name="zero">
+        /// True when the status bit for address zero is on at the end.
+        /// </param>
+        [TestCase(false, false, 0u, 36u, Program, true)]
+        [TestCase(false, true, 0u, 36u, Program, true)]
+        [TestCase(false, true, 4u, 36u, Program, false)]
+        [TestCase(true, false, 0u, 33u, Program + 6, true)]
+        [TestCase(true, true, 0u, 33u, Handler + 3, false)]
+        [TestCase(true, true, 4u, 33u, Program + 6, false)]
+        [TestCase(false, true, Segment, 33u, Program + 6, false)]
+        public void AddressZeroWithoutACapability(bool capability, bool enabled, uint address, uint number, uint place, bool zero)
+        {
+            const uint AddressZero = (uint)S1Status.AddressZeroAccess;
+            byte[] program = [0x0C, 0xC4, (byte)(address >> 24), 0, 0, (byte)address, 0];
+            (uint Number, uint P) end = Run(program, [0xBC, 0x10, 0x20, 0x00], 24, enabled ? AddressZero : 0, 0, 0, capability ? 0x8000u | PhysicalSegment : 0, out CpuND500UC cpu);
+            Assert.That((end.Number, end.P, (cpu.Regs.S1 & AddressZero) != 0), Is.EqualTo((number, place, zero)));
+        }
+
+        /// <summary>
+        /// A handler has to begin with ENTT. Another entry instruction is an illegal instruction sequence (trap 35); when 35 is enabled the report is trap handler missing (37), 011617B.
+        /// </summary>
+        /// <param name="handler">
+        /// The first bytes of the handler.
+        /// </param>
+        /// <param name="sequenceEnabled">
+        /// True when trap 35 is enabled.
+        /// </param>
+        /// <param name="number">
+        /// The trap that the ND-100 gets.
+        /// </param>
+        /// <param name="place">
+        /// Where the process stopped: the trapping instruction, or the end of the handler.
+        /// </param>
+        [TestCase(new byte[] { 0xBC, 0x10, 0x20, 0x00 }, false, 33u, Handler + 3, TestName = "FirstInstructionOfAHandler_ENTT")]
+        [TestCase(new byte[] { 0xBC, 0x10, 0x20, 0x00 }, true, 33u, Handler + 3, TestName = "FirstInstructionOfAHandler_ENTT_35Enabled")]
+        [TestCase(new byte[] { 0xB8, 0x14, 0x00 }, false, 35u, Program + 12, TestName = "FirstInstructionOfAHandler_ENTS")]
+        [TestCase(new byte[] { 0xB8, 0x14, 0x00 }, true, 37u, Program + 12, TestName = "FirstInstructionOfAHandler_ENTS_35Enabled")]
+        [TestCase(new byte[] { 0x9C, 0x00 }, false, 35u, Program + 12, TestName = "FirstInstructionOfAHandler_ENTD")]
+        [TestCase(new byte[] { 0x9C, 0x00 }, true, 37u, Program + 12, TestName = "FirstInstructionOfAHandler_ENTD_35Enabled")]
+        public void FirstInstructionOfAHandler(byte[] handler, bool sequenceEnabled, uint number, uint place)
+        {
+            // W1 := largest number, W1 + largest number: overflow, trap 9
+            byte[] program = [0x0C, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF, 0x54, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF, 0];
+            (uint Number, uint P) end = Run(program, handler, 9, (uint)S1Status.Overflow, sequenceEnabled ? 1u << 3 : 0, 0, 0, out _);
+            Assert.That(end, Is.EqualTo((number, place)));
+        }
+
+        /// <summary>
+        /// The programmed trap (29) already on in the status when the process starts: taken before the first instruction, which is both the trapping and the restart address.
+        /// </summary>
+        /// <param name="enabled">
+        /// True when trap 29 is enabled.
+        /// </param>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ProgrammedTrapWhenAProcessStarts(bool enabled)
+        {
+            const uint Programmed = (uint)S1Status.ProgrammedTrap;
+            // W1 := 5, W2 := 6
+            (uint Number, uint P) end = Run([0x0C, 0x05, 0x0D, 0x06, 0], [0xBC, 0x10, 0x20, 0x00], 29, enabled ? Programmed : 0, 0, Programmed, 0, out CpuND500UC cpu);
+            uint start = enabled ? Program : 0;
+            Assert.That((end.Number, end.P, cpu.Regs.X[1], (cpu.Regs.S1 & Programmed) != 0, InTheFrame(cpu, 20), InTheFrame(cpu, 24)),
+                Is.EqualTo((33u, enabled ? Handler + 3 : Program + 4, enabled ? 0u : 6u, !enabled, start, start)));
+        }
+
+        /// <summary>
+        /// The time-out of SOLO also stops a program with privilege: the counter (5109 sheet 6, 2E and 2B) counts with the status bit "process switch disabled" alone.
+        /// </summary>
+        /// <param name="privileged">
+        /// True when the program has privilege.
+        /// </param>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TimeOutWithPrivilege(bool privileged)
+        {
+            // SOLO, GO to itself
+            (uint Number, uint P) end = Run([0xFE, 0x00, 0xC0, 0x00], [0], 30, 0, 0, privileged ? (uint)S1Status.PrivilegedInstructionAllowed : 0, 0, out _);
+            Assert.That(end, Is.EqualTo((30u, Program + 2)));
+        }
+
+        /// <summary>
+        /// W1 := DESC(B.8)(R3) counts R3 also when the element is outside the array. With trap 25 enabled the count is taken back before the handler gets the registers.
+        /// </summary>
+        /// <param name="index">
+        /// R3 before the instruction. The array has two elements.
+        /// </param>
+        /// <param name="enabled">
+        /// True when trap 25 is enabled.
+        /// </param>
+        /// <param name="after">
+        /// R3 after the instruction or in the handler.
+        /// </param>
+        /// <param name="value">
+        /// W1 at the end; 26 is what the handler puts there.
+        /// </param>
+        /// <param name="outside">
+        /// True when the status bit of trap 25 is on at the end.
+        /// </param>
+        [TestCase(0u, true, 1u, 0x111u, false)]
+        [TestCase(1u, true, 2u, 0x222u, false)]
+        [TestCase(2u, false, 3u, 0x333u, true)]
+        [TestCase(2u, true, 2u, 26u, false)]
+        [TestCase(3u, true, 3u, 26u, false)]
+        public void CountedIndexOfADescriptor(uint index, bool enabled, uint after, uint value, bool outside)
+        {
+            const uint Range = (uint)S1Status.DescriptorRange;
+            OracleState seed = new OracleState { B = 0x2000, Tos = 0x7000, Tha = 0x3000 };
+            seed.X[2] = index;
+            OracleRunner.MemCell[] memory =
+            [
+                new OracleRunner.MemCell(0x74, 4, enabled ? Range : 0),
+                new OracleRunner.MemCell(0x3000 + 25 * 4, 4, 0x3400),
+                new OracleRunner.MemCell(0x3400, 4, 0xBC10200C),        // ENTT 10,20; W1 := 26; GO itself
+                new OracleRunner.MemCell(0x3404, 4, 0x1AC00000),
+                new OracleRunner.MemCell(0x2008, 4, 2),
+                new OracleRunner.MemCell(0x200C, 4, 0x2100),
+                new OracleRunner.MemCell(0x2100, 4, 0x111),
+                new OracleRunner.MemCell(0x2104, 4, 0x222),
+                new OracleRunner.MemCell(0x2108, 4, 0x333),
+            ];
+            uint status = 0;
+            OracleRunner.MemCell[] check = [new OracleRunner.MemCell(0x3100 + 20, 4, 0), new OracleRunner.MemCell(0x3100 + 48, 4, 0)];
+            OracleState end = OracleRunner.RunMicroOnly([0x0C, 0xF2, 0x42, 0x0F, 0x05, 0x0F, 0x05, 0xC0, 0x00], seed, memory, check, out uint[] frame, microCompletions: 12, budgetOverride: 4000,
+                microSetup: cpu => cpu.Regs.Te = enabled ? Range : 0, microInspect: cpu => status = cpu.Regs.S1);
+            bool trapped = value == 26;
+            Assert.That((end.X[0], end.X[2], (status & Range) != 0, frame[0], frame[1]),
+                Is.EqualTo((value, after, outside, trapped ? OracleRunner.Program : 0u, trapped ? index : 0u)));
+        }
+    }
+}
