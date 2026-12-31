@@ -4,7 +4,7 @@
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
-// Based in part on MAME:
+// The register and status bit names, and whole frames at the serial side, are from MAME:
 //   https://github.com/mamedev/mame/blob/master/src/devices/machine/mc6854.cpp
 //   license:BSD-3-Clause, copyright-holders:Antoine Mine
 // The licence text is in THIRD-PARTY-NOTICES.txt of this package.
@@ -14,201 +14,254 @@ using System;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Base;
 
-/*
- * Motorola MC6854 ADLC (Advanced Data Link Controller)
- * ----------------------------------------------------
- * HDLC/ADCCP frame controller. On the BBC Micro (and Acorn Atom, Master, etc.) it is
- * the heart of ECONET: the CPU hands the ADLC whole frames (address + control + data),
- * the ADLC serialises them onto the two-wire Econet bus with flag delimiters + bit
- * stuffing + CRC, and de-serialises inbound frames back into bytes for the CPU.
- *
- * This is a clean-room FRAME-LEVEL (HLE) model derived from the behavioural spec in
- * MAME src/devices/machine/mc6854.cpp (cited inline as mc6854.cpp:line). It models the
- * CPU-visible register surface (CR1-CR4, SR1-SR2, the Tx/Rx FIFOs) and the IRQ, and
- * exposes a frame in / frame out interface (OnFrameTransmitted / InjectFrame) — exactly
- * MAME's out_frame_cb / send_frame() shortcut. The bit-level serial path (TxD/RxC,
- * zero-insertion, CRC-CCITT, the 3-byte FIFO bit timing) is deliberately DEFERRED to a
- * later LLE pass: the Acorn NFS/ANFS ROM runs the Econet four-way handshake itself and
- * only needs the byte/frame + status/IRQ behaviour, not bit timing.
- *
- * Datasheet: https://github.com/...  (Motorola MC6854 ADLC)
- */
 namespace RetroCore.Chips.Motorola.ADLC.MC6854
 {
     /// <summary>
-    /// Raised when the guest has written a complete frame to the transmit FIFO (closed by
-    /// a write to the Tx-last register or the CR2 TxLast bit). The span is valid only for
-    /// the duration of the call — a consumer that needs to keep the bytes must copy them.
+    /// Raised when the transmitter has been given a whole frame.
     /// </summary>
-    /// <param name="frame">The frame payload (address + control + data); no flags or CRC.</param>
+    /// <param name="frame">The bytes between the flags, without the frame check sequence. Valid only during the call.</param>
     public delegate void AdlcFrameTransmitted(ReadOnlySpan<byte> frame);
 
     /// <summary>
-    /// Raised when the ADLC IRQ output changes state. True = asserted (active LOW on the
-    /// real pin — the event carries the logical asserted/released state), false = released.
+    /// Raised when the IRQ output changes.
     /// </summary>
-    /// <param name="asserted">New IRQ state.</param>
+    /// <param name="asserted">True when the chip now asks for an interrupt (the pin itself is active low).</param>
     public delegate void AdlcInterruptHandler(bool asserted);
 
     /// <summary>
-    /// Diagnostic trace of a single CPU register access (after it was applied). Lets a debugger
-    /// follow the Econet driver's exact CR/SR handshake.
+    /// Raised after every register access by the processor.
     /// </summary>
-    /// <param name="write"><c>true</c> for a write, <c>false</c> for a read.</param>
-    /// <param name="offset">Register offset 0-3 (RS1/RS0).</param>
-    /// <param name="value">The byte written, or the byte the read returned.</param>
-    /// <param name="sr1">Status Register 1 after the access.</param>
-    /// <param name="sr2">Status Register 2 after the access.</param>
+    /// <param name="write">True for a write.</param>
+    /// <param name="offset">Register select lines RS1 and RS0, 0 to 3.</param>
+    /// <param name="value">The byte read or written.</param>
+    /// <param name="sr1">Status register 1 after the access.</param>
+    /// <param name="sr2">Status register 2 after the access.</param>
     public delegate void AdlcRegisterAccessHandler(bool write, int offset, byte value, byte sr1, byte sr2);
 
     /// <summary>
-    /// MC6854 register layout — two address lines (RS0/RS1) select four locations; the
-    /// <c>CR1.AC</c> bit further multiplexes offsets 1 and 3 (see the per-offset comments).
-    /// Reads return status / Rx FIFO; writes land on the control registers / Tx FIFO.
+    /// The four register addresses (data sheet table 2). What a write reaches also depends on the
+    /// address control bit, bit 0 of control register 1.
     /// </summary>
     public enum MC6854Register
     {
-        /// <summary>Offset 0 — Status Register 1 (read) / Control Register 1 (write).</summary>
-        [System.ComponentModel.Description("Status 1 (read) / Control 1 (write). SR1: RDA/S2RQ/FD/CTS/TxU/TDRA/IRQ.")]
+        /// <summary>Status register 1 (read), control register 1 (write).</summary>
+        [System.ComponentModel.Description("Status 1 (read) / Control 1 (write). SR1: RDA/S2RQ/LOOP/FD/CTS/TxU/TDRA/IRQ.")]
         [ChipRegisterBits(typeof(MC6854Status1Bits), Access = RegisterAccess.ReadHasSideEffects)]
         Status1OrControl1 = 0,
 
-        /// <summary>Offset 1 — Status Register 2 (read) / Control Register 2 (AC=0) or 3 (AC=1) (write).</summary>
+        /// <summary>Status register 2 (read), control register 2 or 3 (write).</summary>
         [System.ComponentModel.Description("Status 2 (read) / Control 2 (AC=0) or Control 3 (AC=1) (write). SR2: AP/FV/RxIdle/RxAbort/Err/DCD/Ovrn/RDA.")]
         [ChipRegisterBits(typeof(MC6854Status2Bits), Access = RegisterAccess.ReadOnly)]
         Status2OrControl23 = 1,
 
-        /// <summary>Offset 2 — Receive FIFO (read, pops a byte) / Transmit FIFO continue (write).</summary>
+        /// <summary>Receive FIFO (read), transmit FIFO "frame continue" (write).</summary>
         [System.ComponentModel.Description("Rx FIFO (read, pops a byte) / Tx FIFO continue-data (write).")]
         FifoContinue = 2,
 
-        /// <summary>Offset 3 — Receive FIFO (read) / Transmit FIFO last-data (AC=0) or Control Register 4 (AC=1) (write).</summary>
+        /// <summary>Receive FIFO (read), transmit FIFO "frame terminate" or control register 4 (write).</summary>
         [System.ComponentModel.Description("Rx FIFO (read) / Tx FIFO last-data, closes frame (AC=0) or Control 4 (AC=1) (write).")]
         FifoLastOrControl4 = 3,
     }
 
-    /// <summary>Bit decode for MC6854 Status Register 1 (read side of offset 0).</summary>
+    /// <summary>
+    /// Bits of status register 1 (data sheet page 4-170).
+    /// </summary>
     [Flags]
     public enum MC6854Status1Bits : byte
     {
-        /// <summary>Bit 0 — Receiver Data Available: a byte is ready to read from the Rx FIFO.</summary>
+        /// <summary>Receiver data available.</summary>
         [System.ComponentModel.Description("RDA — Receiver Data Available")]
         RDA = 1 << 0,
-        /// <summary>Bit 1 — Status #2 Read Request: a bit is set in SR2 (read SR2 at offset 1).</summary>
+
+        /// <summary>Status register 2 read request.</summary>
         [System.ComponentModel.Description("S2RQ — Status Register 2 Read Request")]
         S2RQ = 1 << 1,
-        /// <summary>Bit 2 — Flag Detected on the receive line (when CR3 FDSE is enabled).</summary>
+
+        /// <summary>
+        /// The chip is on the loop. Only loop mode sets it, which is not modelled, so it reads 0.
+        /// </summary>
+        [System.ComponentModel.Description("LOOP — Loop Status")]
+        Loop = 1 << 2,
+
+        /// <summary>
+        /// Flag detected: bit 3 (data sheet page 4-170; US patent 4,346,440, Status Register #1 b3).
+        /// </summary>
         [System.ComponentModel.Description("FD — Flag Detected")]
-        FD = 1 << 2,
-        /// <summary>Bit 4 — Clear To Send (modem input).</summary>
+        FD = 1 << 3,
+
+        /// <summary>State of the clear-to-send input: 1 = not clear to send.</summary>
         [System.ComponentModel.Description("CTS — Clear To Send")]
         CTS = 1 << 4,
-        /// <summary>Bit 5 — Transmitter Underrun (Tx FIFO ran dry mid-frame).</summary>
+
+        /// <summary>Transmitter underrun.</summary>
         [System.ComponentModel.Description("TxU — Transmitter Underrun")]
         TxU = 1 << 5,
-        /// <summary>Bit 6 — Transmitter Data Register Available: the Tx FIFO can accept a byte.</summary>
+
+        /// <summary>Transmitter data register available, or frame complete.</summary>
         [System.ComponentModel.Description("TDRA — Transmitter Data Register Available")]
         TDRA = 1 << 6,
-        /// <summary>Bit 7 — Interrupt Request asserted (mirrors the IRQ output pin).</summary>
+
+        /// <summary>The IRQ output is active.</summary>
         [System.ComponentModel.Description("IRQ — Interrupt Request asserted")]
         IRQ = 1 << 7,
     }
 
-    /// <summary>Bit decode for MC6854 Status Register 2 (read side of offset 1, also flagged via SR1.S2RQ).</summary>
+    /// <summary>
+    /// Bits of status register 2 (data sheet page 4-171).
+    /// </summary>
     [Flags]
     public enum MC6854Status2Bits : byte
     {
-        /// <summary>Bit 0 — Address Present: the byte currently at the head of the Rx FIFO is an address field.</summary>
+        /// <summary>Address present.</summary>
         [System.ComponentModel.Description("AP — Address Present")]
         AP = 1 << 0,
-        /// <summary>Bit 1 — Frame Valid: the last byte of a received frame has reached the FIFO head (frame complete).</summary>
+
+        /// <summary>Frame valid.</summary>
         [System.ComponentModel.Description("FV — Frame Valid (end of frame)")]
         FV = 1 << 1,
-        /// <summary>Bit 2 — Receiver Idle.</summary>
+
+        /// <summary>Inactive idle received.</summary>
         [System.ComponentModel.Description("RxIdle — Receiver Idle")]
         RxIdle = 1 << 2,
-        /// <summary>Bit 3 — Receiver Abort (7+ ones seen).</summary>
+
+        /// <summary>Abort received.</summary>
         [System.ComponentModel.Description("RxAbort — Receiver Abort")]
         RxAbort = 1 << 3,
-        /// <summary>Bit 4 — Error (CRC / frame error).</summary>
+
+        /// <summary>Frame check sequence or invalid frame error.</summary>
         [System.ComponentModel.Description("Err — CRC / frame error")]
         Err = 1 << 4,
-        /// <summary>Bit 5 — Data Carrier Detect (modem input).</summary>
+
+        /// <summary>State of the data carrier detect input: 1 = no carrier.</summary>
         [System.ComponentModel.Description("DCD — Data Carrier Detect")]
         DCD = 1 << 5,
-        /// <summary>Bit 6 — Receiver Overrun (Rx FIFO overflowed).</summary>
+
+        /// <summary>Receiver overrun.</summary>
         [System.ComponentModel.Description("Ovrn — Receiver Overrun")]
         Ovrn = 1 << 6,
-        /// <summary>Bit 7 — Receiver Data Available (copy of SR1.RDA).</summary>
+
+        /// <summary>Receiver data available.</summary>
         [System.ComponentModel.Description("RDA — Receiver Data Available (copy)")]
         RDA = 1 << 7,
     }
 
-    /// <summary>Bit decode for MC6854 Control Register 1 (write side of offset 0).</summary>
+    /// <summary>
+    /// Bits of control register 1 (data sheet page 4-166).
+    /// </summary>
     [Flags]
     public enum MC6854Control1Bits : byte
     {
-        /// <summary>Bit 0 — Address Control: multiplexes offsets 1 and 3 between CR2/CR3 and Tx-last/CR4.</summary>
+        /// <summary>Address control: selects control registers 3 and 4.</summary>
         [System.ComponentModel.Description("AC — Address Control")]
         Ac = 1 << 0,
-        /// <summary>Bit 1 — Receiver Interrupt Enable.</summary>
+
+        /// <summary>Receiver interrupt enable.</summary>
         [System.ComponentModel.Description("RIE — Receiver Interrupt Enable")]
         Rie = 1 << 1,
-        /// <summary>Bit 2 — Transmitter Interrupt Enable.</summary>
+
+        /// <summary>Transmitter interrupt enable.</summary>
         [System.ComponentModel.Description("TIE — Transmitter Interrupt Enable")]
         Tie = 1 << 2,
-        /// <summary>Bit 3 — Rx DMA / status-suppress mode (suppresses the RDA interrupt).</summary>
+
+        /// <summary>Received data is taken by DMA: RDA makes no interrupt.</summary>
         [System.ComponentModel.Description("RDSR — Rx DMA request mode")]
         Rdsr = 1 << 3,
-        /// <summary>Bit 4 — Tx DMA / status-suppress mode (suppresses the TDRA interrupt).</summary>
+
+        /// <summary>Transmit data is given by DMA: TDRA makes no interrupt.</summary>
         [System.ComponentModel.Description("TDSR — Tx DMA request mode")]
         Tdsr = 1 << 4,
-        /// <summary>Bit 5 — Receiver Frame Discontinue: abort the current Rx frame.</summary>
+
+        /// <summary>Discontinue: throw away the rest of the frame being received.</summary>
         [System.ComponentModel.Description("DISC — Receiver Frame Discontinue")]
         Disc = 1 << 5,
-        /// <summary>Bit 6 — Receiver Reset.</summary>
+
+        /// <summary>Holds the receiver in reset.</summary>
         [System.ComponentModel.Description("RxRS — Receiver Reset")]
         RxReset = 1 << 6,
-        /// <summary>Bit 7 — Transmitter Reset.</summary>
+
+        /// <summary>Holds the transmitter in reset.</summary>
         [System.ComponentModel.Description("TxRS — Transmitter Reset")]
         TxReset = 1 << 7,
     }
 
-    /// <summary>Bit decode for MC6854 Control Register 2 (write side of offset 1 when CR1.AC = 0).</summary>
+    /// <summary>
+    /// Bits of control register 2 (data sheet page 4-167).
+    /// </summary>
     [Flags]
     public enum MC6854Control2Bits : byte
     {
-        /// <summary>Bit 0 — Prioritized Status Enable: present one SR2 Rx priority at a time, advanced by Clear-Rx-Status.</summary>
+        /// <summary>Prioritized status enable.</summary>
         [System.ComponentModel.Description("PSE — Prioritized Status Enable")]
         Pse = 1 << 0,
-        /// <summary>Bit 1 — 2-byte transfer mode: RDA/TDRA assert only with two FIFO bytes of space/data.</summary>
+
+        /// <summary>RDA and TDRA stand for two bytes instead of one.</summary>
         [System.ComponentModel.Description("2-byte — Two-byte transfer mode")]
         TwoByteTransfer = 1 << 1,
-        /// <summary>Bit 2 — Flag / Mark idle select (what is transmitted when the Tx line is idle).</summary>
+
+        /// <summary>1 = flags between frames, 0 = marks.</summary>
         [System.ComponentModel.Description("F/M IDLE — Flag/Mark idle select")]
         FlagMarkIdle = 1 << 2,
-        /// <summary>Bit 3 — SR1 b6 select: 0 = TDRA (data-register available), 1 = FC (frame complete).</summary>
+
+        /// <summary>1 = status register 1 bit 6 shows frame complete, 0 = TDRA.</summary>
         [System.ComponentModel.Description("TDRA/FC — SR1 b6 select")]
         TdraSelect = 1 << 3,
-        /// <summary>Bit 4 — Transmit Last Data: the most-recent Tx byte is the frame's last → close the frame.</summary>
+
+        /// <summary>The byte written last is the last of the frame.</summary>
         [System.ComponentModel.Description("TxLast — Transmit Last Data")]
         TxLast = 1 << 4,
-        /// <summary>Bit 5 — Clear Receiver Status: clear the SR2 Rx bits (and advance PSE).</summary>
+
+        /// <summary>Clears receiver status that has been read.</summary>
         [System.ComponentModel.Description("CLR RxST — Clear Receiver Status")]
         ClearRxStatus = 1 << 5,
-        /// <summary>Bit 6 — Clear Transmitter Status: clear the SR1 Tx bits.</summary>
+
+        /// <summary>Clears transmitter status that has been read.</summary>
         [System.ComponentModel.Description("CLR TxST — Clear Transmitter Status")]
         ClearTxStatus = 1 << 6,
-        /// <summary>Bit 7 — Request To Send.</summary>
+
+        /// <summary>Request to send.</summary>
         [System.ComponentModel.Description("RTS — Request To Send")]
         Rts = 1 << 7,
     }
 
     /// <summary>
-    /// Emulates the Motorola MC6854 ADLC at the frame level for Acorn Econet. Models the
-    /// CPU register surface (CR1-CR4 / SR1-SR2 / Tx+Rx FIFOs) + IRQ, with a whole-frame
-    /// transmit/receive interface (the bit-serial path is deferred — see the file header).
+    /// Motorola MC6854 Advanced Data Link Controller, as the Acorn Econet uses it.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Written from the Motorola MC6854 data sheet (pages 4-151 to 4-172 of the data book; the page
+    /// numbers in the comments are those).
+    /// </para>
+    /// <para><b>What the serial side looks like here.</b> Bits are not modelled. A finished frame leaves
+    /// through <see cref="OnFrameTransmitted"/> and a received one comes in through
+    /// <see cref="InjectFrame"/>, both whole. The machine calls <see cref="PollLine"/> once for each
+    /// byte time of the line, and that call is the only clock: it moves the transmitter on by one
+    /// byte, brings one received byte into the receive FIFO, and looks whether the line is idle.
+    /// Because of that:</para>
+    /// <list type="bullet">
+    ///   <item><description>A transmitted frame is handed over when its last byte is written, before its
+    ///   byte times have passed. The transmitter then still needs those byte times for its own
+    ///   status (TDRA, frame complete, underrun, RTS).</description></item>
+    ///   <item><description>An answer can therefore arrive while the transmitter is still at work on the
+    ///   question. When the receiver is in reset at that point, as it is in a program that sends
+    ///   half duplex, the answer waits until the transmitter is done, which is when it would have
+    ///   been on the line.</description></item>
+    ///   <item><description>The first three bytes of a frame that arrives at a listening receiver are in the
+    ///   FIFO at once, and a program that reads faster than the line gets the next byte at once.
+    ///   The bytes that follow come later by the same time.</description></item>
+    ///   <item><description>More than three bytes can wait in the transmit FIFO. TDRA tells the program not to
+    ///   do that; the data sheet does not say what happens to a program that does.</description></item>
+    ///   <item><description>One byte time of marks counts as idle. The data sheet wants 15 marks (page 4-171),
+    ///   and nothing here is finer than a byte time.</description></item>
+    /// </list>
+    /// <para><b>The Econet around it.</b> The API has no CTS and DCD inputs, so they are given the levels the
+    /// Econet interface has when the network clock runs and nobody else sends: CTS is high while the
+    /// RTS output is off and low while it is on, and DCD is low. After a frame of its own the line
+    /// is held in flag fill, by this station or the one that answers, for up to
+    /// 625 byte times; when nobody has answered by then it goes idle.</para>
+    /// <para><b>Not modelled:</b> loop mode, the self test connection of TxD to RxD, NRZI, words shorter than 8
+    /// bits (every byte passes as 8 bits), the DMA request pins, and bad frame check sequences. No
+    /// abort can be received, so RxABT, ERR and DCD in status register 2 stay 0.</para>
+    /// </remarks>
     [Chip(1_000_000,
         Name = "MC6854 ADLC",
         Description = "Advanced Data Link Controller — HDLC frame controller (Acorn Econet)",
@@ -218,794 +271,955 @@ namespace RetroCore.Chips.Motorola.ADLC.MC6854
     [ChipRegisterMap(typeof(MC6854Register))]
     public class MC6854ADLC : ChipBase, IMemoryDevice
     {
-        // ── CR1 bits (mc6854.cpp:66-75) — single source of truth = MC6854Control1Bits ──
-        private const byte Cr1Ac = (byte)MC6854Control1Bits.Ac;            // Address Control — multiplexes offsets 1 and 3
-        private const byte Cr1Rie = (byte)MC6854Control1Bits.Rie;         // Receiver Interrupt Enable
-        private const byte Cr1Tie = (byte)MC6854Control1Bits.Tie;         // Transmitter Interrupt Enable
-        private const byte Cr1Rdsr = (byte)MC6854Control1Bits.Rdsr;       // Rx DMA request (suppresses RDA IRQ)
-        private const byte Cr1Tdsr = (byte)MC6854Control1Bits.Tdsr;       // Tx DMA request (suppresses TDRA IRQ)
-        private const byte Cr1Disc = (byte)MC6854Control1Bits.Disc;       // Discontinue receive (abort the Rx FIFO)
-        private const byte Cr1RxReset = (byte)MC6854Control1Bits.RxReset; // Receiver reset
-        private const byte Cr1TxReset = (byte)MC6854Control1Bits.TxReset; // Transmitter reset
+        // Status register 1 as the data sheet has it (page 4-170). FD is bit 3.
+        private const byte Sr1Rda = 0x01;
+        private const byte Sr1S2rq = 0x02;
+        private const byte Sr1Fd = 0x08;
+        private const byte Sr1Cts = 0x10;
+        private const byte Sr1TxU = 0x20;
+        private const byte Sr1Tdra = 0x40;
+        private const byte Sr1Irq = 0x80;
 
-        // ── CR2 bits (mc6854.cpp:78-88 / BeebEm Econet.cpp:90-98) — source of truth = MC6854Control2Bits ──
-        private const byte Cr2Pse = (byte)MC6854Control2Bits.Pse;             // Prioritized Status Enable — cycles SR2 Rx priority on each ack
-        private const byte Cr2TwoByte = (byte)MC6854Control2Bits.TwoByteTransfer; // RDA/TDRA assert only with >=2 FIFO bytes
-        private const byte Cr2TdraSelect = (byte)MC6854Control2Bits.TdraSelect;   // SR1b6 select: 0 = TDRA, 1 = FC (frame complete)
-        private const byte Cr2TxLast = (byte)MC6854Control2Bits.TxLast;          // mark the current frame's last byte → close frame
-        private const byte Cr2ClrRxStatus = (byte)MC6854Control2Bits.ClearRxStatus; // clear Rx status bits
-        private const byte Cr2ClrTxStatus = (byte)MC6854Control2Bits.ClearTxStatus; // clear Tx status bits
-        private const byte Cr2Rts = (byte)MC6854Control2Bits.Rts;            // Request To Send (enables transmission)
-
-        // ── SR1 bits (mc6854.cpp:117-124) — single source of truth = MC6854Status1Bits ──
-        private const byte Sr1Rda = (byte)MC6854Status1Bits.RDA;
-        private const byte Sr1S2rq = (byte)MC6854Status1Bits.S2RQ;
-        private const byte Sr1Fd = (byte)MC6854Status1Bits.FD;
-        private const byte Sr1Cts = (byte)MC6854Status1Bits.CTS;
-        private const byte Sr1TxU = (byte)MC6854Status1Bits.TxU;
-        private const byte Sr1Tdra = (byte)MC6854Status1Bits.TDRA;
-        private const byte Sr1Irq = (byte)MC6854Status1Bits.IRQ;
-
-        // ── SR2 bits (mc6854.cpp:126-137) — single source of truth = MC6854Status2Bits ──
+        // Status register 2 (page 4-171).
         private const byte Sr2Ap = (byte)MC6854Status2Bits.AP;
         private const byte Sr2Fv = (byte)MC6854Status2Bits.FV;
         private const byte Sr2RxIdle = (byte)MC6854Status2Bits.RxIdle;
-        private const byte Sr2RxAbort = (byte)MC6854Status2Bits.RxAbort;
-        private const byte Sr2Err = (byte)MC6854Status2Bits.Err;
-        private const byte Sr2Dcd = (byte)MC6854Status2Bits.DCD;
         private const byte Sr2Ovrn = (byte)MC6854Status2Bits.Ovrn;
         private const byte Sr2Rda = (byte)MC6854Status2Bits.RDA;
 
-        // Frame buffers grow on demand and are reused across frames (no per-frame alloc).
-        private const int InitialFrameCapacity = 512;
+        // Control register 3 (page 4-168) and 4 (page 4-169); only the bits that are used.
+        private const byte Cr3AddressExtend = 0x04;
+        private const byte Cr3FlagDetectEnable = 0x10;
+        private const byte Cr4SeparateFlags = 0x01;
+        private const byte Cr4Abort = 0x20;
+        private const byte Cr4AbortExtend = 0x40;
 
-        /// <summary>Raised when the guest closes a transmit frame.</summary>
+        // Both FIFOs have three registers (page 4-164).
+        private const int FifoSize = 3;
+
+        // Pointer bits kept beside each byte in the receive FIFO (page 4-164).
+        private const byte MarkAddress = 1;
+        private const byte MarkLast = 2;
+
+        // The frame check sequence is 16 bits (page 4-157).
+        private const int FrameCheckBytes = 2;
+
+        // A frame with less than 32 bits between the flags has no complete address and control
+        // field and frame check sequence (page 4-157). Two bytes and the sequence are 32 bits.
+        private const int ShortestFrame = 2;
+
+        // Byte times from the end of our own frame until the first byte of a waiting answer is in
+        // the FIFO: an opening flag and the three bytes the receiver holds back before it passes
+        // the first on ("more than 24 bits of data", figure 8b), and as much again for the other
+        // station to look at our frame. The second half is an assumption.
+        private const int AnswerDelayPolls = 8;
+
+        // How long the line stays in flag fill after our own frame when no answer comes. The data
+        // sheet knows nothing of this, it is the Econet around the chip; the length is an assumption.
+        // At the 64 microseconds the BBC machine gives a byte it is 40 ms, two rounds of a network
+        // link that a machine looks at 50 times a second.
+        private const int ReplyWaitPolls = 625;
+
+        private enum TxPhase
+        {
+            Idle,          // between frames: marks, or flags when F/M idle is set
+            OpeningFlag,
+            Data,          // a byte is in the shift register
+            FrameCheck,
+            ClosingFlag,
+            Abort,
+        }
+
+        private readonly uint _startAddress;
+        private readonly uint _size;
+        private ushort _memoryType;
+
+        private byte _cr1;
+        private byte _cr2;
+        private byte _cr3;
+        private byte _cr4;
+
+        // ── Transmitter ──
+        private TxPhase _txPhase;
+        private int _txPhaseLeft;                      // byte times left of a phase that takes more than one
+        private byte[] _txFrame = new byte[256];       // the frame being written by the program
+        private int _txFrameLength;
+        private bool _txFrameOpen;                     // bytes written, last byte not yet known
+        private bool[] _txQueue = new bool[16];        // one entry per byte not yet sent: true = last of its frame
+        private int _txQueueHead;
+        private int _txQueueCount;
+        private bool _txShiftingLast;                  // the byte in the shift register ends its frame
+        private bool _txUnderrun;
+        private bool _frameComplete;
+        private bool _ctsLevel;                        // the CTS input: true = high = not clear to send
+        private bool _ctsStored;                       // it has gone high since the status was cleared
+
+        // ── Receiver ──
+        private readonly byte[] _rxFifo = new byte[FifoSize];
+        private readonly byte[] _rxFifoMarks = new byte[FifoSize];
+        private int _rxFifoCount;                      // entry 0 is the one the program reads
+        private byte[] _rxLine = new byte[256];        // the frame on the line
+        private int _rxLineLength;
+        private int _rxLinePosition;
+        private int _rxLineDelay;                      // byte times until its next byte is there
+        private bool _rxLineWaiting;                   // it has not started yet: our transmitter is not done
+        private bool _rxInAddressField;
+        private bool _rxFifoStopped;                   // the last byte of a frame was read with FV still set
+        private bool _frameValid;
+        private bool _overrun;
+        private bool _flagDetected;
+        private bool _idleNow;                         // the idle detector
+        private bool _idleStored;                      // idle seen since the status was cleared
+
+        // Polls left of the flag fill after our own frame.
+        private int _replyWait;
+        private bool _answerCameEarly;                 // it came to a listening receiver before our own frame was out
+
+        // The bits the last read of each status register showed. Only those can be cleared by the
+        // two clear bits of control register 2 (page 4-167).
+        private byte _sr1Shown;
+        private byte _sr2Shown;
+
+        private bool _irq;
+
+        /// <summary>
+        /// Raised when the transmitter has a whole frame, from within the write that ended it.
+        /// </summary>
         public event AdlcFrameTransmitted? OnFrameTransmitted;
 
-        /// <summary>Raised when the IRQ output line changes state.</summary>
+        /// <summary>
+        /// Raised when the IRQ output changes.
+        /// </summary>
         public event AdlcInterruptHandler? OnIRQ;
 
         /// <summary>
-        /// Diagnostic trace of every CPU register access, fired AFTER the access has been applied.
-        /// Off unless a subscriber attaches; intended for debugging the Econet driver handshake.
+        /// Raised after every register access, for tracing.
         /// </summary>
         public event AdlcRegisterAccessHandler? OnRegisterAccess;
 
-        /// <summary>Diagnostic: bytes still unread in the Rx FIFO (for tracing a stuck receive).</summary>
-        public int DebugRxRemaining => _rxLen - _rxPos;
-
-        /// <summary>Diagnostic: the Frame-Valid latch state (for tracing a stuck inactive-idle).</summary>
-        public bool DebugFvLatch => _fvLatch;
-
-        private byte _cr1, _cr2, _cr3, _cr4;
-        private byte _sr1, _sr2;
-
-        // Transmit-side frame accumulation.
-        private byte[] _txFrame = new byte[InitialFrameCapacity];
-        private int _txLen;
-
-        // Receive-side frame: bytes pending to be read by the CPU.
-        private byte[] _rxFrame = new byte[InitialFrameCapacity];
-        private int _rxLen;
-        private int _rxPos;
-
-        // A frame that arrived while the receiver was held in reset (the CPU was mid-transmit). Our
-        // AUN gateway replies synchronously where a real Econet peer would wait for the line to turn
-        // around, so we hold the reply here and deliver it the instant the driver releases RxReset.
-        private byte[] _pendingRx = new byte[InitialFrameCapacity];
-        private int _pendingRxLen;
-        private bool _deliverPendingOnPoll;   // deliver the held frame on the NEXT poll, not instantly on RxReset release
-
-        // Per-byte RX trickle. A real MC6854 receives one byte at a time at the line rate: each byte
-        // sets RDA → IRQ, the CPU reads it (RDA clears), the next byte arrives → RDA → IRQ again. The
-        // Acorn NFS NMI handler relies on this — it reads a received frame ONE byte per NMI, so every
-        // byte needs its OWN IRQ edge. We model it by dropping RDA right after a read (this flag) and
-        // re-asserting it on the next line poll, so the IRQ re-edges per byte (BeebEm TimeBetweenBytes).
-        private bool _rxBytePending;
-
-        // Per-byte TX trickle — the transmit mirror of _rxBytePending. A real MC6854 sends one byte
-        // at the line rate: TDRA (SR1 b6) drops the moment the CPU writes a byte to the Tx FIFO (it
-        // is momentarily full) and re-asserts when that byte is serialised, ready for the next. The
-        // Acorn NFS DATA half of the four-way is NMI-DRIVEN — its foreground code just spins on the
-        // transmit IRQ (BMI loop) while the NMI handler pushes the bytes — so every Tx byte needs its
-        // OWN IRQ edge. An always-ready TDRA leaves the edge-triggered Econet NMI permanently high
-        // after the first byte (no falling edge), so the second byte's NMI never fires and the
-        // transmit stalls reading SR1=C0 forever. We model the byte clock by dropping TDRA on the
-        // write (this flag) and re-asserting it on the next line poll — one IRQ edge per byte.
-        private bool _txBytePending;
-
-        // Frame-Valid latch (SR2 b1). Set when a received frame's last byte reaches the FIFO head;
-        // cleared only by Clear-Rx-Status or Rx-reset (BeebEm Econet.cpp:2299-2304).
-        private bool _fvLatch;
-
-        private bool _lastIrq;  // edge-detect so OnIRQ fires only on a real transition
-
-        // ── Econet line-state model (BeebEm Econet.cpp) — what DNFS's "*I AM" line-claim watches ──
-        private bool _idle = true;   // the Econet line is inactive-idle (Rx drained, not in Rx reset, no FV)
-        private bool _flagFill;      // a frame was just transmitted → line is flag-filling (suppresses the idle bit)
-        private int _sr2pse;         // Prioritized-Status-Enable level (0-4): which SR2 Rx bit is currently presented
-        private byte _sr1b2cause;    // remembers which SR2 bit(s) raised S2RQ (SR1 b1), so it clears only when they go
-        private byte _irqCause;      // remembers which SR1 bit(s) raised IRQ, so IRQ clears only when ALL causes go
-
-        private bool _idleRefresh;   // true only inside PollLine: the free-running poll, not a CPU access, (re)asserts inactive-idle
-        private bool _idleIrqArmed = true; // idle raises the INTERRUPT once per idle period; the BIT still toggles for the foreground poll
-
-        // Flag-fill auto-clears after this many line polls if no reply arrives — BeebEm's
-        // EconetFlagFillTimeout (~500k CPU cycles ≈ 0.25 s at 2 MHz; PollLine runs every ~128
-        // cycles → ~4000 polls). Without it, a transmit whose peer never answers leaves the line
-        // permanently flag-filling, so inactive-idle never returns and the driver hangs waiting for
-        // an ack instead of timing out with "Not listening".
-        private const int FlagFillTimeoutPolls = 4000;
-        private int _flagFillPollsRemaining;
-
-        // Status snapshot captured at the START of each register access — BEFORE the control-write
-        // side effects clear any bits — so the edge-derived IRQ logic also sees FALLING edges
-        // (e.g. a Clear-Rx-Status write dropping S2RQ). Mirrors BeebEm's ADLCtemp snapshot.
-        private byte _evalPrevSr1;
-        private byte _evalPrevSr2;
-
-        private uint _startAddress;
-        private uint _endAddress;
-        private ushort _memoryType;
+        /// <summary>
+        /// For tracing: bytes of received frames the program has not read, in the FIFO and still on the line.
+        /// </summary>
+        public int DebugRxRemaining => _rxFifoCount + _rxLineLength - _rxLinePosition;
 
         /// <summary>
-        /// Construct an MC6854 ADLC. The chip decodes the low two address lines (RS0/RS1)
-        /// of <paramref name="startAddress"/>, mirroring its four registers across the
-        /// whole window — so a host can map it at any naturally-aligned span (e.g. the
-        /// BBC's <c>$FEA0-$FEBF</c>).
+        /// For tracing: frame valid is set, whatever the prioritized status mode shows.
         /// </summary>
-        /// <param name="startAddress">First address of the chip's window.</param>
-        /// <param name="length">Window length in bytes (mirrors every 4).</param>
-        /// <param name="name">Diagnostic name shown in logs / UI.</param>
+        public bool DebugFvLatch => _frameValid;
+
+        /// <summary>
+        /// Creates an ADLC in the state after a hardware reset.
+        /// </summary>
+        /// <param name="startAddress">First address of the chip.</param>
+        /// <param name="length">Number of addresses; the four registers repeat through them.</param>
+        /// <param name="name">Name shown in logs and chip lists.</param>
         public MC6854ADLC(uint startAddress, uint length, string name = "MC6854ADLC")
         {
             Name = name;
             _startAddress = startAddress;
-            _endAddress = startAddress + length - 1;
+            _size = length;
             ResetState();
         }
 
-        // ── IMemoryDevice ─────────────────────────────────────────────────────────
+        // ── IMemoryDevice ────────────────────────────────────────────────────
 
         /// <inheritdoc/>
         public uint StartAddress => _startAddress;
 
         /// <inheritdoc/>
-        public uint EndAddress => _endAddress;
+        public uint EndAddress => _startAddress + _size - 1;
 
         /// <inheritdoc/>
-        public uint Size => _endAddress - _startAddress + 1;
+        public uint Size => _size;
 
         /// <inheritdoc/>
-        public bool IsMappedAddress(uint address) => address >= _startAddress && address <= _endAddress;
+        public bool IsMappedAddress(uint address) => address >= StartAddress && address <= EndAddress;
 
         /// <inheritdoc/>
         public ushort MemoryType { get => _memoryType; set => _memoryType = value; }
 
-        // ── Diagnostics ───────────────────────────────────────────────────────────
+        // ── Status registers ─────────────────────────────────────────────────
 
-        /// <summary>Status Register 1 — side-effect-free snapshot for the debugger.</summary>
-        public byte StatusRegister1 => _sr1;
-
-        /// <summary>Status Register 2 — side-effect-free snapshot for the debugger.</summary>
-        public byte StatusRegister2 => _sr2;
-
-        /// <summary>True while the IRQ output is asserted.</summary>
-        public bool IrqAsserted => (_sr1 & Sr1Irq) != 0;
-
-        /// <summary>Debug-safe read: returns what <see cref="ReadByte"/> would, without popping the Rx FIFO or touching status / IRQ.</summary>
-        /// <param name="address">Register address to peek.</param>
-        /// <returns>The byte the guest would see, without side effects.</returns>
-        public byte PeekByte(uint address)
+        /// <summary>
+        /// Status register 1 as a read would show it now, without the effect of a read.
+        /// </summary>
+        public byte StatusRegister1
         {
-            switch ((address - _startAddress) & 0x03)
+            get
             {
-                case 0: return _sr1;
-                case 1: return _sr2;
-                default: return _rxPos < _rxLen ? _rxFrame[_rxPos] : (byte)0;
+                bool prioritized = InControl2(MC6854Control2Bits.Pse);
+                int status = 0;
+
+                // Receiver side. S2RQ stands for the stored conditions of status register 2 except
+                // RDA (page 4-170). Priority: FD, S2RQ, RDA (figure 10).
+                bool request2 = ReceiverConditionStored;
+                if (_flagDetected) status |= Sr1Fd;
+                if (request2 && !(prioritized && _flagDetected)) status |= Sr1S2rq;
+                if ((StatusRegister2 & Sr2Rda) != 0 && !(prioritized && (_flagDetected || request2))) status |= Sr1Rda;
+
+                // Transmitter side. Priority: CTS, TxU, TDRA/FC (figure 10).
+                bool cts = CtsStatus;
+                if (cts) status |= Sr1Cts;
+                if (_txUnderrun && !(prioritized && cts)) status |= Sr1TxU;
+                if (TransmitterBit6 && !(prioritized && _txUnderrun)) status |= Sr1Tdra;
+
+                if (_irq) status |= Sr1Irq;
+                return (byte)status;
             }
         }
 
-        // ── CPU register access ─────────────────────────────────────────────────────
+        /// <summary>
+        /// Status register 2 as a read would show it now, without the effect of a read.
+        /// </summary>
+        public byte StatusRegister2
+        {
+            get
+            {
+                // Highest priority first (figure 10). With PSE set, a bit hides all below it.
+                bool prioritized = InControl2(MC6854Control2Bits.Pse);
+                int status = 0;
+                if (_frameValid) status |= Sr2Fv;
+                if (_overrun) status |= Sr2Ovrn;
+                if (prioritized && status != 0) return (byte)status;
+
+                // "The Status bit is the Logical OR of the receiver idling detector (which continues
+                // to reflect idling until a "0" is received) and the stored inactive idle condition"
+                // (page 4-171).
+                if (_idleNow || _idleStored) status |= Sr2RxIdle;
+                if (prioritized && status != 0) return (byte)status;
+
+                if (AddressPresent) status |= Sr2Ap;
+                if (prioritized && status != 0) return (byte)status;
+
+                if (ReceiverDataAvailable) status |= Sr2Rda;
+                return (byte)status;
+            }
+        }
 
         /// <summary>
-        /// Read a chip register. Offset 0 = SR1, offset 1 = SR2, offsets 2/3 pop the Rx FIFO.
+        /// True while the chip asks for an interrupt.
         /// </summary>
-        /// <param name="address">Memory-mapped register address.</param>
-        /// <returns>The register value.</returns>
+        public bool IrqAsserted => _irq;
+
+        /// <summary>True when the byte the program reads next belongs to the address field.</summary>
+        private bool AddressPresent => _rxFifoCount > 0 && !_rxFifoStopped && (_rxFifoMarks[0] & MarkAddress) != 0;
+
+        /// <summary>One byte is there, or two in the 2-byte mode (page 4-171, RDA).</summary>
+        private bool ReceiverDataAvailable =>
+            !_rxFifoStopped && _rxFifoCount >= (InControl2(MC6854Control2Bits.TwoByteTransfer) ? 2 : 1);
+
+        /// <summary>A condition of status register 2 other than RDA is stored.</summary>
+        private bool ReceiverConditionStored => _frameValid || _overrun || _idleStored || AddressPresent;
+
+        /// <summary>The CTS status bit: the stored rise of the input, or else its level (page 4-170).</summary>
+        private bool CtsStatus => _ctsStored || _ctsLevel;
+
+        /// <summary>
+        /// Bit 6 of status register 1: TDRA or frame complete, as control register 2 selects.
+        /// </summary>
+        /// <remarks>
+        /// TDRA needs the first FIFO register empty, or the first two in the 2-byte mode. The bytes
+        /// move to the far end of the FIFO by themselves, so that is a matter of how many wait.
+        /// CTS suppresses TDRA with or without PSE (pages 4-167 and 4-170); on the frame complete
+        /// status it works as any other priority does.
+        /// </remarks>
+        private bool TransmitterBit6
+        {
+            get
+            {
+                if (InControl2(MC6854Control2Bits.TdraSelect))
+                    return _frameComplete && !(InControl2(MC6854Control2Bits.Pse) && CtsStatus);
+
+                if (InControl1(MC6854Control1Bits.TxReset) || CtsStatus) return false;
+                return _txQueueCount <= (InControl2(MC6854Control2Bits.TwoByteTransfer) ? FifoSize - 2 : FifoSize - 1);
+            }
+        }
+
+        // ── Register access ──────────────────────────────────────────────────
+
+        /// <summary>
+        /// Shows what a read would give, and changes nothing.
+        /// </summary>
+        /// <param name="address">Address in the chip; bits 0-1 select the register.</param>
+        /// <returns>The register contents.</returns>
+        public byte PeekByte(uint address)
+        {
+            switch (RegisterSelect(address))
+            {
+                case 0: return StatusRegister1;
+                case 1: return StatusRegister2;
+                default:
+                    if (_rxFifoCount == 0 && LineByteReady) return _rxLine[_rxLinePosition];
+                    return _rxFifo[0];
+            }
+        }
+
+        /// <summary>
+        /// Reads a status register, or takes the next byte out of the receive FIFO.
+        /// </summary>
+        /// <param name="address">Address in the chip; bits 0-1 select the register.</param>
+        /// <returns>The register contents.</returns>
         public byte ReadByte(uint address)
         {
-            int offset = (int)((address - _startAddress) & 0x03);
+            int offset = RegisterSelect(address);
             byte value;
             switch (offset)
             {
                 case 0:
-                    value = _sr1;
+                    value = StatusRegister1;
+                    _sr1Shown = value;
                     break;
-
                 case 1:
-                    // Reading SR2 acknowledges the S2RQ request (mc6854.cpp:685, 749).
-                    value = _sr2;
+                    value = StatusRegister2;
+                    _sr2Shown = value;
                     break;
-
-                default:    // offsets 2 and 3 both read the Rx FIFO
-                    value = PopReceiveByte();
+                default:
+                    value = ReadReceiveFifo();
+                    UpdateInterrupt();
                     break;
             }
 
-            OnRegisterAccess?.Invoke(false, offset, value, _sr1, _sr2);
+            OnRegisterAccess?.Invoke(false, offset, value, StatusRegister1, StatusRegister2);
             return value;
         }
 
         /// <summary>
-        /// Write a chip register. Offset 0 = CR1; offset 1 = CR2 (AC=0) or CR3 (AC=1);
-        /// offset 2 pushes a Tx data byte; offset 3 pushes the Tx LAST byte and closes the
-        /// frame (AC=0) or writes CR4 (AC=1).
+        /// Writes a control register or the transmit FIFO.
         /// </summary>
-        /// <param name="address">Memory-mapped register address.</param>
-        /// <param name="value">Byte to write.</param>
+        /// <param name="address">Address in the chip; bits 0-1 select the register, with the address control bit (table 2).</param>
+        /// <param name="value">The byte.</param>
         public void WriteByte(uint address, byte value)
         {
-            // Snapshot status BEFORE the control-register side effects so Recompute's edge logic
-            // sees both rising and falling status edges (BeebEm ADLCtemp).
-            _evalPrevSr1 = _sr1;
-            _evalPrevSr2 = _sr2;
+            int offset = RegisterSelect(address);
+            bool addressControl = InControl1(MC6854Control1Bits.Ac);
+            bool frameEnded = false;
 
-            int offset = (int)((address - _startAddress) & 0x03);
             switch (offset)
             {
                 case 0:
                     WriteControl1(value);
                     break;
-
                 case 1:
-                    if ((_cr1 & Cr1Ac) != 0) _cr3 = value;   // AC=1 → CR3
-                    else WriteControl2(value);               // AC=0 → CR2
+                    if (addressControl) _cr3 = value;
+                    else frameEnded = WriteControl2(value);
                     break;
-
                 case 2:
-                    PushTransmitByte(value, last: false);
+                    WriteTransmitFifo(value);
                     break;
-
-                case 3:
-                    if ((_cr1 & Cr1Ac) != 0) _cr4 = value;   // AC=1 → CR4
-                    else PushTransmitByte(value, last: true); // AC=0 → Tx last → close frame
+                default:
+                    if (addressControl) WriteControl4(value);
+                    else if (WriteTransmitFifo(value)) frameEnded = MarkLastTransmitByte();
                     break;
             }
 
-            OnRegisterAccess?.Invoke(true, offset, value, _sr1, _sr2);
+            UpdateClearToSend();
+            UpdateInterrupt();
+            OnRegisterAccess?.Invoke(true, offset, value, StatusRegister1, StatusRegister2);
+
+            // Last, because the answer may come back through InjectFrame before the event returns.
+            if (frameEnded) SendFrame();
         }
 
-        // ── Frame interface (the Econet bus wires to these) ──────────────────────────
+        private static int RegisterSelect(uint address) => (int)(address & 3);
+
+        private bool InControl1(MC6854Control1Bits bits) => (_cr1 & (byte)bits) != 0;
+
+        private bool InControl2(MC6854Control2Bits bits) => (_cr2 & (byte)bits) != 0;
 
         /// <summary>
-        /// Deliver an inbound Econet frame to the receiver. The bytes are copied into the
-        /// Rx buffer; the CPU then reads them one at a time via the Rx FIFO, with AP set on
-        /// the first (address) byte and FV set when the last byte reaches the FIFO head.
-        /// Mirrors MAME <c>send_frame()</c> (mc6854.cpp:595).
+        /// Control register 1 (page 4-166).
         /// </summary>
-        /// <param name="frame">The frame payload (address + control + data; no flags / CRC).</param>
-        /// <returns><c>true</c> if accepted, <c>false</c> if the receiver is reset/busy.</returns>
-        public bool InjectFrame(ReadOnlySpan<byte> frame)
+        private void WriteControl1(byte value)
         {
-            if (frame.Length == 0) return false;
+            // DISCONTINUE goes back to 0 when the frame has been thrown away, which is at once here.
+            _cr1 = (byte)(value & ~(byte)MC6854Control1Bits.Disc);
 
-            // Receiver held in reset: the CPU is mid-transmit (mc6854.cpp:796-804 drops it on real
-            // hardware). But our AUN gateway synthesises the reply synchronously, where a real peer
-            // would not answer until we turned the line around — so HOLD the frame and deliver it the
-            // moment the driver releases RxReset (see WriteControl1). One frame is enough: the
-            // four-way handshake is strictly one transaction in flight.
-            if ((_cr1 & Cr1RxReset) != 0)
+            if ((value & (byte)MC6854Control1Bits.RxReset) != 0) ResetReceiver();
+            else if ((value & (byte)MC6854Control1Bits.Disc) != 0) DiscontinueFrame();
+
+            if ((value & (byte)MC6854Control1Bits.TxReset) != 0) ResetTransmitter();
+        }
+
+        /// <summary>
+        /// Control register 2 (page 4-167).
+        /// </summary>
+        /// <returns>True when the write ended a frame.</returns>
+        private bool WriteControl2(byte value)
+        {
+            // Tx Last, CLR Rx ST and CLR Tx ST "automatically return to the 0 state".
+            const byte Commands = (byte)(MC6854Control2Bits.TxLast | MC6854Control2Bits.ClearRxStatus | MC6854Control2Bits.ClearTxStatus);
+            _cr2 = (byte)(value & ~Commands);
+
+            // Frame complete stays until its select bit is written as 0 (page 4-170).
+            if (!InControl2(MC6854Control2Bits.TdraSelect)) _frameComplete = false;
+
+            if ((value & (byte)MC6854Control2Bits.ClearRxStatus) != 0) ClearReceiverStatus();
+            if ((value & (byte)MC6854Control2Bits.ClearTxStatus) != 0) ClearTransmitterStatus();
+
+            return (value & (byte)MC6854Control2Bits.TxLast) != 0 && MarkLastTransmitByte();
+        }
+
+        /// <summary>
+        /// Control register 4 (page 4-169). The abort bit goes back to 0 when the abort has begun.
+        /// </summary>
+        private void WriteControl4(byte value)
+        {
+            _cr4 = (byte)(value & ~Cr4Abort);
+            if ((value & Cr4Abort) != 0 && !InControl1(MC6854Control1Bits.TxReset)) BeginAbort();
+        }
+
+        /// <summary>
+        /// CLR Rx ST: clears the receiver bits the last status reads showed, except AP and RDA.
+        /// </summary>
+        /// <remarks>
+        /// "The reset signal is enabled only for the bits which have been present during the last
+        /// read status operation" (page 4-167), so that a condition is never cleared unseen (page
+        /// 4-172, note 3). Of idle only the stored half goes; the detector still shows the line
+        /// (page 4-172, note 2).
+        /// </remarks>
+        private void ClearReceiverStatus()
+        {
+            if ((_sr1Shown & Sr1Fd) != 0) _flagDetected = false;
+            if ((_sr2Shown & Sr2RxIdle) != 0) _idleStored = false;
+            if ((_sr2Shown & Sr2Ovrn) != 0) _overrun = false;
+            if ((_sr2Shown & Sr2Fv) != 0)
             {
-                if (_pendingRx.Length < frame.Length)
-                    _pendingRx = new byte[frame.Length];
-                frame.CopyTo(_pendingRx);
-                _pendingRxLen = frame.Length;
-                return true;
+                _frameValid = false;
+                if (_rxFifoStopped)
+                {
+                    // Now the next frame may move to the end of the FIFO (page 4-171, FV).
+                    _rxFifoStopped = false;
+                    ByteReachedFifoEnd();
+                }
             }
 
-            _evalPrevSr1 = _sr1;
-            _evalPrevSr2 = _sr2;
-            LoadReceiveFrame(frame);
+            _sr1Shown &= unchecked((byte)~Sr1Fd);
+            _sr2Shown = 0;
+        }
+
+        /// <summary>
+        /// CLR Tx ST: clears underrun and the stored half of CTS when the last read showed them.
+        /// </summary>
+        private void ClearTransmitterStatus()
+        {
+            if ((_sr1Shown & Sr1TxU) != 0) _txUnderrun = false;
+            if ((_sr1Shown & Sr1Cts) != 0) _ctsStored = false;
+            _sr1Shown &= unchecked((byte)~(Sr1TxU | Sr1Cts));
+        }
+
+        // ── Transmitter ──────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Puts a byte into the transmit FIFO. The first byte after a frame opens the next.
+        /// </summary>
+        /// <returns>False when the FIFO cannot be loaded: in reset, or with CTS high (page 4-164).</returns>
+        private bool WriteTransmitFifo(byte value)
+        {
+            if (InControl1(MC6854Control1Bits.TxReset) || _ctsLevel) return false;
+
+            if (_txFrameLength == _txFrame.Length) Array.Resize(ref _txFrame, _txFrame.Length * 2);
+            _txFrame[_txFrameLength++] = value;
+            _txFrameOpen = true;
+
+            if (_txQueueCount == _txQueue.Length) GrowTransmitQueue();
+            _txQueue[(_txQueueHead + _txQueueCount) % _txQueue.Length] = false;
+            _txQueueCount++;
             return true;
         }
 
-        /// <summary>Copy an inbound frame into the Rx FIFO and recompute status (RDA/AP/FV + IRQ).</summary>
-        /// <param name="frame">The frame payload (address + control + data; no flags / CRC).</param>
-        private void LoadReceiveFrame(ReadOnlySpan<byte> frame)
+        private void GrowTransmitQueue()
         {
-            if (frame.Length > _rxFrame.Length)
-                _rxFrame = new byte[frame.Length];
-            frame.CopyTo(_rxFrame);
-            _rxLen = frame.Length;
-            _rxPos = 0;
-            _rxBytePending = false;   // first byte is available immediately
+            bool[] larger = new bool[_txQueue.Length * 2];
+            for (int i = 0; i < _txQueueCount; i++) larger[i] = _txQueue[(_txQueueHead + i) % _txQueue.Length];
+            _txQueue = larger;
+            _txQueueHead = 0;
+        }
 
-            // The peer has replied → our post-transmit flag-fill window is over (Econet.cpp:1709
-            // sets it on send; the inbound reply ends it). The line is now carrying data, not idle.
-            _flagFill = false;
-            _flagFillPollsRemaining = 0;
-
-            Recompute();
+        private bool TakeFromTransmitQueue()
+        {
+            bool last = _txQueue[_txQueueHead];
+            _txQueueHead = (_txQueueHead + 1) % _txQueue.Length;
+            _txQueueCount--;
+            return last;
         }
 
         /// <summary>
-        /// Free-running line poll — the host calls this at the Econet byte rate (BeebEm's
-        /// <c>TimeBetweenBytes</c>, 128 CPU cycles) to refresh the line status, in particular to
-        /// (re)assert the inactive-idle bit while the line is quiet.
+        /// Makes the byte written last the end of its frame. It has to be in the FIFO still: Tx Last
+        /// must come "before the Tx FIFO empties" (page 4-167).
         /// </summary>
-        /// <remarks>
-        /// Unlike a CPU register access, the poll is the ONLY thing that asserts inactive-idle, so a
-        /// driver that clears Rx status and then polls SR2 sees the bit toggle (cleared by its write,
-        /// re-asserted by the next poll) rather than a permanently-marking line. The idle status is
-        /// only meaningful once the driver releases the receiver reset, so this is a no-op during a
-        /// normal (non-Econet) boot.
-        /// </remarks>
-        public void PollLine()
+        /// <returns>True when that ended a frame.</returns>
+        private bool MarkLastTransmitByte()
         {
-            // Flag-fill times out if the peer never replies — the line then falls back to idle and
-            // the driver can detect "no response" instead of waiting forever (BeebEm Econet.cpp:
-            // 2122-2128). A real inbound reply clears it earlier (see InjectFrame).
-            if (_flagFill && _flagFillPollsRemaining > 0)
-            {
-                _flagFillPollsRemaining--;
-                if (_flagFillPollsRemaining == 0)
-                    _flagFill = false;
-            }
-
-            // Deliver a frame held over the transmit→receive turnaround, one poll after the receiver
-            // reset was released (see WriteControl1) — the BeebEm-style delay the driver needs.
-            if (_deliverPendingOnPoll && _pendingRxLen > 0)
-            {
-                _deliverPendingOnPoll = false;
-                int len = _pendingRxLen;
-                _pendingRxLen = 0;
-                _evalPrevSr1 = _sr1;
-                _evalPrevSr2 = _sr2;
-                LoadReceiveFrame(_pendingRx.AsSpan(0, len));
-                return;
-            }
-
-            // The next received byte "arrives" — re-assert RDA (a fresh IRQ edge) for the NMI that
-            // reads it (see _rxBytePending). One byte per poll = BeebEm's TimeBetweenBytes trickle.
-            _rxBytePending = false;
-
-            // The byte clock also drains the transmitter: a byte written since the last poll has now
-            // been serialised, so TDRA re-asserts (a fresh Tx IRQ edge) for the NMI to push the next
-            // one (see _txBytePending). This is what makes the NMI-driven DATA transmit progress.
-            _txBytePending = false;
-
-            _evalPrevSr1 = _sr1;
-            _evalPrevSr2 = _sr2;
-            _idleRefresh = true;
-            Recompute();
-            _idleRefresh = false;
-        }
-
-        // ── ChipBase ──────────────────────────────────────────────────────────────
-
-        /// <inheritdoc/>
-        public override void Reset() => ResetState();
-
-        private void ResetState()
-        {
-            // Power-on: both receiver and transmitter held in reset (mc6854.cpp:221).
-            _cr1 = (byte)(Cr1RxReset | Cr1TxReset);
-            _cr2 = _cr3 = _cr4 = 0;
-            _sr1 = 0;
-            _sr2 = 0;
-            _txLen = 0;
-            _rxLen = 0;
-            _rxPos = 0;
-            _pendingRxLen = 0;
-            _deliverPendingOnPoll = false;
-            _rxBytePending = false;
-            _txBytePending = false;
-            _fvLatch = false;
-            _lastIrq = false;
-            _idle = true;
-            _idleIrqArmed = true;
-            _flagFill = false;
-            _flagFillPollsRemaining = 0;
-            _sr2pse = 0;
-            _sr1b2cause = 0;
-            _irqCause = 0;
-            _evalPrevSr1 = 0;
-            _evalPrevSr2 = 0;
-            Recompute();
-        }
-
-        // ── Private helpers ─────────────────────────────────────────────────────────
-
-        private void WriteControl1(byte value)
-        {
-            _cr1 = value;
-
-            // Receiver reset: drop the Rx FIFO + clear Rx status (mc6854.cpp:796-804). Also
-            // drop the idle presentation + PSE/S2RQ memory (Econet.cpp:1309-1317): a reset
-            // receiver is, by definition, not "inactive-idle".
-            if ((value & Cr1RxReset) != 0)
-            {
-                _rxLen = 0;
-                _rxPos = 0;
-                _rxBytePending = false;
-                _fvLatch = false;
-                _sr2 &= unchecked((byte)~(Sr2Ap | Sr2Fv | Sr2RxIdle | Sr2RxAbort | Sr2Err | Sr2Ovrn | Sr2Rda));
-                _sr1 &= unchecked((byte)~Sr1Rda);
-                _idle = false;
-                _sr2pse = 0;
-                _sr1b2cause = 0;
-            }
-
-            // Discontinue: abort the current Rx frame but keep sync (mc6854.cpp:790-795).
-            if ((value & Cr1Disc) != 0)
-            {
-                _rxLen = 0;
-                _rxPos = 0;
-                _sr1 &= unchecked((byte)~Sr1Rda);
-                _sr2 &= unchecked((byte)~Sr2Rda);
-            }
-
-            // Transmitter reset: drop the Tx frame + Tx status (mc6854.cpp:805-811). The line
-            // is no longer flag-filling on our behalf.
-            if ((value & Cr1TxReset) != 0)
-            {
-                _txLen = 0;
-                _sr1 &= unchecked((byte)~(Sr1TxU | Sr1Tdra));
-                _txBytePending = false;
-                _flagFill = false;
-            }
-
-            // Releasing the receiver reset with a frame held from the transmit turnaround (see
-            // InjectFrame): deliver it on the NEXT line poll, not instantly. The driver needs a
-            // moment after turning the line around to arm its receiver before the reply lands —
-            // delivering it in the same instruction makes it re-scout. This mirrors BeebEm, which
-            // injects the synthesised scout-ack from its poll loop a tick AFTER the scout, not inline.
-            if ((value & Cr1RxReset) == 0 && _pendingRxLen > 0)
-                _deliverPendingOnPoll = true;
-
-            Recompute();
-        }
-
-        private void WriteControl2(byte value)
-        {
-            _cr2 = value;
-
-            // Clear Rx status bits (mc6854.cpp:846-854 / Econet.cpp:1281-1305). This is how
-            // DNFS ACKNOWLEDGES the idle interrupt: it clears the Rx status AND advances the
-            // PSE priority so the very-much-still-idle line does NOT immediately re-present the
-            // idle bit (which is exactly what would otherwise storm the Econet NMI).
-            if ((value & Cr2ClrRxStatus) != 0)
-            {
-                // Acking a COMPLETE frame (FV latched) discards any bytes the driver left unread — the
-                // NFS handler reads only what it needs then stops on FV, so a frame can have a trailing
-                // byte still queued. Drop it now (the frame is done) so rxRemaining returns to 0; else
-                // FV re-arms from the stale byte every Recompute and the line never goes inactive-idle
-                // — exactly the "Line Jammed" a *CAT hit right after a successful *I AM login.
-                if (_fvLatch && _rxPos < _rxLen)
-                {
-                    _rxLen = 0;
-                    _rxPos = 0;
-                    _rxBytePending = false;
-                }
-
-                _sr2 &= unchecked((byte)~(Sr2Ap | Sr2Fv | Sr2RxIdle | Sr2RxAbort | Sr2Err | Sr2Ovrn));
-                _sr1 &= unchecked((byte)~Sr1S2rq);
-                _fvLatch = false;
-
-                if ((_cr2 & Cr2Pse) != 0 && _sr2pse > 0)
-                {
-                    _sr2pse++;            // advance to the next-lower priority (Econet.cpp:1296-1301)
-                    if (_sr2pse > 4) _sr2pse = 0;
-                }
-                else
-                {
-                    _sr2pse = 0;
-                }
-
-                _sr1b2cause = 0;          // the S2RQ cause has been acknowledged
-            }
-
-            // Clear Tx status bits (mc6854.cpp:855-862). Ending the flag-fill window.
-            if ((value & Cr2ClrTxStatus) != 0)
-            {
-                _sr1 &= unchecked((byte)~(Sr1TxU | Sr1Cts));
-                _flagFill = false;
-            }
-
-            // TxLast: the most-recently-pushed Tx byte is the frame's last → close it now
-            // (mc6854.cpp:844-845). The BBC NFS sets this after writing the final data byte.
-            if ((value & Cr2TxLast) != 0 && _txLen > 0)
-                CloseTransmitFrame();
-
-            Recompute();
-        }
-
-        private void PushTransmitByte(byte value, bool last)
-        {
-            // A transmitter held in reset ignores Tx writes (mc6854.cpp:805-811).
-            if ((_cr1 & Cr1TxReset) != 0) return;
-
-            if (_txLen >= _txFrame.Length)
-            {
-                byte[] grown = new byte[_txFrame.Length * 2];
-                Array.Copy(_txFrame, grown, _txLen);
-                _txFrame = grown;
-            }
-            _txFrame[_txLen++] = value;
-
-            // Byte just entered the Tx FIFO — drop TDRA until the next line poll serialises it, so the
-            // next byte gets a fresh IRQ edge (see _txBytePending). One NMI per transmitted byte.
-            _txBytePending = true;
-
-            if (last)
-                CloseTransmitFrame();
-
-            Recompute();
-        }
-
-        private void CloseTransmitFrame()
-        {
-            if (_txLen > 0)
-                OnFrameTransmitted?.Invoke(_txFrame.AsSpan(0, _txLen));
-            _txLen = 0;
-
-            // Sending a packet puts the peer (and the line) into flag-fill while it deals with
-            // the frame (Econet.cpp:1707-1710). This suppresses the inactive-idle bit so that
-            // DNFS, having just transmitted, does not immediately re-trip its own idle NMI. It is
-            // armed with a TIMEOUT so a peer that never replies eventually lets the line fall back
-            // to idle (the driver then reports "Not listening" instead of hanging).
-            _flagFill = true;
-            _flagFillPollsRemaining = FlagFillTimeoutPolls;
-        }
-
-        private byte PopReceiveByte()
-        {
-            _evalPrevSr1 = _sr1;
-            _evalPrevSr2 = _sr2;
-
-            if (_rxPos >= _rxLen)
-            {
-                Recompute();
-                return 0;
-            }
-
-            byte value = _rxFrame[_rxPos++];
-            // The byte just left the FIFO; the next one has not "arrived" yet. Drop RDA now so the
-            // next line poll re-asserts it as a fresh IRQ edge — one NMI per received byte.
-            _rxBytePending = true;
-            Recompute();
-            return value;
+            if (!_txFrameOpen || _txQueueCount == 0) return false;
+            _txQueue[(_txQueueHead + _txQueueCount - 1) % _txQueue.Length] = true;
+            _txFrameOpen = false;
+            return true;
         }
 
         /// <summary>
-        /// Recompute the whole CPU-visible status surface (SR1/SR2 + S2RQ + IRQ) from the Rx/Tx
-        /// buffers and the line-idle / flag-fill state, then drive the IRQ output.
+        /// Hands the finished frame to the line.
         /// </summary>
-        /// <remarks>
-        /// Faithful port of BeebEm's <c>Econet_poll</c> status section (Econet.cpp:2243-2489):
-        ///  - TDRA (SR1 b6) tracks transmitter readiness and is NOT gated on RTS.
-        ///  - the SR2 Rx bits (AP / FV / inactive-idle / RDA) reflect the receive buffer + line.
-        ///  - PSE (CR2 b0) presents ONE Rx priority at a time and is advanced by a Clear-Rx-Status
-        ///    write, so an idle line interrupts exactly once instead of storming the NMI.
-        ///  - the IRQ is EDGE-derived: a newly-set status bit asserts it, and it clears only once
-        ///    every remembered cause (<see cref="_irqCause"/>) has gone away.
-        /// </remarks>
-        private void Recompute()
+        private void SendFrame()
         {
-            byte prevSr1 = _evalPrevSr1;
-            byte prevSr2 = _evalPrevSr2;
+            int length = _txFrameLength;
+            _txFrameLength = 0;
+            OnFrameTransmitted?.Invoke(new ReadOnlySpan<byte>(_txFrame, 0, length));
+        }
 
-            int rxRemaining = _rxLen - _rxPos;
-            bool twoByte = (_cr2 & Cr2TwoByte) != 0;
-            bool rxReset = (_cr1 & Cr1RxReset) != 0;
-
-            // SR2b5 DCD — the Econet line is up (we always have a gateway seat). Compute first;
-            // TDRA depends on it (Econet.cpp:2251).
-            SetBit(ref _sr2, Sr2Dcd, false);
-
-            // SR1b3 FLAG_DETECTED — held set while the line is flag-filling (BeebEm Econet.cpp:
-            // 2185-2192). The ROM reads this as "the peer received my scout and is holding the line
-            // with flags" — the confirmation it needs before it commits the data half of the four-way.
-            // Our flag-fill is set when WE transmit (the peer enters flag-fill to deal with it) and
-            // cleared when the reply arrives, so FD tracks it directly.
-            SetBit(ref _sr1, Sr1Fd, _flagFill);
-
-            // SR1b4 CTS — Clear To Send. THE bit the Acorn NFS line-claim spins on before it will
-            // transmit (BeebEm Econet.cpp:2194-2227, "nfs then loops waiting for CTS high!"). On
-            // Econet /CTS is a NAND of clock-present (DCD) and collision-detect; with the line up and
-            // no collisions it follows !RTS: CTS is HIGH while RTS is de-asserted, and the NFS ROM
-            // waits for exactly that before claiming the line, then asserts RTS (which drops CTS) and
-            // clears Tx status to start the transmit. The status bit is only CLEARED by the CPU
-            // (Clear-Tx-Status, handled in WriteControl2); here we only (re)assert it while the line
-            // is high and the receiver is live. Computed before TDRA, which is gated on !CTS.
-            if ((_cr1 & Cr1RxReset) == 0 && (_cr2 & Cr2Rts) == 0)
-                SetBit(ref _sr1, Sr1Cts, true);
-            else if ((_cr2 & Cr2Rts) != 0)
-                SetBit(ref _sr1, Sr1Cts, false);   // RTS asserted → clear-to-send → CTS drops (Econet.cpp:2211-2214)
-
-            // ── SR1b6 TDRA — transmitter ready (Econet.cpp:2243-2283). NOT gated on RTS. ──
-            if ((_cr1 & Cr1TxReset) == 0)
+        /// <summary>
+        /// One byte time of the transmitter (figure 8a, the transmitter state diagram).
+        /// </summary>
+        private void ClockTransmitter()
+        {
+            switch (_txPhase)
             {
-                if ((_cr2 & Cr2TdraSelect) == 0)   // TDRA (data-register-available) mode
-                {
-                    // The HLE accumulates the WHOLE frame in _txFrame and only emits it on close, so
-                    // unlike real hardware (whose 3-byte Tx FIFO drains as bytes are serialised and
-                    // re-asserts TDRA per byte — BeebEm Econet.cpp:2248-2249) our FIFO never blocks.
-                    // TDRA must therefore stay ready for as long as the transmitter is enabled and
-                    // clear-to-send — otherwise the driver, which writes a byte then waits for TDRA
-                    // before the next, stalls after the first byte (in 2-byte mode, after two). So
-                    // the only gates are CTS and DCD, NOT an accumulated-length threshold.
-                    // Gated on CTS and DCD as before, PLUS the per-byte trickle: a byte written since
-                    // the last line poll holds TDRA low (FIFO momentarily full) so it re-asserts as a
-                    // fresh IRQ edge on the next poll — the edge the NMI-driven DATA transmit needs.
-                    bool ok = !_txBytePending && (_sr1 & Sr1Cts) == 0 && (_sr2 & Sr2Dcd) == 0;
-                    SetBit(ref _sr1, Sr1Tdra, ok);
-                }
-                else                                // FC (frame-complete) mode
-                {
-                    SetBit(ref _sr1, Sr1Tdra, _txLen == 0);
-                }
+                case TxPhase.Idle:
+                    if (_txQueueCount > 0)
+                    {
+                        _txPhase = TxPhase.OpeningFlag;
+                        _replyWait = 0;
+                    }
+                    else if (SendsFlagFill)
+                    {
+                        FlagSentWithEmptyFifo();
+                    }
+                    break;
+
+                case TxPhase.OpeningFlag:
+                    _txShiftingLast = TakeFromTransmitQueue();
+                    _txPhase = TxPhase.Data;
+                    break;
+
+                case TxPhase.Data:
+                    if (_txShiftingLast)
+                    {
+                        _txPhase = TxPhase.FrameCheck;
+                        _txPhaseLeft = FrameCheckBytes;
+                    }
+                    else if (_txQueueCount > 0)
+                    {
+                        _txShiftingLast = TakeFromTransmitQueue();
+                    }
+                    else
+                    {
+                        // Out of data in the middle of a frame: "an underrun occurs and the frame is
+                        // automatically terminated by transmitting an Abort" (page 4-170).
+                        _txUnderrun = true;
+                        BeginAbort();
+                    }
+                    break;
+
+                case TxPhase.FrameCheck:
+                    if (--_txPhaseLeft == 0) _txPhase = TxPhase.ClosingFlag;
+                    break;
+
+                case TxPhase.ClosingFlag:
+                    if (_txQueueCount == 0)
+                    {
+                        FlagSentWithEmptyFifo();
+                        _txPhase = TxPhase.Idle;
+                        _replyWait = _answerCameEarly ? 0 : ReplyWaitPolls;
+                        _answerCameEarly = false;
+                    }
+                    else if ((_cr4 & Cr4SeparateFlags) != 0)
+                    {
+                        _txPhase = TxPhase.OpeningFlag;
+                    }
+                    else
+                    {
+                        // The closing flag is the opening flag of the next frame (page 4-169, b0).
+                        _txShiftingLast = TakeFromTransmitQueue();
+                        _txPhase = TxPhase.Data;
+                    }
+                    break;
+
+                case TxPhase.Abort:
+                    if (--_txPhaseLeft > 0) break;
+                    if (InControl2(MC6854Control2Bits.TdraSelect)) _frameComplete = true;
+                    _txPhase = TxPhase.Idle;
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// Frame complete goes high "when an abort is transmitted or when a flag is transmitted with
+        /// no data in the Tx FIFO", if that mode is selected (page 4-170).
+        /// </summary>
+        private void FlagSentWithEmptyFifo()
+        {
+            if (InControl2(MC6854Control2Bits.TdraSelect)) _frameComplete = true;
+        }
+
+        /// <summary>
+        /// Drops the frame and sends an abort: 8 marks, or 16 with abort extend (page 4-169).
+        /// </summary>
+        private void BeginAbort()
+        {
+            ClearTransmitFifo();
+            _txPhase = TxPhase.Abort;
+            _txPhaseLeft = (_cr4 & Cr4AbortExtend) != 0 ? 2 : 1;
+        }
+
+        private void ClearTransmitFifo()
+        {
+            _txQueueHead = 0;
+            _txQueueCount = 0;
+            _txFrameLength = 0;
+            _txFrameOpen = false;
+            _txShiftingLast = false;
+        }
+
+        /// <summary>
+        /// Tx RS: clears the FIFO and the transmitter status; the transmitter sends marks (page 4-166).
+        /// </summary>
+        private void ResetTransmitter()
+        {
+            ClearTransmitFifo();
+            _txPhase = TxPhase.Idle;
+            _txUnderrun = false;
+            _frameComplete = false;
+            _ctsStored = false;
+        }
+
+        /// <summary>True while a frame or an abort is being sent, or waits to be.</summary>
+        private bool TransmitterBusy => _txPhase != TxPhase.Idle || _txQueueCount > 0;
+
+        /// <summary>
+        /// The RTS output is on. After the control bit goes to 0 it stays on until the frame is
+        /// complete and the FIFO is empty (page 4-167).
+        /// </summary>
+        private bool RequestToSend => InControl2(MC6854Control2Bits.Rts) || TransmitterBusy;
+
+        /// <summary>This station puts flags on the line between frames.</summary>
+        private bool SendsFlagFill =>
+            InControl2(MC6854Control2Bits.FlagMarkIdle) && RequestToSend && !InControl1(MC6854Control1Bits.TxReset);
+
+        /// <summary>
+        /// Works out the CTS input from the RTS output, and stores a rise of it (page 4-170).
+        /// </summary>
+        private void UpdateClearToSend()
+        {
+            bool level = !RequestToSend;
+            if (level && !_ctsLevel && !InControl1(MC6854Control1Bits.TxReset)) _ctsStored = true;
+            _ctsLevel = level;
+        }
+
+        // ── Receiver ─────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Puts a frame from another station on the line.
+        /// </summary>
+        /// <param name="frame">The bytes between the flags, without the frame check sequence.</param>
+        /// <returns>
+        /// True when the receiver gets the frame. False when it cannot: the frame is shorter than an
+        /// address and a control byte, another frame is still on the line, or the receiver is in
+        /// reset with no transmission of this chip going on.
+        /// </returns>
+        public bool InjectFrame(ReadOnlySpan<byte> frame)
+        {
+            if (frame.Length < ShortestFrame) return false;
+            if (_rxLinePosition < _rxLineLength) return false;
+
+            bool receiverInReset = InControl1(MC6854Control1Bits.RxReset);
+            if (receiverInReset && !TransmitterBusy) return false;
+
+            if (_rxLine.Length < frame.Length) _rxLine = new byte[Math.Max(frame.Length, _rxLine.Length * 2)];
+            frame.CopyTo(_rxLine);
+            _rxLineLength = frame.Length;
+            _rxLinePosition = 0;
+
+            if (receiverInReset)
+            {
+                _rxLineWaiting = true;
+                _rxLineDelay = AnswerDelayPolls;
+                return true;
             }
 
-            // ── SR1b0 / SR2b7 RDA — a byte (or 2 in two-byte mode) waits in the Rx FIFO ──
-            // Gated by the per-byte trickle: right after a read the next byte has not "arrived" yet
-            // (_rxBytePending), so RDA drops until the next line poll re-asserts it — giving the NMI
-            // handler one IRQ edge per received byte (the Acorn NFS frame-receive loop needs this).
-            bool rxAvail = rxRemaining > 0 && !_rxBytePending;
-            bool rda = rxAvail && (!twoByte || rxRemaining >= 2);
-            SetBit(ref _sr1, Sr1Rda, rda);
-            SetBit(ref _sr2, Sr2Rda, rda);
+            BeginReception();
+            int atOnce = Math.Min(FifoSize - _rxFifoCount, frame.Length);
+            for (int i = 0; i < atOnce; i++) ReceiveByteFromLine();
+            _rxLineDelay = atOnce;
+            UpdateInterrupt();
+            return true;
+        }
 
-            // ── SR2 Rx status (only when the receiver is live) ──
-            if (!rxReset)
+        /// <summary>True when the frame on the line has started and has bytes left.</summary>
+        private bool LineByteReady => !_rxLineWaiting && _rxLinePosition < _rxLineLength;
+
+        /// <summary>
+        /// The opening flag has gone by: the line is no longer idle and the address field comes next.
+        /// </summary>
+        private void BeginReception()
+        {
+            _rxLineWaiting = false;
+            _rxLineDelay = 0;
+            _rxInAddressField = true;
+            _idleNow = false;
+            _replyWait = 0;
+            _answerCameEarly = TransmitterBusy;
+            FlagReceived();
+        }
+
+        /// <summary>FD is stored for each flag, when it is enabled (page 4-168, FDSE).</summary>
+        private void FlagReceived()
+        {
+            if ((_cr3 & Cr3FlagDetectEnable) != 0) _flagDetected = true;
+        }
+
+        /// <summary>
+        /// Moves the next byte of the frame from the line to the receive FIFO.
+        /// </summary>
+        private void ReceiveByteFromLine()
+        {
+            byte value = _rxLine[_rxLinePosition];
+            bool first = _rxLinePosition == 0;
+            _rxLinePosition++;
+
+            byte marks = 0;
+            if (_rxInAddressField)
             {
-                // AP — the head byte is the frame's address field (mc6854.cpp:464; Econet.cpp:2287-2297).
-                SetBit(ref _sr2, Sr2Ap, rxAvail && _rxPos == 0);
+                marks |= MarkAddress;
 
-                // FV — Frame Valid. A true LATCH (BeebEm Econet.cpp:2299-2304: "set in rx - only reset
-                // by ClearRx or RxReset"): set once the last byte has reached/passed the FIFO head, and
-                // NOT recomputed away — the NFS handler reads the final byte and THEN tests FV in the
-                // same NMI, so it must still be set after that read, and it must survive until the CPU
-                // acks the frame. Cleared in WriteControl1 (Rx-reset) / WriteControl2 (Clear-Rx-Status).
-                // Set when the last byte reaches the FIFO head (rxRemaining == 1). The NFS handler reads
-                // bytes while RDA is set and tests FV; it legitimately STOPS on FV and may leave the
-                // final byte unread. That stale byte is discarded when the CPU acks the frame with
-                // Clear-Rx-Status (see WriteControl2) — without that, rxRemaining would stick at 1, FV
-                // would re-arm here every Recompute, and the line would never return to inactive-idle
-                // (the "Line Jammed" on a *CAT right after a successful *I AM login).
-                if (rxRemaining == 1)
-                    _fvLatch = true;
-                SetBit(ref _sr2, Sr2Fv, _fvLatch);
-
-                // SR2b2 — Inactive-Idle Received (Econet.cpp:2306-2314). The line is idle when the
-                // receiver is live, the FIFO is drained and there is no pending frame-valid; the
-                // bit is suppressed while WE are flag-filling after a transmit. THIS is the bit
-                // DNFS's "*I AM" waits on before it claims the line.
-                //
-                // It is a LEVEL refreshed by the FREE-RUNNING POLL, not by CPU access — exactly like
-                // BeebEm, whose Econet_poll re-evaluates the status every TimeBetweenBytes (128 CPU
-                // cycles), NOT on register reads/writes (SHEILA_and_Econet.md §2.2/2.3; Econet.cpp:
-                // 2104-2116/2306-2314). The asymmetry is the whole point of the DNFS line-claim:
-                //  - a Clear-Rx-Status WRITE clears the bit immediately (the CPU just acked it),
-                //  - only the next PollLine() (re)asserts it while the line stays idle.
-                // So DNFS, which writes Clear-Rx-Status then polls SR2, sees the bit TOGGLE rather
-                // than read a permanently-marking ("jammed") line. The re-assert is a single 0→1 edge
-                // per poll, so the edge-derived IRQ below fires at most once per 128 cycles — bounded,
-                // never a storm. Line activity (Rx data / FV / our own flag-fill) clears it at once.
-                _idle = rxRemaining == 0 && (_sr2 & Sr2Fv) == 0 && !_flagFill;
-                if (!_idle)
-                {
-                    SetBit(ref _sr2, Sr2RxIdle, false);     // activity suppresses idle immediately
-                    _idleIrqArmed = true;                   // a NEW idle period may interrupt again
-                }
-                else if (_idleRefresh)
-                    SetBit(ref _sr2, Sr2RxIdle, true);      // only a poll tick (re)asserts it
-                // else: idle holds but this is a CPU access, not a poll — leave the bit as last set.
+                // With address extend on, bit 0 = 0 means another address byte follows, but not when
+                // the first one is the null address (pages 4-156 and 4-168).
+                bool extended = (_cr3 & Cr3AddressExtend) != 0 && (value & 1) == 0 && !(first && value == 0);
+                if (!extended) _rxInAddressField = false;
+            }
+            if (_rxLinePosition == _rxLineLength)
+            {
+                marks |= MarkLast;
+                FlagReceived();   // the closing flag
             }
 
-            // SR2b6 OVRN — receive overrun (not modelled in the frame-level HLE; never set here).
-
-            // ── PSE — Prioritized Status Enable (Econet.cpp:2338-2388) ──
-            if ((_cr2 & Cr2Pse) != 0)
+            int entry = _rxFifoCount;
+            if (entry == FifoSize)
             {
-                if (_sr2pse <= 1 && (_sr2 & (Sr2Fv | Sr2RxAbort | Sr2Err | Sr2Dcd | Sr2Ovrn)) != 0)
-                {
-                    _sr2pse = 1;
-                    _sr2 &= unchecked((byte)~(Sr2Ap | Sr2RxIdle | Sr2Rda));
-                }
-                else if (_sr2pse <= 2 && (_sr2 & Sr2RxIdle) != 0)
-                {
-                    _sr2pse = 2;
-                    _sr2 &= unchecked((byte)~(Sr2Ap | Sr2Rda));
-                }
-                else if (_sr2pse <= 3 && (_sr2 & Sr2Ap) != 0)
-                {
-                    _sr2pse = 3;
-                    _sr2 &= unchecked((byte)~Sr2Rda);
-                }
-                else if ((_sr2 & Sr2Rda) != 0)
-                {
-                    _sr2pse = 4;
-                    _sr2 &= unchecked((byte)~Sr2Fv);
-                }
-                else
-                {
-                    _sr2pse = 0;
-                }
-
-                // Keep the SR1 RDA copy in step with the (possibly masked) SR2 RDA bit.
-                SetBit(ref _sr1, Sr1Rda, (_sr2 & Sr2Rda) != 0);
+                // "Continued overrunning only destroys data in the first FIFO Register" (page
+                // 4-171), the one filled last.
+                _overrun = true;
+                entry = FifoSize - 1;
             }
             else
             {
-                _sr2pse = 0;
+                _rxFifoCount++;
             }
 
-            // ── S2RQ + IRQ — edge-derived from the status change (Econet.cpp:2397-2485) ──
-            if (_sr1 != prevSr1 || _sr2 != prevSr2)
+            _rxFifo[entry] = value;
+            _rxFifoMarks[entry] = marks;
+            if (entry == 0 && !_rxFifoStopped) ByteReachedFifoEnd();
+        }
+
+        /// <summary>
+        /// FV is set when the last byte of a frame gets to the place the program reads (page 4-171).
+        /// </summary>
+        private void ByteReachedFifoEnd()
+        {
+            if (_rxFifoCount > 0 && (_rxFifoMarks[0] & MarkLast) != 0) _frameValid = true;
+        }
+
+        /// <summary>
+        /// Takes the next byte out of the receive FIFO.
+        /// </summary>
+        private byte ReadReceiveFifo()
+        {
+            if (_rxFifoCount == 0 && LineByteReady)
             {
-                // S2RQ (SR1b1): a NEW SR2 bit (other than the RDA copy) went up, gated by RIE.
-                byte cause = (byte)((_sr2 ^ prevSr2) & _sr2 & ~Sr2Rda);
-
-                // Inactive-idle is special: the BIT toggles every poll (cleared by the driver's
-                // Clear-Rx-Status, re-asserted by the next PollLine), but it must raise the NMI only
-                // ONCE per idle period. Otherwise a driver that acks-then-waits (as DNFS's "*I AM"
-                // line-claim does) re-arms the idle edge every 128 cycles and the recurring NMI
-                // starves the very foreground code that would transmit. On real hardware the first
-                // idle interrupt prompts a transmit, whose flag-fill then suppresses idle; we model
-                // that "fire once, then hold" directly. The bit stays pollable; only its IRQ edge is
-                // one-shot until the line next goes active (which re-arms it above).
-                if ((cause & Sr2RxIdle) != 0)
-                {
-                    if (_idleIrqArmed) _idleIrqArmed = false;   // deliver this idle period's interrupt
-                    else cause &= unchecked((byte)~Sr2RxIdle);  // already delivered — toggle the bit only
-                }
-
-                if ((_cr1 & Cr1Rie) == 0) cause = 0;
-                if (cause != 0)
-                {
-                    _sr1 |= Sr1S2rq;
-                    _sr1b2cause |= cause;
-                }
-                else if ((_sr2 & _sr1b2cause) == 0)
-                {
-                    _sr1 &= unchecked((byte)~Sr1S2rq);
-                    _sr1b2cause = 0;
-                }
-
-                // A newly-set SR1 bit asserts IRQ; remember the cause so a persistent level does
-                // not re-fire and a multi-cause IRQ clears only when the LAST cause goes away.
-                byte s1cause = (byte)((_sr1 ^ prevSr1) & _sr1 & ~Sr1Irq);
-                if ((_cr1 & Cr1Rie) == 0) s1cause &= unchecked((byte)~(Sr1Rda | Sr1S2rq | Sr1Fd));
-                if ((_cr1 & Cr1Tie) == 0) s1cause &= unchecked((byte)~(Sr1Cts | Sr1TxU | Sr1Tdra));
-                if (s1cause != 0)
-                {
-                    _irqCause |= s1cause;
-                    _sr1 |= Sr1Irq;
-                }
-
-                // A cleared SR1 bit removes its IRQ cause; IRQ drops once none remain.
-                byte gone = (byte)((_sr1 ^ prevSr1) & prevSr1 & ~Sr1Irq);
-                if (gone != 0)
-                {
-                    _irqCause &= unchecked((byte)~gone);
-                    if (_irqCause == 0) _sr1 &= unchecked((byte)~Sr1Irq);
-                }
+                // The program is ahead of the line: it gets the byte now, and the next one keeps
+                // its place in time.
+                ReceiveByteFromLine();
+                _rxLineDelay++;
             }
 
-            bool irq = (_sr1 & Sr1Irq) != 0;
-            if (irq != _lastIrq)
+            byte value = _rxFifo[0];
+            if (_rxFifoCount == 0 || _rxFifoStopped) return value;   // nothing new: the old contents
+
+            bool last = (_rxFifoMarks[0] & MarkLast) != 0;
+            RemoveOldestReceived();
+
+            // While FV is set nothing follows into the last register, so that two frames are never
+            // mixed (page 4-171, FV).
+            if (last && _frameValid) _rxFifoStopped = true;
+            else ByteReachedFifoEnd();
+            return value;
+        }
+
+        private void RemoveOldestReceived()
+        {
+            _rxFifoCount--;
+            for (int i = 0; i < _rxFifoCount; i++)
             {
-                _lastIrq = irq;
-                OnIRQ?.Invoke(irq);
+                _rxFifo[i] = _rxFifo[i + 1];
+                _rxFifoMarks[i] = _rxFifoMarks[i + 1];
             }
         }
 
-        private static void SetBit(ref byte reg, byte bit, bool on)
+        /// <summary>
+        /// DISCONTINUE: throws away the frame being received, but not an earlier one whose end is
+        /// already in the FIFO (page 4-166, b5).
+        /// </summary>
+        private void DiscontinueFrame()
         {
-            if (on) reg |= bit;
-            else reg &= (byte)~bit;
+            if (LineByteReady)
+            {
+                _rxLinePosition = _rxLineLength;
+                while (_rxFifoCount > 0 && (_rxFifoMarks[_rxFifoCount - 1] & MarkLast) == 0) _rxFifoCount--;
+                return;
+            }
+
+            // The whole frame has come in: the one the program is reading is the current one.
+            if (_rxFifoStopped) return;
+            bool last = false;
+            while (_rxFifoCount > 0 && !last)
+            {
+                last = (_rxFifoMarks[0] & MarkLast) != 0;
+                RemoveOldestReceived();
+            }
+            if (last && _frameValid) _rxFifoStopped = true;
+            else ByteReachedFifoEnd();
+        }
+
+        /// <summary>
+        /// Rx RS: clears the FIFO, the receiver status in both registers, and the synchronization,
+        /// so that a frame going by is lost (page 4-166, b6).
+        /// </summary>
+        private void ResetReceiver()
+        {
+            _rxFifoCount = 0;
+            _rxFifoStopped = false;
+            _frameValid = false;
+            _overrun = false;
+            _flagDetected = false;
+            _idleNow = false;
+            _idleStored = false;
+            if (!_rxLineWaiting) _rxLinePosition = _rxLineLength;
+        }
+
+        // ── The line ─────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// One byte time of the serial line.
+        /// </summary>
+        public void PollLine()
+        {
+            ClockTransmitter();
+            ClockReceiver();
+            UpdateClearToSend();
+            UpdateInterrupt();
+        }
+
+        /// <summary>
+        /// Brings in the next received byte, or looks at what is on the line between frames.
+        /// </summary>
+        private void ClockReceiver()
+        {
+            bool listening = !InControl1(MC6854Control1Bits.RxReset);
+
+            if (_rxLineWaiting)
+            {
+                // The answer to our own frame. It starts when our transmitter is done, and until
+                // then the line carries our frame and the flags around it.
+                if (TransmitterBusy) return;
+                if (_rxLineDelay > 0)
+                {
+                    _rxLineDelay--;
+                    if (listening) FlagReceived();
+                    return;
+                }
+
+                if (!listening)
+                {
+                    // The program never switched its receiver on: the frame passes unheard.
+                    _rxLineWaiting = false;
+                    _rxLinePosition = _rxLineLength;
+                    return;
+                }
+                BeginReception();
+            }
+
+            if (_rxLinePosition < _rxLineLength)
+            {
+                if (_rxLineDelay > 0) _rxLineDelay--;
+                else ReceiveByteFromLine();
+                return;
+            }
+
+            if (_txPhase != TxPhase.Idle)
+            {
+                _idleNow = false;
+                return;
+            }
+
+            bool flags = SendsFlagFill || _replyWait > 0;
+            if (_replyWait > 0) _replyWait--;
+            if (!listening) return;
+
+            if (flags)
+            {
+                _idleNow = false;
+                FlagReceived();
+            }
+            else if (!_idleNow)
+            {
+                // The change to idle is stored and makes the interrupt; an idle line that stays
+                // idle does not make another (page 4-171, Rx Idle).
+                _idleNow = true;
+                _idleStored = true;
+            }
+        }
+
+        // ── Interrupt ────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Works out the IRQ output: the status that can interrupt, behind RIE and TIE (pages 4-166
+        /// and 4-170).
+        /// </summary>
+        /// <remarks>
+        /// Idle and CTS interrupt by their stored half only (page 4-172, note 2). The DMA mode bits
+        /// take RDA and TDRA out; frame complete is not TDRA and still interrupts.
+        /// </remarks>
+        private void UpdateInterrupt()
+        {
+            bool receiver = _flagDetected || ReceiverConditionStored
+                || (ReceiverDataAvailable && !InControl1(MC6854Control1Bits.Rdsr));
+
+            bool byDma = InControl1(MC6854Control1Bits.Tdsr) && !InControl2(MC6854Control2Bits.TdraSelect);
+            bool transmitter = _ctsStored || _txUnderrun || (TransmitterBit6 && !byDma);
+
+            bool irq = (receiver && InControl1(MC6854Control1Bits.Rie))
+                || (transmitter && InControl1(MC6854Control1Bits.Tie));
+            if (irq == _irq) return;
+
+            _irq = irq;
+            OnIRQ?.Invoke(irq);
+        }
+
+        // ── Reset ────────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// The RESET input: both halves go into reset, and RTS, loop mode, DTR and transmit abort
+        /// are cleared (page 4-163). The other control bits are cleared too, which the data sheet
+        /// leaves open.
+        /// </summary>
+        public override void Reset()
+        {
+            ResetState();
+            UpdateInterrupt();
+        }
+
+        private void ResetState()
+        {
+            _cr1 = (byte)(MC6854Control1Bits.RxReset | MC6854Control1Bits.TxReset);
+            _cr2 = 0;
+            _cr3 = 0;
+            _cr4 = 0;
+            ResetTransmitter();
+            _rxLineWaiting = false;
+            ResetReceiver();
+            _replyWait = 0;
+            _answerCameEarly = false;
+            _sr1Shown = 0;
+            _sr2Shown = 0;
+            _ctsLevel = true;
         }
     }
 }

@@ -12,7 +12,8 @@ namespace RetroCore.Machines.BBCMicro.Tests
     /// <summary>
     /// Unit tests for the Video ULA: control-register field decode, the palette +
     /// flash logic (with its one's-complement physical-colour quirk), and the
-    /// pixel de-interleave table (ported from b-em's table4bpp).
+    /// choice of the four palette address bits out of a display byte (The Advanced User Guide
+    /// for the BBC Microcomputer, chapter 19).
     /// </summary>
     [TestFixture]
     public class BbcVideoUlaTests
@@ -102,8 +103,7 @@ namespace RetroCore.Machines.BBCMicro.Tests
         {
             BbcVideoUla ula = new BbcVideoUla();
 
-            // Mode 3 is the full 4-bit-per-pixel de-interleave. Matches the b-em
-            // table4bpp build exactly.
+            // Bits 7, 5, 3 and 1 are the logical colour (Advanced User Guide 19.2.2).
             Assert.That(ula.DecodeLogical(3, 0x00, 0), Is.EqualTo(0), "empty byte -> logical 0");
             Assert.That(ula.DecodeLogical(3, 0xFF, 0), Is.EqualTo(15), "full byte -> logical 15");
             Assert.That(ula.DecodeLogical(3, 0x80, 0), Is.EqualTo(8), "bit 7 only -> high plane of pixel 0");
@@ -116,11 +116,39 @@ namespace RetroCore.Machines.BBCMicro.Tests
         {
             BbcVideoUla ula = new BbcVideoUla();
 
-            // Mode 0 indexes the finest table with the column shifted right by 3, so
-            // all eight high-frequency output pixels of a byte share one value.
+            // Mode bits 0 are 10 characters in a line, an eighth of the pixel rate of mode bits 3
+            // (Advanced User Guide 19.1.3), so eight steps in a row show one pixel.
             int expected = ula.DecodeLogical(3, 0xFF, 0);
             for (int c = 0; c < 8; c++)
                 Assert.That(ula.DecodeLogical(0, 0xFF, c), Is.EqualTo(expected), $"column {c}");
+        }
+
+        /// <summary>
+        /// The two pixels of a MODE 2 byte and the four of a MODE 1 byte come out at the right steps.
+        /// </summary>
+        /// <remarks>
+        /// Advanced User Guide 19.1.7 gives the control words $F4 (MODE 2) and $D8 (MODE 1), and
+        /// 19.2.2 the palette bits: all four in MODE 2, bits 7 and 5 in MODE 1.
+        /// </remarks>
+        [Test]
+        public void DecodeLogical_Modes1And2_ShowEachPixelForItsWholeWidth()
+        {
+            BbcVideoUla ula = new BbcVideoUla();
+
+            // Left pixel in bits 7, 5, 3, 1 = 1011 = 11, right pixel in bits 6, 4, 2, 0 = 0110 = 6.
+            ula.WriteControl(0xF4);
+            Assert.That(ula.PixelsPerByte, Is.EqualTo(8));
+            for (int c = 0; c < 8; c++)
+                Assert.That(ula.DecodeLogical(ula.ColourModeBits, 0b1001_1110, c), Is.EqualTo(c < 4 ? 11 : 6), $"MODE 2 step {c}");
+
+            // Pixels 3, 0, 1, 2: the high bits 1001 in the upper half, the low bits 1010 in the lower.
+            ula.WriteControl(0xD8);
+            int[] pixels = { 3, 0, 1, 2 };
+            for (int c = 0; c < 8; c++)
+            {
+                int logical = ula.DecodeLogical(ula.ColourModeBits, 0b1001_1010, c);
+                Assert.That(((logical >> 2) & 2) | ((logical >> 1) & 1), Is.EqualTo(pixels[c / 2]), $"MODE 1 step {c}");
+            }
         }
     }
 }

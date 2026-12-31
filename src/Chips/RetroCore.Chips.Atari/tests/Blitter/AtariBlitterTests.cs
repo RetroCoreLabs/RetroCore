@@ -332,5 +332,140 @@ namespace RetroCore.Chips.Atari.Tests.Blitter
             // After one line with dst_y_incr ≥ 0, the halftone line advances 0 → 1.
             Assert.That((_blt.ReadByte(Base + 0x3C) & 0x0F), Is.EqualTo(1));
         }
+
+        // ── Values worked out from the Atari BLiTTER User Manual (15 June 1987) ─
+
+        [Test]
+        public void EqualSpansShiftedLeft_WithFxsrAndNfsr_FollowTheManualExample()
+        {
+            // Appendix A, page A.15, "spans equal, shift source left": the source starts at pixel 3
+            // and the destination at pixel 2 of its word, 28 pixels wide, so both cover two words,
+            // the skew is (2 - 3) and 15 = 15, and FXSR and NFSR are both set. Two source words are
+            // read in each line: the extra one and the first normal one.
+            _ram[0x1000 >> 1] = 0x1234;
+            _ram[0x1002 >> 1] = 0x5678;
+            _ram[0x1004 >> 1] = 0xFFFF;   // must not show anywhere
+            _ram[0x2000 >> 1] = 0xC000;
+            _ram[0x2002 >> 1] = 0x0003;
+            SetupSingleWord(0x1000, 0x2000, hop: 2, lop: 0x3);
+            WriteWordReg(0x28, 0x3FFF);
+            WriteWordReg(0x2C, 0xFFFC);
+            WriteWordReg(0x36, 2);
+            StartBlit(skew: 0x80 | 0x40 | 15);
+
+            // $12345678 moved left by one is $2468ACF0. The masks keep two old bits at each end.
+            Assert.That(_ram[0x2000 >> 1], Is.EqualTo(0xE468));
+            Assert.That(_ram[0x2002 >> 1], Is.EqualTo(0xACF3));
+        }
+
+        [Test]
+        public void SourceYIncrement_FollowsTheLastSourceRead_WhateverFxsrAndNfsrAre(
+            [Values(0x00, 0x40, 0x80, 0xC0)] int flags)
+        {
+            // Page 6: the Y increment is added after the last source word of a line, the X increment
+            // after the others. Three words in a line: 3 reads, one more with FXSR, one fewer with NFSR.
+            int reads = 3 + ((flags & 0x80) != 0 ? 1 : 0) - ((flags & 0x40) != 0 ? 1 : 0);
+            SetupSingleWord(0x1000, 0x2000, hop: 2, lop: 0x3);
+            WriteWordReg(0x22, 0x100);
+            WriteWordReg(0x36, 3);
+            WriteWordReg(0x38, 2);
+            StartBlit(skew: (byte)flags);
+
+            int expected = 0x1000 + 2 * ((reads - 1) * 2 + 0x100);
+            Assert.That(ReadLongReg(0x24), Is.EqualTo((uint)expected));
+        }
+
+        [Test]
+        public void RightToLeft_PutsTheNewWordInTheUpperHalf()
+        {
+            // Page 4: with a negative source X increment the move in the source buffer is reversed.
+            // Pixels $1234 $5678 moved right by 4, from the right end: $5678 first, then $1234.
+            _ram[0x1000 >> 1] = 0x1234;
+            _ram[0x1002 >> 1] = 0x5678;
+            SetupSingleWord(0x1002, 0x2002, hop: 2, lop: 0x3);
+            WriteWordReg(0x20, 0xFFFE);
+            WriteWordReg(0x2E, 0xFFFE);
+            WriteWordReg(0x36, 1);
+            StartBlit(skew: 0x80 | 4);
+            Assert.That(_ram[0x2002 >> 1], Is.EqualTo(0x4567));
+        }
+
+        [Test]
+        public void Smudge_TakesTheHalftoneLineFromTheSkewedSource()
+        {
+            // Page 9: the low four bits of the skewed source data are the halftone address.
+            WriteWordReg(0x00, 0x1111);
+            WriteWordReg(0x0A * 2, 0xA5A5);
+            _ram[0x1000 >> 1] = 0x00A0;   // skewed by 4: $000A
+            SetupSingleWord(0x1000, 0x2000, hop: 1, lop: 0x3);
+            StartBlit(skew: 4, controlLow: 0x20);
+            Assert.That(_ram[0x2000 >> 1], Is.EqualTo(0xA5A5));
+        }
+
+        [Test]
+        public void HalftoneLine_WrapsAndCountsDownWithANegativeDestinationYIncrement()
+        {
+            // Pages 8-9.
+            SetupSingleWord(0x1000, 0x2000, hop: 1, lop: 0x3);
+            WriteWordReg(0x30, 0xFFFE);
+            WriteWordReg(0x38, 2);
+            StartBlit(controlLow: 0x01);
+            Assert.That(_blt.ReadByte(Base + 0x3C) & 0x0F, Is.EqualTo(15));
+        }
+
+        [Test]
+        public void SettingBusyAgain_WhenYCountIsZero_LeavesTheBlitterStopped()
+        {
+            // Page A.16: "If the BUSY flag is reset when the Y_Count is zero, the flag will remain
+            // clear indicating BLiTTER completion and the BLiTTER won't be restarted".
+            int starts = 0;
+            SetupSingleWord(0x1000, 0x2000, hop: 2, lop: 0x3);
+            _blt.OnStarted += (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _) => starts++;
+            StartBlit();
+            StartBlit();
+            Assert.That(starts, Is.EqualTo(1));
+            Assert.That(_blt.ReadByte(Base + 0x3C) & 0x80, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void Counts_AfterABlit_XIsBackAtItsFirstValue_YIsZero()
+        {
+            // Page 7.
+            SetupSingleWord(0x1000, 0x2000, hop: 2, lop: 0x3);
+            WriteWordReg(0x36, 5);
+            WriteWordReg(0x38, 3);
+            StartBlit();
+            Assert.That(ReadLongReg(0x36), Is.EqualTo(0x00050000u));
+        }
+
+        [Test]
+        public void UnusedRegisterBits_ReadBackAsZero()
+        {
+            // Page 5, the register map.
+            for (uint offset = 0; offset < 0x3E; offset++)
+            {
+                if (offset != 0x3C) _blt.WriteByte(Base + offset, 0xFF);
+            }
+            _blt.WriteByte(Base + 0x3C, 0x7F);
+            Assert.That(ReadLongReg(0x20), Is.EqualTo(0xFFFEFFFEu));
+            Assert.That(ReadLongReg(0x24), Is.EqualTo(0x00FFFFFEu));
+            Assert.That(ReadLongReg(0x32), Is.EqualTo(0x00FFFFFEu));
+            Assert.That(ReadLongReg(0x3A), Is.EqualTo(0x030F6FCFu));
+        }
+
+        [Test]
+        public void WordWriteToTheLineRegister_HasTheSkewInPlaceBeforeTheBlitStarts()
+        {
+            // The word at $FF8A3C holds BUSY and the skew; the 68000 writes it in one bus cycle.
+            _ram[0x1000 >> 1] = 0xABCD;
+            _ram[0x1002 >> 1] = 0x1234;
+            SetupSingleWord(0x1000, 0x2000, hop: 2, lop: 0x3);
+            ((RetroCore.Abstractions.Chips.IMemoryDevice)_blt).Write16(Base + 0x3C, 0x8084, bigEndian: true);
+            Assert.That(_ram[0x2000 >> 1], Is.EqualTo(0xD123));
+        }
+
+        private uint ReadLongReg(uint offset) =>
+            ((uint)_blt.ReadByte(Base + offset) << 24) | ((uint)_blt.ReadByte(Base + offset + 1) << 16)
+            | ((uint)_blt.ReadByte(Base + offset + 2) << 8) | _blt.ReadByte(Base + offset + 3);
     }
 }
