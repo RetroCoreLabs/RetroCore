@@ -366,6 +366,7 @@ namespace RetroCore.Machines.Sun4m
             _cpu.State.NWindows = 8;
 
             _mmu.PhysicalReadUInt32 = ReadPhysicalWord;
+            _mmu.PhysicalPeekUInt32 = address => _bus.PeekPhysical32(address, 0);
             _mmu.PhysicalWriteUInt32 = WritePhysicalWord;
             _mmu.ClockRead = ReadCpuClock;
             _cpu.State.Translator = _mmu;

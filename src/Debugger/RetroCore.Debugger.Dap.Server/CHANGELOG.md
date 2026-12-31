@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   processor cannot do is refused with the reason.
 - One connection for all processors of a machine: each is a thread. A processor with a port of its own stays there.
 - `listProcessors`.
+- A data break point on a physical address (`phys:`) also stops at an access the cache of the CPU answers, where the CPU
+  reports it: the SPARC machines do.
 - A data break point on a register can wait for a use: access type `read` or `readWrite`, or the
   condition `written` for every write. `dataBreakpointInfo` offers `read` where the CPU reports it.
   Access type `write` keeps its meaning, the value changes.

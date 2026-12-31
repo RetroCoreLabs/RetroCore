@@ -27,16 +27,37 @@ namespace RetroCore.Machines.Sun4c.Tests
         public void ADebuggerWrite_ReachesTheLineInTheCache(
             [Values("ss1", "ss1+", "ss2", "ipc", "ipx")] string model, [Values] bool watched)
         {
+            Sun4cMachine machine = MachineWithCacheOn(model);
+            for (int i = 0; i < SunCachedLoop.Words.Length; i++) ((SystemBus.SystemBus)machine.Bus).WritePhysical32(4 * (uint)i, (int)Sun4cMemorySpace.OBMEM, SunCachedLoop.Words[i]);
+
+            SunCachedLoop.SeesDebuggerWrites(machine, machine.Sparc, watched);
+        }
+
+        /// <summary>
+        /// A data breakpoint on a physical address stops at a load or store the cache answers.
+        /// </summary>
+        [TestCase("ss1")]
+        [TestCase("ss1+")]
+        [TestCase("ss2")]
+        [TestCase("ipc")]
+        [TestCase("ipx")]
+        public void APhysicalDataBreakpoint_StopsAtWhatTheCacheAnswers(string model)
+        {
+            Sun4cMachine machine = MachineWithCacheOn(model);
+            DataBreakpointFormsCheck.Run(machine, machine.Cpu, AccessLoop.ForSparc(0x100, 0x800));
+        }
+
+        // VA 0 is memory at PA 0, cacheable, with the cache on.
+        private static Sun4cMachine MachineWithCacheOn(string model)
+        {
             const int controlSpace = 2;
             const uint validAndWritable = 0xC000_0000;
             Sun4cMachine machine = new Sun4cMachine(model, new byte[256 * 1024]);
             machine.MmuChip.WriteSegmap(0, 5);
             machine.MmuChip.WritePte(0, validAndWritable);
-            for (int i = 0; i < SunCachedLoop.Words.Length; i++) ((SystemBus.SystemBus)machine.Bus).WritePhysical32(4 * (uint)i, (int)Sun4cMemorySpace.OBMEM, SunCachedLoop.Words[i]);
             for (uint line = 0; line < 0x1_0000; line += 16) machine.Sparc.State.AsiWrite!(0x8000_0000u + line, controlSpace, 4, 0);
             machine.Sparc.State.AsiWrite!(0x4000_0000u, controlSpace, 1, Sun4cSystemEnable.ENA_NOTBOOT | Sun4cSystemEnable.ENA_CACHE);
-
-            SunCachedLoop.SeesDebuggerWrites(machine, machine.Sparc, watched);
+            return machine;
         }
 
         [TestCase("ss1")]

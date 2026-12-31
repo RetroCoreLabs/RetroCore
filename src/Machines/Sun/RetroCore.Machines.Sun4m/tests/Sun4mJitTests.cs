@@ -180,8 +180,8 @@ namespace RetroCore.Machines.Sun4m.Tests
         /// generated code goes on.
         /// </summary>
         /// <remarks>
-        /// One kind is on an address of the program, and sees every load and store. The other is on a physical
-        /// address, and sees what goes over the bus: not what the data cache of the SuperSPARC answers.
+        /// One kind is on an address of the program. The other is on a physical address, and sees what goes over the
+        /// bus and what the data cache of the SuperSPARC answers.
         /// </remarks>
         /// <param name="model">
         /// The model.
@@ -198,7 +198,6 @@ namespace RetroCore.Machines.Sun4m.Tests
         {
             Pair pair = new Pair(model, model + "_v2.25_rom", _folder);
             for (int i = 0; i < 1000; i++) pair.Run(99_991, "before the breakpoint, slice " + i);
-            int stops = 0;
             for (int round = 0; round < 8; round++)
             {
                 // The plain machine tells which addresses are used now; the one used most often is taken, because
@@ -221,8 +220,6 @@ namespace RetroCore.Machines.Sun4m.Tests
                 for (int i = 0; i < 50; i++) pair.Run(20_011, "looking for an address");
                 Watch(pair.Plain, isPhysical, look, on: false);
                 Watch(pair.Generated, isPhysical, ignore, on: false);
-                // Later the PROM may do nothing that reaches the bus twice.
-                if (isPhysical && watched == 0) break;
                 Assert.That(watched, Is.Not.Zero, "an address used twice");
                 long before = pair.Generated.Sparc.JitInstructions;
                 pair.Run(99_991, "without a breakpoint");
@@ -235,26 +232,26 @@ namespace RetroCore.Machines.Sun4m.Tests
                 Watch(pair.Plain, isPhysical, stop, on: true);
                 Watch(pair.Generated, isPhysical, stopGenerated, on: true);
                 pair.Run(20_000_000, "to the breakpoint, round " + round);
-                // A physical address whose line stays in the cache does not come over the bus again.
-                if (!isPhysical) Assert.That(hits, Is.GreaterThan(0), $"round {round}: the program came to {watched:X8} again");
+                Assert.That(hits, Is.GreaterThan(0), $"round {round}: the program came to {watched:X8} again");
                 Assert.That(hitsGenerated, Is.EqualTo(hits));
-                Assert.That(pair.Generated.Sparc.StopMode, Is.EqualTo(hits > 0 ? StopMode.PAUSED : StopMode.NONE));
-                if (hits > 0) stops++;
+                Assert.That(pair.Generated.Sparc.StopMode, Is.EqualTo(StopMode.PAUSED));
                 Watch(pair.Plain, isPhysical, stop, on: false);
                 Watch(pair.Generated, isPhysical, stopGenerated, on: false);
                 pair.Plain.Sparc.ClearStopMode();
                 pair.Generated.Sparc.ClearStopMode();
             }
-            TestContext.Out.WriteLine($"{stops} of 8 breakpoints stopped the machines");
-            Assert.That(stops, isPhysical ? Is.GreaterThan(0) : Is.EqualTo(8), "breakpoints that stopped the machines");
         }
 
-        // As the debugger does it: the CPU reports the program's addresses, the bus the physical ones.
+        // As the debugger does it: the CPU reports the program's addresses, the bus and the CPU's cache the physical ones.
         private static void Watch(Sun4mMachine machine, bool isPhysical, MemoryAccessedHandler handler, bool on)
         {
             if (!isPhysical) machine.Sparc.WatchLogicalAccesses(on ? handler : null);
-            else if (on) machine.Bus.MemoryAccessed += handler;
-            else machine.Bus.MemoryAccessed -= handler;
+            else
+            {
+                if (on) machine.Bus.MemoryAccessed += handler;
+                else machine.Bus.MemoryAccessed -= handler;
+                machine.Sparc.WatchCachedAccesses(on ? handler : null);
+            }
         }
 
         private static MemoryAccessedHandler StopAt(Sun4mMachine machine, uint watched, bool isWrite, Action hit)

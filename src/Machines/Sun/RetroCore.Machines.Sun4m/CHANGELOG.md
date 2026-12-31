@@ -11,6 +11,9 @@
 
 - It was taken and never hit. The bus did not tell of the accesses to its memory spaces, and the machines took main
   memory straight while only a breakpoint watched.
+- It also stops at a load or store the data cache answers. The bus does not tell of that one, so a trace of the bus
+  still shows only what passed over it.
+- SPARCstation 4 and 5: when the debugger looks up an address, its reads of the page tables no longer show on the bus.
 
 ### Added: the SPARCstation 10 and 20 run generated code
 
