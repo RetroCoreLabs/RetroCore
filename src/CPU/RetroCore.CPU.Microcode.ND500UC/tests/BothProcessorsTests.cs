@@ -35,6 +35,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         // Bits of S1 that no recorded case can compare: 0 is not used, 1 to 4 come with the process, 10 is not used.
         private const uint StatusBits = 0xFFFFFBE0;
 
+        // The microprogram keeps in its register for PS also whether memory management is on: for data (010545B) and for the program (010554B).
+        // The other processor has them apart, and here they are compared apart.
+        private const int DataManagementBit = 19;           // BM#23
+        private const int ProgramManagementBit = 27;        // BM#33
+
         // One kind of difference: which register, bit or part it is, how often, and the first case.
         private sealed class Kind
         {
@@ -46,6 +51,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         {
             "I1", "I2", "I3", "I4", "A1", "A2", "A3", "A4", "E1", "E2", "E3", "E4", "P", "L", "B", "R",
             "TOS", "LL", "HL", "THA", "CED", "CAD", "PS", "OTE1", "OTE2", "CTE1", "CTE2", "MTE1", "MTE2", "TEMM1", "TEMM2",
+            "data memory management", "program memory management",
         };
 
         private static void ReadMicro(CpuND500UC cpu, ArrayMicroMemory memory, uint p, Span<uint> to)
@@ -68,19 +74,23 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             to[19] = r.Al[7];
             to[20] = r.Am[13];
             to[21] = r.Am[12];
-            to[22] = r.Al[15];
+            to[22] = r.Al[15] & ~((1u << DataManagementBit) | (1u << ProgramManagementBit));
+            to[31] = r.Al[15] >> DataManagementBit & 1;
+            to[32] = r.Al[15] >> ProgramManagementBit & 1;
             for (uint i = 0; i < 8; i++)
             {
                 to[(int)(23 + i)] = memory.Read(0x74 + i * 4, 4);
             }
         }
 
-        private static void ReadOrdinary(RetroCore.CPU.ND500.Registers r, Span<uint> to)
+        private static void ReadOrdinary(CpuND500 cpu, Span<uint> to)
         {
+            RetroCore.CPU.ND500.Registers r = cpu.regs;
             ReadOnlySpan<uint> all =
             [
                 r.I1, r.I2, r.I3, r.I4, r.A1, r.A2, r.A3, r.A4, r.E1, r.E2, r.E3, r.E4, r.PC, r.L, r.B, r.R,
                 r.TOS, r.LL, r.HL, r.THA, r.CED, r.CAD, r.PS, r.OTE1, r.OTE2, r.CTE1, r.CTE2, r.MTE1, r.MTE2, r.TEMM1, r.TEMM2,
+                cpu.IsDataMMUEnabled() ? 1u : 0, cpu.IsProgramMMUEnabled() ? 1u : 0,
             ];
             all.CopyTo(to);
         }
@@ -103,9 +113,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// The traps of the instruction (XSE, IIC, IOS, ISE) that came.
         /// </param>
         /// <returns>
-        /// The registers after the case.
+        /// The processor after the case.
         /// </returns>
-        private static RetroCore.CPU.ND500.Registers RunOrdinary(JsonElement v, Bench bench, bool privileged, out uint trap)
+        private static CpuND500 RunOrdinary(JsonElement v, Bench bench, bool privileged, out uint trap)
         {
             // Making a processor takes much longer than running a case, so it is used again until something has stopped it.
             CpuND500 cpu = bench.Ordinary ??= new CpuND500(new RetroCore.CPU.ND500.Registers(), bench.Bus);
@@ -162,7 +172,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 bench.Ordinary = null;
             }
 
-            return r;
+            return cpu;
         }
 
         /// <summary>
@@ -229,9 +239,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 }
 
                 GoldenVectorSweepTests.LoadMemory(v, bench.Other);
-                RetroCore.CPU.ND500.Registers ordinary = RunOrdinary(v, bench, privileged, out uint trap);
+                CpuND500 other = RunOrdinary(v, bench, privileged, out uint trap);
+                RetroCore.CPU.ND500.Registers ordinary = other.regs;
                 ReadMicro(bench.Micro, bench.Memory, p, a);
-                ReadOrdinary(ordinary, b);
+                ReadOrdinary(other, b);
                 bool differs = false;
                 for (int i = 0; i < a.Length; i++)
                 {
