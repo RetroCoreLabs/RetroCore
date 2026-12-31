@@ -601,7 +601,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <param name="b">The B-bus operand.</param>
         /// <param name="signedMul">True for EX,MUL, false for EX,UMUL.</param>
         /// <param name="typ">The OR'ed TYP code (0=W, 2=HW, 3=BY).</param>
-        public void MulInt(uint a, uint b, bool signedMul, int typ = 0)
+        /// <param name="count">
+        /// The shift count of the microword. The product has 64 bits, and a whole number goes to the CPU from bits 32 to 63 of the round adder (5014
+        /// sheet 5). On its way to the left shifter bit 5 of the count is turned round (sheet 4, 24G and 22G). So 0 shifts 32 places and gives the low half,
+        /// and 40B, as in 001345B and 001376B, does not shift and gives the high half.
+        /// </param>
+        public void MulInt(uint a, uint b, bool signedMul, int typ = 0, int count = 0)
         {
             if (signedMul && typ == 3)
             {
@@ -617,7 +622,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 ? (long)(int)a * (int)b
                 : (long)((ulong)a * b);
             uint bits = (uint)prod;
-            Result = bits;
+            Result = (uint)((ulong)prod << ((count ^ 32) & 63) >> 32);
             // Z and S at the OR'ed TYPE's width - the manual's rule for every
             // integer multiply ("product = 0 -> Z, product.signbit -> S" at
             // the instruction width; ch.11.3/11.13: MUL4 tests the LOWER PART
@@ -649,57 +654,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 }
                 : (ulong)prod > uint.MaxValue;
             FU = false;
-        }
-
-        // ------------------------------------------------------------------
-        // The WIDE (64-bit) integer multiply of the MUL4-W/UMUL bodies
-        // (milestone 17). The W flavors collect the double-length product in
-        // TWO EX words: 001345B/001376B `D,AD#23 ... EX,MUL/EX,UMUL 40B`
-        // (SHORT ARG 40B = 32 - the wide mode select) delivers the HIGH word,
-        // then 001346B/001377B (same function, no arg) delivers the LOW word
-        // into AD#22. The unit computes the product ONCE and holds the low
-        // half - the second word is a RESULT-HALF READ, not a fresh multiply
-        // (its ORB consume has stepped the operand cursor to the DESTINATION
-        // operand, whose old value cannot be a multiplicand). INFERRED
-        // hold-and-read model (TICK-MODEL item 91), oracle-pinned by
-        // Oracle_Mul4 / Oracle_Umul.
-        // ------------------------------------------------------------------
-
-        /// <summary>The held LOW product word of a wide multiply (valid while
-        /// <see cref="WideLowPending"/>).</summary>
-        public uint WideLow;
-
-        /// <summary>True between the wide multiply's HIGH delivery and the
-        /// following low-half read.</summary>
-        public bool WideLowPending;
-
-        /// <summary>The wide-mode first word (SARG 40B): computes the 64-bit
-        /// product, delivers the HIGH word, holds the LOW word. FO = the
-        /// standard W overflow test (signed: product does not fit int32;
-        /// unsigned: high word nonzero); FZ/FS are rewritten by the low-half
-        /// read - the ST,SAVF collect (001347B/001400B) runs after it.</summary>
-        public void MulIntWide(uint a, uint b, bool signedMul)
-        {
-            long prod = signedMul
-                ? (long)(int)a * (int)b
-                : (long)((ulong)a * b);
-            Result = (uint)((ulong)prod >> 32);
-            WideLow = (uint)prod;
-            WideLowPending = true;
-            FO = signedMul ? prod != (int)(uint)prod : (ulong)prod > uint.MaxValue;
-            FU = false;
-        }
-
-        /// <summary>The wide-mode second word (no arg, pending held low):
-        /// delivers the LOW product word and sets Z/S from it (the manual's
-        /// "lower part of double length result" status rule); FO kept from
-        /// the wide computation.</summary>
-        public void MulIntWideLow()
-        {
-            Result = WideLow;
-            FZ = WideLow == 0;
-            FS = (WideLow & 0x80000000u) != 0;
-            WideLowPending = false;
         }
 
         /// <summary>

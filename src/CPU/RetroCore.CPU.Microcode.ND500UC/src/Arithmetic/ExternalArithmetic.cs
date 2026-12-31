@@ -146,14 +146,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 case 0x0A:                                  // EX,SHL 12B
                 case 0x0B:                                  // EX,SHR 13B
                 {
-                    // SHCFR (milestone 13): the shift count comes from the
-                    // SHC register instead of the short argument when bit 131
-                    // rides the register-file ASEL group (the GETBF/PUTBF
-                    // shift words 001521B/001531B/001534B). Signed count -
-                    // the ND convention (negative = right for EX,SHL).
-                    int count = w.ASelect >= AselShcfrLow && w.ASelect <= AselShcfrHigh
-                        ? (int)_regs.Shc
-                        : (short)w.Sarg;
+                    int count = ShiftCount(in w);
                     fpu.Result = ExecuteExternal(w.ExFunc, b, count, typ, address);
                     return true;
                 }
@@ -415,24 +408,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     {
                         fpu.MulFloat(a, b);
                     }
-                    else if (w.Sarg == 0x20)
-                    {
-                        // The MUL4-W wide mode (001345B `EX,MUL 40B` - SARG
-                        // 40B = 32 selects the 64-bit product; milestone 17,
-                        // see ExtArith.MulIntWide).
-                        fpu.MulIntWide(a, b, true);
-                    }
-                    else if (fpu.WideLowPending)
-                    {
-                        // The wide low-half read (001346B - the second EX,MUL
-                        // word of the pair; its ORB consume stepped the
-                        // operand cursor to the DESTINATION operand, so a/b
-                        // here are NOT multiplicands).
-                        fpu.MulIntWideLow();
-                    }
                     else
                     {
-                        fpu.MulInt(a, b, true, typ);    // width-typed (milestone 14 - the MULAD MFO arm)
+                        fpu.MulInt(a, b, true, typ, ShiftCount(in w));      // width-typed (milestone 14 - the MULAD MFO arm)
                     }
                     return true;
                 case 0x19:                                  // EX,UMUL 31B
@@ -440,21 +418,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     {
                         return false;
                     }
-                    if (w.Sarg == 0x20)
-                    {
-                        // UMUL's wide pair (001376B `EX,UMUL 40B` + the low
-                        // read 001377B - the unsigned twin of MUL4-W's
-                        // collect; milestone 17).
-                        fpu.MulIntWide(a, b, false);
-                    }
-                    else if (fpu.WideLowPending)
-                    {
-                        fpu.MulIntWideLow();
-                    }
-                    else
-                    {
-                        fpu.MulInt(a, b, false);
-                    }
+                    fpu.MulInt(a, b, false, 0, ShiftCount(in w));
                     return true;
                 case 0x1A:                                  // EX,MULA 32B
                     if (w.ExUnit == 1)
@@ -568,6 +532,21 @@ namespace RetroCore.CPU.Microcode.ND500UC
             most = 0;
             least = 0;
             return false;
+        }
+
+        /// <summary>
+        /// The shift count of a shift or an integer multiplication: the shift count register, when bit 131 of the microword comes with a register on the
+        /// A bus (SHCFR, as in the GETBF and PUTBF words 001521B, 001531B and 001534B), and otherwise the short argument.
+        /// </summary>
+        /// <param name="w">
+        /// The microword.
+        /// </param>
+        /// <returns>
+        /// The count. A positive one goes to the left, a negative one to the right.
+        /// </returns>
+        private int ShiftCount(in Microword w)
+        {
+            return w.ASelect >= AselShcfrLow && w.ASelect <= AselShcfrHigh ? (int)_regs.Shc : (short)w.Sarg;
         }
 
         /// <summary>
