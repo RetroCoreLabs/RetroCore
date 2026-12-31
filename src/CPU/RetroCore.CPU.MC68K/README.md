@@ -14,6 +14,41 @@ code has been changed and extended since; faults in it are ours.
 [C# templates compared with Musashi's](src/docs/CSharp-Templates.md) explains how the C# version is
 built and where it differs.
 
+## What is added to Musashi
+
+Musashi already has the 68000 to 68040 instruction sets, seven interrupt levels with autovectors and
+device vectors, trace, a bus error exception, a basic 68030 page table walk and a basic FPU. This
+package adds:
+
+| Area | Added here |
+|---|---|
+| CPU models | The **68060**: its new instructions, and traps for the integer and FPU instructions it dropped. |
+| Interrupts | Checked before every instruction. Musashi checks when it starts to run a batch of cycles and when the status register changes. |
+| Bus errors | The frame belongs to the CPU type and holds the fault address and access details: 14 bytes on the 68000, format $8 on the 68010, format $B from the 68020 up. Musashi writes the 68010 frame on every type, with these fields zero. RTE also takes formats $A and $B. |
+| 68030 MMU | Four table levels, transparent translation (TT0, TT1), PLOAD, PFLUSH and PTEST, a translation cache, and a bus error for an invalid page. |
+| Other MMUs | A machine can plug in its own MMU. It gets the function code of each access. |
+| FPU | The logarithm, exponential, hyperbolic and remaining trigonometric functions, FDBcc, FTRAPcc, and traps for operand error, overflow, underflow and divide by zero. A 68881 or 68882 can be attached to a 68020 or 68030. |
+| Instruction cache | The 256-byte cache of the 68020 and 68030, off until the program turns it on. |
+| Clocks | Optional clock tables for the 68020 and 68030 from Motorola's manuals. A machine can be told the clock of each memory access on the 68000, 68010 and 68020. |
+| Debugging | Breakpoints, data breakpoints on logical addresses, step over, call stack, and hooks for exceptions and interrupts. See [DAP.md](DAP.md). |
+| Instructions | Corrected results for DIVS and DIVS.L overflow and for MOVE16 with unaligned addresses. |
+| Several CPUs | Each CPU is an object with its own state; Musashi has one global CPU. |
+
+Not complete:
+
+- The FPU calculates in 64-bit `double`, not in the 80 bits of the real chip. Musashi's basic FPU
+  arithmetic is more exact.
+- The 68040 and 68060 MMU registers can be read and written, but their page tables are not used.
+- The 68030 MMU does not check write protection or table limits and does not set the used and
+  modified bits.
+- The 68040 and 68060 get the bus error frame of the 68020, not their own.
+- Multiply and divide take a fixed number of clocks on the 68000. Musashi counts MULU and MULS by
+  their operands.
+- Musashi's 68EC030, 68EC040, 68LC040 and SCC68070 are not separate models here.
+
+[Changes from Musashi](src/docs/Changes-From-Musashi.md) has the details, and
+[KNOWN-ISSUES.md](KNOWN-ISSUES.md) describes the BCD instructions with invalid digits.
+
 ## Installation
 
 ```bash
@@ -36,13 +71,13 @@ cpu.ExecuteOne();
 
 - 68000 / 68010 / 68020 / 68030 / 68040 / 68060 instruction sets, with
   CPU-level filtering on every dispatch entry.
-- Full FPU emulation (68881 / 68882 / integrated 68040) and 68030 / 68040
-  MMU translation.
+- FPU emulation (68881 / 68882 / integrated 68040) in 64-bit `double`, and
+  68030 MMU translation.
 - 65,536-entry flat dispatch table built once from `[Opcode]` metadata.
 - Musashi-style individual flag fields for branch-free CCR / SR
   reconstruction.
 - Two NuGet variants from the same source:
-  - `RetroCore.CPU.MC68K` — cycle-accurate (`#if
+  - `RetroCore.CPU.MC68K` — counts clock cycles (`#if
     CYCLE_ACCURATE`).
   - `RetroCore.CPU.MC68K.Fast` — throughput-optimised, no
     cycle accounting.
