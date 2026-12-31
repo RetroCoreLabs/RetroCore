@@ -228,8 +228,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
             // Inside an instruction P does not move, and the microprogram starts it again at P (011377B). But a stopped word with PRF,EOP
             // still clocks P, unless the trap is one that can be switched off or a data fault on a write (PCINH: gate 12G, 5109 sheet 5),
-            // or the prefetch was stopped from the start of the word.
-            bool clockStops = TrapAtSample() || (now & StopsPrefetchAtOnce) != 0
+            // or the prefetch was stopped from the start of the word. While a program page is missing the prefetch has no next instruction to take:
+            // the bytes it waits for belong to this one or are the next one. The routine for that fault starts again at P (011377B) and never at saved P.
+            bool clockStops = TrapAtSample() || (now & (StopsPrefetchAtOnce | (uint)S2TrapStatus.InstructionFailure)) != 0
                 || ((now & (uint)S2TrapStatus.DataFailure) != 0 && _regs.LastRequestWasWrite);
             if (stoppedAtEop && !clockStops)
             {
