@@ -173,9 +173,9 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         [Test]
         public void GetKeyboardLayout_QKey_CarriesAllFiveZxLegends()
         {
-            KeyDefinition q = FindByCenter("Q");
+            KeyDefinition q = FindByLetter("Q");
             Assert.That(LegendText(q, LegendPosition.AboveKey), Is.EqualTo("SIN"), "extended-mode token above");
-            Assert.That(LegendText(q, LegendPosition.Bottom), Is.EqualTo("PLOT"), "BASIC keyword on the cap");
+            Assert.That(LegendText(q, LegendPosition.BottomRight), Is.EqualTo("PLOT"), "BASIC keyword on the cap");
             Assert.That(LegendText(q, LegendPosition.TopRight), Is.EqualTo("<="), "symbol-shift symbol");
             Assert.That(LegendText(q, LegendPosition.BelowKey), Is.EqualTo("ASN"), "extended+symbol-shift token below");
             Assert.That(LegendModifier(q, LegendPosition.TopRight), Is.EqualTo(KeyModifier.SymbolShift), "symbol-shift legend is red via its modifier");
@@ -184,7 +184,7 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
         [Test]
         public void GetKeyboardLayout_NumberKey_HasColourEditSymbolAndExtended()
         {
-            KeyDefinition one = FindByCenter("1");
+            KeyDefinition one = FindByLetter("1");
             // Two AboveKey legends: the editing function and the colour name (coloured).
             bool hasEdit = false, hasColour = false;
             for (int i = 0; i < one.Legends.Count; i++)
@@ -195,7 +195,7 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             }
             Assert.That(hasEdit, Is.True, "CAPS-SHIFT editing function above the key");
             Assert.That(hasColour, Is.True, "ink-colour name above, drawn in its own colour");
-            Assert.That(LegendText(one, LegendPosition.TopRight), Is.EqualTo("!"), "symbol-shift");
+            Assert.That(LegendText(one, LegendPosition.BottomRight), Is.EqualTo("!"), "symbol-shift");
             Assert.That(LegendText(one, LegendPosition.BelowKey), Is.EqualTo("DEF FN"), "extended token below");
         }
 
@@ -218,7 +218,7 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             Assert.That((rc, rr), Is.EqualTo((1, 7)), "Right Shift -> SYMBOL SHIFT cell (1,7)");
         }
 
-        private static KeyDefinition FindByCenter(string center)
+        private static KeyDefinition FindByLetter(string letter)
         {
             ZXSpectrumMachine m = new ZXSpectrumMachine();
             KeyboardLayout layout = ((IVirtualKeyboardMachine)m).GetKeyboardLayout();
@@ -230,12 +230,12 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
                     KeyDefinition key = section.Keys[k];
                     for (int l = 0; l < key.Legends.Count; l++)
                     {
-                        if (key.Legends[l].Position == LegendPosition.Center && key.Legends[l].Text == center)
+                        if (key.Legends[l].Position == LegendPosition.TopLeft && key.Legends[l].Text == letter)
                             return key;
                     }
                 }
             }
-            Assert.Fail($"key with centre legend '{center}' not found");
+            Assert.Fail($"key with the letter '{letter}' not found");
             return null!;
         }
 

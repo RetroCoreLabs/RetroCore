@@ -217,7 +217,25 @@ namespace RetroCore.Machines.ZXSpectrum.Keyboard
         private const uint Green = 0xFF5BC85B;
 
         private static KeyLegend Main(string t) => new KeyLegend(t, LegendPosition.Center, KeyModifier.None, LegendStyle.Normal, null, White);
-        private static KeyLegend Keyword(string t) => new KeyLegend(t, LegendPosition.Bottom, KeyModifier.None, LegendStyle.Small, null, White);
+        private static KeyLegend Letter(string t) => new KeyLegend(t, LegendPosition.TopLeft, KeyModifier.None, LegendStyle.Normal, null, White);
+
+        // The block graphics of keys 1 to 8 as they are printed: a white square in a white frame, without
+        // the quarters the graphic fills with ink. Bit 0 is the upper right quarter, bit 1 the upper left,
+        // bit 2 the lower right, bit 3 the lower left, as in the character codes 129 to 135; key 8 has none.
+        private static byte[] BlockGraphic(int number)
+        {
+            int ink = number & 7;
+            byte[] rows = new byte[8];
+            rows[0] = rows[7] = 0xFF;
+            for (int row = 1; row < 7; row++)
+            {
+                int half = row < 4 ? ink : ink >> 2;
+                rows[row] = (byte)(0x81 | ((half & 1) == 0 ? 0x0E : 0) | ((half & 2) == 0 ? 0x70 : 0));
+            }
+            return rows;
+        }
+
+        private static KeyLegend Keyword(string t) => new KeyLegend(t, LegendPosition.BottomRight, KeyModifier.None, LegendStyle.Small, null, White);
         private static KeyLegend SymShift(string t) => new KeyLegend(t, LegendPosition.TopRight, KeyModifier.SymbolShift, LegendStyle.Small, null, RedOnKey);
         private static KeyLegend Above(string t, uint colour) => new KeyLegend(t, LegendPosition.AboveKey, KeyModifier.None, LegendStyle.Small, null, colour);
         private static KeyLegend Below(string t, uint colour) => new KeyLegend(t, LegendPosition.BelowKey, KeyModifier.None, LegendStyle.Small, null, colour);
@@ -250,13 +268,14 @@ namespace RetroCore.Machines.ZXSpectrum.Keyboard
             int[] nrow = { 3, 3, 3, 3, 3, 4, 4, 4, 4, 4 };
             int[] ncol = { 0, 1, 2, 3, 4, 4, 3, 2, 1, 0 };
             string[] colName = { "BLUE", "RED", "MAGENTA", "GREEN", "CYAN", "YELLOW", "WHITE", "", "", "BLACK" };
-            uint[] colCol = { 0xFF5070FF, 0xFFE04040, 0xFFD050E0, 0xFF50C050, 0xFF50C0C0, 0xFFE0D040, 0xFFFFFFFF, 0, 0, 0xFFB0B0B0 };
-            string[] edit = { "EDIT", "CAPS LOCK", "TRUE VIDEO", "INV VIDEO", "◄", "▼", "▲", "►", "GRAPHICS", "DELETE" };
+            uint[] colCol = { 0xFF5070FF, 0xFFE04040, 0xFFD050E0, 0xFF50C050, 0xFF50C0C0, 0xFFE0D040, 0xFFFFFFFF, 0, 0, 0xFF000000 };   // BLACK is black in a white field
+            string[] edit = { "EDIT", "CAPS LOCK", "TRUE VIDEO", "INV. VIDEO", "⇦", "⇩", "⇧", "⇨", "GRAPHICS", "DELETE" };
             string[] nsym = { "!", "@", "#", "$", "%", "&", "'", "(", ")", "_" };
             string[] nbel = { "DEF FN", "FN", "LINE", "OPEN #", "CLOSE #", "MOVE", "ERASE", "POINT", "CAT", "FORMAT" };
             for (int i = 0; i < 10; i++)
             {
-                List<KeyLegend> lg = new List<KeyLegend> { Main(dig[i]), SymShift(nsym[i]) };
+                List<KeyLegend> lg = new List<KeyLegend> { Letter(dig[i]), new KeyLegend(nsym[i], LegendPosition.BottomRight, KeyModifier.SymbolShift, LegendStyle.Small, null, RedOnKey) };
+                if (i < 8) lg.Add(new KeyLegend("block graphic", LegendPosition.TopRight, KeyModifier.None, LegendStyle.Graphic, BlockGraphic(i + 1), White));
                 lg.Add(Above(edit[i], White));                                  // closest above line
                 if (colName[i].Length > 0) lg.Add(Above(colName[i], colCol[i])); // colour name, higher
                 lg.Add(Below(nbel[i], Red));
@@ -307,7 +326,7 @@ namespace RetroCore.Machines.ZXSpectrum.Keyboard
             string[] zbel = { "BEEP", "INK", "PAPER", "FLASH", "BRIGHT", "OVER", "INVERSE" };
             for (int i = 0; i < 7; i++)
             {
-                List<KeyLegend> lg = new List<KeyLegend> { Main(zch[i]), Keyword(zkw[i]), SymShift(zsym[i]), Above(zabv[i], Green), Below(zbel[i], Red) };
+                List<KeyLegend> lg = new List<KeyLegend> { Letter(zch[i]), Keyword(zkw[i]), SymShift(zsym[i]), Above(zabv[i], Green), Below(zbel[i], Red) };
                 keys.Add(new KeyDefinition(RowZ, 1.25 + i, 1.0, 1.0, KeyCategory.Alphanumeric, KeyRenderMode.MultiLegend,
                     null, KeyModifier.None, lg, new[] { KeyOutput.Char(zc[i]) }, zrow[i], zcol[i]));
             }
@@ -320,7 +339,14 @@ namespace RetroCore.Machines.ZXSpectrum.Keyboard
                 new[] { KeyOutput.Char(' ') }, 7, 0));
 
             KeyboardSection section = new KeyboardSection("main", 0, 0, keys.ToArray());
-            return new KeyTops(new KeyboardLayout(name ?? "ZX Spectrum", name ?? "ZX Spectrum", new[] { section }), KeyColour).Build();
+            return new KeyTops(new KeyboardLayout(name ?? "ZX Spectrum", name ?? "ZX Spectrum", new[] { section }), KeyColour)
+                .Look(new KeyboardLook("#1B1B1D", KeyLettering.PlainBold)
+                {
+                    CapStyle = KeyCapStyle.Flat,
+                    ZeroWithStroke = true,
+                    Stripes = new[] { "#D8232A", "#F5D90A", "#3FAE49", "#29ABE2" },
+                })
+                .Build();
         }
 
         // Build one letter row: main char + keyword + red symbol-shift + above
@@ -332,7 +358,7 @@ namespace RetroCore.Machines.ZXSpectrum.Keyboard
             {
                 List<KeyLegend> lg = new List<KeyLegend>
                 {
-                    Main(ch[i]), Keyword(kw[i]), SymShift(sym[i]), Above(abv[i], aboveColour), Below(bel[i], Red)
+                    Letter(ch[i]), Keyword(kw[i]), SymShift(sym[i]), Above(abv[i], aboveColour), Below(bel[i], Red)
                 };
                 keys.Add(new KeyDefinition(row, indent + i, 1.0, 1.0, KeyCategory.Alphanumeric, KeyRenderMode.MultiLegend,
                     null, KeyModifier.None, lg, new[] { KeyOutput.Char(outc[i]) }, mrow[i], mcol[i]));
