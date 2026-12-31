@@ -10,88 +10,153 @@ using System.Runtime.CompilerServices;
 namespace RetroCore.CPU.MC68K
 {
     /// <summary>
-    /// 68030 MMU page table walker. Translates logical addresses to physical addresses
-    /// using the TC, CRP/SRP registers and multi-level page table descriptors.
-    ///
-    /// Translation algorithm:
-    /// 1. Check Transparent Translation registers (TTR) for direct match
-    /// 2. If MMU disabled (TC bit 31 = 0), return identity mapping
-    /// 3. Select root pointer (SRP for supervisor if SRE, else CRP)
-    /// 4. Walk table levels A, B, C using TC bit field widths
-    /// 5. At each level, check descriptor type (DT bits 1:0)
-    /// 6. Final page descriptor: extract physical address + page offset
-    /// 7. Invalid descriptor → bus error exception
+    /// The address translation of the 68030: transparent blocks, then the translations that are kept, then the tables.
     /// </summary>
+    /// <remarks>
+    /// <para>The order is that of figure 9-8 of the MC68030 User's Manual:
+    /// https://www.nxp.com/docs/en/reference-manual/MC68030UM.pdf</para>
+    /// <para>The search through the tables is <see cref="MmuTableSearch"/>.</para>
+    /// <para><b>The translations that are kept</b></para>
+    /// The real chip keeps 22 in its address translation cache. Here there are 4096 places, because a search costs far
+    /// more than it does in the chip. An entry is the address of the page with these marks in its low bits:
+    ///  - writable: the page is not protected and its M bit is set already, so that a write needs no search.
+    ///  - protected, modified and fault: what PTEST with level 0 shows.
+    ///
+    /// The chip gives a bus error on an entry with a fault until it is flushed. Here the tables are searched again
+    /// instead, so a program that forgets the flush sees its new tables at once.
+    /// </remarks>
     internal static class MmuTranslator
     {
-        private const uint DT_INVALID = 0;
-        private const uint DT_PAGE = 1;
-        private const uint DT_VALID_4BYTE = 2;
-        private const uint DT_VALID_8BYTE = 3;
-
         /// <summary>
-        /// Software-TLB size (direct-mapped). 4096 entries = 32 KB of arrays per CPU; large
-        /// enough that a boot working set rarely collides. Must stay a power of two so the
-        /// slot index is a single mask (<c>tag &amp; (TlbSize - 1)</c>).
+        /// The number of translations that are kept. A power of two: the place is found with a mask.
         /// </summary>
         internal const int TlbSize = 4096;
 
-        /// <summary>Tag value marking an empty TLB slot (no valid translation can produce it).</summary>
+        // No translation gives this tag: a page number has 24 bits at the most.
         private const uint TlbEmpty = 0xFFFFFFFFu;
 
+        // A page of 256 bytes is the smallest there is, so the low 8 bits of an entry are free for these.
+        private const uint KeptWritable = 1;
+        private const uint KeptProtected = 2;
+        private const uint KeptModified = 4;
+        private const uint KeptFault = 8;
+        private const int SmallestPageBits = 8;
+
+        private const int CpuSpace = 7;
+
         /// <summary>
-        /// Translate a logical address to a physical address.
-        /// Throws Cpu68KTrapException (BusError) on invalid descriptor.
+        /// Translates an address of the program. The function code is taken from the state, where the access has put it.
         /// </summary>
-        /// <remarks>Not inlined: see the note at the translated accesses in <see cref="MemoryAccess"/>.</remarks>
+        /// <remarks>
+        /// Not inlined: see the note at the translated accesses in <see cref="MemoryAccess"/>.
+        /// </remarks>
+        /// <param name="cpu">
+        /// The CPU state with the MMU registers.
+        /// </param>
+        /// <param name="logicalAddr">
+        /// The logical address.
+        /// </param>
+        /// <param name="isRead">
+        /// True for a read or an instruction fetch.
+        /// </param>
+        /// <returns>
+        /// The physical address.
+        /// </returns>
+        /// <exception cref="Cpu68KTrapException">
+        /// A bus error: no page, a page for the supervisor only, or a write to a protected page.
+        /// </exception>
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static uint TranslateAddress(ref CpuState cpu, uint logicalAddr, bool isRead)
         {
-            // Step 1: Check Transparent Translation registers
-            if (CheckTTR(ref cpu, logicalAddr, out uint ttrPhys))
-                return ttrPhys;
+            int fc = cpu.FunctionCode;
+            if (cpu.MmuEnabled == 0 || IsTransparent(ref cpu, logicalAddr, fc, isRead)) return logicalAddr;
 
-            // Step 2: If MMU disabled, identity mapping
-            if (cpu.MmuEnabled == 0)
-                return logicalAddr;
-
-            // Step 2.5: single-entry PLOAD ATC. The 68030 ROM preloads the ATC entry for an
-            // address with PLOAD, then swaps CRP via PMOVEFD (FD = keep the ATC) before reading
-            // that address — the read MUST use the preloaded translation, not a fresh walk against
-            // the half-updated CRP/TC. Hit only on the exact preloaded page; all else still walks.
-            if (cpu.AtcValid != 0 && (logicalAddr >> cpu.AtcPsBits) == cpu.AtcVpage)
-                return cpu.AtcPhysBase | (logicalAddr & ((1u << cpu.AtcPsBits) - 1u));
-
-            // Step 2.6: software TLB. The page table is static once the OS has built it, so a
-            // successful translation can be cached and reused instead of re-walking 2-4 descriptors
-            // on every access. This is the single biggest throughput win for an always-MMU machine
-            // like the Mac IIci. The table is flushed wholesale on PMOVE TC/CRP/SRP, PFLUSH, and
-            // reset (see FlushTlb), so cached entries can never outlive the mapping that produced
-            // them. Page size (TC.PS) is >= 8 whenever the MMU is enabled, so vpage<<1 can never
-            // collide with the TlbEmpty sentinel.
-            uint[] tlbTag = cpu.MmuTlbTag;
-            if (tlbTag == null)
+            if (TryKept(ref cpu, logicalAddr, fc, out uint entry, out uint offsetMask)
+                && (entry & (isRead ? KeptFault : KeptWritable)) == (isRead ? 0u : KeptWritable))
             {
-                AllocateTlb(ref cpu);
-                tlbTag = cpu.MmuTlbTag;
+                return (entry & ~offsetMask) | (logicalAddr & offsetMask);
             }
-            int ps = (int)((cpu.TC >> 20) & 0xF);
-            uint vpage = logicalAddr >> ps;
-            uint tag = (vpage << 1) | (cpu.SupervisorFlag != 0 ? 1u : 0u);
-            int slot = (int)(tag & (TlbSize - 1));
-            if (tlbTag[slot] == tag)
-                return cpu.MmuTlbPhys[slot] | (logicalAddr & ((1u << ps) - 1u));
 
-            // Step 3: Walk page tables (may throw Cpu68KTrapException on an invalid descriptor —
-            // in which case we deliberately do NOT cache anything).
-            uint phys = WalkPageTables(ref cpu, logicalAddr, isRead);
-            tlbTag[slot] = tag;
-            cpu.MmuTlbPhys[slot] = phys & ~((1u << ps) - 1u);
-            return phys;
+            return SearchAndKeep(ref cpu, logicalAddr, fc, isRead);
+        }
+
+        private static uint SearchAndKeep(ref CpuState cpu, uint logicalAddr, int fc, bool isRead)
+        {
+            bool found = MmuTableSearch.Search(ref cpu, logicalAddr, fc, isRead ? MmuSearchKind.Read : MmuSearchKind.Write,
+                MmuTableSearch.AllLevels, out MmuSearchResult result);
+            Keep(ref cpu, logicalAddr, fc, Entry(ref cpu, found, in result));
+            if (!found || (!isRead && (result.Status & MmuTableSearch.StatusProtected) != 0))
+            {
+                throw new Cpu68KTrapException(TrapVector.BusError, cpu.PC, cpu.PPC, logicalAddr, isRead);
+            }
+            return result.PhysicalAddress;
+        }
+
+        // The low bits of the address are marks; whoever uses the entry puts the offset in the page there.
+        private static uint Entry(ref CpuState cpu, bool found, in MmuSearchResult result)
+        {
+            uint page = result.PhysicalAddress & (0xFFFFFFFFu << PageBits(ref cpu));
+            if (!found) return page | KeptFault;
+            // The search does no protection and no marks for a 68040.
+            if (cpu.Is040Plus != 0) return page | KeptWritable;
+            bool isProtected = (result.Status & MmuTableSearch.StatusProtected) != 0;
+            bool isModified = (result.Status & MmuTableSearch.StatusModified) != 0;
+            if (isProtected) page |= KeptProtected;
+            if (isModified) page |= KeptModified;
+            if (isModified && !isProtected) page |= KeptWritable;
+            return page;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static int PageBits(ref CpuState cpu) => (int)((cpu.TC >> 20) & 0xF);
+
+        // The function code is part of the tag: user and supervisor, program and data can have tables of their own.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static uint TagOf(uint logicalAddr, int pageBits, int fc) => ((logicalAddr >> pageBits) << 3) | (uint)fc;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static uint PlaceOf(uint tag) => ((tag >> 3) ^ (tag << 9)) & (TlbSize - 1);
+
+        // The translation that is kept for an address, if there is one. First the one PLOAD brought in: a PMOVEFD to a
+        // root pointer leaves that one alone. See CpuState.AtcValid.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool TryKept(ref CpuState cpu, uint logicalAddr, int fc, out uint entry, out uint offsetMask)
+        {
+            if (cpu.AtcValid != 0 && cpu.AtcTag == TagOf(logicalAddr, cpu.AtcPsBits, fc))
+            {
+                entry = cpu.AtcEntry;
+                offsetMask = (1u << cpu.AtcPsBits) - 1u;
+                return true;
+            }
+
+            int pageBits = PageBits(ref cpu);
+            offsetMask = (1u << pageBits) - 1u;
+            entry = 0;
+            uint[]? tags = cpu.MmuTlbTag;
+            if (tags == null || pageBits < SmallestPageBits) return false;
+            uint tag = TagOf(logicalAddr, pageBits, fc);
+            uint place = PlaceOf(tag);
+            if (tags[place] != tag) return false;
+            entry = cpu.MmuTlbEntry[place];
+            return true;
+        }
+
+        private static void Keep(ref CpuState cpu, uint logicalAddr, int fc, uint entry)
+        {
+            int pageBits = PageBits(ref cpu);
+            if (pageBits < SmallestPageBits) return;
+            if (cpu.MmuTlbTag == null) AllocateTlb(ref cpu);
+            uint tag = TagOf(logicalAddr, pageBits, fc);
+            uint place = PlaceOf(tag);
+            cpu.MmuTlbTag![place] = tag;
+            cpu.MmuTlbEntry[place] = entry;
+
+            // The entry PLOAD brought in is looked at first, so it must not be older than this one.
+            if (cpu.AtcValid != 0 && cpu.AtcPsBits == pageBits && cpu.AtcTag == tag) cpu.AtcEntry = entry;
         }
 
         /// <summary>
-        /// The physical address <see cref="TranslateAddress"/> would give now, for a debugger.
+        /// The physical address <see cref="TranslateAddress"/> would give a read now, for a debugger.
         /// </summary>
         /// <remarks>
         /// The same order as <see cref="TranslateAddress"/>, the translations it has kept included, because the
@@ -104,380 +169,206 @@ namespace RetroCore.CPU.MC68K
         /// <param name="logicalAddr">
         /// The logical address.
         /// </param>
+        /// <param name="isProgram">
+        /// True for the address of an instruction, false for data. The mode is the one the processor is in.
+        /// </param>
         /// <param name="physicalAddr">
         /// The physical address; the logical one with the MMU off.
         /// </param>
         /// <returns>
         /// False when no page maps the address: an access of the program would be a bus error.
         /// </returns>
-        internal static bool TryLook(ref CpuState cpu, uint logicalAddr, out uint physicalAddr)
+        internal static bool TryLook(ref CpuState cpu, uint logicalAddr, bool isProgram, out uint physicalAddr)
         {
+            int fc = (cpu.SupervisorFlag != 0 ? 4 : 0) | (isProgram ? 2 : 1);
             physicalAddr = logicalAddr;
-            if (cpu.MmuEnabled == 0 || CheckTTR(ref cpu, logicalAddr, out _)) return true;
-            if (cpu.AtcValid != 0 && (logicalAddr >> cpu.AtcPsBits) == cpu.AtcVpage)
+            if (cpu.MmuEnabled == 0 || IsTransparent(ref cpu, logicalAddr, fc, isRead: true)) return true;
+            if (TryKept(ref cpu, logicalAddr, fc, out uint entry, out uint offsetMask) && (entry & KeptFault) == 0)
             {
-                physicalAddr = cpu.AtcPhysBase | (logicalAddr & ((1u << cpu.AtcPsBits) - 1u));
+                physicalAddr = (entry & ~offsetMask) | (logicalAddr & offsetMask);
                 return true;
             }
 
-            if (cpu.MmuTlbTag != null)
-            {
-                int ps = (int)((cpu.TC >> 20) & 0xF);
-                uint tag = ((logicalAddr >> ps) << 1) | (cpu.SupervisorFlag != 0 ? 1u : 0u);
-                int slot = (int)(tag & (TlbSize - 1));
-                if (cpu.MmuTlbTag[slot] == tag)
-                {
-                    physicalAddr = cpu.MmuTlbPhys[slot] | (logicalAddr & ((1u << ps) - 1u));
-                    return true;
-                }
-            }
-
-            return Mc68030Pmmu.WalkPageTables(ref cpu, logicalAddr, look: true, out physicalAddr, out _, out _);
+            bool found = MmuTableSearch.Search(ref cpu, logicalAddr, fc, MmuSearchKind.Look, MmuTableSearch.AllLevels, out MmuSearchResult result);
+            physicalAddr = found ? result.PhysicalAddress : 0;
+            return found;
         }
 
-        /// <summary>
-        /// Allocate the per-CPU software-TLB arrays and mark every slot empty. Called lazily the
-        /// first time an MMU-on translation happens after construction or reset (which leave the
-        /// <see cref="CpuState"/> arrays null).
-        /// </summary>
+        // Called the first time a translation is kept after the processor was made: until then there are no arrays.
         private static void AllocateTlb(ref CpuState cpu)
         {
             uint[] tags = new uint[TlbSize];
-            for (int i = 0; i < TlbSize; i++)
-                tags[i] = TlbEmpty;
+            System.Array.Fill(tags, TlbEmpty);
             cpu.MmuTlbTag = tags;
-            cpu.MmuTlbPhys = new uint[TlbSize];
+            cpu.MmuTlbEntry = new uint[TlbSize];
         }
 
         /// <summary>
-        /// Flush the entire software TLB. Must be called whenever the active mapping changes:
-        /// a PMOVE to TC/CRP/SRP, a PFLUSH/PFLUSHA, or a CPU reset. Cheap and rare relative to
-        /// the translations it protects. Safe to call before the arrays are allocated (no-op).
+        /// Forgets the translations that are kept, all but the one PLOAD brought in.
         /// </summary>
+        /// <remarks>
+        /// Needed whenever the tables or the registers that lead to them change: PMOVE to TC, CRP or SRP, PFLUSH and a
+        /// reset.
+        /// </remarks>
+        /// <param name="cpu">
+        /// The CPU state.
+        /// </param>
         internal static void FlushTlb(ref CpuState cpu)
         {
-            uint[] tags = cpu.MmuTlbTag;
-            if (tags == null)
-                return;
-            for (int i = 0; i < tags.Length; i++)
-                tags[i] = TlbEmpty;
+            uint[]? tags = cpu.MmuTlbTag;
+            if (tags != null) System.Array.Fill(tags, TlbEmpty);
         }
 
         /// <summary>
-        /// PLOAD: preload the single-entry ATC with the translation of <paramref name="addr"/>
-        /// using the CURRENT MMU state, so a later access to the same page hits this entry even
-        /// after a PMOVEFD CRP/SRP swap (which keeps the ATC). No-op when the MMU is off or the
-        /// address is transparently translated; leaves the entry unchanged if the walk faults.
+        /// PLOAD: searches the tables for an address and keeps what it finds, also through a PMOVEFD to a root pointer.
         /// </summary>
-        /// <param name="cpu">CPU state to update.</param>
-        /// <param name="addr">Logical address whose translation to preload.</param>
-        internal static void PreloadAtc(ref CpuState cpu, uint addr)
+        /// <param name="cpu">
+        /// The CPU state.
+        /// </param>
+        /// <param name="addr">
+        /// The logical address.
+        /// </param>
+        /// <param name="fc">
+        /// The function code the instruction names.
+        /// </param>
+        /// <param name="isRead">
+        /// False for PLOADW, which sets the M bit as a write does.
+        /// </param>
+        internal static void PreloadAtc(ref CpuState cpu, uint addr, int fc, bool isRead)
         {
-            if (cpu.MmuEnabled == 0)
-                return;
-            if (CheckTTR(ref cpu, addr, out _))
-                return; // transparently translated — no ATC entry needed
-            try
-            {
-                uint phys = WalkPageTables(ref cpu, addr, isRead: true);
-                int ps = (int)((cpu.TC >> 20) & 0xF);
-                cpu.AtcPsBits = ps;
-                cpu.AtcVpage = addr >> ps;
-                cpu.AtcPhysBase = phys & ~((1u << ps) - 1u);
-                cpu.AtcValid = 1;
-            }
-            catch (Cpu68KTrapException)
-            {
-                // Invalid descriptor on preload — do not cache garbage; leave the entry as-is.
-            }
+            int pageBits = PageBits(ref cpu);
+            if (pageBits < SmallestPageBits) return;
+            bool found = MmuTableSearch.Search(ref cpu, addr, fc, isRead ? MmuSearchKind.Read : MmuSearchKind.Write,
+                MmuTableSearch.AllLevels, out MmuSearchResult result);
+            uint entry = Entry(ref cpu, found, in result);
+            Keep(ref cpu, addr, fc, entry);
+            cpu.AtcPsBits = pageBits;
+            cpu.AtcTag = TagOf(addr, pageBits, fc);
+            cpu.AtcEntry = entry;
+            cpu.AtcValid = 1;
         }
 
         /// <summary>
-        /// Check TTR (Transparent Translation Registers) for a direct match.
-        /// On 68030: TT0/TT1 (stored in ITT0/ITT1)
-        /// On 68040: ITT0/ITT1 for instruction, DTT0/DTT1 for data
+        /// Tells whether an access goes past the tables with its address unchanged.
         /// </summary>
-        private static bool CheckTTR(ref CpuState cpu, uint addr, out uint physAddr)
-        {
-            physAddr = addr; // Transparent = identity
-
-            if (MatchesTTR(cpu.ITT0, addr, cpu.SupervisorFlag != 0))
-                return true;
-            if (MatchesTTR(cpu.ITT1, addr, cpu.SupervisorFlag != 0))
-                return true;
-            if (cpu.Is040Plus != 0)
-            {
-                if (MatchesTTR(cpu.DTT0, addr, cpu.SupervisorFlag != 0))
-                    return true;
-                if (MatchesTTR(cpu.DTT1, addr, cpu.SupervisorFlag != 0))
-                    return true;
-            }
-
-            return false;
-        }
-
-        private static bool MatchesTTR(uint ttr, uint addr, bool isSupervisor)
-        {
-            // Bit 15: Enable
-            if ((ttr & 0x8000) == 0)
-                return false;
-
-            // Bits 14-13: S field
-            int sField = (int)((ttr >> 13) & 3);
-            if (sField == 2 && !isSupervisor) return false; // Supervisor only
-            // sField == 0: match both; sField == 1: reserved; sField == 3: reserved
-
-            // Match address bits 31-24 with base/mask
-            uint logBase = ttr & 0xFF000000;
-            uint logMask = (ttr & 0x00FF0000) << 8; // Mask bits → address position
-            uint addrHigh = addr & 0xFF000000;
-
-            return ((addrHigh ^ logBase) & ~logMask) == 0;
-        }
-
-        /// <summary>
-        /// Walk the 68030 page table hierarchy.
-        /// Uses TC register to determine table level widths.
-        /// </summary>
-        private static uint WalkPageTables(ref CpuState cpu, uint logicalAddr, bool isRead)
-        {
-            uint tc = cpu.TC;
-
-            // Extract TC fields — per Musashi m68kmmu.h and MC68030 User's Manual:
-            //   Bit 31: E (enable)
-            //   Bit 25: SRE (supervisor root pointer enable)
-            //   Bit 24: FCL (function code lookup)
-            //   Bits 23-20: PS (page size, 2^PS bytes)
-            //   Bits 19-16: IS (initial shift)
-            //   Bits 15-12: TIA (table A index width)
-            //   Bits 11-8:  TIB (table B index width)
-            //   Bits 7-4:   TIC (table C index width)
-            //   Bits 3-0:   TID (table D index width)
-            int psBits = (int)((tc >> 20) & 0xF); // PS — page size (2^PS bytes); frame-mask width
-            int isBits = (int)((tc >> 16) & 0xF); // Initial shift
-            int taBits = (int)((tc >> 12) & 0xF); // Table A index bits
-            int tbBits = (int)((tc >> 8) & 0xF);  // Table B index bits
-            int tcBits = (int)((tc >> 4) & 0xF);  // Table C index bits
-            int tdBits = (int)(tc & 0xF);          // Table D index bits
-
-            // Select root pointer: SRP for supervisor (if SRE set), else CRP
-            bool useSRP = (tc & 0x02000000) != 0 && cpu.SupervisorFlag != 0;
-            uint rootAddr = useSRP ? cpu.SRP : cpu.CRP;
-            uint rootLimit = useSRP ? cpu.SRPLimit : cpu.CRPLimit;
-
-            // Safety: if root pointer is zero or DT is not a valid table type, return identity mapping.
-            // This handles the case where the ROM enables MMU (sets TC bit 31) before
-            // fully populating the page tables, OR when garbage data is loaded via PMOVE (e.g.
-            // ADB MMU context blocks contain XOR-walk test residue after DiagMon RAM test).
-            //
-            // CRP/SRP upper 32 bits (rootLimit) format:
-            //   Bit 31: L/U (limit direction)
-            //   Bits 30-16: Limit value
-            //   Bits 15-2: Reserved
-            //   Bits 1-0: DT (descriptor type)
-            //
-            // Valid root-pointer DT values are DT_VALID_4BYTE (2) and DT_VALID_8BYTE (3).
-            // DT_INVALID (0) means no table; DT_PAGE (1) is a page descriptor — both are
-            // illegal for a root pointer and indicate garbage content. Fall back to identity.
-            int rootDT = (int)(rootLimit & 3);
-            if (rootAddr == 0 || rootDT < DT_VALID_4BYTE)
-                return logicalAddr;
-
-            // Determine descriptor size from root pointer DT field
-            int descSize = (rootDT == 3) ? 8 : 4; // DT=11 → 8-byte, DT=10 → 4-byte
-
-            // Current state
-            uint tableBase = rootAddr & 0xFFFFFFFC; // Align to 4 bytes
-            int bitPos = isBits; // Current bit position in logical address
-
-            // Walk Table A
-            if (taBits > 0)
-            {
-                int index = ExtractBits(logicalAddr, bitPos, taBits);
-                uint descAddr = tableBase + (uint)(index * descSize);
-                uint desc = cpu.Bus.ReadMemory32(descAddr);
-                int dt = (int)(desc & 3);
-
-
-
-                if (dt == DT_INVALID)
-                    ThrowMmuFault(ref cpu, logicalAddr, isRead);
-
-                if (dt == DT_PAGE)
-                {
-                    uint pageDesc = (descSize == 8) ? cpu.Bus.ReadMemory32(descAddr + 4) : desc;
-                    return ExtractPageAddress(pageDesc, logicalAddr, bitPos + taBits, psBits);
-                }
-
-                // For 8-byte descriptors: first long = limit/DT, second long = table base address.
-                // For 4-byte descriptors: single long = table base address | DT.
-                if (descSize == 8)
-                    tableBase = cpu.Bus.ReadMemory32(descAddr + 4) & 0xFFFFFFF0;
-                else
-                    tableBase = desc & 0xFFFFFFF0;
-
-                descSize = (dt == DT_VALID_8BYTE) ? 8 : 4;
-                bitPos += taBits;
-            }
-
-            // Walk Table B
-            if (tbBits > 0)
-            {
-                int index = ExtractBits(logicalAddr, bitPos, tbBits);
-                uint descAddr = tableBase + (uint)(index * descSize);
-                uint desc = cpu.Bus.ReadMemory32(descAddr);
-                int dt = (int)(desc & 3);
-
-
-
-                if (dt == DT_INVALID)
-                    ThrowMmuFault(ref cpu, logicalAddr, isRead);
-
-                if (dt == DT_PAGE)
-                {
-                    uint pageDesc = (descSize == 8) ? cpu.Bus.ReadMemory32(descAddr + 4) : desc;
-                    return ExtractPageAddress(pageDesc, logicalAddr, bitPos + tbBits, psBits);
-                }
-
-                if (descSize == 8)
-                    tableBase = cpu.Bus.ReadMemory32(descAddr + 4) & 0xFFFFFFF0;
-                else
-                    tableBase = desc & 0xFFFFFFF0;
-
-                descSize = (dt == DT_VALID_8BYTE) ? 8 : 4;
-                bitPos += tbBits;
-            }
-
-            // Walk Table C
-            if (tcBits > 0)
-            {
-                int index = ExtractBits(logicalAddr, bitPos, tcBits);
-                uint descAddr = tableBase + (uint)(index * descSize);
-                uint desc = cpu.Bus.ReadMemory32(descAddr);
-                int dt = (int)(desc & 3);
-
-
-
-                if (dt == DT_INVALID)
-                    ThrowMmuFault(ref cpu, logicalAddr, isRead);
-
-                if (dt == DT_PAGE)
-                {
-                    uint pageDesc = (descSize == 8) ? cpu.Bus.ReadMemory32(descAddr + 4) : desc;
-                    return ExtractPageAddress(pageDesc, logicalAddr, bitPos + tcBits, psBits);
-                }
-
-                if (descSize == 8)
-                    tableBase = cpu.Bus.ReadMemory32(descAddr + 4) & 0xFFFFFFF0;
-                else
-                    tableBase = desc & 0xFFFFFFF0;
-                descSize = (dt == DT_VALID_8BYTE) ? 8 : 4;
-                bitPos += tcBits;
-            }
-
-            // Walk Table D
-            if (tdBits > 0)
-            {
-                int index = ExtractBits(logicalAddr, bitPos, tdBits);
-                uint descAddr = tableBase + (uint)(index * descSize);
-                uint desc = cpu.Bus.ReadMemory32(descAddr);
-                int dt = (int)(desc & 3);
-
-                if (dt == DT_INVALID)
-                    ThrowMmuFault(ref cpu, logicalAddr, isRead);
-
-                if (dt == DT_PAGE)
-                {
-                    uint pageDesc = (descSize == 8) ? cpu.Bus.ReadMemory32(descAddr + 4) : desc;
-                    return ExtractPageAddress(pageDesc, logicalAddr, bitPos + tdBits, psBits);
-                }
-
-                // No more levels after D — treat as invalid
-                ThrowMmuFault(ref cpu, logicalAddr, isRead);
-            }
-
-            // Should not reach here — means no table levels had page descriptors
-            ThrowMmuFault(ref cpu, logicalAddr, isRead);
-            return 0; // Unreachable
-        }
-
-        /// <summary>
-        /// Extract index bits from a logical address.
-        /// bitPos = starting bit position (0 = MSB), width = number of bits.
-        /// </summary>
+        /// <param name="cpu">
+        /// The CPU state with the transparent translation registers.
+        /// </param>
+        /// <param name="addr">
+        /// The logical address.
+        /// </param>
+        /// <param name="fc">
+        /// The function code of the access.
+        /// </param>
+        /// <param name="isRead">
+        /// True for a read.
+        /// </param>
+        /// <returns>
+        /// True when a register takes the access, and for CPU space, which is never translated.
+        /// </returns>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static int ExtractBits(uint addr, int bitPos, int width)
+        internal static bool IsTransparent(ref CpuState cpu, uint addr, int fc, bool isRead)
         {
-            if (width == 0) return 0;
-            return (int)((addr << bitPos) >> (32 - width));
+            const uint Enable = 0x8000;
+            if (cpu.Is040Plus != 0) return IsTransparent040(ref cpu, addr, (fc & 4) != 0);
+            if (((cpu.ITT0 | cpu.ITT1) & Enable) == 0) return fc == CpuSpace;
+            return fc == CpuSpace || MatchesTT(cpu.ITT0, addr, fc, isRead) || MatchesTT(cpu.ITT1, addr, fc, isRead);
+        }
+
+        // TT0 and TT1 of a 68030, figure 9-37. A bit that is set in a mask is not compared.
+        private static bool MatchesTT(uint register, uint addr, int fc, bool isRead)
+        {
+            const uint Enable = 0x8000;
+            const uint ReadsOnly = 0x0200;
+            const uint ReadsAndWrites = 0x0100;
+            if ((register & Enable) == 0) return false;
+            if ((register & ReadsAndWrites) == 0 && ((register & ReadsOnly) != 0) != isRead) return false;
+            if (((((register >> 4) & 7) ^ (uint)fc) & ~register & 7) != 0) return false;
+            return (((addr ^ register) >> 24) & ~(register >> 16) & 0xFF) == 0;
+        }
+
+        // ITT0/ITT1 for instructions and DTT0/DTT1 for data; all four are compared for every access.
+        private static bool IsTransparent040(ref CpuState cpu, uint addr, bool isSupervisor)
+            => MatchesTT040(cpu.ITT0, addr, isSupervisor) || MatchesTT040(cpu.ITT1, addr, isSupervisor)
+            || MatchesTT040(cpu.DTT0, addr, isSupervisor) || MatchesTT040(cpu.DTT1, addr, isSupervisor);
+
+        private static bool MatchesTT040(uint ttr, uint addr, bool isSupervisor)
+        {
+            // Bit 15: enable. Bits 14 and 13: 10 is for the supervisor only.
+            if ((ttr & 0x8000) == 0) return false;
+            if (((ttr >> 13) & 3) == 2 && !isSupervisor) return false;
+            return (((addr ^ ttr) >> 24) & ~(ttr >> 16) & 0xFF) == 0;
         }
 
         /// <summary>
-        /// Extract physical address from a page descriptor (DT=01).
-        /// Page base in upper bits, combined with page offset from logical address.
+        /// PTEST of a 68030: fills the MMU status register, as table 9-3 of the MC68030 User's Manual says.
         /// </summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static uint ExtractPageAddress(uint descriptor, uint logicalAddr, int usedBits, int pageSizeBits)
+        /// <param name="cpu">
+        /// The CPU state.
+        /// </param>
+        /// <param name="logicalAddr">
+        /// The logical address.
+        /// </param>
+        /// <param name="fc">
+        /// The function code the instruction names.
+        /// </param>
+        /// <param name="isRead">
+        /// True for PTESTR. It only counts for a transparent block.
+        /// </param>
+        /// <param name="level">
+        /// 0 looks at the translations that are kept; 1 to 7 is the number of tables to go through.
+        /// </param>
+        /// <returns>
+        /// The physical address of the last descriptor; 0 when none was read.
+        /// </returns>
+        internal static uint TestAddress030(ref CpuState cpu, uint logicalAddr, int fc, bool isRead, int level)
         {
-            // Page-frame base is masked to the PAGE SIZE (TC.PS), exactly like the MC68030 and
-            // MAME's m68kmmu.h:441 (`table &= ~0 << pagesize`). It is NOT masked to the
-            // accumulated table-index bit count: for an EARLY-TERMINATION page descriptor those
-            // differ, and masking by the index count wrongly zeroes the high frame bits — which
-            // collapsed the Mac IIci slot-0xB framebuffer to physical 0 and let its VRAM fill
-            // overwrite the live code, derailing the boot just after the PMMU was enabled.
-            uint frameMask = 0xFFFFFFFFu << pageSizeBits;
-            uint pageBase = descriptor & frameMask;
-            // Page offset = the logical-address bits below the consumed index bits (low
-            // 32-usedBits bits — wider than PS for an early-termination descriptor). This is
-            // MAME's `addr_in >> pageshift` (m68kmmu.h:442); our usedBits == MAME's pageshift.
-            uint offset = usedBits >= 32 ? 0u : (logicalAddr & (0xFFFFFFFFu >> usedBits));
-            // ADD (not OR) to match MAME (:442); for a page-size-aligned frame this equals OR.
-            return pageBase + offset;
+            if (level != 0)
+            {
+                MmuTableSearch.Search(ref cpu, logicalAddr, fc, MmuSearchKind.Test, level, out MmuSearchResult result);
+                cpu.MMUSR = result.Status;
+                return result.LastDescriptor;
+            }
+
+            uint status = 0;
+            if (IsTransparent(ref cpu, logicalAddr, fc, isRead)) status = MmuTableSearch.StatusTransparent;
+            else if (!TryKept(ref cpu, logicalAddr, fc, out uint entry, out _)) status = MmuTableSearch.StatusInvalid;
+            else
+            {
+                if ((entry & KeptFault) != 0) status |= MmuTableSearch.StatusBusError | MmuTableSearch.StatusInvalid;
+                if ((entry & KeptProtected) != 0) status |= MmuTableSearch.StatusProtected;
+                if ((entry & KeptModified) != 0) status |= MmuTableSearch.StatusModified;
+            }
+            cpu.MMUSR = status;
+            return 0;
         }
 
         /// <summary>
-        /// Throw an MMU bus error for an invalid translation.
+        /// PTEST of a 68040: fills its status register, which holds the physical page and other bits than a 68030's.
         /// </summary>
-        private static void ThrowMmuFault(ref CpuState cpu, uint logicalAddr, bool isRead)
-        {
-            throw new Cpu68KTrapException(
-                TrapVector.BusError,
-                cpu.PC,
-                cpu.PPC,
-                logicalAddr,
-                isRead);
-        }
-
-        /// <summary>
-        /// Perform PTEST — test translation and populate MMUSR.
-        /// </summary>
+        /// <param name="cpu">
+        /// The CPU state.
+        /// </param>
+        /// <param name="logicalAddr">
+        /// The logical address.
+        /// </param>
+        /// <param name="isRead">
+        /// True for PTESTR.
+        /// </param>
         internal static void TestAddress(ref CpuState cpu, uint logicalAddr, bool isRead)
         {
-            cpu.MMUSR = 0;
-
-            // Check TTR first
-            if (CheckTTR(ref cpu, logicalAddr, out uint ttrPhys))
+            const uint PageMask = 0xFFFFF000;
+            const uint BusError = 0x0800;
+            const uint Transparent = 0x0002;
+            const uint Resident = 0x0001;
+            int fc = cpu.SupervisorFlag != 0 ? 5 : 1;
+            if (IsTransparent(ref cpu, logicalAddr, fc, isRead)) cpu.MMUSR = (logicalAddr & PageMask) | Transparent | Resident;
+            else if (cpu.MmuEnabled == 0) cpu.MMUSR = (logicalAddr & PageMask) | Resident;
+            else if (MmuTableSearch.Search(ref cpu, logicalAddr, fc, MmuSearchKind.Test, MmuTableSearch.AllLevels, out MmuSearchResult result))
             {
-                cpu.MMUSR = (ttrPhys & 0xFFFFF000) | 0x0003; // T=1, R=1
-                return;
+                cpu.MMUSR = (result.PhysicalAddress & PageMask) | Resident;
             }
-
-            if (cpu.MmuEnabled == 0)
-            {
-                cpu.MMUSR = (logicalAddr & 0xFFFFF000) | 0x0001; // R=1 (identity)
-                return;
-            }
-
-            // Try the walk — catch bus error to set B bit
-            try
-            {
-                uint physAddr = WalkPageTables(ref cpu, logicalAddr, isRead);
-                cpu.MMUSR = (physAddr & 0xFFFFF000) | 0x0001; // R=1 (resident)
-            }
-            catch (Cpu68KTrapException)
-            {
-                cpu.MMUSR = (logicalAddr & 0xFFFFF000) | 0x0800; // B=1 (bus error)
-            }
+            else cpu.MMUSR = (logicalAddr & PageMask) | BusError;
         }
     }
 }

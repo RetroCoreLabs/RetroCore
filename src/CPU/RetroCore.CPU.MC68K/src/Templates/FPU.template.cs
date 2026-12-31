@@ -32,6 +32,7 @@
 
             // Update FPIAR with instruction address
             cpu.Fpu.FPIAR = cpu.PPC;
+            cpu.Fpu.HasState = 1;
 
             ushort ext = MemoryAccess.FetchWord(ref cpu);
             int type = (ext >> 13) & 7;
@@ -90,6 +91,9 @@
                 cpu.PendingTrap = TrapVector.LineF;
                 return;
             }
+
+            // A conditional is work of a 68881 and 68882. The FPU inside a 68040 does not count it.
+            if (cpu.Is040Plus == 0) cpu.Fpu.HasState = 1;
 
             ushort ext = MemoryAccess.FetchWord(ref cpu);
             int condition = ext & 0x3F;
@@ -155,6 +159,9 @@
                 return;
             }
 
+            // A conditional is work of a 68881 and 68882. The FPU inside a 68040 does not count it.
+            if (cpu.Is040Plus == 0) cpu.Fpu.HasState = 1;
+
             int condition = opcode & 0x3F;
             bool is32bit = (opcode & 0x40) != 0;
 
@@ -189,10 +196,17 @@
                 return;
             }
 
+            if (cpu.Fpu.FpuEnabled == 0)
+            {
+                cpu.PendingTrap = TrapVector.LineF;
+                return;
+            }
+
             AddressingMode eaMode = EADecoder.GetMode(opcode);
             int eaReg = EADecoder.GetRegister(opcode);
 
-            // Write IDLE frame using FPU-type-specific format.
+            // With nothing to save: a null frame, the format word alone with version 0.
+            // Otherwise an IDLE frame in the format of the chip.
             // Frame header: [version(8) | size(8) | 0x0000(16)]
             // 68881: version=0x1F, size=0x18, total=28 bytes
             // 68882: version=0x40, size=0x38, total=60 bytes
@@ -207,6 +221,12 @@
                 { version = 0x41; frameSize = 0x00; }
                 else
                 { version = 0x1F; frameSize = 0x18; }
+            }
+
+            if (cpu.Fpu.HasState == 0)
+            {
+                version = 0;
+                frameSize = 0;
             }
 
             uint header = ((uint)version << 24) | ((uint)frameSize << 16);
@@ -236,10 +256,12 @@
 
             MemoryAccess.WriteLong(ref cpu, baseAddr, header);
 
-            // Write internal state bytes (all zeros for IDLE frame), ABOVE the header.
-            for (int i = 0; i < stateWords; i++)
+            // The state above the header. Its last long word holds the flags of the bus interface; this value says
+            // that no exception and no operation is pending. The rest is internal to the chip and written as 0.
+            const uint NothingPending = 0x5C0E_FFFF;
+            for (int i = 1; i <= stateWords; i++)
             {
-                MemoryAccess.WriteLong(ref cpu, baseAddr + (uint)((i + 1) * 4), 0);
+                MemoryAccess.WriteLong(ref cpu, baseAddr + (uint)(i * 4), i == stateWords ? NothingPending : 0);
             }
         }
 
@@ -257,15 +279,21 @@
                 return;
             }
 
+            if (cpu.Fpu.FpuEnabled == 0)
+            {
+                cpu.PendingTrap = TrapVector.LineF;
+                return;
+            }
+
             AddressingMode eaMode = EADecoder.GetMode(opcode);
             int eaReg = EADecoder.GetRegister(opcode);
             uint ea = EAExecute.GetEffectiveAddress(ref cpu, eaMode, eaReg, OperationSize.Long);
 
             // Read frame header
             uint header = MemoryAccess.ReadLong(ref cpu, ea);
-            if (header == 0)
+            if ((header >> 24) == 0)
             {
-                // NULL frame (4 bytes): reset FPU to power-on state
+                // Version 0 is a null frame of 4 bytes, whatever the size byte says: the state after a reset.
                 MC68881.ResetFpu(ref cpu);
                 // For postincrement: advance by 4 bytes
                 if (eaMode == AddressingMode.PostIncrement)
@@ -275,6 +303,7 @@
             {
                 // Non-NULL frame: version in byte 0, size in byte 1
                 // Skip the frame data (size bytes after the 4-byte header)
+                cpu.Fpu.HasState = 1;
                 int frameSize = (int)((header >> 16) & 0xFF);
                 // For postincrement: advance by header (4) + frameSize
                 if (eaMode == AddressingMode.PostIncrement)

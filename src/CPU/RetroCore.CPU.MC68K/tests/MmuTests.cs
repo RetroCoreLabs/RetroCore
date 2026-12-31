@@ -59,7 +59,7 @@ namespace RetroCore.CPU.MC68K.Tests
             // reset with the MMU still on walked the old page tables for the reset vector and
             // took a bus error at address 0 (2026-11-02).
             MC68KCpu cpu = Create030();
-            _bus.WriteLong(0x2000, 0x80000000);
+            _bus.WriteLong(0x2000, 0x80C07760);
             cpu.State.A0 = 0x2000;
             uint pc = cpu.State.PC;
             _bus.WriteWord(pc, 0xF010);
@@ -84,7 +84,7 @@ namespace RetroCore.CPU.MC68K.Tests
             // pmove (A0),TC — opGroup=010, regSelect=000(TC), dir=0, fd=0
             // ext = 0x4000
             MC68KCpu cpu = Create030();
-            _bus.WriteLong(0x2000, 0x80000000); // TC with E bit set
+            _bus.WriteLong(0x2000, 0x80C07760); // E bit set, 4 KB pages, 7 + 7 + 6 bits of index: 32 in all
 
             cpu.State.A0 = 0x2000;
             uint pc = cpu.State.PC;
@@ -92,7 +92,7 @@ namespace RetroCore.CPU.MC68K.Tests
             _bus.WriteWord(pc + 2, 0x4000); // opGroup=010, regSelect=TC, dir=toMMU, fd=0
             cpu.ExecuteOneSafe();
 
-            Assert.That(cpu.State.TC, Is.EqualTo(0x80000000u), "TC should be written");
+            Assert.That(cpu.State.TC, Is.EqualTo(0x80C07760u), "TC should be written");
             Assert.That(cpu.State.MmuEnabled, Is.EqualTo(1), "MMU should be enabled");
         }
 
@@ -297,6 +297,8 @@ namespace RetroCore.CPU.MC68K.Tests
         {
             // Write TC=0 to disable MMU
             MC68KCpu cpu = Create030();
+            // A root pointer of type 1 with offset 0: every address maps to itself.
+            cpu.State.CRPLimit = 0x7FFF0001;
             cpu.State.TC = 0x80D07660;
             cpu.State.MmuEnabled = 1;
             _bus.WriteLong(0x100, 0x00000000);
@@ -376,6 +378,8 @@ namespace RetroCore.CPU.MC68K.Tests
             //   pmovefd (A0),TC  — enable PMMU
             //   pmove TC,(A1)    — read TC back to verify
             MC68KCpu cpu = Create030();
+            // A root pointer of type 1 with offset 0: every address maps to itself.
+            cpu.State.CRPLimit = 0x7FFF0001;
             _bus.WriteLong(0x0, 0x80D07660); // TC value at address 0
 
             // Step 1: pmovefd (A0),TC  [A0=0, ext=0x4100]
@@ -534,18 +538,17 @@ namespace RetroCore.CPU.MC68K.Tests
         [Test]
         public void PTEST_030_ViaInstruction()
         {
-            // PTEST: (ext & 0xE000) == 0x8000
-            // ext = 0x8100 (PTEST read, level=0, FC=0)
+            // PTESTR SFC,(A0),#0. With nothing in the translation cache only the I bit is set (table 9-3 of
+            // the MC68030 User's Manual), also with translation off.
             MC68KCpu cpu = Create030();
             cpu.State.A0 = 0x12345000;
 
             uint pc = cpu.State.PC;
             _bus.WriteWord(pc, 0xF010);
-            _bus.WriteWord(pc + 2, 0x8100); // PTEST: bit 15=1, bit 8=1 (read)
+            _bus.WriteWord(pc + 2, 0x8200); // level 0, bit 9 = read
             cpu.ExecuteOneSafe();
 
-            // Stub sets R bit for identity-mapped (MMU disabled) addresses
-            Assert.That(cpu.State.MMUSR & 0x0001, Is.EqualTo(1u), "PTEST R bit should be set");
+            Assert.That(cpu.State.MMUSR, Is.EqualTo(0x0400u), "I: no entry");
         }
 
         // ================================================================
@@ -806,9 +809,8 @@ namespace RetroCore.CPU.MC68K.Tests
             cpu.State.TC = 0x80000000;
             cpu.State.MmuEnabled = 1;
 
-            // Set TTR0 to transparently map 0xFF000000-0xFFFFFFFF
-            // Base=0xFF, Mask=0x00 (exact match on top byte), Enable=1, S=00 (both)
-            cpu.State.ITT0 = 0xFF008000; // Base=FF, Mask=00, E=1
+            // TT0 takes 0xFF000000-0xFFFFFFFF: base FF, mask 00, E, reads and writes, every function code
+            cpu.State.ITT0 = 0xFF008107;
 
             // Write test data at 0xFF001000 (physical = logical for TTR)
             _bus.WriteLong(0xFF001000, 0xCAFEBABE);
@@ -834,7 +836,8 @@ namespace RetroCore.CPU.MC68K.Tests
         [Test]
         public void MMU_PTEST_WithRealTranslation()
         {
-            MC68KCpu cpu = Create030();
+            // The status register of a 68040 holds the physical page; the 68030's is in Mc68030MmuRulesTests.
+            MC68KCpu cpu = Create040();
 
             // TC per MC68030 UM 9.5.2: PS@23-20, IS@19-16, TIA@15-12, TIB@11-8, TIC@7-4, TID@3-0
             // PS=12 (4K page), IS=0, TIA=7, TIB=7, TIC=6 → 7+7+6+12 = 32 bits
@@ -863,7 +866,8 @@ namespace RetroCore.CPU.MC68K.Tests
         [Test]
         public void MMU_PTEST_InvalidPage_SetsBBit()
         {
-            MC68KCpu cpu = Create030();
+            // The status register of a 68040 holds the physical page; the 68030's is in Mc68030MmuRulesTests.
+            MC68KCpu cpu = Create040();
 
             // TC per MC68030 UM 9.5.2: PS@23-20, IS@19-16, TIA@15-12, TIB@11-8, TIC@7-4, TID@3-0
             // PS=12 (4K page), IS=0, TIA=7, TIB=7, TIC=6 → 7+7+6+12 = 32 bits

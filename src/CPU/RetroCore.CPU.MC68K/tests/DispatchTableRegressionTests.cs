@@ -449,13 +449,13 @@ namespace RetroCore.CPU.MC68K.Tests
             MC68KCpu cpu = CreateCpu(bus, CpuLevel.M68030);
 
             // Write TC — ext bits 15:13=010, 12:10=000 → 0x4000
-            bus.WriteLong(0x2000, 0x80004000);
+            bus.WriteLong(0x2000, 0x00C07760);
             cpu.State.A0 = 0x2000;
             uint pc = cpu.State.PC;
             bus.WriteWord(pc, 0xF010);
             bus.WriteWord(pc + 2, 0x4000); // TC, to MMU
             cpu.ExecuteOneSafe();
-            Assert.That(cpu.State.TC, Is.EqualTo(0x80004000u), "TC write must still work");
+            Assert.That(cpu.State.TC, Is.EqualTo(0x00C07760u), "TC write must still work");
 
             // Write SRP (64-bit) — ext bits 15:13=010, 12:10=010 → 0x4800
             bus.WriteLong(0x2000, 0x80000002);
@@ -677,9 +677,12 @@ namespace RetroCore.CPU.MC68K.Tests
             MockSystemBus bus = CreateBus();
             MC68KCpu cpu = CreateCpu(bus, CpuLevel.M68030);
 
-            // Write TC with E bit set → MMU enabled.
+            // A root pointer of type 1 with offset 0: every address maps to itself.
+            cpu.State.CRPLimit = 0x7FFF0001;
+
+            // Write TC with E bit set → MMU enabled. 4 KB pages and 7 + 7 + 6 bits of index: 32 in all.
             // TC = MMU Register field (bits 14-10) = 10000 → ext 0x4000.
-            bus.WriteLong(0x2000, 0x80000000);
+            bus.WriteLong(0x2000, 0x80C07760);
             cpu.State.A0 = 0x2000;
             uint pc = cpu.State.PC;
             bus.WriteWord(pc, 0xF010);

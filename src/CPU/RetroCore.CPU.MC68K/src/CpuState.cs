@@ -242,60 +242,42 @@ namespace RetroCore.CPU.MC68K
         /// </summary>
         public uint CRPLimit; // CRP upper 32 bits (descriptor type + limit, 68030)
 
-        // ── Single-entry PLOAD address-translation cache (ATC) ───────────────
-        // The real 68030 has a 22-entry ATC. The Mac IIci ROM's MMU on/off trap
-        // handler does `pload (ea)` to PRELOAD the ATC entry for the TC operand,
-        // THEN `pmovefd (A0),crp` (FD = do NOT flush the ATC), THEN `pmove (8,A0),tc`
-        // which reads (ea) — that read must hit the PRELOADED entry (the old, still-
-        // valid translation) because CRP was just swapped to a different-structure
-        // table. A fresh walk would use the half-updated state (new CRP + old TC) and
-        // mistranslate, returning a garbage TC value and derailing the boot. We model
-        // ONE entry: PLOAD fills it; a non-FD PMOVE to TC/CRP/SRP and PFLUSH clear it;
-        // PMOVEFD keeps it (that is the whole point of the FD form).
+        // ── The translation PLOAD brought in ─────────────────────────────────
+        // The Mac IIci's ROM changes its tables in three steps: PLOAD of the address the new TC value is read
+        // from, PMOVEFD to CRP (FD = keep the translations), PMOVE of that value to TC. In the last step CRP is new
+        // and TC still old, so a search of the tables would give nonsense: the translation from the PLOAD must be
+        // used. The other translations are forgotten on every change of a root pointer, also with FD.
         /// <summary>
-        /// Single-entry PLOAD ATC valid flag. 1 = <see cref="AtcVpage"/>/<see cref="AtcPhysBase"/>/<see cref="AtcPsBits"/> hold a valid preload.
+        /// 1 when <see cref="AtcTag"/>, <see cref="AtcEntry"/> and <see cref="AtcPsBits"/> hold the translation PLOAD brought in.
         /// </summary>
-        public int AtcValid;     // 1 = AtcVpage/AtcPhysBase/AtcPsBits hold a valid preload
+        public int AtcValid;
 
         /// <summary>
-        /// Page-size shift (TC.PS) captured at PLOAD time for the single-entry ATC.
+        /// The page size of that translation, as the number of bits.
         /// </summary>
-        public int AtcPsBits;    // page-size shift (TC.PS) captured at PLOAD time
+        public int AtcPsBits;
 
         /// <summary>
-        /// Logical page of the single-entry ATC preload (<c>ploadAddr &gt;&gt; AtcPsBits</c>).
+        /// The logical page and the function code of that translation.
         /// </summary>
-        public uint AtcVpage;    // logical page = ploadAddr >> AtcPsBits
+        public uint AtcTag;
 
         /// <summary>
-        /// Physical page base for the single-entry ATC preload <see cref="AtcVpage"/>.
+        /// The physical page of that translation, with the marks of <see cref="MmuTranslator"/> in the low bits.
         /// </summary>
-        public uint AtcPhysBase; // physical page base for AtcVpage
+        public uint AtcEntry;
 
-        // 68030 PMMU software TLB (direct-mapped, MmuTranslator.TlbSize entries).
-        //
-        // Without this cache the translate path re-walks 2-4 page-table descriptors on
-        // EVERY instruction fetch and operand access. On a machine whose MMU is always on
-        // (Mac IIci, Mac SE/30, Sun-3x) that page-table walk is the DOMINANT cost of the
-        // whole boot — measured at ~2.6 MIPS on the IIci, roughly a third of real-time.
-        //
-        // Each entry caches a successful translation, tagged by (vpage << 1 | supervisor)
-        // — supervisor is folded into the tag because the root pointer is supervisor-dependent
-        // (SRP when TC.SRE is set). The slot is (tag & (TlbSize-1)); 0xFFFFFFFF marks empty.
-        // The cache is flushed wholesale on PMOVE to TC/CRP/SRP, on PFLUSH/PFLUSHA, and on
-        // reset — it never needs per-entry invalidation because the IIci's page table is
-        // static after setup. The single-entry PLOAD ATC above is a SEPARATE FD-survivor and
-        // is NOT part of this table. Arrays are lazily allocated by MmuTranslator on the first
-        // MMU-on access (a `default`-initialised or freshly-reset CpuState leaves them null).
+        // The translations that are kept. Without them the tables are searched for every fetch and every access: on a
+        // machine whose MMU is always on, such as the Mac IIci, that was most of the time of a start.
         /// <summary>
-        /// Software-TLB tags, one per slot: <c>(vpage &lt;&lt; 1 | sup)</c>; <c>0xFFFFFFFF</c> marks an empty slot. Lazily allocated by the translator.
+        /// The logical page and function code of each translation that is kept; <c>0xFFFFFFFF</c> for none. Null until the first one.
         /// </summary>
-        public uint[] MmuTlbTag;   // per-slot tag (vpage<<1 | sup); 0xFFFFFFFF = empty slot
+        public uint[] MmuTlbTag;
 
         /// <summary>
-        /// Software-TLB physical page base for each cached translation slot. Lazily allocated by the translator.
+        /// The physical page of each translation that is kept, with the marks of <see cref="MmuTranslator"/> in the low bits.
         /// </summary>
-        public uint[] MmuTlbPhys;  // per-slot physical page base for the cached translation
+        public uint[] MmuTlbEntry;
 
         // 68060 Processor Configuration Register (MOVEC 0x808)
         // Bits 31-16: Revision/ID (read-only in real hardware, 0 in emulation)

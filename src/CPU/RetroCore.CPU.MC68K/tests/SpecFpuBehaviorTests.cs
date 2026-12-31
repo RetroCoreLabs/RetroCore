@@ -621,6 +621,7 @@ namespace RetroCore.CPU.MC68K.Tests
             uint dataAddr = 0x00002000;
             cpu.State.A0 = dataAddr;
 
+            Execute(cpu, 0xF200, 0x0000);   // FMOVE.X FP0,FP0: from here on there is a state to save
             uint pc = cpu.State.PC;
             _bus.WriteWord(pc, 0xF310); // FSAVE (A0)
             cpu.ExecuteOneSafe();
@@ -638,6 +639,7 @@ namespace RetroCore.CPU.MC68K.Tests
             uint dataAddr = 0x00002000;
             cpu.State.A0 = dataAddr;
 
+            Execute(cpu, 0xF200, 0x0000);   // FMOVE.X FP0,FP0: from here on there is a state to save
             uint pc = cpu.State.PC;
             _bus.WriteWord(pc, 0xF310); // FSAVE (A0)
             cpu.ExecuteOneSafe();
@@ -655,6 +657,7 @@ namespace RetroCore.CPU.MC68K.Tests
             uint dataAddr = 0x00002000;
             cpu.State.A0 = dataAddr;
 
+            Execute(cpu, 0xF200, 0x0000);   // FMOVE.X FP0,FP0: from here on there is a state to save
             uint pc = cpu.State.PC;
             _bus.WriteWord(pc, 0xF310); // FSAVE (A0)
             cpu.ExecuteOneSafe();
@@ -679,6 +682,7 @@ namespace RetroCore.CPU.MC68K.Tests
                 _bus.WriteMemory((uint)(baseAddr + i), 0xFF);
             }
 
+            Execute(cpu, 0xF200, 0x0000);   // FMOVE.X FP0,FP0: from here on there is a state to save
             uint pc = cpu.State.PC;
             _bus.WriteWord(pc, 0xF310); // FSAVE (A0)
             cpu.ExecuteOneSafe();
@@ -690,6 +694,129 @@ namespace RetroCore.CPU.MC68K.Tests
             // Byte at offset 28 should still be 0xFF (untouched)
             Assert.That(_bus.ReadMemory((uint)(baseAddr + 28)), Is.EqualTo(0xFF),
                 "Byte at offset 28 should be untouched (frame is 28 bytes)");
+        }
+
+        /// <summary>
+        /// MC68881/MC68882 User's Manual, section 6.4.2.1: after a reset or a null FRESTORE nothing has to be saved, and
+        /// FSAVE writes the format word of a null frame, 4 bytes. A kernel looks for the chip in this way.
+        /// </summary>
+        [Test]
+        public void FSAVE_WithNothingToSave_WritesANullFrame()
+        {
+            MC68KCpu cpu = Create030With68882();
+            const uint Top = 0x2100;
+            cpu.State.A0 = Top;
+            _bus.WriteLong(Top - 4, 0xFFFFFFFF);
+
+            ExecuteOneWord(cpu, 0xF320);   // FSAVE -(A0)
+            Assert.That(cpu.State.A0, Is.EqualTo(Top - 4), "after a reset");
+            Assert.That(_bus.ReadMemory(Top - 4), Is.Zero, "version byte");
+
+            Execute(cpu, 0xF200, 0x0000);  // FMOVE.X FP0,FP0
+            cpu.State.A0 = Top;
+            ExecuteOneWord(cpu, 0xF320);
+            Assert.That(cpu.State.A0, Is.EqualTo(Top - 60), "after an instruction: the idle frame of a 68882");
+            Assert.That(_bus.ReadMemory32(Top - 4), Is.EqualTo(0x5C0EFFFFu), "flags of the bus interface: nothing pending");
+
+            _bus.WriteLong(0x2200, 0);
+            cpu.State.A0 = 0x2200;
+            ExecuteOneWord(cpu, 0xF350);   // FRESTORE (A0)
+            cpu.State.A0 = Top;
+            ExecuteOneWord(cpu, 0xF320);
+            Assert.That(cpu.State.A0, Is.EqualTo(Top - 4), "after a null FRESTORE");
+        }
+
+        /// <summary>
+        /// Only the version byte makes a null frame; the size of one is undefined and is not used.
+        /// </summary>
+        [Test]
+        public void FRESTORE_OfANullFrame_LooksAtTheVersionOnly()
+        {
+            MC68KCpu cpu = Create030With68882();
+            cpu.State.Fpu.FPCR = 0x30;
+            _bus.WriteLong(0x2000, 0x00380000);
+            cpu.State.A0 = 0x2000;
+
+            ExecuteOneWord(cpu, 0xF358);   // FRESTORE (A0)+
+
+            Assert.That(cpu.State.A0, Is.EqualTo(0x2004u));
+            Assert.That(cpu.State.Fpu.FPCR, Is.Zero);
+        }
+
+        /// <summary>
+        /// An idle frame that is put back is a state to save again.
+        /// </summary>
+        [Test]
+        public void FRESTORE_OfAnIdleFrame_IsAStateToSave()
+        {
+            MC68KCpu cpu = Create030With68882();
+            _bus.WriteLong(0x2000, 0x40380000);
+            cpu.State.A0 = 0x2000;
+            ExecuteOneWord(cpu, 0xF358);
+            Assert.That(cpu.State.A0, Is.EqualTo(0x203Cu));
+
+            cpu.State.A0 = 0x2100;
+            ExecuteOneWord(cpu, 0xF320);
+
+            Assert.That(cpu.State.A0, Is.EqualTo(0x2100u - 60));
+        }
+
+        /// <summary>
+        /// A conditional instruction is work of a 68881 and 68882 and makes a state to save.
+        /// </summary>
+        [Test]
+        public void AConditional_IsAStateToSave()
+        {
+            MC68KCpu cpu = Create030With68882();
+            Execute(cpu, 0xF280, 0x0000);  // FNOP
+            cpu.State.A0 = 0x2100;
+
+            ExecuteOneWord(cpu, 0xF320);
+
+            Assert.That(cpu.State.A0, Is.EqualTo(0x2100u - 60));
+        }
+
+        /// <summary>
+        /// Without a coprocessor in its socket every instruction for it is a line F trap.
+        /// </summary>
+        /// <param name="opcode">
+        /// FSAVE (A0) or FRESTORE (A0).
+        /// </param>
+        [TestCase(0xF310)]
+        [TestCase(0xF350)]
+        public void WithoutACoprocessor_SaveAndRestoreTrap(int opcode)
+        {
+            MC68KCpu cpu = new MC68KCpu(_bus, CpuLevel.M68030);
+            cpu.Reset();
+            cpu.State.A0 = 0x2000;
+
+            ExecuteOneWord(cpu, (ushort)opcode);
+
+            Assert.That(cpu.State.PC, Is.EqualTo(LINEF_HANDLER));
+        }
+
+        /// <summary>
+        /// The reset line of the processor reaches the coprocessor too.
+        /// </summary>
+        [Test]
+        public void AReset_LeavesNothingToSave()
+        {
+            MC68KCpu cpu = Create030With68882();
+            Execute(cpu, 0xF200, 0x0000);
+            cpu.State.Fpu.FPCR = 0x30;
+
+            cpu.Reset();
+
+            Assert.That(cpu.State.Fpu.FPCR, Is.Zero);
+            cpu.State.A0 = 0x2100;
+            ExecuteOneWord(cpu, 0xF320);
+            Assert.That(cpu.State.A0, Is.EqualTo(0x2100u - 4));
+        }
+
+        private void ExecuteOneWord(MC68KCpu cpu, ushort opcode)
+        {
+            _bus.WriteWord(cpu.State.PC, opcode);
+            cpu.ExecuteOneSafe();
         }
 
         [Test]

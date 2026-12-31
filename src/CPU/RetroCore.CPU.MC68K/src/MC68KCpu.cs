@@ -278,7 +278,7 @@ namespace RetroCore.CPU.MC68K
         /// <returns><c>true</c> if translation succeeded; <c>false</c> if it faulted (no valid mapping).</returns>
         public bool TryTranslateLogicalToPhysical(uint logical, bool isRead, out uint physical)
         {
-            return MmuTranslator.TryLook(ref _state, logical, out physical);
+            return MmuTranslator.TryLook(ref _state, logical, isProgram: false, out physical);
         }
 
         /// <summary>
@@ -322,7 +322,7 @@ namespace RetroCore.CPU.MC68K
 
             // No translator: the CPU's own MMU (68030 and later; the Mac IIci), and with that off the
             // address itself. A peek, so devices are not changed by being looked at.
-            return MmuTranslator.TryLook(ref _state, address, out uint own)
+            return MmuTranslator.TryLook(ref _state, address, isProgram: false, out uint own)
                 ? _state.Bus.ReadMemory(own, ReadFlags.Debugger)
                 : (byte)0xFF;
         }
@@ -353,7 +353,7 @@ namespace RetroCore.CPU.MC68K
                 return; // unmapped — drop the write
             }
 
-            if (MmuTranslator.TryLook(ref _state, address, out uint own)) _state.Bus.WriteMemory(own, value);
+            if (MmuTranslator.TryLook(ref _state, address, isProgram: false, out uint own)) _state.Bus.WriteMemory(own, value);
         }
 
         /// <summary>
@@ -489,7 +489,7 @@ namespace RetroCore.CPU.MC68K
             _state.HaltedFlag = 0;
 
             // Drop any cached MMU translations so a warm reset can't reuse a stale mapping from
-            // the previous run (the single-entry PLOAD ATC and the multi-entry software TLB).
+            // the previous run (the one PLOAD brought in and all others).
             _state.AtcValid = 0;
             MmuTranslator.FlushTlb(ref _state);
             // Reset also turns translation off: the MC68030 User's Manual (section 9, the
@@ -500,6 +500,7 @@ namespace RetroCore.CPU.MC68K
             // for the reset vector and took a bus error at address 0.
             _state.TC &= 0x7FFFFFFFu;
             _state.MmuEnabled = 0;
+            if (_state.Fpu.FpuEnabled != 0) MC68881.ResetFpu(ref _state);
 
             // A reset empties the instruction cache and switches it off (MC68020 User's Manual,
             // "Reset": the cache control register is cleared). A machine that puts its ROM at 0 for
@@ -936,6 +937,9 @@ namespace RetroCore.CPU.MC68K
             uint sA0 = _state.A0, sA1 = _state.A1, sA2 = _state.A2, sA3 = _state.A3;
             uint sA4 = _state.A4, sA5 = _state.A5, sA6 = _state.A6;
             uint sUSP = _state.USP, sSSP = _state.SSP, sMSP = _state.MSP;
+            // X and Z are read by the instructions that carry on a longer number (NEGX, ADDX, ABCD, ROXL), so
+            // they too must be as before when the instruction runs again. The other flags are only written.
+            int sX = _state.XFlag, sNotZ = _state.NotZFlag;
 
             try
             {
@@ -958,6 +962,8 @@ namespace RetroCore.CPU.MC68K
                 {
                     RollbackRegisters(sD0, sD1, sD2, sD3, sD4, sD5, sD6, sD7,
                         sA0, sA1, sA2, sA3, sA4, sA5, sA6, sUSP, sSSP, sMSP);
+                    _state.XFlag = sX;
+                    _state.NotZFlag = sNotZ;
                     ExceptionHandling.ProcessBusAddressError(
                         ref _state, trap.Vector, trap.AccessAddress, trap.IsRead, _state.IR);
                 }
@@ -985,6 +991,8 @@ namespace RetroCore.CPU.MC68K
                 {
                     RollbackRegisters(sD0, sD1, sD2, sD3, sD4, sD5, sD6, sD7,
                         sA0, sA1, sA2, sA3, sA4, sA5, sA6, sUSP, sSSP, sMSP);
+                    _state.XFlag = sX;
+                    _state.NotZFlag = sNotZ;
                     ExceptionHandling.ProcessBusAddressError(
                         ref _state, TrapVector.BusError, busError.Address, busError.IsRead, _state.IR);
                 }
