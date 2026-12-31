@@ -567,6 +567,59 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// A loop jumps to a page that is not in memory, and its index is on a page that may only be read. Both are put right, one after the
+        /// other, and the index is counted once: the refused store starts the loop again, the missing page the instruction it jumps to.
+        /// </summary>
+        /// <param name="program">The loop, at the end of a page; the index is at 2020H.</param>
+        /// <param name="index">The index before.</param>
+        /// <param name="next">The index after.</param>
+        [TestCase(new byte[] { 0xBF, 0xC4, 0x00, 0x00, 0x20, 0x20, 0x1F, 0x10 }, 5u, 6u, Description = "W LOOPI")]
+        [TestCase(new byte[] { 0xFD, 0x1D, 0xC4, 0x00, 0x00, 0x20, 0x20, 0x1F, 0x10 }, 0x40400000u, 0x40800000u,
+            Description = "D LOOPI, 1.0 to 2.0: stored in two words, the first before PRF,WFIN")]
+        public void LoopToAMissingPage_WithAReadOnlyIndex_CountsOnce(byte[] program, uint index, uint next)
+        {
+            const uint DataPsn = 4;
+            const uint DataIndexPage = 5;
+            const uint DataPhys = 9 * 2048;
+            const uint Loop = ProgramLa + 0x7F7;
+            CpuND500UC cpu = ActivatedStart(program, mapProgramPage: true, out Nd3022Model nd3022, out ArrayMicroMemory mem,
+                programOffset: 0x7F7, mapSecondPage: false);
+            mem.Write(CtxBase + 4 * 18, 4, (MmsChannel.ProccPon << 24) | (MmsChannel.ProccPon << 16) | Ps);
+            mem.Write(DataPsn * 2, 2, 0x4000u | DataIndexPage);
+            mem.Write(DitPage * 2048 + 64, 2, DataPsn);     // no permission to write
+            mem.Write(DataIndexPage * 2048 + 4 * 2, 2, 9);
+            mem.Write(DataPhys + 0x20, 4, index);
+            RunToIdle(cpu);
+
+            ushort[] m = nd3022.Nd100Memory;
+            Assert.That(m[MsgBase + 14], Is.EqualTo((ushort)0x24), "44B, protect violation");
+            Assert.That((((uint)m[MsgBase + 10] << 16) | m[MsgBase + 11], mem.Read(DataPhys + 0x20, 4)), Is.EqualTo((Loop, index)));
+
+            mem.Write(DitPage * 2048 + 64, 2, 0x8000u | DataPsn);
+            for (int i = 0; i < cpu.Regs.Dmm.Tsb.Length; i++)
+            {
+                cpu.Regs.Dmm.Tsb[i].Valid = false;          // the operating system clears it when it changes a capability
+            }
+
+            Again(cpu, nd3022);
+            Assert.That(m[MsgBase + 14], Is.EqualTo((ushort)0x26), "46B, page fault");
+            Assert.That((((uint)m[MsgBase + 10] << 16) | m[MsgBase + 11], mem.Read(DataPhys + 0x20, 4)), Is.EqualTo((Loop + 0x10, next)));
+
+            mem.Write(IndexPage * 2048 + (ProgLaPage + 1) * 2, 2, SecondPhysPage);
+            Again(cpu, nd3022);
+            Assert.That((m[MsgBase + 14], cpu.Regs.P, mem.Read(DataPhys + 0x20, 4)), Is.EqualTo(((ushort)0x21, Loop + 0x10, next)), "41B, the 00 there");
+        }
+
+        private static void Again(CpuND500UC cpu, Nd3022Model nd3022)
+        {
+            nd3022.Nd100Memory[MsgBase + 2] = 1;
+            nd3022.Nd100Memory[MsgBase + 6] = 0x15;         // 25B, continue
+            nd3022.Activate(MsgBase);
+            cpu.Regs.S2 = 1u << 5;
+            RunToIdle(cpu);
+        }
+
+        /// <summary>
         /// The trap handler is on a page that is not looked up yet, or not in memory. The process starts again at the instruction that trapped,
         /// so that it traps again: 011370B sets AM#37 to -1, with which ENTT does not start. So P may not be the handler, and 011627B, which
         /// asks if the handler begins with an ENTER, must go on to 011630B although the instruction could not be fetched.
