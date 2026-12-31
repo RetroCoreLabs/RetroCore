@@ -42,7 +42,7 @@ namespace RetroCore.Chips.Sun.Tests
 
             public Processor(bool remembers)
             {
-                Walker.PhysicalReadUInt32 = pa => Memory[Word(pa)];
+                Walker.PhysicalReadUInt32 = ReadTable;
                 Walker.PhysicalWriteUInt32 = (pa, v) => Memory[Word(pa)] = v;
                 Mmu = new SuperSparcMmu(Walker, mbusMode: true);
                 Path = new SuperSparcCachePath(Mmu, Caches, Read, Write) { RemembersLines = remembers };
@@ -108,6 +108,18 @@ namespace RetroCore.Chips.Sun.Tests
             {
                 uint level3 = PageTables + (context * 0x4000) + 0x800 + ((page >> 8) * 0x100);
                 Memory[(level3 >> 2) + (page & 63)] = (frame << 8) | 0x80u | (3u << 2) | 2u;
+            }
+
+            // The words of the page tables that went over the bus, and their addresses in order.
+            public long TableReads { get; private set; }
+
+            public ulong TableReadSum { get; private set; }
+
+            private uint ReadTable(uint pa)
+            {
+                TableReads++;
+                TableReadSum = (TableReadSum ^ pa) * 0x0000_0100_0000_01B3UL;    // the 64-bit FNV prime
+                return Memory[Word(pa)];
             }
 
             private uint Word(uint pa) => (pa >> 2) & (uint)(Memory.Length - 1);
@@ -216,6 +228,126 @@ namespace RetroCore.Chips.Sun.Tests
             Assert.That(lookingUp.Path.DataWindow.Loads, Is.Zero);
             Assert.That(lookingUp.Path.DataWindow.Stores, Is.Zero);
             Assert.That(lookingUp.Walker.TlbHits, Is.GreaterThan(20_000), "the accesses hit often enough to be remembered");
+        }
+
+        /// <summary>
+        /// The same with a processor that asks its 64-entry TLB on every access, and keeps nothing beside it:
+        /// each access reads the same words of the page tables, in the same order, and gives up the same entries.
+        /// </summary>
+        /// <param name="seed">
+        /// The start of the random numbers.
+        /// </param>
+        /// <param name="segments">
+        /// Whether a segment now and then has one entry for all its 64 pages.
+        /// </param>
+        [Test]
+        public void RandomAccesses_WalkTheTables_AsWithOnlyThe64Entries([Values(1, 2, 3)] int seed, [Values] bool segments)
+        {
+            Processor remembering = new Processor(remembers: true);
+            Processor asking = new Processor(remembers: false);
+            asking.Walker.TlbEnabled = false;
+            remembering.BuildTables(new Random(seed));
+            asking.BuildTables(new Random(seed));
+            Random random = new Random(seed + 200);
+            Both(remembering, asking, 0, p => { p.Mmu.WriteRegister(0x100, ContextTable >> 4); return 0; });
+            Both(remembering, asking, 0, p => { p.Mmu.WriteRegister(0x000, CachesOn); return 0; });
+            uint block = 0;
+            for (int step = 1; step <= 120_000; step++)
+            {
+                if (random.Next(4) == 0)
+                {
+                    uint page = (uint)random.Next(random.Next(3) == 0 ? 64 : 6) | (random.Next(3) == 0 ? 0x100u : 0u);
+                    block = (page << 12) | ((uint)random.Next(6) << 5);
+                }
+                Both(remembering, asking, step, NextOperation(random, block));
+                if (segments && random.Next(400) == 0)
+                {
+                    // Segment 4 of context 0 comes and goes as one entry of 256 KB.
+                    uint entry = random.Next(2) == 0 ? (0x80u << 8) | 0x80u | (3u << 2) | 2u : ((PageTables + 0x900) >> 4) | 1u;
+                    Both(remembering, asking, step, p => p.Memory[((PageTables + 0x400) >> 2) + 4] = entry);
+                }
+                if (remembering.TableReads != asking.TableReads || remembering.TableReadSum != asking.TableReadSum)
+                {
+                    Assert.Fail($"step {step}: {remembering.TableReads} words of the tables read, with only the 64 entries {asking.TableReads}");
+                }
+                if ((step & 15) == 0)
+                {
+                    CompareTlb(remembering, asking, step);
+                }
+            }
+            Assert.That(remembering.Memory, Is.EqualTo(asking.Memory));
+            Assert.That(asking.TableReads, Is.GreaterThan(10_000));
+            Assert.That(remembering.Path.DataWindow.Loads, Is.GreaterThan(1_000), "loads from the window");
+            Assert.That(remembering.Path.FetchWindow.Fetches, Is.GreaterThan(1_000), "fetches from the window");
+        }
+
+        /// <summary>
+        /// 100 pages in turn, three times: more than the TLB holds, so the tables are read again.
+        /// </summary>
+        /// <param name="way">
+        /// What the CPU does with each page.
+        /// </param>
+        [Test]
+        public void AHundredPagesInTurn_WalkTheTablesAsOftenAs64EntriesNeed([Values] Way way)
+        {
+            Processor p = new Processor(remembers: true);
+            MapAllPages(p);
+            // Segment 1 too, so that no two of the 100 pages share a place in the 256 kept translations.
+            p.Memory[((PageTables + 0x400) >> 2) + 1] = ((PageTables + 0x900) >> 4) | 1u;
+            EntriesOfTheManual entries = new EntriesOfTheManual();
+            for (int round = 0; round < 3; round++)
+            {
+                long before = p.TableReads;
+                int walks = 0;
+                for (uint page = 0; page < 100; page++)
+                {
+                    uint address = (page << 12) | Used;
+                    // The second one is answered by what is remembered.
+                    for (int i = 0; i < 2; i++)
+                    {
+                        if (way == Way.Fetch) p.Fetch(address, 1);
+                        else if (way == Way.Load) p.Load(address, SupervisorData, 4);
+                        else p.Store(address, SupervisorData, 4, Stored);
+                    }
+                    if (!entries.Holds(page)) walks++;
+                }
+                Assert.That(walks, Is.GreaterThanOrEqualTo(100 - 64), $"round {round}: walks the 64 entries need");
+                Assert.That(p.TableReads - before, Is.EqualTo(walks * 4), $"round {round}: four words of the tables for each walk");
+            }
+        }
+
+        // The TLB of page 88, written down once more: which of 64 entries is given up. No page is locked.
+        private sealed class EntriesOfTheManual
+        {
+            private readonly long[] _page = new long[64];
+            private readonly bool[] _used = new bool[64];
+
+            public EntriesOfTheManual()
+            {
+                Array.Fill(_page, -1);
+            }
+
+            // An access to a page: whether an entry had it. It has one afterwards.
+            public bool Holds(uint page)
+            {
+                int entry = Array.IndexOf(_page, page);
+                bool held = entry >= 0;
+                if (!held)
+                {
+                    // "starting its selection from entry '0'": an invalid one, else the first not used.
+                    entry = Array.IndexOf(_page, -1L);
+                    if (entry < 0) entry = Array.IndexOf(_used, false);
+                    _page[entry] = page;
+                }
+                _used[entry] = true;
+                if (Array.IndexOf(_used, false) < 0)
+                {
+                    // "all used bits, except the last one to be set ... are cleared"
+                    Array.Clear(_used);
+                    _used[entry] = true;
+                }
+                return held;
+            }
         }
 
         // The CPU's generated code is made from the eight words a block had when the window was opened on
@@ -776,6 +908,13 @@ namespace RetroCore.Chips.Sun.Tests
                     }
                 }
             }
+            CompareTlb(a, b, step);
+            Assert.That(a.Walker.TlbHits, Is.EqualTo(b.Walker.TlbHits), $"hits counted, step {step}");
+            Assert.That(a.Walker.TlbMisses, Is.EqualTo(b.Walker.TlbMisses), $"misses counted, step {step}");
+        }
+
+        private static void CompareTlb(Processor a, Processor b, int step)
+        {
             // The used marks have no diagnostic address; they show in which entry goes next.
             for (uint entry = 0; entry < 64; entry++)
             {
@@ -787,8 +926,6 @@ namespace RetroCore.Chips.Sun.Tests
                     Same(x, y, "TLB", address, step);
                 }
             }
-            Assert.That(a.Walker.TlbHits, Is.EqualTo(b.Walker.TlbHits), $"hits counted, step {step}");
-            Assert.That(a.Walker.TlbMisses, Is.EqualTo(b.Walker.TlbMisses), $"misses counted, step {step}");
             Assert.That(a.Walker.FaultStatus, Is.EqualTo(b.Walker.FaultStatus), $"fault status, step {step}");
             Assert.That(a.Walker.FaultAddress, Is.EqualTo(b.Walker.FaultAddress), $"fault address, step {step}");
         }

@@ -173,6 +173,7 @@ namespace RetroCore.Chips.Sun
             _walker = walker ?? throw new ArgumentNullException(nameof(walker));
             _mbusMode = mbusMode;
             _walker.DescriptorCache = _tlb;
+            _tlb.ReadTranslations = _walker;
             Reset();
         }
 

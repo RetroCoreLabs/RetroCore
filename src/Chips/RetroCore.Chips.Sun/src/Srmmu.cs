@@ -280,7 +280,8 @@ namespace RetroCore.Chips.Sun
         private readonly TlbEntry[] _tlb = new TlbEntry[TlbSize];
 
         // The TLB of a processor that shows it to software, or null. The array above is then only a
-        // faster way to it and is emptied whenever software changes it (SuperSparcMmu).
+        // faster way to it: it is emptied whenever software changes that TLB (SuperSparcMmu), and it
+        // forgets each page that TLB gives up (SuperSparcTlb.ReadTranslations).
         internal SuperSparcTlb? DescriptorCache;
 
         /// <summary>Diagnostic counters. Reset on <see cref="Reset"/>. Reads are cheap field accesses, not properties.</summary>
@@ -617,10 +618,31 @@ namespace RetroCore.Chips.Sun
             return ok;
         }
 
-        private void ForgetTranslations()
+        /// <summary>
+        /// Forgets every translation kept for reads and fetches, and every line remembered by them.
+        /// </summary>
+        internal void ForgetTranslations()
         {
             Array.Clear(_tlb, 0, _tlb.Length);
             TranslationsChanged();
+        }
+
+        /// <summary>
+        /// Forgets the translation kept for one page, and the lines remembered by it.
+        /// </summary>
+        /// <param name="page">
+        /// The virtual page number.
+        /// </param>
+        internal void ForgetTranslationOfPage(uint page)
+        {
+            ref TlbEntry e = ref _tlb[(int)(page & TlbIndexMask)];
+            if (e.Kind == 1 && e.Vpn == page)
+            {
+                e.Kind = 0;
+            }
+            // A line can be remembered only while its page is in the array, or for a store, which looks the
+            // TLB up each time.
+            RememberedLines?.ForgetLinesOfPage(page);
         }
 
         /// <inheritdoc/>
