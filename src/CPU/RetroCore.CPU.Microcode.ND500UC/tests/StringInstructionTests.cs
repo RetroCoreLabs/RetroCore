@@ -162,9 +162,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [TestCase(new byte[] { 0xFD, 0xAE, S, M24 }, "  A", "", 0, 0, 0, 2, 0, Description = "SSKIP: blanks, then a greater byte")]
         [TestCase(new byte[] { 0xFD, 0xB0, S, M24 }, "AB C", "", 0, 1, 0, 2, 0, Description = "BY SLOCA: a blank")]
         [TestCase(new byte[] { 0xFD, 0xB0, S, M24 }, "ABC", "", 0, 0, 0, 3, 0, Description = "BY SLOCA: no blank")]
-        [TestCase(new byte[] { 0xFD, 0xAF, S, 0x01 }, "\u0001AAAAAAA", "", 0, 1, 0, 7, 0, Description = "BI SLOCA: the first one is bit 0 of the first byte")]
+        // The names of the two cases with a character 1 are given: the runner does not find a case back by a name with a control character in it.
+        [TestCase(new byte[] { 0xFD, 0xAF, S, 0x01 }, "\u0001AAAAAAA", "", 0, 1, 0, 7, 0, Description = "BI SLOCA: the first one is bit 0 of the first byte", TestName = "Compares_BitSlocaFirstByte")]
         [TestCase(new byte[] { 0xFD, 0xB1, S, M24, 0xC4, 0, 0, 0x32, 0 }, "AB C", "", 0, 0, 0, 0, 0, Description = "SSCAN: 'a' has the blank's bit")]
-        [TestCase(new byte[] { 0xFD, 0xB2, S, M24, 0xC4, 0, 0, 0x32, 0 }, "AB\u0001C", "", 0, 1, 0, 2, 0, Description = "SSPAN: 1 has not")]
+        [TestCase(new byte[] { 0xFD, 0xB2, S, M24, 0xC4, 0, 0, 0x32, 0 }, "AB\u0001C", "", 0, 1, 0, 2, 0, Description = "SSPAN: 1 has not", TestName = "Compares_SspanStopsAtOne")]
         [TestCase(new byte[] { 0xFD, 0xB3, S, D }, "CD", "ABCDE", 0, 1, 0, 0, 2, Description = "SMATCH")]
         public void Compares(byte[] code, string first, string second, int k, int z, int s, int i1, int i2)
         {
