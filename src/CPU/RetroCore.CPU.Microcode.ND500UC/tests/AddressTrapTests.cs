@@ -250,6 +250,16 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// SOLO when the process switch is disabled already. The microprogram turns on bit 31, the error (002670B). The manual (16.1) calls it a time-out, bit 30.
+        /// </summary>
+        [Test]
+        public void RepeatedDisable()
+        {
+            Run([0xFE, 0x00, 0xFE, 0x00], 0, 0, 0);
+            Assert.That((_trapped, _status & (TimeOut | SwitchError | Disabled), _cyclesDisabled < 16), Is.EqualTo((true, SwitchError | Disabled, true)));
+        }
+
+        /// <summary>
         /// 012556B and 012557B compare the limits and set the mode: outside when HL is under LL.
         /// </summary>
         /// <param name="low">

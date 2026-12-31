@@ -191,6 +191,16 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             ["D BICONV to memory", "FD 5D D1 C1 08", new uint[] { 0x11223344, 0x55667788, 0x40400000, 0x0, 0xA0B2C3D4 }, new uint[] { 0x11223344, 0x55667788, 0x40400000, 0x0, 0xA1B2C3D4 }, ""],
             ["D BICONV to memory", "FD 5D D1 C1 08", new uint[] { 0x11223344, 0x55667788, 0x0, 0x0, 0xA1B2C3D4 }, new uint[] { 0x11223344, 0x55667788, 0x0, 0x0, 0xA0B2C3D4 }, "Z"],
             ["D BICONV to memory", "FD 5D D1 C1 08", new uint[] { 0x11223344, 0x55667788, 0x0, 0x0, 0xA0B2C3D4 }, new uint[] { 0x11223344, 0x55667788, 0x0, 0x0, 0xA0B2C3D4 }, "Z"],
+            ["F MULAD, the product overflows", "FC F0 D1 D1", new uint[] { 0x7FFFFFFF, 0x55667788, 0x40800000, 0x0, 0x5 }, new uint[] { 0x7FFFFFFF, 0x55667788, 0x40800000, 0x0, 0x5 }, "V"],
+            ["F MULAD, the product overflows below zero", "FC F0 D1 D1", new uint[] { 0xFFFFFFFF, 0x55667788, 0x40800000, 0x0, 0x5 }, new uint[] { 0xFFFFFFFF, 0x55667788, 0x40800000, 0x0, 0x5 }, "SV"],
+            ["F MULAD, the largest number less itself", "FC F0 D1 C1 08", new uint[] { 0x7FFFFFFF, 0x55667788, 0x40800000, 0x0, 0xFFFFFFFF }, new uint[] { 0x0, 0x55667788, 0x40800000, 0x0, 0xFFFFFFFF }, "ZV"],
+            ["F PSUM, the product overflows", "FD 04 D1 D1", new uint[] { 0x40400000, 0x55667788, 0x7FFFFFFF, 0x0, 0x5 }, new uint[] { 0x7FFFFFFF, 0x55667788, 0x7FFFFFFF, 0x0, 0x5 }, "V"],
+            ["F PSUM, the largest number less itself", "FD 04 D1 D1", new uint[] { 0xFFFFFFFF, 0x55667788, 0x7FFFFFFF, 0x0, 0x5 }, new uint[] { 0x0, 0x55667788, 0x7FFFFFFF, 0x0, 0x5 }, "ZV"],
+            ["D MULAD, the product overflows", "FC F4 D1 D1", new uint[] { 0x7FFFFFFF, 0xFFFFFFFF, 0x40800000, 0x0, 0x5 }, new uint[] { 0x7FFFFFFF, 0xFFFFFFFF, 0x40800000, 0x0, 0x5 }, "V"],
+            ["D MULAD, the product overflows below zero", "FC F4 D1 D1", new uint[] { 0xFFFFFFFF, 0xFFFFFFFF, 0x40800000, 0x0, 0x5 }, new uint[] { 0xFFFFFFFF, 0xFFFFFFFF, 0x40800000, 0x0, 0x5 }, "SV"],
+            ["D MULAD, the largest number less itself", "FC F4 D1 C1 08", new uint[] { 0x7FFFFFFF, 0xFFFFFFFF, 0x40800000, 0x0, 0xFFFFFFFF }, new uint[] { 0x0, 0x0, 0x40800000, 0x0, 0xFFFFFFFF }, "ZV"],
+            ["D PSUM, the product overflows", "FD 08 D1 D1", new uint[] { 0x40400000, 0x0, 0x7FFFFFFF, 0x0, 0x5 }, new uint[] { 0x7FFFFFFF, 0xFFFFFFFF, 0x7FFFFFFF, 0x0, 0x5 }, "V"],
+            ["D PSUM, the largest number less itself", "FD 08 D1 D1", new uint[] { 0xFFFFFFFF, 0xFFFFFFFF, 0x7FFFFFFF, 0x0, 0x5 }, new uint[] { 0x0, 0x0, 0x7FFFFFFF, 0x0, 0x5 }, "ZV"],
         ];
 
         /// <summary>
@@ -251,6 +261,96 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             }
         }
 
+        /// <summary>
+        /// A jump on a status bit (13.3). Bits 0 to 29 can be tested. With another number the jump is never done for ST and always for -ST, with the illegal operand trap (002237B, 002240B). The data status bits stay.
+        /// </summary>
+        /// <param name="code">
+        /// The bytes of the instruction.
+        /// </param>
+        /// <param name="distance">
+        /// How far P moves.
+        /// </param>
+        /// <param name="outside">
+        /// True for a bit number that does not exist.
+        /// </param>
+        [TestCase("FC 7B 1E 20", 4, true)]
+        [TestCase("FD 64 1E 01 00", 5, true)]
+        [TestCase("FD 65 1E 20", 32, true)]
+        [TestCase("FC 84 1E 01 00", 256, true)]
+        [TestCase("FC 7B 1F 20", 4, true)]
+        [TestCase("FD 64 1F 01 00", 5, true)]
+        [TestCase("FD 65 1F 20", 32, true)]
+        [TestCase("FC 84 1F 01 00", 256, true)]
+        [TestCase("FC 7B 3F 20", 4, true)]
+        [TestCase("FD 64 3F 01 00", 5, true)]
+        [TestCase("FD 65 3F 20", 32, true)]
+        [TestCase("FC 84 3F 01 00", 256, true)]
+        [TestCase("FC 7B CD 80 20", 5, true)]
+        [TestCase("FD 64 CD 80 01 00", 6, true)]
+        [TestCase("FD 65 CD 80 20", 32, true)]
+        [TestCase("FC 84 CD 80 01 00", 256, true)]
+        [TestCase("FC 7B CD 20 20", 5, true)]
+        [TestCase("FD 64 CD 20 01 00", 6, true)]
+        [TestCase("FD 65 CD 20 20", 32, true)]
+        [TestCase("FC 84 CD 20 01 00", 256, true)]
+        [TestCase("FC 7B 1D 20", 4, false)]
+        [TestCase("FD 65 1D 20", 32, false)]
+        [TestCase("FC 7B 05 20", 32, false)]
+        [TestCase("FD 65 05 20", 4, false)]
+        public void JumpOnStatusBit(string code, int distance, bool outside)
+        {
+            OracleState seed = Seed([1, 0, 1, 0, 0], 1);
+            string expected = $"{distance} ZCSO{(outside ? "I" : "")}";
+            ulong end = 0;
+            OracleState state = OracleRunner.RunMicroOnly(Bytes(code), seed, null, null, out _, microInspect: cpu => end = cpu.Regs.S1);
+            Assert.That($"{state.P - OracleRunner.Program} {StatusNames(end)}", Is.EqualTo(expected));
+        }
+
+        /// <summary>
+        /// The same on the ordinary processor.
+        /// </summary>
+        /// <param name="code">
+        /// The bytes of the instruction.
+        /// </param>
+        /// <param name="distance">
+        /// How far P moves.
+        /// </param>
+        /// <param name="outside">
+        /// True for a bit number that does not exist.
+        /// </param>
+        [TestCase("FC 7B 1E 20", 4, true)]
+        [TestCase("FD 64 1E 01 00", 5, true)]
+        [TestCase("FD 65 1E 20", 32, true)]
+        [TestCase("FC 84 1E 01 00", 256, true)]
+        [TestCase("FC 7B 1F 20", 4, true)]
+        [TestCase("FD 64 1F 01 00", 5, true)]
+        [TestCase("FD 65 1F 20", 32, true)]
+        [TestCase("FC 84 1F 01 00", 256, true)]
+        [TestCase("FC 7B 3F 20", 4, true)]
+        [TestCase("FD 64 3F 01 00", 5, true)]
+        [TestCase("FD 65 3F 20", 32, true)]
+        [TestCase("FC 84 3F 01 00", 256, true)]
+        [TestCase("FC 7B CD 80 20", 5, true)]
+        [TestCase("FD 64 CD 80 01 00", 6, true)]
+        [TestCase("FD 65 CD 80 20", 32, true)]
+        [TestCase("FC 84 CD 80 01 00", 256, true)]
+        [TestCase("FC 7B CD 20 20", 5, true)]
+        [TestCase("FD 64 CD 20 01 00", 6, true)]
+        [TestCase("FD 65 CD 20 20", 32, true)]
+        [TestCase("FC 84 CD 20 01 00", 256, true)]
+        [TestCase("FC 7B 1D 20", 4, false)]
+        [TestCase("FD 65 1D 20", 32, false)]
+        [TestCase("FC 7B 05 20", 32, false)]
+        [TestCase("FD 65 05 20", 4, false)]
+        public void JumpOnStatusBit_OrdinaryProcessor(string code, int distance, bool outside)
+        {
+            OracleState seed = Seed([1, 0, 1, 0, 0], 1);
+            string expected = $"{distance} ZCSO{(outside ? "I" : "")}";
+            RetroCore.CPU.ND500.CpuND500? processor = null;
+            OracleState state = OracleRunner.RunFunctionalOnly(Bytes(code), seed, null, null, out _, functionalSetup: cpu => processor = cpu);
+            Assert.That($"{state.P - OracleRunner.Program} {StatusNames(processor!.regs.ST.ReadBits())}", Is.EqualTo(expected));
+        }
+
         private static byte[] Bytes(string code)
         {
             return Convert.FromHexString(code.Replace(" ", ""));
@@ -286,13 +386,19 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private static string Text(string name, OracleState end, uint[] memory, ulong status)
         {
             bool real = name[0] is 'F' or 'D';
+            string set = StatusNames(status);
+            return real ? $"{end.A[0]:X8} {end.E[0]:X8} {end.A[1]:X8} {end.E[1]:X8} {memory[0]:X8} {set}" : $"{end.X[0]:X8} {end.E[0]:X8} {end.X[1]:X8} {end.E[1]:X8} {memory[0]:X8} {set}";
+        }
+
+        private static string StatusNames(ulong status)
+        {
             string set = "";
             for (int i = 0; i < Bits.Length; i++)
             {
                 set += (status >> Bits[i] & 1) != 0 ? Names[i] : "";
             }
 
-            return real ? $"{end.A[0]:X8} {end.E[0]:X8} {end.A[1]:X8} {end.E[1]:X8} {memory[0]:X8} {set}" : $"{end.X[0]:X8} {end.E[0]:X8} {end.X[1]:X8} {end.E[1]:X8} {memory[0]:X8} {set}";
+            return set;
         }
     }
 }
