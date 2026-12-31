@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System.Collections.Generic;
 using RetroCore.Chips.MOS.Rtc.RTC72421;
 
 namespace RetroCore.Machines.Amiga.Board
@@ -20,7 +21,11 @@ namespace RetroCore.Machines.Amiga.Board
 
         public RTC72421 Chip { get; } = new RTC72421(null, "Battery clock") { YearFrom1900 = true };
 
+        public override IReadOnlyList<object> ChipsOnBoard => new object[] { Chip };
+
         protected override byte Read(int register) => Chip.Read(register);
+
+        protected override byte Peek(int register) => Chip.PeekIndirectRegister(0, register & 0x0F);
 
         protected override void Write(int register, byte value) => Chip.Write(register, value);
     }

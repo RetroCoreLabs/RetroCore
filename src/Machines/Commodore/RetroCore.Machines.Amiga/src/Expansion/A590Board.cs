@@ -34,7 +34,8 @@ namespace RetroCore.Machines.Amiga.Expansion
         Manufacturer = "Commodore",
         PartNumber = "A590",
         Year = 1989)]
-    internal sealed class A590Board : ChipBase, IAutoconfigCard, IWakeableDevice, ISCSIHostAdapter, IStorageCallbackReceiver, IChipHost
+    [ChipIndirectRegisterMap(typeof(A590Register), RegisterWidthBytes = 2)]
+    internal sealed class A590Board : ChipBase, IAutoconfigCard, IWakeableDevice, ISCSIHostAdapter, IStorageCallbackReceiver, IChipHost, IIndirectRegisterFile
     {
         public const int RomBytes = 0x4000;
         public const int DiskAddresses = 7;
@@ -275,6 +276,22 @@ namespace RetroCore.Machines.Amiga.Expansion
                     return 0xFFFF;
                 default: return 0;
             }
+        }
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)PeekIndirectRegister32(channel, registerIndex);
+
+        /// <inheritdoc/>
+        public ushort PeekIndirectRegister16(int channel, int registerIndex) => (ushort)PeekIndirectRegister32(channel, registerIndex);
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The number is the offset from the place the card is given. The strobes at $E0 to $E8 are never touched.
+        /// </remarks>
+        public uint PeekIndirectRegister32(int channel, int registerIndex)
+        {
+            if (channel != 0 || registerIndex < IstrOffset || registerIndex > SwitchesOffset) return 0;
+            return registerIndex == AddressHighOffset ? _address : Peek16((uint)registerIndex);
         }
 
         private int LinePart() => _scsi.InterruptRequest ? ScsiLine : 0;

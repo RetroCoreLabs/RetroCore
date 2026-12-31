@@ -47,11 +47,10 @@ namespace RetroCore.Machines.BBCMicro.Tests
             bool line = false;
             floppy.OnNmi += asserted => line = asserted;
             floppy.WriteByte(0xFE84, 0xD8);   // stop, with an interrupt at once
+            floppy.WriteByte(0xFE84, 0xD0);   // from here on a read of the status lets the line go
             Assert.That(line, Is.True);
             Look(floppy, nameof(Bbc1770Register.StatusOrCommand));
             Assert.That(line, Is.True, "a look leaves the line");
-            floppy.ReadByte(0xFE84);
-            floppy.WriteByte(0xFE84, 0xD0);
             floppy.ReadByte(0xFE84);
             Assert.That(line, Is.False, "a read lets it go");
         }

@@ -159,6 +159,20 @@ namespace RetroCore.Chips.Commodore.Denise
             return true;
         }
 
+        // What the chip holds for a register of a sprite. Of a wide data word it is the first 16 dots.
+        private ushort PeekSpriteRegister(int offset)
+        {
+            int sprite = (offset - AmigaRegister.SPR0POS) / RegistersOfOneSprite;
+            switch (offset & 7)
+            {
+                case 0: return _spritePosition[sprite];
+                case 2: return _spriteControl[sprite];
+                case 4: return (ushort)(_spriteDataA[sprite] >> 48);
+                case 6: return (ushort)(_spriteDataB[sprite] >> 48);
+                default: return 0;
+            }
+        }
+
         // A word written to a data register that is wider than it comes on all parts of the data bus.
         private ulong SpriteBits(ushort value) => _spriteWidth == 16 ? (ulong)value << 48 : value * 0x0001_0001_0001_0001UL;
 

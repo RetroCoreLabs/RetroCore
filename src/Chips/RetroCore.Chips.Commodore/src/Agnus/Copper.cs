@@ -80,6 +80,18 @@ namespace RetroCore.Chips.Commodore.Agnus
             }
         }
 
+        // What the chip holds for a register of this unit, which no program can read. True when it is one.
+        public bool PeekRegister(int offset, out uint value)
+        {
+            switch (offset)
+            {
+                case AmigaRegister.COPCON: value = _danger ? 2u : 0u; return true;
+                case AmigaRegister.COP1LCH: value = _location1; return true;
+                case AmigaRegister.COP2LCH: value = _location2; return true;
+                default: value = 0; return false;
+            }
+        }
+
         // One turn. Returns true when the turn took the memory slot. The two turns after a WAIT or a
         // SKIP fetch nothing, so each takes at least 8 colour clocks (not in the Commodore manuals,
         // which say 6 and 4).

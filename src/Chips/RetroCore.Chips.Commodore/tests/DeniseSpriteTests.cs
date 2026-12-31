@@ -6,6 +6,7 @@
 //
 
 using NUnit.Framework;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Commodore.Bus;
 using RetroCore.Chips.Commodore.Denise;
 
@@ -385,6 +386,20 @@ namespace RetroCore.Chips.Commodore.Tests
             SkipFirstPicture(set);
             set.WholePicture();
             Assert.That(set.Get(AmigaRegister.CLXDAT) & 0x0022, Is.EqualTo(_advanced ? 0 : 0x0022));
+        }
+
+        [Test]
+        public void ALookWithTheChipTools_DoesNotClearTheCollisions()
+        {
+            ChipSet set = Display(0x1200);
+            set.Set(AmigaRegister.CLXCON, 0x00C3);
+            Sprite(set, 0, LeftEdge, 0x8000, 0);
+            Sprite(set, 2, LeftEdge, 0x8000, 0);
+            set.WholePicture();
+            Assert.That(ChipRegisterInspection.TryResolveRegister(set.Denise, "CLXDAT", out ChipRegisterDescriptor? register), Is.True);
+            Assert.That(ChipRegisterInspection.ReadRegister(set.Denise, register!, 0, live: false) & 0x7FFF, Is.EqualTo(1 << 9));
+            Assert.That(set.Get(AmigaRegister.CLXDAT) & 0x7FFF, Is.EqualTo(1 << 9), "still there for the program");
+            Assert.That(ChipRegisterInspection.ReadRegister(set.Denise, register!, 0, live: false) & 0x7FFF, Is.Zero, "the read clears it");
         }
 
         [Test]
