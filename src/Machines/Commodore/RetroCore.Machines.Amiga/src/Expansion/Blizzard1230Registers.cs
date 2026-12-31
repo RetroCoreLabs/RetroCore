@@ -12,6 +12,12 @@ namespace RetroCore.Machines.Amiga.Expansion
 {
     // The two registers of the Blizzard 1230 IV that its ROM writes to. Both writes are done with MOVES and the function
     // code of a supervisor program, so that no ordinary write can do them by accident.
+    [Chip(0,
+        Name = "Blizzard 1230 IV",
+        Description = "The two write registers of the processor card",
+        Manufacturer = "phase5",
+        PartNumber = "Blizzard 1230 IV")]
+    [ChipRegisterMap(typeof(Blizzard1230Register), ByteOrder = RegisterByteOrder.BigEndian)]
     internal sealed class Blizzard1230Registers : IWordBusDevice
     {
         private const uint CardOff = 0x80F00000;

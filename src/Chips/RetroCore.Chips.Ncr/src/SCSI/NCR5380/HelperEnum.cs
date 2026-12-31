@@ -26,42 +26,42 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5380
     public enum Ncr5380Register : byte
     {
         /// <summary>R0 — Current SCSI Data (read) / Output Data (write).</summary>
-        [System.ComponentModel.Description("R0 — Current SCSI Data bus (read) / Output Data latch (write).")]
+        [System.ComponentModel.Description("Read: the data lines of the SCSI bus now. Write: byte to put on them")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Data = 0,
 
         /// <summary>R1 — Initiator Command Register.</summary>
-        [System.ComponentModel.Description("R1 — Initiator Command Register (assert RST/ACK/BSY/SEL/ATN/data bus; read AIP/LA).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Control lines an initiator drives, and the result of the bus contest")]
+        [ChipRegisterBits(typeof(Ncr5380InitiatorCommandBits), Access = RegisterAccess.ReadWrite)]
         InitiatorCommand = 1,
 
         /// <summary>R2 — Mode Register.</summary>
-        [System.ComponentModel.Description("R2 — Mode Register (DMA, arbitrate, target, parity/EOP/BSY IRQ enables).")]
-        [ChipRegisterBits(typeof(mode_mask), Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Mode: transfers, checks and interrupts")]
+        [ChipRegisterBits(typeof(Ncr5380ModeBits), Access = RegisterAccess.ReadWrite)]
         Mode = 2,
 
         /// <summary>R3 — Target Command Register.</summary>
-        [System.ComponentModel.Description("R3 — Target Command Register (asserts REQ/MSG/CD/IO phase lines in target mode).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Phase lines a target drives, or the phase an initiator expects")]
+        [ChipRegisterBits(typeof(Ncr5380TargetCommandBits), Access = RegisterAccess.ReadWrite)]
         TargetCommand = 3,
 
         /// <summary>R4 — Current SCSI Bus Status (read) / Select Enable (write).</summary>
-        [System.ComponentModel.Description("R4 — Current SCSI Bus Status (read: RST/BSY/REQ/MSG/CD/IO/SEL) / Select Enable (write).")]
-        [ChipRegisterBits(typeof(csstat_mask), Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Read: control lines of the SCSI bus now. Write: SCSI numbers that may select this chip")]
+        [ChipRegisterBits(typeof(Ncr5380BusStatusBits), Access = RegisterAccess.ReadWrite)]
         CurrentStatus_SelectEnable = 4,
 
         /// <summary>R5 — Bus and Status (read) / Start DMA Send (write).</summary>
-        [System.ComponentModel.Description("R5 — Bus and Status (read: end-of-DMA, DRQ, parity err, IRQ, phase-match, ATN, ACK) / Start DMA Send (write).")]
-        [ChipRegisterBits(typeof(bas_mask), Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Read: transfer state and errors. Write: starts sending with DMA")]
+        [ChipRegisterBits(typeof(Ncr5380BusAndStatusBits), Access = RegisterAccess.ReadWrite)]
         BusAndStatus_StartDmaSend = 5,
 
         /// <summary>R6 — Input Data (read) / Start DMA Target Receive (write).</summary>
-        [System.ComponentModel.Description("R6 — Input Data latch (read) / Start DMA Target Receive (write).")]
+        [System.ComponentModel.Description("Read: last byte taken in. Write: starts receiving with DMA as target")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         InputData_StartDmaTargetReceive = 6,
 
         /// <summary>R7 — Reset Parity/Interrupts (read) / Start DMA Initiator Receive (write).</summary>
-        [System.ComponentModel.Description("R7 — Reset Parity/Interrupts (read CLEARS parity/busy error and de-asserts IRQ) / Start DMA Initiator Receive (write).")]
+        [System.ComponentModel.Description("Read: clears the interrupt and error bits. Write: starts receiving with DMA as initiator")]
         [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         ResetParityIrq_StartDmaInitiatorReceive = 7,
     }

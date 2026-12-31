@@ -6,6 +6,7 @@
 //
 
 using System;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Base;
 
 namespace RetroCore.Machines.CommodoreLCD
@@ -32,7 +33,13 @@ namespace RetroCore.Machines.CommodoreLCD
     /// <para>Clean-room from the LCD spec scans; MAME's <c>clcd.cpp</c> screen-update was consulted as
     /// a behavioural specification only.</para>
     /// </remarks>
-    public sealed class CommodoreLcdDisplay : DisplayChipBase
+    [Chip(0,
+        Name = "Commodore LCD display",
+        Description = "Liquid crystal display of 480 by 128 dots, text or graphics, read from the computer's memory",
+        Manufacturer = "Commodore",
+        PartNumber = "LCD")]
+    [ChipIndirectRegisterMap(typeof(CommodoreLcdDisplayRegister))]
+    public sealed class CommodoreLcdDisplay : DisplayChipBase, IIndirectRegisterFile
     {
         // ── Constants ──────────────────────────────────────────────────────
         /// <summary>Visible panel width in pixels.</summary>
@@ -131,6 +138,20 @@ namespace RetroCore.Machines.CommodoreLCD
                     _capabilities.VideoMode = (value & LcdModeGraph) != 0 ? "Graphics 480x128" : "Character 80x16";
                     break;
                 case RegSize: _size = value; break;
+            }
+        }
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            if (channel != 0) return 0;
+            switch ((CommodoreLcdDisplayRegister)registerIndex)
+            {
+                case CommodoreLcdDisplayRegister.ScrollX: return _scrollX;
+                case CommodoreLcdDisplayRegister.ScrollY: return _scrollY;
+                case CommodoreLcdDisplayRegister.Mode: return _mode;
+                case CommodoreLcdDisplayRegister.Size: return _size;
+                default: return 0;
             }
         }
 

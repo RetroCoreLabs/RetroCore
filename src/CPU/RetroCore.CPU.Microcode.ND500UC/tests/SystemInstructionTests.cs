@@ -33,6 +33,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             public uint Address;
             private uint _next;
 
+            public void Unlock()
+            {
+            }
+
             public bool TagStrobe(int tag, ushort dataOut, out ushort dataIn)
             {
                 dataIn = 0;

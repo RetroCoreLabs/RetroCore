@@ -30,7 +30,7 @@ namespace RetroCore.Chips.Zilog.Tests
 
             Assert.That(map, Is.Not.Null, "Z80SIO2 must declare [ChipIndirectRegisterMap]");
             Assert.That(map!.ChannelCount, Is.EqualTo(2), "SIO has two channels");
-            Assert.That(map.RegisterEnum, Is.EqualTo(typeof(Z80SioReadRegister)));
+            Assert.That(map.RegisterEnum, Is.EqualTo(typeof(Z80SioRegister)));
             Assert.That(NewChip() is IIndirectRegisterFile, "Z80SIO2 must implement IIndirectRegisterFile");
         }
 

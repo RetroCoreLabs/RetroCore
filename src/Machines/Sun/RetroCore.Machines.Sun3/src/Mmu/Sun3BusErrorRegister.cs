@@ -23,7 +23,7 @@ namespace RetroCore.Machines.Sun3.Mmu
         /// <summary>
         /// The latched bus error cause byte.
         /// </summary>
-        [System.ComponentModel.Description("Bus error cause -- reading it clears it; any write clears it too")]
+        [System.ComponentModel.Description("Cause of the last bus error; here a read clears it")]
         [ChipRegisterBits(typeof(Sun3BusErrorBits), Access = RegisterAccess.ReadHasSideEffects)]
         Cause = 0,
     }
@@ -42,32 +42,44 @@ namespace RetroCore.Machines.Sun3.Mmu
         /// <summary>
         /// Bit 0 -- watchdog reset.
         /// </summary>
-        [System.ComponentModel.Description("WATCHDOG: the last reset was a watchdog reset (clear on first power-on)")]
+        [System.ComponentModel.Description("The last restart came from a double fault of the processor")]
         Watchdog = 1 << 0,
 
         /// <summary>
         /// Bit 4 -- VMEbus error.
         /// </summary>
-        [System.ComponentModel.Description("VMEBUSERR: a VME access hit no device")]
+        [System.ComponentModel.Description("A VME board answered with an error")]
         VmeBusError = 1 << 4,
 
         /// <summary>
         /// Bit 5 -- timeout.
         /// </summary>
-        [System.ComponentModel.Description("TIMEOUT: an on-board memory access hit no device")]
+        [System.ComponentModel.Description("Nothing answered at the address")]
         Timeout = 1 << 5,
 
         /// <summary>
         /// Bit 6 -- protection error.
         /// </summary>
-        [System.ComponentModel.Description("PROTERR: the page's protection did not allow the access")]
+        [System.ComponentModel.Description("The page does not allow this access")]
         ProtectionError = 1 << 6,
 
         /// <summary>
         /// Bit 7 -- invalid page.
         /// </summary>
-        [System.ComponentModel.Description("INVALID: the page table entry was not valid")]
+        [System.ComponentModel.Description("The page table entry is not valid")]
         Invalid = 1 << 7,
+
+        /// <summary>
+        /// The accelerator board was used while switched off.
+        /// </summary>
+        [System.ComponentModel.Description("The accelerator board was used while switched off")]
+        FpaDisabled = 1 << 2,
+
+        /// <summary>
+        /// The accelerator board answered with an error.
+        /// </summary>
+        [System.ComponentModel.Description("The accelerator board answered with an error")]
+        FpaError = 1 << 3,
     }
 
     /// <summary>

@@ -75,27 +75,15 @@ namespace RetroCore.CPU.ND500
                     // Halfword to byte: truncation, check for overflow
                     byteResult = (byte)(sourceValue & 0xFF);
                     // Check if truncation caused overflow (if original value doesn't fit in signed byte)
-                    if ((sourceValue & 0x8000) != 0) // Negative halfword
-                    {
-                        overflow = (sourceValue & 0xFF00) != 0xFF00; // Not all high bits are 1
-                    }
-                    else // Positive halfword
-                    {
-                        overflow = (sourceValue & 0xFF00) != 0x0000; // High bits are not all 0
-                    }
+                    // The byte's own sign bit counts too: 0080H is 128 and does not fit.
+                    overflow = (short)(ushort)sourceValue != (sbyte)byteResult;
                     break;
                 case DataType.W:
                     // Word to byte: truncation, check for overflow
                     byteResult = (byte)(sourceValue & 0xFF);
                     // Check if truncation caused overflow (if original value doesn't fit in signed byte)
-                    if ((sourceValue & 0x80000000) != 0) // Negative word
-                    {
-                        overflow = (sourceValue & 0xFFFFFF00) != 0xFFFFFF00; // Not all high bits are 1
-                    }
-                    else // Positive word
-                    {
-                        overflow = (sourceValue & 0xFFFFFF00) != 0x00000000; // High bits are not all 0
-                    }
+                    // The byte's own sign bit counts too, as for the halfword.
+                    overflow = (int)(uint)sourceValue != (sbyte)byteResult;
                     break;
                 case DataType.F:
                     // Float to byte: use ND-500 float format (NOT IEEE 754)
@@ -118,23 +106,23 @@ namespace RetroCore.CPU.ND500
             // Per ND-500 Reference Manual 15.2 ("conversion of longer to shorter data
             // types is by truncation and may cause integer overflow"): the truncated
             // result IS written to the destination even when it overflows, and only
-            // THEN is the (ignorable) IOV trap raised; flags are left unmodified on
-            // the overflow path. Mirrors the C reference (Byconv.c) exactly -- the old
+            // THEN is the (ignorable) integer overflow raised: 15.2 names "Integer overflow (O)",
+            // not the illegal operand value this used to raise. Z and S follow the byte that is
+            // stored, also on overflow. The old
             // code here returned before writing on overflow, leaving the destination
             // untouched (e.g. Byconv_W_truncated expected I2=0x78 but got 0).
             WriteOperandValue(fi.Operands[1], byteResult, DataType.BY, 1);
-
-            if (overflow)
-            {
-                cpu.RaiseTrap(CpuND500.TrapCondition.IOV, regs.PC, 0, "Integer overflow in byte conversion");
-                return;
-            }
 
             // Set status bits based on result
             regs.ST.Z = (byteResult == 0);
             regs.ST.S = (byteResult & 0x80) != 0; // Sign bit of byte
             regs.ST.C = false;
-            regs.ST.O = false;
+            regs.ST.O = overflow;
+
+            if (overflow)
+            {
+                cpu.TrapIntegerOverflow(regs.PC, "Integer overflow in byte conversion");
+            }
 
             // DEBUG: Logger.Log($"ND-500: BYCONV instruction implemented at PC={regs.PC:X8} (source: {sourceValue:X} -> byte: {byteResult})", Logger.LogLevel.Machine);
         }

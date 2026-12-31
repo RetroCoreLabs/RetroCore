@@ -135,7 +135,6 @@ namespace RetroCore.CPU.ND500
                 if (!parityOk)
                 {
                     parityError = true;
-                    regs.ST.Z = true;
                     break;
                 }
 
@@ -147,8 +146,11 @@ namespace RetroCore.CPU.ND500
             {
                 // String checked completely
                 outsideString = true;
-                regs.ST.K = false; // Not outside range
             }
+
+            // 14.20: K=0 in both endings; Z=1 for a parity error, Z=0 when the whole string is right.
+            regs.ST.K = false;
+            regs.ST.Z = parityError;
 
             // Update I1 register to point to next element (or end)
             regs.I1 = currentIndex;

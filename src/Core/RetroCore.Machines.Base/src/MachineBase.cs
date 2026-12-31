@@ -724,6 +724,8 @@ namespace RetroCore.Machines.Base
 
             Bus = bus;
             Cpu = cpu;
+            oldBus.ClockedDevices = null;
+            Bus.ClockedDevices = ClockedDevices;
 
             Cpu.TraceOrder = DebugBuses.Order;
             Cpu.TraceClock = ReadTraceClock;
@@ -2166,6 +2168,7 @@ namespace RetroCore.Machines.Base
                 throw new ArgumentException("CPU frequency must be positive", nameof(cpuFrequencyHz));
 
             DeviceScheduler = new DeviceScheduler(cpuFrequencyHz);
+            Bus.ClockedDevices = ClockedDevices;
             Ethernet.ConnectScheduler(DeviceScheduler);
 
             // Record the scheduler's base as the CPU clock ONLY when the machine has not already
@@ -2268,6 +2271,10 @@ namespace RetroCore.Machines.Base
             }
             DeviceScheduler.RegisterDeviceByInterval(device, tickInterval, deviceName, sourceFrequency);
         }
+
+        // The devices on the clock, for the tools that list the chips of a bus.
+        private IReadOnlyList<object> ClockedDevices()
+            => DeviceScheduler != null ? DeviceScheduler.GetDevices() : Array.Empty<object>();
 
         /// <summary>
         /// Reset the scheduler's tick counters. Concrete machines should call this from

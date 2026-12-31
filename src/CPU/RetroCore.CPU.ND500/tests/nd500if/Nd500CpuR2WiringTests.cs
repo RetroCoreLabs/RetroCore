@@ -73,6 +73,28 @@ namespace RetroCore.CPU.ND500.Tests
             }
         }
 
+        /// <summary>
+        /// <see cref="CpuND500"/> has no microprogram that could unlock the card, so the card does it in the write TERMINATE.
+        /// </summary>
+        [Test]
+        public void AttachRealCpu_TerminateUnlocksInTheWrite()
+        {
+            NDBusND500IF nd500IF = new NDBusND500IF(thumbwheel: 0);
+            CpuND500 cpu = new CpuND500(new Registers(), TestMemory.Create(1024 * 1024));
+            var bridge = nd500IF.AttachRealCpu(cpu, startRunThread: false);
+            try
+            {
+                nd500IF.Write(12, 1);   // SLOC5
+                Assert.That(nd500IF.isLocked, Is.True);
+                nd500IF.Write(7, 0);    // TERM5
+                Assert.That(nd500IF.isLocked, Is.False);
+            }
+            finally
+            {
+                bridge.Detach();
+            }
+        }
+
         [Test]
         public void AttachRealCpu_ThreadedClassic_TakenStartWakesAndStopCompletesAsync()
         {

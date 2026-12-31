@@ -50,6 +50,9 @@ namespace RetroCore.Abstractions.Chips
     /// 0x2000) declares one attribute per bank, each with its own enum,
     /// <see cref="BaseOffset"/>, <see cref="Stride"/> and <see cref="RegionName"/>.
     /// Tooling enumerates all of them.
+    /// A member of the enum that is no register, such as a count of them, carries
+    /// <see cref="System.ComponentModel.BrowsableAttribute"/> with false and is not listed. The same goes for a member of a bit enum
+    /// that names again what a wider member shows.
     /// </remarks>
     [AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
     public sealed class ChipRegisterMapAttribute : Attribute
@@ -90,6 +93,30 @@ namespace RetroCore.Abstractions.Chips
         /// timekeeper's clock registers near the top of its NVRAM.
         /// </summary>
         public int BaseOffset { get; set; } = 0;
+
+        /// <summary>
+        /// Width in bytes of every register of the map: 1, 2 or 4. Default 1. A register that differs from the rest
+        /// carries <see cref="ChipRegisterWidthAttribute"/>.
+        /// </summary>
+        /// <remarks>
+        /// A map with a register wider than one byte must state its <see cref="ByteOrder"/>.
+        /// </remarks>
+        public int RegisterWidthBytes { get; set; } = 1;
+
+        /// <summary>
+        /// Which byte of a register wider than one byte is at the lowest address. Default
+        /// <see cref="RegisterByteOrder.NotStated"/>, which is right only while every register is one byte.
+        /// </summary>
+        public RegisterByteOrder ByteOrder { get; set; } = RegisterByteOrder.NotStated;
+
+        /// <summary>
+        /// True when the registers are I/O ports of a chip that has memory on the bus as well, such as a video chip with
+        /// its screen memory. Default false: a chip that is an <see cref="IMemoryDevice"/> has its registers in memory.
+        /// </summary>
+        /// <remarks>
+        /// Not needed on a chip that has only ports.
+        /// </remarks>
+        public bool OnPorts { get; set; }
 
         /// <summary>
         /// Construct the attribute pointing at the chip's register enum.

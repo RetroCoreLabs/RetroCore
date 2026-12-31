@@ -959,23 +959,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     // expose. Counted via DselWrites above, like the raw strobes below.
                     return;
                 case DselUnlock:
-                    // ── UNLOCK (1555B) "drop 3022 STATUS bit 5 (5ILOCK)" - NOT MODELLED, and it
-                    // is the missing piece that makes two 3022 models contradict each other
-                    // (plan item 3D.2). Measured 2026-09-28:
-                    //   * TWO microwords carry it - 007775 and 011404 - and 011404 jumps to
-                    //     011427, i.e. INTO the mailbox exit that Nd3022Model's comment says has
-                    //     no unlock. So the microcode DOES have an unlock arm reaching the exit.
-                    //   * This engine swallows it, so 5ILOCK is never dropped from the microcode
-                    //     side at all.
-                    //   * The production card (NDBusND500IF.ProcessTagOut) therefore clears
-                    //     InterfaceLocked on TAG 5, which the test model refuses to do because it
-                    //     contradicts the 2026-08-11 carve.
-                    // Both models are reasonable responses to the same absence: with UNLOCK doing
-                    // nothing, SOMETHING has to drop the lock or the interface stays locked
-                    // forever. Implement this properly and the production TAG-5 clear becomes
-                    // removable and the two models agree with the carve.
-                    // Counted rather than implemented here because dropping the bit changes the
-                    // production boot path, which is env-gated and slow - same order as D,SETLIM.
+                    // UNLOCK (1555B): SETUN gives a pulse on the line DUNLOCK to the ND-100 (5015 sheet 3, 9F). Two words have it, 007775B and
+                    // 011404B, the end of a terminate and of a power fail. With no interface on the cable nothing hears it.
+                    _cpu.IoSink?.Unlock();
                     _cpu._unlockWrites++;
                     if (_cpu._unlockFirstCs < 0)
                     {

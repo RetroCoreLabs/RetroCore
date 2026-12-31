@@ -13,8 +13,8 @@
         ///
         /// Encoding: 0100 1000 00 mmm MMM
         ///
-        /// Algorithm from Flamewing's 68k-bcd-verifier, hardware-tested against real MC68000.
-        /// NBCD is equivalent to SBCD(0, dst) with source=0.
+        /// Result, X, C and Z: M68000 Family Programmer's Reference Manual (M68000PM/AD), "NBCD".
+        /// N and V are "undefined" there; see <see cref="SbcdCore"/> for what the chip does.
         /// </summary>
         [Opcode(Mask = 0xFFC0, Match = 0x4800, Mnemonic = "NBCD", Cpu = CpuLevel.M68000, BaseCycles = 6, SourceEA = ValidEA.DataAlterable)]
         internal static void OpNBCD(ref CpuState cpu, ushort opcode)
@@ -47,37 +47,11 @@
         }
 
         /// <summary>
-        /// NBCD core algorithm — Flamewing's hardware-tested implementation.
-        /// 0 - dst - X, with BCD correction.
+        /// Takes a byte of two decimal digits, and the extend bit, from zero.
         /// </summary>
-        private static uint NbcdCore(ref CpuState cpu, uint xx, uint x)
-        {
-            // dd = -xx - X (uncorrected binary negation)
-            uint dd = (uint)(-(int)xx - (int)x) & 0xFF;
-
-            // bc = (xx | dd) & 0x88 (borrow detection in nibbles)
-            uint bc = (xx | dd) & 0x88;
-
-            // corf = correction factor
-            uint corf = bc - (bc >> 2);
-
-            // rr = final BCD-corrected result
-            uint rr = (dd - corf) & 0xFF;
-
-            // Carry/Extend: C = X = (bc | (~dd & rr)) >> 7
-            cpu.XFlag = cpu.CFlag = ((bc | (~dd & rr)) & 0x80) != 0 ? 0x100 : 0;
-
-            // V = (dd & ~rr) >> 7 — MSB transition 1→0.
-            // 68020+ silicon always produces V=0 for BCD operations (different microcode).
-            // Verified against Moira (MoiraALU_cpp.h bcd(), C68020 core) and WinUAE
-            // (gencpu.cpp xBCD_KEEPS_V_FLAG, cpu_level 2-3 emits SET_VFLG(0)).
-            cpu.VFlag = cpu.Is020Plus != 0 ? 0 : (int)((dd & ~rr) & 0x80);
-
-            // N flag: from result
-            cpu.NFlag = (int)(rr & 0x80);
-
-            // Z flag: OR'd (multi-precision)
-            cpu.NotZFlag |= (int)rr;
-
-            return rr;
-        }
+        /// <param name="cpu">The processor state; X, N, Z, V and C are set.</param>
+        /// <param name="operand">The byte to negate.</param>
+        /// <param name="extend">The extend bit, 0 or 1.</param>
+        /// <returns>The ten's complement of the operand; the nine's complement when extend is 1.</returns>
+        private static uint NbcdCore(ref CpuState cpu, uint operand, uint extend)
+            => SbcdCore(ref cpu, 0, operand, extend);

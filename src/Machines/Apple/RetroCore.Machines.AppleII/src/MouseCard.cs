@@ -6,6 +6,8 @@
 //
 
 using System;
+using System.Collections.Generic;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Motorola.PIA.MC6821;
 
 namespace RetroCore.Machines.AppleII
@@ -22,7 +24,7 @@ namespace RetroCore.Machines.AppleII
     /// <para>Bit 0 is a latch that finds the picture. The ROM shows a page of zeros with two bytes <c>$01</c> in the
     /// last line and looks for them on the data bus, where the display puts what it reads.</para>
     /// </remarks>
-    public sealed class MouseCard : IAppleIICard
+    public sealed class MouseCard : IAppleIICard, IChipHost
     {
         /// <summary>The size of the ROM, 342-0270-C.</summary>
         public const int RomSize = 0x800;
@@ -112,6 +114,11 @@ namespace RetroCore.Machines.AppleII
 
         /// <inheritdoc/>
         public byte PeekIo(byte reg) => _pia.PeekByte((uint)(reg & 3));
+
+        /// <summary>
+        /// The 6821 of the card.
+        /// </summary>
+        public IReadOnlyList<object> ChipsOnBoard => new object[] { _pia };
 
         /// <inheritdoc/>
         public void WriteIo(byte reg, byte value) => _pia.WriteByte((uint)(reg & 3), value);

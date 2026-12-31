@@ -51,7 +51,7 @@ namespace RetroCore.Buses.NDBus
         /// <inheritdoc/>
         /// <remarks>
         /// No parity check, no protection stop, no bus error and no trace. The card's I/O registers
-        /// (<c>ETH_IOMem</c>) have no look of their own, so a look at one of them is a read.
+        /// (<c>ETH_IOMem</c>) answer with <c>ReadDebug</c>, which changes nothing.
         /// </remarks>
         public bool TryPeekMemory(uint address, out byte value)
         {
@@ -75,7 +75,7 @@ namespace RetroCore.Buses.NDBus
             }
             else if (device == ethIoMem)
             {
-                value = ReadMemory(address);
+                value = ethIoMem.ReadDebug(resolved);
             }
             else
             {

@@ -93,13 +93,25 @@ namespace RetroCore.Machines.Sun4m.Tests
 
             machine.Reset();
 
+            // Runs until the banner, the "Trying disk" lines and the "0 >" prompt are drawn.
             const int InstructionBudget = 2_000_000_000;
+            const int LookEvery = 1 << 22;
+            const int PromptPixels = 3000;
             int executed = 0;
+            int drawn = 0;
             for (int i = 0; i < InstructionBudget; i++)
             {
                 if (machine.Sparc.State.HaltedFlag != 0) break;
                 machine.Step();
                 executed++;
+                if (executed % LookEvery != 0) continue;
+                int pixels = FrameProof.DifferingPixels(((IGraphicsMachine)machine).Display);
+                if (pixels != drawn)
+                {
+                    drawn = pixels;
+                    TestContext.Out.WriteLine($"[graphics-boot] {executed:N0} instr, {machine.DeviceScheduler!.CurrentTime.Nanoseconds / 1_000_000:N0} ms of machine time: {pixels:N0} pixels drawn");
+                }
+                if (pixels >= PromptPixels) break;
             }
 
             // Count VRAM non-zero bytes by reading through the IMemoryDevice

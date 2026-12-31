@@ -15,6 +15,7 @@ The source code is on GitHub: <https://github.com/RetroCoreLabs/RetroCore>.
 ## Start here
 
  - **[Get started](get-started.md)**: download the program, pick a machine, add its ROM files.
+ - **[A tour of RetroCore](../docs/Tour.md)**: what is in the menus and windows, and what it is good for.
  - **[Download the latest release](https://github.com/RetroCoreLabs/RetroCore/releases/latest)**:
    `RetroCore.exe`, one file.
  - **[Debugging with Visual Studio Code](../docs/Debugging_With_VS_Code.md)**: load your program into a machine and

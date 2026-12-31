@@ -102,6 +102,24 @@ namespace RetroCore.Machines.Sun4m.Tests
             }
         }
 
+        /// <summary>
+        /// Counts the pixels of the display chip's current frame that differ from its background.
+        /// </summary>
+        /// <param name="display">
+        /// The guest display chip.
+        /// </param>
+        /// <returns>
+        /// The number of pixels; 0 when the chip has no frame yet.
+        /// </returns>
+        public static int DifferingPixels(IDisplayChip display)
+        {
+            uint[]? pixels = display.GetDisplayBuffer();
+            int count = display.Capabilities.Width * display.Capabilities.Height;
+            if (pixels == null || pixels.Length < count) return 0;
+            Measure(pixels, count, out _, out int differing, out _);
+            return differing;
+        }
+
         // The package's screenshots folder, beside src and tests. Found from where the calling
         // test file was compiled, so it is the same whichever folder the tests run from.
         private static string ScreenshotsFolder(string callerFile)

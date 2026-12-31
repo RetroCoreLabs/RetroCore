@@ -51,11 +51,10 @@ namespace RetroCore.Chips.Ibm.Video.Vga
         Manufacturer = "IBM",
         PartNumber = "VGA",
         Year = 1987)]
-    [ChipRegisterMap(typeof(VgaCrtcRegister), RegionName = "CRTC (indexed via 0x3D4/0x3D5)")]
-    [ChipRegisterMap(typeof(VgaSequencerRegister), RegionName = "Sequencer (indexed via 0x3C4/0x3C5)")]
-    [ChipRegisterMap(typeof(VgaGraphicsRegister), RegionName = "Graphics Controller (indexed via 0x3CE/0x3CF)")]
-    [ChipRegisterMap(typeof(VgaAttributeRegister), RegionName = "Attribute Controller (indexed via 0x3C0)")]
-    public partial class IbmVgaCard : ChipBase, IDisplayChip, IIODevice, IMemoryDevice, IWakeableDevice
+    // Every register but a few lies behind an index register. A map of addresses would show the display memory, which is
+    // what the card has at its addresses.
+    [ChipIndirectRegisterMap(typeof(VgaCardRegister))]
+    public partial class IbmVgaCard : ChipBase, IDisplayChip, IIODevice, IMemoryDevice, IWakeableDevice, IIndirectRegisterFile
     {
         // ── Constants ────────────────────────────────────────────────────────────
 

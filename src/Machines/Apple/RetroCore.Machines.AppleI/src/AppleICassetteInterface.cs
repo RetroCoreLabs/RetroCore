@@ -35,6 +35,7 @@ namespace RetroCore.Machines.AppleI
         Description = "Tape input and output with a 256-byte program in PROM at $C100",
         Manufacturer = "Apple Computer",
         Year = 1976)]
+    [ChipRegisterMap(typeof(AppleICassetteRegister))]
     public sealed class AppleICassetteInterface : ChipBase, IMemoryDevice
     {
         /// <summary>Size of the program in the two PROMs, 256 words of 4 bits each.</summary>

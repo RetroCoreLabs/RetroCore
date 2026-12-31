@@ -14,6 +14,12 @@ namespace RetroCore.Machines.Amiga.Board
     // and 6 tell control from version. The number of Fat Gary, one bit a read at $DE1002, is 0 here: it falls on register 2,
     // which the program has just written to 0.
     // Not here: the time an access to an empty address takes, and what the bits of RAMSEY do to the speed of the memory.
+    [Chip(0,
+        Name = "Fat Gary and RAMSEY",
+        Description = "Registers of the bus control chip and the memory control chip of the Amiga 3000 and 4000",
+        Manufacturer = "Commodore",
+        PartNumber = "Fat Gary")]
+    [ChipRegisterMap(typeof(FatGaryRegister))]
     internal sealed class FatGaryRegisters : IMemoryDevice
     {
         private const uint First = 0xDE0000;

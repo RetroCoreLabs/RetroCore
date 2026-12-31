@@ -26,7 +26,24 @@ namespace RetroCore.Buses.NDBus
         /// </summary>
         /// <param name="address">Register offset</param>
         /// <returns></returns>
-        override public ushort Read(int address)
+        public override ushort Read(int address) => ReadRegister(address, peek: false);
+
+        /// <inheritdoc/>
+        public override ushort Peek(int address) => ReadRegister(address, peek: true);
+
+        /// <summary>
+        /// The one place where a register number is turned into a word, for a read and for a look.
+        /// </summary>
+        /// <param name="address">
+        /// The register number.
+        /// </param>
+        /// <param name="peek">
+        /// True for a look: nothing in the card changes and nothing is logged.
+        /// </param>
+        /// <returns>
+        /// The word.
+        /// </returns>
+        private ushort ReadRegister(int address, bool peek)
         {
             Register r = (Register)address;
             ushort rval = 0;
@@ -36,7 +53,7 @@ namespace RetroCore.Buses.NDBus
                 case Register.RLMAR:
                     rval = regs.MemoryAddressLSB;
 
-                    if (regs.testMode)
+                    if (regs.testMode && !peek)
                         regs.IncrementMarRegister();
 
                     break;
@@ -51,7 +68,7 @@ namespace RetroCore.Buses.NDBus
                     // test-mode DMA path and diverged from the documented behaviour.
                     rval = regs.ReadWriteData;
 #if DEBUG_DATATRANSFER
-					Log($"{base.MemoryName}: Read REDAT value = {rval:X4}");
+					if (!peek) Log($"{base.MemoryName}: Read REDAT value = {rval:X4}");
 #endif
 
 
@@ -113,7 +130,7 @@ namespace RetroCore.Buses.NDBus
 
                     // DIAG: log which SINTRAN routine (runtime PC/PIL) is polling RSTAU, so the
                     // driver's runtime address can be located (carved octal addrs don't map 1:1).
-                    if (ScsiTrace)
+                    if (ScsiTrace && !peek)
                         Log($"[SCSI-TRACE] RSTAU read val=0x{rval:X4} by ND-100 PC=0x{RetroCore.CPU.ND100.CpuND100.DiagCurrentPC:X4} PIL={RetroCore.CPU.ND100.CpuND100.DiagCurrentPIL}");
 
 #if DEBUG_DETAIL_PLUS_DESCRIPTION
@@ -135,7 +152,7 @@ namespace RetroCore.Buses.NDBus
                     if ((rval & 1 << 14) != 0) statusDescription += "[ACK from the SCSI bus] ";
                     if ((rval & 1 << 15) != 0) statusDescription += "[Differential SCSI receivers selected] ";
 
-                    Log($"Reading StatusRegister = {statusDescription}");
+                    if (!peek) Log($"Reading StatusRegister = {statusDescription}");
 #endif
                     break;
 
@@ -156,7 +173,7 @@ namespace RetroCore.Buses.NDBus
 
                     break;
                 case Register.RNDAT: // Read NCR Data Register
-                    rval = ncr5386.Read((byte)SCSIRegisters.DataRegister);
+                    rval = ReadNcr((byte)SCSIRegisters.DataRegister, peek);
 
                     // TODO: FIX ??
                     //regs.bufferPointer = (regs.bufferPointer - 1) & BUdisFFER_MAX;
@@ -168,52 +185,53 @@ namespace RetroCore.Buses.NDBus
                     break;
 
                 case Register.RNCOM: // Read NCR Command Register
-                    rval = ncr5386.Read((byte)SCSIRegisters.CommandRegister);
+                    rval = ReadNcr((byte)SCSIRegisters.CommandRegister, peek);
                     break;
 
                 case Register.RNCNT: // Read NCR Control Register
-                    rval = ncr5386.Read((byte)SCSIRegisters.ControlRegister);
+                    rval = ReadNcr((byte)SCSIRegisters.ControlRegister, peek);
                     break;
 
                 case Register.RDESI: // Read Destination ID 
-                    rval = ncr5386.Read((byte)SCSIRegisters.DestinationID);
+                    rval = ReadNcr((byte)SCSIRegisters.DestinationID, peek);
                     break;
 
                 case Register.RAUXS: // Read Auxilary Status register
-                    rval = ncr5386.Read((byte)SCSIRegisters.AuxilaryStatus);
+                    rval = ReadNcr((byte)SCSIRegisters.AuxilaryStatus, peek);
                     break;
 
                 case Register.ROIDN: // Read OWN ID register
-                    rval = ncr5386.Read((byte)SCSIRegisters.IDRegister);
+                    rval = ReadNcr((byte)SCSIRegisters.IDRegister, peek);
                     break;
 
                 case Register.RITRG: // Read Interrupt Register
-                    rval = ncr5386.Read((byte)SCSIRegisters.InterruptRegister);
+                    rval = ReadNcr((byte)SCSIRegisters.InterruptRegister, peek);
                     // HARDWARE-CORRECT (aligned with nd100x deviceSCSI.c): reading the NCR
                     // Interrupt Register acknowledges/clears the NCR INT latch. This is the ONLY
                     // place the controller-level NCR-interrupt flag is cleared. (The chip's own
                     // int_reg is also cleared inside ncr5386.Read(InterruptRegister).)
+                    if (peek) break;
                     regs.InterruptFromNCR5386 = false;
                     if (ScsiTrace) Log($"[SCSI-TRACE] RITRG read (acks NCR int) (NCR intreg=0x{rval:X4})");
                     break;
 
                 case Register.RSOUI:  // Read Source ID 
-                    rval = ncr5386.Read((byte)SCSIRegisters.SourceID);
+                    rval = ReadNcr((byte)SCSIRegisters.SourceID, peek);
                     break;
                 case Register.RDIST: // Read Diagnostic Status
-                    rval = ncr5386.Read((byte)SCSIRegisters.DiagnosticStatus);
+                    rval = ReadNcr((byte)SCSIRegisters.DiagnosticStatus, peek);
                     break;
 
                 case Register.RTCM:
-                    rval = ncr5386.Read((byte)SCSIRegisters.TransferCounterMSB);
+                    rval = ReadNcr((byte)SCSIRegisters.TransferCounterMSB, peek);
                     break;
 
                 case Register.RTC2:
-                    rval = ncr5386.Read((byte)SCSIRegisters.TransferCounterMiddleByte);
+                    rval = ReadNcr((byte)SCSIRegisters.TransferCounterMiddleByte, peek);
                     break;
 
                 case Register.RTCL:
-                    rval = ncr5386.Read((byte)SCSIRegisters.TransferCounterLSB);
+                    rval = ReadNcr((byte)SCSIRegisters.TransferCounterLSB, peek);
                     break;
 
                 default:
@@ -221,13 +239,27 @@ namespace RetroCore.Buses.NDBus
             }
 
 #if DEBUG_DETAIL
-			Logger.Log($"{base.MemoryName}: Read from {r} value {Numeric.Num2Str(rval)}", Logger.LogLevel.Device);
+			if (!peek) Logger.Log($"{base.MemoryName}: Read from {r} value {Numeric.Num2Str(rval)}", Logger.LogLevel.Device);
 #endif
-            if (ScsiTrace) Log($"[SCSI-TRACE] IOX R reg={r} val=0x{rval:X4} active={regs.active} intFromNCR={regs.InterruptFromNCR5386} rft={regs.readyForTransfer}");
+            if (ScsiTrace && !peek) Log($"[SCSI-TRACE] IOX R reg={r} val=0x{rval:X4} active={regs.active} intFromNCR={regs.InterruptFromNCR5386} rft={regs.readyForTransfer}");
             return rval;
         }
 
 
+
+        /// <summary>
+        /// A register of the NCR 5386, read or only looked at.
+        /// </summary>
+        /// <param name="register">
+        /// The chip's register number.
+        /// </param>
+        /// <param name="peek">
+        /// True for a look.
+        /// </param>
+        /// <returns>
+        /// The byte.
+        /// </returns>
+        private byte ReadNcr(byte register, bool peek) => peek ? ncr5386.Peek(register) : ncr5386.Read(register);
 
         /// <summary>
         /// IOX Write to SCSC controller

@@ -2340,7 +2340,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
             bytes = bytes.AsSpan((int)(skip ?? 0), (int)(count ?? rest)).ToArray();
-            if (!ProgramFileLoader.TryLoadBytes(machine, bytes, to!.Value, entry, out string problem))
+            if (!ProgramFileLoader.TryLoadBytes(machine, bytes, to!.Value, entry, out string problem, path))
             {
                 ctx.Output.WriteError("machine.load: " + problem);
                 return;

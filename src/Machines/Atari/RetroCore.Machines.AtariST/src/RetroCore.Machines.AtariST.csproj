@@ -11,7 +11,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- MsaImage: unpacks .msa floppies. -->
-    <PackageReference Include="RetroIO.Storage.Local" />
+    <PackageReference Include="RetroIO.Storage.Formats" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />

@@ -682,10 +682,36 @@ namespace RetroCore.CPU.ND500.Tests.Validation
             }));
             for (int i = 0; i < scriptCases.Count; i++)
                 json.Add(scriptCases[i]);
+
+            // Cases chosen by the kind of input. They come last, so that the places and the sampled negative tests of the cases above stay as they are.
+            List<JObject> inputClassCases = InputClassCases(json);
+            for (int i = 0; i < inputClassCases.Count; i++)
+                json.Add(inputClassCases[i]);
             File.WriteAllText(outputPath, json.ToString(Formatting.Indented));
             Console.WriteLine($"[DEBUG] Script cases (FConst_, Ext87_): {scriptCases.Count}");
+            Console.WriteLine($"[DEBUG] Cases by kind of input: {inputClassCases.Count}");
 
-            return scenarios.Count + scriptCases.Count;
+            return scenarios.Count + scriptCases.Count + inputClassCases.Count;
+        }
+
+        /// <summary>
+        /// The cases chosen by the kind of input: those that stand alone, and the second copies of the cases that are there already.
+        /// </summary>
+        /// <param name="others">
+        /// All cases of the other generators.
+        /// </param>
+        /// <returns>
+        /// The new cases.
+        /// </returns>
+        internal static List<JObject> InputClassCases(JArray others)
+        {
+            string table = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "instructions.json");
+            List<JObject> cases = Generators.InputClassCaseGenerator.AllCases();
+            InstructionSpec[] instructions = InstructionSpecLoader.Load(table).Instructions;
+            List<JObject> unused = Generators.InputClassCaseGenerator.UnusedCodes(others, cases, instructions);
+            cases.AddRange(unused);
+            cases.AddRange(Generators.InputClassCaseGenerator.Twins(others, instructions));
+            return cases;
         }
     }
 }

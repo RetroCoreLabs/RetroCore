@@ -36,7 +36,7 @@ signals, and what is at the far end. Used by the type 2 scanner in `RetroCore.De
   echo and suppress go-ahead offered, CR LF and CR NUL fold into the return key, BREAK and IP are
   the break or attention key. `ILineHangUp`: data terminal ready off on a switched line closes it.
 - `SdlcBitSender`, `SdlcBitReceiver`: flags, zero insertion, NRZI, abort. The frame check is
-  `RetroIO.Hdlc`'s `HdlcFcs`. Its byte framing does not run on the line (the line is bit-stuffed); it
+  `RetroIO.Protocols.Hdlc`'s `HdlcFcs`. Its byte framing does not run on the line (the line is bit-stuffed); it
   is used only after these two have made whole frames, by `HdlcFrameStation`.
 - `HdlcFrameStation` (`station=hdlc`): the far end of an SDLC line as whole frames over TCP, in the
   stream nd100x `--hdlc` and the HDLC gateway use. See "HDLC frames over TCP" below.
@@ -108,7 +108,7 @@ listening and one calling: a 3705 trunk to a 3705, or a bsc line to a bsc line.
 
 For an SDLC line only. What the 3705 sends is taken apart into frames by `SdlcBitReceiver` (flags,
 zero deletion, NRZI with `nrzi=on`, the frame check); each good frame goes over TCP as one HDLC frame
-made by RetroIO.Hdlc's `HdlcEncoder`. Frames from TCP (`HdlcDecoder`) are played onto the line at its
+made by RetroIO.Protocols.Hdlc's `HdlcEncoder`. Frames from TCP (`HdlcDecoder`) are played onto the line at its
 speed by `SdlcBitSender`, with 16 zeros, flags, zero insertion and the frame check. The stream:
 
 ```

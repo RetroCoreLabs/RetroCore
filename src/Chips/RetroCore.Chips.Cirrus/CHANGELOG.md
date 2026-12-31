@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The registers of the CL-GD5428 (extension registers, bit block mover and hidden DAC register) are shown with their names and bits by the Chip Inspector and the chip commands. A look at the hidden DAC
+  register does not count as one of its reads (2026-12-31).
+
 - Display memory of 1 or 2 MB (`SetInstalledMemory`): the second megabyte through SRF bit 7
   (DRAM bank select); a missing bank reads all ones; the cursor sits at the top of the memory
   addressed.

@@ -8,6 +8,7 @@
 using System.ComponentModel;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Base;
+using RetroCore.Chips.NationalSemi;
 
 namespace RetroCore.Devices.Isa
 {
@@ -123,53 +124,57 @@ namespace RetroCore.Devices.Isa
         /// <summary>
         /// Receive buffer, transmit holding, or divisor latch low.
         /// </summary>
-        [Description("RBR (read) / THR (write); DLL when LCR bit 7 is set. Reading RBR takes the received byte")]
+        [Description("Receive buffer (read, takes the byte) / Transmit holding (write); divisor low when LCR bit 7 is 1")]
         [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         Data = 0,
 
         /// <summary>
         /// Interrupt enable, or divisor latch high.
         /// </summary>
-        [Description("IER; DLM when LCR bit 7 is set")]
+        [Description("Interrupt enable; divisor high when LCR bit 7 is 1")]
+        [ChipRegisterBits(typeof(Ns16550IerBits), Access = RegisterAccess.ReadWrite)]
         InterruptEnable = 1,
 
         /// <summary>
         /// Interrupt identification.
         /// </summary>
-        [Description("IIR (read): the highest pending interrupt, bit 0 = none; reading it clears a THR-empty interrupt")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
+        [Description("Interrupt identification, the highest interrupt waiting; the read clears a transmitter-empty interrupt")]
+        [ChipRegisterBits(typeof(AstFourPortInterruptIdBits), Access = RegisterAccess.ReadHasSideEffects)]
         InterruptId = 2,
 
         /// <summary>
         /// Line control.
         /// </summary>
-        [Description("LCR: word length, stop bits, parity, break, DLAB")]
+        [Description("Line control: word length, stop bits, parity, break, divisor access")]
+        [ChipRegisterBits(typeof(Ns16550LcrBits), Access = RegisterAccess.ReadWrite)]
         LineControl = 3,
 
         /// <summary>
         /// Modem control.
         /// </summary>
-        [Description("MCR: DTR, RTS, OUT1 (turns a shared channel's interrupt off), OUT2 (COM1/COM2 interrupt gate in compatible mode), loopback")]
+        [Description("Modem control: DTR, RTS, OUT1 (interrupt of a shared channel off), OUT2 (interrupt gate in compatible mode), loop")]
+        [ChipRegisterBits(typeof(Ns16550McrBits), Access = RegisterAccess.ReadWrite)]
         ModemControl = 4,
 
         /// <summary>
         /// Line status.
         /// </summary>
-        [Description("LSR: data ready, errors, THR empty; reading it clears the error bits")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
+        [Description("Line status; the read clears the error bits")]
+        [ChipRegisterBits(typeof(Ns16550LsrBits), Access = RegisterAccess.ReadHasSideEffects)]
         LineStatus = 5,
 
         /// <summary>
         /// Modem status.
         /// </summary>
-        [Description("MSR: CTS, DSR, RI, DCD and their change bits; reading it clears the change bits")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
+        [Description("Modem status; the read clears the change bits")]
+        [ChipRegisterBits(typeof(Ns16550MsrBits), Access = RegisterAccess.ReadHasSideEffects)]
         ModemStatus = 6,
 
         /// <summary>
         /// Scratch register on channels 1 to 3; the card's interrupt vector on channel 4.
         /// </summary>
-        [Description("Channels 1-3: NS16450 scratch register. Channel 4: the card's interrupt vector, bit n = 0 while channel n+1 interrupts, bit 7 = Global Interrupt (write 1 to enable the shared line)")]
+        [Description("Channels 1-3 a scratch byte. Channel 4: the interrupt vector of the whole card")]
+        [ChipRegisterBits(typeof(AstFourPortVectorBits), Access = RegisterAccess.ReadWrite)]
         ScratchOrVector = 7,
     }
 }

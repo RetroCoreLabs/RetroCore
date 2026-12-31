@@ -39,23 +39,20 @@ namespace RetroCore.Machines.BBCMicro
     /// host that caches the reference. One stable composite owns one framebuffer and
     /// one <see cref="DisplayChipBase.HasNewFrame"/> latch.
     ///
-    /// Bitmap addressing (clean-room port of the address maths in b-em <c>video.c</c>):
-    /// for a display byte at CRTC refresh address <c>ma</c> and raster line <c>sc</c>
-    /// within the character row, the screen byte address is
-    /// <c>addr = ((ma &lt;&lt; 3) | (sc &amp; 7)) &amp; 0xFFFF</c>, and if bit 15 is set the
-    /// hardware wraps by subtracting the screen length for the current screen size
-    /// (<c>{0x4000, 0x5000, 0x2000, 0x2800}</c> indexed by latch bits 4-5). The final
-    /// 15-bit address indexes the 32 KB RAM.
+    /// Bitmap addressing (The Advanced User Guide for the BBC Microcomputer, chapters 18 and 19 and the
+    /// part on the addressable latch of the system VIA): the 6845 gives a refresh address <c>MA</c> for each
+    /// character cell and a line <c>RA</c> within the character row. The three low bits of <c>RA</c> are the
+    /// low bits of the memory address and <c>MA</c> bits 0-11 the twelve above them, which covers the
+    /// 32 KB RAM. An address that ran past the end of the RAM has <c>MA</c> bit 12 set; an adder then puts
+    /// the start of the screen on top, chosen by latch bits 4 and 5. That is how the hardware scrolls.
+    /// With <c>MA</c> bit 13 set the ten low bits address the 1 KB of MODE 7 at $7C00 instead.
     ///
     /// The native bitmap (display columns x display lines, from CRTC R1 / R6 / R9) is
     /// rendered into a scratch buffer then nearest-neighbour scaled to the fixed
     /// 640 x 500 framebuffer, so every BBC mode fills the window regardless of its
     /// native geometry and the shared MODE 7 buffer size never changes.
     ///
-    /// v1 limitations (documented, off the common path):
-    ///  - interlace-sync+video addressing (R8 bits 0-1 = 3) is not modelled; the
-    ///    standard non-interlaced address maths is always used.
-    ///  - the hardware text cursor (ULA control bits 5-7) is not drawn.
+    /// Not modelled: a field that shows teletext lines below bitmap lines. The teletext lines of it are black.
     /// </remarks>
     public sealed class BbcVideoOutput : DisplayChipBase, IDisplayChip
     {
@@ -68,7 +65,8 @@ namespace RetroCore.Machines.BBCMicro
         /// <summary>
         /// Screen-wrap length per screen-size index (system-VIA latch bits 4-5).
         /// MODES 0-2 use 20 KB (0x5000), MODE 3 16 KB (0x4000), MODES 4-5 10 KB
-        /// (0x2800), MODE 6 8 KB (0x2000). Order matches b-em <c>screenlen[]</c>.
+        /// (0x2800), MODE 6 8 KB (0x2000). The order is that of the two latch bits: bit 5 is the low
+        /// bit of the index, bit 4 the high one.
         /// </summary>
         private static readonly int[] ScreenLength = { 0x4000, 0x5000, 0x2000, 0x2800 };
 
@@ -84,21 +82,6 @@ namespace RetroCore.Machines.BBCMicro
 
         /// <summary>Maximum native scratch width (clamps a mis-programmed CRTC). 128 columns x 16 native pixels/byte.</summary>
         private const int MaxNativeWidth = 2048;
-
-        /// <summary>
-        /// Per-character cursor-skew start (b-em <c>cdrawlook</c>, indexed by R8 bits
-        /// 6-7) — how many characters before the cursor address the inversion window
-        /// opens. Combined with <see cref="CursorLook"/> this implements the BBC's
-        /// 1/2/3-character-wide hardware cursor.
-        /// </summary>
-        private static readonly int[] CdrawStart = { 3, 2, 1, 0 };
-
-        /// <summary>
-        /// Cursor-segment mask per cdraw step (b-em <c>cursorlook</c>): the Video ULA
-        /// control bits 5-7 enable up to three successive character cells of the
-        /// cursor. A non-zero <c>(control &amp; CursorLook[cdraw])</c> inverts that cell.
-        /// </summary>
-        private static readonly byte[] CursorLook = { 0, 0, 0, 0x80, 0x40, 0x20, 0x20 };
 
         private readonly MC6845CRTC _crtc;
         private readonly BbcVideoUla _ula;
@@ -403,113 +386,148 @@ namespace RetroCore.Machines.BBCMicro
         /// <paramref name="scrSize"/> come from a per-scanline snapshot or the live ULA.
         /// </summary>
         /// <remarks>
-        /// Address maths is a clean-room port of b-em <c>video.c</c>:
-        ///  - the character row and raster line are derived from the line index
-        ///    (<c>row = line / scan</c>, <c>sc = line % scan</c>) so the snapshot path
-        ///    never depends on the phase-skewed live CRTC counters.
-        ///  - the display byte address is <c>((ma &lt;&lt; 3) | (sc &amp; 7)) &amp; 0xFFFF</c>
-        ///    with the BBC screen-start wrap (subtract <c>screenlen[scrSize]</c> when
-        ///    bit 15 is set). With R8 bits 0-1 = 3 (interlace sync + video) the raster
-        ///    part becomes <c>((sc &amp; 3) &lt;&lt; 1) | interlline</c>.
-        ///  - scanlines 8-9 of a 10-line text row (sc bit 3) and an R8 bits 4-5 = 11
-        ///    row are blanked black (the gappy MODE 3 / 6 look).
-        ///  - the hardware cursor inverts up to three character cells at the cursor
-        ///    address (Video ULA control bits 5-7, R8 bits 6-7 skew) within the R10/R11
-        ///    raster range while the blink phase is on.
+        /// A row of the scratch covers the time the display enable signal is on. Delaying that signal (R8 bits
+        /// 4-5) leaves the refresh addresses as they are, so the row begins with a later one.
         /// </remarks>
+        /// <param name="line">Line of the field, from 0.</param>
+        /// <param name="nativeW">Width of the scratch in pixels.</param>
+        /// <param name="cols">Character cells in a line (R1).</param>
+        /// <param name="scan">Lines in a character row (R9 + 1).</param>
+        /// <param name="dispStart">Refresh address of the first cell of the field (R12/R13).</param>
+        /// <param name="control">The ULA's control register in this line.</param>
+        /// <param name="palette">The physical colour of each logical colour in this line.</param>
+        /// <param name="scrSize">Screen-size index in this line.</param>
+        /// <param name="cursor">The 6845's cursor.</param>
         private void RenderScanline(int line, int nativeW, int cols, int scan, ushort dispStart,
             byte control, ReadOnlySpan<byte> palette, int scrSize, in CursorParams cursor)
         {
-            int rowBase = line * nativeW;
+            Span<uint> pixels = _native.AsSpan(line * nativeW, nativeW);
+            int cells = nativeW / PixelsPerCell;
             int row = line / scan;
-            int sc = line % scan;
-
-            int modeBits = (control >> 2) & 0x03;
-            bool highFreq = (control & 0x10) != 0;
-            int pixPerByte = highFreq ? 8 : 16;        // decoded pixels per display byte
-            int step = 16 / pixPerByte;                // native columns each decoded pixel spans (2 high / 1 low)
-            int screenLen = ScreenLength[scrSize];
-            byte r8 = cursor.R8;
-            bool interlaceAddr = (r8 & 0x03) == 0x03;
-            int interlline = (_frameOdd && (r8 & 0x01) != 0) ? 1 : 0;
-
-            // A scanline whose captured control selects TELETEXT (ULA bit 1) is NOT a
-            // bitmap scanline — b-em mode7-renders such characters and never decodes them
-            // through the bitmap table. The whole-field teletext case is handled upstream
-            // (RenderBitmap falls back to the live cold path for a teletext-captured
-            // field); here we just blank a stray teletext scanline of a mixed field so a
-            // field captured across a MODE 7 <-> bitmap switch never shows garbage.
-            bool teletext = (control & 0x02) != 0;
-            bool blankLine = teletext || ((r8 & 0x30) == 0x30) || ((sc & 8) != 0);
-            if (blankLine)
+            int rasterLine = line % scan;
+            if ((cursor.R8 & InterlaceModeBits) == InterlaceSyncAndVideo)
             {
-                for (int x = 0; x < nativeW; x++)
-                    _native[rowBase + x] = BlackPixel;
+                // The two fields share the lines of a character: one has the even ones, the other the odd ones.
+                rasterLine = (rasterLine & ~1) | (_frameOdd ? 1 : 0);
+            }
+            int displayDelay = (cursor.R8 >> DisplayDelayShift) & 3;
+            int firstAddress = dispStart + (row * cols) + displayDelay;
+
+            // The ULA gets no display enable in lines 8 and up of a character: the gap between the rows of
+            // MODES 3 and 6.
+            bool dark = displayDelay == SignalOff
+                || (rasterLine & 8) != 0
+                || (control & TeletextBit) != 0;
+            if (dark)
+            {
+                pixels.Fill(BlackPixel);
+            }
+            else
+            {
+                Span<uint> colours = stackalloc uint[16];
+                for (int i = 0; i < colours.Length; i++)
+                {
+                    colours[i] = _ula.PhysicalArgb(palette[i]);
+                }
+                int steps = (control & FastClockBit) != 0 ? PixelsPerCell / 2 : PixelsPerCell;
+                int width = PixelsPerCell / steps;
+                int mode = (control >> 2) & 3;
+                for (int cell = 0; cell < cells; cell++)
+                {
+                    byte data = _readScreen(ScreenAddress(firstAddress + cell, rasterLine, scrSize));
+                    Span<uint> shown = pixels.Slice(cell * PixelsPerCell, PixelsPerCell);
+                    for (int step = 0; step < steps; step++)
+                    {
+                        shown.Slice(step * width, width).Fill(colours[_ula.DecodeLogical(mode, data, step)]);
+                    }
+                }
+            }
+            DrawCursor(pixels, cells, firstAddress, rasterLine, control, cursor);
+        }
+
+        // Pixels of the scratch for one character cell of the 6845, whatever the mode.
+        private const int PixelsPerCell = 16;
+
+        // R8 of the 6845 (HD6845S data sheet, "Interlace and Skew Register").
+        private const int InterlaceModeBits = 3;
+        private const int InterlaceSyncAndVideo = 3;
+        private const int DisplayDelayShift = 4;
+        private const int CursorDelayShift = 6;
+        private const int SignalOff = 3;             // a delay of 3 switches the signal off
+
+        // The ULA's control register (Advanced User Guide 19.1).
+        private const int TeletextBit = 0x02;
+        private const int FastClockBit = 0x10;
+        private const int CursorFirstCell = 0x80;
+        private const int CursorSecondCell = 0x40;
+        private const int CursorLastTwoCells = 0x20;
+
+        /// <summary>
+        /// Turns a refresh address into a RAM address, as described with the class.
+        /// </summary>
+        /// <param name="refresh">The 6845's refresh address; it has 14 bits.</param>
+        /// <param name="rasterLine">Line within the character row.</param>
+        /// <param name="scrSize">Screen-size index.</param>
+        /// <returns>Address in the 32 KB RAM.</returns>
+        private static uint ScreenAddress(int refresh, int rasterLine, int scrSize)
+        {
+            const int Teletext = 0x2000;
+            const int PastTheEnd = 0x1000;
+            if ((refresh & Teletext) != 0)
+            {
+                return 0x7C00u | (uint)(refresh & 0x3FF);
+            }
+            int address = ((refresh & 0x0FFF) << 3) | (rasterLine & 7);
+            if ((refresh & PastTheEnd) != 0)
+            {
+                address += 0x8000 - ScreenLength[scrSize];
+            }
+            return (uint)(address & 0x7FFF);
+        }
+
+        /// <summary>
+        /// Draws the cursor into a line. The 6845 marks one cell, up to two cells later than its address when
+        /// R8 says so; from there the ULA counts four cells and inverts the picture in those its control bits
+        /// 5 to 7 name (one cell in MODE 0, two in MODE 1, four in MODE 2). The display enable signal has no
+        /// say in it: the cursor also shows on the dark lines of MODES 3 and 6.
+        /// </summary>
+        /// <param name="pixels">The line.</param>
+        /// <param name="cells">Character cells in it.</param>
+        /// <param name="firstAddress">Refresh address of its first cell.</param>
+        /// <param name="rasterLine">Line within the character row.</param>
+        /// <param name="control">The ULA's control register.</param>
+        /// <param name="cursor">The 6845's cursor.</param>
+        private static void DrawCursor(Span<uint> pixels, int cells, int firstAddress, int rasterLine,
+            byte control, in CursorParams cursor)
+        {
+            int delay = cursor.R8 >> CursorDelayShift;
+            if (!cursor.On || delay == SignalOff || rasterLine < cursor.StartLine || rasterLine > cursor.EndLine)
+            {
                 return;
             }
-
-            ushort lineStartMa = (ushort)((dispStart + row * cols) & 0x3FFF);
-
-            bool cursorRow = cursor.On
-                             && cursor.EndLine >= cursor.StartLine
-                             && sc >= cursor.StartLine
-                             && sc <= cursor.EndLine;
-            int cdraw = 0;
-
-            for (int cc = 0; cc < cols; cc++)
+            // Its distance from the start of the line; below zero, the cursor's later cells may still be in it.
+            int distance = ((cursor.Address - firstAddress) & 0x3FFF) + delay;
+            if (distance >= 0x2000)
             {
-                int nx = cc * 16;
-                if (nx >= nativeW) break;
-
-                ushort ma = (ushort)((lineStartMa + cc) & 0x3FFF);
-                byte data;
-                if ((ma & 0x2000) != 0)
+                distance -= 0x4000;
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                int bit = i == 0 ? CursorFirstCell : i == 1 ? CursorSecondCell : CursorLastTwoCells;
+                int cell = distance + i;
+                if ((control & bit) == 0 || cell < 0 || cell >= cells)
                 {
-                    // CRTC refresh-address bit 13 selects the MODE 7 RAM shadow at $7C00
-                    // regardless of mode (b-em video.c: ram[0x7C00 | (ma & 0x3FF)]). The
-                    // bitmap screen-start wrap does NOT apply here.
-                    data = _readScreen((uint)(0x7C00 | (ma & 0x3FF)));
+                    continue;
                 }
-                else
+                Span<uint> shown = pixels.Slice(cell * PixelsPerCell, PixelsPerCell);
+                for (int x = 0; x < shown.Length; x++)
                 {
-                    int addr;
-                    if (interlaceAddr) addr = ((ma << 3) | ((sc & 3) << 1) | interlline) & 0xFFFF;
-                    else addr = ((ma << 3) | (sc & 7)) & 0xFFFF;
-                    if ((addr & 0x8000) != 0) addr -= screenLen;
-                    data = _readScreen((uint)(addr & 0x7FFF));
-                }
-
-                // Open the cursor inversion window when the refresh address reaches the
-                // cursor address (start of the up-to-3-cell cursor block).
-                if (cursorRow && cdraw == 0 && ma == cursor.Address)
-                    cdraw = CdrawStart[(r8 >> 6) & 3];
-
-                bool invertCell = false;
-                if (cdraw != 0)
-                {
-                    if ((control & CursorLook[cdraw]) != 0) invertCell = true;
-                    cdraw++;
-                    if (cdraw == 7) cdraw = 0;
-                }
-
-                for (int c = 0; c < pixPerByte; c++)
-                {
-                    int logical = _ula.DecodeLogical(modeBits, data, c);
-                    uint argb = _ula.PhysicalArgb(palette[logical & 0x0F]);
-                    if (invertCell) argb = InvertColour(argb);
-
-                    int baseX = nx + c * step;
-                    for (int k = 0; k < step; k++)
-                    {
-                        int xx = baseX + k;
-                        if (xx < nativeW)
-                            _native[rowBase + xx] = argb;
-                    }
+                    shown[x] = InvertColour(shown[x]);
                 }
             }
         }
 
-        /// <summary>Invert a pixel's RGB (alpha preserved) — the BBC hardware cursor draws by inverting the underlying colour (b-em <c>inverttbl</c>).</summary>
+        /// <summary>Invert a pixel's RGB (alpha preserved) — the ULA shows the cursor by inverting the colour under it.</summary>
         private static uint InvertColour(uint argb) => (argb & 0xFF000000) | (~argb & 0x00FFFFFF);
 
         /// <summary>Set the diagnostic video-mode string for a rendered bitmap field.</summary>
@@ -614,7 +632,8 @@ namespace RetroCore.Machines.BBCMicro
         /// <summary>Number of simultaneous colours for a colour-depth mode (for the diagnostic mode string).</summary>
         private static int ColourCount(int modeBits)
         {
-            // Mode bits 0-3 select 2 / 4 / 16 / 16 colours (b-em ula_mode → bits/pixel).
+            // For the text only. The real number of colours also depends on the clock bit (Advanced User Guide
+            // 19.1.3 and 19.1.4), which is not looked at here.
             switch (modeBits)
             {
                 case 0: return 2;

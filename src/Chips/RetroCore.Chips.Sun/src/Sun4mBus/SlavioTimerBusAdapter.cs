@@ -25,8 +25,13 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         Manufacturer = "Sun Microsystems",
         PartNumber = "SLAVIO",
         Year = 1992)]
-    public sealed class SlavioTimerBusAdapter : MmioRegisterAdapter
+    [ChipRegisterMap(typeof(SlavioProcessorCounterRegister), RegionName = ProcessorRegion, RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
+    [ChipRegisterMap(typeof(SlavioSystemCounterRegister), RegionName = SystemRegion, RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
+    public sealed class SlavioTimerBusAdapter : MmioRegisterAdapter, IRegisterRegionFilter
     {
+        private const string ProcessorRegion = "Processor counter";
+        private const string SystemRegion = "System counter";
+
         private readonly SlavioTimer _timer;
         private readonly int _channel;
 
@@ -38,6 +43,12 @@ namespace RetroCore.Chips.Sun.Sun4mBus
             _channel = channel;
             Name = channel == 0 ? "SLAVIO Timer (system)" : "SLAVIO Timer (CPU0)";
         }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Channel 0 is the counter shared by all processors, the others are the counter of one processor.
+        /// </remarks>
+        public bool HasRegisterRegion(string? regionName) => regionName == (_channel == 0 ? SystemRegion : ProcessorRegion);
 
         /// <inheritdoc/>
         protected override uint ReadRegister(uint wordOffset)

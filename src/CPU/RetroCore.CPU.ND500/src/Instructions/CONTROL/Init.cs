@@ -177,9 +177,13 @@ namespace RetroCore.CPU.ND500
             WriteMemory(regs.B + OFFSET_SP, bottomOfStack + stackDemandMain, 4);
 
             // STEP 5: If called with arguments (unusual for INIT), copy them
-            // Normally INIT is executed directly, not via CALL
+            // Normally INIT is executed directly, not via CALL. Then the cell N is left as it was: 13.9
+            // names only SP, PREVB and RETA, and the ND-500 writes no more (012607B to 012614B).
             uint argCount = cpu.PendingCallArgCount;
-            WriteMemory(regs.B + OFFSET_N, argCount, 4);
+            if (argCount != 0)
+            {
+                WriteMemory(regs.B + OFFSET_N, argCount, 4);
+            }
 
             for (uint i = 0; i < argCount && i < 256; i++)
             {

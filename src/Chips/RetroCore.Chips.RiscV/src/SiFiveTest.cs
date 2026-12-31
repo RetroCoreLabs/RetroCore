@@ -61,7 +61,7 @@ namespace RetroCore.Chips.RiscV
         Manufacturer = "SiFive",
         PartNumber = "test0",
         Year = 2018)]
-    [ChipRegisterMap(typeof(SiFiveTestRegister))]
+    [ChipRegisterMap(typeof(SiFiveTestRegister), RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.LittleEndian)]
     public sealed class SiFiveTest : ChipBase, IMemoryDevice
     {
         /// <summary>

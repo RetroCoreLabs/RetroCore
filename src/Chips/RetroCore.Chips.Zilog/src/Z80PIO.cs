@@ -43,22 +43,29 @@ namespace RetroCore.Chips.Zilog
     /// this chip stays CPU-agnostic.</para>
     /// </summary>
     // NOTE on chip browser metadata (retrocore-chip-cli-decoration):
-    // The Z80 PIO is intentionally NOT decorated with [ChipRegisterMap]. Its
+    // The Z80 PIO has two register maps, one for each layout. Its
     // four bus offsets decode to {port A/B} × {data/control}, but WHICH offset
     // maps to which register depends on the runtime PioRegisterMap mode
     // (Standard: low bit = port, next = data/control; Alternate: swapped — see
-    // Read/Write below). A static offset→register enum would be correct for
-    // only one of the two layouts. This is the configurable-decode case the
-    // flat [ChipRegisterMap] cannot express; it belongs with the future
-    // configurable/indirect chip-browser surface (cf. Z8530, AY-3-8910).
+    // Read/Write below). One static offset→register enum would be correct for
+    // only one of the two layouts, so HasRegisterRegion picks the one at hand.
+    // The settings of a port are write-only on the bus and are shown through
+    // the indirect map (cf. Z8530, AY-3-8910).
     [Chip(4_000_000,
         Name = "Z80 PIO",
         Description = "Parallel I/O Controller — two 8-bit ports with mode/bit-control and Mode-2 interrupts",
         Manufacturer = "Zilog",
         PartNumber = "Z8420",
         Year = 1976)]
-    public class Z80PIO : ChipBase, IIODevice
+    [ChipRegisterMap(typeof(Z80PioStandardPort), RegionName = StandardRegion)]
+    [ChipRegisterMap(typeof(Z80PioAlternatePort), RegionName = AlternateRegion)]
+    [ChipIndirectRegisterMap(typeof(Z80PioRegister), ChannelCount = PortCount)]
+    public class Z80PIO : ChipBase, IIODevice, IIndirectRegisterFile, IRegisterRegionFilter
     {
+        // Names of the two register maps.
+        private const string StandardRegion = "Ports, B/A on A0";
+        private const string AlternateRegion = "Ports, C/D on A0";
+
         private const int PortA = 0;
         private const int PortB = 1;
         private const int PortCount = 2;
@@ -204,6 +211,29 @@ namespace RetroCore.Chips.Zilog
             else _ports[portIndex].DataWrite(value);
         }
 
+        /// <inheritdoc/>
+        public bool HasRegisterRegion(string? regionName) => regionName switch
+        {
+            StandardRegion => _registerMap == PioRegisterMap.Standard,
+            AlternateRegion => _registerMap == PioRegisterMap.Alternate,
+            _ => true,
+        };
+
+        /// <summary>
+        /// Reads a setting or a latch of a port, without touching its handshake.
+        /// </summary>
+        /// <param name="channel">
+        /// 0 for port A, 1 for port B.
+        /// </param>
+        /// <param name="registerIndex">
+        /// The register number.
+        /// </param>
+        /// <returns>
+        /// The byte the chip keeps.
+        /// </returns>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+            => (uint)channel < PortCount ? _ports[channel].PeekSetting((Z80PioRegister)registerIndex) : (byte)0;
+
         // ── IIODevice ──────────────────────────────────────────────────────
 
         /// <inheritdoc/>
@@ -322,6 +352,19 @@ namespace RetroCore.Chips.Zilog
             public byte InputLatch => _input;
 
             public void SetInputLatch(byte value) => _input = value;
+
+            // For the chip browser: what the port keeps, changed by nothing here.
+            public byte PeekSetting(Z80PioRegister register) => register switch
+            {
+                Z80PioRegister.Mode => (byte)_mode,
+                Z80PioRegister.InputLines => _ior,
+                Z80PioRegister.InterruptMask => _mask,
+                Z80PioRegister.InterruptControl => _icw,
+                Z80PioRegister.Vector => _vector,
+                Z80PioRegister.OutputLatch => _output,
+                Z80PioRegister.InputLatch => _input,
+                _ => 0,
+            };
 
             public void ClearPendingSetUnderService()
             {

@@ -38,7 +38,12 @@ namespace RetroCore.Machines.Accp.Devices
     /// high byte and acts on the pair when the low byte arrives. Acting on the high byte alone
     /// would halve every command word and silently corrupt the microword.</para>
     /// </summary>
-    public sealed class Nd5000LinkWindow : IMemoryDevice
+    [Chip(0,
+        Name = "ND-5000 link window",
+        Description = "Two bytes of the ACCP that go to the ND-5000 link; the registers are on the link",
+        Manufacturer = "Norsk Data",
+        PartNumber = "ND-324716")]
+    public sealed class Nd5000LinkWindow : IMemoryDevice, IChipHost
     {
         private readonly Nd5000ControlStoreLink _link;
         private readonly Nd5000WindowRole _role;
@@ -69,6 +74,11 @@ namespace RetroCore.Machines.Accp.Devices
 
         /// <summary>Gets or sets whether the window answers.</summary>
         public bool IsEnabled { get; set; } = true;
+
+        /// <summary>
+        /// The link the window belongs to, which has the registers.
+        /// </summary>
+        public System.Collections.Generic.IReadOnlyList<object> ChipsOnBoard => new object[] { _link };
 
         /// <summary>Drops any half-finished 16-bit write.</summary>
         public void Reset() { _pendingHigh = 0; }

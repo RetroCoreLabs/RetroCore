@@ -74,11 +74,13 @@ namespace RetroCore.CPU.ND500
             // String operations use I1 as index register
             uint index = regs.I1;
 
-            // ND-05.009.4 14.1 and 14.15: outside source K=0 Z=1, I1 unmodified, DR trap
+            // ND-05.009.4 14.1 and 14.15: outside source K=0, I1 unmodified, DR trap
             // condition. "Addressing a string of length zero will always be outside the string"
             // (14.1), so the empty string is the same row. S is not named in 14.15; 14.1 DATA
             // STATUS BITS leave it zero.
-            if (StringExamineOutside(index >= desc.ElementCount, true, false,
+            // Z: 14.15 says 1, but both machines leave 0. The word that ends this case saves the status of the
+            // constant 1: 004516B in the ND-500, 010133B (bits) and 010153B (bytes) in the ND-5000.
+            if (StringExamineOutside(index >= desc.ElementCount, false, false,
                     descAddress, 1, index, desc.ElementCount))
                 return;
 

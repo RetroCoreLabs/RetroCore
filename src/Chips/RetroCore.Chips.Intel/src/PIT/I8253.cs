@@ -39,7 +39,8 @@ namespace RetroCore.Chips.Intel.PIT
         PartNumber = "8253",
         Year = 1977)]
     [ChipRegisterMap(typeof(I8253Register))]
-    public class I8253 : ChipBase, IIODevice, IWakeableDevice
+    [ChipIndirectRegisterMap(typeof(I8253InternalRegister), RegisterWidthBytes = 2)]
+    public class I8253 : ChipBase, IIODevice, IWakeableDevice, IIndirectRegisterFile
     {
         private readonly uint _startPort;
         private readonly uint _endPort;
@@ -116,6 +117,31 @@ namespace RetroCore.Chips.Intel.PIT
                 I8253Register.Counter2 => _counters[2].Read(peek: true),
                 _ => 0x00,
             };
+        }
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)PeekIndirectRegister16(channel, registerIndex);
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A counter that sleeps is not woken: it shows the count of the last time it ran.
+        /// </remarks>
+        public ushort PeekIndirectRegister16(int channel, int registerIndex)
+        {
+            int number = registerIndex >> 4;
+            if (number < 0 || number >= _counters.Length) return 0;
+            DownCounter counter = _counters[number];
+            switch ((I8253InternalRegister)(registerIndex & 0x0F))
+            {
+                case I8253InternalRegister.Counter0Count: return counter.Counter;
+                case I8253InternalRegister.Counter0Reload: return (ushort)counter.reloadValue;
+                case I8253InternalRegister.Counter0LatchedCount: return counter.LatchedCount;
+                case I8253InternalRegister.Counter0LatchedBytes: return (ushort)counter.LatchedBytesLeft;
+                case I8253InternalRegister.Counter0ControlWord: return counter.GetLastControlWord();
+                case I8253InternalRegister.Counter0Status: return counter.StatusNow();
+                case I8253InternalRegister.Counter0Gate: return counter.Gate ? (ushort)1 : (ushort)0;
+                default: return 0;
+            }
         }
 
         /// <summary>Debug: the live 16-bit value of a counter (0-2), for diagnostics/tests.</summary>

@@ -6,6 +6,7 @@
 //
 
 using NUnit.Framework;
+using RetroCore.Chips.Zilog.SCC;
 using RetroCore.Chips.Zilog.SCC.Z8530;
 
 namespace RetroCore.Chips.Zilog.Tests
@@ -566,7 +567,7 @@ namespace RetroCore.Chips.Zilog.Tests
 
             Assert.That(map, Is.Not.Null, "Z8530 must declare [ChipIndirectRegisterMap]");
             Assert.That(map!.ChannelCount, Is.EqualTo(2), "SCC has two channels");
-            Assert.That(map.RegisterEnum, Is.EqualTo(typeof(ReadRegister)));
+            Assert.That(map.RegisterEnum, Is.EqualTo(typeof(Z8530Register)));
             Assert.That(NewChip() is RetroCore.Abstractions.Chips.IIndirectRegisterFile,
                 "Z8530 must implement IIndirectRegisterFile");
         }

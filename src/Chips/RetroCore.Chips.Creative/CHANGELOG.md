@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The registers of the Sound Blaster 2.0 card are shown with their names and bits by the Chip Inspector and the chip commands. A look at the data port or the status
+  port takes no byte and clears no interrupt (2026-12-31).
+
 - `SoundBlaster20`: the microphone comparator (P2.5) against `MicrophoneLevel`, so the DSP
   program records; the MIDI port (`MidiByteSent`, `MidiIn`, 31.25 kbaud on RXD); the empty C/MS
   sockets no longer throw (nothing answers there, as on a card from the factory).

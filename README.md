@@ -12,15 +12,19 @@
   <img src="src/docs/images/readme/top.gif" alt="A tour of RetroCore: Commodore 64, Amiga, Atari ST, BBC Micro, Macintosh, Windows 95, Duke Nukem 3D, SunOS, Debian on RISC-V, System/370, SINTRAN III and the debugger" width="960">
 </p>
 
-RetroCore emulates retro computers: their processors, chips, buses, disks and screens, put
-together as whole machines you can start, use and look inside.
+**More than 70 retro machines in one program, from the Apple I to a System/370 mainframe. Play on them, look inside them while they
+run, and write new programs for them.**
 
-- **Use and play.** Start a home computer, a PC, a workstation, a minicomputer or a mainframe, and run the
-  programs, games and operating systems that were made for it.
-- **Write code for it.** Build a program on your own computer, load it straight into the emulated machine, and
-  stop, step and look inside while it runs: in RetroCore's own debugger, or from Visual Studio Code (for the ND-100 first).
-- **Let an AI assistant help.** Through MCP (Model Context Protocol) an assistant can set up a machine,
-  type on it, read its screen and debug what runs on it.
+- **Play.** Games on a Commodore 64 or an Amiga, Windows 95 on a 486, SunOS on a SPARCstation, MVS on a mainframe: with the screen,
+  the sound, the disks and an on-screen keyboard drawn like the real one.
+- **Look inside.** Watch the registers of the chips change, see what goes over the disk bus, and find out which memory bank is switched
+  in, all while the machine runs.
+- **Build and debug.** Press F5 in Visual Studio Code: your program is built, started in the machine and stopped at your line of source. An
+  AI assistant can do the same through MCP.
+- **Make it yours.** Memory, cards, drives and speed as you want them, setups you save and share as a file, scripts that run at start, and nine
+  themes.
+
+**[Take the tour](src/docs/Tour.md)** of the menus and windows.
 
 It comes as a program with windows and menus, as a light command-line program that also runs in Docker, and as
 a set of .NET packages (one per processor, chip, device and machine) for building emulators of your own.
@@ -99,12 +103,18 @@ step, and read registers and memory. No disk image has to be made to try a chang
   ND-100 and ND-500 programs.
 - **Stopping:** breakpoints with conditions and hit counts, and stops when a memory address, a register or an
   I/O port is read or written.
-- **Source lines:** on the ND-100 and ND-500, breakpoints can be set on lines of the source. On the other machines you
-  debug the machine instructions, with names from a symbol list if you have one.
+- **Source lines:** on the Commodore 64 (assembly and C, built with cc65), the ND-100 and the ND-500 you set breakpoints
+  and step on lines of your own source, with your comments around them. On the other machines you debug the machine
+  instructions, with names from a symbol list if you have one.
 
-**Visual Studio Code plugin.** [ND Development](https://github.com/RetroCoreLabs/vscode-nd-dev) adds syntax highlighting,
-code completion, help on each instruction, building and easy debugging to the editor. The work so far is on the
-Norsk Data ND-100 series, in assembly and C. More machines will follow. The plugin is installed from its source.
+<p align="center">
+  <img src="src/docs/images/readme/vscode.gif" alt="Visual Studio Code: a 6502 program is built, started in a Commodore 64 and debugged on its own source lines" width="960">
+</p>
+
+**Visual Studio Code plugins.** With [RetroCore for Visual Studio Code](https://github.com/RetroCoreLabs/vscode-retrocore)
+F5 builds a Commodore 64 program, starts it in RetroCore and stops at your breakpoint. The same plugin joins any machine
+that runs and shows its disassembly. [ND Development](https://github.com/RetroCoreLabs/vscode-nd-dev) is for the Norsk
+Data ND-100, in assembly and C: syntax highlighting, code completion, help on each instruction, building and debugging.
 
 How to set it up: [Debugging with Visual Studio Code](src/docs/Debugging_With_VS_Code.md). The debugger's
 commands: [Debugger commands](src/docs/Debug_Commands_Guide.md).

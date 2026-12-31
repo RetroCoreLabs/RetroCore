@@ -27,6 +27,9 @@ namespace RetroCore.Debugger.Dap.Server
         /// <summary>The stop reason text of a pause a client asked for when it joined.</summary>
         internal const string PausedOnAttachReason = "paused on attach";
 
+        /// <summary>The stop reason text for a client that joins a machine that stands still.</summary>
+        internal const string StoodAlreadyReason = "the machine stood still";
+
         /// <summary>The stop reason text of a machine left stopped by a client that went.</summary>
         internal const string StoppedOnDisconnectReason = "stopped on disconnect";
 
@@ -97,12 +100,23 @@ namespace RetroCore.Debugger.Dap.Server
             StopCpu(StopAtEntryReason);
         }
 
-        // The client asked to have the machine paused when it joins. A machine that stands
-        // still already is left as it is: the pause is somebody else's.
-        private void PauseForJoiningClient()
+        // A client joins. A machine that stands still is left as it is: the pause is somebody else's. The
+        // client is told, because without it the client takes the machine for running and shows no
+        // registers and no steps. A running machine is paused when the client asked for that.
+        private void WelcomeJoiningClient(bool pause)
         {
-            if (DebugCpu!.StopMode != StopMode.NONE) return;
-            StopCpu(PausedOnAttachReason);
+            if (DebugCpu!.StopMode != StopMode.NONE)
+            {
+                TellStopped(new StoppedEventBody
+                {
+                    Reason = DapStopReason.Pause,
+                    Description = StoodAlreadyReason,
+                    ThreadId = 1,
+                    AllThreadsStopped = true,
+                });
+                return;
+            }
+            if (pause) StopCpu(PausedOnAttachReason);
         }
 
         // The client goes and asked for the machine not to run on. A running machine is
@@ -145,7 +159,7 @@ namespace RetroCore.Debugger.Dap.Server
                 problem = "Failed to load program: " + program + ". " + ex.Message;
                 return false;
             }
-            if (ProgramFileLoader.TryLoadBytes(_machine, bytes, address, address, out problem)) return true;
+            if (ProgramFileLoader.TryLoadBytes(_machine, bytes, address, address, out problem, program)) return true;
             problem = "Failed to load program: " + program + ". " + problem;
             return false;
         }

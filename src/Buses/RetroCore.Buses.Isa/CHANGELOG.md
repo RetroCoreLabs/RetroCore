@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The registers of the game port are shown with their names and bits by the Chip Inspector and the chip commands (2026-12-31).
+
 - The card, slot and board contracts, the three card attributes, jumper settings, the
   resources a card claims, the clash check (warnings only), the slots with their widths and
   shared interrupt lines, and the card catalogue.

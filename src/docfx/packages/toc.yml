@@ -619,6 +619,8 @@
     href: ../../UI/RetroCore.UI.TextOverlay/README.md
 - name: Guides
   items:
+  - name: A tour of RetroCore
+    href: ../../docs/Tour.md
   - name: Adding ROM files
     href: ../../docs/Adding_ROM_Files.md
   - name: The command window

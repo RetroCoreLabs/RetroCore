@@ -80,8 +80,9 @@ namespace RetroCore.Chips.Sun.Ethernet
         Manufacturer = "Sun Microsystems",
         PartNumber = "LANCE/OBIO",
         Year = 1986)]
-    [ChipRegisterMap(typeof(SunLanceRegister))]
-    public class SunLance : ChipBase, IMemoryDevice, IWakeableDevice
+    [ChipRegisterMap(typeof(SunLanceWideRegister), RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
+    [ChipIndirectRegisterMap(typeof(CSRAddress), RegisterWidthBytes = 2)]
+    public class SunLance : ChipBase, IMemoryDevice, IWakeableDevice, IIndirectRegisterFile
     {
         // ── State ──
         readonly Am7990Lance _lance;
@@ -248,6 +249,26 @@ namespace RetroCore.Chips.Sun.Ethernet
         /// The byte <see cref="ReadByte"/> would return.
         /// </returns>
         public byte PeekByte(uint address) => _lance.PeekByte(SwapLane(address));
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The low byte of <see cref="PeekIndirectRegister16"/>.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)PeekIndirectRegister16(channel, registerIndex);
+
+        /// <summary>
+        /// Reads a CSR of the Am7990 without going through its address port.
+        /// </summary>
+        /// <param name="channel">
+        /// Always 0.
+        /// </param>
+        /// <param name="registerIndex">
+        /// The CSR number.
+        /// </param>
+        /// <returns>
+        /// The value of the CSR.
+        /// </returns>
+        public ushort PeekIndirectRegister16(int channel, int registerIndex) => _lance.PeekIndirectRegister16(channel, registerIndex);
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value) => Write(address, value);

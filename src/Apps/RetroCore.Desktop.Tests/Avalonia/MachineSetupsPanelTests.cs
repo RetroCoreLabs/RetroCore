@@ -104,7 +104,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 Find<TextBox>(window, "setups-name").Text = "Everyday";
                 Click(window, "setups-rename");
 
-                Assert.That(panel.Lines, Is.EqualTo(new[] { "Everyday   (in use)" }));
+                Assert.That(panel.Lines, Is.EqualTo(new[] { "Everyday   (in use)" }), Find<TextBlock>(window, "setups-status").Text);
                 Assert.That(config.Machines.CurrentSetupName(C64), Is.EqualTo("Everyday"));
             }
             finally

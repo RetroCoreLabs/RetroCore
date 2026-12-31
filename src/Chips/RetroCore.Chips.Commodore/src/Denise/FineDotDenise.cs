@@ -66,6 +66,13 @@ namespace RetroCore.Chips.Commodore.Denise
             else _blankStop = value & 0xFF;
         }
 
+        private protected override ushort PeekWriteOnly(int offset)
+        {
+            if (offset == AmigaRegister.HBSTRT && !IsLate(offset)) return (ushort)_blankStart;
+            if (offset == AmigaRegister.HBSTOP && !IsLate(offset)) return (ushort)_blankStop;
+            return base.PeekWriteOnly(offset);
+        }
+
         // The registers are compared with the counter that DotOf gives, whose dots are DotOffset later (not in the
         // Commodore documents). The steps finer than a colour clock are left out.
         private protected override int RowStartClock => HasOwnBlank ? _blankStop + (DotOffset / 2) : base.RowStartClock;

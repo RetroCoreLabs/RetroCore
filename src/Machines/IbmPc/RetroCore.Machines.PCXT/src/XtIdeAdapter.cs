@@ -11,9 +11,9 @@ using RetroCore.Chips.Base;
 
 namespace RetroCore.Machines.PCXT
 {
-    // NOTE: no [ChipRegisterMap] here — the visible register surface of an XT-IDE
-    // card is the ATA task file, which is owned and described by the AtaBus this
-    // adapter fronts (the adapter is only the 8-bit ISA bridge to that bus).
+    // The visible register surface of an XT-IDE card is the ATA task file, which is owned
+    // by the AtaBus this adapter fronts (the adapter is only the 8-bit ISA bridge to that
+    // bus), and the two halves of the data word.
     /// <summary>
     /// 8-bit XT-IDE hard-disk host adapter. It bridges the 8-bit PC/XT ISA bus to a
     /// 16-bit <see cref="AtaBus"/> task file by mapping the ATA command-block
@@ -40,6 +40,7 @@ namespace RetroCore.Machines.PCXT
     /// - offsets 9-15 = unused mirror space, decoded but inert.
     /// </remarks>
     [Chip(0, Name = "XT-IDE", Description = "8-bit XT-IDE hard-disk host adapter over the ATA bus", Manufacturer = "(generic)", PartNumber = "XT-IDE", Year = 1987)]
+    [ChipRegisterMap(typeof(XtIdeRegister))]
     public sealed class XtIdeAdapter : ChipBase, IIODevice
     {
         // The ATA channel this adapter bridges to the 8-bit ISA bus.
@@ -118,7 +119,7 @@ namespace RetroCore.Machines.PCXT
             if (off == 0) return (byte)(_bus.PeekData() & 0xFF);
             if (off == 8) return _dataHighLatch;
             if (off == 7) return _bus.PeekRegister(AtaRegister.Status);   // status without acknowledging IRQ, and not reported as a bus read
-            if (off >= 1 && off <= 6) return _bus.ReadRegister((AtaRegister)off);
+            if (off >= 1 && off <= 6) return _bus.PeekRegister((AtaRegister)off);
             return 0xFF;
         }
 

@@ -159,8 +159,8 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         ///    The meaning of the Status bits is a function of the type of command previously executed.
         ///
         /// </summary>
-        [System.ComponentModel.Description("Status (read) / Command (write). Reading clears INTRQ. Status bit meaning depends on the last command type — see StatusForType1Commands / StatusForType23Commands.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
+        [System.ComponentModel.Description("Status (read) / Command (write); the read clears the interrupt request, and bits 6-1 mean one thing after a head movement command and another after a read or write")]
+        [ChipRegisterBits(typeof(Wd17xxStatusBits), Access = RegisterAccess.ReadHasSideEffects)]
         StatusCommandRegister = 0b00,
 
         /// <summary>
@@ -169,7 +169,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         /// It is incremented by one every time the head is stepped in (towards track 76)
         /// and decremented by one when the head is stepped out (towards trak 00).
         /// </summary>
-        [System.ComponentModel.Description("Track register — current head track number (incremented on step-in, decremented on step-out).")]
+        [System.ComponentModel.Description("Track: the track the head is over, counted up on a step in and down on a step out")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         TrackRegister = 0b01,
 
@@ -177,7 +177,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         /// Sector register (SR)
         /// This 8-bit register holds the address of the desired sector position.
         /// </summary>
-        [System.ComponentModel.Description("Sector register — address of the desired sector.")]
+        [System.ComponentModel.Description("Sector: the number of the sector to find")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         SectorRegister = 0b10,
 
@@ -185,7 +185,7 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         /// Data register
         /// This 8-bit register is used as a holding register during Disk Read and Write operations.
         /// </summary>
-        [System.ComponentModel.Description("Data register — holding register during Read/Write. Reading advances the transfer (FIFO-like).")]
+        [System.ComponentModel.Description("Data: the byte being read or written, and the target track of a Seek; the read clears the data request")]
         [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         DataRegister = 0b11
     }

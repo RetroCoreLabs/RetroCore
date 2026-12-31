@@ -225,20 +225,21 @@ namespace RetroCore.Commands.BuiltIn.Modules
                     if (table != null) ctx.Output.WriteTable(table);
                     currentBank = r.Bank;
                     if (r.Bank != null) ctx.Output.WriteLine("[" + r.Bank + "]");
-                    table = new TableModel(r.IsIndirect ? "Index" : "Offset", "Name", "Access", "Bits", "Description");
+                    table = new TableModel(r.IsIndirect ? "Index" : "Offset", "Name", "Access", "Bits", "Description", "Width");
                 }
 
                 string position = r.IsIndirect
                     ? r.Index.ToString(CultureInfo.InvariantCulture)
                     : NumericFormatter.Format(ctx, r.Offset, 0);
-                table.AddRow(position, r.Name, r.Access.ToString(), r.BitsEnum?.Name ?? string.Empty, r.Description);
+                table.AddRow(position, r.Name, r.Access.ToString(), r.BitsEnum?.Name ?? string.Empty, r.Description,
+                    r.WidthBytes.ToString(CultureInfo.InvariantCulture));
             }
             if (table != null) ctx.Output.WriteTable(table);
         }
 
         /// <summary>Read one register / port byte (debug-safe peek by default).</summary>
         [Command("chip.read",
-            Description = "Read one byte from a chip register (debug-safe peek by default; --live for the side-effecting read). Auto-decodes bits when [ChipRegisterBits] metadata is present.",
+            Description = "Read a chip register by name, at its full width, or one byte by offset (debug-safe peek by default; --live for the side-effecting read). Auto-decodes bits when [ChipRegisterBits] metadata is present.",
             DetailedHelp = "Default behavior calls IIODevice.PeekPort / IMemoryDevice.PeekByte so a status register isn't accidentally cleared. Pass --live to call the regular ReadPort/ReadByte and trigger the real-hardware side effects.\n\nWhen the register has [ChipRegisterBits(BitsEnum=...)] metadata, the byte value is decoded bit-by-bit using the standard [Description] attribute on each enum value.")]
         public void Read(
             [Arg(Name = "name", Description = "Chip name or #.")] string name,
@@ -251,6 +252,15 @@ namespace RetroCore.Commands.BuiltIn.Modules
             if (chip == null) return;
             string chipLabel = ChipRegisterInspection.DisplayName(chip);
 
+            // By name: the whole register, at its own width, from whichever map it stands in.
+            if (ChipRegisterInspection.TryResolveRegister(chip, register, out ChipRegisterDescriptor? named)
+                || ChipRegisterInspection.TryResolveWordPort(chip, register, out named))
+            {
+                ReadNamed(ctx, chip, chipLabel, named!, channel, live);
+                return;
+            }
+
+            // By number.
             // Register-pointer / address-latch chips (Z8530 SCC, AY-3-8910,
             // LANCE) can't be read by bus offset — route to the side-effect-free
             // indirect register file. chip.read adapts automatically; the user
@@ -262,7 +272,9 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
 
-            if (!ChipRegisterInspection.TryResolveOffset(chip, register, out ulong offset, out ChipRegisterBitsAttribute? bits, out string regLabel))
+            // A chip with word ports has no bytes to go to: its ports were all tried above.
+            if (ChipRegisterInspection.IsWordPort(chip, out _)
+                || !ChipRegisterInspection.TryResolveOffset(chip, register, out ulong offset, out ChipRegisterBitsAttribute? bits, out string regLabel))
             {
                 ctx.Output.WriteError("Cannot resolve '" + register + "' on " + chipLabel + ".");
                 return;
@@ -289,16 +301,25 @@ namespace RetroCore.Commands.BuiltIn.Modules
         }
 
         /// <summary>Write one register / port byte.</summary>
-        [Command("chip.write", Description = "Write one byte to a chip register (by name or #) or raw offset.")]
+        [Command("chip.write", Description = "Write a chip register by name, at its full width, or one byte at a raw offset.")]
         public void Write(
             [Arg(Name = "name", Description = "Chip name or #.")] string name,
             [Arg(Name = "register", Description = "Register name or raw offset.")] string register,
-            [Arg(Name = "value", Description = "Byte value (any radix prefix supported: 0x, 0o, 0b, plain decimal).")] string value,
+            [Arg(Name = "value", Description = "Value: up to the register's width by name, one byte by offset (any radix prefix supported: 0x, 0o, 0b, plain decimal).")] string value,
             ICommandContext ctx)
         {
             object? chip = ResolveChip(ctx, name);
             if (chip == null) return;
             string chipLabel = ChipRegisterInspection.DisplayName(chip);
+
+            // By name: one write of the register's own width.
+            if ((ChipRegisterInspection.TryResolveRegister(chip, register, out ChipRegisterDescriptor? named)
+                    || ChipRegisterInspection.TryResolveWordPort(chip, register, out named))
+                && !named!.IsIndirect)
+            {
+                WriteNamed(ctx, chip, chipLabel, named, value);
+                return;
+            }
 
             // Register-pointer chips can't be poked by offset — writing one of
             // their logical registers requires the chip's own pointer protocol
@@ -309,7 +330,9 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
 
-            if (!ChipRegisterInspection.TryResolveOffset(chip, register, out ulong offset, out ChipRegisterBitsAttribute? bits, out string regLabel))
+            // A chip with word ports has no bytes to go to: its ports were all tried above.
+            if (ChipRegisterInspection.IsWordPort(chip, out _)
+                || !ChipRegisterInspection.TryResolveOffset(chip, register, out ulong offset, out ChipRegisterBitsAttribute? bits, out string regLabel))
             {
                 ctx.Output.WriteError("Cannot resolve '" + register + "' on " + chipLabel + ".");
                 return;
@@ -342,6 +365,18 @@ namespace RetroCore.Commands.BuiltIn.Modules
             object? chip = ResolveChip(ctx, name);
             if (chip == null) return;
             string chipLabel = ChipRegisterInspection.DisplayName(chip);
+
+            if (ChipRegisterInspection.TryResolveRegister(chip, register, out ChipRegisterDescriptor? named)
+                || ChipRegisterInspection.TryResolveWordPort(chip, register, out named))
+            {
+                if (named!.BitsEnum == null)
+                {
+                    ctx.Output.WriteError(named.Name + " has no [ChipRegisterBits] decode metadata. Try chip.read for the raw value.");
+                    return;
+                }
+                ReadNamed(ctx, chip, chipLabel, named, channel, live);
+                return;
+            }
 
             // Adapt to register-pointer chips (same as chip.read).
             ChipIndirectRegisterMapAttribute? imap = ChipRegisterInspection.GetIndirectMap(chip);
@@ -383,19 +418,19 @@ namespace RetroCore.Commands.BuiltIn.Modules
             object? chip = ResolveChip(ctx, name);
             if (chip == null) return;
             string chipLabel = ChipRegisterInspection.DisplayName(chip);
-            if (!ChipRegisterInspection.TryResolveOffset(chip, register, out ulong _, out ChipRegisterBitsAttribute? bits, out string regLabel))
+            if (!ChipRegisterInspection.TryResolveRegister(chip, register, out ChipRegisterDescriptor? found))
             {
                 ctx.Output.WriteError("Cannot resolve register '" + register + "' on " + chipLabel + ".");
                 return;
             }
-            if (bits?.BitsEnum == null)
+            if (found!.BitsEnum == null)
             {
-                ctx.Output.WriteLine(regLabel + " has no [ChipRegisterBits] decode metadata.");
+                ctx.Output.WriteLine(found.Name + " has no [ChipRegisterBits] decode metadata.");
                 return;
             }
             TableModel table = new TableModel("Bit", "Name", "Description");
             // Value 0 — only the layout is wanted, not a reading, so the chip is never touched.
-            ChipBitDecode[] decoded = ChipRegisterInspection.DecodeBits(0, bits.BitsEnum);
+            ChipBitDecode[] decoded = ChipRegisterInspection.DecodeBits(0, found.BitsEnum);
             for (int i = 0; i < decoded.Length; i++)
             {
                 table.AddRow(BitLabel(decoded[i]), decoded[i].Name, decoded[i].Description);
@@ -455,13 +490,144 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 {
                     // Always peek — even ReadHasSideEffects registers are safe to peek
                     // because the chip overrides Peek to return state without mutating.
-                    byte v = ChipRegisterInspection.PeekByte(chip, r.Offset);
-                    val = NumericFormatter.FormatByte(ctx, v);
-                    note = r.ReadHasSideEffects ? "side-effecting (peek used)" : string.Empty;
+                    if (ChipRegisterInspection.TryReadRegister(chip, r, 0, live: false, out ulong v, out string? reason))
+                    {
+                        val = FormatValue(ctx, r, v);
+                        note = r.ReadHasSideEffects ? "side-effecting (peek used)" : string.Empty;
+                    }
+                    else
+                    {
+                        val = "not known";
+                        note = reason ?? string.Empty;
+                    }
                 }
                 table.AddRow(NumericFormatter.Format(ctx, r.Offset, 0), r.Name, val, note);
             }
             if (table != null) ctx.Output.WriteTable(table);
+
+            // A chip can have both kinds of map: its bus window, and the registers behind it.
+            if (imap != null && chip is IIndirectRegisterFile behind)
+            {
+                ctx.Output.WriteLine("[" + (imap.RegionName ?? imap.RegisterEnum.Name) + "]");
+                DumpIndirect(ctx, chip, registers, behind);
+            }
+        }
+
+        /// <summary>
+        /// Reads a register found by name and prints it at its own width, with its bits.
+        /// </summary>
+        /// <param name="ctx">
+        /// Context.
+        /// </param>
+        /// <param name="chip">
+        /// The chip.
+        /// </param>
+        /// <param name="chipLabel">
+        /// Its name.
+        /// </param>
+        /// <param name="register">
+        /// The register.
+        /// </param>
+        /// <param name="channel">
+        /// Channel for a register-pointer chip.
+        /// </param>
+        /// <param name="live">
+        /// True for the real read, with its side effects.
+        /// </param>
+        private static void ReadNamed(ICommandContext ctx, object chip, string chipLabel, ChipRegisterDescriptor register, int channel, bool live)
+        {
+            if (!register.IsReadable)
+            {
+                ctx.Output.WriteError(register.Name + " is write-only.");
+                return;
+            }
+            if (register.IsIndirect && (channel < 0 || channel >= register.ChannelCount))
+            {
+                ctx.Output.WriteError("Channel " + channel.ToString(CultureInfo.InvariantCulture) + " out of range — " + chipLabel + " has " + register.ChannelCount.ToString(CultureInfo.InvariantCulture) + " channel(s).");
+                return;
+            }
+
+            string place = chipLabel + (register.IsIndirect && register.ChannelCount > 1 ? " ch" + channel.ToString(CultureInfo.InvariantCulture) : string.Empty)
+                + "." + register.Name;
+            if (!ChipRegisterInspection.TryReadRegister(chip, register, channel, live, out ulong value, out string? reason))
+            {
+                ctx.Output.WriteLine(place + " is not known now: " + reason);
+                return;
+            }
+
+            string accessKind = register.IsIndirect ? "[indirect peek]" : live ? "[live read]" : "[peek]";
+            ctx.Output.WriteLine(place + " = " + FormatValue(ctx, register, value) + "  " + accessKind);
+
+            // Auto-decode bits when metadata is present so the user gets the
+            // human-readable meaning without having to run chip.decode
+            // separately. Skipped silently when there's no BitsEnum — the
+            // raw value is still useful on its own.
+            if (register.BitsEnum != null) EmitBitDecode(ctx, value, register.BitsEnum);
+        }
+
+        /// <summary>
+        /// Writes a register found by name, whole.
+        /// </summary>
+        /// <param name="ctx">
+        /// Context.
+        /// </param>
+        /// <param name="chip">
+        /// The chip.
+        /// </param>
+        /// <param name="chipLabel">
+        /// Its name.
+        /// </param>
+        /// <param name="register">
+        /// The register.
+        /// </param>
+        /// <param name="value">
+        /// The value as typed.
+        /// </param>
+        private static void WriteNamed(ICommandContext ctx, object chip, string chipLabel, ChipRegisterDescriptor register, string value)
+        {
+            if (!register.IsWritable)
+            {
+                ctx.Output.WriteError(register.Name + " is read-only.");
+                return;
+            }
+            if (!ChipRegisterInspection.TryParseNumber(value, out ulong v))
+            {
+                ctx.Output.WriteError("Cannot parse value '" + value + "'.");
+                return;
+            }
+            if (!ChipRegisterInspection.FitsIn(register, v))
+            {
+                ctx.Output.WriteError("Value '" + value + "' is too large: " + register.Name + " is "
+                    + (register.WidthBytes * 8).ToString(CultureInfo.InvariantCulture) + " bits wide.");
+                return;
+            }
+            ChipRegisterInspection.WriteRegister(chip, register, v);
+            ctx.Output.WriteLine(chipLabel + "." + register.Name + " <- " + FormatValue(ctx, register, v));
+        }
+
+        /// <summary>
+        /// Formats a register value with the number of digits of its width.
+        /// </summary>
+        /// <param name="ctx">
+        /// Context, for the number base.
+        /// </param>
+        /// <param name="register">
+        /// The register.
+        /// </param>
+        /// <param name="value">
+        /// The value.
+        /// </param>
+        /// <returns>
+        /// The text.
+        /// </returns>
+        private static string FormatValue(ICommandContext ctx, ChipRegisterDescriptor register, ulong value)
+        {
+            switch (register.WidthBytes)
+            {
+                case 1: return NumericFormatter.FormatByte(ctx, (byte)value);
+                case 2: return NumericFormatter.FormatWord(ctx, (ushort)value);
+                default: return NumericFormatter.FormatDWord(ctx, (uint)value);
+            }
         }
 
         /// <summary>Print one decoded register as a Bit / Name / Value / Description table.</summary>
@@ -510,36 +676,51 @@ namespace RetroCore.Commands.BuiltIn.Modules
             }
 
             string chanLabel = map.ChannelCount > 1 ? " ch" + channel.ToString(CultureInfo.InvariantCulture) : string.Empty;
-            if (map.RegisterWidthBytes >= 2)
+            ulong value;
+            try
             {
-                ushort word = file.PeekIndirectRegister16(channel, index);
-                ctx.Output.WriteLine(chipLabel + chanLabel + "." + regLabel + " = " + NumericFormatter.FormatWord(ctx, word) + "  [indirect peek]");
-                if (bits?.BitsEnum != null) EmitBitDecode(ctx, word, bits.BitsEnum);
+                value = ChipRegisterInspection.PeekIndirect(file, channel, index, map.RegisterWidthBytes);
             }
-            else
+            catch (NotSupportedException ex)
             {
-                byte value = file.PeekIndirectRegister(channel, index);
-                ctx.Output.WriteLine(chipLabel + chanLabel + "." + regLabel + " = " + NumericFormatter.FormatByte(ctx, value) + "  [indirect peek]");
-                if (bits?.BitsEnum != null) EmitBitDecode(ctx, value, bits.BitsEnum);
+                ctx.Output.WriteLine(chipLabel + chanLabel + "." + regLabel + " is not known now: " + ex.Message);
+                return;
             }
+            string text = map.RegisterWidthBytes == 4 ? NumericFormatter.FormatDWord(ctx, (uint)value)
+                : map.RegisterWidthBytes == 2 ? NumericFormatter.FormatWord(ctx, (ushort)value)
+                : NumericFormatter.FormatByte(ctx, (byte)value);
+            ctx.Output.WriteLine(chipLabel + chanLabel + "." + regLabel + " = " + text + "  [indirect peek]");
+            if (bits?.BitsEnum != null) EmitBitDecode(ctx, value, bits.BitsEnum);
         }
 
         /// <summary>Dump every logical register of a register-pointer chip, per channel (all peeks).</summary>
         private static void DumpIndirect(ICommandContext ctx, object chip, ChipRegisterDescriptor[] registers, IIndirectRegisterFile file)
         {
             TableModel table = new TableModel("Ch", "Index", "Name", "Value", "Notes");
-            int channels = registers.Length > 0 ? registers[0].ChannelCount : 1;
+            int channels = 1;
+            for (int i = 0; i < registers.Length; i++)
+            {
+                if (registers[i].ChannelCount > channels) channels = registers[i].ChannelCount;
+            }
             for (int ch = 0; ch < channels; ch++)
             {
                 for (int i = 0; i < registers.Length; i++)
                 {
                     ChipRegisterDescriptor r = registers[i];
                     if (!r.IsIndirect) continue;
-                    ulong value = ChipRegisterInspection.ReadRegister(chip, r, ch, live: false);
-                    string val = r.WidthBytes >= 2
-                        ? NumericFormatter.FormatWord(ctx, (ushort)value)
-                        : NumericFormatter.FormatByte(ctx, (byte)value);
-                    string note = r.ReadHasSideEffects ? "side-effecting (peek used)" : string.Empty;
+                    string val;
+                    string note;
+                    if (!r.IsReadable) { val = "—"; note = "write-only"; }
+                    else if (ChipRegisterInspection.TryReadRegister(chip, r, ch, live: false, out ulong value, out string? reason))
+                    {
+                        val = FormatValue(ctx, r, value);
+                        note = r.ReadHasSideEffects ? "side-effecting (peek used)" : string.Empty;
+                    }
+                    else
+                    {
+                        val = "not known";
+                        note = reason ?? string.Empty;
+                    }
                     table.AddRow(ch.ToString(CultureInfo.InvariantCulture), r.Index.ToString(CultureInfo.InvariantCulture), r.Name, val, note);
                 }
             }

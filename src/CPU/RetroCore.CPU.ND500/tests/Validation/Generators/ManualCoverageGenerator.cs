@@ -483,9 +483,13 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             Add("ZSet_NotTaken", 5, Z, false);
             Add("KSet_NotTaken", 8, K, false);
             Add("CClear_Taken", 6, S | Z, true);
-            list.Add(TrapCase(Case(v, "IfNotStGo_Bit30_Illegal", "if-stgo $30, $10",
+            // "the jump is performed if <rel> is -ST": the jump comes before the trap (ND-500 microprogram 002232B, 002240B).
+            ComprehensiveTestScenario illegal = TrapCase(Case(v, "IfNotStGo_Bit30_Illegal", "if-stgo $30, $10",
                 new Dictionary<string, uint> { ["st"] = 0 }, new Dictionary<string, uint>()),
-                TrapType.IllegalOperandValue, 1UL << 16));
+                TrapType.IllegalOperandValue, 1UL << 16);
+            illegal.ExpectedRegisters["pc"] = DefaultPC + 10;
+            illegal.Tags.Add("taken");
+            list.Add(illegal);
             return list;
         }
 
@@ -992,7 +996,9 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
         /// 6.3: a bit set in OTE means this domain's handler is called. 6.4: THA points at the
         /// start address vector, "the Nth element ... the routine to handle the Nth trap
         /// condition", and the local data field follows its 64 words. 13.10 figure 41: B = THA +
-        /// 400B, B.PREVB = 0, B.RETA = 0, B.SP = B + the first ENTT operand (also loaded into L),
+        /// 400B, B.PREVB = 0, B.RETA = 0 (also loaded into L: the arrow of the figure starts there, and
+        /// both microprograms clear L with the word that writes the 0, ND-500 011703B and ND-5000 014053B),
+        /// B.SP = B + the first ENTT operand,
         /// B.20B = N = 62B, arg1 = trapping P, then the register block in table 5 order (P L B R
         /// I1-I4 A1-A4 E1-E4 ...); TOS = B + the second operand. 6.4: the saved P equals trapping P
         /// for a trap handled before or during the instruction and points at the next instruction
@@ -1042,7 +1048,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
                 sc.ExpectedRegisters.Clear();
                 sc.ExpectedRegisters["pc"] = Handler + (uint)entt.Length;
                 sc.ExpectedRegisters["b"] = Frame;
-                sc.ExpectedRegisters["l"] = Frame + MainDemand;
+                sc.ExpectedRegisters["l"] = 0;
                 sc.ExpectedRegisters["tos"] = Frame + TotalDemand;
                 sc.ExpectedRegisters["ote1"] = 0;
                 sc.ExpectedRegisters["ote2"] = 0;

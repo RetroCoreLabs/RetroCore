@@ -49,6 +49,14 @@ namespace RetroCore.Desktop.Tests
         /// <summary>Wall-clock budget per machine. The Mac IIci genuinely needs ~16 s to draw.</summary>
         private const int BudgetMilliseconds = 90000;
 
+        // A machine slower than the real one on this PC gets the same patience in its own time: the
+        // watch goes on past the budget until the machine has lived this long. The OpenBIOS Sun-4m
+        // draws its first pixel at 6.9 s of its time, after 587 million instructions.
+        private const long MachineMilliseconds = 10000;
+
+        // The machine's time must move on; when it stands still this long, the machine hangs.
+        private const long StandstillMilliseconds = 30000;
+
         /// <summary>How long a machine must have been running before a frame is allowed to count.</summary>
         /// <remarks>
         /// The very first published frame can be power-on RAM garbage, which is structured enough
@@ -215,6 +223,9 @@ namespace RetroCore.Desktop.Tests
             /// <summary>Instructions the CPU retired while the machine was watched.</summary>
             public long Instructions;
 
+            /// <summary>Whether the machine answered when it was asked for that number.</summary>
+            public bool Answered;
+
             /// <summary>Whether a frame carrying real content arrived, or the picture moved.</summary>
             public bool Content;
 
@@ -229,6 +240,14 @@ namespace RetroCore.Desktop.Tests
 
             /// <summary>Milliseconds until the first lit frame.</summary>
             public long Milliseconds;
+        }
+
+        // How long the machine has lived in its own time; 0 for one without a scheduler. Read while it
+        // runs: a value of a moment ago will do.
+        private static long MachineTimeMilliseconds(RetroCoreHost host)
+        {
+            RetroCore.Machines.Base.Scheduler.DeviceScheduler? scheduler = host.Engine.CurrentMachine?.DeviceScheduler;
+            return scheduler == null ? 0 : scheduler.CurrentTime.Nanoseconds / 1_000_000;
         }
 
         /// <summary>Start a machine through the Avalonia host and watch for a lit frame.</summary>
@@ -267,11 +286,21 @@ namespace RetroCore.Desktop.Tests
                 Stopwatch clock = Stopwatch.StartNew();
 
                 // Previous frame's fingerprint, for spotting a picture that MOVES. -1 = none yet.
-                int previousLit = -1;
                 int previousNonModal = -1;
 
-                while (clock.ElapsedMilliseconds < budgetMilliseconds)
+                long machineMs = 0;
+                long movedAt = 0;
+
+                while (clock.ElapsedMilliseconds < budgetMilliseconds
+                    || (machineMs < MachineMilliseconds && clock.ElapsedMilliseconds - movedAt < StandstillMilliseconds))
                 {
+                    long nowMs = MachineTimeMilliseconds(host);
+                    if (nowMs != machineMs)
+                    {
+                        machineMs = nowMs;
+                        movedAt = clock.ElapsedMilliseconds;
+                    }
+
                     if (host.Engine.Frames.TryConsume(out uint[]? buffer, out int w, out int h)
                         && buffer != null)
                     {
@@ -301,11 +330,13 @@ namespace RetroCore.Desktop.Tests
                         // of EIGHT pixels, alternating on and off for as long as you watch
                         // (measured 2026-09-05). Judged on size that working terminal fails;
                         // judged on movement it passes, which is the right answer.
-                        if (previousLit >= 0 && (lit != previousLit || nonModal != previousNonModal))
+                        // Movement is something that comes or goes ON the background. A whole screen
+                        // that turns from black to one other colour is not: the Sun-4m does that some
+                        // seconds before its first letter (measured 2026-12-31).
+                        if (previousNonModal >= 0 && nonModal != previousNonModal)
                         {
                             result.Changed = true;
                         }
-                        previousLit = lit;
                         previousNonModal = nonModal;
 
                         // A screen that is entirely lit is exactly as meaningless as one that is
@@ -327,12 +358,14 @@ namespace RetroCore.Desktop.Tests
 
                 // How much did the CPU actually DO? A frozen power-on pattern can carry plenty of
                 // pixels, so pixel content alone cannot tell a booting machine from one that
-                // never executed a single instruction.
-                host.Engine.TryInvoke(() =>
+                // never executed a single instruction. The machine answers between two slices of its
+                // work, and on a busy PC one slice of a slow machine takes longer than half a second;
+                // no answer is not the same as no instructions, so it is kept apart.
+                result.Answered = host.Engine.TryInvoke(() =>
                 {
                     RetroCore.Machines.Base.MachineBase? m = host.Engine.CurrentMachine;
                     if (m != null && m.Cpu != null) result.Instructions = m.Cpu.TotalInstructionsExecuted;
-                }, 500);
+                }, (int)StandstillMilliseconds);
 
                 result.Notice = host.Engine.HasNotice;
                 result.NoticeText = host.Engine.NoticeText;
@@ -371,7 +404,7 @@ namespace RetroCore.Desktop.Tests
 
             Assert.That(o.Lit, Is.GreaterThan(-1),
                 machineId + " published NO frame at all through the Avalonia host in "
-                + BudgetMilliseconds + " ms." + Environment.NewLine + "Known: " + known
+                + BudgetMilliseconds + " ms and " + MachineMilliseconds + " ms of its own time." + Environment.NewLine + "Known: " + known
                 + Environment.NewLine + "Host output: " + o.Output);
 
             // A picture is not enough on its own: the machine has to have RUN.
@@ -389,6 +422,8 @@ namespace RetroCore.Desktop.Tests
             // came out False once and True the next time, so the gate's verdict on a machine that
             // never executes was decided by a coin toss. An escape hatch that a dead machine can
             // take at random is worse than no check.
+            Assert.That(o.Answered, Is.True,
+                machineId + " did not answer within " + StandstillMilliseconds + " ms when asked how many instructions it ran.");
             Assert.That(o.Instructions, Is.GreaterThan(0),
                 machineId + " published a picture but never executed a single instruction. What is "
                 + "on screen is power-on state, not a machine running."
@@ -396,7 +431,7 @@ namespace RetroCore.Desktop.Tests
 
             Assert.That(o.Content, Is.True,
                 machineId + " never produced a frame with real content through the Avalonia host in "
-                + BudgetMilliseconds + " ms. The picture never moved, and the best frame had "
+                + BudgetMilliseconds + " ms and " + MachineMilliseconds + " ms of its own time. The picture never moved, and the best frame had "
                 + o.NonModal + " pixels differing from its dominant colour "
                 + "(lit " + o.Lit + "/" + o.Pixels + ", " + ratio + ") — fewer than the "
                 + MinNonModalPixels + " required, so the screen is a uniform field: the video "
@@ -745,9 +780,9 @@ namespace RetroCore.Desktop.Tests
         public void Sun4m_DrawsThroughTheAvaloniaHost()
         {
             AssertDraws("sun4m",
-                "KNOWN BLOCKED: this entry runs OpenBIOS, which draws only when the cgthree FCode ROM "
-                + "(QEMU,cgthree.bin in the Fcode folder) is there; without it the console is ttya and "
-                + "the frames stay black.");
+                "Draws the OpenBIOS banner at about 7 s of the machine's time, measured 2026-12-31. It "
+                + "needs the cgthree FCode ROM (QEMU,cgthree.bin in the Fcode folder); without it the "
+                + "console is ttya and the frames stay black.");
         }
 
         [Test]

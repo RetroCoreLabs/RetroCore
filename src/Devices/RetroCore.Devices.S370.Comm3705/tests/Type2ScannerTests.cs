@@ -143,6 +143,33 @@ namespace RetroCore.Devices.S370.Comm3705.Tests
             Assert.That(Requested, Is.False);
         }
 
+        /// <summary>A look at X'40' in level 2 leaves the priority register taken; the program's own read frees it.</summary>
+        [Test]
+        public void A_look_at_the_registers_frees_nothing_and_moves_no_time()
+        {
+            Start("line 021\n");
+            Out(0x41, 0x0024);
+            Out(0x42, 0x0003);
+            Out(0x40, 0x021 << 1);
+            Out(0x47, 0x0004);
+            Run(1);
+            Type2Scanner scanner = _rig.Controller.Scanner!;
+            ((IIbm3705LevelTwoAdapters)_rig.Controller.Cpu.Adapters!).EnterLevelTwo();
+            _rig.Controller.Cpu.Registers.State.Level = 2;
+            long next = scanner.NextEvent;
+            for (int i = 0; i < 3; i++)
+            {
+                for (int register = 0x40; register <= 0x47; register++) scanner.PeekIndirectRegister16(0, register);
+                Assert.That(scanner.PeekIndirectRegister16(0, 0x40), Is.EqualTo(0x0842), "look " + i);
+                Assert.That(scanner.PeekIndirectRegister16(0, 0x41), Is.EqualTo(0x0024), "look " + i);
+                Assert.That(scanner.PeekIndirectRegister16(0, 0x42), Is.EqualTo(0x0003), "look " + i);
+            }
+            Assert.That(scanner.NextEvent, Is.EqualTo(next));
+            Assert.That(Requested, Is.True, "the priority register is still taken");
+            Assert.That(In(0x40, 2), Is.EqualTo(0x0842), "the program's read");
+            Assert.That(Requested, Is.False, "frees it");
+        }
+
         [Test]
         public void A_request_whose_register_is_taken_waits_in_the_control_word()
         {

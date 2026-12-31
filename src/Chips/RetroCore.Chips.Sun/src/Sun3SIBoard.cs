@@ -489,10 +489,12 @@ namespace RetroCore.Chips.Sun.SCSI
     // 0x1A-0x21 mean different things on each variant, so those rows sit in
     // their own named banks rather than pretending one layout fits both.
     [ChipRegisterMap(typeof(RetroCore.Chips.Ncr.SCSI.NCR5380.Ncr5380Register), RegionName = "NCR 5380")]
-    [ChipRegisterMap(typeof(Sun3SIRegister), RegionName = "SI board (both variants)")]
-    [ChipRegisterMap(typeof(Sun3SIOnboardRegister), RegionName = "Onboard only (Sun-3/50, Sun-3/60)")]
-    [ChipRegisterMap(typeof(Sun3SIVmeRegister), RegionName = "VME only (Sun-3 Carrera)")]
-    public class Sun3SIBoard : ChipBase, IWakeableDevice, IMemoryDevice, ISCSIHostAdapter, IStorageCallbackReceiver
+    [ChipRegisterMap(typeof(Sun3SIWideRegister), RegionName = "SI board (both variants)", RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
+    [ChipRegisterMap(typeof(Sun3SIOnboardWideRegister), RegionName = OnboardRegion, RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
+    [ChipRegisterMap(typeof(Sun3SIVmeWideRegister), RegionName = VmeRegion, RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
+    // The registers inside the Am9516, which the onboard board reaches through its pointer and data ports.
+    [ChipIndirectRegisterMap(typeof(Am9516Register), RegisterWidthBytes = 2, RegionName = UdcRegion)]
+    public class Sun3SIBoard : ChipBase, IWakeableDevice, IMemoryDevice, ISCSIHostAdapter, IStorageCallbackReceiver, IIndirectRegisterFile, IRegisterRegionFilter
     {
         // ── Board type ──
         /// <summary>Sun-3 SI board variant — selects register layout and DMA model.</summary>
@@ -503,6 +505,11 @@ namespace RetroCore.Chips.Sun.SCSI
             /// <summary>Sun-3 Carrera VME SCSI at VME 0xFF200000 — built-in DMA registers.</summary>
             VME,
         }
+
+        // ── Names of the register maps that only one variant has ──
+        const string OnboardRegion = "Onboard only (Sun-3/50, Sun-3/60)";
+        const string VmeRegion = "VME only (Sun-3 Carrera)";
+        const string UdcRegion = "Am9516 (onboard only)";
 
         // ── CSR bit masks ──
         const ushort CSR_RESET_CONTROLLER = 0x0001;
@@ -599,7 +606,7 @@ namespace RetroCore.Chips.Sun.SCSI
         // The PROM programs DMA via indirect access: write register address to
         // offset 0x12, then write/read data through offset 0x10.
         // Registers used by PROM: 0x22=addr_lo, 0x26=addr_hi, 0x38=word_count
-        readonly ushort[] _udcRegs = new ushort[64]; // 64 indirect registers
+        readonly ushort[] _udcRegs = new ushort[128]; // by register number: the pointer holds bits 6 to 1, the highest register is 0x5A
         bool _udcMasterEnabled;
 
         /// <summary>Raised when the board's host-side IRQ output changes state.</summary>
@@ -782,6 +789,35 @@ namespace RetroCore.Chips.Sun.SCSI
         // ══════════════════════════════════════════════════════════════════
         //  IMemoryDevice — register read/write
         // ══════════════════════════════════════════════════════════════════
+
+        /// <inheritdoc/>
+        public bool HasRegisterRegion(string? regionName) => regionName switch
+        {
+            OnboardRegion or UdcRegion => _boardType == SIBoardType.Onboard,
+            VmeRegion => _boardType == SIBoardType.VME,
+            _ => true,
+        };
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The low byte of <see cref="PeekIndirectRegister16"/>.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)PeekIndirectRegister16(channel, registerIndex);
+
+        /// <summary>
+        /// Reads a register of the Am9516 on the onboard board, without going through its pointer.
+        /// </summary>
+        /// <param name="channel">
+        /// Always 0: the register numbers of <see cref="Am9516Register"/> hold the channel.
+        /// </param>
+        /// <param name="registerIndex">
+        /// The register number.
+        /// </param>
+        /// <returns>
+        /// The word last written to the register.
+        /// </returns>
+        public ushort PeekIndirectRegister16(int channel, int registerIndex)
+            => (uint)registerIndex < (uint)_udcRegs.Length ? _udcRegs[registerIndex] : (ushort)0;
 
         /// <inheritdoc/>
         public byte ReadByte(uint address)
@@ -1025,7 +1061,7 @@ namespace RetroCore.Chips.Sun.SCSI
                     // Store to indirect register file.
                     // PROM writes 16-bit value to UDC address port: register number is in LOW byte.
                     // e.g., move.w #0x0026, (0x12,A5) → _udcAddr = 0x0026 → regIdx = 0x26
-                    byte regIdx = (byte)(_udcAddr & 0x3F);
+                    byte regIdx = (byte)(_udcAddr & 0x7F);
                     _udcRegs[regIdx] = _udcData;
                     Logger.Log($"[SI UDC] Write reg 0x{regIdx:X2} = 0x{_udcData:X4} (addr port=0x{_udcAddr:X4})",
                         Logger.LogLevel.Device);

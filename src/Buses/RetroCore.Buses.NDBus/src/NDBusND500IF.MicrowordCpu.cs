@@ -34,8 +34,8 @@ namespace RetroCore.Buses.NDBus
         /// <c>CpuND500UC</c> (loaded with its control-store image) behind this
         /// 3022. The adapter implements the engine's TAG-OUT dataway against
         /// this card's real MAR/STATUS/CONTROL + ND-100 memory path, and the
-        /// activate (LCON5 bit 2) runs the real microcode SYNCHRONOUSLY on the
-        /// IOX thread - the ND500 shape (see AttachRealCpu's remarks).
+        /// activate (LCON5 bit 2) wakes the real microcode, which runs in the
+        /// clocks of the card (<see cref="Clock()"/>).
         /// MCLR5 / programmed clear / RETG5 micro-start rerun the init path.
         /// </summary>
         /// <param name="cpu">The microword engine (control store loaded).</param>
@@ -64,6 +64,47 @@ namespace RetroCore.Buses.NDBus
                 microwordAdapter.MicroStart();
             }
             return microwordAdapter;
+        }
+
+        private const int NanosecondsPer20Ms = 20_000_000;
+
+        private int _clockRemainder;    // of the division by the clocks in 20 ms
+
+        /// <summary>
+        /// One clock of the card. The microcode CPU, when it runs, gets the time that the clock stands for.
+        /// </summary>
+        /// <remarks>
+        /// <para>The CPU has its own clock and works beside the ND-100. Here both share one thread, so the ND-100 does one instruction, and
+        /// then the CPU does the words that fit in the time of that instruction.</para>
+        /// <para>The host time that the CPU takes is hidden from a real-time clock that follows the host
+        /// (<see cref="PauseHostClock"/>): on the original machine it is no time of the ND-100.</para>
+        /// </remarks>
+        public override void Clock()
+        {
+            base.Clock();
+            if (microwordAdapter == null || !microwordAdapter.Running || MicrowordClockStopped)
+            {
+                return;
+            }
+
+            int time = NanosecondsPer20Ms + _clockRemainder;
+            _clockRemainder = time % NDBusRTC.TicksPer20Ms;
+            PauseHostClock?.Invoke();
+            try
+            {
+                microwordAdapter.GiveTime(time / NDBusRTC.TicksPer20Ms);
+            }
+            catch (Exception ex)
+            {
+                // Something the CPU does not have yet. It must not stop the ND-100: the CPU stands where it was, and the trace says why.
+                microwordAdapter.Running = false;
+                Trace3022($"  MICROWORD CPU THREW: {ex.GetType().Name}: {ex.Message} " +
+                          $"(engine parked at Mpc={Convert.ToString(microwordAdapter.Cpu.State.Mpc, 8)}B)");
+            }
+            finally
+            {
+                ResumeHostClock?.Invoke();
+            }
         }
 
         // ── milestone 16 gate 1: make SINTRAN's own CS load reach the engine ──
@@ -249,7 +290,7 @@ namespace RetroCore.Buses.NDBus
 
         // These expose the 3022's registers to the adapter's TAG-OUT strobes
         // with the CARVED semantics (ND500-5015-MICROCODE-INTEGRATION.md §3).
-        // All run on the IOX thread (the synchronous clocking model); STATUS
+        // All run on the thread of the ND-100 (IOX and Clock); STATUS
         // mutations still take _statusLock because the M1 async stop path of
         // the servicer world shares the same register (R2-1).
 
@@ -291,11 +332,20 @@ namespace RetroCore.Buses.NDBus
         /// <summary>
         /// TAG 5 reset-activate: drop the CONTROL activate condition ONLY (the
         /// 2026-08-11 carve - the interface lock is NOT touched; it drops via
-        /// TERM5/UNLC5 or the terminate/power-fail UNLOCK discrete).
+        /// TERM5/UNLC5 or <see cref="MicrowordUnlock"/>).
         /// </summary>
         internal void MicrowordResetActivate()
         {
             controlRegister &= ~ControlWordBits.ActivateND500Operation;
+        }
+
+        /// <summary>
+        /// The pulse UNLOCK from the ND-500: it clears the flip-flop LOCKED and nothing else (3022 sheet 3, 18A), and gives no interrupt
+        /// (sheet 4, 23G).
+        /// </summary>
+        internal void MicrowordUnlock()
+        {
+            ClearStatusBits(StatusRegisterBits.InterfaceLocked);
         }
 
         /// <summary>

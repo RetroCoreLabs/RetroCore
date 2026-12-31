@@ -6,6 +6,8 @@
 //
 
 using System;
+using System.Collections.Generic;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Scheduling;
 
 namespace RetroCore.Chips.Apple.ADB
@@ -34,7 +36,7 @@ namespace RetroCore.Chips.Apple.ADB
     /// 921.6 kHz (a 3.6864 MHz crystal divided by four), and each firing advances the firmware by
     /// about one instruction, the same cadence as the silicon.
     /// </remarks>
-    public sealed class AppleADBModemScheduler : ISchedulableDevice
+    public sealed class AppleADBModemScheduler : ISchedulableDevice, IChipHost
     {
         private readonly AdbModemAccessor _modem;
 
@@ -54,6 +56,11 @@ namespace RetroCore.Chips.Apple.ADB
         {
             _modem = modem ?? throw new ArgumentNullException(nameof(modem));
         }
+
+        /// <summary>
+        /// The devices behind the transceiver: the keyboard and the mouse, whose registers are on the ADB bus.
+        /// </summary>
+        public IReadOnlyList<object> ChipsOnBoard => new object[] { _modem().Bus };
 
         /// <inheritdoc/>
         public void Clock(in SchedulerTick tick)

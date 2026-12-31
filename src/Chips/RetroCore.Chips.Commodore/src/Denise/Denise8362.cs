@@ -24,6 +24,7 @@ namespace RetroCore.Chips.Commodore.Denise
         Manufacturer = "Commodore",
         PartNumber = "8362",
         Year = 1985)]
+    [ChipIndirectRegisterMap(typeof(DeniseRegister), RegisterWidthBytes = 2)]
     public sealed class Denise8362 : TwelveBitDenise
     {
         /// <summary>

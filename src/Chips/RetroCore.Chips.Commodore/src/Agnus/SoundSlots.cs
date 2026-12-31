@@ -76,6 +76,15 @@ namespace RetroCore.Chips.Commodore.Agnus
             return true;
         }
 
+        // The start of a channel's samples, which no program can read. True for the registers of this unit.
+        public bool PeekRegister(int offset, out uint value)
+        {
+            value = 0;
+            if (offset < AmigaRegister.AUD0LCH || offset > AmigaRegister.AUD3DAT || (offset & 0xF) != 0) return false;
+            value = _locations[(offset - AmigaRegister.AUD0LCH) >> 4];
+            return true;
+        }
+
         // True when the register belongs to this unit.
         public bool WriteRegister(int offset, ushort value)
         {

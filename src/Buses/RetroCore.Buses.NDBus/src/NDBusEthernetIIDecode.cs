@@ -30,17 +30,26 @@ namespace RetroCore.Buses.NDBus
     [Flags]
     public enum EthStatusReg : ushort
     {
+        [System.ComponentModel.Browsable(false)]
         None = 0,
         /// <summary>0x0001 - interrupt enabled onto the ND-100 bus (echoes CONTROL bit 0 / RIE).</summary>
+        [System.ComponentModel.Description("Bit 0: interrupt to the ND-100 enabled")]
         IntEnabledOntoBus = 1 << 0,
         /// <summary>0x0004 - INTERRUPT SET FOR ND-100 ON LEVEL 12 (the SCIP/INT12 "ready" latch).</summary>
+        [System.ComponentModel.Description("Bit 2: interrupt set for the ND-100 on level 12")]
         Int12Set = 1 << 2,
         /// <summary>0x0010 - 68000 reset active.</summary>
+        [System.ComponentModel.Description("Bit 4: the 68000 is held in reset")]
         ResetActive = 1 << 4,
         /// <summary>0x0020 - 68000 halted.</summary>
+        [System.ComponentModel.Description("Bit 5: the 68000 is halted")]
         Halt = 1 << 5,
         /// <summary>0x0040 - memory is 512KB (ALWAYS 0 in this implementation).</summary>
+        [System.ComponentModel.Description("Bit 6: the card has 512 kilobytes of memory")]
         Mem512K = 1 << 6,
+        /// <summary>0xFF00 - the bank number. A field for the chip tools, not a flag.</summary>
+        [System.ComponentModel.Description("Bits 8 to 15: bank number of the card in ND-100 memory")]
+        BankNumber = 255 << 8,
     }
 
     /// <summary>
@@ -50,20 +59,28 @@ namespace RetroCore.Buses.NDBus
     [Flags]
     public enum EthControlWord : ushort
     {
+        [System.ComponentModel.Browsable(false)]
         None = 0,
         /// <summary>0x0001 - enable SCIP interrupt (RIE); gates delivery of a pending SCIP -> INT12.</summary>
+        [System.ComponentModel.Description("Bit 0: enable the interrupt to the ND-100")]
         EnableScipInt = 1 << 0,
         /// <summary>0x0004 - ND interrupt: drives MFP GPIP I6 (active-low) -> 68K vector 0x4E. Host->card doorbell.</summary>
+        [System.ComponentModel.Description("Bit 2: interrupt the 68000")]
         NdInterrupt = 1 << 2,
         /// <summary>0x0008 - start OPCOM: 68K level-6 autovector (vector 0x1E = addr 0x78).</summary>
+        [System.ComponentModel.Description("Bit 3: start OPCOM, 68000 interrupt level 6")]
         StartOpcom = 1 << 3,
         /// <summary>0x0010 - reset the 68000.</summary>
+        [System.ComponentModel.Description("Bit 4: reset the 68000")]
         Reset = 1 << 4,
         /// <summary>0x0020 - halt the 68000.</summary>
+        [System.ComponentModel.Description("Bit 5: halt the 68000")]
         Halt = 1 << 5,
         /// <summary>0x0040 - power low: 68K IPL 7 (NMI).</summary>
+        [System.ComponentModel.Description("Bit 6: power low, 68000 interrupt level 7")]
         PowerLow = 1 << 6,
         /// <summary>0x0100 - disable parity check bit.</summary>
+        [System.ComponentModel.Description("Bit 8: disable the parity check bit")]
         DisableCheckBit = 1 << 8,
     }
 
@@ -75,10 +92,13 @@ namespace RetroCore.Buses.NDBus
     [Flags]
     public enum EthHwStat : ushort
     {
+        [System.ComponentModel.Browsable(false)]
         None = 0,
         /// <summary>0x0001 - LAN interrupt (significant when 0).</summary>
+        [System.ComponentModel.Description("Bit 0: 0 = the LANCE asks for an interrupt")]
         LanInterrupt = 1 << 0,
         /// <summary>0x0004 - transceiver power enable (significant when 0).</summary>
+        [System.ComponentModel.Description("Bit 2: 0 = the 12 volt power to the transceiver is on")]
         PowerEnable = 1 << 2,
     }
 

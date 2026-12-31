@@ -35,9 +35,11 @@ namespace RetroCore.Abstractions.Chips
         /// <param name="index">Logical register index (indirect registers); the raw enum value for offset-mapped ones.</param>
         /// <param name="isIndirect">True for a register-pointer chip's logical register.</param>
         /// <param name="channelCount">Channels on the chip (1 for offset-mapped registers).</param>
-        /// <param name="widthBytes">Register width in bytes (1 or 2).</param>
+        /// <param name="widthBytes">Register width in bytes (1, 2 or 4).</param>
         /// <param name="access">Declared access semantics.</param>
         /// <param name="bitsEnum">Bit-decode enum, or null.</param>
+        /// <param name="byteOrder">Byte order of a wide offset-mapped register; not stated for one byte and for indirect registers.</param>
+        /// <param name="onPorts">True for a port of a chip that has memory on the bus as well.</param>
         public ChipRegisterDescriptor(
             string? bank,
             string name,
@@ -48,7 +50,9 @@ namespace RetroCore.Abstractions.Chips
             int channelCount,
             int widthBytes,
             RegisterAccess access,
-            Type? bitsEnum)
+            Type? bitsEnum,
+            RegisterByteOrder byteOrder = RegisterByteOrder.NotStated,
+            bool onPorts = false)
         {
             Bank = bank;
             Name = name ?? throw new ArgumentNullException(nameof(name));
@@ -60,6 +64,8 @@ namespace RetroCore.Abstractions.Chips
             WidthBytes = widthBytes < 1 ? 1 : widthBytes;
             Access = access;
             BitsEnum = bitsEnum;
+            ByteOrder = byteOrder;
+            OnPorts = onPorts;
         }
 
         /// <summary>
@@ -94,8 +100,20 @@ namespace RetroCore.Abstractions.Chips
         /// <summary>Number of channels (register banks) the register exists on. 1 unless indirect and multi-channel.</summary>
         public int ChannelCount { get; }
 
-        /// <summary>Width of the register in bytes: 1, or 2 for 16-bit logical registers.</summary>
+        /// <summary>Width of the register in bytes: 1, 2 or 4.</summary>
         public int WidthBytes { get; }
+
+        /// <summary>
+        /// Which byte of a wide offset-mapped register is at the lowest address. Not stated for a register of one byte
+        /// and for an indirect register, which the chip hands over as a whole value.
+        /// </summary>
+        public RegisterByteOrder ByteOrder { get; }
+
+        /// <summary>
+        /// True when <see cref="Offset"/> counts ports from <see cref="IIODevice.StartPort"/> although the chip has memory
+        /// on the bus as well (<see cref="ChipRegisterMapAttribute.OnPorts"/>).
+        /// </summary>
+        public bool OnPorts { get; }
 
         /// <summary>Declared access semantics.</summary>
         public RegisterAccess Access { get; }
@@ -103,10 +121,13 @@ namespace RetroCore.Abstractions.Chips
         /// <summary>The <see cref="FlagsAttribute"/> enum that names the register's bits, or null.</summary>
         public Type? BitsEnum { get; }
 
-        /// <summary>True unless the register is declared write-only.</summary>
+        /// <summary>
+        /// True unless the register is declared write-only. An indirect register is always readable: the chip hands
+        /// over what it keeps, also when a program cannot read it back.
+        /// </summary>
         public bool IsReadable
         {
-            get { return Access != RegisterAccess.WriteOnly; }
+            get { return IsIndirect || Access != RegisterAccess.WriteOnly; }
         }
 
         /// <summary>True unless the register is declared read-only. Indirect registers are never writable through tooling.</summary>

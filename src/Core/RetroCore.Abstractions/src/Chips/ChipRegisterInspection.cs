@@ -72,20 +72,45 @@ namespace RetroCore.Abstractions.Chips
 
         /// <summary>Every offset-mapped register bank the chip declares. Empty when it declares none.</summary>
         /// <param name="chip">Chip instance.</param>
-        /// <returns>The register-map attributes, in declaration order.</returns>
+        /// <returns>The register-map attributes, in declaration order. A bank the object does not have (<see cref="IRegisterRegionFilter"/>) is left out.</returns>
         public static ChipRegisterMapAttribute[] GetRegisterMaps(object chip)
         {
             if (chip == null) throw new ArgumentNullException(nameof(chip));
-            return (ChipRegisterMapAttribute[])chip.GetType().GetCustomAttributes(typeof(ChipRegisterMapAttribute), false);
+            ChipRegisterMapAttribute[] all = GetRegisterMapsOfType(chip.GetType());
+            if (all.Length == 0 || !(chip is IRegisterRegionFilter filter)) return all;
+
+            List<ChipRegisterMapAttribute> present = new List<ChipRegisterMapAttribute>(all.Length);
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (filter.HasRegisterRegion(all[i].RegionName)) present.Add(all[i]);
+            }
+            return present.ToArray();
+        }
+
+        /// <summary>
+        /// Every offset-mapped register bank a chip class declares, also those only some of its objects have.
+        /// </summary>
+        /// <param name="chipType">
+        /// The chip's class.
+        /// </param>
+        /// <returns>
+        /// The register-map attributes, in declaration order.
+        /// </returns>
+        public static ChipRegisterMapAttribute[] GetRegisterMapsOfType(Type chipType)
+        {
+            if (chipType == null) throw new ArgumentNullException(nameof(chipType));
+            return (ChipRegisterMapAttribute[])chipType.GetCustomAttributes(typeof(ChipRegisterMapAttribute), false);
         }
 
         /// <summary>The chip's indirect (register-pointer) map, or null when it has none.</summary>
         /// <param name="chip">Chip instance.</param>
-        /// <returns>The attribute, or null.</returns>
+        /// <returns>The attribute, or null. Null as well when the object does not have that bank (<see cref="IRegisterRegionFilter"/>).</returns>
         public static ChipIndirectRegisterMapAttribute? GetIndirectMap(object chip)
         {
             if (chip == null) throw new ArgumentNullException(nameof(chip));
-            return chip.GetType().GetCustomAttribute<ChipIndirectRegisterMapAttribute>();
+            ChipIndirectRegisterMapAttribute? map = chip.GetType().GetCustomAttribute<ChipIndirectRegisterMapAttribute>(false);
+            if (map != null && chip is IRegisterRegionFilter filter && !filter.HasRegisterRegion(map.RegionName)) return null;
+            return map;
         }
 
         /// <summary>True when the chip declares any register map, offset-mapped or indirect.</summary>
@@ -148,7 +173,7 @@ namespace RetroCore.Abstractions.Chips
 
         /// <summary>
         /// The bus window the chip answers on: memory addresses for an <see cref="IMemoryDevice"/>,
-        /// ports for an <see cref="IIODevice"/>.
+        /// ports for an <see cref="IIODevice"/>, word ports for an <see cref="IIODevice16"/>.
         /// </summary>
         /// <param name="chip">Chip instance.</param>
         /// <param name="start">First address or port.</param>
@@ -170,17 +195,24 @@ namespace RetroCore.Abstractions.Chips
                 return true;
             }
 
+            if (chip is IIODevice16 words && words.IOLength > 0)
+            {
+                start = words.IOBase;
+                end = words.IOBase + words.IOLength - 1;
+                return true;
+            }
+
             start = 0;
             end = 0;
             return false;
         }
 
-        /// <summary>True when the chip can be read and written by byte offset (memory- or port-mapped).</summary>
+        /// <summary>True when the chip can be read and written by offset (memory- or port-mapped).</summary>
         /// <param name="chip">Chip instance.</param>
-        /// <returns>True for memory and IO devices.</returns>
+        /// <returns>True for memory and IO devices, also those with 16-bit word ports.</returns>
         public static bool CanAccessByOffset(object chip)
         {
-            return chip is IMemoryDevice || chip is IIODevice;
+            return chip is IMemoryDevice || chip is IIODevice || chip is IIODevice16;
         }
 
         /// <summary>
@@ -189,10 +221,51 @@ namespace RetroCore.Abstractions.Chips
         /// </summary>
         /// <param name="chip">Chip instance.</param>
         /// <returns>The descriptors.</returns>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when a map has a register wider than one byte and states no byte order, or a width that is not 1, 2 or 4.
+        /// </exception>
         public static ChipRegisterDescriptor[] DescribeRegisters(object chip)
         {
-            ChipRegisterMapAttribute[] maps = GetRegisterMaps(chip);
-            ChipIndirectRegisterMapAttribute? indirect = GetIndirectMap(chip);
+            return Describe(GetRegisterMaps(chip), GetIndirectMap(chip), chip is IIODevice16);
+        }
+
+        /// <summary>
+        /// Every register a chip class declares, also those only some of its objects have. For lists made without an
+        /// object, such as documentation and tests.
+        /// </summary>
+        /// <param name="chipType">
+        /// The chip's class.
+        /// </param>
+        /// <returns>
+        /// The descriptors, in the order of <see cref="DescribeRegisters"/>.
+        /// </returns>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when a map has a register wider than one byte and states no byte order, or a width that is not 1, 2 or 4.
+        /// </exception>
+        public static ChipRegisterDescriptor[] DescribeRegistersOfType(Type chipType)
+        {
+            if (chipType == null) throw new ArgumentNullException(nameof(chipType));
+            return Describe(GetRegisterMapsOfType(chipType), chipType.GetCustomAttribute<ChipIndirectRegisterMapAttribute>(false),
+                typeof(IIODevice16).IsAssignableFrom(chipType));
+        }
+
+        /// <summary>
+        /// Builds the descriptors of the given maps.
+        /// </summary>
+        /// <param name="maps">
+        /// The offset-mapped banks.
+        /// </param>
+        /// <param name="indirect">
+        /// The indirect map, or null.
+        /// </param>
+        /// <param name="wordPorts">
+        /// True for an <see cref="IIODevice16"/>: a register is one 16-bit port whatever its map says, and has no byte order.
+        /// </param>
+        /// <returns>
+        /// The descriptors.
+        /// </returns>
+        private static ChipRegisterDescriptor[] Describe(ChipRegisterMapAttribute[] maps, ChipIndirectRegisterMapAttribute? indirect, bool wordPorts)
+        {
             List<ChipRegisterDescriptor> result = new List<ChipRegisterDescriptor>();
 
             for (int m = 0; m < maps.Length; m++)
@@ -206,8 +279,14 @@ namespace RetroCore.Abstractions.Chips
                 {
                     FieldInfo f = fields[i];
                     object? raw = f.GetRawConstantValue();
-                    if (raw == null) continue;
+                    if (raw == null || !IsShown(f)) continue;
                     ChipRegisterBitsAttribute? bits = f.GetCustomAttribute<ChipRegisterBitsAttribute>();
+                    int width = wordPorts ? 2 : RegisterWidth(map.RegisterEnum, f, map.RegisterWidthBytes);
+                    if (!wordPorts && width > 1 && map.ByteOrder == RegisterByteOrder.NotStated)
+                    {
+                        throw new InvalidOperationException(map.RegisterEnum.Name + "." + f.Name + " is "
+                            + width.ToString(CultureInfo.InvariantCulture) + " bytes wide and its [ChipRegisterMap] states no ByteOrder.");
+                    }
                     result.Add(new ChipRegisterDescriptor(
                         bank,
                         f.Name,
@@ -216,9 +295,11 @@ namespace RetroCore.Abstractions.Chips
                         (int)Convert.ToInt64(raw, CultureInfo.InvariantCulture),
                         isIndirect: false,
                         channelCount: 1,
-                        widthBytes: 1,
+                        width,
                         bits?.Access ?? RegisterAccess.Unspecified,
-                        bits?.BitsEnum));
+                        bits?.BitsEnum,
+                        map.ByteOrder,
+                        map.OnPorts));
                 }
             }
 
@@ -229,24 +310,93 @@ namespace RetroCore.Abstractions.Chips
                 {
                     FieldInfo f = fields[i];
                     object? raw = f.GetRawConstantValue();
-                    if (raw == null) continue;
+                    if (raw == null || !IsShown(f)) continue;
                     ChipRegisterBitsAttribute? bits = f.GetCustomAttribute<ChipRegisterBitsAttribute>();
                     int index = (int)Convert.ToInt64(raw, CultureInfo.InvariantCulture);
                     result.Add(new ChipRegisterDescriptor(
-                        maps.Length > 0 ? indirect.RegisterEnum.Name : null,
+                        maps.Length > 0 ? (indirect.RegionName ?? indirect.RegisterEnum.Name) : null,
                         f.Name,
                         f.GetCustomAttribute<DescriptionAttribute>()?.Description ?? string.Empty,
                         offset: (ulong)(index < 0 ? 0 : index),
                         index,
                         isIndirect: true,
                         indirect.ChannelCount,
-                        indirect.RegisterWidthBytes,
+                        RegisterWidth(indirect.RegisterEnum, f, indirect.RegisterWidthBytes),
                         bits?.Access ?? RegisterAccess.Unspecified,
                         bits?.BitsEnum));
                 }
             }
 
             return result.ToArray();
+        }
+
+        /// <summary>
+        /// Says whether tools list a member of a register enum or a bit enum. A member that is there for the code only (a
+        /// count of the registers, a second name of a bit that a wider member shows) carries <c>[Browsable(false)]</c>.
+        /// </summary>
+        /// <param name="field">
+        /// The enum member.
+        /// </param>
+        /// <returns>
+        /// False for a member marked <c>[Browsable(false)]</c>.
+        /// </returns>
+        private static bool IsShown(FieldInfo field) => field.GetCustomAttribute<BrowsableAttribute>()?.Browsable ?? true;
+
+        /// <summary>
+        /// The width of one register: its own <see cref="ChipRegisterWidthAttribute"/>, else that of its map.
+        /// </summary>
+        /// <param name="registerEnum">
+        /// The register enum, for the error text.
+        /// </param>
+        /// <param name="field">
+        /// The enum member.
+        /// </param>
+        /// <param name="mapWidth">
+        /// The width the map declares.
+        /// </param>
+        /// <returns>
+        /// The width in bytes: 1, 2 or 4.
+        /// </returns>
+        private static int RegisterWidth(Type registerEnum, FieldInfo field, int mapWidth)
+        {
+            int width = field.GetCustomAttribute<ChipRegisterWidthAttribute>()?.WidthBytes ?? mapWidth;
+            if (width != 1 && width != 2 && width != 4)
+            {
+                throw new InvalidOperationException(registerEnum.Name + "." + field.Name + " is declared "
+                    + width.ToString(CultureInfo.InvariantCulture) + " bytes wide; a register is 1, 2 or 4 bytes wide.");
+            }
+            return width;
+        }
+
+        /// <summary>
+        /// Finds a register of the chip by its name, not case-sensitive, in every map the chip has.
+        /// </summary>
+        /// <param name="chip">
+        /// Chip instance.
+        /// </param>
+        /// <param name="register">
+        /// The register name.
+        /// </param>
+        /// <param name="found">
+        /// The register, or null when there is none of that name.
+        /// </param>
+        /// <returns>
+        /// True when the chip has a register of that name.
+        /// </returns>
+        public static bool TryResolveRegister(object chip, string register, out ChipRegisterDescriptor? found)
+        {
+            ChipRegisterDescriptor[] all = DescribeRegisters(chip);
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (string.Equals(all[i].Name, register, StringComparison.OrdinalIgnoreCase))
+                {
+                    found = all[i];
+                    return true;
+                }
+            }
+
+            found = null;
+            return false;
         }
 
         /// <summary>
@@ -290,6 +440,32 @@ namespace RetroCore.Abstractions.Chips
             }
 
             return TryParseNumber(register, out offset);
+        }
+
+        /// <summary>
+        /// Makes a register of a bare port number on a chip whose ports are words, so that a number can be read and
+        /// written like a named register.
+        /// </summary>
+        /// <param name="chip">
+        /// The chip instance.
+        /// </param>
+        /// <param name="number">
+        /// The port, counted from the first one, in any supported radix.
+        /// </param>
+        /// <param name="register">
+        /// The register, two bytes wide and without bit names.
+        /// </param>
+        /// <returns>
+        /// False when the chip has no word ports or the text is not the number of one of them.
+        /// </returns>
+        public static bool TryResolveWordPort(object chip, string number, out ChipRegisterDescriptor? register)
+        {
+            register = null;
+            if (!IsWordPort(chip, out IIODevice16? words)) return false;
+            if (!TryParseNumber(number, out ulong offset) || offset >= words!.IOLength) return false;
+            register = new ChipRegisterDescriptor(null, number.Trim(), string.Empty, offset, (int)offset, false, 1, 2,
+                RegisterAccess.Unspecified, null);
+            return true;
         }
 
         /// <summary>
@@ -386,9 +562,10 @@ namespace RetroCore.Abstractions.Chips
 
         /// <summary>
         /// Read a described register. Offset-mapped registers go through
-        /// <see cref="PeekByte"/> (or <see cref="ReadByte"/> when <paramref name="live"/>);
+        /// <see cref="PeekByte"/> (or <see cref="ReadByte"/> when <paramref name="live"/>), a wide one through
+        /// <see cref="IMemoryDevice.Peek16"/> or <see cref="IMemoryDevice.Peek32"/>;
         /// indirect registers always go through the side-effect-free
-        /// <see cref="IIndirectRegisterFile"/>, byte or word according to the descriptor's width.
+        /// <see cref="IIndirectRegisterFile"/>, in one call of the descriptor's width.
         /// </summary>
         /// <param name="chip">Chip instance.</param>
         /// <param name="register">Which register.</param>
@@ -405,17 +582,333 @@ namespace RetroCore.Abstractions.Chips
             {
                 if (!(chip is IIndirectRegisterFile file)) return 0;
                 if (channel < 0 || channel >= register.ChannelCount) return 0;
-                return register.WidthBytes >= 2
-                    ? file.PeekIndirectRegister16(channel, register.Index)
-                    : file.PeekIndirectRegister(channel, register.Index);
+                return PeekIndirect(file, channel, register.Index, register.WidthBytes);
             }
 
-            return live ? ReadByte(chip, register.Offset) : PeekByte(chip, register.Offset);
+            return live ? ReadWide(chip, register) : PeekWide(chip, register);
+        }
+
+        /// <summary>
+        /// Reads a register, and says why when the chip refuses to answer.
+        /// </summary>
+        /// <remarks>
+        /// Some chips throw <see cref="NotSupportedException"/> from their safe read on purpose, because no document
+        /// says what the register holds at that moment. A tool shows the reason and goes on with the next register.
+        /// Every other exception is a fault and passes through.
+        /// </remarks>
+        /// <param name="chip">
+        /// Chip instance.
+        /// </param>
+        /// <param name="register">
+        /// Which register.
+        /// </param>
+        /// <param name="channel">
+        /// Channel for an indirect register; ignored otherwise.
+        /// </param>
+        /// <param name="live">
+        /// True for the real read, with its side effects.
+        /// </param>
+        /// <param name="value">
+        /// The value; 0 and without meaning when the method returns false.
+        /// </param>
+        /// <param name="reason">
+        /// Why the register cannot be read now, or null when it was read.
+        /// </param>
+        /// <returns>
+        /// True when the register was read.
+        /// </returns>
+        public static bool TryReadRegister(object chip, ChipRegisterDescriptor register, int channel, bool live, out ulong value, out string? reason)
+        {
+            try
+            {
+                value = ReadRegister(chip, register, channel, live);
+                reason = null;
+                return true;
+            }
+            catch (NotSupportedException ex)
+            {
+                value = 0;
+                reason = ex.Message;
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Writes a whole register, through the chip's normal write path.
+        /// </summary>
+        /// <remarks>
+        /// A memory-mapped chip sees one write of the register's width. An <see cref="IWordBusDevice"/> gets a 4-byte
+        /// register as two 16-bit writes, lower address first, as from its bus. A port-mapped chip gets the bytes in
+        /// rising port order. An <see cref="IIODevice16"/> gets one word at its port.
+        /// </remarks>
+        /// <param name="chip">
+        /// Chip instance.
+        /// </param>
+        /// <param name="register">
+        /// Which register.
+        /// </param>
+        /// <param name="value">
+        /// The value to write.
+        /// </param>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when the register cannot be written, or the chip has no bus window.
+        /// </exception>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Thrown when <paramref name="value"/> does not fit in the register.
+        /// </exception>
+        public static void WriteRegister(object chip, ChipRegisterDescriptor register, ulong value)
+        {
+            if (chip == null) throw new ArgumentNullException(nameof(chip));
+            if (register == null) throw new ArgumentNullException(nameof(register));
+            if (!register.IsWritable) throw new InvalidOperationException(register.Name + " cannot be written.");
+            if (!CanAccessByOffset(chip)) throw new InvalidOperationException(DisplayName(chip) + " has no bus window.");
+            if (!FitsIn(register, value))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "Too large for the " + register.Name + " register.");
+            }
+
+            if (IsWordPort(chip, out IIODevice16? words))
+            {
+                words!.WritePort16(words.IOBase + (uint)register.Offset, (ushort)value);
+                return;
+            }
+
+            if (register.OnPorts)
+            {
+                IIODevice io = PortsOf(chip, register);
+                for (int i = 0; i < register.WidthBytes; i++)
+                {
+                    io.WritePort((uint)(io.StartPort + register.Offset + (ulong)i), (byte)(value >> ByteShift(register, i)));
+                }
+                return;
+            }
+
+            if (register.WidthBytes == 1)
+            {
+                WriteByte(chip, register.Offset, (byte)value);
+                return;
+            }
+
+            bool big = register.ByteOrder == RegisterByteOrder.BigEndian;
+            if (chip is IMemoryDevice mem)
+            {
+                uint address = (uint)(mem.StartAddress + register.Offset);
+                if (register.WidthBytes == 2)
+                {
+                    mem.Write16(address, (ushort)value, big);
+                }
+                else if (chip is IWordBusDevice)
+                {
+                    ushort high = (ushort)(value >> 16);
+                    ushort low = (ushort)value;
+                    mem.Write16(address, big ? high : low, big);
+                    mem.Write16(address + 2, big ? low : high, big);
+                }
+                else
+                {
+                    mem.Write32(address, (uint)value, big);
+                }
+                return;
+            }
+
+            for (int i = 0; i < register.WidthBytes; i++)
+            {
+                WriteByte(chip, register.Offset + (ulong)i, (byte)(value >> ByteShift(register, i)));
+            }
+        }
+
+        /// <summary>
+        /// Says whether the chip answers on 16-bit word ports only, so that an offset counts words and not bytes.
+        /// </summary>
+        /// <param name="chip">
+        /// Chip instance.
+        /// </param>
+        /// <param name="words">
+        /// The chip as a word device, or null.
+        /// </param>
+        /// <returns>
+        /// True for an <see cref="IIODevice16"/> that is not on a byte bus as well.
+        /// </returns>
+        public static bool IsWordPort(object chip, out IIODevice16? words)
+        {
+            words = chip is IMemoryDevice || chip is IIODevice ? null : chip as IIODevice16;
+            return words != null;
+        }
+
+        /// <summary>
+        /// Says whether a value fits in a register.
+        /// </summary>
+        /// <param name="register">
+        /// The register.
+        /// </param>
+        /// <param name="value">
+        /// The value.
+        /// </param>
+        /// <returns>
+        /// True when no bit of the value lies outside the register.
+        /// </returns>
+        public static bool FitsIn(ChipRegisterDescriptor register, ulong value)
+        {
+            if (register == null) throw new ArgumentNullException(nameof(register));
+            return register.WidthBytes >= 8 || (value >> (register.WidthBytes * 8)) == 0;
+        }
+
+        /// <summary>
+        /// Peeks a logical register in one call of the given width.
+        /// </summary>
+        /// <param name="file">
+        /// The chip's register file.
+        /// </param>
+        /// <param name="channel">
+        /// The channel.
+        /// </param>
+        /// <param name="index">
+        /// The logical register index.
+        /// </param>
+        /// <param name="widthBytes">
+        /// The register's width in bytes.
+        /// </param>
+        /// <returns>
+        /// The value.
+        /// </returns>
+        public static ulong PeekIndirect(IIndirectRegisterFile file, int channel, int index, int widthBytes)
+        {
+            if (file == null) throw new ArgumentNullException(nameof(file));
+            switch (widthBytes)
+            {
+                case 1: return file.PeekIndirectRegister(channel, index);
+                case 2: return file.PeekIndirectRegister16(channel, index);
+                case 4: return file.PeekIndirectRegister32(channel, index);
+                default: throw new ArgumentOutOfRangeException(nameof(widthBytes), widthBytes, "a register is 1, 2 or 4 bytes wide");
+            }
+        }
+
+        /// <summary>
+        /// Peeks an offset-mapped register of any width.
+        /// </summary>
+        /// <param name="chip">
+        /// Chip instance.
+        /// </param>
+        /// <param name="register">
+        /// Which register.
+        /// </param>
+        /// <returns>
+        /// The value.
+        /// </returns>
+        private static ulong PeekWide(object chip, ChipRegisterDescriptor register)
+        {
+            if (IsWordPort(chip, out IIODevice16? words)) return words!.PeekPort16(words.IOBase + (uint)register.Offset);
+            if (register.OnPorts)
+            {
+                IIODevice io = PortsOf(chip, register);
+                ulong ports = 0;
+                for (int i = 0; i < register.WidthBytes; i++)
+                {
+                    ports |= (ulong)io.PeekPort((uint)(io.StartPort + register.Offset + (ulong)i)) << ByteShift(register, i);
+                }
+                return ports;
+            }
+            if (register.WidthBytes == 1) return PeekByte(chip, register.Offset);
+            if (chip is IMemoryDevice mem)
+            {
+                bool big = register.ByteOrder == RegisterByteOrder.BigEndian;
+                uint address = (uint)(mem.StartAddress + register.Offset);
+                return register.WidthBytes == 2 ? mem.Peek16(address, big) : mem.Peek32(address, big);
+            }
+
+            ulong value = 0;
+            for (int i = 0; i < register.WidthBytes; i++)
+            {
+                value |= (ulong)PeekByte(chip, register.Offset + (ulong)i) << ByteShift(register, i);
+            }
+            return value;
+        }
+
+        /// <summary>
+        /// Reads an offset-mapped register of any width, with the side effects of the real read.
+        /// </summary>
+        /// <param name="chip">
+        /// Chip instance.
+        /// </param>
+        /// <param name="register">
+        /// Which register.
+        /// </param>
+        /// <returns>
+        /// The value.
+        /// </returns>
+        private static ulong ReadWide(object chip, ChipRegisterDescriptor register)
+        {
+            if (IsWordPort(chip, out IIODevice16? words)) return words!.ReadPort16(words.IOBase + (uint)register.Offset);
+            if (register.OnPorts)
+            {
+                IIODevice io = PortsOf(chip, register);
+                ulong ports = 0;
+                for (int i = 0; i < register.WidthBytes; i++)
+                {
+                    ports |= (ulong)io.ReadPort((uint)(io.StartPort + register.Offset + (ulong)i)) << ByteShift(register, i);
+                }
+                return ports;
+            }
+            if (register.WidthBytes == 1) return ReadByte(chip, register.Offset);
+            if (chip is IMemoryDevice mem)
+            {
+                bool big = register.ByteOrder == RegisterByteOrder.BigEndian;
+                uint address = (uint)(mem.StartAddress + register.Offset);
+                if (register.WidthBytes == 2) return mem.Read16(address, big);
+                if (!(chip is IWordBusDevice)) return mem.Read32(address, big);
+
+                // A long is two words on a 16-bit bus, lower address first.
+                uint first = mem.Read16(address, big);
+                uint second = mem.Read16(address + 2, big);
+                return big ? (first << 16) | second : (second << 16) | first;
+            }
+
+            ulong value = 0;
+            for (int i = 0; i < register.WidthBytes; i++)
+            {
+                value |= (ulong)ReadByte(chip, register.Offset + (ulong)i) << ByteShift(register, i);
+            }
+            return value;
+        }
+
+        /// <summary>
+        /// The ports of a chip whose map says that its registers are ports.
+        /// </summary>
+        /// <param name="chip">
+        /// Chip instance.
+        /// </param>
+        /// <param name="register">
+        /// The register, for the error text.
+        /// </param>
+        /// <returns>
+        /// The chip as a port device.
+        /// </returns>
+        private static IIODevice PortsOf(object chip, ChipRegisterDescriptor register)
+        {
+            return chip as IIODevice
+                ?? throw new InvalidOperationException(register.Name + " is declared as a port, and " + DisplayName(chip) + " has no ports.");
+        }
+
+        /// <summary>
+        /// How far the byte at a place in the register is shifted within the value.
+        /// </summary>
+        /// <param name="register">
+        /// The register.
+        /// </param>
+        /// <param name="byteIndex">
+        /// The byte's place, 0 for the lowest address.
+        /// </param>
+        /// <returns>
+        /// The shift in bits.
+        /// </returns>
+        private static int ByteShift(ChipRegisterDescriptor register, int byteIndex)
+        {
+            return 8 * (register.ByteOrder == RegisterByteOrder.BigEndian ? register.WidthBytes - 1 - byteIndex : byteIndex);
         }
 
         /// <summary>
         /// Decode a register value against its bit enum: one entry per enum member with a non-zero
-        /// mask, in declaration order.
+        /// mask, in declaration order. A member marked <c>[Browsable(false)]</c> is left out.
         /// </summary>
         /// <param name="value">The register value.</param>
         /// <param name="bitsEnum">The <see cref="FlagsAttribute"/> enum naming the bits.</param>
@@ -429,7 +922,7 @@ namespace RetroCore.Abstractions.Chips
             {
                 FieldInfo f = fields[i];
                 object? raw = f.GetRawConstantValue();
-                if (raw == null) continue;
+                if (raw == null || !IsShown(f)) continue;
                 ulong mask = Convert.ToUInt64(raw, CultureInfo.InvariantCulture);
                 if (mask == 0) continue;
                 int shift = LowestBitIndex(mask);

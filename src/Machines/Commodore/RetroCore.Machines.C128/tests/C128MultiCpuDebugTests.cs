@@ -10,7 +10,19 @@ using System.Collections.Generic;
 
 using RetroCore.Abstractions.Iec;
 using RetroCore.CPU.Base;
+using RetroCore.Debugger.Abstractions;
+using RetroCore.Debugger.Abstractions.Symbols;
+using RetroCore.Debugger.Dap.Client;
+using RetroCore.Debugger.Dap.Client.Convenience;
+using RetroCore.Debugger.Dap.Client.Transport;
+using RetroCore.Debugger.Dap.Protocol.Constants;
+using RetroCore.Debugger.Dap.Protocol.Messages;
+using RetroCore.Debugger.Dap.Protocol.Requests;
+using RetroCore.Debugger.Dap.Protocol.Responses;
+using RetroCore.Debugger.Dap.Protocol.Types;
 using RetroCore.Debugger.Dap.Server;
+using RetroCore.Debugger.Symbols;
+using RetroCore.Debugger.Symbols.Internal;
 using RetroCore.Devices.IEC;
 using RetroCore.Machines.Base;
 using NUnit.Framework;
@@ -207,6 +219,58 @@ namespace RetroCore.Machines.C128.Tests
                 session.Detach();
                 session.Dispose();
             }
+        }
+
+        /// <summary>
+        /// An editor that leaves takes its break points on source lines with it, also those that are for the
+        /// other processor of the machine. In a restart the same editor comes straight back, so they stay.
+        /// </summary>
+        /// <param name="restart">Whether the client leaves as the first half of a restart.</param>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Disconnect_TakesTheEditorsLinesOfTheOtherProcessorAway(bool restart)
+        {
+            C128Machine c128 = new C128Machine();
+            SymbolTableBuilder lines = new SymbolTableBuilder();
+            lines.AddSourceLine("cpm.asm", 7, 0x1100);
+            LineTable table = new LineTable(lines.Freeze());
+            c128.Cpu.SymbolProvider = table;
+            c128.Z80.SymbolProvider = table;
+
+            using DapDebugSession session = new DapDebugSession();
+            session.Attach(c128);
+            using InProcessTransport transport = new InProcessTransport(session);
+            using DapClient client = new DapClient(transport);
+            transport.Open();
+
+            DapResponse set = client.SendRequest(DapCommands.SetBreakpoints, new SetBreakpointsRequest
+            {
+                Source = new Source { Path = "cpm.asm" },
+                Breakpoints = new List<SourceBreakpoint>
+                {
+                    new SourceBreakpoint { Line = 7 },
+                    new SourceBreakpoint { Line = 7, Processor = "z80" },
+                },
+            });
+            List<Breakpoint> answers = ((SetBreakpointsResponseBody)set.Body!).Breakpoints;
+            Assert.That(answers[0].Verified, Is.True, answers[0].Message);
+            Assert.That(answers[1].Verified, Is.True, answers[1].Message);
+            Assert.That(session.DescribeInstructionBreakpoints(), Has.Count.EqualTo(2), "one for each processor");
+
+            client.SendRequest(DapCommands.Disconnect, new DisconnectRequest { Restart = restart });
+
+            Assert.That(session.DescribeInstructionBreakpoints(), Has.Count.EqualTo(restart ? 2 : 0));
+        }
+
+        // Symbols with source lines, as a reader of debug information makes them.
+        private sealed class LineTable : FrozenTableSymbolProviderBase
+        {
+            public LineTable(FrozenSymbolTable table)
+                : base(table, new SymbolModule[0], new[] { new SourceFileEntry("cpm.asm", "cpm.asm", 0, "test") })
+            {
+            }
+
+            public override string Name => "test";
         }
     }
 }

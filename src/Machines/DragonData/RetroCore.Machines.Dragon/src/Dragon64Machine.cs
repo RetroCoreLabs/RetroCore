@@ -682,7 +682,7 @@ namespace RetroCore.Machines.Dragon
                 if (pt == PortType.PORT_A)
                 {
                     // Joystick PA0 / PA1 / PA7 overlay — see DragonJoystick.OverlayPortAByte.
-                    value = _joystick.OverlayPortAByte(_keyboard.ReadKeyboardRow());
+                    value = _joystick.OverlayPortAByte(_pia0.IsPeeking ? _keyboard.PeekStrobedRows() : _keyboard.ReadKeyboardRow());
                 }
             };
         }
@@ -743,7 +743,7 @@ namespace RetroCore.Machines.Dragon
             {
                 if (pt == PortType.PORT_A)
                 {
-                    if (_cassette.ReadBit(SoundTick)) value |= 0b0000_0001;
+                    if (_pia1.IsPeeking ? _cassette.InputLevel : _cassette.ReadBit(SoundTick)) value |= 0b0000_0001;
                     else value &= 0b1111_1110;
                 }
             };

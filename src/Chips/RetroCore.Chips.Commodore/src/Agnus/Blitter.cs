@@ -137,6 +137,30 @@ namespace RetroCore.Chips.Commodore.Agnus
             }
         }
 
+        // What the chip holds for a register of this unit, which no program can read. True when it is one.
+        public bool PeekRegister(int offset, out uint value)
+        {
+            switch (offset)
+            {
+                case AmigaRegister.BLTCON0: value = _control0; return true;
+                case AmigaRegister.BLTCON1: value = _control1; return true;
+                case AmigaRegister.BLTAFWM: value = _firstMask; return true;
+                case AmigaRegister.BLTALWM: value = _lastMask; return true;
+                case AmigaRegister.BLTAPTH: value = _pointerA; return true;
+                case AmigaRegister.BLTBPTH: value = _pointerB; return true;
+                case AmigaRegister.BLTCPTH: value = _pointerC; return true;
+                case AmigaRegister.BLTDPTH: value = _pointerD; return true;
+                case AmigaRegister.BLTAMOD: value = (ushort)_moduloA; return true;
+                case AmigaRegister.BLTBMOD: value = (ushort)_moduloB; return true;
+                case AmigaRegister.BLTCMOD: value = (ushort)_moduloC; return true;
+                case AmigaRegister.BLTDMOD: value = (ushort)_moduloD; return true;
+                case AmigaRegister.BLTADAT: value = _dataA; return true;
+                case AmigaRegister.BLTBDAT: value = _dataB; return true;
+                case AmigaRegister.BLTCDAT: value = _dataC; return true;
+                default: value = 0; return false;
+            }
+        }
+
         // Called once in every colour clock: a start written in this clock counts from the next (*).
         public void NewClock() => _justWritten = false;
 

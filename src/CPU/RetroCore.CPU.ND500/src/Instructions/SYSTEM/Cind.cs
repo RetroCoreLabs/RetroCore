@@ -101,11 +101,21 @@ namespace RetroCore.CPU.ND500
             // and Carry (C) are left as the ALU pass-through leaves them: with no arithmetic
             // overflow (the accumulator is normally 0 and the corpus never overflows a datatype)
             // the microword ST,SAVA yields O=0, so we do not force it here. [CIND @027116-027121]
-            // C and O are named by neither instruction, so they are reset (manual 6.5.1).
+            // C is named by neither instruction, so it is reset (manual 6.5.1).
             regs.ST.C = false;
-            regs.ST.O = false;
+            // 15.9: "overflow -> O", with the integer overflow trap condition: the exact result does not
+            // fit the data type. Worked out in 128 bits, where a word times a range of 33 bits fits.
+            Int128 exact = (Int128)SignExtendByDataType(inAcc, fi.DataType)
+                * ((Int128)SignExtendByDataType(upper, fi.DataType) - SignExtendByDataType(lower, fi.DataType) + 1)
+                + SignExtendByDataType(index, fi.DataType);
+            bool overflow = exact != SignExtendByDataType(masked, fi.DataType);
+            regs.ST.O = overflow;
             regs.ST.Z = (masked == 0);
             regs.ST.S = fi.DataType == DataType.BI ? false : IsNegativeResult(result, fi.DataType);
+            if (overflow)
+            {
+                cpu.TrapIntegerOverflow(regs.PC, "CIND integer overflow");
+            }
 
             // DEBUG: Logger.Log($"ND-500: CIND instruction implemented at PC={regs.PC:X8} (index: {index}, bounds: [{lower}, {upper}], outOfBounds: {outOfBounds}, In={inAcc} -> {result})", Logger.LogLevel.Machine);
         }

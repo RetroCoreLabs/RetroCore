@@ -12,6 +12,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using System.Xml.Linq;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
 namespace RetroCore.Buses.NDBus
@@ -21,6 +22,11 @@ namespace RetroCore.Buses.NDBus
     /// IOX 1 -  IOX3  (Maybe evenIOX 0?)
     /// </summary>
     ///
+    [Chip(0,
+        Name = "ND rack controller",
+        Description = "Device on IOX 0 to 3; its registers are in no document that was found",
+        Manufacturer = "Norsk Data")]
+    [ChipRegisterMap(typeof(NDBusRackControllerRegister), RegisterWidthBytes = 2)]
     public class NDBusRackController : NDBusDeviceBase
     {
         internal enum Register
@@ -98,7 +104,25 @@ namespace RetroCore.Buses.NDBus
 
         //string name = $"*\r\n";
 
-        override public ushort Read(int address)
+        /// <inheritdoc/>
+        public override ushort Read(int address) => ReadRegister(address, peek: false);
+
+        /// <inheritdoc/>
+        public override ushort Peek(int address) => ReadRegister(address, peek: true);
+
+        /// <summary>
+        /// The one place where a register number is turned into a word, for a read and for a look.
+        /// </summary>
+        /// <param name="address">
+        /// The register number.
+        /// </param>
+        /// <param name="peek">
+        /// True for a look: nothing in the card changes and nothing is logged.
+        /// </param>
+        /// <returns>
+        /// The word.
+        /// </returns>
+        private ushort ReadRegister(int address, bool peek)
         {
             Register r = (Register)address;
             ushort value = 0;
@@ -106,6 +130,11 @@ namespace RetroCore.Buses.NDBus
             switch (r)
             {
                 case Register.IOX0_ReadDataRegister:
+                    if (peek)
+                    {
+                        value = name[cnt >= name.Length ? 0 : cnt];
+                        break;
+                    }
 
                     if (cnt >= name.Length)
                     {
@@ -121,7 +150,7 @@ namespace RetroCore.Buses.NDBus
                 default:
                     break;
             }
-            Logger.Log($"{base.MemoryName}: Read from {r} value {Numeric.Num2Str(value)}", Logger.LogLevel.Information); // Normally .Device but at the moment we try to get as much info as possible
+            if (!peek) Logger.Log($"{base.MemoryName}: Read from {r} value {Numeric.Num2Str(value)}", Logger.LogLevel.Information); // Normally .Device but at the moment we try to get as much info as possible
             return value;
         }
 

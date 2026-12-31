@@ -15,6 +15,7 @@ using System.Text;
 using NUnit.Framework;
 using RetroCore.Buses.NDBus.OldFramework.Machine;
 using RetroCore.Common.Format;
+using RetroCore.CPU.Base;
 using RetroCore.CPU.ND100;
 using RetroCore.Debugger.Abstractions.Symbols;
 using RetroCore.Debugger.Dap.Client;
@@ -307,6 +308,11 @@ namespace RetroCore.Machines.ND100.Tests.Rebuilt
 
             DapResponse answer = client.SendRequest(DapCommands.Launch, new LaunchRequest { Program = TestDataFiles.Require("NdBpun", "RTCLOCK-TEST.BPUN") });
             Assert.That(answer.Success, Is.True, answer.Message);
+
+            // The program waits until the client has sent its break points.
+            Assert.That(machine.Cpu.StopMode, Is.EqualTo(StopMode.PAUSED));
+            Assert.That(client.SendRequest(DapCommands.ConfigurationDone, new object()).Success, Is.True);
+            Assert.That(machine.Cpu.StopMode, Is.EqualTo(StopMode.NONE));
 
             for (int i = 0; i < 200 && !console.ToString().Contains("ETC.): ", StringComparison.Ordinal); i++) machine.Run(10_000);
             Assert.That(console.ToString(), Does.Contain("TEST REAL TIME CLOCK\r\nCLOCK DEVICE NO. (010, 014, ETC.): "));

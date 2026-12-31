@@ -118,13 +118,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 { 0x80, 0x80 },     // C + O + Z at byte width
                 { 0x00, 0x00 },     // zero
             };
-            // Seeds keep the UPPER register parts CLEAN (the architected state
-            // after any BY/H register write - §7.4 zero-fill): the functional
-            // Add/Subtract compute C/O over the FULL 32-bit register content
-            // (`carry = result > 0xFF` on the unmasked sum), which matches the
-            // microcode's typed-width carry only when the upper parts are zero.
-            // The garbage-upper divergence is a FUNCTIONAL-CPU BUG, pinned in
-            // ByHArithWidthCarry_KnownFunctionalCpuDiscrepancy_Probe below.
+            // The upper parts of the registers are 0 here, as every byte or halfword
+            // write leaves them (7.4). ByteAdd_CarryLooksAtTheByteOnly below and
+            // IntegerManualTests have other contents there.
             for (int i = 0; i < byPairs.GetLength(0); i++)
             {
                 OracleState s = Seed();
@@ -291,12 +287,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 s.X[0] = wValues[i];
                 RunCase(tally, $"W1 NEG {wValues[i]:X8}", new byte[] { 0x90 }, s);
             }
-            // Clean upper parts (same class as the Add/Abs width findings): the
-            // functional Neg's carry (`value == 0`) and overflow (`value ==
-            // 0x80`) tests compare the FULL 32-bit register, so W-typed garbage
-            // above a BY/H operand hides the zero/min-negative cases where the
-            // microcode's TYP-masked 74181 sets C/O. Same functional-CPU width
-            // bug pinned by ByHArithWidthCarry_KnownFunctionalCpuDiscrepancy_Probe.
+            // The upper parts are 0 here as well; IntegerManualTests has NEG with
+            // other contents there.
             for (int i = 0; i < ByteValues.Length; i++)
             {
                 OracleState s = Seed();
@@ -324,14 +316,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 s.X[3] = wValues[i];
                 RunCase(tally, $"W4 ABS {wValues[i]:X8}", new byte[] { 0xFF, 0x0B }, s);
             }
-            // Clean upper parts (see the BY/H arithmetic seeding note): the
-            // functional Abs leaves a POSITIVE BY/H value's register unmasked
-            // and computes Z over the full word, where the microcode's ORT'd
-            // pass-through (001147B false path, F,BDIR) zero-fills and flags at
-            // the typed width - the manual's own "byte and halfword absolute
-            // value will clear the upper part of the register" (ch.10.15).
-            // FUNCTIONAL-CPU BUG, pinned in
-            // ByHAbsUpperClear_KnownFunctionalCpuDiscrepancy_Probe below.
+            // The upper parts are 0 here as well. ABS clears them (10.15; 001147B false
+            // path, F,BDIR with ORT): ByteAbs_ClearsTheUpperPart below.
             for (int i = 0; i < ByteValues.Length; i++)
             {
                 OracleState s = Seed();
@@ -345,59 +331,34 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
-        /// KNOWN FUNCTIONAL-CPU BUG, pinned (adjudication per the oracle
-        /// protocol - the MICROCODE is the authority; the functional CPU is NOT
-        /// changed from this package): the functional Add/Subtract read the
-        /// FULL 32-bit register and derive C (and O) from the unmasked sum
-        /// (`carry = result &gt; 0xFF` for BY), so garbage in the upper register
-        /// part leaks into the byte/halfword carry. The real microcode's entry
-        /// 000047B runs the 74181 over TYP-masked operands - the carry is the
-        /// carry out of bit 7/15, upper parts excluded. Correct programs never
-        /// see the difference (every BY/H register write zero-fills the upper
-        /// part per §7.4), which is why this survived: it takes a W-typed write
-        /// followed by a BY-typed add on the same register.
+        /// The carry of a byte or halfword sum is the carry out of bit 7 or 15. Entry 000047B runs the 74181 over operands cut to the data type, so what a
+        /// word instruction left in the upper part of the registers does not take part.
         /// </summary>
         [Test]
-        public void ByHArithWidthCarry_KnownFunctionalCpuDiscrepancy_Probe()
+        public void ByteAdd_CarryLooksAtTheByteOnly()
         {
             OracleState s = Seed();
-            s.X[0] = 0xAAAAAA01;        // byte 0x01 under W-typed garbage
-            s.X[1] = 0xBBBBBB02;        // byte 0x02 under W-typed garbage
+            s.X[0] = 0xAAAAAA01;        // byte 0x01 under what a word instruction left
+            s.X[1] = 0xBBBBBB02;        // byte 0x02 under what a word instruction left
             OracleRunner.Result r = OracleRunner.RunBoth(new byte[] { 0xFC, 0x34, 0xD1 }, s);   // BY1 + BY2
-
-            Assert.That(r.Outcome, Is.EqualTo(OracleRunner.Outcome.Diverge),
-                "expected the known BY-arithmetic width-carry discrepancy - if this MATCHES, the "
-                + "functional CPU now derives C from the typed width and the corpus can seed garbage uppers");
-            Assert.That(r.Diff, Is.EqualTo("C=00000001!=00000000"),
-                "the ONLY difference must be the C bit (functional sums the full 32-bit registers; "
-                + "the microcode's TYP,BY-masked 74181 sees 0x01+0x02 - no byte carry)");
-            TestContext.Out.WriteLine("KNOWN FUNCTIONAL-CPU BUG (documented, not fixed here): "
-                + "Add/Subtract carry over the unmasked 32-bit register content. Diff: " + r.Diff);
+            Assert.That(r.Outcome, Is.EqualTo(OracleRunner.Outcome.Match), r.Diff);
+            Assert.That(r.Micro!.X[0], Is.EqualTo(3u));
+            Assert.That(r.Micro.Cry, Is.EqualTo(0));
         }
 
         /// <summary>
-        /// KNOWN FUNCTIONAL-CPU BUG, pinned: the functional Abs writes a
-        /// POSITIVE BY/H value back UNMASKED (upper garbage kept) and computes
-        /// Z over the full word; the microcode's pass-through (001147B F,BDIR
-        /// with ORT) zero-fills the register and flags at the typed width -
-        /// which is also what the manual demands (ch.10.15: "byte and halfword
-        /// absolute value will clear the upper part of the register").
+        /// ABS of a byte or halfword clears the upper part of the register (10.15), and Z looks at the byte alone: 001147B passes the operand on
+        /// with zeros above it.
         /// </summary>
         [Test]
-        public void ByHAbsUpperClear_KnownFunctionalCpuDiscrepancy_Probe()
+        public void ByteAbs_ClearsTheUpperPart()
         {
             OracleState s = Seed();
-            s.X[0] = 0xAAAAAA00;        // byte 0x00 (positive) under W-typed garbage
+            s.X[0] = 0xAAAAAA00;        // byte 0x00 under what a word instruction left
             OracleRunner.Result r = OracleRunner.RunBoth(new byte[] { 0xFF, 0x00 }, s);   // BY1 ABS
-
-            Assert.That(r.Outcome, Is.EqualTo(OracleRunner.Outcome.Diverge),
-                "expected the known BY-ABS upper-clear discrepancy - if this MATCHES, the functional "
-                + "CPU now masks the positive path and the corpus can seed garbage uppers");
-            Assert.That(r.Diff, Is.EqualTo("W1=AAAAAA00!=00000000; Z=00000000!=00000001"),
-                "the ONLY differences must be the unmasked register and the word-width Z "
-                + "(functional keeps the upper garbage; the microcode zero-fills per ch.10.15)");
-            TestContext.Out.WriteLine("KNOWN FUNCTIONAL-CPU BUG (documented, not fixed here): "
-                + "Abs keeps the upper register part on the positive BY/H path. Diff: " + r.Diff);
+            Assert.That(r.Outcome, Is.EqualTo(OracleRunner.Outcome.Match), r.Diff);
+            Assert.That(r.Micro!.X[0], Is.EqualTo(0u));
+            Assert.That(r.Micro.Zro, Is.EqualTo(1));
         }
 
         /// <summary>ADDC/SUBC (add/subtract with the main-status carry, entries
@@ -442,15 +403,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             tally.AssertAndPrint();
         }
 
-        /// <summary>INVC (NOT Rn + C, entries 000044B + 001146B `CRY,STAT`).
-        /// O seeded 0: the wraparound case (~op + 1 overflowing at 0x80000000)
-        /// sets O through the microcode's plain ST,SAVA where the functional
-        /// SetStatusZSC leaves O alone - same preserve-vs-reset class as the 3b
-        /// StatusClear finding; values below avoid asserting on the difference
-        /// only by seeding O=0 (both sides then agree on every case here,
-        /// including 0x80000000 + C=1 where MOvfl=1 on the micro side... which
-        /// the functional also cannot represent - kept OUT of the pairs and
-        /// pinned in <see cref="Invc_OverflowStatus_KnownFunctionalCpuDiscrepancy_Probe"/>).</summary>
+        /// <summary>
+        /// INVC (NOT Rn + C, entries 000044B + 001146B <c>CRY,STAT</c>). The two ends of the range are also tested one by one below:
+        /// <see cref="Invc_OfZeroWithCarryGivesCarry"/> and <see cref="Invc_OfTheLowestNumberGivesOverflow"/>.
+        /// </summary>
         [Test]
         public void Oracle_Invc()
         {
@@ -460,15 +416,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             {
                 for (int c = 0; c <= 1; c++)
                 {
-                    if (values[i] == 0 && c == 1)
-                    {
-                        // ~0 + 1 wraps to 0 WITH carry-out on the microcode's
-                        // 74181; the functional Invc adds in 32-bit uint space
-                        // (`(~value) + carry` wraps before the ulong widening)
-                        // and never sees the carry - a FUNCTIONAL-CPU BUG,
-                        // pinned in Invc_WrapCarry probe below.
-                        continue;
-                    }
                     OracleState s = Seed();
                     s.X[1] = values[i];
                     s.Cry = c;
@@ -479,55 +426,34 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
-        /// KNOWN FUNCTIONAL-CPU BUG, pinned: INVC of 0 with C=1 is ~0 + 1 =
-        /// 0 with CARRY OUT on the microcode's 74181 (001146B `ALU,A-B-1
-        /// CRY,STAT`, sum 0x100000000). The functional Invc computes
-        /// `(~value) + carry` in 32-bit uint space - the sum wraps BEFORE the
-        /// ulong widening, so `newCarry = result64 &gt; 0xFFFFFFFF` can never
-        /// fire. Microcode is the authority; not fixed from this package.
+        /// INVC of 0 with C on is all ones plus 1: 0 with a carry out of the 74181 (001146B, <c>ALU,A-B-1 CRY,STAT</c>).
         /// </summary>
         [Test]
-        public void Invc_WrapCarry_KnownFunctionalCpuDiscrepancy_Probe()
+        public void Invc_OfZeroWithCarryGivesCarry()
         {
             OracleState s = Seed();
             s.X[1] = 0;
             s.Cry = 1;
             OracleRunner.Result r = OracleRunner.RunBoth(new byte[] { 0xFF, 0x11 }, s);   // W2 INVC
-
-            Assert.That(r.Outcome, Is.EqualTo(OracleRunner.Outcome.Diverge),
-                "expected the known INVC wrap-carry discrepancy - if this MATCHES, the functional "
-                + "CPU now widens before adding and the case can join the corpus");
-            Assert.That(r.Diff, Is.EqualTo("C=00000000!=00000001"),
-                "the ONLY difference must be the C bit (functional wraps in uint space; the 74181 carries out)");
-            TestContext.Out.WriteLine("KNOWN FUNCTIONAL-CPU BUG (documented, not fixed here): "
-                + "Invc's uint-space wrap loses the carry-out. Diff: " + r.Diff);
+            Assert.That(r.Outcome, Is.EqualTo(OracleRunner.Outcome.Match), r.Diff);
+            Assert.That(r.Micro!.X[1], Is.EqualTo(0u));
+            Assert.That(r.Micro.Cry, Is.EqualTo(1));
         }
 
         /// <summary>
-        /// THE 3c O-FLAG PROBE (same protocol as the 3b StatusClear probe): the
-        /// microcode's INVC continuation 001146B ends in a plain ST,SAVA, so
-        /// ~0x80000000 + C=1 = 0x80000000 raises the byte-verified 74181 signed
-        /// overflow and SAVA writes O=1. The functional Invc's SetStatusZSC
-        /// PRESERVES O (sets Z/S/C only). MICROCODE IS THE AUTHORITY; the
-        /// functional CPU is not changed from this package. This probe goes red
-        /// the day the functional CPU starts writing O on INVC.
+        /// INVC of 80000000 with C on is 7FFFFFFF plus 1, which is outside the range. 001146B ends in <c>ST,SAVA</c>, which saves the overflow of the 74181.
         /// </summary>
         [Test]
-        public void Invc_OverflowStatus_KnownFunctionalCpuDiscrepancy_Probe()
+        public void Invc_OfTheLowestNumberGivesOverflow()
         {
             OracleState s = Seed();
             s.X[1] = 0x80000000;
             s.Cry = 1;
             s.Ovfl = 0;
             OracleRunner.Result r = OracleRunner.RunBoth(new byte[] { 0xFF, 0x11 }, s);   // W2 INVC
-
-            Assert.That(r.Outcome, Is.EqualTo(OracleRunner.Outcome.Diverge),
-                "expected the known INVC O-flag discrepancy - if this MATCHES, the functional CPU "
-                + "now writes O on INVC and the case can join the corpus");
-            Assert.That(r.Diff, Is.EqualTo("O=00000000!=00000001"),
-                "the ONLY difference must be the O bit (functional preserves, microcode's SAVA writes MOvfl)");
-            TestContext.Out.WriteLine("KNOWN FUNCTIONAL-CPU DISCREPANCY (documented, not fixed here): "
-                + "Invc's SetStatusZSC preserves O where the microcode's ST,SAVA at 001146B writes it. Diff: " + r.Diff);
+            Assert.That(r.Outcome, Is.EqualTo(OracleRunner.Outcome.Match), r.Diff);
+            Assert.That(r.Micro!.X[1], Is.EqualTo(0x80000000u));
+            Assert.That(r.Micro.Ovfl, Is.EqualTo(1));
         }
 
         /// <summary>CLR (`tn CLR` register clear, entry 000137B; `Fn CLR`

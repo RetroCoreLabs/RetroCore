@@ -164,53 +164,64 @@ namespace RetroCore.Buses.NDBus
         [Flags]
         public enum ControlWordBits : ushort
         {
+            [System.ComponentModel.Browsable(false)]
             None = 0,
             /// <summary>
             /// Bit 0 - Enable Interrupt From ND500
             /// </summary>
+            [System.ComponentModel.Description("Bit 0: enable interrupt from the ND-500")]
             EnableInterruptFromND500 = 1 << 0,
 
             /// <summary>
             /// Bit 1 - not used (Reserved, should remain unset)
             /// </summary>
+            [System.ComponentModel.Browsable(false)]
             NotUsed1 = 1 << 1,
 
             /// <summary>
             /// Bit 2 - Activate ND-500 operation (and lock the communication)
             /// </summary>
+            [System.ComponentModel.Description("Bit 2: activate the ND-500 operation, and lock the interface")]
             ActivateND500Operation = 1 << 2,
 
             /// <summary>
             /// Bit 3 - Test mode
             /// </summary>
+            [System.ComponentModel.Description("Bit 3: test mode")]
             TestMode = 1 << 3, // Bit 3
 
             /// <summary>
             /// Bit 4 - ND~500 programmed clear
             /// </summary>
+            [System.ComponentModel.Description("Bit 4: ND-500 programmed clear")]
             ND500ProgrammedClear = 1 << 4, // Bit 4
 
             /// <summary>
             /// Bit 5 - Disable TAG-IN decoding when locked
             /// </summary>
+            [System.ComponentModel.Description("Bit 5: disable TAG-IN decoding when locked")]
             DisableTagInDecodingWhenLocked = 1 << 5,
 
             /// <summary>
             /// But 6 - DMA Error
             /// </summary>
+            [System.ComponentModel.Description("Bit 6: DMA error")]
             DMAError = 1 << 6,
 
             /// <summary>
             /// Bit 7 - Command chaining
             /// </summary>
+            [System.ComponentModel.Description("Bit 7: command chaining")]
             CommandChaining = 1 << 7,
 
             /// <summary>
             /// Bits 8-14: ND-500 operation (multi-bit field)
             /// </summary>
+            [System.ComponentModel.Description("Bits 8 to 14: ND-500 operation")]
             ND500Operation = 0x7F << 8, // Bits 8-14 (7 bits mask)
 
             // Bit 15 - Not used (Reserved, should remain unset)
+            [System.ComponentModel.Browsable(false)]
             NotUsed15 = 1 << 15
         }
 
@@ -218,66 +229,79 @@ namespace RetroCore.Buses.NDBus
         [Flags]
         public enum StatusRegisterBits : ushort
         {
+            [System.ComponentModel.Browsable(false)]
             None = 0,
 
             /// <summary>
             /// Bit 0 - Interrupt enabled
             /// </summary>
+            [System.ComponentModel.Description("Bit 0: interrupt enabled")]
             InterruptEnabled = 1 << 0,
 
             /// <summary>
             /// Bit 1 - Not used (Reserved, should remain unset)
             /// </summary>
+            [System.ComponentModel.Browsable(false)]
             NotUsed1 = 1 << 1,
 
             /// <summary>
             /// Bit 2 - ND-500 busy
             /// </summary>
+            [System.ComponentModel.Description("Bit 2: ND-500 busy")]
             ND500Busy = 1 << 2,
 
             /// <summary>
             /// Bit 3 - ND-500 finished
             /// </summary>
+            [System.ComponentModel.Description("Bit 3: ND-500 finished")]
             ND500Finished = 1 << 3,
 
             /// <summary>
             /// Bit 4 - Error
             /// </summary>
+            [System.ComponentModel.Description("Bit 4: error")]
             Error = 1 << 4,
 
             /// <summary>
             /// Bit 5 - Interface locked (ND500 running)
             /// </summary>
+            [System.ComponentModel.Description("Bit 5: interface locked, the ND-500 is running")]
             InterfaceLocked = 1 << 5,
 
             /// <summary>
             /// Bit 6 - DMA error
             /// </summary>
+            [System.ComponentModel.Description("Bit 6: DMA error")]
             DMAError = 1 << 6,
 
             /// <summary>
             /// Bit 7 - ND-500 power fault (set by micro program). The stop bit is set.
             /// </summary>
+            [System.ComponentModel.Description("Bit 7: ND-500 power fault, set by the microprogram")]
             ND500PowerFault = 1 << 7,
 
             /// <summary>
             /// Bit 8 - ND-500 power is/has been off
             /// </summary>
+            [System.ComponentModel.Description("Bit 8: ND-500 power is or has been off")]
             ND500PowerOff = 1 << 8,
 
             /// <summary>
             /// Bit 9 - ND-500 micro clock has stopped
             /// </summary>
+            [System.ComponentModel.Description("Bit 9: the ND-500 micro clock has stopped")]
             ND500MicroClockStopped = 1 << 9,
 
             /// <summary>
             /// Bits 10-14 - ND-500 stop reason (multi-bit field)
             /// </summary>
+            [System.ComponentModel.Description("Bits 10 to 14: ND-500 stop reason")]
             ND500StopReason = 0x1F << 10,
 
             /// <summary>
             /// Bit 15 - CONTROL register bit 15
             /// </summary>
+            [System.ComponentModel.Description("Bit 15: bit 15 of the CONTROL register")]
             ControlRegisterBit15 = 1 << 15
         }
 
@@ -476,11 +500,13 @@ namespace RetroCore.Buses.NDBus
         [Flags]
         public enum ReturnGateBits : ushort
         {
+            [System.ComponentModel.Browsable(false)]
             None = 0,
 
             /// <summary>
             /// Bit 0 - Reserved / Unknown function
             /// </summary>
+            [System.ComponentModel.Browsable(false)]
             Reserved0 = 1 << 0,
 
             /// <summary>
@@ -489,16 +515,19 @@ namespace RetroCore.Buses.NDBus
             /// Effect: Sets 5CLOST (bit 9) in status register
             /// Used by: 5MCST routine during boot and forced termination
             /// </summary>
+            [System.ComponentModel.Description("Bit 1: stop the micro clock of the ND-500; status bit 9 is set")]
             MicroclockStop = 1 << 1,
 
             /// <summary>
             /// Bit 2 - Reserved / Unknown function
             /// </summary>
+            [System.ComponentModel.Browsable(false)]
             Reserved2 = 1 << 2,
 
             /// <summary>
             /// Bit 3 - Reserved / Unknown function
             /// </summary>
+            [System.ComponentModel.Browsable(false)]
             Reserved3 = 1 << 3
 
             // Bits 4-15: Unknown / Undocumented

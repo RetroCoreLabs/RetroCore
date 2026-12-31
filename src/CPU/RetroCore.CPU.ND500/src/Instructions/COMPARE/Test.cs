@@ -94,10 +94,11 @@ namespace RetroCore.CPU.ND500
             // the microcode wins. Ronny-adjudicated over manual 10.11 (LIND-style
             // "macrocode/functional may be wrong, verify vs microcode"). Scoped to BI ONLY:
             // BY/H/W keep the manual's integer "1 -> C" semantics below.
+            // That is the ND-5000 only. The microcode of the ND-500 sets C for BI too, as the manual says.
             // Sign bit (no XOR overflow for test against zero). The helper resets C and O,
             // so the named C is set AFTER it, not before.
             SetStatusZS(value, fi.DataType);
-            regs.ST.C = (fi.DataType != DataType.BI);
+            regs.ST.C = fi.DataType != DataType.BI || cpu.Generation == Servicer.Nd500Generation.ND500;
         }
     }
 }

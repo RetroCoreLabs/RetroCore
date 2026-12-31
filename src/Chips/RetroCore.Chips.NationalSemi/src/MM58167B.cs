@@ -154,7 +154,7 @@ namespace RetroCore.Chips.NationalSemi
         Manufacturer = "National Semiconductor",
         PartNumber = "MM58167B",
         Year = 1982)]
-    [ChipRegisterMap(typeof(RTCAddress), Stride = 2)]
+    [ChipRegisterMap(typeof(Mm58167Register), Stride = 2)]
     public class MM58167B : ChipBase, IMemoryDevice, IWakeableDevice, IBatteryBackedMemory
     {
         /// <summary>
@@ -295,28 +295,31 @@ namespace RetroCore.Chips.NationalSemi
         /// <param name="dateTime">
         /// The time.
         /// </param>
-        private void LoadCounters(DateTime dateTime)
+        private void LoadCounters(DateTime dateTime) => ToCounters(dateTime, _rtcCounter);
+
+        // The time as the eight counter registers hold it.
+        private void ToCounters(DateTime dateTime, Span<byte> counters)
         {
             // Return the current date and time as BCD encoded values
-            _rtcCounter[0] = (byte)((dateTime.Millisecond % 10) << 4); // Extract the last digit (0-9), then shift it to the upper nibble (D4-D7)
+            counters[0] = (byte)((dateTime.Millisecond % 10) << 4); // Extract the last digit (0-9), then shift it to the upper nibble (D4-D7)
 
             // Tenths and Hundredths of a second: Upper nibble for tenths, lower nibble for hundredths (BCD)
-            _rtcCounter[1] = (byte)((dateTime.Millisecond / 100 << 4) | ((dateTime.Millisecond % 100) / 10)); // BCD for tenths and hundredths
+            counters[1] = (byte)((dateTime.Millisecond / 100 << 4) | ((dateTime.Millisecond % 100) / 10)); // BCD for tenths and hundredths
 
 
             // Seconds, minutes, hours: Use directly
-            _rtcCounter[2] = ToBcd((byte)dateTime.Second);    // Seconds (0-59)
-            _rtcCounter[3] = ToBcd((byte)dateTime.Minute);    // Minutes (0-59)
-            _rtcCounter[4] = ToBcd((byte)dateTime.Hour);      // Hours (0-23)
+            counters[2] = ToBcd((byte)dateTime.Second);    // Seconds (0-59)
+            counters[3] = ToBcd((byte)dateTime.Minute);    // Minutes (0-59)
+            counters[4] = ToBcd((byte)dateTime.Hour);      // Hours (0-23)
 
             // Day of the week: Convert to 1-based (1=Sunday, 7=Saturday)
-            _rtcCounter[5] = ToBcd((byte)(((int)dateTime.DayOfWeek + 1) % 7)); // MM58167B assumes Sunday=1, C# assumes Sunday=0
+            counters[5] = ToBcd((byte)(((int)dateTime.DayOfWeek + 1) % 7)); // MM58167B assumes Sunday=1, C# assumes Sunday=0
 
             // Day of the month: Direct mapping
-            _rtcCounter[6] = ToBcd((byte)dateTime.Day);       // Day of the month (1-31)
+            counters[6] = ToBcd((byte)dateTime.Day);       // Day of the month (1-31)
 
             // Month: Direct mapping
-            _rtcCounter[7] = ToBcd((byte)dateTime.Month);     // Month (1-12)
+            counters[7] = ToBcd((byte)dateTime.Month);     // Month (1-12)
 
             /*
             // DEBUG!!
@@ -439,7 +442,8 @@ namespace RetroCore.Chips.NationalSemi
             // 0x10-0x1E) read back the counters.
             address = (address >> 1) & AddressMask;
 
-            // A debug peek never wakes the chip or loads the counters.
+            // A debug peek never wakes the chip or loads the counters. It works out the time below, from the
+            // clocks counted up to the last access.
             if (!peek) BringCountersUpToDate();
 
             RTCAddress r = (RTCAddress)address;
@@ -453,6 +457,13 @@ namespace RetroCore.Chips.NationalSemi
                 case RTCAddress.CounterDayOfWeek:
                 case RTCAddress.CounterDayOfMonth:
                 case RTCAddress.CounterMonth:
+                    if (peek && _countersHoldATime)
+                    {
+                        Span<byte> now = stackalloc byte[8];
+                        ToCounters(CurrentTime(), now);
+                        value = now[(int)address];
+                        break;
+                    }
                     value = _rtcCounter[address];
                     if (!peek && _counterReadAt == NoCounterRead) _counterReadAt = Milliseconds();
                     break;

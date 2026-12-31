@@ -93,7 +93,7 @@ namespace RetroCore.Chips.Atari.Blitter
         Description = "Block-transfer coprocessor (BLT) — 16-pixel word copy with HOP/LOP, halftone, skew and endmasks",
         PartNumber = "BLT (C025914)",
         Year = 1987)]
-    [ChipRegisterMap(typeof(AtariBlitterRegister))]
+    [ChipRegisterMap(typeof(AtariBlitterRegister), RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
     public sealed class AtariBlitter : ChipBase, IMemoryDevice
     {
         private const uint FirstRegister = 0xFF8A00;

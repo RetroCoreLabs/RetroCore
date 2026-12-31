@@ -110,13 +110,13 @@ namespace RetroCore.Chips.Sun
     /// reasons but never fires. Don't subscribe to it.</para>
     /// </summary>
     // NOTE on chip browser metadata (retrocore-chip-cli-decoration):
-    // No [ChipRegisterMap] on purpose. What the register window holds
+    // One [ChipRegisterMap] for each board variant. What the register window holds
     // depends on the board variant picked in the constructor: a 32-bit P4
     // register (4 bytes) on P4 boards, a 16-bit CSR mirrored across 256
     // bytes on Multibus / OldOnboard boards, nothing at all on Onboard
     // boards, and the S4-Video registers on SBus boards.
-    // An attribute is fixed per class, so one register table would
-    // be wrong for most variants. A raw `chip.read BWTWO <offset>` works and
+    // An attribute is fixed per class, so HasRegisterRegion picks the table of
+    // the variant at hand. A raw `chip.read BWTWO <offset>` works and
     // is side-effect free (ReadByte changes no state). On the Sun-3/60 the
     // P4 window is not installed on the bus at all (see Sun3Machine), but
     // chip.read still reaches the chip directly.
@@ -126,7 +126,10 @@ namespace RetroCore.Chips.Sun
         Description = "Monochrome Frame Buffer, 1-bit per pixel, 1152x900 @ 66 Hz",
         PartNumber = "501-1102",
         Year = 1983)]
-    public sealed class SunBwTwo : ChipBase, IDisplayChip, IMemoryDevice
+    [ChipRegisterMap(typeof(SunP4Register), RegionName = P4Region, RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
+    [ChipRegisterMap(typeof(SunBwTwoCsrRegister), RegionName = CsrRegion, RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
+    [ChipRegisterMap(typeof(SunS4VideoRegister), RegionName = SbusRegion)]
+    public sealed class SunBwTwo : ChipBase, IDisplayChip, IMemoryDevice, IRegisterRegionFilter
     {
         /// <summary>Hardware variant per TME <c>sun-bwtwo.c</c> lines 48-53.</summary>
         public enum BwTwoType
@@ -142,6 +145,11 @@ namespace RetroCore.Chips.Sun
             /// <summary>Sun-4 / Ultra-1 (future): S4 registers + Bt458 RAMDAC, framebuffer at 0x800000.</summary>
             SBus = 5,
         }
+
+        // ── Names of the register maps ──
+        private const string P4Region = "P4 card";
+        private const string CsrRegion = "Multibus or on-board";
+        private const string SbusRegion = "SBus card";
 
         // ── P4 register type IDs (from TME sun-fb.h) ──
         // TME: P4_ID_MASK = 0xF0000000. ID is in bits 31:28.
@@ -353,6 +361,15 @@ namespace RetroCore.Chips.Sun
 
         /// <inheritdoc/>
         public ushort MemoryType { get; set; }
+
+        /// <inheritdoc/>
+        public bool HasRegisterRegion(string? regionName) => _type switch
+        {
+            BwTwoType.P4 => regionName == P4Region,
+            BwTwoType.Multibus or BwTwoType.OldOnboard => regionName == CsrRegion,
+            BwTwoType.SBus => regionName == SbusRegion,
+            _ => false, // Onboard has no register window
+        };
 
         /// <inheritdoc/>
         public byte ReadByte(uint address)
@@ -811,6 +828,7 @@ namespace RetroCore.Chips.Sun
         /// indicating a standard 1152x900 monitor; writes ignored. Machine
         /// installs this at the P4-specific physical address.
         /// </summary>
+        [ChipRegisterMap(typeof(SunP4MonitorSenseRegister))]
         private sealed class MonitorSenseRegister : IMemoryDevice, IMovableDevice
         {
             public event AddressesChangedHandler? AddressesChanged;

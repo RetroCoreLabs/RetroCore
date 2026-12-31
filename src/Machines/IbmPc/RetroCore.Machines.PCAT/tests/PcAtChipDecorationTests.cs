@@ -182,6 +182,52 @@ namespace RetroCore.Machines.PCAT.Tests
         }
 
         /// <summary>
+        /// A look at Alternate Status is not reported as a read of the guest; a real read is.
+        /// </summary>
+        [Test]
+        public void Ide_control_port_peek_is_not_reported_as_a_bus_read()
+        {
+            AtaBus channel = NewChannelWithDisk(out AtIdeAdapter adapter);
+            AtIdeControlPort control = new AtIdeControlPort(channel, ControlPort, "test control");
+            Identify(adapter, channel);
+            int activity = 0;
+            channel.OnBusActivity += (AtaRegister register, ushort value, bool isWrite) => activity++;
+
+            byte peeked = control.PeekPort(ControlPort);
+            Assert.That(activity, Is.Zero);
+            Assert.That(control.ReadPort(ControlPort), Is.EqualTo(peeked));
+            Assert.That(activity, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// The ports of the system board that are no chip of their own on the drawing, the DMA page registers and ports
+        /// 61h and 92h, are listed with their registers.
+        /// </summary>
+        [Test]
+        public void System_board_ports_are_chips_with_registers()
+        {
+            using PcAt286Machine machine = new PcAt286Machine();
+            machine.Bus.WriteIO(0x81, 0x12);
+            int found = 0;
+            IReadOnlyList<IIODevice> devices = machine.Bus.GetIODevices();
+            for (int i = 0; i < devices.Count; i++)
+            {
+                if (devices[i] is PcAtDmaPagePorts pages)
+                {
+                    found++;
+                    Assert.That(ChipRegisterInspection.TryResolveRegister(pages, "Channel2", out ChipRegisterDescriptor? channel2), Is.True);
+                    Assert.That(ChipRegisterInspection.ReadRegister(pages, channel2!, 0, live: false), Is.EqualTo(0x12));
+                }
+                if (devices[i] is PcAtSystemPortA || devices[i] is PcAtSystemPortB)
+                {
+                    found++;
+                    Assert.That(ChipRegisterInspection.DescribeRegisters(devices[i]).Length, Is.EqualTo(1), devices[i].Name);
+                }
+            }
+            Assert.That(found, Is.EqualTo(3));
+        }
+
+        /// <summary>
         /// The CS4031's registers are an indirect map read without the index port, and a peek of
         /// port 23h does not use up the index the way a real read does (p.28).
         /// </summary>

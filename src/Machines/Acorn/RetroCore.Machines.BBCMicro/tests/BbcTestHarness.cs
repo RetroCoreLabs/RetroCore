@@ -23,6 +23,10 @@ namespace RetroCore.Machines.BBCMicro.Tests
         private const uint Mode7Base = 0x7C00;
         private const uint Mode7End = 0x7FFF;
 
+        // The instructions of one run. Nothing on the screen changes for 15 of them: idle.
+        private const int RunCycles = 40_000;
+        private const int QuietRuns = 15;
+
         /// <summary>
         /// Construct a Model B, skip (ignore) the test if the required ROMs are missing,
         /// reset, and run enough frames to reach the BASIC ">" prompt.
@@ -39,9 +43,34 @@ namespace RetroCore.Machines.BBCMicro.Tests
             }
 
             m.Reset();
+            // A deadline of 80 runs for the banner and the prompt.
             for (int frame = 0; frame < 80; frame++)
-                m.Run(40_000);
+            {
+                m.Run(RunCycles);
+                string screen = ScanMode7Text(m);
+                int banner = screen.IndexOf("BASIC", System.StringComparison.Ordinal);
+                if (banner >= 0 && screen.IndexOf('>', banner) >= 0) break;
+            }
             return m;
+        }
+
+        /// <summary>
+        /// Runs until all queued keys are typed and the screen has then stood still for a while: the
+        /// line is carried out and the prompt is back.
+        /// </summary>
+        /// <param name="m">The machine.</param>
+        /// <param name="mostRuns">The deadline, in runs of 40 000 instructions.</param>
+        public static void RunUntilQuiet(BBCMicroMachine m, int mostRuns)
+        {
+            ulong before = 0;
+            int still = 0;
+            for (int run = 0; run < mostRuns && still < QuietRuns; run++)
+            {
+                m.Run(RunCycles);
+                ulong now = ScreenRamHash(m);
+                still = m.Keyboard.QueuedCount == 0 && now == before ? still + 1 : 0;
+                before = now;
+            }
         }
 
         /// <summary>Type a line of text followed by RETURN through the real keyboard path and let the OS process it.</summary>
@@ -54,8 +83,19 @@ namespace RetroCore.Machines.BBCMicro.Tests
                 kb.QueueChar(line[i]);
             kb.QueueChar((char)13);   // RETURN — BbcKeyboardMatrix maps char 13 to the RETURN key
 
-            for (int frame = 0; frame < 150; frame++)
-                m.Run(40_000);
+            RunUntilQuiet(m, 150);
+        }
+
+        // FNV-1a over the RAM that any screen mode can show (MODE 0 starts at 3000 hex).
+        private static ulong ScreenRamHash(BBCMicroMachine m)
+        {
+            const uint LowestScreen = 0x3000;
+            ulong hash = 14695981039346656037UL;
+            for (uint addr = LowestScreen; addr <= Mode7End; addr++)
+            {
+                hash = (hash ^ m.Bus.ReadMemory(addr)) * 1099511628211UL;
+            }
+            return hash;
         }
 
         /// <summary>Read the MODE 7 screen RAM and map the 7-bit teletext codes to ASCII for scanning.</summary>

@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Collections.Generic;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Base;
 
@@ -21,7 +22,13 @@ namespace RetroCore.Machines.TDV2200
     /// byte anything else the firmware never touches these ports. Only 80 and 90 are decoded; the
     /// main board's own decoding of 80-9F is not known.
     /// </remarks>
-    public sealed class Td720MainPorts : ChipBase, IIODevice
+    [Chip(0,
+        Name = "TD720 link, main board side",
+        Description = "Data and status port of the link to the graphics board",
+        Manufacturer = "Tandberg",
+        PartNumber = "TD720")]
+    [ChipRegisterMap(typeof(Td720MainRegister))]
+    public sealed class Td720MainPorts : ChipBase, IIODevice, IChipHost
     {
         private readonly Td720Link _link;
 
@@ -36,6 +43,11 @@ namespace RetroCore.Machines.TDV2200
             _link = link ?? throw new ArgumentNullException(nameof(link));
             Name = "TD720 link (main board)";
         }
+
+        /// <summary>
+        /// The chips of the graphics board, when it is fitted. The board has a bus of its own.
+        /// </summary>
+        public IReadOnlyList<object> ChipsOnBoard => _link.Board != null ? _link.Board.ChipsOnBoard : Array.Empty<object>();
 
         /// <summary>
         /// First port.

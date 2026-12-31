@@ -25,6 +25,7 @@ namespace RetroCore.Chips.Commodore.Denise
         Manufacturer = "Commodore",
         PartNumber = "8373",
         Year = 1990)]
+    [ChipIndirectRegisterMap(typeof(EnhancedDeniseRegister), RegisterWidthBytes = 2)]
     public sealed class Denise8373 : TwelveBitDenise
     {
         // The manual gives the low byte. The high byte has no driver and reads as 1s.
@@ -80,6 +81,9 @@ namespace RetroCore.Chips.Commodore.Denise
             value = Identity;
             return true;
         }
+
+        private protected override ushort PeekWriteOnly(int offset) =>
+            offset == AmigaRegister.BPLCON3 && !IsLate(offset) ? _control3 : base.PeekWriteOnly(offset);
 
         private protected override bool IsOwnRegister(int offset) =>
             offset is AmigaRegister.BPLCON3 or AmigaRegister.DIWHIGH or AmigaRegister.HBSTRT or AmigaRegister.HBSTOP;

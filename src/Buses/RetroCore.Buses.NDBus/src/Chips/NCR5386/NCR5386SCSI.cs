@@ -323,7 +323,32 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
         /// </summary>
         /// <param name="address"></param>
         /// <returns></returns>
-        public byte Read(byte address)
+        public byte Read(byte address) => ReadRegister(address, peek: false);
+
+        /// <summary>
+        /// The byte a read of a register would give, with nothing in the chip changed.
+        /// </summary>
+        /// <param name="address">
+        /// The register number.
+        /// </param>
+        /// <returns>
+        /// The byte.
+        /// </returns>
+        public byte Peek(byte address) => ReadRegister(address, peek: true);
+
+        /// <summary>
+        /// The one place where a register number is turned into a byte, for a read and for a look.
+        /// </summary>
+        /// <param name="address">
+        /// The register number.
+        /// </param>
+        /// <param name="peek">
+        /// True for a look: nothing in the chip changes and nothing is logged.
+        /// </param>
+        /// <returns>
+        /// The byte.
+        /// </returns>
+        private byte ReadRegister(byte address, bool peek)
         {
             byte value = 0;
             SCSIRegisters r = (SCSIRegisters)(address & 0x0F);
@@ -331,7 +356,11 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
             switch (r)
             {
                 case SCSIRegisters.DataRegister:
-                    if (scsi_bus != null)
+                    if (peek)
+                    {
+                        value = scsi_bus != null ? regs.m_dat : (byte)0;
+                    }
+                    else if (scsi_bus != null)
                     {
                         if (regs.aux_status_reg.HasFlag(AuxilaryStatusRegisterFlags.DataRegisterFull))
                         {
@@ -347,18 +376,18 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                     }
                     break;
                 case SCSIRegisters.CommandRegister:
-                    value = ReadCommandRegister();
+                    value = peek ? (byte)regs.command_reg_flags : ReadCommandRegister();
                     break;
 
                 case SCSIRegisters.ControlRegister:
-                    value = ReadControlRegister();
+                    value = peek ? (byte)regs.ctrl_reg : ReadControlRegister();
 
                     break;
 
                 case SCSIRegisters.DestinationID:
                     value = regs.destinationID;
 #if DEBUG_DETAIL // DEBUG_DETAIL_PLUS_DESCRIPTION					
-                    Log($"Read Destination ID 0x{value:X4}");
+                    if (!peek) Log($"Read Destination ID 0x{value:X4}");
 #endif
                     break;
 
@@ -368,7 +397,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
 
                     // Ronny 22.03.2024
                     // MUST be updated always, if not ND SINTRAN and tools doesnt work
-                    if (true)
+                    if (!peek || scsi_bus != null)
                     //if (regs.int_reg != 0)
                     {
                         // latch current phase
@@ -406,7 +435,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                     if ((value & 1 << 6) != 0) rauxDescription += "[Parity Error] ";
                     if ((value & 1 << 7) != 0) rauxDescription += "[Data Register Full] ";
 
-                    if (!string.IsNullOrEmpty(rauxDescription))
+                    if (!peek && !string.IsNullOrEmpty(rauxDescription))
                         Log($"Read Axuilary Status 0x{value:X2}=> {rauxDescription}");
 #endif
                     break;
@@ -418,7 +447,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
                     break;
 
                 case SCSIRegisters.InterruptRegister:
-                    value = ReadInterruptRegister();
+                    value = peek ? (byte)regs.int_reg : ReadInterruptRegister();
                     break;
 
                 case SCSIRegisters.SourceID:
@@ -447,7 +476,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR5386
 
 
 #if DEBUG_DETAIL
-            Log($"Read from {r} value {Numeric.Num2Str(value)}");
+            if (!peek) Log($"Read from {r} value {Numeric.Num2Str(value)}");
 #endif
             return value;
         }

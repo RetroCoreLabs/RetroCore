@@ -18,11 +18,13 @@ namespace RetroCore.CPU.ND500
             var fi = regs.fetchedInstruction;
             uint value = ReadIntegerRegister(fi.TargetRegister);
             uint carry = regs.ST.C ? 1u : 0u;
-            ulong result64 = (~value) + carry;
+            ulong result64 = (ulong)(~value) + carry;   // 64 bits, or the carry out is lost
             uint result = (uint)result64;
             bool newCarry = (result64 > 0xFFFFFFFF);
+            // One more than the largest positive number: only 80000000H with the carry set gives it.
+            bool overflow = carry != 0 && value == 0x80000000;
             WriteIntegerRegister(fi.TargetRegister, result);
-            SetStatusZSC(result, DataType.W, newCarry);
+            SetStatusZSCO(result, DataType.W, newCarry, overflow);
         }
     }
 }

@@ -25,76 +25,84 @@ namespace RetroCore.Chips.MOS.Video.VICI
     public enum Vic1Register
     {
         /// <summary>$9000 — horizontal origin (bits 0-6); interlace on the NTSC 6560 (bit 7).</summary>
-        [Description("Horizontal origin / interlace")]
+        [Description("Where the picture begins, horizontally")]
+        [ChipRegisterBits(typeof(Vic1OriginXBits), Access = RegisterAccess.ReadWrite)]
         ORIGIN_X = 0x00,
 
         /// <summary>$9001 — vertical origin.</summary>
-        [Description("Vertical origin")]
+        [Description("Where the picture begins, vertically, in steps of two lines")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         ORIGIN_Y = 0x01,
 
         /// <summary>$9002 — number of video columns (bits 0-6) + screen-memory address bit 9 (bit 7).</summary>
-        [Description("Columns + screen address bit 9")]
+        [Description("Number of columns")]
+        [ChipRegisterBits(typeof(Vic1ColumnsBits), Access = RegisterAccess.ReadWrite)]
         COLUMNS = 0x02,
 
         /// <summary>$9003 — raster bit 0 (read), rows (bits 1-6), character size 8x8/8x16 (bit 7).</summary>
-        [Description("Raster LSB / rows / char size")]
+        [Description("Number of rows, and the height of a character")]
+        [ChipRegisterBits(typeof(Vic1RowsBits), Access = RegisterAccess.ReadWrite)]
         ROWS = 0x03,
 
         /// <summary>$9004 — current raster line bits 8-1 (read-only).</summary>
-        [Description("Raster line (bits 8-1, read-only)")]
+        [Description("Raster line being drawn, bits 8 to 1")]
         [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
         RASTER = 0x04,
 
         /// <summary>$9005 — character-memory base (bits 0-3) + screen-memory base (bits 4-7).</summary>
-        [Description("Character base + screen base")]
+        [Description("Where the screen and the character set lie")]
+        [ChipRegisterBits(typeof(Vic1MemoryBits), Access = RegisterAccess.ReadWrite)]
         MEMORY = 0x05,
 
         /// <summary>$9006 — light-pen horizontal position (read-only).</summary>
-        [Description("Light-pen X (read-only)")]
+        [Description("Light pen X position")]
         [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
         LIGHTPEN_X = 0x06,
 
         /// <summary>$9007 — light-pen vertical position (read-only).</summary>
-        [Description("Light-pen Y (read-only)")]
+        [Description("Light pen Y position")]
         [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
         LIGHTPEN_Y = 0x07,
 
         /// <summary>$9008 — potentiometer 1 / paddle X (read-only A/D).</summary>
-        [Description("Paddle X / POTX (read-only)")]
+        [Description("Paddle X position")]
         [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
         POTX = 0x08,
 
         /// <summary>$9009 — potentiometer 2 / paddle Y (read-only A/D).</summary>
-        [Description("Paddle Y / POTY (read-only)")]
+        [Description("Paddle Y position")]
         [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
         POTY = 0x09,
 
         /// <summary>$900A — bass voice: frequency (bits 0-6) + enable (bit 7).</summary>
-        [Description("Bass voice frequency + enable")]
+        [Description("Low voice: on or off, and frequency")]
+        [ChipRegisterBits(typeof(Vic1SoundBits), Access = RegisterAccess.ReadWrite)]
         SOUND_BASS = 0x0A,
 
         /// <summary>$900B — alto voice: frequency + enable.</summary>
-        [Description("Alto voice frequency + enable")]
+        [Description("Middle voice: on or off, and frequency")]
+        [ChipRegisterBits(typeof(Vic1SoundBits), Access = RegisterAccess.ReadWrite)]
         SOUND_ALTO = 0x0B,
 
         /// <summary>$900C — soprano voice: frequency + enable.</summary>
-        [Description("Soprano voice frequency + enable")]
+        [Description("High voice: on or off, and frequency")]
+        [ChipRegisterBits(typeof(Vic1SoundBits), Access = RegisterAccess.ReadWrite)]
         SOUND_SOPRANO = 0x0C,
 
         /// <summary>$900D — noise voice: frequency + enable.</summary>
-        [Description("Noise voice frequency + enable")]
+        [Description("Noise: on or off, and frequency")]
+        [ChipRegisterBits(typeof(Vic1SoundBits), Access = RegisterAccess.ReadWrite)]
         SOUND_NOISE = 0x0D,
 
         /// <summary>$900E — sound volume (bits 0-3) + auxiliary colour (bits 4-7).</summary>
-        [Description("Volume + auxiliary colour")]
+        [Description("Volume, and the auxiliary colour")]
+        [ChipRegisterBits(typeof(Vic1VolumeBits), Access = RegisterAccess.ReadWrite)]
         VOLUME_AUX = 0x0E,
 
         /// <summary>$900F — border colour (bits 0-2), reverse (bit 3), background colour (bits 4-7).</summary>
-        [Description("Border / reverse / background colour")]
+        [Description("Border and background colour")]
+        [ChipRegisterBits(typeof(Vic1ColorBits), Access = RegisterAccess.ReadWrite)]
         COLORS = 0x0F,
-
-        /// <summary>Number of registers (16).</summary>
-        NUM_REGS = 0x10
     }
 
     /// <summary>
@@ -103,7 +111,12 @@ namespace RetroCore.Chips.MOS.Video.VICI
     /// </summary>
     public sealed class Vic1Registers
     {
-        private readonly byte[] _reg = new byte[(int)Vic1Register.NUM_REGS];
+        /// <summary>
+        /// Number of register slots.
+        /// </summary>
+        public const int Count = 0x10;
+
+        private readonly byte[] _reg = new byte[Count];
 
         /// <summary>Indexer access to a register by enum offset.</summary>
         /// <param name="register">Register to access.</param>

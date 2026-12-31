@@ -45,6 +45,12 @@ namespace RetroCore.Machines.Dragon.Floppy
     /// - Disk format reference: https://archive.worldofdragon.org/index.php?title=Tape%5CDisk_Preservation
     /// - Prime6809 DragonDOS source: https://github.com/prime6809/DragonDOS
     /// </remarks>
+    [Chip(2_000_000,
+        Name = "DragonDOS controller",
+        Description = "DragonDOS cartridge: WD2797 floppy chip and a control register for drive, motor and density",
+        Manufacturer = "Dragon Data",
+        PartNumber = "DragonDOS")]
+    [ChipRegisterMap(typeof(DragonDosRegister))]
     public sealed class DragonDosFloppyController : ChipBase, IMemoryDevice
     {
         /// <summary>

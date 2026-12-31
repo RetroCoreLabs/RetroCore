@@ -60,9 +60,19 @@ namespace RetroCore.Chips.VirtIO
         Manufacturer = "OASIS VIRTIO",
         PartNumber = "virtio-mmio v2",
         Year = 2014)]
-    [ChipRegisterMap(typeof(VirtioMmioRegister))]
-    public sealed class VirtioMmio : ChipBase, IMemoryDevice
+    [ChipRegisterMap(typeof(VirtioMmioRegister), RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.LittleEndian)]
+    [ChipRegisterMap(typeof(VirtioNetConfigRegister), BaseOffset = 0x100, RegionName = NetRegion)]
+    [ChipRegisterMap(typeof(VirtioBlkConfigRegister), BaseOffset = 0x100, RegionName = BlkRegion, RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.LittleEndian)]
+    [ChipRegisterMap(typeof(VirtioGpuConfigRegister), BaseOffset = 0x100, RegionName = GpuRegion, RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.LittleEndian)]
+    [ChipRegisterMap(typeof(VirtioInputConfigRegister), BaseOffset = 0x100, RegionName = InputRegion)]
+    public sealed class VirtioMmio : ChipBase, IMemoryDevice, IRegisterRegionFilter
     {
+        // Names of the register maps of the configuration space, one for each kind of device.
+        private const string NetRegion = "Network card";
+        private const string BlkRegion = "Disc";
+        private const string GpuRegion = "Display";
+        private const string InputRegion = "Keyboard or mouse";
+
         private readonly uint _start;
         private readonly IVirtioDevice? _device;
         private readonly VirtioDmaRead _read;
@@ -295,6 +305,29 @@ namespace RetroCore.Chips.VirtIO
         public void ServeQueue(int queue)
         {
             Notify((uint)queue);
+        }
+
+        /// <summary>
+        /// Says whether the device in the slot has the registers of a map.
+        /// </summary>
+        /// <param name="regionName">
+        /// The region name of the map, or null for the registers every slot has.
+        /// </param>
+        /// <returns>
+        /// True for the transport registers and for the configuration space of the kind of device in the slot (its
+        /// device ID, VIRTIO 1.2 section 5).
+        /// </returns>
+        public bool HasRegisterRegion(string? regionName)
+        {
+            uint id = _device?.DeviceId ?? 0;
+            return regionName switch
+            {
+                NetRegion => id == 1,
+                BlkRegion => id == VirtioBlk.BlockDeviceId,
+                GpuRegion => id == VirtioGpu.GpuDeviceId,
+                InputRegion => id == VirtioInput.InputDeviceId,
+                _ => true,
+            };
         }
 
         /// <inheritdoc/>

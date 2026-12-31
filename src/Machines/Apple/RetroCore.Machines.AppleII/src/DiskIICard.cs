@@ -6,6 +6,7 @@
 //
 
 using System;
+using RetroCore.Abstractions.Chips;
 
 namespace RetroCore.Machines.AppleII
 {
@@ -45,7 +46,13 @@ namespace RetroCore.Machines.AppleII
     /// <para>A card built with the boot ROM only (the first constructor) moves the head and the
     /// motor but cannot hold a disk; <see cref="MountDisk"/> and <see cref="MountWoz"/> refuse.</para>
     /// </summary>
-    public sealed class DiskIICard : IAppleIICard
+    [Chip(0,
+        Name = "Disk II controller",
+        Description = "Eight switches and the sequencer of the Disk II card",
+        Manufacturer = "Apple Computer",
+        Year = 1978)]
+    [ChipIndirectRegisterMap(typeof(DiskIIRegister))]
+    public sealed class DiskIICard : IAppleIICard, IChip, IIndirectRegisterFile
     {
         private const int QuarterTracks = DiskIIGcr.Tracks * 4;   // 140
 
@@ -159,6 +166,12 @@ namespace RetroCore.Machines.AppleII
 
         /// <inheritdoc/>
         public string Name => "Disk II Controller";
+
+        /// <summary>What kind of chip this is.</summary>
+        public string ChipType => "Disk II Controller";
+
+        /// <summary>Gets or sets whether the card is in use.</summary>
+        public bool IsEnabled { get; set; } = true;
 
         /// <inheritdoc/>
         public byte[]? SlotRom => _bootRom;
@@ -308,6 +321,41 @@ namespace RetroCore.Machines.AppleII
         /// works a switch; a look does neither.
         /// </remarks>
         public byte PeekIo(byte reg) => _sequencer != null && (reg & 1) == 0 ? _sequencer.Register : (byte)0;
+
+        /// <summary>
+        /// Gives a byte of the card for a debugger. The disk and the sequencer stay where the last access left them.
+        /// </summary>
+        /// <param name="channel">
+        /// Not used, there is one set.
+        /// </param>
+        /// <param name="registerIndex">
+        /// A <see cref="DiskIIRegister"/>: the sixteen addresses, and after them what is behind them.
+        /// </param>
+        /// <returns>
+        /// The byte.
+        /// </returns>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            switch ((DiskIIRegister)registerIndex)
+            {
+                case DiskIIRegister.DataRegister:
+                    return _sequencer != null ? _sequencer.Register : (byte)0;
+                case DiskIIRegister.Switches:
+                    return (byte)(_phases
+                        | (_motorOn ? (int)DiskIISwitchBits.DriveOn : 0)
+                        | (_drive != 0 ? (int)DiskIISwitchBits.Drive2 : 0)
+                        | (_q6 ? (int)DiskIISwitchBits.Q6 : 0)
+                        | (_q7 ? (int)DiskIISwitchBits.Q7 : 0));
+                case DiskIIRegister.SequencerState:
+                    return _sequencer != null ? (byte)_sequencer.State : (byte)0;
+                case DiskIIRegister.Drive1QuarterTrack:
+                    return (byte)_drives[0].QuarterTrack;
+                case DiskIIRegister.Drive2QuarterTrack:
+                    return (byte)_drives[1].QuarterTrack;
+                default:
+                    return registerIndex >= 0 && registerIndex <= 0x0F ? PeekIo((byte)registerIndex) : (byte)0;
+            }
+        }
 
         /// <inheritdoc/>
         public void WriteIo(byte reg, byte value) => Access(reg, isWrite: true, value);

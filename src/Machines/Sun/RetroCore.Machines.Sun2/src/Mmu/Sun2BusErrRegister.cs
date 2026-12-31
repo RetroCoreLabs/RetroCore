@@ -77,7 +77,7 @@ namespace RetroCore.Machines.Sun2.Mmu
         Description = "Sun-2 bus error latch (FC=3 0x0C/0x0D) -- cause of the last bus error, cleared by reading the low byte",
         Manufacturer = "Sun Microsystems",
         PartNumber = "Sun-2 Bus Error register")]
-    [ChipRegisterMap(typeof(Sun2BusErrRegisterMap))]
+    [ChipRegisterMap(typeof(Sun2BusErrWideRegister), RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
     public sealed class Sun2BusErrRegister : ChipBase, IMemoryDevice
     {
         // FC=3 byte addresses for the bus-err register (legacy: (addr>>1)&7 == 6).

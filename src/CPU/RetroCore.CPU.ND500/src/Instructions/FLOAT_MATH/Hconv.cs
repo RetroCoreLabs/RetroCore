@@ -80,6 +80,7 @@ namespace RetroCore.CPU.ND500
             // Convert source to halfword (16-bit signed integer)
             ushort halfwordResult = 0;
             bool overflow = false;
+            bool wordOverflow = false;
 
             switch (dataType)
             {
@@ -113,6 +114,9 @@ namespace RetroCore.CPU.ND500
                     int wordValue = (int)(sourceValue & 0xFFFFFFFF);
                     halfwordResult = (ushort)(wordValue & 0xFFFF);
                     overflow = false;
+                    // That is the ND-5000. The ND-500 reports the overflow, as the manual says in 15.2; the
+                    // cut-off halfword is stored all the same.
+                    wordOverflow = cpu.Generation == Servicer.Nd500Generation.ND500 && wordValue != (short)halfwordResult;
                     break;
 
                 case DataType.F:
@@ -169,7 +173,12 @@ namespace RetroCore.CPU.ND500
             // and were corrected with this change. [W HCONV S restored 2026-09-09]
             regs.ST.S = ((short)halfwordResult < 0); // sign bit of the halfword result
             regs.ST.C = false;
-            regs.ST.O = false;
+            regs.ST.O = wordOverflow;
+
+            if (wordOverflow)
+            {
+                cpu.TrapIntegerOverflow(regs.PC, "Integer overflow in halfword conversion");
+            }
 
             // DEBUG: Logger.Log($"ND-500: HCONV instruction implemented at PC={regs.PC:X8} (source: {sourceValue:X} -> halfword: {halfwordResult:X4})", Logger.LogLevel.Machine);
         }

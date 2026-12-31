@@ -10,5 +10,6 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="Fixtures\Vice\c64_basic.lbl" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fixtures\Cc65\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

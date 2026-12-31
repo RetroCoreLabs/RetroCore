@@ -18,7 +18,35 @@ You do not need an editor to debug: RetroCore's own debugger is under **View > D
 With `--machine` and `--dap` together the machine waits before its first instruction until a debugger lets it go. The server listens on
 your own computer only.
 
-## The plugin for Visual Studio Code
+## Which plugin
+
+| You want to | Plugin |
+|---|---|
+| Write for the Commodore 64, in 6502 assembly or C | [RetroCore for Visual Studio Code](https://github.com/RetroCoreLabs/vscode-retrocore) |
+| Look inside any running machine, without source | [RetroCore for Visual Studio Code](https://github.com/RetroCoreLabs/vscode-retrocore) |
+| Write for the Norsk Data ND-100 | [ND Development](https://github.com/RetroCoreLabs/vscode-nd-dev) |
+
+## The Commodore 64, from source
+
+The plugin [RetroCore for Visual Studio Code](https://github.com/RetroCoreLabs/vscode-retrocore) builds with
+[cc65](https://cc65.github.io), a free assembler and C compiler for the 6502.
+
+1. Install cc65 and the plugin, as [Get started](https://retrocorelabs.github.io/vscode-retrocore/src/docs/get-started/) shows.
+2. Start the Commodore 64 in RetroCore.
+3. Open your `.s` or `.c` file, click beside a line to set a breakpoint, and press F5.
+
+The program is built, put into the memory of the C64 and started with `RUN`. It stops at your line, with your own comments around it. F10
+goes to the next line, F11 into a routine. When another program still runs, the C64 is switched off and on first.
+
+RetroCore finds the source lines in the file `cl65` writes with `-g -Wl --dbgfile,NAME.dbg`. It has to lie beside `NAME.prg`. A program
+that is dropped on the window, or loaded with `machine.load`, gets its names and lines the same way.
+
+## Join a machine that runs
+
+With `"type": "retrocore"`, `"request": "attach"` and `"stopOnEntry": true` in `launch.json`, F5 pauses the machine and opens the
+disassembly where it stands. This works on every machine and needs no source.
+
+## The Norsk Data ND-100
 
 [ND Development](https://github.com/RetroCoreLabs/vscode-nd-dev) gives the editor:
 
@@ -26,8 +54,6 @@ your own computer only.
 - help for each instruction when you point at it, with its machine code and the flags it changes;
 - compiling, assembling and linking from the editor, with errors in the Problems list;
 - debugging with F5.
-
-The work so far is on the Norsk Data ND-100 series, in assembly and C. More machines will follow.
 
 To install it, clone that repository, build the `.vsix` file as its README says, and choose **Extensions > ... > Install from VSIX** in
 Visual Studio Code. The README also lists the ND-100 compiler, assembler and linker it uses.
@@ -71,18 +97,17 @@ their file and line.
 | Breakpoints on an address, with conditions and hit counts | Yes | Yes |
 | Stop when memory, a register or an I/O port is used | Yes | Yes |
 | Step, registers, memory, disassembly, call stack | Yes | Yes |
-| Breakpoints on a line of the source | Yes, with the linker's line file | No |
+| Breakpoints and steps by line of the source | Yes, with the linker's line file | 6502 programs built with cc65 |
 
-- One step is one machine instruction, also in a C program.
+- One step is one line where the source is known, and one machine instruction elsewhere.
 - C variables are not listed by name. Read them from the registers and memory.
 - Running backwards is not possible. The processor trace shows the last instructions instead.
 - On the ND-500 the line file comes from `ndlink -m NAME.map`; keep it beside `NAME.DOM`.
 
 ## Other editors and programs
 
-Any program that speaks DAP over TCP can connect to the port. In Visual Studio Code a debugger needs a plugin that names its type, and
-the one above is for the ND-100. For another machine use RetroCore's debugger window, its commands, [MCP](MCP.md), or a DAP client you
-have.
+Any program that speaks DAP over TCP can connect to the port. Without one, use RetroCore's debugger window, its commands or
+[MCP](MCP.md).
 
 What `launch` understands:
 

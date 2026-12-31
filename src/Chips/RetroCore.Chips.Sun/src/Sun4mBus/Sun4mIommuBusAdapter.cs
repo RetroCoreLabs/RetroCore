@@ -23,8 +23,17 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         Manufacturer = "Sun Microsystems",
         PartNumber = "SUNW,iommu",
         Year = 1992)]
-    public sealed class Sun4mIommuBusAdapter : MmioRegisterAdapter
+    [ChipRegisterMap(typeof(Sun4mIommuRegister), RegionName = IommuRegion, RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
+    [ChipRegisterMap(typeof(Sun4mIommuFaultRegister), RegionName = FaultRegion, RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
+    [ChipRegisterMap(typeof(Sun4mIommuModuleRegister), RegionName = ModuleRegion, RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
+    public sealed class Sun4mIommuBusAdapter : MmioRegisterAdapter, IRegisterRegionFilter
     {
+        private const string IommuRegion = "I/O MMU";
+        private const string FaultRegion = "Faults and SBus slots";
+        private const string ModuleRegion = "Module";
+        private const uint FaultRegisterOffset = 0x1000u;
+        private const uint ModuleRegisterOffset = 0x2000u;
+
         private readonly Sun4mIommu _iommu;
 
         /// <summary>Construct the adapter bound to <paramref name="iommu"/>, mapped at <paramref name="baseAddress"/> with a 4 KiB window.</summary>
@@ -52,6 +61,17 @@ namespace RetroCore.Chips.Sun.Sun4mBus
             _iommu = iommu;
             Name = "IOMMU regs";
         }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The faults, the SBus slots and the module register are there only in the longer window of the microSPARC.
+        /// </remarks>
+        public bool HasRegisterRegion(string? regionName) => regionName switch
+        {
+            FaultRegion => Size > FaultRegisterOffset,
+            ModuleRegion => Size > ModuleRegisterOffset,
+            _ => true,
+        };
 
         /// <inheritdoc/>
         protected override uint ReadRegister(uint wordOffset)

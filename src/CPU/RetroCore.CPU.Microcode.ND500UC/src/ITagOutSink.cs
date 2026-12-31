@@ -54,5 +54,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// the other half (that is what makes the two-strobe 32-bit reads work).
         /// </returns>
         bool TagStrobe(int tag, ushort dataOut, out ushort dataIn);
+
+        /// <summary>
+        /// The microorder UNLOCK: a pulse on a line of its own in the cable (DUNLOCK, 5015 sheet 3). It clears the flip-flop LOCKED of the
+        /// interface, status bit 5, and nothing else (3022 sheet 3, 18A).
+        /// </summary>
+        void Unlock();
     }
 }

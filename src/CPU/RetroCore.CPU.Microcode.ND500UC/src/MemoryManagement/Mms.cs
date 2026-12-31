@@ -5,6 +5,8 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System.Runtime.CompilerServices;
+
 namespace RetroCore.CPU.Microcode.ND500UC
 {
     /// <summary>
@@ -702,6 +704,23 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
+        /// Keeps the address of an access that is not translated: the logical address, and as real address the same divided by two (NEC-01 3.17.8.5).
+        /// </summary>
+        /// <remarks>
+        /// Drawing 5005: the clock LACL of the logical address register (25B to 25E, sheet 1) comes from the address strobe and CLE (sheet 6), PON is not in it.
+        /// With PON off the drivers 14C and 14D put the logical address on the RA lines that the real address register reads (sheets 1 and 5).
+        /// </remarks>
+        /// <param name="la">
+        /// The logical byte address.
+        /// </param>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal void KeepUntranslated(uint la)
+        {
+            LAddr = la;
+            RAddr = (la >> 1) & 0xFFFFFF;
+        }
+
+        /// <summary>
         /// Translates a logical byte address on this channel.
         /// </summary>
         /// <param name="la">The 32-bit logical byte address.</param>
@@ -736,7 +755,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // A,XD,DLADDR) has to survive those reads.
                 if (!Locked)
                 {
-                    LAddr = la;
+                    KeepUntranslated(la);
                 }
                 return MmsResult.Bypass;
             }

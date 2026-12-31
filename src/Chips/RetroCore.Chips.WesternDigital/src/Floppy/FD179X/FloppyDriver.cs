@@ -186,6 +186,12 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             ServicePending(nowNs);
         }
 
+        /// <summary>
+        /// Whether the clock has nothing to do but turn the disk: no command is running and no /DRQ or
+        /// /INTRQ edge is on its way. The turning is elapsed time, so one later call makes up for it.
+        /// </summary>
+        internal bool IsIdle => !_drqPending && !_intrqPending && currentFloppyCommand == ExecutingCommand.NoActiveCommand;
+
         /// <summary>Fire any pending Type I completion whose scheduled due time has arrived.</summary>
         /// <param name="nowNs">Current emulated time in nanoseconds.</param>
         private void ServicePending(long nowNs)
@@ -2165,15 +2171,6 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         /// </summary>
         internal void UpdateStatusRegister()
         {
-            if (ReadyState)
-            {
-                StatusRegister = (byte)(StatusRegister & ~(byte)StatusForType1Commands.NOT_READY);
-            }
-            else
-            {
-                StatusRegister |= (byte)StatusForType1Commands.NOT_READY;
-            }
-
             // Index pulse (S1 = 0x02). This method is only called on a Type I status READ
             // (WD17XXFDC.Read), so it is the right place to refresh the index bit. If the
             // scheduler clock has NOT moved since the previous status read (a tight CPU poll
@@ -2189,12 +2186,37 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
                 _lastStatusReadNowNs = _nowNs;
             }
 
+            StatusRegister = WithDriveBits(StatusRegister);
+        }
+
+        /// <summary>
+        /// The status byte of a Type I command with the bits that follow the drive, ready and index, as they are now.
+        /// Changes nothing.
+        /// </summary>
+        /// <param name="status">
+        /// The status register.
+        /// </param>
+        /// <returns>
+        /// The byte with both bits set or cleared.
+        /// </returns>
+        internal byte WithDriveBits(byte status)
+        {
+            if (ReadyState)
+            {
+                status = (byte)(status & ~(byte)StatusForType1Commands.NOT_READY);
+            }
+            else
+            {
+                status |= (byte)StatusForType1Commands.NOT_READY;
+            }
+
             // Clear then re-derive the index bit. The index hole is sensed by the drive
             // whether or not media is inserted (the WD1770/1772 has no READY input and the
             // ST drive spins regardless), so gate only on the drive being connected.
-            StatusRegister = (byte)(StatusRegister & ~(byte)StatusForType1Commands.INDEX);
-            if (DrivePresent && rev > 0 && _indexPhaseNs < FloppyTiming.IndexPulseWidthNs)
-                StatusRegister |= (byte)StatusForType1Commands.INDEX;
+            status = (byte)(status & ~(byte)StatusForType1Commands.INDEX);
+            if (DrivePresent && FloppyTiming.RevolutionNs(300) > 0 && _indexPhaseNs < FloppyTiming.IndexPulseWidthNs)
+                status |= (byte)StatusForType1Commands.INDEX;
+            return status;
         }
 
         internal byte MapSectorSizeToType(int sectorSize)

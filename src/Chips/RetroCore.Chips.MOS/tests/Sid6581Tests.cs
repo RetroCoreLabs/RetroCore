@@ -353,6 +353,72 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(seen, Is.LessThan(0x80).And.GreaterThan(0));
         }
 
+        /// <summary>
+        /// Ring modulation turns the triangle over when the top bits of the voice and of its source are the same
+        /// (the ringmod notes of the C64 test collection): $FF with both at zero.
+        /// </summary>
+        [Test]
+        public void Oscillator3_RingModulation_BothTopBitsLow_TurnsTheTriangleOver()
+        {
+            MOS6581 sid = new MOS6581(Base);
+            sid.WriteByte(Reg(SidRegister.VCREG2), (byte)VoiceControlBits.TEST);
+            sid.WriteByte(Reg(SidRegister.VCREG3), (byte)VoiceControlBits.TEST);
+            sid.WriteByte(Reg(SidRegister.VCREG3), (byte)VoiceControlBits.TRI);
+            sid.Tick();
+            Assert.That(sid.ReadByte(Reg(SidRegister.OSC3)), Is.EqualTo(0x00));
+            sid.WriteByte(Reg(SidRegister.VCREG3), (byte)(VoiceControlBits.TRI | VoiceControlBits.RINGMOD));
+            sid.Tick();
+            Assert.That(sid.ReadByte(Reg(SidRegister.OSC3)), Is.EqualTo(0xFF));
+        }
+
+        /// <summary>
+        /// Hard synchronization starts voice 3 again when the top bit of voice 2 rises, but not when voice 2 is
+        /// itself started again by voice 1 in that clock.
+        /// </summary>
+        /// <param name="sourceIsSynchronized">Whether voice 2 has its synchronization bit set.</param>
+        /// <param name="expected">What $D41B shows in that clock.</param>
+        [TestCase(false, 0x00)]
+        [TestCase(true, 0x10)]
+        public void HardSync_IsLostWhenTheSourceStartsAgainToo(bool sourceIsSynchronized, int expected)
+        {
+            MOS6581 sid = new MOS6581(Base);
+            sid.WriteByte(Reg(SidRegister.FREQ1HI), 0x80);      // the top bit rises in clock 256
+            sid.WriteByte(Reg(SidRegister.FREQ2HI), 0x80);
+            sid.WriteByte(Reg(SidRegister.FREQ3HI), 0x10);
+            sid.WriteByte(Reg(SidRegister.VCREG1), (byte)VoiceControlBits.TEST);
+            sid.WriteByte(Reg(SidRegister.VCREG2), (byte)VoiceControlBits.TEST);
+            sid.WriteByte(Reg(SidRegister.VCREG3), (byte)VoiceControlBits.TEST);
+            sid.WriteByte(Reg(SidRegister.VCREG1), 0);
+            sid.WriteByte(Reg(SidRegister.VCREG2), (byte)(sourceIsSynchronized ? VoiceControlBits.SYNC : 0));
+            sid.WriteByte(Reg(SidRegister.VCREG3), (byte)(VoiceControlBits.SAW | VoiceControlBits.SYNC));
+            for (int clock = 1; clock <= 256; clock++)
+            {
+                sid.Tick();
+            }
+            Assert.That(sid.ReadByte(Reg(SidRegister.OSC3)), Is.EqualTo((byte)expected));
+        }
+
+        /// <summary>
+        /// The pulse compare is heard one clock later: with a width of $010 and one step of the compare in a clock,
+        /// the output goes high in clock 17. The test bit holds it high.
+        /// </summary>
+        [Test]
+        public void Oscillator3_Pulse_FollowsTheCompareOneClockLater()
+        {
+            MOS6581 sid = new MOS6581(Base);
+            sid.WriteByte(Reg(SidRegister.FREQ3HI), 0x10);
+            sid.WriteByte(Reg(SidRegister.PW3LO), 0x10);
+            sid.WriteByte(Reg(SidRegister.VCREG3), (byte)(VoiceControlBits.TEST | VoiceControlBits.PUL));
+            sid.Tick();
+            sid.WriteByte(Reg(SidRegister.VCREG3), (byte)VoiceControlBits.PUL);
+            for (int clock = 1; clock <= 32; clock++)
+            {
+                sid.Tick();
+                bool high = clock == 1 || clock >= 17;
+                Assert.That(sid.ReadByte(Reg(SidRegister.OSC3)), Is.EqualTo((byte)(high ? 0xFF : 0)), $"clock {clock}");
+            }
+        }
+
         /// <summary>The noise register moves on while another waveform is selected.</summary>
         [Test]
         public void Noise_RunsWhileNotSelected()

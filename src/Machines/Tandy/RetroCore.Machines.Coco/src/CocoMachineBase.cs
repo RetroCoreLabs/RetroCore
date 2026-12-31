@@ -101,7 +101,9 @@ namespace RetroCore.Machines.Coco
             };
             pia1.OnPortRead += (PortType port, ref byte value) =>
             {
-                if (port == PortType.PORT_A) value = (byte)((value & 0xFE) | (_tape.ReadBit(CpuTick) ? 1 : 0));
+                if (port != PortType.PORT_A) return;
+                bool high = pia1.IsPeeking ? _tape.InputLevel : _tape.ReadBit(CpuTick);
+                value = (byte)((value & 0xFE) | (high ? 1 : 0));
             };
             pia1.OnControlLine2Update += (PortType port, bool high) =>
             {

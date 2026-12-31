@@ -36,13 +36,15 @@ namespace RetroCore.Chips.Apple.ADB
     // Cli chip-browser decoration (retrocore-chip-cli-decoration skill): [Chip] identity only.
     // NO [ChipRegisterMap] — ADB has no bus-accessible registers; it is a bit-serial peripheral bus
     // driven from the host VIA (newaction PB4-5 + the CB1/CB2 shift register), so commands/data flow
-    // as a serial protocol, not memory-mapped registers. chip.ports correctly reports "no register map".
+    // as a serial protocol, not memory-mapped registers. The registers of the keyboard and the mouse, which
+    // the Talk command reads, are shown as indirect registers.
     [Chip(0,
         Name = "Apple Desktop Bus",
         Description = "ADB bus protocol state machine with HLE keyboard and mouse — Mac II / IIci / IIsi peripheral bus.",
         Manufacturer = "Apple",
         Year = 1986)]
-    public class ADBBus : ChipBase
+    [ChipIndirectRegisterMap(typeof(AdbDeviceRegister), RegisterWidthBytes = 2)]
+    public class ADBBus : ChipBase, IIndirectRegisterFile
     {
         #region Fields
 
@@ -327,6 +329,44 @@ namespace RetroCore.Chips.Apple.ADB
             _timerPending = false;
             _timerTicks = 0;
             _timerAccumulator = 0;
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The low byte of <see cref="PeekIndirectRegister16"/>.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)PeekIndirectRegister16(channel, registerIndex);
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The two bytes the next Talk command would get, the first one in the high byte. No key and no movement is
+        /// taken.
+        /// </remarks>
+        public ushort PeekIndirectRegister16(int channel, int registerIndex)
+        {
+            switch ((AdbDeviceRegister)registerIndex)
+            {
+                case AdbDeviceRegister.KeyboardKeys:
+                {
+                    // As in HandleKeyboardTalk: the first waiting key goes in the second byte.
+                    if (_keyBufStart == _keyBufEnd) return 0xFFFF;
+                    int next = (_keyBufStart + 1) % KeyBufSize;
+                    byte second = next != _keyBufEnd ? _keyBuf[next] : (byte)0xFF;
+                    return (ushort)((second << 8) | _keyBuf[_keyBufStart]);
+                }
+                case AdbDeviceRegister.KeyboardModifiers: return (ushort)(((byte)_modifiers << 8) | 0xFF);
+                case AdbDeviceRegister.KeyboardIdentity: return (ushort)((_keyboardHandler << 8) | 0x01);
+                case AdbDeviceRegister.MouseMovement:
+                {
+                    // As in HandleMouseTalk: a Talk that ends a service request gives no movement.
+                    int x = 0;
+                    int y = 0;
+                    if (_srqSwitch == 0) LookAtMouse(out x, out y);
+                    return MouseWord((byte)x, (byte)y);
+                }
+                case AdbDeviceRegister.MouseIdentity: return (ushort)((_mouseHandler << 8) | 0x01);
+                default: return 0;
+            }
         }
 
         /// <summary>
@@ -744,19 +784,25 @@ namespace RetroCore.Chips.Apple.ADB
         /// </remarks>
         internal void AccumMouse(out byte mouseX, out byte mouseY)
         {
-            int takeX = _mouseAccumX;
-            if (takeX > MaxAdbMouseDelta) takeX = MaxAdbMouseDelta;
-            else if (takeX < -MaxAdbMouseDelta) takeX = -MaxAdbMouseDelta;
-
-            int takeY = _mouseAccumY;
-            if (takeY > MaxAdbMouseDelta) takeY = MaxAdbMouseDelta;
-            else if (takeY < -MaxAdbMouseDelta) takeY = -MaxAdbMouseDelta;
+            LookAtMouse(out int takeX, out int takeY);
 
             mouseX = (byte)takeX;
             mouseY = (byte)takeY;
 
             _mouseAccumX -= takeX;
             _mouseAccumY -= takeY;
+        }
+
+        // The movement the next Talk to the mouse takes, without taking it.
+        private void LookAtMouse(out int takeX, out int takeY)
+        {
+            takeX = _mouseAccumX;
+            if (takeX > MaxAdbMouseDelta) takeX = MaxAdbMouseDelta;
+            else if (takeX < -MaxAdbMouseDelta) takeX = -MaxAdbMouseDelta;
+
+            takeY = _mouseAccumY;
+            if (takeY > MaxAdbMouseDelta) takeY = MaxAdbMouseDelta;
+            else if (takeY < -MaxAdbMouseDelta) takeY = -MaxAdbMouseDelta;
         }
 
         #endregion Private Methods — Mouse Accumulation
@@ -893,9 +939,9 @@ namespace RetroCore.Chips.Apple.ADB
                         AccumMouse(out mouseX, out mouseY);
                     }
 
-                    // bit 7 = ~button (inverted), bits 6-0 = delta
-                    _buffer[0] = (byte)(((~_lastButton & 1) << 7) | (mouseY & 0x7F));
-                    _buffer[1] = (byte)((((~_lastButton >> 1) & 1) << 7) | (mouseX & 0x7F));
+                    ushort word = MouseWord(mouseX, mouseY);
+                    _buffer[0] = (byte)(word >> 8);
+                    _buffer[1] = (byte)word;
 
                     if ((_buffer[0] != _lastMouse[0]) || (_buffer[1] != _lastMouse[1]))
                     {
@@ -926,6 +972,14 @@ namespace RetroCore.Chips.Apple.ADB
                     _dataSize = 0;
                     break;
             }
+        }
+
+        // Register 0 of the mouse: bit 7 of each byte = ~button (inverted), bits 6-0 = delta.
+        private ushort MouseWord(byte mouseX, byte mouseY)
+        {
+            int first = ((~_lastButton & 1) << 7) | (mouseY & 0x7F);
+            int second = (((~_lastButton >> 1) & 1) << 7) | (mouseX & 0x7F);
+            return (ushort)((first << 8) | second);
         }
 
         /// <summary>

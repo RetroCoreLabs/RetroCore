@@ -1,6 +1,6 @@
 //
 // SPDX-License-Identifier: MIT
-// Copyright (c) 1985-2026 Ronny Hansen 
+// Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
@@ -8,95 +8,124 @@
 namespace RetroCore.Chips.MOS.Sound.SID
 {
     /// <summary>
-    /// One of the three SID voices, run one clock at a time: a 24-bit phase counter with
-    /// triangle, sawtooth, pulse and noise outputs, hard sync and ring modulation from the voice
-    /// before it, and an envelope.
+    /// One voice of the 6581: the 24-bit phase, the four waveforms made from it, and the envelope.
     /// </summary>
     /// <remarks>
-    /// The waveforms, sync and ring modulation are those of the 6581 data sheet. The delays (noise
-    /// two clocks after its phase bit, pulse one clock after its compare), what the test bit does
-    /// to the noise register, and what joined waveforms do are not in it: other implementations
-    /// agree on them, and the SID programs of the C64 test collection check them.
+    /// <para><b>Sources</b></para>
+    /// The registers and the waveforms are in the 6581 data sheet (Commodore 64 Programmer's Reference
+    /// Guide, appendix O). The wiring behind them, such as the taps of the noise register, the fold of the
+    /// triangle and the direct line from the sawtooth output back to the phase, is described in the notes
+    /// that come with the SID programs of the C64 test collection (noisewriteback, ringmod, osc_topbit,
+    /// oscinit). What is known only from the results of those programs is said so where it is used.
+    /// <para><b>Joined waveforms</b></para>
+    /// Each waveform drives the same twelve output lines. With two or more selected a line is high only when
+    /// all of them have it high, and because the lines are weak, low ones pull their neighbours down.
+    /// How far is an analogue matter that differs from chip to chip; the rules here are our own.
     /// </remarks>
     internal sealed class SidChannel
     {
-        private const byte Sync = (byte)VoiceControlBits.SYNC;
-        private const byte Ring = (byte)VoiceControlBits.RINGMOD;
-        private const byte Test = (byte)VoiceControlBits.TEST;
-        private const byte Triangle = (byte)VoiceControlBits.TRI;
-        private const byte Saw = (byte)VoiceControlBits.SAW;
-        private const byte Pulse = (byte)VoiceControlBits.PUL;
-        private const byte Noise = (byte)VoiceControlBits.NOI;
-        private const byte WaveformBits = Triangle | Saw | Pulse | Noise;
+        // The control register.
+        private const int GateBit = 0x01;
+        private const int SyncBit = 0x02;
+        private const int RingBit = 0x04;
+        private const int TestBit = 0x08;
+        private const int TriangleBit = 0x10;
+        private const int SawtoothBit = 0x20;
+        private const int PulseBit = 0x40;
+        private const int NoiseBit = 0x80;
 
         private const uint PhaseMask = 0xFFFFFF;
         private const uint PhaseTop = 0x800000;
-        private const uint NoiseClockBit = 0x080000;    // phase bit 19 clocks the noise register
+        private const uint NoiseClockBit = 0x080000;   // the noise register shifts when this phase bit rises
+        private const uint PowerOnPhase = 0x555555;    // oscinit: read on real chips; a reset leaves the phase alone
 
-        // The bits of the noise register that reach the output.
-        private const uint NoiseTaps = 1 << 20 | 1 << 18 | 1 << 14 | 1 << 11 | 1 << 9 | 1 << 5 | 1 << 2 | 1 << 0;
+        private const int AllLines = 0xFFF;
+        private const int TopLine = 0x800;
+        private const int NoiseLinesMask = 0xFF0;      // noise drives the upper eight of the twelve lines
 
-        // A 6581 noise register held by the test bit fills with ones, starting after so many
-        // clocks and going on in steps of so many. It hangs on the temperature of the chip.
+        // The noise register: 23 bits, eight of them on the output.
+        private const uint NoiseMask = 0x7FFFFF;
+        private const uint NoiseAtReset = 0x7FFFFE;
+        private const uint NoiseTaps = (1u << 20) | (1u << 18) | (1u << 14) | (1u << 11) | (1u << 9) | (1u << 5) | (1u << 2) | 1u;
+        private const uint LowestThreeTaps = (1u << 5) | (1u << 2) | 1u;
+
+        // Clocks from the rise of the phase bit to the shift: the register is in two halves, and each
+        // takes a clock (noisewriteback).
+        private const int NoiseShiftDelay = 2;
+
+        // A noise register held by the test bit fills with ones, and an output with no waveform on it fades.
+        // Both are charges that leak away, slower in a cold chip. Clocks before the first bit goes, and
+        // between two.
         private const int NoiseFillStart = 35000;
         private const int NoiseFillStep = 1000;
-
-        // The 12 output bits of noise and pulse on their way up from zero, as the test bit lets go.
-        private const uint NoiseAndPulseRisen = 0xF80;
-
-        // The output with no waveform selected stays and then fades, after and in steps of so many clocks.
         private const int FadeStart = 182000;
         private const int FadeStep = 1500;
 
-        private SidChannel _source = null!;     // the voice that syncs and ring-modulates this one
+        // The middle of the 12-bit output is silence. Half the swing at full level is 0.5.
+        private const int OutputMiddle = 0x800;
+        private const float AmplitudeScale = 1f / (0x800 * 512);
 
-        private byte _control;
-        private uint _frequency;
-        private uint _pulseWidth;
-        private uint _phase = 0x555555;     // every other bit is high at power-on; reset does not change it
-        private bool _topRose;          // phase bit 23 went from 0 to 1 on this clock
-        private uint _noise;
-        private int _noiseWait;         // clocks until the noise register shifts; 0 = none waiting
-        private int _noiseFill;
-        private int _fade;
-        private uint _pulseLevel;       // $FFF or 0, as compared on the previous clock
-        private uint _output;           // the 12 bits sent to the converter
+        // The twelve lines for each value the joined waveforms would give without pulling at each other.
+        private static readonly ushort[] s_triangleWithSawtooth = MakeTriangleWithSawtooth();
+        private static readonly ushort[] s_withPulse = MakeWithPulse();
 
         /// <summary>The envelope of this voice.</summary>
         public readonly SidEnvelope Envelope = new SidEnvelope();
 
-        /// <summary>The top eight output bits, as $D41B shows them for voice 3.</summary>
+        private SidChannel _source = null!;    // the voice that synchronizes and ring-modulates this one
+        private uint _phase = PowerOnPhase;
+        private uint _frequency;
+        private bool _topRose;                 // the top bit of the phase went from 0 to 1 in this clock
+        private int _control;
+        private int _pulseWidth;
+        private bool _pulse;                   // the pulse compare of the last clock
+        private int _output;                   // the twelve lines
+        private uint _noise;
+        private int _noiseLines;               // the noise register on the twelve lines
+        private int _clocksToShift;
+        private int _clocksToFill;
+        private int _clocksToFade;
+
+        /// <summary>
+        /// Creates a voice as it is after power-on.
+        /// </summary>
+        public SidChannel() => Reset();
+
+        /// <summary>The upper eight of the twelve output lines, as register $D41B shows them.</summary>
         public byte Shown => (byte)(_output >> 4);
 
-        /// <summary>The sound level now, about -1.0 to +1.0 before the volume.</summary>
-        public float Amplitude => ((int)_output - 0x800) * Envelope.Level * (1f / (0x800 * 512));
+        /// <summary>The voice's output: the waveform times the level, about -0.5 to 0.5.</summary>
+        public float Amplitude => (_output - OutputMiddle) * Envelope.Level * AmplitudeScale;
 
-        /// <summary>Connects the voice whose phase syncs and ring-modulates this one.</summary>
-        /// <param name="source">The voice before this one; voice 3 for voice 1.</param>
-        public void SetSource(SidChannel source)
-        {
-            _source = source;
-        }
+        /// <summary>
+        /// Says which voice this one takes its synchronization and ring modulation from.
+        /// </summary>
+        /// <param name="source">That voice.</param>
+        public void SetSource(SidChannel source) => _source = source;
 
-        /// <summary>Resets the voice. The phase keeps its value, as on the chip.</summary>
+        /// <summary>
+        /// Clears the registers. The phase stays what it was.
+        /// </summary>
         public void Reset()
         {
-            _control = 0;
-            _frequency = 0;
-            _pulseWidth = 0;
-            _topRose = false;
-            _noise = 0x7FFFFE;  // all ones, shifted once when reset ends
-            _noiseWait = 0;
-            _noiseFill = 0;
-            _fade = 0;
-            _pulseLevel = 0xFFF;
-            _output = 0;
             Envelope.Reset();
+            _frequency = 0;
+            _topRose = false;
+            _control = 0;
+            _pulseWidth = 0;
+            _pulse = false;
+            _output = 0;
+            SetNoise(NoiseAtReset);
+            _clocksToShift = 0;
+            _clocksToFill = 0;
+            _clocksToFade = 0;
         }
 
-        /// <summary>Writes one of the voice's seven registers.</summary>
-        /// <param name="register">Register number within the voice, 0-6.</param>
-        /// <param name="value">Value written.</param>
+        /// <summary>
+        /// Writes one of the voice's seven registers.
+        /// </summary>
+        /// <param name="register">Its number, from 0.</param>
+        /// <param name="value">The byte written.</param>
         public void Write(int register, byte value)
         {
             switch (register)
@@ -105,15 +134,13 @@ namespace RetroCore.Chips.MOS.Sound.SID
                     _frequency = (_frequency & 0xFF00) | value;
                     break;
                 case 1:
-                    _frequency = (_frequency & 0x00FF) | (uint)(value << 8);
+                    _frequency = (_frequency & 0x00FF) | ((uint)value << 8);
                     break;
                 case 2:
                     _pulseWidth = (_pulseWidth & 0xF00) | value;
-                    ComparePulse();
                     break;
                 case 3:
-                    _pulseWidth = (_pulseWidth & 0x0FF) | (uint)((value & 0x0F) << 8);
-                    ComparePulse();
+                    _pulseWidth = (_pulseWidth & 0x0FF) | ((value & 0x0F) << 8);
                     break;
                 case 4:
                     WriteControl(value);
@@ -127,224 +154,294 @@ namespace RetroCore.Chips.MOS.Sound.SID
             }
         }
 
-        /// <summary>Moves the phase and the noise register on by one clock.</summary>
+        /// <summary>
+        /// First part of a clock: moves the phase, the noise register and the envelope on.
+        /// </summary>
         public void Clock()
         {
             Envelope.Clock();
-
-            if ((_control & Test) != 0)
+            if ((_control & TestBit) != 0)
             {
-                // The phase stands at zero. The top bit cannot rise.
-                _topRose = false;
-                _pulseLevel = 0xFFF;
-                if (_noiseFill != 0 && --_noiseFill == 0)
+                if (_clocksToFill != 0 && --_clocksToFill == 0)
                 {
-                    _noise |= 1;
-                    _noise = (_noise | (_noise << 1)) & 0x7FFFFF;
-                    _noiseFill = _noise == 0x7FFFFF ? 0 : NoiseFillStep;
+                    FillNoise();
                 }
                 return;
             }
 
             uint next = (_phase + _frequency) & PhaseMask;
-            uint risen = next & ~_phase;
+            uint rose = next & ~_phase;
             _phase = next;
-            _topRose = (risen & PhaseTop) != 0;
-            if ((risen & NoiseClockBit) != 0)
+            _topRose = (rose & PhaseTop) != 0;
+            if (_clocksToShift != 0 && --_clocksToShift == 0)
             {
-                _noiseWait = 2;
+                ShiftJoinedNoise();
             }
-            else if (_noiseWait != 0 && --_noiseWait == 0)
+            if ((rose & NoiseClockBit) != 0)
             {
-                if ((_control & WaveformBits) == (Noise | Pulse))
-                {
-                    WriteNoiseBack(_output);    // pulse alone pulls only in the shift, see PullsNoise
-                }
-                ShiftNoise((_noise >> 22) & 1);
+                _clocksToShift = NoiseShiftDelay;
             }
         }
 
         /// <summary>
-        /// Starts this voice again when its source passes the middle of its cycle. Called when all
-        /// three phases have moved. A source that is itself restarted on this clock does not count.
+        /// Second part of a clock, after all voices had their first: hard synchronization. The phase starts
+        /// again when the top bit of the source's phase rises, but not when the source is started again by
+        /// its own source in the same clock.
         /// </summary>
         public void Synchronize()
         {
-            if ((_control & Sync) != 0 && _source._topRose
-                && !((_source._control & Sync) != 0 && _source._source._topRose))
+            if ((_control & SyncBit) == 0 || !_source._topRose)
+            {
+                return;
+            }
+            if ((_source._control & SyncBit) == 0 || !_source._source._topRose)
             {
                 _phase = 0;
             }
         }
 
-        /// <summary>Works out the 12 output bits of this clock.</summary>
+        /// <summary>
+        /// Last part of a clock: puts the selected waveforms on the output lines.
+        /// </summary>
         public void MakeOutput()
         {
-            if ((_control & WaveformBits) != 0)
+            bool pulse = _pulse;       // the compare of the clock before
+            switch (_control >> 4)
             {
-                Mix();
+                case 0:
+                    if (_clocksToFade != 0 && --_clocksToFade == 0)
+                    {
+                        Fade();
+                    }
+                    break;
+                case TriangleBit >> 4:
+                    _output = Triangle();
+                    break;
+                case SawtoothBit >> 4:
+                    _output = (int)(_phase >> 12);
+                    break;
+                case PulseBit >> 4:
+                    _output = pulse ? AllLines : 0;
+                    break;
+                case NoiseBit >> 4:
+                    _output = _noiseLines;
+                    break;
+                default:
+                    MakeJoinedOutput(pulse);
+                    break;
             }
-            else if (_fade != 0 && --_fade == 0)
-            {
-                _output &= _output >> 1;
-                _fade = _output == 0 ? 0 : FadeStep;
-            }
-
-            // The compare is heard one clock later.
-            ComparePulse();
-        }
-
-        private void ComparePulse()
-        {
-            if ((_control & Test) == 0)
-            {
-                _pulseLevel = (_phase >> 12) >= _pulseWidth ? 0xFFFu : 0u;
-            }
+            _pulse = (int)(_phase >> 12) >= _pulseWidth || (_control & TestBit) != 0;
         }
 
         private void WriteControl(byte value)
         {
-            byte before = _control;
+            int before = _control;
             _control = value;
+            Envelope.SetGate((value & GateBit) != 0);
 
-            bool held = (before & Test) != 0;
-            bool holds = (value & Test) != 0;
-            if (holds && !held)
+            if ((value & ~before & TestBit) != 0)
             {
                 _phase = 0;
-                _noiseWait = 0;
-                _noiseFill = NoiseFillStart;
-                _pulseLevel = 0xFFF;
+                _topRose = false;
+                _pulse = true;
+                _clocksToShift = 0;
+                _clocksToFill = NoiseFillStart;
             }
-            else if (held && !holds)
+            else if ((before & ~value & TestBit) != 0)
             {
-                // Letting go shifts the noise register once, with a one in place of its top bit.
-                // Until then the waveforms selected both before and after pull it low. The rules
-                // are worked out from the noise_writeback_check programs of the C64 test
-                // collection, which hold what real 6581 chips gave for every pair of waveforms.
-                byte kept = (byte)(before & value);
-                if (PullsNoise(kept))
-                {
-                    WriteNoiseBack(_output);
-                }
-                else if (PullsNoise(before) && (kept & (Noise | Pulse)) == (Noise | Pulse))
-                {
-                    // The lines were held at zero, and noise and pulse alone let them rise this far.
-                    WriteNoiseBack(NoiseAndPulseRisen);
-                }
-                else if ((before & WaveformBits) == (Noise | Pulse) && _output == 0)
-                {
-                    WriteNoiseBack(0);
-                }
-                ShiftNoise(1);
+                LetNoiseGo(before, before & value);
+                _clocksToFill = 0;
             }
 
-            if ((value & WaveformBits) != 0)
+            if (value >> 4 == 0 && before >> 4 != 0)
             {
-                Mix();
+                _clocksToFade = FadeStart;
             }
-            else if ((before & WaveformBits) != 0)
-            {
-                _fade = FadeStart;
-            }
-
-            Envelope.SetGate((value & (byte)VoiceControlBits.GATE) != 0);
         }
 
-        // The new bottom bit is the top bit, or a one while the test bit lets go, against bit 17.
-        private void ShiftNoise(uint top)
+        // The triangle is the phase folded over at its middle: with the top bit set the others are turned
+        // over. Ring modulation takes the exclusive or of that bit with the inverted top bit of the
+        // source for it (ringmod: "MSB EOR NOT sync_source MSB"), but the sawtooth switch turns it off.
+        private int Triangle()
         {
-            _noise = ((_noise << 1) | (top ^ ((_noise >> 17) & 1))) & 0x7FFFFF;
+            uint fold = _phase;
+            if ((_control & (RingBit | SawtoothBit)) == RingBit)
+            {
+                fold ^= ~_source._phase;
+            }
+            uint folded = (fold & PhaseTop) != 0 ? ~_phase : _phase;
+            return (int)(folded >> 11) & 0xFFE;
         }
 
-        // The eight noise bits at the top of the 12 output bits.
-        private uint NoiseOutput()
+        private void MakeJoinedOutput(bool pulse)
         {
-            return ((_noise >> 9) & 0x800) | ((_noise >> 8) & 0x400) | ((_noise >> 5) & 0x200) | ((_noise >> 3) & 0x100)
-                | ((_noise >> 2) & 0x080) | ((_noise << 1) & 0x040) | ((_noise << 3) & 0x020) | ((_noise << 4) & 0x010);
+            int selected = _control & 0xF0;
+            if (selected == (NoiseBit | PulseBit))
+            {
+                // Pulse alone lets the noise lines fight it out: one low line takes them all down.
+                // While the test bit holds the noise register it drives the lines hard enough.
+                bool stays = (_control & TestBit) != 0 || _noiseLines == NoiseLinesMask;
+                _output = pulse && stays ? _noiseLines : 0;
+                return;
+            }
+
+            int lines = JoinedWithoutNoise(selected, pulse);
+            if ((selected & NoiseBit) != 0)
+            {
+                lines &= _noiseLines;
+                if ((_control & TestBit) == 0)
+                {
+                    PullNoise(lines);
+                }
+            }
+            _output = lines;
+
+            // The top line of the sawtooth is the top bit of the phase itself, with nothing in between: a
+            // low line clears that bit (osc_topbit).
+            if ((selected & SawtoothBit) != 0 && (lines & TopLine) == 0)
+            {
+                _phase &= ~PhaseTop;
+            }
         }
 
-        // Joined waveforms pull output lines low, and the noise register bits on them with it.
-        private void WriteNoiseBack(uint o)
+        // What triangle, sawtooth and pulse give together.
+        private int JoinedWithoutNoise(int selected, bool pulse)
         {
-            _noise &= ~NoiseTaps | ((o & 0x800) << 9) | ((o & 0x400) << 8) | ((o & 0x200) << 5) | ((o & 0x100) << 3)
-                | ((o & 0x080) << 2) | ((o & 0x040) >> 1) | ((o & 0x020) >> 3) | ((o & 0x010) >> 4);
+            if ((selected & PulseBit) != 0 && !pulse)
+            {
+                return 0;
+            }
+            int lines = AllLines;
+            if ((selected & TriangleBit) != 0)
+            {
+                lines &= Triangle();
+            }
+            if ((selected & SawtoothBit) != 0)
+            {
+                lines &= (int)(_phase >> 12);
+            }
+            if ((selected & (TriangleBit | SawtoothBit)) == (TriangleBit | SawtoothBit))
+            {
+                lines = s_triangleWithSawtooth[lines];
+            }
+            return (selected & PulseBit) != 0 ? s_withPulse[lines] : lines;
         }
 
-        // True when noise is joined with triangle or sawtooth, which pull the noise register low all
-        // the time on a 6581. Pulse alone is weaker: it only decides what a shift passes on to the
-        // next bit. Both come from real chips. In the noise_writeback_check programs of the C64 test
-        // collection the voice stands still, and pulse leaves the register as it is; in wf12nsr it
-        // runs, and three shifts turn $7FFFFE into $040200.
-        private static bool PullsNoise(byte control)
+        private void SetNoise(uint value)
         {
-            return (control & Noise) != 0 && (control & (Triangle | Saw)) != 0;
+            _noise = value;
+            _noiseLines = (int)(((value >> 20) & 1) << 11
+                | ((value >> 18) & 1) << 10
+                | ((value >> 14) & 1) << 9
+                | ((value >> 11) & 1) << 8
+                | ((value >> 9) & 1) << 7
+                | ((value >> 5) & 1) << 6
+                | ((value >> 2) & 1) << 5
+                | (value & 1) << 4);
         }
 
-        // Joins the selected waveforms into the output.
-        private void Mix()
+        // One step of the noise register. The bottom bit is the exclusive or of bits 22 and 17; the test
+        // bit puts a one in place of bit 22.
+        private void ShiftNoise(uint testBit)
         {
-            uint output = 0xFFF;
-            uint saw = _phase >> 12;
+            uint bottom = ((_noise >> 22) | testBit) ^ (_noise >> 17);
+            SetNoise(((_noise << 1) | (bottom & 1)) & NoiseMask);
+        }
 
-            if ((_control & Triangle) != 0)
+        // Joined with pulse alone the lines pull at the register only while it shifts, but then in both
+        // halves of the shift (noisewriteback, wf12nsr).
+        private void ShiftJoinedNoise()
+        {
+            bool pulled = (_control & 0xF0) == (NoiseBit | PulseBit);
+            if (pulled && (_noiseLines != NoiseLinesMask || !_pulse))
             {
-                // The top phase bit folds the ramp. Ring modulation swaps the fold with the top bit
-                // of the source, but not while sawtooth is selected too.
-                bool fold = (_phase & PhaseTop) != 0;
-                if ((_control & (Ring | Saw)) == Ring)
-                {
-                    fold ^= (_source._phase & PhaseTop) == 0;
-                }
-                output = ((fold ? ~_phase : _phase) >> 11) & 0xFFE;
+                SetNoise(_noise & ~NoiseTaps);
             }
-            if ((_control & Saw) != 0)
+            ShiftNoise(0);
+            if (pulled && (_noiseLines != NoiseLinesMask || !_pulse))
             {
-                output &= saw;
-                if ((_control & Triangle) != 0)
-                {
-                    // Triangle and sawtooth together tie each output line to its neighbours: a bit
-                    // stays high only when the four below it are high. An approximation, on average
-                    // 16 of 4096 away from samples taken of a 6581.
-                    output &= (output << 1) & (output << 2) & (output << 3) & (output << 4);
-                }
+                SetNoise(_noise & ~NoiseTaps);
             }
-            if ((_control & Pulse) != 0)
-            {
-                if ((_control & (Triangle | Saw)) != 0)
-                {
-                    // The pulse line ties neighbouring bits together: a low bit pulls down the ones
-                    // beside it. An approximation; a real chip differs from piece to piece.
-                    output &= (output >> 1) & (output << 1);
-                    output = System.Math.Min(output << 1, 0xFFFu);
-                }
-                output &= _pulseLevel;
-            }
-            if ((_control & Noise) != 0)
-            {
-                output &= NoiseOutput();
-                if ((_control & WaveformBits) == (Noise | Pulse) && (_control & Test) == 0 && output != 0xFF0)
-                {
-                    // One low noise line pulls all the others down: wf12nsr reads zero with only the
-                    // lowest of them low. The test bit holds the lines up.
-                    output = 0;
-                }
-                else if ((_control & Pulse) != 0)
-                {
-                    output = output < 0xF00 ? 0 : output & (output << 1) & (output << 2);
-                }
-            }
-            _output = output;
+        }
 
-            // Sawtooth joined with another waveform can pull the top phase bit low.
-            if ((_control & Saw) != 0 && (_control & (Triangle | Pulse | Noise)) != 0)
+        // The output taps of the noise register are on the lines with no buffer in between, so a line that
+        // another waveform holds low clears its bit.
+        private void PullNoise(int lines)
+        {
+            int low = _noiseLines & ~lines;
+            if (low == 0)
             {
-                _phase &= (output << 12) | 0x7FFFFF;
+                return;
             }
-            if (PullsNoise(_control) && (_control & Test) == 0 && _noiseWait != 1)
+            uint cleared = 0;
+            cleared |= (uint)((low >> 11) & 1) << 20;
+            cleared |= (uint)((low >> 10) & 1) << 18;
+            cleared |= (uint)((low >> 9) & 1) << 14;
+            cleared |= (uint)((low >> 8) & 1) << 11;
+            cleared |= (uint)((low >> 7) & 1) << 9;
+            cleared |= (uint)((low >> 6) & 1) << 5;
+            cleared |= (uint)((low >> 5) & 1) << 2;
+            cleared |= (uint)((low >> 4) & 1);
+            SetNoise(_noise & ~cleared);
+        }
+
+        // The test bit lets go. While it was on, the register stood in the first half of a shift: the second
+        // half of its cells followed the first half and the lines. Letting go ends that shift.
+        // Which lines still count at that moment was read off the 63 tables of the noise_writeback_check
+        // programs, taken from real 6581 chips: those of a triangle or sawtooth that is selected both
+        // before and after. When only pulse stays, and a triangle or sawtooth is taken away, the three
+        // lowest taps are still low. The programs call the last case unsteady.
+        private void LetNoiseGo(int before, int both)
+        {
+            if ((both & NoiseBit) != 0)
             {
-                WriteNoiseBack(_output);
+                if ((both & (TriangleBit | SawtoothBit)) != 0)
+                {
+                    PullNoise(JoinedWithoutNoise(both & 0xF0, pulse: true));
+                }
+                else if ((both & PulseBit) != 0 && (before & (TriangleBit | SawtoothBit)) != 0)
+                {
+                    SetNoise(_noise & ~LowestThreeTaps);
+                }
             }
+            ShiftNoise(1);
+        }
+
+        // One more bit of a held noise register becomes one, from the bottom up. The order is an assumption;
+        // that it takes many steps is seen on real chips (wf12nsr).
+        private void FillNoise()
+        {
+            SetNoise(((_noise << 1) | _noise | 1) & NoiseMask);
+            _clocksToFill = _noise == NoiseMask ? 0 : NoiseFillStep;
+        }
+
+        // One more line goes low, from the top down. The order is an assumption.
+        private void Fade()
+        {
+            _output &= _output >> 1;
+            _clocksToFade = _output == 0 ? 0 : FadeStep;
+        }
+
+        // Our own rule for the 6581: a line stays high only when the four below it are high as well.
+        private static ushort[] MakeTriangleWithSawtooth()
+        {
+            ushort[] table = new ushort[AllLines + 1];
+            for (int lines = 0; lines < table.Length; lines++)
+            {
+                table[lines] = (ushort)(lines & (lines << 1) & (lines << 2) & (lines << 3) & (lines << 4));
+            }
+            return table;
+        }
+
+        // Our own rule for the 6581: with pulse, a low line pulls down the two above it.
+        private static ushort[] MakeWithPulse()
+        {
+            ushort[] table = new ushort[AllLines + 1];
+            for (int lines = 0; lines < table.Length; lines++)
+            {
+                table[lines] = (ushort)(lines & (lines << 1) & (lines << 2));
+            }
+            return table;
         }
     }
 }

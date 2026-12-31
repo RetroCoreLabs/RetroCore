@@ -5,7 +5,10 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
+using System.Collections.Generic;
 using System.IO;
+using RetroCore.Abstractions.Chips;
 using NUnit.Framework;
 
 namespace RetroCore.Machines.Amiga.Tests
@@ -116,6 +119,24 @@ namespace RetroCore.Machines.Amiga.Tests
             TestRom.RunClocks(machine, 60_000);
             Assert.That(machine.Bus.ReadMemory16(Buffer), Is.EqualTo(0));
             Assert.That(machine.Bus.ReadMemory16(Istr) & 0x40, Is.EqualTo(0), "not done");
+        }
+
+        // The chip tools find the custom chips, the unit and the SCSI chip on it.
+        [TestCase("Agnus", "DMACONR")]
+        [TestCase("Denise", "BPLCON0")]
+        [TestCase("Paula", "INTENAR")]
+        [TestCase("A590", "Control")]
+        [TestCase("WD33C93", "OwnId")]
+        public void TheChipTools_ListTheChipsOfTheMachine(string chip, string register)
+        {
+            List<DiscoveredChip> chips = ChipDiscovery.CollectVisible(Machine().Bus);
+            bool found = false;
+            for (int i = 0; i < chips.Count && !found; i++)
+            {
+                found = chips[i].Chip.GetType().Name.StartsWith(chip, StringComparison.Ordinal)
+                    && ChipRegisterInspection.TryResolveRegister(chips[i].Chip, register, out _);
+            }
+            Assert.That(found, Is.True);
         }
 
         [Test]

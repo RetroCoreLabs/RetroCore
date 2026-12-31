@@ -41,7 +41,7 @@ namespace RetroCore.Chips.NationalSemi
         /// Interrupt identification (read) or FIFO control (write).
         /// </summary>
         [Description("IIR (read): the highest pending interrupt, bit 0 = none, bits 7:6 = FIFOs on; reading it clears a THR-empty interrupt. FCR (write)")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
+        [ChipRegisterBits(typeof(Ns16550IirBits), Access = RegisterAccess.ReadHasSideEffects)]
         InterruptId = 2,
 
         /// <summary>

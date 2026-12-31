@@ -105,7 +105,7 @@ namespace RetroCore.Chips.Sun.SCSI
         Manufacturer = "Sun Microsystems",
         PartNumber = "501-1006",
         Year = 1983)]
-    [ChipRegisterMap(typeof(Sun2SCSIBoardRegisterMap))]
+    [ChipRegisterMap(typeof(Sun2SCSIBoardWideRegister), RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
     public class Sun2SCSIBoard : ChipBase, IMemoryDevice, ISCSIHostAdapter, IStorageCallbackReceiver, IWakeableDevice
     {
         /// <summary>Sun-2 SCSI host adapter variant — selects the DMA address width.</summary>

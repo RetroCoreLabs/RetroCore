@@ -414,22 +414,10 @@ namespace RetroCore.Machines.CpmZ80
                 name: "ROM-switch");
             _bus.AttachIODevice(romSwitch);
 
-            LambdaIOHandler serial = new LambdaIOHandler(
-                startPort: 0x02,
-                endPort: 0x03,
-                readHandler: ReadSerialPort,
-                writeHandler: WriteSerialPort,
-                name: "Serial",
-                peekHandler: PeekSerialPort);
+            CpmConsolePorts serial = new CpmConsolePorts(ReadSerialPort, WriteSerialPort, PeekSerialPort, "Serial");
             _bus.AttachIODevice(serial);
 
-            LambdaIOHandler disk = new LambdaIOHandler(
-                startPort: 0x08,
-                endPort: 0x0F,
-                readHandler: ReadDiskPort,
-                writeHandler: WriteDiskPort,
-                name: "Disk",
-                peekHandler: PeekDiskPort);
+            CpmDiskPorts disk = new CpmDiskPorts(ReadDiskPort, WriteDiskPort, PeekDiskPort, "Disk");
             _bus.AttachIODevice(disk);
         }
 

@@ -5,6 +5,7 @@ All notable changes to `RetroCore.Machines.Sun3`.
 ## [Unreleased]
 
 ### Added
+- The chip tools show every register of the board's chips with its name, its whole width and its bits.
 - **The cgeight** (CG8, 2026-12-29), Sun's 24-bit colour card, for the P4 connector: `--p4=cgeight`. The
   boot PROM finds it and writes on it. SunOS on it is untried.
 - The machine's own help: first start, disks, network and problems (`machine.help`, or ? in the window).

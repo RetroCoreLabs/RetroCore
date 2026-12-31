@@ -97,7 +97,9 @@ namespace RetroCore.Chips.Zilog
         Manufacturer = "Zilog",
         PartNumber = "Z8430",
         Year = 1976)]
-    public class Z80CTC : ChipBase, IIODevice
+    [ChipRegisterMap(typeof(Z80CtcPort))]
+    [ChipIndirectRegisterMap(typeof(Z80CtcRegister), ChannelCount = MaxChannels)]
+    public class Z80CTC : ChipBase, IIODevice, IIndirectRegisterFile
     {
         /// <summary>Number of channels on a single CTC chip.</summary>
         public const int MaxChannels = 4;
@@ -366,6 +368,41 @@ namespace RetroCore.Chips.Zilog
             CtcChannel p = _channels[channel];
             int input = p.Use4MHz ? 1 : channel == 2 ? GetChannelCountOut(0) : channel == 3 ? GetChannelCountOut(2) : 0;
             return p.TimeConst * p.Scale * input;
+        }
+
+        /// <summary>
+        /// Reads a setting of a channel, which the processor can only write.
+        /// </summary>
+        /// <param name="channel">
+        /// The channel, 0 to 3.
+        /// </param>
+        /// <param name="registerIndex">
+        /// The register number.
+        /// </param>
+        /// <returns>
+        /// The byte, put together from the settings the chip keeps.
+        /// </returns>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            if ((uint)channel >= MaxChannels) return 0;
+            CtcChannel c = _channels[channel];
+            switch ((Z80CtcRegister)registerIndex)
+            {
+                case Z80CtcRegister.ControlWord:
+                    // Bits 4 (edge) and 3 (trigger) are not kept.
+                    return (byte)((c.Interrupt ? (byte)Z80CtcControlBits.InterruptEnable : 0)
+                        | (c.Use4MHz ? 0 : (byte)Z80CtcControlBits.CounterMode)
+                        | (c.Scale == 256 ? (byte)Z80CtcControlBits.Prescaler256 : 0)
+                        | (c.WriteTk ? (byte)Z80CtcControlBits.TimeConstantFollows : 0)
+                        | (c.Enable ? 0 : (byte)Z80CtcControlBits.Stopped)
+                        | (byte)Z80CtcControlBits.ControlWord);
+                case Z80CtcRegister.TimeConstant:
+                    return (byte)c.TimeConst;
+                case Z80CtcRegister.Vector:
+                    return _vectorBase;
+                default:
+                    return 0;
+            }
         }
 
         // ── IIODevice ──────────────────────────────────────────────────────

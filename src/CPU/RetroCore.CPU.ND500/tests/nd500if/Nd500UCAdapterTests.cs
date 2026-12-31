@@ -109,11 +109,23 @@ namespace RetroCore.CPU.ND500.Tests
         /// The byte-verified ACT50 activation: MAR MS-first (two LMAR5 writes),
         /// then LCON5. Control 5 = activate (bit 2) + interrupt enable (bit 0).
         /// </summary>
-        private void Act50(ushort control = 0x0005)
+        private void Activate(ushort control)
         {
             nd500IF.Write(1, (ushort)((MSG_WORD >> 16) & 0xFF));      // LMAR5 MS (bank)
             nd500IF.Write(1, (ushort)(MSG_WORD & 0xFFFF));            // LMAR5 LS
-            nd500IF.Write(5, control);                                // LCON5 -> runs the microcode
+            nd500IF.Write(5, control);                                // LCON5
+        }
+
+        /// <summary>
+        /// Activates the ND-500 and gives the card 1000 clocks, 2 ms: more than any message in these tests needs.
+        /// </summary>
+        private void Act50(ushort control = 0x0005)
+        {
+            Activate(control);
+            for (int i = 0; i < 1000; i++)
+            {
+                nd500IF.Clock();
+            }
         }
 
         /// <summary>
@@ -298,12 +310,170 @@ namespace RetroCore.CPU.ND500.Tests
             Assert.That(adapter.EngineIdle, Is.True);
             Assert.That(adapter.Cpu.Regs.S2, Is.Zero, "TRAPCLR at 007574 cleared the S2 activate bit");
 
-            // ── 7. TERM5 (the SINTRAN driver's terminate): unlock + re-affirm
-            //       the pending completion - the lock drops HERE, not in the
-            //       microcode's mailbox exit ──
+            // ── 7. TERM5 (the SINTRAN driver's terminate): the microprogram
+            //       unlocks, and the pending completion stays ──
             nd500IF.Write(7, 0);
-            Assert.That(nd500IF.isLocked, Is.False, "TERM5 releases the lock");
-            Assert.That(nd500IF.isFinished, Is.True, "TERM5 re-affirms the pending completion");
+            Assert.That(nd500IF.isLocked, Is.True, "the card does not unlock itself");
+            ClocksUntilUnlocked();
+            Assert.That(nd500IF.isLocked, Is.False, "UNLOCK of the microprogram releases the lock");
+            Assert.That(nd500IF.isFinished, Is.True, "the pending completion stays");
+        }
+
+        /// <summary>
+        /// The ND-500 has a clock of its own: the write that activates it only sets the activate trap, and the microprogram runs with the
+        /// time that the card gets afterwards.
+        /// </summary>
+        [Test]
+        public void Activate_RunsInTheTimeOfTheCard_NotInTheWrite()
+        {
+            BuildMessage((ushort)N5MicroFunction.ReadMicroVersion);
+            long words = adapter.Cpu.TickCount;
+            Activate(control: 0x0005);
+            Assert.That(adapter.Cpu.TickCount, Is.EqualTo(words), "no microword runs in the write itself");
+            Assert.That(ReadMsgWord(N5MessageOffsets.N5STA), Is.EqualTo((ushort)N5MessageStatus.ToNd500));
+
+            int clocks = 0;
+            while (clocks < 1000 && ReadMsgWord(N5MessageOffsets.N5STA) != 3)
+            {
+                nd500IF.Clock();
+                clocks++;
+            }
+
+            Assert.That(clocks, Is.InRange(2, 100), "the answer comes after some clocks of the card");
+        }
+
+        /// <summary>
+        /// A program that never ends goes on for as long as the card gets time, and it gets no more and no less than that time.
+        /// </summary>
+        /// <remarks>
+        /// One clock of the card is 20 ms divided by 10150. A word of the microprogram takes 200 ns or more, so the time of the CPU is
+        /// ahead of the time of the card by less than one word.
+        /// </remarks>
+        [Test]
+        public void EndlessProgram_GoesOnWithTheClocksOfTheCard()
+        {
+            const ushort Process = 2;
+            const uint ProgramBase = 0x2000;
+            WriteNd500Word32((Process + 1) * 0x100, ProgramBase);
+            nd500IF.WriteSharedMemoryByte(ProgramBase, 0xC0);       // GO:B, to itself
+            nd500IF.WriteSharedMemoryByte(ProgramBase + 1, 0x00);
+            BuildMessage((ushort)N5MicroFunction.StartProcess, Process);
+            long start = adapter.Cpu.State.Nanoseconds;
+            long words = adapter.Cpu.TickCount;
+            Activate(control: 0x0005);
+
+            const int Clocks = 10150 * 20;                          // 400 ms
+            for (int i = 0; i < Clocks; i++)
+            {
+                nd500IF.Clock();
+            }
+
+            Assert.That(adapter.Cpu.TickCount - words, Is.GreaterThan(1_000_000));
+            Assert.That(adapter.Cpu.State.Nanoseconds - start, Is.InRange(400_000_000L, 400_000_400L));
+            Assert.That(adapter.Cpu.Regs.P, Is.EqualTo(ProgramBase));
+            Assert.That(adapter.EngineIdle, Is.False);
+            Assert.That(ReadMsgWord(N5MessageOffsets.N5STA), Is.EqualTo((ushort)2), "the process runs, its message is not answered");
+        }
+
+        /// <summary>
+        /// Gives the card clocks until it is unlocked, at most 1000.
+        /// </summary>
+        /// <returns>
+        /// How many it took.
+        /// </returns>
+        private int ClocksUntilUnlocked()
+        {
+            int clocks = 0;
+            while (clocks < 1000 && nd500IF.isLocked)
+            {
+                nd500IF.Clock();
+                clocks++;
+            }
+
+            return clocks;
+        }
+
+        /// <summary>
+        /// A terminate while a program runs: the microprogram stops it and unlocks the card. The process stays loaded. The
+        /// next activate goes on with the program where it was.
+        /// </summary>
+        [Test]
+        public void Terminate_StopsARunningProgram_AndTheNextActivateGoesOn()
+        {
+            const ushort Process = 2;
+            const uint Context = (Process + 1) * 0x100;
+            const uint ProgramBase = 0x2000;
+            WriteNd500Word32(Context, ProgramBase);
+            WriteNd500Word32(Context + 16, 0);                      // W1
+            ReadOnlySpan<byte> program = [0x54, 0x01, 0xC0, 0xFE];  // W1 + 1; GO:B back to it
+            for (int i = 0; i < program.Length; i++)
+            {
+                nd500IF.WriteSharedMemoryByte(ProgramBase + (uint)i, program[i]);
+            }
+
+            BuildMessage((ushort)N5MicroFunction.StartProcess, Process);
+            Act50(control: 0x0004);
+            Assert.That(adapter.EngineIdle, Is.False, "the program runs");
+            Assert.That(nd500IF.isLocked, Is.True);
+
+            nd500IF.Write(7, 0);
+            Assert.That(nd500IF.isLocked, Is.True, "the card does not unlock itself");
+            Assert.That(ClocksUntilUnlocked(), Is.InRange(1, 200));
+            Assert.That(ReadMsgWord(N5MessageOffsets.N5STA), Is.EqualTo((ushort)2), "the process has not stopped by itself");
+            uint counted = adapter.Cpu.Regs.X[0];
+            Assert.That(counted, Is.GreaterThan(100u));
+            for (int i = 0; i < 100; i++)
+            {
+                nd500IF.Clock();
+            }
+
+            Assert.That(adapter.EngineIdle, Is.True);
+            Assert.That(adapter.Cpu.Regs.X[0], Is.EqualTo(counted), "the program stands still");
+
+            Act50(control: 0x0004);
+            nd500IF.Write(7, 0);
+            ClocksUntilUnlocked();
+            Assert.That(adapter.Cpu.Regs.X[0], Is.GreaterThan(counted + 100), "it went on");
+        }
+
+        /// <summary>
+        /// With the clock of the microprogram stopped nobody answers a terminate: the card stays locked until a master clear, which is what
+        /// SINTRAN does when it has waited too long (XTER500).
+        /// </summary>
+        [Test]
+        public void Terminate_WithTheMicroClockStopped_StaysLockedUntilMasterClear()
+        {
+            BuildMessage((ushort)N5MicroFunction.ReadMicroVersion);
+            Act50(control: 0x0004);
+            nd500IF.Write(15, 0x0002);                              // RETG5, stop
+            nd500IF.Write(5, 0x0004);                               // an activate locks
+            nd500IF.Write(7, 0);
+            Assert.That(ClocksUntilUnlocked(), Is.EqualTo(1000));
+            Assert.That(nd500IF.isLocked, Is.True);
+
+            nd500IF.Write(6, 0);                                    // MCLR5
+            Assert.That(nd500IF.isLocked, Is.False);
+        }
+
+        /// <summary>
+        /// The microprogram answers a terminate with UNLOCK (011404B). On the card that clears the flip-flop LOCKED and nothing else (3022
+        /// sheet 3, 18A), and gives no interrupt (sheet 4, 23G).
+        /// </summary>
+        [Test]
+        public void Unlock_FromTheMicroprogram_DropsOnlyTheLock()
+        {
+            BuildMessage((ushort)N5MicroFunction.ReadMicroVersion);
+            Act50(control: 0x0004);
+            Assert.That(nd500IF.isLocked, Is.True, "the answer to a message leaves the interface locked");
+            ushort before = nd500IF.MicrowordReadStatus();
+            int interrupts = nd500IF.InterruptBits;
+
+            adapter.Cpu.Regs.S2 = 1u << 6;
+            adapter.Cpu.Run(200);
+
+            Assert.That(adapter.Cpu.UnlockWriteCount, Is.EqualTo(1));
+            Assert.That(nd500IF.MicrowordReadStatus(), Is.EqualTo((ushort)(before & ~BIT5_5ILOCK)));
+            Assert.That(nd500IF.InterruptBits, Is.EqualTo(interrupts));
         }
 
         [Test]
@@ -457,8 +627,7 @@ namespace RetroCore.CPU.ND500.Tests
         /// microcode's own arithmetic), executes the program fetched from the
         /// MPM, stops on the terminator's illegal-instruction trap (000453B ->
         /// trap force -> sorter 011022B), answers the message IN PLACE with the
-        /// carved stop record, and runs the finished/queue-empty protocol - all
-        /// inside the synchronous Act50.
+        /// carved stop record, and runs the finished/queue-empty protocol.
         /// </summary>
         [Test]
         public void MacroProgram_WAdds_FetchedFromMpm_ComputedByRealMicrocode()
@@ -494,11 +663,11 @@ namespace RetroCore.CPU.ND500.Tests
             List<Nd3022TraceEntry> t = new List<Nd3022TraceEntry>();
             adapter.StrobeTrace = t;
 
-            Act50(control: 0x0005);     // the WHOLE cycle runs inside this IOX write
+            Act50(control: 0x0005);
 
             // ── the context loaded and the program ran on it ──
             CpuND500UC cpu = adapter.Cpu;
-            Assert.That(adapter.LastRunReachedIdle, Is.True, "start -> run -> stop -> answer -> IDLE, synchronously");
+            Assert.That(adapter.LastRunReachedIdle, Is.True, "start -> run -> stop -> answer -> IDLE");
             Assert.That(cpu.Regs.X[1], Is.EqualTo(0x33333333u), "W2 := ctx.W2 + ctx.W1 - context-loaded, real-microcode add");
             Assert.That(cpu.Regs.X[0], Is.EqualTo(0x11111113u), "W1 := ctx.W1 + 2");
             Assert.That(cpu.Regs.X[2], Is.EqualTo(0xDEADBEEFu), "W3 context-loaded, untouched");

@@ -274,6 +274,7 @@ namespace RetroCore.Chips.Sun
             public int Kind;        // bit 0 = valid
             public int Acc;         // PTE ACC field (bits 4:2), checked on every hit
             public bool Cacheable;  // PTE C bit (bit 7), for a machine whose caches use it
+            public bool Modified;   // PTE M bit (bit 6) is set in memory: a store needs no walk
         }
 #pragma warning restore CS0649
 
@@ -540,23 +541,24 @@ namespace RetroCore.Chips.Sun
             // MHz unguarded); the bug only manifests deeper into the
             // FCode interpreter. Default off in machine ctor so demo
             // boots stay correct; perf tests opt in.
-            // Reads / instruction fetches use the TLB. WRITES intentionally
-            // fall through to the walker so the Modified bit in the PTE
-            // gets updated in physical RAM. Without this, OpenBIOS's
-            // ofmem layer sees stale PTE state (Modified=0 on pages we've
-            // actually written to) and its allocator / page-management
+            // Reads and instruction fetches use the TLB. A WRITE uses it only when
+            // the entry says that the Modified bit of the PTE is set in physical RAM;
+            // the first write to a page falls through to the walker, which sets it.
+            // Without this, OpenBIOS's ofmem layer sees stale PTE state (Modified=0
+            // on pages we've actually written to) and its allocator / page-management
             // logic diverges from the emulator's view, eventually leading
-            // to a trap into BTRAP -> bug -> unhandled exception halt.
+            // to a trap into BTRAP -> bug -> unhandled exception halt. When software
+            // clears the bit in RAM, OnBusWrite empties the TLB, so the next write walks.
             //
             // A hit is only taken when the cached ACC allows this access type.
             // When it does not, the walk runs and records the fault exactly
             // as it would without a TLB.
-            if (TlbEnabled && IsEnabled && kind != AccessKind.Write)
+            if (TlbEnabled && IsEnabled)
             {
                 uint vpn = virtualAddr >> 12;
                 int idx = (int)(vpn & TlbIndexMask);
                 ref TlbEntry e = ref _tlb[idx];
-                if ((e.Kind & 1) != 0 && e.Vpn == vpn
+                if ((e.Kind & 1) != 0 && e.Vpn == vpn && (kind != AccessKind.Write || e.Modified)
                     && s_faultTypeByAccess[(AccessType(kind, sideChannel) << 3) | e.Acc] == FtNone)
                 {
                     physicalAddr = e.PaPage | (virtualAddr & 0xFFFu);
@@ -585,8 +587,8 @@ namespace RetroCore.Chips.Sun
                 int idx = (int)(vpn & TlbIndexMask);
                 ref TlbEntry e = ref _tlb[idx];
                 uint paPage = physicalAddr & ~0xFFFu;
-                // Every store comes here, mostly with the translation already kept: only another
-                // one ends what is remembered of it.
+                // The first store to a page comes here with the translation already kept, and on the
+                // SuperSPARC every store: only another translation ends what is remembered of it.
                 if (e.Vpn != vpn || e.Kind != 1 || e.PaPage != paPage || e.Space != space || e.Acc != acc || e.Cacheable != cacheable)
                 {
                     if (RememberedLines == null)
@@ -614,6 +616,8 @@ namespace RetroCore.Chips.Sun
                     e.Acc = acc;
                     e.Cacheable = cacheable;
                 }
+                // The SuperSPARC's stores go to the processor's own TLB, which has the bit and the used marks.
+                e.Modified = DescriptorCache == null && (kind == AccessKind.Write || (pte & PteModifiedBit) != 0);
             }
             return ok;
         }

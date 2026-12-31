@@ -52,7 +52,8 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
         PartNumber = "uPD765A",
         Year = 1980)]
     [ChipRegisterMap(typeof(Upd765Register))]
-    public class UPD765FDC : ChipBase, IIODevice, IWakeableDevice, IStorageCallbackReceiver
+    [ChipIndirectRegisterMap(typeof(Upd765InternalRegister))]
+    public class UPD765FDC : ChipBase, IIODevice, IWakeableDevice, IStorageCallbackReceiver, IIndirectRegisterFile
     {
         // ── Fields ───────────────────────────────────────────────────────────────
 
@@ -316,11 +317,37 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
         }
 
         /// <inheritdoc/>
-        /// <remarks>Side-effect-free debug read — never advances the DATA-register FIFO.</remarks>
-        public byte PeekPort(uint port)
+        /// <remarks>
+        /// Side-effect-free debug read — never advances the DATA-register FIFO, and does not wake a sleeping controller:
+        /// the clocks it sleeps through change nothing that can be read.
+        /// </remarks>
+        public byte PeekPort(uint port) => ReadImpl(port, peek: true);
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
         {
-            _wake?.Invoke();   // the status moves with time: bring it up to now
-            return ReadImpl(port, peek: true);
+            switch ((Upd765InternalRegister)registerIndex)
+            {
+                case Upd765InternalRegister.Status0: return (byte)_st0;
+                case Upd765InternalRegister.Status1: return (byte)_st1;
+                case Upd765InternalRegister.Status2: return (byte)_st2;
+                case Upd765InternalRegister.Status3: return (byte)_st3;
+                case Upd765InternalRegister.Command: return _currentCommand;
+                case Upd765InternalRegister.Phase: return (byte)_currentPhase;
+                case Upd765InternalRegister.SelectedDrive: return _selectedDrive;
+                case Upd765InternalRegister.DataRate: return _dataRate;
+                case Upd765InternalRegister.StepRate: return _stepRateTime;
+                case Upd765InternalRegister.HeadUnload: return _headUnloadTime;
+                case Upd765InternalRegister.HeadLoad: return _headLoadTime;
+                case Upd765InternalRegister.NonDma: return _nonDmaMode ? (byte)1 : (byte)0;
+            }
+            int drive = registerIndex & 3;
+            switch (registerIndex & ~3)
+            {
+                case (int)Upd765InternalRegister.PresentCylinder0: return _currentCylinder[drive];
+                case (int)Upd765InternalRegister.HeadPosition0: return _physicalCylinder[drive];
+                default: return 0;
+            }
         }
 
         /// <inheritdoc/>

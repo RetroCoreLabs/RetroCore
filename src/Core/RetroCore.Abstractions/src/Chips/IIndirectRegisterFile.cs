@@ -54,5 +54,21 @@ namespace RetroCore.Abstractions.Chips
         /// <returns>The register's current 16-bit value, side-effect free.</returns>
         ushort PeekIndirectRegister16(int channel, int registerIndex)
             => PeekIndirectRegister(channel, registerIndex);
+
+        /// <summary>
+        /// Reads a logical register as a 32-bit word, without side effects. The default forwards to
+        /// <see cref="PeekIndirectRegister16"/>; a chip with 32-bit registers overrides it and declares them 4 bytes wide.
+        /// </summary>
+        /// <param name="channel">
+        /// Register-bank / channel index, 0-based.
+        /// </param>
+        /// <param name="registerIndex">
+        /// Logical register index.
+        /// </param>
+        /// <returns>
+        /// The register's current 32-bit value, side-effect free.
+        /// </returns>
+        uint PeekIndirectRegister32(int channel, int registerIndex)
+            => PeekIndirectRegister16(channel, registerIndex);
     }
 }

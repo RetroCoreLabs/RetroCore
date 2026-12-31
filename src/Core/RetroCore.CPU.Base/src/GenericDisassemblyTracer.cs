@@ -27,9 +27,9 @@ namespace RetroCore.CPU.Base
     /// <para>
     /// The set of traced registers — their names, widths, and value getters — is
     /// reflected from the <c>[Register]</c> surface <b>once</b> in the constructor and
-    /// cached. Per-instruction formatting then reads each value through a cached
-    /// <see cref="PropertyInfo"/> with no dictionary or metadata allocation, so there is
-    /// no per-CPU tracer code and no duplicated reflection on the trace path.
+    /// cached. Per-instruction formatting then calls each getter through a delegate of
+    /// the register's own type, without reflection and without boxing the value, so there
+    /// is no per-CPU tracer code and no reflection on the trace path.
     /// </para>
     /// <para>
     /// This is a cold path: an instance exists only while the user has tracing enabled
@@ -41,12 +41,14 @@ namespace RetroCore.CPU.Base
     {
         private const int DisassemblyColumn = 28;
 
-        private readonly PropertyInfo[] _traceGetters;
+        private readonly ColumnReader[] _traceReaders;
         private readonly string[] _traceNames;
         private readonly int[] _traceDigits;
         private readonly object? _registers;
         private readonly int _addressDigits;
         private readonly string _header;
+
+        private delegate T RegisterGetter<T>();
 
         /// <summary>
         /// Create a tracer bound to <paramref name="cpu"/>, snapshotting which registers
@@ -77,7 +79,7 @@ namespace RetroCore.CPU.Base
                 columns.Sort(CompareTraceOrder);
             }
 
-            _traceGetters = new PropertyInfo[columns.Count];
+            _traceReaders = new ColumnReader[columns.Count];
             _traceNames = new string[columns.Count];
             _traceDigits = new int[columns.Count];
             StringBuilder header = new StringBuilder(96);
@@ -87,7 +89,7 @@ namespace RetroCore.CPU.Base
             header.Append("| ");
             for (int i = 0; i < columns.Count; i++)
             {
-                _traceGetters[i] = columns[i].Getter;
+                _traceReaders[i] = CreateReader(columns[i].Getter, _registers!);
                 _traceNames[i] = columns[i].Name;
                 _traceDigits[i] = columns[i].Digits;
                 header.Append(columns[i].Name);
@@ -112,22 +114,43 @@ namespace RetroCore.CPU.Base
             AppendDisassembly(output, in evt, DisassemblyColumn);
             output.Append("| ");
 
-            PropertyInfo[] getters = _traceGetters;
-            for (int i = 0; i < getters.Length; i++)
+            ColumnReader[] readers = _traceReaders;
+            for (int i = 0; i < readers.Length; i++)
             {
-                object? value = getters[i].GetValue(_registers);
+                string? text = readers[i].Read(out ulong value);
                 output.Append(_traceNames[i]);
                 output.Append('=');
-                if (value is string text)
+                if (text != null)
                 {
                     output.Append(text);
                 }
                 else
                 {
-                    AppendHex(output, ToUInt64(value), _traceDigits[i]);
+                    AppendHex(output, value, _traceDigits[i]);
                 }
                 output.Append(' ');
             }
+        }
+
+        // A reader that calls the property's getter straight, by the property's type. An enum or a type not
+        // named here is read through reflection: the CPUs have few of those, if any.
+        private static ColumnReader CreateReader(PropertyInfo property, object registers)
+        {
+            MethodInfo? getter = property.GetGetMethod();
+            if (getter == null || getter.IsStatic) return new ReflectionReader(property, registers);
+
+            Type type = property.PropertyType;
+            if (type == typeof(bool)) return new BoolReader(getter.CreateDelegate<RegisterGetter<bool>>(registers));
+            if (type == typeof(byte)) return new ByteReader(getter.CreateDelegate<RegisterGetter<byte>>(registers));
+            if (type == typeof(ushort)) return new UInt16Reader(getter.CreateDelegate<RegisterGetter<ushort>>(registers));
+            if (type == typeof(uint)) return new UInt32Reader(getter.CreateDelegate<RegisterGetter<uint>>(registers));
+            if (type == typeof(ulong)) return new UInt64Reader(getter.CreateDelegate<RegisterGetter<ulong>>(registers));
+            if (type == typeof(sbyte)) return new SByteReader(getter.CreateDelegate<RegisterGetter<sbyte>>(registers));
+            if (type == typeof(short)) return new Int16Reader(getter.CreateDelegate<RegisterGetter<short>>(registers));
+            if (type == typeof(int)) return new Int32Reader(getter.CreateDelegate<RegisterGetter<int>>(registers));
+            if (type == typeof(long)) return new Int64Reader(getter.CreateDelegate<RegisterGetter<long>>(registers));
+            if (type == typeof(string)) return new TextReader(getter.CreateDelegate<RegisterGetter<string?>>(registers));
+            return new ReflectionReader(property, registers);
         }
 
         /// <summary>Coerce a boxed register value to a 64-bit unsigned integer for hex display.</summary>
@@ -179,6 +202,170 @@ namespace RetroCore.CPU.Base
                 mask >>= 4;
             }
             return digits < 1 ? 1 : digits;
+        }
+
+        // Reads one traced register: a text, or null and the value to print in hex.
+        private abstract class ColumnReader
+        {
+            public abstract string? Read(out ulong value);
+        }
+
+        private sealed class BoolReader : ColumnReader
+        {
+            private readonly RegisterGetter<bool> _get;
+
+            public BoolReader(RegisterGetter<bool> get) => _get = get;
+
+            public override string? Read(out ulong value)
+            {
+                bool v = _get();
+                value = v ? 1UL : 0UL;
+                return null;
+            }
+        }
+
+        private sealed class ByteReader : ColumnReader
+        {
+            private readonly RegisterGetter<byte> _get;
+
+            public ByteReader(RegisterGetter<byte> get) => _get = get;
+
+            public override string? Read(out ulong value)
+            {
+                byte v = _get();
+                value = v;
+                return null;
+            }
+        }
+
+        private sealed class UInt16Reader : ColumnReader
+        {
+            private readonly RegisterGetter<ushort> _get;
+
+            public UInt16Reader(RegisterGetter<ushort> get) => _get = get;
+
+            public override string? Read(out ulong value)
+            {
+                ushort v = _get();
+                value = v;
+                return null;
+            }
+        }
+
+        private sealed class UInt32Reader : ColumnReader
+        {
+            private readonly RegisterGetter<uint> _get;
+
+            public UInt32Reader(RegisterGetter<uint> get) => _get = get;
+
+            public override string? Read(out ulong value)
+            {
+                uint v = _get();
+                value = v;
+                return null;
+            }
+        }
+
+        private sealed class UInt64Reader : ColumnReader
+        {
+            private readonly RegisterGetter<ulong> _get;
+
+            public UInt64Reader(RegisterGetter<ulong> get) => _get = get;
+
+            public override string? Read(out ulong value)
+            {
+                ulong v = _get();
+                value = v;
+                return null;
+            }
+        }
+
+        private sealed class SByteReader : ColumnReader
+        {
+            private readonly RegisterGetter<sbyte> _get;
+
+            public SByteReader(RegisterGetter<sbyte> get) => _get = get;
+
+            public override string? Read(out ulong value)
+            {
+                sbyte v = _get();
+                value = unchecked((ulong)v);
+                return null;
+            }
+        }
+
+        private sealed class Int16Reader : ColumnReader
+        {
+            private readonly RegisterGetter<short> _get;
+
+            public Int16Reader(RegisterGetter<short> get) => _get = get;
+
+            public override string? Read(out ulong value)
+            {
+                short v = _get();
+                value = unchecked((ulong)v);
+                return null;
+            }
+        }
+
+        private sealed class Int32Reader : ColumnReader
+        {
+            private readonly RegisterGetter<int> _get;
+
+            public Int32Reader(RegisterGetter<int> get) => _get = get;
+
+            public override string? Read(out ulong value)
+            {
+                int v = _get();
+                value = unchecked((uint)v);
+                return null;
+            }
+        }
+
+        private sealed class Int64Reader : ColumnReader
+        {
+            private readonly RegisterGetter<long> _get;
+
+            public Int64Reader(RegisterGetter<long> get) => _get = get;
+
+            public override string? Read(out ulong value)
+            {
+                long v = _get();
+                value = unchecked((ulong)v);
+                return null;
+            }
+        }
+
+        private sealed class TextReader : ColumnReader
+        {
+            private readonly RegisterGetter<string?> _get;
+
+            public TextReader(RegisterGetter<string?> get) => _get = get;
+
+            public override string? Read(out ulong value)
+            {
+                value = 0;
+                return _get();
+            }
+        }
+
+        private sealed class ReflectionReader : ColumnReader
+        {
+            private readonly PropertyInfo _property;
+            private readonly object _registers;
+
+            public ReflectionReader(PropertyInfo property, object registers)
+            {
+                _property = property;
+                _registers = registers;
+            }
+
+            public override string? Read(out ulong value)
+            {
+                object? boxed = _property.GetValue(_registers);
+                value = ToUInt64(boxed);
+                return boxed as string;
+            }
         }
 
         /// <summary>One reflected trace column: cached getter, display name, sort key, hex width.</summary>

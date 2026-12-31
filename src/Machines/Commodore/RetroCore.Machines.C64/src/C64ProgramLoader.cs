@@ -46,15 +46,8 @@ namespace RetroCore.Machines.C64
         /// <returns><see langword="false"/> when the file is too short to be a program.</returns>
         internal static bool Load(SystemBus.SystemBus bus, byte[]? data, bool autoRun)
         {
+            data = Unwrap(data);
             if (data == null)
-            {
-                return false;
-            }
-            if (Pc64Container.IsContainer(data))
-            {
-                data = Pc64Container.StripHeader(data);
-            }
-            if (data.Length < 3)
             {
                 return false;
             }
@@ -86,6 +79,25 @@ namespace RetroCore.Machines.C64
                 }
             }
             return true;
+        }
+
+        /// <summary>Whether a file is a program for the start of BASIC, which RUN starts.</summary>
+        /// <param name="data">The file.</param>
+        /// <returns><see langword="true"/> when it is.</returns>
+        internal static bool IsBasicProgram(byte[]? data)
+        {
+            data = Unwrap(data);
+            return data != null && (data[0] | (data[1] << 8)) == BasicProgramStart;
+        }
+
+        // The program without the PC64 header; null when the file is too short to be one.
+        private static byte[]? Unwrap(byte[]? data)
+        {
+            if (data != null && Pc64Container.IsContainer(data))
+            {
+                data = Pc64Container.StripHeader(data);
+            }
+            return data == null || data.Length < 3 ? null : data;
         }
 
         /// <summary>Writes a two-byte pointer, low byte first.</summary>

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The registers of the control ports are shown with their names and bits by the Chip Inspector and the chip commands. The last value written to the two write-only ports is
+  shown too (2026-12-31).
+
 - `TdvTerminalMachine` takes the model's 8085 clock in its constructor, next to the timer clock.
   `CpuHz` is the TDV 2215's.
 

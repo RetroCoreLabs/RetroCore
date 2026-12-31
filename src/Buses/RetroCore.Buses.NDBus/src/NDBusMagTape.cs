@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
 namespace RetroCore.Buses.NDBus
@@ -19,6 +20,12 @@ namespace RetroCore.Buses.NDBus
     /// Controller 3020
     /// </summary>
     ///
+    [Chip(0,
+        Name = "ND STC magnetic tape controller",
+        Description = "Magnetic tape controller for STC drives; the emulated card answers but does no work yet",
+        Manufacturer = "Norsk Data",
+        PartNumber = "3020")]
+    [ChipRegisterMap(typeof(NDBusMagTapeRegister), RegisterWidthBytes = 2)]
     public class NDBusMagTape : NDBusDeviceBase
     {
         [Flags]
@@ -85,12 +92,30 @@ namespace RetroCore.Buses.NDBus
         }
 
 
-        override public ushort Read(int address)
+        /// <inheritdoc/>
+        public override ushort Read(int address) => ReadRegister(address, peek: false);
+
+        /// <inheritdoc/>
+        public override ushort Peek(int address) => ReadRegister(address, peek: true);
+
+        /// <summary>
+        /// The one place where a register number is turned into a word, for a read and for a look.
+        /// </summary>
+        /// <param name="address">
+        /// The register number.
+        /// </param>
+        /// <param name="peek">
+        /// True for a look: nothing in the card changes and nothing is logged.
+        /// </param>
+        /// <returns>
+        /// The word.
+        /// </returns>
+        private ushort ReadRegister(int address, bool peek)
         {
             Register r = (Register)address;
             ushort value = 0;
 
-            Logger.Log($"{base.MemoryName}: Read from {r} value {Numeric.Num2Str(value)}", Logger.LogLevel.Device);
+            if (!peek) Logger.Log($"{base.MemoryName}: Read from {r} value {Numeric.Num2Str(value)}", Logger.LogLevel.Device);
             return 0;
         }
         override public void Write(int address, ushort value)

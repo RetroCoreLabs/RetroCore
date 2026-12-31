@@ -142,7 +142,8 @@ namespace RetroCore.Chips.Intel.Floppy
         PartNumber = "82072",
         Year = 1987)]
     [ChipRegisterMap(typeof(Intel82072Register))]
-    public sealed class Intel82072 : FloppyControllerCore
+    [ChipIndirectRegisterMap(typeof(Intel82072InternalRegister))]
+    public sealed class Intel82072 : FloppyControllerCore, IIndirectRegisterFile
     {
         /// <summary>
         /// DSR bit 5: internal / external PLL select (82072 only, 77 2.1.5).
@@ -203,6 +204,9 @@ namespace RetroCore.Chips.Intel.Floppy
         /// The byte read.
         /// </returns>
         public override byte PeekByte(uint address) => ReadImpl(address, peek: true);
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => PeekInternalRegister(registerIndex);
 
         /// <summary>
         /// One read path for <see cref="ReadByte"/> and <see cref="PeekByte"/>: the MSR at +0,

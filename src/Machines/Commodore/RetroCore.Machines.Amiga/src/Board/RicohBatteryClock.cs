@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Collections.Generic;
 using RetroCore.Chips.MOS.Rtc.RP5C01A;
 
 namespace RetroCore.Machines.Amiga.Board
@@ -22,7 +23,16 @@ namespace RetroCore.Machines.Amiga.Board
         // The machine gives it its own time.
         public RP5C01A Chip { get; } = new RP5C01A(() => DateTime.Now, "Battery clock");
 
+        public override IReadOnlyList<object> ChipsOnBoard => new object[] { Chip };
+
         protected override byte Read(int register) => Chip.Read(register);
+
+        // The chip numbers its registers with the page in front; the low two bits of the mode register pick the page.
+        protected override byte Peek(int register)
+        {
+            int page = Chip.PeekIndirectRegister(0, RP5C01A.RegMode) & 3;
+            return Chip.PeekIndirectRegister(0, (page << 4) | (register & 0x0F));
+        }
 
         protected override void Write(int register, byte value) => Chip.Write(register, value);
     }

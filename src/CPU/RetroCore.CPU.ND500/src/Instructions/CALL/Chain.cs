@@ -43,7 +43,7 @@ namespace RetroCore.CPU.ND500
         ///
         ///   Special cases:
         ///   - If next link in chain is zero: operation terminates, Wn contains
-        ///     last element (pointing to zero), K flag is set, IOV trap occurs
+        ///     last element (pointing to zero), K flag is set (no IOV trap, see below)
         ///   - If &lt;no. of levels&gt; is negative: IOV trap
         ///   - If &lt;no. of levels&gt; is zero: equivalent to LADDR instruction
         ///
@@ -112,6 +112,8 @@ namespace RetroCore.CPU.ND500
                 return;
             }
 
+            // 15.7 names only S (and K, below), so Z, C and O are reset (6.5.1). They are written where
+            // the instruction ends, never before a link read that can fault.
             // Store starting address in target register
             uint currentAddr = address;
 
@@ -119,7 +121,8 @@ namespace RetroCore.CPU.ND500
             if (levels == 0)
             {
                 WriteIntegerRegister(fi.TargetRegister, currentAddr);
-                regs.ST.S = (currentAddr & 0x80000000) != 0;
+                SetStatusOfChain(currentAddr);
+                regs.ST.K = false; // no zero link met
                 // DEBUG: Logger.Log($"ND-500: CHAIN with levels=0 (LADDR equivalent) loaded 0x{currentAddr:X8} to R{fi.TargetRegister} at PC={regs.PC:X8}", Logger.LogLevel.Machine);
                 return;
             }
@@ -164,19 +167,19 @@ namespace RetroCore.CPU.ND500
                     // terminated, Wn will contain the last element in the link (pointing to a zero
                     // location) and the K flag is set. This will also cause an ILLEGAL OPERAND VALUE
                     // trap condition."
-                    // So the instruction COMPLETES - K set, register written - and only THEN raises
-                    // IOV (bit 16, ignorable, After-class). Programs that walk a possibly-empty list
-                    // with a huge level count (LED does exactly this) rely on this: with OTE bit 16
-                    // clear no handler runs at all and execution continues with K set.
+                    // The last sentence is not what the machines do. The ND-5000 (words 010435B, 010440B)
+                    // and the ND-500 (its microprogram run on the LINKER's own CHAIN instructions) set K,
+                    // write the register and leave IOV off; only a negative level count sets it. The
+                    // microprogram goes before the manual's text (owner's decision, 2026-11-23).
+                    // Programs that walk a possibly-empty list with a huge level count (LED and the
+                    // LINKER do exactly this) go on with K set.
                     // Set K flag to indicate zero link encountered
                     regs.ST.K = true;
                     // Store current address (pointing to zero location) in target register
                     WriteIntegerRegister(fi.TargetRegister, currentAddr);
                     // S reflects the sign bit of the address actually loaded, exactly as on the
                     // normal completion path below.
-                    regs.ST.S = (currentAddr & 0x80000000) != 0;
-                    // Trap with ILLEGAL OPERAND VALUE (IOV), not IOS - see above.
-                    cpu.TrapIllegalOperandValue(fi.StartAddress, $"CHAIN: zero link at level {i + 1}");
+                    SetStatusOfChain(currentAddr);
                     return;
                 }
 
@@ -190,12 +193,26 @@ namespace RetroCore.CPU.ND500
             WriteIntegerRegister(fi.TargetRegister, currentAddr);
 
             // Set S flag based on sign bit of final address
-            regs.ST.S = (currentAddr & 0x80000000) != 0;
+            SetStatusOfChain(currentAddr);
 
             // Clear K flag (successful traversal, no zero links)
             regs.ST.K = false;
 
             // DEBUG: Logger.Log($"ND-500: CHAIN completed: traversed {levels} levels, final address=0x{currentAddr:X8} in R{fi.TargetRegister} at PC={regs.PC:X8}", Logger.LogLevel.Machine);
+        }
+
+        /// <summary>
+        /// Sets the data status bits CHAIN leaves for the address it loaded: S is its sign, and Z, C and O are off.
+        /// </summary>
+        /// <param name="address">
+        /// The address in the register.
+        /// </param>
+        private void SetStatusOfChain(uint address)
+        {
+            regs.ST.S = (address & 0x80000000) != 0;
+            regs.ST.Z = false;
+            regs.ST.C = false;
+            regs.ST.O = false;
         }
     }
 }

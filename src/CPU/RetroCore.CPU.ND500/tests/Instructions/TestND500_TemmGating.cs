@@ -37,6 +37,49 @@ namespace RetroCore.CPU.ND500.Tests
             return ND500OpcodeTester.ExecuteTest(test, 0);
         }
 
+        /// <summary>
+        /// The ND-5000 reads the mask from the domain's table (ND-05.009.4, Table 6) when the instruction runs: bit 29 is allowed there.
+        /// OTE1:= R2 and SETE 29 turn it on.
+        /// </summary>
+        /// <param name="bytes">
+        /// The instruction.
+        /// </param>
+        /// <param name="allowed">
+        /// The mask in the table.
+        /// </param>
+        /// <param name="ote1">
+        /// OTE1 afterwards.
+        /// </param>
+        [TestCase(new byte[] { 0xFD, 0xBB, 0xD1 }, 0x20000000u, 0x20000000u)]
+        [TestCase(new byte[] { 0xFD, 0x39, 0x1D }, 0x20000000u, 0x20000000u)]
+        [TestCase(new byte[] { 0xFD, 0xBB, 0xD1 }, 0xDFFFFFFFu, 0u)]
+        public void TheMaskComesFromTheTableOfTheDomain(byte[] bytes, uint allowed, uint ote1)
+        {
+            const uint Table = 0x100000;
+            const uint Domain = 2;
+            var bus = TestMemory.Create(0x200000);
+            CpuND500 cpu = new CpuND500(new Registers(), bus);
+            cpu.Generation = Servicer.Nd500Generation.ND5000;
+            cpu.Reset();
+            cpu.regs.DITBASE = Table;
+            cpu.regs.DitConfigured = true;
+            cpu.regs.CED = Domain;
+            cpu.regs.I2 = 0x20000000;
+            for (uint i = 0; i < 4; i++)
+            {
+                bus.WriteMemory(Table + Domain * 256 + 174 + i, (byte)(allowed >> (int)(24 - 8 * i)));
+            }
+            for (uint i = 0; i < bytes.Length; i++)
+            {
+                bus.WriteMemory(0x1000 + i, bytes[i]);
+            }
+
+            cpu.regs.PC = 0x1000;
+            cpu.ExecuteOne();
+            Assert.That(cpu.regs.OTE1, Is.EqualTo(ote1));
+            Assert.That(cpu.regs.ST.IOV, Is.EqualTo(ote1 == 0));
+        }
+
         [Test]
         public void Sete_BitNotInTemm_TrapsIov_OteUnchanged()
         {

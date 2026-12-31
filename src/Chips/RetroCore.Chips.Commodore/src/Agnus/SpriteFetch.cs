@@ -98,6 +98,15 @@ namespace RetroCore.Chips.Commodore.Agnus
             return true;
         }
 
+        // Where the fetch of a sprite is in memory, which no program can read. True for the registers of this unit.
+        public bool PeekRegister(int offset, out uint value)
+        {
+            value = 0;
+            if (offset < AmigaRegister.SPR0PTH || offset > AmigaRegister.SPR7PTL || (offset & 2) != 0) return false;
+            value = _pointers[(offset - AmigaRegister.SPR0PTH) >> 2];
+            return true;
+        }
+
         // True when the register belongs to this unit.
         public bool WriteRegister(int offset, ushort value)
         {

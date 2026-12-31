@@ -281,5 +281,24 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             }
             Assert.That(distinct, Is.GreaterThan(40), "the mailbox path is dozens of words");
         }
+
+        /// <summary>
+        /// A terminate from the ND-100 (status register 2, bit 6) in IDLE: the microprogram reads the control register (007576B) and unlocks
+        /// the interface (011404B). Nothing else on the card changes.
+        /// </summary>
+        [Test]
+        public void Terminate_UnlocksTheInterface()
+        {
+            CpuND500UC cpu = ActivatedCpu(1, out Nd3022Model nd3022);
+            RunMailboxToIdle(cpu);
+            ushort before = nd3022.Status;
+            Assert.That(before & Nd3022Model.StatusLocked, Is.Not.Zero, "the answer to a message leaves the interface locked");
+
+            cpu.Regs.S2 = 1u << 6;
+            cpu.Run(200);
+
+            Assert.That(cpu.UnlockWriteCount, Is.EqualTo(1));
+            Assert.That(nd3022.Status, Is.EqualTo((ushort)(before & ~Nd3022Model.StatusLocked)));
+        }
     }
 }

@@ -29,21 +29,22 @@ namespace RetroCore.Chips.Intel.PPI
     public enum I8255Register
     {
         /// <summary>Port A data register.</summary>
-        [Description("Port A data — keyboard scan-code input on the IBM PC")]
-        [ChipRegisterBits(typeof(PpiControlBits), Access = RegisterAccess.ReadHasSideEffects)]
+        [Description("Port A; in the strobed modes a read takes the byte and clears the buffer-full flag")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         PortA = 0,
 
         /// <summary>Port B data register.</summary>
-        [Description("Port B data — system control output on the IBM PC")]
-        [ChipRegisterBits(typeof(PpiControlBits), Access = RegisterAccess.ReadHasSideEffects)]
+        [Description("Port B; in the strobed mode a read takes the byte and clears the buffer-full flag")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         PortB = 1,
 
         /// <summary>Port C data register (upper / lower nibbles + handshake lines).</summary>
-        [Description("Port C data — DIP switches / status / handshake lines")]
+        [Description("Port C; in modes 1 and 2 some of its lines are the handshake and interrupt signals")]
+        [ChipRegisterBits(typeof(PpiPortCBits), Access = RegisterAccess.ReadWrite)]
         PortC = 2,
 
         /// <summary>Control-word register — mode definition (D7=1) or bit set/reset (D7=0).</summary>
-        [Description("Control word — mode definition (D7=1) or Port C bit set/reset (D7=0)")]
+        [Description("Control word: mode of the ports, or with bit 7 = 0 set or reset of one port C line; only the 82C55A can read it back")]
         [ChipRegisterBits(typeof(PpiControlBits), Access = RegisterAccess.ReadWrite)]
         ControlWord = 3,
     }

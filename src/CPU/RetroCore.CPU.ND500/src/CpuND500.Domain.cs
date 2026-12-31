@@ -423,6 +423,10 @@ namespace RetroCore.CPU.ND500
         /// </remarks>
         public bool StoreOwnTrapEnablesInDIT()
         {
+            // On the ND-500 they are in the register block of the process, and SaveProcessContextBlock has put them there.
+            if (TrapEnablesAreInProcessBlock)
+                return false;
+
             if (!regs.DitConfigured)
                 return false;
 
@@ -471,6 +475,26 @@ namespace RetroCore.CPU.ND500
             uint entryAddr = regs.DITBASE + (uint)(domain * DIT_ENTRY_SIZE);
             return ReadMemory32(entryAddr + DIT_TEMM1_OFFSET)
                  | ((ulong)ReadMemory32(entryAddr + DIT_TEMM2_OFFSET) << 32);
+        }
+
+        /// <summary>
+        /// Takes the trap enable modification mask of the running domain from its domain information table, as the ND-5000 does.
+        /// </summary>
+        /// <remarks>
+        /// The mask has no register of its own in the ND-5000: OTE1:=, OTE2:=, SETE, CLTE, TEMM1=: and TEMM2=: read it from the table each time
+        /// (words 012137B, 012076B and 012230B). Without a table the value of the domain file stays. The ND-500 has the mask in the register
+        /// block of the process, from where it came at the start: see <see cref="TrapEnablesAreInProcessBlock"/>.
+        /// </remarks>
+        internal void TakeTrapEnableMaskFromDIT()
+        {
+            if (!regs.DitConfigured || Generation != Servicer.Nd500Generation.ND5000)
+            {
+                return;
+            }
+
+            ulong temm = ReadDIT_TEMM((byte)regs.CED);
+            regs.TEMM1 = (uint)temm;
+            regs.TEMM2 = (uint)(temm >> 32);
         }
 
         /// <summary>Read a domain's Mother Trap Enable (MTE2:MTE1) from the DIT</summary>

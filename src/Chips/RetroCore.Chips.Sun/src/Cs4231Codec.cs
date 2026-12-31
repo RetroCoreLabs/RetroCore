@@ -52,7 +52,8 @@ namespace RetroCore.Chips.Sun
         Manufacturer = "Crystal Semiconductor",
         PartNumber = "CS4231A",
         Year = 1994)]
-    public sealed class Cs4231Codec : ChipBase
+    [ChipIndirectRegisterMap(typeof(Cs4231Register))]
+    public sealed class Cs4231Codec : ChipBase, IIndirectRegisterFile
     {
         private readonly Cs4231Time _time;
         private readonly byte[] _registers = new byte[IndirectRegisters];
@@ -256,9 +257,24 @@ namespace RetroCore.Chips.Sun
         // "In MODE1, IA4 is forced to 0" (page 38).
         private int SelectedRegister => _index & (InMode2 ? IndexMask : IndexMode1Mask);
 
-        private byte ReadIndirect()
+        /// <summary>
+        /// Reads an inner register for a debugger, by its own number.
+        /// </summary>
+        /// <param name="register">
+        /// The number, 0 to 31. All of them are shown, in both modes of the chip.
+        /// </param>
+        /// <returns>
+        /// The value of the register, also while the chip itself answers "not ready". 0 for a number that does not exist.
+        /// </returns>
+        public byte PeekInner(int register) => (uint)register < IndirectRegisters ? ReadInner(register) : (byte)0;
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => channel == 0 ? PeekInner(registerIndex) : (byte)0;
+
+        private byte ReadIndirect() => ReadInner(SelectedRegister);
+
+        private byte ReadInner(int selected)
         {
-            int selected = SelectedRegister;
             if (selected == ErrorRegister)
             {
                 return _time() < _calibratedAt ? ErrorCalibrating : (byte)0;

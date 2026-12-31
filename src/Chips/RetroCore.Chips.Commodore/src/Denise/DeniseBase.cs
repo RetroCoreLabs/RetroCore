@@ -24,7 +24,7 @@ namespace RetroCore.Chips.Commodore.Denise
     /// smaller dots can give out a wider picture. Sources:
     /// Amiga Hardware Reference Manual, chapters 3, 4 and 7 and appendix A.
     /// </remarks>
-    public abstract partial class DeniseBase : DisplayChipBase, IAmigaRegisterTarget
+    public abstract partial class DeniseBase : DisplayChipBase, IAmigaRegisterTarget, IIndirectRegisterFile
     {
         /// <summary>
         /// Width of a PAL picture in high resolution dots, border included.
@@ -92,6 +92,13 @@ namespace RetroCore.Chips.Commodore.Denise
         private int _lateRegister;
         private ushort _lateValue;
 
+        // Registers that the chip takes apart when it is written, kept whole for the tools that look at it.
+        private ushort _windowStartWord;
+        private ushort _windowStopWord;
+        private ushort _windowHighWord;
+        private ushort _collisionWord;
+        private ushort _collisionWord2;
+
         /// <summary>
         /// Creates the chip.
         /// </summary>
@@ -139,6 +146,11 @@ namespace RetroCore.Chips.Commodore.Denise
             _lineHasData = false;
             _row = -1;
             _late = false;
+            _windowStartWord = 0;
+            _windowStopWord = 0;
+            _windowHighWord = 0;
+            _collisionWord = 0;
+            _collisionWord2 = 0;
             _planeCount = 0;
             _planesOnLine = 0;
             _lastDot = 0;
@@ -213,6 +225,50 @@ namespace RetroCore.Chips.Commodore.Denise
         {
             return ReadPortRegister(offset, out value) || ReadSpriteRegister(offset, peek, out value);
         }
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)PeekIndirectRegister16(channel, registerIndex);
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The number is the register's offset from <c>$DFF000</c>. Most of these registers can only be written; the
+        /// value is the word written last, also in the clock before it takes effect.
+        /// </remarks>
+        public ushort PeekIndirectRegister16(int channel, int registerIndex)
+        {
+            if (channel != 0) return 0;
+            return ReadRegister(registerIndex, peek: true, out ushort value) ? value : PeekWriteOnly(registerIndex);
+        }
+
+        // What the chip holds for a register that no program can read, 0 when it has no such register.
+        private protected virtual ushort PeekWriteOnly(int offset)
+        {
+            if (offset >= AmigaRegister.COLOR00 && offset <= AmigaRegister.COLOR31) return PeekColor((offset - AmigaRegister.COLOR00) >> 1);
+            if (IsLate(offset)) return _lateValue;
+            if (offset >= AmigaRegister.BPL1DAT && offset <= AmigaRegister.BPL8DAT) return PeekPlaneWord((offset - AmigaRegister.BPL1DAT) >> 1);
+            if (offset >= AmigaRegister.SPR0POS && offset <= AmigaRegister.SPR7DATB) return PeekSpriteRegister(offset);
+            switch (offset)
+            {
+                case AmigaRegister.BPLCON0: return _control0;
+                case AmigaRegister.BPLCON1: return _control1;
+                case AmigaRegister.BPLCON2: return _control2;
+                case AmigaRegister.DIWSTRT: return _windowStartWord;
+                case AmigaRegister.DIWSTOP: return _windowStopWord;
+                case AmigaRegister.DIWHIGH: return _windowHighWord;
+                case AmigaRegister.CLXCON: return _collisionWord;
+                case AmigaRegister.CLXCON2: return _collisionWord2;
+                default: return 0;
+            }
+        }
+
+        // A write to this register has come and not taken effect yet.
+        private protected bool IsLate(int offset) => _late && _lateRegister == offset;
+
+        // The word that a colour register shows, or would show if it could be read.
+        private protected abstract ushort PeekColor(int register);
+
+        // The first 16 dots of the holding register of a plane.
+        private protected abstract ushort PeekPlaneWord(int plane);
 
         // The 12 bits that a program writes to a colour register.
         internal abstract int ColorRegister(int index);
@@ -299,9 +355,26 @@ namespace RetroCore.Chips.Commodore.Denise
             switch (_lateRegister)
             {
                 case AmigaRegister.BPL1DAT: StartDots(_lateValue); break;
-                case AmigaRegister.CLXCON: SetCollisionControl(_lateValue); break;
+                case AmigaRegister.CLXCON:
+                    _collisionWord = _lateValue;
+                    SetCollisionControl(_lateValue);
+                    break;
                 case >= AmigaRegister.SPR0POS and <= AmigaRegister.SPR7DATB: WriteSpriteRegister(_lateRegister, _lateValue); break;
-                default: WriteControl(_lateRegister, _lateValue); break;
+                default:
+                    KeepWord(_lateRegister, _lateValue);
+                    WriteControl(_lateRegister, _lateValue);
+                    break;
+            }
+        }
+
+        private void KeepWord(int offset, ushort value)
+        {
+            switch (offset)
+            {
+                case AmigaRegister.DIWSTRT: _windowStartWord = value; break;
+                case AmigaRegister.DIWSTOP: _windowStopWord = value; break;
+                case AmigaRegister.DIWHIGH: _windowHighWord = value; break;
+                case AmigaRegister.CLXCON2: _collisionWord2 = value; break;
             }
         }
 

@@ -71,12 +71,13 @@ namespace RetroCore.Chips.Motorola.ACIA.MC6850
     public enum MC6850Register
     {
         /// <summary>Offset 0 — Status register (read) / Control register (write). Reading status updates the RDRF/TDRE/IRQ flags and clears DCD-sticky after a data read. Use chip.read --live to invoke the real side-effecting read.</summary>
-        [System.ComponentModel.Description("Status (read) / Control (write). Read updates RDRF/TDRE/IRQ flags; write sets baud-divide / word format / TX-IRQ / RX-IRQ.")]
+        [System.ComponentModel.Description("Read: status. Write: control (see the written register)")]
         [ChipRegisterBits(typeof(MC6850StatusBits), Access = RegisterAccess.ReadHasSideEffects)]
         StatusOrControl = 0,
 
         /// <summary>Offset 1 — Receive Data register (read) / Transmit Data register (write). Reading dequeues one byte from the RX FIFO and clears the RDRF / OVRN / FE / PE / DCD-sticky flags.</summary>
-        [System.ComponentModel.Description("Receive data (read) / Transmit data (write). Read dequeues the RX FIFO and clears RDRF/OVRN/FE/PE flags.")]
+        [System.ComponentModel.Description("Read: the byte that came in, and its flags are cleared. Write: the byte to send")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         Data = 1,
     }
 
@@ -151,7 +152,8 @@ namespace RetroCore.Chips.Motorola.ACIA.MC6850
         PartNumber = "MC6850",
         Year = 1977)]
     [ChipRegisterMap(typeof(MC6850Register))]
-    public class MC6850ACIA : ChipBase, IMemoryDevice, IWakeableDevice
+    [ChipIndirectRegisterMap(typeof(MC6850WrittenRegister), RegionName = "Written")]
+    public class MC6850ACIA : ChipBase, IMemoryDevice, IWakeableDevice, IIndirectRegisterFile
     {
 
         /// <summary>Raised when the guest writes a byte into the transmit data register.</summary>
@@ -500,6 +502,15 @@ namespace RetroCore.Chips.Motorola.ACIA.MC6850
         /// <param name="address">Memory-mapped register address to peek.</param>
         /// <returns>The byte the guest would see on a real read, without side effects.</returns>
         public byte PeekByte(uint address) => ReadByteImpl(address, peek: true);
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The control register, which a program can write and not read.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            return channel == 0 && registerIndex == (int)MC6850WrittenRegister.Control ? Control.ToByte() : (byte)0;
+        }
 
         /// <summary>
         /// Reads a byte from the specified register address.

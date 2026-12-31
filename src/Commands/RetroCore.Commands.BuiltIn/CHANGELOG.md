@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added - word ports in the chip commands (2026-12-31)
+- `chip.read`, `chip.write` and `chip.decode` take the number of a port on a chip whose ports are 16-bit words, as on the
+  ND-100 bus.
+
+### Changed - chip registers of two and four bytes
+- `chip.read`, `chip.decode`, `chip.write` and `chip.dump` take a register by name at its full width; `chip.ports` shows the width.
+  A register the chip cannot answer for right now is shown with the reason.
+- `chip.dump` also shows the registers behind the bus window of a chip that has both kinds.
+
 ### Added - break points on physical addresses, for one processor and for one program
 - `break.set` and `watch.set` take `[processor/][space:]address[@level]`, `--processor` and `--program`:
   `break.set phys:0x5000`, `break.set z80/0x1300`, `break.set 0x2000 --program=3`. `break.clear` and `watch.clear` take

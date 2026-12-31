@@ -23,8 +23,34 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <RootNamespace>RetroCore.Cli</RootNamespace>
     <AssemblyName>retrocore-cli</AssemblyName>
-    <IsPackable>false</IsPackable>
   </PropertyGroup>
+  <!--
+       The program as a .NET tool: one package on nuget.org that a person installs with
+           dotnet tool install -g retrocore      (plus the prerelease switch while every version is one)
+       and then starts by typing  retrocore.  PackAsTool makes the package an installable
+       command-line program; PackageId is its name on nuget.org; ToolCommandName is the command
+       that is typed. The assembly keeps the name retrocore-cli, so a build from source and the
+       release downloads are unchanged. The package holds the program and every library it uses
+       (the RetroCore libraries are inside it, not dependencies), so it does not depend on the
+       names of the RetroCore.* library packages. It needs the .NET runtime on the PC; ROM files
+       are not in it.
+  -->
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <PackageId>retrocore</PackageId>
+    <ToolCommandName>retrocore</ToolCommandName>
+    <Description>RetroCore's emulated computers (Commodore, Amiga, Atari, Apple, IBM PC, Norsk Data, Sun, IBM mainframe and more) in one window with a command line. Install with: dotnet tool install -g retrocore --prerelease</Description>
+    <PackageTags>retrocore;emulator;retro;command-line;tool;sdl3</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The page on nuget.org: how to install and start it. The README.md beside it is for a
+         build from source. -->
+    <None Include="PACKAGE.md" Pack="true" PackagePath="\README.md" />
+    <None Include="$(MSBuildThisFileDirectory)..\..\eng\nuget-icon.png" Pack="true" PackagePath="nuget-icon.png" Visible="false" />
+    <None Include="THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="\" />
+  </ItemGroup>
   <!--
        The build date and time, written into the program at each build as two AssemblyMetadata
        values. The `version` command prints them (CoreCommandModule.DescribeProgram), so a running

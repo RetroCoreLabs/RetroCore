@@ -124,7 +124,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
-        /// BI1 =: ALT(IND(B.16)). Red: 001116B writes the byte without ORMEM, like the words of
+        /// BI1 =: ALT(IND(B.16)). 001116B writes the byte without ORMEM, like the words of
         /// <see cref="DoubleOperand"/>.
         /// </summary>
         [Test]
@@ -151,8 +151,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
         /// <summary>
         /// D1 := ALT(IND(B.12)): both halves are in the alternative domain (8.14). The words that move the halves
-        /// have no ORMEM, which the gate that sends a request there wants (26B, 5109 sheet 2). Red: how the hardware
-        /// does this is not known.
+        /// have no ORMEM. The prefetch has kept the prefix for them (12A and 10A, 5018 sheet 5).
         /// </summary>
         [Test]
         public void DoubleOperand()
@@ -163,7 +162,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
         /// <summary>
         /// BY1 SFILL ALT(B.8): the descriptor is in the current domain and the string in the alternative one
-        /// (14.1). Red for the same reason as <see cref="DoubleOperand"/>: no word that moves a string has ORMEM.
+        /// (14.1). As with <see cref="DoubleOperand"/>, no word that moves a string has ORMEM.
         /// </summary>
         [Test]
         public void String()
@@ -175,15 +174,30 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             ];
             OracleState seed = Seed();
             seed.X[0] = 0x55;
+            seed.X[1] = 1;                              // I2, the element where the filling begins (14.8)
             OracleRunner.RunMicroOnly([0xFD, 0x80, Alt, 0x42], seed, memory, [new OracleRunner.MemCell(OtherPhysical + 0x40, 4, 0)],
                 out uint[] cells, microSetup: Map);
             Assert.That(cells[0], Is.EqualTo(0x11555555u));
         }
 
         /// <summary>
+        /// D1 := ALT(DESC(B.8)(R3)): 571B reads the address of the array without ORMEM and has to find it in the current domain, and
+        /// 000003B reads the second half without ORMEM in the alternative one.
+        /// </summary>
+        [Test]
+        public void DoubleOperand_ThroughADescriptor()
+        {
+            OracleState seed = Seed();
+            seed.X[2] = 0;
+            OracleState after = Run([0x14, Alt, 0xF2, 0x42], seed, out _);
+            Assert.That((after.A[0], after.E[0], after.X[2]), Is.EqualTo((0x11223344u, 0x40800000u, 1u)));
+        }
+
+        /// <summary>
         /// Every instruction with one operand: each word that touches the operand goes to the alternative domain, or
         /// the engine stops and says that it does not know how. It stops for the instructions whose words give the
-        /// size of the request themselves, without ORMEM. They are listed so that no other one joins them.
+        /// size of the request themselves, without ORMEM, in the step that brings the operand. There the descriptor words read the
+        /// address of an array without ORMEM too, from the current domain. They are listed so that no other one joins them.
         /// </summary>
         [Test]
         public void EveryInstructionWithOneOperand()
@@ -206,7 +220,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // A displacement of 8, or the end of the program.
                 byte first = (byte)(format.DisplacementBytes == 1 ? 8 : 0);
                 byte second = (byte)(format.DisplacementBytes == 2 ? 8 : 0);
-                byte[] program = code < 0x400
+                // The descriptor of a string is the operand itself: B.8.
+                byte[] program = format.Operands[0].ImplicitDescriptor
+                    ? [(byte)(0xFC | ((code >> 8) & 3)), (byte)code, Alt, 0xC1, 0x08, first, second]
+                    : code < 0x400
                     ? [(byte)code, Alt, 0xC5, 0x0C, first, second]
                     : [(byte)(0xFC | ((code >> 8) & 3)), (byte)code, Alt, 0xC5, 0x0C, first, second];
                 try
@@ -228,11 +245,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             }
 
             Assert.That(wrong.ToString(), Is.Empty);
-            Assert.That(stopped.ToString(), Is.EqualTo(
-                "14 28 3C 46 47 4C 50 5C 68 74 E8 FC09 FC0A FC0C FC85 FC86 FC89 FC8B FC8E FC8F FCD8 FD40 FD62 FD70 FD71 FD7C FD80 FD84 FD88 FD8C FD90 "
-                + "FDC0 FDC1 FDC2 FDC3 FDC5 FDC6 FDC9 FDCB FE38 FE3C FE50 FE51 FE52 FE53 FE54 FE55 FE64 FE6C FE7C FEA0 "
-                + "FF84 FF88 FF8C FF90 FF94 FF98 FFA0 FFA4 FFA8 FFAC "));
-            Assert.That(right, Is.EqualTo(334));
+            Assert.That(stopped.ToString(), Is.EqualTo("FC85 FC86 FD40 FD70 FD71 FDC5 FDC6 FE50 FE51 FE52 FE53 FEA0 "));
+            Assert.That(right, Is.EqualTo(470));
         }
     }
 }

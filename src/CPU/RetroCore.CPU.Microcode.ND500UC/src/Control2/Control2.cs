@@ -157,6 +157,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
         private const int TagResetActivate = 5;
 
         /// <summary>
+        /// TAG-OUT code 4, read the control register.
+        /// </summary>
+        private const int TagReadControl = 4;
+
+        /// <summary>
+        /// INVALID, bit 6 of the control register: an address outside the limits of the interface (3022 sheets 4 and 6).
+        /// </summary>
+        private const ushort ControlInvalid = 1 << 6;
+
+        /// <summary>
         /// Executes the pending TAG-OUT transaction (a word with <c>W,IO</c>): moves
         /// the TAG-selected 16-bit half of IODOUT out, or latches the returned 16
         /// bits into the TAG-selected half of IODIN (the other half is PRESERVED -
@@ -181,6 +191,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 // The interface on the ND-100 side drops the activate line (NEC-01, 3.13).
                 _regs.S2 &= ~(uint)S2TrapStatus.ActivateFromNd100;
+            }
+            else if ((tag & 0xF) == TagReadControl && (dataIn & ControlInvalid) == 0)
+            {
+                // The line for terminate is TERM or INVALID (3022 sheet 6, 15G; TIN4 on 5015 sheet 3). Reading the control register clears
+                // the flip-flop TERM (15H). INVALID stays, and the microprogram tests it in 007601B.
+                _regs.S2 &= ~(uint)S2TrapStatus.TerminateFromNd100;
             }
 
             if (hasData)

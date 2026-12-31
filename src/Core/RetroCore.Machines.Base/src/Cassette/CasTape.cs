@@ -500,6 +500,11 @@ namespace RetroCore.Machines.Base.Cassette
         }
 
         /// <summary>
+        /// The cassette input as it was when the tape was last moved. For the chip tools: asking does not move the tape.
+        /// </summary>
+        public bool InputLevel => _input;
+
+        /// <summary>
         /// Moves the tape on to a CPU cycle, when it plays.
         /// </summary>
         /// <param name="cycle">

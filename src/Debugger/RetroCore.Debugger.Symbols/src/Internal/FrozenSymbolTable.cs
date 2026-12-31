@@ -85,7 +85,7 @@ namespace RetroCore.Debugger.Symbols.Internal
         /// <inheritdoc cref="ISymbolProvider.TryResolveAddress"/>
         public bool TryResolveAddress(uint address, out SymbolEntry entry)
         {
-            int idx = _byAddress.FindNearest(address);
+            int idx = FindNamed(address);
             if (idx < 0)
             {
                 entry = default;
@@ -174,7 +174,7 @@ namespace RetroCore.Debugger.Symbols.Internal
             }
 
             // No line for this address: the line the function itself is declared on.
-            int idx = _byAddress.FindNearest(address);
+            int idx = FindNamed(address);
             if (idx >= 0)
             {
                 SymbolEntry e = _entries[idx];
@@ -205,13 +205,32 @@ namespace RetroCore.Debugger.Symbols.Internal
             return _bySourceLine.FindAll(fileId, line);
         }
 
+        // The symbol an address belongs to, or -1. A constant (a hardware address with a name) names that one address
+        // only, and a symbol whose end is known does not reach past it.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private int FindNamed(uint address)
+        {
+            int at = _byAddress.FindNearestSlot(address);
+            while (at >= 0)
+            {
+                int idx = _byAddress.EntryAt(at);
+                ref readonly SymbolEntry e = ref _entries[idx];
+                if (e.Address == address || e.Kind != SymbolKind.Constant)
+                {
+                    return e.EndAddress > e.Address && address > e.EndAddress ? -1 : idx;
+                }
+                at--;
+            }
+            return -1;
+        }
+
         // ── Hot-path lookups (zero allocation) ───────────────────────────
 
         /// <inheritdoc cref="ISymbolProvider.TryResolveAddressName"/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool TryResolveAddressName(uint address, out ReadOnlySpan<char> name, out uint baseAddress)
         {
-            int idx = _byAddress.FindNearest(address);
+            int idx = FindNamed(address);
             if (idx < 0)
             {
                 name = ReadOnlySpan<char>.Empty;
@@ -234,7 +253,7 @@ namespace RetroCore.Debugger.Symbols.Internal
                 return true;
             }
 
-            int idx = _byAddress.FindNearest(address);
+            int idx = FindNamed(address);
             if (idx < 0)
             {
                 filePath = ReadOnlySpan<char>.Empty;

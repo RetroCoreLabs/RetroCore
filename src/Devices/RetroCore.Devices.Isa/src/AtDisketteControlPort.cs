@@ -25,8 +25,8 @@ namespace RetroCore.Devices.Isa
         /// <summary>
         /// Digital input register (read) / diskette control register (write).
         /// </summary>
-        [System.ComponentModel.Description("Digital input register (read: bit 7 diskette change) / diskette control register (write: data rate)")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Digital input register (read) / Diskette control register (write, bits 1-0 the data rate, 0 = 500, 1 = 300, 2 = 250 kbit/s)")]
+        [ChipRegisterBits(typeof(AtDisketteInputBits), Access = RegisterAccess.ReadWrite)]
         DigitalInputControl = 0,
     }
 

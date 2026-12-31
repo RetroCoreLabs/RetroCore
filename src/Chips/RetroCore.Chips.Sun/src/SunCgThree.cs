@@ -46,6 +46,7 @@ namespace RetroCore.Chips.Sun
         /// Offset 0x0C -- RAMDAC overlay palette port.
         /// </summary>
         [System.ComponentModel.Description("RAMDAC overlay palette -- stored; the board has no overlay plane, so it is never seen")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         DacOverlay = 0x0C,
 
         /// <summary>
@@ -196,7 +197,8 @@ namespace RetroCore.Chips.Sun
         PartNumber = "501-1415",
         Year = 1989)]
     [ChipRegisterMap(typeof(SunCgThreeRegister))]
-    public sealed class SunCgThree : ChipBase, IDisplayChip, IMemoryDevice
+    [ChipIndirectRegisterMap(typeof(SunRamdacRegister))]
+    public sealed class SunCgThree : ChipBase, IDisplayChip, IMemoryDevice, IIndirectRegisterFile
     {
         /// <summary>
         /// The size of the register window: 16 bytes of RAMDAC and 16 registers.
@@ -377,6 +379,20 @@ namespace RetroCore.Chips.Sun
         /// The register's value.
         /// </returns>
         public byte PeekByte(uint address) => Read(address, peek: true);
+
+        /// <summary>
+        /// Reads a register inside the colour chip, without going through its address port.
+        /// </summary>
+        /// <param name="channel">
+        /// Always 0: the card has one colour chip.
+        /// </param>
+        /// <param name="registerIndex">
+        /// The register number, a <see cref="SunRamdacRegister"/>.
+        /// </param>
+        /// <returns>
+        /// The byte the register holds.
+        /// </returns>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => _dac.PeekControl(registerIndex);
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)

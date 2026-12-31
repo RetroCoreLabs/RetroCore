@@ -21,7 +21,8 @@ namespace RetroCore.CPU.ND500.Tests
 	///   1. CHAIN raised IOS (Illegal Operand SPECIFIER, bit 34, non-ignorable) on a zero link.
 	///      ND-05.009.4 section 15.7 says it is an ILLEGAL OPERAND VALUE condition - IOV, bit 16,
 	///      IGNORABLE - and that the instruction COMPLETES: "Wn will contain the last element in the
-	///      link (pointing to a zero location) and the K flag is set".
+	///      link (pointing to a zero location) and the K flag is set". Since 2026-12-31 a zero link
+	///      raises nothing at all, as in both microprograms; IOV is for a negative level count.
 	///   2. The trap frame's arg2 (B+24, what RETT returns to) was always the trapping P. For
 	///      AFTER-class traps (Table 10) the instruction completed, so arg2 must be the NEXT
 	///      instruction - otherwise a handler that RETTs re-executes the trapping instruction
@@ -69,15 +70,16 @@ namespace RetroCore.CPU.ND500.Tests
 
 		/// <summary>
 		/// A zero link terminates CHAIN with the results COMMITTED - Wn holds the last element and K
-		/// is set - and raises IOV, not IOS.
+		/// is set - and raises neither IOV nor IOS.
 		/// </summary>
 		/// <remarks>
-		/// With OTE bit 16 clear the ignorable trap runs no handler at all, so execution simply
+		/// 15.7 says that a zero link also causes an illegal operand value trap condition. Both microprograms leave IOV off
+		/// (ND-5000 words 010435B and 010440B), and they go before the manual's text. Execution simply
 		/// continues with K set. That is precisely what a program walking a possibly-empty list with
-		/// a huge level count relies on.
+		/// a huge level count relies on. IOV is not enabled here: its bit would stay in the status register if it came.
 		/// </remarks>
 		[Test]
-		public void Chain_ZeroLink_RaisesIOV_AndCommitsResults()
+		public void Chain_ZeroLink_SetsK_AndCommitsResults()
 		{
 			SetupChainOperands(linkOffset: 0, levels: 1);
 
@@ -85,7 +87,7 @@ namespace RetroCore.CPU.ND500.Tests
 			uint chainStart = TEST_DATA_ADDRESS + 100;
 			WriteWord(chainStart, 0);
 
-			regs.OTE1 = 0;   // IOV (bit 16) NOT enabled - no handler may run
+			regs.OTE1 = 0;   // IOV not enabled - its bit stays in ST
 			regs.OTE2 = 0;
 
 			WriteInstruction(TEST_CODE_ADDRESS, AssembleChain());
@@ -93,8 +95,7 @@ namespace RetroCore.CPU.ND500.Tests
 
 			ulong st = regs.ST.ReadBits();
 
-			Assert.That((st & ST_BIT_IOV), Is.EqualTo(ST_BIT_IOV),
-				"A zero link must raise IOV (bit 16) - section 15.7 calls it an ILLEGAL OPERAND VALUE condition");
+			Assert.That((st & ST_BIT_IOV), Is.EqualTo(0UL), "Only a negative level count sets IOV (bit 16)");
 			Assert.That((st & ST_BIT_IOS), Is.EqualTo(0UL),
 				"A zero link must NOT raise IOS (bit 34) - the operand specifier is legal, only its value is not");
 			Assert.That(regs.ST.K, Is.True,
@@ -102,7 +103,7 @@ namespace RetroCore.CPU.ND500.Tests
 			Assert.That(regs.I1, Is.EqualTo(chainStart),
 				"Wn must hold the LAST element in the link (the one pointing at the zero location)");
 			Assert.That((cpu.StopMode & RetroCore.CPU.Base.StopMode.CRASHED), Is.EqualTo((RetroCore.CPU.Base.StopMode)0),
-				"An ignorable trap with no handler must not stop the CPU");
+				"A zero link must not stop the CPU");
 		}
 
 		/// <summary>
@@ -129,7 +130,7 @@ namespace RetroCore.CPU.ND500.Tests
 
 		/// <summary>
 		/// A chain that reaches its level without hitting a zero link raises nothing and leaves K
-		/// clear - the control case that proves the IOV above is caused by the zero link.
+		/// clear.
 		/// </summary>
 		[Test]
 		public void Chain_FollowsLink_NoTrap_AndClearsK()
@@ -164,10 +165,7 @@ namespace RetroCore.CPU.ND500.Tests
 		[Test]
 		public void Entt_AfterClassTrap_ResumePcIsNextInstruction()
 		{
-			SetupChainOperands(linkOffset: 0, levels: 1);
-
-			uint chainStart = TEST_DATA_ADDRESS + 100;
-			WriteWord(chainStart, 0);   // zero link -> IOV
+			SetupChainOperands(linkOffset: 0, levels: 0xFFFFFFFF);   // a negative level count -> IOV
 
 			// Trap handler area: THA holds the 64-entry start-address vector, and ENTT builds the
 			// trap frame at THA + 256.

@@ -39,7 +39,9 @@ namespace RetroCore.Chips.Sun
         Manufacturer = "Sun Microsystems",
         PartNumber = "APC",
         Year = 1994)]
-    public sealed class SunApcAudio : ChipBase, IMemoryDevice
+    [ChipRegisterMap(typeof(SunApcAudioRegister), RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
+    [ChipIndirectRegisterMap(typeof(Cs4231Register))]
+    public sealed class SunApcAudio : ChipBase, IMemoryDevice, IIndirectRegisterFile
     {
         private readonly Cs4231Codec _codec;
         private readonly uint _start;
@@ -124,6 +126,12 @@ namespace RetroCore.Chips.Sun
             }
             return offset < ControlOffset + 4 ? (byte)(_csr >> shift) : (byte)0;
         }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The inner registers of the codec, by number, whatever register the program has chosen.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => _codec.PeekInner(registerIndex);
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)

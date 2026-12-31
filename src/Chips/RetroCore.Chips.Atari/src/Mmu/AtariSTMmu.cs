@@ -22,11 +22,13 @@ namespace RetroCore.Chips.Atari.Mmu
     public enum AtariSTMmuRegister
     {
         /// <summary>High byte of the word window — not a functional register.</summary>
-        [Description("MMU high byte ($FF8000) — not a functional register; the memory configuration lives in the odd byte at $FF8001.")]
+        [Description("Nothing here")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
         Unused = 0,
 
         /// <summary>Memory configuration register ($FF8001).</summary>
-        [Description("Memory configuration ($FF8001) — bank-size select: bits 3-2 = bank 0, bits 1-0 = bank 1 (00=128KB, 01=512KB, 10=2MB, 11=reserved).")]
+        [Description("How much memory is in the two banks")]
+        [ChipRegisterBits(typeof(AtariSTMmuBankBits), Access = RegisterAccess.ReadWrite)]
         MemoryConfiguration = 1,
     }
 

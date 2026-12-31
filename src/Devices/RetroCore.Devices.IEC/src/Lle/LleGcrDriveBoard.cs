@@ -13,7 +13,7 @@ using RetroCore.Chips.MOS.VIA.MOS6522;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.MOS6502;
 using RetroCore.Machines.Base.Scheduler;
-using RetroIO.Storage.Local.Images;
+using RetroIO.Storage.Formats.Images;
 
 namespace RetroCore.Devices.IEC.Lle
 {

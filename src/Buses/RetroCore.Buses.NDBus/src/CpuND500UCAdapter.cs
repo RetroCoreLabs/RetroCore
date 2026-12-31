@@ -39,11 +39,9 @@ using RetroCore.CPU.ND500; namespace RetroCore.Buses.NDBus
     /// <item>TAG 6/7: DMA read/write ONE 16-bit ND-100 word at MAR, with MAR
     ///   auto-increment (pinned by the back-to-back header reads 007624-007631).</item>
     /// </list>
-    /// <para><b>Clocking model: SYNCHRONOUS on the IOX thread</b> - the ND500
-    /// shape (see <c>AttachRealCpu</c>'s remarks: the live traces show finished
-    /// visible in RSTA5 right after the activate). The engine only runs inside
-    /// an ND-100 IOX write: LCON5 activate runs the mailbox path until the
-    /// microprogram is back in the IDLE loop (011014-011021 octal); MCLR5 and
+    /// <para><b>Clock</b></para>
+    /// <para>The activate (LCON5) only sets the activate trap. The engine then runs in the time that each clock of the card stands for,
+    /// on the thread of the ND-100, until the microprogram is back in the IDLE loop (011014-011021 octal). MCLR5 and
     /// the RETG5 micro-start rerun the init path from control-store address 0.
     /// There is no run thread and no doorbell - <c>INd500ProcessCpu</c> (the
     /// octobus/ND-5000 lifecycle seam the <c>CpuND5000Adapter</c> implements) is
@@ -56,13 +54,10 @@ using RetroCore.CPU.ND500; namespace RetroCore.Buses.NDBus
     /// be wrong twice over (clock stopped + MAR holding CS-load garbage). A
     /// MAR = 0 activate is also skipped (bare activate, same rule as the
     /// servicer's ProcessMailboxMessage).</para>
-    /// <para><b>What stays stubbed:</b> the UNLOCK microorder (DSEL 1555B) is a
-    /// counted no-op inside the engine and is NOT wired to the interface lock -
-    /// it lives on the terminate/power-fail microcode paths, which nothing
-    /// executes yet (the mailbox exit carries NO UNLOCK, test-pinned; the
-    /// ND-100-side TERM5/UNLC5 strobes drop the lock in practice). The 5015
+    /// <para><b>What stays stubbed</b></para>
+    /// <para>The 5015
     /// CS-load path (TAG-IN -> ND500ControlII) is not connected to the engine's
-    /// control store either - the engine executes its own preloaded image.</para>
+    /// control store - the engine executes its own preloaded image.</para>
     /// <para><b>Memory.</b> The engine's <see cref="IMicroMemory"/> seam is
     /// backed by the interface's shared MPM RAM: ND-500 byte address 0 = the MPM
     /// window start, exactly the <c>IServicerHost.Nd500AddressBase</c> convention
@@ -117,6 +112,11 @@ using RetroCore.CPU.ND500; namespace RetroCore.Buses.NDBus
         private const uint S2ActivateBit = 1u << 5;
 
         /// <summary>
+        /// S2 bit 6 = the terminate trap bit: the line TERM of the 3022 (sheet 6, flip-flop 15H).
+        /// </summary>
+        private const uint S2TerminateBit = 1u << 6;
+
+        /// <summary>
         /// Tick budget for the init path (61 ticks on the real image - the
         /// budget is generous so a future image change surfaces as a failed
         /// idle-check, not a hang).
@@ -124,14 +124,16 @@ using RetroCore.CPU.ND500; namespace RetroCore.Buses.NDBus
         private const long InitTickBudget = 10_000;
 
         /// <summary>
-        /// Tick budget for one activate. A single answered mailbox message is
-        /// ~155 ticks; a taken start-class MICFU runs the whole macro program
-        /// inside the activate (synchronous model), so the budget is wide.
+        /// How many words the IDLE loop may take to see the activate trap: the loop has six (011014 to 011021).
         /// </summary>
-        private const long ActivateTickBudget = 1_000_000;
+        private const int LeaveIdleWords = 20;
 
         private readonly CpuND500UC _cpu;
         private readonly NDBusND500IF _iface;
+
+        private long _timeGiven;        // up to here the CPU may run, in its own nanoseconds
+        private uint _messageByte;      // the message of the last activate, in the shared memory
+        private int _wordsInIdle;       // since the activate
 
         /// <summary>The microword engine this adapter drives.</summary>
         public CpuND500UC Cpu => _cpu;
@@ -162,10 +164,14 @@ using RetroCore.CPU.ND500; namespace RetroCore.Buses.NDBus
         public bool ControlStoreLoaded => _cpu.Cs.HasContent;
 
         /// <summary>
+        /// True from an activate until the microprogram is back in the IDLE loop. Only then does the CPU need time: the IDLE loop does
+        /// nothing but look for a trap.
+        /// </summary>
+        public bool Running { get; internal set; }
+
+        /// <summary>
         /// Outcome of the last engine run (init or activate): true when the
-        /// microprogram made it back to IDLE within the tick budget. A started
-        /// process that never stops (e.g. parked on the illegal-entry REP spin)
-        /// leaves this false with the engine parked mid-run - diagnostic.
+        /// microprogram is back in IDLE. False while it runs.
         /// </summary>
         public bool LastRunReachedIdle { get; private set; }
 
@@ -490,6 +496,7 @@ using RetroCore.CPU.ND500; namespace RetroCore.Buses.NDBus
         /// </summary>
         public void MicroStart()
         {
+            Running = false;
             if (!ControlStoreLoaded)
             {
                 // No microcode to run - stay parked (the interface keeps 5CLOST
@@ -503,10 +510,8 @@ using RetroCore.CPU.ND500; namespace RetroCore.Buses.NDBus
         }
 
         /// <summary>
-        /// The 3022 activate line (LCON5 bit 2 with a message staged in MAR):
-        /// set the CPU-side S2 activate bit and run the engine synchronously
-        /// until it parks back in IDLE (the queue-empty exit) or the budget runs
-        /// out. Called from the interface's activate path on the IOX thread.
+        /// The 3022 activate line (LCON5 bit 2 with a message staged in MAR): sets the activate trap in status register 2. The
+        /// microprogram runs in the time the card gives it afterwards (<see cref="GiveTime"/>).
         /// </summary>
         internal void OnActivate()
         {
@@ -596,35 +601,89 @@ using RetroCore.CPU.ND500; namespace RetroCore.Buses.NDBus
 
             _cpu.Regs.S2 |= S2ActivateBit;      // the activate trap bit (NEC-01 §3.17.3)
 
-            // The engine is PARKED INSIDE the IDLE range, so RunUntil alone
-            // would return immediately - tick it OUT of the spin first. The
-            // IDLE dispatch takes the S2 route within a few words (011015-
-            // 011017 -> activate handler 007570); 20 ticks is generous.
-            int leaveBudget = 20;
-            while (leaveBudget > 0 && EngineIdle)
+            _messageByte = msgByteBase;
+            Wake();
+        }
+
+        /// <summary>
+        /// The write TERMINATE of the ND-100: it raises the terminate line and changes nothing on the card. The microprogram reads the
+        /// control register, which drops the line, and unlocks the card (007576 to 011404); SINTRAN waits for that.
+        /// </summary>
+        internal void OnTerminate()
+        {
+            LastActivateNeverWoke = false;
+            if (!ControlStoreLoaded)
             {
-                _cpu.Tick();
-                leaveBudget--;
-            }
-            if (EngineIdle)
-            {
-                // The dispatch never left IDLE - no condition fired (should not
-                // happen with S2 bit 5 up; kept as a bounded guard, not a hang).
-                //
-                // ── 2026-09-28, plan item 10.1: this used to report
-                // LastRunReachedIdle = TRUE, which made a NON-EVENT indistinguishable
-                // from a serviced message - on the lane that is supposed to be ground
-                // truth. Being parked at IDLE having never woken is not "ran and came
-                // back to IDLE"; it is "nothing happened". So the flag now says false
-                // and LastActivateNeverWoke says WHY, which a caller could not previously
-                // ask.
-                LastRunReachedIdle = false;
-                LastActivateNeverWoke = true;
                 return;
             }
 
-            LastRunReachedIdle = _cpu.RunUntil(IdleLow, IdleHigh, ActivateTickBudget);
+            _cpu.Regs.S2 |= S2TerminateBit;
+            Wake();
+        }
 
+        private void Wake()
+        {
+            _wordsInIdle = 0;
+            LastRunReachedIdle = false;
+            if (!Running)
+            {
+                // The CPU stood still: its time goes on from here.
+                _timeGiven = _cpu.State.Nanoseconds;
+                Running = true;
+            }
+        }
+
+        /// <summary>
+        /// Gives the CPU time. It runs whole words until its own time has come as far, or until it is back in IDLE.
+        /// </summary>
+        /// <param name="nanoseconds">
+        /// The time that has passed for the card.
+        /// </param>
+        internal void GiveTime(int nanoseconds)
+        {
+            _timeGiven += nanoseconds;
+            while (_cpu.State.Nanoseconds < _timeGiven)
+            {
+                _cpu.Tick();
+                if (_cpu.State.ClockStopped)
+                {
+                    // W,XD holds the clock until the start pulse: this time is gone.
+                    _timeGiven = _cpu.State.Nanoseconds;
+                    return;
+                }
+
+                if (!EngineIdle)
+                {
+                    continue;
+                }
+
+                if ((_cpu.Regs.S2 & (S2ActivateBit | S2TerminateBit)) == 0)
+                {
+                    Running = false;
+                    LastRunReachedIdle = true;
+                    NoteAnswer(_messageByte);
+                    return;
+                }
+
+                _wordsInIdle++;
+                if (_wordsInIdle > LeaveIdleWords)
+                {
+                    // The trap is on and the loop does not take it. Not the same as an answered message.
+                    Running = false;
+                    LastActivateNeverWoke = true;
+                    return;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Notes what the microprogram wrote in the message, when it is back in IDLE: the reason of a stop, and the logs that are on.
+        /// </summary>
+        /// <param name="msgByteBase">
+        /// Where the message is in the shared memory.
+        /// </param>
+        private void NoteAnswer(uint msgByteBase)
+        {
             // Kept for "is the program waiting for terminal input?" (the harness's
             // prod rule): the stop reason and monitor-call number the microcode
             // just wrote into this message. STOPR 1 = MOCALL, MCNO = the MON number
@@ -1048,9 +1107,7 @@ using RetroCore.CPU.ND500; namespace RetroCore.Buses.NDBus
         }
 
         /// <summary>
-        /// Continue ticking a parked engine (a started process that did not
-        /// finish inside the activate budget). Test/diagnostic hook for the
-        /// synchronous clocking model.
+        /// Runs the engine without the clock of the card. Test/diagnostic hook.
         /// </summary>
         /// <param name="maxTicks">The tick budget.</param>
         /// <returns>True when the engine reached IDLE.</returns>
@@ -1157,6 +1214,12 @@ using RetroCore.CPU.ND500; namespace RetroCore.Buses.NDBus
                     return false;
                 }
             }
+        }
+
+        /// <inheritdoc/>
+        public void Unlock()
+        {
+            _iface.MicrowordUnlock();
         }
 
         /// <summary>Append one strobe to the opt-in trace (no-op when disabled).</summary>

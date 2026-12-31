@@ -26,12 +26,29 @@ namespace RetroCore.Buses.NDBus
         /// </summary>
         /// <param name="address">Register offset (0-7)</param>
         /// <returns>Register value</returns>
-        public override ushort Read(int address)
+        public override ushort Read(int address) => ReadRegister(address, peek: false);
+
+        /// <inheritdoc/>
+        public override ushort Peek(int address) => ReadRegister(address, peek: true);
+
+        /// <summary>
+        /// The one place where a register number is turned into a word, for a read and for a look.
+        /// </summary>
+        /// <param name="address">
+        /// The register number.
+        /// </param>
+        /// <param name="peek">
+        /// True for a look: nothing in the card changes and nothing is logged.
+        /// </param>
+        /// <returns>
+        /// The word.
+        /// </returns>
+        private ushort ReadRegister(int address, bool peek)
         {
             if (address < 0 || address > 7)
             {
 #if DEBUG_DETAIL
-                Log($"Read: Invalid register offset {address}");
+                if (!peek) Log($"Read: Invalid register offset {address}");
 #endif
                 return 0;
             }
@@ -47,7 +64,11 @@ namespace RetroCore.Buses.NDBus
                 case Register.InputReadData:
                     // +0 (100400) - Read received data from FIFO
                     // Reading pops data from the receive FIFO
-                    if (_receiveFifo.Count > 0)
+                    if (peek && _receiveFifo.Count > 0)
+                    {
+                        value = _receiveFifo.Peek();
+                    }
+                    else if (_receiveFifo.Count > 0)
                     {
                         value = _receiveFifo.Dequeue();
                         _inputDataRegister = value;
@@ -123,7 +144,7 @@ namespace RetroCore.Buses.NDBus
 
 #if DEBUG_DETAIL
             string controller = isOutputController ? "Output" : "Input";
-            Log($"Read [{reg}] ({controller}) = {Numeric.Num2Str(value)} {strRegisterDescription}");
+            if (!peek) Log($"Read [{reg}] ({controller}) = {Numeric.Num2Str(value)} {strRegisterDescription}");
 #endif
 
             return value;

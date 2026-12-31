@@ -56,54 +56,68 @@ namespace RetroCore.Chips.GeneralInstruments
     public enum AY38910Register
     {
         /// <summary>Channel A period low byte (8 bits).</summary>
-        [System.ComponentModel.Description("Channel A — tone period, low 8 bits")]
+        [System.ComponentModel.Description("Channel A: tone period, low byte")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         PeriodAFine = 0,
         /// <summary>Channel A period high nibble (4 bits).</summary>
-        [System.ComponentModel.Description("Channel A — tone period, high 4 bits (bits 8-11)")]
+        [System.ComponentModel.Description("Channel A: tone period, high 4 bits")]
+        [ChipRegisterBits(typeof(AY38910CoarseBits), Access = RegisterAccess.ReadWrite)]
         PeriodACoarse = 1,
         /// <summary>Channel B period low byte.</summary>
-        [System.ComponentModel.Description("Channel B — tone period, low 8 bits")]
+        [System.ComponentModel.Description("Channel B: tone period, low byte")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         PeriodBFine = 2,
         /// <summary>Channel B period high nibble.</summary>
-        [System.ComponentModel.Description("Channel B — tone period, high 4 bits")]
+        [System.ComponentModel.Description("Channel B: tone period, high 4 bits")]
+        [ChipRegisterBits(typeof(AY38910CoarseBits), Access = RegisterAccess.ReadWrite)]
         PeriodBCoarse = 3,
         /// <summary>Channel C period low byte.</summary>
-        [System.ComponentModel.Description("Channel C — tone period, low 8 bits")]
+        [System.ComponentModel.Description("Channel C: tone period, low byte")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         PeriodCFine = 4,
         /// <summary>Channel C period high nibble.</summary>
-        [System.ComponentModel.Description("Channel C — tone period, high 4 bits")]
+        [System.ComponentModel.Description("Channel C: tone period, high 4 bits")]
+        [ChipRegisterBits(typeof(AY38910CoarseBits), Access = RegisterAccess.ReadWrite)]
         PeriodCCoarse = 5,
         /// <summary>Noise generator period (5 bits).</summary>
-        [System.ComponentModel.Description("Noise generator period (5 bits)")]
+        [System.ComponentModel.Description("Noise period")]
+        [ChipRegisterBits(typeof(AY38910NoiseBits), Access = RegisterAccess.ReadWrite)]
         PeriodNoise = 6,
         /// <summary>Mixer / I/O-direction register. Bits 0-2 = tone enables (active low), 3-5 = noise enables (active low), 6-7 = I/O direction (1=output).</summary>
-        [System.ComponentModel.Description("Mixer + I/O-direction. Bits 0-2 tone enables (active LOW), 3-5 noise enables (active LOW), 6-7 I/O direction (1=output).")]
+        [System.ComponentModel.Description("What is heard on each channel (0 = on), and the direction of the two ports")]
         [ChipRegisterBits(typeof(AY38910EnableBits), Access = RegisterAccess.ReadWrite)]
         Enable = 7,
         /// <summary>Channel A amplitude (bits 0-3) or envelope select (bit 4).</summary>
-        [System.ComponentModel.Description("Channel A amplitude (bits 0-3) + envelope-mode select (bit 4)")]
+        [System.ComponentModel.Description("Channel A: volume")]
+        [ChipRegisterBits(typeof(AY38910AmplitudeBits), Access = RegisterAccess.ReadWrite)]
         AmpA = 8,
         /// <summary>Channel B amplitude.</summary>
-        [System.ComponentModel.Description("Channel B amplitude (bits 0-3) + envelope-mode select (bit 4)")]
+        [System.ComponentModel.Description("Channel B: volume")]
+        [ChipRegisterBits(typeof(AY38910AmplitudeBits), Access = RegisterAccess.ReadWrite)]
         AmpB = 9,
         /// <summary>Channel C amplitude.</summary>
-        [System.ComponentModel.Description("Channel C amplitude (bits 0-3) + envelope-mode select (bit 4)")]
+        [System.ComponentModel.Description("Channel C: volume")]
+        [ChipRegisterBits(typeof(AY38910AmplitudeBits), Access = RegisterAccess.ReadWrite)]
         AmpC = 10,
         /// <summary>Envelope period low byte.</summary>
-        [System.ComponentModel.Description("Envelope period, low 8 bits")]
+        [System.ComponentModel.Description("Envelope period, low byte")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         EnvPeriodFine = 11,
         /// <summary>Envelope period high byte.</summary>
-        [System.ComponentModel.Description("Envelope period, high 8 bits")]
+        [System.ComponentModel.Description("Envelope period, high byte")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         EnvPeriodCoarse = 12,
         /// <summary>Envelope shape / cycle register (4 bits).</summary>
-        [System.ComponentModel.Description("Envelope shape / cycle (4 bits: Hold, Alternate, Attack, Continue)")]
+        [System.ComponentModel.Description("Envelope shape; writing it starts the envelope")]
         [ChipRegisterBits(typeof(AY38910EnvShapeBits), Access = RegisterAccess.ReadWrite)]
         EnvShapeCycle = 13,
         /// <summary>Parallel I/O port A (not on AY-3-8913).</summary>
-        [System.ComponentModel.Description("Parallel I/O port A (8-bit; not on AY-3-8913)")]
+        [System.ComponentModel.Description("Port A (not on the AY-3-8913)")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         IoPortA = 14,
         /// <summary>Parallel I/O port B (not on AY-3-8912 / AY-3-8913).</summary>
-        [System.ComponentModel.Description("Parallel I/O port B (8-bit; not on AY-3-8912 / AY-3-8913)")]
+        [System.ComponentModel.Description("Port B (not on the AY-3-8912 and AY-3-8913)")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         IoPortB = 15,
     }
 

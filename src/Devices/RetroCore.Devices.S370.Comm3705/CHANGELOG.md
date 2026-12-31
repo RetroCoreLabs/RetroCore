@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The registers of the 3705's channel adapter and scanner are shown with their names and bits by the Chip Inspector and the chip commands. A look moves no register on (2026-12-31).
+
 - NCP high-level emulation (`NcpHle\NcpHleController`, `NcpHleNetwork`, `NcpHleSettings`): a
   high-level emulation of IBM's NCP, allowed as an exception to the rule that
   the real mechanism runs, for NCP only. With it no 3705 program runs: the controller takes the host's

@@ -76,7 +76,8 @@ namespace RetroCore.Chips.MOS.Rtc.RTC72421
         Manufacturer = "Epson",
         PartNumber = "RTC-72421",
         Year = 1990)]
-    public sealed class RTC72421 : ChipBase, IBatteryBackedMemory
+    [ChipIndirectRegisterMap(typeof(RTC72421Register))]
+    public sealed class RTC72421 : ChipBase, IBatteryBackedMemory, IIndirectRegisterFile
     {
         // ── Fields ──
 
@@ -296,8 +297,14 @@ namespace RetroCore.Chips.MOS.Rtc.RTC72421
                 {
                     LoadDigits();
                 }
-                return _digits[register];
             }
+            return ReadHeld(register);
+        }
+
+        // A register as it stands: the digits last taken from the count or written, and the control registers.
+        private byte ReadHeld(int register)
+        {
+            if (register < DigitRegisterCount) return _digits[register];
 
             switch (register)
             {
@@ -310,6 +317,16 @@ namespace RetroCore.Chips.MOS.Rtc.RTC72421
                 default:
                     return ControlF();
             }
+        }
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            if (channel != 0 || registerIndex < 0 || registerIndex > RegisterMask) return 0;
+            if (registerIndex >= DigitRegisterCount || _hold || _digitsWritten) return ReadHeld(registerIndex);
+            Span<byte> now = stackalloc byte[DigitRegisterCount];
+            LoadDigits(now);
+            return now[registerIndex];
         }
 
         /// <summary>Writes one register.</summary>
@@ -523,6 +540,13 @@ namespace RetroCore.Chips.MOS.Rtc.RTC72421
         // Fills the digit registers from the chip's time.
         private void LoadDigits()
         {
+            LoadDigits(_digits);
+            _digitsWritten = false;
+        }
+
+        // The digits of the chip's time now, without a change to the chip.
+        private void LoadDigits(Span<byte> digits)
+        {
             DateTime now = Now;
             int hour = now.Hour;
             int pm = 0;
@@ -538,20 +562,19 @@ namespace RetroCore.Chips.MOS.Rtc.RTC72421
             }
             int year = YearFrom1900 ? now.Year - FirstYear : now.Year % 100;
 
-            _digits[RegS1] = (byte)(now.Second % 10);
-            _digits[RegS10] = (byte)(now.Second / 10);
-            _digits[RegMi1] = (byte)(now.Minute % 10);
-            _digits[RegMi10] = (byte)(now.Minute / 10);
-            _digits[RegH1] = (byte)(hour % 10);
-            _digits[RegH10] = (byte)((hour / 10) | pm);
-            _digits[RegD1] = (byte)(now.Day % 10);
-            _digits[RegD10] = (byte)(now.Day / 10);
-            _digits[RegMo1] = (byte)(now.Month % 10);
-            _digits[RegMo10] = (byte)(now.Month / 10);
-            _digits[RegY1] = (byte)(year % 10);
-            _digits[RegY10] = (byte)((year / 10) & NibbleMask);
-            _digits[RegW] = (byte)(((int)now.DayOfWeek + _weekdayShift) % 7);
-            _digitsWritten = false;
+            digits[RegS1] = (byte)(now.Second % 10);
+            digits[RegS10] = (byte)(now.Second / 10);
+            digits[RegMi1] = (byte)(now.Minute % 10);
+            digits[RegMi10] = (byte)(now.Minute / 10);
+            digits[RegH1] = (byte)(hour % 10);
+            digits[RegH10] = (byte)((hour / 10) | pm);
+            digits[RegD1] = (byte)(now.Day % 10);
+            digits[RegD10] = (byte)(now.Day / 10);
+            digits[RegMo1] = (byte)(now.Month % 10);
+            digits[RegMo10] = (byte)(now.Month / 10);
+            digits[RegY1] = (byte)(year % 10);
+            digits[RegY10] = (byte)((year / 10) & NibbleMask);
+            digits[RegW] = (byte)(((int)now.DayOfWeek + _weekdayShift) % 7);
         }
 
         // Takes the digit registers as the chip's time. Digits that give no real date or time

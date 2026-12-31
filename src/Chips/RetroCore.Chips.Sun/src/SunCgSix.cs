@@ -89,7 +89,14 @@ namespace RetroCore.Chips.Sun
         Description = "Color Frame Buffer, 8-bit indexed, 1152x900, Bt458 RAMDAC + FBC/TEC accel",
         PartNumber = "CG6 (GX/Lego)",
         Year = 1990)]
-    public sealed class SunCgSix : ChipBase, IDisplayChip, IMemoryDevice
+    // The offsets count from StartAddress, which is the colour chip at 0x200000 of the card.
+    [ChipRegisterMap(typeof(SunCgFourDacPort), RegionName = "Colour chip")]
+    [ChipRegisterMap(typeof(SunCgSixFhcRegister), BaseOffset = 0x10_0000, RegionName = "FHC, set-up", RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
+    [ChipRegisterMap(typeof(SunCgSixThcRegister), BaseOffset = 0x10_1000, RegionName = "THC, timing and cursor", RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
+    [ChipRegisterMap(typeof(SunCgSixFbcRegister), BaseOffset = 0x50_0000, RegionName = "FBC, drawing", RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
+    [ChipRegisterMap(typeof(SunCgSixTecRegister), BaseOffset = 0x50_1000, RegionName = "TEC, transforms", RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
+    [ChipIndirectRegisterMap(typeof(SunRamdacRegister))]
+    public sealed class SunCgSix : ChipBase, IDisplayChip, IMemoryDevice, IIndirectRegisterFile
     {
         // ── Region offsets from device base (cg6reg.h) ──
         private const uint OFF_CMAP = 0x200000;
@@ -2038,6 +2045,20 @@ namespace RetroCore.Chips.Sun
         // But we handle byte-level access here — the machine bus adapter
         // will do the byte selection. For 32-bit access, byte 0 (big-endian)
         // contains the data value.
+
+        /// <summary>
+        /// Reads a register inside the colour chip, without going through its address port.
+        /// </summary>
+        /// <param name="channel">
+        /// Always 0: the card has one colour chip.
+        /// </param>
+        /// <param name="registerIndex">
+        /// The register number, a <see cref="SunRamdacRegister"/>.
+        /// </param>
+        /// <returns>
+        /// The byte the register holds.
+        /// </returns>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => _btCtrlRegs[registerIndex & 0x0F];
 
         private byte ReadBt458(uint cmapOff, bool peek)
         {

@@ -13,6 +13,7 @@ using RetroCore.Abstractions.Bus;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Diagnostics;
 using RetroCore.Abstractions.Memory;
+using RetroCore.CPU.Base.Registers;
 using RetroCore.Debugger.Abstractions;
 using NUnit.Framework;
 
@@ -318,7 +319,78 @@ namespace RetroCore.CPU.Base.Tests
             Assert.That(snap[0].OpCodeName, Is.EqualTo(string.Empty));
         }
 
+        [Test]
+        public void GenericTracer_WritesEachTypeOfRegister()
+        {
+            TypedRegisters registers = new TypedRegisters();
+            ToyTracingCpu cpu = new ToyTracingCpu(new NullBusForTracer(), new StubDisassembler(), registers);
+            GenericDisassemblyTracer tracer = new GenericDisassemblyTracer(cpu);
+            StringBuilder line = new StringBuilder();
+
+            tracer.Trace(new CpuTraceEvent(0x10, 0, 1, InstructionFlags.None, cpu), CpuTraceStage.AfterExecution, line);
+            string text = line.ToString();
+
+            Assert.That(text.Substring(text.IndexOf('|')), Is.EqualTo(
+                "| A=5A W=1234 L=89ABCDEF Q=0123456789ABCDEF SB=FF SW=FFFE SL=FFFFFFFD SQ=FFFFFFFFFFFFFFFC Z=1 M=02 T=NZ "));
+            registers.A = 0x33;
+            line.Clear();
+            tracer.Trace(new CpuTraceEvent(0x11, 0, 1, InstructionFlags.None, cpu), CpuTraceStage.AfterExecution, line);
+            Assert.That(line.ToString(), Does.Contain("| A=33 "), "the register is read again for each line");
+        }
+
+        [Test]
+        public void GenericTracer_ReadsNumbersWithoutAnObjectForEach()
+        {
+            // Reading a register through reflection makes an object of each number, 24 bytes, on every line.
+            // Counted in bytes, so it does not depend on how busy the computer is.
+            const int Lines = 1000;
+            ToyTracingCpu cpu = new ToyTracingCpu(new NullBusForTracer(), new StubDisassembler(), new NumberRegisters());
+            GenericDisassemblyTracer tracer = new GenericDisassemblyTracer(cpu);
+            CpuTraceEvent evt = new CpuTraceEvent(0x10, 0, 1, InstructionFlags.None, cpu);
+            StringBuilder line = new StringBuilder(256);
+            tracer.Trace(in evt, CpuTraceStage.AfterExecution, line);
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < Lines; i++)
+            {
+                line.Clear();
+                tracer.Trace(in evt, CpuTraceStage.AfterExecution, line);
+            }
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.That(line.ToString(), Does.Contain("A=5A L=89ABCDEF "));
+            Assert.That(bytes, Is.LessThan(Lines), "bytes for " + Lines + " lines of two registers");
+        }
+
         // ── Test doubles ────────────────────────────────────────────────────
+
+        private enum ToyMode : byte
+        {
+            User = 1,
+            System = 2,
+        }
+
+        // One register of each type the tracer has a reader for, and an enum, which it reads the slow way.
+        private sealed class TypedRegisters : RegistersBase
+        {
+            [Register("A", ShowInTrace = true, TraceOrder = 0)] public byte A { get; set; } = 0x5A;
+            [Register("W", ShowInTrace = true, TraceOrder = 1)] public ushort W { get; set; } = 0x1234;
+            [Register("L", ShowInTrace = true, TraceOrder = 2)] public uint L { get; set; } = 0x89ABCDEF;
+            [Register("Q", ShowInTrace = true, TraceOrder = 3)] public ulong Q { get; set; } = 0x0123456789ABCDEF;
+            [Register("SB", ShowInTrace = true, TraceOrder = 4)] public sbyte SB { get; set; } = -1;
+            [Register("SW", ShowInTrace = true, TraceOrder = 5)] public short SW { get; set; } = -2;
+            [Register("SL", ShowInTrace = true, TraceOrder = 6)] public int SL { get; set; } = -3;
+            [Register("SQ", ShowInTrace = true, TraceOrder = 7)] public long SQ { get; set; } = -4;
+            [Register("Z", ShowInTrace = true, TraceOrder = 8)] public bool Z { get; set; } = true;
+            [Register("M", ShowInTrace = true, TraceOrder = 9)] public ToyMode M { get; set; } = ToyMode.System;
+            [Register("T", ShowInTrace = true, TraceOrder = 10)] public string T { get; set; } = "NZ";
+        }
+
+        private sealed class NumberRegisters : RegistersBase
+        {
+            [Register("A", ShowInTrace = true, TraceOrder = 0)] public byte A { get; set; } = 0x5A;
+            [Register("L", ShowInTrace = true, TraceOrder = 1)] public uint L { get; set; } = 0x89ABCDEF;
+        }
 
         [CpuDescription(endian: "LittleEndian", addressBits: 16, numericPresentation: "Hex", callStackConvention: "StackBased")]
         private sealed class ToyTracingCpu : CpuBase
@@ -330,6 +402,11 @@ namespace RetroCore.CPU.Base.Tests
             public ToyTracingCpu(ISystemBus bus, DisassemblerBase? disassembler) : base(bus)
             {
                 _disassembler = disassembler;
+            }
+
+            public ToyTracingCpu(ISystemBus bus, DisassemblerBase? disassembler, RegistersBase registers) : this(bus, disassembler)
+            {
+                CpuRegisters = registers;
             }
 
             /// <summary>Expose an optional disassembler so the ring-buffer opCodeName path can be exercised.</summary>

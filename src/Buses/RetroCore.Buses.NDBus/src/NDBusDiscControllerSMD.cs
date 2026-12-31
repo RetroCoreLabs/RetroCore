@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 using static RetroCore.Buses.NDBus.ControllerRegs;
 
@@ -809,6 +810,12 @@ namespace RetroCore.Buses.NDBus
     ///		3019 is ECC disk controller SMD data. - https://www.ndwiki.org/wiki/3019
     /// Test programs are available here: http://www.ndwiki.org/wiki/ND-211067A
     /// 
+    [Chip(0,
+        Name = "ND-SMD",
+        Description = "Storage module disc controller",
+        Manufacturer = "Norsk Data",
+        PartNumber = "3043, 3044")]
+    [ChipRegisterMap(typeof(NDBusSmdRegister), RegisterWidthBytes = 2)]
     public class NDBusDiscControllerSMD : NDBusDeviceBase
     {
         internal enum Register
@@ -1032,7 +1039,25 @@ namespace RetroCore.Buses.NDBus
             return 0;
         }
 
-        override public ushort Read(int address)
+        /// <inheritdoc/>
+        public override ushort Read(int address) => ReadRegister(address, peek: false);
+
+        /// <inheritdoc/>
+        public override ushort Peek(int address) => ReadRegister(address, peek: true);
+
+        /// <summary>
+        /// The one place where a register number is turned into a word, for a read and for a look.
+        /// </summary>
+        /// <param name="address">
+        /// The register number.
+        /// </param>
+        /// <param name="peek">
+        /// True for a look: nothing in the card changes and nothing is logged.
+        /// </param>
+        /// <returns>
+        /// The word.
+        /// </returns>
+        private ushort ReadRegister(int address, bool peek)
         {
             Register r = (Register)address;
             ushort value = 0;
@@ -1063,21 +1088,21 @@ namespace RetroCore.Buses.NDBus
                         if ((!regs.maWcFlipFlop) || (regs.HAVE_WORDCOUNTRER_FLIPFLOP == false)) // Old device didnt have flip-flop and had only one register (LOW 16 bits)
                         {
                             value = regs.wordCounter;
-                            if (regs.HAVE_WORDCOUNTRER_FLIPFLOP)
+                            if (regs.HAVE_WORDCOUNTRER_FLIPFLOP && !peek)
                                 regs.maWcFlipFlop = true;
 
 #if DEBUG_DETAIL_PLUS_DESCRIPTION
-							Log($"Reading WordCounter LO= 0x{value:X4}");
+							if (!peek) Log($"Reading WordCounter LO= 0x{value:X4}");
 #endif
 
                         }
                         else
                         {
                             value = regs.wordCounterHI;
-                            regs.maWcFlipFlop = false;
+                            if (!peek) regs.maWcFlipFlop = false;
 
 #if DEBUG_DETAIL_PLUS_DESCRIPTION
-							Log($"Reading WordCounter HI= 0x{value:X4}");
+							if (!peek) Log($"Reading WordCounter HI= 0x{value:X4}");
 #endif
                         }
 
@@ -1092,14 +1117,14 @@ namespace RetroCore.Buses.NDBus
                         if ((!regs.maWcFlipFlop) || (regs.HAVE_COREMEMORY_FLIPFLOP == false)) // Old device didnt have flip-flop and had only one register (LOW 16 bits)
                         {
                             value = regs.coreAddress;
-                            if (regs.HAVE_COREMEMORY_FLIPFLOP)
+                            if (regs.HAVE_COREMEMORY_FLIPFLOP && !peek)
                                 regs.maWcFlipFlop = true;
                         }
                         else
                         {
                             //value = regs.eccControlHI;
                             value = regs.coreAddressHiBits;
-                            regs.maWcFlipFlop = false;
+                            if (!peek) regs.maWcFlipFlop = false;
                         }
                     }
                     break;
@@ -1107,7 +1132,7 @@ namespace RetroCore.Buses.NDBus
                     if (regs.CWRBit)
                     {
                         value = (ushort)regs.eccCount;
-                        Log($"Reading ECC Count = 0x{value:X4}");
+                        if (!peek) Log($"Reading ECC Count = 0x{value:X4}");
                     }
                     else
                     {
@@ -1164,7 +1189,7 @@ namespace RetroCore.Buses.NDBus
                         //14: ECC parity Field
                         //15: Address Field
 #if DEBUG_DETAIL_PLUS_DESCRIPTION
-						Log($"Reading Seek Condition = 0x{value:X4}");
+						if (!peek) Log($"Reading Seek Condition = 0x{value:X4}");
 #endif
 
 
@@ -1174,7 +1199,7 @@ namespace RetroCore.Buses.NDBus
                     if (regs.CWRBit)
                     {
 
-                        regs.eccPatternRegister = 0;
+                        ushort pattern = 0;
 
                         /*
 
@@ -1198,7 +1223,7 @@ namespace RetroCore.Buses.NDBus
 
 
                         // Bits 11-13, Always one
-                        regs.eccPatternRegister |= (0b111 << 11);
+                        pattern |= (0b111 << 11);
 
                         // Bits 14 - Always 0 in the new - To distinguish from the old HD-100 SMD controller
                         if (
@@ -1206,15 +1231,16 @@ namespace RetroCore.Buses.NDBus
                             (regs.controllerType == ControllerType.ECC_DISC_CONTR)
                             ) //TODO: VERIFY
 
-                            regs.eccPatternRegister |= (1 << 14);
+                            pattern |= (1 << 14);
 
 
                         // Bit 15 - Always 1. Read back of control word bit 15
-                        if (regs.CWRBit) regs.eccPatternRegister |= (1 << 15);
+                        if (regs.CWRBit) pattern |= (1 << 15);
 
-                        value = regs.eccPatternRegister;
+                        if (!peek) regs.eccPatternRegister = pattern;
+                        value = pattern;
 #if DEBUG_DETAIL_PLUS_DESCRIPTION
-						Log($"Reading ECC PatternRegister = 0x{value:X4}");
+						if (!peek) Log($"Reading ECC PatternRegister = 0x{value:X4}");
 #endif
                     }
                     else
@@ -1241,10 +1267,10 @@ namespace RetroCore.Buses.NDBus
 						if ((value & 1 << 14) != 0) statusDescription += "[OnCylinder] ";
 						if ((value & 1 << 15) != 0) statusDescription += "[Register Multi] ";
 
-						Log($"Reading StatusRegister = {statusDescription}");
+						if (!peek) Log($"Reading StatusRegister = {statusDescription}");
 #endif
 
-                        regs.ClearFlipFlops(); //Clear flip flop as stated in documentation
+                        if (!peek) regs.ClearFlipFlops(); //Clear flip flop as stated in documentation
                     }
 
 
@@ -1255,14 +1281,14 @@ namespace RetroCore.Buses.NDBus
                     if (regs.CWRBit)
                     {
 #if DEBUG_DETAIL_PLUS_DESCRIPTION
-						Log($"Reading BlockAddress II = {regs.blockAddressII}");
+						if (!peek) Log($"Reading BlockAddress II = {regs.blockAddressII}");
 #endif
                         value = (ushort)regs.blockAddressII;
                     }
                     else
                     {
 #if DEBUG_DETAIL_PLUS_DESCRIPTION
-						Log($"Reading BlockAddress I = {regs.blockAddressI}");
+						if (!peek) Log($"Reading BlockAddress I = {regs.blockAddressI}");
 #endif
 
                         value = (ushort)regs.blockAddressI;
@@ -1273,9 +1299,9 @@ namespace RetroCore.Buses.NDBus
             }
 
 #if DEBUG_DETAIL
-			Log($"> Read from {r} value {Numeric.Num2Str(value)}");
+			if (!peek) Log($"> Read from {r} value {Numeric.Num2Str(value)}");
 #endif
-            if (s_trace != null)
+            if (s_trace != null && !peek)
             {
                 Trace($"IOX READ  reg={address} ({r}{(regs.CWRBit ? "/CWR15" : "")}) -> {Convert.ToString(value, 8)}");
             }

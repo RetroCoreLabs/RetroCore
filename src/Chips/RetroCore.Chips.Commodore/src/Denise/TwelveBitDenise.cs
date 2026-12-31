@@ -189,6 +189,10 @@ namespace RetroCore.Chips.Commodore.Denise
 
         internal override int ColorRegister(int index) => _colors[index];
 
+        private protected override ushort PeekColor(int register) => _colors[register];
+
+        private protected override ushort PeekPlaneWord(int plane) => plane < _data.Length ? _data[plane] : (ushort)0;
+
         private static uint ToRgb(int color)
         {
             uint red = (uint)((color >> 8) & 15) * 0x11;

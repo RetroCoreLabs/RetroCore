@@ -114,6 +114,37 @@ namespace RetroCore.Chips.Atari.Tests.Storage
             Assert.That(status & 0x10, Is.EqualTo(0), "no seek error");
         }
 
+        // ── Looking ─────────────────────────────────────────────────────────
+
+        [Test]
+        public void ALookAtTheStatus_LeavesTheInterrupt()
+        {
+            StxFloppyController fdc = new StxFloppyController();
+            bool interrupt = false;
+            fdc.OnInterruptRequest += asserted => interrupt = asserted;
+            fdc.WritePort(RegStatus, CmdRestore);
+            Assert.That(interrupt, Is.True);
+
+            fdc.PeekPort(RegStatus);
+            Assert.That(interrupt, Is.True, "a look leaves it");
+            fdc.ReadPort(RegStatus);
+            Assert.That(interrupt, Is.False, "a read takes it back");
+        }
+
+        [Test]
+        public void ALookAtTheData_LeavesTheByte()
+        {
+            StxFloppyController fdc = new StxFloppyController();
+            fdc.InsertDisk(StxDiskImage.Parse(BuildOneTrackTwoSectors(out byte normalFirst, out _)), writeProtected: true);
+            fdc.Reset();
+            fdc.WritePort(RegSector, 1);
+            fdc.WritePort(RegStatus, CmdReadSector);
+
+            Assert.That(fdc.PeekPort(RegData), Is.EqualTo(normalFirst));
+            Assert.That(fdc.PeekPort(RegData), Is.EqualTo(normalFirst), "still the first");
+            Assert.That(fdc.ReadPort(RegData), Is.EqualTo(normalFirst));
+        }
+
         // ── Helpers ─────────────────────────────────────────────────────────
 
         /// <summary>

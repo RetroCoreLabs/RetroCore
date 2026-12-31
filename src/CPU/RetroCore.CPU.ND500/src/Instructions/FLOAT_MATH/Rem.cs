@@ -79,6 +79,10 @@ namespace RetroCore.CPU.ND500
             if (((yBits >> mantissaBits) & 0x1FF) == 0)
             {
                 regs.ST.DZ = true;
+                // No remainder, so no sign; C and O are reset as at the normal end. Z stays, as in the microprogram.
+                regs.ST.S = false;
+                regs.ST.C = false;
+                regs.ST.O = false;
                 cpu.TrapDivideByZero(regs.PC, $"REM divide by zero: {DivZeroContext(fi)}");
                 return;
             }
@@ -117,7 +121,10 @@ namespace RetroCore.CPU.ND500
                 WriteFloatRegister(fi.TargetRegister, (uint)remBits);
             }
 
-            // Data status bits from the ND-format remainder: Z (zero), S (sign)
+            // Data status bits from the ND-format remainder: Z (zero), S (sign).
+            // C and O are not in the list of 10.33, so they are reset (6.5.1).
+            regs.ST.C = false;
+            regs.ST.O = false;
             if (isDouble)
             {
                 ND500Double r = remBits;

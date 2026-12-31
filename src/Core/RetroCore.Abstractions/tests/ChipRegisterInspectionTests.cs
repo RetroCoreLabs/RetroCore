@@ -83,6 +83,31 @@ namespace RetroCore.Abstractions.Tests
             VBlank = 1 << 7,
         }
 
+        [ChipRegisterMap(typeof(HiddenMembersRegister))]
+        private sealed class FakeWithHiddenMembers
+        {
+        }
+
+        private enum HiddenMembersRegister
+        {
+            [System.ComponentModel.Description("The only register")]
+            [ChipRegisterBits(typeof(HiddenMembersBits), Access = RegisterAccess.ReadWrite)]
+            Only = 0,
+
+            [System.ComponentModel.Browsable(false)]
+            NumberOfRegisters = 1,
+        }
+
+        [Flags]
+        private enum HiddenMembersBits : byte
+        {
+            [System.ComponentModel.Browsable(false)]
+            Volume0 = 1 << 0,
+
+            [System.ComponentModel.Description("Volume")]
+            Volume = 0x0F,
+        }
+
         [Chip(0, Name = "FAKE-STRIDED")]
         [ChipRegisterMap(typeof(FakeStridedRegister), Stride = 2, BaseOffset = 0x40)]
         private sealed class FakeStrided : IMemoryDevice
@@ -130,6 +155,20 @@ namespace RetroCore.Abstractions.Tests
 
         private sealed class Undecorated
         {
+        }
+
+        [Test]
+        public void AMember_MarkedNotBrowsable_IsNotListed()
+        {
+            ChipRegisterDescriptor[] registers = ChipRegisterInspection.DescribeRegistersOfType(typeof(FakeWithHiddenMembers));
+
+            Assert.That(registers, Has.Length.EqualTo(1));
+            Assert.That(registers[0].Name, Is.EqualTo(nameof(HiddenMembersRegister.Only)));
+
+            ChipBitDecode[] bits = ChipRegisterInspection.DecodeBits(0x05, typeof(HiddenMembersBits));
+            Assert.That(bits, Has.Length.EqualTo(1));
+            Assert.That(bits[0].Name, Is.EqualTo(nameof(HiddenMembersBits.Volume)));
+            Assert.That(bits[0].FieldValue, Is.EqualTo(5));
         }
 
         [Test]

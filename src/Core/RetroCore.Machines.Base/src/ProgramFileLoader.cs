@@ -13,6 +13,8 @@ using System.IO;
 using RetroCore.Common.Format;
 using RetroCore.CPU.Base;
 using RetroCore.Debugger.Abstractions;
+using RetroCore.Debugger.Symbols.Readers.Cc65;
+using RetroCore.Debugger.Symbols.Readers.SourceMap;
 
 namespace RetroCore.Machines.Base
 {
@@ -49,7 +51,8 @@ namespace RetroCore.Machines.Base
         }
 
         /// <summary>
-        /// Loads a program file.
+        /// Loads a program file, with its names and source lines when a debug file of the cc65 tools lies beside it
+        /// (<c>game.dbg</c> for <c>game.prg</c>).
         /// </summary>
         /// <param name="machine">
         /// The machine. Call this on the machine's thread, or while it stands still.
@@ -69,6 +72,16 @@ namespace RetroCore.Machines.Base
         public static bool TryLoad(MachineBase machine, string path, bool autoRun, out string problem)
         {
             ArgumentNullException.ThrowIfNull(machine);
+
+            // Read before memory is touched: a load that is refused changes nothing.
+            if (!TryReadNames(path, out ProgramSymbols? names, out problem)) return false;
+            if (!TryLoadFile(machine, path, autoRun, out problem)) return false;
+            SetNames(machine, names);
+            return true;
+        }
+
+        private static bool TryLoadFile(MachineBase machine, string path, bool autoRun, out string problem)
+        {
             IProgramLoadable? own = machine as IProgramLoadable;
             if (own == null || !TakesEnding(own, path))
             {
@@ -108,16 +121,49 @@ namespace RetroCore.Machines.Base
         /// <param name="problem">
         /// Why nothing was loaded; empty when it was.
         /// </param>
+        /// <param name="path">
+        /// The file the bytes are from, to take its names and source lines as <see cref="TryLoad"/> does; null for none.
+        /// </param>
         /// <returns>
         /// True when the bytes are in memory.
         /// </returns>
-        public static bool TryLoadBytes(MachineBase machine, byte[] bytes, uint address, uint? start, out string problem)
+        public static bool TryLoadBytes(MachineBase machine, byte[] bytes, uint address, uint? start, out string problem, string? path = null)
         {
             ArgumentNullException.ThrowIfNull(machine);
             ArgumentNullException.ThrowIfNull(bytes);
             ProgramImage image = new ProgramImage("plain bytes", (machine as IMachineDebugMemory)?.BytesPerAddress ?? 1) { EntryPoint = start };
             image.Add(new ProgramPart(address, bytes, (ulong)bytes.Length, ProgramSpace.Any));
-            return TryPlace(machine, image, out problem);
+            ProgramSymbols? names = null;
+            if (path != null && !TryReadNames(path, out names, out problem)) return false;
+            if (!TryPlace(machine, image, out problem)) return false;
+            if (path != null) SetNames(machine, names);
+            return true;
+        }
+
+        // False only when a debug file is there and cannot be read.
+        private static bool TryReadNames(string path, out ProgramSymbols? names, out string problem)
+        {
+            names = null;
+            problem = string.Empty;
+            try
+            {
+                names = Cc65DebugFile.ReadBeside(path);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                problem = "The debug file beside " + path + " cannot be read. " + ex.Message;
+                return false;
+            }
+        }
+
+        // The names of the program loaded before do not belong to this one. Names from elsewhere stay.
+        private static void SetNames(MachineBase machine, ProgramSymbols? names)
+        {
+            if (names != null || machine.Cpu.SymbolProvider is ProgramSymbols { Name: Cc65DebugFile.ProviderName })
+            {
+                machine.Cpu.SymbolProvider = names;
+            }
         }
 
         private static bool TakesEnding(IProgramLoadable own, string path)

@@ -54,6 +54,8 @@ namespace RetroCore.Abstractions.Chips
     ///  - <see cref="ISystemBus.GetIODevices16"/> — 16-bit port-mapped chips
     ///  - <see cref="ISystemBus.MemorySpaces"/> — per-space device lists on MMU machines
     ///  - <see cref="ISystemBus.GetScheduledChips"/> — frequency-scheduled chips
+    ///  - <see cref="ISystemBus.ClockedDevices"/> — chips on the clock of the machine
+    /// After that the chips that a device itself has (<see cref="IChipHost"/>) are added.
     /// A chip reachable from several sources is reported once, at its first appearance, by
     /// reference identity.
     /// </remarks>
@@ -103,6 +105,20 @@ namespace RetroCore.Abstractions.Chips
                 if (info.Chip == null) continue;
                 AddOne(seen, order, info.Chip);
                 if (!frequencies.ContainsKey(info.Chip)) frequencies.Add(info.Chip, info.Frequency);
+            }
+
+            // Chips that the machine steps itself. What only steps other things there is not a chip; the chips it hands out are.
+            IReadOnlyList<object>? clocked = bus.ClockedDevices?.Invoke();
+            for (int i = 0; clocked != null && i < clocked.Count; i++)
+            {
+                if (clocked[i] is IChip) AddOne(seen, order, clocked[i]);
+                else if (clocked[i] is IChipHost host) AddRange(seen, order, host.ChipsOnBoard);
+            }
+
+            // Chips behind a device. The list grows while it is walked, so a chip on a card may have chips too.
+            for (int i = 0; i < order.Count; i++)
+            {
+                if (order[i] is IChipHost host) AddRange(seen, order, host.ChipsOnBoard);
             }
 
             List<DiscoveredChip> result = new List<DiscoveredChip>(order.Count);

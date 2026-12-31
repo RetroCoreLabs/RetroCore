@@ -239,7 +239,7 @@ flowchart TD
     SCALE --> OUT
 ```
 
-Key facts (faithful to b-em `video.c`, the authoritative reference):
+Key facts (*The Advanced User Guide for the BBC Microcomputer*, chapters 18 and 19, and the HD6845 data sheet):
 
 - **Screen-start wrap.** A display byte's address is `((ma << 3) | (sc & 7)) & 0xFFFF`,
   and when bit 15 is set the hardware wraps by subtracting `screenlen[scrsize]`
@@ -249,8 +249,8 @@ Key facts (faithful to b-em `video.c`, the authoritative reference):
   $5800 / $6000.
 - **Pixel format.** BBC bitmap bytes pack pixels with the bit-planes interleaved.
   `BbcVideoUla.DecodeLogical(mode, byte, column)` turns a byte into 8 (high-frequency)
-  or 16 (low-frequency) logical colours via the b-em `table4bpp` decode; the control
-  register bits 2-3 select the colour depth and bit 4 the pixel clock.
+  or 16 (low-frequency) logical colours; the control register
+  bits 2-3 select the colour depth and bit 4 the pixel clock.
 - **Palette + flash.** `$FE21` programs one of 16 logical colours; the stored physical
   colour is the **one's complement** of the displayed one (`(value & 7) ^ 7`), and a
   flashing entry (bit 3) swaps to the complement while the control flash bit (bit 0)
@@ -266,8 +266,9 @@ Key facts (faithful to b-em `video.c`, the authoritative reference):
   clock is gated on the Video ULA clock-rate bit (`$FE20` bit 4: 2 MHz 80-column / 1 MHz
   40-column + MODE 7) so an 80-column field completes one field per 50 Hz frame.
 - **Hardware text cursor + interlace.** The renderer folds in the 6845 hardware cursor
-  (inverts up to three character cells at R14/R15 within the R10/R11 raster range, selected
-  by Video ULA control bits 5-7 + the R8 bits 6-7 skew, gated by the blink phase) and the
-  R8 bits 0-1 = 3 interlace-sync video addressing (`((sc & 3) << 1) | interlline`).
+  (inverts up to four character cells from R14/R15 on, within the R10/R11 raster range, selected
+  by Video ULA control bits 5-7, delayed by R8 bits 6-7, gated by the blink phase). With R8
+  bits 0-1 = 3 (interlace sync and video) one field shows the even lines of a character and
+  the other the odd ones.
 
 See `README.md` (ROM requirements; Model B vs Master DFS).

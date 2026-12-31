@@ -7,6 +7,7 @@
 
 using System;
 using NUnit.Framework;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Scheduling;
 using RetroCore.Buses.ATA;
 using RetroCore.Devices.ATA;
@@ -205,6 +206,47 @@ namespace RetroCore.Machines.Amiga.Tests
             Assert.That(_a4000.Read16(0xDD3020, true), Is.EqualTo(0x8000));
             Assert.That(_int2, Is.False);
             Assert.That(_a4000.Read16(0xDD3020, true), Is.EqualTo(0));
+        }
+
+        [Test]
+        public void A4000_ALookWithTheChipTools_LeavesTheFlagAndTheInterrupt()
+        {
+            uint port = Fit(a4000: true, master: true, slave: false);
+            Command(port, 0xE0, 0, AtaCommand.ReadSectors);
+            _a4000.PeekByte(port + 0x1E);
+            Assert.That(_bus.Interrupt, Is.True, "a look at the status of the drive leaves the line of the drive");
+            Byte(port + 0x1E);
+            Assert.That(_bus.Interrupt, Is.False, "a read takes it back");
+            Assert.That(Look(_a4000, "InterruptFlag"), Is.EqualTo(0x80));
+            Assert.That(_a4000.Peek16(0xDD3020, true), Is.EqualTo(0x8000), "the word a program would read");
+            Assert.That(_int2, Is.True, "still asking");
+            Assert.That(_a4000.Read16(0xDD3020, true), Is.EqualTo(0x8000));
+            Assert.That(Look(_a4000, "InterruptFlag"), Is.Zero, "the read clears it");
+        }
+
+        [Test]
+        public void Gayle_TheChipToolsShowTheRegisters_AndLeaveTheIdentityWhereItWas()
+        {
+            uint port = Fit(a4000: false, master: true, slave: false);
+            PutByte(0xDAA000, 0x80);
+            PutByte(0xDAB000, 0x05);
+            Command(port, 0xE0, 0, AtaCommand.ReadSectors);
+            Assert.That(Look(_gayle, "CardStatus"), Is.EqualTo(0x80));
+            Assert.That(Look(_gayle, "InterruptRequest"), Is.EqualTo(0x80));
+            Assert.That(Look(_gayle, "InterruptEnable"), Is.EqualTo(0x80));
+            Assert.That(Look(_gayle, "CardControl"), Is.EqualTo(0x05));
+
+            _gayle.WriteByte(0xDE1000, 0);
+            _gayle.Peek16(0xDE1000, true);
+            Assert.That(_gayle.IdentityCode, Is.EqualTo(GayleIdePort.Gayle));
+            Assert.That(_gayle.ReadByte(0xDE1000), Is.EqualTo(0x80), "the first bit of $D0 is still to come");
+        }
+
+        private static ulong Look(object chip, string register)
+        {
+            bool found = ChipRegisterInspection.TryResolveRegister(chip, register, out ChipRegisterDescriptor? descriptor);
+            Assert.That(found, Is.True, register);
+            return ChipRegisterInspection.ReadRegister(chip, descriptor!, 0, live: false);
         }
 
         private uint Fit(bool a4000, bool master, bool slave)

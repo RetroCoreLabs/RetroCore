@@ -109,15 +109,24 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
             Assert.That(_machine.MockCpu.StopMode, Is.EqualTo(StopMode.PAUSED));
         }
 
-        [Test]
-        public void Attach_WithStop_OnAMachineThatStandsStill_ChangesNothing()
+        /// <summary>
+        /// Joining a machine that stands still leaves it as it is, and the client is told that it stands. An editor
+        /// that connects after the pause has not heard of it: it shows the machine as running, with no registers and
+        /// no steps (seen with Visual Studio Code 1.151).
+        /// </summary>
+        /// <param name="stop">Whether the client asks for a pause.</param>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Attach_ToAMachineThatStandsStill_TellsTheClient_AndChangesNothing(bool stop)
         {
             _machine.MockCpu.TriggerStop(StopMode.PAUSED, "paused by a person");
-            int before = Stops;
+            lock (_stops) _stops.Clear();
+            int pauses = _pauseRequests;
 
-            _client.Attach(stop: true);
+            _client.Attach(stop: stop);
 
-            Assert.That(Stops, Is.EqualTo(before), "no second stop message");
+            Assert.That(OnlyStop().Reason, Is.EqualTo(DapStopReason.Pause));
+            Assert.That(_pauseRequests, Is.EqualTo(pauses));
             Assert.That(_machine.MockCpu.LastStopReason, Is.EqualTo("paused by a person"));
         }
 
@@ -168,6 +177,32 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
             client.Launch(stopOnEntry: true);
 
             Assert.That(entries, Is.EqualTo(1));
+        }
+
+        /// <summary>
+        /// A machine that was held for its first client and then set running by its user does not stand at entry:
+        /// the client is told nothing untrue, and its own wish for a pause is carried out.
+        /// </summary>
+        /// <param name="stop">Whether the client asks for a pause.</param>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Attach_ToAMachineThatWasHeld_AndRunsSince(bool stop)
+        {
+            MockMachine held = MockMachine.Create();
+            using DapDebugSession session = new DapDebugSession();
+            session.WaitForClient = true;
+            session.Attach(held);
+            session.Continue();
+            using InProcessTransport transport = new InProcessTransport(session);
+            using DapClient client = new DapClient(transport);
+            transport.Open();
+            List<string> stops = new List<string>();
+            client.Stopped += body => stops.Add(body.Description ?? string.Empty);
+
+            client.Attach(stop: stop);
+
+            Assert.That(held.MockCpu.StopMode, Is.EqualTo(stop ? StopMode.PAUSED : StopMode.NONE));
+            Assert.That(stops, Is.EqualTo(stop ? new[] { "paused on attach" } : System.Array.Empty<string>()));
         }
 
         // ── leaving ──────────────────────────────────────────────

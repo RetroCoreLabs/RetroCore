@@ -21,49 +21,46 @@ namespace RetroCore.Chips.TexasInstruments
         /// R0 horizontal character count: characters per line minus 1.
         /// </summary>
         [System.ComponentModel.Description("R0 horizontal character count: characters per line minus 1")]
-        [ChipRegisterBits(typeof(Tms9927Register0Bits), Access = RegisterAccess.WriteOnly)]
         HorizontalCharacterCount = 0x0,
 
         /// <summary>
         /// R1 bit 7 interlace, bits 3-6 HSYNC width minus 1, bits 0-2 HSYNC delay minus 1.
         /// </summary>
         [System.ComponentModel.Description("R1 bit 7 interlace, bits 3-6 HSYNC width minus 1, bits 0-2 HSYNC delay minus 1")]
-        [ChipRegisterBits(typeof(Tms9927Register1Bits), Access = RegisterAccess.WriteOnly)]
+        [ChipRegisterBits(typeof(Tms9927HorizontalSyncFields))]
         InterlaceAndHorizontalSync = 0x1,
 
         /// <summary>
         /// R2 bits 3-6 scans per data row minus 1, bits 0-2 characters per data row code (20 32 40 64 72 80 96 132).
         /// </summary>
         [System.ComponentModel.Description("R2 bits 3-6 scans per data row minus 1, bits 0-2 characters per data row code (20 32 40 64 72 80 96 132)")]
-        [ChipRegisterBits(typeof(Tms9927Register2Bits), Access = RegisterAccess.WriteOnly)]
+        [ChipRegisterBits(typeof(Tms9927RowFields))]
         ScansAndCharactersPerRow = 0x2,
 
         /// <summary>
         /// R3 bits 6-7 skew, bits 0-5 data rows per frame minus 1.
         /// </summary>
         [System.ComponentModel.Description("R3 bits 6-7 skew, bits 0-5 data rows per frame minus 1")]
-        [ChipRegisterBits(typeof(Tms9927Register3Bits), Access = RegisterAccess.WriteOnly)]
+        [ChipRegisterBits(typeof(Tms9927SkewFields))]
         SkewAndDataRowsPerFrame = 0x3,
 
         /// <summary>
         /// R4 scan lines per frame: 2 x R4 + 256 (non-interlaced), 2 x R4 + 513 (interlaced).
         /// </summary>
         [System.ComponentModel.Description("R4 scan lines per frame: 2 x R4 + 256 (non-interlaced), 2 x R4 + 513 (interlaced)")]
-        [ChipRegisterBits(typeof(Tms9927Register0Bits), Access = RegisterAccess.WriteOnly)]
         ScanLinesPerFrame = 0x4,
 
         /// <summary>
         /// R5 vertical data start: scan lines from the start of VSYNC to the first displayed row.
         /// </summary>
         [System.ComponentModel.Description("R5 vertical data start: scan lines from the start of VSYNC to the first displayed row")]
-        [ChipRegisterBits(typeof(Tms9927Register0Bits), Access = RegisterAccess.WriteOnly)]
         VerticalDataStart = 0x5,
 
         /// <summary>
         /// R6 bits 0-5 last displayed data row.
         /// </summary>
         [System.ComponentModel.Description("R6 bits 0-5 last displayed data row")]
-        [ChipRegisterBits(typeof(Tms9927Register6Bits), Access = RegisterAccess.WriteOnly)]
+        [ChipRegisterBits(typeof(Tms9927RowNumberFields))]
         LastDisplayedDataRow = 0x6,
 
         /// <summary>
@@ -76,14 +73,14 @@ namespace RetroCore.Chips.TexasInstruments
         /// R7 cursor character address (read).
         /// </summary>
         [System.ComponentModel.Description("R7 cursor character address (read)")]
-        [ChipRegisterBits(typeof(Tms9927Register0Bits), Access = RegisterAccess.ReadOnly)]
+        [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
         ReadCursorCharacterAddress = 0x8,
 
         /// <summary>
         /// R8 bits 0-5 cursor row address (read).
         /// </summary>
         [System.ComponentModel.Description("R8 bits 0-5 cursor row address (read)")]
-        [ChipRegisterBits(typeof(Tms9927Register6Bits), Access = RegisterAccess.ReadOnly)]
+        [ChipRegisterBits(typeof(Tms9927RowNumberFields), Access = RegisterAccess.ReadOnly)]
         ReadCursorRowAddress = 0x9,
 
         /// <summary>
@@ -102,14 +99,14 @@ namespace RetroCore.Chips.TexasInstruments
         /// R7 cursor character address (load).
         /// </summary>
         [System.ComponentModel.Description("R7 cursor character address (load)")]
-        [ChipRegisterBits(typeof(Tms9927Register0Bits), Access = RegisterAccess.WriteOnly)]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
         LoadCursorCharacterAddress = 0xC,
 
         /// <summary>
         /// R8 bits 0-5 cursor row address (load).
         /// </summary>
         [System.ComponentModel.Description("R8 bits 0-5 cursor row address (load)")]
-        [ChipRegisterBits(typeof(Tms9927Register6Bits), Access = RegisterAccess.WriteOnly)]
+        [ChipRegisterBits(typeof(Tms9927RowNumberFields), Access = RegisterAccess.WriteOnly)]
         LoadCursorRowAddress = 0xD,
 
         /// <summary>

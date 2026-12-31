@@ -145,5 +145,70 @@ namespace RetroCore.Machines.C64.Tests
             Assert.Pass("Reported.");
         }
 
+        /// <summary>
+        /// Times a fixed number of frames with all sprites on, a multicolour bitmap and three playing
+        /// voices, so two builds can be compared.
+        /// </summary>
+        /// <remarks>
+        /// The best of some runs is printed: the others measure what else the PC was doing.
+        /// </remarks>
+        [Test]
+        [Category("Diagnostic")]
+        [Explicit("Frame time of a busy machine; run by name.")]
+        public void Report_BusyFrames()
+        {
+            const long Frames = 500;
+            const long ClocksPerFrame = 312 * 63;
+            const int Runs = 7;
+            C64Machine machine = C64TestSupport.BuildBootMachine();
+            machine.Cpu.TurboMode = true;
+            for (int i = 0; i < 30; i++) machine.Run(100_000);
+
+            double idle = BestFrameTime(machine, Frames, ClocksPerFrame, Runs);
+
+            for (int sprite = 0; sprite < 8; sprite++)
+            {
+                machine.Poke((uint)(0xD000 + (2 * sprite)), (byte)(40 + (sprite * 22)));
+                machine.Poke((uint)(0xD001 + (2 * sprite)), (byte)(60 + (sprite * 15)));
+                machine.Poke((uint)(0xD027 + sprite), (byte)(sprite + 1));
+            }
+            machine.Poke(0xD01C, 0x55);   // every second sprite in multicolour
+            machine.Poke(0xD01D, 0x33);   // some wide
+            machine.Poke(0xD017, 0x0F);   // some high
+            machine.Poke(0xD015, 0xFF);
+            machine.Poke(0xD011, 0x3B);   // bitmap
+            machine.Poke(0xD016, 0x18);   // multicolour
+            machine.Poke(0xD418, 0x0F);
+            byte[] waveforms = { 0x11, 0x41, 0x81 };
+            for (int voice = 0; voice < 3; voice++)
+            {
+                uint registers = (uint)(0xD400 + (7 * voice));
+                machine.Poke(registers + 1, (byte)(0x11 + (voice * 9)));
+                machine.Poke(registers + 3, 0x08);
+                machine.Poke(registers + 5, 0x00);
+                machine.Poke(registers + 6, 0xF0);
+                machine.Poke(registers + 4, waveforms[voice]);
+            }
+            double busy = BestFrameTime(machine, Frames, ClocksPerFrame, Runs);
+
+            TestContext.Out.WriteLine("C64 frame time, best of " + Runs + " runs of " + Frames + " frames:"
+                + "  BASIC prompt " + idle.ToString("F3") + " ms"
+                + "  sprites, bitmap and sound " + busy.ToString("F3") + " ms");
+            Assert.Pass("Reported.");
+        }
+
+        private static double BestFrameTime(C64Machine machine, long frames, long clocksPerFrame, int runs)
+        {
+            double best = double.MaxValue;
+            for (int run = 0; run < runs; run++)
+            {
+                long end = machine.DeviceScheduler!.CurrentTick + (frames * clocksPerFrame);
+                Stopwatch watch = Stopwatch.StartNew();
+                while (machine.DeviceScheduler.CurrentTick < end) machine.Run(1_000);
+                best = Math.Min(best, watch.Elapsed.TotalMilliseconds / frames);
+            }
+            return best;
+        }
+
     }
 }

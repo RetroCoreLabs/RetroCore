@@ -5,6 +5,8 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System.Collections.Generic;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Scheduling;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Buses.SCSI;
@@ -17,7 +19,7 @@ namespace RetroCore.Machines.Amiga.Scsi
     // A WD33C93 and the Commodore chip that moves its data to and from memory: the part that the DMAC of the
     // A590 and the SDMAC of the Amiga 3000 have in common (amiga-internals, chips/wd33c93). The two put the same
     // registers at other places and have the bits of the control register two places apart.
-    internal abstract class ScsiDataMover : ChipBase, IWakeableDevice, ISCSIHostAdapter, IStorageCallbackReceiver
+    internal abstract class ScsiDataMover : ChipBase, IWakeableDevice, ISCSIHostAdapter, IStorageCallbackReceiver, IChipHost
     {
         public const int DiskAddresses = 7;
 
@@ -70,6 +72,8 @@ namespace RetroCore.Machines.Amiga.Scsi
         public SCSIBus Bus => _bus;
 
         public WD33C93A Scsi => _scsi;
+
+        public IReadOnlyList<object> ChipsOnBoard => new object[] { _scsi };
 
         // The bus the data goes over. Must be called before the first transfer.
         public void ConnectMemory(SystemBus.SystemBus memory) => _memory = memory;

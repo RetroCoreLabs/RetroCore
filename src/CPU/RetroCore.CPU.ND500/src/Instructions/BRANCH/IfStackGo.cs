@@ -50,16 +50,13 @@ namespace RetroCore.CPU.ND500
             uint bitNumber = (uint)ReadOperandValue(fi.Operands[0], fi.DataType, fi.DataWidth);
 
             // Validate bit number (0 to 29 inclusive)
-            if (bitNumber > 29)
-            {
-                // Operand value out of legal range is IOV (bit 16), not IVO (bit 11).
-                // ND-05.009.4 6.5.3.1 names the bit-field/call family as its example.
-                cpu.TrapIllegalOperandValue(regs.PC, "IF ST GO bit number must be 0-29");
-                return;
-            }
+            // A number outside it sets the trap bit and counts as a bit that is off, so this negated form jumps: 002232B and 002240B on the ND-500,
+            // 003644B, 003645B and 003665B on the ND-5000.
+            bool outside = bitNumber > 29;
+            uint instructionEnd = regs.PC;
 
             // Check if specified bit in status register is set
-            bool bitSet = IsStatusBitSet(bitNumber);
+            bool bitSet = !outside && IsStatusBitSet(bitNumber);
 
             // "IF -ST GO" branches when the named status bit is CLEAR, which is what the
             // minus in the mnemonic says and what the negated opcodes 0xFD65 and 0xFC84 are
@@ -90,6 +87,14 @@ namespace RetroCore.CPU.ND500
             else
             {
                 // DEBUG: Logger.Log($"ND-500: IF ST GO instruction stub at PC={regs.PC:X8} (bit {bitNumber} not set, no jump)", Logger.LogLevel.Machine);
+            }
+
+            if (outside)
+            {
+                // Operand value out of legal range is IOV (bit 16), not IVO (bit 11).
+                // ND-05.009.4 6.5.3.1 names the bit-field/call family as its example.
+                // After the jump, so that a trap handler returns to where the jump goes.
+                cpu.TrapIllegalOperandValue(instructionEnd, "IF ST GO bit number must be 0-29");
             }
 
             // Data status bits are unaffected for this instruction

@@ -18,6 +18,7 @@ namespace RetroCore.CPU.ND500
         {
             var fi = regs.fetchedInstruction;
 
+            cpu.TakeTrapEnableMaskFromDIT();
             ulong value = regs.TEMM1;
             WriteOperandValue(fi.Operands[0], value, DataType.W, 4);
             SetStatusZS(value, DataType.W);

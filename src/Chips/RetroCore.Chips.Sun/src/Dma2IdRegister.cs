@@ -18,6 +18,8 @@ namespace RetroCore.Chips.Sun
     /// the same word (notes of its register table). A store changes nothing: the power-on test of
     /// the SS10 boot PROM (OBP 2.25, offset 0x7280) checks both.
     /// </remarks>
+    [Chip(0, Name = "DMA2 ID", Description = "Identity word of the DMA2 chip", Manufacturer = "NCR", PartNumber = "NCR89C100")]
+    [ChipRegisterMap(typeof(Dma2IdRegisterMap), RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
     public sealed class Dma2IdRegister : IMemoryDevice
     {
         /// <summary>

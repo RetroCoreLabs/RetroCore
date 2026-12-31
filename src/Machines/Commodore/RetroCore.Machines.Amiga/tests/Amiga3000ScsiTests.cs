@@ -134,7 +134,7 @@ namespace RetroCore.Machines.Amiga.Tests
             Assert.That(machine.Storage.Mount("ide", 0, new MemoryStream(ScsiChipDriver.Image()), "disk.hdf", readOnly: false), Is.False);
         }
 
-        private static Amiga3000Machine Machine() => Amiga3000BoardTests.WithMemoryAtZero();
+        internal static Amiga3000Machine Machine() => Amiga3000BoardTests.WithMemoryAtZero();
 
         private static Amiga3000Machine Settled()
         {

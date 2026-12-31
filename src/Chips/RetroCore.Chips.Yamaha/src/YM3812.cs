@@ -43,7 +43,8 @@ namespace RetroCore.Chips.Yamaha
         Channels = 9,
         HasNoiseGenerator = false,
         HasEnvelopeGenerator = true)]
-    public sealed partial class YM3812 : ChipBase, ISoundChip
+    [ChipIndirectRegisterMap(typeof(YM3812Register))]
+    public sealed partial class YM3812 : ChipBase, ISoundChip, IIndirectRegisterFile
     {
         // ── Register file and bus ────────────────────────────────────────
 
@@ -250,6 +251,12 @@ namespace RetroCore.Chips.Yamaha
         public byte PeekRegister(byte address)
         {
             return _registers[address];
+        }
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            return channel == 0 && registerIndex >= 0 && registerIndex < _registers.Length ? _registers[registerIndex] : (byte)0;
         }
 
         /// <summary>

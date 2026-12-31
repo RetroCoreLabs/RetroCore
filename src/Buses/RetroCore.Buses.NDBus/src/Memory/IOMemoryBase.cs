@@ -83,14 +83,11 @@ namespace RetroCore.Buses.NDBus.Memory
 
         /// <summary>
         /// Safe read that doesn't affect chip state or trigger side effects
-        /// Override this method in derived classes for chip-specific debug behavior
+        /// Every derived class says itself what a look at its registers gives; a plain read could change them.
         /// </summary>
         /// <param name="address">Register offset</param>
         /// <returns>Current register value without side effects</returns>
-        public virtual byte ReadDebug(uint address)
-        {
-            return Read(address);
-        }
+        public abstract byte ReadDebug(uint address);
 
         /// <inheritdoc/>
         byte IMemoryDevice.PeekByte(uint address) => ReadDebug(address);

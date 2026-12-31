@@ -9,6 +9,7 @@
 #define DEBUG_DETAIL_PLUS_DESCRIPTION
 using System;
 using System.Diagnostics;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
 namespace RetroCore.Buses.NDBus
@@ -90,6 +91,12 @@ namespace RetroCore.Buses.NDBus
 
 
     // See example of papertape bootloader at http://www.ndwiki.org/wiki/BPUN_File_Format
+    [Chip(0,
+        Name = "ND paper tape reader interface",
+        Description = "Paper tape reader interface",
+        Manufacturer = "Norsk Data",
+        PartNumber = "1018")]
+    [ChipRegisterMap(typeof(NDBusPapertapeReaderRegister), RegisterWidthBytes = 2)]
     public class NDBusPapertapeReader : NDBusDeviceBase
     {
         internal enum Register
@@ -197,7 +204,25 @@ namespace RetroCore.Buses.NDBus
             characterBuffer = 0;
         }
 
-        override public ushort Read(int address)
+        /// <inheritdoc/>
+        public override ushort Read(int address) => ReadRegister(address, peek: false);
+
+        /// <inheritdoc/>
+        public override ushort Peek(int address) => ReadRegister(address, peek: true);
+
+        /// <summary>
+        /// The one place where a register number is turned into a word, for a read and for a look.
+        /// </summary>
+        /// <param name="address">
+        /// The register number.
+        /// </param>
+        /// <param name="peek">
+        /// True for a look: nothing in the card changes and nothing is logged.
+        /// </param>
+        /// <returns>
+        /// The word.
+        /// </returns>
+        private ushort ReadRegister(int address, bool peek)
         {
             Register r = (Register)address;
             ushort value = 0;
@@ -206,6 +231,7 @@ namespace RetroCore.Buses.NDBus
             {
                 case Register.ReadDataRegister:
                     value = characterBuffer;
+                    if (peek) break;
                     status &= ~StatusBits.ReadyForTransfer;
 #if DEBUG_DETAIL_PLUS_DESCRIPTION
                     Log($"Read DataRegister= 0x{value:X2}");
@@ -222,13 +248,13 @@ namespace RetroCore.Buses.NDBus
                     if ((status & StatusBits.ReadActive) != 0) statusDescription += "[Read Active] ";
                     if ((status & StatusBits.ReadyForTransfer) != 0) statusDescription += "[Ready For Transfer] ";
 
-                    Log($"Read StatusRegister= 0x{value:X2} => {statusDescription}");
+                    if (!peek) Log($"Read StatusRegister= 0x{value:X2} => {statusDescription}");
 #endif
 
                     break;
             }
 #if DEBUG_DETAIL
-            Log($"Read from {r} value {Numeric.Num2Str(value)}");
+            if (!peek) Log($"Read from {r} value {Numeric.Num2Str(value)}");
 #endif
             return value;
         }

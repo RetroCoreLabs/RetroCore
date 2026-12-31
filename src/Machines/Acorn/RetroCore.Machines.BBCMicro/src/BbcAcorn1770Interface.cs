@@ -59,7 +59,14 @@ namespace RetroCore.Machines.BBCMicro
     /// forwards it to the FDC via <see cref="WD17XXFDC.SetSide"/>, so double-sided
     /// images (<c>.dsd</c>, <c>.adl</c>) read AND write both sides.</para>
     /// </remarks>
-    public sealed class BbcAcorn1770Interface : ChipBase, IMemoryDevice
+    [Chip(8_000_000,
+        Name = "BBC floppy controller",
+        Description = "Floppy board of the BBC Micro: a WD1770 for each drive and one control register",
+        Manufacturer = "Acorn",
+        PartNumber = "WD1770")]
+    [ChipRegisterMap(typeof(Bbc1770Register))]
+    [ChipIndirectRegisterMap(typeof(Bbc1770WrittenRegister), RegionName = "Control")]
+    public sealed class BbcAcorn1770Interface : ChipBase, IMemoryDevice, IWakeableDevice, IIndirectRegisterFile
     {
         /// <summary>Number of physical drives selectable via the control latch (drive 0 / drive 1).</summary>
         public const byte MaxDrives = 2;
@@ -85,6 +92,9 @@ namespace RetroCore.Machines.BBCMicro
         private bool _nmiLine;          // _intrqLine | _drqLine, last published value
 
         private ushort _memoryType;
+
+        // Brings the selected controller up to the present clock; it sleeps between commands.
+        private DeviceWake? _wake;
 
         /// <summary>
         /// Fires whenever the NMI line (<c>/INTRQ | /DRQ</c>, ungated) changes level.
@@ -123,13 +133,19 @@ namespace RetroCore.Machines.BBCMicro
         /// <summary>Get a drive's underlying WD1770 (for the machine's mount handlers).</summary>
         /// <param name="drive">Drive number 0..<see cref="MaxDrives"/>-1.</param>
         /// <returns>The WD1770, or <c>null</c> when out of range.</returns>
-        public WD17XXFDC? GetDrive(byte drive) => drive < MaxDrives ? _drives[drive] : null;
+        public WD17XXFDC? GetDrive(byte drive)
+        {
+            // The caller may change the drive (a disc put in or taken out).
+            _wake?.Invoke();
+            return drive < MaxDrives ? _drives[drive] : null;
+        }
 
         // ── ChipBase ─────────────────────────────────────────────────────────────
 
         /// <inheritdoc/>
         public override void Reset()
         {
+            _wake?.Invoke();
             // Power-on: reset both controllers, clear the latch + interrupt lines, and
             // select drive 0. The control latch is 0 at power-on, but reads of it still
             // return the floating-bus 0xFE (see ReadByte) — never this 0.
@@ -157,6 +173,20 @@ namespace RetroCore.Machines.BBCMicro
         /// <inheritdoc/>
         public override void Clock(in SchedulerTick tick) => _currentDrive.Clock(tick);
 
+        /// <inheritdoc/>
+        public void AttachWake(DeviceWake wake, double clockHz)
+        {
+            _wake = wake;
+        }
+
+        /// <summary>
+        /// Between commands the selected controller only turns the disk, which is elapsed time.
+        /// </summary>
+        /// <returns>
+        /// <see cref="IWakeableDevice.NoWorkUntilWoken"/> between commands, otherwise 0.
+        /// </returns>
+        public long ClocksUntilWork() => _currentDrive.IsIdle ? IWakeableDevice.NoWorkUntilWoken : 0;
+
         // ── IMemoryDevice ($FE80-$FE9F via SHEILA) ───────────────────────────────
 
         /// <inheritdoc/>
@@ -179,6 +209,7 @@ namespace RetroCore.Machines.BBCMicro
         {
             // Low 3 bits decode the register: 0-3 = the write-only control latch,
             // 4-7 = the WD1770's command/status, track, sector, data registers.
+            _wake?.Invoke();
             int reg = (int)(address & 0x07);
             // The control latch ($FE80-$FE83) is WRITE-ONLY on the Acorn board; reading
             // it returns the floating SHEILA bus = 0xFE (b-em wd1770_read default). DFS
@@ -200,6 +231,7 @@ namespace RetroCore.Machines.BBCMicro
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {
+            _wake?.Invoke();
             // reg 0-3 → drive-control latch; reg 4-7 → the addressed WD1770 register.
             int reg = (int)(address & 0x07);
             if (reg >= 4)
@@ -223,6 +255,7 @@ namespace RetroCore.Machines.BBCMicro
         /// <param name="value">The byte written to <c>$FE24</c>.</param>
         public void WriteMasterControl(byte value)
         {
+            _wake?.Invoke();
             _controlLatch = value;
 
             // Drive select: bit 0 → drive 0, bit 1 → drive 1 (the MOS sets exactly one).
@@ -245,17 +278,46 @@ namespace RetroCore.Machines.BBCMicro
         /// <summary>Write a WD1770 register on the Master (<c>$FE28-$FE2B</c>).</summary>
         /// <param name="register">Register index 0-3 (command/status, track, sector, data).</param>
         /// <param name="value">The byte to write.</param>
-        public void WriteMasterRegister(int register, byte value) => _currentDrive.WritePort((uint)(register & 0x03), value);
+        public void WriteMasterRegister(int register, byte value)
+        {
+            _wake?.Invoke();
+            _currentDrive.WritePort((uint)(register & 0x03), value);
+        }
 
         /// <summary>Read a WD1770 register on the Master (<c>$FE28-$FE2B</c>) — may clear /DRQ or status.</summary>
         /// <param name="register">Register index 0-3.</param>
         /// <returns>The register value.</returns>
-        public byte ReadMasterRegister(int register) => _currentDrive.ReadPort((uint)(register & 0x03));
+        public byte ReadMasterRegister(int register)
+        {
+            _wake?.Invoke();
+            return _currentDrive.ReadPort((uint)(register & 0x03));
+        }
 
         /// <summary>Debug-safe read of a WD1770 register on the Master (no side effects).</summary>
         /// <param name="register">Register index 0-3.</param>
         /// <returns>The register value.</returns>
         public byte PeekMasterRegister(int register) => _currentDrive.PeekPort((uint)(register & 0x03));
+
+        /// <summary>
+        /// True when the controller is built into a BBC Master, whose control register has its bits in other places.
+        /// </summary>
+        public bool IsMasterLayout { get; set; }
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            if (channel != 0) return 0;
+            switch ((Bbc1770WrittenRegister)registerIndex)
+            {
+                case Bbc1770WrittenRegister.Control:
+                    if (IsMasterLayout) throw new NotSupportedException("the Master has its own control register");
+                    return _controlLatch;
+                case Bbc1770WrittenRegister.MasterControl:
+                    if (!IsMasterLayout) throw new NotSupportedException("only on the Master");
+                    return _controlLatch;
+                default: return 0;
+            }
+        }
 
         // ── Internals ────────────────────────────────────────────────────────────
 

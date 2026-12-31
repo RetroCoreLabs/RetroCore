@@ -170,6 +170,7 @@ namespace RetroCore.Machines.C64
         // The disk drives and printers on the serial bus, and which device number has which.
         private readonly IecDriveBay _bay;
         private readonly C64KernalTraps _kernalTraps;
+        private readonly C64ProgramStart _programStart;
 
         // The drives among them that run their own ROM (1541, 1571, 1581, CMD HD).
         private readonly IecRealRomDrives _realRomDrives;
@@ -245,6 +246,7 @@ namespace RetroCore.Machines.C64
             _realRomDrives.UseBay(_bay);
             Storage.RegisterSlots(_bay);
             _kernalTraps = new C64KernalTraps(board, _bay, _realRomDrives, FirstDriveDevice);
+            _programStart = new C64ProgramStart(board, roms.Kernal, PowerCycle);
 
             Reset();
         }
@@ -481,12 +483,21 @@ namespace RetroCore.Machines.C64
 
         /// <summary>
         /// Loads a program file into memory, and starts it when it is a BASIC program and
-        /// <paramref name="autoRun"/> is set (see <see cref="C64ProgramLoader"/>).
+        /// <paramref name="autoRun"/> is set (see <see cref="C64ProgramLoader"/>). When BASIC does not wait for a
+        /// line, the C64 is switched off and on first (see <see cref="C64ProgramStart"/>).
         /// </summary>
         /// <param name="data">The file: two bytes load address, then the program.</param>
         /// <param name="autoRun">Start the program after loading (BASIC only).</param>
         /// <returns><c>true</c> when the program was loaded; <c>false</c> when the file was too short.</returns>
-        public bool LoadProgram(byte[] data, bool autoRun) => C64ProgramLoader.Load(_board.Bus, data, autoRun);
+        public bool LoadProgram(byte[] data, bool autoRun) => _programStart.Load(data, autoRun);
+
+        // Off and on for a program that is to start: a machine that ran goes on running.
+        private void PowerCycle()
+        {
+            MachineRunState state = RunState;
+            ColdReset();
+            RunState = state;
+        }
 
         // ── Disk mounting + IStorageMountable (forwarded to the shared IecDriveBay) ──
 
@@ -816,6 +827,8 @@ namespace RetroCore.Machines.C64
         /// <inheritdoc/>
         public override void Reset()
         {
+            // The first reset is before the end of the constructor.
+            _programStart?.Forget();
             _board.Reset();
             RunState = MachineRunState.Stopped;
         }

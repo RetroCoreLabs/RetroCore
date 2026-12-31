@@ -41,6 +41,7 @@ namespace RetroCore.Chips.Sun.Tests
 
             ena.Write(0);                                       // 0 → 0, no fire
             ena.Write(Sun4cSystemEnable.ENA_NOTBOOT);            // → true, fire
+            Assert.That(ena.PeekIndirectRegister(0, (int)Sun4cSystemEnableRegister.SystemEnable), Is.EqualTo(Sun4cSystemEnable.ENA_NOTBOOT));
             ena.Write(Sun4cSystemEnable.ENA_NOTBOOT);            // no change, no fire
             ena.Write((byte)(Sun4cSystemEnable.ENA_NOTBOOT | Sun4cSystemEnable.ENA_CACHE)); // bit 4 toggles, NOTBOOT same — no fire
             ena.Write(0);                                       // → false, fire

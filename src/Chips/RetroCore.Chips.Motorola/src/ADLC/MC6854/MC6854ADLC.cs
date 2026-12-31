@@ -45,21 +45,23 @@ namespace RetroCore.Chips.Motorola.ADLC.MC6854
     public enum MC6854Register
     {
         /// <summary>Status register 1 (read), control register 1 (write).</summary>
-        [System.ComponentModel.Description("Status 1 (read) / Control 1 (write). SR1: RDA/S2RQ/LOOP/FD/CTS/TxU/TDRA/IRQ.")]
+        [System.ComponentModel.Description("Read: status 1. Write: control 1")]
         [ChipRegisterBits(typeof(MC6854Status1Bits), Access = RegisterAccess.ReadHasSideEffects)]
         Status1OrControl1 = 0,
 
         /// <summary>Status register 2 (read), control register 2 or 3 (write).</summary>
-        [System.ComponentModel.Description("Status 2 (read) / Control 2 (AC=0) or Control 3 (AC=1) (write). SR2: AP/FV/RxIdle/RxAbort/Err/DCD/Ovrn/RDA.")]
-        [ChipRegisterBits(typeof(MC6854Status2Bits), Access = RegisterAccess.ReadOnly)]
+        [System.ComponentModel.Description("Read: status 2, and the chip notes which bits were seen. Write: control 2, or control 3 when AC is set")]
+        [ChipRegisterBits(typeof(MC6854Status2Bits), Access = RegisterAccess.ReadHasSideEffects)]
         Status2OrControl23 = 1,
 
         /// <summary>Receive FIFO (read), transmit FIFO "frame continue" (write).</summary>
-        [System.ComponentModel.Description("Rx FIFO (read, pops a byte) / Tx FIFO continue-data (write).")]
+        [System.ComponentModel.Description("Read: takes the next byte received. Write: a byte to send")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         FifoContinue = 2,
 
         /// <summary>Receive FIFO (read), transmit FIFO "frame terminate" or control register 4 (write).</summary>
-        [System.ComponentModel.Description("Rx FIFO (read) / Tx FIFO last-data, closes frame (AC=0) or Control 4 (AC=1) (write).")]
+        [System.ComponentModel.Description("Read: takes the next byte received. Write: the last byte of a frame, or control 4 when AC is set")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         FifoLastOrControl4 = 3,
     }
 
@@ -269,7 +271,8 @@ namespace RetroCore.Chips.Motorola.ADLC.MC6854
         PartNumber = "MC6854",
         Year = 1977)]
     [ChipRegisterMap(typeof(MC6854Register))]
-    public class MC6854ADLC : ChipBase, IMemoryDevice
+    [ChipIndirectRegisterMap(typeof(MC6854WrittenRegister), RegionName = "Written")]
+    public class MC6854ADLC : ChipBase, IMemoryDevice, IIndirectRegisterFile
     {
         // Status register 1 as the data sheet has it (page 4-170). FD is bit 3.
         private const byte Sr1Rda = 0x01;
@@ -536,6 +539,23 @@ namespace RetroCore.Chips.Motorola.ADLC.MC6854
         }
 
         // ── Register access ──────────────────────────────────────────────────
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The control registers, which a program can write and not read. Bits that are commands are not kept.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            if (channel != 0) return 0;
+            switch ((MC6854WrittenRegister)registerIndex)
+            {
+                case MC6854WrittenRegister.Control1: return _cr1;
+                case MC6854WrittenRegister.Control2: return _cr2;
+                case MC6854WrittenRegister.Control3: return _cr3;
+                case MC6854WrittenRegister.Control4: return _cr4;
+                default: return 0;
+            }
+        }
 
         /// <summary>
         /// Shows what a read would give, and changes nothing.

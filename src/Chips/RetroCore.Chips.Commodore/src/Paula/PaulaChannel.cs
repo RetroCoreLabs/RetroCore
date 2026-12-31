@@ -70,12 +70,16 @@ namespace RetroCore.Chips.Commodore.Paula
         // AUDxVOL, 0 to 64. Bit 6 alone means full, so 65 to 127 are 64 too (appendix A, AUDxVOL).
         public ushort Volume
         {
+            get => (ushort)_volume;
             set
             {
                 int volume = value & 0x7F;
                 _volume = volume > 64 ? 64 : volume;
             }
         }
+
+        // AUDxDAT: the word that is played next.
+        public ushort Data => _data;
 
         // AUDxDR and AUDxDSR: a word is wanted, and the pointer goes back to the start after it.
         public bool WantsWord { get; private set; }

@@ -10,6 +10,7 @@
 using System;
 using System.Collections.Generic;
 using RetroCore.Buses.NDBus.IO;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 using static RetroCore.Buses.NDBus.Regs;
 
@@ -144,6 +145,12 @@ namespace RetroCore.Buses.NDBus
         Controller_3038
     }
 
+    [Chip(0,
+        Name = "ND-WINCHESTER",
+        Description = "Winchester disc controller",
+        Manufacturer = "Norsk Data",
+        PartNumber = "3041, 3038")]
+    [ChipRegisterMap(typeof(NDBusWinchesterRegister), RegisterWidthBytes = 2)]
     public class NDBusDiscControllerWinchester : NDBusDeviceBase
     {
 
@@ -566,7 +573,24 @@ namespace RetroCore.Buses.NDBus
         /// </summary>
         /// <param name="address"></param>
         /// <returns></returns>
-        public override ushort Read(int address)
+        public override ushort Read(int address) => ReadRegister(address, peek: false);
+
+        /// <inheritdoc/>
+        public override ushort Peek(int address) => ReadRegister(address, peek: true);
+
+        /// <summary>
+        /// The one place where a register number is turned into a word, for a read and for a look.
+        /// </summary>
+        /// <param name="address">
+        /// The register number.
+        /// </param>
+        /// <param name="peek">
+        /// True for a look: nothing in the card changes and nothing is logged.
+        /// </param>
+        /// <returns>
+        /// The word.
+        /// </returns>
+        private ushort ReadRegister(int address, bool peek)
         {
             Register r = (Register)address;
             ushort value = 0;
@@ -576,7 +600,7 @@ namespace RetroCore.Buses.NDBus
                 case Register.ReadMemoryAddress:
 
 
-                    value = regs.ReadMemoryAddress();
+                    value = regs.ReadMemoryAddress(peek);
                     break;
 
                 case Register.ReadSectorCounter:
@@ -584,7 +608,7 @@ namespace RetroCore.Buses.NDBus
                     break;
 
                 case Register.ReadStatusRegister:
-                    value = regs.ReadStatusRegister(SelectedUnitOnCylinder(), SelectedUnitTrack0());
+                    value = regs.ReadStatusRegister(SelectedUnitOnCylinder(), SelectedUnitTrack0(), peek);
 
 #if DEBUG_DETAIL_PLUS_DESCRIPTION
 					/*
@@ -626,7 +650,7 @@ namespace RetroCore.Buses.NDBus
 					if ((value & 1 << 14) != 0) statusDescription += "[OnCylinder] ";
 					if ((value & 1 << 15) != 0) statusDescription += "[OLD 10MB Ctrl] ";
 
-					Log($"Reading StatusRegister = {statusDescription}");
+					if (!peek) Log($"Reading StatusRegister = {statusDescription}");
 #endif
 
                     break;
@@ -645,7 +669,7 @@ namespace RetroCore.Buses.NDBus
             }
 
 #if DEBUG_DETAIL
-			Logger.Log($"{base.MemoryName}: Read from {r} value {Numeric.Num2Str(value)}", Logger.LogLevel.Device);
+			if (!peek) Logger.Log($"{base.MemoryName}: Read from {r} value {Numeric.Num2Str(value)}", Logger.LogLevel.Device);
 #endif
             return value;
         }
@@ -2114,7 +2138,8 @@ namespace RetroCore.Buses.NDBus
         /// for a unit with no pack.</param>
         /// <param name="selectedUnitTrack0">The selected drive's Track 000 line (TR00), status
         /// bit 12 on the 3041; see <c>SelectedUnitTrack0</c>.</param>
-        internal ushort ReadStatusRegister(bool selectedUnitOnCylinder, bool selectedUnitTrack0)
+        /// <param name="peek">True for a look: the flip-flops stay as they are.</param>
+        internal ushort ReadStatusRegister(bool selectedUnitOnCylinder, bool selectedUnitTrack0, bool peek = false)
         {
             /*
 					Status Word
@@ -2167,12 +2192,20 @@ namespace RetroCore.Buses.NDBus
             // Bit 15 is always 0 (Used to distinguish from the 10MB controller)
 
             // Clear ReadMemoryAddress flip-flop (as stated in document)
-            memoryAddressReadFF = false;
-            memoryAddressWriteFF = false;
+            if (!peek)
+            {
+                memoryAddressReadFF = false;
+                memoryAddressWriteFF = false;
+            }
             return (ushort)computed;
         }
 
-        internal ushort ReadMemoryAddress()
+        /// <summary>
+        /// Read the memory address, the low 16 bits first and the high 8 bits next.
+        /// </summary>
+        /// <param name="peek">True for a look: the half the next read gives, and the next read still gives it.</param>
+        /// <returns>The half that is next.</returns>
+        internal ushort ReadMemoryAddress(bool peek = false)
         {
             ushort value = 0;
             if (!memoryAddressReadFF)
@@ -2180,7 +2213,7 @@ namespace RetroCore.Buses.NDBus
             else
                 value = memoryAddressHiBits; // the most significant 8 bits are read next
 
-            memoryAddressReadFF = !memoryAddressReadFF;
+            if (!peek) memoryAddressReadFF = !memoryAddressReadFF;
 
             return value;
         }

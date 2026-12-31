@@ -8,7 +8,7 @@
 using System;
 using System.IO;
 using RetroCore.Buses.IEC;
-using RetroIO.Storage.Local.Images;
+using RetroIO.Storage.Formats.Images;
 
 namespace RetroCore.Devices.IEC.Lle
 {

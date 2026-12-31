@@ -23,6 +23,7 @@ namespace RetroCore.Machines.Amiga.Scsi
         Manufacturer = "Commodore",
         PartNumber = "390537",
         Year = 1990)]
+    [ChipRegisterMap(typeof(SdmacRegister), RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
     internal sealed class Sdmac : ScsiDataMover, IWordBusDevice
     {
         // ASSUMPTION: the crystal of 28.37516 MHz divided by 2. Real boards are measured at about 14.2 MHz.

@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Base;
 using RetroCore.Chips.Commodore.Bus;
 
@@ -52,7 +53,7 @@ namespace RetroCore.Chips.Commodore.Agnus
     /// processor, which asks with <see cref="TryTakeSlot"/>. Sources: Amiga Hardware Reference
     /// Manual, chapters 2, 3 and 6, figure 6-9.
     /// </remarks>
-    public abstract class AgnusBase : ChipBase, IAmigaRegisterTarget
+    public abstract class AgnusBase : ChipBase, IAmigaRegisterTarget, IIndirectRegisterFile
     {
         private const int DmaEnable = 0x200;
         private const int DmaBitplanes = 0x100;
@@ -87,6 +88,9 @@ namespace RetroCore.Chips.Commodore.Agnus
         private int _dmaControl;
         private bool _slotTaken;
         private int _processorLost;
+
+        // FMODE as it was written.
+        private ushort _fetchMode;
 
         /// <summary>
         /// Raised when a blit is over.
@@ -175,6 +179,7 @@ namespace RetroCore.Chips.Commodore.Agnus
             _dmaControl = 0;
             _slotTaken = false;
             _processorLost = 0;
+            _fetchMode = 0;
             Beam.Reset();
             _copper.Reset();
             _blitter.Reset();
@@ -240,6 +245,7 @@ namespace RetroCore.Chips.Commodore.Agnus
                     break;
                 case AmigaRegister.FMODE:
                     if (!_model.WideFetches) return;
+                    _fetchMode = value;
                     _bitplanes.SetFetchMode(value & 3, linesTwice: (value & 0x4000) != 0);
                     _sprites.SetFetchMode((value >> 2) & 3, linesTwice: (value & 0x8000) != 0);
                     return;
@@ -279,6 +285,31 @@ namespace RetroCore.Chips.Commodore.Agnus
                     value = 0;
                     return false;
             }
+        }
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)PeekIndirectRegister32(channel, registerIndex);
+
+        /// <inheritdoc/>
+        public ushort PeekIndirectRegister16(int channel, int registerIndex) => (ushort)PeekIndirectRegister32(channel, registerIndex);
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The number is the register's offset from <c>$DFF000</c>. Most of these registers can only be written; the
+        /// value is what the chip holds. A pointer is given whole at the offset of its high word.
+        /// </remarks>
+        public uint PeekIndirectRegister32(int channel, int registerIndex)
+        {
+            if (channel != 0) return 0;
+            if (ReadRegister(registerIndex, peek: true, out ushort word)) return word;
+            if (registerIndex == AmigaRegister.FMODE) return _fetchMode;
+            if (_model.Enhanced && Beam.PeekRegister(registerIndex, out uint value)) return value;
+            if (_copper.PeekRegister(registerIndex, out value)) return value;
+            if (_blitter.PeekRegister(registerIndex, out value)) return value;
+            if (_disk.PeekRegister(registerIndex, out value)) return value;
+            if (_sound.PeekRegister(registerIndex, out value)) return value;
+            if (_sprites.PeekRegister(registerIndex, out value)) return value;
+            return _bitplanes.PeekRegister(registerIndex, out value) ? value : 0;
         }
 
         private void StartLine()

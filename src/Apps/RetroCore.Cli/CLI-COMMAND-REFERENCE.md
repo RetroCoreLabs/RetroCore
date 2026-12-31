@@ -291,7 +291,7 @@ Arguments:
 
 ### `chip.read`
 
-Read one byte from a chip register (debug-safe peek by default; --live for the side-effecting read). Auto-decodes bits when [ChipRegisterBits] metadata is present.
+Read a chip register by name, at its full width, or one byte by offset (debug-safe peek by default; --live for the side-effecting read). Auto-decodes bits when [ChipRegisterBits] metadata is present.
 
 Arguments:
 
@@ -311,13 +311,13 @@ When the register has [ChipRegisterBits(BitsEnum=...)] metadata, the byte value 
 
 ### `chip.write`
 
-Write one byte to a chip register (by name or #) or raw offset.
+Write a chip register by name, at its full width, or one byte at a raw offset.
 
 Arguments:
 
  - `name` (optional) — Chip name or #.
  - `register` (optional) — Register name or raw offset.
- - `value` (optional) — Byte value (any radix prefix supported: 0x, 0o, 0b, plain decimal).
+ - `value` (optional) — Value: up to the register's width by name, one byte by offset (any radix prefix supported: 0x, 0o, 0b, plain decimal).
 
 ## console
 

@@ -89,79 +89,443 @@ namespace RetroCore.Chips.RiscV
         /// <summary>
         /// Priority of source 1.
         /// </summary>
-        [Description("Priority, source 1 (bits 2:0, 0 = never interrupts); source n at 4 x n")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [Description("Priority of source 1; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
         Priority1 = 0x000004,
 
         /// <summary>
         /// Pending bits of sources 0 to 31.
         /// </summary>
-        [Description("Pending, sources 0 to 31 (bit n = source n)")]
+        [Description("Sources 0 to 31 that wait, one bit each")]
         [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
         Pending0 = 0x001000,
 
         /// <summary>
         /// Pending bits of sources 32 to 63.
         /// </summary>
-        [Description("Pending, sources 32 to 63")]
+        [Description("Sources 32 to 53 that wait, one bit each")]
         [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
         Pending1 = 0x001004,
 
         /// <summary>
         /// Enable bits of sources 0 to 31 for context 0.
         /// </summary>
-        [Description("Enable, context 0, sources 0 to 31")]
+        [Description("Context 0 (machine mode): sources 0 to 31 it listens to")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Enable0Word0 = 0x002000,
 
         /// <summary>
         /// Enable bits of sources 32 to 63 for context 0.
         /// </summary>
-        [Description("Enable, context 0, sources 32 to 63")]
+        [Description("Context 0 (machine mode): sources 32 to 53 it listens to")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Enable0Word1 = 0x002004,
 
         /// <summary>
         /// Enable bits of sources 0 to 31 for context 1.
         /// </summary>
-        [Description("Enable, context 1, sources 0 to 31")]
+        [Description("Context 1 (supervisor mode): sources 0 to 31 it listens to")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Enable1Word0 = 0x002080,
 
         /// <summary>
         /// Enable bits of sources 32 to 63 for context 1.
         /// </summary>
-        [Description("Enable, context 1, sources 32 to 63")]
+        [Description("Context 1 (supervisor mode): sources 32 to 53 it listens to")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Enable1Word1 = 0x002084,
 
         /// <summary>
         /// Priority threshold of context 0.
         /// </summary>
-        [Description("Threshold, context 0: only priorities above it interrupt")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [Description("Context 0: only priorities above this interrupt")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
         Threshold0 = 0x200000,
 
         /// <summary>
         /// Claim and complete of context 0.
         /// </summary>
-        [Description("Claim/complete, context 0: a read claims the best pending source, a write of its ID completes it")]
+        [Description("Context 0: a read takes the best source, a write says it is done")]
         [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         Claim0 = 0x200004,
 
         /// <summary>
         /// Priority threshold of context 1.
         /// </summary>
-        [Description("Threshold, context 1")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [Description("Context 1: only priorities above this interrupt")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
         Threshold1 = 0x201000,
 
         /// <summary>
         /// Claim and complete of context 1.
         /// </summary>
-        [Description("Claim/complete, context 1")]
+        [Description("Context 1: a read takes the best source, a write says it is done")]
         [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         Claim1 = 0x201004,
+
+        /// <summary>
+        /// Priority of source 2; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 2; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority2 = 0x000008,
+
+        /// <summary>
+        /// Priority of source 3; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 3; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority3 = 0x00000C,
+
+        /// <summary>
+        /// Priority of source 4; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 4; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority4 = 0x000010,
+
+        /// <summary>
+        /// Priority of source 5; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 5; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority5 = 0x000014,
+
+        /// <summary>
+        /// Priority of source 6; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 6; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority6 = 0x000018,
+
+        /// <summary>
+        /// Priority of source 7; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 7; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority7 = 0x00001C,
+
+        /// <summary>
+        /// Priority of source 8; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 8; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority8 = 0x000020,
+
+        /// <summary>
+        /// Priority of source 9; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 9; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority9 = 0x000024,
+
+        /// <summary>
+        /// Priority of source 10; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 10; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority10 = 0x000028,
+
+        /// <summary>
+        /// Priority of source 11; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 11; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority11 = 0x00002C,
+
+        /// <summary>
+        /// Priority of source 12; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 12; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority12 = 0x000030,
+
+        /// <summary>
+        /// Priority of source 13; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 13; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority13 = 0x000034,
+
+        /// <summary>
+        /// Priority of source 14; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 14; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority14 = 0x000038,
+
+        /// <summary>
+        /// Priority of source 15; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 15; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority15 = 0x00003C,
+
+        /// <summary>
+        /// Priority of source 16; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 16; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority16 = 0x000040,
+
+        /// <summary>
+        /// Priority of source 17; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 17; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority17 = 0x000044,
+
+        /// <summary>
+        /// Priority of source 18; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 18; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority18 = 0x000048,
+
+        /// <summary>
+        /// Priority of source 19; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 19; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority19 = 0x00004C,
+
+        /// <summary>
+        /// Priority of source 20; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 20; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority20 = 0x000050,
+
+        /// <summary>
+        /// Priority of source 21; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 21; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority21 = 0x000054,
+
+        /// <summary>
+        /// Priority of source 22; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 22; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority22 = 0x000058,
+
+        /// <summary>
+        /// Priority of source 23; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 23; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority23 = 0x00005C,
+
+        /// <summary>
+        /// Priority of source 24; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 24; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority24 = 0x000060,
+
+        /// <summary>
+        /// Priority of source 25; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 25; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority25 = 0x000064,
+
+        /// <summary>
+        /// Priority of source 26; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 26; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority26 = 0x000068,
+
+        /// <summary>
+        /// Priority of source 27; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 27; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority27 = 0x00006C,
+
+        /// <summary>
+        /// Priority of source 28; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 28; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority28 = 0x000070,
+
+        /// <summary>
+        /// Priority of source 29; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 29; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority29 = 0x000074,
+
+        /// <summary>
+        /// Priority of source 30; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 30; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority30 = 0x000078,
+
+        /// <summary>
+        /// Priority of source 31; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 31; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority31 = 0x00007C,
+
+        /// <summary>
+        /// Priority of source 32; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 32; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority32 = 0x000080,
+
+        /// <summary>
+        /// Priority of source 33; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 33; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority33 = 0x000084,
+
+        /// <summary>
+        /// Priority of source 34; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 34; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority34 = 0x000088,
+
+        /// <summary>
+        /// Priority of source 35; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 35; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority35 = 0x00008C,
+
+        /// <summary>
+        /// Priority of source 36; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 36; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority36 = 0x000090,
+
+        /// <summary>
+        /// Priority of source 37; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 37; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority37 = 0x000094,
+
+        /// <summary>
+        /// Priority of source 38; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 38; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority38 = 0x000098,
+
+        /// <summary>
+        /// Priority of source 39; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 39; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority39 = 0x00009C,
+
+        /// <summary>
+        /// Priority of source 40; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 40; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority40 = 0x0000A0,
+
+        /// <summary>
+        /// Priority of source 41; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 41; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority41 = 0x0000A4,
+
+        /// <summary>
+        /// Priority of source 42; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 42; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority42 = 0x0000A8,
+
+        /// <summary>
+        /// Priority of source 43; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 43; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority43 = 0x0000AC,
+
+        /// <summary>
+        /// Priority of source 44; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 44; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority44 = 0x0000B0,
+
+        /// <summary>
+        /// Priority of source 45; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 45; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority45 = 0x0000B4,
+
+        /// <summary>
+        /// Priority of source 46; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 46; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority46 = 0x0000B8,
+
+        /// <summary>
+        /// Priority of source 47; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 47; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority47 = 0x0000BC,
+
+        /// <summary>
+        /// Priority of source 48; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 48; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority48 = 0x0000C0,
+
+        /// <summary>
+        /// Priority of source 49; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 49; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority49 = 0x0000C4,
+
+        /// <summary>
+        /// Priority of source 50; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 50; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority50 = 0x0000C8,
+
+        /// <summary>
+        /// Priority of source 51; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 51; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority51 = 0x0000CC,
+
+        /// <summary>
+        /// Priority of source 52; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 52; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority52 = 0x0000D0,
+
+        /// <summary>
+        /// Priority of source 53; 0 = never interrupts.
+        /// </summary>
+        [Description("Priority of source 53; 0 = never interrupts")]
+        [ChipRegisterBits(typeof(PlicPriorityBits), Access = RegisterAccess.ReadWrite)]
+        Priority53 = 0x0000D4,
     }
 
     /// <summary>

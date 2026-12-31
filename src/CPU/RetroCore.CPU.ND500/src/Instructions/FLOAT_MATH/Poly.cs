@@ -143,6 +143,9 @@ namespace RetroCore.CPU.ND500
             int mantissaBits = isDouble ? 54 : 22;
             regs.ST.Z = ((resultBits >> mantissaBits) & 0x1FF) == 0;
             regs.ST.S = ((resultBits >> (mantissaBits + 9)) & 1) != 0;
+            // C and O are not in the list of 12.3, so they are reset (6.5.1).
+            regs.ST.C = false;
+            regs.ST.O = false;
 
             // DEBUG: Logger.Log($"ND-500: POLY at PC={regs.PC:X8} (x: {xBits:X}, degree: {degree} -> result: {result})", Logger.LogLevel.Machine);
         }

@@ -163,6 +163,12 @@ namespace RetroCore.Buses.NDBus
     /// HDLC Interface 
     /// </summary>
     ///
+    [Chip(0,
+        Name = "ND HDLC interface",
+        Description = "HDLC interface with DMA module",
+        Manufacturer = "Norsk Data",
+        PartNumber = "3015")]
+    [ChipRegisterMap(typeof(NDBusHdlcRegister), RegisterWidthBytes = 2)]
     public class NDBusHDLC : NDBusDeviceBase, IStreamDevice
     {
         #region Internal variables
@@ -447,7 +453,24 @@ namespace RetroCore.Buses.NDBus
         /// </summary>
         /// <param name="address"></param>
         /// <returns></returns>
-        override public ushort Read(int address)
+        public override ushort Read(int address) => ReadRegister(address, peek: false);
+
+        /// <inheritdoc/>
+        public override ushort Peek(int address) => ReadRegister(address, peek: true);
+
+        /// <summary>
+        /// The one place where a register number is turned into a word, for a read and for a look.
+        /// </summary>
+        /// <param name="address">
+        /// The register number.
+        /// </param>
+        /// <param name="peek">
+        /// True for a look: nothing in the card changes and nothing is logged.
+        /// </param>
+        /// <returns>
+        /// The word.
+        /// </returns>
+        private ushort ReadRegister(int address, bool peek)
         {
             Register r = (Register)address;
             ushort value = 0;
@@ -457,11 +480,11 @@ namespace RetroCore.Buses.NDBus
             {
                 case Register.ReadRxDR: // IOX+0
                     // No character is ever assembled (no programmed I/O): always 0. Drops data available.
-                    value = signals.ReadRxData();
+                    if (!peek) value = signals.ReadRxData();
                     break;
                 case Register.ReadReceiverStatusRegister: // IOX+2
                     // Returns the receive status byte, then clears its end-of-message group and drops RSA
-                    value = signals.ReadRxStatus();
+                    value = peek ? signals.RxStatus : signals.ReadRxStatus();
                     break;
                 case Register.WRITE_CharacterLength: // IOX+4 WTF ? The high byte of the Parameter Control Register (PCRH) is used to specify character length for receiver(bits 0 - 2) and transmitter(bits 5 - 7
 
@@ -472,7 +495,7 @@ namespace RetroCore.Buses.NDBus
 
                     //value = (byte)((this.parameterBuffer.ParameterControlRegister >> 8) & 0xFF);
                     // The read clears the character length (0 = 8 bits) and returns 0.
-                    signals.WriteLength(0);
+                    if (!peek) signals.WriteLength(0);
 
                     break;
                 case Register.ReadTransmitterStatusRegister: // IOX +6 
@@ -480,11 +503,11 @@ namespace RetroCore.Buses.NDBus
                     break;
 
                 case Register.ReadReceiverTransferStatus: //IOX+10
-                    value = ReadReceiverTransferStatus();
+                    value = ReadReceiverTransferStatus(peek);
                     break;
 
                 case Register.ReadTransmitterTransferStatus: //IOX+12
-                    value = ReadTransmitterTransferStatus();
+                    value = ReadTransmitterTransferStatus(peek);
                     break;
 
                 case Register.ReadDMAAddress: // IOX +14
@@ -508,7 +531,7 @@ namespace RetroCore.Buses.NDBus
                     break;
             }
 #if DEBUG_DETAIL
-            Log($"IOX Read from {r} value {Numeric.Num2Str(value)}");
+            if (!peek) Log($"IOX Read from {r} value {Numeric.Num2Str(value)}");
 #endif
             return value;
         }
@@ -896,9 +919,17 @@ namespace RetroCore.Buses.NDBus
         }
 
         /// <summary>IOX+10: receiver transfer status, with the modem lines latched in; the DMA bits clear after the read.</summary>
-        private ushort ReadReceiverTransferStatus()
+        /// <param name="peek">True for a look: the word a read would give, with nothing latched or cleared.</param>
+        /// <returns>The word.</returns>
+        private ushort ReadReceiverTransferStatus(bool peek)
         {
             ushort value;
+            if (peek)
+            {
+                RTSBits kept = regs.ReceiverTransferStatus & ~(RTSBits.DMAModuleRequest | regs.RX_ModemFlagsMask);
+                return (ushort)(kept | (regs.RX_ModemFlags & regs.RX_ModemFlagsMask));
+            }
+
             // Clear DMA flag pr doc before reading flags
 
 #if DEBUG_DETAIL_PLUS_DESCRIPTION
@@ -921,9 +952,17 @@ namespace RetroCore.Buses.NDBus
         }
 
         /// <summary>IOX+12: transmitter transfer status, with ready-for-sending latched in; the DMA bits clear after the read.</summary>
-        private ushort ReadTransmitterTransferStatus()
+        /// <param name="peek">True for a look: the word a read would give, with nothing latched or cleared.</param>
+        /// <returns>The word.</returns>
+        private ushort ReadTransmitterTransferStatus(bool peek)
         {
             ushort value;
+            if (peek)
+            {
+                TTSBits kept = regs.TransmitterTransferStatus & ~(TTSBits.DMAModuleRequest | regs.TX_ModemFlagsMask);
+                return (ushort)(kept | (regs.TX_ModemFlags & regs.TX_ModemFlagsMask));
+            }
+
 
 #if DEBUG_DETAIL_PLUS_DESCRIPTION
             Log($"Read RTTS: {regs.TransmitterTransferStatus}");

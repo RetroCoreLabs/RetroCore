@@ -31,9 +31,9 @@ public class RegisterMapTests
     [Test]
     public void Transport_DeclaresItsMap_AndEveryRegisterIsInsideTheWindow()
     {
-        ChipRegisterMapAttribute? map = typeof(VirtioMmio).GetCustomAttribute<ChipRegisterMapAttribute>();
-        Assert.That(map, Is.Not.Null, "register map");
-        Assert.That(map!.RegisterEnum, Is.EqualTo(typeof(VirtioMmioRegister)));
+        ChipRegisterMapAttribute[] maps = ChipRegisterInspection.GetRegisterMapsOfType(typeof(VirtioMmio));
+        Assert.That(maps.Length, Is.EqualTo(5), "the transport and the configuration of four kinds of device");
+        Assert.That(maps[0].RegisterEnum, Is.EqualTo(typeof(VirtioMmioRegister)));
 
         FieldInfo[] fields = typeof(VirtioMmioRegister).GetFields(BindingFlags.Public | BindingFlags.Static);
         Assert.That(fields.Length, Is.GreaterThan(0));

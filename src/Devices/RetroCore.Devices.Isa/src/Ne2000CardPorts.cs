@@ -255,115 +255,127 @@ namespace RetroCore.Devices.Isa
         /// <summary>
         /// The DP8390 command register.
         /// </summary>
-        [System.ComponentModel.Description("DP8390 command register (CR): page select, remote DMA command, transmit, start, stop")]
+        [System.ComponentModel.Description("DP8390 command register: page select, remote DMA command, transmit, start, stop")]
+        [ChipRegisterBits(typeof(Dp8390CommandBits), Access = RegisterAccess.ReadWrite)]
         Command = 0x00,
 
         /// <summary>
         /// DP8390 register 01h.
         /// </summary>
         [System.ComponentModel.Description("DP8390 register 01h on the selected page (page 0: CLDA0 read, PSTART write; page 1: PAR0; page 2: PSTART read, CLDA0 write)")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Register01 = 0x01,
 
         /// <summary>
         /// DP8390 register 02h.
         /// </summary>
         [System.ComponentModel.Description("DP8390 register 02h on the selected page (page 0: CLDA1 read, PSTOP write; page 1: PAR1; page 2: PSTOP read, CLDA1 write)")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Register02 = 0x02,
 
         /// <summary>
         /// DP8390 register 03h.
         /// </summary>
         [System.ComponentModel.Description("DP8390 register 03h on the selected page (page 0: BNRY; page 1: PAR2; page 2: remote next packet pointer)")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Register03 = 0x03,
 
         /// <summary>
         /// DP8390 register 04h.
         /// </summary>
         [System.ComponentModel.Description("DP8390 register 04h on the selected page (page 0: TSR read, TPSR write; page 1: PAR3; page 2: TPSR read)")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Register04 = 0x04,
 
         /// <summary>
         /// DP8390 register 05h.
         /// </summary>
         [System.ComponentModel.Description("DP8390 register 05h on the selected page (page 0: NCR read, TBCR0 write; page 1: PAR4; page 2: local next packet pointer)")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Register05 = 0x05,
 
         /// <summary>
         /// DP8390 register 06h.
         /// </summary>
         [System.ComponentModel.Description("DP8390 register 06h on the selected page (page 0: FIFO read, TBCR1 write; page 1: PAR5)")]
-        [ChipRegisterBits(typeof(Dp8390NoBits), Access = RegisterAccess.ReadHasSideEffects)]
+        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         Register06 = 0x06,
 
         /// <summary>
         /// DP8390 register 07h.
         /// </summary>
         [System.ComponentModel.Description("DP8390 register 07h on the selected page (page 0: ISR; page 1: CURR)")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Register07 = 0x07,
 
         /// <summary>
         /// DP8390 register 08h.
         /// </summary>
         [System.ComponentModel.Description("DP8390 register 08h on the selected page (page 0: CRDA0 read, RSAR0 write; page 1: MAR0)")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Register08 = 0x08,
 
         /// <summary>
         /// DP8390 register 09h.
         /// </summary>
         [System.ComponentModel.Description("DP8390 register 09h on the selected page (page 0: CRDA1 read, RSAR1 write; page 1: MAR1)")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Register09 = 0x09,
 
         /// <summary>
         /// DP8390 register 0Ah.
         /// </summary>
         [System.ComponentModel.Description("DP8390 register 0Ah on the selected page (page 0: RBCR0 write; page 1: MAR2)")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Register0A = 0x0A,
 
         /// <summary>
         /// DP8390 register 0Bh.
         /// </summary>
         [System.ComponentModel.Description("DP8390 register 0Bh on the selected page (page 0: RBCR1 write; page 1: MAR3)")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Register0B = 0x0B,
 
         /// <summary>
         /// DP8390 register 0Ch.
         /// </summary>
         [System.ComponentModel.Description("DP8390 register 0Ch on the selected page (page 0: RSR read, RCR write; page 1: MAR4; page 2: RCR read)")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Register0C = 0x0C,
 
         /// <summary>
         /// DP8390 register 0Dh.
         /// </summary>
         [System.ComponentModel.Description("DP8390 register 0Dh on the selected page (page 0: CNTR0 read, TCR write; page 1: MAR5; page 2: TCR read)")]
-        [ChipRegisterBits(typeof(Dp8390NoBits), Access = RegisterAccess.ReadHasSideEffects)]
+        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         Register0D = 0x0D,
 
         /// <summary>
         /// DP8390 register 0Eh.
         /// </summary>
         [System.ComponentModel.Description("DP8390 register 0Eh on the selected page (page 0: CNTR1 read, DCR write; page 1: MAR6; page 2: DCR read)")]
-        [ChipRegisterBits(typeof(Dp8390NoBits), Access = RegisterAccess.ReadHasSideEffects)]
+        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         Register0E = 0x0E,
 
         /// <summary>
         /// DP8390 register 0Fh.
         /// </summary>
         [System.ComponentModel.Description("DP8390 register 0Fh on the selected page (page 0: CNTR2 read, IMR write; page 1: MAR7; page 2: IMR read)")]
-        [ChipRegisterBits(typeof(Dp8390NoBits), Access = RegisterAccess.ReadHasSideEffects)]
+        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         Register0F = 0x0F,
 
         /// <summary>
         /// The data port.
         /// </summary>
-        [System.ComponentModel.Description("Data port (10h-17h): the DP8390 remote DMA, a byte or a word per transfer as DCR WTS says")]
-        [ChipRegisterBits(typeof(Dp8390NoBits), Access = RegisterAccess.ReadHasSideEffects)]
+        [System.ComponentModel.Description("Data port (10h-17h), the remote DMA of the DP8390; the read takes the next byte or word, shown is the low byte")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         DataPort = 0x10,
 
         /// <summary>
         /// The reset port.
         /// </summary>
-        [System.ComponentModel.Description("Reset port (18h-1Fh): a read starts the board reset, a write ends it")]
-        [ChipRegisterBits(typeof(Dp8390NoBits), Access = RegisterAccess.ReadHasSideEffects)]
+        [System.ComponentModel.Description("Reset port (18h-1Fh); a read starts the board reset, a write ends it")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         ResetPort = 0x18,
     }
 }

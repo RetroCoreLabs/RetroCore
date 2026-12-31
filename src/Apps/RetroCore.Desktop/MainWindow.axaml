@@ -119,10 +119,9 @@
                     <MenuItem Header="R_OMs…" Command="{Binding OpenRomsCommand}" IsVisible="{Binding HasRoms}" />
                     <MenuItem Header="Confi_gure…" Command="{Binding OpenMachineConfigCommand}" IsVisible="{Binding HasConfigurableOptions}" />
                     <MenuItem Header="_Econet / Network…" Command="{Binding OpenEconetCommand}" IsVisible="{Binding HasEconet}" />
-                    <!-- Ticked: run as fast as the host can instead of at the machine's rated clock. Saved (key full-speed). -->
-                    <MenuItem Header="_Full speed" ToggleType="CheckBox" IsChecked="{Binding IsFullSpeed, Mode=TwoWay}" />
-                    <!-- Slider: 10 % to 1000 % of the machine's rated clock, with the MHz it gives. Saved (key speed-percent). -->
-                    <MenuItem Header="Spee_d…" Command="{Binding OpenSpeedCommand}" />
+                    <!-- The speeds, filled from SpeedMenu each time it opens; the speed button of the bottom row has the same
+                         list. The choice is saved (keys full-speed and speed-percent). -->
+                    <MenuItem Name="MachineSpeedMenu" Header="Spee_d" />
                     <!-- Carries on after the engine stopped the machine: the notice goes, the machine's screen comes back. -->
                     <MenuItem Header="_Continue (after a stop)" Command="{Binding ContinueCommand}" IsVisible="{Binding IsMachineStopped}" />
                     <MenuItem Header="_Soft Reset (RESET button)" Command="{Binding SoftResetCommand}" />
@@ -254,6 +253,13 @@
                         <TextBlock Text="{Binding PasteText}" VerticalAlignment="Center" Foreground="{DynamicResource WarningBrush}" />
                         <Button Content="Cancel" Padding="8,1" Command="{Binding CancelPasteCommand}" />
                     </StackPanel>
+                    <!-- The speed that is set; a click opens the list of speeds (SpeedMenu). -->
+                    <Button Name="SpeedStatus" ToolTip.Tip="How fast the machine is set to run. Click to change it." AutomationProperties.Name="Machine speed">
+                        <TextBlock Text="{Binding SpeedText}" />
+                        <Button.Flyout>
+                            <MenuFlyout Placement="TopEdgeAlignedRight" />
+                        </Button.Flyout>
+                    </Button>
                     <!-- A click opens what it is about: the MCP page and the About page of Settings. -->
                     <Button Name="McpStatus" Command="{Binding OpenSettingsCommand}" CommandParameter="MCP"
                             ToolTip.Tip="The MCP server an LLM can drive RetroCore through. Click for its settings." AutomationProperties.Name="MCP server">

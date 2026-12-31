@@ -41,7 +41,9 @@ namespace RetroCore.Machines.BBCMicro
         Manufacturer = "Ferranti",
         PartNumber = "Video ULA (Acorn 5C / 12C)",
         Year = 1981)]
-    public sealed class BbcVideoUla : ChipBase, IMemoryDevice
+    [ChipRegisterMap(typeof(BbcVideoUlaRegister))]
+    [ChipIndirectRegisterMap(typeof(BbcVideoUlaPaletteEntry), RegionName = "Palette")]
+    public sealed class BbcVideoUla : ChipBase, IMemoryDevice, IIndirectRegisterFile
     {
         // The video control register (AUG 19.1).
         private const byte FlashSelectBit = 0x01;      // 19.1.1: 0 = first colour, 1 = second colour
@@ -255,6 +257,15 @@ namespace RetroCore.Machines.BBCMicro
         {
             _lastPaletteWrite = value;
             _palette[value >> LogicalColourShift] = (byte)(value & (FlashingColourBit | ColourBits));
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// An entry of the palette, as it was written.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            return channel == 0 && registerIndex >= 0 && registerIndex < PaletteEntries ? _palette[registerIndex] : (byte)0;
         }
     }
 }

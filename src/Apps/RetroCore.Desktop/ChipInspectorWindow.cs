@@ -24,6 +24,7 @@ using Avalonia.Threading;
 
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Abstractions.Diagnostics;
 using RetroCore.Hosting;
 using RetroCore.Machines.Base;
 using RetroCore.Desktop.Controls;
@@ -74,9 +75,13 @@ namespace RetroCore.Desktop
         /// grid (or a second window) makes layout fail with a null reference. Each grid parses its
         /// own copy.
         /// </summary>
-        private const string RegisterColumnSpec = "26,90,170,80,60,160,110,*";
+        private const string RegisterColumnSpec = "26,90,170,90,84,240,110,*";
 
         private readonly EmulationEngine _engine;
+
+        // The value column's header: Hex, or Octal on a machine whose processor counts in octal.
+        private readonly TextBlock _valueHeader;
+        private bool _octal;
         private readonly DispatcherTimer _timer;
 
         private readonly ListBox _chipList;
@@ -124,6 +129,7 @@ namespace RetroCore.Desktop
         /// Scratch buffer the lock-held read fills, sized to the register rows.
         /// </summary>
         private ulong[] _readBuffer = Array.Empty<ulong>();
+        private string?[] _reasonBuffer = Array.Empty<string?>();
 
         /// <summary>
         /// Builds the window against <paramref name="engine"/>, which owns the machine.
@@ -313,7 +319,7 @@ namespace RetroCore.Desktop
             Grid columnHeader = new Grid { ColumnDefinitions = new ColumnDefinitions(RegisterColumnSpec) };
             AddHeaderCell(columnHeader, 1, "Offset");
             AddHeaderCell(columnHeader, 2, "Register");
-            AddHeaderCell(columnHeader, 3, "Hex");
+            _valueHeader = AddHeaderCell(columnHeader, 3, ChipNumberText.Caption(octal: false));
             AddHeaderCell(columnHeader, 4, "Dec");
             AddHeaderCell(columnHeader, 5, "Binary");
             AddHeaderCell(columnHeader, 6, "Access");
@@ -458,6 +464,7 @@ namespace RetroCore.Desktop
             object chip = _selected.Chip;
             RegisterRow[] rows = _registerRows;
             ulong[] values = _readBuffer;
+            string?[] reasons = _reasonBuffer;
             DisplayCapabilities caps = default;
             DisplayStatistics stats = default;
             bool isDisplay = chip is IDisplayChip;
@@ -466,7 +473,8 @@ namespace RetroCore.Desktop
             {
                 for (int i = 0; i < rows.Length; i++)
                 {
-                    values[i] = ChipRegisterInspection.ReadRegister(chip, rows[i].Register, rows[i].Channel, live: false);
+                    // One register the chip cannot answer for right now must not stop the others.
+                    ChipRegisterInspection.TryReadRegister(chip, rows[i].Register, rows[i].Channel, live: false, out values[i], out reasons[i]);
                 }
 
                 if (isDisplay)
@@ -487,7 +495,8 @@ namespace RetroCore.Desktop
 
             for (int i = 0; i < rows.Length; i++)
             {
-                rows[i].Apply(values[i]);
+                if (reasons[i] != null) rows[i].ApplyNotKnown(reasons[i]!);
+                else rows[i].Apply(values[i]);
             }
 
             if (isDisplay)
@@ -579,6 +588,9 @@ namespace RetroCore.Desktop
         {
             MachineBase? machine = _engine.CurrentMachine;
             _scannedMachine = machine;
+            _octal = machine != null
+                && MemoryDumpFormatter.FromDeclaredPresentation(machine.Cpu?.Description?.NumericPresentation) == NumberBase.Octal;
+            _valueHeader.Text = ChipNumberText.Caption(_octal);
             object? keep = _selected?.Chip;
 
             List<ChipRow> fresh = new List<ChipRow>();
@@ -604,7 +616,7 @@ namespace RetroCore.Desktop
 
                 for (int i = 0; i < found.Count; i++)
                 {
-                    fresh.Add(new ChipRow(found[i]));
+                    fresh.Add(new ChipRow(found[i], _octal));
                 }
 
                 SetStatus(fresh.Count == 0
@@ -672,6 +684,7 @@ namespace RetroCore.Desktop
             _registersPanel.Children.Clear();
             _registerRows = Array.Empty<RegisterRow>();
             _readBuffer = Array.Empty<ulong>();
+            _reasonBuffer = Array.Empty<string?>();
 
             if (row == null)
             {
@@ -713,6 +726,7 @@ namespace RetroCore.Desktop
 
             _registerRows = rows.ToArray();
             _readBuffer = new ulong[_registerRows.Length];
+            _reasonBuffer = new string?[_registerRows.Length];
             _registerCountText.Text = registers.Length.ToString(CultureInfo.InvariantCulture)
                 + (registers.Length == 1 ? " register" : " registers");
 
@@ -781,18 +795,19 @@ namespace RetroCore.Desktop
         private async void EditRegister(RegisterRow row)
         {
             if (_selected == null) return;
-            if (!row.Register.IsWritable || row.Register.WidthBytes != 1) return;
+            if (!row.Register.IsWritable) return;
 
             object chip = _selected.Chip;
-            ChipRegisterEditWindow dialog = new ChipRegisterEditWindow(_selected.Name, row.Register, (byte)row.Value);
+            ChipRegisterEditWindow dialog = new ChipRegisterEditWindow(_selected.Name, row.Register, row.Value, _octal);
             bool ok = await dialog.ShowDialog<bool>(this);
             if (!ok) return;
 
-            byte value = dialog.Value;
-            ulong offset = row.Register.Offset;
+            ulong value = dialog.Value;
+            ChipRegisterDescriptor register = row.Register;
             // Blocking Invoke, not TryInvoke: a write that is quietly dropped would be worse than a short wait.
-            _engine.Invoke(() => ChipRegisterInspection.WriteByte(chip, offset, value));
-            SetStatus("Wrote 0x" + value.ToString("X2", CultureInfo.InvariantCulture) + " to " + row.Register.Name);
+            _engine.Invoke(() => ChipRegisterInspection.WriteRegister(chip, register, value));
+            SetStatus("Wrote " + ChipNumberText.Format(value, register.WidthBytes * 8, _octal)
+                + " to " + register.Name);
             RefreshSelected();
         }
 
@@ -897,13 +912,13 @@ namespace RetroCore.Desktop
                   .Append(r.Register.Access.ToString().PadRight(20))
                   .AppendLine(r.Register.Description);
 
-                if (r.Register.BitsEnum != null && r.Register.IsReadable)
+                if (r.Register.BitsEnum != null && r.Register.IsReadable && r.IsKnown)
                 {
                     ChipBitDecode[] bits = ChipRegisterInspection.DecodeBits(r.Value, r.Register.BitsEnum);
                     for (int b = 0; b < bits.Length; b++)
                     {
                         sb.Append("        bit ")
-                          .Append((bits[b].BitIndex >= 0 ? bits[b].BitIndex.ToString(CultureInfo.InvariantCulture) : "0x" + bits[b].Mask.ToString("X", CultureInfo.InvariantCulture)).PadRight(6))
+                          .Append((bits[b].BitIndex >= 0 ? bits[b].BitIndex.ToString(CultureInfo.InvariantCulture) : ChipNumberText.FormatMask(bits[b].Mask, _octal)).PadRight(6))
                           .Append(bits[b].Name.PadRight(16))
                           .Append("= ").Append(bits[b].FieldValue.ToString(CultureInfo.InvariantCulture)).Append("  ")
                           .AppendLine(bits[b].Description);
@@ -1028,7 +1043,10 @@ namespace RetroCore.Desktop
         /// <param name="text">
         /// Heading text.
         /// </param>
-        private static void AddHeaderCell(Grid grid, int column, string text)
+        /// <returns>
+        /// The cell.
+        /// </returns>
+        private static TextBlock AddHeaderCell(Grid grid, int column, string text)
         {
             TextBlock cell = new TextBlock
             {
@@ -1039,6 +1057,7 @@ namespace RetroCore.Desktop
             };
             Grid.SetColumn(cell, column);
             grid.Children.Add(cell);
+            return cell;
         }
 
         // ── Nested types ────────────────────────────────────────────────────
@@ -1054,7 +1073,10 @@ namespace RetroCore.Desktop
             /// <param name="found">
             /// The chip and where the bus put it.
             /// </param>
-            public ChipRow(DiscoveredChip found)
+            /// <param name="octal">
+            /// True to show the addresses in octal.
+            /// </param>
+            public ChipRow(DiscoveredChip found, bool octal)
             {
                 Chip = found.Chip;
                 SpaceName = found.SpaceName;
@@ -1075,9 +1097,8 @@ namespace RetroCore.Desktop
 
                 if (ChipRegisterInspection.TryGetAddressWindow(Chip, out uint start, out uint end))
                 {
-                    int digits = end > 0xFFFF ? 8 : 4;
-                    Window = "0x" + start.ToString("X" + digits.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture)
-                        + "..0x" + end.ToString("X" + digits.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+                    int bits = end > 0xFFFF ? 32 : 16;
+                    Window = ChipNumberText.Format(start, bits, octal) + ".." + ChipNumberText.Format(end, bits, octal);
                 }
                 else
                 {
@@ -1168,6 +1189,7 @@ namespace RetroCore.Desktop
 
             private ulong _baseline;
             private bool _hasBaseline;
+            private bool _known = true;
 
             /// <summary>
             /// Builds the row and its controls.
@@ -1193,10 +1215,9 @@ namespace RetroCore.Desktop
                 Register = register;
                 Channel = channel;
 
-                string offsetFormat = "X" + offsetDigits.ToString(CultureInfo.InvariantCulture);
                 OffsetText = register.IsIndirect
                     ? "#" + register.Index.ToString(CultureInfo.InvariantCulture)
-                    : "0x" + register.Offset.ToString(offsetFormat, CultureInfo.InvariantCulture);
+                    : ChipNumberText.Format(register.Offset, offsetDigits * 4, owner._octal);
                 DisplayName = register.Name + (register.ChannelCount > 1 ? " ch" + channel.ToString(CultureInfo.InvariantCulture) : string.Empty)
                     + (register.Bank != null ? "  [" + register.Bank + "]" : string.Empty);
 
@@ -1251,7 +1272,7 @@ namespace RetroCore.Desktop
                 description.TextWrapping = TextWrapping.Wrap;
                 description.FontSize = 11;
                 tail.Children.Add(description);
-                if (register.IsWritable && register.WidthBytes == 1 && ChipRegisterInspection.CanAccessByOffset(chip))
+                if (register.IsWritable && ChipRegisterInspection.CanAccessByOffset(chip))
                 {
                     Button edit = new Button { Content = "Edit…", FontSize = 11, Padding = new Thickness(6, 1) };
                     edit.Click += (s, e) => _owner.EditRegister(this);
@@ -1326,6 +1347,14 @@ namespace RetroCore.Desktop
             public TextBlock Binary { get; }
 
             /// <summary>
+            /// False while the chip cannot say what the register holds.
+            /// </summary>
+            public bool IsKnown
+            {
+                get { return _known; }
+            }
+
+            /// <summary>
             /// Last value read.
             /// </summary>
             public ulong Value { get; private set; }
@@ -1340,10 +1369,14 @@ namespace RetroCore.Desktop
             {
                 Value = value;
                 if (!Register.IsReadable) return;
+                if (!_known)
+                {
+                    _known = true;
+                    ToolTip.SetTip(Hex, null);
+                }
 
-                int hexDigits = Register.WidthBytes * 2;
                 int bits = Register.WidthBytes * 8;
-                Hex.Text = "0x" + value.ToString("X" + hexDigits.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+                Hex.Text = ChipNumberText.Format(value, bits, _owner._octal);
                 Dec.Text = value.ToString(CultureInfo.InvariantCulture);
                 Binary.Text = Convert.ToString((long)value, 2).PadLeft(bits, '0');
 
@@ -1366,10 +1399,30 @@ namespace RetroCore.Desktop
             }
 
             /// <summary>
+            /// Shows that the chip cannot say what the register holds right now, with its reason as the tooltip.
+            /// </summary>
+            /// <param name="reason">
+            /// Why there is no value.
+            /// </param>
+            public void ApplyNotKnown(string reason)
+            {
+                _known = false;
+                Value = 0;
+                Hex.Text = "not known";
+                Dec.Text = string.Empty;
+                Binary.Text = string.Empty;
+                Hex.Foreground = Themes.ThemeBrushes.SecondaryText;
+                Hex.FontWeight = FontWeight.Normal;
+                ToolTip.SetTip(Hex, reason);
+                _bitsPanel?.Children.Clear();
+            }
+
+            /// <summary>
             /// Takes the current value as the baseline for change highlighting.
             /// </summary>
             public void ResetBaseline()
             {
+                if (!_known) return;
                 _baseline = Value;
                 _hasBaseline = true;
                 Apply(Value);
@@ -1393,13 +1446,14 @@ namespace RetroCore.Desktop
             {
                 if (_bitsPanel == null || Register.BitsEnum == null) return;
                 _bitsPanel.Children.Clear();
+                if (!_known) return;
                 ChipBitDecode[] bits = ChipRegisterInspection.DecodeBits(Value, Register.BitsEnum);
                 for (int i = 0; i < bits.Length; i++)
                 {
                     ChipBitDecode bit = bits[i];
                     string label = bit.BitIndex >= 0
                         ? "bit " + bit.BitIndex.ToString(CultureInfo.InvariantCulture).PadRight(3)
-                        : "mask 0x" + bit.Mask.ToString("X", CultureInfo.InvariantCulture);
+                        : "mask " + ChipNumberText.FormatMask(bit.Mask, _owner._octal);
                     TextBlock line = new TextBlock
                     {
                         FontFamily = UiParts.MonoFont,

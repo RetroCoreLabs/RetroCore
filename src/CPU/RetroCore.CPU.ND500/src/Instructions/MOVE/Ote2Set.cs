@@ -61,6 +61,7 @@ namespace RetroCore.CPU.ND500
             // enable register is modifiable. An attempt to modify a non-modifiable bit in the Own
             // Trap Enable register will cause an illegal operand value trap condition."
             // Only bits that change are checked; OTE2 is left unchanged on the trap.
+            cpu.TakeTrapEnableMaskFromDIT();
             uint changed = value ^ regs.OTE2;
             if ((changed & ~regs.TEMM2) != 0)
             {
@@ -70,8 +71,8 @@ namespace RetroCore.CPU.ND500
             regs.OTE2 = value;
 
             // Update status flags based on new OTE2 value
-            regs.ST.Z = (value == 0);
-            regs.ST.S = ((value & 0x80000000) != 0);
+            // The word 012527B stores the status of a value that is only moved (ST,SAVA): C and O are off.
+            SetStatusZS(value, DataType.W);
         }
     }
 }

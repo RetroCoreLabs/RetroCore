@@ -5,11 +5,19 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.Abstractions.Chips;
+
 namespace RetroCore.Chips.Sun.Sun4mBus
 {
     /// <summary>
     /// Puts the register window of a <see cref="SunSx"/> on the bus.
     /// </summary>
+    [Chip(0,
+        Name = "SX",
+        Description = "Pixel processor of the SPARCstation 20: only its reset is built",
+        Manufacturer = "Sun Microsystems",
+        PartNumber = "SX")]
+    [ChipRegisterMap(typeof(SunSxRegister), RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
     public sealed class SunSxBusAdapter : MmioRegisterAdapter
     {
         private readonly SunSx _sx;

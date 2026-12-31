@@ -30,9 +30,24 @@ namespace RetroCore.Chips.Sun
 
         /// <summary>
         /// Offset 7 -- the low byte of the second fullword (MER), SPARCstation 2 and IPX only.
+        /// Tools list <see cref="Sun4cMemoryErrorRegister.MemoryError"/>, on those two models only.
         /// </summary>
         [System.ComponentModel.Description("Memory error register MER (bits 1:0), SS2 and IPX only")]
         [ChipRegisterBits(typeof(Sun4cMemoryErrorBits))]
+        [System.ComponentModel.Browsable(false)]
+        MemoryError = 7,
+    }
+
+    /// <summary>
+    /// The second register, which the SPARCstation 2 and the IPX have.
+    /// </summary>
+    public enum Sun4cMemoryErrorRegister
+    {
+        /// <summary>
+        /// Offset 7 -- the low byte of the second fullword (MER).
+        /// </summary>
+        [System.ComponentModel.Description("Memory error register MER (bits 1:0)")]
+        [ChipRegisterBits(typeof(Sun4cMemoryErrorBits), Access = RegisterAccess.ReadWrite)]
         MemoryError = 7,
     }
 
@@ -179,9 +194,13 @@ namespace RetroCore.Chips.Sun
         Manufacturer = "Sun Microsystems",
         PartNumber = "PARITY",
         Year = 1989)]
-    [ChipRegisterMap(typeof(Sun4cParityRegisterMap))]
-    public sealed class Sun4cParityRegister : ChipBase, IMemoryDevice
+    [ChipRegisterMap(typeof(Sun4cParityRegisterMap), RegionName = ParityRegion)]
+    [ChipRegisterMap(typeof(Sun4cMemoryErrorRegister), RegionName = MemoryErrorRegion)]
+    public sealed class Sun4cParityRegister : ChipBase, IMemoryDevice, IRegisterRegionFilter
     {
+        private const string ParityRegion = "Parity";
+        private const string MemoryErrorRegion = "Memory error";
+
         /// <summary>
         /// Type 1 physical address of the register (CS p20).
         /// </summary>
@@ -285,6 +304,9 @@ namespace RetroCore.Chips.Sun
         /// <c>true</c> when MER exists at <c>+4</c>.
         /// </summary>
         public bool HasMemoryErrorRegister => _hasMer;
+
+        /// <inheritdoc/>
+        public bool HasRegisterRegion(string? regionName) => regionName != MemoryErrorRegion || _hasMer;
 
         /// <inheritdoc/>
         public uint StartAddress => _startAddress;

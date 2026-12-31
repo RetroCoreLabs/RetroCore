@@ -44,8 +44,9 @@ namespace RetroCore.Chips.Sinclair
         PartNumber = "ULA 5C/6C",
         Year = 1982,
         Description = "ZX Spectrum Uncommitted Logic Array — 256x192 attribute-cell video, 50 Hz IM 1 interrupt, port $FE keyboard / border / beeper multiplexer.")]
-    [ChipRegisterMap(typeof(UlaRegister))]
-    public sealed class Ula : DisplayChipBase, IIODevice
+    [ChipRegisterMap(typeof(UlaRegister), OnPorts = true)]
+    [ChipIndirectRegisterMap(typeof(UlaWrittenRegister), RegionName = "Written")]
+    public sealed class Ula : DisplayChipBase, IIODevice, IIndirectRegisterFile
     {
         // ── Delegates ───────────────────────────────────────────────────────
 
@@ -360,6 +361,16 @@ namespace RetroCore.Chips.Sinclair
                 _earBit = ear;
                 OnBeeperBitsChanged?.Invoke(ear, mic);
             }
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// What was last written to port $FE; a read of the port gives the keyboard and the tape instead.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            if (channel != 0 || registerIndex != (int)UlaWrittenRegister.PortFE) return 0;
+            return (byte)(_borderColour | (_micBit ? (int)UlaPortWriteBits.Mic : 0) | (_earBit ? (int)UlaPortWriteBits.Ear : 0));
         }
 
         // ── Rasterisation ───────────────────────────────────────────────────

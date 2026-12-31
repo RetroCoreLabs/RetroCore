@@ -116,7 +116,8 @@ namespace RetroCore.CPU.ND500
                     return;
             }
 
-            // All flags cleared per ND-500 documentation
+            // All flags cleared per ND-500 documentation, K with them: the microprogram ends with K off
+            regs.ST.K = false;
             regs.ST.Z = false;
             regs.ST.S = false;
             regs.ST.C = false;

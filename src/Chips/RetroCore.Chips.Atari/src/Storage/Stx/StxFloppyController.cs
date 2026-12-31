@@ -8,6 +8,7 @@
 using System;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Base;
+using RetroCore.Chips.WesternDigital.Floppy.FD179X;
 
 namespace RetroCore.Chips.Atari.Storage.Stx
 {
@@ -40,6 +41,12 @@ namespace RetroCore.Chips.Atari.Storage.Stx
     /// drain loop in <c>AtariSTDMA.HandleDRQ</c>.
     /// </para>
     /// </remarks>
+    [Chip(8_000_000,
+        Name = "WD1772 (STX disk)",
+        Description = "Floppy controller for a disk image that keeps the copy protection",
+        Manufacturer = "Western Digital",
+        PartNumber = "WD1772")]
+    [ChipRegisterMap(typeof(Registers))]
     public sealed class StxFloppyController : ChipBase, IIODevice
     {
         // ── WD1772 register indices (start port 0 on the ST) ────────────────

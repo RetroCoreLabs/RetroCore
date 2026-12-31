@@ -60,9 +60,8 @@ namespace RetroCore.Chips.Cirrus
         Manufacturer = "Cirrus Logic",
         PartNumber = "CL-GD5428",
         Year = 1993)]
-    [ChipRegisterMap(typeof(CirrusSequencerRegister), RegionName = "Cirrus Sequencer extensions (3C4h/3C5h, SR6 unlocks)")]
-    [ChipRegisterMap(typeof(CirrusGraphicsRegister), RegionName = "Cirrus Graphics Controller extensions (3CEh/3CFh)")]
-    [ChipRegisterMap(typeof(CirrusCrtcRegister), RegionName = "Cirrus CRT controller extensions (3D4h/3D5h)")]
+    // Every register but a few lies behind an index register, as on the IBM VGA.
+    [ChipIndirectRegisterMap(typeof(CirrusGd5428Register))]
     public partial class CirrusGd5428 : IbmVgaCard
     {
         // ── Constants ──
@@ -368,6 +367,37 @@ namespace RetroCore.Chips.Cirrus
                 default:
                     _pelMaskReads = 0;
                     return false;
+            }
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The numbers are those of <see cref="CirrusGd5428Register"/>. The extension registers show while they are locked
+        /// too, and a look is not one of the four reads that open the hidden DAC register.
+        /// </remarks>
+        public override byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            int number = registerIndex & 0xFF;
+            switch (registerIndex >> 8)
+            {
+                case 0:
+                    if (number >= FirstCrtcExtension && number < _crtcExt.Length) return _crtcExt[number];
+                    break;
+                case 1:
+                    if (number == (int)CirrusSequencerRegister.UnlockAllExtensions) return _unlocked ? UnlockedReadback : LockedReadback;
+                    if (number >= FirstSequencerExtension && number < _seqExt.Length) return ReadSequencerExtensionValue(number);
+                    break;
+                case 2:
+                    if (number == (int)CirrusGraphicsRegister.BltStartStatus) return ReadBltStartStatus();
+                    if (number >= FirstGraphicsExtension && number < _gfxExt.Length) return _gfxExt[number];
+                    break;
+            }
+            switch ((CirrusGd5428Register)registerIndex)
+            {
+                case CirrusGd5428Register.HiddenDac: return _hiddenDac;
+                case CirrusGd5428Register.CursorXLow: return _cursorXLow;
+                case CirrusGd5428Register.CursorYLow: return _cursorYLow;
+                default: return base.PeekIndirectRegister(channel, registerIndex);
             }
         }
 
