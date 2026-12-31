@@ -20,6 +20,15 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: src/global.json
+      # Only pre-release versions are published for now. A version without a suffix (v0.1.0) would be a
+      # final version, and nuget.org never deletes a published version. This step stops the run before
+      # anything is packed or pushed. Take it out on purpose the day a final version is wanted.
+      - name: stop unless the version is a pre-release
+        shell: pwsh
+        run: |
+          if (-not $env:GITHUB_REF_NAME.Contains('-')) {
+            throw "Tag $env:GITHUB_REF_NAME has no pre-release suffix (for example -alpha.18). Nothing was published."
+          }
       # v1.2.3 gives version 1.2.3; v1.2.3-beta.1 gives 1.2.3-beta.1. Version (not VersionPrefix) is set so a suffix is accepted.
       - name: version from tag
         shell: pwsh
