@@ -83,7 +83,7 @@ namespace RetroCore.CPU.ND500
 
                 regs.ST.C = false;  // No carry in floating-point
                 regs.ST.O = false;  // No integer overflow
-                FloatArithmeticStatus(fpResultBits, productExceptions | sumExceptions, isDouble, "PSUM");
+                FloatArithmeticStatus(fpResultBits, sumExceptions, isDouble, "PSUM", productExceptions);
 
                 // DEBUG: Logger.Log($"ND-500: PSUM floating-point implemented at PC={regs.PC:X8} (x: {xBits:X}, y: {yBits:X}, reg: {regBits:X} -> result: {fpResultBits:X}", Logger.LogLevel.Machine);
                 return;

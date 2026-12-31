@@ -21,7 +21,9 @@ namespace RetroCore.CPU.ND500
             int bits = fi.DataWidth * 8;
             if (bitNo >= bits)
             {
-                cpu.RaiseTrap(CpuND500.TrapCondition.IOV, regs.PC, 0, "GETBI illegal bit number");
+                // The register gets 0 (001463B; ND-5000: 003337B).
+                WriteIntegerRegister(fi.TargetRegister, 0);
+                IllegalBitNumber(true, "GETBI");
                 return;
             }
             uint bitValue = (uint)((value >> bitNo) & 1);

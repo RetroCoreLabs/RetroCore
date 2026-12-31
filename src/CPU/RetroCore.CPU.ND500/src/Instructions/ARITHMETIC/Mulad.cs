@@ -80,7 +80,7 @@ namespace RetroCore.CPU.ND500
                 {
                     WriteFloatRegister(fi.TargetRegister, (uint)fr);
                 }
-                FloatArithmeticStatus(fr, fexc | fexc2, isDouble, "MULAD");
+                FloatArithmeticStatus(fr, fexc2, isDouble, "MULAD", fexc);
                 return;
             }
 

@@ -21,7 +21,7 @@ namespace RetroCore.CPU.ND500
             int bits = fi.DataWidth * 8;
             if (bitNo >= bits)
             {
-                cpu.RaiseTrap(CpuND500.TrapCondition.IOV, regs.PC, 0, "SETBI illegal bit number");
+                IllegalBitNumber(false, "SETBI");
                 return;
             }
             ulong result = value | (1ul << bitNo);
