@@ -31,6 +31,9 @@ namespace RetroCore.Desktop
         /// <summary>The copyright line.</summary>
         private const string Copyright = "© 1985–2026 Ronny Hansen — RetroCore Labs";
 
+        /// <summary>The credit for the code the 68000 family processor is based on.</summary>
+        private const string MusashiCredit = "68000 family processor based on Musashi, © 1998-2001 Karl Stenerud (MIT licence)";
+
         /// <summary>
         /// Resolves a human-readable version string from the entry assembly.
         /// </summary>
@@ -73,6 +76,7 @@ namespace RetroCore.Desktop
                 + "Source " + BuildIdentity.DescribeSource() + "\n"
                 + "Runtime " + System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription + "\n"
                 + Copyright + "\n"
+                + MusashiCredit + "\n"
                 + ProjectUrl;
         }
     }

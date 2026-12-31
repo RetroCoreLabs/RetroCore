@@ -89,6 +89,7 @@
         "files": [
           "*/RetroCore.*/LICENSE",
           "*/*/RetroCore.*/LICENSE",
+          "*/RetroCore.*/THIRD-PARTY-NOTICES.txt",
           "*/RetroCore.*/**/*.png",
           "*/*/RetroCore.*/**/*.png",
           "Machines/Ibm/RetroCore.Machines.S370/docs/s370-map.html",

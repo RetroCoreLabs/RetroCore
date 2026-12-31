@@ -61,6 +61,11 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />
+    <None Include="..\LICENSE" Pack="true" PackagePath="\" />
+    <!-- Musashi's MIT licence and MAME's BSD-3-Clause ask for their notices in every copy. The file goes
+         into the package, and into the DLL so that a program shipped as one file carries it too. -->
+    <None Include="..\THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="\" />
+    <EmbeddedResource Include="..\THIRD-PARTY-NOTICES.txt" LogicalName="RetroCore.CPU.MC68K.THIRD-PARTY-NOTICES.txt" />
   </ItemGroup>
   <!-- Source generator for template-based instruction expansion -->
   <ItemGroup>

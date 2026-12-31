@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs
+//
+// Follows m68kmmu.h of MAME (https://github.com/mamedev/mame) in places,
+// Copyright R. Belmont, Hans Ostermeyer, Sven Schnelle, BSD-3-Clause. See THIRD-PARTY-NOTICES.txt.
 
 using System.Runtime.CompilerServices;
 using RetroCore.Abstractions.Bus;

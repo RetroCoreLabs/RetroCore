@@ -10,6 +10,9 @@
 //   Table 9-1 — PMOVE extension word encoding
 //   Section 9.2 — PMOVE instruction format (TC, SRP, CRP, MMUSR)
 //   Section 9.3 — Transparent Translation (TT0, TT1)
+//
+// Follows m68kmmu.h of MAME (https://github.com/mamedev/mame) in places,
+// Copyright R. Belmont, Hans Ostermeyer, Sven Schnelle, BSD-3-Clause. See THIRD-PARTY-NOTICES.txt.
 
 // @SECTION: BODY
 

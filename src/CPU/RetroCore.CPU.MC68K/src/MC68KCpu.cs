@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs
+//
+// Based on Musashi (https://github.com/kstenerud/Musashi),
+// Copyright (c) 1998-2001 Karl Stenerud, MIT licence. See THIRD-PARTY-NOTICES.txt.
 
 using System.Runtime.CompilerServices;
 using RetroCore.Abstractions;

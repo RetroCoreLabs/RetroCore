@@ -5,6 +5,9 @@
 // NOTE: These instructions were introduced in 68020 but removed in 68040.
 // Even Musashi does not properly emulate them — they are stubbed.
 // Real-world usage is essentially zero.
+//
+// Based on Musashi (https://github.com/kstenerud/Musashi),
+// Copyright (c) 1998-2001 Karl Stenerud, MIT licence. See THIRD-PARTY-NOTICES.txt.
 
 // @SECTION: BODY
 

@@ -5,6 +5,9 @@
 //
 // Template for ROL instruction — generates 7 specialized methods
 // Musashi reference: m68k_in.c (rol handlers)
+//
+// Based on Musashi (https://github.com/kstenerud/Musashi),
+// Copyright (c) 1998-2001 Karl Stenerud, MIT licence. See THIRD-PARTY-NOTICES.txt.
 
 // @SECTION: HEADER
 
