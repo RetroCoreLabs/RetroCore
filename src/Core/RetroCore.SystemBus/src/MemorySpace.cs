@@ -422,20 +422,7 @@ namespace RetroCore.SystemBus
                 ref readonly FastMemoryRange range = ref FastRanges[i];
                 if (address >= range.StartAddress && (address + 1) <= range.EndAddress)
                 {
-                    // Mask BOTH byte offsets independently so a 16-bit access
-                    // straddling a mirror boundary wraps correctly instead of
-                    // running off the end of the underlying data array. Without
-                    // this, a 2 KB ROM (AddressMask = 0x7FF) mirrored in a 4 KB
-                    // window crashes on a 16-bit read at the boundary
-                    // (offset = 0x7FF, offset + 1 = 0x800 = OOB). With it, the
-                    // second byte correctly reads data[0] just as two separate
-                    // 8-bit Read calls would.
-                    uint offset0 = (address - range.StartAddress) & range.AddressMask;
-                    uint offset1 = (address + 1 - range.StartAddress) & range.AddressMask;
-                    byte[] data = range.Data;
-                    byte b0 = data[offset0];
-                    byte b1 = data[offset1];
-                    return bigEndian ? (ushort)((b0 << 8) | b1) : (ushort)((b1 << 8) | b0);
+                    return range.Read16(address, bigEndian);
                 }
             }
             IMemoryDevice? device = OnlyDeviceAt(address, 2);
@@ -497,26 +484,7 @@ namespace RetroCore.SystemBus
                 ref readonly FastMemoryRange range = ref FastRanges[i];
                 if (address >= range.StartAddress && (address + 1) <= range.EndAddress)
                 {
-                    if (!range.IsReadOnly)
-                    {
-                        // Mask BOTH byte offsets independently — see Read16 for
-                        // the mirror-straddle rationale. The second byte wraps
-                        // to data[0] when the access straddles the mirror
-                        // boundary instead of overrunning the underlying array.
-                        uint offset0 = (address - range.StartAddress) & range.AddressMask;
-                        uint offset1 = (address + 1 - range.StartAddress) & range.AddressMask;
-                        byte[] data = range.Data;
-                        if (bigEndian)
-                        {
-                            data[offset0] = (byte)(value >> 8);
-                            data[offset1] = (byte)(value & 0xFF);
-                        }
-                        else
-                        {
-                            data[offset0] = (byte)(value & 0xFF);
-                            data[offset1] = (byte)(value >> 8);
-                        }
-                    }
+                    range.Write16(address, value, bigEndian);
                     return;
                 }
             }
@@ -580,14 +548,7 @@ namespace RetroCore.SystemBus
                 ref readonly FastMemoryRange range = ref FastRanges[i];
                 if (range.EndAddress - range.StartAddress >= 3 && address - range.StartAddress <= range.EndAddress - range.StartAddress - 3)
                 {
-                    // Each byte offset masked on its own, as in Read16: a mirrored ROM smaller
-                    // than its window wraps to data[0] instead of running off the array.
-                    byte[] data = range.Data;
-                    uint b0 = data[(address - range.StartAddress) & range.AddressMask];
-                    uint b1 = data[(address + 1 - range.StartAddress) & range.AddressMask];
-                    uint b2 = data[(address + 2 - range.StartAddress) & range.AddressMask];
-                    uint b3 = data[(address + 3 - range.StartAddress) & range.AddressMask];
-                    return bigEndian ? (b0 << 24) | (b1 << 16) | (b2 << 8) | b3 : (b3 << 24) | (b2 << 16) | (b1 << 8) | b0;
+                    return range.Read32(address, bigEndian);
                 }
             }
             IMemoryDevice? device = OnlyDeviceAt(address, 4);
@@ -641,24 +602,7 @@ namespace RetroCore.SystemBus
                 ref readonly FastMemoryRange range = ref FastRanges[i];
                 if (range.EndAddress - range.StartAddress >= 3 && address - range.StartAddress <= range.EndAddress - range.StartAddress - 3)
                 {
-                    if (!range.IsReadOnly)
-                    {
-                        byte[] data = range.Data;
-                        if (bigEndian)
-                        {
-                            data[(address - range.StartAddress) & range.AddressMask] = (byte)(value >> 24);
-                            data[(address + 1 - range.StartAddress) & range.AddressMask] = (byte)(value >> 16);
-                            data[(address + 2 - range.StartAddress) & range.AddressMask] = (byte)(value >> 8);
-                            data[(address + 3 - range.StartAddress) & range.AddressMask] = (byte)value;
-                        }
-                        else
-                        {
-                            data[(address - range.StartAddress) & range.AddressMask] = (byte)value;
-                            data[(address + 1 - range.StartAddress) & range.AddressMask] = (byte)(value >> 8);
-                            data[(address + 2 - range.StartAddress) & range.AddressMask] = (byte)(value >> 16);
-                            data[(address + 3 - range.StartAddress) & range.AddressMask] = (byte)(value >> 24);
-                        }
-                    }
+                    range.Write32(address, value, bigEndian);
                     return;
                 }
             }
