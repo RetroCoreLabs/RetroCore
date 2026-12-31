@@ -548,7 +548,7 @@ geoWrite and geoPaint save when you choose `quit` in the menu `file`.
 | there is no PDF file | tick "PDF folder", see [Attach the printer](#attach-the-printer). The page is in the window "Printer…" all the same |
 | "Reset" gives a black or broken picture | GEOS was started with `BOOT"128 RBOOT"` after the power was off. It then has no reset routine in memory. Use "Power Cycle" |
 | the arrow keys do nothing | the keyboard joystick is on. Ctrl+Alt+J turns it off |
-| the program is slow | GEOS with a real-ROM drive needs more of your computer than BASIC. "Full speed" in the menu Machine makes long waits short |
+| the program is slow | GEOS with a real-ROM drive needs more of your computer than BASIC. **Machine > Speed > Full speed** makes long waits short |
 
 ## 11. What was tested
 

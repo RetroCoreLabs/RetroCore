@@ -426,6 +426,7 @@ namespace RetroCore.Desktop
             // Fill the Machine menu with one entry per discovered machine (catalogue-driven). The
             // generated items route through SwitchMachine (the IShellInteraction operation).
             PopulateMachineMenu();
+            ConnectSpeedMenus();
 
             // The machine list in the side panel, and the window's own ui.* commands.
             BuildFrame();
@@ -2286,6 +2287,17 @@ namespace RetroCore.Desktop
             _speedWindow.Show(this);
         }
 
+        // The two places with the list of speeds. The one in the menu bar needs an item from the start, or it
+        // is no submenu and never opens.
+        private void ConnectSpeedMenus()
+        {
+            _vm.SyncSpeedFromEngine();
+            SpeedMenu.Fill(MachineSpeedMenu.Items, _vm);
+            MachineSpeedMenu.SubmenuOpened += (_, _) => SpeedMenu.Fill(MachineSpeedMenu.Items, _vm);
+            MenuFlyout list = (MenuFlyout)SpeedStatus.Flyout!;
+            list.Opening += (_, _) => SpeedMenu.Fill(list.Items, _vm);
+        }
+
         /// <summary>Forgets the speed window once the user closes it.</summary>
         /// <param name="sender">The closing window.</param>
         /// <param name="e">Event data.</param>
@@ -2496,8 +2508,8 @@ namespace RetroCore.Desktop
         /// </remarks>
         private void UpdateMetricsReadout()
         {
-            // Keep the Machine > Full speed tick true to the engine, which machine.speed can change.
-            _vm.SyncFullSpeedFromEngine();
+            // Keep the speed button true to the engine, which machine.speed can change.
+            _vm.SyncSpeedFromEngine();
 
             // Continue: kept true here as well, in case a change was posted before a machine swap.
             UpdateContinueButton();
@@ -2511,7 +2523,6 @@ namespace RetroCore.Desktop
                 return;
             }
 
-            System.Globalization.CultureInfo ic = System.Globalization.CultureInfo.InvariantCulture;
             string name = _host.Session.CurrentEntry?.DisplayName ?? "Machine";
 
             double ratedHz = _host.Engine.RatedClockHz;
@@ -2532,17 +2543,8 @@ namespace RetroCore.Desktop
                 ? SpeedReadout.HostSpeed(meter.HasReading, meter.BusyInstructionsPerSecond, meter.BusyShare)
                 : SpeedReadout.Clock(measuredHz, ratedHz);
 
-            // Say so at full speed or at a speed setting other than 100 %, so a reading above or
+            // The speed that is set stands on the speed button beside this readout, so a reading above or
             // below 100 % is not taken for a fault.
-            if (_host.Engine.FullSpeed || hostSpeed)
-            {
-                cpu += " full speed";
-            }
-            else if (_host.Engine.SpeedPercent != RetroCore.Machines.Base.MachineBase.DefaultSpeedPercent)
-            {
-                cpu += " set to " + _host.Engine.SpeedPercent.ToString(ic) + "%";
-            }
-
             double shownFps = _vm.DisplayPanel.IsShowingPanel ? _vm.DisplayPanel.Panel.CurrentFps : _host.Engine.MeasuredFps;
             _vm.MetricsText = cpu + "  |  " + SpeedReadout.Fps(shownFps);
             _vm.MachineNameText = name;

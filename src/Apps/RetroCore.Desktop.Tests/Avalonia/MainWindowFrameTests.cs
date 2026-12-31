@@ -334,6 +334,128 @@ namespace RetroCore.Desktop.Tests.Avalonia
             });
         }
 
+        /// <summary>
+        /// The speed button of the bottom row names the speed; its list and that of Machine > Speed are the same, set the
+        /// engine, and mark the present speed, also one that is not in the list.
+        /// </summary>
+        [AvaloniaTest]
+        public void SpeedButton_NamesTheSpeed_AndItsMenuSetsIt()
+        {
+            using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("RetroCoreFrame");
+            Run(window =>
+            {
+                MainWindowViewModel vm = (MainWindowViewModel)window.DataContext!;
+                Button button = window.FindControl<Button>("SpeedStatus")!;
+                MenuFlyout list = (MenuFlyout)button.Flyout!;
+                vm.SetSpeedCommand.Execute("100");
+                try
+                {
+                    Assert.That(vm.SpeedText, Is.EqualTo("Speed 100 %"));
+                    list.ShowAt(button);
+                    Assert.That(TickedSpeed(list.Items), Is.EqualTo("100 % (as the real machine)"));
+
+                    MenuItem twice = (MenuItem)list.Items[3]!;
+                    twice.Command!.Execute(twice.CommandParameter);
+                    Assert.That(vm.SpeedText, Is.EqualTo("Speed 200 %"));
+                    list.Hide();
+
+                    MenuItem inMenuBar = window.FindControl<MenuItem>("MachineSpeedMenu")!;
+                    SpeedMenu.Fill(inMenuBar.Items, vm);
+                    Assert.That(TickedSpeed(inMenuBar.Items), Is.EqualTo("200 %"));
+
+                    vm.SetSpeedCommand.Execute("full");
+                    Assert.That(vm.SpeedText, Is.EqualTo("Full speed"));
+                    vm.SetSpeedCommand.Execute("150");
+                    Assert.That(vm.SpeedText, Is.EqualTo("Speed 150 %"), "a percentage ends full speed");
+                    SpeedMenu.Fill(inMenuBar.Items, vm);
+                    Assert.That(TickedSpeed(inMenuBar.Items), Is.Null);
+                    Assert.That(((MenuItem)inMenuBar.Items[^1]!).Header, Is.EqualTo("Other speed… (now 150 %)"));
+                }
+                finally
+                {
+                    vm.SetSpeedCommand.Execute("100");
+                }
+            });
+        }
+
+        /// <summary>
+        /// The Settings tab has an X on it that closes it; the display and the consoles of a machine have none.
+        /// The dock theme is loaded as the program loads it.
+        /// </summary>
+        [AvaloniaTest]
+        public void Tabs_ThatCanBeClosed_HaveAnX()
+        {
+            using TempRetroCoreRoot temp = TempRetroCoreRoot.Create("RetroCoreFrame");
+            Dock.Avalonia.Themes.Fluent.DockFluentTheme dock = new Dock.Avalonia.Themes.Fluent.DockFluentTheme();
+            global::Avalonia.Application.Current!.Styles.Insert(0, dock);
+            ViewLocator views = new ViewLocator();
+            global::Avalonia.Application.Current!.DataTemplates.Add(views);
+            try
+            {
+                Run(window =>
+                {
+                    window.StartFromMachineList(OtherId);
+                    PumpFor(500);
+                    window.OpenSettingsTab("Machines");
+                    PumpFor(300);
+                    string? folder = System.Environment.GetEnvironmentVariable("RETROCORE_TEST_PICTURES");
+                    if (folder != null) window.CaptureRenderedFrame()!.Save(System.IO.Path.Combine(folder, "tab-x.png"));
+
+                    int without = 0;
+                    Button? closeSettings = null;
+                    List<Dock.Avalonia.Controls.DocumentTabStripItem> tabs = VisibleInside<Dock.Avalonia.Controls.DocumentTabStripItem>(window);
+                    for (int i = 0; i < tabs.Count; i++)
+                    {
+                        Dock.Avalonia.Controls.DocumentTabStripItem tab = tabs[i];
+                        List<Button> buttons = VisibleInside<Button>(tab);
+                        Button? close = buttons.Count == 0 ? null : buttons[0];
+                        if (tab.DataContext is SettingsTabViewModel) closeSettings = close;
+                        else
+                        {
+                            Assert.That(close, Is.Null, tab.DataContext!.GetType().Name);
+                            without++;
+                        }
+                    }
+                    Assert.That(without, Is.GreaterThan(0), "the display has a tab");
+                    Assert.That(closeSettings, Is.Not.Null);
+                    global::Avalonia.Controls.Shapes.Path cross = VisibleInside<global::Avalonia.Controls.Shapes.Path>(closeSettings!)[0];
+                    Assert.That(cross.Bounds.Width, Is.GreaterThanOrEqualTo(6), "the cross can be seen");
+                    Assert.That(closeSettings!.Bounds.Width, Is.LessThan(30));
+
+                    global::Avalonia.Point middle = global::Avalonia.VisualExtensions.TranslatePoint(closeSettings!, new global::Avalonia.Point(closeSettings.Bounds.Width / 2, closeSettings.Bounds.Height / 2), window)!.Value;
+                    window.MouseDown(middle, global::Avalonia.Input.MouseButton.Left);
+                    window.MouseUp(middle, global::Avalonia.Input.MouseButton.Left);
+                    PumpFor(200);
+                    Assert.That(window.SettingsTabForTests, Is.Null, "the X closed the tab");
+                });
+            }
+            finally
+            {
+                global::Avalonia.Application.Current!.DataTemplates.Remove(views);
+                global::Avalonia.Application.Current!.Styles.Remove(dock);
+            }
+        }
+
+        private static List<T> VisibleInside<T>(global::Avalonia.Visual root) where T : global::Avalonia.Visual
+        {
+            List<T> found = new List<T>();
+            IEnumerator<global::Avalonia.Visual> all = global::Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(root).GetEnumerator();
+            while (all.MoveNext())
+            {
+                if (all.Current is T one && one.IsEffectivelyVisible) found.Add(one);
+            }
+            return found;
+        }
+
+        private static string? TickedSpeed(ItemCollection items)
+        {
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (items[i] is MenuItem item && item.IsChecked) return (string?)item.Header;
+            }
+            return null;
+        }
+
         /// <summary>The bottom row says what the MCP server does, and the version; both open their page of Settings.</summary>
         [AvaloniaTest]
         public void BottomRow_ShowsMcpAndVersion_AndOpensTheirSettings()

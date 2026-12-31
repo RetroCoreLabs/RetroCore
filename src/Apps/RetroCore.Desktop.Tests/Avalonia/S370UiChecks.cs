@@ -68,7 +68,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
             bool fps = S370UiSession.PumpUntil(() => ui.ViewModel.DisplayPanel.Panel.CurrentFps > 0 && !ui.ViewModel.MetricsText.Contains(" 0.0 fps", StringComparison.Ordinal), 10000);
             ui.Report.Measure("Status bar frame rate", "above 0.0 fps", ui.ViewModel.MetricsText, fps);
             Assert.That(fps, Is.True, "the status bar shows the panel's frame rate: " + ui.ViewModel.MetricsText);
-            Assert.That(ui.ViewModel.MetricsText, Does.Contain("full speed").And.Not.Contain(" / "), "a machine at host speed is not compared with a rated clock");
+            Assert.That(ui.ViewModel.SpeedText + ui.ViewModel.MetricsText, Does.StartWith("Full speed").And.Not.Contain(" / "), "a machine at host speed is not compared with a rated clock");
 
             // A notice takes the Display tab from the panel, and the panel comes back after it.
             Hosting.RetroCoreHost host = ui.Window.HostForTests;
