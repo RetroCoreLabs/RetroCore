@@ -14,7 +14,7 @@ namespace RetroCore.Machines.AppleII
     /// <list type="bullet">
     ///   <item><description><b>Device I/O</b> — 16 bytes at <c>$C080 + slot*16</c> (slot 1 = <c>$C090</c> … slot 7 = <c>$C0F0</c>), reached via <see cref="ReadIo"/> / <see cref="WriteIo"/> with <c>reg</c> = 0..15.</description></item>
     ///   <item><description><b>Slot ROM</b> — 256 bytes at <c>$Cn00</c> (slot 1 = <c>$C100</c> … slot 7 = <c>$C700</c>), exposed via <see cref="SlotRom"/>. The card's boot/firmware entry lives here.</description></item>
-    ///   <item><description><b>Expansion ROM</b> — the shared 2 KB window at <c>$C800-$CFFF</c>, exposed via <see cref="ExpansionRom"/>. The window belongs to whichever slot's ROM was last accessed, and is released by a read of <c>$CFFF</c>.</description></item>
+    ///   <item><description><b>Expansion ROM</b> — the shared 2 KB window at <c>$C800-$CFFF</c>, exposed via <see cref="ExpansionRom"/>. The window belongs to the card whose <c>$Cn00</c> page was last accessed, of those that have something there, and is released by a read of <c>$CFFF</c>.</description></item>
     /// </list>
     ///
     /// <para>A card with chips on it takes their clock, its place in the sound and the interrupt line from
@@ -88,6 +88,9 @@ namespace RetroCore.Machines.AppleII
         /// <param name="offset">The place in the page.</param>
         /// <param name="value">The byte.</param>
         void WriteSlotPage(byte offset, byte value) { }
+
+        /// <summary>Whether the card has something at <c>$C800-$CFFF</c>. One that has not leaves the window to the others.</summary>
+        bool HasExpansion => ExpansionRom != null;
 
         /// <summary>Reads <c>$C800-$CFFF</c> while the card has it. Reading there changes nothing on a card.</summary>
         /// <param name="offset">The place in the 2 KB.</param>

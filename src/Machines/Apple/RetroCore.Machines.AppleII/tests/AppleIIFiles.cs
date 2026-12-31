@@ -23,6 +23,9 @@ namespace RetroCore.Machines.AppleII.Tests
         /// <summary>ProDOS 2.4.1, sectors in DOS 3.3 order.</summary>
         public static string ProDosDisk => Path.Combine(Home, "Media", "Disks", "ProDOS_2_4_1.dsk");
 
+        /// <summary>CP/M 2.20B of the SoftCard.</summary>
+        public static string CpmDisk => Path.Combine(Home, "Media", "Disks", "SoftCard CP-M 2.20B 44K.dsk");
+
         private static string Home => RetroCorePaths.GetMachineHome(typeof(AppleIIPlusMachine));
 
         /// <summary>Where a ROM belongs, whether it is there or not.</summary>

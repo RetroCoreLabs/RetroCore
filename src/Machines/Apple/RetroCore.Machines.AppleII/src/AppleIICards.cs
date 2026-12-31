@@ -26,9 +26,11 @@ namespace RetroCore.Machines.AppleII
 
         public const string Clock = "clock";
 
-        public const string Values = Empty + "|" + Mockingboard + "|" + Mouse + "|" + Clock;
+        public const string SoftCard = "softcard";
+
+        public const string Values = Empty + "|" + Mockingboard + "|" + Mouse + "|" + Clock + "|" + SoftCard;
         public const string Labels = Empty + "=Empty|" + Mockingboard + "=Mockingboard A (sound)|" + Mouse + "=AppleMouse II (mouse)|"
-            + Clock + "=TimeMaster II H.O. (clock)";
+            + Clock + "=TimeMaster II H.O. (clock)|" + SoftCard + "=SoftCard (Z80 for CP/M)";
 
         // The Super Serial Card goes in slot 1 for a printer and slot 2 for a modem: its manual, page 6.
         public const string SerialValues = Values + "|" + SuperSerial;

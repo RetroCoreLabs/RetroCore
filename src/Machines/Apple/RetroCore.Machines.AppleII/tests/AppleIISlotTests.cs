@@ -97,6 +97,20 @@ namespace RetroCore.Machines.AppleII.Tests
             Assert.That(m.Bus.ReadMemory(0xC800), Is.EqualTo((byte)0x00));
         }
 
+        /// <summary>The switch of the window is on each card: a card without anything there, or an empty slot, leaves it.</summary>
+        [Test]
+        public void ExpansionRom_StaysWithItsCard_WhenACardWithoutOneIsUsed()
+        {
+            AppleIIPlusMachine m = new AppleIIPlusMachine();
+            FakeCard card = new FakeCard();
+            m.InstallCard(3, card);
+            m.InstallCard(4, new MockingboardCard());
+            m.Bus.ReadMemory(0xC300);
+            m.Bus.WriteMemory(0xC400, 0);
+            m.Bus.ReadMemory(0xC500);
+            Assert.That(m.Bus.ReadMemory(0xC800), Is.EqualTo(card.ExpansionRom![0]));
+        }
+
         [Test]
         public void InstalledCard_ResetByMachineReset()
         {

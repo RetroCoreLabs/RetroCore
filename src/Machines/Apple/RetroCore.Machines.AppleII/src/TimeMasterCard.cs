@@ -77,6 +77,9 @@ namespace RetroCore.Machines.AppleII
         /// <summary>None: see <see cref="ReadExpansion"/>.</summary>
         public byte[]? ExpansionRom => null;
 
+        /// <inheritdoc/>
+        public bool HasExpansion => true;
+
         // The time of the card: the machine's clock counts it, so a run repeats exactly.
         private DateTime Time => _start.AddTicks(_ticks * TimeSpan.TicksPerSecond / TicksPerSecond);
 

@@ -18,8 +18,8 @@ namespace RetroCore.Machines.AppleII
     /// IIe <c>INTCXROM</c> switch is not forcing internal firmware.
     ///
     /// <para><b>Expansion-ROM arbitration</b>: the shared 2 KB window at
-    /// <c>$C800-$CFFF</c> belongs to whichever slot's <c>$Cn00</c> ROM was last
-    /// accessed; a read of <c>$CFFF</c> releases it (so the next card can claim
+    /// <c>$C800-$CFFF</c> belongs to the card whose <c>$Cn00</c> page was last
+    /// accessed, of those that have something there; a read of <c>$CFFF</c> releases it (so the next card can claim
     /// it). This mirrors the real <c>$CFFF</c> "expansion ROM disable" soft
     /// switch.</para>
     /// </summary>
@@ -155,11 +155,16 @@ namespace RetroCore.Machines.AppleII
             else if (address != 0xCFFF) CardInSlot(_expansionSlot)?.WriteExpansion((int)(address - 0xC800), value);
         }
 
-        // $CFFF releases the shared window; touching a slot's own page claims it.
+        // $CFFF releases the shared window; touching a card's own page claims it. The switch is on the card, so an empty
+        // slot and a card that has nothing there change nothing: the SoftCard is switched while another card has the window.
         private void SelectExpansionRom(uint address)
         {
             if (address == 0xCFFF) ReleaseExpansionRom();
-            else if (address < 0xC800) _expansionSlot = (int)((address >> 8) & 0x07);
+            else if (address < 0xC800)
+            {
+                int slot = (int)((address >> 8) & 0x07);
+                if (CardInSlot(slot)?.HasExpansion == true) _expansionSlot = slot;
+            }
         }
 
         /// <summary>

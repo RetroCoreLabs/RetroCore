@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Cards for the slots, chosen with the options `slot1` to `slot5` and `slot7`. The first one is the Mockingboard A: two sound
   chips, left and right (`MockingboardTests`). A card can answer on its page `$Cn00` and at `$C800`, has a clock and the
   interrupt line.
+- The SoftCard: a Z80 that takes the bus from the 6502 and runs CP/M (`SoftCardTests`). The debugger sees both processors.
 - The TimeMaster II H.O. clock card: ProDOS writes date and time to the files it saves (`TimeMasterCardTests`).
 - The AppleMouse II card: the mouse of the computer moves the one of the Apple II (`MouseCardTests`).
 - The Apple II SCSI Card for slot 7: hard disk files that ProDOS starts from and writes to (`AppleIIScsiCardTests`).
@@ -43,6 +44,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- A card with nothing at `$C800`, or an empty slot, no longer takes that space away from the card that has it.
 - `appleii-original` can be the first board, revision 0 (option `board`): four colours in high resolution and coloured edges on text.
 - A write to an odd address of the language card (`$C081`, `$C083`) leaves its RAM open for writing, and the card of a ][+ starts open
   for writing, as a //e does.

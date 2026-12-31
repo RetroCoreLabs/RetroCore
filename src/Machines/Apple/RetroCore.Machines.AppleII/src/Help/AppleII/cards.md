@@ -109,6 +109,25 @@ machine.start appleiiplus --args "--slot3=videoterm"
 `PR#3` turns the 80 columns on. A reset (Ctrl with the reset key) goes back to the 40 columns. The window shows one of the two
 pictures, as the Soft Video Switch of Videx did: the card's text, or the computer's own while a program shows graphics.
 
+## SoftCard: CP/M
+
+Value `softcard`, for any slot; Microsoft suggests slot 4. On a //e not slot 3. The card is a Z80 processor and needs no ROM.
+While the Z80 runs, the 6502 of the computer stands still.
+
+Download `049_Microsoft_Softcard_Original_Master.dsk`, CP/M 2.20B, from the
+[Internet Archive](https://archive.org/details/riag_008_049_-_Microsoft_-_Softcard_-_Original_-_Master) into the floppy folder. Then:
+
+```
+machine.create appleiiplus --args "--slot4=softcard"
+machine.mount disk "049_Microsoft_Softcard_Original_Master.dsk"
+machine.run
+```
+
+CP/M starts from the floppy and shows `A>`. Type `DIR` for the list of files, `STAT` for the free space, and `MBASIC` for BASIC; `SYSTEM`
+leaves it. The picture has 40 columns on the ][, the ][+ and the J-Plus, and 80 columns on a //e or with a Videoterm in slot 3.
+
+Before you change the floppy, go to `A>`. After the change press Ctrl+C, or CP/M does not write on the new one.
+
 ## Apple II SCSI Card: hard disks
 
 Value `scsi`, for slot 7. It needs its ROM, `341-0437-A.bin` (16,384 bytes, MD5 `d260e5ea815f73c8b15155fa2ffb97c3`), in the ROM

@@ -105,6 +105,9 @@ namespace RetroCore.Machines.AppleII
         public byte[]? ExpansionRom => null;
 
         /// <inheritdoc/>
+        public bool HasExpansion => true;
+
+        /// <inheritdoc/>
         public void PlugIn(AppleIISlot slot)
         {
             _slot = slot;

@@ -76,7 +76,7 @@ namespace RetroCore.Machines.AppleII
         Repeatable = true, Kind = MachineOptionKind.PhoneBook, RequiresReset = false,
         ValueCheck = typeof(RetroCore.Abstractions.Machines.Console.ModemPhoneBookEntryCheck), Description = Base.Console.ModemPhoneBookOptions.Help)]
     public abstract class AppleIIMachine : MachineBase, IGraphicsMachine, IInputMachine, IVirtualKeyboardMachine, IAudioMachine, IConfigurableMachine, IScreenTextMachine,
-        IConsoleHost, IPrinterMachine, IPrinterPortMachine, IPluggablePointerMachine, IDisposable
+        IConsoleHost, IPrinterMachine, IPrinterPortMachine, IPluggablePointerMachine, IMultiCpuDebugMachine, IDisposable
     {
         private const int AudioSampleRate = 44100;
         private const string MonitorArg = "--" + AppleIIMonitor.Option + "=";
@@ -94,6 +94,9 @@ namespace RetroCore.Machines.AppleII
         private readonly AppleIISpeaker _speaker;
         private readonly AppleCassette _cassette;
         private readonly AppleIISlotManager _slots;
+        private readonly AppleIISlot[] _slotLines;
+        private IAppleIIProcessor[] _cardProcessors = Array.Empty<IAppleIIProcessor>();
+        private IAppleIIProcessor? _busMaster;      // the card that runs instead of the 6502; null: the 6502 runs
         private readonly SoundMixer _mixer;
         private readonly AppleIISerialPorts _serialPorts;
         private readonly SoftVideoSwitch _videoSwitch;
@@ -164,7 +167,7 @@ namespace RetroCore.Machines.AppleII
         public void InstallCard(int slot, IAppleIICard card)
         {
             _slots.Install(slot, card);
-            FindVideoCard();
+            CardsChanged();
         }
 
         /// <summary>Whether there is an AppleMouse II card in a slot.</summary>
@@ -183,7 +186,55 @@ namespace RetroCore.Machines.AppleII
             for (int slot = 1; slot <= 7; slot++) (_slots.CardInSlot(slot) as MouseCard)?.Move(deltaX, deltaY, button1);
         }
 
-        private void FindVideoCard() => _videoSwitch.Card = _slots.CardInSlot(3) as VideotermCard;
+        // The machine itself looks at two kinds of cards: one with a picture and one with a processor.
+        private void CardsChanged()
+        {
+            _videoSwitch.Card = _slots.CardInSlot(3) as VideotermCard;
+
+            List<IAppleIIProcessor> processors = new List<IAppleIIProcessor>();
+            for (int slot = 1; slot <= 7; slot++)
+            {
+                if (_slots.CardInSlot(slot) is IAppleIIProcessor processor) processors.Add(processor);
+            }
+            _cardProcessors = processors.ToArray();
+        }
+
+        // A card has taken the bus or given it back. Of two cards that want it the one in the lower slot has it.
+        private void FindBusMaster()
+        {
+            _busMaster = null;
+            for (int i = 0; i < _slotLines.Length && _busMaster == null; i++) _busMaster = _slotLines[i].BusMaster;
+        }
+
+        /// <summary>The 6502, and the processor of each card that has one.</summary>
+        /// <returns>The processors; the 6502 is the first.</returns>
+        public IReadOnlyList<DebuggableCpu> GetDebuggableCpus()
+        {
+            List<DebuggableCpu> cpus = new List<DebuggableCpu>(1 + _cardProcessors.Length)
+            {
+                new DebuggableCpu("6502", _cpu, true, AppleIIClock.CpuHz),
+            };
+            for (int i = 0; i < _cardProcessors.Length; i++)
+            {
+                IAppleIIProcessor processor = _cardProcessors[i];
+                string name = i == 0 ? processor.CpuName : processor.CpuName + "-" + (i + 1);
+                cpus.Add(new DebuggableCpu(name, processor.Cpu, false, processor.Cpu.ClockSpeed));
+            }
+            return cpus;
+        }
+
+        /// <inheritdoc/>
+        public override bool IsCpuAtDebugStop => base.IsCpuAtDebugStop || StoppedCardCpu() != null;
+
+        // The processor of a card that a debugger or an error has stopped, whether it has the bus or not.
+        private CpuBase? StoppedCardCpu()
+        {
+            for (int i = 0; i < _cardProcessors.Length; i++)
+            {
+                if (_cardProcessors[i].Cpu.StopMode != StopMode.NONE) return _cardProcessors[i].Cpu;
+            }
+            return null;
+        }
 
         private DiskIICard? _diskII;
 
@@ -654,14 +705,14 @@ namespace RetroCore.Machines.AppleII
 
             // Peripheral-slot bus: device I/O ($C090-$C0FF) routes via the soft
             // switches; slot/expansion ROM ($C100-$CFFF) via the memory map.
-            AppleIISlot[] slots = new AppleIISlot[7];
+            _slotLines = new AppleIISlot[7];
             SharedInterruptLine irq = new SharedInterruptLine(_cpu, IrqType.IRQ);
-            for (int i = 0; i < slots.Length; i++)
+            for (int i = 0; i < _slotLines.Length; i++)
             {
-                slots[i] = new AppleIISlot(i + 1, this, _mixer, ReadClock);
-                irq.Connect(slots[i].IrqLine);
+                _slotLines[i] = new AppleIISlot(i + 1, this, _mixer, ReadClock, FindBusMaster);
+                irq.Connect(_slotLines[i].IrqLine);
             }
-            _slots = new AppleIISlotManager(slots);
+            _slots = new AppleIISlotManager(_slotLines);
             _serialPorts = new AppleIISerialPorts(CharacterDevices, RefreshConsolePorts);
             _softSwitches.SlotManager = _slots;
             _memory.SlotManager = _slots;
@@ -948,6 +999,8 @@ namespace RetroCore.Machines.AppleII
                     return new MouseCard(FindCardRom("AppleMouse II", s_mouseRom, MouseCard.RomSize));
                 case AppleIICards.Clock:
                     return new TimeMasterCard(FindCardRom("TimeMaster II H.O.", s_clockRom, TimeMasterCard.RomSize));
+                case AppleIICards.SoftCard:
+                    return new SoftCard();
                 case AppleIICards.SuperSerial when slot <= 2:
                     return new SuperSerialCard(FindCardRom("Super Serial Card", s_superSerialRom, SuperSerialCard.RomSize), _serialPorts);
                 case AppleIICards.Scsi when slot == 7:
@@ -974,7 +1027,7 @@ namespace RetroCore.Machines.AppleII
             if (_slots.CardInSlot(slot)?.Name == card?.Name) return false;
             if (card == null) _slots.Remove(slot);
             else _slots.Install(slot, card);
-            FindVideoCard();
+            CardsChanged();
             return true;
         }
 
@@ -1133,7 +1186,7 @@ namespace RetroCore.Machines.AppleII
         }
 
         /// <summary>
-        /// Run up to <paramref name="maxInstructions"/> 6502 instructions. Bails early
+        /// Run up to <paramref name="maxInstructions"/> instructions, of the 6502 or of the card that has the bus. Bails early
         /// when <see cref="MachineBase.Stop"/> is requested or when the CPU enters
         /// <see cref="StopMode.STOP"/> (JAM opcode) / <see cref="StopMode.HALT"/> /
         /// <see cref="StopMode.CRASHED"/> / <see cref="StopMode.PAUSED"/> (a breakpoint). A CPU that waits for an
@@ -1158,20 +1211,38 @@ namespace RetroCore.Machines.AppleII
                     int batch = Math.Min(1024, maxInstructions - (int)executed);
                     for (int i = 0; i < batch; i++)
                     {
-                        int cycles = _cpu.ExecuteOne();
+                        int cycles;
+                        IAppleIIProcessor? master = _busMaster;
+                        if (master == null)
+                        {
+                            cycles = _cpu.ExecuteOne();     // it moves the scheduler itself, at each access
+                        }
+                        else
+                        {
+                            cycles = master.ExecuteOne();
+                            DeviceScheduler!.ProcessTicks(cycles);
+                        }
+
                         // The debugger stops the CPU; a JAM instruction sets the CPU's own state.
                         StopMode mode = _cpu.StopMode | (_cpu.Registers.State.stopMode & ~StopMode.WAIT);
+                        CpuBase stopped = _cpu;
+                        if (_cardProcessors.Length != 0 && StoppedCardCpu() is CpuBase cardCpu)
+                        {
+                            // Also one that waits for the bus: the debugger that stopped it wants the machine to stand still.
+                            mode |= cardCpu.StopMode;
+                            stopped = cardCpu;
+                        }
                         _speedLimiter.Add(cycles);
                         if ((mode & StopMode.PAUSED) != 0)
                         {
-                            EnterStoppedByCpu(StopMode.PAUSED, _cpu.LastStopReason);
+                            EnterStoppedByCpu(StopMode.PAUSED, stopped.LastStopReason);
                             return executed;
                         }
 
                         executed++;
                         if (mode != StopMode.NONE)
                         {
-                            EnterStoppedByCpu(mode, _cpu.LastStopReason);
+                            EnterStoppedByCpu(mode, stopped.LastStopReason);
                             return executed;
                         }
                     }
