@@ -208,7 +208,9 @@ namespace RetroCore.Machines.AppleII.Tests
                 for (int k = 0; k < section.Keys.Count; k++)
                 {
                     KeyDefinition key = section.Keys[k];
-                    if (key.Legends.Count == 0 || key.Legends[0].Text != "RESET") continue;
+                    // The key of the //e is printed "Reset", that of the ][+ "RESET".
+                    if (key.Legends.Count == 0
+                        || !string.Equals(key.Legends[0].Text, "RESET", System.StringComparison.OrdinalIgnoreCase)) continue;
                     Assert.That(key.Outputs.Count, Is.EqualTo(1));
                     Assert.That(key.Outputs[0].Key, Is.EqualTo(HostKey.Pause));
                     return;
