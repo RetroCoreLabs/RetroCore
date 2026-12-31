@@ -11,7 +11,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Microcode.ND500UC.Tests
 {
     /// <summary>
-    /// Addresses, index checks, chains, block moves, the flag and the special registers against ND-05.009.4, 15.1, 15.4 to 15.12, 16.3, 16.7 and 16.8. The answers are worked out by hand
+    /// Addresses, index checks, chains, block moves, the flag and the special registers against ND-05.009.4, 15.1, 15.4 to 15.12 and chapter 16. The answers are worked out by hand
     /// and not taken from either processor.
     /// </summary>
     [TestFixture]
@@ -34,10 +34,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// The bytes of the instructions.
         /// </param>
         /// <param name="registers">
-        /// The first three registers. The floating registers hold the same bits.
+        /// The first three registers. The upper halves of the floating registers hold the same bits, and the lower half of the second has the bits of the third.
         /// </param>
         /// <param name="kind">
-        /// The register of the result: I integer and F floating.
+        /// The register of the result: I integer, F the upper half of a floating register and E the lower half.
         /// </param>
         /// <param name="result">
         /// The first register afterwards.
@@ -176,12 +176,36 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [TestCase("THA := and THA =:", "FD CA D1 FD CB D0", new uint[] { 0x11111111, 0x1234, 0x0 }, 'I', 0x1234u, 0x2222u, 0x6000u, "", 2)]
         [TestCase("THA := and THA =:", "FD CA D1 FD CB D0", new uint[] { 0x11111111, 0x80000000, 0x0 }, 'I', 0x80000000u, 0x2222u, 0x6000u, "S", 2)]
         [TestCase("P =:", "FD 62 D0", new uint[] { 0x11111111, 0x0, 0x0 }, 'I', 0x5000u, 0x2222u, 0x6000u, "", 1)]
+        [TestCase("A1 := of a register", "FE 30 D1", new uint[] { 0x11111111, 0x0, 0x0 }, 'F', 0x0u, 0x2222u, 0x6000u, "Z", 1)]
+        [TestCase("E1 := of a register", "FE 34 D1", new uint[] { 0x11111111, 0x0, 0x0 }, 'E', 0x0u, 0x2222u, 0x6000u, "Z", 1)]
+        [TestCase("A2 =: into a register", "FE 39 D0", new uint[] { 0x11111111, 0x0, 0x0 }, 'I', 0x0u, 0x2222u, 0x6000u, "Z", 1)]
+        [TestCase("E2 =: into a register", "FE 3D D0", new uint[] { 0x11111111, 0x7777, 0x0 }, 'I', 0x0u, 0x2222u, 0x6000u, "Z", 1)]
+        [TestCase("A1 := of a register", "FE 30 D1", new uint[] { 0x11111111, 0x1234, 0x0 }, 'F', 0x1234u, 0x2222u, 0x6000u, "", 1)]
+        [TestCase("E1 := of a register", "FE 34 D1", new uint[] { 0x11111111, 0x1234, 0x0 }, 'E', 0x1234u, 0x2222u, 0x6000u, "", 1)]
+        [TestCase("A2 =: into a register", "FE 39 D0", new uint[] { 0x11111111, 0x1234, 0x0 }, 'I', 0x1234u, 0x2222u, 0x6000u, "", 1)]
+        [TestCase("E2 =: into a register", "FE 3D D0", new uint[] { 0x11111111, 0x7777, 0x1234 }, 'I', 0x1234u, 0x2222u, 0x6000u, "", 1)]
+        [TestCase("A1 := of a register", "FE 30 D1", new uint[] { 0x11111111, 0x80000001, 0x0 }, 'F', 0x80000001u, 0x2222u, 0x6000u, "S", 1)]
+        [TestCase("E1 := of a register", "FE 34 D1", new uint[] { 0x11111111, 0x80000001, 0x0 }, 'E', 0x80000001u, 0x2222u, 0x6000u, "S", 1)]
+        [TestCase("A2 =: into a register", "FE 39 D0", new uint[] { 0x11111111, 0x80000001, 0x0 }, 'I', 0x80000001u, 0x2222u, 0x6000u, "S", 1)]
+        [TestCase("E2 =: into a register", "FE 3D D0", new uint[] { 0x11111111, 0x7777, 0x80000001 }, 'I', 0x80000001u, 0x2222u, 0x6000u, "S", 1)]
+        [TestCase("BI RDUS", "FE A0 C1 1B", new uint[] { 0xFFFFFFFF, 0x0, 0x0 }, 'I', 0x1u, 0x2222u, 0x6000u, "", 1)]
+        [TestCase("BI RDUS", "FE A0 46", new uint[] { 0xFFFFFFFF, 0x0, 0x0 }, 'I', 0x0u, 0x2222u, 0x6000u, "Z", 1)]
+        [TestCase("BY RDUS", "FE A4 46", new uint[] { 0xFFFFFFFF, 0x0, 0x0 }, 'I', 0x80u, 0x2222u, 0x6000u, "S", 1)]
+        [TestCase("BY RDUS", "FE A4 45", new uint[] { 0xFFFFFFFF, 0x0, 0x0 }, 'I', 0x0u, 0x2222u, 0x6000u, "Z", 1)]
+        [TestCase("BY RDUS", "FE A4 C1 1B", new uint[] { 0xFFFFFFFF, 0x0, 0x0 }, 'I', 0x1u, 0x2222u, 0x6000u, "", 1)]
+        [TestCase("H RDUS", "FE A8 46", new uint[] { 0xFFFFFFFF, 0x0, 0x0 }, 'I', 0x80FFu, 0x2222u, 0x6000u, "S", 1)]
+        [TestCase("H RDUS", "FE A8 45", new uint[] { 0xFFFFFFFF, 0x0, 0x0 }, 'I', 0x0u, 0x2222u, 0x6000u, "Z", 1)]
+        [TestCase("H RDUS", "FE A8 C1 16", new uint[] { 0xFFFFFFFF, 0x0, 0x0 }, 'I', 0x6100u, 0x2222u, 0x6000u, "", 1)]
+        [TestCase("W RDUS", "FE AC 46", new uint[] { 0xFFFFFFFF, 0x0, 0x0 }, 'I', 0x80FF8001u, 0x2222u, 0x6000u, "S", 1)]
+        [TestCase("W RDUS", "FE AC 45", new uint[] { 0xFFFFFFFF, 0x0, 0x0 }, 'I', 0x6100u, 0x2222u, 0x6000u, "", 1)]
+        [TestCase("W RDUS", "FE AC 47", new uint[] { 0xFFFFFFFF, 0x0, 0x0 }, 'I', 0x0u, 0x2222u, 0x6000u, "Z", 1)]
         public void Result(string name, string code, uint[] registers, char kind, uint result, uint record, uint local, string flags, int instructions)
         {
             byte[] bytes = Convert.FromHexString(code.Replace(" ", ""));
             OracleRunner.MemCell[] memory =
             [
                 new OracleRunner.MemCell(Base + 0x14, 4, 0x6100), new OracleRunner.MemCell(0x6104, 4, 0x6200), new OracleRunner.MemCell(0x6204, 4, 0),
+                new OracleRunner.MemCell(Base + 0x18, 4, 0x80FF8001), new OracleRunner.MemCell(Base + 0x1C, 4, 0),
             ];
             bool namesK = name.Contains("IND", StringComparison.Ordinal);
             string expected = $"{result:X8} {record:X} {local:X} {flags}";
@@ -190,6 +214,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 OracleState seed = Seed(status, namesK ? status : 0);
                 registers.CopyTo(seed.X, 0);
                 registers.CopyTo(seed.A, 0);
+                seed.E[1] = registers[2];
                 OracleState micro = OracleRunner.RunMicroOnly(bytes, seed, memory, null, out _, instructions, budgetOverride: 5000);
                 OracleState ordinary = OracleRunner.RunFunctionalOnly(bytes, seed, memory, null, out _, instructions);
                 Assert.Multiple(() =>
@@ -279,7 +304,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
-        /// Instructions that leave the data status bits as they are.
+        /// Instructions that leave the data status bits as they are. Privileged instructions are allowed.
         /// </summary>
         /// <param name="name">
         /// The name of the instruction, for the report.
@@ -290,18 +315,27 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// <param name="k">
         /// K afterwards, or -1 when it stays as it was.
         /// </param>
+        [TestCase("SOLO and TUTTI", "FE 00 FE 01", -1)]
+        [TestCase("PCC", "FF 14", -1)]
+        [TestCase("DCC", "FF 15", -1)]
+        [TestCase("DMON", "FF 16", -1)]
+        [TestCase("CPGU", "FF 1A", -1)]
+        [TestCase("CWIP", "FF 1B", -1)]
+        [TestCase("PCTSB", "FF 1C", -1)]
+        [TestCase("DCTSB", "FF 1D", -1)]
         [TestCase("NOOP", "03", -1)]
         [TestCase("SETK", "FE 02", 1)]
         [TestCase("CLRK", "FE 03", 0)]
         public void Flag(string name, string code, int k)
         {
             byte[] bytes = Convert.FromHexString(code.Replace(" ", ""));
+            int instructions = name.Contains(" and ", StringComparison.Ordinal) ? 2 : 1;
             for (int status = 0; status < 2; status++)
             {
                 string expected = ((k < 0 ? status : k) != 0 ? "K" : "") + (status != 0 ? "ZCSO" : "");
                 OracleState seed = Seed(status, status);
-                Assert.That(Flags(OracleRunner.RunMicroOnly(bytes, seed, null, null, out _)), Is.EqualTo(expected), $"{name} on the microcode");
-                Assert.That(Flags(OracleRunner.RunFunctionalOnly(bytes, seed, null, null, out _)), Is.EqualTo(expected), $"{name} on the ordinary processor");
+                Assert.That(Flags(OracleRunner.RunMicroOnly(bytes, seed, null, null, out _, instructions, privileged: true, budgetOverride: 200000)), Is.EqualTo(expected), $"{name} on the microcode");
+                Assert.That(Flags(OracleRunner.RunFunctionalOnly(bytes, seed, null, null, out _, instructions, privileged: true)), Is.EqualTo(expected), $"{name} on the ordinary processor");
             }
         }
 
@@ -316,7 +350,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             return seed;
         }
 
-        private static string Text(OracleState end, char kind) => $"{(kind == 'I' ? end.X[0] : end.A[0]):X8} {end.R:X} {end.B:X} {Flags(end)}";
+        private static string Text(OracleState end, char kind) => $"{(kind == 'I' ? end.X[0] : kind == 'F' ? end.A[0] : end.E[0]):X8} {end.R:X} {end.B:X} {Flags(end)}";
 
         private static string Flags(OracleState end)
             => (end.K != 0 ? "K" : "") + (end.Zro != 0 ? "Z" : "") + (end.Cry != 0 ? "C" : "") + (end.Sgn != 0 ? "S" : "") + (end.Ovfl != 0 ? "O" : "");

@@ -477,12 +477,15 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// <param name="memCheck">Cells read back after the run.</param>
         /// <param name="memVals">The read-back values.</param>
         /// <param name="functionalInstructions">Macro instructions to execute.</param>
+        /// <param name="privileged">
+        /// Whether privileged instructions are allowed.
+        /// </param>
         /// <returns>The final architectural state.</returns>
         public static OracleState RunFunctionalOnly(byte[] code, OracleState seed,
             MemCell[]? memSeed, MemCell[]? memCheck, out uint[] memVals,
-            int functionalInstructions = 1)
+            int functionalInstructions = 1, bool privileged = false)
         {
-            return RunFunctional(code, seed, memSeed, memCheck, null, true, functionalInstructions, out memVals);
+            return RunFunctional(code, seed, memSeed, memCheck, null, true, functionalInstructions, out memVals, privileged);
         }
 
         /// <summary>
