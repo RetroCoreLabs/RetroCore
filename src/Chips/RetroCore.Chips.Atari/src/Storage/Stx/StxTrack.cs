@@ -10,16 +10,11 @@ using System;
 namespace RetroCore.Chips.Atari.Storage.Stx
 {
     /// <summary>
-    /// One track inside a PASTI (<c>.stx</c>) image: its physical location, its sectors,
-    /// and the optional raw track image (the exact MFM byte stream a Read Track command
-    /// would return).
+    /// One side of one track of a Pasti (<c>.stx</c>) image: its sectors and, when the image has it, all that the
+    /// disk controller's Read Track command gives.
     /// </summary>
     /// <remarks>
-    /// A track can hold zero sectors (an empty / unformatted track, or a track that only
-    /// carries a raw image), a set of "simple" 512-byte sectors with synthesised address
-    /// fields, or a set of fully-described sectors (each with its own address field, data,
-    /// fuzzy mask and FDC status). The track image, when present, is what reproduces
-    /// protections that read the raw track between/around the normal sectors.
+    /// J.-L. Guérin, "Pasti File Documentation" V0.5, section 2.2.
     /// </remarks>
     public sealed class StxTrack
     {
@@ -27,62 +22,65 @@ namespace RetroCore.Chips.Atari.Storage.Stx
         private readonly byte[]? _trackImage;
 
         /// <summary>
-        /// Create a parsed track.
+        /// Makes a track.
         /// </summary>
-        /// <param name="trackNumber">Physical track number (0-based).</param>
-        /// <param name="side">Head side (0 or 1).</param>
-        /// <param name="mfmSize">Number of MFM bytes in the track (from the track header).</param>
-        /// <param name="recordType">Record-type byte (unused by the format, preserved for fidelity).</param>
-        /// <param name="sectors">The track's sectors (possibly empty).</param>
-        /// <param name="trackImage">The raw track image, or <see langword="null"/> when the track has none.</param>
-        public StxTrack(int trackNumber, int side, ushort mfmSize, byte recordType,
-            StxSector[] sectors, byte[]? trackImage)
+        /// <param name="trackNumber">Track, 0 to 127.</param>
+        /// <param name="side">Side, 0 or 1.</param>
+        /// <param name="mfmSize">The length field of the track descriptor.</param>
+        /// <param name="recordType">The type field of the track descriptor.</param>
+        /// <param name="sectors">The sectors in the order of the file.</param>
+        /// <param name="trackImage">The bytes of a Read Track command, or null when the file has none.</param>
+        public StxTrack(int trackNumber, int side, ushort mfmSize, byte recordType, StxSector[] sectors, byte[]? trackImage)
         {
+            ArgumentNullException.ThrowIfNull(sectors);
             TrackNumber = trackNumber;
             Side = side;
             MfmSize = mfmSize;
             RecordType = recordType;
-            _sectors = sectors ?? Array.Empty<StxSector>();
+            _sectors = sectors;
             _trackImage = trackImage;
         }
 
-        /// <summary>Physical track number (0-based).</summary>
+        /// <summary>The track the head stands on, 0 to 127.</summary>
         public int TrackNumber { get; }
 
-        /// <summary>Head side (0 or 1).</summary>
+        /// <summary>The side, 0 or 1.</summary>
         public int Side { get; }
 
-        /// <summary>Number of MFM bytes in this track (track-header field; bits when the track is "simple").</summary>
+        /// <summary>
+        /// The length field of the track descriptor, usually about 6250 bytes. The length of
+        /// <see cref="TrackImage"/> may differ, and counts for Read Track (section 2.2.4.1.2).
+        /// </summary>
         public ushort MfmSize { get; }
 
-        /// <summary>Record-type byte from the track header (unused by the format).</summary>
+        /// <summary>
+        /// The type field of the track descriptor. Guérin calls it unused; Putnik gives 0 for a track image read
+        /// by a WD1772 and CCh for one read by the Discovery Cartridge.
+        /// </summary>
         public byte RecordType { get; }
 
-        /// <summary>Number of sectors in this track.</summary>
+        /// <summary>Number of sectors; 0 for a track that is empty or not formatted.</summary>
         public int SectorCount => _sectors.Length;
 
-        /// <summary><see langword="true"/> when this track carries a raw track image (Read Track data).</summary>
+        /// <summary>The file has the bytes of a Read Track command for this track.</summary>
         public bool HasTrackImage => _trackImage != null;
 
         /// <summary>
-        /// The raw track image — the exact byte stream a Read Track command returns — or an
-        /// empty span when the track has none.
+        /// What Read Track gives from one index pulse to the next, without the header in front of it in the file.
+        /// Empty when the file has none.
         /// </summary>
-        public ReadOnlySpan<byte> TrackImage => _trackImage is null ? ReadOnlySpan<byte>.Empty : _trackImage;
+        public ReadOnlySpan<byte> TrackImage => _trackImage;
 
-        /// <summary>
-        /// The sector at the given index within this track block.
-        /// </summary>
-        /// <param name="index">Zero-based sector index (0..<see cref="SectorCount"/>-1).</param>
-        /// <returns>The sector at <paramref name="index"/>.</returns>
+        /// <summary>A sector by its place in the file.</summary>
+        /// <param name="index">0 to <see cref="SectorCount"/> - 1.</param>
+        /// <returns>The sector.</returns>
         public StxSector this[int index] => _sectors[index];
 
         /// <summary>
-        /// Find the first sector in this track whose address field carries the given sector
-        /// number, or <see langword="null"/> when there is none.
+        /// Finds a sector by the number in its address field.
         /// </summary>
-        /// <param name="idSector">The address-field sector number to match.</param>
-        /// <returns>The matching <see cref="StxSector"/>, or <see langword="null"/>.</returns>
+        /// <param name="idSector">The sector number.</param>
+        /// <returns>The first one in the file with this number, or null. A track may have several.</returns>
         public StxSector? FindSectorById(int idSector)
         {
             for (int i = 0; i < _sectors.Length; i++)
