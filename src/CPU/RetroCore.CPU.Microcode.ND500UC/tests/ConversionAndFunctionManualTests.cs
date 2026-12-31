@@ -199,6 +199,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [TestCase("D PSUM", "FD 08 D1 02", new uint[] { 0x40800000, 0x0, 0x40A00000, 0x0 }, 'D', new uint[] { 0x41000000, 0x0 }, "")]
         [TestCase("D PSUM", "FD 08 D1 01", new uint[] { 0xC0400000, 0x0, 0x40400000, 0x0 }, 'D', new uint[] { 0x0, 0x0 }, "Z")]
         [TestCase("D PSUM", "FD 08 D1 01", new uint[] { 0xC0800000, 0x0, 0x40400000, 0x0 }, 'D', new uint[] { 0xC0400000, 0x0 }, "S")]
+        [TestCase("D MULAD", "FC F4 D1 01", new uint[] { 0x40400000, 0x2, 0x40400000, 0x0 }, 'D', new uint[] { 0x40800000, 0x1 }, "")]
+        [TestCase("D PSUM", "FD 08 D0 D1", new uint[] { 0x3FF00000, 0x89ABCDEF, 0x40D22345, 0x89ACCDEF }, 'D', new uint[] { 0x4095DEDD, 0x4204ADA1 }, "")]
         [TestCase("F AXI", "FC C0 D1 03", new uint[] { 0x11223344, 0x0, 0x40800000, 0x0 }, 'F', new uint[] { 0x41000000, 0x0 }, "")]
         [TestCase("F AXI", "FC C0 D1 00", new uint[] { 0x11223344, 0x0, 0x40800000, 0x0 }, 'F', new uint[] { 0x40400000, 0x0 }, "")]
         [TestCase("F AXI", "FC C0 D1 3F", new uint[] { 0x11223344, 0x0, 0x40800000, 0x0 }, 'F', new uint[] { 0x40000000, 0x0 }, "")]
