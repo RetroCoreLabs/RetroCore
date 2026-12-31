@@ -151,6 +151,22 @@ Kickstart 3.0 (39.106), 3.1 (40.68 and 40.70) and 3.1.4 for the A4000 are known 
 
 A folder of the host can be a disk, and the [screen modes](#screen-modes) are the same, as on the Amiga 1200.
 
+### Unix
+
+Amiga Unix (System V Release 4) starts from the IDE port with the ready disk "68030, IDE" of
+[amigaux.org](https://amigaux.org/), version 1.1.6. It needs the MMU and the floating point chip:
+
+```
+--cpu=68030 --fpu=68882
+```
+
+- Seen running with Kickstart 3.1 and 16 MB, and with Kickstart 3.1.4 and 8 MB.
+- Unix writes to its disk. Halt it with `init 0` before the machine is switched off, as on the real one.
+- The first start asks some questions and then works for a long time before it shows the login.
+- On an Amiga 1200 with the Blizzard 1230 IV its loader stops with "no fast memory below 0x40000000": the memory of that
+  card is above. The makers list the card as not supported.
+- Commodore's own Amiga Unix was made for the Amiga 3000 and has not been started here.
+
 Not there: high density floppies (the drive reads 880 KB disks) and Zorro III cards. The burst and
 page modes of RAMSEY are not counted: each long from the fast memory takes the five clocks of its plain cycle. How long
 the processor waits for the chip memory and the ROM is an assumption. No source for it was found.
