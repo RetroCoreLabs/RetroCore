@@ -241,6 +241,60 @@ namespace RetroCore.Chips.Sun.Tests
         }
 
         [Test]
+        public void SecondStoreToAPage_DoesNotReadTheTablesAgain()
+        {
+            BuildThreeLevelTree(Pte(Frame, acc: 1));
+            Srmmu mmu = NewMmu();
+            mmu.TlbEnabled = true;
+            int reads = 0;
+            mmu.PhysicalReadUInt32 = pa => { reads++; return Read(pa); };
+
+            Assert.That(mmu.Translate(Va, AccessKind.Read, 0x0B, out _, out _, out _), Is.True);
+            Assert.That(Read(L3Table) & 0x60u, Is.EqualTo(0x20u), "a read sets R only");
+            reads = 0;
+            Assert.That(mmu.Translate(Va, AccessKind.Write, 0x0B, out _, out _, out _), Is.True);
+            Assert.That(reads, Is.EqualTo(4), "the first store walks: context table, L1, L2, L3");
+            Assert.That(Read(L3Table) & 0x60u, Is.EqualTo(0x60u), "H.7: a successful write also sets M");
+            reads = 0;
+            Assert.That(mmu.Translate(Va + 4, AccessKind.Write, 0x0B, out uint pa2, out _, out _), Is.True);
+
+            Assert.That(pa2, Is.EqualTo(Frame | (Va + 4)));
+            Assert.That(reads, Is.EqualTo(0), "M is set already: nothing to do in the tables");
+        }
+
+        [Test]
+        public void StoreAfterSoftwareClearedM_SetsItAgain()
+        {
+            uint pte = Pte(Frame, acc: 1);
+            BuildThreeLevelTree(pte);
+            Srmmu mmu = NewMmu();
+            mmu.TlbEnabled = true;
+            Assert.That(mmu.Translate(Va, AccessKind.Write, 0x0B, out _, out _, out _), Is.True);
+
+            // The program clears R and M in memory; the bus tells the MMU of the write.
+            Write(L3Table, pte);
+            mmu.OnBusWrite(L3Table, 0, 0, isWrite: true, "RAM", default);
+            Assert.That(mmu.Translate(Va, AccessKind.Write, 0x0B, out _, out _, out _), Is.True);
+
+            Assert.That(Read(L3Table) & 0x60u, Is.EqualTo(0x60u));
+        }
+
+        [Test]
+        public void StoreToARememberedPage_IsCheckedAgainstTheAccessType()
+        {
+            // ACC 5: user read only, supervisor read and write (H.3.3).
+            BuildThreeLevelTree(Pte(Frame, acc: 5));
+            Srmmu mmu = NewMmu();
+            mmu.TlbEnabled = true;
+            Assert.That(mmu.Translate(Va, AccessKind.Write, 0x0B, out _, out _, out _), Is.True, "a supervisor store");
+
+            bool ok = mmu.Translate(Va, AccessKind.Write, 0x0A, out _, out _, out _);
+
+            Assert.That(ok, Is.False, "a user store must fault although the page is remembered as written");
+            Assert.That(mmu.FaultStatus, Is.EqualTo(Fsr(level: 3, at: 4, ft: 2)));
+        }
+
+        [Test]
         public void TestAddressAndTranslateAtContext_DoNotTouchTheFaultRegisters()
         {
             BuildThreeLevelTree(Pte(Frame, acc: 0));
