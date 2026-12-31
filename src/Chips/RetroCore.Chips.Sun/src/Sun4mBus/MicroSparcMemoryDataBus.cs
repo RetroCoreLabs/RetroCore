@@ -32,7 +32,8 @@ namespace RetroCore.Chips.Sun.Sun4mBus
     /// </remarks>
     public sealed class MicroSparcMemoryDataBus
     {
-        private readonly byte[] _lanes = new byte[LaneCount];
+        // The eight lanes as one doubleword, lane 0 in the high byte.
+        private ulong _lanes;
 
         // Bit n set: lane n is known.
         private byte _known;
@@ -64,10 +65,7 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         /// </summary>
         public void Reset()
         {
-            for (int i = 0; i < LaneCount; i++)
-            {
-                _lanes[i] = 0;
-            }
+            _lanes = 0;
             _known = 0;
         }
 
@@ -83,23 +81,24 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         public void Drive(uint physicalAddress, byte value)
         {
             int lane = (int)(physicalAddress & (LaneCount - 1));
-            _lanes[lane] = value;
+            int shift = 8 * (LaneCount - 1 - lane);
+            _lanes = (_lanes & ~(0xFFul << shift)) | ((ulong)value << shift);
             _known |= (byte)(1 << lane);
         }
 
         /// <summary>
         /// Records the eight bytes of one doubleword carried on all eight lanes.
         /// </summary>
-        /// <param name="bytes">
-        /// The eight bytes, lane 0 (PA bits 2:0 = 0) first.
+        /// <param name="value">
+        /// The eight bytes; the high one is lane 0 (PA bits 2:0 = 0).
         /// </param>
         /// <remarks>
         /// The same as eight calls of <see cref="Drive"/>, one per lane, for an 8-byte read or a
         /// cache fill doubleword.
         /// </remarks>
-        public void DriveDoubleword(ReadOnlySpan<byte> bytes)
+        public void DriveDoubleword(ulong value)
         {
-            bytes.Slice(0, LaneCount).CopyTo(_lanes);
+            _lanes = value;
             _known = AllLanes;
         }
 
@@ -109,17 +108,17 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         /// <param name="physicalAddress">
         /// An address in the word; bit 2 picks its four lanes.
         /// </param>
-        /// <param name="bytes">
-        /// The word's four bytes, lowest address first.
+        /// <param name="value">
+        /// The word; its high byte has the lowest address.
         /// </param>
         /// <remarks>
         /// The same as four calls of <see cref="Drive"/> and one of <see cref="ForgetOtherWord"/>.
         /// </remarks>
-        public void DriveOnlyWord(uint physicalAddress, ReadOnlySpan<byte> bytes)
+        public void DriveOnlyWord(uint physicalAddress, uint value)
         {
-            int first = (int)(physicalAddress & 4u);
-            bytes.Slice(0, 4).CopyTo(_lanes.AsSpan(first, 4));
-            _known = (byte)(0x0F << first);
+            // The word on both halves. The lanes of the other one are unknown, so what they hold is never read as a byte.
+            _lanes = ((ulong)value << 32) | value;
+            _known = (byte)(0x0F << (int)(physicalAddress & 4u));
         }
 
         /// <summary>
@@ -157,8 +156,9 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         public bool TryReadHeld(uint physicalAddress, out byte value)
         {
             int lane = (int)(physicalAddress & (LaneCount - 1));
-            value = _lanes[lane];
-            return (_known & (1 << lane)) != 0;
+            bool known = (_known & (1 << lane)) != 0;
+            value = known ? (byte)(_lanes >> (8 * (LaneCount - 1 - lane))) : (byte)0;
+            return known;
         }
 
         /// <summary>

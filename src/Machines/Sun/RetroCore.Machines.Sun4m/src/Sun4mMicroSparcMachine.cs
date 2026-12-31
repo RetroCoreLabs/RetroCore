@@ -800,9 +800,10 @@ namespace RetroCore.Machines.Sun4m
                 // breakpoint the instruction has run, and the chips get its clocks below.
                 return;
             }
-            int waits = TakeWaitClocks();
-            if (waits != 0)
+            // Mostly nothing waited: the memory, the PROM and the timer have nothing new.
+            if ((_memory.PendingReadWaitClocks | _eprom.PendingByteCycles) != 0 || _slavioTimer.RegisterReads != _chargedCounterReads)
             {
+                int waits = TakeWaitClocks();
                 _cpu.AddWaitClocks(waits);     // a host sizes a frame by the CPU's count
                 cycles += waits;
             }
@@ -855,7 +856,6 @@ namespace RetroCore.Machines.Sun4m
         // fetch included) and its counter/timer reads; on main memory, the reads the caches did
         // not answer (MicroSparcMemorySystem, "Read time"). Every count is taken, so each is
         // charged once.
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private int TakeWaitClocks()
         {
             int wait = _memory.PendingReadWaitClocks != 0 ? _memory.TakeReadWaitClocks() : 0;

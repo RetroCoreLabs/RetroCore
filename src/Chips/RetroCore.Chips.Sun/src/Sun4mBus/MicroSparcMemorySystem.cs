@@ -400,10 +400,7 @@ namespace RetroCore.Chips.Sun.Sun4mBus
             NoteRequest(physicalAddress);
             if (cached && _caches.DataHit(physicalAddress))
             {
-                for (int i = 0; i < widthBytes; i++)
-                {
-                    _caches.WriteDataByte(physicalAddress + (uint)i, (byte)(value >> (8 * (widthBytes - 1 - i))));
-                }
+                _caches.WriteDataWide(physicalAddress, widthBytes, value);
             }
             uint offset = (physicalAddress & BankOffsetMask) & (uint)(bank.Length - 1);
             Span<byte> word = bank.AsSpan((int)(offset & ~3u), 4);
@@ -416,7 +413,7 @@ namespace RetroCore.Chips.Sun.Sun4mBus
                 BinaryPrimitives.WriteUInt16BigEndian(word.Slice((int)(offset & 2u), 2), (ushort)value);
             }
             MarkWritten(physicalAddress);
-            _dataBus.DriveOnlyWord(physicalAddress, word);
+            _dataBus.DriveOnlyWord(physicalAddress, widthBytes == 4 ? value : BinaryPrimitives.ReadUInt32BigEndian(word));
         }
 
         /// <summary>
@@ -661,8 +658,9 @@ namespace RetroCore.Chips.Sun.Sun4mBus
             }
             byte[] bank = _banks[(doubleword >> BankShift) & (BankCount - 1)]!;
             ReadOnlySpan<byte> bytes = new ReadOnlySpan<byte>(bank, (int)((doubleword & BankOffsetMask) & (uint)(bank.Length - 1)), 8);
-            _dataBus.DriveDoubleword(bytes);
-            return BinaryPrimitives.ReadUInt64BigEndian(bytes);
+            ulong value = BinaryPrimitives.ReadUInt64BigEndian(bytes);
+            _dataBus.DriveDoubleword(value);
+            return value;
         }
 
         /// <summary>
