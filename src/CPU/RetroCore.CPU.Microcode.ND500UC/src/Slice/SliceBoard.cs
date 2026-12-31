@@ -127,11 +127,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 //
                 // A RING, not a prefix - the interesting transfer is the LAST
                 // one, and a boot does hundreds before it.
-                if (_cpu._pTrail.Count >= 48)
-                {
-                    _cpu._pTrail.RemoveAt(0);
-                }
-                _cpu._pTrail.Add($"AD,PC at CS {Convert.ToString(address, 8)}B: P 0x{_regs.P:X8} -> 0x{_regs.NpcLatch:X8}");
+                _cpu._pTrail.Next() = new ProgramCounterMove { From = _regs.P, To = _regs.NpcLatch, Address = (ushort)address };
                 // This is a clock of P like any other, so saved P takes the old P, unless bit 142 holds it.
                 _regs.ClockProgramCounter(_regs.NpcLatch);
                 if (w.SpareBit != 0 && w.DSelect == DselDp)
@@ -280,16 +276,14 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         aaB = 0;
                         break;
                     }
-                    throw new NotImplementedException(
-                        $"Address-arithmetic AB source {Convert.ToString(w.AbSel, 8)}B at CS {Convert.ToString(address, 8)}B: index-register AB sources are not modeled yet");
+                    throw NotBuilt.Code("Address-arithmetic AB source ", w.AbSel, " at CS ", address, ": index-register AB sources are not modeled yet");
             }
 
             return w.AaCtl switch
             {
                 6 => unchecked(aaA + aaB),      // AA+AB
                 7 => aaB,                       // PASSAB
-                _ => throw new NotImplementedException(
-                    $"AACTL code {Convert.ToString(w.AaCtl, 8)}B at CS {Convert.ToString(address, 8)}B not implemented yet"),
+                _ => throw NotBuilt.Code("AACTL code ", w.AaCtl, " at CS ", address, " not implemented yet"),
             };
         }
     }

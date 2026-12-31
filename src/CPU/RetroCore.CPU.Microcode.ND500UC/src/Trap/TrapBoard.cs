@@ -601,8 +601,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         break;
                     }
                     default:                    // ST,SAVB - BCD status
-                        throw new NotImplementedException(
-                            $"ST,SAVB (BCD status save) at CS {Convert.ToString(address, 8)}B: the BCD unit's status is not modeled yet");
+                        throw NotBuilt.At("ST,SAVB (BCD status save) at CS ", address, ": the BCD unit's status is not modeled yet");
                 }
             }
             else if (w.StCtl != 0)

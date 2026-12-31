@@ -248,6 +248,18 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public readonly uint[] IndexCount = new uint[4];
 
         /// <summary>
+        /// Sets the four counters of <see cref="IndexCount"/> to 0.
+        /// </summary>
+        internal void ClearIndexCounts()
+        {
+            uint[] counts = IndexCount;
+            counts[3] = 0;
+            counts[2] = 0;
+            counts[1] = 0;
+            counts[0] = 0;
+        }
+
+        /// <summary>
         /// Staged values overwritten before their consumer read them, in this instance.
         /// </summary>
         public int MemDataStagedLost => _memDataStagedLost;

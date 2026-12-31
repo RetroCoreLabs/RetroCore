@@ -284,12 +284,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // The sample clears the index counters in the word after the PRF,EOP or PRF,ISAMP. They are not clocked in a trap cycle
                 // (5106 sheet 5), so when that word is trapped the microprogram can still undo the steps (012057B): it does so
                 // for a store that met a fault in the last word of an instruction.
-                Array.Clear(Regs.IndexCount);
+                Regs.ClearIndexCounts();
             }
 
             int address = State.Mpc;
             ExecCount[address]++;
-            NoteCapabilityGate(address);
+            bool watched = s_watched[address];
+            if (watched)
+            {
+                NoteCapabilityGate(address);
+            }
 
             // ── P-BECOMES-THE-ANCHOR PROBE (2026-08-22). Three specific paths
             // have been refuted by measurement - the AM#37 restart arm, an early
@@ -299,7 +303,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // microword address that did it names the path outright.
             uint _pBeforeWord = Regs.P;
             TickCount++;
-            NoteWord(address);
+            if (watched)
+            {
+                NoteWord(address);
+            }
 
             // ── WHY cpu-stat stops, measured 2026-08-20 (the probe that
             // established it has been removed; the finding is written up in
@@ -361,7 +368,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // state. Changes no behaviour.
                 Prefetch.NoteProcessSwitch((int)Regs.Am[18]);
             }
-            NoteWordAfterSwitch(address);
+            if (watched || _loadLog != null)
+            {
+                NoteWordAfterSwitch(address);
+            }
 
             ref readonly Microword w = ref Cache.Words[address];
             Regs.HoldSavedP = w.SpareBit != 0;
@@ -380,8 +390,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // composites always pair them) - surface it if a word contradicts that.
             if (w.OrMem != 0 && w.MemRq == 0)
             {
-                throw new NotImplementedException(
-                    $"ORMEM without MEMRQ at CS {Convert.ToString(address, 8)}B: no such composite exists in Appendix A - check the decode");
+                throw NotBuilt.At("ORMEM without MEMRQ at CS ", address, ": no such composite exists in Appendix A - check the decode");
             }
 
             // ----- Pre-ALU condition sample (guide §9.2: the tested value reflects
@@ -472,9 +481,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     // already produced one wrong answer.
                     if (w.OrD != 0 || (w.OrMem != 0 && w.MemWr != 0) || w.DSelect != 0)
                     {
-                        throw new NotImplementedException(
-                            $"XRES with C,ALU overlay consumed by a destination at CS {Convert.ToString(address, 8)}B "
-                            + $"(ORD={w.OrD} ORMEM={w.OrMem} MEMWR={w.MemWr} DSEL={Convert.ToString(w.DSelect, 8)}B): not modeled yet");
+                        throw NotBuilt.Result(in w, address, true);
                     }
                     result = 0;
                 }
@@ -491,9 +498,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     // form "completing with garbage". Plan item 0.1.
                     if (w.OrD != 0 || (w.OrMem != 0 && w.MemWr != 0) || w.DSelect != 0)
                     {
-                        throw new NotImplementedException(
-                            $"XRES external-unit function {Convert.ToString(w.ExFunc, 8)}B (EXUNIT {w.ExUnit}) consumed by a destination at CS {Convert.ToString(address, 8)}B "
-                            + $"(ORD={w.OrD} ORMEM={w.OrMem} MEMWR={w.MemWr} DSEL={Convert.ToString(w.DSelect, 8)}B): not modeled yet, there is no result");
+                        throw NotBuilt.Result(in w, address, false);
                     }
                     result = 0;
                 }
@@ -670,9 +675,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 {
                     if (State.RelJumpPending)
                     {
-                        throw new NotImplementedException(
-                            $"hardware branch in the same word as a JMPREL at CS {Convert.ToString(address, 8)}B: "
-                            + "how the two address sources meet is not known");
+                        throw NotBuilt.At("hardware branch in the same word as a JMPREL at CS ", address, ": how the two address sources meet is not known");
                     }
 
                     State.HardwareBranch = State.Mpc;

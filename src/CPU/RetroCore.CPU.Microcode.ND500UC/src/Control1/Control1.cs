@@ -555,8 +555,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     return _regs.Constant;
 
                 default:
-                    throw new NotImplementedException(
-                        $"ASEL code {Convert.ToString(sel, 8)}B at CS {Convert.ToString(address, 8)}B not implemented yet");
+                    throw NotBuilt.Code("ASEL code ", sel, " at CS ", address, " not implemented yet");
             }
         }
 
@@ -687,8 +686,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
             if (_regs.Fpu.ResultMissing && (sel == BselExtResult || sel == BselExtResultLeast || sel == BselExtResultLeastRaw))
             {
-                throw new NotImplementedException(
-                    $"the word at CS {Convert.ToString(address, 8)}B takes a result of the arithmetic, and there is no result: the function that was started last is not built");
+                throw NotBuilt.At("the word at CS ", address, " takes a result of the arithmetic, and there is no result: the function that was started last is not built");
             }
             if (sel == BselExtResult)
             {
@@ -721,12 +719,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // rather than being unreachable decoration.
                 if (!_regs.Fpu.ResultLeastValid)
                 {
-                    throw new NotImplementedException(
-                        $"BSEL 704B read the external result LEAST word at CS {Convert.ToString(address, 8)}B, "
-                        + "but the last external delivery produced a ONE-WORD result (EX,CTI DOUBLE or "
-                        + "EX 20B DTOFR) and has no least half. The old code answered a copy of the most "
-                        + "word. Carve what the hardware puts on the least half for that function before "
-                        + "making this return anything.");
+                    throw NotBuilt.At("BSEL 704B read the external result LEAST word at CS ", address, ", but the last external delivery produced a ONE-WORD result (EX,CTI DOUBLE or EX 20B DTOFR) and has no least half. The old code answered a copy of the most word. Carve what the hardware puts on the least half for that function before making this return anything.");
                 }
                 return _regs.Fpu.ResultLeast;
             }
@@ -738,8 +731,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 return _regs.Al[sel - BselAlBase];
             }
-            throw new NotImplementedException(
-                $"BSEL code {Convert.ToString(sel, 8)}B at CS {Convert.ToString(address, 8)}B not implemented yet");
+            throw NotBuilt.Code("BSEL code ", sel, " at CS ", address, " not implemented yet");
         }
 
         /// <summary>
@@ -1033,7 +1025,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     }
                     return;
                 case DselIcClr:     // index counter clear
-                    Array.Clear(_regs.IndexCount);
+                    _regs.ClearIndexCounts();
                     return;
 
                 case DselCsCnt:     // 5015 control-store control register
@@ -1083,8 +1075,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     return;         // at the end of the word: MoveOnXdBus
 
                 default:
-                    throw new NotImplementedException(
-                        $"DSEL code {Convert.ToString(sel, 8)}B at CS {Convert.ToString(address, 8)}B not implemented yet");
+                    throw NotBuilt.Code("DSEL code ", sel, " at CS ", address, " not implemented yet");
             }
         }
     }

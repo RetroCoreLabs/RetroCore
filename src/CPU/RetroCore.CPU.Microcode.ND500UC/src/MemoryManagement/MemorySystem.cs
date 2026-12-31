@@ -173,8 +173,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
             if (Memory == null)
             {
-                throw new NotImplementedException(
-                    $"MEMRQ at CS {Convert.ToString(address, 8)}B: no IMicroMemory attached");
+                throw NotBuilt.At("MEMRQ at CS ", address, ": no IMicroMemory attached");
             }
 
             // ── Milestone 10: the conversion continuations (WCONV 002702B/
@@ -235,8 +234,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // manual says that the data is in the other one (ND-05.009.4, 8.14) and uses such operands:
                 // D MUL2 ALT(B.PROD), D4. How this machine does it is not known, so the engine stops here. (A
                 // locked channel belongs to the page table walker, which reads physical addresses.)
-                throw new NotImplementedException(
-                    $"CS {Convert.ToString(address, 8)}B: a request without ORMEM for an operand with the ALT prefix; how it reaches the alternative domain is not known");
+                throw NotBuilt.At("CS ", address, ": a request without ORMEM for an operand with the ALT prefix; how it reaches the alternative domain is not known");
             }
 
             // ----- MMOD bit 5 (milestone 6): "instruction memory reference from
@@ -263,8 +261,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 {
                     if (w.DSelect != DselIdat)
                     {
-                        throw new NotImplementedException(
-                            $"CS {Convert.ToString(address, 8)}B: a write to instruction memory without D,IDAT; no data is on the bus");
+                        throw NotBuilt.At("CS ", address, ": a write to instruction memory without D,IDAT; no data is on the bus");
                     }
 
                     // 007563B. The bus is active low, and the word gives the complement (5111 sheet 1).
@@ -363,8 +360,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             value = 0;
             if (Memory == null)
             {
-                throw new NotImplementedException(
-                    $"memory access at CS {Convert.ToString(_cpu.State.Mpc, 8)}B: no IMicroMemory attached");
+                throw NotBuilt.At("memory access at CS ", _cpu.State.Mpc, ": no IMicroMemory attached");
             }
             if (channel == _regs.Dmm && !channel.Locked)
             {
@@ -424,8 +420,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         {
             if (Memory == null)
             {
-                throw new NotImplementedException(
-                    $"memory access at CS {Convert.ToString(_cpu.State.Mpc, 8)}B: no IMicroMemory attached");
+                throw NotBuilt.At("memory access at CS ", _cpu.State.Mpc, ": no IMicroMemory attached");
             }
             _cpu.NoteLogicalWrite(la, width, value);
             if (channel == _regs.Dmm && !channel.Locked)

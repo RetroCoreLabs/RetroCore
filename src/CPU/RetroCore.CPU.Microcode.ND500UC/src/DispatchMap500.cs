@@ -3616,6 +3616,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
         }
 
+        private static readonly MapRow s_illegal = new MapRow(IllegalEntry, MapGrade.Unmapped, OperandShape.None, TypW, false);
+
         /// <summary>
         /// Looks up an opcode. 1-byte opcodes are the value 0-0xFB; 2-byte
         /// opcodes are the full 16-bit value 0xFC00-0xFFFF.
@@ -3625,22 +3627,15 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// The row; an <see cref="MapGrade.Unmapped"/> row routes to the illegal
         /// entry 000453B like the real PROM does for undefined codes.
         /// </returns>
-        public static MapRow Lookup(int opcode)
+        public static ref readonly MapRow Lookup(int opcode)
         {
-            MapRow row;
-            if (opcode >= 0xFC00)
-            {
-                row = TwoByte[opcode & 0x3FF];
-            }
-            else
-            {
-                row = SingleByte[opcode & 0xFF];
-            }
+            ref readonly MapRow row = ref opcode >= 0xFC00 ? ref TwoByte[opcode & 0x3FF] : ref SingleByte[opcode & 0xFF];
             if (row.Grade == MapGrade.Unmapped)
             {
-                return new MapRow(IllegalEntry, MapGrade.Unmapped, OperandShape.None, TypW, false);
+                return ref s_illegal;
             }
-            return row;
+
+            return ref row;
         }
 
         /// <summary>Fills an inclusive opcode range with one row (no foreach per the house rules).</summary>

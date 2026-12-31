@@ -92,7 +92,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         public uint AfterDisplacement { get; private set; }
 
         /// <summary>The format of the instruction.</summary>
-        public InstructionFormat Format => InstructionFormat.Find(OperationCode);
+        public InstructionFormat Format { get; private set; } = InstructionFormat.Find(0);
 
         /// <summary>Register number 0 to 3 from the code.</summary>
         public int Register => OperationCode & 3;
@@ -369,6 +369,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             }
 
             OperationCode = InstructionFormat.OperationCode(code);
+            Format = InstructionFormat.Find(OperationCode);
             if (!Format.Known)
             {
                 throw new NotSupportedException(Name() + " has no format in the prefetch yet");

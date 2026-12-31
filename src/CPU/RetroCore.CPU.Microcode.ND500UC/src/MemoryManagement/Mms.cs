@@ -457,7 +457,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         private const int TrailSize = 48;
 
         /// <summary>The ring itself; <see cref="TrailNext"/> is the write cursor.</summary>
-        private readonly string[] _trail = new string[TrailSize];
+        private readonly TraceRing<TranslationRow> _trail = new TraceRing<TranslationRow>(TrailSize);
 
         /// <summary>Number of entries ever recorded (the cursor, unwrapped).</summary>
         public long TrailNext;
@@ -472,34 +472,29 @@ namespace RetroCore.CPU.Microcode.ND500UC
         {
             get
             {
-                var list = new System.Collections.Generic.List<string>(TrailSize);
-                long count = TrailNext < TrailSize ? TrailNext : TrailSize;
-                long start = TrailNext - count;
-                for (long i = start; i < TrailNext; i++)
+                var list = new System.Collections.Generic.List<string>(_trail.Count);
+                for (int i = 0; i < _trail.Count; i++)
                 {
-                    string s = _trail[(int)(i % TrailSize)];
-                    if (s != null)
-                    {
-                        list.Add(s);
-                    }
+                    list.Add(_trail[i]);
                 }
+
                 return list;
             }
         }
 
-        /// <summary>Appends one line to the ring.</summary>
-        private void TrailAdd(string line)
+        // The place for one more row, with the registers that give the entry and its tag filled in.
+        private ref TranslationRow NextRow(TranslationEvent what)
         {
-            _trail[(int)(TrailNext % TrailSize)] = line;
             TrailNext++;
-        }
-
-        /// <summary>Formats the registers that feed TsbIndex/MakeTag, so a
-        /// WRITE line and a FAULT line can be compared field by field.</summary>
-        private string TrailRegs()
-        {
-            return $"PROCC=0x{Procc:X2} DOMR=0x{Domr:X2} ADOM=0x{Adom:X2} "
-                 + $"CSEG=0x{Cseg:X2} STSB=0x{Stsb:X2} part={(((Procc & ProccHx8) != 0) ? 1 : 0)}";
+            ref TranslationRow row = ref _trail.Next();
+            row = default;
+            row.Event = what;
+            row.Procc = Procc;
+            row.Domr = Domr;
+            row.Adom = Adom;
+            row.Cseg = Cseg;
+            row.Stsb = Stsb;
+            return ref row;
         }
 
         /// <summary>Creates a channel.</summary>
@@ -752,7 +747,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 TsbPresents++;
                 // The walker's probe (012144B-012145B) is what decides where the
                 // coming D,DTSB lands - so it is recorded, not just the write.
-                TrailAdd($"PROBE la=0x{la:X8} slot={PresentedIndex} tag=0x{PresentedTag:X8} alt={alt} " + TrailRegs());
+                ref TranslationRow probe = ref NextRow(TranslationEvent.Probe);
+                probe.LogicalAddress = la;
+                probe.Slot = PresentedIndex;
+                probe.Tag = PresentedTag;
+                probe.Alternative = alt;
                 physical = 0;
                 return MmsResult.Presented;
             }
@@ -963,9 +962,14 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // The lookup side of the write-vs-lookup comparison: the slot and tag
             // the RESTART computed, plus whether the slot was occupied by someone
             // else's tag (which is what sets FAS2A and steers the walker's arm).
-            TrailAdd($"FAULT la=0x{la:X8} slot={index} tag=0x{tag:X8} "
-                   + $"held={(Tsb[index].Valid ? $"0x{Tsb[index].Tag:X8}" : "invalid")} "
-                   + $"cause=0x{cause:X} alt={alt} " + TrailRegs());
+            ref TranslationRow row = ref NextRow(TranslationEvent.Fault);
+            row.LogicalAddress = la;
+            row.Slot = index;
+            row.Tag = tag;
+            row.HeldValid = Tsb[index].Valid;
+            row.HeldTag = Tsb[index].Tag;
+            row.Cause = cause;
+            row.Alternative = alt;
             uint seg = la >> 27;
             uint sts = cause | StsMwtr | StsPqn;            // locked, paging on
             if (!alt)
@@ -1086,9 +1090,15 @@ namespace RetroCore.CPU.Microcode.ND500UC
             e.WritePermit = (Cseg & 0x80) == 0;             // CSEG bit 7: 0 = write permitted
             e.ParamPermit = (Cseg & 0x40) == 0;             // CSEG bit 6: 0 = parameter access permitted
             // The write side of the comparison: where the entry actually landed.
-            TrailAdd($"WRITE slot={slot} (hashed={PresentedIndex} seq={((Sts & StsFas2A) != 0)}) "
-                   + $"tag=0x{PresentedTag:X8} page=0x{e.Page:X4} "
-                   + $"val=0x{value:X8} wp={e.WritePermit} pp={e.ParamPermit} " + TrailRegs());
+            ref TranslationRow row = ref NextRow(TranslationEvent.Write);
+            row.Slot = slot;
+            row.HashedSlot = PresentedIndex;
+            row.Sequential = (Sts & StsFas2A) != 0;
+            row.Tag = PresentedTag;
+            row.Page = e.Page;
+            row.Value = value;
+            row.WritePermit = e.WritePermit;
+            row.ParameterPermit = e.ParamPermit;
             Unlock();
         }
 
