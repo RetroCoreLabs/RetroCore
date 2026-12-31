@@ -107,5 +107,34 @@ namespace RetroCore.Abstractions.Diagnostics
         /// The bus's memory-space number (the index the machine configured the space at), 0 or more.
         /// </param>
         void RecordMemoryAccess(uint address, uint value, MemoryAccessType accessType, int space);
+
+        /// <summary>
+        /// Records an access that a chip made by itself, without the processor: a video chip that reads its picture, a
+        /// memory card that copies.
+        /// </summary>
+        /// <remarks>
+        /// A recorder that does not tell chips apart gets the access as any other, with
+        /// <see cref="MemoryAccessType.DMA"/> added to its type.
+        /// </remarks>
+        /// <param name="address">
+        /// Physical base address of the access.
+        /// </param>
+        /// <param name="value">
+        /// Value read or written.
+        /// </param>
+        /// <param name="accessType">
+        /// <see cref="MemoryAccessType.Read"/> or <see cref="MemoryAccessType.Write"/>.
+        /// </param>
+        /// <param name="space">
+        /// The memory-space number, or <see cref="MemoryAccessEvent.NoSpace"/>.
+        /// </param>
+        /// <param name="chip">
+        /// The number of the chip, from <see cref="ISystemBus.ChipsOnBus"/>.
+        /// </param>
+        void RecordChipAccess(uint address, uint value, MemoryAccessType accessType, int space, int chip)
+        {
+            if (space == MemoryAccessEvent.NoSpace) RecordMemoryAccess(address, value, accessType | MemoryAccessType.DMA);
+            else RecordMemoryAccess(address, value, accessType | MemoryAccessType.DMA, space);
+        }
     }
 }

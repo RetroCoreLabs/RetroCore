@@ -31,6 +31,8 @@ namespace RetroCore.SystemBus
         private readonly IMemoryDevice[] _devices;
         private readonly AccessWidthRule[]?[] _widthRules;
         private readonly DeviceClaim[]?[]?[] _regions = new DeviceClaim[]?[1 << 32 - RegionShift][];
+        // The same pages: the device that has a whole page for itself and no width rules. Null where there is none, or the page is not made.
+        private readonly IMemoryDevice?[]?[] _onlyDevices = new IMemoryDevice?[1 << 32 - RegionShift][];
         // Every group of devices found so far. Whoever makes a page holds the lock on it.
         private readonly List<DeviceClaim> _claims = new List<DeviceClaim> { DeviceClaim.Nobody };
 
@@ -108,6 +110,28 @@ namespace RetroCore.SystemBus
             return AtNewPage(address);
         }
 
+        /// <summary>
+        /// The device that has the whole page of an access for itself and takes every width, enabled or not. The short way for the memory and
+        /// the large chips of a machine; it finds nothing that <see cref="At(uint)"/> does not find.
+        /// </summary>
+        /// <param name="address">
+        /// The bus address of the first byte.
+        /// </param>
+        /// <param name="widthBytes">
+        /// The width of the access.
+        /// </param>
+        /// <returns>
+        /// The device, or null when the map must be asked: more devices claim the page or a part of it, the device has
+        /// access-width rules, the access goes over the end of the page, or nobody asked for the page before.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public IMemoryDevice? OnlyDeviceAt(uint address, int widthBytes)
+        {
+            IMemoryDevice?[]? region = _onlyDevices[address >> RegionShift];
+            if (region == null || (address & (PageBytes - 1)) > (uint)(PageBytes - widthBytes)) return null;
+            return region[address >> PageShift & (PagesInRegion - 1)];
+        }
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         private DeviceClaim AtNewPage(uint address)
         {
@@ -116,6 +140,11 @@ namespace RetroCore.SystemBus
                 DeviceClaim[]?[] region = _regions[address >> RegionShift] ??= new DeviceClaim[]?[PagesInRegion];
                 DeviceClaim[] page = Shortened(MakePage(address & ~(uint)(PageBytes - 1)));
                 region[address >> PageShift & (PagesInRegion - 1)] = page;
+                if (page.Length == 1 && page[0].OnlyDevice != null)
+                {
+                    IMemoryDevice?[] only = _onlyDevices[address >> RegionShift] ??= new IMemoryDevice?[PagesInRegion];
+                    only[address >> PageShift & (PagesInRegion - 1)] = page[0].OnlyDevice;
+                }
                 return page[address & (uint)(page.Length - 1)];
             }
         }

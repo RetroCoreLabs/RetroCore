@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
 using System.Collections.Generic;
 using RetroCore.Abstractions.Bus;
 using RetroCore.Abstractions.Chips;
@@ -375,6 +376,18 @@ namespace RetroCore.Abstractions
 
         /// <summary>Optional diagnostic streamer that receives every memory access. Set by UI/debugger when a memory-activity window is open.</summary>
         IMemoryStreamer? MemoryStreamer { get; set; }
+
+        /// <summary>
+        /// The names of the chips that read or write memory by themselves. The first one has the number 1; 0 is the
+        /// processor.
+        /// </summary>
+        IReadOnlyList<string> ChipsOnBus => Array.Empty<string>();
+
+        /// <summary>
+        /// The number of the chip whose access is being told to the listeners of <see cref="MemoryAccessed"/>, 0 while it
+        /// is one of the processor. The access type of a chip has <see cref="MemoryAccessType.DMA"/> in it as well.
+        /// </summary>
+        int AccessingChip => 0;
 
         // Device scheduler integration
         // Get chips registered for frequency-based scheduling via MachineBuilder.WithFrequency()

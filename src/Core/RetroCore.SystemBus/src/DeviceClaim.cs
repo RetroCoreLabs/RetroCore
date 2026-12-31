@@ -71,6 +71,11 @@ namespace RetroCore.SystemBus
         public bool IsEmpty => _devices.Length == 0;
 
         /// <summary>
+        /// The device when just one claims the address and it takes every width, enabled or not; else null.
+        /// </summary>
+        public IMemoryDevice? OnlyDevice => _devices.Length == 1 && _widthRules[0] == null ? _devices[0] : null;
+
+        /// <summary>
         /// The device that answers now: the first one that is enabled.
         /// </summary>
         /// <returns>

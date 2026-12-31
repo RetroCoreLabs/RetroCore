@@ -43,6 +43,11 @@ namespace RetroCore.Abstractions.Diagnostics
         public readonly int Space;
 
         /// <summary>
+        /// The number of the chip that made the access, from <see cref="ISystemBus.ChipsOnBus"/>; 0 for the processor.
+        /// </summary>
+        public readonly int Chip;
+
+        /// <summary>
         /// The <see cref="Space"/> value of an access that went to no memory space: a flat bus, or a port.
         /// </summary>
         public const int NoSpace = -1;
@@ -80,7 +85,31 @@ namespace RetroCore.Abstractions.Diagnostics
         /// The space number, or <see cref="NoSpace"/>.
         /// </param>
         public MemoryAccessEvent(uint address, uint value, MemoryAccessType accessType, int space)
+            : this(address, value, accessType, space, 0)
         {
+        }
+
+        /// <summary>
+        /// Construct a record of an access that a chip made by itself.
+        /// </summary>
+        /// <param name="address">
+        /// Base address within the space.
+        /// </param>
+        /// <param name="value">
+        /// Value read or written.
+        /// </param>
+        /// <param name="accessType">
+        /// Nature of the access.
+        /// </param>
+        /// <param name="space">
+        /// The space number, or <see cref="NoSpace"/>.
+        /// </param>
+        /// <param name="chip">
+        /// The number of the chip, 0 for the processor.
+        /// </param>
+        public MemoryAccessEvent(uint address, uint value, MemoryAccessType accessType, int space, int chip)
+        {
+            Chip = chip;
             Address = address;
             Value = value;
             AccessType = accessType;

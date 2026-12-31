@@ -98,6 +98,7 @@ The address at the start of each `mem.dump` line counts as the processor does: o
 | `break.set 0x2000 --program=3` or `--program=context:3` | the program in context 3 comes to its address 2000 |
 | `break.set z80/0x1300` or `break.set 0x1300 --processor=z80` | the Z80 of a C128 comes to 1300 |
 | `watch.set 0x2000@5 --mode=write` | program level 5 of an ND-100 writes its address 2000 |
+| `watch.set VIC-II/phys:0x0400` | the video chip of a C64 reads the byte; without the name only the processor counts, `any/` is everybody |
 
 `cpu.list` shows the processors and `cpu.info` the program that runs now. The lists have a column "Bound to". What a
 machine cannot do is refused with the reason. `break.clear --addr=...` and `watch.clear --addr=...` take the same

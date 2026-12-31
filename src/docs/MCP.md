@@ -134,7 +134,7 @@ Words are separated by spaces and all must fit. Values in one word are separated
 | Bus | Filter words |
 |---|---|
 | ISA | `card:` slot or name, `port:3F8-3FF`, `kind:io,in,out,irq,dma` |
-| Memory | `addr:` address or range, `kind:read,write,fetch,in,out,io,dma`, `space:` |
+| Memory | `addr:` address or range, `kind:read,write,fetch,in,out,io,dma`, `space:`, `by:cpu` or `by:` and a chip that reads memory by itself (`by:VIC-II`) |
 | IDE | `reg:`, `kind:read,write,data,command`, `drive:0,1` |
 | SCSI | `kind:control,data,command`, `phase:data-out,data-in,command,status,msg-out,msg-in`, `target:0-7` |
 | IEC | `kind:lines,bytes,fastload`, `line:atn,clk,data,srq,reset` |

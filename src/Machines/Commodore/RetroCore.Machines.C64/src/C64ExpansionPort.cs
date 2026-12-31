@@ -32,6 +32,8 @@ namespace RetroCore.Machines.C64
         private readonly SystemBus.SystemBus _bus;
         private readonly C64IoBlock _ioBlock;
         private readonly InterruptPin _irq;
+        // The number of the port on the bus: whatever is plugged in there reads and writes under it.
+        private readonly int _onBus;
 
         // True while a banked DMA write is on its way through the bus, so the listener for processor
         // writes to $FF00 does not take it for one.
@@ -40,6 +42,7 @@ namespace RetroCore.Machines.C64
         internal C64ExpansionPort(SystemBus.SystemBus bus, C64IoBlock ioBlock, InterruptPin irq)
         {
             _bus = bus;
+            _onBus = bus.AddChipOnBus("Expansion");
             _ioBlock = ioBlock;
             _irq = irq;
             FF00Watch = new MemoryWriteWatch(CommodoreExpansionIo.FF00Address, OnFF00Written);
@@ -79,11 +82,11 @@ namespace RetroCore.Machines.C64
             {
                 return 0xFF;
             }
-            if (address >= 0xD000 && address <= 0xDFFF)
-            {
-                return _ioBlock.UnderRam[address & 0x0FFF];
-            }
-            return _bus.ReadVideoMemory(address);
+            byte value = address >= 0xD000 && address <= 0xDFFF
+                ? _ioBlock.UnderRam[address & 0x0FFF]
+                : _bus.ReadVideoMemory(address);
+            if (_bus.IsWatched) _bus.TellOfChipAccess(address, value, isWrite: false, _onBus, "ram");
+            return value;
         }
 
         /// <inheritdoc/>
@@ -96,9 +99,12 @@ namespace RetroCore.Machines.C64
             if (address >= 0xD000 && address <= 0xDFFF)
             {
                 _ioBlock.UnderRam[address & 0x0FFF] = value;
-                return;
             }
-            _bus.WriteVideoMemory(address, value);
+            else
+            {
+                _bus.WriteVideoMemory(address, value);
+            }
+            if (_bus.IsWatched) _bus.TellOfChipAccess(address, value, isWrite: true, _onBus, "ram");
         }
 
         /// <inheritdoc/>
@@ -108,7 +114,7 @@ namespace RetroCore.Machines.C64
         /// </remarks>
         public byte ReadDmaBanked(ushort address)
         {
-            return address < FirstRamAddress ? (byte)0xFF : _bus.ReadMemory(address);
+            return address < FirstRamAddress ? (byte)0xFF : _bus.ReadMemoryForChip(address, _onBus);
         }
 
         /// <inheritdoc/>
@@ -125,7 +131,7 @@ namespace RetroCore.Machines.C64
             _dmaBusWrite = true;
             try
             {
-                _bus.WriteMemory(address, value);
+                _bus.WriteMemoryForChip(address, value, _onBus);
             }
             finally
             {

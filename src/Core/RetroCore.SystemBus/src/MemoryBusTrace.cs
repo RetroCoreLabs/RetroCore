@@ -51,6 +51,8 @@ namespace RetroCore.SystemBus
         private int _kindMask = (int)AllKinds;
         private ulong _spaceMask = ulong.MaxValue;
         private bool _flatWanted = true;
+        // Bit 0 is the processor, the others the chips by number.
+        private ulong _byMask = ulong.MaxValue;
         private string _filterText = string.Empty;
         private bool _on;
         private bool _inSlot;
@@ -107,7 +109,8 @@ namespace RetroCore.SystemBus
         /// <inheritdoc/>
         public string FilterHelp =>
             "addr:<hex address or range, e.g. 400-4FF; also matches port numbers>  " +
-            "kind:read,write,fetch,in,out,io,dma  space:<space name or number, e.g. obio>. Example: addr:D000-D3FF kind:write";
+            "kind:read,write,fetch,in,out,io,dma  space:<space name or number, e.g. obio>  " +
+            "by:cpu or by:<chip that reads memory by itself, e.g. VIC-II>. Example: addr:D000-D3FF kind:write";
 
         /// <inheritdoc/>
         public void SetTracing(bool on)
@@ -178,7 +181,8 @@ namespace RetroCore.SystemBus
                     where = space + " " + where;
                 }
             }
-            return KindWord(record.Kind) + " " + where + " = " + record.Value.ToString("X2", CultureInfo.InvariantCulture) + "h";
+            string who = record.Chip > 0 ? MemoryBusActivitySource.NameOfChip(_bus, record.Chip) + " " : string.Empty;
+            return who + KindWord(record.Kind) + " " + where + " = " + record.Value.ToString("X2", CultureInfo.InvariantCulture) + "h";
         }
 
         /// <inheritdoc/>
@@ -192,9 +196,19 @@ namespace RetroCore.SystemBus
         {
             if (_on)
             {
-                Take(address, value, accessType, space);
+                Take(address, value, accessType, space, 0);
             }
             _next?.RecordMemoryAccess(address, value, accessType, space);
+        }
+
+        /// <inheritdoc/>
+        public void RecordChipAccess(uint address, uint value, MemoryAccessType accessType, int space, int chip)
+        {
+            if (_on)
+            {
+                Take(address, value, accessType, space, chip);
+            }
+            _next?.RecordChipAccess(address, value, accessType, space, chip);
         }
 
         /// <summary>
@@ -218,10 +232,12 @@ namespace RetroCore.SystemBus
         }
 
         // One access while recording: the kind, the space and the address must all pass.
-        private void Take(uint address, uint value, MemoryAccessType accessType, int space)
+        private void Take(uint address, uint value, MemoryAccessType accessType, int space, int chip)
         {
             BusActivityKind kind = KindOf(accessType);
-            if (((int)kind & _kindMask) == 0)
+            // An access of a chip is a read or a write, and DMA as well.
+            BusActivityKind wanted = chip > 0 ? kind | BusActivityKind.Dma : kind;
+            if (((int)wanted & _kindMask) == 0 || (chip < 64 && (_byMask & (1UL << chip)) == 0))
             {
                 return;
             }
@@ -255,7 +271,7 @@ namespace RetroCore.SystemBus
                 }
             }
             BusTraceClock? clock = _clock;
-            _recorder!.Add(clock != null ? clock() : 0, address, value, kind, space);
+            _recorder!.Add(clock != null ? clock() : 0, address, value, kind, space, chip);
         }
 
         // A term this bus knows, with values it can read.
@@ -296,8 +312,19 @@ namespace RetroCore.SystemBus
                         }
                     }
                     return true;
+                case "by":
+                    for (int v = 0; v < values.Length; v++)
+                    {
+                        if (ChipNumber(values[v]) < 0)
+                        {
+                            error = "'" + values[v] + "' does not use this memory bus; write cpu"
+                                + (_bus.ChipsOnBus.Count == 0 ? string.Empty : ", " + string.Join(", ", _bus.ChipsOnBus)) + ".";
+                            return false;
+                        }
+                    }
+                    return true;
                 default:
-                    error = "The memory bus filter knows addr:, kind: and space:; '" + term.Key + ":' is not one of them.";
+                    error = "The memory bus filter knows addr:, kind:, space: and by:; '" + term.Key + ":' is not one of them.";
                     return false;
             }
         }
@@ -308,6 +335,7 @@ namespace RetroCore.SystemBus
         {
             int kindMask = (int)AllKinds;
             ulong spaceMask = ulong.MaxValue;
+            ulong byMask = ulong.MaxValue;
             bool flat = true;
             List<uint> first = new List<uint>();
             List<uint> last = new List<uint>();
@@ -324,6 +352,15 @@ namespace RetroCore.SystemBus
                         mask |= (int)KindOfWord(values[v]);
                     }
                     kindMask &= mask;
+                }
+                else if (term.Key == "by")
+                {
+                    ulong mask = 0;
+                    for (int v = 0; v < values.Length; v++)
+                    {
+                        mask |= 1UL << ChipNumber(values[v]);
+                    }
+                    byMask &= mask;
                 }
                 else if (term.Key == "space")
                 {
@@ -370,6 +407,7 @@ namespace RetroCore.SystemBus
             }
             _kindMask = kindMask;
             _spaceMask = spaceMask;
+            _byMask = byMask;
             _flatWanted = flat;
             if (anyAddr && first.Count == 0)
             {
@@ -379,6 +417,18 @@ namespace RetroCore.SystemBus
             }
             _rangeFirst = first.ToArray();
             _rangeLast = last.ToArray();
+        }
+
+        // 0 for the processor, the number of a chip by its name, or -1.
+        private int ChipNumber(string word)
+        {
+            if (string.Equals(word, "cpu", StringComparison.OrdinalIgnoreCase)) return 0;
+            IReadOnlyList<string> chips = _bus.ChipsOnBus;
+            for (int i = 0; i < chips.Count && i < 63; i++)
+            {
+                if (string.Equals(chips[i], word, StringComparison.OrdinalIgnoreCase)) return i + 1;
+            }
+            return -1;
         }
 
         // The number of a named or numbered space, or -1.

@@ -38,7 +38,31 @@ namespace RetroCore.Abstractions.Diagnostics
         /// The memory bus's space number, or <see cref="MemoryAccessEvent.NoSpace"/>.
         /// </param>
         public BusActivitySample(ulong position, BusActivityKind kind, uint value, int space)
+            : this(position, kind, value, space, 0)
         {
+        }
+
+        /// <summary>
+        /// Build a sample of an access to memory that a chip made by itself.
+        /// </summary>
+        /// <param name="position">
+        /// The address.
+        /// </param>
+        /// <param name="kind">
+        /// What happened.
+        /// </param>
+        /// <param name="value">
+        /// The value read or written.
+        /// </param>
+        /// <param name="space">
+        /// The memory bus's space number, or <see cref="MemoryAccessEvent.NoSpace"/>.
+        /// </param>
+        /// <param name="chip">
+        /// The number of the chip, 0 for the processor.
+        /// </param>
+        public BusActivitySample(ulong position, BusActivityKind kind, uint value, int space, int chip)
+        {
+            Chip = chip;
             Position = position;
             Kind = kind;
             Value = value;
@@ -59,6 +83,11 @@ namespace RetroCore.Abstractions.Diagnostics
         /// <see cref="MemoryAccessEvent.NoSpace"/>. Every bus other than the memory bus leaves it there.
         /// </summary>
         public int Space { get; }
+
+        /// <summary>
+        /// The number of the chip that made the access on a memory bus; 0 for the processor and on every other bus.
+        /// </summary>
+        public int Chip { get; }
     }
 
     /// <summary>
