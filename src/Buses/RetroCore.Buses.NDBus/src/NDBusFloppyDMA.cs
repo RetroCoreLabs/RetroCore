@@ -345,32 +345,6 @@ namespace RetroCore.Buses.NDBus
 
 
 
-        /// <summary>
-        /// Delegate invoked when the ND-100 asserts the autoload control word (IOX+3 bit 2,
-        /// "Load floppy monitor" — control-word State I in ND-11.021.1 §3.6).
-        ///
-        /// The controller itself cannot parse the BPUN bootstrap (the BPUN loader lives in
-        /// Emulated.Utilities, which references Emulated.HW — referencing it back would be
-        /// circular). So the host machine services the request: it reads the first track from
-        /// the given floppy unit, parses the BPUN image, and DMAs the code into ND-100 memory
-        /// at the BPUN-specified load address.
-        ///
-        /// This mirrors the real 3112 firmware Autoload_BootstrapLoad routine (ROM @1ae8),
-        /// which RESTOREs to track 0, reads ~2KB, scans for the BPUN '!' (0x21) signature,
-        /// parses the header for the ND-100 load address + word count, and DMAs the image to
-        /// the host. See NDInsight\SINTRAN\Devices\FloppyDMA\04-boot-and-autoload.md.
-        /// </summary>
-        /// <param name="unit">Floppy unit to boot from (the firmware selects/restores drive 0).</param>
-        /// <returns>The bootstrap start/boot address on success, or -1 on failure
-        /// (no media / not a valid BPUN bootstrap → error 50 oct, "no bootstrap found").</returns>
-        public delegate int AutoloadRequestDelegate(byte unit);
-
-        /// <summary>
-        /// Set by the host machine to service control-word autoload (boot from floppy).
-        /// If null, autoload reports error 50 (no bootstrap found on diskette).
-        /// </summary>
-        public AutoloadRequestDelegate OnAutoloadRequest;
-
         private int selectedDrive; // -1 means no drive selected
         private StatusRegister1Bits rsr1;
         private ErrorCode errorCode = ErrorCode.TRANSFER_OK;
@@ -664,10 +638,8 @@ namespace RetroCore.Buses.NDBus
 
                     if ((control & ControlWordBits.ActivateAutoload) != 0)
                     {
-                        if (SendsLoadBytes)
-                            StartByteLoad(); // as the card's own program does it (NDBusFloppyDMA.Load.cs)
-                        else
-                        ExecuteAutoload(); // Load floppy monitor (FLO-LOAD, almost like BPUN from the first sector)
+                        // Load floppy monitor (FLO-LOAD, almost like BPUN from the first sector)
+                        StartByteLoad(); // as the card's own program does it (NDBusFloppyDMA.Load.cs)
                     }
                     else if ((control & ControlWordBits.ExecuteCommand) != 0)
                     {
@@ -695,69 +667,6 @@ namespace RetroCore.Buses.NDBus
                     pointerLO = value;
                     break;
             }
-        }
-
-        /// <summary>
-        /// Autoload boot code from floppy (control word IOX+3 bit 2 = "Load floppy monitor").
-        ///
-        /// Functional model of the 3112 firmware Autoload_BootstrapLoad routine (ROM @1ae8):
-        /// read the first track, locate the BPUN '!' signature, parse the header, and DMA the
-        /// bootstrap image into ND-100 memory at the BPUN-specified load address. On success the
-        /// controller raises READY-FOR-TRANSFER (and an interrupt, if enabled); the ND-100 LOAD
-        /// microcode then transfers control to the loaded image — the controller does not jump
-        /// itself, exactly as the real firmware does not.
-        ///
-        /// The BPUN parsing + memory DMA is delegated to the host machine (OnAutoloadRequest)
-        /// because the BPUN loader lives in an assembly that references this one.
-        ///
-        /// Ref: ND-11.021.1 §1 ("DMA-load: first page on floppy -> first page on ND-100";
-        /// BPUN LOAD max 64 Kwords) and §3.6 State I.
-        /// See NDInsight\SINTRAN\Devices\FloppyDMA\04-boot-and-autoload.md for the full flow.
-        /// </summary>
-        private void ExecuteAutoload()
-        {
-            // The firmware selects and restores drive 0 for autoload; honour an already-selected
-            // drive if the host set one, otherwise default to unit 0.
-            byte unit = (byte)(selectedDrive >= 0 ? selectedDrive : 0);
-
-            Log($"Executing Autoload from unit {unit}");
-
-            // Controller becomes busy for the duration of the load: not ready for transfer yet.
-            rsr1 &= ~StatusRegister1Bits.ReadyForTransfer;
-            rsr1 |= StatusRegister1Bits.DeviceActive;
-
-            // The firmware reads the first 2048 bytes of the diskette into its buffer at 2200H
-            // before it looks for the bootstrap (digest 04, steps 1-2). The floppy monitor on a
-            // SINTRAN boot floppy later fetches the rest of itself from there with test 14.
-            z80BootBlockStaged = false;
-            StageBootBlock(unit);
-
-            // Ask the host machine to read the floppy, parse the BPUN bootstrap, and DMA the
-            // code into ND-100 memory. Returns the boot/start address, or -1 on failure.
-            int bootAddress = OnAutoloadRequest != null ? OnAutoloadRequest(unit) : -1;
-
-            if (bootAddress < 0)
-            {
-                // No bootable BPUN image on the diskette -> error 50 (octal), hard-error class.
-                // (No FLO-MON / empty / unreadable media, or no host handler wired.)
-                Log("Autoload failed: no bootstrap found on diskette (error 50 oct)");
-                errorCode = ErrorCode.NO_BOOTSTRAP_FOUND_ON_DISKETTE;
-                selectedDrive = -1;
-
-                // Exactly as the real 3112 firmware: DMA the on-card "LOAD-ERROR" image (a
-                // native ND-100 print routine + message text) into the ND-100 first page, so the
-                // operator sees "** LOAD-ERROR: nn **". The ND-100 LOAD microcode then runs it.
-                DmaAutoloadErrorImage(errorCode);
-            }
-            else
-            {
-                Log($"Autoload OK: bootstrap loaded from unit {unit}, start {Numeric.Num2Str((ushort)bootAddress, 2)}");
-                errorCode = ErrorCode.TRANSFER_OK;
-                selectedDrive = unit;
-            }
-
-            // Signal completion (RFT + interrupt if enabled), like every other command.
-            QueueIODelay(IODELAY_FLOPPY, AutoLoadEnd, unit, InterruptLevel);
         }
 
         // ---- Autoload / boot error image (native ND-100 print routine + message text) ----

@@ -339,10 +339,8 @@ namespace RetroCore.Machines.ND100
         /// Read the first track from a floppy unit, parse the BPUN bootstrap, and DMA the code
         /// into ND-100 memory at the BPUN-specified load address. Does NOT touch CPU state.
         ///
-        /// Shared by two paths:
-        ///  - the ND-100 LOAD path (LoadBootStrapperFromFloppy, driven by the debugger/host), and
-        ///  - the floppy controller's own autoload (NDBusFloppyDMA.OnAutoloadRequest, triggered
-        ///    when the ND-100 asserts control-word bit 2 = "Load floppy monitor").
+        /// Used by LoadBootStrapperFromFloppy, driven by the debugger/host. The floppy card's own
+        /// load (NDBusFloppyDMA.Load.cs) does not come here.
         ///
         /// This is the functional equivalent of the 3112 firmware Autoload_BootstrapLoad routine
         /// (ROM @1ae8): locate the BPUN '!' signature, read the load address + word count, and

@@ -251,112 +251,179 @@ namespace RetroCore.Buses.NDBus.Tests.ControllerFloppyDMA
 				_floppy.Clock();
 		}
 
+		// The card has two loads (NDBusFloppyDMA.Load.cs): this one sends the bootstrap to the CPU
+		// a byte at a time, and a control word with low pointer 2000 octal copies the first 2048
+		// bytes of the floppy to address 0.
+
+		// The first 2048 bytes of a floppy with a bootstrap: start address 6000, "!", load address
+		// 6000 octal, one word.
+		private static byte[] FloppyWithBootstrap()
+		{
+			byte[] block = new byte[2048];
+			byte[] start =
+			{
+				(byte)'6', (byte)'0', (byte)'0', (byte)'0', 0x0D, 0x0A, (byte)'0', (byte)'!',
+				0x0C, 0x00, 0x00, 0x01, 0x12, 0x34, 0x12, 0x34,
+			};
+			Array.Copy(start, block, start.Length);
+			return block;
+		}
+
+		// Puts a floppy in every drive. The unit of the last read is kept.
+		private void PutFloppyIn(byte[] firstBlock)
+		{
+			_unitRead = -1;
+			_floppy.ControllerId = "floppy0";
+			_floppy.IsMountedCallback = (id, u) => true;
+			_floppy.DeviceInfoCallback = (id, u) =>
+				new RetroCore.Abstractions.Storage.DeviceInfo { Size = 1261568, IsReadOnly = false };
+			_floppy.BlockReadCallback = (id, u, pos, count) =>
+			{
+				_unitRead = u;
+				byte[] data = new byte[count];
+				if (pos == 0) Array.Copy(firstBlock, data, Math.Min(count, firstBlock.Length));
+				return data;
+			};
+		}
+
+		private int _unitRead = -1;
+
+		// Runs the card until it says ready, 1000 instruction times at most.
+		private bool ClockUntilReady()
+		{
+			for (int i = 0; i < 1000; i++)
+			{
+				if ((_floppy.Read(ReadStatusRegister1) & RSR1_DeviceReadyForTransfer) != 0) return true;
+				_floppy.Clock();
+			}
+
+			return false;
+		}
+
 		[Test]
 		public void Autoload_Success_SetsReadyForTransfer_NoError()
 		{
-			// Host handler reports a valid bootstrap start address.
-			_floppy.OnAutoloadRequest = (unit) => 0x1000;
+			byte[] floppy = FloppyWithBootstrap();
+			PutFloppyIn(floppy);
 
 			_floppy.Write(LoadControlWord, WCWD_ActivateAutoload);
-			FlushIoDelay();
+			Assert.That(ClockUntilReady(), Is.True, "Successful autoload should set ready-for-transfer");
 
 			ushort status = _floppy.Read(ReadStatusRegister1);
-			Assert.That(status & RSR1_DeviceReadyForTransfer, Is.Not.Zero,
-				"Successful autoload should set ready-for-transfer");
 			Assert.That(status & RSR1_HardError, Is.Zero,
 				"Successful autoload should not set hard error");
 			Assert.That(status & RSR1_InclusiveOrBitsInReg2, Is.Zero,
 				"Successful autoload should not set OR-of-errors");
+
+			// Each new control word brings the next byte of the floppy.
+			for (int i = 0; i < 16; i++)
+			{
+				Assert.That(_floppy.Read(ReadData), Is.EqualTo((ushort)floppy[i]), $"byte {i}");
+				_floppy.Write(LoadControlWord, WCWD_ActivateAutoload);
+				if (i < 15) Assert.That(ClockUntilReady(), Is.True, $"ready for byte {i + 1}");
+			}
 		}
 
 		[Test]
 		public void Autoload_Success_WithInterruptEnabled_RaisesInterrupt()
 		{
-			_floppy.OnAutoloadRequest = (unit) => 0x1000;
+			PutFloppyIn(FloppyWithBootstrap());
 
 			_floppy.Write(LoadControlWord, (ushort)(WCWD_EnableInterrupt | WCWD_ActivateAutoload));
-			FlushIoDelay();
+			Assert.That(_floppy.InterruptBits, Is.Zero, "no interrupt before the first byte is there");
+			Assert.That(ClockUntilReady(), Is.True);
 
 			Assert.That(_floppy.InterruptBits, Is.Not.Zero,
 				"Autoload completion should raise an interrupt when IE=1");
 		}
 
 		[Test]
-		public void Autoload_InvokesHandlerWithUnitZeroByDefault()
+		public void Autoload_ReadsUnitZeroByDefault()
 		{
-			int seenUnit = -1;
-			_floppy.OnAutoloadRequest = (unit) => { seenUnit = unit; return 0x1000; };
+			PutFloppyIn(FloppyWithBootstrap());
 
 			_floppy.Write(LoadControlWord, WCWD_ActivateAutoload);
+			Assert.That(ClockUntilReady(), Is.True);
 
-			Assert.That(seenUnit, Is.EqualTo(0),
+			Assert.That(_unitRead, Is.EqualTo(0),
 				"Autoload should default to unit 0 when no drive is selected");
 		}
 
 		[Test]
-		public void Autoload_NoHandler_ReportsHardError()
+		public void BlockLoad_NoFloppy_ReportsHardError()
 		{
-			// No host handler wired -> no bootstrap can be loaded -> error 50 (hard error class).
-			_floppy.OnAutoloadRequest = null;
+			// No floppy in the drive: the load by DMA ends as every command does (06B3H).
+			_floppy.IsMountedCallback = (id, u) => false;
 
-			_floppy.Write(LoadControlWord, WCWD_ActivateAutoload);
-			FlushIoDelay();
+			_floppy.Write(LoadPointerLow, 0x0400); // 2000 octal: the CPU's disk load, code 21560
+			_floppy.Write(LoadControlWord, 0);
+			Assert.That(ClockUntilReady(), Is.True,
+				"Failed load should still complete (ready-for-transfer set)");
 
 			ushort status = _floppy.Read(ReadStatusRegister1);
-			Assert.That(status & RSR1_DeviceReadyForTransfer, Is.Not.Zero,
-				"Failed autoload should still complete (ready-for-transfer set)");
 			Assert.That(status & RSR1_HardError, Is.Not.Zero,
-				"Failed autoload should set hard error");
+				"Failed load should set hard error");
 			Assert.That(status & RSR1_InclusiveOrBitsInReg2, Is.Not.Zero,
-				"Failed autoload should set OR-of-errors");
+				"Failed load should set OR-of-errors");
 		}
 
 		[Test]
-		public void Autoload_HandlerReturnsFailure_ReportsHardError()
+		public void Autoload_NoBootstrap_SendsTheProgramThatStartsTheErrorText()
 		{
-			// Handler present but reports no bootstrap (e.g. blank/unreadable diskette).
-			_floppy.OnAutoloadRequest = (unit) => -1;
+			// A blank diskette. The status register shows no error (06DDH jumps past it); the CPU
+			// gets the small program at 1A81H, which runs into the error text at 6001 octal.
+			PutFloppyIn(new byte[2048]);
 
 			_floppy.Write(LoadControlWord, WCWD_ActivateAutoload);
-			FlushIoDelay();
+			Assert.That(ClockUntilReady(), Is.True);
 
 			ushort status = _floppy.Read(ReadStatusRegister1);
-			Assert.That(status & RSR1_HardError, Is.Not.Zero,
-				"Autoload with a -1 (no-bootstrap) result should set hard error");
+			Assert.That(status & RSR1_HardError, Is.Zero, "the byte load shows no error in the status register");
+
+			byte[] starter = { 0x36, 0x30, 0x30, 0x30, 0x0D, 0x0A, 0x30, 0x21, 0x0C, 0x00, 0x00, 0x01 };
+			for (int i = 0; i < starter.Length; i++)
+			{
+				Assert.That(_floppy.Read(ReadData), Is.EqualTo((ushort)starter[i]), $"byte {i}");
+				_floppy.Write(LoadControlWord, WCWD_ActivateAutoload);
+				Assert.That(ClockUntilReady(), Is.True, $"ready for byte {i + 1}");
+			}
 		}
 
 		[Test]
-		public void Autoload_Failure_DmasLoadErrorImageToFirstPage()
+		public void Autoload_Failure_DmasLoadErrorImageTo6001Octal()
 		{
 			// Capture DMA writes (no DMABus attached in the unit test, so DMAWrite falls back
 			// to the OnWriteWordByVirtualAddress event).
 			var memory = new System.Collections.Generic.Dictionary<uint, ushort>();
 			_floppy.OnWriteWordByVirtualAddress += (address, data) => memory[address] = data;
 
-			_floppy.OnAutoloadRequest = (unit) => -1; // boot fails
+			PutFloppyIn(new byte[2048]); // boot fails
 
 			_floppy.Write(LoadControlWord, WCWD_ActivateAutoload);
+			Assert.That(ClockUntilReady(), Is.True);
 
-			// The controller DMAs the on-card LOAD-ERROR image into the first page so the ND-100
+			// The controller DMAs the on-card LOAD-ERROR image to 6001 octal (BC = 0C01H at 1F68H) so the ND-100
 			// can print "  ** LOAD-ERROR:    50 **". These are the exact Z80 ROM bytes @1a92.
-			Assert.That(memory.ContainsKey(0), Is.True,
-				"LOAD-ERROR image should be DMA'd starting at word 0");
-			Assert.That(memory[0], Is.EqualTo((ushort)0x500D),
+			const uint Image = 0x0C01; // 6001 octal
+			Assert.That(memory.ContainsKey(0), Is.False, "nothing goes to address 0");
+			Assert.That(memory.ContainsKey(Image), Is.True,
+				"LOAD-ERROR image should be DMA'd starting at 6001 octal");
+			Assert.That(memory[Image], Is.EqualTo((ushort)0x500D),
 				"First image word (ND-100 code) should match the captured LOAD-ERROR image");
 
 			// Word 16 = 0x2A2A ('**') and word 25 = the two ASCII error digits, patched with the
 			// octal code. NO_BOOTSTRAP = oct 50 -> '5','0' -> 0x3530.
-			Assert.That(memory[16], Is.EqualTo((ushort)0x2A2A),
+			Assert.That(memory[Image + 16], Is.EqualTo((ushort)0x2A2A),
 				"Message text word should be present ('**')");
-			Assert.That(memory[25], Is.EqualTo((ushort)0x3530),
+			Assert.That(memory[Image + 25], Is.EqualTo((ushort)0x3530),
 				"Error digits should be patched to '50' (octal error code 50 = no bootstrap)");
 
 			// The message text should decode to "  ** LOAD-ERROR:    50 **".
 			var sb = new System.Text.StringBuilder();
 			for (uint w = 15; w <= 27; w++)
 			{
-				sb.Append((char)(memory[w] >> 8));
-				sb.Append((char)(memory[w] & 0xFF));
+				sb.Append((char)(memory[Image + w] >> 8));
+				sb.Append((char)(memory[Image + w] & 0xFF));
 			}
 			Assert.That(sb.ToString(), Does.Contain("LOAD-ERROR:"),
 				"DMA'd image should contain the 'LOAD-ERROR:' message text");
