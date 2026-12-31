@@ -621,11 +621,7 @@ namespace RetroCore.Debugger.Dap.Server
         }
 
         // Whether an access on the bus is this session's processor's own.
-        private bool HasTheBus()
-        {
-            CpuBase? now = (_machine as IMultiCpuDebugMachine)?.ProcessorOnBus;
-            return now == null || ReferenceEquals(now, _debugCpu) || !ReferenceEquals(now.Bus, _debugCpu!.Bus);
-        }
+        private bool HasTheBus() => _machine is not IMultiCpuDebugMachine several || several.HasBus(_debugCpu!);
 
         // ── listProcessors ──
 

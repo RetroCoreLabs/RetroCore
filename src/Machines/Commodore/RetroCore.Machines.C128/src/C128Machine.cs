@@ -1050,7 +1050,8 @@ namespace RetroCore.Machines.C128
         public bool IsZ80Active => _z80Active;
 
         /// <inheritdoc/>
-        CpuBase? IMultiCpuDebugMachine.ProcessorOnBus => _z80Active ? _z80 : _cpu;
+        bool IMultiCpuDebugMachine.HasBus(CpuBase processor)
+            => !ReferenceEquals(processor, _z80Active ? _cpu : _z80);
 
         /// <summary>
         /// <see langword="true"/> when a genuine 4 KB Z80 BIOS image was supplied, so

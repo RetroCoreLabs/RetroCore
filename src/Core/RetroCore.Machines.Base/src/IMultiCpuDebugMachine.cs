@@ -86,10 +86,15 @@ namespace RetroCore.Machines.Base
         IReadOnlyList<DebuggableCpu> GetDebuggableCpus();
 
         /// <summary>
-        /// Gets the processor that has the shared bus now, on a machine where several take turns on one bus. The
-        /// bus reports an access without saying whose it is, so the debugger asks here. Null when no two
-        /// processors share a bus.
+        /// Tells whether a processor is the one that uses its bus now. On a machine where several take turns on one
+        /// bus, the bus reports an access without saying whose it is, so the debugger asks here.
         /// </summary>
-        CpuBase? ProcessorOnBus => null;
+        /// <param name="processor">
+        /// One of <see cref="GetDebuggableCpus"/>.
+        /// </param>
+        /// <returns>
+        /// False while another processor has the bus. Always true for one with a bus of its own.
+        /// </returns>
+        bool HasBus(CpuBase processor) => true;
     }
 }
