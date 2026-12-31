@@ -11,7 +11,7 @@ using RetroCore.Machines.Base.Scheduler;
 
 namespace RetroCore.Machines.Amiga.Expansion
 {
-    // The processor of the Blizzard 1230 IV has a crystal of its own, and reaches the memory of the card without the board.
+    // The processor of a Blizzard 1230 has a crystal of its own, and reaches the memory of the card without the board.
     internal sealed class Blizzard1230Clock : ProcessorCrystalClock
     {
         // phase5, "Blizzard 1230-IV Turbo Board User's Manual", 1995.
@@ -21,9 +21,9 @@ namespace RetroCore.Machines.Amiga.Expansion
         private const uint EndOfBoard = 0x01000000;
         private const uint Kickstart = 0xF80000;
 
-        private readonly Blizzard1230Card _card;
+        private readonly BlizzardCard _card;
 
-        public Blizzard1230Clock(DeviceScheduler scheduler, IBusArbiter board, Blizzard1230Card card)
+        public Blizzard1230Clock(DeviceScheduler scheduler, IBusArbiter board, BlizzardCard card)
             : base(scheduler, board, ProcessorHz)
         {
             _card = card;

@@ -10,13 +10,13 @@ using RetroCore.CPU.MC68K;
 
 namespace RetroCore.Machines.Amiga.Expansion
 {
-    // The two registers of the Blizzard 1230 IV that its ROM writes to. Both writes are done with MOVES and the function
+    // The two registers that the ROM of the Blizzard 1230 IV writes to. The 1230 III has the one for Kickstart in memory too. Both writes are done with MOVES and the function
     // code of a supervisor program, so that no ordinary write can do them by accident.
     [Chip(0,
-        Name = "Blizzard 1230 IV",
+        Name = "Blizzard 1230",
         Description = "The two write registers of the processor card",
         Manufacturer = "phase5",
-        PartNumber = "Blizzard 1230 IV")]
+        PartNumber = "Blizzard 1230")]
     [ChipRegisterMap(typeof(Blizzard1230Register), ByteOrder = RegisterByteOrder.BigEndian)]
     internal sealed class Blizzard1230Registers : IWordBusDevice
     {
