@@ -124,7 +124,17 @@ public class RiscVVirtVirtioTests
         Write16(machine, Avail + 2, 1);                     // idx
 
         Assert.That(machine.Plic.IsAsserted(1), Is.False);
+        // The disk is a bus master: whoever listens on the bus hears its reads of the queue and the
+        // request, and every byte it stores.
+        int headerRead = 0, dataWritten = 0, statusWritten = 0;
+        machine.Bus.MemoryAccessed += (address, _, _, isWrite, _, _) =>
+        {
+            if (!isWrite && address >= Header && address < Header + 16) headerRead++;
+            if (isWrite && address >= Data && address < Data + 512) dataWritten++;
+            if (isWrite && address == StatusByte) statusWritten++;
+        };
         Write32(machine, slot + QueueNotify, 0);
+        Assert.That((headerRead, dataWritten, statusWritten), Is.EqualTo((16, 512, 1)), "bytes heard on the bus");
 
         for (int i = 0; i < 512; i++)
         {

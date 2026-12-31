@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The hart's fetches, loads and stores always call the bus, watched or not. A decoded run fetches each of its
+  instructions over the bus and compares it with the code it was decoded from, so changed code is seen at once.
+  `SetRam` tells the hart where RAM is, so that a run goes on after an access there. `DirectRam` is used by
+  generated code only (`JitEnabled`, off by default).
 - JIT: a block's exit to a fixed PC (JAL, a branch, the fall-through) is turned into a direct jump
   to the block it goes to. The exit is a patch site (`X64Block.UseExitSites`): it stores where it
   is in `JitExitSite` and leaves; `RunJitBlock` keeps it with the PC it left with, the mode word

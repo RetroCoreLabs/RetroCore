@@ -111,6 +111,16 @@ namespace RetroCore.SystemBus
         // True while an intercept, a streamer or a listener wants to know of each access.
         private bool _isObserved;
 
+        /// <summary>
+        /// True while somebody hears the accesses of the flat path: an intercept, the recorder of the
+        /// activity window or a subscriber of <see cref="MemoryAccessed"/>.
+        /// </summary>
+        /// <remarks>
+        /// A CPU that takes several instructions in one call asks it to go one instruction at a time, so that a
+        /// listener that stops the machine stops it at once. The accesses are the same either way.
+        /// </remarks>
+        public bool IsObserved => _isObserved;
+
         /// <summary>Construct an empty bus. Pass optional chip lists (usually left to default) for frequency-based scheduling metadata.</summary>
         public SystemBus(List<ScheduledChipInfo>? scheduledChips = null, List<ScheduledChipInfo>? registeredChips = null)
             : this(new MemoryMapper(), new IOPortMapper(), scheduledChips, registeredChips)

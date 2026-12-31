@@ -14,12 +14,10 @@ using NUnit.Framework;
 namespace RetroCore.Machines.RiscV.Tests;
 
 /// <summary>
-/// The hart reads and writes RAM straight in its array through the bus's
-/// <see cref="SystemBus.DirectMemoryWindow"/>, and goes back through the bus the moment anyone
-/// watches memory, so a debugger's watch sees every access.
+/// The hart reads and writes RAM over the bus, watched or not.
 /// </summary>
 [TestFixture]
-public class RiscVVirtDirectRamTests
+public class RiscVVirtRamOnTheBusTests
 {
     private const uint Code = RiscVVirt.RamBase;
     private const uint Data = RiscVVirt.RamBase + 0x2000;
@@ -29,7 +27,7 @@ public class RiscVVirtDirectRamTests
     // sw x5, 0(x6)
     private const uint SwX5 = 0x00532023;
 
-    private DirectRamVirt _machine = null!;
+    private SmallVirt _machine = null!;
     private int _dataReads;
     private int _dataWrites;
 
@@ -38,25 +36,30 @@ public class RiscVVirtDirectRamTests
     [SetUp]
     public void SetUp()
     {
-        _machine = new DirectRamVirt();
+        _machine = new SmallVirt();
         _dataReads = 0;
         _dataWrites = 0;
         State.X6 = Data;
     }
 
-    [Test]
-    public void WithNobodyWatching_TheHartWorksInTheRamArray()
+    // The bus puts other memory in front of RAM; only a hart that asks the bus finds it.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void WithNobodyWatching_TheHartGetsWhatTheBusAnswers(bool inRuns)
     {
-        Assert.That(_machine.RiscVCpu.DirectRam, Is.Not.Null, "the machine opens the window");
-        Assert.That(_machine.RiscVCpu.DirectRam!.Data, Is.Not.Null, "and nothing closes it");
-
+        const uint covered = Data & ~0xFFFu;
+        byte[] front = new byte[0x1000];
+        front[0] = 0x55;
         _machine.Bus.WriteMemory32(Data, 0xCAFE);
-        RunOne(LdX5);
-        Assert.That(State.X5, Is.EqualTo(0xCAFEul), "a load sees what the bus wrote");
+        ((SystemBus.SystemBus)_machine.Bus).InstallOverlay(covered, covered + 0xFFF, front, false, "Front", true);
+        _machine.Bus.WriteMemory32(Code, LdX5);
+        _machine.Bus.WriteMemory32(Code + 4, SwX5);
+        State.PC = Code;
 
-        State.X5 = 0xBEEF;
-        RunOne(SwX5);
-        Assert.That(_machine.Bus.ReadMemory32(Data), Is.EqualTo(0xBEEFu), "the bus sees what the hart stored");
+        if (inRuns) Assert.That(_machine.RiscVCpu.ExecuteBlock(2), Is.EqualTo(2));
+        else RunOne(LdX5);
+
+        Assert.That(State.X5, Is.EqualTo(0x55ul));
     }
 
     [Test]
@@ -64,7 +67,6 @@ public class RiscVVirtDirectRamTests
     {
         MemoryAccessedHandler watcher = CountDataAccesses;
         _machine.Bus.MemoryAccessed += watcher;
-        Assert.That(_machine.RiscVCpu.DirectRam!.Data, Is.Null, "the window closes");
 
         RunOne(LdX5);
         State.X5 = 0x11223344;
@@ -73,17 +75,9 @@ public class RiscVVirtDirectRamTests
         Assert.That(_dataWrites, Is.EqualTo(4), "the word store, byte by byte");
 
         _machine.Bus.MemoryAccessed -= watcher;
-        Assert.That(_machine.RiscVCpu.DirectRam!.Data, Is.Not.Null, "the window opens again");
         RunOne(LdX5);
         Assert.That(_dataReads, Is.EqualTo(8), "no events once nobody watches");
         Assert.That(State.X5, Is.EqualTo(0x11223344ul), "the load still sees the stored word");
-    }
-
-    [Test]
-    public void ResettingTheCpu_KeepsTheWindow()
-    {
-        _machine.RiscVCpu.Reset();
-        Assert.That(State.DirectRam, Is.SameAs(_machine.RiscVCpu.DirectRam));
     }
 
     private void CountDataAccesses(uint address, int space, byte value, bool isWrite, string deviceName, MemoryAccessType accessType)
@@ -99,9 +93,9 @@ public class RiscVVirtDirectRamTests
         _machine.RiscVCpu.ExecuteOne();
     }
 
-    private sealed class DirectRamVirt : RiscVVirt
+    private sealed class SmallVirt : RiscVVirt
     {
-        public DirectRamVirt()
+        public SmallVirt()
             : base(Xlen.Rv64, RiscV64DebianMachine.Extensions, 16u * 1024 * 1024)
         {
         }

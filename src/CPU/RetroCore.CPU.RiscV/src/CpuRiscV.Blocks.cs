@@ -6,7 +6,6 @@
 //
 
 using System;
-using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using RetroCore.CPU.Base;
 using RetroCore.SystemBus;
@@ -34,7 +33,7 @@ namespace RetroCore.CPU.RiscV
         /// <summary>
         /// How many times <see cref="ExecuteBlock"/> took one single step because the code at PC
         /// may not be run from a decoded run: the fetch page is not known, PMP does not let the
-        /// whole page run, or the code is not in the RAM window.
+        /// whole page run, the code is not in RAM, or somebody listens on the bus.
         /// </summary>
         public long BlockStepsForCode { get; private set; }
 
@@ -127,8 +126,8 @@ namespace RetroCore.CPU.RiscV
         /// <remarks>
         /// <para>
         /// Each instruction still runs its own handler, with the same PC update, x0 reset,
-        /// counters and trap entry as in <see cref="ExecuteOne"/>. What the run saves is the
-        /// fetch, the C expansion and the decode lookup. The debugger's breakpoint check is made
+        /// counters and trap entry as in <see cref="ExecuteOne"/>, and is fetched over the bus
+        /// just before. What the run saves is the checks of the fetch, the C expansion and the decode lookup. The debugger's breakpoint check is made
         /// before the first instruction, and before each of the others while
         /// <see cref="CpuBase.BreakpointChecksArmed"/> is true. Generated code does not ask: a breakpoint set
         /// from another thread is seen when it returns, after <paramref name="maxSteps"/> at most.
@@ -142,21 +141,20 @@ namespace RetroCore.CPU.RiscV
         /// and mie disagree with how they stood at its start, whatever changed them.
         /// </para>
         /// <para>
-        /// The run ends early after an instruction that trapped, wrote a counter, went to the bus
-        /// rather than the RAM array (a device may have powered the machine off, reset it or
+        /// The run ends early after an instruction that trapped, wrote a counter, reached an address
+        /// outside RAM (a device may have powered the machine off, reset it or
         /// raised a line), left PC anywhere but the next instruction, or stopped the hart for the
         /// debugger.
         /// </para>
         /// <para>
-        /// A store into the run being executed is seen the next time the run starts, when its
-        /// bytes no longer match. That is allowed: the hart need not see its own stores to
-        /// instruction memory until it executes FENCE.I (Vol I, "Zifencei"), and FENCE.I ends a
-        /// run.
+        /// A store into the run being executed is seen at once, as with single steps: the word the bus
+        /// gives is compared with the one decoded, and when they differ the fetched one runs and
+        /// the run ends.
         /// </para>
         /// <para>
         /// No run is used while the hart waits in WFI, a tracer or an execute trigger is armed,
         /// the plug-in translator is set, the fetch page is not known, PMP does not let the whole
-        /// page run, or the code is not in the RAM window: those take the
+        /// page run, the code is not in RAM, or somebody listens on the bus: those take the
         /// <see cref="ExecuteOne"/> path.
         /// </para>
         /// </remarks>
@@ -172,7 +170,7 @@ namespace RetroCore.CPU.RiscV
             }
 
             ulong pc = s.PC;
-            if (!CodeAddress(ref s, pc, out uint pa, out byte[] ram, out int offset))
+            if (!CodeAddress(ref s, pc, out uint pa) || _systemBus == null || _systemBus.IsObserved)
             {
                 BlockStepsForCode++;
                 return StepOne();
@@ -182,12 +180,14 @@ namespace RetroCore.CPU.RiscV
             // Generated code is looked for first: when there is code for this PC that runs at least
             // one instruction, the decoded run is not looked up (nor its bytes compared) unless the
             // code ends up running nothing. Never while the debugger's breakpoint checks are armed.
-            bool jit = _jitOn && !BreakpointChecksArmed && FindJitBlock(ref s, ram, offset);
+            byte[] ram = null!;
+            int offset = 0;
+            bool jit = _jitOn && !BreakpointChecksArmed && InJitRam(ref s, pa, out ram, out offset) && FindJitBlock(ref s, ram, offset);
             if (jit && s.JitExitSite != 0) PatchJitExit(ref s);
             ref DecodedBlockCache.Block block = ref Unsafe.NullRef<DecodedBlockCache.Block>();
             if (!jit)
             {
-                block = ref DecodedRunAt(cache, pa, ram, offset);
+                block = ref DecodedRunAt(cache, pa);
                 if (Unsafe.IsNullRef(ref block)) return StepOne();
             }
 
@@ -216,7 +216,7 @@ namespace RetroCore.CPU.RiscV
                     s.JitRecheck = 0;
                     return ran;
                 }
-                block = ref DecodedRunAt(cache, pa, ram, offset);
+                block = ref DecodedRunAt(cache, pa);
                 if (Unsafe.IsNullRef(ref block)) throw new InvalidOperationException($"no decoded run at 0x{pc:X}, where generated code translated the first instruction");
             }
 
@@ -235,6 +235,16 @@ namespace RetroCore.CPU.RiscV
             while (true)
             {
                 ref DecodedOp op = ref Unsafe.Add(ref first, done);
+                uint ir = MemoryAccess.FetchInRun(ref s, pa, pc, _hasC);
+                if (ir != op.Ir || s.TrapPending != 0)
+                {
+                    // The code has changed since it was decoded, or nothing answered: what the bus
+                    // gave is what runs, and the run is decoded again next time.
+                    block.Key = 0;
+                    cache.Steps += done;
+                    return done + ExecuteFetched(ref s, ir);
+                }
+                pa += op.Length;
                 ulong next = pc + op.Length;
                 s.IR = op.Ir;
                 s.InstrPc = pc;
@@ -278,18 +288,14 @@ namespace RetroCore.CPU.RiscV
 
         // The physical address of the code at pc, when a run may be used there: the fetch page
         // the hart keeps (paging on, below M-mode), or pc itself (paging off, or M-mode) with
-        // PMP letting the whole page run; and the RAM array and the offset of that address in
-        // it, when the code is in the RAM window. These are the conditions under which Fetch
-        // reads instruction bytes straight from the array with no check, so every instruction
-        // of a run, all in this one page, is fetched from the same place as it would be one at
-        // a time.
+        // PMP letting the whole page run; and the address is in RAM. Under these conditions Fetch
+        // makes no check that can fail, so every instruction of a run, all in this one page, is
+        // fetched from the same place as it would be one at a time.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static bool CodeAddress(ref CpuStateRiscV s, ulong pc, out uint pa, out byte[] ram, out int offset)
+        private static bool CodeAddress(ref CpuStateRiscV s, ulong pc, out uint pa)
         {
             CSRFile csrs = s.Csrs;
             byte priv = s.PrivMode;
-            ram = null!;
-            offset = 0;
             if (csrs.PagingMode != 0 && priv != CpuStateRiscV.PRIV_M)
             {
                 TranslationCache tlb = csrs.Tlb;
@@ -303,6 +309,16 @@ namespace RetroCore.CPU.RiscV
                 if ((pc >> 32) != 0) return false;
                 if ((priv != CpuStateRiscV.PRIV_M || csrs.PmpLocksMachine) && !csrs.PmpPageAllows(pa >> 12, priv, CSRFile.PMP_X)) return false;
             }
+            return pa - s.RamStart < s.RamLength;
+        }
+
+        // The RAM array generated code works in and the offset of pa in it; false when the bus has
+        // the window closed.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool InJitRam(ref CpuStateRiscV s, uint pa, out byte[] ram, out int offset)
+        {
+            ram = null!;
+            offset = 0;
             DirectMemoryWindow? window = s.DirectRam;
             if (window == null) return false;
             byte[]? data = window.Data;
@@ -333,7 +349,7 @@ namespace RetroCore.CPU.RiscV
             ulong last = started;
             while (done < maxSteps && !BreakpointChecksArmed && s.JitRecheck == 0 && (csrs.Mip & csrs.Mie) == pending && s.stopMode == StopMode.NONE && StopMode == StopMode.NONE)
             {
-                if (!CodeAddress(ref s, s.PC, out _, out byte[] ram, out int offset)) break;
+                if (!CodeAddress(ref s, s.PC, out uint pa) || !InJitRam(ref s, pa, out byte[] ram, out int offset)) break;
                 bool found = FindJitBlock(ref s, ram, offset);
                 CountJitReturn(ref s, last, s.PC, found, ram, offset);
                 if (!found) break;
@@ -347,17 +363,15 @@ namespace RetroCore.CPU.RiscV
             return done;
         }
 
-        // The decoded run starting at pa (offset in ram), decoded again when it is not held or its
-        // bytes have changed. A null reference when not even its first instruction lies wholly in
-        // this page and the RAM array (see Decode).
+        // The decoded run starting at pa, decoded when it is not held. A null reference when not even
+        // its first instruction lies wholly in this page (see Decode).
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private ref DecodedBlockCache.Block DecodedRunAt(DecodedBlockCache cache, uint pa, byte[] ram, int offset)
+        private ref DecodedBlockCache.Block DecodedRunAt(DecodedBlockCache cache, uint pa)
         {
             ref DecodedBlockCache.Block block = ref cache.Blocks[DecodedBlockCache.SetOf(pa)];
-            if (block.Key != (pa | 1u) || offset > ram.Length - block.ByteCount
-                || !cache.Bytes.AsSpan(block.FirstByte, block.ByteCount).SequenceEqual(ram.AsSpan(offset, block.ByteCount)))
+            if (block.Key != (pa | 1u))
             {
-                if (!Decode(cache, ref block, pa, ram, offset)) return ref Unsafe.NullRef<DecodedBlockCache.Block>();
+                if (!Decode(cache, ref block, pa)) return ref Unsafe.NullRef<DecodedBlockCache.Block>();
                 cache.Decodes++;
             }
             return ref block;
@@ -393,17 +407,19 @@ namespace RetroCore.CPU.RiscV
         [MethodImpl(MethodImplOptions.NoInlining)]
         private int StepOne() => ExecuteOne();
 
-        // Decodes the run starting at pa (offset in ram) into block, as ExecuteOne would decode
-        // each of its instructions. False when not even the first instruction lies wholly in
-        // this page and the RAM array: a 32-bit instruction across a page end is fetched one
-        // parcel at a time by ExecuteOne, each parcel checked on its own. Out of line for the
-        // same reason as StepOne: it runs on 0.13% of run entries.
+        // Decodes the run starting at pa into block, as ExecuteOne would decode each of its
+        // instructions. It looks ahead without a bus access: what is found only saves the decoding,
+        // since ExecuteBlock fetches every instruction over the bus before it runs and compares.
+        // False when not even the first instruction lies wholly in this page: a 32-bit instruction
+        // across a page end is fetched one parcel at a time by ExecuteOne, each parcel checked on
+        // its own. Out of line for the same reason as StepOne: it runs on 0.13% of run entries.
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private unsafe bool Decode(DecodedBlockCache cache, ref DecodedBlockCache.Block block, uint pa, byte[] ram, int offset)
+        private unsafe bool Decode(DecodedBlockCache cache, ref DecodedBlockCache.Block block, uint pa)
         {
-            int pageLeft = 0x1000 - (int)(pa & 0xFFFu);
-            int ramLeft = ram.Length - offset;
-            int limit = pageLeft < ramLeft ? pageLeft : ramLeft;
+            ref CpuStateRiscV s = ref _regs.State;
+            uint pageLeft = 0x1000 - (pa & 0xFFFu);
+            uint ramLeft = s.RamLength - (pa - s.RamStart);
+            int limit = (int)(pageLeft < ramLeft ? pageLeft : ramLeft);
 
             cache.Reserve();
             int firstOp = cache.OpsUsed;
@@ -411,7 +427,7 @@ namespace RetroCore.CPU.RiscV
             int n = 0;
             while (n < DecodedBlockCache.MaxOps && bytes + 2 <= limit)
             {
-                uint ir = BinaryPrimitives.ReadUInt16LittleEndian(ram.AsSpan(offset + bytes));
+                uint ir = LookAhead16(pa + (uint)bytes);
                 uint word;
                 int length;
                 if (_hasC && (ir & 0x3u) != 0x3u)
@@ -422,7 +438,7 @@ namespace RetroCore.CPU.RiscV
                 else
                 {
                     if (bytes + 4 > limit) break;
-                    ir = BinaryPrimitives.ReadUInt32LittleEndian(ram.AsSpan(offset + bytes));
+                    ir |= LookAhead16(pa + (uint)bytes + 2) << 16;
                     word = ir;
                     length = 4;
                 }
@@ -440,16 +456,15 @@ namespace RetroCore.CPU.RiscV
             }
             if (n == 0) return false;
 
-            ram.AsSpan(offset, bytes).CopyTo(cache.Bytes.AsSpan(cache.BytesUsed));
             block.Key = pa | 1u;
             block.FirstOp = firstOp;
-            block.FirstByte = cache.BytesUsed;
             block.ByteCount = (ushort)bytes;
             block.OpCount = (byte)n;
             cache.OpsUsed += n;
-            cache.BytesUsed += bytes;
             return true;
         }
+
+        private uint LookAhead16(uint pa) => _systemBus!.PeekMemory(pa) | ((uint)_systemBus.PeekMemory(pa + 1) << 8);
 
         // True for the instructions after which a run stops: those that can send PC elsewhere
         // (BRANCH, JAL, JALR), SYSTEM (CSR access, ECALL, EBREAK, MRET, SRET, WFI, SFENCE.VMA),
