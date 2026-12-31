@@ -1402,22 +1402,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // D compare; the 12 are the generator artifact, not a regression.
                 // COMPARE_comp.json REACHED 0 on 2026-10-19 (was 16) after the D-constant goldens were corrected from ND-05.009.4 Table 13.
                 // The pin is retired: the family is green, so any future divergence must fail the gate.
-                // WRONG-GOLDEN stack-underflow RET/RETK (adjudicated 2026-08-11,
-                // milestone 8): the single ret/retk vectors run with B = 0, so
-                // PREVB (mem[B+0]) and RETA (mem[B+4]) both read 0 - a stack
-                // underflow with the STU trap DISABLED (TE = 0). The golden
-                // records the functional Ret.cs behavior: abort the return,
-                // set ST bit 34B and continue at pc+1. The REAL microcode's
-                // carved underflow arm (002543 -> 002554 -> 012615-012622,
-                // TE bit 34B clear -> POPRET -> 002555-002557) sets S1 bit 34B
-                // and then COMPLETES the return anyway: B := PREVB (0),
-                // L := RETA (0), restart at RETA - final P = 0, not pc+1.
-                // The microcode is the authority; pinned by
-                // Ret_UnderflowDisabled_KnownFunctionalCpuDiscrepancy_Probe
-                // (CallFrameFamilyOracleTests). Exactly 1 each so a corpus
-                // regen forces re-adjudication.
-                { "CALL_ret.json", 1 },                 // RET underflow - golden aborts, microcode completes
-                { "CALL_retk.json", 1 },                // RETK - same arm (K,ONE instead of K,ZRO)
+                // RET and RETK with PREVB and RETA 0 and the stack underflow trap not enabled: the microprogram (002543B on) sets S1 bit 34B and
+                // completes the return, to address 0 (CallFrameFamilyOracleTests.Ret_UnderflowDisabled_CompletesTheReturn). The record has that; it lacks
+                // only AZ (bit 24), on because the program address is 0.
+                { "CALL_ret.json", 1 },                 // AZ
+                { "CALL_retk.json", 1 },                // AZ
                 // WRONG-GOLDEN stack-underflow RETB/RETBK (adjudicated
                 // 2026-08-18, milestone 17 - the buddy twins of the ret/retk
                 // vectors above): the single retb/retbk vectors run with
@@ -1543,20 +1532,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 //     row D (CDF), so `D1 exp $1` is exp(1.0) = e. Same
                 //     synthetic-D-constant class as __mul_ and __sub_.
                 { "FLOAT_MATH_exp.json", 0 }, // 2026-12-31: was 4, products on 54 + 1 bits (FloatMultiplier); e^x - scale by log2(e) // 2026-10-19: was 12, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
-                // WRONG-GOLDEN convert flags (adjudicated 2026-09-03). All 6
-                // FLOAT_MATH_hconv (W->H narrow) diverges are FLAGS-ONLY - the
-                // truncated VALUE matches and is verified green by
-                // ConvertGridOracleTests (`w hconv`, opcode 0x55, entry 000415B,
-                // "the loader's wall"). Reading the sweep diff as golden!=engine:
-                // `0x8000 (S set): S=0!=1 O=0!=1` means the golden has S=0/O=0
-                // and the ENGINE has S=1/O=1 - the engine sets them CORRECTLY
-                // (0x8000 is negative -> S=1; high bits dropped -> O=1), and the
-                // functional GOLDEN is the flawed answer key. ConvertGridOracle
-                // documents exactly this (its Run(): "the functional convert
-                // instructions never write O ... and the functional's S for a
-                // narrowed negative ... is not the microcode's", counted as a
-                // match). The microcode is the authority; pin the 6.
-                { "FLOAT_MATH_hconv.json", 2 },         // W->H narrow: functional golden omits O and mis-signs; microword correct
+                // F HCONV of about -5.8e76: overflow, the halfword stored is 0 and so Z is on (ND-05.009.4, 6.5.1); the record has it off.
+                // D HCONV of 32768 less 2 to the power -40: the microprogram adds 1 to the last bit of a 64-bit number before it cuts the fraction off
+                // (002746B, 002760B, 002747B) and gets 32768, so 8000 with S and O. The record has 7FFF, as the manual says (15.2, not rounded).
+                { "FLOAT_MATH_hconv.json", 2 },
                 // WRONG-GOLDEN special-register-load flags (adjudicated
                 // 2026-09-03). Every MOVE_ote1_=/ote2_= diverge is FLAGS-ONLY
                 // (Z/S) - the OTE1/OTE2 (Own Trap Enable) register is written
