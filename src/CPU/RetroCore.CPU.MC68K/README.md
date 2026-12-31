@@ -30,7 +30,7 @@ package adds:
 | FPU | The logarithm, exponential, hyperbolic and remaining trigonometric functions, FDBcc, FTRAPcc, and traps for operand error, overflow, underflow and divide by zero. A 68881 or 68882 can be attached to a 68020 or 68030. |
 | Instruction cache | The 256-byte cache of the 68020 and 68030, off until the program turns it on. |
 | Clocks | Optional clock tables for the 68020 and 68030 from Motorola's manuals. A machine can be told the clock of each memory access on the 68000, 68010 and 68020. |
-| Debugging | Breakpoints, data breakpoints on logical addresses, step over, call stack, and hooks for exceptions and interrupts. See [DAP.md](DAP.md). |
+| Debugging | Breakpoints, data breakpoints on logical addresses, step over, call stack, and hooks for exceptions and interrupts. See [DAP.md](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/CPU/RetroCore.CPU.MC68K/DAP.md). |
 | Instructions | Corrected results for DIVS and DIVS.L overflow and for MOVE16 with unaligned addresses. |
 | Several CPUs | Each CPU is an object with its own state; Musashi has one global CPU. |
 
@@ -47,7 +47,7 @@ Not complete:
 - Musashi's 68EC030, 68EC040, 68LC040 and SCC68070 are not separate models here.
 
 [Changes from Musashi](src/docs/Changes-From-Musashi.md) has the details, and
-[KNOWN-ISSUES.md](KNOWN-ISSUES.md) describes the BCD instructions with invalid digits.
+[KNOWN-ISSUES.md](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/CPU/RetroCore.CPU.MC68K/KNOWN-ISSUES.md) describes the BCD instructions with invalid digits.
 
 ## Installation
 
