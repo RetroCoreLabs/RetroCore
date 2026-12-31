@@ -24,5 +24,6 @@ BASIC is ready at once: `OK`.
 |---|---|
 | CLEAR | Home |
 | BREAK | Esc |
+| ALT, CTRL, F1, F2 (Color Computer 3) | left Alt, Ctrl, F1, F2 |
 
 BASIC takes capital letters. A game pad is the joystick; "Key joystick" in the toolbar makes one of the keyboard.
