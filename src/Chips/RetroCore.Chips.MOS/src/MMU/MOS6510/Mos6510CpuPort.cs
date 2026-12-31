@@ -164,6 +164,7 @@ namespace RetroCore.Chips.MOS.MMU.MOS6510
         {
             _startAddress = startAddress;
             _endAddress = endAddress;
+            OnAddressesChanged();
         }
 
         /// <summary>

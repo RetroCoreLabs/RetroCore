@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [0.1.0] - Unreleased
 
 ### Added
+- A break point can be on a physical address, on one processor of the machine and in one program:
+  `[processor/][space:]address[@level][#program]`, or the same in fields. The answer says what was set. What the
+  processor cannot do is refused with the reason.
+- One connection for all processors of a machine: each is a thread. A processor with a port of its own stays there.
+- `listProcessors`.
 - `IDapMachineHost` (`DapDebugSession.MachineHost`): the program that runs the machine lets a request work while the
   machine stands between two slices. Without one the caller makes sure that the machine does not run during a request.
 - Steps by source line. `next` and `stepIn` run to another line when the symbols have lines and the client does not ask
@@ -14,6 +19,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - `DapDebugSession.StepOver`, `StepIn` and `StepOut`, for a debugger window in the same program.
 - `initialize` announces what already worked: function, conditional and hit-count breakpoints, log points, evaluate for
   hovers, and `exceptionInfo`.
+- A data break point on a physical address (`phys:`) also stops at an access the cache of the CPU answers, where the CPU
+  reports it: the SPARC machines do.
 - A data break point on a register can wait for a use: access type `read` or `readWrite`, or the
   condition `written` for every write. `dataBreakpointInfo` offers `read` where the CPU reports it.
   Access type `write` keeps its meaning, the value changes.

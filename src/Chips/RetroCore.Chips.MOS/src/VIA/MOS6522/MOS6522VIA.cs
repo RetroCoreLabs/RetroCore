@@ -276,6 +276,7 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         {
             _startAddress = startAddress;
             _endAddress = endAddress;
+            OnAddressesChanged();
         }
 
         /// <inheritdoc/>

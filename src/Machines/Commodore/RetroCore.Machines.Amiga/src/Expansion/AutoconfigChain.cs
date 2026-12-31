@@ -14,7 +14,7 @@ namespace RetroCore.Machines.Amiga.Expansion
     // configuration area at $E80000, a placed card answers at its address. When a card is placed, or
     // told to shut up, the next one takes its turn (Hardware Reference Manual, appendix K, "The
     // Autoconfig Mechanism"). With no cards nothing answers here.
-    internal sealed class AutoconfigChain : IWordBusDevice
+    internal sealed class AutoconfigChain : IWordBusDevice, IMovableDevice
     {
         private const uint ConfigurationArea = 0xE80000;
         private const uint ConfigurationBytes = 0x10000;
@@ -28,6 +28,9 @@ namespace RetroCore.Machines.Amiga.Expansion
         private uint[] _addresses = Array.Empty<uint>();
         private int _next;
         private int _addressLow;
+
+        // The configuration area and the cards come and go: the bus must ask again.
+        public event AddressesChangedHandler? AddressesChanged;
 
         public string Name => "Expansion bus";
 
@@ -64,6 +67,7 @@ namespace RetroCore.Machines.Amiga.Expansion
             }
             _next = 0;
             _addressLow = 0;
+            AddressesChanged?.Invoke();
         }
 
         public bool IsMappedAddress(uint address) => _cards.Length != 0 && (IsConfiguring(address) || Find(address, out _) != null);
@@ -134,6 +138,7 @@ namespace RetroCore.Machines.Amiga.Expansion
         {
             _addressLow = 0;
             _next++;
+            AddressesChanged?.Invoke();
         }
 
         private IAutoconfigCard? Find(uint address, out uint offset)

@@ -120,6 +120,10 @@ namespace RetroCore.Desktop.Debugger.Models
         [ObservableProperty]
         private string _location = string.Empty;
 
+        /// <summary>What it is bound to besides the address: the address space, the processor, the program.</summary>
+        [ObservableProperty]
+        private string _boundTo = string.Empty;
+
         /// <summary>Optional condition expression.</summary>
         [ObservableProperty]
         private string _condition = string.Empty;

@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -1299,7 +1300,7 @@ namespace RetroCore.Machines.RiscV
             Ns16550 uart = new Ns16550(UartBase, UartSize, Ns16550Variant.Ns16550A, 0,
                                        clock.Ticks, (ulong)ClockHz, UartClockHz);
             SiFiveTest test = new SiFiveTest(TestBase);
-            GuestMemory dma = new GuestMemory(ram);
+            GuestMemory dma = new GuestMemory(ramBytes);
             VirtioBlk disk = new VirtioBlk();
             VirtioNet net = new VirtioNet("eth0", VirtioNet.DefaultMac);
             MachineEntropy entropy = new MachineEntropy();
@@ -1332,6 +1333,7 @@ namespace RetroCore.Machines.RiscV
                 memory = memory.Chip(virtio[i], "virtio" + i).Memory();
             }
             SystemBus.SystemBus bus = memory.Build();
+            dma.Bus = bus;
 
             CpuRiscV cpu = new CpuRiscV(bus, xlen, extensions);
             // Nothing mapped at an address: the hart's access there is an access fault, as on
@@ -1339,8 +1341,10 @@ namespace RetroCore.Machines.RiscV
             // the boot ROM's unused bytes and writes to it are not misses; the ROM answers them.
             bus.SetUnmappedAccessHandler(cpu.SignalNoMemory);
             cpu.MemoryAt = bus.IsAddressMapped;
-            // The hart reads and writes RAM straight in its array while the bus allows it; the
-            // bus closes the window while a debugger watches memory (see DirectMemoryWindow).
+            // Every fetch, load and store of the hart calls the bus; it only has to know which addresses
+            // are RAM. The window is for the code the JIT makes (the option is off by default); the bus
+            // closes it while anybody listens, and then the JIT makes and runs none.
+            cpu.SetRam(RamBase, ramBytes);
             cpu.DirectRam = bus.OpenDirectWindow(RamBase);
             // QEMU virt's hart has 16 PMP entries (OpenSBI reports "PMP Count : 16" there).
             cpu.PmpEntries = 16;
@@ -1358,39 +1362,66 @@ namespace RetroCore.Machines.RiscV
             return copy.ToArray();
         }
 
-        // What a VirtIO device reaches by DMA: RAM, and nothing else.
+        // What a VirtIO device reaches by DMA: RAM, and nothing else. Every transfer goes over the
+        // bus, which the devices themselves sit on, so it is filled in once both exist.
         private sealed class GuestMemory
         {
-            private readonly byte[] _ram;
+            private readonly uint _ramBytes;
 
-            public GuestMemory(byte[] ram)
+            public GuestMemory(uint ramBytes)
             {
-                _ram = ram;
+                _ramBytes = ramBytes;
             }
+
+            public SystemBus.SystemBus? Bus { get; set; }
 
             public bool Read(ulong address, Span<byte> destination)
             {
-                if (!InRam(address, destination.Length, out int offset)) return false;
-                _ram.AsSpan(offset, destination.Length).CopyTo(destination);
+                if (!InRam(address, destination.Length)) return false;
+                SystemBus.SystemBus bus = Bus!;
+                uint at = (uint)address;
+                int done = 0;
+                // Whole words where the address allows it, as a bus master moves them.
+                while (done < destination.Length)
+                {
+                    if ((at & 3) == 0 && destination.Length - done >= 4)
+                    {
+                        BinaryPrimitives.WriteUInt32LittleEndian(destination.Slice(done, 4), bus.ReadMemory32(at));
+                        at += 4;
+                        done += 4;
+                    }
+                    else
+                    {
+                        destination[done++] = bus.ReadMemory(at++);
+                    }
+                }
                 return true;
             }
 
             public bool Write(ulong address, ReadOnlySpan<byte> source)
             {
-                if (!InRam(address, source.Length, out int offset)) return false;
-                source.CopyTo(_ram.AsSpan(offset, source.Length));
+                if (!InRam(address, source.Length)) return false;
+                SystemBus.SystemBus bus = Bus!;
+                uint at = (uint)address;
+                int done = 0;
+                while (done < source.Length)
+                {
+                    if ((at & 3) == 0 && source.Length - done >= 4)
+                    {
+                        bus.WriteMemory32(at, BinaryPrimitives.ReadUInt32LittleEndian(source.Slice(done, 4)));
+                        at += 4;
+                        done += 4;
+                    }
+                    else
+                    {
+                        bus.WriteMemory(at++, source[done++]);
+                    }
+                }
                 return true;
             }
 
-            private bool InRam(ulong address, int length, out int offset)
-            {
-                offset = 0;
-                if (address < RamBase) return false;
-                ulong start = address - RamBase;
-                if (start + (ulong)length > (ulong)_ram.Length) return false;
-                offset = (int)start;
-                return true;
-            }
+            private bool InRam(ulong address, int length)
+                => address >= RamBase && address - RamBase + (ulong)length <= _ramBytes;
         }
 
         // The CLINT's tick source. It needs the CPU, which needs the bus the CLINT sits on, so

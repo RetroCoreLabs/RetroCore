@@ -747,6 +747,7 @@ namespace RetroCore.Chips.Sun.SCSI
         {
             _startAddress = startAddress;
             _endAddress = endAddress;
+            OnAddressesChanged();
         }
 
         /// <inheritdoc/>

@@ -28,6 +28,8 @@
     <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
     <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
     <ProjectReference Include="..\..\..\Core\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
+    <!-- The assembler and the code memory of the generated code (SparcJit). -->
+    <ProjectReference Include="..\..\RetroCore.CPU.Jit\src\RetroCore.CPU.Jit.csproj" />
     <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
     <!-- Option-E MMU plug-in: SPARCCpu.State.PhysicalBus is typed against the concrete
          SystemBus so SystemBus.ReadPhysical*/WritePhysical* inline on the hot path. -->

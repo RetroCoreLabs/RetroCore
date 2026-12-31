@@ -38,6 +38,8 @@
        Macs see real time, so ROM delay loops (the forty-frame start-up beep) last as long as on
        the machine. Pass -p:FastMode=true for the old fast build. -->
   <PropertyGroup>
+    <!-- The instruction routines are called through their addresses (RoutineTable). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <FastMode Condition="'$(FastMode)' == ''">false</FastMode>
   </PropertyGroup>
   <PropertyGroup Condition="'$(FastMode)' != 'true'">

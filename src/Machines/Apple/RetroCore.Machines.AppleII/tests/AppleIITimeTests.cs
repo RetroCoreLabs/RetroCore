@@ -213,6 +213,7 @@ namespace RetroCore.Machines.AppleII.Tests
         {
             AppleIIMachine machine = Playing(model);
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For6502(Program, 0x2000));
+            DataBreakpointFormsCheck.Run(machine, machine.Cpu, AccessLoop.For6502(Program, 0x2000, 0xC030, 0x00));
         }
 
         // A machine with a program that turns the speaker over each 508 cycles.

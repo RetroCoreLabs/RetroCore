@@ -26,6 +26,7 @@ namespace RetroCore.CPU.MC6809.Tests.DapIntegration
         {
             Generic6809Machine machine = new Generic6809Machine();
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For6809(0x1000, 0x2000));
+            DataBreakpointFormsCheck.Run(machine, machine.Cpu, AccessLoop.For6809(0x1000, 0x2000));
         }
     }
 }

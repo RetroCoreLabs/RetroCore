@@ -191,9 +191,6 @@ namespace RetroCore.Machines.Amiga.Expansion
             ushort value = Peek16(offset);
             switch (offset & ~1u)
             {
-                case IstrOffset:
-                    _status &= ~0x0F;
-                    break;
                 case ScsiOffset:
                 case ScsiOffset + 2:
                     value = _scsi.Read((offset & 2) != 0);
@@ -288,13 +285,14 @@ namespace RetroCore.Machines.Amiga.Expansion
             switch (offset & ~1u)
             {
                 case StartOffset:
+                    _status &= ~BufferEmpty;
                     _moving = true;
                     MoveData();
                     break;
                 case StopOffset:
                     _moving = false;
                     _halfWord = -1;
-                    _status &= ~EndOfTransfer;
+                    _status &= ~(EndOfTransfer | BufferEmpty);
                     UpdateInterrupt();
                     break;
                 case ClearOffset:
@@ -303,6 +301,8 @@ namespace RetroCore.Machines.Amiga.Expansion
                     UpdateInterrupt();
                     break;
                 case FlushOffset:
+                    // The bit stays when it is read. Boot ROM 7.0 waits for it at $E941CE, and its interrupt
+                    // handler, called for every level 2 interrupt, may read the register first ($E93C38).
                     WriteLastByte();
                     _status |= BufferEmpty;
                     break;

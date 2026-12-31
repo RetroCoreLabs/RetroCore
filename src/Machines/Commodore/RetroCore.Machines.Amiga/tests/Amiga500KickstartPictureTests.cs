@@ -37,6 +37,7 @@ namespace RetroCore.Machines.Amiga.Tests
                 OsTestReport.Current!.SaveScreen(machine.Display, "second " + second);
             }
             Assert.That(CountDots(machine, pictureColor), Is.GreaterThan(5000));
+            Assert.That(KickstartMemory.FoundGenlock(machine), Is.False);
         }
 
         // The copy tool puts the ROMs in the folder under their own names. The numbers are the version words

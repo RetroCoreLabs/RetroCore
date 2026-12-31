@@ -27,6 +27,10 @@ namespace RetroCore.Debugger.Dap.Server
         private List<DapEvent>? _heldEvents;
         private int _holdingThread;
 
+        // The machine has one host, also when several processors are debugged: what belongs to it is kept by the
+        // session the client is connected to (Front), whichever processor it is about.
+        private IDapMachineHost? _machineHost;
+
         // True after the debugger held the machine, until it let it run again.
         private bool _holdsMachine;
 
@@ -34,7 +38,11 @@ namespace RetroCore.Debugger.Dap.Server
         /// The program that runs the machine. With none set, the caller makes sure the machine does
         /// not run during a request.
         /// </summary>
-        public IDapMachineHost? MachineHost { get; set; }
+        public IDapMachineHost? MachineHost
+        {
+            get => Front._machineHost;
+            set => Front._machineHost = value;
+        }
 
         // Does the work while the machine stands between two slices.
         private void TakeTurn(DapMachineWork work)
@@ -45,7 +53,7 @@ namespace RetroCore.Debugger.Dap.Server
                 host.RunBetweenSlices(work);
                 return;
             }
-            lock (_turnLock) work();
+            lock (Front._turnLock) work();
         }
 
         // Answers a request of a connected client: the answer first, then the events it caused, and
@@ -82,20 +90,20 @@ namespace RetroCore.Debugger.Dap.Server
         // CPU's stop ends one slice only.
         private void HoldMachine()
         {
-            _holdsMachine = true;
-            if (PauseRequested != null) PauseRequested.Invoke();
+            Front._holdsMachine = true;
+            if (Front.PauseRequested != null) Front.PauseRequested.Invoke();
             else MachineHost?.SetRunning(false);
         }
 
         private void LetMachineRun()
         {
-            _holdsMachine = false;
-            if (RunRequested != null) RunRequested.Invoke();
+            Front._holdsMachine = false;
+            if (Front.RunRequested != null) Front.RunRequested.Invoke();
             else MachineHost?.SetRunning(true);
         }
 
         // Somebody is there to run the machine after a request.
-        private bool CanLetRun => RunRequested != null || MachineHost != null;
+        private bool CanLetRun => Front.RunRequested != null || MachineHost != null;
 
         // Stops the CPU. The stop handler holds the machine; when the CPU stood already there is no
         // change of its state and the handler is not called.

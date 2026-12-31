@@ -64,7 +64,6 @@ namespace RetroCore.CPU.Intelx86.Tests
             _bus.WriteMemory(DataPage + 4, 0xA5);
             _bus.WriteMemory(DataPage + 0xFFF, 0xC7);
             _cpu = new Cpu8086(_bus, _level);
-            _cpu.AttachPagedMemoryWindow(_bus.OpenPagedMemoryWindow(0xFFFFF));
             _cpu.Reset();
             // Privilege level 0: the pages are the supervisor's.
             _cpu.Registers.CS = 0x0008;

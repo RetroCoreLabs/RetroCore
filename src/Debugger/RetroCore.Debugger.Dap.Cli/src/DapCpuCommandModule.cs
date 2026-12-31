@@ -234,6 +234,13 @@ namespace RetroCore.Debugger.Dap.Cli
                 if (target.LastFaultingPC != 0) table.AddRow("faulting pc", "0x" + target.LastFaultingPC.ToString("X"));
                 table.AddRow("reason", string.IsNullOrEmpty(target.LastStopReason) ? "(not recorded)" : target.LastStopReason);
             }
+            // The program that runs now, as break.set and watch.set take it (#context:3).
+            Protocol.Types.ProcessorInfo? described = Describe(name);
+            for (int i = 0; described != null && i < described.Programs.Count; i++)
+            {
+                Protocol.Types.ProgramKindInfo kind = described.Programs[i];
+                table.AddRow("program", (kind.Current ?? kind.Kind + ": address translation is off") + " (" + kind.Description + ")");
+            }
             table.AddRow("instructions", target.TotalInstructionsExecuted.ToString(CultureInfo.InvariantCulture));
             ctx.Output.WriteTable(table);
         }
@@ -275,6 +282,18 @@ namespace RetroCore.Debugger.Dap.Cli
         }
 
         // ── helpers ──────────────────────────────────────────────────────────
+
+        // What the debugger says about one processor, or null when it knows none by that name.
+        private Protocol.Types.ProcessorInfo? Describe(string name)
+        {
+            Protocol.Messages.DapResponse answer = _primary.SendRequest(new Protocol.Messages.DapRequest { Command = Protocol.Constants.DapCommands.ListProcessors });
+            if (answer.Body is not Protocol.Responses.ListProcessorsResponseBody body) return null;
+            for (int i = 0; i < body.Processors.Count; i++)
+            {
+                if (string.Equals(body.Processors[i].Name, name, StringComparison.OrdinalIgnoreCase)) return body.Processors[i];
+            }
+            return null;
+        }
 
         // Resolve the current machine, writing an error and returning false when
         // none is attached.

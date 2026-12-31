@@ -156,6 +156,7 @@ namespace RetroCore.Chips.Sun.Ethernet
         {
             _startAddress = startAddress;
             _endAddress = endAddress;
+            OnAddressesChanged();
         }
 
         /// <inheritdoc/>

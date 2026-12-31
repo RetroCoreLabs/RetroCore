@@ -45,6 +45,25 @@ new multi-CPU machine only has to implement `IMultiCpuDebugMachine` to get both.
 
 ---
 
+## All processors over one connection
+
+A connection to the machine's normal port sees every processor. `threads` answers one thread for each; thread 1 is the
+machine's main processor. A break point names another processor in front of the address or in the field `processor`:
+
+```
+z80/0x1300          an instruction of the Z80
+drive8/phys:0xEB00  an instruction of the drive's 6502
+```
+
+`stopped` carries the thread of the processor that stopped, and `stackTrace` and the step requests take its `threadId`.
+The others stand still too, until `continue`. `listProcessors` gives the names. The whole form of the address is in
+[DAP.md](DAP.md), section 11. In the console: `break.set z80/0x1300` or `break.set 0x1300 --processor=z80`.
+
+A processor that has its own port, as below, is not reached this way at the same time: the answer names the port.
+A drive that is taken off loses its break points, and the client is told with a `breakpoint` event.
+
+---
+
 ## CLI CPU selection (`cpu.list` / `cpu.info` / `cpu.switch`)
 
 The internal CLI `cpu.*` commands (`cpu.pc`, `cpu.reg`, `cpu.disasm`, `cpu.step`, `mem.read` /

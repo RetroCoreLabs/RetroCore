@@ -226,6 +226,9 @@ namespace RetroCore.Machines.AppleII
         /// <inheritdoc/>
         public override bool IsCpuAtDebugStop => base.IsCpuAtDebugStop || StoppedCardCpu() != null;
 
+        /// <inheritdoc/>
+        bool IMultiCpuDebugMachine.HasBus(CpuBase processor) => ReferenceEquals(processor, _busMaster?.Cpu ?? _cpu);
+
         // The processor of a card that a debugger or an error has stopped, whether it has the bus or not.
         private CpuBase? StoppedCardCpu()
         {
@@ -1229,8 +1232,10 @@ namespace RetroCore.Machines.AppleII
                         if (_cardProcessors.Length != 0 && StoppedCardCpu() is CpuBase cardCpu)
                         {
                             // Also one that waits for the bus: the debugger that stopped it wants the machine to stand still.
+                            // The reason is that of the one that ran: the debugger holds the others because of it.
+                            CpuBase ran = master?.Cpu ?? _cpu;
                             mode |= cardCpu.StopMode;
-                            stopped = cardCpu;
+                            stopped = ran.StopMode != StopMode.NONE ? ran : cardCpu;
                         }
                         _speedLimiter.Add(cycles);
                         if ((mode & StopMode.PAUSED) != 0)

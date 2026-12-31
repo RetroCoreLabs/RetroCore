@@ -18,10 +18,11 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="m:BreakpointItem">
-                            <Grid ColumnDefinitions="30,*,90" Margin="8,3">
+                            <Grid ColumnDefinitions="60,*,*,60" Margin="8,3">
                                 <TextBlock Grid.Column="0" Text="{Binding Id}" Foreground="{DynamicResource SecondaryTextBrush}" FontFamily="Consolas,Menlo,monospace" />
                                 <TextBlock Grid.Column="1" Text="{Binding Location}" Foreground="{DynamicResource PrimaryTextBrush}" FontFamily="Consolas,Menlo,monospace" />
-                                <TextBlock Grid.Column="2" Text="{Binding Status}" Foreground="{DynamicResource SuccessBrush}" />
+                                <TextBlock Grid.Column="2" Text="{Binding BoundTo}" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" />
+                                <TextBlock Grid.Column="3" Text="{Binding Status}" Foreground="{DynamicResource SuccessBrush}" />
                             </Grid>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>

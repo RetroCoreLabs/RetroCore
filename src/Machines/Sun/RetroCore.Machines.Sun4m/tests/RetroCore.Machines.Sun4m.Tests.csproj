@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>RetroCore.Machines.Sun4m.Tests</RootNamespace>
+    <!-- SparcCpuComparison.cs reads the CPU's fixed register file. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Every [Explicit] OS/screen test writes RetroCoreTestReports/Sun4m/Reports/<test>.md (eng/test-helpers/OsTestReport.cs). -->
     <OsTestReportMachine>Sun4m</OsTestReportMachine>
   </PropertyGroup>
@@ -10,6 +12,7 @@
     <Compile Include="..\..\..\..\eng\test-helpers\SunOsDiskStart.cs" Link="Helpers\SunOsDiskStart.cs" />
     <Compile Include="..\..\..\..\eng\test-helpers\SunDiskImages.cs" Link="Helpers\SunDiskImages.cs" />
     <Compile Include="..\..\..\..\eng\test-helpers\SunScreenSlotCheck.cs" Link="Helpers\SunScreenSlotCheck.cs" />
+    <Compile Include="..\..\..\..\eng\test-helpers\SparcCpuComparison.cs" Link="Helpers\SparcCpuComparison.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -23,6 +26,10 @@
   <ItemGroup>
     <!-- The check that a data breakpoint on a plain address stops the machine. -->
     <Compile Include="..\..\..\..\eng\test-helpers\LogicalDataBreakpointCheck.cs" Link="Helpers\LogicalDataBreakpointCheck.cs" />
+    <Compile Include="..\..\..\..\eng\test-helpers\AccessLoop.cs" Link="Helpers\AccessLoop.cs" />
+    <Compile Include="..\..\..\..\eng\test-helpers\LoopOnTheBusCheck.cs" Link="Helpers\LoopOnTheBusCheck.cs" />
+    <Compile Include="..\..\..\..\eng\test-helpers\DataBreakpointFormsCheck.cs" Link="Helpers\DataBreakpointFormsCheck.cs" />
+    <Compile Include="..\..\..\..\eng\test-helpers\BoundBreakpointCheck.cs" Link="Helpers\BoundBreakpointCheck.cs" />
     <Compile Include="..\..\..\..\eng\test-helpers\LogicalAccessProgram.cs" Link="Helpers\LogicalAccessProgram.cs" />
   </ItemGroup>
 </Project>

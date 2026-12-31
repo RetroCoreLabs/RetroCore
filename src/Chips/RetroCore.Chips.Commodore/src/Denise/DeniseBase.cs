@@ -20,30 +20,32 @@ namespace RetroCore.Chips.Commodore.Denise
     /// </summary>
     /// <remarks>
     /// One tick is one colour clock: two low resolution dots. The picture buffer holds high resolution dots
-    /// and both lines of an interlaced picture; a picture without interlace has each line twice. Sources:
+    /// and both lines of an interlaced picture; a picture without interlace has each line twice. A chip with
+    /// smaller dots can give out a wider picture. Sources:
     /// Amiga Hardware Reference Manual, chapters 3, 4 and 7 and appendix A.
     /// </remarks>
     public abstract partial class DeniseBase : DisplayChipBase, IAmigaRegisterTarget
     {
         /// <summary>
-        /// Width of the picture in high resolution dots, border included.
+        /// Width of a PAL picture in high resolution dots, border included.
         /// </summary>
         public const int PictureWidth = (LastClock - FirstClock + 1) * 4;
 
         /// <summary>
-        /// Height of the picture in lines, both halves of an interlaced picture.
+        /// Height of a PAL picture in lines, both halves of an interlaced picture.
         /// </summary>
         public const int PictureHeight = (AmigaBeam.ShortFrameLines - FirstPictureLine) * 2;
 
         /// <summary>
-        /// The first line shown: the one after the vertical blank.
+        /// The first line shown of a PAL picture: the one after the vertical blank.
         /// </summary>
         public const int FirstPictureLine = AmigaBeam.LastBlankLine + 1;
 
         // The horizontal blank covers counts $0F to $35 (manual, chapter 2). A line on the screen runs
         // from the end of one blank to the start of the next, so it goes on into the next count from 0.
-        private protected const int FirstClock = 0x36;
+        internal const int FirstClock = 0x36;
         private const int LastClock = AmigaBeam.LineClocks + 0x0E;
+        internal const int BlankClock = 0x0F;
 
         // In count H the dots 2H - 8 and 2H - 7 are drawn. A colour written in H is seen from the first of
         // them on; the other registers work one colour clock later (see _late), from dot 2H - 6 on. A plane
@@ -57,7 +59,7 @@ namespace RetroCore.Chips.Commodore.Denise
         private const int CounterRestartsAt = 5;
 
         private protected readonly AmigaBeam _beam;
-        private protected readonly uint[] _drawing = new uint[PictureWidth * PictureHeight];
+        private protected uint[] _drawing = new uint[PictureWidth * PictureHeight];
 
         private protected ushort _control0;
         private protected ushort _control1;
@@ -72,6 +74,9 @@ namespace RetroCore.Chips.Commodore.Denise
         // switched off in the middle of a line still shifts its dots out, but the words that older lines
         // left in the data registers of unused planes are not seen (not in the Commodore manuals).
         private protected int _planesOnLine;
+
+        // Where the picture lies in the lines and counts of the beam.
+        private protected PictureShape _shape = PictureShape.Pal;
 
         private int _planeCount;
         private int _row;
@@ -125,6 +130,8 @@ namespace RetroCore.Chips.Commodore.Denise
         /// <inheritdoc/>
         public override void Reset()
         {
+            _shape = PictureShape.Pal;
+            if (_drawing.Length != PictureWidth * PictureHeight) _drawing = new uint[PictureWidth * PictureHeight];
             _control0 = 0;
             _control1 = 0;
             _control2 = 0;
@@ -231,8 +238,9 @@ namespace RetroCore.Chips.Commodore.Denise
         {
             int clock = _beam.Horizontal;
             if (_late && clock != _lateClock) TakeEffect();
-            if (clock == FirstClock) StartRow();
-            if (clock == LastClock - AmigaBeam.LineClocks + 1)
+            if (clock == AmigaBeam.LineStepsAt && _beam.Line == _beam.BlankStopLine + 1) MeasurePicture();
+            if (clock == _shape.FirstClock) StartRow();
+            if (clock == _shape.EndClock)
             {
                 // In the blank Denise forgets that there were plane words (not in the Commodore manuals).
                 _lineHasData = false;
@@ -252,18 +260,21 @@ namespace RetroCore.Chips.Commodore.Denise
         }
 
         // The first of the two dots of a count.
-        private protected static int DotOf(int clock)
+        private protected int DotOf(int clock)
         {
             int dot = (clock << 1) - DotOffset;
-            return clock < CounterRestartsAt ? dot + (AmigaBeam.LineClocks * 2) : dot;
+            return clock < CounterRestartsAt ? dot + (_beam.ClocksOfLineBefore * 2) : dot;
         }
 
         // Its place in the picture, or -1 when it is not on the screen.
         private protected int TargetOf(int clock)
         {
             if (_row < 0) return -1;
-            if (clock >= FirstClock) return (_row * PictureWidth) + ((clock - FirstClock) << 2);
-            return clock <= LastClock - AmigaBeam.LineClocks ? (_row * PictureWidth) + ((clock + AmigaBeam.LineClocks - FirstClock) << 2) : -1;
+            int column = clock - _shape.FirstClock;
+            // The row ends in the first counts of the next line.
+            if (column < 0) column += _beam.ClocksOfLineBefore;
+            // The clock that a long line has more is not shown.
+            return column < _shape.Clocks ? (_row * _shape.Width) + (column << 2) : -1;
         }
 
         // The write takes effect in the next clock.
@@ -296,27 +307,87 @@ namespace RetroCore.Chips.Commodore.Denise
 
         private void StartRow()
         {
-            int line = _beam.Line - FirstPictureLine;
-            if (line < 0 || _beam.Line >= AmigaBeam.ShortFrameLines)
+            int line = _beam.Line - _shape.FirstLine;
+            if (line < 0 || line >= _shape.Lines)
             {
                 _row = -1;
                 return;
             }
-            // The long picture holds the upper line of each pair.
-            _row = (line << 1) + (_beam.Interlace && !_beam.LongFrame ? 1 : 0);
-            _fillsTwoRows = !_beam.Interlace;
+            if (_shape.RowsOfLine == 1)
+            {
+                _row = line;
+                _fillsTwoRows = false;
+            }
+            else
+            {
+                // The long picture holds the upper line of each pair.
+                _row = (line << 1) + (_beam.Interlace && !_beam.LongFrame ? 1 : 0);
+                _fillsTwoRows = !_beam.Interlace;
+            }
+            RowStarts(_row);
         }
+
+        // The first count of a row, and the first count after it.
+        private protected virtual int RowStartClock => FirstClock;
+
+        private protected virtual int RowEndClock => BlankClock;
+
+        // The lengths can be changed at any time, so they are looked at before the first line of each picture. The
+        // blank before it has no row that is being drawn.
+        private void MeasurePicture()
+        {
+            PictureShape shape = PictureShape.Measure(_beam, RowStartClock, RowEndClock);
+            // Values that show nothing are met while a program sets one register after the other. The picture
+            // before stays.
+            if (shape == _shape || shape.Clocks == 0) return;
+            _shape = shape;
+            _row = -1;
+            if (_drawing.Length != shape.Width * shape.Height) _drawing = new uint[shape.Width * shape.Height];
+            else Array.Clear(_drawing);
+            PictureChanged();
+        }
+
+        // The picture has another size. For a chip that keeps more of it than _drawing holds.
+        private protected virtual void PictureChanged()
+        {
+        }
+
+        // Tells the host the size of the picture that it gets.
+        private protected void TellSize(bool halfDots)
+        {
+            (int x, int y) = _shape.DotFactors(halfDots);
+            _capabilities.Width = halfDots ? _shape.Width * 2 : _shape.Width;
+            _capabilities.Height = _shape.Height;
+            _capabilities.XFactor = x;
+            _capabilities.YFactor = y;
+        }
+
+        // For a chip that has more to keep of a row than _drawing holds.
+        private protected virtual void RowStarts(int row)
+        {
+        }
+
+        private protected virtual void RowIsDoubled(int row)
+        {
+        }
+
+        // Makes the picture that the host gets.
+        private protected virtual void HandOver() => Array.Copy(_drawing, Framebuffer!, _drawing.Length);
 
         private void FinishRow()
         {
             if (_row < 0) return;
-            if (_fillsTwoRows) Array.Copy(_drawing, _row * PictureWidth, _drawing, (_row + 1) * PictureWidth, PictureWidth);
+            if (_fillsTwoRows)
+            {
+                Array.Copy(_drawing, _row * _shape.Width, _drawing, (_row + 1) * _shape.Width, _shape.Width);
+                RowIsDoubled(_row);
+            }
             _row = -1;
         }
 
         private void FinishPicture()
         {
-            Array.Copy(_drawing, Framebuffer!, _drawing.Length);
+            HandOver();
             HasFrame();
             VSync();
             RecordFrameRendered();

@@ -488,6 +488,22 @@ namespace RetroCore.CPU.Base
         public virtual bool WatchLogicalAccesses(MemoryAccessedHandler? handler) => false;
 
         /// <summary>
+        /// Tells a debugger of every byte of data the program reads or writes that the CPU's cache answers, by its
+        /// physical address. For data breakpoints on physical addresses.
+        /// </summary>
+        /// <remarks>
+        /// The bus tells of all other accesses, and is not told of these: a trace of it goes on showing only what
+        /// passes over it. A CPU with a cache in front of its bus overrides this; it must cost nothing while there is
+        /// no handler. Called from the debugger's thread too.
+        /// </remarks>
+        /// <param name="handler">
+        /// Told of each byte after its access, or null to end it.
+        /// </param>
+        public virtual void WatchCachedAccesses(MemoryAccessedHandler? handler)
+        {
+        }
+
+        /// <summary>
         /// The bus a CPU without address translation does its data accesses on: <see cref="Bus"/> itself, or while
         /// a debugger watches one that reports each byte.
         /// </summary>

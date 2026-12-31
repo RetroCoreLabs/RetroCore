@@ -159,7 +159,7 @@ namespace RetroCore.Chips.Sun
     /// context that all FCs share).
     /// </para>
     /// </summary>
-    public sealed class Sun2MMU : IAddressTranslator
+    public sealed class Sun2MMU : IAddressTranslator, IProgramNumberSource
     {
         private const int SegmapContexts = 8;
         private const int SegmapEntriesPerContext = 512;
@@ -221,6 +221,17 @@ namespace RetroCore.Chips.Sun
         {
             get => _contextSystem;
             set => _contextSystem = (byte)(value & 0x07);
+        }
+
+        // The user context: the supervisor has a context register of its own.
+        /// <inheritdoc/>
+        public uint HighestProgramNumber => 7;
+
+        /// <inheritdoc/>
+        public bool TryGetProgramNumber(out uint number)
+        {
+            number = _contextUser;
+            return true;
         }
 
         // ── IAddressTranslator ────────────────────────────────────────────

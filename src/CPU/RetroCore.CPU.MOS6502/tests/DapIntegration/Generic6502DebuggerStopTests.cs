@@ -26,6 +26,7 @@ namespace RetroCore.CPU.MOS6502.Tests.DapIntegration
         {
             Generic6502Machine machine = new Generic6502Machine();
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For6502(0x1000, 0x2000));
+            DataBreakpointFormsCheck.Run(machine, machine.Cpu, AccessLoop.For6502(0x1000, 0x2000));
         }
     }
 }

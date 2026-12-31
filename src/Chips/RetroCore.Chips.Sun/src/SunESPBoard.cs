@@ -590,6 +590,7 @@ namespace RetroCore.Chips.Sun.SCSI
         {
             _startAddress = startAddress;
             _endAddress = endAddress;
+            OnAddressesChanged();
         }
 
         /// <summary>
@@ -1304,8 +1305,10 @@ namespace RetroCore.Chips.Sun.SCSI
             Manufacturer = "Sun Microsystems",
             PartNumber = "S4-DMA")]
         [ChipRegisterMap(typeof(SunEspS4DmaRegister), RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
-        class DmaRegisterWindow : IMemoryDevice
+        class DmaRegisterWindow : IMemoryDevice, IMovableDevice
         {
+            public event AddressesChangedHandler? AddressesChanged;
+
             readonly SunESPBoard _parent;
             uint _start;
             uint _end;
@@ -1340,6 +1343,7 @@ namespace RetroCore.Chips.Sun.SCSI
             {
                 _start = startAddress;
                 _end = endAddress;
+                AddressesChanged?.Invoke();
             }
 
             public byte ReadByte(uint address)

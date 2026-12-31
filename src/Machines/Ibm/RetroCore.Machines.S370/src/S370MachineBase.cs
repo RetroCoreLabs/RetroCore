@@ -1275,7 +1275,7 @@ namespace RetroCore.Machines.S370
 
             // Location 0 is absolute here: initial CPU reset made the prefix zero (page 51).
             ulong psw = 0;
-            for (int n = 0; n < 8; n++) psw = (psw << 8) | _storage[n];
+            for (uint n = 0; n < 8; n += 4) psw = (psw << 32) | Bus.ReadMemory32(n);
             if (!_cpu.LoadIplPsw(psw))
             {
                 _loadFailure = "The PSW read into location 0 by the IPL from " + device + " ("
@@ -1290,14 +1290,14 @@ namespace RetroCore.Machines.S370
             // address is stored at locations 186-187, and zeros are stored at location 185."
             if (_cpu.ExtendedControlMode)
             {
-                _storage[185] = 0;
-                _storage[186] = (byte)(ioAddress >> 8);
-                _storage[187] = (byte)ioAddress;
+                Bus.WriteMemory(185, 0);
+                Bus.WriteMemory(186, (byte)(ioAddress >> 8));
+                Bus.WriteMemory(187, (byte)ioAddress);
             }
             else
             {
-                _storage[2] = (byte)(ioAddress >> 8);
-                _storage[3] = (byte)ioAddress;
+                Bus.WriteMemory(2, (byte)(ioAddress >> 8));
+                Bus.WriteMemory(3, (byte)ioAddress);
             }
 
             _loadIndicator = false;

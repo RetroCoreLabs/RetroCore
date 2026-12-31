@@ -25,6 +25,7 @@ namespace RetroCore.Debugger.Dap.Server
         {
             get
             {
+                if (_front != null) return _front.HasClient;
                 lock (_transportsLock)
                 {
                     int listeners = _tcpTransport != null && _transports.Contains(_tcpTransport) ? 1 : 0;
@@ -36,6 +37,8 @@ namespace RetroCore.Debugger.Dap.Server
         private void ClientsChanged()
         {
             _debugCpu?.DebuggerNeedsChanged();
+            DapDebugSession[] behind = _behind;
+            for (int i = 0; i < behind.Length; i++) behind[i]._debugCpu?.DebuggerNeedsChanged();
         }
 
         private void OnHasBreakpointsChanged()

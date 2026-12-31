@@ -346,7 +346,11 @@ namespace RetroCore.Chips.Sun
         /// <param name="regBase">
         /// Its first physical address.
         /// </param>
-        public void SetRegisterBaseAddress(uint regBase) => _registerBaseAddress = regBase;
+        public void SetRegisterBaseAddress(uint regBase)
+        {
+            _registerBaseAddress = regBase;
+            OnAddressesChanged();
+        }
 
         /// <summary>
         /// Places the video memory.
@@ -481,8 +485,10 @@ namespace RetroCore.Chips.Sun
         /// <summary>
         /// The video memory: one byte a pixel from the top left corner.
         /// </summary>
-        private sealed class CgThreeVram : IMemoryDevice
+        private sealed class CgThreeVram : IMemoryDevice, IMovableDevice
         {
+            public event AddressesChangedHandler? AddressesChanged;
+
             private readonly byte[] _bytes;
             private readonly string _name;
             private uint _startAddress;
@@ -509,7 +515,11 @@ namespace RetroCore.Chips.Sun
 
             internal ReadOnlySpan<byte> Bytes => _bytes;
 
-            public void SetBaseAddress(uint baseAddress) => _startAddress = baseAddress;
+            public void SetBaseAddress(uint baseAddress)
+            {
+                _startAddress = baseAddress;
+                AddressesChanged?.Invoke();
+            }
 
             public bool IsMappedAddress(uint address)
             {

@@ -139,10 +139,6 @@ namespace RetroCore.CPU.Intelx86
         // register reset may zero the state and the line belongs to the board, not the CPU.
         private uint _a20ClearMask;
 
-        // The board's paged read window (AttachPagedMemoryWindow), kept here for the same reason:
-        // a register reset zeroes the state's reference fields.
-        private RetroCore.SystemBus.PagedMemoryWindow? _pagedMemory;
-
         // The debugger that watches the program's data (WatchLogicalAccesses), or null.
         private MemoryAccessedHandler? _dataWatcher;
 
@@ -561,26 +557,6 @@ namespace RetroCore.CPU.Intelx86
             _regs.State.PhysicalBus = physicalBus;
         }
 
-        /// <summary>
-        /// Give the processor the page table of the board's memory decoder, so a memory read on
-        /// the flat bus takes plain memory from it straight while the bus says that is the same
-        /// as a bus read; otherwise the read goes through the bus as before.
-        /// </summary>
-        /// <remarks>
-        /// The read reaches the same byte with the same faults: only the walk through the bus,
-        /// its mapper and the decoder's <c>ReadByte</c> is skipped, and only where that walk would
-        /// end in plain memory with nothing watching. A processor reset keeps the window.
-        /// </remarks>
-        /// <param name="window">
-        /// The window from <see cref="RetroCore.SystemBus.SystemBus.OpenPagedMemoryWindow(uint)"/>,
-        /// or null to read everything through the bus.
-        /// </param>
-        public void AttachPagedMemoryWindow(RetroCore.SystemBus.PagedMemoryWindow? window)
-        {
-            _pagedMemory = window;
-            ConnectMemory();
-        }
-
         /// <inheritdoc/>
         /// <remarks>
         /// <para>
@@ -603,13 +579,11 @@ namespace RetroCore.CPU.Intelx86
             return true;
         }
 
-        // The ways to memory. While a debugger watches the data the window is closed, so every access goes over the
-        // bus, and the data goes through the object that reports it.
+        // The ways to memory. While a debugger watches the data it goes through the object that reports it.
         private void ConnectMemory()
         {
             _regs.State.Bus = Bus;
             _regs.State.DataBus = DataBusFor(_dataWatcher != null ? ReportData : null);
-            _regs.State.PagedMemory = _dataWatcher == null ? _pagedMemory : null;
         }
 
         private void ReportData(uint address, int space, byte value, bool isWrite, string region, MemoryAccessType type)

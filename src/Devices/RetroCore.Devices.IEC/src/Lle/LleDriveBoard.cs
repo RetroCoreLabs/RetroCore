@@ -6,6 +6,7 @@
 //
 
 using RetroCore.Buses.IEC;
+using RetroCore.CPU.Base;
 using RetroCore.CPU.MOS6502;
 
 namespace RetroCore.Devices.IEC.Lle
@@ -151,6 +152,13 @@ namespace RetroCore.Devices.IEC.Lle
         /// </remarks>
         public override void Tick()
         {
+            // A drive the debugger has stopped stands still: it earns no time either, or it would catch
+            // up afterwards.
+            if (IsHeldByDebugger)
+            {
+                return;
+            }
+
             long busClocksPerSecond = Bus?.ClocksPerSecond ?? 0;
             if (busClocksPerSecond == 0)
             {
@@ -158,7 +166,7 @@ namespace RetroCore.Devices.IEC.Lle
             }
 
             _cycleBudget += ClockMultiplier * BaseClockHz;
-            while (_cycleBudget > 0 && _cycleBudget >= _clocksUntilStep * busClocksPerSecond && !IsHalted)
+            while (_cycleBudget > 0 && _cycleBudget >= _clocksUntilStep * busClocksPerSecond && !IsHalted && !IsHeldByDebugger)
             {
                 _cycleBudget -= Step() * busClocksPerSecond;
                 _clocksUntilStep = ClocksUntilStep();
@@ -174,13 +182,20 @@ namespace RetroCore.Devices.IEC.Lle
         public long Run(long instructionCount)
         {
             long executed = 0;
-            while (executed < instructionCount && !IsHalted)
+            while (executed < instructionCount && !IsHalted && !IsHeldByDebugger)
             {
                 Step();
                 executed++;
             }
             return executed;
         }
+
+        /// <summary>
+        /// Gets a value indicating whether the debugger has paused the drive's processor. It then takes no
+        /// cycles, so a loop that waits for cycles must not wait for it. A processor that waits in its own
+        /// stop instruction still counts them.
+        /// </summary>
+        protected bool IsHeldByDebugger => (Cpu.StopMode & StopMode.PAUSED) != 0;
 
         // ── Protected methods ──
 

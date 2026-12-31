@@ -104,6 +104,25 @@ Zorro II card with a driver in its ROM; the code is in `src/Folders`.
 Workbench 3.0 and 3.1 start from floppy, and Workbench 3.1 has been installed on a hard disk image with its own install
 program and starts from it.
 
+### Screen modes
+
+The picture has the size of the mode that a program chooses, on the Amiga 1200 and the 4000. Border included:
+
+| Mode | Dots and lines of the screen | Picture | Pictures a second |
+|---|---|---|---|
+| PAL, high resolution, interlaced or not | 640 x 512, 640 x 256 | 752 x 572 | 50 |
+| PAL, super high resolution | 1280 x 512, 1280 x 256 | 1504 x 572 | 50 |
+| NTSC | 640 x 400, 640 x 200 | 752 x 482 | 59 |
+| Multiscan Productivity | 640 x 480 without flicker | 720 x 481 | 57 |
+| DblPAL | 640 x 512 without flicker | 784 x 551 | 48 |
+| Euro72 | 640 x 400 without flicker | 720 x 401 | 68 |
+| Super72 | 800 x 600 interlaced, 800 x 300 | 976 x 614 | 70 |
+
+Workbench only offers a mode whose monitor driver is in `Devs/Monitors`. The drivers are on the Storage disk of Workbench
+3.0 and 3.1, in the drawer `Monitors`: drag for example `Multiscan` and its icon to `Devs/Monitors`, start the machine
+again, and choose the mode with the program `ScreenMode` in the drawer `Prefs`. A picture larger than the window is shown
+smaller; make the window larger to see every dot of the 1280 modes.
+
 Kickstart 3.0 and 3.1 read an IDE disk by cylinder, head and sector. A disk image made elsewhere should be a
 multiple of 516,096 bytes (16 heads of 63 sectors); what is above that cannot be read.
 
@@ -128,7 +147,7 @@ Kickstart 3.0 (39.106), 3.1 (40.68 and 40.70) and 3.1.4 for the A4000 are known 
   MMU, at the same 25 MHz.
 - `--fastram=0`, `1024`, `2048`, `4096`, `8192` or `16384` KB. 16 MB is the most the board takes, and the usual size here.
 
-A folder of the host can be a disk, as on the Amiga 1200.
+A folder of the host can be a disk, and the [screen modes](#screen-modes) are the same, as on the Amiga 1200.
 
 Not there: high density floppies (the drive reads 880 KB disks), Zorro III cards, and the socket for a 68882. The burst and
 page modes of RAMSEY are not counted: each long from the fast memory takes the five clocks of its plain cycle. How long

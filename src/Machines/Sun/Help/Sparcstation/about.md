@@ -36,6 +36,11 @@ The board's own screen is not built. A TurboGX+ card stands in for it, which nee
 
 Tried: SunOS 4.1.4 from a disk installed on another Sun-4m machine: login, `halt`, a second start, and
 SunView with the mouse. Not tested: the installation, OpenWindows and the network.
+
+The option `jit` makes the machine faster: it runs the processor's instructions as code of this computer's own
+processor. It is on by itself on Linux with an x86-64 processor. On Windows it is off, because nobody has tried it
+there yet; `true` switches it on. On macOS and on ARM processors it does nothing. The Sun runs the same programs in
+the same way with it off.
 <!--end-->
 <!--only: sun4m-ss10-->
 

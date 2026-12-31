@@ -6,7 +6,6 @@
 //
 
 using System;
-using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using RetroCore.Abstractions.Cpu;
 using RetroCore.Common;
@@ -69,29 +68,6 @@ internal static class MemoryAccess
         TrapHandling.RaiseException(ref cpu, cause, vaddr);
     }
 
-    // True when the hart may reach these bytes straight in the RAM array (CpuRiscV.DirectRam):
-    // the bus has the window open and all of them lie in it. RAM always answers, so the
-    // no-memory check is not needed after a direct access. The hart is little-endian.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool Direct(ref CpuStateRiscV cpu, uint address, int size, out byte[] ram, out int offset)
-    {
-        DirectMemoryWindow? window = cpu.DirectRam;
-        if (window != null)
-        {
-            byte[]? data = window.Data;
-            uint at = address - window.Start;
-            if (data != null && at <= (uint)(data.Length - size))
-            {
-                ram = data;
-                offset = (int)at;
-                return true;
-            }
-        }
-        ram = null!;
-        offset = 0;
-        return false;
-    }
-
     // After a bus access: true when memory answered. When it did not, the bus has called
     // CpuRiscV.SignalNoMemory, and the access fault of this kind is raised with the virtual
     // address. Callers clear cpu.NoMemory just before their bus access (BeginBusAccess).
@@ -104,15 +80,42 @@ internal static class MemoryAccess
     }
 
     // Called just before each bus access the hart makes: a miss is then known to be its own
-    // (see Answered), and a run of decoded instructions ends after this one (LeftRam).
+    // (see Answered), and a run of decoded instructions ends after an access outside RAM (LeftRam).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void BeginBusAccess(ref CpuStateRiscV cpu)
+    private static void BeginBusAccess(ref CpuStateRiscV cpu, uint address)
+    {
+        cpu.NoMemory = 0;
+        if (address - cpu.RamStart >= cpu.RamLength) cpu.LeftRam = 1;
+    }
+
+    // As above through an address translator, whose spaces the hart does not know.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void BeginSpaceAccess(ref CpuStateRiscV cpu)
     {
         cpu.NoMemory = 0;
         cpu.LeftRam = 1;
     }
 
-    // After a load or a store straight in the RAM array: the JIT's page tables may take the page
+    // The fetch of an instruction of a decoded run, whose page CodeAddress has checked: over the
+    // bus in the same pieces as FetchCompressed and FetchInstruction. 0 with a trap pending when
+    // nothing answers.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static uint FetchInRun(ref CpuStateRiscV cpu, uint pa, ulong vaddr, bool compressed)
+    {
+        BeginBusAccess(ref cpu, pa);
+        if (!compressed)
+        {
+            uint word = cpu.Bus.ReadMemory32(pa);
+            return Answered(ref cpu, ExceptionCause.InstructionAccessFault, vaddr) ? word : 0;
+        }
+        uint low = cpu.Bus.ReadMemory16(pa);
+        if (!Answered(ref cpu, ExceptionCause.InstructionAccessFault, vaddr)) return 0;
+        if ((low & 0x3u) != 0x3u) return low;
+        uint high = cpu.Bus.ReadMemory16(pa + 2);
+        return Answered(ref cpu, ExceptionCause.InstructionAccessFault, vaddr + 2) ? low | (high << 16) : low;
+    }
+
+    // After a load or a store that memory answered: the JIT's page tables may take the page when it is in RAM
     // (JitMemoryTables says when). One field test while the JIT is off.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void NoteLoad(ref CpuStateRiscV cpu, ulong vaddr, uint address, byte priv)
@@ -221,11 +224,7 @@ internal static class MemoryAccess
         if (tlb.FetchTag == fetchTag && tlb.FetchPriv == priv && cpu.Translator == null)
         {
             uint cached = (uint)(tlb.FetchPage | (address & 0xFFF));
-            if (Direct(ref cpu, cached, size, out byte[] code, out int at))
-            {
-                return size == 4 ? BinaryPrimitives.ReadUInt32LittleEndian(code.AsSpan(at)) : BinaryPrimitives.ReadUInt16LittleEndian(code.AsSpan(at));
-            }
-            BeginBusAccess(ref cpu);
+            BeginBusAccess(ref cpu, cached);
             uint hit = size == 4 ? cpu.Bus.ReadMemory32(cached) : cpu.Bus.ReadMemory16(cached);
             return Answered(ref cpu, ExceptionCause.InstructionAccessFault, address) ? hit : 0;
         }
@@ -244,7 +243,7 @@ internal static class MemoryAccess
                 RaiseAccessFault(ref cpu, ExceptionCause.InstructionAccessFault, address);
                 return 0;
             }
-            BeginBusAccess(ref cpu);
+            BeginSpaceAccess(ref cpu);
             uint word = size == 4 ? cpu.PhysicalBus!.ReadPhysical32(pa, space) : cpu.PhysicalBus!.ReadPhysical16(pa, space);
             return Answered(ref cpu, ExceptionCause.InstructionAccessFault, address) ? word : 0;
         }
@@ -260,11 +259,7 @@ internal static class MemoryAccess
             tlb.FetchPage = pc & ~0xFFFul;
             tlb.FetchPriv = priv;
         }
-        if (Direct(ref cpu, pc, size, out byte[] ram, out int offset))
-        {
-            return size == 4 ? BinaryPrimitives.ReadUInt32LittleEndian(ram.AsSpan(offset)) : BinaryPrimitives.ReadUInt16LittleEndian(ram.AsSpan(offset));
-        }
-        BeginBusAccess(ref cpu);
+        BeginBusAccess(ref cpu, pc);
         uint fetched = size == 4 ? cpu.Bus.ReadMemory32(pc) : cpu.Bus.ReadMemory16(pc);
         return Answered(ref cpu, ExceptionCause.InstructionAccessFault, address) ? fetched : 0;
     }
@@ -291,7 +286,7 @@ internal static class MemoryAccess
                 RaiseAccessFault(ref cpu, ExceptionCause.LoadAccessFault, vaddr);
                 return 0;
             }
-            BeginBusAccess(ref cpu);
+            BeginSpaceAccess(ref cpu);
             byte b = cpu.PhysicalBus!.ReadPhysical(pa, space);
             return Answered(ref cpu, ExceptionCause.LoadAccessFault, vaddr) ? b : (byte)0;
         }
@@ -300,14 +295,11 @@ internal static class MemoryAccess
             RaiseAccessFault(ref cpu, ExceptionCause.LoadAccessFault, vaddr);
             return 0;
         }
-        if (Direct(ref cpu, address, 1, out byte[] ram, out int offset))
-        {
-            NoteLoad(ref cpu, vaddr, address, priv);
-            return ram[offset];
-        }
-        BeginBusAccess(ref cpu);
+        BeginBusAccess(ref cpu, address);
         byte value = cpu.DataBus.ReadMemory(address);
-        return Answered(ref cpu, ExceptionCause.LoadAccessFault, vaddr) ? value : (byte)0;
+        if (!Answered(ref cpu, ExceptionCause.LoadAccessFault, vaddr)) return 0;
+        NoteLoad(ref cpu, vaddr, address, priv);
+        return value;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -330,7 +322,7 @@ internal static class MemoryAccess
                 RaiseAccessFault(ref cpu, ExceptionCause.StoreAccessFault, vaddr);
                 return;
             }
-            BeginBusAccess(ref cpu);
+            BeginSpaceAccess(ref cpu);
             cpu.PhysicalBus!.WritePhysical(pa, space, value);
             Answered(ref cpu, ExceptionCause.StoreAccessFault, vaddr);
             return;
@@ -340,15 +332,9 @@ internal static class MemoryAccess
             RaiseAccessFault(ref cpu, ExceptionCause.StoreAccessFault, vaddr);
             return;
         }
-        if (Direct(ref cpu, address, 1, out byte[] ram, out int offset))
-        {
-            ram[offset] = value;
-            NoteStore(ref cpu, vaddr, address, priv);
-            return;
-        }
-        BeginBusAccess(ref cpu);
+        BeginBusAccess(ref cpu, address);
         cpu.DataBus.WriteMemory(address, value);
-        Answered(ref cpu, ExceptionCause.StoreAccessFault, vaddr);
+        if (Answered(ref cpu, ExceptionCause.StoreAccessFault, vaddr)) NoteStore(ref cpu, vaddr, address, priv);
     }
 
     // ── Halfword Access (16-bit, little-endian) ──────────────────────
@@ -374,7 +360,7 @@ internal static class MemoryAccess
                 RaiseAccessFault(ref cpu, ExceptionCause.LoadAccessFault, vaddr);
                 return 0;
             }
-            BeginBusAccess(ref cpu);
+            BeginSpaceAccess(ref cpu);
             ushort h = cpu.PhysicalBus!.ReadPhysical16(pa, space);
             return Answered(ref cpu, ExceptionCause.LoadAccessFault, vaddr) ? h : (ushort)0;
         }
@@ -383,14 +369,11 @@ internal static class MemoryAccess
             RaiseAccessFault(ref cpu, ExceptionCause.LoadAccessFault, vaddr);
             return 0;
         }
-        if (Direct(ref cpu, address, 2, out byte[] ram, out int offset))
-        {
-            NoteLoad(ref cpu, vaddr, address, priv);
-            return BinaryPrimitives.ReadUInt16LittleEndian(ram.AsSpan(offset));
-        }
-        BeginBusAccess(ref cpu);
+        BeginBusAccess(ref cpu, address);
         ushort half = cpu.DataBus.ReadMemory16(address);
-        return Answered(ref cpu, ExceptionCause.LoadAccessFault, vaddr) ? half : (ushort)0;
+        if (!Answered(ref cpu, ExceptionCause.LoadAccessFault, vaddr)) return 0;
+        NoteLoad(ref cpu, vaddr, address, priv);
+        return half;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -414,7 +397,7 @@ internal static class MemoryAccess
                 RaiseAccessFault(ref cpu, ExceptionCause.StoreAccessFault, vaddr);
                 return;
             }
-            BeginBusAccess(ref cpu);
+            BeginSpaceAccess(ref cpu);
             cpu.PhysicalBus!.WritePhysical16(pa, space, value);
             Answered(ref cpu, ExceptionCause.StoreAccessFault, vaddr);
             return;
@@ -424,15 +407,9 @@ internal static class MemoryAccess
             RaiseAccessFault(ref cpu, ExceptionCause.StoreAccessFault, vaddr);
             return;
         }
-        if (Direct(ref cpu, address, 2, out byte[] ram, out int offset))
-        {
-            BinaryPrimitives.WriteUInt16LittleEndian(ram.AsSpan(offset), value);
-            NoteStore(ref cpu, vaddr, address, priv);
-            return;
-        }
-        BeginBusAccess(ref cpu);
+        BeginBusAccess(ref cpu, address);
         cpu.DataBus.WriteMemory16(address, value);
-        Answered(ref cpu, ExceptionCause.StoreAccessFault, vaddr);
+        if (Answered(ref cpu, ExceptionCause.StoreAccessFault, vaddr)) NoteStore(ref cpu, vaddr, address, priv);
     }
 
     // ── Word Access (32-bit, little-endian) ──────────────────────────
@@ -458,7 +435,7 @@ internal static class MemoryAccess
                 RaiseAccessFault(ref cpu, ExceptionCause.LoadAccessFault, vaddr);
                 return 0;
             }
-            BeginBusAccess(ref cpu);
+            BeginSpaceAccess(ref cpu);
             uint w = cpu.PhysicalBus!.ReadPhysical32(pa, space);
             return Answered(ref cpu, ExceptionCause.LoadAccessFault, vaddr) ? w : 0;
         }
@@ -467,14 +444,11 @@ internal static class MemoryAccess
             RaiseAccessFault(ref cpu, ExceptionCause.LoadAccessFault, vaddr);
             return 0;
         }
-        if (Direct(ref cpu, address, 4, out byte[] ram, out int offset))
-        {
-            NoteLoad(ref cpu, vaddr, address, priv);
-            return BinaryPrimitives.ReadUInt32LittleEndian(ram.AsSpan(offset));
-        }
-        BeginBusAccess(ref cpu);
+        BeginBusAccess(ref cpu, address);
         uint word = cpu.DataBus.ReadMemory32(address);
-        return Answered(ref cpu, ExceptionCause.LoadAccessFault, vaddr) ? word : 0;
+        if (!Answered(ref cpu, ExceptionCause.LoadAccessFault, vaddr)) return 0;
+        NoteLoad(ref cpu, vaddr, address, priv);
+        return word;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -498,7 +472,7 @@ internal static class MemoryAccess
                 RaiseAccessFault(ref cpu, ExceptionCause.StoreAccessFault, vaddr);
                 return;
             }
-            BeginBusAccess(ref cpu);
+            BeginSpaceAccess(ref cpu);
             cpu.PhysicalBus!.WritePhysical32(pa, space, value);
             Answered(ref cpu, ExceptionCause.StoreAccessFault, vaddr);
             return;
@@ -508,15 +482,9 @@ internal static class MemoryAccess
             RaiseAccessFault(ref cpu, ExceptionCause.StoreAccessFault, vaddr);
             return;
         }
-        if (Direct(ref cpu, address, 4, out byte[] ram, out int offset))
-        {
-            BinaryPrimitives.WriteUInt32LittleEndian(ram.AsSpan(offset), value);
-            NoteStore(ref cpu, vaddr, address, priv);
-            return;
-        }
-        BeginBusAccess(ref cpu);
+        BeginBusAccess(ref cpu, address);
         cpu.DataBus.WriteMemory32(address, value);
-        Answered(ref cpu, ExceptionCause.StoreAccessFault, vaddr);
+        if (Answered(ref cpu, ExceptionCause.StoreAccessFault, vaddr)) NoteStore(ref cpu, vaddr, address, priv);
     }
 
     // ── Doubleword Access (64-bit, little-endian; RV64 only) ─────────
@@ -544,7 +512,7 @@ internal static class MemoryAccess
                 RaiseAccessFault(ref cpu, ExceptionCause.LoadAccessFault, vaddr);
                 return 0;
             }
-            BeginBusAccess(ref cpu);
+            BeginSpaceAccess(ref cpu);
             uint lo = cpu.PhysicalBus!.ReadPhysical32(pa, space);
             ulong d = lo | ((ulong)cpu.PhysicalBus.ReadPhysical32(pa + 4, space) << 32);
             return Answered(ref cpu, ExceptionCause.LoadAccessFault, vaddr) ? d : 0;
@@ -554,15 +522,12 @@ internal static class MemoryAccess
             RaiseAccessFault(ref cpu, ExceptionCause.LoadAccessFault, vaddr);
             return 0;
         }
-        if (Direct(ref cpu, address, 8, out byte[] ram, out int offset))
-        {
-            NoteLoad(ref cpu, vaddr, address, priv);
-            return BinaryPrimitives.ReadUInt64LittleEndian(ram.AsSpan(offset));
-        }
-        BeginBusAccess(ref cpu);
+        BeginBusAccess(ref cpu, address);
         uint low = cpu.DataBus.ReadMemory32(address);
         ulong dword = low | ((ulong)cpu.DataBus.ReadMemory32(address + 4) << 32);
-        return Answered(ref cpu, ExceptionCause.LoadAccessFault, vaddr) ? dword : 0;
+        if (!Answered(ref cpu, ExceptionCause.LoadAccessFault, vaddr)) return 0;
+        NoteLoad(ref cpu, vaddr, address, priv);
+        return dword;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -586,7 +551,7 @@ internal static class MemoryAccess
                 RaiseAccessFault(ref cpu, ExceptionCause.StoreAccessFault, vaddr);
                 return;
             }
-            BeginBusAccess(ref cpu);
+            BeginSpaceAccess(ref cpu);
             cpu.PhysicalBus!.WritePhysical32(pa, space, (uint)value);
             cpu.PhysicalBus.WritePhysical32(pa + 4, space, (uint)(value >> 32));
             Answered(ref cpu, ExceptionCause.StoreAccessFault, vaddr);
@@ -597,16 +562,10 @@ internal static class MemoryAccess
             RaiseAccessFault(ref cpu, ExceptionCause.StoreAccessFault, vaddr);
             return;
         }
-        if (Direct(ref cpu, address, 8, out byte[] ram, out int offset))
-        {
-            BinaryPrimitives.WriteUInt64LittleEndian(ram.AsSpan(offset), value);
-            NoteStore(ref cpu, vaddr, address, priv);
-            return;
-        }
-        BeginBusAccess(ref cpu);
+        BeginBusAccess(ref cpu, address);
         cpu.DataBus.WriteMemory32(address, (uint)value);
         cpu.DataBus.WriteMemory32(address + 4, (uint)(value >> 32));
-        Answered(ref cpu, ExceptionCause.StoreAccessFault, vaddr);
+        if (Answered(ref cpu, ExceptionCause.StoreAccessFault, vaddr)) NoteStore(ref cpu, vaddr, address, priv);
     }
 
     // ── Atomic accesses (A extension) ────────────────────────────────
@@ -721,7 +680,8 @@ internal static class MemoryAccess
     /// </returns>
     internal static ulong ReadAtomic(ref CpuStateRiscV cpu, uint pa, int space, int size, ExceptionCause accessFault, ulong vaddr)
     {
-        BeginBusAccess(ref cpu);
+        if (cpu.Translator == null) BeginBusAccess(ref cpu, pa);
+        else BeginSpaceAccess(ref cpu);
         ulong value;
         if (cpu.Translator == null)
         {
@@ -759,7 +719,8 @@ internal static class MemoryAccess
     /// </param>
     internal static void WriteAtomic(ref CpuStateRiscV cpu, uint pa, int space, int size, ulong value, ulong vaddr)
     {
-        BeginBusAccess(ref cpu);
+        if (cpu.Translator == null) BeginBusAccess(ref cpu, pa);
+        else BeginSpaceAccess(ref cpu);
         if (cpu.Translator == null)
         {
             cpu.DataBus.WriteMemory32(pa, (uint)value);
@@ -820,32 +781,24 @@ internal static class MemoryAccess
             pas[i] = pa;
             spaces[i] = space;
         }
-        // Each byte as WriteByte writes it: straight in the RAM array when it lies there (and the
-        // JIT's store table may take its page), else through the bus. Before, every byte went
-        // through the bus, so a page written only by misaligned stores never entered the store
-        // table, and every such store also ended the decoded run (LeftRam). Measured 2026-11-01
-        // on the first 2 billion desktop-boot instructions: 3.9 million calls to generated code
-        // left at a store to a page the table never got, 3.7 million of them in two pages the
-        // kernel's copy loop filled with misaligned doubleword stores.
-        bool onBus = false;
+        // Each byte as WriteByte writes it, and the JIT's store table may take its page: a page
+        // written only by misaligned stores would otherwise never enter that table.
         for (int i = 0; i < size; i++)
         {
             byte b = (byte)(value >> (8 * i));
             ulong va = address + (ulong)i;
-            if (t == null && Direct(ref cpu, pas[i], 1, out byte[] ram, out int offset))
+            if (t == null)
             {
-                ram[offset] = b;
-                NoteStore(ref cpu, va, pas[i], priv);
-                continue;
+                BeginBusAccess(ref cpu, pas[i]);
+                cpu.DataBus.WriteMemory(pas[i], b);
             }
-            if (!onBus)
+            else
             {
-                BeginBusAccess(ref cpu);
-                onBus = true;
+                BeginSpaceAccess(ref cpu);
+                cpu.PhysicalBus!.WritePhysical(pas[i], spaces[i], b);
             }
-            if (t == null) cpu.DataBus.WriteMemory(pas[i], b);
-            else cpu.PhysicalBus!.WritePhysical(pas[i], spaces[i], b);
             if (!Answered(ref cpu, ExceptionCause.StoreAccessFault, va)) return;
+            if (t == null) NoteStore(ref cpu, va, pas[i], priv);
         }
     }
 }

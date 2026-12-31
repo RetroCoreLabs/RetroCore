@@ -59,7 +59,7 @@ namespace RetroCore.Machines.Sun3.Mmu
     /// <see cref="TranslateAtContext"/> so debugger / PTEST inspection sees
     /// what the running program would see.</para>
     /// </remarks>
-    public sealed class Sun3BootTranslator : IAddressTranslator
+    public sealed class Sun3BootTranslator : IAddressTranslator, IProgramNumberSource
     {
         /// <summary>Custom space discriminator for FC=3 control-space accesses. Larger than the four <see cref="Sun3MemorySpace"/> values (0-3) so the bus configures one extra bucket.</summary>
         public const int ControlSpace = 4;
@@ -112,6 +112,12 @@ namespace RetroCore.Machines.Sun3.Mmu
             add { _mmu.VirtualMemoryAccessed += value; }
             remove { _mmu.VirtualMemoryAccessed -= value; }
         }
+
+        /// <inheritdoc/>
+        public uint HighestProgramNumber => _mmu.HighestProgramNumber;
+
+        /// <inheritdoc/>
+        public bool TryGetProgramNumber(out uint number) => _mmu.TryGetProgramNumber(out number);
 
         /// <inheritdoc/>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

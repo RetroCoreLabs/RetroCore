@@ -13,7 +13,8 @@ using RetroCore.Testing;
 namespace RetroCore.Machines.PCAT.Tests
 {
     /// <summary>
-    /// A data breakpoint on a plain address, the linear address of the program, stops the PC/AT.
+    /// A data breakpoint on a plain address, the linear address of the program, stops the PC/AT, and who watches the
+    /// bus sees every access.
     /// </summary>
     [TestFixture]
     public sealed class PcAtDataBreakpointTests
@@ -29,24 +30,29 @@ namespace RetroCore.Machines.PCAT.Tests
                 s.CS = 0;
                 s.DS = 0;
                 LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu80x86, LogicalAccessProgram.For8086(0x5000, 0x6000));
+                AccessLoop loop = machine is PcAt286Machine
+                    ? AccessLoop.For8086(0x5000, 0x6000, 0xB8000, 0x41)
+                    : AccessLoop.For80386(0x5000, 0x6000, 0xB8000, 0x41);
+                LoopOnTheBusCheck.Run(machine, machine.Cpu80x86, loop);
+                DataBreakpointFormsCheck.Run(machine, machine.Cpu80x86, loop);
             }
         }
 
         [Test]
-        public void ADataBreakpoint_StopsThe286() => Check(new PcAt286Machine());
+        public void DataAccesses_AreSeenOnThe286() => Check(new PcAt286Machine());
 
         [Test]
-        public void ADataBreakpoint_StopsThe386() => Check(new PcAt386Machine());
+        public void DataAccesses_AreSeenOnThe386() => Check(new PcAt386Machine());
 
         [Test]
-        public void ADataBreakpoint_StopsThe486() => Check(new PcAt486Machine());
+        public void DataAccesses_AreSeenOnThe486() => Check(new PcAt486Machine());
 
         /// <summary>
         /// The BIOS of this board tells the chipset what memory is fitted, and there is none before that: here the
         /// test does it, for the default 16 MB in the first bank.
         /// </summary>
         [Test]
-        public void ADataBreakpoint_StopsTheCs4031Board()
+        public void DataAccesses_AreSeenOnTheCs4031Board()
             => Check(new PcAt486Cs4031Machine(), machine =>
             {
                 machine.Bus.WriteIO(0x22, (byte)Cs4031Register.DramConfig01);

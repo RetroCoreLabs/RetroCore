@@ -13,7 +13,7 @@ namespace RetroCore.Machines.S370.Tests
 {
     /// <summary>
     /// A data breakpoint on a plain address, the logical address of the program, stops the System/360 and the
-    /// System/370.
+    /// System/370, and who watches the bus sees every access.
     /// </summary>
     [TestFixture]
     public sealed class S370DataBreakpointTests
@@ -29,15 +29,17 @@ namespace RetroCore.Machines.S370.Tests
                 image[6] = 0x08;
                 Assert.That(((IProgramLoadable)machine).LoadProgram(image, false), Is.True);
                 LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.S370, LogicalAccessProgram.ForS370(0x800, 0x900), hostTime: hostSpeed);
+                LoopOnTheBusCheck.Run(machine, machine.S370, AccessLoop.ForS370(0x800, 0x900));
+                DataBreakpointFormsCheck.Run(machine, machine.S370, AccessLoop.ForS370(0x800, 0x900));
             }
         }
 
         [TestCase(true)]
         [TestCase(false)]
-        public void ADataBreakpoint_StopsTheSystem370(bool hostSpeed) => Check(new System370Machine(), hostSpeed);
+        public void DataAccesses_AreSeenOnTheSystem370(bool hostSpeed) => Check(new System370Machine(), hostSpeed);
 
         [TestCase(true)]
         [TestCase(false)]
-        public void ADataBreakpoint_StopsTheSystem360(bool hostSpeed) => Check(new System360Machine(), hostSpeed);
+        public void DataAccesses_AreSeenOnTheSystem360(bool hostSpeed) => Check(new System360Machine(), hostSpeed);
     }
 }

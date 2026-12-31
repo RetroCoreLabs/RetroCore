@@ -19,6 +19,9 @@ namespace RetroCore.Abstractions.Cpu
     /// cache for each of them is a large part of what an instruction costs the host. The memory path
     /// opens the window after a fetch that hit its cache, and whoever changes a translation, a tag or
     /// a cache mode closes it. The words are the cache's own array, so a word written there is seen.
+    /// A CPU that makes host code from a block keeps the code for the block's place in
+    /// <see cref="Translations"/>; so whoever writes a word in the array of a window that holds many
+    /// blocks closes the window too, or that code goes on running the old word.
     /// </remarks>
     public sealed class InstructionWindow
     {
@@ -26,11 +29,17 @@ namespace RetroCore.Abstractions.Cpu
         // Both address bits below a word set: no aligned instruction address gives this key.
         private const uint NoBlock = 0x1F;
 
-        private const int BlocksPerPage = 128;                // of 32 bytes in 4 KB
+        /// <summary>
+        /// How many blocks a window holds that was made for many: those of 32 bytes in a 4 KB page.
+        /// The place of an address is its bits 11:5.
+        /// </summary>
+        public const int BlocksPerPage = 128;
 
         private readonly uint[] _keys;
         private readonly int[] _firsts;
         private readonly uint _placeMask;
+        private readonly long[] _translations;
+        private long _noTranslation;
         private uint[] _words = System.Array.Empty<uint>();
         private bool _open;
 
@@ -57,11 +66,52 @@ namespace RetroCore.Abstractions.Cpu
         public InstructionWindow(bool manyBlocks = false)
         {
             int places = manyBlocks ? BlocksPerPage : 1;
-            _keys = new uint[places];
+            // Pinned, because generated code finds them by their address.
+            _keys = System.GC.AllocateArray<uint>(places, pinned: true);
+            _translations = System.GC.AllocateArray<long>(places, pinned: true);
             _firsts = new int[places];
             _placeMask = (uint)places - 1u;
             System.Array.Fill(_keys, NoBlock);
         }
+
+        /// <summary>
+        /// The block each place holds: its virtual address, with bit 2 set for supervisor mode
+        /// (<see cref="Key"/>), or a value no instruction address gives. The array never moves in
+        /// memory.
+        /// </summary>
+        public uint[] Keys => _keys;
+
+        /// <summary>
+        /// One value for each place, for a CPU that makes host code from the blocks: what it knows of
+        /// the block's code. It goes back to <see cref="NoTranslation"/> each time a block is put in
+        /// the place. The array never moves in memory.
+        /// </summary>
+        public long[] Translations => _translations;
+
+        /// <summary>
+        /// What <see cref="Translations"/> holds for a block nothing is known of yet. Setting it sets
+        /// every place to it.
+        /// </summary>
+        public long NoTranslation
+        {
+            get => _noTranslation;
+            set
+            {
+                _noTranslation = value;
+                System.Array.Fill(_translations, value);
+            }
+        }
+
+        /// <summary>
+        /// The eight words of the block a place holds.
+        /// </summary>
+        /// <param name="place">
+        /// The place; its key must be that of a block.
+        /// </param>
+        /// <returns>
+        /// The words.
+        /// </returns>
+        public System.ReadOnlySpan<uint> Block(int place) => new System.ReadOnlySpan<uint>(_words, _firsts[place], 8);
 
         /// <summary>
         /// Takes one instruction from the window.
@@ -121,6 +171,7 @@ namespace RetroCore.Abstractions.Cpu
             int place = (int)((address >> 5) & _placeMask);
             _keys[place] = Key(address & ~3u, supervisor);
             _firsts[place] = first;
+            _translations[place] = _noTranslation;
             _open = true;
         }
 
@@ -137,8 +188,32 @@ namespace RetroCore.Abstractions.Cpu
             }
         }
 
+        /// <summary>
+        /// Closes the window for the block of one place; the other blocks stay.
+        /// </summary>
+        /// <param name="place">
+        /// The place, address bits 11:5.
+        /// </param>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static uint Key(uint address, uint supervisor)
+        public void Close(int place)
+        {
+            _keys[place] = NoBlock;
+        }
+
+        /// <summary>
+        /// The value <see cref="Keys"/> holds for the block of an address.
+        /// </summary>
+        /// <param name="address">
+        /// An instruction address in the block.
+        /// </param>
+        /// <param name="supervisor">
+        /// 1 for supervisor mode, 0 for user mode.
+        /// </param>
+        /// <returns>
+        /// The key.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static uint Key(uint address, uint supervisor)
         {
             return (address & ~WordMask) | (supervisor << 2);
         }

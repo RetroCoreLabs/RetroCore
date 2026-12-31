@@ -533,12 +533,6 @@ namespace RetroCore.Machines.PCAT
             return roomKb > 0xFFFF ? 0xFFFF : (int)roomKb;
         }
 
-        // The last address extended RAM can reach on this board.
-        private static uint HighestRamAddress(uint resetAliasTop)
-        {
-            return ExtendedRamBase + (uint)LargestExtendedRamKb(resetAliasTop) * 1024 - 1;
-        }
-
         /// <summary>
         /// Current A20 gate state (true = address bit 20 passes). The board-level OR of
         /// the wired sources — the 8042 output-port A20 gate and the port-0x92 fast A20.
@@ -650,20 +644,11 @@ namespace RetroCore.Machines.PCAT
                 _chipset.OnA20InputsChanged += UpdateA20Line;
                 // Index 1Ch bit 4: the chipset's emulated 8042 KBRST# is a soft reset of the CPU.
                 _chipset.OnSoftResetRequested += () => PulseCpuReset("CS4031 emulated 8042 reset");
-                // Every memory read goes through the chipset's page decode; where that decode
-                // ends in DRAM and nothing watches the bus, the CPU reads the page straight.
-                _cpu.AttachPagedMemoryWindow(_bus.OpenPagedMemoryWindow(_chipset));
                 // Every port access is an ISA bus cycle timed by index 05h-07h (data sheet p.73,
                 // p.31-32, p.69-71), and the CPU waits for it.
                 _cpu.IoBusTiming = new Cs4031IoBusTiming(_bus, _chipset);
                 // And index 10h times the DRAM, for which the CPU waits when its cache does not help.
                 _cpu.MemoryBusTiming = new Cs4031MemoryBusTiming(_chipset);
-            }
-            else
-            {
-                // The RAM and the ROMs are ranges of the bus; the CPU reads and writes them the
-                // same way, from the bus's own page tables, up to the most RAM the board can take.
-                _cpu.AttachPagedMemoryWindow(_bus.OpenPagedMemoryWindow(HighestRamAddress(resetAliasTop)));
             }
             _masterPic = masterPic;
             _slavePic = slavePic;

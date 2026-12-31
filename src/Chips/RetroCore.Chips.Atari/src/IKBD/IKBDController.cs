@@ -57,7 +57,7 @@ namespace RetroCore.Chips.Atari.IKBD
     /// document; see <see cref="SetJoystick"/> and the Nuget/BUGS.md row "Atari ST joystick
     /// direction bits".</para>
     /// </remarks>
-    public class IKBDController : ChipBase
+    public partial class IKBDController : ChipBase
     {
         /// <summary>Raised when the IKBD has a byte ready to deliver to the keyboard ACIA RX register.</summary>
         public event IKBDByteSent? OnSendByte;
@@ -221,6 +221,7 @@ namespace RetroCore.Chips.Atari.IKBD
         /// <param name="data">Byte the host transmitted to the IKBD.</param>
         public void ReceiveFromHost(byte data)
         {
+            _wake?.Invoke();
             // Collecting the fixed parameter tail of a multi-byte command.
             if (_paramsRemaining > 0)
             {
@@ -510,6 +511,7 @@ namespace RetroCore.Chips.Atari.IKBD
         /// </summary>
         public void PowerOn()
         {
+            _wake?.Invoke();
             StartReset();
         }
 
@@ -702,6 +704,7 @@ namespace RetroCore.Chips.Atari.IKBD
             // In the two monitoring modes the ikbd does "nothing but monitor the serial command
             // line, maintain the time-of-day clock, and monitor the joystick" (9.18, 9.19).
             if (InMonitoringMode) return;
+            _wake?.Invoke();
             QueueRecord((byte)(scancode & 0x7F));
         }
 
@@ -712,6 +715,7 @@ namespace RetroCore.Chips.Atari.IKBD
         public void SendKeyUp(byte scancode)
         {
             if (InMonitoringMode) return;
+            _wake?.Invoke();
             QueueRecord((byte)(scancode | 0x80));
         }
 
@@ -727,6 +731,7 @@ namespace RetroCore.Chips.Atari.IKBD
         {
             if (!_mouseEnabled) return;
 
+            _wake?.Invoke();
             byte buttons = 0;
             if (leftBtn) buttons |= 0x02;
             if (rightBtn) buttons |= 0x01;
@@ -757,6 +762,7 @@ namespace RetroCore.Chips.Atari.IKBD
 
             if (buttons != _mouseButtons)
             {
+                _wake?.Invoke();
                 _mouseButtons = buttons;
                 QueueRecord((byte)(0xF8 | buttons), 0x00, 0x00);   // dx=0, dy=0
             }
@@ -765,6 +771,7 @@ namespace RetroCore.Chips.Atari.IKBD
         /// <inheritdoc/>
         public override void Reset()
         {
+            _wake?.Invoke();
             // Clear any half-received multi-byte command tail.
             _paramsRemaining = 0;
             _paramCount = 0;

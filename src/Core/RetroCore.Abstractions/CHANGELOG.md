@@ -25,6 +25,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - `ChipRegisterInspection.TryResolveRegister`, `WriteRegister` and `TryReadRegister`, which hands over the reason when a
   chip cannot say what a register holds.
 
+### Added - a chip with a 32-bit data bus gets a long in one access (2026-12-31)
+- **`IWordBusDevice.TakesLongs`**: true for a device that wants an aligned long as one `Read32` or `Write32`. The
+  default is false: a long is two words, as before.
+
+### Added - a device can say that its addresses changed (2026-12-30)
+- **`IMovableDevice`**: the bus asks `IMemoryDevice.IsMappedAddress` once for each address and remembers the answer. A
+  device whose answer can change while it is on a bus raises `AddressesChanged`. `ChipBase` has the event already.
+### Added - the number of the program that runs
+- `IProgramNumberSource`: an address translator tells the number it tells programs apart by.
+
+### Added - the cache windows of a CPU can carry generated code (2026-12-30)
+- `InstructionWindow`: `Keys`, `Translations`, `NoTranslation` and `Block` for a CPU that makes host code from the
+  blocks; `Close(place)` closes one block and leaves the others. The arrays are pinned.
+- `DataWindow`: its arrays can be read, and `IsPinned` says that they never move.
+
 ### Added - options a model does not have (2026-12-29)
 - `MachineOptionAttribute.NotOnThisModel`: a model takes away an option its base class declares.
 - `MachineOptionParser.UnknownNames`: the saved names that are no option of a machine.

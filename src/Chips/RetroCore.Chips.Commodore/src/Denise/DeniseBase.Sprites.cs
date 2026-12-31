@@ -31,6 +31,8 @@ namespace RetroCore.Chips.Commodore.Denise
         private protected const int PlanesCollided = 0x0001;
         private const int UnusedCollisionBit = 0x8000;
 
+        private const int AllStartBits = 0x1FF;
+
         // CLXDAT bits 9 to 14 for each set of sprite pairs that have a dot in the same place. Bit n of the
         // index is pair n.
         private static readonly ushort[] s_pairCollisions = MakePairCollisions();
@@ -54,6 +56,9 @@ namespace RetroCore.Chips.Commodore.Denise
         private protected int _spriteWidth = 16;
         private protected int _spriteRepeat = 1;
         private protected int _spriteStep = 1;
+
+        // The bits of the dot counter that a sprite's start is compared with.
+        private int _startMask = AllStartBits;
 
         private int _spriteDotIndex;
         private int _spriteDotsLeft;
@@ -104,6 +109,7 @@ namespace RetroCore.Chips.Commodore.Denise
             _armedSprites = 0;
             _attachedPairs = 0;
             _spritesBusy = false;
+            _startMask = AllStartBits;
             _spriteWidth = 16;
             _spriteRepeat = 1;
             _spriteStep = 1;
@@ -135,13 +141,13 @@ namespace RetroCore.Chips.Commodore.Denise
                     _spriteDataA[sprite] = SpriteBits(value);
                     // A sprite that would be switched on and met at the same time stays off (not in the
                     // Commodore manuals).
-                    if (!armed && StartOf(sprite) != _lastDot + 2) Arm(sprite);
+                    if (!armed && StartOf(sprite) != ((_lastDot + 2) & _startMask)) Arm(sprite);
                     break;
                 default:
                     _spriteDataB[sprite] = SpriteBits(value);
                     break;
             }
-            if (armed && StartOf(sprite) == _lastDot) LoadSprites(1 << sprite);
+            if (armed && StartOf(sprite) == (_lastDot & _startMask)) LoadSprites(1 << sprite);
         }
 
         private bool ReadSpriteRegister(int offset, bool peek, out ushort value)
@@ -189,7 +195,24 @@ namespace RetroCore.Chips.Commodore.Denise
         }
 
         // Low resolution dots: bits 8 to 1 are in SPRxPOS, bit 0 is in SPRxCTL.
-        private int StartOf(int sprite) => ((_spritePosition[sprite] & 0xFF) << 1) | (_spriteControl[sprite] & 1);
+        private int StartOf(int sprite) => (((_spritePosition[sprite] & 0xFF) << 1) | (_spriteControl[sprite] & 1)) & _startMask;
+
+        // SSCAN2 of the advanced chip set takes the highest bit of a sprite's start for something else.
+        private protected void CompareHighestStartBit(bool compare)
+        {
+            int mask = compare ? AllStartBits : AllStartBits >> 1;
+            if (mask == _startMask) return;
+            int armed = _armedSprites;
+            for (int sprite = 0; sprite < SpriteCount; sprite++)
+            {
+                if ((armed & (1 << sprite)) != 0) Disarm(sprite);
+            }
+            _startMask = mask;
+            for (int sprite = 0; sprite < SpriteCount; sprite++)
+            {
+                if ((armed & (1 << sprite)) != 0) Arm(sprite);
+            }
+        }
 
         // The place in the ring, counted from the start of its low resolution dot, at which the sprite begins.
         private protected virtual int FinePlace(int spriteControl) => 0;
@@ -246,7 +269,8 @@ namespace RetroCore.Chips.Commodore.Denise
         // The sprites whose counter is met at this dot start.
         private protected void StartSprites(int dot)
         {
-            if (_spriteStarts[dot] != 0) LoadSprites(_spriteStarts[dot]);
+            int starting = _spriteStarts[dot & _startMask];
+            if (starting != 0) LoadSprites(starting);
         }
 
         // The colour number (1 to 15) of the sprite in front and which kind of sprite it is, or 0 when no

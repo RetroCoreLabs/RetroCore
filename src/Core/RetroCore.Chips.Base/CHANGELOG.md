@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Added
+- `ChipBase.OnAddressesChanged`: a chip whose address range can be set calls it after each change, and the bus asks again
+  which addresses it answers (`IMovableDevice`).
 - `G711`: u-law and A-law to 16 bits and back.
 - `BandLimitedConverter` also makes more samples than come in: `AdvanceOutput` tells of the next one.
 - `SoundMixer.Render` fades over 3 milliseconds where a chip's samples run out and where they come

@@ -54,7 +54,7 @@ namespace RetroCore.Debugger.Dap.Server
         private int _logLinesThisSecond;
         private long _logLinesLeftOut;
 
-        // Whether one more line may go out now. Tells of the lines left out when a new second begins.
+        // Whether one more line may go out now, from whichever processor. Tells of the lines left out when a new second begins.
         private bool MayLogLine()
         {
             long now = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -85,7 +85,7 @@ namespace RetroCore.Debugger.Dap.Server
         // machine runs on.
         private void EmitBreakpointLog(DapLogMessage message)
         {
-            if (MayLogLine()) EmitLogText(message.Format(this, _shownBase));
+            if (Front.MayLogLine()) EmitLogText(message.Format(this, ShownBase));
         }
 
         private void EmitLogText(string text)

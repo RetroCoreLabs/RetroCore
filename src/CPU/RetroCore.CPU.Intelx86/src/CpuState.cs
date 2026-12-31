@@ -1117,16 +1117,6 @@ namespace RetroCore.CPU.Intelx86
         [FieldOffset(0x194)] internal uint FetchBlockBytesLeft;
 
         /// <summary>
-        /// The page table of the board's memory decoder, which a memory read on the flat bus
-        /// takes plain memory from straight while the bus says that is the same as a bus read
-        /// (<see cref="RetroCore.SystemBus.PagedMemoryWindow"/>); null when the
-        /// machine gave none, and every read goes through <see cref="Bus"/>. Set by the machine
-        /// (the 486 PC/AT board with the CS4031 chipset). Reference field, after the value fields
-        /// above and pointer-aligned, per the Explicit-layout rules.
-        /// </summary>
-        [FieldOffset(0x198)] public RetroCore.SystemBus.PagedMemoryWindow? PagedMemory;
-
-        /// <summary>
         /// The floating-point unit fitted to the processor (the i486 DX's on-chip unit), or null
         /// when there is none (the 486 SX, a 386 without an 80387): ESC instructions then behave
         /// as on a processor with no math unit. Set by <see cref="Cpu8086.FitMathUnit"/>.
@@ -1172,8 +1162,8 @@ namespace RetroCore.CPU.Intelx86
         /// </summary>
         [FieldOffset(0x1C0)] internal ulong FetchBlockHigh;
         /// <summary>
-        /// True when the bytes of the block are held and nothing sees them being read; false when each
-        /// fetch also goes over the bus (<see cref="MemoryAccess"/>, <c>FetchSeen</c>).
+        /// True when the bytes of the block are held, read over the flat bus when the block was entered; false
+        /// with a physical bus attached, where each fetch reads its own bytes.
         /// </summary>
         [FieldOffset(0x14B)] internal bool FetchBlockIsHeld;
 

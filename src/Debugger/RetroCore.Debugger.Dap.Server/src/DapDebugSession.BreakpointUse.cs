@@ -68,13 +68,13 @@ namespace RetroCore.Debugger.Dap.Server
             string kind = string.IsNullOrEmpty(args.Kind) ? SetBreakpointEnabledRequest.InstructionKind : args.Kind;
             if (kind == SetBreakpointEnabledRequest.InstructionKind)
             {
-                if (!_breakpoints.TryGetAddress(args.BreakpointId, out uint address))
+                if (!_breakpoints.TryGetPlace(args.BreakpointId, out BreakpointPlace place))
                 {
                     resp.Success = false;
                     resp.Message = "No instruction break point with number " + args.BreakpointId;
                     return;
                 }
-                _breakpoints.UseAt(address).Enabled = args.Enabled;
+                (_breakpoints.FindUse(place) ?? _breakpoints.UseAt(place.Address)).Enabled = args.Enabled;
                 resp.Success = true;
                 return;
             }

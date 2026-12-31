@@ -42,9 +42,16 @@ namespace RetroCore.Machines.MacClassic.Tests
         }
 
         [Test]
+        public void TheActivityWindow_SeesEveryAccess()
+        {
+            BusSeesEveryAccessCheck.Run(_machine, _machine.Cpu68000, Program, Program);
+        }
+
+        [Test]
         public void ADataBreakpoint_IsOnTheProgramsAddress()
         {
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(_machine, _machine.Cpu68000, LogicalAccessProgram.For68000(Program, 0x5000));
+            DataBreakpointFormsCheck.Run(_machine, _machine.Cpu68000, AccessLoop.For68000(Program, 0x5000, 0xEFEDFE, 0xFF));
         }
     }
 }

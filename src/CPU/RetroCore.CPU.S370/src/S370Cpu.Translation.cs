@@ -7,6 +7,7 @@
 
 using System;
 using System.Runtime.CompilerServices;
+using RetroCore.Abstractions.Memory;
 
 namespace RetroCore.CPU.S370
 {
@@ -77,7 +78,11 @@ namespace RetroCore.CPU.S370
         /// other results.
         /// </param>
         /// <returns>As <see cref="Walk(uint, out uint, out uint)"/>.</returns>
-        public S370ProgramInterruption Walk(uint logical, out uint real, out uint tableEntry, out int lraCode)
+        public S370ProgramInterruption Walk(uint logical, out uint real, out uint tableEntry, out int lraCode) =>
+            Walk(logical, out real, out tableEntry, out lraCode, ReadFlags.DataRead);
+
+        // The walk itself. A debugger gives ReadFlags.Debugger: the fetches of the tables then have no effect.
+        private S370ProgramInterruption Walk(uint logical, out uint real, out uint tableEntry, out int lraCode, ReadFlags flags)
         {
             real = 0;
             tableEntry = 0;
@@ -114,7 +119,7 @@ namespace RetroCore.CPU.S370
             // Table entries are at real addresses: prefixed (GA22-7000-4 page 96).
             uint steAbsolute = RealToAbsolute(ste);
             if (!IsInStorage(steAbsolute, 4)) return S370ProgramInterruption.Addressing;
-            uint segmentEntry = _bus.ReadMemory32(steAbsolute);
+            uint segmentEntry = _bus.ReadMemory32(steAbsolute, flags);
 
             // Bit 31 segment invalid; bits 4-7 and 29-30 must be zero in a valid entry (this
             // core checks them, the "normally" case of page 59).
@@ -140,7 +145,7 @@ namespace RetroCore.CPU.S370
 
             uint pteAbsolute = RealToAbsolute(pte);
             if (!IsInStorage(pteAbsolute, 2)) return S370ProgramInterruption.Addressing;
-            uint pageEntry = _bus.ReadMemory16(pteAbsolute);
+            uint pageEntry = _bus.ReadMemory16(pteAbsolute, flags);
 
             // 4K: page address bits 0-11, invalid bit 12, bits 13-14 zero. 2K: page address bits
             // 0-12, invalid bit 13, bit 14 zero. Bit 15 is free for the program (page 60).

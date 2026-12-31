@@ -4,5 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\src\RetroCore.Chips.GeneralInstruments.csproj" />
+    <ProjectReference Include="..\..\..\Core\RetroCore.Machines.Base.Scheduler\src\RetroCore.Machines.Base.Scheduler.csproj" />
+    <Compile Include="..\..\..\eng\test-helpers\SleepCheck.cs" Link="Helpers\SleepCheck.cs" />
   </ItemGroup>
 </Project>

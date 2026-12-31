@@ -88,7 +88,7 @@ namespace RetroCore.Chips.Commodore.Tests
         private static int Lit(uint[] picture, uint background = Black)
         {
             int lit = 0;
-            for (int i = 0; i < DeniseBase.PictureWidth * DeniseBase.PictureHeight; i++)
+            for (int i = 0; i < picture.Length; i++)
             {
                 if (picture[i] != background) lit++;
             }
@@ -255,15 +255,72 @@ namespace RetroCore.Chips.Commodore.Tests
         }
 
         [Test]
-        public void SuperHighResolution_ShowsTheMeanOfTwoDots()
+        public void SuperHighResolution_ShowsEveryDot_InAPictureOfTwiceTheWidth()
         {
             ChipSet set = Display(0x1240, 3, 0x38, 0xD0);
             Color(set, 1, 0xFFFFFF);
-            set.Poke(Planes, 0b1101_0000_0000_0000);
+            set.Poke(Planes, 0b1101_0000_0000_0001);
             uint[] picture = set.WholePicture();
-            Assert.That(Dot(picture, 0, 0), Is.EqualTo(White));
-            Assert.That(Dot(picture, 0, 1), Is.EqualTo(0xFF7F7F7F));
-            Assert.That(Dot(picture, 1, 0), Is.EqualTo(Black));
+            Assert.That(set.Denise.Capabilities.Width, Is.EqualTo(1504));
+            Assert.That(set.Denise.Capabilities.YFactor, Is.EqualTo(2), "the shape of the picture stays");
+            Assert.That(picture.Length, Is.EqualTo(1504 * 572));
+            for (int row = 0; row < 2; row++)
+            {
+                string dots = "";
+                for (int i = 0; i < 18; i++) dots += WideDot(picture, row, i) == White ? '1' : '0';
+                Assert.That(dots, Is.EqualTo("110100000000000100"), "row " + row);
+            }
+        }
+
+        [Test]
+        public void SwitchedOffAgain_ThePictureHasItsUsualWidth()
+        {
+            ChipSet set = Display(0x1240, 3, 0x38, 0xD0);
+            _ = set.WholePicture();
+            set.Set(AmigaRegister.BPLCON0, 0x9200);
+            uint[] picture = set.WholePicture();
+            Assert.That(set.Denise.Capabilities.Width, Is.EqualTo(DeniseBase.PictureWidth));
+            Assert.That(set.Denise.Capabilities.YFactor, Is.EqualTo(1));
+            Assert.That(picture.Length, Is.EqualTo(DeniseBase.PictureWidth * DeniseBase.PictureHeight));
+        }
+
+        /// <summary>
+        /// The width of the dots changes in the middle of a line: the dots before it stay, as two each, and so do the
+        /// lines without super high resolution.
+        /// </summary>
+        [Test]
+        public void SuperHighResolution_FromTheMiddleOfALineOn_KeepsWhatIsDrawn()
+        {
+            ChipSet set = Display(0x0200);
+            Color(set, 0, 0xFF0000);
+            set.RunTo(0, 0x10);
+            _ = set.Denise.HasNewFrame;
+            set.RunTo(Top, 0x80);
+            set.Set(AmigaRegister.BPLCON0, 0x0240);
+            Color(set, 0, 0xFFFFFF);
+            set.RunTo(Top + 1, 0x20);
+            set.Set(AmigaRegister.BPLCON0, 0x0200);
+            while (!set.Denise.HasNewFrame) set.Clock();
+            uint[] picture = set.Denise.GetDisplayBuffer()!;
+            Assert.That(set.Denise.Capabilities.Width, Is.EqualTo(1504));
+            int row = (Top - DeniseBase.FirstPictureLine) * 2 * 1504;
+            int whites = 0;
+            for (int i = 0; i < 1504; i++) if (picture[row + i] == White) whites++;
+            Assert.That(picture[row], Is.EqualTo(Red), "drawn before");
+            Assert.That(picture[row + 1503], Is.EqualTo(White), "drawn after");
+            // From count $80 or the one after it to $F1, eight dots each; the colour is seen one 70 ns dot late.
+            Assert.That(whites, Is.InRange((0xF1 - 0x80) * 8, (0xF1 - 0x80 + 1) * 8));
+            for (int i = 0; i < 1504; i++)
+            {
+                Assert.That(picture[row - 1504 + i], Is.EqualTo(Red), "the line above");
+                Assert.That(picture[row + (2 * 1504) + i], Is.EqualTo(White), "the line below");
+            }
+        }
+
+        // A 35 ns dot, counted from the left edge of the window.
+        private static uint WideDot(uint[] picture, int row, int dot)
+        {
+            return picture[((((Top - DeniseBase.FirstPictureLine) * 2) + row) * 1504) + ((0x81 - 100) * 4) + dot];
         }
 
         // One step is 35 ns: bits 9 and 8, then 3 to 0, then 11 and 10. Four steps are a low resolution dot.
@@ -324,7 +381,9 @@ namespace RetroCore.Chips.Commodore.Tests
             Color(set, 17, 0xFF0000);
             set.Set(AmigaRegister.BPLCON3, control3);
             OneSprite(set, 16, 0, 0xFFFF);
-            Assert.That(Lit(set.WholePicture()), Is.EqualTo(halfDots * 2));
+            uint[] picture = set.WholePicture();
+            // Two rows, and in super high resolution two dots of the picture for 70 ns.
+            Assert.That(Lit(picture), Is.EqualTo(halfDots * 2 * (picture.Length / (DeniseBase.PictureWidth * DeniseBase.PictureHeight))));
         }
 
         [Test]

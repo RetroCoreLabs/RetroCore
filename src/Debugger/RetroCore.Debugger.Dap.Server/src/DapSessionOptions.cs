@@ -60,6 +60,10 @@ namespace RetroCore.Debugger.Dap.Server
                 SupportsMemoryEvent = true,
                 SupportsLoadedSourceEvent = false,
                 SupportsDisassembleInstructionBytes = true,
+                SupportsBreakpointAddressSpace = true,
+                SupportsBreakpointProcessor = true,
+                SupportsBreakpointProgram = true,
+                SupportsListProcessorsRequest = true,
                 ExceptionBreakpointFilters = new System.Collections.Generic.List<ExceptionBreakpointFilter>
                 {
                     // Single "cpu" filter — toggles whether the IDE stops on

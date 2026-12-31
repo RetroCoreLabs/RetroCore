@@ -447,7 +447,11 @@ namespace RetroCore.Chips.Sun
         /// each sub-region offset internally.
         /// </summary>
         /// <param name="cmapBase">Physical address of the Bt458 RAMDAC.</param>
-        public void SetRegisterBaseAddress(uint cmapBase) => _registerBaseAddress = cmapBase;
+        public void SetRegisterBaseAddress(uint cmapBase)
+        {
+            _registerBaseAddress = cmapBase;
+            OnAddressesChanged();
+        }
 
         /// <summary>Set the color VRAM's physical base address (typically <c>cmapBase + 0x600000</c>).</summary>
         public void SetVramBaseAddress(uint vramBase) => _vram.SetBaseAddress(vramBase);
@@ -2159,8 +2163,10 @@ namespace RetroCore.Chips.Sun
         /// 1 MB color VRAM, exposed as a separate <see cref="IMemoryDevice"/>
         /// so the machine installs it at the VRAM physical base address.
         /// </summary>
-        private sealed class CgSixVram : IMemoryDevice
+        private sealed class CgSixVram : IMemoryDevice, IMovableDevice
         {
+            public event AddressesChangedHandler? AddressesChanged;
+
             private readonly byte[] _bytes;
             private readonly string _name;
             private uint _startAddress;
@@ -2171,7 +2177,11 @@ namespace RetroCore.Chips.Sun
                 _name = name;
             }
 
-            public void SetBaseAddress(uint baseAddress) => _startAddress = baseAddress;
+            public void SetBaseAddress(uint baseAddress)
+            {
+                _startAddress = baseAddress;
+                AddressesChanged?.Invoke();
+            }
 
             public string Name { get => _name; set { /* read-only */ } }
             public string ChipType => "CGSIX_VRAM";

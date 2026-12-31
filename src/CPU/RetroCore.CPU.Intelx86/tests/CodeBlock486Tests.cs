@@ -23,8 +23,8 @@ namespace RetroCore.CPU.Intelx86.Tests
     /// this, flush the instruction prefetch unit by coding a jump instruction immediately after any write that
     /// modifies an instruction." Embedded Intel486 Processor Family Developer's Manual (273021-001, 1997),
     /// section 3.3, page 3-13: the unit reads 16-byte blocks and is flushed "during jumps, task switches,
-    /// exceptions, and interrupts". Every case runs with the board's memory window open, and closed because
-    /// something watches the bus: a watched program must run the same.
+    /// exceptions, and interrupts". Every case runs with and without a
+    /// watcher of the bus: a watched program must run the same.
     /// </remarks>
     [TestFixture(CpuLevel.Intel80486, false)]
     [TestFixture(CpuLevel.Intel80486, true)]
@@ -66,7 +66,6 @@ namespace RetroCore.CPU.Intelx86.Tests
             for (int i = 0; i < code.Length; i++) _bus.WriteMemory(CodeBase + (uint)i, code[i]);
             _codeReads = 0;
             _cpu = new Cpu8086(_bus, _level);
-            _cpu.AttachPagedMemoryWindow(_bus.OpenPagedMemoryWindow(0xFFFFF));
             if (_watched) _bus.MemoryAccessed += CountCodeReads;
             _cpu.Reset();
             _cpu.Registers.CS = (ushort)(CodeBase >> 4);
@@ -264,17 +263,60 @@ namespace RetroCore.CPU.Intelx86.Tests
         }
 
         /// <summary>
-        /// Who watches the bus sees each code byte executed, once, and no other.
+        /// Who watches the bus sees what the prefetch unit reads: on a 486 the 16 bytes of the block, once, also
+        /// after the watcher came; on a 386 the bytes executed and no other.
         /// </summary>
         [Test]
-        public void Watcher_SeesTheBytesExecutedOnly()
+        public void Watcher_SeesTheBlockBeingRead()
         {
             Start(Nop, 0xB8, 0x34, 0x12, IncAx);
 
             Run(3);
 
             Assert.That(_cpu.Registers.AX, Is.EqualTo(0x1235));
-            Assert.That(_codeReads, Is.EqualTo(_watched ? 5 : 0));
+            Assert.That(_codeReads, Is.EqualTo(!_watched ? 0 : Keeps ? 16 : 5));
+        }
+
+        /// <summary>
+        /// The bytes executed are those the bus read gave, not a second look at the memory.
+        /// </summary>
+        [Test]
+        public void TheBytesOfTheBusRead_AreExecuted()
+        {
+            Start(Nop, IncAx);
+            Swap swap = new Swap(CodeBase + 1, IncBx);
+            _bus.SetMemoryIntercept(swap);
+
+            Run(2);
+
+            AssertRan(false, "the read gave INC BX");
+        }
+
+        // Gives another byte to a read of one address than a debugger's look finds there.
+        private sealed class Swap : IMemoryIntercept
+        {
+            private readonly uint _address;
+            private readonly byte _value;
+
+            public Swap(uint address, byte value)
+            {
+                _address = address;
+                _value = value;
+            }
+
+            public bool TryReadMemory(uint address, out byte value)
+            {
+                value = _value;
+                return address == _address;
+            }
+
+            public bool TryPeekMemory(uint address, out byte value)
+            {
+                value = 0;
+                return false;
+            }
+
+            public bool TryWriteMemory(uint address, byte value) => false;
         }
     }
 }

@@ -121,8 +121,25 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
         Assert.That(GetX(10), Is.EqualTo(0x11u));
     }
 
+    // The instruction that runs is the one the bus gives, not the one decoded ahead.
     [Test]
-    public void ARun_EndsAfterAnAccessThroughTheBus()
+    public void AStoreIntoTheRunBeingExecuted_IsSeenByTheNextInstruction()
+    {
+        Put(0x00, EncU(0x37, 6, 0x1000));          // LUI x6, 1
+        Put(0x04, EncI(0x03, 7, 2, 6, 0));         // LW x7, 0(x6)
+        Put(0x08, EncS(0x23, 2, 0, 7, 0x10));      // SW x7, 0x10(x0)
+        Put(0x0C, Addi(10, 10, 1));
+        Put(0x10, Addi(10, 10, 1));
+        Put(0x1000, Addi(10, 10, 0x20));
+
+        int steps = _cpu.ExecuteBlock(100);
+
+        Assert.That(steps, Is.EqualTo(5));
+        Assert.That(GetX(10), Is.EqualTo(0x21u));
+    }
+
+    [Test]
+    public void ARun_EndsAfterAnAccessOutsideRam()
     {
         Put(0x00, EncU(0x37, 6, (int)OtherBase));   // LUI x6, OtherBase
         Put(0x04, EncS(0x23, 2, 6, 10, 0));        // SW x10, 0(x6)
@@ -246,7 +263,7 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
     }
 
     [Test]
-    public void WithTheRamWindowClosed_EachCallIsOneSingleStep()
+    public void WhileSomebodyListensOnTheBus_EachCallIsOneSingleStep()
     {
         for (uint a = 0; a < 0x20; a += 4) Put(a, Addi(10, 10, 1));
         MemoryAccessedHandler watcher = (uint address, int space, byte value, bool isWrite, string region, MemoryAccessType type) => { };

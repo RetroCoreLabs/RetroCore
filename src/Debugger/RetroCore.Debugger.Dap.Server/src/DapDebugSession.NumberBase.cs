@@ -30,10 +30,16 @@ namespace RetroCore.Debugger.Dap.Server
         private const string RadixWord = "radix";
         private const string RadixChoices = "radix is octal, decimal or hex, not '";
 
-        private NumberBase _shownBase = NumberBase.Hex;
+        private NumberBase _chosenBase = NumberBase.Hex;
+
+        private NumberBase ShownBase
+        {
+            get => Front._chosenBase;
+            set => Front._chosenBase = value;
+        }
 
         /// <summary>The base for the answer to one request: hex when the request asks for it, otherwise the one switched to.</summary>
-        private NumberBase BaseFor(Protocol.Types.ValueFormat? format) => format?.Hex == true ? NumberBase.Hex : _shownBase;
+        private NumberBase BaseFor(Protocol.Types.ValueFormat? format) => format?.Hex == true ? NumberBase.Hex : ShownBase;
 
         /// <summary>A worked-out value as text. A negative one is ten-based in every base, as a sum below zero has no width.</summary>
         private static string ShowSigned(long value, NumberBase shown)
@@ -56,7 +62,7 @@ namespace RetroCore.Debugger.Dap.Server
                 resp.Message = RadixChoices + word + "'";
                 return false;
             }
-            _shownBase = shown;
+            ShownBase = shown;
             return true;
         }
 
@@ -96,7 +102,7 @@ namespace RetroCore.Debugger.Dap.Server
             resp.Success = true;
             resp.Body = new Protocol.Responses.EvaluateResponseBody
             {
-                Result = RadixWord + " " + _shownBase.ToString().ToLowerInvariant(),
+                Result = RadixWord + " " + ShownBase.ToString().ToLowerInvariant(),
                 Type = "string",
                 VariablesReference = 0,
             };
@@ -116,7 +122,7 @@ namespace RetroCore.Debugger.Dap.Server
                         Protocol.Enums.DapInvalidatedArea.Variables,
                         Protocol.Enums.DapInvalidatedArea.Stacks,
                     },
-                    ThreadId = 1,
+                    ThreadId = _threadId,
                 }
             });
         }

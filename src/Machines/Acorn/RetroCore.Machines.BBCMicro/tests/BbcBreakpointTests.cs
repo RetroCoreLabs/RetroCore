@@ -29,6 +29,7 @@ namespace RetroCore.Machines.BBCMicro.Tests
             BBCMicroMachine machine = new BBCMicroMachine();
             machine.Run(1);    // the reset
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For6502(Program, Program + 0x100));
+            DataBreakpointFormsCheck.Run(machine, machine.Cpu, AccessLoop.For6502(Program, Program + 0x100, 0xFE62, 0x00));
         }
 
         private static void Check(BBCMicroMachine machine)

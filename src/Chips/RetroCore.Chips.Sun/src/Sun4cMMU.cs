@@ -157,7 +157,7 @@ namespace RetroCore.Chips.Sun
     /// <see cref="BootState"/> from the system enable register.
     /// </para>
     /// </remarks>
-    public sealed partial class Sun4cMMU : IAddressTranslator
+    public sealed partial class Sun4cMMU : IAddressTranslator, IProgramNumberSource
     {
         private const int PageSizeLog2 = 12;                  // 4 KB pages
         private const int PageSize = 1 << PageSizeLog2;
@@ -325,6 +325,16 @@ namespace RetroCore.Chips.Sun
         /// S4-Cache "Cache Fills"), so the machine reads them here after a miss.
         /// </remarks>
         public uint LastPte => _lastPte;
+
+        /// <inheritdoc/>
+        public uint HighestProgramNumber => (uint)(_contextCount - 1);
+
+        /// <inheritdoc/>
+        public bool TryGetProgramNumber(out uint number)
+        {
+            number = _context;
+            return true;
+        }
 
         // ── IAddressTranslator ────────────────────────────────────────────
 

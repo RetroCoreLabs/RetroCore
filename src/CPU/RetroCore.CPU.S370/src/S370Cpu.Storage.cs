@@ -5,10 +5,8 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
-using System.Buffers.Binary;
 using System.Globalization;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using RetroCore.CPU.Base;
 
 namespace RetroCore.CPU.S370
@@ -220,12 +218,11 @@ namespace RetroCore.CPU.S370
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public byte Read8(uint address)
         {
-            byte[]? ram = _ram;
-            if (ram != null && TryTranslate(address, out uint absolute)) return Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(ram), (nint)absolute);
+            if (_dataWatcher == null && TryTranslate(address, out uint absolute)) return _bus.ReadMemory(absolute);
             return ReadOther8(address);
         }
 
-        /// <summary>A byte read over the bus.</summary>
+        /// <summary><see cref="Read8"/> while a debugger watches the data, or at an address the buffer does not give.</summary>
         /// <param name="address">The address.</param>
         /// <returns>The byte.</returns>
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -250,17 +247,16 @@ namespace RetroCore.CPU.S370
         {
             // Program-event recording: a store for an instruction (GA22-7000-4 page 42).
             if (_perRecording) PerStored(address, 1);
-            byte[]? ram = _ram;
-            if (ram != null && TryTranslate(address, out uint absolute))
+            if (_dataWatcher == null && TryTranslate(address, out uint absolute))
             {
-                Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(ram), (nint)absolute) = value;
+                _bus.WriteMemory(absolute, value);
                 return;
             }
 
             WriteOther8(address, value);
         }
 
-        /// <summary>A byte written over the bus.</summary>
+        /// <summary><see cref="Write8"/> while a debugger watches the data, or at an address the buffer does not give; program-event recording has been told.</summary>
         /// <param name="address">The address.</param>
         /// <param name="value">The byte.</param>
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -282,16 +278,15 @@ namespace RetroCore.CPU.S370
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public ushort Read16(uint address)
         {
-            byte[]? ram = _ram;
-            if (ram != null && (address & BlockMask) <= 0x7FEu && TryTranslate(address, out uint absolute))
+            if (_dataWatcher == null && (address & BlockMask) <= 0x7FEu && TryTranslate(address, out uint absolute))
             {
-                return BinaryPrimitives.ReverseEndianness(Unsafe.ReadUnaligned<ushort>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(ram), (nint)absolute)));
+                return _bus.ReadMemory16(absolute);
             }
 
             return ReadOther16(address);
         }
 
-        /// <summary><see cref="Read16"/> across a block boundary, or through the bus.</summary>
+        /// <summary><see cref="Read16"/> across a block boundary, or while a debugger watches the data.</summary>
         /// <param name="address">The address.</param>
         /// <returns>The value.</returns>
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -323,17 +318,16 @@ namespace RetroCore.CPU.S370
         public void Write16(uint address, ushort value)
         {
             if (_perRecording) PerStored(address, 2);
-            byte[]? ram = _ram;
-            if (ram != null && (address & BlockMask) <= 0x7FEu && TryTranslate(address, out uint absolute))
+            if (_dataWatcher == null && (address & BlockMask) <= 0x7FEu && TryTranslate(address, out uint absolute))
             {
-                Unsafe.WriteUnaligned(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(ram), (nint)absolute), BinaryPrimitives.ReverseEndianness(value));
+                _bus.WriteMemory16(absolute, value);
                 return;
             }
 
             WriteOther16(address, value);
         }
 
-        /// <summary><see cref="Write16"/> across a block boundary, or through the bus; program-event recording has been told.</summary>
+        /// <summary><see cref="Write16"/> across a block boundary, or while a debugger watches the data; program-event recording has been told.</summary>
         /// <param name="address">The address.</param>
         /// <param name="value">The value.</param>
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -368,16 +362,15 @@ namespace RetroCore.CPU.S370
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public uint Read32(uint address)
         {
-            byte[]? ram = _ram;
-            if (ram != null && (address & BlockMask) <= 0x7FCu && TryTranslate(address, out uint absolute))
+            if (_dataWatcher == null && (address & BlockMask) <= 0x7FCu && TryTranslate(address, out uint absolute))
             {
-                return BinaryPrimitives.ReverseEndianness(Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(ram), (nint)absolute)));
+                return _bus.ReadMemory32(absolute);
             }
 
             return ReadOther32(address);
         }
 
-        /// <summary><see cref="Read32"/> across a block boundary, or through the bus.</summary>
+        /// <summary><see cref="Read32"/> across a block boundary, or while a debugger watches the data.</summary>
         /// <param name="address">The address.</param>
         /// <returns>The value.</returns>
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -407,17 +400,16 @@ namespace RetroCore.CPU.S370
         public void Write32(uint address, uint value)
         {
             if (_perRecording) PerStored(address, 4);
-            byte[]? ram = _ram;
-            if (ram != null && (address & BlockMask) <= 0x7FCu && TryTranslate(address, out uint absolute))
+            if (_dataWatcher == null && (address & BlockMask) <= 0x7FCu && TryTranslate(address, out uint absolute))
             {
-                Unsafe.WriteUnaligned(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(ram), (nint)absolute), BinaryPrimitives.ReverseEndianness(value));
+                _bus.WriteMemory32(absolute, value);
                 return;
             }
 
             WriteOther32(address, value);
         }
 
-        /// <summary><see cref="Write32"/> across a block boundary, or through the bus; program-event recording has been told.</summary>
+        /// <summary><see cref="Write32"/> across a block boundary, or while a debugger watches the data; program-event recording has been told.</summary>
         /// <param name="address">The address.</param>
         /// <param name="value">The value.</param>
         [MethodImpl(MethodImplOptions.NoInlining)]

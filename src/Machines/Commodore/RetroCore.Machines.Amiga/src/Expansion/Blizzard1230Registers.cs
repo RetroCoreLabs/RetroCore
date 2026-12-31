@@ -45,7 +45,8 @@ namespace RetroCore.Machines.Amiga.Expansion
 
         public ushort MemoryType { get; set; }
 
-        public bool IsMappedAddress(uint address) => IsEnabled && (address - CardOff < 2 || address == KickstartInMemory);
+        // The bus asks this once and IsEnabled at every access, so the card in or out is not part of the answer.
+        public bool IsMappedAddress(uint address) => address - CardOff < 2 || address == KickstartInMemory;
 
         public void Reset()
         {

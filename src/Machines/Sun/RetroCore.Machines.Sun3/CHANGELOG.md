@@ -16,6 +16,9 @@ All notable changes to `RetroCore.Machines.Sun3`.
   own tab. The PROM writes on the screen its EEPROM names.
 
 ### Fixed
+- **The 3/60 runs at 20 MHz** (2026-12-31), was 16.67. The board has a 40 MHz oscillator divided by two for the
+  68020 and the 68881 (Sun-3/60 CPU schematic 501-1205-01, July 1987, sheet 1), and the Sun-3 Hardware
+  Configuration Guide of November 1989 gives 20 MHz (page 7, table 1-1, and page 13).
 - **The EEPROM keeps its settings** (2026-12-28). It is written to a file of its own per model
   (`Nvram/sun3-60-eeprom.bin` for the 3/60) while the machine runs and when it stops. Before, it was
   filled with the factory settings at each start, so what the PROM monitor's `q` command or the

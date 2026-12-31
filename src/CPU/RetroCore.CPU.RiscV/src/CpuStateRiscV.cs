@@ -101,12 +101,21 @@ namespace RetroCore.CPU.RiscV
         public byte NoMemory;
 
         /// <summary>
-        /// Set by every load, store and fetch the hart makes through the bus rather than
-        /// straight in the RAM array. <see cref="CpuRiscV.ExecuteBlock"/> clears it before a run
-        /// and ends the run after an instruction that set it, since a device reached that way
+        /// Set by every load, store and fetch that is not to RAM. <see cref="CpuRiscV.ExecuteBlock"/> clears it
+        /// before a run and ends the run after an instruction that set it, since a device reached that way
         /// may have changed something the run depends on (an interrupt line, a reset, power).
         /// </summary>
         public byte LeftRam;
+
+        /// <summary>
+        /// The first address of the machine's RAM, where no access reaches a device. See <see cref="CpuRiscV.SetRam"/>.
+        /// </summary>
+        public uint RamStart;
+
+        /// <summary>
+        /// The size of that RAM in bytes; 0 when the hart knows of none, or while its data is watched.
+        /// </summary>
+        public uint RamLength;
 
         /// <summary>
         /// The machine's answer to "is anything mapped at this physical address", or null when
@@ -115,8 +124,8 @@ namespace RetroCore.CPU.RiscV
         public PhysicalMemoryQuery? MemoryAt;
 
         /// <summary>
-        /// The RAM the hart reads and writes straight in its array while the bus allows it, or
-        /// null to go through the bus for everything. See <see cref="CpuRiscV.DirectRam"/>.
+        /// The RAM array generated code works in, or null. The hart itself never uses it: its fetches, loads and
+        /// stores call the bus. See <see cref="CpuRiscV.DirectRam"/>.
         /// </summary>
         public DirectMemoryWindow? DirectRam;
 

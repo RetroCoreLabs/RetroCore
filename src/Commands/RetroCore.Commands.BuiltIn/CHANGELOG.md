@@ -11,6 +11,11 @@
   A register the chip cannot answer for right now is shown with the reason.
 - `chip.dump` also shows the registers behind the bus window of a chip that has both kinds.
 
+### Added - break points on physical addresses, for one processor and for one program
+- `break.set` and `watch.set` take `[processor/][space:]address[@level]`, `--processor` and `--program`:
+  `break.set phys:0x5000`, `break.set z80/0x1300`, `break.set 0x2000 --program=3`. `break.clear` and `watch.clear` take
+  the same with `--addr`. `break.list` and `watch.list` have a column "Bound to".
+
 ### Added - licences
 - `licences` lists the parts of the program that hold work of others; `licences <part>` shows their copyright notices
   and licences.

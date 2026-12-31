@@ -138,6 +138,7 @@ namespace RetroCore.Chips.MOS.Sound.SID
         {
             _startAddress = startAddress;
             _endAddress = endAddress;
+            OnAddressesChanged();
         }
 
         /// <inheritdoc/>

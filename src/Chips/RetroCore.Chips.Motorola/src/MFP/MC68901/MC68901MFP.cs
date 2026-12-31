@@ -75,7 +75,7 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         PartNumber = "MC68901",
         Year = 1983)]
     [ChipRegisterMap(typeof(MFPRegister), Stride = 2)]
-    public class MC68901MFP : ChipBase, IMemoryDevice
+    public partial class MC68901MFP : ChipBase, IMemoryDevice
     {
 
         #region Internal variables
@@ -297,6 +297,7 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         /// <inheritdoc/>
         public override void Reset()
         {
+            _wake?.Invoke();
             regs.Clear();
             _lastIrqState = false;
             if (OnSerialOutput != null)
@@ -455,10 +456,12 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
                     break;
 
                 case MFPRegister.TADR:
+                    _wake?.Invoke();
                     retval = regs.timerA.tmc;
                     break;
 
                 case MFPRegister.TBDR:
+                    _wake?.Invoke();
                     retval = regs.timerB.tmc;
 
                     // Hatari-style Timer B read compensation for non-cycle-exact CPUs.
@@ -498,10 +501,12 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
                     break;
 
                 case MFPRegister.TCDR:
+                    _wake?.Invoke();
                     retval = regs.timerC.tmc;
                     break;
 
                 case MFPRegister.TDDR:
+                    _wake?.Invoke();
                     retval = regs.timerD.tmc;
                     break;
 
@@ -648,30 +653,37 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
                     break;
 
                 case MFPRegister.TACR:
+                    _wake?.Invoke();
                     regs.timerA.SetControlRegister((byte)(value & 0x1f));
                     break;
                 case MFPRegister.TBCR:
+                    _wake?.Invoke();
                     regs.timerB.SetControlRegister((byte)(value & 0x1f));
                     break;
                 case MFPRegister.TCDCR:
                     // Per datasheet: bits 0-2 = Timer D, bits 4-6 = Timer C
+                    _wake?.Invoke();
                     regs.timerD.SetControlRegister((byte)(value & 0x07));         // Low nibble = D
                     regs.timerC.SetControlRegister((byte)((value >> 4) & 0x07));  // High nibble = C
                     break;
 
                 case MFPRegister.TADR:
+                    _wake?.Invoke();
                     regs.timerA.SetDataRegister(value);
                     break;
 
                 case MFPRegister.TBDR:
+                    _wake?.Invoke();
                     regs.timerB.SetDataRegister(value);
                     break;
 
                 case MFPRegister.TCDR:
+                    _wake?.Invoke();
                     regs.timerC.SetDataRegister(value);
                     break;
 
                 case MFPRegister.TDDR:
+                    _wake?.Invoke();
                     regs.timerD.SetDataRegister(value);
                     break;
 
@@ -1184,6 +1196,7 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
                 case TCR_STATE.TCR_TIMER_PULSE_64:
                 case TCR_STATE.TCR_TIMER_PULSE_100:
                 case TCR_STATE.TCR_TIMER_PULSE_200:
+                    _wake?.Invoke();
                     mfpTimer.SetEnable(newState == activeEdge);
 
                     if ((mfpTimer.in_latch == activeEdge) && (newState != activeEdge))

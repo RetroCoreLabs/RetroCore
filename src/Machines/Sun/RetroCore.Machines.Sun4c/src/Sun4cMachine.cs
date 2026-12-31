@@ -1629,7 +1629,8 @@ namespace RetroCore.Machines.Sun4c
         /// </summary>
         /// <returns>
         /// 1, 2 or 4; a doubleword access reaches memory as two words, and a cache line fill as
-        /// whole words.
+        /// whole words. <see cref="Sun4cParityMemory.DebuggerWrite"/> for a write of the debugger, which no
+        /// instruction makes.
         /// </returns>
         /// <exception cref="NotSupportedException">
         /// The access is DVMA, or IR is not a load or store whose size is known.
@@ -1640,6 +1641,7 @@ namespace RetroCore.Machines.Sun4c
             {
                 throw new NotSupportedException("Sun-4c parity: DVMA access to main RAM while the parity path is in use.");
             }
+            if (_cpu.IsDebuggerWriting) return Sun4cParityMemory.DebuggerWrite;
             if (_fillInProgress || _cpu.State.Fetching != 0) return 4;
 
             uint ir = _cpu.State.IR;

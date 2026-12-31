@@ -37,7 +37,7 @@ namespace RetroCore.Debugger.Dap.Server
         /// watchpoint ids or PC-breakpoint ids in the same <c>setDataBreakpoints</c> response
         /// or <c>stopped</c> event. The raw arm id (1, 2, …) lives in the low bits.
         /// </summary>
-        private const int RegisterWatchWireIdBase = Protocol.Types.DataBreakpoint.RegisterNumberBase;
+        private int RegisterWatchWireIdBase => Protocol.Types.DataBreakpoint.RegisterNumberBase + FirstBreakpointNumber - 1;
 
         /// <summary>
         /// True when the given dataId names a CPU register watch (<c>reg:NAME</c>) rather than

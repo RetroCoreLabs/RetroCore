@@ -852,7 +852,11 @@ namespace RetroCore.Chips.Sun
         /// <param name="registerBase">
         /// Where the board puts chip address 0x40 (REG0).
         /// </param>
-        public void SetRegisterBaseAddress(uint registerBase) => _registerBase = registerBase;
+        public void SetRegisterBaseAddress(uint registerBase)
+        {
+            _registerBase = registerBase;
+            OnAddressesChanged();
+        }
 
         // The soft reset, R written as 1, and the work of a hardware reset (page 19). R is left
         // clear: it clears when the ID code is available, and slave access waits until then.

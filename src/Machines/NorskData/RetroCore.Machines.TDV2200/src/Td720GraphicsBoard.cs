@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Motorola.Video.MC6845;
+using RetroCore.CPU.Base;
 using RetroCore.CPU.Z80;
 using RetroCore.SystemBus;
 
@@ -161,8 +162,11 @@ namespace RetroCore.Machines.TDV2200
         /// </param>
         public void RunFor(long cycles)
         {
+            // A processor the debugger has stopped stands still: it earns no time either, or it would
+            // catch up afterwards.
+            if ((_cpu.StopMode & StopMode.PAUSED) != 0) return;
             _cycleCredit += cycles;
-            while (_cycleCredit > 0)
+            while (_cycleCredit > 0 && (_cpu.StopMode & StopMode.PAUSED) == 0)
             {
                 _cycleCredit -= _cpu.ExecuteOne();
             }

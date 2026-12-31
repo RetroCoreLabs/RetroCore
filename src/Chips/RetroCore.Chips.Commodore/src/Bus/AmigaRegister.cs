@@ -104,6 +104,13 @@ namespace RetroCore.Chips.Commodore.Bus
         public const int SPR7DATB = 0x17E;
         public const int COLOR00 = 0x180;
         public const int COLOR31 = 0x1BE;
+        public const int HTOTAL = 0x1C0;
+        public const int HBSTRT = 0x1C4;
+        public const int HBSTOP = 0x1C6;
+        public const int VTOTAL = 0x1C8;
+        public const int VBSTRT = 0x1CC;
+        public const int VBSTOP = 0x1CE;
+        public const int BEAMCON0 = 0x1DC;
         public const int DIWHIGH = 0x1E4;
         public const int FMODE = 0x1FC;
     }

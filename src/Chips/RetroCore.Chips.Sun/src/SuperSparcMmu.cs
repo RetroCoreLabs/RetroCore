@@ -69,7 +69,7 @@ namespace RetroCore.Chips.Sun
     /// Viking User Documentation (Sun 800-4510-02, rev 2.00), sections 4.3.4, 4.11.9, 4.11.11
     /// and 4.14.4. See the file comment for what is built and what throws.
     /// </remarks>
-    public sealed partial class SuperSparcMmu : IAddressTranslator
+    public sealed partial class SuperSparcMmu : IAddressTranslator, IProgramNumberSource
     {
         // ── MCNTL bits (page 96) ────────────────────────────────────────
         private const uint McntlEnable = 1u << 0;            // EN
@@ -173,6 +173,7 @@ namespace RetroCore.Chips.Sun
             _walker = walker ?? throw new ArgumentNullException(nameof(walker));
             _mbusMode = mbusMode;
             _walker.DescriptorCache = _tlb;
+            _tlb.ReadTranslations = _walker;
             Reset();
         }
 
@@ -331,6 +332,16 @@ namespace RetroCore.Chips.Sun
         public void WriteActionRegister(uint value)
         {
             _action = value & ActionMask;
+        }
+
+        /// <inheritdoc/>
+        public uint HighestProgramNumber => _walker.HighestProgramNumber;
+
+        /// <inheritdoc/>
+        public bool TryGetProgramNumber(out uint number)
+        {
+            number = _walker.ContextNumber;
+            return TranslationEnabled;
         }
 
         /// <inheritdoc/>
@@ -770,6 +781,32 @@ namespace RetroCore.Chips.Sun
         /// TLB up each time, so what is remembered of a store also ends with these.
         /// </summary>
         internal int TlbGeneration => _tlb.Generation;
+
+        /// <summary>
+        /// The translation of a fetch, when it is held for a cacheable page the fetch may use and boot mode is off.
+        /// Nothing changes.
+        /// </summary>
+        /// <param name="virtualAddr">
+        /// The virtual address.
+        /// </param>
+        /// <param name="asi">
+        /// 0x08 or 0x09.
+        /// </param>
+        /// <param name="physicalAddr">
+        /// PA bits 31:0.
+        /// </param>
+        /// <param name="space">
+        /// PA bits 35:32.
+        /// </param>
+        /// <returns>
+        /// <c>false</c> when the fetch has to be looked up in full.
+        /// </returns>
+        internal bool TryHeldFetchTranslation(uint virtualAddr, int asi, out uint physicalAddr, out int space)
+        {
+            physicalAddr = 0;
+            space = 0;
+            return !UsesBootAddress(AccessKind.InstructionFetch, asi) && _walker.TryHeldFetchTranslation(virtualAddr, asi, out physicalAddr, out space);
+        }
 
         /// <summary>
         /// Counts a fetch or load that a remembered line answered, as the look-up it saves would.
