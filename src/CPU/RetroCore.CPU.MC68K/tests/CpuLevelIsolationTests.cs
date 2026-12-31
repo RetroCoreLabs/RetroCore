@@ -529,16 +529,35 @@ namespace RetroCore.CPU.MC68K.Tests
                 "68020 CACR write should mask to 0x0F");
         }
 
+        /// <summary>
+        /// MC68030 User's Manual, section 6.3.1: WA, DBE, FD, ED, IBE, FI and EI can be read back; CD, CED, CI and CEI
+        /// are always read as zero, and so are the reserved bits.
+        /// </summary>
         [Test]
-        public void MOVEC_CACR_030_MaskTo3F13()
+        public void MOVEC_CACR_030_ReadsBackEveryBitThatIsKept()
+        {
+            Assert.That(ReadBackCacr030(0xFFFFFFFF), Is.EqualTo(0x3313u));
+        }
+
+        /// <summary>
+        /// Amiga Kickstart 2.04 and 3.1 know a 68030 by this: they write 0A09h and look whether FD, bit 9, is kept.
+        /// A 68020 has no such bit.
+        /// </summary>
+        [Test]
+        public void MOVEC_CACR_030_KeepsTheFreezeBitOfTheDataCache()
+        {
+            Assert.That(ReadBackCacr030(0x0A09), Is.EqualTo(0x0201u));
+        }
+
+        private static uint ReadBackCacr030(uint written)
         {
             MockSystemBus bus = new MockSystemBus();
             MC68KCpu cpu = CreateCpu(bus, CpuLevel.M68030);
-            cpu.State.D0 = 0xFFFFFFFF;
+            cpu.State.D0 = written;
             Execute(cpu, bus, 0x4E7B, MovecExt(0, 0x002));
-
-            Assert.That(cpu.State.CACR, Is.EqualTo(0x3F13u),
-                "68030 CACR write should mask to 0x3F13");
+            Execute(cpu, bus, 0x4E7A, MovecExt(1, 0x002));
+            Assert.That(cpu.State.CACR, Is.EqualTo(cpu.State.D1), "a debugger sees the register as a program reads it");
+            return cpu.State.D1;
         }
 
         [Test]

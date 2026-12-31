@@ -41,8 +41,8 @@
         /// 68020+ registers:
         ///   CACR (0x002) — Cache Control Register
         ///                   68020: 4 bits (E,F,CE,C) mask 0x000F
-        ///                   68030: extended (EI,FI,CEI,CI,ED,FD,CED,CD,DBE,WA) mask 0x3F13
-        ///                   CE/C bits are write-only (read as 0, self-clear after action)
+        ///                   68030: EI,FI,IBE,ED,FD,DBE,WA are kept, mask 0x3313
+        ///                   CE/C, and CEI/CI/CED/CD of the 68030, are write-only (read as 0)
         ///   CAAR (0x802) — Cache Address Register (68020/68030 only, removed in 68040)
         ///   MSP  (0x803) — Master Stack Pointer
         ///                   When M=1 in SR: SP is MSP (read/write current SP)
@@ -128,8 +128,8 @@
                         }
                         else if (cpu.CpuLevel >= CpuLevel.M68030)
                         {
-                            // 68030: separate I/D cache control
-                            cpu.CACR = value & 0x3F13;
+                            // 68030: CD, CED, CI and CEI act at once and are not kept (MC68030 User's Manual, 6.3.1).
+                            cpu.CACR = value & 0x3313u;
                             MemoryAccess.UpdateInstructionCacheControl(ref cpu, value);
                         }
                         else
@@ -304,14 +304,10 @@
                             cpu.PendingTrap = TrapVector.IllegalInstruction;
                             return;
                         }
-                        if (cpu.Is040Plus != 0)
+                        if (cpu.CpuLevel >= CpuLevel.M68030)
                         {
+                            // The bits that only act were left out when it was written.
                             value = cpu.CACR;
-                        }
-                        else if (cpu.CpuLevel >= CpuLevel.M68030)
-                        {
-                            // 68030: persistent bits only (CE/C/CED/CD are write-only)
-                            value = cpu.CACR & 0x3111u;
                         }
                         else
                         {
