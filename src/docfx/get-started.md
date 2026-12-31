@@ -15,7 +15,7 @@ Power On** starts it.
 
 ## ROM files
 
-RetroCore emulates the hardware of old computers. It does not come with the ROM software those
+RetroCore emulates the hardware of retro computers. It does not come with the ROM software those
 computers had in their chips: you supply the ROM files yourself, from a machine you own. A
 machine with a required ROM missing does not start; RetroCore shows a notice that names the file
 it looked for and the folders it looked in.

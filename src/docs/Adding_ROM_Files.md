@@ -1,6 +1,6 @@
 # Adding ROM files
 
-RetroCore emulates the hardware of old computers. It does not come with the ROM software
+RetroCore emulates the hardware of retro computers. It does not come with the ROM software
 those computers had in their chips. To run a machine you supply its ROM files yourself, from
 a machine you own.
 
