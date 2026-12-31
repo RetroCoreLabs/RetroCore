@@ -22,8 +22,8 @@ namespace RetroCore.Machines.Amiga.Tests
     [Explicit("Starts Workbench from a real disk, for minutes of emulated time.")]
     public class Amiga1200WorkbenchTests
     {
-        private const string Workbench31 = "amiga-workbench/workbench-3.1-r40.42-m10-disk2of6-workbench.adf";
-        private const string Workbench30 = "amiga-workbench/workbench-3.0-r39.29-a1200-a4000-m10-disk2of6-workbench.adf";
+        internal const string Workbench31 = "amiga-workbench/workbench-3.1-r40.42-m10-disk2of6-workbench.adf";
+        internal const string Workbench30 = "amiga-workbench/workbench-3.0-r39.29-a1200-a4000-m10-disk2of6-workbench.adf";
 
         // From the pointer's first place to the picture of the Workbench disk, measured on the saved picture:
         // one step of the mouse is one dot of it, across and down.
@@ -84,11 +84,7 @@ namespace RetroCore.Machines.Amiga.Tests
         public void Workbench31_StartsFromTheIdeDisk()
         {
             Amiga1200Machine machine = Machine("3.1");
-            byte[] disk = TestHardDisk.WithFloppy(File.ReadAllBytes(Amiga500WorkbenchTests.DiskPath(Workbench31)));
-            // Kickstart 3.1 reads by cylinder, head and sector, and takes only the whole cylinders the drive tells of:
-            // 16 heads of 63 sectors.
-            const int cylinder = 16 * 63 * TestHardDisk.BlockBytes;
-            Array.Resize(ref disk, (disk.Length + cylinder - 1) / cylinder * cylinder);
+            byte[] disk = TestHardDisk.OfWholeCylinders(File.ReadAllBytes(Amiga500WorkbenchTests.DiskPath(Workbench31)));
             Assert.That(machine.Storage.Mount("ide", 0, new MemoryStream(disk), "test.hdf", readOnly: false), Is.True);
             Wait(machine, 40);
             OsTestReport.Current!.SaveScreen(machine.Display, "after 40 seconds");
@@ -113,25 +109,7 @@ namespace RetroCore.Machines.Amiga.Tests
             Assert.That(Amiga500WorkbenchTests.OtherDots(machine, Amiga500WorkbenchTests.s_iconsInWindow), Is.GreaterThan(1000), "pictures of the disks");
             Assert.That(Amiga500WorkbenchTests.OtherDots(machine, Amiga500WorkbenchTests.s_restOfWindow), Is.Zero, "no command window, requester or Guru");
 
-            // exec/execbase.h: MemList is 322 bytes into ExecBase. exec/memory.h, struct MemHeader: next node 0,
-            // attributes 14 (MEMF_FAST is 4), lower and upper bound 20 and 24.
-            uint lowest = uint.MaxValue;
-            uint found = 0;
-            uint node = machine.Bus.ReadMemory32(machine.Bus.ReadMemory32(4) + 322);
-            for (int i = 0; i < 16 && machine.Bus.ReadMemory32(node) != 0; i++)
-            {
-                uint lower = machine.Bus.ReadMemory32(node + 20);
-                uint upper = machine.Bus.ReadMemory32(node + 24);
-                int attributes = machine.Bus.ReadMemory16(node + 14);
-                TestContext.Out.WriteLine($"Memory {lower:X6}-{upper:X6}, attributes {attributes:X4}");
-                if ((attributes & 4) != 0)
-                {
-                    lowest = Math.Min(lowest, lower & 0xFFFF0000);
-                    // The list entry itself lies in front of the lower bound.
-                    found += upper - (lower & 0xFFFF0000);
-                }
-                node = machine.Bus.ReadMemory32(node);
-            }
+            uint found = KickstartMemory.FastBytes(machine, out uint lowest);
             Assert.That(lowest, Is.EqualTo(first));
             Assert.That(found, Is.EqualTo((uint)kilobytes * 1024));
         }
@@ -181,19 +159,7 @@ namespace RetroCore.Machines.Amiga.Tests
             TestContext.Out.WriteLine($"{(machine.Cpu.TotalCycles - clocks) / watch.Elapsed.TotalSeconds / 1e6:F0} of 50 MHz, Kickstart in memory: {machine.Blizzard!.IsKickstartInMemory}");
             OsTestReport.Current!.SaveScreen(machine.Display, "Workbench with a Blizzard 1230 IV, " + megabytes + " MB");
 
-            // exec/execbase.h and exec/memory.h, as in Workbench31_FindsTheFastMemory. The driver adds its memory with
-            // attributes 5 (fast, any program) and priority 10.
-            uint found = 0;
-            uint node = machine.Bus.ReadMemory32(machine.Bus.ReadMemory32(4) + 322);
-            for (int i = 0; i < 16 && machine.Bus.ReadMemory32(node) != 0; i++)
-            {
-                uint lower = machine.Bus.ReadMemory32(node + 20);
-                uint upper = machine.Bus.ReadMemory32(node + 24);
-                int attributes = machine.Bus.ReadMemory16(node + 14);
-                TestContext.Out.WriteLine($"Memory {lower:X8}-{upper:X8}, attributes {attributes:X4}, priority {(sbyte)machine.Bus.ReadMemory(node + 9)}");
-                if ((attributes & 4) != 0) found += upper - (lower & 0xFFFF0000);
-                node = machine.Bus.ReadMemory32(node);
-            }
+            uint found = KickstartMemory.FastBytes(machine, out _);
             uint mapped = machine.Blizzard.IsKickstartInMemory ? 512u * 1024 : 0;
             Assert.That(found, Is.EqualTo(((uint)megabytes * 1024 * 1024) - mapped));
             Assert.That(Amiga500WorkbenchTests.OtherDots(machine, Amiga500WorkbenchTests.s_iconsInWindow), Is.GreaterThan(1000), "pictures of the disks");

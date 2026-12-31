@@ -51,6 +51,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 new PortCase("C128", new[] { "control1", "control2" }, "control2", () => new RetroCore.Machines.C128.C128Machine()),
                 new PortCase("Amiga 500", new[] { "control1", "control2" }, "control2", () => new RetroCore.Machines.Amiga.Amiga500Machine()),
                 new PortCase("Amiga 1200", new[] { "control1", "control2" }, "control2", () => new RetroCore.Machines.Amiga.Amiga1200Machine()),
+                new PortCase("Amiga 4000", new[] { "control1", "control2" }, "control2", () => new RetroCore.Machines.Amiga.Amiga4000Machine()),
                 new PortCase("Atari ST", new[] { "joystick0", "joystick1" }, "joystick1", () => new RetroCore.Machines.AtariST.AtariSTMachine("1040", new byte[0x30000])),
                 new PortCase("ZX Spectrum, Kempston", new[] { "kempston" }, "kempston", () => new RetroCore.Machines.ZXSpectrum.ZXSpectrumMachine()),
                 new PortCase("ZX Spectrum, Interface 2", new[] { "sinclair1", "sinclair2" }, "sinclair1", () =>

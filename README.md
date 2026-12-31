@@ -156,7 +156,7 @@ These are all the machines in the Machine Gallery and in the `machine.list` comm
 | Apple, 8-bit | Apple I, Apple II (original), Apple II, Apple II Plus, Apple II J-Plus (Japan), Apple IIe, Enhanced Apple IIe, Apple II clone |
 | Apple, Macintosh | Macintosh 128K, 512K, Plus, SE and IIci |
 | Atari | Atari ST and Mega ST |
-| Commodore | Commodore 64, Commodore 128, Commodore LCD, Amiga 500, Amiga 1200 |
+| Commodore | Commodore 64, Commodore 128, Commodore LCD, Amiga 500, Amiga 1200, Amiga 4000/030 |
 | Dragon Data | Dragon 32 and Dragon 64 |
 | IBM mainframe | System/360 and System/370 |
 | IBM PC and compatibles | PC/XT, PC/AT with an 80286, 80386 or 80486, and a 486 board with the CS4031 chipset and AMI BIOS |

@@ -6,6 +6,7 @@
 //
 
 using System;
+using RetroCore.Chips.MOS.Rtc.RP5C01A;
 using RetroCore.Chips.MOS.Rtc.RTC72421;
 using RetroCore.Machines.Amiga.Board;
 
@@ -26,6 +27,17 @@ namespace RetroCore.Machines.Amiga
         internal void SetHostTime(Rtc72421TimeSource hostTime) => _hostTime = hostTime;
 
         private static DateTime HostTime() => DateTime.Now;
+
+        internal RP5C01A? RicohClock => _board.Ricoh?.Chip;
+
+        // The clock on the board of the Amiga 4000, always there.
+        private void ConnectRicohClock(RP5C01A clock)
+        {
+            PowerOnClock();
+            clock.SetTimeSource(MachineTime);
+            RegisterNonVolatileMemory(clock);
+            LoadNonVolatileMemory();
+        }
 
         private void ConnectClock()
         {

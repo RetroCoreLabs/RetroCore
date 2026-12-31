@@ -6,22 +6,21 @@
 //
 
 using RetroCore.Abstractions.Chips;
-using RetroCore.Abstractions.Memory;
-using RetroCore.Chips.MOS.Rtc.RTC72421;
 
 namespace RetroCore.Machines.Amiga.Board
 {
-    // The battery clock of the A501 memory card, at $DC0000-$DCFFFF: an OKI MSM6242B, whose registers are
-    // those of the RTC-72421. Address lines A2 to A5 pick the register and its four data lines are the low
-    // half of the odd byte (A500/A2000 Technical Reference Manual, "Clock/Calendar Information"). Even
-    // bytes do not reach the chip; there the bus looks further, as if no clock were fitted. The upper half
-    // of an odd byte reads 0, and the year counts from 1900, so that its tens digit goes past 9 (not in the
-    // Commodore manuals, which say to mask the upper half off).
-    internal sealed class BatteryClock : IMemoryDevice
+    // The place of a battery clock at $DC0000: address lines A2 to A5 pick the register, and its four data lines are the low half
+    // of the odd byte (A500/A2000 Technical Reference Manual, "Clock/Calendar Information"). Even bytes do not reach the
+    // chip; there the bus looks further, as if no clock were fitted. The upper half of an odd byte reads 0 (not in
+    // the Commodore manuals, which say to mask it off).
+    internal abstract class BatteryClock : IMemoryDevice
     {
         private const int RegisterShift = 2;
 
-        public RTC72421 Chip { get; } = new RTC72421(null, "Battery clock") { YearFrom1900 = true };
+        protected BatteryClock(uint end)
+        {
+            EndAddress = end;
+        }
 
         public string Name => "Battery clock";
 
@@ -31,7 +30,7 @@ namespace RetroCore.Machines.Amiga.Board
 
         public uint StartAddress => 0xDC0000;
 
-        public uint EndAddress => 0xDCFFFF;
+        public uint EndAddress { get; }
 
         public uint Size => EndAddress - StartAddress + 1;
 
@@ -45,10 +44,14 @@ namespace RetroCore.Machines.Amiga.Board
         {
         }
 
-        public byte ReadByte(uint address) => Chip.Read((int)(address >> RegisterShift));
+        public byte ReadByte(uint address) => Read((int)(address >> RegisterShift));
 
         public byte PeekByte(uint address) => ReadByte(address);
 
-        public void WriteByte(uint address, byte value) => Chip.Write((int)(address >> RegisterShift), value);
+        public void WriteByte(uint address, byte value) => Write((int)(address >> RegisterShift), value);
+
+        protected abstract byte Read(int register);
+
+        protected abstract void Write(int register, byte value);
     }
 }
