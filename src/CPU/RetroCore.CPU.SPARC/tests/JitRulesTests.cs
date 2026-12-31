@@ -59,11 +59,65 @@ public class JitRulesTests
             int ran = cpu.RunAhead(1);
             return ran != 0 ? ran : cpu.ExecuteOne();
         });
-        Assert.That(cpu.RunAhead(16), Is.Zero, "the client still wants the recent addresses");
-        Assert.That(cpu.RunsAs.Jit, Is.EqualTo(CpuJitState.Waiting));
         cpu.Debugger = null;
         Assert.That(cpu.RunAhead(16), Is.Not.Zero, "nobody looks any more");
         Assert.That(cpu.RunsAs.Jit, Is.EqualTo(CpuJitState.On));
+    }
+
+    // A client that only looks on, and one that also has a breakpoint.
+    [Test]
+    public void AClient_LeavesGeneratedCodeOn_AndABreakpointDoesNot()
+    {
+        using JitTestCpu test = Loop();
+        SPARCCpu cpu = test.Cpu;
+        Assert.That(cpu.Jit!.NotesInstructions, Is.False);
+        test.Client(true);
+        test.Run(200);
+        Assert.That(cpu.RunsAs.Jit, Is.EqualTo(CpuJitState.On));
+        Assert.That(cpu.Jit!.NotesInstructions, Is.True);
+        Assert.That(cpu.RunAhead(16), Is.EqualTo(16), "the loop runs as generated code");
+
+        test.StopAt = Code + 0x20;
+        cpu.DebuggerNeedsChanged();
+        Assert.That(cpu.RunsAs.Jit, Is.EqualTo(CpuJitState.Waiting));
+        Assert.That(cpu.RunAhead(16), Is.Zero);
+        for (int i = 0; i < 17 && cpu.StopMode == StopMode.NONE; i++) cpu.ExecuteOne();
+        Assert.That(cpu.StopMode, Is.EqualTo(StopMode.PAUSED));
+        Assert.That(cpu.State.PC, Is.EqualTo(Code + 0x20));
+
+        test.StopAt = null;
+        test.Client(false);
+        cpu.ClearStopMode();
+        test.Run(200);
+        Assert.That(cpu.RunAhead(16), Is.EqualTo(16));
+        Assert.That(cpu.RunsAs.Jit, Is.EqualTo(CpuJitState.On));
+        Assert.That(cpu.Jit!.NotesInstructions, Is.False, "nothing is paid without a client");
+        uint[] before = test.Recent();
+        test.Run(200);
+        Assert.That(test.Recent(), Is.EqualTo(before), "nobody wants the list any more");
+    }
+
+    // BA,a to itself: a program that has given up. What ran before it must not go out of the list.
+    [Test]
+    public void AJumpToItself_StandsInTheListOnce()
+    {
+        using JitTestCpu plain = new JitTestCpu(generated: false);
+        using JitTestCpu generated = new JitTestCpu(generated: true);
+        JitTestCpu[] both = { plain, generated };
+        for (int t = 0; t < both.Length; t++)
+        {
+            for (int i = 0; i < 400; i++) both[t].Words[(Code / 4) + i] = Nop;
+            both[t].Words[(Code / 4) + 400] = Branch(8, true, 0);
+            both[t].Start(Code, CpuState.PSR_S | CpuState.PSR_ET, 0x10000);
+            both[t].Client(true);
+            both[t].Run(100_000);
+        }
+        Assert.That(generated.Cpu.JitInstructions, Is.GreaterThan(90_000), "it ran as generated code");
+        uint[] list = generated.Recent();
+        Assert.That(list, Has.Length.EqualTo(CpuBase.PcHistoryCapacity));
+        Assert.That(list[^1], Is.EqualTo(Code + 1600));
+        Assert.That(list[^2], Is.EqualTo(Code + 1596));
+        Assert.That(list, Is.EqualTo(plain.Recent()));
     }
 
     [Test]

@@ -35,12 +35,16 @@ namespace RetroCore.CPU.RiscV
         private ulong _jitSiteContext;
         private long _jitSiteClears;
         private bool _jitOn;
+        // Writes the notes for the debugger's list of the last instructions into the blocks (CpuBase.Recent), or null while
+        // no client is connected: the blocks then have nothing of it. Changed by the thread that runs the hart only.
+        private X64InstructionNotes? _jitNotes;
         // One line that tells why the JIT is off although it is wanted, or null.
         private string? _whyNoJit;
         private readonly object _jitStopLock = new object();
         // The bits of JitStop.
         private const int JitStopped = 1;       // the debugger or an error has stopped the CPU
-        private const int JitWatched = 2;       // somebody watches the instructions, the data or the bus
+        private const int JitWatched = 2;       // somebody watches each instruction, the data or the bus
+        private const int JitOtherCode = 4;     // a debugger client has come or gone: _jitNotes is not as it has to be
         // JitReturns, JitMemoryExits.
         private readonly long[] _jitReturns = new long[6];
         private readonly long[] _jitMemoryExits = new long[3];
@@ -115,9 +119,12 @@ namespace RetroCore.CPU.RiscV
         /// <para>
         /// A block is entered only where a decoded run may be used (the same fetch, PMP and RAM
         /// checks), after the breakpoint check and after any interrupt is taken, and never while somebody
-        /// watches: a breakpoint, a register watch, a trace, a client that wants the list of the last
-        /// instructions, a data breakpoint, or a listener on the bus. When one of them comes while a block runs,
-        /// the block is left at its end or at the next turn of a loop in it.
+        /// watches: a breakpoint, a register watch, a trace, a data breakpoint, or a listener on the bus. When one of
+        /// them comes while a block runs, the block is left at its end or at the next turn of a loop in it.
+        /// </para>
+        /// <para>
+        /// A debugger client that only looks on does not stop generated code: the blocks then note their instructions
+        /// for the list of the last ones. When a client comes or goes, all blocks are dropped and made again once hot.
         /// </para>
         /// </remarks>
         protected override CpuJitState JitState
@@ -151,6 +158,7 @@ namespace RetroCore.CPU.RiscV
                 ref CpuStateRiscV s = ref _regs.State;
                 s.JitMemory = _jitMemory;
                 s.Csrs.Tlb.Jit = _jitMemory;
+                _jitNotes = NewJitNotes();
             }
             else if (!on && _jitOn)
             {
@@ -164,8 +172,31 @@ namespace RetroCore.CPU.RiscV
                 _jitCode = null;
                 _jitBlocks = null;
                 _jitAssembler = null;
+                _jitNotes = null;
             }
             _jitOn = on;
+            UpdateJitStop();
+        }
+
+        private X64InstructionNotes? NewJitNotes()
+            => WantsRecentAddresses ? new X64InstructionNotes(Recent.Address, RecentInstructions.NewestOffset, RecentInstructions.NewestMask) : null;
+
+        // Called by the thread that runs the hart, between two calls of generated code, while JitWatched or JitOtherCode is
+        // set. False when generated code must not run. When a client has come or gone every block is dropped, so that the
+        // code that runs without a client has nothing of the notes in it.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private bool JitMayRun(ref CpuStateRiscV s)
+        {
+            int stop = Volatile.Read(ref s.JitStop);
+            if ((stop & JitWatched) != 0) return false;
+            if ((stop & JitOtherCode) == 0) return true;
+            _jitNotes = NewJitNotes();
+            _jitCode!.Clear();
+            _jitBlocks!.Clear();
+            // The exit it names is gone with the code.
+            s.JitExitSite = 0;
+            UpdateJitStop();
+            return true;
         }
 
         /// <summary>
@@ -185,7 +216,8 @@ namespace RetroCore.CPU.RiscV
             lock (_jitStopLock)
             {
                 int stop = StopMode != StopMode.NONE ? JitStopped : 0;
-                if (IsObserved || _dataWatch != null || (_directRam != null && _directRam.Data == null)) stop |= JitWatched;
+                if (IsObservedAtEachInstruction || _dataWatch != null || (_directRam != null && _directRam.Data == null)) stop |= JitWatched;
+                if (_jitOn && WantsRecentAddresses != (_jitNotes != null)) stop |= JitOtherCode;
                 Volatile.Write(ref _regs.State.JitStop, (byte)stop);
             }
         }
@@ -483,10 +515,12 @@ namespace RetroCore.CPU.RiscV
                 s.JitPage = whole ? (nint)(ramBase + page) : 0;
                 s.JitStatus = s.Csrs.MstatusAddress;
                 s.JitExitSite = 0;
+                s.JitNotRun = 0;
                 ran = ((delegate* unmanaged[SuppressGCTransition]<byte*, long, long>)block.Code)(state, maxSteps);
                 s.JitRamBase = 0;
                 s.JitPage = 0;
             }
+            if (s.JitNotRun != 0) Recent.TakeBack(s.JitNotRun);
             JitBlockCalls++;
             // A patch site the code left through is kept for the next lookup, unless an sstatus
             // write changed the mode word (JitRecheck): then the mode now is not the one the

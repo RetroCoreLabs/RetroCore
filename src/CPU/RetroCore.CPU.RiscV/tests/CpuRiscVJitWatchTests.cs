@@ -368,7 +368,9 @@ public sealed class CpuRiscVJitWatchTests : CpuRiscVTestFixture
                     break;
             }
         }
-        Assert.That(_cpu.JitSteps, Is.EqualTo(jitSteps), "no generated code while somebody watches");
+        // A client that only looks on leaves generated code running: the code keeps the list itself.
+        if (watcher == Watcher.RecentAddresses) Assert.That(_cpu.JitSteps, Is.GreaterThan(jitSteps), "generated code goes on");
+        else Assert.That(_cpu.JitSteps, Is.EqualTo(jitSteps), "no generated code while somebody watches");
     }
 
     private void NoteAccess(uint address, int space, byte value, bool isWrite, string deviceName, MemoryAccessType accessType)

@@ -9,6 +9,7 @@ using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using RetroCore.Abstractions.Cpu;
+using RetroCore.CPU.Base;
 using RetroCore.NativeCode;
 using static RetroCore.NativeCode.X64Registers;
 
@@ -63,6 +64,7 @@ internal sealed unsafe class SparcJit : IDisposable
     private readonly DataWindow _data;
     private readonly SparcJitLayout _layout;
     private readonly SparcBlockTranslator _translator;
+    private RecentInstructions? _recent;
     private SparcJitBlock* _blocks;
     private readonly byte[] _nextWay = new byte[Sets];
     private delegate* unmanaged[SuppressGCTransition]<byte*, SparcJitContext*, void> _enter;
@@ -151,6 +153,25 @@ internal sealed unsafe class SparcJit : IDisposable
     }
 
     /// <summary>
+    /// Whether the code notes the instructions it runs.
+    /// </summary>
+    public bool NotesInstructions => _recent != null;
+
+    /// <summary>
+    /// Makes the code note the instructions it runs, or not. All code made so far is dropped and made again when it is
+    /// needed: so the code that runs while no client is connected has nothing of the notes in it.
+    /// </summary>
+    /// <param name="recent">
+    /// Where to, or null to note nothing. It must live as long as the code.
+    /// </param>
+    public void NoteInstructions(RecentInstructions? recent)
+    {
+        _recent = recent;
+        _translator.Notes = recent == null ? null : new X64InstructionNotes(recent.Address, RecentInstructions.NewestOffset, RecentInstructions.NewestMask);
+        DropCode();
+    }
+
+    /// <summary>
     /// The windows the code was made for; with others it must not run.
     /// </summary>
     /// <param name="state">
@@ -213,6 +234,7 @@ internal sealed unsafe class SparcJit : IDisposable
         context->LoadSpace = _data.LoadsOpen ? UserData | supervisor : NoAccess;
         context->StoreSpace = _data.StoresOpen ? UserData | supervisor : NoAccess;
         context->FetchMode = supervisor << 2;
+        context->NotRun = 0;
         fixed (uint* file = state.RegFile)
         {
             // Pinning one field keeps the whole object with the state in its place.
@@ -223,6 +245,7 @@ internal sealed unsafe class SparcJit : IDisposable
         }
 
         int ran = budget - (int)context->Budget;
+        if (context->NotRun != 0) _recent!.TakeBack(context->NotRun);
         state.PC = context->PC;
         state.NPC = context->NPC;
         uint flags = context->Flags;
@@ -326,9 +349,7 @@ internal sealed unsafe class SparcJit : IDisposable
         {
             // Full: everything goes, this block too, and what is still run is made again.
             Clears++;
-            _code.Clear();
-            WriteSharedCode();
-            DropBlocks();
+            DropCode();
             return false;
         }
         for (int i = 0; i < offsets.Length; i++)
@@ -337,6 +358,13 @@ internal sealed unsafe class SparcJit : IDisposable
         }
         BlocksMade++;
         return true;
+    }
+
+    private void DropCode()
+    {
+        _code.Clear();
+        WriteSharedCode();
+        DropBlocks();
     }
 
     private void DropBlocks()
