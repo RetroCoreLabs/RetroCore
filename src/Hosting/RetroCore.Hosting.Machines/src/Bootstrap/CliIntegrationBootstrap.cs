@@ -138,7 +138,7 @@ namespace RetroCore.Hosting.Machines.Bootstrap
         public ICommandContext Context { get; init; } = null!;
     }
 
-    /// <summary>Shared wiring helper for Cli host runners (console, SDL2, Avalonia).</summary>
+    /// <summary>Shared wiring helper for Cli host runners (console, SDL3, Avalonia).</summary>
     /// <remarks>
     /// Performs steps 2–7 of the startup flow documented in
     /// <c>DOCS/RetroCore.Hosting.Machines.Architecture.md</c>: builds the service container, catalogue,
@@ -330,7 +330,7 @@ namespace RetroCore.Hosting.Machines.Bootstrap
             // the runner put in ExtraServices. Pre-register the rich ctor
             // when its dependencies resolve, and skip the reflection-scan
             // duplicate by name. When dependencies are absent, fall through
-            // to the reflection scan's parameterless build — so non-Sdl2
+            // to the reflection scan's parameterless build — so non-Sdl3
             // runners (plain console, headless tests) still get a working
             // degraded module instead of a hard failure.
             RetroCore.Machines.Base.PasteQueue? pasteQueue =

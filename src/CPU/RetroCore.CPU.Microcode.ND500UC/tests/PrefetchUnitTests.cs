@@ -35,6 +35,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
             public uint Index(int number) => 0;
 
+            public void ProgramBytesUsed(uint address)
+            {
+            }
+
             public bool ReadAddressWord(uint address, out uint value)
             {
                 value = 0;

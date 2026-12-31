@@ -78,7 +78,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 $"DIAG: max * max -> most=0x{unit.Result:X8} FO={unit.FO} FZ={unit.FZ}");
 
             // Zero divided by zero is the classic NaN route - but the divide arm guards b == 0.
-            unit.ArithDouble(3, 0, 0, 0, 0);
+            unit.TorMulADouble(0, 0, 0);
             TestContext.Out.WriteLine(
                 $"DIAG: 0 / 0   -> most=0x{unit.Result:X8} Dz={unit.Dz} FZ={unit.FZ}");
 
@@ -89,7 +89,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             TestContext.Out.WriteLine($"DIAG: max + max -> most=0x{unit.Result:X8} FO={unit.FO}");
 
             TestContext.Out.WriteLine(
-                "DIAG: PairToDouble cannot return an infinity (the ND maximum decodes to 2^255), and "
+                "DIAG: PairToDouble cannot return an infinity (the ND maximum is less than 2^255), and "
                 + "the divide arm guards a zero divisor, so the usual NaN routes are closed. That is "
                 + "a statement about THESE routes, not a proof that no path exists.");
             Assert.Pass("recorded above");

@@ -1,8 +1,8 @@
-# Getting Started — RetroCoreLabs Cli + Sdl2 Demo
+# Getting Started — RetroCoreLabs Cli + Sdl3 Demo
 
 Hands-on walk-through of the CLI framework via `retrocore-cli` — the
-runnable demonstration of `RetroCore.UI.Sdl2`. Opens an
-SDL2 window, renders the attached machine's framebuffer, and hosts
+runnable demonstration of `RetroCore.UI.Sdl3`. Opens an
+SDL3 window, renders the attached machine's framebuffer, and hosts
 an F12 dropdown CLI overlay that can load machines, type at them,
 load files via drag-and-drop, and attach a DAP debugger.
 
@@ -51,7 +51,7 @@ The batch file builds the project in Release then launches the exe:
 src\Apps\RetroCore.Cli\bin\Release\net9.0\retrocore-cli.exe
 ```
 
-If the build succeeds, an SDL2 window opens titled
+If the build succeeds, an SDL3 window opens titled
 `retrocore-cli — press F12 to toggle CLI`. The CLI overlay is **closed on
 startup**: the window shows `Press F12 to open the CLI.` until a machine
 draws its screen. Press **F12** to open the overlay; a short usage hint is
@@ -232,7 +232,7 @@ Two commands, one for each way a file goes into a machine:
   loader. A file that looks binary (NUL byte or >10% non-text bytes in
   the first 4 KB) is refused.
 
-Dropping a file onto the SDL2 window does both in turn: the machine's
+Dropping a file onto the SDL3 window does both in turn: the machine's
 loader first, and when it declines, the file is typed if it is text.
 
 ---

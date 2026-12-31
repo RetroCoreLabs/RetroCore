@@ -4,7 +4,7 @@ _layout: landing
 
 # RetroCore
 
-RetroCore emulates old computers: their processors, chips, buses, disks and screens, put
+RetroCore emulates retro computers: their processors, chips, buses, disks and screens, put
 together as whole machines you can start, use and look inside. Use and play with the machines and the software
 made for them, build your own code, load it into a machine and debug it, or let an AI assistant help through MCP.
 It comes as a program with windows, as a light command-line program that also runs in Docker, and as a set of .NET

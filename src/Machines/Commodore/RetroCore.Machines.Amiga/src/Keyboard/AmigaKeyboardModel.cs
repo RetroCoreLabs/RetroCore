@@ -85,6 +85,7 @@ namespace RetroCore.Machines.Amiga.Keyboard
         public static readonly AmigaKeyboardModel A1000 = new AmigaKeyboardModel("amiga1000", "Amiga 1000", A1000Places(), null)
         {
             LightCap = "#CAC1B6",
+            CaseColour = "#D3CAB5",
             DarkCap = "#9B9286",
             DarkKeys = new[] { new KeyCodes(0x45, 0x46), new KeyCodes(0x50, 0x59) },
             Print = 0xFF303235,
@@ -126,6 +127,8 @@ namespace RetroCore.Machines.Amiga.Keyboard
         public string LightCap { get; private init; } = "#ECE9E3";
 
         public string DarkCap { get; private init; } = "#BEB8A2";
+
+        public string CaseColour { get; private init; } = "#C5BFAC";
 
         public uint Print { get; private init; } = Black;
 

@@ -5,6 +5,8 @@
     <Description>Apple peripheral chip emulations: IWM (Integrated Woz Machine) floppy controller and related support chips.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>retrocore;emulation;chips;apple;iwm;floppy</PackageTags>
+    <!-- The parts that come from others are listed in THIRD-PARTY-NOTICES.txt. -->
+    <PackageLicenseExpression>MIT AND BSD-3-Clause</PackageLicenseExpression>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

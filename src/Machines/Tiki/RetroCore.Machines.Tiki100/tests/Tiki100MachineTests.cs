@@ -17,7 +17,7 @@ namespace RetroCore.Machines.Tiki100.Tests
     /// verifies the bus composes, every chip attaches, the ROM overlay sits
     /// at 0x0000 after reset, and the machine can execute a handful of
     /// instructions without throwing.  Full boot-to-TIKO verification lives
-    /// at the runner / end-to-end level (Phase 7) once SDL2 is wired.
+    /// at the runner / end-to-end level (Phase 7) once SDL3 is wired.
     /// </summary>
     [TestFixture]
     public class Tiki100MachineTests

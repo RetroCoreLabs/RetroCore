@@ -788,7 +788,7 @@ namespace RetroCore.Machines.ZXSpectrum
         /// <summary>
         /// Load a ZX Spectrum snapshot / memory dump (.sna or .z80). The parsing
         /// and apply logic lives in the reusable <see cref="Snapshot.ZXSnapshotLoader"/>;
-        /// this is only the file-drop dispatcher (SDL2 drop / CLI <c>machine.load</c> path).
+        /// this is only the file-drop dispatcher (SDL3 drop / CLI <c>machine.load</c> path).
         /// </summary>
         /// <param name="path">Absolute path to the snapshot file.</param>
         /// <returns>True when the file was a recognised snapshot and was applied.</returns>

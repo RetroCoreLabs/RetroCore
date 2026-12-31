@@ -103,7 +103,7 @@ namespace RetroCore.Machines.AtariST.Tests
         /// Reproduce the EXACT live `start-atarist.bat` / `machine.start atarist`
         /// path: parameterless ctor (default monitor strap), floppy + ACSI mounted,
         /// then render through the HOST display path <see cref="AtariSTShifter.GetDisplayBuffer"/>
-        /// (not a second chip) so what we capture is what the SDL2 host actually
+        /// (not a second chip) so what we capture is what the SDL3 host actually
         /// blits. Prints the live monitor strap + Shifter resolution + the host
         /// xf/yf scale factors so we can see whether the boot is mono(2)/low(0) and
         /// whether the host doubles horizontally.

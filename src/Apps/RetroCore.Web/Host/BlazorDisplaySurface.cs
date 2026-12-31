@@ -10,7 +10,7 @@ using RetroCore.Hosting.Abstractions;
 namespace RetroCore.Hosting.Machines.Wasm
 {
     /// <summary>
-    /// <see cref="IDisplaySurface"/> for the browser host — the WASM sibling of the SDL2 window surface
+    /// <see cref="IDisplaySurface"/> for the browser host — the WASM sibling of the SDL3 window surface
     /// and the Avalonia docked-control surface.
     /// </summary>
     /// <remarks>

@@ -132,7 +132,7 @@ namespace RetroCore.Machines.Sun3
             "|" + Sun3Screens.CgEightValue + "=Colour screen, 1152x900, 16.7 million colours (cgeight). SunOS on it is untried.",
         Description = "The screen card in the P4 connector. It is a screen of its own beside the built-in one; the boot PROM writes on it when the built-in screen is off. The machine is reset when this changes.")]
     // Host Ethernet wiring for the OBIO "le" LANCE, surfaced by the generic config window +
-    // machine.info, so the same option string works from the SDL2 CLI (--args "net=pcap")
+    // machine.info, so the same option string works from the SDL3 CLI (--args "net=pcap")
     // and the Avalonia config UI. 'none' = no host networking (frames dropped). 'pcap'
     // bridges a real host adapter via the host-registered PcapEthernetBackend factory
     // (the machine carries no pcap dependency).

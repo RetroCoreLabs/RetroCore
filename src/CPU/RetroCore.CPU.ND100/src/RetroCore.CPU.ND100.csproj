@@ -5,6 +5,8 @@
     <Description>Norsk Data ND-100 and ND-110 CPU emulator: instruction set, interrupt levels, paging, operator's console (OPCOM), disassembler and SINTRAN III monitor calls.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;cpu;nd;norsk-data;nd100;nd110;sintran;retro</PackageTags>
+    <!-- The parts that come from others are listed in THIRD-PARTY-NOTICES.txt. -->
+    <PackageLicenseExpression>MIT AND BSD-2-Clause</PackageLicenseExpression>
 
     <!-- This code was written without implicit `using` lines and with its own set of warnings;
          it is compiled the way it was written, as RetroCore.Machines.ND100 is. -->

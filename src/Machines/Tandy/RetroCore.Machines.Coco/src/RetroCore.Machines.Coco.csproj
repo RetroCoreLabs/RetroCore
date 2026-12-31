@@ -5,6 +5,8 @@
     <Description>Tandy Color Computer family (CoCo 1 / 2 / 3) — MC6809E (HD6309 optional), MC6883 SAM, dual MC6821 PIAs, MC6847 VDG (CoCo 1/2) or GIME / TCC1014 (CoCo 3 — banking MMU + enhanced video + interrupt/timer), Color / Extended / Super Extended Color BASIC ROM, CoCo keyboard matrix, 6-bit DAC + 1-bit sound, cassette tape, cartridge slot, WD1773 Disk BASIC floppy + DriveWire (via Chips.WesternDigital). Built on the canonical SystemBus + MachineBuilder.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;machine;coco;coco3;tandy;color-computer;gime;tcc1014;mc6809;hd6309;motorola;retro</PackageTags>
+    <!-- The parts that come from others are listed in THIRD-PARTY-NOTICES.txt. -->
+    <PackageLicenseExpression>MIT AND BSD-3-Clause</PackageLicenseExpression>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

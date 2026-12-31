@@ -28,6 +28,11 @@ RetroCore --machine c128 --column=80
 
 Or choose it once: "Configure", `column`, 80, "Save + reboot".
 
+## Keys
+
+CAPS LOCK is Caps Lock: one press puts it down, the next lets it up. "Virtual Keyboard" shows the whole keyboard,
+with HELP, LINE FEED and NO SCROLL.
+
 ## C64 mode
 
 Type `GO64`, press RETURN, and answer `Y`. "Reset" goes back to the C128.

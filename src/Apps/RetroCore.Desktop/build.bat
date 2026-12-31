@@ -3,7 +3,7 @@ REM ===========================================================================
 REM  Builds a Release, self-contained, single-file RetroCore.exe for Windows.
 REM
 REM  Output: .\publish\retrocore.exe  (one file, no .NET install required on the
-REM  target machine). The native portaudio.dll is bundled into the exe and
+REM  target machine). The native SDL3 library is bundled into the exe and
 REM  self-extracted at startup; if audio ever fails to load, the app still runs
 REM  and degrades to silence with a status-bar note.
 REM

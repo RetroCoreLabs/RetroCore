@@ -2,7 +2,7 @@
 
 Zero-dependency host-integration contracts for the RetroCoreLabs CLI
 framework — the glue between Cli modules and the process that hosts them
-(console runner, SDL2 runner, Avalonia runner). Host adapters implement
+(console runner, SDL3 runner, Avalonia runner). Host adapters implement
 these interfaces; Cli command modules and built-in commands consume them
 through the service container.
 
@@ -10,7 +10,7 @@ through the service container.
 
 - `IDisplaySurface` — lets commands open / close / query the machine's
   graphics surface regardless of whether the host is Console (no surface),
-  SDL2 (in-process window), or Avalonia (docked control).
+  SDL3 (in-process window), or Avalonia (docked control).
 - `IMachineSession` — single-slot machine ownership with atomic attach,
   detach, and switch. Observers see exactly one transition per swap.
 - `IMachineCatalogue` / `MachineCatalogueEntry` — reflection-scanned,

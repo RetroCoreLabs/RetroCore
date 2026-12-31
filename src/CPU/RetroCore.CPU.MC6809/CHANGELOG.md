@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added
+
+- The debugger steps over BSR, LBSR, JSR and the software interrupts: the subroutine runs to its end.
+
 ### Initial port from `Emulated.HW\Motorola\CPU\MC6809`
 
 - Package scaffolded from `src\eng\_template` — matches the layout of every sibling CPU package.

@@ -82,7 +82,7 @@ namespace RetroCore.Machines.C64.Tests
 
         /// <summary>
         /// The symbol keys right of P (@ * ↑) show their PETSCII front graphics: the
-        /// Shift graphic on the bottom-left, the C= graphic on the bottom-right. ↑
+        /// C= graphic on the bottom-left, the Shift graphic on the bottom-right. ↑
         /// produces π for both, so it shows a single graphic.
         /// </summary>
         [Test]
@@ -96,8 +96,8 @@ namespace RetroCore.Machines.C64.Tests
             {
                 KeyDefinition? key = KeyByLabel(layout, twoGlyph[i]);
                 Assert.That(key, Is.Not.Null, $"key {twoGlyph[i]} present");
-                Assert.That(GlyphAt(key!, LegendPosition.BottomLeft), Is.Not.Null, $"{twoGlyph[i]} Shift graphic");
-                Assert.That(GlyphAt(key!, LegendPosition.BottomRight), Is.Not.Null, $"{twoGlyph[i]} C= graphic");
+                Assert.That(GlyphAt(key!, LegendPosition.BottomLeft)!.Text, Is.EqualTo(i == 0 ? "\uE164" : "\uE15F"), $"{twoGlyph[i]} C= graphic");
+                Assert.That(GlyphAt(key!, LegendPosition.BottomRight)!.Text, Is.EqualTo(i == 0 ? "\uE17A" : "\uE140"), $"{twoGlyph[i]} Shift graphic");
             }
 
             // ↑ (label "↑") shows the single π graphic.
@@ -131,7 +131,8 @@ namespace RetroCore.Machines.C64.Tests
                     }
                 }
             }
-            Assert.That(widestShift, Is.GreaterThanOrEqualTo(2.3), "right SHIFT is a wide key");
+            // One and a half keys, measured on a photograph of the machine.
+            Assert.That(widestShift, Is.EqualTo(1.5), "right SHIFT is a wide key");
         }
 
         /// <summary>Every digit key emits its unshifted character.</summary>
@@ -187,7 +188,7 @@ namespace RetroCore.Machines.C64.Tests
         {
             KeyboardLayout layout = Layout(new C64Machine());
 
-            Assert.That(UnshiftedOutput(KeyByLabel(layout, "SPACE")!)!.Character, Is.EqualTo(' '));
+            Assert.That(UnshiftedOutput(KeyByLabel(layout, string.Empty)!)!.Character, Is.EqualTo(' '));
 
             KeyOutput? ret = UnshiftedOutput(KeyByLabel(layout, "RETURN")!);
             Assert.That(ret!.Kind == KeyOutputKind.HostKey ? ret.Key == HostKey.Return : ret.Character == '\r', Is.True);
@@ -197,8 +198,8 @@ namespace RetroCore.Machines.C64.Tests
             Assert.That(restore.Key, Is.EqualTo(HostKey.PageUp));
 
             // Cursor keys emit the PETSCII cursor codes.
-            Assert.That((int)UnshiftedOutput(KeyByLabel(layout, "↑↓")!)!.Character, Is.EqualTo(0x11));
-            Assert.That((int)UnshiftedOutput(KeyByLabel(layout, "←→")!)!.Character, Is.EqualTo(0x1D));
+            Assert.That((int)UnshiftedOutput(KeyByLabel(layout, "↑\nCRSR\n↓")!)!.Character, Is.EqualTo(0x11));
+            Assert.That((int)UnshiftedOutput(KeyByLabel(layout, "←\nCRSR\n→")!)!.Character, Is.EqualTo(0x1D));
         }
 
         // ── End-to-end: type through a controller-equivalent driver into the KERNAL ──

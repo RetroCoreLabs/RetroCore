@@ -25,4 +25,7 @@ using RetroCore.Chips.GeneralInstruments;
 
 MIT License — see [LICENSE](LICENSE).
 
+Parts of this package come from [chips](https://github.com/floooh/chips), each under its own licence: see
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
 <!-- END nuget-template-sections -->

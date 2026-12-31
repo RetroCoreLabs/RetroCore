@@ -38,9 +38,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <summary>
         /// Set while the current word gives the result of a SINGLE floating function. The adder puts all 64 bits on the
         /// floating bus (RESEN, 5014 sheet 5), so D,AD#n gets the least half of the unit and not what was there before. The
-        /// only such word is 002261B, D LOOPD. INFERRED: that half is zero. SINGLE goes to the PAL that clears the parts of the
-        /// operands (21E, 5008 sheet 4: CLLA, CLLB), whose contents are not printed, and a sum is rounded to 32 bits.
-        /// Plan phase 5 has the bits below the rounding.
+        /// only such word is 002261B, D LOOPD. It gets what the round adder left (<see cref="FloatRounder"/>).
+        /// After the SINGLE divide it gets zero, INFERRED.
         /// </summary>
         internal bool SingleFloat;
 
@@ -109,8 +108,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// The EXFUNC inventory and the issue/collect model are documented on
         /// <see cref="ExtArith"/>. Notable type dispatch: EX,MUL (30B) is float
         /// under TYP,F and 32-bit integer otherwise (the W* issue word 000057B
-        /// is ORT-typed, the F* entry 000060B carries TYP,F). The shifts and
-        /// EX,UCTF keep their milestone-5 semantics verbatim (delegated to
+        /// is ORT-typed, the F* entry 000060B carries TYP,F). The shifts
+        /// keep their milestone-5 semantics verbatim (delegated to
         /// <see cref="ExecuteExternal"/>), now routed through the unit's
         /// result register so a later collect word can read them too.
         /// </remarks>
@@ -122,140 +121,73 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // most/least latches, the 'A,A#n/'B,A#n double register selects)
             // or the BCD board - milestone 7 ships the SINGLE family; D is
             // deferred honestly (survey §1.6: for D even the functional CPU is
-            // not a valid oracle - host-math only). The shifts and UCTF accept
-            // ANY EXUNIT: the milestone-5 semantics never looked at it, and
-            // the trap sorter's TRAPN extraction word 011262B is literally
-            // `EX,UCTF DOUBLE` - UCTF delivers the MS word of the DOUBLE float,
-            // which is what ExecuteExternal computes.
+            // not a valid oracle - host-math only). The shifts accept
+            // ANY EXUNIT: the milestone-5 semantics never looked at it.
             ExtArith fpu = _regs.Fpu;
             switch (w.ExFunc)
             {
-                case 0x00:                                  // EX,CTF 0B - signed convert to float
-                    if (w.ExUnit == 1)
-                    {
-                        // DOUBLE convert (milestone 12): the integer-divide
-                        // path's operand staging (001212B dividend, 001217B
-                        // ORB divisor) - delivers an ND double PAIR.
-                        fpu.CtfDouble(b, typ);
-                        PairDelivery = true;
-                        return true;
-                    }
-                    if (w.ExUnit != 0)
+                case 0x00:                                  // EX,CTF 0B - signed integer to floating
+                    if (w.ExUnit > 1)
                     {
                         return false;                       // BCD convert unmodeled
                     }
                     fpu.Ctf(b, typ);
+                    PairDelivery = w.ExUnit == 1;
                     return true;
-                case 0x01:                                  // EX,UCTF 1B
-                    if (w.ExUnit == 1)
+                case 0x01:                                  // EX,UCTF 1B - unsigned word to floating; all three uses are DOUBLE
+                    if (w.ExUnit > 1)
                     {
-                        // UCTF DOUBLE (milestone 13): unsigned integer -> ND
-                        // double PAIR - the UDIV staging 001403B/001404B
-                        // (`B,AM#30/31 D,AD#20/21 ... XRES EXFUNC=1`). The
-                        // trap sorter's 011262B (also EX,UCTF DOUBLE) only
-                        // consumes the MOST word through D,AM#20 - the pair
-                        // flag is ignored by non-AD destinations, and the
-                        // MOST word is bit-identical to the old single-form
-                        // delivery (see UctfDouble's remark).
-                        fpu.UctfDouble(b);
-                        PairDelivery = true;
-                        return true;
+                        return false;
                     }
-                    fpu.Result = ExecuteExternal(w.ExFunc, b, (short)w.Sarg, typ, address);
+                    fpu.Uctf(b);
+                    PairDelivery = w.ExUnit == 1;
                     return true;
                 case 0x08:                                  // EX,SHA 10B (milestone 15 - the SHA triple 175B-177B)
                 case 0x0A:                                  // EX,SHL 12B
                 case 0x0B:                                  // EX,SHR 13B
                 {
-                    // SHCFR (milestone 13): the shift count comes from the
-                    // SHC register instead of the short argument when bit 131
-                    // rides the register-file ASEL group (the GETBF/PUTBF
-                    // shift words 001521B/001531B/001534B). Signed count -
-                    // the ND convention (negative = right for EX,SHL).
-                    int count = w.ASelect >= AselShcfrLow && w.ASelect <= AselShcfrHigh
-                        ? (int)_regs.Shc
-                        : (short)w.Sarg;
+                    int count = ShiftCount(in w);
                     fpu.Result = ExecuteExternal(w.ExFunc, b, count, typ, address);
                     return true;
                 }
-                case 0x06:                                  // EX,INTR 6B - integer part, rounded, in float format
-                    if (w.ExUnit == 1)
-                    {
-                        // A1 (2026-09-02): the D ALOG2 routine's 006243B
-                        // `B,AM#33 D,AD#32 ... EX 6B DOUBLE XRES` - found by
-                        // running entry 001065B; the default arm below was
-                        // handing this word a silent 0 (micro destination),
-                        // which is how the D form completed with garbage.
-                        if (!TryReadDoublePair(in w, b, out uint im, out uint il))
-                        {
-                            return false;
-                        }
-                        fpu.IntrDouble(im, il);
-                        PairDelivery = true;
-                        return true;
-                    }
-                    if (w.ExUnit != 0)
-                    {
-                        return false;                       // BCD INTR unmodeled
-                    }
-                    fpu.Intr(b);                            // Fn INTR, entry 000253B (one word)
-                    return true;
-                case 0x07:                                  // EX,INT 7B - integer part, truncated, in float format
-                    if (w.ExUnit == 1)
-                    {
-                        // Dn INT: 000251B fetches the least word (MV,DTOXBL),
-                        // 000252B `ORB ORD ... EX,CTF DOUBLE XRES EXFUNC=7`.
-                        // The real CPU-STAT runs `d1 int r4` (FE 64 D3) right
-                        // after its ALOG2 - the next wall after A1 (2026-09-02).
-                        if (!TryReadDoublePair(in w, b, out uint tm, out uint tl))
-                        {
-                            return false;
-                        }
-                        fpu.IntDouble(tm, tl);
-                        PairDelivery = true;
-                        return true;
-                    }
-                    if (w.ExUnit != 0)
-                    {
-                        return false;                       // BCD INT unmodeled
-                    }
-                    fpu.Int(b);                             // Fn INT, entry 000250B (one word)
-                    return true;
-                case 0x10:                                  // EX 20B (unnamed) - A pair -> single float; see FloatUnit.DtofDouble
-                    if (w.ExUnit == 1)
-                    {
-                        // A1 (2026-09-02): the F ALOG2 delivery 005500B
-                        // `A,AM#30 B,AM#5 ORD TYP,F ... EX 20B DOUBLE XRES` -
-                        // the DTOFR operand shape (A operand, B = 0.0). The
-                        // result is ONE 32-bit word for the ORD register, not
-                        // a pair.
-                        if (!TryReadDoublePairA(in w, out uint dm, out uint dl))
-                        {
-                            return false;
-                        }
-                        fpu.DtofDouble(dm, dl);
-                        return true;
-                    }
-                    return false;
-                case 0x05:                                  // EX,CTI 5B - convert to integer truncated
-                    if (w.ExUnit == 1)
-                    {
-                        // DOUBLE convert-back (001224B `B,AM#20 ORT EXFUNC=5`):
-                        // consumes the 64-bit REGISTER PAIR the microcode just
-                        // rounded (001422B/001423B) - milestone 12.
-                        if (!TryReadDoublePair(in w, b, out uint bm, out uint bl))
-                        {
-                            return false;
-                        }
-                        fpu.CtiDouble(bm, bl);
-                        return true;
-                    }
-                    if (w.ExUnit != 0)
+                case 0x04:                                  // EX,CTIR 4B - floating to integer, rounded
+                case 0x05:                                  // EX,CTI 5B - floating to integer, the fraction cut off
+                case 0x06:                                  // EX,INTR 6B - integer part as a floating number, rounded
+                case 0x07:                                  // EX,INT 7B - the same, cut off
+                {
+                    if (w.ExUnit > 1)
                     {
                         return false;
                     }
-                    fpu.Cti(b);
+
+                    uint most = b;
+                    uint least = 0;                         // a SINGLE function does not take the least significant half
+                    if (w.ExUnit == 1 && !TryReadDoublePair(in w, b, out most, out least))
+                    {
+                        return false;
+                    }
+
+                    bool round = (w.ExFunc & 1) == 0;       // IROUND, 5009 sheet 3
+                    if (w.ExFunc >= 6)
+                    {
+                        fpu.IntegerPart(most, least, round, w.ExUnit == 0);
+                        PairDelivery = w.ExUnit == 1;
+                        return true;
+                    }
+
+                    fpu.Cti(most, least, round, typ);
                     return true;
+                }
+                case 0x10:                                  // 20B, without a name - the 64-bit number A to a 32-bit number, rounded
+                {
+                    if (w.ExUnit != 1 || !TryReadDoublePairA(in w, out uint most, out uint least))
+                    {
+                        return false;
+                    }
+
+                    fpu.ToSingle(most, least);
+                    return true;
+                }
                 case 0x11:                                  // EX,SUM 21B - the F+ entry 000050B
                     if (w.ExUnit == 1)
                     {
@@ -408,33 +340,27 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         {
                             return false;
                         }
-                        fpu.ArMulADouble(am, al, bm2, bl2);
+                        fpu.ArMulA(am, al, bm2, bl2);
                         return true;
                     }
                     if (w.ExUnit != 0)
                     {
                         return false;
                     }
-                    fpu.ArMulA(a, b);
+                    fpu.ArMulA(a, 0, b, 0);
                     return true;
                 case 0x17:                                  // EX,TORMULA 27B
                     if (w.ExUnit == 1)
                     {
-                        // TORMULA DOUBLE = the quotient A / B (2026-09-04).
-                        // Every one of the twelve float uses in this store is
-                        // the DOUBLE form, so this arm used to return false and
-                        // the function never ran at all - see
-                        // FloatUnit.TorMulADouble for the derivation from
-                        // 001724B and its callee 001760B/001761B.
                         if (!TryReadDoublePairA(in w, out uint tam, out uint tal))
                         {
                             return false;
                         }
-                        if (!TryReadDoublePair(in w, b, out uint tbm, out uint tbl))
+                        if (!TryReadDoublePair(in w, b, out uint tbm, out _))
                         {
                             return false;
                         }
-                        fpu.TorMulADouble(tam, tal, tbm, tbl);
+                        fpu.TorMulADouble(tam, tal, tbm);
                         PairDelivery = true;
                         return true;
                     }
@@ -482,24 +408,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     {
                         fpu.MulFloat(a, b);
                     }
-                    else if (w.Sarg == 0x20)
-                    {
-                        // The MUL4-W wide mode (001345B `EX,MUL 40B` - SARG
-                        // 40B = 32 selects the 64-bit product; milestone 17,
-                        // see ExtArith.MulIntWide).
-                        fpu.MulIntWide(a, b, true);
-                    }
-                    else if (fpu.WideLowPending)
-                    {
-                        // The wide low-half read (001346B - the second EX,MUL
-                        // word of the pair; its ORB consume stepped the
-                        // operand cursor to the DESTINATION operand, so a/b
-                        // here are NOT multiplicands).
-                        fpu.MulIntWideLow();
-                    }
                     else
                     {
-                        fpu.MulInt(a, b, true, typ);    // width-typed (milestone 14 - the MULAD MFO arm)
+                        fpu.MulInt(a, b, true, typ, ShiftCount(in w));      // width-typed (milestone 14 - the MULAD MFO arm)
                     }
                     return true;
                 case 0x19:                                  // EX,UMUL 31B
@@ -507,21 +418,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     {
                         return false;
                     }
-                    if (w.Sarg == 0x20)
-                    {
-                        // UMUL's wide pair (001376B `EX,UMUL 40B` + the low
-                        // read 001377B - the unsigned twin of MUL4-W's
-                        // collect; milestone 17).
-                        fpu.MulIntWide(a, b, false);
-                    }
-                    else if (fpu.WideLowPending)
-                    {
-                        fpu.MulIntWideLow();
-                    }
-                    else
-                    {
-                        fpu.MulInt(a, b, false);
-                    }
+                    fpu.MulInt(a, b, false, 0, ShiftCount(in w));
                     return true;
                 case 0x1A:                                  // EX,MULA 32B
                     if (w.ExUnit == 1)
@@ -556,52 +453,34 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 case 0x1B:                                  // EX,BRMULP 33B - F/ second step (001261B)
                     if (w.ExUnit > 1)
                     {
-                        return false;                       // BCD only; DOUBLE shares the SA/SP fold (milestone 12)
+                        return false;                       // BCD
                     }
                     fpu.BrMulP();
-                    return true;
-                case 0x1C:                                  // EX,APMULA 34B
-                    if (w.ExUnit != 0)
-                    {
-                        return false;
-                    }
-                    fpu.ApMulA();
                     return true;
                 case 0x1D:                                  // EX,PPIMULP 35B
                     if (w.ExUnit > 1)
                     {
-                        return false;                       // DOUBLE shares the SA/SP fold (milestone 12)
+                        return false;                       // BCD
                     }
                     fpu.PpiMulP();
                     return true;
                 case 0x1E:                                  // EX,APIMULA 36B
                     if (w.ExUnit > 1)
                     {
-                        return false;                       // DOUBLE shares the SA/SP fold (milestone 12)
+                        return false;                       // BCD
                     }
                     fpu.ApiMulA();
                     return true;
                 case 0x1F:                                  // EX,APIMUL 37B - F/ delivery (001262B)
-                    if (w.ExUnit == 1)
+                    if (w.ExUnit > 1)
                     {
-                        // DOUBLE delivery (sub 001421B): the quotient PAIR
-                        // into D,AD#20 - milestone 12.
-                        fpu.ApiMulDouble();
-                        PairDelivery = true;
-                        return true;
+                        return false;                       // BCD
                     }
-                    if (w.ExUnit != 0)
-                    {
-                        return false;
-                    }
-                    fpu.ApiMul();
+                    fpu.ApiMul(w.ExUnit == 0);
+                    PairDelivery = w.ExUnit == 1;
                     return true;
                 default:
-                    // EX,CTIR 4B / EX,SHA 10B / EX,DTOFR 17B: no mapped
-                    // instruction reaches them yet - unimplemented rather than
-                    // guessed. (EX,INTR 6B, EX,INT 7B and the unnamed 20B moved
-                    // above on 2026-09-02: the EXP/ALOG family and CPU-STAT's
-                    // `d1 int r4` reach them.)
+                    // EX,DTOFR 17B, EX,APMULA 34B (only the decimal unit has a word with it) and the codes without a name: no microword uses them.
                     return false;
             }
         }
@@ -656,8 +535,24 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
-        /// Executes a REAL external-unit function (milestone 5): the ARITH shifts
-        /// and the unsigned-to-float conversion the 3START/trap paths consume.
+        /// The shift count of a shift or an integer multiplication: the shift count register, when bit 131 of the microword comes with a register on the
+        /// A bus (SHCFR, as in the GETBF and PUTBF words 001521B, 001531B and 001534B), and otherwise the short argument.
+        /// Eight bits go to the shifter (XSC0-7, multiplexers 29G and 27G, 5106 sheet 1), so 377B is as good a -1 as 177777B: 014005B, in the
+        /// square root of a vector, has the first and 001721B, in the ordinary one, the second.
+        /// </summary>
+        /// <param name="w">
+        /// The microword.
+        /// </param>
+        /// <returns>
+        /// The count. A positive one goes to the left, a negative one to the right.
+        /// </returns>
+        private int ShiftCount(in Microword w)
+        {
+            return (sbyte)(w.ASelect >= AselShcfrLow && w.ASelect <= AselShcfrHigh ? _regs.Shc : w.Sarg);
+        }
+
+        /// <summary>
+        /// Executes a REAL external-unit function (milestone 5): the ARITH shifts.
         /// </summary>
         /// <remarks>
         /// <para><b>EX,SHL (12B) "SHIFT LOGICAL"</b>: shifts the B operand by the
@@ -672,14 +567,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// (the manual's shift-direction rule; pinned by the 324-vector SHR
         /// golden sweep in milestone 15. The init cache-config user at 010313
         /// rotates 0xCFCF by 8 within TYP,HW, a fixed point either way).</para>
-        /// <para><b>EX,UCTF (1B) "UNSIGNED CNVRT TO FLOATING"</b>: delivers the
-        /// MOST word of the ND-500 float: sign bit 31 = 0, exponent bits 30-22
-        /// excess-400B, hidden-leading-bit mantissa in [0.5,1) below - the format
-        /// PINNED by the init constants (+1.0 = LARG 040100B,0 = 0x40400000 at
-        /// 000636, -1.0 = 0xC0400000 at 000633). The sorter converts the pending
-        /// S2 trap word and extracts the exponent (011263 shift -26B, 011264
-        /// minus 400B minus 1) - TRAPN = the highest set bit's number, which is
-        /// what makes S2 bit 1 answer stop code 41B.</para>
         /// </remarks>
         private static uint ExecuteExternal(int fn, uint b, int count, int typ, int address)
         {
@@ -763,25 +650,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     return ((value << n) | (value >> (width - n))) & mask;
                 }
 
-                default:            // 0x01 EX,UCTF - MS word of the double float
-                {
-                    if (value == 0)
-                    {
-                        return 0;   // float 0.0 = all-zero (the AD#5 init constant)
-                    }
-                    int msb = 31;
-                    while (((value >> msb) & 1) == 0)
-                    {
-                        msb--;
-                    }
-                    int exponent = msb + 1;                     // v = m * 2^exp, m in [0.5,1)
-                    uint field = 0x100u + (uint)exponent;       // excess-400B, bits 30-22
-                    uint rest = value & ~(1u << msb);           // hidden leading 0.5 stripped
-                    uint mantissa = msb >= 22
-                        ? rest >> (msb - 22)
-                        : rest << (22 - msb);
-                    return (field << 22) | (mantissa & 0x3FFFFFu);
-                }
+                default:
+                    throw NotBuilt.Code("External shift function ", fn, " at CS ", address, " does not exist");
             }
         }
     }

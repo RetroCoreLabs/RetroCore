@@ -18,7 +18,7 @@ namespace RetroCore.Tools.DapMachineHost
         public string? MachineDll { get; init; }
         public bool DapEnabled { get; init; }
         public int DapPort { get; init; } = DapAutoStartHelperPort;
-        public string DapBindSpec { get; init; } = "any";
+        public string DapBindSpec { get; init; } = "loopback";
         public bool WaitForClient { get; init; }
         public IReadOnlyList<string> EvalCommands { get; init; } = Array.Empty<string>();
         public string? ScriptPath { get; init; }
@@ -73,7 +73,7 @@ namespace RetroCore.Tools.DapMachineHost
             string? machineDll = null;
             bool dapEnabled = false;
             int dapPort = DapAutoStartHelperPort;
-            string dapBindSpec = "any";
+            string dapBindSpec = "loopback";
             bool wait = false;
             List<string> evals = new List<string>();
             string? scriptPath = null;

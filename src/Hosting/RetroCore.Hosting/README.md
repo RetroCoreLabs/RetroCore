@@ -3,7 +3,7 @@
 UI-framework-neutral hosting layer that runs a `MachineBase` on a dedicated
 background thread and hands its display, audio, input, and debug surfaces to
 **any** front end — Avalonia desktop (`RetroCore.Desktop`), a future
-Blazor web host, or the SDL2 runner — without leaking a UI toolkit into the
+Blazor web host, or the SDL3 runner — without leaking a UI toolkit into the
 emulation core.
 
 ## Why this package exists

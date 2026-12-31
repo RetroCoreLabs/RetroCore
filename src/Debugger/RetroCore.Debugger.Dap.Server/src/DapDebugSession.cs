@@ -182,6 +182,7 @@ namespace RetroCore.Debugger.Dap.Server
             _debugCpu = machine.Cpu;
             _secondaryCpu = false;
             _machine.AttachDebugger(this);
+            _callStack.Cpu = _debugCpu;
             // A machine that makes itself a new bus and CPU (MachineBase.ReplaceBusAndCpu) says so,
             // and the session moves over to the new CPU.
             _machine.BusAndCpuReplaced += OnMachineBusAndCpuReplaced;
@@ -202,8 +203,7 @@ namespace RetroCore.Debugger.Dap.Server
             // not before any client has even connected.
             if (_waitForClient)
             {
-                DebugCpu!.EnterStopMode(StopMode.PAUSED, "entry");
-                RequestPause();
+                StopCpu("entry");
             }
 
             // nd100x parity: emit thread { reason: started } when the
@@ -272,6 +272,7 @@ namespace RetroCore.Debugger.Dap.Server
             // untouched.
             cpu.Debugger = this;
             cpu.CallStack = this;
+            _callStack.Cpu = cpu;
             // Physical watchpoints ride the CPU's own bus. For the Z80 this is
             // the same SystemBus as the 8502; for the LLE-1571 drive it is the
             // drive's private bus. Subscribed only while a physical watchpoint exists.
@@ -283,8 +284,7 @@ namespace RetroCore.Debugger.Dap.Server
 
             if (_waitForClient)
             {
-                DebugCpu!.EnterStopMode(StopMode.PAUSED, "entry");
-                RequestPause();
+                StopCpu("entry");
             }
         }
 
@@ -351,7 +351,9 @@ namespace RetroCore.Debugger.Dap.Server
             StopWatchingBus();
             oldCpu.WatchLogicalAccesses(null);
 
+            EndStep();
             _debugCpu = _machine.Cpu;
+            _callStack.Cpu = _debugCpu;
             _debugCpu.StopModeChanged += OnCpuStopModeChanged;
             _debugCpu.OnTraceLine += EmitTraceOutput;
             RefreshBusWatch();
@@ -379,6 +381,9 @@ namespace RetroCore.Debugger.Dap.Server
             if (cpu == null) throw new ArgumentNullException(nameof(cpu));
             if (ReferenceEquals(_debugCpu, cpu)) return;
             TakeOverFromSessionBehind(cpu);
+            // A step belongs to the processor that was to make it.
+            EndStep();
+            _standsAfterStep = false;
 
             // ── Unwire the CPU we are leaving ──
             CpuBase? old = _debugCpu;
@@ -408,6 +413,7 @@ namespace RetroCore.Debugger.Dap.Server
             _secondaryCpu = true;
             cpu.Debugger = this;
             cpu.CallStack = this;
+            _callStack.Cpu = cpu;
             RefreshBusWatch();
             RefreshLogicalWatch();
             cpu.StopModeChanged += OnCpuStopModeChanged;
@@ -438,11 +444,7 @@ namespace RetroCore.Debugger.Dap.Server
             tcp.ClientConnected += OnTcpClientConnected;
             tcp.ClientDisconnected += OnTcpClientDisconnected;
             tcp.MessageTransferred += Statistics.RecordMessage;
-            tcp.Start((req, writer) =>
-            {
-                DapResponse resp = SendRequest(req);
-                writer.Write(resp);
-            });
+            tcp.Start(Serve);
             Statistics.Initialize(tcp.ActualPort);
             _tcpTransport = tcp;
             lock (_transportsLock) { _transports.Add(tcp); }
@@ -464,11 +466,7 @@ namespace RetroCore.Debugger.Dap.Server
         {
             if (_disposed) throw new ObjectDisposedException(nameof(DapDebugSession));
             if (transport == null) throw new ArgumentNullException(nameof(transport));
-            transport.Start((req, writer) =>
-            {
-                DapResponse resp = SendRequest(req);
-                writer.Write(resp);
-            });
+            transport.Start(Serve);
             lock (_transportsLock) { _transports.Add(transport); }
             ClientsChanged();
         }
@@ -505,7 +503,7 @@ namespace RetroCore.Debugger.Dap.Server
         {
             if (_disposed) throw new ObjectDisposedException(nameof(DapDebugSession));
             UnixSocketServerTransport u = new UnixSocketServerTransport(path);
-            u.Start((req, writer) => writer.Write(SendRequest(req)));
+            u.Start(Serve);
             lock (_transportsLock) { _transports.Add(u); }
             ClientsChanged();
         }
@@ -515,7 +513,7 @@ namespace RetroCore.Debugger.Dap.Server
         {
             if (_disposed) throw new ObjectDisposedException(nameof(DapDebugSession));
             NamedPipeServerTransport p = new NamedPipeServerTransport(pipeName);
-            p.Start((req, writer) => writer.Write(SendRequest(req)));
+            p.Start(Serve);
             lock (_transportsLock) { _transports.Add(p); }
             ClientsChanged();
         }
@@ -525,7 +523,7 @@ namespace RetroCore.Debugger.Dap.Server
         {
             if (_disposed) throw new ObjectDisposedException(nameof(DapDebugSession));
             StdioServerTransport s = new StdioServerTransport();
-            s.Start((req, writer) => writer.Write(SendRequest(req)));
+            s.Start(Serve);
             lock (_transportsLock) { _transports.Add(s); }
             ClientsChanged();
         }
@@ -538,7 +536,7 @@ namespace RetroCore.Debugger.Dap.Server
         {
             if (_disposed) throw new ObjectDisposedException(nameof(DapDebugSession));
             StdioServerTransport s = new StdioServerTransport(input, output);
-            s.Start((req, writer) => writer.Write(SendRequest(req)));
+            s.Start(Serve);
             lock (_transportsLock) { _transports.Add(s); }
             ClientsChanged();
         }
@@ -584,7 +582,7 @@ namespace RetroCore.Debugger.Dap.Server
             long started = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
-                Dispatch(request, resp);
+                TakeTurn(() => Dispatch(request, resp));
             }
             catch (Exception ex)
             {
@@ -597,6 +595,10 @@ namespace RetroCore.Debugger.Dap.Server
         }
 
         /// <summary>Emit <paramref name="evt"/> to every currently-subscribed transport.</summary>
+        /// <remarks>
+        /// An event that a connected client's request causes goes out after the answer to it.
+        /// </remarks>
+        /// <param name="evt">The event.</param>
         public void EmitEvent(DapEvent evt)
         {
             if (_front != null)
@@ -604,6 +606,7 @@ namespace RetroCore.Debugger.Dap.Server
                 _front.EmitEvent(evt);
                 return;
             }
+            if (HoldEvent(evt)) return;
             evt.Seq = System.Threading.Interlocked.Increment(ref _nextSeq);
             NoteEventOut(evt);
             _eventEmitted?.Invoke(evt);
@@ -711,7 +714,7 @@ namespace RetroCore.Debugger.Dap.Server
                     HandleAttach(request, resp);
                     return;
                 case DapCommands.ConfigurationDone:
-                    resp.Success = true;
+                    HandleConfigurationDone(resp);
                     return;
                 case DapCommands.Disconnect:
                     HandleDisconnect(request, resp);
@@ -878,6 +881,9 @@ namespace RetroCore.Debugger.Dap.Server
         {
             resp.Success = true;
             resp.Body = _options.Capabilities;
+            // A client begins: its launch waits for its own "configurationDone".
+            _configurationDone = false;
+            // Goes out after the answer (Serve): the protocol allows no event before it.
             EmitEvent(new DapEvent { Event = DapEventNames.Initialized });
         }
 
@@ -917,6 +923,8 @@ namespace RetroCore.Debugger.Dap.Server
             if (!EmitWaitForClientStoppedIfRequested())
             {
                 if (launch != null && launch.StopOnEntry) StopAtEntryForClient();
+                // Its break points may not have come yet.
+                else if (programLoaded && !_configurationDone) HoldForConfiguration();
                 // A program that was loaded is started, as the client asked by not asking for a
                 // stop at entry: a machine that stood paused runs on.
                 else if (programLoaded) StartLaunchedProgram();
@@ -951,16 +959,12 @@ namespace RetroCore.Debugger.Dap.Server
         {
             if (!_waitForClient) return false;
             _waitForClient = false;
-            EmitEvent(new DapEvent
+            TellStopped(new StoppedEventBody
             {
-                Event = DapEventNames.Stopped,
-                Body = new StoppedEventBody
-                {
-                    Reason = DapStopReason.Entry,
-                    ThreadId = _threadId,
-                    AllThreadsStopped = true,
-                    Description = "Stopped at entry — waiting for debugger.",
-                }
+                Reason = DapStopReason.Entry,
+                ThreadId = _threadId,
+                AllThreadsStopped = true,
+                Description = "Stopped at entry — waiting for debugger.",
             });
             return true;
         }
@@ -985,7 +989,9 @@ namespace RetroCore.Debugger.Dap.Server
         /// paused state), and raises <see cref="RunRequested"/> so the host re-opens its auto-tick.
         /// An in-app debugger's Run button calls this so it drives the same path as a DAP client.
         /// </remarks>
-        public void Continue()
+        public void Continue() => TakeTurn(ContinueNow);
+
+        private void ContinueNow()
         {
             MachineBase? m = _machine;
             if (m == null)
@@ -993,13 +999,14 @@ namespace RetroCore.Debugger.Dap.Server
                 return;
             }
 
+            Front._heldForConfiguration = false;
             ClearStops();
             EmitEvent(new DapEvent
             {
                 Event = DapEventNames.Continued,
                 Body = new ContinuedEventBody { ThreadId = _threadId, AllThreadsContinued = true }
             });
-            RunRequested?.Invoke();
+            LetMachineRun();
         }
 
         /// <summary>
@@ -1011,7 +1018,9 @@ namespace RetroCore.Debugger.Dap.Server
         /// <see cref="PauseRequested"/> so the host parks its auto-tick. An in-app debugger's Pause
         /// button calls this so it drives the same path as a DAP client.
         /// </remarks>
-        public void Pause()
+        public void Pause() => TakeTurn(PauseNow);
+
+        private void PauseNow()
         {
             MachineBase? m = _machine;
             if (m == null)
@@ -1019,8 +1028,14 @@ namespace RetroCore.Debugger.Dap.Server
                 return;
             }
 
-            DebugCpu!.EnterStopMode(StopMode.PAUSED, "user pause");
-            RequestPause();
+            if (Front._heldForConfiguration)
+            {
+                // The CPU stands already, and nobody was told: to the clients the program runs.
+                Front._heldForConfiguration = false;
+                TellStopped(new StoppedEventBody { Reason = DapStopReason.Pause, Description = "user pause", ThreadId = _threadId, AllThreadsStopped = true });
+                return;
+            }
+            StopCpu("user pause");
         }
 
         private void HandleContinue(DapResponse resp)
@@ -1163,7 +1178,10 @@ namespace RetroCore.Debugger.Dap.Server
                 else
                 {
                     ClearStops();
+                    // What the debugger held runs on, as it did before the client came.
+                    if (Front._holdsMachine) LetMachineRun();
                 }
+                _heldForConfiguration = false;
             }
             resp.Success = true;
             // nd100x parity: emit thread { reason: exited } and exited
@@ -1204,7 +1222,8 @@ namespace RetroCore.Debugger.Dap.Server
             m.Reset();
             // The user's break points stay (decided by Ronny, 2026-12-29); the Debug Adapter Protocol says
             // nothing about them. A step that was under way ends, and its hidden stop with it.
-            _breakpoints.ClearOneShots();
+            EndStep();
+            EndStepsOfOthers();
             _callStack.Clear();
             resp.Success = true;
             // The client sends its launch or attach settings again; "stop at entry" among them counts.
@@ -1226,9 +1245,8 @@ namespace RetroCore.Debugger.Dap.Server
         /// CPU reports with each call, as the rich
         /// <c>RetroCore.Debugger.Symbols.CallStackTracker</c> does, so the call
         /// succeeds whenever a call is tracked. With no call tracked (the CPU
-        /// reports none, or the program is in no subroutine) the session emits a
-        /// synthetic <c>stopped</c> event immediately: the IDE sees the step
-        /// "complete" rather than hanging.</para>
+        /// reports none, or the program is in no subroutine) the request is refused,
+        /// with the reason.</para>
         /// <para>The one-shot BP is wired through the same
         /// <c>SetInstructionBreakpoints</c> machinery that the IDE uses for
         /// explicit BPs; the difference is that we tag the entry as
@@ -1237,58 +1255,23 @@ namespace RetroCore.Debugger.Dap.Server
         /// </remarks>
         private void HandleStepOut(DapRequest req, DapResponse resp)
         {
-            MachineBase? m = _machine;
-            if (m == null)
-            {
-                resp.Success = false;
-                resp.Message = "No machine attached.";
-                return;
-            }
+            if (!CanStep(resp)) return;
 
-            ICallStackTracker? tracker = DebugCpu!.CallStack;
-            uint? target = tracker?.GetStepOutTarget();
+            uint? target = DebugCpu!.CallStack?.GetStepOutTarget();
             if (target == null)
             {
-                // No step-out target — either the call stack is empty or
-                // the attached tracker doesn't carry return-PC info. Emit a
-                // synthetic step-complete stopped event so the IDE doesn't
-                // hang. This matches what HandleStep does for other step
-                // variants.
-                ClearStops();
-                resp.Success = true;
-                EmitEvent(new DapEvent
-                {
-                    Event = DapEventNames.Stopped,
-                    Body = new StoppedEventBody
-                    {
-                        Reason = DapStopReason.Step,
-                        ThreadId = _threadId,
-                        AllThreadsStopped = true,
-                    }
-                });
+                // Nothing has moved, so nothing has "stopped": the client is told why instead.
+                resp.Message = "No call is known to step out of: the program is in no subroutine, or was in it before the debugger was attached.";
                 return;
             }
 
-            // Install a one-shot BP at the step-out target. We reuse the
-            // existing breakpoint table so the CPU's IDebuggerHost.ShouldBreak
-            // pipeline catches the hit without any extra plumbing.
-            _breakpoints.AddOneShot(DebugCpu!.GetStepOutTarget(target.Value));
-            ClearStops();
             resp.Success = true;
-            // Don't emit Stopped here — the BP-hit path emits it when the
-            // CPU's run loop actually reaches the target PC.
+            // The call to leave is the last one; it counts as open until the subroutine has returned.
+            StepToAddress(DebugCpu!.GetStepOutTarget(target.Value), FrameOfLastCall());
         }
 
         private void HandleStep(DapRequest req, DapResponse resp)
         {
-            MachineBase? m = _machine;
-            if (m == null)
-            {
-                resp.Success = false;
-                resp.Message = "No machine attached.";
-                return;
-            }
-
             // Reverse execution (stepBack / reverseContinue) is permanently
             // unsupported: this is a forward-only instruction-stepping emulator and
             // we will never record the full per-instruction CPU-state snapshots that
@@ -1299,58 +1282,32 @@ namespace RetroCore.Debugger.Dap.Server
             // CPU trace ring (setCpuTracing / getCpuTraceRing) — the supported way to
             // inspect the last N executed instructions after a breakpoint or crash.
             string cmd = req.Command ?? string.Empty;
-            if (cmd == DapCommands.StepBack || cmd == DapCommands.ReverseContinue)
+            if (_machine != null && (cmd == DapCommands.StepBack || cmd == DapCommands.ReverseContinue))
             {
                 resp.Success = false;
                 resp.Message = "Reverse execution (stepBack / reverseContinue) is not supported and will never be supported — this is a forward-only emulator. To inspect execution history, enable the CPU trace ring with 'setCpuTracing' and read it back with 'getCpuTraceRing'.";
                 return;
             }
+            if (!CanStep(resp)) return;
 
-            // Actually execute one instruction. The previous implementation
-            // cleared StopMode and emitted `stopped` immediately without
-            // calling the CPU — PC never advanced and the GUI was lying.
-            // Run(1) is the canonical "execute exactly N instructions" API
-            // every concrete MachineBase implements (PACKAGE-STANDARD.md §6.9).
-            //
-            // Step over ("next") in front of a call runs the whole subroutine: a one-shot
-            // breakpoint after the call, then go, as step out does. The breakpoint hit sends the
-            // stopped event. It looks at the address only, so a subroutine that calls itself
-            // through this same call stops at the innermost return. A CPU that does not say what
-            // its calls are steps one instruction, like step in.
             // "stepOver" is the old spelling of "next".
-            if ((cmd == DapCommands.Next || cmd == DapCommands.StepOverOld) && DebugCpu!.TryGetStepOverTarget(out uint afterCall))
-            {
-                _breakpoints.AddOneShot(afterCall);
-                ClearStops();
-                resp.Success = true;
-                return;
-            }
-
-            ClearStops();
-            long executed = 0;
-            bool stopped = false;
-            try { executed = RunOneInstruction(m, out stopped); }
-            catch (Exception ex)
-            {
-                resp.Success = false;
-                resp.Message = "Step failed: " + ex.Message;
-                return;
-            }
-            m.OnDebuggerStepDone();
-
+            bool over = cmd == DapCommands.Next || cmd == DapCommands.StepOverOld;
+            Protocol.Requests.NextRequest? args = DeserialiseArgs<Protocol.Requests.NextRequest>(req.Arguments);
             resp.Success = true;
-            if (stopped) return;
-            EmitEvent(new DapEvent
+            if (TryStepByLine(args?.Granularity, into: !over)) return;
+
+            // Step over ("next") in front of a call runs the whole subroutine: the machine runs until
+            // it is behind the call. A CPU that does not say what its calls are steps one instruction,
+            // like step in.
+            if (over && DebugCpu!.TryGetStepOverTarget(out uint afterCall))
             {
-                Event = DapEventNames.Stopped,
-                Body = new StoppedEventBody
-                {
-                    Reason = DapStopReason.Step,
-                    ThreadId = _threadId,
-                    AllThreadsStopped = true,
-                    Description = executed > 0 ? null : "Step requested but CPU did not advance (HLT or stop mode).",
-                }
-            });
+                StepToAddress(afterCall, FrameHere());
+                return;
+            }
+
+            // Run(1) is the canonical "execute exactly N instructions" API every concrete
+            // MachineBase implements (PACKAGE-STANDARD.md §6.9).
+            StepOneInstruction(_machine!, resp);
         }
 
         /// <summary>
@@ -1738,6 +1695,18 @@ namespace RetroCore.Debugger.Dap.Server
             return read ? Protocol.Enums.DapDataAccessType.Read : Protocol.Enums.DapDataAccessType.Write;
         }
 
+        // Whether a data break point can be set on the name, asked the way HandleSetDataBreakpoints reads it.
+        // A program level and an I/O port have a list of their own there, which says more.
+        private bool CanWatch(string? name, out string whyNot)
+        {
+            whyNot = string.Empty;
+            if (name != null && (name.StartsWith(LevelChangeDataIdPrefix, StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith(IoDataIdPrefix, StringComparison.OrdinalIgnoreCase))) return true;
+            if (TryParseDataRange(name, out _, out _, out _, out _)) return true;
+            whyNot = "'" + name + "' is no register of this CPU and no memory address.";
+            return false;
+        }
+
         private void HandleDataBreakpointInfo(DapRequest req, DapResponse resp)
         {
             Protocol.Requests.DataBreakpointInfoRequest? args = DeserialiseArgs<Protocol.Requests.DataBreakpointInfoRequest>(req.Arguments);
@@ -1774,6 +1743,12 @@ namespace RetroCore.Debugger.Dap.Server
             }
 
             resp.Success = true;
+            if (!CanWatch(args.Name, out string whyNot))
+            {
+                // The Debug Adapter Protocol: no data id, and the reason in the description.
+                resp.Body = new Protocol.Responses.DataBreakpointInfoResponseBody { DataId = null, Description = whyNot };
+                return;
+            }
             resp.Body = new Protocol.Responses.DataBreakpointInfoResponseBody
             {
                 DataId = args.Name,
@@ -3383,7 +3358,7 @@ namespace RetroCore.Debugger.Dap.Server
             if (reason == AnotherProcessorStoppedReason)
             {
                 // The processor that stopped tells it. A step that was under way here is over.
-                _breakpoints.ClearOneShots();
+                EndStep();
                 return;
             }
             // Only a stop of the debugger holds the others: a processor that waits in its own halt
@@ -3398,9 +3373,16 @@ namespace RetroCore.Debugger.Dap.Server
             if (reason == "data breakpoint")
             {
                 // The step over or step out that was under way ends here too.
-                _breakpoints.ClearOneShots();
+                EndStep();
                 return;
             }
+
+            // Held before the clients are told: one that answers "stopped" at once finds it standing.
+            // Only a debugger's stop holds the machine; a halted CPU may be waiting for an interrupt.
+            if ((newMode & StopMode.PAUSED) != 0) HoldMachine();
+            if (reason == HeldForConfigurationReason) return;
+            bool stepDone = _stepDone;
+            _stepDone = false;
 
             // Register-watch stops fire from inside the CPU run loop (CpuBase.EvaluateRegisterWatches
             // → EnterStopMode("register watch") → this handler). There is no MatchAndFire equivalent
@@ -3409,20 +3391,24 @@ namespace RetroCore.Debugger.Dap.Server
             if (reason == "register watch")
             {
                 List<int>? regHits = BuildRegisterWatchHitIds();
-                EmitEvent(new DapEvent
+                TellStopped(new StoppedEventBody
                 {
-                    Event = DapEventNames.Stopped,
-                    Body = new StoppedEventBody
-                    {
-                        Reason = DapStopReason.DataBreakpoint,
-                        Description = reason,
-                        ThreadId = _threadId,
-                        AllThreadsStopped = true,
-                        HitBreakpointIds = regHits,
-                    }
+                    Reason = DapStopReason.DataBreakpoint,
+                    Description = reason,
+                    ThreadId = _threadId,
+                    AllThreadsStopped = true,
+                    HitBreakpointIds = regHits,
                 });
-                RequestPause();
-                _breakpoints.ClearOneShots();
+                EndStep();
+                return;
+            }
+
+            // The step has got where it was going. The stop it waited at is the session's own, no
+            // break point the client knows.
+            if (stepDone)
+            {
+                EndStep();
+                TellStepDone(null);
                 return;
             }
 
@@ -3446,11 +3432,11 @@ namespace RetroCore.Debugger.Dap.Server
                 // segmented CPU (the x86) is the linear address of CS:IP, not the IP.
                 uint currentPc = DebugCpu!.BreakpointAddress;
                 hitIds = TakeBoundHits(currentPc);
-                int id = hitIds != null ? 0 : _breakpoints.GetId(currentPc);
+                int id = hitIds == null && _breakpoints.IsUserBreakpoint(currentPc) ? _breakpoints.GetId(currentPc) : 0;
                 if (id <= 0 && hitIds == null)
                 {
                     uint faultPc = (uint)DebugCpu!.LastFaultingPC;
-                    if (faultPc != currentPc) id = _breakpoints.GetId(faultPc);
+                    if (faultPc != currentPc && _breakpoints.IsUserBreakpoint(faultPc)) id = _breakpoints.GetId(faultPc);
                 }
                 if (id > 0)
                 {
@@ -3481,24 +3467,20 @@ namespace RetroCore.Debugger.Dap.Server
             if (dapReason == DapStopReason.Exception && !Front._activeExceptionFilters.Contains("cpu"))
             {
                 // The CPU is stopped all the same: a step that was under way is over.
-                _breakpoints.ClearOneShots();
+                EndStep();
                 return;
             }
 
-            EmitEvent(new DapEvent
+            TellStopped(new StoppedEventBody
             {
-                Event = DapEventNames.Stopped,
-                Body = new StoppedEventBody
-                {
-                    Reason = dapReason,
-                    Description = reason,
-                    // Says so when the stop is a break point whose condition could not be
-                    // worked out (memory that cannot be read, a division by zero).
-                    Text = (bpId.HasValue && conditionProblem.Length > 0) ? conditionProblem : null,
-                    ThreadId = _threadId,
-                    AllThreadsStopped = true,
-                    HitBreakpointIds = hitIds,
-                }
+                Reason = dapReason,
+                Description = reason,
+                // Says so when the stop is a break point whose condition could not be
+                // worked out (memory that cannot be read, a division by zero).
+                Text = (bpId.HasValue && conditionProblem.Length > 0) ? conditionProblem : null,
+                ThreadId = _threadId,
+                AllThreadsStopped = true,
+                HitBreakpointIds = hitIds,
             });
 
             // Consume one-shot breakpoints — stepOut and step-over install
@@ -3511,7 +3493,7 @@ namespace RetroCore.Debugger.Dap.Server
             // never sets, so the one-time stop stayed as a break point nobody could see.)
             if (m != null)
             {
-                _breakpoints.ClearOneShots();
+                EndStep();
             }
         }
 
@@ -3520,45 +3502,58 @@ namespace RetroCore.Debugger.Dap.Server
         /// <inheritdoc/>
         public bool ShouldBreak(uint pc)
         {
+            _stepDone = false;
             bool stop = PlainBreakpointStops(pc);
             BoundBreakpoint[] bound = _breakpoints.Bound;
             if (bound.Length == 0) return stop;
-            _plainHitToo = stop;
-            return BoundBreakpointStops(bound, pc) || stop;
+            _plainHitToo = stop && !_stepDone;
+            if (!BoundBreakpointStops(bound, pc)) return stop;
+            // A client's break point at the end of a step is told as the break point.
+            _stepDone = false;
+            return true;
         }
 
         private bool PlainBreakpointStops(uint pc)
         {
+            bool stepEnds = _lineStep && LineStepEndsAt(pc);
             if (!_breakpoints.Contains(pc))
             {
-                return false;
+                _stepDone = stepEnds;
+                return stepEnds;
+            }
+            // The one-time stop of a step counts only in the step's own frame: a subroutine that calls
+            // itself comes past the same address on its way back.
+            if (_breakpoints.HasOneShot(pc) && IsBackIn(_stepFrame, pc)) stepEnds = true;
+            if (!_breakpoints.IsUserBreakpoint(pc))
+            {
+                _stepDone = stepEnds;
+                return stepEnds;
             }
             // A client's break point is counted each time the machine comes to it. One that is
             // switched off is not counted and does not stop; a step that waits here still does.
-            if (_breakpoints.IsUserBreakpoint(pc))
+            DapBreakpointUse use = _breakpoints.UseAt(pc);
+            if (!use.Enabled)
             {
-                DapBreakpointUse use = _breakpoints.UseAt(pc);
-                if (!use.Enabled)
-                {
-                    return _breakpoints.HasOneShot(pc);
-                }
-                use.NoteReached(DebugCpu!.TotalInstructionsExecuted);
+                _stepDone = stepEnds;
+                return stepEnds;
             }
+            use.NoteReached(DebugCpu!.TotalInstructionsExecuted);
             // Most break points stop every time. One with a condition or a hit count is asked.
             if (!_breakpoints.TryGetCheck(pc, out DapBreakpointCheck? check))
             {
                 return true;
             }
             // A step over or step out that waits here stops whatever the condition says.
-            if (_breakpoints.HasOneShot(pc))
+            if (stepEnds)
             {
+                _stepDone = true;
                 return true;
             }
             return CheckStops(check!);
         }
 
         /// <inheritdoc/>
-        public bool HasBreakpoints => _breakpoints.HasAny;
+        public bool HasBreakpoints => _breakpoints.HasAny || _lineStep;
 
         /// <inheritdoc/>
         public bool WantsRecentAddresses => HasClient;
@@ -3763,25 +3758,21 @@ namespace RetroCore.Debugger.Dap.Server
             if (DebugCpu!.StopMode == StopMode.PAUSED && DebugCpu.LastStopReason == "data breakpoint") return true;
 
             DebugCpu!.EnterStopMode(StopMode.PAUSED, "data breakpoint");
-            EmitEvent(new DapEvent
-            {
-                Event = DapEventNames.Stopped,
-                Body = new StoppedEventBody
-                {
-                    Reason = DapStopReason.DataBreakpoint,
-                    ThreadId = _threadId,
-                    AllThreadsStopped = true,
-                    HitBreakpointIds = hits,
-                    // The access that hit, so a client can tell one write from the next (a guest loop that
-                    // writes the same address again stops there again, correctly).
-                    Description = "Watchpoint at 0x" + addr.ToString("X") + (isWrite ? ": write" : ": read") + (hasValue ? " 0x" + value.ToString(valueBits > 8 ? "X4" : "X2") : ""),
-                    // Says so when the stop is there because a condition could not be worked out.
-                    Text = conditionProblem.Length != 0 ? conditionProblem : null,
-                }
-            });
             // Also close the host's auto-tick so the next frame doesn't slip
             // an instruction through after the stop event.
-            RequestPause();
+            HoldMachine();
+            TellStopped(new StoppedEventBody
+            {
+                Reason = DapStopReason.DataBreakpoint,
+                ThreadId = _threadId,
+                AllThreadsStopped = true,
+                HitBreakpointIds = hits,
+                // The access that hit, so a client can tell one write from the next (a guest loop that
+                // writes the same address again stops there again, correctly).
+                Description = "Watchpoint at 0x" + addr.ToString("X") + (isWrite ? ": write" : ": read") + (hasValue ? " 0x" + value.ToString(valueBits > 8 ? "X4" : "X2") : ""),
+                // Says so when the stop is there because a condition could not be worked out.
+                Text = conditionProblem.Length != 0 ? conditionProblem : null,
+            });
             return true;
         }
 

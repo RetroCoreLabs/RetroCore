@@ -23,18 +23,24 @@ namespace RetroCore.Desktop.Controls
         /// <summary>
         /// The size of a character graphic, in pixels.
         /// </summary>
-        public const double GlyphSize = 12;
+        public const double GlyphSize = 11;
 
         private const double SingleCharacterSize = 15;
-        private const double WordSize = 12;
         private const double SmallSize = 9;
         private const double SmallestSize = 5;
+
+        // The framed Commodore graphics on the front of a key.
+        private const double GraphicSize = 13;
+
+        // The two signs of a key such as "!" over "1" (RetroTerm's sizes).
+        private const double UpperSignSize = 11;
+        private const double LowerSignSize = 13;
 
         // A text of several words goes on two lines rather than get smaller than this.
         private const double TwoLineSize = 9;
 
-        // Words get narrower letters before they get smaller ones, as on real keys; not narrower than this.
-        private const double NarrowestLetters = 0.7;
+        // Letters keep the width the font gives them, except that a word may lose a little to fit.
+        private const double NarrowestLetters = 0.92;
 
         private const double SideMargin = 3;
         private const double Gap = 0.75;
@@ -43,7 +49,8 @@ namespace RetroCore.Desktop.Controls
         private const double MeasuringSize = 100;
 
         private readonly Rect _area;
-        private readonly Typeface _face;
+        private readonly Rect _front;
+        private readonly bool _atTopLeft;
         private readonly List<Print> _prints = new List<Print>();
         private readonly Rect _lamp;
 
@@ -56,25 +63,46 @@ namespace RetroCore.Desktop.Controls
         /// <param name="area">
         /// The part of the key the print goes on.
         /// </param>
+        /// <param name="front">
+        /// The front side of the key, for the print that stands there; an empty rectangle when the key has none.
+        /// </param>
         /// <param name="lamp">
         /// The lamp in the key, which no print may touch; an empty rectangle when there is none.
         /// </param>
-        /// <param name="face">
-        /// The font.
+        /// <param name="look">
+        /// The keyboard's look, or null when it is not known.
         /// </param>
-        public KeyPrintLayout(KeyDefinition key, Rect area, Rect lamp, Typeface face)
+        /// <param name="plain">
+        /// The font of the window.
+        /// </param>
+        public KeyPrintLayout(KeyDefinition key, Rect area, Rect front, Rect lamp, KeyboardLook? look, FontFamily plain)
         {
             _area = area;
+            _front = front;
             _lamp = lamp;
-            _face = face;
+            _atTopLeft = look != null && look.PrintAtTopLeft;
             for (int i = 0; i < key.Legends.Count; i++)
             {
                 KeyLegend legend = key.Legends[i];
                 // Print above and below the key is not on it.
                 if (legend.Position == LegendPosition.AboveKey || legend.Position == LegendPosition.BelowKey) continue;
                 if (legend.Glyph == null && string.IsNullOrWhiteSpace(legend.Text)) continue;
-                _prints.Add(new Print(legend, face));
+                bool onFront = front.Width > 0 && IsFrontPrint(legend);
+                // The engraved font has a letter that looks like its zero with a stroke. In the others that
+                // letter is as round as an O, so there the stroke is drawn over the zero.
+                bool stroke = look != null && look.ZeroWithStroke;
+                bool engraved = look != null && look.Lettering == KeyLettering.Engraved;
+                string text = stroke && engraved ? legend.Text.Replace('0', '\u00D8') : legend.Text;
+                if (text == "C=") text = KeyShapes.CommodoreSign.ToString();
+                // The key font has the small f of the function keys as a sign of its own.
+                if (look != null && look.Lettering == KeyLettering.Commodore64) text = text.Replace('f', '\uE001');
+                bool atLeft = _atTopLeft && !onFront && !KeyShapes.IsSymbols(text);
+                _prints.Add(new Print(legend, text, KeyLetteringFonts.For(look, legend, plain), onFront, atLeft)
+                {
+                    HasStroke = stroke && !engraved && text == "0",
+                });
             }
+            SetPair();
 
             for (int i = 0; i < _prints.Count; i++) FitWidth(_prints[i]);
             PlaceAll();
@@ -107,17 +135,63 @@ namespace RetroCore.Desktop.Controls
         /// </returns>
         public static double NarrowingFor(string text, double size, Typeface face, double room)
         {
-            Print print = new Print(new KeyLegend(text), face);
+            Print print = new Print(new KeyLegend(text), text, face, false, false);
             return Math.Min(1, room / print.InkAt(size).Width);
+        }
+
+        /// <summary>
+        /// Says whether a print stands on the front side of a moulded key.
+        /// </summary>
+        /// <param name="legend">
+        /// The print.
+        /// </param>
+        /// <returns>
+        /// True for print placed there, and for the character graphics of the Commodore keyboards.
+        /// </returns>
+        public static bool IsFrontPrint(KeyLegend legend) =>
+            legend.Position == LegendPosition.Front || KeyLetteringFonts.IsCommodoreGraphic(legend.Text)
+            || (legend.Glyph != null && (legend.Position == LegendPosition.BottomLeft || legend.Position == LegendPosition.BottomRight));
+
+        private Rect AreaOf(Print print) => print.OnFront ? _front : _area;
+
+        // "!" over "1": two signs of about the same size, the lower one a little larger.
+        private void SetPair()
+        {
+            Print? upper = null;
+            Print? lower = null;
+            for (int i = 0; i < _prints.Count; i++)
+            {
+                if (_prints[i].OnFront) continue;
+                if (_prints[i].Legend.Position == LegendPosition.Top && upper == null) upper = _prints[i];
+                else if (_prints[i].Legend.Position == LegendPosition.Center && lower == null) lower = _prints[i];
+                else return;
+            }
+            if (upper == null || lower == null) return;
+            if (upper.IsGlyph || lower.IsGlyph || upper.Text.Length != 1 || lower.Text.Length != 1) return;
+            upper.Size = UpperSignSize;
+            lower.Size = LowerSignSize;
+        }
+
+        // Long words get a smaller size, the same for all words of about that length (RetroTerm's sizes).
+        private static double SizeOf(string text)
+        {
+            int longest = 0;
+            int length = 0;
+            for (int i = 0; i < text.Length; i++)
+            {
+                length = text[i] == '\n' ? 0 : length + 1;
+                longest = Math.Max(longest, length);
+            }
+            return longest <= 2 ? SingleCharacterSize : longest <= 5 ? 11 : 9;
         }
 
         private void FitWidth(Print print)
         {
             if (print.IsGlyph) return;
-            double room = _area.Width - (2 * SideMargin);
+            double room = AreaOf(print).Width - (2 * SideMargin);
             double fits = room / print.InkAt(print.Size).Width;
             if (fits >= 1) return;
-            if (fits * print.Size < TwoLineSize && print.BreakAtSpace(_face))
+            if (fits * print.Size < TwoLineSize && print.BreakAtSpace())
             {
                 fits = room / print.InkAt(print.Size).Width;
             }
@@ -133,6 +207,11 @@ namespace RetroCore.Desktop.Controls
             for (int i = 0; i < _prints.Count; i++)
             {
                 Print print = _prints[i];
+                if (print.OnFront)
+                {
+                    print.MoveTo(HorizontalPlace(print), _front.Center.Y - (print.CapHeight / 2));
+                    continue;
+                }
                 if (print.Legend.Position == LegendPosition.Center) continue;
                 bool above = IsAbove(print.Legend.Position);
                 double cap = print.CapHeight;
@@ -145,34 +224,57 @@ namespace RetroCore.Desktop.Controls
             for (int i = 0; i < _prints.Count; i++)
             {
                 Print print = _prints[i];
-                if (print.Legend.Position != LegendPosition.Center) continue;
-                print.MoveTo(HorizontalPlace(print), ((top + bottom) / 2) - (print.CapHeight / 2));
+                if (print.Legend.Position != LegendPosition.Center || print.OnFront) continue;
+                double middle = ((top + bottom) / 2) - (print.CapHeight / 2);
+                print.MoveTo(HorizontalPlace(print), print.AtLeft && top <= _area.Top ? Math.Min(middle, _area.Top + 4) : middle);
             }
         }
 
         private double HorizontalPlace(Print print)
         {
             Rect ink = print.InkAt(print.Size);
+            Rect area = AreaOf(print);
+            if (print.OnFront)
+            {
+                // Two graphics stand close together in the middle of the front, not at its ends.
+                const double HalfGap = 1;
+                if (print.Legend.Position == LegendPosition.BottomLeft && HasRightHalf()) return area.Center.X - HalfGap - ink.Right;
+                if (print.Legend.Position == LegendPosition.BottomRight) return area.Center.X + HalfGap - ink.X;
+                return area.Center.X - ink.Center.X;
+            }
+            if (print.AtLeft && (print.Legend.Position == LegendPosition.Center || print.Legend.Position == LegendPosition.Top))
+            {
+                return area.Left + SideMargin - ink.X;
+            }
             switch (print.Legend.Position)
             {
                 case LegendPosition.TopLeft:
                 case LegendPosition.BottomLeft:
-                    return _area.Left + SideMargin - ink.X;
+                    return area.Left + SideMargin - ink.X;
                 case LegendPosition.TopRight:
                 case LegendPosition.BottomRight:
-                    return _area.Right - SideMargin - ink.Right;
+                    return area.Right - SideMargin - ink.Right;
                 default:
-                    return _area.Center.X - ink.Center.X;
+                    return area.Center.X - ink.Center.X;
             }
+        }
+
+        private bool HasRightHalf()
+        {
+            for (int i = 0; i < _prints.Count; i++)
+            {
+                if (_prints[i].OnFront && _prints[i].Legend.Position == LegendPosition.BottomRight) return true;
+            }
+            return false;
         }
 
         // Finds the first print that is off the key or touches something, and moves it or makes it smaller.
         private bool Improve()
         {
-            Rect inside = _area.Deflate(1);
             for (int i = 0; i < _prints.Count; i++)
             {
                 Print print = _prints[i];
+                Rect inside = AreaOf(print).Deflate(print.OnFront ? 0 : 1);
                 if ((!inside.Contains(print.Ink) || Touches(print.Ink, _lamp)) && print.Shrink()) return true;
                 for (int j = i + 1; j < _prints.Count; j++)
                 {
@@ -201,20 +303,47 @@ namespace RetroCore.Desktop.Controls
             private double _capHeight;
             private Point _origin;
 
-            public Print(KeyLegend legend, Typeface face)
+            public Print(KeyLegend legend, string text, Typeface face, bool onFront, bool atLeft)
             {
                 Legend = legend;
-                Text = legend.Text;
-                IsGlyph = legend.Glyph != null && legend.Glyph.Length >= 8;
+                Text = text;
+                Face = face;
+                OnFront = onFront;
+                AtLeft = atLeft;
+                // The key font has the Commodore graphics as smooth signs in a frame, as they are printed.
+                IsGlyph = legend.Glyph != null && legend.Glyph.Length >= 8 && !KeyLetteringFonts.IsCommodoreGraphic(text);
                 IsSymbols = !IsGlyph && KeyShapes.IsSymbols(Text);
-                bool small = legend.Style != LegendStyle.Normal || legend.Position != LegendPosition.Center;
-                Size = small ? SmallSize : (Text.Length > 2 && !IsSymbols ? WordSize : SingleCharacterSize);
+                bool small = legend.Style != LegendStyle.Normal
+                    || (legend.Position != LegendPosition.Center && (legend.Position != LegendPosition.TopLeft || legend.Modifier != KeyModifier.None));
+                Size = small ? SmallSize : (IsSymbols ? SingleCharacterSize : SizeOf(Text));
+                if (KeyLetteringFonts.IsCommodoreGraphic(text)) Size = GraphicSize;
+                else if (onFront) Size = Text.Contains('\n') ? 6 : 8;
                 // Print along the whole top or bottom moves the middle one away; so do the C64's graphics,
                 // which are as high as half the key. Print in a corner does so only when it is in the way.
                 PushesTheMiddle = IsGlyph || legend.Position == LegendPosition.Top || legend.Position == LegendPosition.Bottom
                     || legend.Position == LegendPosition.Front;
-                Measure(face);
+                Measure();
             }
+
+            /// <summary>
+            /// The font.
+            /// </summary>
+            public Typeface Face { get; }
+
+            /// <summary>
+            /// True when it stands on the front side of a moulded key.
+            /// </summary>
+            public bool OnFront { get; }
+
+            /// <summary>
+            /// True when it stands at the left side of the key, with its lines beginning below each other.
+            /// </summary>
+            public bool AtLeft { get; }
+
+            /// <summary>
+            /// True for a zero with a stroke through it.
+            /// </summary>
+            public bool HasStroke { get; init; }
 
             public KeyLegend Legend { get; }
 
@@ -283,7 +412,7 @@ namespace RetroCore.Desktop.Controls
             }
 
             // Puts the words on two lines, as equal in length as they get.
-            public bool BreakAtSpace(Typeface face)
+            public bool BreakAtSpace()
             {
                 if (Text.Contains('\n')) return false;
                 int best = -1;
@@ -293,11 +422,11 @@ namespace RetroCore.Desktop.Controls
                 }
                 if (best < 0) return false;
                 Text = Text.Substring(0, best) + "\n" + Text.Substring(best + 1);
-                Measure(face);
+                Measure();
                 return true;
             }
 
-            private void Measure(Typeface face)
+            private void Measure()
             {
                 if (IsGlyph) return;
                 if (IsSymbols)
@@ -308,18 +437,25 @@ namespace RetroCore.Desktop.Controls
                     _capHeight = MeasuringSize * LinesIn(Text);
                     return;
                 }
-                FormattedText text = Format(Text, face);
-                FormattedText capital = Format("H", face);
+                FormattedText text = Format(Text);
+                FormattedText capital = Format("H");
                 Rect capitalInk = capital.BuildGeometry(default)!.Bounds;
                 _measured = text.BuildGeometry(default)?.Bounds ?? default;
+                if (KeyLetteringFonts.IsCommodoreGraphic(Text))
+                {
+                    // A sign in a frame is placed by the frame.
+                    _capTop = _measured.Y;
+                    _capHeight = _measured.Height;
+                    return;
+                }
                 _capTop = capitalInk.Top;
                 _capHeight = capitalInk.Height + ((LinesIn(Text) - 1) * LineHeight(MeasuringSize));
             }
 
-            private static FormattedText Format(string text, Typeface face) =>
-                new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, MeasuringSize, Brushes.Black)
+            private FormattedText Format(string text) =>
+                new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Face, MeasuringSize, Brushes.Black)
                 {
-                    TextAlignment = TextAlignment.Center,
+                    TextAlignment = AtLeft ? TextAlignment.Left : TextAlignment.Center,
                     LineHeight = LineHeight(MeasuringSize),
                 };
 

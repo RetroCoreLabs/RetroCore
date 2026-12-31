@@ -4,6 +4,11 @@
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
+// The characters are from apple2js:
+//   https://github.com/whscullin/apple2js
+//   Copyright (c) 2010-2021 Will Scullin and contributors, MIT licence
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
+//
 
 using System;
 using System.Runtime.CompilerServices;

@@ -212,10 +212,6 @@ namespace RetroCore.CPU.ND100.Diagnostics
                 "CPU/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.Diagnostics.cs",
                 "capability-table access trail to a file"),
 
-            new Instrument("ND500UC_MISTAT15", "", InstrumentLane.Microword,
-                "CPU/RetroCore.CPU.Microcode.ND500UC/src/Control1/Control1.cs",
-                "MISTAT bit-15 model switch (set to 0 to disable) - a behaviour knob, not a probe"),
-
             // ---- functional CPU (CpuND500) ------------------------------------------------
             // NOTE the declaring file: the HARNESS reads these, and CpuND500.Execute.cs only
             // DOCUMENTS them. The anti-decay test caught that assumption immediately when this
@@ -273,6 +269,11 @@ namespace RetroCore.CPU.ND100.Diagnostics
                 + "fills a swapper segment descriptor on a microword-lane run; ND500UC_TRAPREC is "
                 + "the microword lane's way at that descriptor. SINCE 2026-09-22 the microword "
                 + "lane has its own: ND500UC_PHYSWATCH"),
+
+            new Instrument("ND500UC_PHYSWATCH_SPAN", "", InstrumentLane.Microword,
+                "CPU/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.Diagnostics.cs",
+                "how many bytes on each side of an address in ND500UC_PHYSWATCH also count as a hit "
+                + "(decimal, 0 when not given); does nothing without ND500UC_PHYSWATCH"),
 
             new Instrument("ND500UC_PHYSWATCH", "", InstrumentLane.Microword,
                 "CPU/RetroCore.CPU.Microcode.ND500UC/src/CpuND500UC.Diagnostics.cs",

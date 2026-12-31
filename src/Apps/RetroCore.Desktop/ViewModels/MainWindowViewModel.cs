@@ -292,7 +292,7 @@ namespace RetroCore.Desktop.ViewModels
         /// <value><see langword="true"/> while the console panel is visible.</value>
         /// <remarks>
         /// Backs the <c>host.overlay.*</c> commands: this panel is where typing edits the CLI
-        /// instead of reaching the machine, which is the role the SDL2 host's drop-down overlay
+        /// instead of reaching the machine, which is the role the SDL3 host's drop-down overlay
         /// plays there.
         /// </remarks>
         public bool IsConsoleDockVisible => _factory.IsConsoleVisible;
@@ -871,6 +871,13 @@ namespace RetroCore.Desktop.ViewModels
         private void OpenCommandHelp()
         {
             _shell.OpenCommandHelp();
+        }
+
+        /// <summary>Opens the window with the licences of the work of others in the program.</summary>
+        [RelayCommand]
+        private void OpenLicences()
+        {
+            _shell.OpenLicences();
         }
     }
 }

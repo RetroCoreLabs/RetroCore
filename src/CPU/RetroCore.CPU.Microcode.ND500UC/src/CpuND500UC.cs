@@ -193,12 +193,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // cost a wrong conclusion on 2026-09-27.
             _trailsFrozen = false;
 
-            // The pipeline latches. A stale LastTsbWrite lets a TSB channel take a
-            // TSBIND that belongs to the previous run, and the latches of Arithmetic
+            // The pipeline latches. MCL clears the TSB flag (5109 sheet 6), and the latches of Arithmetic
             // decide whether a collect word delivers a PAIR - carrying them across a
             // reset makes the first external result of the new run depend on the last one
             // of the old.
-            Select.LastTsbWrite = null;
+            Regs.TsbFlag = false;
             Arithmetic.Reset();
 
             // The diagnostic trails. These are per-run evidence; keeping the previous
@@ -253,7 +252,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// The tick budget.
         /// </param>
         /// <returns>
-        /// True when the range was reached within the budget.
+        /// True when the range was reached within the budget. False also when W,XD stopped the clock.
         /// </returns>
         public bool RunUntil(int targetLow, int targetHigh, long maxTicks)
         {
@@ -264,8 +263,34 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     return true;
                 }
                 Tick();
+                if (State.ClockStopped)
+                {
+                    return false;
+                }
             }
             return State.Mpc >= targetLow && State.Mpc <= targetHigh;
+        }
+
+        /// <summary>
+        /// The start pulse of the ND-100 (SPULS, 5107 sheet 3 and 4): a clock that W,XD stopped goes on with the word it stands in.
+        /// </summary>
+        public void StartPulse()
+        {
+            State.StartPulseSeen = State.ClockStopped;
+            State.ClockStopped = false;
+        }
+
+        /// <summary>
+        /// W,XD holds the clock from the start of its word, before anything in it is done.
+        /// </summary>
+        /// <returns>
+        /// True when the clock stands. False when the start pulse has come, and the word is run.
+        /// </returns>
+        private bool HoldClock()
+        {
+            State.ClockStopped = !State.StartPulseSeen;
+            State.StartPulseSeen = false;
+            return State.ClockStopped;
         }
 
         /// <summary>
@@ -278,18 +303,34 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </exception>
         public void Tick()
         {
+            if (State.ClockStopped)
+            {
+                return;
+            }
+
             NoteStep();
             if (!Trap.Sample() && Regs.LastWordSampled)
             {
                 // The sample clears the index counters in the word after the PRF,EOP or PRF,ISAMP. They are not clocked in a trap cycle
                 // (5106 sheet 5), so when that word is trapped the microprogram can still undo the steps (012057B): it does so
                 // for a store that met a fault in the last word of an instruction.
-                Array.Clear(Regs.IndexCount);
+                Regs.ClearIndexCounts();
             }
 
             int address = State.Mpc;
+            ref readonly Microword w = ref Cache.Words[address];
+            if (w.Wait == Control2.WaitXd && HoldClock())
+            {
+                return;
+            }
+
+            State.Nanoseconds += w.CycleNanoseconds;
             ExecCount[address]++;
-            NoteCapabilityGate(address);
+            bool watched = s_watched[address];
+            if (watched)
+            {
+                NoteCapabilityGate(address);
+            }
 
             // ── P-BECOMES-THE-ANCHOR PROBE (2026-08-22). Three specific paths
             // have been refuted by measurement - the AM#37 restart arm, an early
@@ -299,7 +340,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // microword address that did it names the path outright.
             uint _pBeforeWord = Regs.P;
             TickCount++;
-            NoteWord(address);
+            if (watched)
+            {
+                NoteWord(address);
+            }
 
             // ── WHY cpu-stat stops, measured 2026-08-20 (the probe that
             // established it has been removed; the finding is written up in
@@ -334,38 +378,20 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // AM#15/AM#14 that 011502B-011505B feed to DOMR/ADOM. So the whole
             // stack-and-limits group is missing UPSTREAM of the microcode.
 
-            // ── The CALL re-parse state is PER-PROCESS, so it rides the context
-            // switch. A CALL whose target page-faults stops the process with P on
-            // the mid-instruction anchor (011076B/012426B pick AM#36 when AM#37 is
-            // 0); SINTRAN switches away and restarts it at that anchor thousands
-            // of ticks later. 011400B PRF,START there would decode the CALL's
-            // argument-COUNT byte as an opcode unless the CALL's decode state is
-            // still around - and the swapper's own CALLs destroy a global copy.
-            // 010330B saves the RESIDENT process (AM#10); 010337B loads the
-            // TARGET (AM#22) - the pair 011473B/011474B compares exactly those two.
-            if (address == 0x10D8)
+            // Nothing of the fetch unit goes with a process switch. The microprogram saves the address to start at: that of the CALL when the switch comes
+            // inside one (AM#36, 011076B and 012426B), else P. It throws away what was fetched (PRF,CLEAR in 011370B) and starts there (011400B).
+            if (watched || _loadLog != null)
             {
-                Prefetch.SaveReparseState((int)Regs.Am[8]);
+                NoteWordAfterSwitch(address);
             }
-            else if (address == 0x10DF)
-            {
-                // The hardware keeps NO decoder state across the switch
-                // (MICROCODE-FACTS-C section 7: 011370B PRF,CLEAR "everything
-                // the decoder held from before the monitor call is gone"), so
-                // drop it BEFORE the per-process re-parse state is loaded back.
-                Prefetch.ResetDecodeStateForProcessSwitch();
-                Prefetch.RestoreReparseState((int)Regs.Am[18]);
-                // Detector only (see Prefetch500.DecodeStateIsCrossProcess):
-                // tell the prefetch which process is now running so it can say
-                // whether a later re-parse reuses ANOTHER process's decode
-                // state. Changes no behaviour.
-                Prefetch.NoteProcessSwitch((int)Regs.Am[18]);
-            }
-            NoteWordAfterSwitch(address);
 
-            ref readonly Microword w = ref Cache.Words[address];
             Regs.HoldSavedP = w.SpareBit != 0;
             Regs.PrefetchAskedForData = false;
+            bool endsOperation = w.Prf == Control2.PrfEop;
+            if (w.MemWr == 0)
+            {
+                Trap.ClockEndOfOperation(endsOperation);
+            }
 
             // ----- Guards: features not modeled yet -----
             // ORA/ORB/ORD/ORT are REAL since milestone 3a; ORMEM + MEMRQ (the
@@ -375,8 +401,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // composites always pair them) - surface it if a word contradicts that.
             if (w.OrMem != 0 && w.MemRq == 0)
             {
-                throw new NotImplementedException(
-                    $"ORMEM without MEMRQ at CS {Convert.ToString(address, 8)}B: no such composite exists in Appendix A - check the decode");
+                throw NotBuilt.At("ORMEM without MEMRQ at CS ", address, ": no such composite exists in Appendix A - check the decode");
             }
 
             // ----- Pre-ALU condition sample (guide §9.2: the tested value reflects
@@ -452,7 +477,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // EXUNIT bits are the ALU_FALSE/CARRY_FALSE overlay, never an
             // external function. -----
             bool exUnknown = !Arithmetic.Step(in w, a, b, typ, State.Mpc);
-            if (w.XRes != 0)
+            // A word that takes the result on the B bus has the bit XRES too, but there it only puts the result on that bus (EXTB makes
+            // XRESB, 5111 sheet 2). What the destination takes is what the ALU makes of it. The classic collects (001104B, 001105B,
+            // 001110B) are ALU,BDIR, two routes to the same value, but the mask words of GETBF and PUTBF run a real function over it
+            // (001522B `ALU,AND A,AM#32 B,XRESM`, 001532B ANDCB, 001535B OR), and with C,ALU there may be two: 014412B turns the sign
+            // of a product, or not.
+            if (w.XRes != 0 && !Control1.TakesResult(w.BSelect))
             {
                 if (w.CAlu != 0)
                 {
@@ -467,9 +497,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     // already produced one wrong answer.
                     if (w.OrD != 0 || (w.OrMem != 0 && w.MemWr != 0) || w.DSelect != 0)
                     {
-                        throw new NotImplementedException(
-                            $"XRES with C,ALU overlay consumed by a destination at CS {Convert.ToString(address, 8)}B "
-                            + $"(ORD={w.OrD} ORMEM={w.OrMem} MEMWR={w.MemWr} DSEL={Convert.ToString(w.DSelect, 8)}B): not modeled yet");
+                        throw NotBuilt.Result(in w, address, true);
                     }
                     result = 0;
                 }
@@ -486,31 +514,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     // form "completing with garbage". Plan item 0.1.
                     if (w.OrD != 0 || (w.OrMem != 0 && w.MemWr != 0) || w.DSelect != 0)
                     {
-                        throw new NotImplementedException(
-                            $"XRES external-unit function {Convert.ToString(w.ExFunc, 8)}B (EXUNIT {w.ExUnit}) consumed by a destination at CS {Convert.ToString(address, 8)}B "
-                            + $"(ORD={w.OrD} ORMEM={w.OrMem} MEMWR={w.MemWr} DSEL={Convert.ToString(w.DSelect, 8)}B): not modeled yet, there is no result");
+                        throw NotBuilt.Result(in w, address, false);
                     }
                     result = 0;
                 }
-                else if (w.BSelect != BselExtResult && w.BSelect != BselExtResultLeast
-                    && w.BSelect != BselExtResultLeastRaw)
+                else
                 {
                     // Same-word compute or a later collect.
                     result = Regs.Fpu.Result;
                     Arithmetic.SingleFloat = !Arithmetic.PairDelivery && w.ExAct != 0 && typ == 1;
                 }
-                // else: BSEL 700B - the ALU already CONSUMED the external
-                // result on the B bus, and the ALU output is what the
-                // destination takes (milestone 13). The classic collects
-                // (001104B/001105B/001110B...) are ALU,BDIR + BSEL=700 +
-                // XRES - two routes to the same value, so this changes
-                // nothing for them - but the GETBF/PUTBF mask words run a
-                // REAL function over it (001522B `ALU,AND A,AM#32 BSEL=700`,
-                // 001532B ANDCB, 001535B OR) and the old unconditional
-                // result-bus override clobbered the AND with the raw shifter
-                // output. INFERRED priority (XRES gates the ext result onto
-                // the B bus / result bus; an ALU function wins the result
-                // bus), pinned by the GETBF/PUTBF oracle.
             }
             uint aaOut = Slice.AddressUnit(in w, out bool aaActive, address);
             Slice.ClockProgramCounters(in w, aaActive, aaOut, address);
@@ -521,10 +534,15 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // and a same-word PRF,EOP re-decodes the prefetch for the NEXT one
             // (the store entry 000011B carries both). Reads latch Regs.MemData
             // for a later word's A,DATA (the issue-then-consume idiom the W,PMEM
-            // wait covers; all waits complete instantly here). -----
+            // wait covers; the memory answers within the word, so there is nothing to wait for). -----
             if (w.MemRq != 0)
             {
                 Mem.Request(in w, result, typ, condDelayed, aaActive, aaOut, address);
+            }
+
+            if (w.MemWr != 0)
+            {
+                Trap.ClockEndOfOperation(endsOperation);        // after the write is done (16H, 5109 sheet 4)
             }
 
             Select.MoveOnXdBus(in w, address);
@@ -541,7 +559,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 Regs.Dp2 = Regs.Dp;
                 Regs.Dp = Regs.MemData;
             }
-            Trap.SaveStatus(in w, preAluMZro, address);
+            Trap.SaveStatus(in w, typ, preAluMZro, address);
 
             // AB,ORAB takes the index of a descriptor and ends the descriptor select. The word that does it
             // already has its own register selects.
@@ -571,17 +589,42 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 State.CondSelected = w.Cond;
             }
             Interface.Wait(in w, address);
+            // The prefetch takes the next instruction in the word with PRF,EOP. What was seen of the program until then belongs to this one.
+            bool fetchedInArea = endsOperation && Regs.FetchedInArea;
+            bool fetchedAtZero = endsOperation && Regs.FetchedAtZero;
+            if (endsOperation)
+            {
+                Regs.FetchedInArea = false;
+                Regs.FetchedAtZero = false;
+                Trap.ClockTsbFlag();                        // before the prefetch asks for an operand of the next instruction
+            }
+
             Interface.PrefetchCommand(in w, condCurrent, address);
             Trap.LatchProgramPageMissing(in w);
-            Regs.LastWordHadEop = w.Prf == Control2.PrfEop;
+            Regs.LastWordHadEop = endsOperation;
             if (w.DSelect == BusSelect.DselSbclr)
             {
-                Regs.TraceIgnored = true;
+                Trap.ClearTraceBits();
             }
-            else if (Regs.LastWordHadEop)
+
+            if (endsOperation)
             {
-                Regs.TraceIgnored = false;
+                if (Prefetch.InstructionEnded)
+                {
+                    Trap.ClockTraceBits(fetchedInArea, fetchedAtZero);
+                }
+                else
+                {
+                    Regs.FetchedInArea |= fetchedInArea;
+                    Regs.FetchedAtZero |= fetchedAtZero;
+                }
             }
+
+            if ((Regs.S1 & (uint)S1Status.ProcessSwitchDisable) != 0)
+            {
+                Trap.CountDisabledSwitch();
+            }
+
             Regs.LastWordSampled = w.Prf is Control2.PrfEop or Control2.PrfIsamp;
             if (w.MvBus != 0)
             {
@@ -636,9 +679,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 {
                     if (State.RelJumpPending)
                     {
-                        throw new NotImplementedException(
-                            $"hardware branch in the same word as a JMPREL at CS {Convert.ToString(address, 8)}B: "
-                            + "how the two address sources meet is not known");
+                        throw NotBuilt.At("hardware branch in the same word as a JMPREL at CS ", address, ": how the two address sources meet is not known");
                     }
 
                     State.HardwareBranch = State.Mpc;

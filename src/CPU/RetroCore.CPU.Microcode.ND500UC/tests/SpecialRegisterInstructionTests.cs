@@ -74,6 +74,28 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That((_s1 & 0xE0, _taken), Is.EqualTo((0xC0u, 1L)));
         }
 
+        /// <summary>
+        /// ST1:= with each bit of the operand alone. Bits 5 to 18 and 21 to 29 are taken (002651B). Bits 0 to 4, 19, 20, 30 and 31 are not:
+        /// 1, 4, 30 and 31 keep their old value (002652B), the others become zero. No trap comes from it, because none is enabled.
+        /// The trace bits 17, 18 and 21 are gone after it: their register takes what the instruction itself did at its end
+        /// ("they will be cleared before the next instruction", ND-05.009.4, 16.7).
+        /// </summary>
+        [Test]
+        public void LoadStatus_EachBit()
+        {
+            const uint TraceBits = (1u << 17) | (1u << 18) | (1u << 21);
+            Run(0xFDB9, [0xCF, 0x00, 0x00, 0x00, 0x00], [], out _);
+            uint kept = _s1;
+            Assert.That(kept & 0x3FFFFFED, Is.Zero, "a zero clears all but the bits that are kept");
+            for (int bit = 0; bit < 32; bit++)
+            {
+                uint value = 1u << bit;
+                Run(0xFDB9, [0xCF, (byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value], [], out _);
+                uint taken = value & 0x3FE7FFE0 & ~TraceBits;
+                Assert.That((_s1, _taken), Is.EqualTo((kept | taken, 1L)), "bit " + bit);
+            }
+        }
+
         /// <summary>OTE1:= and OTE2:= change only the bits that are one in TEMM.</summary>
         /// <param name="code">The code.</param>
         /// <param name="ote">The own trap enable register in the table.</param>

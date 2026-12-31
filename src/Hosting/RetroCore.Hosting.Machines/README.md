@@ -2,7 +2,7 @@
 
 Runtime implementations of the host-integration contracts defined in
 `RetroCore.Hosting.Abstractions`. Glue code shared by the console,
-SDL2, and Avalonia runners — everything that doesn't need UI-framework
+SDL3, and Avalonia runners — everything that doesn't need UI-framework
 specifics but is too concrete to live in a zero-dep abstractions package.
 
 ## What's in here
@@ -69,8 +69,8 @@ specifics but is too concrete to live in a zero-dep abstractions package.
   messages (MIDI 1.0 rules); `Audio/WinMmMidiOutputs` sends them through the
   Windows MIDI service (winmm; other systems have none); `Audio/AudioInputRing`
   carries the recorded samples from the device's thread to the machine's; each
-  host supplies its recording devices (`IHostAudioInputs`: PortAudio in the
-  desktop app, SDL in retrocore-cli). `Audio/HostAudioScript` reads and writes
+  host supplies its recording devices (`IHostAudioInputs`: SDL3 in the
+  desktop app and in retrocore-cli). `Audio/HostAudioScript` reads and writes
   the `audio.midi.out` / `audio.input` lines of a machine's startup script.
 - `Console/SharedSerialServerScript` — the shared serial server's settings as the
   `console.mux` lines of a machine's startup script: read, checked, and written

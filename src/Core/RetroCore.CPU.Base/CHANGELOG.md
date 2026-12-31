@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Break points on a physical address and for one program: `CpuBase.PhysicalFetchAddressMask`,
   `TryTranslateFetchForDebugger`, `DebuggerProgramKinds` and `TryGetDebuggerProgram`. A CPU with address translation
   overrides them. They are asked only while such a break point is set.
+- `CpuBase.TryGetStackPointer`: where the stack is now, for a debugger that must tell one call of a subroutine from
+  another. The default is that the CPU has none that grows down.
+- `CpuBase.PassBreakpointHere`: the next run does not stop at the breakpoint the program already stands at.
 - Stops on a register being read or written: `RegisterWatch.Access`. A CPU that overrides
   `RegisterUseBit` and calls `ReportRegisterUse` has them; it is asked only while such a stop is
   set (`RegisterUseWanted`).

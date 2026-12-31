@@ -355,6 +355,21 @@ connected TCP/pipe/socket client simultaneously.
 (new/removed on `SetInstructionBreakpoints`), `output` (routed from
 `ICpuTracer.Trace` pipeline).
 
+An event that a request causes is sent after the answer to that request.
+
+**The program that runs the machine** sets `session.MachineHost` to an
+`IDapMachineHost`. A request is then worked out while the machine stands
+between two slices, and a stop or a step holds the machine or lets it run.
+`EmulationEngine` does this by itself.
+
+**Steps:** `next` in front of a call runs the subroutine to its end, and
+`stepOut` runs until the subroutine has returned. Both end in the frame they
+began in, also when a subroutine calls itself. With source lines in the
+symbols, `next` and `stepIn` go to another line; `granularity: "instruction"`
+makes them one instruction. A step while the machine runs is refused.
+
+**Launch:** the program is loaded at `launch` and starts at `configurationDone`.
+
 ---
 
 ## 10. Reverse requests

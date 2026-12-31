@@ -690,6 +690,43 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// The instruction begins on one page and goes on in the next, which is not in memory. P is the instruction, wherever the page border lies in it, and it
+        /// is run again from its first byte when the page is there.
+        /// </summary>
+        /// <param name="onFirstPage">
+        /// The number of bytes on the first page.
+        /// </param>
+        /// <param name="program">
+        /// The instruction. It copies 5 to the word at B + 28.
+        /// </param>
+        [TestCase(1u, new byte[] { 0x1A, 0x05, 0x47 })]                                     // W MOVE $5,b.28, before the first operand
+        [TestCase(2u, new byte[] { 0x1A, 0x05, 0x47 })]                                     // before the second operand
+        [TestCase(3u, new byte[] { 0x1A, 0x05, 0xC4, 0x00, 0x00, 0x2E, 0x1C })]             // in the address of the second operand
+        [TestCase(2u, new byte[] { 0x1A, 0xCE, 0x00, 0x05, 0x47 })]                         // in the first operand, a halfword
+        [TestCase(4u, new byte[] { 0x1A, 0xCE, 0x00, 0x05, 0x47 })]
+        public void InstructionThatGoesOnOnAMissingPage_IsRunFromItsFirstByte(uint onFirstPage, byte[] program)
+        {
+            uint offset = 0x800 - onFirstPage;
+            CpuND500UC cpu = ActivatedStart(program, mapProgramPage: true, out Nd3022Model nd3022, out ArrayMicroMemory mem,
+                programOffset: offset, mapSecondPage: false);
+            mem.Write(CtxBase + 8, 4, 0x2E00);                  // B
+
+            RunToIdle(cpu);
+
+            ushort[] m = nd3022.Nd100Memory;
+            Assert.That(m[MsgBase + 14], Is.EqualTo((ushort)0x26), "46B, page fault");
+            Assert.That(((uint)m[MsgBase + 10] << 16) | m[MsgBase + 11], Is.EqualTo(ProgramLa + offset), "P to start again at");
+            mem.Write(IndexPage * 2048 + (ProgLaPage + 1) * 2, 2, SecondPhysPage);
+            m[MsgBase + 2] = 1;
+            m[MsgBase + 6] = 0x15;                              // 25B, continue
+            nd3022.Activate(MsgBase);
+            cpu.Regs.S2 = 1u << 5;
+            RunToIdle(cpu);
+            Assert.That(mem.Read(0x2E1C, 4), Is.EqualTo(5u));
+            Assert.That(cpu.Regs.P, Is.EqualTo(ProgramLa + offset + (uint)program.Length), "the 00 after it");
+        }
+
+        /// <summary>
         /// A return to a page that is not looked up yet, and to one that is not in memory: SINTRAN brings it in and the process goes
         /// on. RET has changed B and L when the page is missed, so it must not be run again: P is the place it returns to.
         /// </summary>

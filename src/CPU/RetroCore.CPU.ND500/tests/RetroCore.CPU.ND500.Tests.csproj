@@ -17,6 +17,8 @@
   <ItemGroup>
     <Using Include="NUnit.Framework" />
     <PackageReference Include="Newtonsoft.Json" />
+    <!-- Puts files on a Norsk Data disk, for the tests that compile and link under SINTRAN. -->
+    <PackageReference Include="RetroIO.Storage.Ndfs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\Machines\NorskData\RetroCore.Machines.ND100\src\RetroCore.Machines.ND100.csproj" />

@@ -1,8 +1,13 @@
 //
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
+//
+// Ported from MAME:
+//   https://github.com/mamedev/mame/blob/master/src/devices/machine/mc68901.cpp
+//   license:BSD-3-Clause, copyright-holders:Curt Coder, AJR
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
 //
 
 namespace RetroCore.Chips.Motorola.MFP.MC68901

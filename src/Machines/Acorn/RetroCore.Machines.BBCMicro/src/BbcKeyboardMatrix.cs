@@ -388,6 +388,7 @@ namespace RetroCore.Machines.BBCMicro
                 .Key("SPACE", 5, 3.5, 8, print: string.Empty)
                 .Paint("#B94F39", "f0 f1 f2 f3 f4 f5 f6 f7 f8 f9")
                 .Paint("#3C3629", "← → ↑ ↓ COPY")
+                .Look(new KeyboardLook("#D8D4C9", KeyLettering.Engraved) { PanelColor = "#594D47", ZeroWithStroke = true })
                 .Build();
         }
 

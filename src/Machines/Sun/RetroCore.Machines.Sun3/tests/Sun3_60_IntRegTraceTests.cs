@@ -134,7 +134,7 @@ namespace RetroCore.Machines.Sun3.Tests
                 // Inject "root\n" as Sun keyboard SCANCODES (not ASCII).
                 // Each keystroke is a press-byte (scancode) followed by a
                 // release-byte (scancode | 0x80). Mirror of what the real
-                // SDL2 host path produces via SunKeyboardMapper.MapHostKeyToSun.
+                // SDL3 host path produces via SunKeyboardMapper.MapHostKeyToSun.
                 // ASCII injection (what the previous version did) produces
                 // garbage scancodes that put the kernel keyboard driver into
                 // an error retry loop hammering bell/click commands.

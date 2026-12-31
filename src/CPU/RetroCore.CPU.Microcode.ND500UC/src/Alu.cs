@@ -138,8 +138,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     0 => 0u,                                // CRY,ZRO
                     1 => 1u,                                // CRY,ONE
                     3 => state.MCry ? 1u : 0u,              // CRY,MISTAT
-                    _ => throw new NotImplementedException(
-                        $"CRY,STAT (main-status carry) at CS {Convert.ToString(address, 8)}B: main status is not modeled yet"),
+                    _ => throw NotBuilt.At("CRY,STAT (main-status carry) at CS ", address, ": main status is not modeled yet"),
                 };
 
                 // Second addend per function (subtractions add the complement).
@@ -151,8 +150,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     FnAPlusB => b & mask,
                     FnAPlusA => a & mask,
                     FnAArith => 0u,                         // A (+ carry = A+1)
-                    _ => throw new NotImplementedException(
-                        $"ALU arithmetic function {Convert.ToString(fn, 8)}B at CS {Convert.ToString(address, 8)}B not implemented yet"),
+                    _ => throw NotBuilt.Code("ALU arithmetic function ", fn, " at CS ", address, " not implemented yet"),
                 };
 
                 ulong sum = (ulong)x + y + carryIn;
@@ -186,8 +184,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     FnAndCb => a & ~b,
                     FnAnd => a & b,
                     FnAdir => a,
-                    _ => throw new NotImplementedException(
-                        $"ALU logic function {Convert.ToString(fn, 8)}B at CS {Convert.ToString(address, 8)}B not implemented yet"),
+                    _ => throw NotBuilt.Code("ALU logic function ", fn, " at CS ", address, " not implemented yet"),
                 };
                 // Width-mask the logic result like the arithmetic branch already
                 // does (result = sum & mask). INFERRED for logic, pinned by the

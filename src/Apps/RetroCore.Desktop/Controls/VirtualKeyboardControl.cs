@@ -39,8 +39,16 @@ namespace RetroCore.Desktop.Controls
     /// </remarks>
     public sealed class VirtualKeyboardControl : UserControl
     {
+        // Device pixels per key-unit. Keys with print on their front need room for it.
+        private const double PlainKeyUnit = 46.0;
+        private const double FrontPrintKeyUnit = 56.0;
+
         /// <summary>Device pixels per key-unit.</summary>
-        private const double KeyUnit = 42.0;
+        private double KeyUnit = PlainKeyUnit;
+
+        // The look of the keyboard shown, or null when it is not known.
+        private KeyboardLook? _look;
+        private bool _hasFrontPrint;
 
         /// <summary>Inset in pixels between a key's grid cell and its drawn button.</summary>
         private const double KeyInset = 3.0;
@@ -72,6 +80,9 @@ namespace RetroCore.Desktop.Controls
 
         // The round tops, which change colour together with their key.
         private readonly Dictionary<Button, Path> _tops = new Dictionary<Button, Path>();
+
+        // The moulded caps, which change colour as a whole.
+        private readonly Dictionary<Button, KeyCap> _caps = new Dictionary<Button, KeyCap>();
 
         /// <summary>
         /// Makes an empty keyboard.
@@ -154,7 +165,10 @@ namespace RetroCore.Desktop.Controls
             _keyTips.Clear();
             _ledVisuals.Clear();
             _tops.Clear();
-
+            _caps.Clear();
+            _look = layout.Look;
+            _hasFrontPrint = _look != null && HasFrontPrint(layout);
+            KeyUnit = _hasFrontPrint ? FrontPrintKeyUnit : PlainKeyUnit;
             Canvas canvas = new Canvas();
             double maxX = 0;
             double maxY = 0;
@@ -235,10 +249,13 @@ namespace RetroCore.Desktop.Controls
 
             canvas.Width = maxX;
             canvas.Height = maxY;
-            Content = new Border { Padding = new Thickness(6), Child = canvas };
+            double margin = _look != null ? KeyboardCase.Margin : PlateMargin;
+            if (_look != null) KeyboardCase.Draw(canvas, layout, _look, KeyUnit, new Size(maxX, maxY));
+            Content = new Border { Padding = new Thickness(margin), CornerRadius = new CornerRadius(_look != null ? 10 : 6), Child = canvas };
+            LayPlate((Border)Content, layout);
 
-            NaturalWidth = maxX + 12.0;     // + border padding (6 each side)
-            NaturalHeight = maxY + 12.0;
+            NaturalWidth = maxX + (2 * margin);
+            NaturalHeight = maxY + (2 * margin);
         }
 
         /// <summary>The keyboard's natural pixel width at 1:1 scale (for sizing the host window).</summary>
@@ -314,12 +331,23 @@ namespace RetroCore.Desktop.Controls
             };
 
             Geometry outline = KeyShapes.Cap(width, height, key.Shape, KeyUnit);
-            Path cap = new Path { Data = outline, Stroke = CapEdgeBrush, StrokeThickness = 1 };
-            cap.Classes.Add(CapClass);
-            cap[!Shape.FillProperty] = button[!TemplatedControl.BackgroundProperty];
-            face.Children.Add(cap);
-
             Rect area = KeyShapes.PrintArea(width, height, key.Shape, KeyUnit);
+            Rect front = default;
+            if (_look != null && key.Shape?.TopColor == null)
+            {
+                Thickness slopes = SlopesOf(_look, height);
+                _caps[button] = new KeyCap(face, key, width, height, KeyUnit, slopes);
+                if (_hasFrontPrint) front = new Rect(area.Left + slopes.Left, area.Bottom - slopes.Bottom, area.Width - slopes.Left - slopes.Right, slopes.Bottom - 1);
+                area = area.Deflate(slopes);
+            }
+            else
+            {
+                Path cap = new Path { Data = outline, Stroke = CapEdgeBrush, StrokeThickness = 1 };
+                cap.Classes.Add(CapClass);
+                cap[!Shape.FillProperty] = button[!TemplatedControl.BackgroundProperty];
+                face.Children.Add(cap);
+            }
+
             if (key.Shape?.TopColor != null)
             {
                 area = AddRoundTop(face, button, key.Shape, area);
@@ -335,7 +363,7 @@ namespace RetroCore.Desktop.Controls
 
             // AboveKey / BelowKey legends are drawn OUTSIDE the keycap (in the
             // row gaps) by SetLayout; the layout skips them.
-            KeyPrintLayout prints = new KeyPrintLayout(key, area, lamp, new Typeface(FontFamily));
+            KeyPrintLayout prints = new KeyPrintLayout(key, area, front, lamp, _look, FontFamily);
             for (int i = 0; i < prints.Prints.Count; i++)
             {
                 AddPrint(face, button, prints.Prints[i]);
@@ -419,9 +447,10 @@ namespace RetroCore.Desktop.Controls
                 TextBlock text = new TextBlock
                 {
                     Text = print.Text,
-                    FontFamily = FontFamily,   // the font it was measured with
+                    FontFamily = print.Face.FontFamily,   // the font it was measured with
+                    FontWeight = print.Face.Weight,
                     FontSize = print.Size,
-                    TextAlignment = TextAlignment.Center,
+                    TextAlignment = print.AtLeft ? TextAlignment.Left : TextAlignment.Center,
                     LineHeight = KeyPrintLayout.Print.LineHeight(print.Size),
                     ClipToBounds = false,   // the lines are close together; letters with a tail reach below the block
                 };
@@ -438,7 +467,26 @@ namespace RetroCore.Desktop.Controls
             Canvas.SetLeft(drawn, print.Origin.X);
             Canvas.SetTop(drawn, print.Origin.Y);
             face.Children.Add(drawn);
+            if (print.HasStroke)
+            {
+                Rect ink = print.Ink;
+                Path stroke = new Path
+                {
+                    Data = new LineGeometry(ink.BottomLeft, ink.TopRight),
+                    StrokeThickness = System.Math.Max(0.9, print.Size / 14),
+                    IsHitTestVisible = false,
+                };
+                stroke.Classes.Add(StrokeClass);
+                if (own != null) stroke.Stroke = own;
+                else stroke[!Shape.StrokeProperty] = button[!TemplatedControl.ForegroundProperty];
+                face.Children.Add(stroke);
+            }
         }
+
+        /// <summary>
+        /// The style class of the stroke through a zero.
+        /// </summary>
+        internal const string StrokeClass = "keystroke";
 
         // Draws the round top of a key and returns the part of it that print fits on.
         private Rect AddRoundTop(Canvas face, Button button, KeyShape shape, Rect area)
@@ -463,8 +511,69 @@ namespace RetroCore.Desktop.Controls
         internal const string CapClass = "keycap";
         private const string VeilClass = "keyveil";
 
-        // A thin dark edge, so that keys of one colour stand apart.
-        private static readonly IBrush CapEdgeBrush = new SolidColorBrush(Color.FromArgb(0x60, 0, 0, 0));
+        // A crisp dark edge, so that keys of one colour stand apart (as RetroTerm draws its keyboards).
+        private static readonly IBrush CapEdgeBrush = new SolidColorBrush(Color.FromRgb(0x30, 0x30, 0x30));
+
+        // Room between the outermost keys and the edge of the plate.
+        private const double PlateMargin = 10.0;
+
+        // The plate behind keys that have colours of their own: light, so that dark keys stand out too.
+        private static readonly IBrush LightPlateBrush = new SolidColorBrush(Color.FromRgb(0xF1, 0xEF, 0xEA));
+
+        // The ZX Spectrum prints white and coloured words beside its keys, which need a dark plate.
+        private static readonly IBrush DarkPlateBrush = new SolidColorBrush(Color.FromRgb(0x1C, 0x1C, 0x1E));
+
+        // A keyboard whose keys follow the window theme lies on the window itself.
+        private void LayPlate(Border plate, KeyboardLayout layout)
+        {
+            bool coloured = false;
+            bool printBesideKeys = false;
+            for (int s = 0; s < layout.Sections.Count; s++)
+            {
+                IReadOnlyList<KeyDefinition> keys = layout.Sections[s].Keys;
+                for (int k = 0; k < keys.Count; k++)
+                {
+                    if (keys[k].ColorKey != null && keys[k].ColorKey!.StartsWith('#')) coloured = true;
+                    for (int i = 0; i < keys[k].Legends.Count; i++)
+                    {
+                        LegendPosition position = keys[k].Legends[i].Position;
+                        if (position == LegendPosition.AboveKey || position == LegendPosition.BelowKey) printBesideKeys = true;
+                    }
+                }
+            }
+            ClearValue(ForegroundProperty);
+            if (_look != null)
+            {
+                plate.Background = new SolidColorBrush(Color.Parse(_look.CaseColor));
+                Foreground = PrintOn(new SolidColorBrush(Color.Parse(_look.LampStripColor ?? _look.PanelColor ?? _look.CaseColor)));
+                return;
+            }
+            if (!coloured) return;
+            plate.Background = printBesideKeys ? DarkPlateBrush : LightPlateBrush;
+            // Print beside the keys, such as the names of lamps, has to be read on the plate.
+            Foreground = printBesideKeys ? LightPrintBrush : DarkPrintBrush;
+        }
+
+        // How much of a moulded key's sides is seen from above; most of its front, and little of its back.
+        private Thickness SlopesOf(KeyboardLook look, double height)
+        {
+            if (look.CapStyle == KeyCapStyle.Flat) return new Thickness(1.5, 1, 1.5, System.Math.Min(3.5, height * 0.1));
+            double front = _hasFrontPrint ? 16 : 9;
+            return new Thickness(5, 1.5, 6, System.Math.Min(front, height * 0.32));
+        }
+
+        private static bool HasFrontPrint(KeyboardLayout layout)
+        {
+            for (int s = 0; s < layout.Sections.Count; s++)
+            {
+                IReadOnlyList<KeyDefinition> keys = layout.Sections[s].Keys;
+                for (int k = 0; k < keys.Count; k++)
+                {
+                    for (int i = 0; i < keys[k].Legends.Count; i++) if (KeyPrintLayout.IsFrontPrint(keys[k].Legends[i])) return true;
+                }
+            }
+            return false;
+        }
 
         private static readonly FuncControlTemplate<Button> s_keyTemplate = new FuncControlTemplate<Button>(BuildKeyTemplate);
 
@@ -517,6 +626,9 @@ namespace RetroCore.Desktop.Controls
         /// <summary>BBC-style red function keycap.</summary>
         private static readonly IBrush FunctionKeyBrush = new SolidColorBrush(Color.FromRgb(0xC2, 0x33, 0x2B));
 
+        // A key that is not on the photograph of the real keyboard.
+        private static readonly IBrush UnknownKeyBrush = new SolidColorBrush(Color.FromRgb(0x4A, 0x4A, 0x4C));
+
         /// <summary>Dark BREAK / system keycap.</summary>
         private static readonly IBrush BreakKeyBrush = new SolidColorBrush(Color.FromRgb(0x14, 0x14, 0x14));
 
@@ -544,7 +656,8 @@ namespace RetroCore.Desktop.Controls
         /// <param name="key">The key definition (its <see cref="KeyDefinition.ColorKey"/> drives the colour).</param>
         private void RestoreBaseBackground(Button button, KeyDefinition? key)
         {
-            IBrush? bg = BaseBackgroundFor(key);
+            // In a case of its own colour, a key without one (it is not on the photograph) is dark grey.
+            IBrush? bg = BaseBackgroundFor(key) ?? (_look != null ? UnknownKeyBrush : null);
             if (bg != null)
             {
                 SetCapColour(button, bg);
@@ -569,6 +682,7 @@ namespace RetroCore.Desktop.Controls
             button.Background = colour;
             button.Foreground = PrintOn(colour);
             if (_tops.TryGetValue(button, out Path? top)) top.Fill = colour;
+            if (_caps.TryGetValue(button, out KeyCap? cap)) cap.Paint(((ISolidColorBrush)colour).Color);
         }
 
         // Dark print on a light key, light print on a dark one.
@@ -635,9 +749,22 @@ namespace RetroCore.Desktop.Controls
                 TextWrapping = TextWrapping.NoWrap,
                 Width = capWidth + (Overhang * 2.0),
             };
-            double narrowing = KeyPrintLayout.NarrowingFor(legend.Text, FontHeight, new Typeface(FontFamily), capWidth + KeyInset - 2);
+            double narrowing = KeyPrintLayout.NarrowingFor(legend.Text, FontHeight, new Typeface(FontFamily, FontStyle.Normal, _look != null && _look.Lettering == KeyLettering.PlainBold ? FontWeight.SemiBold : FontWeight.Normal), capWidth + KeyInset - 2);
             if (narrowing < 1) text.RenderTransform = new ScaleTransform(narrowing, 1);
             if (own != null) text.Foreground = own;
+            if (_look != null && _look.Lettering == KeyLettering.PlainBold) text.FontWeight = FontWeight.SemiBold;
+            if (legend.ColorArgb == 0xFF000000)
+            {
+                // Black print stands in a white field.
+                text.Background = Brushes.White;
+                text.Padding = new Thickness(2, 0);
+                text.Width = double.NaN;
+                text.Measure(Size.Infinity);
+                Canvas.SetLeft(text, capLeft + ((capWidth - text.DesiredSize.Width) / 2));
+                Canvas.SetTop(text, y - 1);
+                canvas.Children.Add(text);
+                return y + LineHeight;
+            }
 
             Canvas.SetLeft(text, capLeft - Overhang);
             Canvas.SetTop(text, y);

@@ -1,8 +1,13 @@
 //
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND BSD-3-Clause
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
+//
+// The structure follows MAME:
+//   https://github.com/mamedev/mame/blob/master/src/devices/bus/nscsi/tape.cpp
+//   license:BSD-3-Clause, copyright-holders:Mietek Bak
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
 //
 
 /*

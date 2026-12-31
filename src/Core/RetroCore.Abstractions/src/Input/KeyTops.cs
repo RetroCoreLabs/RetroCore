@@ -24,6 +24,7 @@ namespace RetroCore.Abstractions.Input
     {
         private readonly KeyboardLayout _source;
         private readonly List<Entry> _entries = new List<Entry>();
+        private KeyboardLook? _look;
 
         /// <summary>
         /// Starts from a finished layout.
@@ -201,6 +202,55 @@ namespace RetroCore.Abstractions.Input
         }
 
         /// <summary>
+        /// Prints a text on the front side of a key.
+        /// </summary>
+        /// <param name="name">
+        /// The key's name.
+        /// </param>
+        /// <param name="text">
+        /// The text; a line break starts a new line.
+        /// </param>
+        /// <param name="colour">
+        /// The colour of the print as 0xAARRGGBB, or 0 for that of the other print on the key.
+        /// </param>
+        /// <returns>
+        /// This object.
+        /// </returns>
+        /// <exception cref="ArgumentException">
+        /// No key has that name.
+        /// </exception>
+        public KeyTops Front(string name, string text, uint colour = 0)
+        {
+            for (int i = 0; i < _entries.Count; i++)
+            {
+                KeyDefinition key = _entries[i].Key;
+                if (NameOf(key) != name) continue;
+                List<KeyLegend> legends = new List<KeyLegend>(key.Legends)
+                {
+                    new KeyLegend(text, LegendPosition.Front, style: LegendStyle.Small, colorArgb: colour),
+                };
+                _entries[i].Key = WithLegends(key, legends);
+                return this;
+            }
+            throw new ArgumentException("no key '" + name + "' on keyboard " + _source.Id, nameof(name));
+        }
+
+        /// <summary>
+        /// Sets the look of the case, the caps and the lettering.
+        /// </summary>
+        /// <param name="look">
+        /// The look.
+        /// </param>
+        /// <returns>
+        /// This object.
+        /// </returns>
+        public KeyTops Look(KeyboardLook look)
+        {
+            _look = look;
+            return this;
+        }
+
+        /// <summary>
         /// Makes the changed layout.
         /// </summary>
         /// <param name="onlyPlaced">
@@ -223,7 +273,7 @@ namespace RetroCore.Abstractions.Input
                 KeyboardSection old = _source.Sections[s];
                 sections[s] = new KeyboardSection(old.Name, old.OriginRow, old.OriginColumn, keys.ToArray());
             }
-            return new KeyboardLayout(_source.Id, _source.DisplayName, sections, _source.Indicators);
+            return new KeyboardLayout(_source.Id, _source.DisplayName, sections, _source.Indicators, _look ?? _source.Look);
         }
 
         private void Place(Entry entry, double row, double column, double width, double height,
@@ -255,6 +305,10 @@ namespace RetroCore.Abstractions.Input
                 key.LatchModifier, legends, key.Outputs, key.MatrixRow, key.MatrixColumn, lamp ?? key.Indicator, key.Id,
                 key.PcKeys, shape ?? key.Shape);
         }
+
+        private static KeyDefinition WithLegends(KeyDefinition key, IReadOnlyList<KeyLegend> legends) =>
+            new KeyDefinition(key.Row, key.Column, key.Width, key.Height, key.Category, key.RenderMode, key.ColorKey,
+                key.LatchModifier, legends, key.Outputs, key.MatrixRow, key.MatrixColumn, key.Indicator, key.Id, key.PcKeys, key.Shape);
 
         private sealed class Entry
         {

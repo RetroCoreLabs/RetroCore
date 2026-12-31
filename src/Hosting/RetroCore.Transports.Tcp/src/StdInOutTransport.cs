@@ -25,7 +25,7 @@ namespace RetroCore.Transports.Tcp
     /// <para>Intended for the Cli overlay's <c>console.show</c> mode and
     /// for unit-style smoke tests of console wiring. Not suitable when the
     /// host process owns stdin for its own REPL (the Cli host's normal
-    /// mode) — those hosts should use a Sdl2 / Avalonia renderer instead.
+    /// mode) — those hosts should use a Sdl3 / Avalonia renderer instead.
     /// </para>
     ///
     /// <para><b>Encoding.</b> Bytes are interpreted as UTF-8 for the

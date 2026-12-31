@@ -382,17 +382,18 @@ namespace RetroCore.CPU.Microcode.ND500UC
         // the second - the trap force, the walker, a restart, or the word
         // itself re-running. Same tool the OracleRunner has had all along,
         // which is how a mis-dispatch is normally spotted in one glance.
-        private readonly ushort[] _csRing = new ushort[512];
-        private readonly uint[] _csRingP = new uint[512];
-        private int _csRingCount;
+        private const int CsRingSize = 512;                // a power of two
+        private readonly ushort[] _csRing = new ushort[CsRingSize];
+        private readonly uint[] _csRingP = new uint[CsRingSize];
+        private long _csRingCount;         // passes the 32-bit limit in a quarter of an hour
 
         /// <summary>The last executed microword addresses, oldest first (at
         /// most 512). Diagnostic only - nothing in the engine reads it.</summary>
         public ushort[] CsRing()
         {
-            int n = _csRingCount < _csRing.Length ? _csRingCount : _csRing.Length;
+            int n = (int)Math.Min(_csRingCount, _csRing.Length);
             ushort[] outp = new ushort[n];
-            int start = _csRingCount - n;
+            long start = _csRingCount - n;
             for (int i = 0; i < n; i++)
             {
                 outp[i] = _csRing[(start + i) % _csRing.Length];
@@ -608,9 +609,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
         // ── FABRICATED A-BUS SOURCES: per-source attribution (plan item 0.2, 2026-09-28) ──
         // These A,XD,* sources do not read a modelled register. Some answer a constant 0
-        // (INDXC#0-3, IZPA/DZPA, the AD,* routes), one is a latch that is read but never
-        // written (PSTAT), and one is SYNTHESISED with a value the manuals do not document
-        // (MISTAT bit 15, whose own comment says "EXPERIMENT, NOT A PINNED FACT").
+        // (INDXC#0-3, IZPA/DZPA, the AD,* routes), and one is a latch that is read but never
+        // written (PSTAT).
         //
         // Regs.ExternalSourceReads already counted some of them, but it is ONE number shared
         // across real and fabricated sources, so it cannot answer "did anything consult a
@@ -627,17 +627,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
         private const int FabIndxc3 = 4;
         internal const int FabIzpa = 5;
         internal const int FabDzpa = 6;
-        internal const int FabMistat = 7;
-        internal const int FabAdNpc = 8;
-        internal const int FabAdPc = 9;
-        internal const int FabAdIlc = 10;
-        private const int FabCount = 11;
+        internal const int FabAdNpc = 7;
+        internal const int FabAdPc = 8;
+        internal const int FabAdIlc = 9;
+        private const int FabCount = 10;
 
         /// <summary>Names of the fabricated A-bus sources, indexed by the <c>Fab*</c> constants.</summary>
         private static readonly string[] FabNames =
         {
             "PSTAT", "INDXC#0", "INDXC#1", "INDXC#2", "INDXC#3",
-            "IZPA", "DZPA", "MISTAT", "AD,NPC", "AD,PC", "AD,ILC",
+            "IZPA", "DZPA", "AD,NPC", "AD,PC", "AD,ILC",
         };
 
         private readonly int[] _fabReadCount = new int[FabCount];
@@ -710,40 +709,52 @@ namespace RetroCore.CPU.Microcode.ND500UC
             return sb.ToString();
         }
 
+        // Copies the addresses of the last "count" microwords, oldest first.
+        private void TakePath(ref MicrowordPath path, int count)
+        {
+            int n = (int)Math.Min(_csRingCount, count);
+            path.Count = n;
+            Span<ushort> to = path.Address;
+            for (int i = 0; i < n; i++)
+            {
+                to[i] = _csRing[(_csRingCount - n + i) % _csRing.Length];
+            }
+        }
+
         /// <summary>The last executed microwords paired with the P register as
         /// it stood at each - diagnostic only. Answers "which word moved P".</summary>
         public string CsPTail(int count)
         {
-            int n = _csRingCount < _csRing.Length ? _csRingCount : _csRing.Length;
-            int start = _csRingCount - n;
+            int n = (int)Math.Min(_csRingCount, _csRing.Length);
+            long start = _csRingCount - n;
             int from = n > count ? n - count : 0;
             var sb = new System.Text.StringBuilder();
             for (int i = from; i < n; i++)
             {
-                int slot = (start + i) % _csRing.Length;
+                int slot = (int)((start + i) % _csRing.Length);
                 sb.Append(Convert.ToString(_csRing[slot], 8)).Append('/')
                   .Append(_csRingP[slot].ToString("X8")).Append(' ');
             }
             return sb.ToString();
         }
 
-        private readonly System.Collections.Generic.List<string> _faultTrail = new System.Collections.Generic.List<string>();
+        private readonly TraceRing<FaultRow> _faultTrail = new TraceRing<FaultRow>(64);
 
         /// <summary>The recorded MM faults (see RaiseMmFault) - diagnostic only.</summary>
         public System.Collections.Generic.IReadOnlyList<string> FaultTrail => _faultTrail;
 
         internal readonly System.Collections.Generic.List<string> _trapTrail = new System.Collections.Generic.List<string>();
 
-        internal readonly System.Collections.Generic.List<string> _pTrail = new System.Collections.Generic.List<string>();
+        internal readonly TraceRing<ProgramCounterMove> _pTrail = new TraceRing<ProgramCounterMove>(48);
 
         private uint _lastSampledP;
-        private readonly System.Collections.Generic.List<string> _pChanges = new System.Collections.Generic.List<string>();
+        private readonly TraceRing<ProgramCounterChange> _pChanges = new TraceRing<ProgramCounterChange>(400);
 
         /// <summary>Every change of the P register with the microword in flight
         /// when it was observed - diagnostic only.</summary>
         public System.Collections.Generic.IReadOnlyList<string> PChanges => _pChanges;
 
-        private readonly System.Collections.Generic.List<string> _ctxPTrail = new System.Collections.Generic.List<string>();
+        private readonly TraceRing<ContextRow> _ctxPTrail = new TraceRing<ContextRow>(1200);
 
         /// <summary>Every context save/load of the P slot (010330B/010363B save,
         /// 010337B/010423B load) and every visit to the two restart selectors
@@ -819,7 +830,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// cell. Diagnostic only.</summary>
         public System.Collections.Generic.IReadOnlyList<string> CapTrail => _capTrail;
 
-        private readonly System.Collections.Generic.List<string> _callRestartTrail = new System.Collections.Generic.List<string>();
+        private readonly TraceRing<CallRestartRow> _callRestartTrail = new TraceRing<CallRestartRow>(64);
 
         /// <summary>Every visit to the TSB walk's CALL-restart decision
         /// (012334B-012337B, 011370B) and to the CALL's own AM#37 := 0 word
@@ -851,7 +862,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// not have bit 15" with the two numbers that decide it, instead of inference.
         /// Capped at 64 - see the filtering note at the recording site.
         /// </summary>
-        private readonly System.Collections.Generic.List<string> _capGateTrail = new System.Collections.Generic.List<string>();
+        private readonly TraceRing<CapabilityGateRow> _capGateTrail = new TraceRing<CapabilityGateRow>(64);
 
         /// <summary>See <see cref="_capGateTrail"/>.</summary>
         public System.Collections.Generic.IReadOnlyList<string> CapGateTrail => _capGateTrail;
@@ -1350,7 +1361,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <summary>Every CALL return-address write (002345B) taken with P still
         /// on the re-parse anchor - i.e. the count operand was never consumed and
         /// L is one byte short. Rare by construction.</summary>
-        private readonly System.Collections.Generic.List<string> _retAddrTrail = new System.Collections.Generic.List<string>();
+        private readonly TraceRing<ReturnAddressRow> _retAddrTrail = new TraceRing<ReturnAddressRow>(64);
 
         /// <summary>See <see cref="_retAddrTrail"/>.</summary>
         public System.Collections.Generic.IReadOnlyList<string> RetAddrTrail => _retAddrTrail;
@@ -1535,19 +1546,19 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // last one, and a boot produces hundreds of ordinary demand-paging
             // faults before it (the swapper's own TSB walk maps every page it
             // touches). Keeping the first 64 hid exactly the one worth seeing.
-            if (_faultTrail.Count >= 64)
-            {
-                _faultTrail.RemoveAt(0);
-            }
-            {
-                _faultTrail.Add(
-                    $"{(channel.IsInstructionSide ? "IMM" : "DMM")} LADDR=0x{channel.LAddr:X8} "
-                    + $"CSEG=0x{channel.Cseg:X} DOMR=0x{channel.Domr:X} ADOM=0x{channel.Adom:X} "
-                    + $"PROCC=0x{channel.Procc:X} STS=0x{channel.Sts:X} "
-                    + $"CS={Convert.ToString(State.Mpc, 8)}B P=0x{Prefetch.InstructionStart:X8} "
-                    + $"opcode={Convert.ToString(Prefetch.Opcode, 8)}B B=0x{Regs.B:X8}"
-                    + $" path=[{CsTail(24)}]");
-            }
+            ref FaultRow row = ref _faultTrail.Next();
+            row.InstructionSide = channel.IsInstructionSide;
+            row.LogicalAddress = channel.LAddr;
+            row.Cseg = channel.Cseg;
+            row.Domr = channel.Domr;
+            row.Adom = channel.Adom;
+            row.Procc = channel.Procc;
+            row.Status = channel.Sts;
+            row.Address = (ushort)State.Mpc;
+            row.Instruction = Prefetch.InstructionStart;
+            row.Opcode = Prefetch.Opcode;
+            row.B = Regs.B;
+            TakePath(ref row.Path, 24);
         }
 
         /// <summary>Records a write inside the watched range in <see cref="WatchLog"/>.</summary>
@@ -1591,25 +1602,26 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         private void NoteStep()
         {
-            _csRing[_csRingCount % _csRing.Length] = (ushort)State.Mpc;
-            _csRingP[_csRingCount % _csRing.Length] = Regs.P;
+            int place = (int)(_csRingCount & (CsRingSize - 1));
+            _csRing[place] = (ushort)State.Mpc;
+            _csRingP[place] = Regs.P;
             _csRingCount++;
             // Every CHANGE of P, with the microword that was running when it
             // happened - a ring, so the last changes survive a whole boot.
             if (Regs.P != _lastSampledP)
             {
-                if (_pChanges.Count >= 400)
-                {
-                    _pChanges.RemoveAt(0);
-                }
-                _pChanges.Add($"P 0x{_lastSampledP:X8} -> 0x{Regs.P:X8} (seen entering CS {Convert.ToString(State.Mpc, 8)}B)");
+                _pChanges.Next() = new ProgramCounterChange { From = _lastSampledP, To = Regs.P, Address = (ushort)State.Mpc };
                 // Same change, interleaved into the traced process's own trail
                 // (off unless Prefetch.UserTrailProcess is set). cpu-stat's
                 // `entd` at 0x0800453A lands back in the CALLER instead of
                 // falling through to 0x0800453B, and only the microword that
                 // moved P can say which of the two PRF,PCONT paths did it.
-                Prefetch.UserNote(
-                    $"      P 0x{_lastSampledP:X8} -> 0x{Regs.P:X8} at CS {Convert.ToString(State.Mpc, 8)}B");
+                if (Prefetch.UserTrailWanted)
+                {
+                    Prefetch.UserNote(
+                        $"      P 0x{_lastSampledP:X8} -> 0x{Regs.P:X8} at CS {Convert.ToString(State.Mpc, 8)}B");
+                }
+
                 _lastSampledP = Regs.P;
             }
 
@@ -1629,6 +1641,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // `b:= $0x8000E2C` builds B in segment 0. This names the cursor and
             // the words at every step so the OUT side and the BACK side can be
             // lined up against each other.
+            if (!Prefetch.UserTrailWanted)
+            {
+                return;
+            }
+
             int monWord = State.Mpc;
             if (monWord == 0x114C || monWord == 0x114D || monWord == 0x114E
                 || monWord == 0x1150 || monWord == 0x1152 || monWord == 0x1153
@@ -1641,6 +1658,24 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     + $"AL#20=0x{Regs.Al[16]:X8} AM#20=0x{Regs.Am[16]:X8} "
                     + $"DP=0x{Regs.Dp:X8} DP2=0x{Regs.Dp2:X8} AM#12=0x{Regs.Am[10]:X8}");
             }
+        }
+
+        // The microwords that NoteCapabilityGate, NoteWord and NoteWordAfterSwitch write a row for. One look in this table says for all other words
+        // that there is nothing to do. An address that is added in one of them goes here too.
+        private static readonly bool[] s_watched = Watched(
+            0x4EE, 0x4EB,
+            0x10D8, 0x10F3, 0x10DF, 0x1113, 0x123C, 0x123E, 0x10F5, 0x1115, 0x10E4, 0x1364, 0x1362, 0x132C, 0x132E, 0x1335, 0x14AA,
+            0x14DC, 0x14DD, 0x14DE, 0x14DF, 0x12F8, 0x4E6, 0x4E5, 0x12B);
+
+        private static bool[] Watched(params ReadOnlySpan<ushort> addresses)
+        {
+            bool[] table = new bool[ControlStore.WordCount];
+            for (int i = 0; i < addresses.Length; i++)
+            {
+                table[addresses[i]] = true;
+            }
+
+            return table;
         }
 
         /// <summary>
@@ -1728,23 +1763,31 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // so logging it dumps the WHOLE 29-slot block as SINTRAN wrote
                 // it - which is the only way to tell a zero in memory apart
                 // from a load that never applied it.
-                if (_ctxPTrail.Count >= 1200)
+                ref ContextRow row = ref _ctxPTrail.Next();
+                row.Address = (ushort)address;
+                row.P = Regs.P;
+                row.B = Regs.B;
+                row.SavedP = Regs.Sp;
+                row.Am36 = Regs.Am[30];
+                row.Am37 = Regs.Am[31];
+                row.Am20 = Regs.Am[16];
+                row.Am22 = Regs.Am[18];
+                row.Al23 = Regs.Al[19];
+                row.Am23 = Regs.Am[19];
+                row.Am25 = Regs.Am[21];
+                row.Instruction = Prefetch.InstructionStart;
+                row.Tick = TickCount;
+                // The SAVE entry gets its path too: 010330B is reached both
+                // from the ND-100 command handlers and from the process-switch
+                // compare (011473B/011474B, AM#10 vs AM#22). Which one commands
+                // the save that captures a mid-instruction P decides whether
+                // the engine is being preempted somewhere the real machine
+                // would not be.
+                row.HasPath = address == 0x10D8;
+                if (row.HasPath)
                 {
-                    _ctxPTrail.RemoveAt(0);
+                    TakePath(ref row.Path, 40);
                 }
-                _ctxPTrail.Add(
-                    $"CS {Convert.ToString(address, 8)}B: P=0x{Regs.P:X8} B=0x{Regs.B:X8} SP=0x{Regs.Sp:X8} "
-                    + $"AM#36=0x{Regs.Am[30]:X8} AM#37=0x{Regs.Am[31]:X8} "
-                    + $"AM#20=0x{Regs.Am[16]:X8} AM#22=0x{Regs.Am[18]:X8} "
-                    + $"AL#23={Regs.Al[19]} AM#23=0x{Regs.Am[19]:X8} AM#25=0x{Regs.Am[21]:X8} "
-                    + $"instr=0x{Prefetch.InstructionStart:X8} tick={TickCount}"
-                    // The SAVE entry gets its path too: 010330B is reached both
-                    // from the ND-100 command handlers and from the process-switch
-                    // compare (011473B/011474B, AM#10 vs AM#22). Which one commands
-                    // the save that captures a mid-instruction P decides whether
-                    // the engine is being preempted somewhere the real machine
-                    // would not be.
-                    + (address == 0x10D8 ? $" path=[{CsTail(40)}]" : ""));
             }
 
             // ── CAPABILITY-ADDRESS TRAIL (see the _capTrail declaration for the full
@@ -1802,15 +1845,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // The interesting lookup is the LAST one, so keep the tail.
             if (address == 0x14AA)
             {
-                if (_capGateTrail.Count >= 64)
+                _capGateTrail.Next() = new CapabilityGateRow
                 {
-                    _capGateTrail.RemoveAt(0);
-                }
-                _capGateTrail.Add(
-                    $"CS 012252B: capAddr(AM#31)=0x{Regs.Am[25]:X8} cap(AM#34)=0x{Regs.Am[28]:X4} "
-                    + $"bit15={((Regs.Am[28] & 0x8000) != 0 ? "SET" : "clear")} "
-                    + $"capBase(AM#35)=0x{Regs.Am[29]:X8} ilc=0x{Regs.IlcLatch:X8} "
-                    + $"IDOMR=0x{Regs.Imm.Domr:X2} P=0x{Regs.P:X8} tick={TickCount}");
+                    CapabilityAddress = Regs.Am[25],
+                    Capability = Regs.Am[28],
+                    CapabilityBase = Regs.Am[29],
+                    Ilc = Regs.IlcLatch,
+                    Domr = Regs.Imm.Domr,
+                    P = Regs.P,
+                    Tick = TickCount,
+                };
             }
         }
 
@@ -1825,15 +1869,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 && (address == 0x14DC || address == 0x14DD || address == 0x14DE
                     || address == 0x14DF || address == 0x12F8 || address == 0x04E6))
             {
-                if (_callRestartTrail.Count >= 64)
-                {
-                    _callRestartTrail.RemoveAt(0);
-                }
                 // AM#37 is octal 37 = index 31; AM#36 is octal 36 = index 30.
-                _callRestartTrail.Add(
-                    $"CS {Convert.ToString(address, 8)}B: AM#37=0x{Regs.Am[31]:X8} "
-                    + $"AM#36=0x{Regs.Am[30]:X8} P=0x{Regs.P:X8} "
-                    + $"instr=0x{Prefetch.InstructionStart:X8} tick={TickCount}");
+                _callRestartTrail.Next() = new CallRestartRow
+                {
+                    Address = (ushort)address,
+                    Am37 = Regs.Am[31],
+                    Am36 = Regs.Am[30],
+                    P = Regs.P,
+                    Instruction = Prefetch.InstructionStart,
+                    Tick = TickCount,
+                };
             }
 
             // ── 002345B = 0x4E5 `ALU,ADIR A,P D,L COND,ENTER NEXT SET PRF,START`
@@ -1874,15 +1919,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // exactly on the failing call.
             if (!_trailsFrozen && address == 0x4E5)
             {
-                if (_retAddrTrail.Count >= 64)
-                {
-                    _retAddrTrail.RemoveAt(0);
-                }
-                bool shortByOne = Regs.P == Prefetch.ReparseAnchorForDiag;
-                _retAddrTrail.Add(
-                    $"L:=P at 002345B: P=0x{Regs.P:X8} anchor=0x{Prefetch.ReparseAnchorForDiag:X8} "
-                    + (shortByOne ? "SHORT-BY-ONE " : "ok ")
-                    + $"[{Prefetch.ReparseDiag}] tick={TickCount}");
+                _retAddrTrail.Next() = new ReturnAddressRow { P = Regs.P, Reparse = Prefetch.ReparseNow, Tick = TickCount };
             }
 
             // ── THE ILLEGAL ENTRY, 000453B = 0x12B (2026-08-22). Every undefined

@@ -1,6 +1,6 @@
 # retrocore-cli
 
-> See [`src/machine-run.md`](../../machine-run.md) for the full inventory of machine-launch entry points, and the `src/Makefile` for `make sdl2` / `make sdl2-<id>` shortcuts.
+> See [`src/machine-run.md`](../../machine-run.md) for the full inventory of machine-launch entry points, and the `src/Makefile` for `make sdl3` / `make sdl3-<id>` shortcuts.
 
 retrocore-cli is RetroCore without the desktop windows: the same machines, the same home and
 settings folders and the same commands as the desktop app (`retrocore`), in one SDL3 window with
@@ -429,7 +429,7 @@ steps (scopes, `.mcp.json`, `/mcp` verification) are in
 ## Font
 
 The command line in the window is drawn with letters inside the program: the font of the Tandberg
-TDV 2200 terminal, 8 x 16 dots (`Sdl2TextPainter` in `RetroCore.UI.Sdl2`). No font file and no
+TDV 2200 terminal, 8 x 16 dots (`Sdl3TextPainter` in `RetroCore.UI.Sdl3`). No font file and no
 other library is needed. `--font` is still accepted, so old scripts work, and has no effect.
 
 ## What it takes from the computer
@@ -445,11 +445,11 @@ retrocore-cli is one file. A publish for a system (`dotnet publish -c Release -r
 
 ## How it is built
 
-- `RetroCore.UI.Sdl2` draws the command line with SDL3 (the project keeps its old name) and the letters of `RetroCore.Chips.Terminal`; the Cli framework takes no
+- `RetroCore.UI.Sdl3` draws the command line with SDL3 and the letters of `RetroCore.Chips.Terminal`; the Cli framework takes no
   other SDL binding.
-- `Sdl2OverlayState` splits the keyboard: F12 toggles, printable input comes from
+- `Sdl3OverlayState` splits the keyboard: F12 toggles, printable input comes from
   `SDL_EVENT_TEXT_INPUT`, navigation keys from `SDL_EVENT_KEY_DOWN`.
-- `Sdl2ScrollbackSink` routes `ICommandOutputSink` writes into a tagged `ScrollbackBuffer` so
+- `Sdl3ScrollbackSink` routes `ICommandOutputSink` writes into a tagged `ScrollbackBuffer` so
   the text can be coloured by source (command output, user echo, error, trace).
 - `CliIntegrationBootstrap.Create` wires the whole Cli stack (registry, dispatcher, session,
   catalogue, script host, built-ins) in one call; the desktop app uses the same call.

@@ -182,7 +182,7 @@ arguments from `IRunnerServiceCollection`. Commonly available services:
 |-------------------------------|-------------------------------------------------|
 | `IMachineSession`             | Cli host bootstrap                              |
 | `IMachineCatalogue`           | Cli host bootstrap                              |
-| `IDisplaySurface`             | Host (SDL2 / Avalonia) or `NullDisplaySurface`  |
+| `IDisplaySurface`             | Host (SDL3 / Avalonia) or `NullDisplaySurface`  |
 | `ICommandOutputSink`          | Host                                            |
 | `IMachineAttachmentInfo`      | Cli host bootstrap (per-attach)                 |
 | `ILogBridge`                  | Optional, when host supplies one                |

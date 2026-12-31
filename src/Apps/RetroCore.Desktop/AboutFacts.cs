@@ -34,6 +34,9 @@ namespace RetroCore.Desktop
         /// <summary>The credit for the code the 68000 family processor is based on.</summary>
         private const string MusashiCredit = "68000 family processor based on Musashi, © 1998-2001 Karl Stenerud (MIT licence)";
 
+        /// <summary>The credit for the chips and SCSI devices ported from MAME, and where the licences are.</summary>
+        private const string OthersCredit = "SCSI and several chips based on MAME (BSD-3-Clause licence); all notices: Help, Licences";
+
         /// <summary>
         /// Resolves a human-readable version string from the entry assembly.
         /// </summary>
@@ -77,6 +80,7 @@ namespace RetroCore.Desktop
                 + "Runtime " + System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription + "\n"
                 + Copyright + "\n"
                 + MusashiCredit + "\n"
+                + OthersCredit + "\n"
                 + ProjectUrl;
         }
     }

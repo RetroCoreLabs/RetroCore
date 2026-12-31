@@ -254,15 +254,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
         /// <summary>
         /// INT (000250B/000251B) and INTR (000253B/000254B), F and D forms,
-        /// against Math.Truncate and round-half-away-from-zero. The exact-.5
-        /// inputs are PRINTED, not asserted against a truth: the hardware's
-        /// rounding at .5 is not established (half-away is what the engine
-        /// implements, marked [I] in FloatUnit.IntrDouble).
+        /// against Math.Truncate and round-half-away-from-zero, which is what the circuit does (FloatConverter).
         /// </summary>
         [Test]
         public void HostMath_Int_Intr()
         {
-            double[] xs = { 0.0, 1.0, 2.4, 2.6, -2.4, -2.6, 1234.75, -0.3, 1e6 + 0.5 - 0.5 };
+            double[] xs = { 0.0, 1.0, 2.4, 2.6, -2.4, -2.6, 1234.75, -0.3, 1e6 + 0.5 - 0.5, 0.5, 1.5, 2.5, -0.5, -2.5 };
             for (int i = 0; i < xs.Length; i++)
             {
                 double x = xs[i];
@@ -278,14 +275,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 AssertClose(di, tInt, DoubleRelTol, $"D int({x})");
                 AssertClose(fr, tIntr, FloatRelTol, $"F intr({x})");
                 AssertClose(dr, tIntr, DoubleRelTol, $"D intr({x})");
-            }
-
-            // Exact halves: recorded, not asserted (see the summary).
-            double[] halves = { 0.5, 1.5, 2.5, -0.5, -2.5 };
-            for (int i = 0; i < halves.Length; i++)
-            {
-                double x = halves[i];
-                TestContext.Out.WriteLine($"[I] intr({x}): F={RunFe(FIntr, 2, x, false)} D={RunFe(DIntr, 4, x, true)} (engine: half-away-from-zero; hardware mode NOT established)");
             }
         }
 

@@ -287,6 +287,7 @@ namespace RetroCore.Machines.C128
         private readonly Mos6510CpuPort _cpuPort;   // the 8502 $00/$01 on-chip port
         private readonly C128ProcessorPortWindow _cpuPortWindow;   // that port for the 8502, RAM for the Z80
         private bool _capsLockKeyDown;              // the CAPS LOCK key (8502 port bit 6 reads 0 while down)
+        private bool _capsLockHeld;
         private readonly MOS8722 _mmu;
         private readonly MOS6569 _vic;      // 40-column primary display
         private readonly MOS8563 _vdc;      // 80-column secondary display
@@ -1336,6 +1337,12 @@ namespace RetroCore.Machines.C128
                     // character — drop that spurious Ctrl from the matrix immediately.
                     _keyboard.ForceKeyUp(HostKey.LeftCtrl);
                     break;
+                case HostKey.CapsLock:
+                    // The key stays down until it is pressed again. A PC repeats a key that is held;
+                    // only the first of these is a press.
+                    if (!_capsLockHeld) CapsLockKeyDown = !CapsLockKeyDown;
+                    _capsLockHeld = true;
+                    break;
                 default:
                     _keyboard.KeyDown(key);
                     break;
@@ -1354,6 +1361,11 @@ namespace RetroCore.Machines.C128
             if (key == HostKey.PageUp)
             {
                 _restoreKey.Release();
+                return;
+            }
+            if (key == HostKey.CapsLock)
+            {
+                _capsLockHeld = false;
                 return;
             }
 

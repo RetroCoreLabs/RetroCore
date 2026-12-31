@@ -35,7 +35,7 @@ namespace RetroCore.Desktop.Controls
     /// through <see cref="SubmitText"/> and are routed by the engine to the machine's matrix or latch
     /// input. Char-producing keys are suppressed on the key path while text input is enabled (the
     /// <see cref="InputModeState"/> toggle) so the same keystroke is not delivered twice — the same
-    /// single host-level guard the SDL2 host uses.
+    /// single host-level guard the SDL3 host uses.
     /// </remarks>
     public sealed class EmulatorDisplayControl : MachineScreenControl
     {
@@ -45,7 +45,7 @@ namespace RetroCore.Desktop.Controls
         /// <summary>Machine-console surface, when the attached machine has no framebuffer of its own.</summary>
         private ConsoleAutoAttach? _console;
 
-        /// <summary>Console lines scrolled per wheel notch — matches the SDL2 host.</summary>
+        /// <summary>Console lines scrolled per wheel notch — matches the SDL3 host.</summary>
         private const int WheelLinesPerNotch = 3;
 
         /// <summary>The engine the typed keys go to: <see cref="MachineScreenControl.Engine"/>, or an emulated terminal's.</summary>
@@ -200,7 +200,7 @@ namespace RetroCore.Desktop.Controls
         public bool SubmitKeyDown(Key key, bool shift, bool ctrlOrAlt, PhysicalKey physical = PhysicalKey.None)
         {
             // Shift + PageUp / PageDown / End scrolls the console history rather than reaching the
-            // machine — the same binding the SDL2 host uses. Only while a console renderer is
+            // machine — the same binding the SDL3 host uses. Only while a console renderer is
             // attached; a machine showing its own framebuffer has no scrollback to move.
             ConsoleAutoAttach? console = _console;
             if (shift && console != null && console.HasConsole)

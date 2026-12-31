@@ -17,15 +17,15 @@ namespace RetroCore.Machines.Sun4m.Tests
 {
     /// <summary>
     /// Diagnostic test that does NOT just check VRAM bytes — it walks the
-    /// full chain a real SDL2 host has to traverse to actually display
+    /// full chain a real SDL3 host has to traverse to actually display
     /// pixels:
     /// <list type="number">
     ///   <item><description>boot reaches the OBP banner (serial captured)</description></item>
     ///   <item><description>cgthree's <c>VideoEnabled</c> is still true (S4 register not zeroed)</description></item>
     ///   <item><description>VRAM has more than 0 non-zero bytes (OpenBIOS painted)</description></item>
     ///   <item><description>CMAP got reprogrammed away from the grayscale default (OpenBIOS set real colours)</description></item>
-    ///   <item><description><c>Tick()</c> has fired at least once (frame counter advanced) — the SDL2 host gates rendering on <c>HasNewFrame</c>, which is set by <c>Tick</c></description></item>
-    ///   <item><description><c>GetDisplayBuffer()</c> returns an ARGB buffer with non-black pixels — what SDL2 actually reads</description></item>
+    ///   <item><description><c>Tick()</c> has fired at least once (frame counter advanced) — the SDL3 host gates rendering on <c>HasNewFrame</c>, which is set by <c>Tick</c></description></item>
+    ///   <item><description><c>GetDisplayBuffer()</c> returns an ARGB buffer with non-black pixels — what SDL3 actually reads</description></item>
     /// </list>
     /// Each step is asserted separately so a failure pinpoints WHICH link
     /// of the chain is broken. The serial port output is dumped in the
@@ -70,7 +70,7 @@ namespace RetroCore.Machines.Sun4m.Tests
             };
 
             // Grab the cgthree via the IGraphicsMachine interface — the same
-            // way the SDL2 host obtains it.
+            // way the SDL3 host obtains it.
             IDisplayChip display = ((IGraphicsMachine)machine).Display;
             SunCgThree? cg3 = display as SunCgThree;
             Assert.That(cg3, Is.Not.Null, "Sun4mMachine.Display must be SunCgThree");
@@ -258,7 +258,7 @@ namespace RetroCore.Machines.Sun4m.Tests
             TestContext.Out.WriteLine(
                 $"[display-diag] CurrentFPS: {statsAfterBoot.CurrentFPS}");
 
-            // ── Step 6: host framebuffer (what SDL2 reads) ─────────────
+            // ── Step 6: host framebuffer (what SDL3 reads) ─────────────
             uint[]? hostBuf = cg3.GetDisplayBuffer();
             int hostNonBlack = 0;
             uint firstNonBlackARGB = 0;
@@ -293,7 +293,7 @@ namespace RetroCore.Machines.Sun4m.Tests
                 "cgthree.Tick() must fire at least once during boot. If FrameCount stays 0, the chip " +
                 "isn't being scheduled — Sun4mMachine forgot to call RegisterDeviceByFrequency(cgthree, ...).");
             Assert.That(hostNonBlack, Is.GreaterThan(0),
-                "GetDisplayBuffer() (what SDL2 reads) must have non-black pixels. If 0 but VRAM has " +
+                "GetDisplayBuffer() (what SDL3 reads) must have non-black pixels. If 0 but VRAM has " +
                 "non-zero bytes: the CMAP entries at the painted VRAM indices map to black colour " +
                 "(R=G=B=0). Check that OpenBIOS programmed sensible CMAP entries.");
             // A non-zero count passes on one stray pixel; the saved and measured frame does not.

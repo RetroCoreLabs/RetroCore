@@ -1,8 +1,13 @@
 //
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
+//
+// The characters are from MAME:
+//   https://github.com/mamedev/mame/blob/master/src/mame/trs/gime.cpp
+//   license:BSD-3-Clause, copyright-holders:Nathan Woods
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
 //
 
 namespace RetroCore.Machines.Coco.Chips

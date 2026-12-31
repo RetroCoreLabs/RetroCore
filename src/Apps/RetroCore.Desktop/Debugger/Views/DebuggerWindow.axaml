@@ -126,6 +126,7 @@
                     <TextBlock Text="{Binding Session.StopReason}" Foreground="{DynamicResource SecondaryTextBrush}" />
                     <TextBlock Text="{Binding Session.Location}" Foreground="{DynamicResource PrimaryTextBrush}" FontFamily="Consolas,Menlo,monospace" />
                     <TextBlock Text="{Binding Session.ProcessName}" Foreground="{DynamicResource SecondaryTextBrush}" />
+                    <TextBlock Text="{Binding Session.StepMessage}" Foreground="{DynamicResource PrimaryTextBrush}" />
                 </StackPanel>
                 <TextBlock Grid.Column="2" Text="Source debugging · Fluent Dark" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
             </Grid>

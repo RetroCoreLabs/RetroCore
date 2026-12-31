@@ -18,7 +18,7 @@ namespace RetroCore.Hosting
     /// the control keys and Ctrl chords never produce a character, so they must be translated
     /// here or they are dropped entirely — which is exactly why typing into such a machine
     /// appeared to do nothing.</para>
-    /// <para>Lifted out of the SDL2 host so every UI shares one translation table.</para>
+    /// <para>Lifted out of the SDL3 host so every UI shares one translation table.</para>
     /// </remarks>
     public static class ConsoleKeyBytes
     {

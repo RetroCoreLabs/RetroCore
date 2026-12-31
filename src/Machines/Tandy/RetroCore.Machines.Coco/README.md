@@ -66,7 +66,7 @@ none is in the repository. (`bas14` in the table above is not one of the names t
 | `coco3.rom` (Super Extended Color BASIC) | `system` | 32,768 | `7233c6c429f3ce1c7392f28a933e0b6f` | `e0d82953fb6fd03768604933df1ce8bc51fc427d` | the same archive | not known |
 | `disk11.rom` (Disk Extended Color BASIC 1.1; `fd502.rom` is the same bytes) | `disk` | 8,192 | `8cab28f4b7311b8df63c07bb3b59bfd5` | `10bdc5aa2d7d7f205f67b47b19003a4bd89defd1` | the same archive | not known |
 | `disk10.rom` (Disk Extended Color BASIC 1.0) | `disk` | 8,192 | `a64b3ef9efcc066b18d35b134068d1cc` | `04115be3f97952b9d9310b52f806d04f80b40d03` | the same archive | not known |
-| `hdblba.rom` (HDB-DOS for the Glenside IDE disk) | `disk` | 8,192 | `3274c1e66c8bb45bd271bba269a9418c` | `ddc7c1fff07c6cbe95e747ebb7839db5c4e6105f` | <https://github.com/n6il/eou_ide>, named in `RetroCore.UI.Sdl2/start-coco3.bat`; the file in that repository has the same git blob hash | not known (none stated there) |
+| `hdblba.rom` (HDB-DOS for the Glenside IDE disk) | `disk` | 8,192 | `3274c1e66c8bb45bd271bba269a9418c` | `ddc7c1fff07c6cbe95e747ebb7839db5c4e6105f` | <https://github.com/n6il/eou_ide>, named in `RetroCore.UI.Sdl3/start-coco3.bat`; the file in that repository has the same git blob hash | not known (none stated there) |
 | `hdbdw3bc3.rom` (HDB-DOS for DriveWire on the Becker port, CoCo 3) | `disk`, given with `--rom:disk=` | 8,192 | `14a30960825fc8d7660e2895904cf345` | `19856bafdb5105ccfdb62a40a3cd0d991296b025` | built from the Toolshed sources, <https://github.com/nitros9project/toolshed> (`hdbdos/Makefile`, flags `-DDW -DLevel=2 -DBECKER`), as `tests/Coco3BeckerBootTests.cs` records; the Toolshed releases carry no ROM images | not known (no licence file in Toolshed) |
 | `hdbdw3bck.rom` (the same, CoCo 1 / 2) | `cart`, given with `--rom:cart=` | 8,192 | `ab60228a785940decd04cb77135448d3` | `50a225e25b0baa8861d42244a50c4aa2ba17992e` | built from the Toolshed sources (flags `-DDW -DLevel=1 -DBECKER`), as `tests/Coco2BeckerDiskBasicTests.cs` records | not known |
 
@@ -142,3 +142,10 @@ Joysticks: every model has controller ports `right` and `left` (right first, SEL
 ## Test reports
 
 Every long `[Explicit]` test of this package (a boot, an install, a ROM start-up) writes a Markdown report of its last run, passed or failed, to `RetroCoreTestReports\Coco\Reports\<test name>.md` in the computer's temporary folder, with its settings, steps, measurements, the reason it passed or failed, and links to its pictures (`Screenshots\` beside `Reports\`), recordings and logs. See [OS-Test-Reports.md](../../../docs/OS-Test-Reports.md).
+
+## License
+
+MIT License, as the [whole repository](https://github.com/RetroCoreLabs/RetroCore/blob/main/LICENSE).
+
+Parts of this package come from [MAME](https://github.com/mamedev/mame), each under its own licence: see
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).

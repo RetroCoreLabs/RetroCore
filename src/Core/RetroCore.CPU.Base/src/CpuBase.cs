@@ -526,6 +526,26 @@ namespace RetroCore.CPU.Base
         }
 
         /// <summary>
+        /// The stack pointer that calls and returns use now, for a CPU whose stack grows down.
+        /// </summary>
+        /// <remarks>
+        /// With it a debugger knows whether a subroutine has been left, however the program left it:
+        /// the stack pointer is then above the place of its return address. The default is a CPU
+        /// without such a stack.
+        /// </remarks>
+        /// <param name="address">
+        /// The stack pointer; 0 when there is none.
+        /// </param>
+        /// <returns>
+        /// True for a CPU with a stack that grows down.
+        /// </returns>
+        public virtual bool TryGetStackPointer(out uint address)
+        {
+            address = 0;
+            return false;
+        }
+
+        /// <summary>
         /// Where "step out" stops, from the return address the call list holds.
         /// </summary>
         /// <remarks>
@@ -1214,6 +1234,23 @@ namespace RetroCore.CPU.Base
             {
                 StopModeChanged?.Invoke(oldMode, StopMode.NONE, "");
             }
+        }
+
+        /// <summary>
+        /// Lets the instruction at <see cref="BreakpointAddress"/> run once although a breakpoint is there.
+        /// </summary>
+        /// <remarks>
+        /// For a debugger that lets the program go on from an address it has already shown the user, but did
+        /// not reach through the breakpoint: after a step, or a program counter that was changed. After a
+        /// stop on the breakpoint itself <see cref="ClearStopMode"/> does this.
+        /// </remarks>
+        public void PassBreakpointHere()
+        {
+            if (CpuRegisters == null) return;
+            _stoppedOnBreakpoint = false;
+            _breakpointStopPc = BreakpointAddress;
+            _resumingFromBreakpoint = true;
+            DebuggerNeedsChanged();
         }
 
         /// <summary>Record that the CPU is blocked on <paramref name="state"/>.</summary>

@@ -1,6 +1,6 @@
 @echo off
 REM ─────────────────────────────────────────────────────────────────────
-REM  Start the Apple I machine in the generic SDL2 graphics runner.
+REM  Start the Apple I machine in the generic SDL3 graphics runner.
 REM  ROM is embedded — no external file required.
 REM ─────────────────────────────────────────────────────────────────────
 

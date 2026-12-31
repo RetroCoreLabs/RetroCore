@@ -29,7 +29,7 @@ namespace RetroCore.Debugger.Dap.Server.Transport
     {
         private readonly Stream _input;
         private readonly Stream _output;
-        private readonly object _sendLock = new object();
+        private DapOutgoingQueue? _outgoing;
         private Thread? _readPump;
         private volatile bool _running;
         private bool _disposed;
@@ -54,6 +54,7 @@ namespace RetroCore.Debugger.Dap.Server.Transport
             if (_running) return;
             if (onRequest == null) throw new ArgumentNullException(nameof(onRequest));
             _running = true;
+            _outgoing = new DapOutgoingQueue(SendNow, "DapStdioServerTransport.Writer");
             DapServerRequestHandler handler = onRequest;
             _readPump = new Thread(() => ReadPumpLoop(handler))
             {
@@ -68,6 +69,7 @@ namespace RetroCore.Debugger.Dap.Server.Transport
         {
             if (!_running) return;
             _running = false;
+            _outgoing?.Close();
             StreamCloser.CloseWithoutWaiting(_input);
         }
 
@@ -84,16 +86,14 @@ namespace RetroCore.Debugger.Dap.Server.Transport
         private void Send(DapMessage message)
         {
             if (!_running) return;
-            byte[] body = DapMessageParser.Serialize(message);
-            lock (_sendLock)
-            {
-                try
-                {
-                    ContentLengthWriter.Write(_output, body);
-                    _output.Flush();
-                }
-                catch { /* swallow */ }
-            }
+            _outgoing?.Add(message);
+        }
+
+        // On the queue's thread.
+        private void SendNow(DapMessage message)
+        {
+            ContentLengthWriter.Write(_output, DapMessageParser.Serialize(message));
+            _output.Flush();
         }
 
         private void ReadPumpLoop(DapServerRequestHandler onRequest)
@@ -109,7 +109,11 @@ namespace RetroCore.Debugger.Dap.Server.Transport
             }
             catch (IOException) { /* stdin closed */ }
             catch (ObjectDisposedException) { /* stream disposed */ }
-            catch { _running = false; }
+            catch
+            {
+                _running = false;
+                _outgoing?.Close();
+            }
         }
 
         /// <inheritdoc/>

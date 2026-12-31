@@ -4,6 +4,12 @@
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
+// The filter is ported, and changed since, from the SID of Old School Engine 2, Assets/Scripts/SID.cs:
+//   https://github.com/cadaver/oldschoolengine2
+//   Copyright (c) 2018-2024 Lasse Oorni, MIT licence
+// which has it from jsSID by Hermit (Mihaly Horvath), http://hermit.sidrip.com
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
+//
 
 using System;
 using RetroCore.Chips.Base;

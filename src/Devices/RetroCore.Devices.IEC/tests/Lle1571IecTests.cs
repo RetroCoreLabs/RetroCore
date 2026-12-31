@@ -2148,7 +2148,7 @@ namespace RetroCore.Devices.IEC.Tests
         // ── DIAGNOSTIC (Explicit): the LIVE 40-column CP/M 3.0 sign-on → REBOOT loop ──
 
         /// <summary>
-        /// Diagnostic (CP/M 40-column reboot, step 2): reproduce the LIVE Sdl2 symptom where CP/M 3.0
+        /// Diagnostic (CP/M 40-column reboot, step 2): reproduce the LIVE Sdl3 symptom where CP/M 3.0
         /// signs on to the VIC-IIe 40-column screen ("CP/M 3.0 On the Commodore 128 … / 40 column
         /// display"), a small counter ticks down in the lower-right corner, and the WHOLE C128 reboots
         /// (the 8502 re-enters its KERNAL reset at $FF3D/$E000), looping forever. Instruments the 8502

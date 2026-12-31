@@ -22,7 +22,7 @@ namespace RetroCore.Hosting.Machines.Config
         /// <summary>The RetroCore window app (<c>retrocore</c>).</summary>
         WindowApp,
 
-        /// <summary>retrocore-cli: one SDL2 window with the command line over the picture.</summary>
+        /// <summary>retrocore-cli: one SDL3 window with the command line over the picture.</summary>
         CommandLine,
     }
 

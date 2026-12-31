@@ -156,6 +156,24 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <returns>The signals for this code.</returns>
         public static OperandSpecifier Decode(byte addressCode)
         {
+            return s_table[addressCode];
+        }
+
+        private static readonly OperandSpecifier[] s_table = BuildTable();
+
+        private static OperandSpecifier[] BuildTable()
+        {
+            OperandSpecifier[] table = new OperandSpecifier[256];
+            for (int code = 0; code < table.Length; code++)
+            {
+                table[code] = Take((byte)code);
+            }
+
+            return table;
+        }
+
+        private static OperandSpecifier Take(byte addressCode)
+        {
             int low6 = addressCode & 0x3F;
             int y = addressCode & 3;
 

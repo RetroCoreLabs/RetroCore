@@ -267,7 +267,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// <summary>
         /// D LOOPD's decrement 002261B is a SINGLE EX,SUM, and D,AD#20 takes
         /// all 64 bits of the unit's result (5014 sheet 5), so the old least
-        /// half does not stay. INFERRED: a SINGLE sum gives zero there, so
+        /// half does not stay. A SINGLE function does not take that half of its operands, so
         /// (5.0 + 2^-30) - 1.0 gives 4.0 (see Arithmetic.SingleFloat). Item 98
         /// had the least half pass through from the XBL latch; the drawing
         /// refutes that.
