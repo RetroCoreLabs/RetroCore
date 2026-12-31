@@ -245,6 +245,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 return isRead;
             }
 
+            public void Unlock()
+            {
+            }
+
             public string Histogram()
             {
                 StringBuilder sb = new StringBuilder();

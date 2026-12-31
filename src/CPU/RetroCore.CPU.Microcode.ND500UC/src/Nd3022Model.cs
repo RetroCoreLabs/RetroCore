@@ -87,32 +87,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
     /// (codes 0-5) do NOT touch MAR.
     /// </para>
     /// <para>
-    /// <b>TAG 5 (reset activate) does NOT drop the interface lock here.</b> The carve
-    /// says STATUS bit 5 (5ILOCK) is set by the ND-100's LCON5 activate and dropped
-    /// only by the microcode's UNLOCK microorder or the ND-100 itself. The production
-    /// `NDBusND500IF.ProcessTagOut` clears InterfaceLocked on TAG 5, which contradicts
-    /// that carve.
-    /// </para>
-    /// <para>
-    /// <b>RESOLVED 2026-09-28 (plan item 3D.2): the two models diverge because the thing
-    /// that should do the work does nothing.</b> The engine swallows the <c>UNLOCK</c>
-    /// microorder (DSEL 1555B) as a no-op, so 5ILOCK is never dropped from the microcode
-    /// side at all - and with that gone, SOMETHING has to drop it or the interface stays
-    /// locked forever, which is exactly what the production card's TAG-5 clear is doing.
-    /// Neither model is simply wrong; they are two responses to the same absence.
-    /// </para>
-    /// <para>
-    /// Also corrected: "the normal mailbox exit 011421-011427 has NO UNLOCK" is not right.
-    /// TWO microwords carry UNLOCK - <c>007775</c> and <c>011404</c> - and <c>011404</c>
-    /// jumps to <c>011427</c>, i.e. straight INTO that exit. (The earlier reading came from
-    /// grepping for <c>D,UNLOCK</c>; the disassembly spells it as a bare <c>UNLOCK</c>
-    /// token with no <c>D,</c> prefix.)
-    /// </para>
-    /// <para>
-    /// <b>Fix order:</b> make <c>UNLOCK</c> drop the bit, then the production TAG-5 clear
-    /// becomes removable and both models agree with the carve. Counted for now
-    /// (<c>CpuND500UC.UnlockWriteCount</c>) because dropping the bit changes the production
-    /// boot path, which is env-gated and slow.
+    /// TAG 5 (reset activate) does not drop the interface lock. The lock (STATUS bit 5, 5ILOCK) is set when the ND-100 activates, and
+    /// cleared by the microcode's UNLOCK, a master clear or the ND-100 itself (3022 sheet 3, 18A). TAG 5 clears the activate flip-flop only (21F).
     /// </para>
     /// </remarks>
     public sealed class Nd3022Model : ITagOutSink
@@ -190,6 +166,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
             Mar = messageWordAddress & 0xFFFFFF;
             Status |= StatusLocked;     // LCON5 bit 2 = activate + lock (carve: ACT50)
             ActivatePending = true;
+        }
+
+        /// <inheritdoc/>
+        public void Unlock()
+        {
+            Status &= unchecked((ushort)~StatusLocked);
         }
 
         /// <inheritdoc/>

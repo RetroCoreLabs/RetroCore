@@ -306,6 +306,27 @@ namespace RetroCore.CPU.ND500.Tests
             Assert.That(nd500IF.isFinished, Is.True, "TERM5 re-affirms the pending completion");
         }
 
+        /// <summary>
+        /// The microprogram answers a terminate with UNLOCK (011404B). On the card that clears the flip-flop LOCKED and nothing else (3022
+        /// sheet 3, 18A), and gives no interrupt (sheet 4, 23G).
+        /// </summary>
+        [Test]
+        public void Unlock_FromTheMicroprogram_DropsOnlyTheLock()
+        {
+            BuildMessage((ushort)N5MicroFunction.ReadMicroVersion);
+            Act50(control: 0x0004);
+            Assert.That(nd500IF.isLocked, Is.True, "the answer to a message leaves the interface locked");
+            ushort before = nd500IF.MicrowordReadStatus();
+            int interrupts = nd500IF.InterruptBits;
+
+            adapter.Cpu.Regs.S2 = 1u << 6;
+            adapter.Cpu.Run(200);
+
+            Assert.That(adapter.Cpu.UnlockWriteCount, Is.EqualTo(1));
+            Assert.That(nd500IF.MicrowordReadStatus(), Is.EqualTo((ushort)(before & ~BIT5_5ILOCK)));
+            Assert.That(nd500IF.InterruptBits, Is.EqualTo(interrupts));
+        }
+
         [Test]
         public void Act50_WithoutIntEnable_Finishes_ButNoLevel12()
         {

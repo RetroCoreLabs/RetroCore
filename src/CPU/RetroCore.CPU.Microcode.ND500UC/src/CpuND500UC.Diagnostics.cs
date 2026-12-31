@@ -538,13 +538,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
         internal int _setLimFirstCs = -1;
 
         /// <summary>
-        /// How many times <c>UNLOCK</c> executed while the 3022 interface lock is not modelled.
+        /// How many times <c>UNLOCK</c> was executed.
         /// </summary>
-        /// <remarks>
-        /// Plan item 3D.2. Non-zero means the microcode asked to drop 5ILOCK and nothing happened,
-        /// which is why the production card clears the lock on TAG 5 instead and why the two 3022
-        /// models disagree. Two microwords carry it, <c>007775</c> and <c>011404</c>.
-        /// </remarks>
         public int UnlockWriteCount => _unlockWrites;
 
         /// <summary>Control-store address of the first <c>UNLOCK</c>, or -1.</summary>

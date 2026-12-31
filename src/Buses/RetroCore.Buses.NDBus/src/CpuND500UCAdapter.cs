@@ -56,11 +56,11 @@ using RetroCore.CPU.ND500; namespace RetroCore.Buses.NDBus
     /// be wrong twice over (clock stopped + MAR holding CS-load garbage). A
     /// MAR = 0 activate is also skipped (bare activate, same rule as the
     /// servicer's ProcessMailboxMessage).</para>
-    /// <para><b>What stays stubbed:</b> the UNLOCK microorder (DSEL 1555B) is a
-    /// counted no-op inside the engine and is NOT wired to the interface lock -
-    /// it lives on the terminate/power-fail microcode paths, which nothing
-    /// executes yet (the mailbox exit carries NO UNLOCK, test-pinned; the
-    /// ND-100-side TERM5/UNLC5 strobes drop the lock in practice). The 5015
+    /// <para><b>What stays stubbed</b></para>
+    /// <para>TERM5 does not raise the engine's
+    /// terminate line (STATUS register 2, bit 6): the card drops the lock itself,
+    /// so the terminate path of the microcode, which ends with UNLOCK, is not
+    /// started from the ND-100 (the mailbox exit carries NO UNLOCK). The 5015
     /// CS-load path (TAG-IN -> ND500ControlII) is not connected to the engine's
     /// control store either - the engine executes its own preloaded image.</para>
     /// <para><b>Memory.</b> The engine's <see cref="IMicroMemory"/> seam is
@@ -1157,6 +1157,12 @@ using RetroCore.CPU.ND500; namespace RetroCore.Buses.NDBus
                     return false;
                 }
             }
+        }
+
+        /// <inheritdoc/>
+        public void Unlock()
+        {
+            _iface.MicrowordUnlock();
         }
 
         /// <summary>Append one strobe to the opt-in trace (no-op when disabled).</summary>

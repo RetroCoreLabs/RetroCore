@@ -291,11 +291,20 @@ namespace RetroCore.Buses.NDBus
         /// <summary>
         /// TAG 5 reset-activate: drop the CONTROL activate condition ONLY (the
         /// 2026-08-11 carve - the interface lock is NOT touched; it drops via
-        /// TERM5/UNLC5 or the terminate/power-fail UNLOCK discrete).
+        /// TERM5/UNLC5 or <see cref="MicrowordUnlock"/>).
         /// </summary>
         internal void MicrowordResetActivate()
         {
             controlRegister &= ~ControlWordBits.ActivateND500Operation;
+        }
+
+        /// <summary>
+        /// The pulse UNLOCK from the ND-500: it clears the flip-flop LOCKED and nothing else (3022 sheet 3, 18A), and gives no interrupt
+        /// (sheet 4, 23G).
+        /// </summary>
+        internal void MicrowordUnlock()
+        {
+            ClearStatusBits(StatusRegisterBits.InterfaceLocked);
         }
 
         /// <summary>
