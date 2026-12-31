@@ -43,8 +43,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// flags now seeded both ways) and diverge zero; what remains gated is
     /// the WRONG-GOLDEN float class (F* tiny-operand flush, F COMP B30-shaped
     /// flags - see the Gate 1 dictionary). The functional-CPU discrepancies
-    /// pinned by the oracle probes (StatusClear / ByHArithWidthCarry /
-    /// ByHAbsUpperClear / Invc_WrapCarry / FComp / FAdd_Overflow) do NOT
+    /// pinned by the oracle probes (StatusClear / FComp /
+    /// FAdd_Overflow) do NOT
     /// surface here beyond those gated files because the corpus seeds clean
     /// architectural states.</para>
     /// </remarks>

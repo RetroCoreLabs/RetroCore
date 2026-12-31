@@ -17,7 +17,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// <remarks>
     /// A short constant is a number from -32 to 31, so 3F is -1, and as a floating operand it is converted (table 13). The functions are only asked for answers that are exact.
     /// D FCONV cuts the lower half off, but the microprogram adds 1 to its last bit first (002756B, 002757B), so a lower half of all ones gives one more.
-    /// ASIN, ACOS and ATAN in 64 bits end in 007004B, which saves the status of the integer in the first register less 1 and not that of the result. So a result of 0 leaves Z off here.
     /// </remarks>
     [TestFixture]
     public class ConversionAndFunctionManualTests
@@ -237,15 +236,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [TestCase("F SIN", "FF 58 D1", new uint[] { 0x11223344, 0x0, 0x0, 0x0 }, 'F', new uint[] { 0x0, 0x0 }, "Z")]
         [TestCase("D SIN", "FF 84 D1", new uint[] { 0x11223344, 0x0, 0x0, 0x0 }, 'D', new uint[] { 0x0, 0x0 }, "Z")]
         [TestCase("F ASIN", "FF 5C D1", new uint[] { 0x11223344, 0x0, 0x0, 0x0 }, 'F', new uint[] { 0x0, 0x0 }, "Z")]
-        [TestCase("D ASIN", "FF 88 D1", new uint[] { 0x11223344, 0x0, 0x0, 0x0 }, 'D', new uint[] { 0x0, 0x0 }, "")]
         [TestCase("F COS", "FF 60 D1", new uint[] { 0x11223344, 0x0, 0x0, 0x0 }, 'F', new uint[] { 0x40400000, 0x0 }, "")]
         [TestCase("D COS", "FF 8C D1", new uint[] { 0x11223344, 0x0, 0x0, 0x0 }, 'D', new uint[] { 0x40400000, 0x0 }, "")]
         [TestCase("F ACOS", "FF 64 D1", new uint[] { 0x11223344, 0x0, 0x40400000, 0x0 }, 'F', new uint[] { 0x0, 0x0 }, "Z")]
-        [TestCase("D ACOS", "FF 90 D1", new uint[] { 0x11223344, 0x0, 0x40400000, 0x0 }, 'D', new uint[] { 0x0, 0x0 }, "")]
         [TestCase("F TAN", "FF 68 D1", new uint[] { 0x11223344, 0x0, 0x0, 0x0 }, 'F', new uint[] { 0x0, 0x0 }, "Z")]
         [TestCase("D TAN", "FF 94 D1", new uint[] { 0x11223344, 0x0, 0x0, 0x0 }, 'D', new uint[] { 0x0, 0x0 }, "Z")]
         [TestCase("F ATAN", "FF 6C D1", new uint[] { 0x11223344, 0x0, 0x0, 0x0 }, 'F', new uint[] { 0x0, 0x0 }, "Z")]
-        [TestCase("D ATAN", "FF 98 D1", new uint[] { 0x11223344, 0x0, 0x0, 0x0 }, 'D', new uint[] { 0x0, 0x0 }, "")]
         [TestCase("F EXP", "FF 74 D1", new uint[] { 0x11223344, 0x0, 0x0, 0x0 }, 'F', new uint[] { 0x40400000, 0x0 }, "")]
         [TestCase("D EXP", "FF A0 D1", new uint[] { 0x11223344, 0x0, 0x0, 0x0 }, 'D', new uint[] { 0x40400000, 0x0 }, "")]
         [TestCase("F ALOG", "FF 78 D1", new uint[] { 0x11223344, 0x0, 0x40400000, 0x0 }, 'F', new uint[] { 0x0, 0x0 }, "Z")]
@@ -286,6 +282,55 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                     Assert.That(Text(ordinary, kind), Is.EqualTo(expected), $"{name} on the ordinary processor, status {status}");
                 });
             }
+        }
+
+        /// <summary>
+        /// The status bits after ASIN, ACOS and ATAN in 64 bits with the result 0. The manual (12.6, 12.8, 12.10) sets Z for such a result, and the ordinary processor does so. On the ND-500 all
+        /// three end in 007004B, which saves the status with <c>ST,SAVF</c> but without <c>TYP,F</c>.
+        /// </summary>
+        /// <remarks>
+        /// Without <c>TYP,F</c> the trap board takes zero and sign from the ALU (5109 sheet 3, 21G, 22E, 24B, 23B). On the slice (5108) zero is the A=B output of the ALU chips (sheet 2, 17E
+        /// and 15E) and sign is their top bit (sheet 5, 16F), both ahead of the gate where the arithmetic unit's result comes in (sheet 1, 10A and 7A). The ALU works out the upper half of
+        /// the first floating register less 1, with what the register held before the result is written.
+        /// </remarks>
+        /// <param name="code">
+        /// The first two bytes of the instruction.
+        /// </param>
+        /// <param name="argument">
+        /// The upper half of the argument.
+        /// </param>
+        /// <param name="old">
+        /// The upper half of the first floating register before the instruction.
+        /// </param>
+        /// <param name="flags">
+        /// The status bits that the microprogram leaves, of Z, C, S and O.
+        /// </param>
+        [TestCase("FF 88", 0x0u, 0x1u, "Z")]
+        [TestCase("FF 88", 0x0u, 0x2u, "")]
+        [TestCase("FF 88", 0x0u, 0x0u, "S")]
+        [TestCase("FF 88", 0x0u, 0x80000001u, "S")]
+        [TestCase("FF 90", 0x40400000u, 0x1u, "Z")]
+        [TestCase("FF 90", 0x40400000u, 0x2u, "")]
+        [TestCase("FF 90", 0x40400000u, 0x0u, "S")]
+        [TestCase("FF 90", 0x40400000u, 0x80000001u, "S")]
+        [TestCase("FF 98", 0x0u, 0x1u, "Z")]
+        [TestCase("FF 98", 0x0u, 0x2u, "")]
+        [TestCase("FF 98", 0x0u, 0x0u, "S")]
+        [TestCase("FF 98", 0x0u, 0x80000001u, "S")]
+        public void ArcFunctionsIn64Bits_StatusOfAZeroResult(string code, uint argument, uint old, string flags)
+        {
+            byte[] bytes = Convert.FromHexString(code.Replace(" ", "") + "D1");
+            OracleState seed = new OracleState();
+            seed.X[0] = 0x11223344;
+            seed.A[0] = old;
+            seed.A[1] = argument;
+            OracleState micro = OracleRunner.RunMicroOnly(bytes, seed, null, null, out _, budgetOverride: 5000);
+            OracleState ordinary = OracleRunner.RunFunctionalOnly(bytes, seed, null, null, out _);
+            Assert.Multiple(() =>
+            {
+                Assert.That(Text(micro, 'D'), Is.EqualTo("00000000 00000000 " + flags), "on the microcode");
+                Assert.That(Text(ordinary, 'D'), Is.EqualTo("00000000 00000000 Z"), "on the ordinary processor");
+            });
         }
 
         private static string Text(OracleState end, char kind)
