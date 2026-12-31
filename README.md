@@ -66,12 +66,17 @@ screen, sound, keyboard and joysticks. Some of what runs:
 
 | Machine | Runs |
 |---|---|
+| Amiga 4000/030 | Workbench 3.1, and Amiga Unix (System V Release 4) with its X desktop |
 | Commodore 128 | GEOS 128 and CP/M 3.0, besides its own BASIC and the C64 mode |
 | PC/AT 486 (CS4031 board) | PC-DOS, Windows 3.11, Windows 95, OS/2 Warp 3, Slackware Linux |
 | Sun-3 | SunOS 4.1.1 |
 | SPARCstation 2, IPX, 4, 5, 10, 20 and LX | SunOS 4.1.4 |
 | System/370 | MVS 3.8J, used from a 3270 terminal |
 | RISC-V | Debian 13, also with a desktop |
+
+<p align="center">
+  <img src="src/docs/images/readme/amiga-unix.gif" alt="Amiga Unix on the Amiga 4000/030: start, login, and the X desktop with a terminal, a clock, a calculator and a turning solid" width="640">
+</p>
 
 You keep several setups of one machine (its disks, cards and settings), and can export a setup or a whole machine
 to one file.
