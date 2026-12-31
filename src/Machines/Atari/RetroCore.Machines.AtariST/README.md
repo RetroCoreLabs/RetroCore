@@ -15,10 +15,10 @@ See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.
 |---|---|---|
 | CPU | MC68000 @ 8 MHz | via `RetroCore.CPU.MC68K` |
 | Video | Shifter | 3 modes selected by `$FF8260`: Low 320×200×16, Medium 640×200×4, High 640×400 mono; runtime switchable; per-mode pixel-aspect scaling; drawn along with the beam at 50, 60 or 71 Hz (`$FF820A`), video address counter at `$FF8205/07/09`. The borders are not shown |
-| Sound | YM2149 PSG | 3 tone channels + noise + hardware envelope; resistor-divider 3-voice mix, DC-blocking + asymmetric STF output filters, 250 kHz oversampled then anti-alias decimated |
+| Sound | YM2149 PSG | 3 tone channels + noise + hardware envelope, each sample the mean of the wave over its time; the three outputs tied together over one resistor and the two capacitors after them, as on Atari's circuit drawing of the Mega ST |
 | Timers / IRQ | MC68901 MFP | timers, GPIP, vectored interrupts |
 | Serial | 2 × MC6850 ACIA | keyboard (IKBD, 7812.5 baud) + MIDI (31250 baud), RS = A1 board decode |
-| Keyboard/mouse/joystick | IKBD (HD6301) | scancode keyboard, relative mouse, two digital joystick ports (every joystick mode of the ikbd protocol document) |
+| Keyboard/mouse/joystick | IKBD (HD6301) | scancode keyboard, mouse (relative, absolute and cursor key modes), two digital joystick ports, time-of-day clock: every command of Atari's "Intelligent Keyboard (ikbd) Protocol" (1985) except running a program loaded into the keyboard |
 | Floppy | WD1772 + custom DMA | drive A: (PSG port-A drive-select), `/INTRQ` → MFP GPIP5 |
 | Hard disk | ACSI (DMA) | EmuTOS mounts the partition as drive C: |
 | MMU / glue | ST memory-config gate array | `$FF8001` RAM sizing, $FF82xx Shifter, $FF8800 PSG |
@@ -28,7 +28,8 @@ See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.
 - **Boots to the GEM desktop** — EmuTOS (default) diskless, and original TOS 2.06 from a mounted floppy.
 - **All three display modes** + runtime resolution switching (GEM "change resolution").
 - **Mouse + joystick + keyboard** through the IKBD.
-- **Sound** — full YM2149 synthesis, aligned to the Hatari reference (no measured GPL data copied).
+- **Sound** — full YM2149 synthesis, written from Yamaha's YM2149 catalog, General Instrument's AY-3-8910 manual and
+  Atari's circuit drawing.
 - **Floppy drive A:** detection + boot, and **ACSI hard disk** (drive C:).
   A host puts `HardDisks/sdcard-acsi.img` (or the first `.img` there) in at power-on. What a program saves stays in the file.
   When another machine or program is writing to the file, drive C: is write-protected and the Storage window says so.
@@ -41,7 +42,8 @@ See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.
   (`$FF8A00-$FF8A3D`): full HOP/LOP/halftone/skew/FXSR/NFSR/endmask block copy
   ported from the Hatari reference, decoded on the bus (so TOS detects it) and
   wired to MFP GPIP3 (GPU-done) — **plus the RP5C15 real-time clock**
-  (`$FFFC21-$FFFC3F`), which EmuTOS reads at boot to set the GEMDOS date/time.
+  (`$FFFC21-$FFFC3F`), which EmuTOS reads at boot to set the GEMDOS date/time. Written from
+  Ricoh's data sheet: it starts with the time of the host, and a program can set it.
   2 MB default.
 - Capability interfaces: `IGraphicsMachine`, `IInputMachine`, `IPointerInputMachine`, `IAudioMachine`, `IConfigurableMachine`.
 - **Printer port** (2026-11-18): a Centronics printer on the ST and Mega ST, data on YM2149

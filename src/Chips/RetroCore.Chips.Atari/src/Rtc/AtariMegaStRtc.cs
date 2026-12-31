@@ -8,43 +8,42 @@
 using System;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Base;
+using RetroCore.Common;
 
 namespace RetroCore.Chips.Atari.Rtc
 {
-    /// <summary>Supplies the wall-clock time the RTC reports — injectable so tests can pin a fixed instant.</summary>
-    /// <returns>The current local date and time.</returns>
+    /// <summary>
+    /// Gives the time of the host computer.
+    /// </summary>
+    /// <returns>
+    /// The local date and time.
+    /// </returns>
     public delegate DateTime RtcTimeProvider();
 
     /// <summary>
-    /// Ricoh RP5C15 real-time clock as fitted to the Atari Mega ST (and Mega STE).
+    /// The battery clock of the Mega ST: a Ricoh RP5C15 at $FFFC21-$FFFC3F.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Memory-mapped at <c>$FFFC21–$FFFC3F</c> on the odd bytes only — each
-    /// register is a single 4-bit BCD digit on D0-D3 (the chip has no D4-D7), so
-    /// consecutive digits sit two bytes apart and the even bytes in the window are
-    /// not the RTC (they read open-bus <c>$FF</c>). TOS / EmuTOS read these digits
-    /// at boot to seed the GEMDOS date and time.
+    /// Written from two documents, named in the comments by the word in front:
     /// </para>
+    ///  - Ricoh: "RP/RF/RJ5C15 Real-Time Clock", data sheet EK-086, pages 6 and 7.
+    ///  - Drawing: Atari's circuit drawing of the Mega ST 4, C100166 revision 9, 1987, sheet 3.
     /// <para>
-    /// The clock is read-only here: each register read returns the corresponding
-    /// digit of the live host time (the chip is a window onto the host clock, like
-    /// Hatari <c>rtc.c</c>), and writes to the time digits are ignored. Only the
-    /// mode register's bank-select bit and the TOS-1.0x "fake AM/AMZ" minute
-    /// latches (used when BANK=1) are writable. The year is reported as
-    /// "years since 1980" (the GEMDOS epoch), matching the Mega ST firmware.
+    /// The clock starts with the date and time of the host and keeps step with it. A program can set it (Ricoh page 7:
+    /// "BANK0: Setting and reading of time"); it then runs on from what was set. Nothing is stored, so the next start
+    /// has the time of the host again.
     /// </para>
+    /// <para><b>Where the documents are silent</b></para>
+    ///  - What the registers hold when the battery is put in. They start as a clock that is set: 24 hours, timer
+    ///    running, bank 0.
+    ///  - What the year digits count from. Two digits count the years since 1980 here, the first year of a GEMDOS date.
+    ///  - Which weekday is 0. It is Sunday here.
+    ///  - How the 12-hour clock writes midnight and noon. Both are 12 here.
+    ///  - What digits do that make no date, such as day 39. They stay as written until they make one.
     /// <para>
-    /// The register layout and behaviour are ported from Hatari <c>rtc.c</c>
-    /// (BANK=0 normal mode; BANK=1 alarm registers are faked exactly as TOS 1.0x
-    /// expects). Time is taken from an injectable <see cref="RtcTimeProvider"/> so
-    /// unit tests can assert against a fixed instant.
-    /// </para>
-    /// <para>
-    /// The machine keeps no file for this chip. Its register table (Ricoh data sheet EK-086-9908,
-    /// "Address mapping") has the time, the alarm, the clock output, the 12/24-hour choice and the
-    /// leap-year counter, and no RAM a program could keep settings in. Of these only the time is
-    /// modelled, and that is the host's; the two minute latches only answer TOS's test for the chip.
+    /// The alarm registers can be written and read, and that is all: the ALARM pin is not connected on the Mega ST
+    /// (Drawing).
     /// </para>
     /// </remarks>
     [Chip(32_768,
@@ -56,134 +55,383 @@ namespace RetroCore.Chips.Atari.Rtc
     [ChipRegisterMap(typeof(AtariMegaStRtcRegister))]
     public sealed class AtariMegaStRtc : ChipBase, IMemoryDevice
     {
-        private const uint Base = 0xFFFC21;
-        private const uint End = 0xFFFC3F;
+        private const uint FirstAddress = 0xFFFC21;
+        private const uint LastAddress = 0xFFFC3F;
 
-        private readonly RtcTimeProvider _timeProvider;
+        // The addresses in the chip (Ricoh page 6).
+        private const int SecondsUnits = 0x0;
+        private const int SecondsTens = 0x1;
+        private const int MinutesUnits = 0x2;
+        private const int MinutesTens = 0x3;
+        private const int HoursUnits = 0x4;
+        private const int HoursTens = 0x5;
+        private const int Weekday = 0x6;
+        private const int DayUnits = 0x7;
+        private const int DayTens = 0x8;
+        private const int MonthUnits = 0x9;
+        private const int MonthTens = 0xA;
+        private const int YearUnits = 0xB;
+        private const int YearTens = 0xC;
+        private const int ModeAddress = 0xD;
+        private const int ResetAddress = 0xF;
+        private const int BankedAddresses = 0xD;
 
-        // Mode register ($FFFC3B). Bit 0 = bank select (0 = clock, 1 = alarm/config).
+        // Bank 1.
+        private const int Adjust = 0x1;
+        private const int FirstAlarm = 0x2;
+        private const int LastAlarm = 0x8;
+        private const int HourSystem = 0xA;
+        private const int LeapYear = 0xB;
+
+        private const int PmBit = 2;                // "Set the 10-hour counter as D1=1 for p.m." (Ricoh page 7)
+
+        // Only D0-D3 are wired (Drawing), and nothing drives the other lines of the bus.
+        private const byte UndrivenBits = 0xF0;
+        private const byte NothingDriven = 0xFF;
+
+        // The bits each address keeps. The others are "Don't care for Write; always 0 for Read"
+        // (Ricoh page 6). ADJ is an order and not a value; it reads as 0 here.
+        private static readonly byte[] s_bank0Bits = { 0xF, 0x7, 0xF, 0x7, 0xF, 0x3, 0x7, 0xF, 0x3, 0xF, 0x1, 0xF, 0xF };
+        private static readonly byte[] s_bank1Bits = { 0x7, 0x0, 0xF, 0x7, 0xF, 0x3, 0x7, 0xF, 0x3, 0x0, 0x1, 0x3, 0x0 };
+        private const byte ModeBitsKept = 0xD;
+
+        private readonly RtcTimeProvider _hostTime;
+
+        // The time digits of bank 0 at the moment _secondStart. _held is the same moment as a date; its year is one of
+        // 2000 to 2003 with the phase of the leap year counter, not the year on the digits.
+        private readonly byte[] _digits = new byte[BankedAddresses];
+        private readonly byte[] _settings = new byte[BankedAddresses];
         private byte _mode;
-        private bool _bank;
+        private DateTime _held;
+        private bool _isDate;
 
-        // BANK=1 "fake" minute latches that TOS 1.0x reads back (Hatari fake_am/amz).
-        private byte _fakeAm;
-        private byte _fakeAmz;
+        // The host's time at which the second on the digits began: the state of the dividers below one second.
+        private DateTime _secondStart;
 
-        private ushort _memoryType;
-
-        /// <summary>Diagnostic count of register reads (odd-address) — proves the firmware actually reads the clock.</summary>
-        public long RegisterReadCount { get; private set; }
-
-        /// <summary>Construct the Mega ST RP5C15 RTC mapped at <c>$FFFC21–$FFFC3F</c>.</summary>
-        /// <param name="timeProvider">Wall-clock source; defaults to <see cref="DateTime.Now"/> when null.</param>
-        /// <param name="name">Diagnostic name shown in logs / UI.</param>
+        /// <summary>
+        /// Makes the clock, set to the time of the host.
+        /// </summary>
+        /// <param name="timeProvider">
+        /// Gives the time. Without one it is the local time of the host computer.
+        /// </param>
+        /// <param name="name">
+        /// The name shown in logs and chip lists.
+        /// </param>
         public AtariMegaStRtc(RtcTimeProvider? timeProvider = null, string name = "RP5C15-RTC")
         {
+            _hostTime = timeProvider ?? HostClock;
             Name = name;
-            _timeProvider = timeProvider ?? (() => DateTime.Now);
+
+            _mode = (byte)AtariMegaStRtcModeBits.TimerEnable;
+            _settings[HourSystem] = 1;
+
+            DateTime now = _hostTime();
+            _secondStart = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second, now.Kind);
+            _settings[LeapYear] = (byte)(now.Year & 3);
+            _digits[Weekday] = (byte)now.DayOfWeek;
+            Put(YearUnits, YearTens, (((now.Year - 1980) % 100) + 100) % 100);
+            Put(MonthUnits, MonthTens, now.Month);
+            Put(DayUnits, DayTens, now.Day);
+            PutHour(now.Hour);
+            Put(MinutesUnits, MinutesTens, now.Minute);
+            Put(SecondsUnits, SecondsTens, now.Second);
+            FindDate();
         }
 
-        /// <inheritdoc/>
-        public uint StartAddress => Base;
+        /// <summary>
+        /// Counts the register reads a program has made, so that a test can see that a machine's ROM found the clock.
+        /// Reads of the undriven even addresses and <see cref="PeekByte"/> are not counted.
+        /// </summary>
+        public long RegisterReadCount { get; private set; }
 
         /// <inheritdoc/>
-        public uint EndAddress => End;
+        public uint StartAddress => FirstAddress;
 
         /// <inheritdoc/>
-        public uint Size => End - Base + 1;
+        public uint EndAddress => LastAddress;
 
         /// <inheritdoc/>
-        public ushort MemoryType { get => _memoryType; set => _memoryType = value; }
+        public uint Size => LastAddress - FirstAddress + 1;
 
         /// <inheritdoc/>
-        public bool IsMappedAddress(uint address) => address >= Base && address <= End;
+        public ushort MemoryType { get; set; }
+
+        private bool Runs => _isDate && (_mode & (byte)AtariMegaStRtcModeBits.TimerEnable) != 0;
 
         /// <inheritdoc/>
+        public bool IsMappedAddress(uint address) => address >= FirstAddress && address <= LastAddress;
+
+        /// <summary>
+        /// The reset of the machine. The clock goes on and keeps all its registers.
+        /// </summary>
+        /// <remarks>
+        /// The chip has no reset pin (Ricoh page 2, pin list). On the Mega ST the reset line only takes the chip select
+        /// away while it is low (Drawing).
+        /// </remarks>
         public override void Reset()
         {
-            _mode = 0;
-            _bank = false;
-            _fakeAm = 0;
-            _fakeAmz = 0;
-            RegisterReadCount = 0;
         }
 
         /// <inheritdoc/>
-        public byte ReadByte(uint address) => ReadImpl(address, peek: false);
+        public byte ReadByte(uint address)
+        {
+            byte value = PeekByte(address);
+            if (!IsRegister(address)) return value;
+
+            RegisterReadCount++;
+            if (Logger.IsLogEnabled(Logger.LogLevel.Device))
+                Logger.Log($"[{Name}] read ${address:X6} = {value:X2}", Logger.LogLevel.Device);
+            return value;
+        }
 
         /// <inheritdoc/>
-        public byte PeekByte(uint address) => ReadImpl(address, peek: true);
+        public byte PeekByte(uint address)
+        {
+            // "Addresses Eh to Fh are applicable only for Write" (Ricoh page 7), and the chip is on the odd addresses.
+            if (!IsRegister(address)) return NothingDriven;
+            int register = RegisterOf(address);
+            if (register > ModeAddress) return NothingDriven;
+            if (register == ModeAddress) return (byte)(UndrivenBits | _mode);
+
+            bool bank1 = (_mode & (byte)AtariMegaStRtcModeBits.Bank1) != 0;
+            if (bank1 && register != LeapYear) return (byte)(UndrivenBits | _settings[register]);
+            return (byte)(UndrivenBits | CountedDigit(bank1, register));
+        }
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {
-            // Only odd bytes are RTC registers; even bytes in the window are not wired.
-            if ((address & 1) == 0) return;
+            if (!IsRegister(address)) return;
+            if (Logger.IsLogEnabled(Logger.LogLevel.Device))
+                Logger.Log($"[{Name}] write ${address:X6} = {value:X2}", Logger.LogLevel.Device);
 
-            switch (address)
+            int register = RegisterOf(address);
+            if (register == ModeAddress) WriteMode((byte)(value & ModeBitsKept));
+            else if (register == ResetAddress) WriteReset((AtariMegaStRtcResetBits)value);
+            else if (register > ModeAddress) return;    // the maker's test register
+            else if ((_mode & (byte)AtariMegaStRtcModeBits.Bank1) != 0) WriteSetting(register, value);
+            else WriteDigit(register, value);
+        }
+
+        private static DateTime HostClock() => DateTime.Now;
+
+        private static int RegisterOf(uint address) => (int)((address - FirstAddress) >> 1);
+
+        private bool IsRegister(uint address) => IsMappedAddress(address) && (address & 1) != 0;
+
+        private void WriteDigit(int register, byte value)
+        {
+            CatchUp();
+            _digits[register] = (byte)(value & s_bank0Bits[register]);
+            FindDate();
+        }
+
+        private void WriteSetting(int register, byte value)
+        {
+            CatchUp();
+            if (register == Adjust)
             {
-                case 0xFFFC25:
-                    // Minutes units — writable only in BANK=1 (TOS 1.0x fake AM latch).
-                    if (_bank) _fakeAm = (byte)((value & 0x0F) | 0xF0);
-                    break;
-                case 0xFFFC27:
-                    // Minutes tens — writable only in BANK=1 (TOS 1.0x fake AMZ latch).
-                    if (_bank) _fakeAmz = (byte)((value & 0x0F) | 0xF0);
-                    break;
-                case 0xFFFC3B:
-                    // Mode register — bit 0 selects the bank.
-                    _mode = value;
-                    _bank = (value & 1) != 0;
-                    break;
-                default:
-                    // Time digits + test/reset registers: the clock is host-driven,
-                    // so setting the time is ignored (matches Hatari rtc.c).
-                    break;
+                if ((value & 1) != 0) RoundToMinute();
+                return;
+            }
+
+            if (register == HourSystem)
+            {
+                // The counters hold the same hour in both systems; only the digits differ.
+                int hour = _isDate ? _held.Hour : 0;
+                _settings[HourSystem] = (byte)(value & 1);
+                if (_isDate) PutHour(hour);
+            }
+            else
+            {
+                _settings[register] = (byte)(value & s_bank1Bits[register]);
+            }
+
+            FindDate();
+        }
+
+        /// <summary>
+        /// ADJ: seconds from 00 to 29 go back to 00, and seconds from 30 to 59 go on to 00 of the next minute. Both clear the dividers below one second (Ricoh page 7).
+        /// </summary>
+        private void RoundToMinute()
+        {
+            _secondStart = _hostTime();
+            if (_isDate)
+            {
+                _held = _held.AddSeconds(_held.Second < 30 ? -_held.Second : 60 - _held.Second);
+                PutDigitsOf(_held);
+            }
+            else
+            {
+                Put(SecondsUnits, SecondsTens, 0);
+                FindDate();
+            }
+        }
+
+        private void WriteMode(byte value)
+        {
+            CatchUp();
+            bool ran = Runs;
+            _mode = value;
+            if (ran || !Runs) return;
+
+            // "If any carrying occurs in the lower-order counters than the 1-second counter while the Timer EN is 0,
+            // carrying will be held ... until the Timer EN changes from 0 to 1" (Ricoh page 7): one second at most is
+            // made up for, however long it stood still.
+            long seconds = WholeSecondsSince(_secondStart);
+            if (seconds > 1) _secondStart = _secondStart.AddSeconds(seconds - 1);
+        }
+
+        private void WriteReset(AtariMegaStRtcResetBits value)
+        {
+            if ((value & AtariMegaStRtcResetBits.AlarmReset) != 0)
+            {
+                for (int i = FirstAlarm; i <= LastAlarm; i++) _settings[i] = 0;
+            }
+
+            if ((value & AtariMegaStRtcResetBits.TimerReset) != 0)
+            {
+                CatchUp();
+                _secondStart = _hostTime();
+            }
+
+            // Bits 2 and 3 choose signals for the ALARM pin, which is not connected.
+        }
+
+        /// <summary>
+        /// A digit that moves with the time, worked out without changing anything.
+        /// </summary>
+        private byte CountedDigit(bool bank1, int register)
+        {
+            if (!Runs) return bank1 ? _settings[register] : _digits[register];
+
+            DateTime now = _held.AddSeconds(WholeSecondsSince(_secondStart));
+            if (bank1) return (byte)(now.Year & 3);
+            switch (register)
+            {
+                case SecondsUnits: return (byte)(now.Second % 10);
+                case SecondsTens: return (byte)(now.Second / 10);
+                case MinutesUnits: return (byte)(now.Minute % 10);
+                case MinutesTens: return (byte)(now.Minute / 10);
+                case HoursUnits: return (byte)(HourDigits(now.Hour) & 0x0F);
+                case HoursTens: return (byte)(HourDigits(now.Hour) >> 4);
+                case Weekday: return WeekdayAt(now);
+                case DayUnits: return (byte)(now.Day % 10);
+                case DayTens: return (byte)(now.Day / 10);
+                case MonthUnits: return (byte)(now.Month % 10);
+                case MonthTens: return (byte)(now.Month / 10);
+                case YearUnits: return (byte)(YearAt(now) % 10);
+                default: return (byte)(YearAt(now) / 10);
             }
         }
 
         /// <summary>
-        /// Shared read path. Returns the BCD digit / register byte for the given
-        /// odd address; even bytes and unmapped registers read open-bus <c>$FF</c>.
+        /// Moves the digits on to the present second, before something is written.
         /// </summary>
-        /// <param name="address">Address being read.</param>
-        /// <param name="peek">When true, do not advance the diagnostic read counter (debug-safe inspection).</param>
-        /// <returns>The register value.</returns>
-        private byte ReadImpl(uint address, bool peek)
+        private void CatchUp()
         {
-            // Even bytes in the window are not RTC registers — open bus.
-            if ((address & 1) == 0) return 0xFF;
+            if (!Runs) return;
+            long seconds = WholeSecondsSince(_secondStart);
+            if (seconds == 0) return;
 
-            if (!peek) RegisterReadCount++;
-
-            DateTime now = _timeProvider();
-            switch (address)
-            {
-                case 0xFFFC21: return (byte)(now.Second % 10);           // seconds units
-                case 0xFFFC23: return (byte)(now.Second / 10);           // seconds tens
-                case 0xFFFC25: return _bank ? _fakeAm : (byte)(now.Minute % 10);  // minutes units
-                case 0xFFFC27: return _bank ? _fakeAmz : (byte)(now.Minute / 10); // minutes tens
-                case 0xFFFC29: return (byte)(now.Hour % 10);             // hours units
-                case 0xFFFC2B: return (byte)(now.Hour / 10);             // hours tens
-                case 0xFFFC2D: return (byte)(int)now.DayOfWeek;          // weekday (0 = Sunday)
-                case 0xFFFC2F: return (byte)(now.Day % 10);              // day units
-                case 0xFFFC31: return (byte)(now.Day / 10);              // day tens
-                case 0xFFFC33: return (byte)(now.Month % 10);            // month units (1-12)
-                case 0xFFFC35: return (byte)(now.Month / 10);            // month tens
-                case 0xFFFC37: return (byte)(YearsSince1980(now) % 10);  // year units
-                case 0xFFFC39: return (byte)((YearsSince1980(now) / 10) % 10);    // year tens
-                case 0xFFFC3B: return (byte)((_mode & 0x0F) | 0xF0);     // mode (high nibble reads 1)
-                default: return 0xFF;                                    // test/reset + gaps: open bus
-            }
+            _secondStart = _secondStart.AddSeconds(seconds);
+            PutDigitsOf(_held.AddSeconds(seconds));
         }
 
-        /// <summary>GEMDOS-epoch year (years since 1980) for the RP5C15's two-digit year field.</summary>
-        /// <param name="now">The current time.</param>
-        /// <returns>Years elapsed since 1980 (0-99 wraps the 2-digit field).</returns>
-        private static int YearsSince1980(DateTime now)
+        private void PutDigitsOf(DateTime time)
         {
-            int y = now.Year - 1980;
-            return y < 0 ? 0 : y;
+            int year = YearAt(time);
+            _digits[Weekday] = WeekdayAt(time);
+            Put(YearUnits, YearTens, year);
+            Put(MonthUnits, MonthTens, time.Month);
+            Put(DayUnits, DayTens, time.Day);
+            PutHour(time.Hour);
+            Put(MinutesUnits, MinutesTens, time.Minute);
+            Put(SecondsUnits, SecondsTens, time.Second);
+            _settings[LeapYear] = (byte)(time.Year & 3);
+            FindDate();
+        }
+
+        /// <summary>
+        /// Reads the digits as a date. If they are none, the clock stands still until they are.
+        /// </summary>
+        private void FindDate()
+        {
+            bool was = _isDate;
+            int year = 2000 + _settings[LeapYear];
+            int month = Number(MonthUnits, MonthTens);
+            int day = Number(DayUnits, DayTens);
+            int hour = Hour();
+            int minute = Number(MinutesUnits, MinutesTens);
+            int second = Number(SecondsUnits, SecondsTens);
+            _isDate = Number(YearUnits, YearTens) >= 0
+                && month is >= 1 and <= 12
+                && day >= 1 && day <= DateTime.DaysInMonth(year, month)
+                && hour is >= 0 and <= 23
+                && minute is >= 0 and <= 59
+                && second is >= 0 and <= 59;
+            if (!_isDate) return;
+
+            _held = new DateTime(year, month, day, hour, minute, second);
+            if (!was && (_mode & (byte)AtariMegaStRtcModeBits.TimerEnable) != 0)
+                _secondStart = _secondStart.AddSeconds(WholeSecondsSince(_secondStart));
+        }
+
+        private long WholeSecondsSince(DateTime start)
+        {
+            // A host clock that is put back gives a negative number, and the clock goes back with it.
+            return (long)Math.Floor((_hostTime() - start).TotalSeconds);
+        }
+
+        private int YearAt(DateTime time)
+        {
+            int year = Number(YearUnits, YearTens) + time.Year - _held.Year;
+            return ((year % 100) + 100) % 100;
+        }
+
+        private byte WeekdayAt(DateTime time)
+        {
+            int days = (time.Date - _held.Date).Days;
+            return days == 0 ? _digits[Weekday] : (byte)((((_digits[Weekday] + days) % 7) + 7) % 7);
+        }
+
+        private int Hour()
+        {
+            if (_settings[HourSystem] != 0) return Number(HoursUnits, HoursTens);
+
+            int tens = _digits[HoursTens];
+            int hour = _digits[HoursUnits] > 9 ? -1 : ((tens & 1) * 10) + _digits[HoursUnits];
+            if (hour is < 1 or > 12) return -1;
+            return (hour % 12) + ((tens & PmBit) != 0 ? 12 : 0);
+        }
+
+        // The two hour digits, the tens in bits 4 and 5.
+        private int HourDigits(int hour)
+        {
+            if (_settings[HourSystem] != 0) return ((hour / 10) << 4) | (hour % 10);
+
+            int shown = hour % 12 == 0 ? 12 : hour % 12;
+            int tens = (shown / 10) | (hour >= 12 ? PmBit : 0);
+            return (tens << 4) | (shown % 10);
+        }
+
+        private void PutHour(int hour)
+        {
+            int digits = HourDigits(hour);
+            _digits[HoursUnits] = (byte)(digits & 0x0F);
+            _digits[HoursTens] = (byte)(digits >> 4);
+        }
+
+        private void Put(int units, int tens, int number)
+        {
+            _digits[units] = (byte)(number % 10);
+            _digits[tens] = (byte)(number / 10);
+        }
+
+        // The number two digits make, or -1 when one of them is above 9.
+        private int Number(int units, int tens)
+        {
+            return _digits[units] > 9 || _digits[tens] > 9 ? -1 : (_digits[tens] * 10) + _digits[units];
         }
     }
 }
