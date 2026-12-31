@@ -509,16 +509,10 @@
                 case 0x1C: result = Math.Acos(src); break;               // FACOS
                 case 0x1D: result = Math.Cos(src); break;                // FCOS
                 case 0x1E:                                                // FGETEXP
-                    if (src == 0.0) result = 0.0;
-                    else result = Math.Floor(Math.Log2(Math.Abs(src)));
+                    result = src == 0.0 ? src : double.IsInfinity(src) ? double.NaN : double.IsNaN(src) ? src : Math.ILogB(src);
                     break;
                 case 0x1F:                                                // FGETMAN
-                    if (src == 0.0) result = 0.0;
-                    else
-                    {
-                        int exp = (int)Math.Floor(Math.Log2(Math.Abs(src)));
-                        result = src / Math.Pow(2.0, exp);
-                    }
+                    result = src == 0.0 ? src : double.IsInfinity(src) ? double.NaN : double.IsNaN(src) ? src : Math.ScaleB(src, -Math.ILogB(src));
                     break;
                 case 0x20: result = dst / src; break;                    // FDIV
                 case 0x21:                                                // FMOD
@@ -526,10 +520,7 @@
                     else
                     {
                         result = dst % src;
-                        // Set quotient byte (bits 23:16): sign in bit 23, 7-bit magnitude in bits 22:16
-                        int quotient = (int)Math.Truncate(dst / src);
-                        uint qByte = (uint)((quotient < 0 ? 0x80 : 0) | (Math.Abs(quotient) & 0x7F));
-                        cpu.Fpu.FPSR = (cpu.Fpu.FPSR & 0xFF00FFFF) | (qByte << 16);
+                        SetQuotient(ref cpu, dst, src, result);
                     }
                     break;
                 case 0x22: result = dst + src; break;                    // FADD
@@ -540,13 +531,11 @@
                     else
                     {
                         result = Math.IEEERemainder(dst, src);
-                        int quotientR = (int)Math.Round(dst / src);
-                        uint qByteR = (uint)((quotientR < 0 ? 0x80 : 0) | (Math.Abs(quotientR) & 0x7F));
-                        cpu.Fpu.FPSR = (cpu.Fpu.FPSR & 0xFF00FFFF) | (qByteR << 16);
+                        SetQuotient(ref cpu, dst, src, result);
                     }
                     break;
                 case 0x26:                                                // FSCALE
-                    result = dst * Math.Pow(2.0, Math.Truncate(src));
+                    result = Math.ScaleB(dst, (int)Math.Truncate(src));    // too large a factor is held to the largest int
                     break;
                 case 0x27: result = (float)(dst * src); break;           // FSGLMUL
                 case 0x28: result = dst - src; break;                    // FSUB
@@ -838,6 +827,15 @@
             return n;
         }
 
+        // The quotient byte of FPSR (MC68881 User's Manual, section 2.3.2): bit 7 the sign of the division, the others the
+        // low bits of the quotient. The remainder is exact, so what is left divides without one.
+        private static void SetQuotient(ref CpuState cpu, double number, double divisor, double remainder)
+        {
+            long quotient = (long)Math.Abs(Math.Round((number - remainder) / divisor));
+            uint sign = double.IsNegative(number) != double.IsNegative(divisor) ? 0x80u : 0;
+            cpu.Fpu.FPSR = (cpu.Fpu.FPSR & 0xFF00FFFF) | ((sign | (uint)(quotient & 0x7F)) << 16);
+        }
+
         private static void WriteExtendedToMem(ref CpuState cpu, uint ea, double value)
         {
             FpuState.DoubleToExtended(value, out ushort signExp, out uint mantHi, out uint mantLo);
@@ -866,34 +864,27 @@
             if (dynamic)
                 regMask = (int)(RegisterAccess.ReadD(ref cpu, (ext >> 4) & 7) & 0xFF);
 
-            // The register list mask (68030/68881 reference, FMOVEM data registers, page 490):
-            // predecrement mode: bit 7 = FP0 ... bit 0 = FP7; every other mode: bit 7 = FP7 ...
-            // bit 0 = FP0. "The registers are always stored in memory FP0-FP7, in increasing
-            // address order", whatever the mode. The Macintosh IIci ROM's SANE pushes one
-            // register with F227 E001: predecrement, mask 01 = FP7. Before 2026-11-02 both forms
-            // were read the other way round, so that push took FP0.
+            // The register list (MC68881 User's Manual, page 4-76): predecrement has FP7 in bit 7 and FP0 in bit 0, every
+            // other form FP0 in bit 7 and FP7 in bit 0. In memory FP0 has the lowest address in both.
             if (isPreDec)
             {
-                // Mask bit i names FP(7 - i). FP7 (bit 0) goes down first, to the highest address,
-                // FP0 (bit 7) last, to the lowest, so memory reads FP0..FP7 upward.
                 uint addr = RegisterAccess.ReadA(ref cpu, eaReg);
-                for (int bit = 0; bit < 8; bit++)
+                for (int i = 7; i >= 0; i--)
                 {
-                    if ((regMask & (1 << bit)) != 0)
+                    if ((regMask & (1 << i)) != 0)
                     {
                         addr -= 12;
-                        WriteExtendedToMem(ref cpu, addr, cpu.Fpu.ReadFP(7 - bit));
+                        WriteExtendedToMem(ref cpu, addr, cpu.Fpu.ReadFP(i));
                     }
                 }
                 RegisterAccess.WriteA(ref cpu, eaReg, addr);
             }
             else
             {
-                // Mask bit i names FP(i); FP0 first at the lowest address.
                 uint ea = FpuOperandAddress(ref cpu, eaMode, eaReg, 12 * CountBits(regMask), postIncrementAfter: false);
                 for (int i = 0; i < 8; i++)
                 {
-                    if ((regMask & (1 << i)) != 0)
+                    if ((regMask & (0x80 >> i)) != 0)
                     {
                         WriteExtendedToMem(ref cpu, ea, cpu.Fpu.ReadFP(i));
                         ea += 12;
@@ -917,12 +908,11 @@
             if (dynamic)
                 regMask = (int)(RegisterAccess.ReadD(ref cpu, (ext >> 4) & 7) & 0xFF);
 
-            // Memory to registers is never predecrement. Mask bit i names FP(i) (reference page
-            // 490); FP0 comes from the lowest address.
+            // Memory to registers is never predecrement: FP0 is bit 7 and comes from the lowest address.
             uint ea = FpuOperandAddress(ref cpu, eaMode, eaReg, 12 * CountBits(regMask), postIncrementAfter: false);
             for (int i = 0; i < 8; i++)
             {
-                if ((regMask & (1 << i)) != 0)
+                if ((regMask & (0x80 >> i)) != 0)
                 {
                     cpu.Fpu.WriteFP(i, ReadExtendedFromMem(ref cpu, ea));
                     ea += 12;

@@ -267,9 +267,9 @@ namespace RetroCore.CPU.MC68K.Tests
             cpu.State.A0 = dataAddr;
             cpu.State.Fpu.FP0 = 42.0;
 
-            // FMOVEM.X FP0,(A0): opcode=0xF210, ext type=7 (registers to memory), mask=0x01 (FP0 is bit 0 in every mode
-            // but predecrement; 68030/68881 reference, FMOVEM data registers, page 490)
-            ushort ext = (ushort)((7 << 13) | 0x01);
+            // FMOVEM.X FP0,(A0): opcode=0xF210, ext type=7 (registers to memory), mode 10, mask=0x80 (FP0 is bit 7 in every
+            // form but predecrement; MC68881 User's Manual, page 4-76)
+            ushort ext = 0xF080;
             Execute(cpu, 0xF210, ext);
 
             // Read back the 12 bytes and verify they represent 42.0
@@ -295,7 +295,7 @@ namespace RetroCore.CPU.MC68K.Tests
             }
 
             // FMOVEM.X FP0-FP7,(A0): mask=0xFF
-            ushort ext = (ushort)((7 << 13) | 0xFF);
+            ushort ext = 0xF0FF;
             Execute(cpu, 0xF210, ext);
 
             // Verify all 8 registers (96 bytes total)
@@ -321,9 +321,9 @@ namespace RetroCore.CPU.MC68K.Tests
             uint initialA0 = 0x00002060;
             cpu.State.A0 = initialA0;
 
-            // FMOVEM.X FP0-FP1,-(A0): EA=100_000=0x20. In the predecrement form the mask is
-            // reversed: FP0 = bit 7, FP1 = bit 6 (reference page 490), so FP0-FP1 = 0xC0.
-            ushort ext = (ushort)((7 << 13) | 0xC0);
+            // FMOVEM.X FP0-FP1,-(A0): EA=100_000=0x20. In the predecrement form FP0 is
+            // bit 0 and FP1 bit 1 (MC68881 User's Manual, page 4-76), so FP0-FP1 = 0x03.
+            ushort ext = 0xE003;
             Execute(cpu, 0xF220, ext);
 
             // A0 should be decremented by 2 * 12 = 24, and memory reads FP0 then FP1 upward.
@@ -348,9 +348,9 @@ namespace RetroCore.CPU.MC68K.Tests
             WriteExtended(dataAddr, 0x3FFF, 0x80000000, 0x00000000);       // 1.0
             WriteExtended(dataAddr + 12, 0x4000, 0x80000000, 0x00000000);  // 2.0
 
-            // FMOVEM.X (A0)+,FP0/FP1: EA=011_000=0x18, type=6 (memory to registers), mask=0x03 (FP0 = bit 0, FP1 = bit 1
-            // in every mode but predecrement; reference page 490)
-            ushort ext = (ushort)((6 << 13) | 0x03);
+            // FMOVEM.X (A0)+,FP0/FP1: EA=011_000=0x18, type=6 (memory to registers), mask=0xC0 (FP0 = bit 7, FP1 = bit 6
+            // in every form but predecrement; MC68881 User's Manual, page 4-76)
+            ushort ext = 0xD0C0;
             Execute(cpu, 0xF218, ext);
 
             // A0 should be advanced by 2 * 12 = 24, FP0 from the lower address
@@ -373,9 +373,9 @@ namespace RetroCore.CPU.MC68K.Tests
             cpu.State.Fpu.FP1 = 200.0;
             cpu.State.Fpu.FP2 = 300.0;
 
-            // Save FP0-FP2 to memory: mask=0x07 (bits 0,1,2 = FP0,FP1,FP2 in the (An) form)
+            // Save FP0-FP2 to memory: mask=0xE0 (bits 7,6,5 = FP0,FP1,FP2 in the (An) form)
             cpu.State.A0 = dataAddr;
-            ushort saveExt = (ushort)((7 << 13) | 0x07);
+            ushort saveExt = 0xF0E0;
             Execute(cpu, 0xF210, saveExt);
 
             // Change registers
@@ -383,9 +383,9 @@ namespace RetroCore.CPU.MC68K.Tests
             cpu.State.Fpu.FP1 = 999.0;
             cpu.State.Fpu.FP2 = 999.0;
 
-            // Restore FP0-FP2 from memory: mask=0x07
+            // Restore FP0-FP2 from memory: mask=0xE0
             cpu.State.A0 = dataAddr;
-            ushort restoreExt = (ushort)((6 << 13) | 0x07);
+            ushort restoreExt = 0xD0E0;
             Execute(cpu, 0xF210, restoreExt);
 
             Assert.That(cpu.State.Fpu.FP0, Is.EqualTo(100.0).Within(1e-10), "FP0 restored");
@@ -394,10 +394,9 @@ namespace RetroCore.CPU.MC68K.Tests
         }
 
         [Test]
-        public void FMOVEM_Predec_MaskBit0_IsFP7_AsTheIIciRomPushesIt()
+        public void FMOVEM_Predec_MaskBit0_IsFP0()
         {
-            // The Macintosh IIci ROM's SANE (ROM $7113C): F227 E001 = FMOVEM.X <list>,-(A7) with the
-            // predecrement mask 01, which names FP7 (reference page 490: predecrement bit 0 = FP7).
+            // F227 E001 stands in the Macintosh IIci ROM ($7113C) too.
             MC68KCpu cpu = Create040();
             cpu.State.Fpu.FP0 = 5.0;
             cpu.State.Fpu.FP7 = 7.0;
@@ -406,7 +405,25 @@ namespace RetroCore.CPU.MC68K.Tests
             Execute(cpu, 0xF227, 0xE001);
             Assert.That(cpu.State.SSP, Is.EqualTo(sp - 12), "one extended value, 12 bytes");
             ReadExtended(sp - 12, out ushort se, out uint h, out uint l);
-            Assert.That(FpuState.ExtendedToDouble(se, h, l), Is.EqualTo(7.0).Within(1e-12), "it is FP7, not FP0");
+            Assert.That(FpuState.ExtendedToDouble(se, h, l), Is.EqualTo(5.0).Within(1e-12), "it is FP0, not FP7");
+        }
+
+        /// <summary>
+        /// The two instructions round the body of exp() in the mathematics library of Amiga Unix. The result stands in FP0,
+        /// so FP0 and FP1 must not be among the registers that come back.
+        /// </summary>
+        [Test]
+        public void FMOVEM_SavesAndRestoresFP2ToFP7_AndLeavesTheResultInFP0()
+        {
+            MC68KCpu cpu = Create040();
+            cpu.State.SSP = 0x00002100;
+            for (int i = 0; i < 8; i++) cpu.State.Fpu.WriteFP(i, 10 + i);
+            Execute(cpu, 0xF227, 0xE0FC);   // FMOVEM.X FP2-FP7,-(A7)
+            for (int i = 0; i < 8; i++) cpu.State.Fpu.WriteFP(i, 90 + i);
+            Execute(cpu, 0xF21F, 0xD03F);   // FMOVEM.X (A7)+,FP2-FP7
+
+            Assert.That(cpu.State.SSP, Is.EqualTo(0x2100u));
+            for (int i = 0; i < 8; i++) Assert.That(cpu.State.Fpu.ReadFP(i), Is.EqualTo(i < 2 ? 90 + i : 10 + i), $"FP{i}");
         }
 
         [Test]
@@ -3141,6 +3158,52 @@ namespace RetroCore.CPU.MC68K.Tests
             Execute(cpu, 0xF210, 0x6C11);
             Execute(cpu, 0xF210, FpuER(3, 1, 0x00));
             Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(value));
+        }
+
+        /// <summary>
+        /// FGETEXP and FGETMAN take the number apart exactly, also just below a power of two.
+        /// </summary>
+        [TestCase(1023.9999999999999, 9.0, 1.9999999999999998)]
+        [TestCase(-1024.0, 10.0, -1.0)]
+        [TestCase(5e-324, -1074.0, 1.0)]
+        public void ExponentAndMantissa_AreExact(double value, double exponent, double mantissa)
+        {
+            MC68KCpu cpu = Create030With68882();
+            cpu.State.Fpu.FP1 = value;
+            Execute(cpu, 0xF200, 0x0400 | 0x1E);
+            Assert.That(cpu.State.Fpu.FP0, Is.EqualTo(exponent), "FGETEXP");
+            Execute(cpu, 0xF200, 0x0400 | 0x1F);
+            Assert.That(cpu.State.Fpu.FP0, Is.EqualTo(mantissa), "FGETMAN");
+        }
+
+        /// <summary>
+        /// The factor of FSCALE may be larger than any number, as long as the result is not.
+        /// </summary>
+        [Test]
+        public void FSCALE_WithALargeFactor_GivesTheNumber()
+        {
+            MC68KCpu cpu = Create030With68882();
+            cpu.State.Fpu.FP0 = 5e-324;
+            cpu.State.Fpu.FP1 = 1074.0;
+            Execute(cpu, 0xF200, 0x0400 | 0x26);
+            Assert.That(cpu.State.Fpu.FP0, Is.EqualTo(1.0));
+        }
+
+        /// <summary>
+        /// The quotient byte holds the low seven bits of the quotient and the sign of the division.
+        /// </summary>
+        [TestCase(0x21, 1e12 + 5, 1.0, 0x05u)]
+        [TestCase(0x21, -1.0, 4.0, 0x80u)]
+        [TestCase(0x21, 0.3, 0.1, 0x02u)]
+        [TestCase(0x25, 1e12 + 5, 1.0, 0x05u)]
+        [TestCase(0x25, 7.5, -2.0, 0x84u)]
+        public void TheQuotientByte_HoldsTheLowBits(int operation, double number, double divisor, uint quotient)
+        {
+            MC68KCpu cpu = Create030With68882();
+            cpu.State.Fpu.FP0 = number;
+            cpu.State.Fpu.FP1 = divisor;
+            Execute(cpu, 0xF200, (ushort)(0x0400 | operation));
+            Assert.That((cpu.State.Fpu.FPSR >> 16) & 0xFF, Is.EqualTo(quotient));
         }
     }
 }
