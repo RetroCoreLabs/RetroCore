@@ -20,7 +20,8 @@ namespace RetroCore.Chips.Commodore.Denise
     /// </summary>
     /// <remarks>
     /// One tick is one colour clock: two low resolution dots. The picture buffer holds high resolution dots
-    /// and both lines of an interlaced picture; a picture without interlace has each line twice. Sources:
+    /// and both lines of an interlaced picture; a picture without interlace has each line twice. A chip with
+    /// smaller dots can give out a wider picture. Sources:
     /// Amiga Hardware Reference Manual, chapters 3, 4 and 7 and appendix A.
     /// </remarks>
     public abstract partial class DeniseBase : DisplayChipBase, IAmigaRegisterTarget
@@ -305,18 +306,35 @@ namespace RetroCore.Chips.Commodore.Denise
             // The long picture holds the upper line of each pair.
             _row = (line << 1) + (_beam.Interlace && !_beam.LongFrame ? 1 : 0);
             _fillsTwoRows = !_beam.Interlace;
+            RowStarts(_row);
         }
+
+        // For a chip that has more to keep of a row than _drawing holds.
+        private protected virtual void RowStarts(int row)
+        {
+        }
+
+        private protected virtual void RowIsDoubled(int row)
+        {
+        }
+
+        // Makes the picture that the host gets.
+        private protected virtual void HandOver() => Array.Copy(_drawing, Framebuffer!, _drawing.Length);
 
         private void FinishRow()
         {
             if (_row < 0) return;
-            if (_fillsTwoRows) Array.Copy(_drawing, _row * PictureWidth, _drawing, (_row + 1) * PictureWidth, PictureWidth);
+            if (_fillsTwoRows)
+            {
+                Array.Copy(_drawing, _row * PictureWidth, _drawing, (_row + 1) * PictureWidth, PictureWidth);
+                RowIsDoubled(_row);
+            }
             _row = -1;
         }
 
         private void FinishPicture()
         {
-            Array.Copy(_drawing, Framebuffer!, _drawing.Length);
+            HandOver();
             HasFrame();
             VSync();
             RecordFrameRendered();
