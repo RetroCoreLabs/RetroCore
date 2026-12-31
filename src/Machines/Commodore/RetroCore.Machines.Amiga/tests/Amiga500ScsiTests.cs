@@ -49,6 +49,23 @@ namespace RetroCore.Machines.Amiga.Tests
             Assert.That(machine.Bus.ReadMemory16(Intreqr) & Ports, Is.EqualTo(0));
         }
 
+        // Boot ROM 7.0 writes to FLUSH and then waits for the bit. The level 2 interrupt is shared, so the handler
+        // of the card may read the same register in between, for an interrupt of another chip.
+        [Test]
+        public void BufferEmpty_StaysAfterItIsRead_UntilTheNextTransfer()
+        {
+            Amiga500Machine machine = Machine();
+            Settle(machine);
+            machine.Bus.WriteMemory16(Board + 0xE8, 0);
+            Assert.That(machine.Bus.ReadMemory16(Istr), Is.EqualTo(1), "read by the interrupt handler");
+            Assert.That(machine.Bus.ReadMemory16(Istr), Is.EqualTo(1), "read by the program that waits");
+            machine.Bus.WriteMemory16(Board + 0xE0, 0);
+            Assert.That(machine.Bus.ReadMemory16(Istr), Is.EqualTo(0), "started again");
+            machine.Bus.WriteMemory16(Board + 0xE8, 0);
+            machine.Bus.WriteMemory16(Board + 0xE2, 0);
+            Assert.That(machine.Bus.ReadMemory16(Istr), Is.EqualTo(0), "stopped");
+        }
+
         [Test]
         public void ResetBit_ResetsTheScsiChip()
         {
