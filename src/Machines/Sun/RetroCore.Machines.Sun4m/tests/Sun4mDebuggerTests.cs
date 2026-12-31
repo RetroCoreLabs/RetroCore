@@ -223,6 +223,14 @@ namespace RetroCore.Machines.Sun4m.Tests
             }
 
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, cpu, LogicalAccessProgram.ForSparc(logical, logical + 0x100), sameMemory + 0x100);
+
+            // The page behind them shows the auxiliary register 1 of the SLAVIO: PA[35:12] stands in bits 31:8.
+            const uint chip = 0x0104_4000;
+            uint auxiliary = machine is Sun4mMachine ? 0xF180_0000u : 0x7180_0000u;
+            cpu.State.IR = StoreByte;
+            WriteWord(machine, 0x4010, (machine is Sun4mMachine ? 0xF000_0000u : 0) | ((auxiliary >> 12) << 8) | 0x0Eu);
+            DataBreakpointFormsCheck.Run(machine, cpu, AccessLoop.ForSparc(logical, logical + 0x100, chip),
+                address => address < sameMemory ? address - logical + 0x5000 : address - chip + auxiliary);
         }
 
         [Test]

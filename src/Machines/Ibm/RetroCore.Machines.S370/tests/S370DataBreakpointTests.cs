@@ -29,6 +29,7 @@ namespace RetroCore.Machines.S370.Tests
                 image[6] = 0x08;
                 Assert.That(((IProgramLoadable)machine).LoadProgram(image, false), Is.True);
                 LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.S370, LogicalAccessProgram.ForS370(0x800, 0x900), hostTime: hostSpeed);
+                DataBreakpointFormsCheck.Run(machine, machine.S370, AccessLoop.ForS370(0x800, 0x900));
             }
         }
 

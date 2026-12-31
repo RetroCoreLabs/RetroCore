@@ -51,6 +51,7 @@ namespace RetroCore.Machines.MacClassic.Tests
         public void ADataBreakpoint_IsOnTheProgramsAddress()
         {
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(_machine, _machine.Cpu68000, LogicalAccessProgram.For68000(Program, 0x5000));
+            DataBreakpointFormsCheck.Run(_machine, _machine.Cpu68000, AccessLoop.For68000(Program, 0x5000, 0xEFEDFE, 0xFF));
         }
     }
 }

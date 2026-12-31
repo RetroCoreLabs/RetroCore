@@ -28,6 +28,7 @@ namespace RetroCore.Machines.CpmZ80.Tests
         {
             CpmZ80Machine machine = new CpmZ80Machine();
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For8080(Program, Program + 0x100));
+            DataBreakpointFormsCheck.Run(machine, machine.Cpu, AccessLoop.For8080(Program, Program + 0x100));
         }
 
         private static void Check(CpmZ80Machine machine)

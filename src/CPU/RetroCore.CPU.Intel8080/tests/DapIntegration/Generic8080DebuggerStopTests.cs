@@ -26,6 +26,7 @@ namespace RetroCore.CPU.Intel8080.Tests.DapIntegration
         {
             Generic8080Machine machine = new Generic8080Machine();
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For8080(0x1000, 0x2000));
+            DataBreakpointFormsCheck.Run(machine, machine.Cpu, AccessLoop.For8080(0x1000, 0x2000));
         }
     }
 }

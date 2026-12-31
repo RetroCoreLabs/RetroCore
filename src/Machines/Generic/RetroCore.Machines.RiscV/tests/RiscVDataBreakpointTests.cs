@@ -18,12 +18,14 @@ public sealed class RiscVDataBreakpointTests
 {
     private const uint Code = 0x8000_4000;
     private const uint Data = 0x8000_8100;
+    private const uint UartScratch = RiscVVirt.UartBase + 7;
 
     [Test]
     public void ADataBreakpoint_StopsThe32BitMachine()
     {
         RiscV32BareMachine machine = new RiscV32BareMachine();
         LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.RiscVCpu, LogicalAccessProgram.ForRiscV(Code, Data));
+        DataBreakpointFormsCheck.Run(machine, machine.RiscVCpu, AccessLoop.ForRiscV(Code, Data, UartScratch, 0x5A));
     }
 
     [Test]
@@ -31,5 +33,6 @@ public sealed class RiscVDataBreakpointTests
     {
         RiscV64Xv6Machine machine = new RiscV64Xv6Machine();
         LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.RiscVCpu, LogicalAccessProgram.ForRiscV(Code, Data));
+        DataBreakpointFormsCheck.Run(machine, machine.RiscVCpu, AccessLoop.ForRiscV(Code, Data, UartScratch, 0x5A));
     }
 }

@@ -156,6 +156,17 @@ namespace RetroCore.Machines.Accp.Tests
             Assert.That(machine.Bus.ReadMemory(DuartInterrupt) & CounterReady, Is.Not.Zero);
         }
 
+        /// <summary>
+        /// Data breakpoints in both forms, on RAM and on the mode register of the serial chip.
+        /// </summary>
+        [Test]
+        public void ADataBreakpoint_StopsInBothForms()
+        {
+            AccpMachine machine = Machine();
+            const uint Code = AccpMachine.RamStart + 0x200;
+            DataBreakpointFormsCheck.Run(machine, machine.MC68K, AccessLoop.For68000(Code, Code + 0x100, DuartModeA, 0x13));
+        }
+
         /// <summary>At a breakpoint the machine is paused, and no time goes by.</summary>
         [Test]
         public void Breakpoint_PausesTheMachine()

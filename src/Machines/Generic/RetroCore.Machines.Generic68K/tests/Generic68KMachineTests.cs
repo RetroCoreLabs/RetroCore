@@ -90,5 +90,12 @@ namespace RetroCore.Machines.Generic68K.Tests
             Generic68KMachine machine = new Generic68KMachine();
             BusSeesEveryAccessCheck.Run(machine, machine.MC68K, 0x4000, 0x4000);
         }
+
+        [Test]
+        public void ADataBreakpoint_StopsInBothForms()
+        {
+            Generic68KMachine machine = new Generic68KMachine();
+            DataBreakpointFormsCheck.Run(machine, machine.MC68K, AccessLoop.For68000(0x4000, 0x4100));
+        }
     }
 }

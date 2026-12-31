@@ -63,6 +63,16 @@ namespace RetroCore.Machines.Amiga.Tests
             BusSeesEveryAccessCheck.Run(machine, machine.Processor, 0x4000, 0x4000);
         }
 
+        /// <summary>
+        /// Data breakpoints in both forms, on chip memory and on a register of CIA-A.
+        /// </summary>
+        [Test]
+        public void ADataBreakpoint_StopsInBothForms()
+        {
+            Amiga1200Machine machine = WithMemoryAtZero();
+            DataBreakpointFormsCheck.Run(machine, machine.Processor, AccessLoop.For68000(0x4000, 0x5000, 0xBFE301));
+        }
+
         [Test]
         public void ChipMemory_Is2Megabytes_WithNoRepeat()
         {

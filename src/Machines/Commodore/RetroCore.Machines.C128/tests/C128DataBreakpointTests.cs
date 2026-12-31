@@ -25,6 +25,7 @@ namespace RetroCore.Machines.C128.Tests
             using C128Machine machine = Started();
             Assert.That(machine.IsZ80Active, Is.False, "the 8502 runs");
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For6502(Program, Data));
+            DataBreakpointFormsCheck.Run(machine, machine.Cpu, AccessLoop.For6502(Program, Data, 0xD020, 0x06));
         }
 
         [Test]
@@ -35,6 +36,7 @@ namespace RetroCore.Machines.C128.Tests
             machine.Poke(mode, 0x00);
             Assert.That(machine.IsZ80Active, Is.True, "the Z80 runs");
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Z80, LogicalAccessProgram.For8080(Program, Data));
+            DataBreakpointFormsCheck.Run(machine, machine.Z80, AccessLoop.For8080(Program, Data));
         }
 
         private static C128Machine Started()

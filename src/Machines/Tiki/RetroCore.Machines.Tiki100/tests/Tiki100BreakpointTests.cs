@@ -28,6 +28,7 @@ namespace RetroCore.Machines.Tiki100.Tests
         {
             Tiki100Machine machine = new Tiki100Machine();
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For8080(Program, Program + 0x100));
+            DataBreakpointFormsCheck.Run(machine, machine.Cpu, AccessLoop.For8080(Program, Program + 0x100));
         }
 
         private static void Check(Tiki100Machine machine)

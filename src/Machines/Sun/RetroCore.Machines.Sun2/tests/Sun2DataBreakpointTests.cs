@@ -23,6 +23,7 @@ namespace RetroCore.Machines.Sun2.Tests
         private const uint SameMemory = 0x48000;
         private const uint PageSize = 0x800;
         private const uint Frame = 0x20;
+        private const uint SerialChip = 0x2000;
         private const uint SystemEnableLowByte = 0x0F;
 
         [Test]
@@ -39,6 +40,13 @@ namespace RetroCore.Machines.Sun2.Tests
             machine.Cpu68010.State.SSP = Logical + PageSize;
 
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu68010, LogicalAccessProgram.For68000(Logical, Logical + 0x100), SameMemory + 0x102);
+
+            // The page behind it shows the serial chip, on board I/O (page type 1). A zero to its control register
+            // selects register 0 again.
+            const uint OnBoardIo = 1u << 22, Chip = Logical + PageSize;
+            machine.Mmu.WritePte(Chip, AllOfSupervisor | OnBoardIo | (SerialChip / PageSize));
+            DataBreakpointFormsCheck.Run(machine, machine.Cpu68010, AccessLoop.For68000(Logical, Logical + 0x100, Chip),
+                address => address < Chip ? address - Logical + (Frame * PageSize) : address - Chip + SerialChip);
         }
 
         /// <summary>

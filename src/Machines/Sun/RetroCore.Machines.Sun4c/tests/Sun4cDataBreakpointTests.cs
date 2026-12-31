@@ -19,6 +19,7 @@ namespace RetroCore.Machines.Sun4c.Tests
         private const uint Logical = 0x0004_0000;
         private const uint SameMemory = 0x0008_0000;
         private const uint ValidWritableSupervisorPage = 0xE000_0010;
+        private const uint InterruptRegister = 0xF500_0000;
 
         [TestCase("ss1")]
         [TestCase("ss2")]
@@ -33,6 +34,12 @@ namespace RetroCore.Machines.Sun4c.Tests
             machine.MmuChip.BootState = false;
 
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.ForSparc(Logical, Logical + 0x100), SameMemory + 0x100);
+
+            // The page behind it shows the interrupt register, on board I/O (page type 1).
+            const uint OnBoardIo = 1u << 26, PageSize = 0x1000, Frame = ValidWritableSupervisorPage & 0xFFFF, Chip = Logical + PageSize;
+            machine.MmuChip.WritePte(Chip, (ValidWritableSupervisorPage - Frame) | OnBoardIo | ((InterruptRegister / PageSize) & 0xFFFF));
+            DataBreakpointFormsCheck.Run(machine, machine.Cpu, AccessLoop.ForSparc(Logical, Logical + 0x100, Chip),
+                address => address < Chip ? address - Logical + (Frame * PageSize) : address - Chip + InterruptRegister);
         }
     }
 }

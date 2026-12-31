@@ -6,6 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\src\RetroCore.Machines.Accp.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Client\src\RetroCore.Debugger.Dap.Client.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Server\src\RetroCore.Debugger.Dap.Server.csproj" />
 
     <!--
       The ND-5000 CPU, for the tests that put a REAL control store behind the ACCP's link.
@@ -19,6 +21,8 @@
   <ItemGroup>
     <!-- The check that a breakpoint stops the machine and its chips. -->
     <Compile Include="..\..\..\..\eng\test-helpers\BusSeesEveryAccessCheck.cs" Link="Helpers\BusSeesEveryAccessCheck.cs" />
+    <Compile Include="..\..\..\..\eng\test-helpers\AccessLoop.cs" Link="Helpers\AccessLoop.cs" />
+    <Compile Include="..\..\..\..\eng\test-helpers\DataBreakpointFormsCheck.cs" Link="Helpers\DataBreakpointFormsCheck.cs" />
     <Compile Include="..\..\..\..\eng\test-helpers\BreakpointCheck.cs" Link="Helpers\BreakpointCheck.cs" />
   </ItemGroup>
 </Project>

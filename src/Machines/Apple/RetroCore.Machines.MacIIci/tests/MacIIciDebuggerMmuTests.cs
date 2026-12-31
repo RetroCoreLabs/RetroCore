@@ -157,6 +157,12 @@ namespace RetroCore.Machines.MacIIci.Tests
         public void ADataBreakpoint_IsOnTheLogicalAddress()
         {
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(_machine, _cpu, LogicalAccessProgram.For68000(Logical, Logical + 0x100), Physical + 0x102);
+
+            // The next logical page shows VIA1: its register 6 is the latch of a timer.
+            const uint Chip = Logical + PageSize, Via1 = 0x50F0_0000, TimerLatch = 6 * 0x200;
+            _machine.Bus.WriteMemory32(TableB + (Chip / PageSize * 4), Via1 | PageDescriptor);
+            DataBreakpointFormsCheck.Run(_machine, _cpu, AccessLoop.For68000(Logical, Logical + 0x100, Chip + TimerLatch, 0xFF),
+                address => address < Chip ? address - Logical + Physical : address - Chip + Via1);
         }
 
         /// <summary>

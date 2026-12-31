@@ -16,12 +16,16 @@ namespace RetroCore.Machines.AtariST.Tests
     [TestFixture]
     public sealed class AtariStDataBreakpointTests
     {
+        // The vector register of the MC68901.
+        private const uint MfpVector = 0xFFFA17;
+
         [Test]
         public void ADataBreakpoint_IsOnTheProgramsAddress()
         {
             AtariSTMachine machine = new AtariSTMachine("1040");
             machine.Cpu68000.State.SSP = 0x8000;
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu68000, LogicalAccessProgram.For68000(0x2000, 0x3000));
+            DataBreakpointFormsCheck.Run(machine, machine.Cpu68000, AccessLoop.For68000(0x2000, 0x3000, MfpVector, 0x40));
         }
 
         [Test]

@@ -4,8 +4,12 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\src\RetroCore.Machines.Generic68K.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Client\src\RetroCore.Debugger.Dap.Client.csproj" />
+    <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Server\src\RetroCore.Debugger.Dap.Server.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\..\..\..\eng\test-helpers\BusSeesEveryAccessCheck.cs" Link="Helpers\BusSeesEveryAccessCheck.cs" />
+    <Compile Include="..\..\..\..\eng\test-helpers\AccessLoop.cs" Link="Helpers\AccessLoop.cs" />
+    <Compile Include="..\..\..\..\eng\test-helpers\DataBreakpointFormsCheck.cs" Link="Helpers\DataBreakpointFormsCheck.cs" />
   </ItemGroup>
 </Project>

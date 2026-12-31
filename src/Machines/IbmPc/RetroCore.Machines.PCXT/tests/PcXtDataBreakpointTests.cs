@@ -26,6 +26,7 @@ namespace RetroCore.Machines.PCXT.Tests
             s.CS = 0;
             s.DS = 0;
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For8086(0x5000, 0x6000));
+            DataBreakpointFormsCheck.Run(machine, machine.Cpu, AccessLoop.For8086(0x5000, 0x6000, 0xB8000, 0x41));
         }
     }
 }
