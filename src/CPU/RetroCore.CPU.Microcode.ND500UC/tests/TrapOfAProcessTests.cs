@@ -38,7 +38,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private const uint Moved = 8;
 
         // Runs the process until it stops. Gives the number of the trap that the ND-100 gets and P.
-        private static (uint Number, uint P) Run(byte[] program, byte[] handler, int number, uint enable1, uint enable2, uint status, uint capabilityOfSegment0, out CpuND500UC cpu)
+        private static (uint Number, uint P) Run(byte[] program, byte[] handler, int number, uint enable1, uint enable2, uint status, uint capabilityOfSegment0, out CpuND500UC cpu, uint mother = 0)
         {
             cpu = new CpuND500UC(TestImage.LoadStore());
             cpu.Reset();
@@ -66,6 +66,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             memory.Write(Context + 22 * 4, 4, TrapHandlers);
             memory.Write(Context + 29 * 4, 4, enable1);
             memory.Write(Context + 30 * 4, 4, enable2);
+            memory.Write(Context + 33 * 4, 4, mother);
             memory.Write(Moved * 2048 + (TrapHandlers & 0xFFFF) + (uint)number * 4, 4, Handler);
             program.CopyTo(memory.Bytes, (int)Program);
             handler.CopyTo(memory.Bytes, (int)Handler);
@@ -157,6 +158,38 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             byte[] program = [0x0C, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF, 0x54, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF, 0];
             (uint Number, uint P) end = Run(program, handler, 9, (uint)S1Status.Overflow, sequenceEnabled ? 1u << 3 : 0, 0, 0, out _);
             Assert.That(end, Is.EqualTo((number, place)));
+        }
+
+        /// <summary>
+        /// Overflow enabled by the mother only (MTE1, 204B in the process block): the enable register is OTE or MTE (011603B), so the trap comes, but the own handler runs only with the bit in OTE (011615B).
+        /// The ND-100 gets the number of the trap itself, and the status bit is cleared (011355B).
+        /// </summary>
+        /// <param name="own">
+        /// True when the process has it enabled itself too.
+        /// </param>
+        /// <param name="mother">
+        /// True when the mother has it enabled.
+        /// </param>
+        /// <param name="number">
+        /// The trap that the ND-100 gets.
+        /// </param>
+        /// <param name="place">
+        /// Where the process stopped.
+        /// </param>
+        /// <param name="left">
+        /// True when the status bit is still on.
+        /// </param>
+        [TestCase(false, false, 33u, Program + 12, true)]
+        [TestCase(false, true, 9u, Program + 12, false)]
+        [TestCase(true, false, 33u, Handler + 3, false)]
+        [TestCase(true, true, 33u, Handler + 3, false)]
+        public void TrapEnabledByTheMother(bool own, bool mother, uint number, uint place, bool left)
+        {
+            const uint Overflow = (uint)S1Status.Overflow;
+            // W1 := largest number, W1 + largest number, an illegal code
+            byte[] program = [0x0C, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF, 0x54, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF, 0];
+            (uint Number, uint P) end = Run(program, [0xBC, 0x10, 0x20, 0x00], 9, own ? Overflow : 0, 0, 0, 0, out CpuND500UC cpu, mother ? Overflow : 0);
+            Assert.That((end.Number, end.P, (cpu.Regs.S1 & Overflow) != 0), Is.EqualTo((number, place, left)));
         }
 
         /// <summary>

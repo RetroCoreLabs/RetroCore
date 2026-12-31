@@ -163,6 +163,70 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// The memory management board keeps the address of the last data access, also with paging off: drawing 5005, sheet 6, makes the clock LACL from the address strobe alone. The real address is
+        /// half of it (TST05 of ND-30.013.02, 12.4.3).
+        /// </summary>
+        /// <param name="code">
+        /// Code byte of W2 := or W2 =:, with operand B.12.
+        /// </param>
+        [TestCase((byte)0x0D)]
+        [TestCase((byte)0x21)]
+        public void DataAccess_LeavesItsAddress(byte code)
+        {
+            uint logical = 0;
+            uint real = 0;
+            OracleRunner.RunMicroOnly([code, 0x43], new OracleState { B = Local }, null, null, out _, microInspect: cpu =>
+            {
+                logical = cpu.Regs.Dmm.LAddr;
+                real = cpu.Regs.Dmm.RAddr;
+            });
+            Assert.That((logical, real), Is.EqualTo((Local + 12, (Local + 12) / 2)));
+        }
+
+        /// <summary>
+        /// The word at B+16 of the frame is 0. 011027B takes the address of the last data access (DLADDR) and 011245B keeps it in the process block, but 011263B to 011270B make it 0 again for every
+        /// number but 36, which never gets to a handler (011606B). The manual has the constant 62B there.
+        /// </summary>
+        /// <param name="number">
+        /// The number of the trap.
+        /// </param>
+        /// <param name="code">
+        /// The instructions: a load or store with operand B.12, then the one with the trap.
+        /// </param>
+        [TestCase(9, new byte[] { 0x0D, 0x43, 0x54, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF })]
+        [TestCase(9, new byte[] { 0x21, 0x43, 0x54, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF })]
+        [TestCase(12, new byte[] { 0x0D, 0x43, 0x78, 0x00 })]
+        [TestCase(33, new byte[] { 0x0D, 0x43, 0x00 })]
+        [TestCase(33, new byte[] { 0x21, 0x43, 0x00 })]
+        public void NoDataAddressInTheFrame(int number, byte[] code)
+        {
+            byte[] all = Prepare(number, code, out OracleState seed, out OracleRunner.MemCell[] memory, out uint enable1, out _);
+            OracleState after = OracleRunner.RunMicroOnly(all, seed, memory, [new OracleRunner.MemCell(Frame + 16, 4, 0)], out uint[] cells, microCompletions: 400, budgetOverride: 4000,
+                microSetup: cpu => cpu.Regs.Te = enable1);
+            Assert.That((cells[0], after.X[0]), Is.EqualTo((0u, 26u)));
+        }
+
+        /// <summary>
+        /// The four returns are branches too (trap 18): trapping P is the return, saved P the address after the call.
+        /// </summary>
+        /// <param name="code">
+        /// RET, RETK, RETB or RETBK.
+        /// </param>
+        [TestCase(new byte[] { 0x80 }, TestName = "BranchTrapAtAReturn_RET")]
+        [TestCase(new byte[] { 0x81 }, TestName = "BranchTrapAtAReturn_RETK")]
+        [TestCase(new byte[] { 0xFE, 0x1C }, TestName = "BranchTrapAtAReturn_RETB")]
+        [TestCase(new byte[] { 0xFE, 0x1D }, TestName = "BranchTrapAtAReturn_RETBK")]
+        public void BranchTrapAtAReturn(byte[] code)
+        {
+            byte[] all = Prepare(18, code, out OracleState seed, out OracleRunner.MemCell[] memory, out uint enable1, out _);
+            // The frame: B of the caller, the return address, SP and the size of the element (3), which RETB puts back in the list of the heap.
+            OracleRunner.MemCell[] frame = [new(Local, 4, 0x2800), new(Local + 4, 4, Target), new(Local + 8, 4, 0x2900), new(Local + 12, 4, 3)];
+            OracleState after = OracleRunner.RunMicroOnly(all, seed, [.. memory, .. frame], [new OracleRunner.MemCell(Frame + 20, 4, 0), new OracleRunner.MemCell(Frame + 24, 4, 0)], out uint[] cells,
+                microCompletions: 400, budgetOverride: 4000, microSetup: cpu => cpu.Regs.Te = enable1);
+            Assert.That((cells[0], cells[1], after.X[0]), Is.EqualTo((First, Target, 26u)));
+        }
+
+        /// <summary>
         /// Makes the program, the registers and the memory for one trap.
         /// </summary>
         /// <param name="number">

@@ -127,6 +127,53 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// The board compares the address that an access starts with. An area of one byte inside a string gives a trap only where one of the accesses begins: string and block moves of bytes take four bytes
+        /// at a time, block moves of halfwords two.
+        /// </summary>
+        /// <param name="code">
+        /// The move, from 2100H to 2200H.
+        /// </param>
+        /// <param name="step">
+        /// The number of bytes from one access to the next.
+        /// </param>
+        /// <param name="length">
+        /// The number of bytes that are moved.
+        /// </param>
+        [TestCase(new byte[] { 0xFD, 0x67, 0x42, 0x44 }, 4u, 13u, TestName = "AreaOfOneByteInAMove_BY_SMOVE")]
+        [TestCase(new byte[] { 0xFD, 0x20, 0xC4, 0, 0, 0x21, 0, 0xC4, 0, 0, 0x22, 0, 9 }, 4u, 9u, TestName = "AreaOfOneByteInAMove_BY_BMOVE")]
+        [TestCase(new byte[] { 0xFE, 0x78, 0xC4, 0, 0, 0x21, 0, 0xC4, 0, 0, 0x22, 0, 5 }, 2u, 10u, TestName = "AreaOfOneByteInAMove_H_BMOVE")]
+        [TestCase(new byte[] { 0xFE, 0x79, 0xC4, 0, 0, 0x21, 0, 0xC4, 0, 0, 0x22, 0, 3 }, 4u, 12u, TestName = "AreaOfOneByteInAMove_W_BMOVE")]
+        public void AreaOfOneByteInAMove(byte[] code, uint step, uint length)
+        {
+            byte[] all = new byte[code.Length + 4];
+            code.CopyTo(all, 0);
+            all[code.Length] = 0x0F;                        // W4 := 5
+            all[code.Length + 1] = 0x05;
+            all[code.Length + 2] = 0xC0;                    // GO to itself
+            for (int write = 0; write < 2; write++)
+            {
+                uint number = write == 0 ? 22u : 23u;
+                uint start = write == 0 ? 0x2100u : 0x2200u;
+                OracleRunner.MemCell[] memory =
+                [
+                    new(0x74, 4, 1u << (int)number), new(0x3000 + number * 4, 4, 0x3400), new(0x3400, 4, 0xBC10200C), new(0x3404, 4, 0x1AC00000),   // ENTT 10,20 ; W1 := 26 ; GO to itself
+                    new(0x2008, 4, 13), new(0x200C, 4, 0x2100), new(0x2010, 4, 13), new(0x2014, 4, 0x2200),
+                ];
+                for (uint i = 0; i < length + 3; i++)
+                {
+                    uint low = start + i;
+                    OracleState after = OracleRunner.RunMicroOnly(all, new OracleState { B = 0x2000, Tos = 0x7000, Tha = 0x3000 }, memory, null, out _, microCompletions: 100, budgetOverride: 4000, microSetup: cpu =>
+                    {
+                        cpu.Regs.Te = 1u << (int)number;
+                        cpu.Regs.Ll = low;
+                        cpu.Regs.Hl = low + 1;
+                    });
+                    Assert.That(after.X[0] == 26, Is.EqualTo(i < length && i % step == 0), $"trap {number}, byte {i}");
+                }
+            }
+        }
+
+        /// <summary>
         /// The operand of the next instruction is fetched in the last word of this one. The trap belongs to the next one.
         /// </summary>
         /// <param name="first">

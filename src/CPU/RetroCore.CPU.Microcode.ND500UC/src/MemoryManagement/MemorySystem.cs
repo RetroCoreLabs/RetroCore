@@ -374,6 +374,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
             if (!channel.PagingOn && !channel.Locked)
             {
+                channel.KeepUntranslated(la);
                 value = Memory.Read(la, width);
                 // Milestone 12: every REAL memory access marks the PUWP
                 // tables (PGU on use; ChannelWrite adds WIP) - "the bit is
@@ -435,6 +436,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
             if (!channel.PagingOn && !channel.Locked)
             {
+                channel.KeepUntranslated(la);
                 // Paging off: the logical address IS the physical one.
                 _cpu.NotePhysWrite(la, width, value, "paging-off", la);
                 Memory.Write(la, width, value);

@@ -124,7 +124,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             return cpu;
         }
 
-        private static void RunToIdle(CpuND500UC cpu)
+        // Gives the logical address register as it is when the word at "watch" reads it. The microprogram makes accesses of its own after that, which change it.
+        private static uint RunToIdle(CpuND500UC cpu, int watch = -1)
         {
             const int ActivateEntry = 0xF78;        // 007570B
             bool reached = false;
@@ -134,8 +135,16 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 reached = cpu.State.Mpc == ActivateEntry;
             }
             Assert.That(reached, Is.True, "activate never dispatched");
+            uint address = 0;
+            if (watch >= 0)
+            {
+                Assert.That(cpu.RunUntil(watch, watch, 20000), Is.True, $"{Convert.ToString(watch, 8)}B was not reached");
+                address = cpu.Regs.Dmm.LAddr;
+            }
+
             Assert.That(cpu.RunUntil(IdleLow, IdleHigh, 20000), Is.True,
                 $"must run back to IDLE; parked at CS {Convert.ToString(cpu.State.Mpc, 8)}B");
+            return address;
         }
 
         /// <summary>
@@ -204,7 +213,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             };
             CpuND500UC cpu = ActivatedStart(program, mapDataPage: false,
                 out Nd3022Model nd3022, out ArrayMicroMemory mem);
-            RunToIdle(cpu);
+            uint address = RunToIdle(cpu, 0x143C);          // 012074B, A,XD,DLADDR
 
             ushort[] m = nd3022.Nd100Memory;
             Assert.That(m[MsgBase + 2], Is.EqualTo((ushort)3), "N5STA = 3 - the stop is answered in place");
@@ -231,7 +240,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // The register never loaded (still the context-staged value) and the
             // process is parked restartable.
             Assert.That(cpu.Regs.X[0], Is.EqualTo(0x11111111u), "W1 untouched (context value) - the load never completed");
-            Assert.That(cpu.Regs.Dmm.LAddr, Is.EqualTo(LoadLa), "DLADDR latched the fault LA");
+            Assert.That(address, Is.EqualTo(LoadLa), "DLADDR latched the fault LA");
             Assert.That(cpu.Regs.S2, Is.Zero, "S2 clean at IDLE");
         }
 
