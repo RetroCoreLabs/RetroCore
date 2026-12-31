@@ -1,0 +1,141 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using System.Collections.Generic;
+using NUnit.Framework;
+
+namespace RetroCore.CPU.Microcode.ND500UC.Tests
+{
+    /// <summary>
+    /// The two addresses that a trap handler gets: that of the instruction with the trap condition ("trapping P") and that of the instruction to go on
+    /// with (saved P); ND-05.009.4, 6.4. They are the same for a trap handled before or during the instruction, and saved P is the next instruction
+    /// for one handled after it. Which it is stands for each trap in table 10.
+    /// </summary>
+    /// <remarks>
+    /// The microprogram differs from table 10 in three: 011052B has the illegal index (26, "during") and the programmed trap (29, "before") among those
+    /// after the instruction, and 011062B has the error with the process switch disabled (31, "after") among those before it. A trap in the
+    /// entry point instruction of a subroutine gives the CALL: 002344B puts it in saved P, and it stays there until the entry is done.
+    /// Not here: BCD overflow (15), since the decimal instructions do not run; and 36 to 41, which are reported to the ND-100.
+    /// </remarks>
+    [TestFixture]
+    public sealed class TrapAddressesTests
+    {
+        private const uint Program = OracleRunner.Program;
+        private const uint First = Program + 2;             // the instruction under test: after W4 := 5
+        private const uint Target = Program + 0x20;
+        private const uint Local = 0x2000;
+        private const uint Data = Local + 8;                // B.8
+        private const uint TrapHandlers = 0x3000;
+        private const uint Frame = TrapHandlers + 0x100;
+        private const uint Handler = 0x3400;
+
+        private static TestCaseData Trap(int number, string name, byte[] code, uint trapping, uint saved, uint low = 0, uint high = 0)
+        {
+            return new TestCaseData(number, code, trapping, saved, low, high).SetArgDisplayNames($"{number} {name}");
+        }
+
+        private static IEnumerable<TestCaseData> Traps()
+        {
+            // After the instruction.
+            yield return Trap(9, "overflow", [0x54, 0xCF, 0x7F, 0xFF, 0xFF, 0xFF], First, First + 6);
+            yield return Trap(11, "invalid operation, F1 SQRT -1.0", [0xFC, 0xD4, 0xCF, 0xC0, 0x40, 0, 0], First, First + 7);
+            yield return Trap(12, "divide by zero", [0x78, 0x00], First, First + 2);
+            yield return Trap(13, "floating underflow", [0x10, 0xCF, 0, 0x40, 0, 0, 0x70, 0xCF, 0, 0x40, 0, 0], First + 6, First + 12);
+            yield return Trap(14, "floating overflow", [0x10, 0xCF, 0x7F, 0xC0, 0, 0, 0x70, 0xCF, 0x7F, 0xC0, 0, 0], First + 6, First + 12);
+            yield return Trap(16, "illegal operand value, W LOOP with step 0", [0xFD, 0x2F, 0x42, 0x00, 0x05, 0x10], First, First + 6);
+            yield return Trap(17, "single instruction", [0x0D, 0x05], Program, First);
+            yield return Trap(18, "branch", [0xC0, 0x1E], First, Target);
+            yield return Trap(19, "call", [0xC3, 0, 0, 0x50, 0x20, 0], First, Target + 2);
+            yield return Trap(21, "address trap fetch", [0x0D, 0x05], First, First + 2, First, First + 1);
+            yield return Trap(22, "address trap read", [0x0C, 0x42], First, First + 2, Data, Data + 1);
+            yield return Trap(23, "address trap write", [0x20, 0x42], First, First + 2, Data, Data + 1);
+            yield return Trap(24, "address zero", [0x0C, 0xC4, 0, 0, 0, 0], First, First + 6);
+
+            yield return Trap(26, "illegal index, W1 LIND 11,0,10", [0xAC, 0x0B, 0x00, 0x0A], First, First + 4);
+            yield return Trap(29, "programmed trap, ST1 := bit 29", [0xFD, 0xB9, 0xCF, 0x20, 0, 0, 0], First, First + 7);
+            yield return Trap(30, "process switch disabled too long: SOLO ; GO to itself", [0xFE, 0x00, 0xC0, 0x00], First + 2, First + 2);
+
+            // Before or during the instruction.
+            yield return Trap(20, "breakpoint", [0x02], First, First);
+            yield return Trap(25, "descriptor range", [0x0C, 0xF2, 0x42], First, First);
+            yield return Trap(27, "stack overflow in ENTS", [0xC3, 0, 0, 0x50, 0x20, 0], First, First);
+            yield return Trap(28, "stack underflow", [0x80], First, First);
+            yield return Trap(31, "error with the process switch disabled", [0x0D, 0x05], Program, Program);
+            yield return Trap(33, "the highest number goes first: SOLO ; an illegal code, also 31", [0xFE, 0x00, 0x00], First + 2, First + 2);
+            yield return Trap(32, "index scaling", [0x0C, 0xE2, 0x00], First, First);
+            yield return Trap(33, "illegal instruction code", [0x00], First, First);
+            yield return Trap(34, "illegal operand specifier, W1 =: 5", [0x20, 0x05], First, First);
+            yield return Trap(35, "instruction sequence, ENTS without a call", [0xB8, 0x14], First, First);
+        }
+
+        /// <summary>
+        /// The instruction raises the condition with its trap enabled, and the handler runs: ENTT 10,20 ; W1 := 26 ; GO to itself.
+        /// </summary>
+        /// <param name="number">
+        /// The number of the trap, table 10.
+        /// </param>
+        /// <param name="code">
+        /// The instructions after W4 := 5.
+        /// </param>
+        /// <param name="trapping">
+        /// Trapping P.
+        /// </param>
+        /// <param name="saved">
+        /// Saved P.
+        /// </param>
+        /// <param name="low">
+        /// The low limit for the address traps.
+        /// </param>
+        /// <param name="high">
+        /// The high limit.
+        /// </param>
+        [TestCaseSource(nameof(Traps))]
+        public void Addresses(int number, byte[] code, uint trapping, uint saved, uint low, uint high)
+        {
+            byte[] all = new byte[0x40];
+            for (int i = 0; i < all.Length; i += 2)
+            {
+                all[i] = 0x0F;                              // W4 := 5
+                all[i + 1] = 0x05;
+            }
+
+            code.CopyTo(all, 2);
+            byte[] entry = number == 27 ? [0xB8, 0xCF, 0x00, 0x10, 0x00, 0x00] : [0xB8, 0x14];        // ENTS, too large or 20 bytes
+            entry.CopyTo(all, 0x20);
+
+            uint enable1 = number < 32 ? 1u << number : 0;
+            uint enable2 = number < 32 ? 0 : 1u << (number - 32);
+            OracleState seed = new OracleState { B = Local, Tos = 0x7000 };
+            seed.X[0] = 0x7FFFFFFF;
+            seed.X[2] = 0x40000000;                         // the index
+            OracleRunner.MemCell[] memory =
+            [
+                new OracleRunner.MemCell(0x74, 4, enable1), new OracleRunner.MemCell(0x78, 4, enable2),
+                new OracleRunner.MemCell(TrapHandlers + (uint)number * 4, 4, Handler),
+                new OracleRunner.MemCell(Handler, 4, 0xBC10200C), new OracleRunner.MemCell(Handler + 4, 4, 0x1AC00000),
+                new OracleRunner.MemCell(Data, 4, number == 25 ? 2u : number == 19 ? 0x6000u : 0), new OracleRunner.MemCell(Data + 4, 4, 0x2100),
+            ];
+            OracleRunner.MemCell[] check = [new OracleRunner.MemCell(Frame + 20, 4, 0), new OracleRunner.MemCell(Frame + 24, 4, 0)];
+            uint[] cells = [];
+            OracleState after = new OracleState();
+            Assert.DoesNotThrow(() => after = OracleRunner.RunMicroOnly(all, seed, memory, check, out cells, microCompletions: 400, budgetOverride: 4000,
+                microSetup: cpu =>
+                {
+                    cpu.Regs.Te = enable1;
+                    if (number == 31)
+                    {
+                        cpu.Regs.S1 |= enable1;             // on before the first instruction, as in TST23 of the hardware test program
+                    }
+
+                    cpu.Regs.Al[7] = TrapHandlers;
+                    cpu.Regs.Ll = low;
+                    cpu.Regs.Hl = high;
+                }));
+            Assert.That((cells[0], cells[1], after.X[0]), Is.EqualTo((trapping, saved, 26u)), $"trapping P {cells[0]:X}, saved P {cells[1]:X}");
+        }
+    }
+}
