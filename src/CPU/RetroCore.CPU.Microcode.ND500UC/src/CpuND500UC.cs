@@ -365,6 +365,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
             ref readonly Microword w = ref Cache.Words[address];
             Regs.HoldSavedP = w.SpareBit != 0;
+            Regs.PrefetchAskedForData = false;
 
             // ----- Guards: features not modeled yet -----
             // ORA/ORB/ORD/ORT are REAL since milestone 3a; ORMEM + MEMRQ (the
@@ -573,6 +574,14 @@ namespace RetroCore.CPU.Microcode.ND500UC
             Interface.PrefetchCommand(in w, condCurrent, address);
             Trap.LatchProgramPageMissing(in w);
             Regs.LastWordHadEop = w.Prf == Control2.PrfEop;
+            if (w.DSelect == BusSelect.DselSbclr)
+            {
+                Regs.TraceIgnored = true;
+            }
+            else if (Regs.LastWordHadEop)
+            {
+                Regs.TraceIgnored = false;
+            }
             Regs.LastWordSampled = w.Prf is Control2.PrfEop or Control2.PrfIsamp;
             if (w.MvBus != 0)
             {

@@ -525,49 +525,42 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public readonly ExtArith Fpu = new ExtArith();
 
         /// <summary>
-        /// TRAPINF - the 5010 trap board's trap information register (A,XD,TRAPINF
-        /// = 706B, Appendix A "TRAP INFORMATION"). Milestone 6: bits 1 and 4 are COMPUTED
-        /// from the MM channel lock state.
-        /// <para>
-        /// Bit 0 = EOP: the trapped word had PRF,EOP. 5109 sheet 6 (22G) gives the bits from 0: EOP,
-        /// SWR (a write), IGNTR, SALT, PEOP (the word after has EOP), LOOP, EXT, ATDLY. This
-        /// bit was "data trap pending" here until 2026-12-30, a guess, and it made the undo of
-        /// the index steps (011132B, 012067B) skip every read that failed inside an instruction.
-        /// Still a guess: bit 4 = instruction trap pending, where the drawing has PEOP. Bits 2, 3, 5, 6
-        /// and 7 are not built and read 0.
-        /// </para>
-        /// <para>
-        /// Bit 1 = the DMM lock came from a WRITE access (T2.1, 2026-09-19). Three
-        /// readers: the 46B record's composed status (TRAPINF&lt;&lt;8 | subtype - the
-        /// swapper tests message bit 9 as "write fault" before it asks for LALLOPAGE),
-        /// the sorter at 011045/011046 (a write fault takes 011102, whose 011103
-        /// loads the restart address from SP), and the walker at 012067/012070 (a
-        /// write fault runs the INDXC roll-back 012057-012066). The 2026-09-18
-        /// attempt at this bit broke 11 package tests only because SP was never
-        /// latched, so the 011103 restart went to P = 0; with SP modelled (see
-        /// Prefetch500) the whole suite passes.
-        /// </para>
+        /// The trap information register (A,XD,TRAPINF = 706B; 22G, 5109 sheet 6). It is clocked when a word is loaded, and not while a trap is
+        /// latched, so it tells about the word the trap came after and the word that was stopped. See <see cref="TrapInformation"/> for the
+        /// bits and <see cref="TrapBoard"/> for where they come from.
         /// </summary>
         /// <remarks>
-        /// <para><b>COMPUTED, WHERE THE REAL TRAPINF IS A LATCH ON THE 5010 - checked 2026-09-28,
-        /// plan item 3D.6, and equivalent on every path in this control store.</b></para>
-        /// <para>The worry is that deriving it from the channel lock lets an unlock retroactively
-        /// change what a reader sees. Tracing the window says that cannot happen here:</para>
-        /// <para><c>Locked</c> is <c>(Sts &amp; StsMwtr) != 0</c>, and <c>Sts</c> is mutated in exactly
-        /// three places - <c>Reset</c>, <c>LatchFault</c> (which always sets MWTR) and <c>Unlock</c>,
-        /// which runs ONLY from <c>Con1Write</c> with bit 4 set. So the fault state persists from the
-        /// latch until the microcode explicitly unlocks, which is itself a latch's behaviour.</para>
-        /// <para>All fourteen microwords that read <c>A,XD,TRAPINF</c> run BEFORE that unlock: the
-        /// sorter arms 011025-011132, and the two walker heads 012067 (data, testing bit 1 for the
-        /// INDXC roll-back) and 012207 (instruction). The CON1 unlock is late in the walker, after
-        /// every one of them.</para>
-        /// <para><b>What a real latch would still do differently:</b> retain the value PAST the
-        /// unlock until separately cleared. Here it drops to 0 the moment MWTR clears. Nothing reads
-        /// it there today, so this is latent - but a new post-unlock reader would silently get 0
-        /// where the hardware has a value, and that is the case to watch for.</para>
+        /// All fourteen words that read it are in the trap routine and the two page walkers (011025B to 011132B, 012067B, 012207B), while the trap
+        /// is latched. So the engine fills it when a trap is taken and not in every word.
         /// </remarks>
-        public uint TrapInf => (TrappedAtEop ? 1u : 0u) | (Dmm.Locked && Dmm.FaultWasWrite ? 1u << 1 : 0u)
-            | (Imm.Locked ? 1u << 4 : 0u);
+        public TrapInformation TrapInf;
+
+        /// <summary>The last request for data was a write (SWR; 20B, 5109 sheet 2).</summary>
+        public bool LastRequestWasWrite;
+
+        /// <summary>The last request for data was in the alternative domain (SALT; 20B, 5109 sheet 2).</summary>
+        public bool LastRequestWasAlternative;
+
+        /// <summary>The prefetch has asked for data in the word that runs (PRQ; 5109 sheet 2).</summary>
+        public bool PrefetchAskedForData;
+
+        /// <summary>
+        /// The trace bits have been cleared by SBCLR and no instruction has ended since (IGNTR low; 27F, 5109 sheet 4). Only the last word of
+        /// RETT does it (012024B): the return from a trap routine is not traced.
+        /// </summary>
+        public bool TraceIgnored;
+
+        /// <summary>
+        /// A request for data: the direction and the domain are kept until the next one.
+        /// None is made while a data fault waits for its trap (DRQSTP, 5109 sheet 5), so the fault keeps its own.
+        /// </summary>
+        /// <param name="write">The request is a write.</param>
+        /// <param name="alternative">The request is in the alternative domain.</param>
+        public void NoteDataRequest(bool write, bool alternative)
+        {
+            LastRequestWasWrite = write;
+            LastRequestWasAlternative = alternative;
+        }
 
         /// <summary>The word that a trap came after had PRF,EOP; kept from the trap until the next one.</summary>
         public bool TrappedAtEop;

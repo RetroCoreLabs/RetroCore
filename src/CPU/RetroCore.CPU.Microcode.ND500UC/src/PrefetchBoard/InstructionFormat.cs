@@ -211,6 +211,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// </summary>
         public readonly bool DirectAddress;
 
+        /// <summary>
+        /// The loops of 13.4 to 13.6. The prefetch moves P when the microprogram has ended them with PRF,CEOPT or PRF,CEOPF, before the index
+        /// is stored. The other jumps leave it to the PRF,EOP in 000266B.
+        /// </summary>
+        public bool IsLoop { get; private init; }
+
         /// <summary>Where the arguments are. If anywhere, the last of <see cref="Operands"/> and of <see cref="Steps"/> is an argument.</summary>
         public readonly ArgumentPlace Arguments;
 
@@ -780,7 +786,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             }
 
             t[OperationCode(code)] = new InstructionFormat(true, type, false, operands, displacementBytes,
-                ResultPlace.CodeRegister, ResultPlace.FirstOperand);
+                ResultPlace.CodeRegister, ResultPlace.FirstOperand)
+            {
+                IsLoop = true,
+            };
         }
 
         private static void Reg(InstructionFormat[] t, int code, OperandType type)

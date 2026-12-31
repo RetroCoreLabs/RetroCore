@@ -212,10 +212,17 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         public bool JumpWanted { get; private set; }
 
         /// <summary>
-        /// The microprogram of a jump has given PRF,CEOPT or PRF,CEOPF: the prefetch goes on with the next instruction, and
-        /// P is its address when PRF,WFIN has waited for it. The loops read P there (002253B, 002255B).
+        /// The microprogram of a jump has given PRF,CEOPT or PRF,CEOPF: the prefetch goes on with the next instruction.
         /// </summary>
         public bool JumpEnded { get; private set; }
+
+        /// <summary>
+        /// The instruction is a loop that has ended with PRF,CEOPT or PRF,CEOPF, so P has moved and the index is still to be stored: LOOP, bit 57 of
+        /// the control memory of the prefetch (5104 sheet 5). That memory has not been read out. That the bit is on in the step that moves P,
+        /// and not before, follows from the trap routine: it takes saved P for every data fault with this bit (011102B, 011107B), also
+        /// for one on a read, and a loop that meets a fault when it reads its index has to start again at P.
+        /// </summary>
+        public bool LoopEnded => Active && JumpEnded && _unit.Format.IsLoop;
 
         /// <summary>True when the result goes to a register, so that no memory request is made.</summary>
         public bool ResultGoesToRegister => !ResultToOperand || Selected.Register;
@@ -709,6 +716,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
         private void Request(uint address, int bytes, bool alternative)
         {
+            _regs.PrefetchAskedForData = !_regs.Dmm.Locked;
             _dataArrived = _engine.Mem.ChannelRead(_regs.Dmm, address, bytes, out _data, alternative);
         }
 
@@ -794,6 +802,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
         bool IOperandPorts.ReadAddressWord(uint address, out uint value)
         {
+            _regs.PrefetchAskedForData = !_regs.Dmm.Locked;
             return _engine.Mem.ChannelRead(_regs.Dmm, address, 4, out value, _engine.Mem.DataAltDefault);
         }
 

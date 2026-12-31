@@ -155,6 +155,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         internal const int DselSetLim = 0x344;       // D,SETLIM    = 1504B ("SET LIMIT CONDS FOR HL-LL" - no-op)
         internal const int DselIcClr = 0x352;        // D,ICCLR     = 1522B (index counter clear)
         internal const int DselBmr = 0x354;          // D,BMR       = 1524B (bit mask register - bit NUMBER)
+        internal const int DselSbclr = 0x34B;        // SBCLR       = 1513B (2B, 5109 sheet 1: clears the trace bits; 012024B)
         internal const int DselXst1 = 0x34A;         // D,XST1      = 1512B
         internal const int DselCar = 0x351;          // D,CAR       = 1521B
         internal const int DselShc = 0x350;          // D,SHC       = 1520B (shift count register - milestone 13)

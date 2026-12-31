@@ -1967,6 +1967,15 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 Board.EndWithBranch(conditionValue == branchIfTrue);
                 FallThrough = Board.Next;
                 _regs.NpcLatch = Board.Next;
+                if (Board.LoopEnded)
+                {
+                    // The prefetch clocks P itself for a loop (PCC, 5104 sheet 5). The microprogram shows it: a loop reads the next P before any
+                    // PRF,EOP (002253B, 002255B) and its last word leaves saved P alone (bit 142 in 002325B), where 000266B, the last
+                    // word of the other jumps, does not. The trap routine takes saved P for each store of the index (011107B), and the
+                    // first one of LOOP:D comes before the PRF,WFIN (002251B). So it is not the PRF,WFIN that moves P.
+                    _regs.ClockProgramCounter(Board.Next);
+                }
+
                 return;
             }
 
@@ -1975,15 +1984,28 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
-        /// PRF,WFIN: "wait for previous prefetch operation to be finished". After the end of a jump that operation is the
-        /// start of the next instruction, which loads P with its address.
+        /// PRF,WFIN: "wait for previous prefetch operation to be finished". Every operation of the prefetch is finished in the word that asks for it
+        /// here, so there is nothing to wait for.
         /// </summary>
         public void WaitFinished()
         {
-            if (Board.Active && Board.JumpEnded)
+        }
+
+        /// <summary>
+        /// The clock of P in a word with PRF,EOP that a trap has stopped. The trap stops the results of the word, but P stops only for a trap that can
+        /// be switched off and for a data fault on a write (PCINH, gate 12G, 5109 sheet 5). For the others P moves on, if the prefetch
+        /// has the next instruction, and the trap routine finds this one in saved P (011047B, 011072B).
+        /// </summary>
+        /// <param name="holdSavedP">Bit 142 of the stopped word.</param>
+        internal void ClockStoppedEndOfOperation(bool holdSavedP)
+        {
+            if ((!HasInstruction && !_freshStart) || _decodeFault || Board.JumpWanted)
             {
-                _regs.ClockProgramCounter(Board.Next);
+                return;
             }
+
+            _regs.HoldSavedP = holdSavedP;
+            _regs.ClockProgramCounter(_freshStart ? InstructionStart : _branchArmed && _branchTake ? _branchTarget : FallThrough);
         }
 
         /// <summary>

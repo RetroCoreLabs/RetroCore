@@ -223,8 +223,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 "physical segment (HW 21B) = the capability's PSN (cap & 7777B)");
             // Composed status: TRAPINF << 8, OR the walker's subtype 2 = zero LAST-LEVEL index
             // entry. TRAPINF bit 0 is EOP (5109 sheet 6), and the word that failed is 011401B, JMPMAP
-            // with PRF,PCONT, so it is 0. This read 0x0102 while bit 0 was taken for "data trap pending".
-            Assert.That(m[MsgBase + 18], Is.EqualTo((ushort)0x0002),
+            // with PRF,PCONT, so it is 0. This read 0x0102 while bit 0 was taken for "data trap pending". The stopped word is the entry of the
+            // load, 000002B, which has EOP (bit 4); bits 2 and 6 are active low and rest on one.
+            Assert.That(m[MsgBase + 18], Is.EqualTo((ushort)0x5402),
                 "composed status (HW 22B) = TRAPINF<<8 | subtype 2 (zero last-level index entry)");
 
             // The register never loaded (still the context-staged value) and the

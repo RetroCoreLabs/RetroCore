@@ -325,7 +325,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 case AselXdMmod:
                     return _regs.Mmod;
                 case AselXdTrapInf:
-                    return _regs.TrapInf;
+                    return (uint)_regs.TrapInf;
                 case AselXdPstat:
                     // A,XD,PSTAT 725B "PREFETCH STATUS" (milestone 9).
                     //

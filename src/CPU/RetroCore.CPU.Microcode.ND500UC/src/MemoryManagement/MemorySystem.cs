@@ -366,6 +366,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 throw new NotImplementedException(
                     $"memory access at CS {Convert.ToString(_cpu.State.Mpc, 8)}B: no IMicroMemory attached");
             }
+            if (channel == _regs.Dmm && !channel.Locked)
+            {
+                _regs.NoteDataRequest(false, alt);
+            }
             if (!channel.PagingOn && !channel.Locked)
             {
                 value = Memory.Read(la, width);
@@ -423,6 +427,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     $"memory access at CS {Convert.ToString(_cpu.State.Mpc, 8)}B: no IMicroMemory attached");
             }
             _cpu.NoteLogicalWrite(la, width, value);
+            if (channel == _regs.Dmm && !channel.Locked)
+            {
+                _regs.NoteDataRequest(true, alt);
+            }
             if (!channel.PagingOn && !channel.Locked)
             {
                 // Paging off: the logical address IS the physical one.
@@ -504,6 +512,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // selection, MMOD bit 0 (milestone 6b; NEC-01 §3.17.5), OR'ed with
             // the operand's OWN ALT prefix (0310B, ND-05.009.4 §8.14 - real
             // since milestone B3; see Prefetch500.DecodedOperand.Alt).
+            if (!_regs.Dmm.Locked)
+            {
+                _regs.NoteDataRequest(isWrite, DataAltDefault || operandAlt);
+            }
             if (_regs.Dmm.Translate(la, isWrite, DataAltDefault || operandAlt, out _) == MmsResult.Fault)
             {
                 RaiseMmFault(_regs.Dmm);

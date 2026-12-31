@@ -2,6 +2,40 @@ using System;
 
 namespace RetroCore.CPU.Microcode.ND500UC
 {
+    /// <summary>
+    /// The bits of the trap information register (22G, 5109 sheet 6). A trap stops word W+1, the one after W.
+    /// </summary>
+    [System.Flags]
+    public enum TrapInformation : uint
+    {
+        /// <summary>Nothing.</summary>
+        None = 0,
+
+        /// <summary>EOP: W had PRF,EOP.</summary>
+        EndOfOperation = 1u << 0,
+
+        /// <summary>SWR: the last request for data was a write.</summary>
+        Write = 1u << 1,
+
+        /// <summary>IGNTR, active low: the trace bits count. Off after the return from a trap routine, until the next instruction has ended.</summary>
+        TraceCounts = 1u << 2,
+
+        /// <summary>SALT: the last request for data was in the alternative domain.</summary>
+        Alternative = 1u << 3,
+
+        /// <summary>PEOP: W+1, the word that was stopped, has PRF,EOP.</summary>
+        StoppedAtEndOfOperation = 1u << 4,
+
+        /// <summary>LOOP: a loop where the prefetch has moved P and the index is not stored yet.</summary>
+        Loop = 1u << 5,
+
+        /// <summary>EXT, active low: there was no request from outside.</summary>
+        NoOutsideRequest = 1u << 6,
+
+        /// <summary>ATDLY: the prefetch asked for data in W, which had PRF,EOP. An address trap belongs to the next instruction.</summary>
+        AddressTrapIsNext = 1u << 7,
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     // ND-500 status, control and memory-management register bit layouts.
     //

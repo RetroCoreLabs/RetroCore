@@ -94,14 +94,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
             bool gate = now != 0 ? before == 0 : _regs.TrapOnOff != 0 && TrapAtSample();
             if (!_regs.TrapLatched && (failure || gate))
             {
-                // The trapped word is the one that just ran, or, for an illegal operand, the one
-                // that is not run now.
-                _regs.TrappedAtEop = _prefetch.Board.TrapsNextWord
-                    ? _cpu.Cache.Words[_cpu.State.Mpc].Prf == Control2.PrfEop
-                    : _regs.LastWordHadEop;
+                LatchTrapInformation(now);
                 _prefetch.Board.Trapped();
-                // P is not touched. It is clocked by AD,PC and by the PRF,EOP that takes an instruction only (Registers.cs), so inside an
-                // instruction it still is the address of that instruction, and the microprogram starts it again there (011377B).
                 _regs.TrapLatched = true;
                 _regs.TrapForces++;
                 _cpu.State.Mpc = CpuND500UC.TrapForcedEntry;
@@ -110,6 +104,75 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Fills the trap information register (22G, 5109 sheet 6), and gives P the clock it still gets in the word that is stopped.
+        /// </summary>
+        /// <param name="now">The conditions of status register 2 that trap in the word where they come.</param>
+        private void LatchTrapInformation(uint now)
+        {
+            // While the word of a JMPMAP waits for an instruction there is no next word. Else it is the one the sequencer has the address of.
+            ref readonly Microword stopped = ref _cpu.Cache.Words[_cpu.State.Mpc];
+            bool stoppedAtEop = !_cpu.State.JmpmapStalled && stopped.Prf == Control2.PrfEop;
+
+            // An illegal operand gets to status register 2 one word later than the other conditions (14C and 28H, 5109 sheet 4): the word that is
+            // not run here is W, and the stopped one would be the word after it. That word is not known here, so PEOP is left out; the trap routine
+            // does not read it for an illegal operand (011071B).
+            bool illegalOperand = _prefetch.Board.TrapsNextWord && (now & (uint)S2TrapStatus.IllegalOperandSpecifier) != 0;
+            _regs.TrappedAtEop = illegalOperand ? stoppedAtEop : _regs.LastWordHadEop;
+            stoppedAtEop &= !illegalOperand;
+
+            TrapInformation bits = TrapInformation.None;
+            if (_regs.TrappedAtEop)
+            {
+                bits |= TrapInformation.EndOfOperation;
+            }
+
+            if (_regs.LastRequestWasWrite)
+            {
+                bits |= TrapInformation.Write;
+            }
+
+            if (!_regs.TraceIgnored)
+            {
+                bits |= TrapInformation.TraceCounts;
+            }
+
+            if (_regs.LastRequestWasAlternative)
+            {
+                bits |= TrapInformation.Alternative;
+            }
+
+            if (stoppedAtEop)
+            {
+                bits |= TrapInformation.StoppedAtEndOfOperation;
+            }
+
+            if (_prefetch.Board.LoopEnded)
+            {
+                bits |= TrapInformation.Loop;
+            }
+
+            if ((_regs.S2 & OutsideRequests) == 0)
+            {
+                bits |= TrapInformation.NoOutsideRequest;
+            }
+
+            if (_regs.LastWordHadEop && _regs.PrefetchAskedForData)
+            {
+                bits |= TrapInformation.AddressTrapIsNext;
+            }
+
+            _regs.TrapInf = bits;
+
+            // Inside an instruction P does not move, and the microprogram starts it again at P (011377B). But a stopped word with PRF,EOP
+            // still clocks P, unless the trap is one that can be switched off or a data fault on a write (PCINH: gate 12G, 5109 sheet 5).
+            bool clockStops = TrapAtSample() || ((now & (uint)S2TrapStatus.DataFailure) != 0 && _regs.LastRequestWasWrite);
+            if (stoppedAtEop && !clockStops)
+            {
+                _prefetch.ClockStoppedEndOfOperation(stopped.SpareBit != 0);
+            }
         }
 
         /// <summary>

@@ -21,7 +21,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     /// PST/index, writes D,ITSB (012304/012320) and RESTARTS - the program then
     /// fetches from the PHYSICAL page and runs. A zero index entry instead
     /// answers the carved 46B record with the PROGRAM-side flag: composed
-    /// status = TRAPINF(bit 4 = IMM pending)&lt;&lt;8 | subtype +100B.
+    /// status = TRAPINF&lt;&lt;8 | subtype +100B.
     /// </summary>
     [TestFixture]
     public class InstructionPagingMilestoneTests
@@ -490,7 +490,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// (zero index entry), so the I-walker faults out through its +100B
         /// subtype arms (012406-012412) and the trap writer answers the carved
         /// 46B record with the PROGRAM-side flag - composed status halfword =
-        /// TRAPINF (bit 4 = IMM pending, 20B) &lt;&lt; 8 | subtype 102B (zero
+        /// TRAPINF (bits 2 and 6, active low, at rest) &lt;&lt; 8 | subtype 102B (zero
         /// last-level index entry + the 100B instruction-side flag; the carve's
         /// "bit 6 = program side").
         /// </summary>
@@ -516,8 +516,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 "fault LA (hw 17-20) = the unmapped LOGICAL fetch address (ILADDR)");
             Assert.That(m[MsgBase + 17], Is.EqualTo((ushort)ProgPsn),
                 "physical segment (hw 21) = the PROGRAM capability's PSN (cap & 7777B, I-scratch slot 5)");
-            Assert.That(m[MsgBase + 18], Is.EqualTo((ushort)0x1042),
-                "composed status (hw 22) = TRAPINF 20B (IMM pending) << 8 | subtype 102B "
+            Assert.That(m[MsgBase + 18], Is.EqualTo((ushort)0x4442),
+                "composed status (hw 22) = TRAPINF 104B (trace counts, no outside request) << 8 | subtype 102B "
                 + "(100B = instruction side + 2 = zero last-level index entry)");
 
             Assert.That(cpu.Regs.Imm.LAddr, Is.EqualTo(ProgramLa), "ILADDR latched the fetch LA");

@@ -19,6 +19,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private const uint Local = 0x2000;
         private const uint IndexScalingError = 1u << 0;
         private const int TrapEntry = 0x197;                // 000627B
+        private const int PRestored = 0x123F;               // 011077B, the word after P is put back
 
         // Address codes: B.8, B.0(R3) with a byte displacement, R1, and the DESC prefix with R4.
         private const byte M8 = 0x42;
@@ -44,6 +45,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         public void Traps_AndNothingIsStored(byte[] code, uint index)
         {
             bool trapped = false;
+            bool restored = false;
             uint status = 0;
             uint p = 0;
             uint register = 0;
@@ -62,9 +64,16 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                         {
                             trapped = true;
                             status = cpu.Regs.S2;
-                            p = cpu.Regs.P;
                             register = cpu.Regs.X[0];
                             cell = cpu.Memory!.Read(Local + 8, 4);
+                        }
+
+                        // When the stopped word has PRF,EOP, P moves although the word is stopped (PEOP in the trap information), and the
+                        // trap routine puts P back from saved P (011072B to 011076B).
+                        if (!restored && cpu.ExecCount[PRestored] != 0)
+                        {
+                            restored = true;
+                            p = cpu.Regs.P;
                         }
                     });
             }
