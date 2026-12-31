@@ -29,19 +29,14 @@ namespace RetroCore.Chips.Mullard
     /// hold graphics, background). Each row starts in white alphanumerics on a
     /// black background.
     ///
-    /// Control-code timing follows the teletext spec:
-    ///  - most codes are "set-after" — the control cell itself shows a space (or
-    ///    the held mosaic) and the new attribute applies from the NEXT cell.
-    ///  - conceal, black-background, new-background and hold-graphics are "set-at" —
-    ///    they affect the control cell itself.
+    /// Control-code timing follows ETS 300 706, table 26. The place of a control code shows a
+    /// space, or the held mosaic:
+    ///  - "set-at", from the code's own place on: steady, normal height, conceal, contiguous and
+    ///    separated graphics, black background, new background, hold graphics.
+    ///  - "set-after", from the NEXT place on: the colours, flash, double height, release graphics.
     ///
-    /// This is a clean-room reimplementation of the teletext LOGIC (control parsing,
-    /// the 2x3 mosaic decode, separated/contiguous graphics, hold graphics, the 8
-    /// teletext colours), cross-checked against MAME saa5050.cpp — no code or ROM
-    /// copied. The alphanumeric GLYPH SHAPES come from the public-domain
-    /// <see cref="FontBedstead"/> — a faithful SAA5050 reproduction that already bakes
-    /// in the chip's diagonal character-rounding — so the letters look like real
-    /// rounded MODE 7 teletext rather than the earlier blocky placeholder font.
+    /// The alphanumeric GLYPH SHAPES come from the public-domain <see cref="FontBedstead"/>,
+    /// which has the chip's diagonal character-rounding in its shapes.
     ///
     /// Rendering: each character cell is 16 x 20 pixels, so the framebuffer is
     /// 640 x 500 (40*16 x 25*20). The host feeds the chip its screen RAM either by
@@ -53,10 +48,7 @@ namespace RetroCore.Chips.Mullard
     /// the glyph top halves and the row below shows the bottom halves (its plain cells
     /// blanked), via the cross-row walk in <see cref="RenderFromBuffer"/>.
     ///
-    /// v1 limitations (documented, not on the MODE 7 sign-on path):
-    ///  - the SAA5050 character-rounding (diagonal smoothing of its 5x9 ROM) is
-    ///    pre-baked into the <see cref="FontBedstead"/> glyph shapes rather than
-    ///    computed at runtime; the 12-wide glyphs are centred in the 16-wide cell.
+    /// The 12-wide glyphs are centred in the 16-wide cell.
     /// </remarks>
     [Chip(6_000_000,
         Name = "SAA5050",
@@ -103,14 +95,45 @@ namespace RetroCore.Chips.Mullard
         private readonly byte[] _screenScratch = new byte[Columns * Rows];
 
         private bool _flashOn = true;       // current flash phase (visible)
-        private int _frameCounter;
+        // The flash oscillator runs at 0.75 Hz, three parts of its time on and one off, and counts the pictures
+        // (SAA5050 data sheet, "Flash oscillator"). At 50 pictures a second 67 are the nearest whole number to
+        // one turn, and 50 of them come nearest to three quarters.
+        private const int FlashCyclePictures = 67;
+        private const int FlashOnPictures = 50;
+        private int _frameCounter;          // pictures since the start of the turn
 
-        // Double-height (MODE 7 codes 0x0C/0x0D) cross-row state, walked top-to-bottom
-        // each frame: a row that uses a double-height code shows the glyph TOP halves
-        // and flags the row below to show the BOTTOM halves (where the matching cells
-        // repeat the double-height code). Both reset at the top of RenderFromBuffer.
-        private bool _currentRowBottomHalf; // this row renders the bottom halves
-        private bool _nextRowBottomHalf;    // the row below should render bottom halves
+        // The codes the chip acts on (SAA5050 data sheet, table 1). 01h-07h and 11h-17h set the colour.
+        private const int FirstDisplayCode = 0x20;
+        private const int CodeFlash = 0x08;
+        private const int CodeSteady = 0x09;
+        private const int CodeNormalHeight = 0x0C;
+        private const int CodeDoubleHeight = 0x0D;
+        private const int CodeConceal = 0x18;
+        private const int CodeContiguousGraphics = 0x19;
+        private const int CodeSeparatedGraphics = 0x1A;
+        private const int CodeBlackBackground = 0x1C;
+        private const int CodeNewBackground = 0x1D;
+        private const int CodeHoldGraphics = 0x1E;
+        private const int CodeReleaseGraphics = 0x1F;
+
+        // Colour numbers in Palette.
+        private const int Black = 0;
+        private const int White = 7;
+
+        // What stands in force at one place of a row.
+        private struct RowState
+        {
+            public int Foreground;
+            public int Background;
+            public bool Graphics;
+            public bool Separated;
+            public bool Flash;
+            public bool Concealed;
+            public bool DoubleHeight;
+            public bool Hold;
+            public int HeldCode;            // the graphics character shown for control codes while Hold is on
+            public bool HeldSeparated;      // the form it had when it was first shown
+        }
 
         /// <summary>Fires once per cell while the chip walks the 40x25 grid, asking the host for that cell's screen byte.</summary>
         public event TeletextMemoryRead? OnReadMemory;
@@ -216,12 +239,8 @@ namespace RetroCore.Chips.Mullard
                 _screenScratch[i] = v;
             }
 
-            // Advance the flash phase. The SAA5050 flashes at ~1 Hz with roughly a 3:1
-            // on:off ratio (~0.75 s visible, ~0.25 s blank). At 50 fields/sec that is
-            // 37 fields on, 13 off — matching BeebEm's MODE7ONFIELDS / MODE7OFFFIELDS.
-            _frameCounter++;
-            _flashOn = (_frameCounter % 50) < 37;
-
+            _flashOn = _frameCounter < FlashOnPictures;
+            if (++_frameCounter == FlashCyclePictures) _frameCounter = 0;
             RenderFromBuffer(_screenScratch);
         }
 
@@ -236,15 +255,13 @@ namespace RetroCore.Chips.Mullard
             if (screen.Length < Columns * Rows)
                 throw new ArgumentException($"Teletext screen needs at least {Columns * Rows} bytes", nameof(screen));
 
-            // Double-height spans two rows, so walk top-to-bottom carrying the
-            // bottom-half flag from each row to the next.
-            _currentRowBottomHalf = false;
-            _nextRowBottomHalf = false;
+            // The row below one with double height shows the lower halves, whatever its own codes say, and the row
+            // after that starts afresh (BBC Master Reference Manual Part 1, section E.5).
+            bool lowerHalves = false;
             for (int row = 0; row < Rows; row++)
             {
-                _nextRowBottomHalf = false;
-                RenderRow(row, screen);
-                _currentRowBottomHalf = _nextRowBottomHalf;
+                bool doubleHeight = RenderRow(screen.Slice(row * Columns, Columns), row, lowerHalves);
+                lowerHalves = doubleHeight && !lowerHalves;
             }
 
             RecordFrameRendered();
@@ -275,7 +292,6 @@ namespace RetroCore.Chips.Mullard
 
         // ── Per-row teletext state machine ───────────────────────────────────────
 
-        /// <summary>Render one 40-character teletext row, running the control-code attribute state machine left to right.</summary>
         // One displayable code (20h-7Fh) as a character (see ReadTextScreen).
         private static char TextCodeToChar(int code, bool graphics)
         {
@@ -284,131 +300,103 @@ namespace RetroCore.Chips.Mullard
             return (char)code;
         }
 
-        private void RenderRow(int row, ReadOnlySpan<byte> screen)
+        /// <summary>
+        /// Draws one row of 40 characters and carries out its control codes from left to right.
+        /// </summary>
+        /// <remarks>
+        /// ETS 300 706, table 26, says for each code whether it works from its own place ("set-at") or from the
+        /// next one ("set-after"). Every row starts with white steady letters of normal height on black.
+        /// </remarks>
+        /// <param name="codes">The 40 codes; bit 7 does not reach the chip.</param>
+        /// <param name="row">Which row of the screen, 0 to 24.</param>
+        /// <param name="lowerHalves">The row shows the lower halves of double-height characters.</param>
+        /// <returns>True when the row has the code for double height.</returns>
+        private bool RenderRow(ReadOnlySpan<byte> codes, int row, bool lowerHalves)
         {
-            // Row attributes — reset to the teletext defaults at the start of each row.
-            int fg = 7;                 // white
-            int bg = 0;                 // black
-            bool graphics = false;
-            bool separated = false;
-            bool flash = false;
-            bool conceal = false;
-            bool hold = false;
-            bool doubleHeight = false;  // MODE 7 double-height attribute (set-after, resets each row)
-            int held = 0x20;            // last mosaic code drawn, for hold-graphics
-            bool heldSeparated = false; // separated state captured with the held mosaic
+            RowState state = new RowState { Foreground = White, Background = Black, HeldCode = FirstDisplayCode };
+            bool hasDoubleHeight = false;
 
-            for (int col = 0; col < Columns; col++)
+            for (int col = 0; col < codes.Length; col++)
             {
-                int code = screen[row * Columns + col] & 0x7F;   // SAA5050 sees only 7 bits
-
-                int drawCode;
-                bool drawGraphics;
-                bool drawSeparated = separated;
-                int cellFg = fg;
-                bool cellConceal = conceal;
-                bool cellFlash = flash;
-                bool cellDoubleHeight = doubleHeight;   // set-after: this cell uses the pre-code value
-
-                if (code < 0x20)
+                int code = codes[col] & 0x7F;
+                if (code >= FirstDisplayCode)
                 {
-                    // ── control code ──
-                    // SET-AT: these affect the control cell itself.
-                    switch (code)
+                    bool block = state.Graphics && (code & 0x20) != 0;    // 40h-5Fh stay letters
+                    if (block)
                     {
-                        case 0x18: conceal = true; cellConceal = true; break;   // Conceal
-                        case 0x1C: bg = 0; break;                               // Black background
-                        case 0x1D: bg = fg; break;                              // New background = current fg
-                        case 0x1E: hold = true; break;                          // Hold graphics
+                        state.HeldCode = code;
+                        state.HeldSeparated = state.Separated;
                     }
-
-                    // The control cell shows the held mosaic (if holding in graphics
-                    // mode), otherwise a blank space.
-                    if (hold && graphics)
-                    {
-                        drawCode = held;
-                        drawGraphics = true;
-                        drawSeparated = heldSeparated;
-                    }
-                    else
-                    {
-                        drawCode = 0x20;
-                        drawGraphics = false;
-                    }
-
-                    // The held mosaic clears to a space whenever a control code is
-                    // processed while NOT holding (the SAA5050 behaviour, cross-checked
-                    // against BeebEm Video.cpp) — so a later Hold cannot resurrect a
-                    // mosaic from before the control code. The Hold code itself (0x1E)
-                    // is excluded.
-                    if (!hold && code != 0x1E)
-                    {
-                        held = 0x20;
-                    }
-
-                    // SET-AFTER: these apply from the NEXT cell onward.
-                    switch (code)
-                    {
-                        case 0x01: case 0x02: case 0x03: case 0x04:
-                        case 0x05: case 0x06: case 0x07:
-                            fg = code; graphics = false; held = 0x20; break;    // alpha colour (also clears the held mosaic)
-                        case 0x08: flash = true; break;                         // Flash
-                        case 0x09: flash = false; break;                        // Steady
-                        case 0x11: case 0x12: case 0x13: case 0x14:
-                        case 0x15: case 0x16: case 0x17:
-                            fg = code & 0x07; graphics = true; break;           // graphics colour
-                        case 0x19: separated = false; break;                    // contiguous graphics
-                        case 0x1A: separated = true; break;                     // separated graphics
-                        case 0x1F: hold = false; break;                         // release graphics
-
-                        case 0x0C: doubleHeight = false; break;                 // Normal height
-                        case 0x0D:                                              // Double height
-                            doubleHeight = true;
-                            // The first double-height row of a pair flags the next row
-                            // to draw the bottom halves; a double-height code on the
-                            // bottom row itself does not chain a third row.
-                            if (!_currentRowBottomHalf) _nextRowBottomHalf = true;
-                            break;
-                    }
-                }
-                else
-                {
-                    // ── displayable code ──
-                    // In graphics mode, codes with bit 5 set are mosaics; capitals
-                    // (0x40-0x5F, bit 5 clear) stay alphanumeric.
-                    if (graphics && (code & 0x20) != 0)
-                    {
-                        held = code;
-                        heldSeparated = separated;
-                        drawCode = code;
-                        drawGraphics = true;
-                        drawSeparated = separated;
-                    }
-                    else
-                    {
-                        drawCode = code;
-                        drawGraphics = false;
-                    }
+                    RenderCell(row, col, code, block, state.Separated, in state, lowerHalves);
+                    continue;
                 }
 
-                // On a bottom-half row, only cells that repeat the double-height code
-                // show (their lower halves); every other cell on that row is blanked.
-                if (_currentRowBottomHalf && !cellDoubleHeight)
-                {
-                    drawCode = 0x20;
-                    drawGraphics = false;
-                }
-
-                uint fgColor = Palette[cellFg & 0x07];
-                uint bgColor = Palette[bg & 0x07];
-                if (cellConceal) fgColor = bgColor;                 // conceal: hide foreground
-                if (cellFlash && !_flashOn) fgColor = bgColor;      // flash: hidden this phase
-
-                if (drawGraphics)
-                    RenderMosaic(row, col, drawCode, drawSeparated, fgColor, bgColor, cellDoubleHeight, _currentRowBottomHalf);
-                else
-                    RenderAlpha(row, col, drawCode, fgColor, bgColor, cellDoubleHeight, _currentRowBottomHalf);
+                ApplySetAt(code, ref state);
+                bool held = state.Hold && state.Graphics;
+                RenderCell(row, col, held ? state.HeldCode : FirstDisplayCode, held, state.HeldSeparated, in state, lowerHalves);
+                ApplySetAfter(code, ref state);
+                hasDoubleHeight |= code == CodeDoubleHeight;
             }
+            return hasDoubleHeight;
+        }
+
+        // The codes that work from their own place on.
+        private static void ApplySetAt(int code, ref RowState state)
+        {
+            switch (code)
+            {
+                case CodeSteady: state.Flash = false; break;
+                case CodeNormalHeight: SetHeight(false, ref state); break;
+                case CodeConceal: state.Concealed = true; break;
+                case CodeContiguousGraphics: state.Separated = false; break;
+                case CodeSeparatedGraphics: state.Separated = true; break;
+                case CodeBlackBackground: state.Background = Black; break;
+                case CodeNewBackground: state.Background = state.Foreground; break;
+                case CodeHoldGraphics: state.Hold = true; break;
+            }
+        }
+
+        // The codes that work from the next place on.
+        private static void ApplySetAfter(int code, ref RowState state)
+        {
+            switch (code)
+            {
+                case CodeFlash: state.Flash = true; break;
+                case CodeDoubleHeight: SetHeight(true, ref state); break;
+                case CodeReleaseGraphics: state.Hold = false; break;
+                default:
+                    // Red, green and blue are bits 0, 1 and 2; bit 4 chooses between letters and graphics.
+                    if ((code & 0x08) != 0 || (code & 0x07) == 0) break;
+                    bool graphics = (code & 0x10) != 0;
+                    if (graphics != state.Graphics) state.HeldCode = FirstDisplayCode;
+                    state.Graphics = graphics;
+                    state.Foreground = code & 0x07;
+                    state.Concealed = false;
+                    break;
+            }
+        }
+
+        // A real change of height makes the held character a space; the same height again does not (ETS 300 706,
+        // table 26, "Hold Mosaics").
+        private static void SetHeight(bool doubleHeight, ref RowState state)
+        {
+            if (state.DoubleHeight != doubleHeight) state.HeldCode = FirstDisplayCode;
+            state.DoubleHeight = doubleHeight;
+        }
+
+        // Draws one place of the screen. A hidden character shows as a space in the background colour.
+        private void RenderCell(int row, int col, int code, bool block, bool separated, in RowState state, bool lowerHalves)
+        {
+            uint foreground = Palette[state.Foreground];
+            uint background = Palette[state.Background];
+            if (state.Concealed || (state.Flash && !_flashOn) || (lowerHalves && !state.DoubleHeight))
+            {
+                code = FirstDisplayCode;
+                block = false;
+            }
+
+            if (block) RenderMosaic(row, col, code, separated, foreground, background, state.DoubleHeight, lowerHalves);
+            else RenderAlpha(row, col, code, foreground, background, state.DoubleHeight, lowerHalves);
         }
 
         /// <summary>
@@ -449,8 +437,9 @@ namespace RetroCore.Chips.Mullard
             int baseY = row * CellHeight;
 
             // Vertical band boundaries (top / middle / bottom of the 20-row cell).
-            const int Band0End = 6;     // top    rows 0..6
-            const int Band1End = 13;    // middle rows 7..13
+            // The blocks are 3, 4 and 3 lines high (SAA5050 data sheet, Fig. 3), two rows to a line.
+            const int Band0End = 5;     // top    rows 0..5
+            const int Band1End = 13;    // middle rows 6..13
             const int Band2End = 19;    // bottom rows 14..19
             const int LeftEnd = 7;      // left  cols 0..7
             const int RightEnd = 15;    // right cols 8..15

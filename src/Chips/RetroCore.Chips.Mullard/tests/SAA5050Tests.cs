@@ -255,15 +255,16 @@ namespace RetroCore.Chips.Mullard.Tests
         }
 
         [Test]
-        public void HoldGraphics_HeldMosaicIsResetByInterveningControlCode()
+        public void HoldGraphics_HeldMosaicSurvivesOtherControlCodes()
         {
-            // graphics-white, full mosaic (held), a non-hold control (steady) while NOT
-            // holding — which clears the held mosaic — then hold + NUL. Because the held
-            // char was reset, the later hold cell shows blank, not the earlier mosaic.
+            // graphics-white, full mosaic, a control code (steady) while NOT holding, then hold + NUL.
+            // The held mosaic is the last one of the row; only a change between letters and graphics
+            // or a change of height clears it (ETS 300 706, table 26).
             _saa.RenderFromBuffer(Screen((0, 0x17), (1, 0x7F), (2, 0x09), (3, 0x1E), (4, 0x00)));
 
             Assert.That(Pixel(1, 0, 2, 2), Is.EqualTo(White), "the mosaic itself should still draw at col1");
-            Assert.That(CellHasColour(4, 0, White), Is.False, "held mosaic must be cleared by the intervening control code");
+            Assert.That(Pixel(2, 0, 2, 2), Is.EqualTo(Black), "no hold yet");
+            Assert.That(Pixel(4, 0, 2, 2), Is.EqualTo(White), "the mosaic before the control code is held");
         }
 
         // ── Display block (0x7F) ──────────────────────────────────────────────────
