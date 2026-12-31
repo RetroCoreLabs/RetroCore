@@ -36,6 +36,7 @@ namespace RetroCore.Machines.Amiga.Tests
             TestContext.Out.WriteLine($"PC {machine.Processor.State.PC:X8}, RAMSEY control {machine.Bus.ReadMemory(0xDE0003):X2}, "
                 + $"Fat Gary {machine.Bus.ReadMemory(0xDE0000):X2} {machine.Bus.ReadMemory(0xDE0001):X2} {machine.Bus.ReadMemory(0xDE0002):X2}");
             Assert.That(Amiga500KickstartPictureTests.CountDots(machine, 0xFFFF0000u), Is.GreaterThan(200));
+            Assert.That(KickstartMemory.FoundGenlock(machine), Is.False);
         }
 
         /// <summary>

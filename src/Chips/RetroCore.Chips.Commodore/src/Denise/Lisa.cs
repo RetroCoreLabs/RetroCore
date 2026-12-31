@@ -43,6 +43,8 @@ namespace RetroCore.Chips.Commodore.Denise
         private const int HighResolution = 0x8000;
         private const int SuperHighResolution = 0x0040;
         private const int BorderBitsOn = 0x0001;
+        private const int BlankFromRegisters = 0x0001;
+        private const int SpriteLinesTwice = 0x8000;
         private const uint Black = 0xFF000000;
 
         // A drawn dot: colour number in bits 0 to 7, that of the second 35 ns dot in bits 8 to 15, sprite dots
@@ -168,7 +170,9 @@ namespace RetroCore.Chips.Commodore.Denise
             Array.Fill(_palette, Black);
             _heldColor = Black;
             _rowIsWide = false;
-            Array.Clear(_wideRows);
+            _blankStart = 0;
+            _blankStop = 0;
+            PictureChanged();
             ControlChanged();
         }
 
@@ -325,7 +329,8 @@ namespace RetroCore.Chips.Commodore.Denise
 
         private protected override bool IsOwnRegister(int offset)
         {
-            return offset is AmigaRegister.BPLCON3 or AmigaRegister.BPLCON4 or AmigaRegister.CLXCON2 or AmigaRegister.DIWHIGH or AmigaRegister.FMODE;
+            return offset is AmigaRegister.BPLCON3 or AmigaRegister.BPLCON4 or AmigaRegister.CLXCON2 or AmigaRegister.DIWHIGH or AmigaRegister.FMODE
+                or AmigaRegister.HBSTRT or AmigaRegister.HBSTOP;
         }
 
         private protected override void WriteControl(int offset, ushort value)
@@ -337,7 +342,12 @@ namespace RetroCore.Chips.Commodore.Denise
                 case AmigaRegister.BPLCON2: _control2 = value; break;
                 case AmigaRegister.BPLCON3: _control3 = value; break;
                 case AmigaRegister.BPLCON4: _control4 = value; break;
-                case AmigaRegister.FMODE: _fetchMode = value; break;
+                case AmigaRegister.FMODE:
+                    _fetchMode = value;
+                    CompareHighestStartBit((value & SpriteLinesTwice) == 0);
+                    break;
+                case AmigaRegister.HBSTRT: _blankStart = value & 0xFF; return;
+                case AmigaRegister.HBSTOP: _blankStop = value & 0xFF; return;
                 case AmigaRegister.CLXCON2:
                     // Planes 8 and 7: bits 7 and 6 say which count, bits 1 and 0 which value they must have.
                     _collisionPlanes = (_collisionPlanes & 0x3F) | (value & 0xC0);

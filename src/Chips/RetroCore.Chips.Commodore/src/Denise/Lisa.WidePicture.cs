@@ -14,14 +14,14 @@ namespace RetroCore.Chips.Commodore.Denise
     public sealed partial class Lisa
     {
         /// <summary>
-        /// Width of a picture that has a line in super high resolution, border included.
+        /// Width of a PAL picture that has a line in super high resolution, border included.
         /// </summary>
         public const int WidePictureWidth = PictureWidth * 2;
 
-        private readonly uint[] _wide = new uint[WidePictureWidth * PictureHeight];
+        private uint[] _wide = Array.Empty<uint>();
 
         // The rows that are in _wide and not in _drawing. An interlaced picture keeps the rows of its other half.
-        private readonly bool[] _wideRows = new bool[PictureHeight];
+        private bool[] _wideRows = Array.Empty<bool>();
 
         // What the host gets, one buffer for each width.
         private uint[]? _narrowPicture;
@@ -29,6 +29,27 @@ namespace RetroCore.Chips.Commodore.Denise
 
         private bool _rowIsWide;
         private int _currentRow;
+
+        // Bits 7 to 0 of HBSTRT and HBSTOP.
+        private int _blankStart;
+        private int _blankStop;
+
+        // EXTBLKEN: the blank comes from the two registers. BPLCON3 only counts with ECSENA of BPLCON0.
+        private bool HasOwnBlank => (_control0 & BorderBitsOn) != 0 && (_control3 & BlankFromRegisters) != 0;
+
+        // The registers are compared with the counter that DotOf gives, whose dots are DotOffset later (not in the
+        // Commodore documents). The steps finer than a colour clock are left out.
+        private protected override int RowStartClock => HasOwnBlank ? _blankStop + (DotOffset / 2) : base.RowStartClock;
+
+        private protected override int RowEndClock => HasOwnBlank ? _blankStart + (DotOffset / 2) : base.RowEndClock;
+
+        private protected override void PictureChanged()
+        {
+            _wide = new uint[_drawing.Length * 2];
+            _wideRows = new bool[_shape.Height];
+            _narrowPicture = null;
+            _widePicture = null;
+        }
 
         private protected override void RowStarts(int row)
         {
@@ -42,6 +63,7 @@ namespace RetroCore.Chips.Commodore.Denise
         {
             if (_rowIsWide) return;
             _rowIsWide = true;
+            if (_currentRow >= _wideRows.Length) return;
             _wideRows[_currentRow] = true;
             DoubleDots(_currentRow, _wide);
         }
@@ -49,7 +71,7 @@ namespace RetroCore.Chips.Commodore.Denise
         private protected override void RowIsDoubled(int row)
         {
             _wideRows[row + 1] = _wideRows[row];
-            if (_wideRows[row]) Array.Copy(_wide, row * WidePictureWidth, _wide, (row + 1) * WidePictureWidth, WidePictureWidth);
+            if (_wideRows[row]) Array.Copy(_wide, row * _shape.Width * 2, _wide, (row + 1) * _shape.Width * 2, _shape.Width * 2);
         }
 
         private void PutDot(int target, uint first, uint second)
@@ -65,9 +87,9 @@ namespace RetroCore.Chips.Commodore.Denise
 
         private void DoubleDots(int row, uint[] into)
         {
-            int from = row * PictureWidth;
-            int to = row * WidePictureWidth;
-            for (int i = 0; i < PictureWidth; i++)
+            int from = row * _shape.Width;
+            int to = from * 2;
+            for (int i = 0; i < _shape.Width; i++)
             {
                 into[to++] = _drawing[from + i];
                 into[to++] = _drawing[from + i];
@@ -77,27 +99,20 @@ namespace RetroCore.Chips.Commodore.Denise
         private protected override void HandOver()
         {
             bool wide = Array.IndexOf(_wideRows, true) >= 0;
-            ShowWidth(wide);
+            if (wide) Framebuffer = _widePicture ??= new uint[_wide.Length];
+            else Framebuffer = _narrowPicture ??= new uint[_drawing.Length];
+            TellSize(halfDots: wide);
             if (!wide)
             {
                 base.HandOver();
                 return;
             }
-            for (int row = 0; row < PictureHeight; row++)
+            int width = _shape.Width * 2;
+            for (int row = 0; row < _shape.Height; row++)
             {
-                if (_wideRows[row]) Array.Copy(_wide, row * WidePictureWidth, Framebuffer!, row * WidePictureWidth, WidePictureWidth);
-                else DoubleDots(row, Framebuffer!);
+                if (_wideRows[row]) Array.Copy(_wide, row * width, Framebuffer, row * width, width);
+                else DoubleDots(row, Framebuffer);
             }
-        }
-
-        // Dots of half the width: the host draws each row twice as high, so the picture keeps its shape.
-        private void ShowWidth(bool wide)
-        {
-            if (wide == (_capabilities.Width == WidePictureWidth)) return;
-            _narrowPicture ??= Framebuffer;
-            Framebuffer = wide ? _widePicture ??= new uint[_wide.Length] : _narrowPicture;
-            _capabilities.Width = wide ? WidePictureWidth : PictureWidth;
-            _capabilities.YFactor = wide ? 2 : 1;
         }
     }
 }

@@ -75,7 +75,7 @@ namespace RetroCore.Chips.Commodore.Tests
 
         public void RunTo(int line, int horizontal)
         {
-            for (int i = 0; i < 2 * 313 * 227; i++)
+            for (int i = 0; i < 4 * 313 * 227; i++)
             {
                 Clock();
                 if (Agnus.Beam.Line == line && Agnus.Beam.Horizontal == horizontal) return;

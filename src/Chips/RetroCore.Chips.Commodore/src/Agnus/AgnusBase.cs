@@ -228,21 +228,23 @@ namespace RetroCore.Chips.Commodore.Agnus
                     return;
                 case AmigaRegister.VPOSW:
                     Beam.LongFrame = (value & 0x8000) != 0;
-                    Beam.Line = (Beam.Line & 0xFF) | ((value & 1) << 8);
+                    Beam.Line = (Beam.Line & 0xFF) | ((value & HighLineBits) << 8);
                     return;
                 case AmigaRegister.VHPOSW:
-                    Beam.Line = (Beam.Line & 0x100) | (value >> 8);
+                    Beam.Line = (Beam.Line & (HighLineBits << 8)) | (value >> 8);
                     Beam.Horizontal = value & 0xFF;
                     return;
                 case AmigaRegister.BPLCON0:
                     Beam.Interlace = (value & 4) != 0;
+                    Beam.SyncFromOutside = (value & 2) != 0;
                     break;
                 case AmigaRegister.FMODE:
                     if (!_model.WideFetches) return;
-                    _bitplanes.SetFetchMode(value & 3);
-                    _sprites.SetFetchMode((value >> 2) & 3);
+                    _bitplanes.SetFetchMode(value & 3, linesTwice: (value & 0x4000) != 0);
+                    _sprites.SetFetchMode((value >> 2) & 3, linesTwice: (value & 0x8000) != 0);
                     return;
             }
+            if (_model.Enhanced && Beam.WriteRegister(offset, value)) return;
             if (_copper.WriteRegister(offset, value)) return;
             if (_blitter.WriteRegister(offset, value)) return;
             if (_disk.WriteRegister(offset, value)) return;
@@ -262,7 +264,7 @@ namespace RetroCore.Chips.Commodore.Agnus
                 // Both registers show the count of the next slot, not of the one the processor reads in (not in
                 // the Commodore manuals).
                 case AmigaRegister.VPOSR:
-                    value = (ushort)((Beam.LongFrame ? 0x8000 : 0) | (_model.Identity << 8) | ((Beam.LineOfNextClock >> 8) & 1));
+                    value = (ushort)((Beam.LongFrame ? 0x8000 : 0) | (_model.Identity << 8) | (Beam.LongLine ? 0x80 : 0) | ((Beam.LineOfNextClock >> 8) & HighLineBits));
                     return true;
                 case AmigaRegister.VHPOSR:
                     value = (ushort)(((Beam.LineOfNextClock & 0xFF) << 8) | Beam.NextClock);
@@ -288,15 +290,21 @@ namespace RetroCore.Chips.Commodore.Agnus
             OnVerticalSync?.Invoke();
         }
 
+        // Bits 8 and up of the line number, which are the low bits of VPOSR and VPOSW: one, or three on the
+        // enhanced chips.
+        private int HighLineBits => _model.Enhanced ? 7 : 1;
+
         private bool DmaOn(int channel) => (_dmaControl & DmaEnable) != 0 && (_dmaControl & channel) != 0;
 
         // Highest first. Disk and sound slots lie before the first slot a bitplane can have. Bitplanes
         // that start early take the slots of the last sprites.
         private bool TakeSlot()
         {
+            // Without a line that goes on there are no slots of a line. A running blit is brought to its end.
+            if (Beam.Waits) return DmaOn(DmaBlitter) && _blitter.Advance();
             int slot = Beam.Horizontal;
             bool bitplane = _bitplanes.Clock(DmaOn(DmaBitplanes));
-            if (slot == StrobeArrives) _write(Beam.Line <= AmigaBeam.LastBlankLine ? AmigaRegister.STRVBL : AmigaRegister.STRHOR, 0);
+            if (slot == StrobeArrives) _write(Beam.InBlank ? AmigaRegister.STRVBL : AmigaRegister.STRHOR, 0);
             if (slot >= FirstRefreshSlot && slot <= LastRefreshSlot && (slot & 1) != 0) return true;
             if (_disk.Clock(DmaOn(DmaDisk))) return true;
             if (_sound.Clock()) return true;

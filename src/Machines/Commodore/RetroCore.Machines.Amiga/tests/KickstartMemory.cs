@@ -11,7 +11,7 @@ using NUnit.Framework;
 namespace RetroCore.Machines.Amiga.Tests
 {
     /// <summary>
-    /// Reads Kickstart's list of free memory.
+    /// Reads what Kickstart found in the machine.
     /// </summary>
     internal static class KickstartMemory
     {
@@ -42,6 +42,33 @@ namespace RetroCore.Machines.Amiga.Tests
                 node = machine.Bus.ReadMemory32(node);
             }
             return found;
+        }
+
+        /// <summary>
+        /// Tells whether Kickstart found a genlock. It then hides every screen mode with lines of another length.
+        /// </summary>
+        /// <remarks>
+        /// graphics/gfxbase.h: DisplayFlags is 206 bytes into the base of graphics.library, and GENLOC is 2. The list
+        /// of libraries is 378 bytes into ExecBase (exec/execbase.h); the name of a node is at 10 (exec/nodes.h).
+        /// </remarks>
+        public static bool FoundGenlock(AmigaMachineBase machine)
+        {
+            uint node = machine.Bus.ReadMemory32(machine.Bus.ReadMemory32(4) + 378);
+            for (int i = 0; i < 64 && machine.Bus.ReadMemory32(node) != 0; i++)
+            {
+                if (NameIs(machine, machine.Bus.ReadMemory32(node + 10), "graphics.library")) return (machine.Bus.ReadMemory16(node + 206) & 2) != 0;
+                node = machine.Bus.ReadMemory32(node);
+            }
+            throw new InvalidOperationException("graphics.library is not in the list.");
+        }
+
+        private static bool NameIs(AmigaMachineBase machine, uint address, string name)
+        {
+            for (int i = 0; i < name.Length; i++)
+            {
+                if (machine.Bus.ReadMemory(address + (uint)i) != name[i]) return false;
+            }
+            return true;
         }
     }
 }
