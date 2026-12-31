@@ -554,7 +554,7 @@ namespace RetroCore.Chips.Sun.Tests
                 (uint pa, int space, Span<uint> line) =>
                 {
                     linesRead++;
-                    whole.Memory.AsSpan((int)(pa >> 2), 8).CopyTo(line);
+                    whole.Memory.AsSpan((int)(pa >> 5) * 8, 8).CopyTo(line);
                     return true;
                 },
                 (uint pa, int space, ReadOnlySpan<uint> line) =>

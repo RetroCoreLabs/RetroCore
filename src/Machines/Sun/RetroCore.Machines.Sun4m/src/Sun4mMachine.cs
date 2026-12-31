@@ -6,7 +6,6 @@
 //
 
 using System;
-using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using RetroCore.Abstractions.Memory;
 using RetroCore.Abstractions.Chips;
@@ -363,10 +362,6 @@ namespace RetroCore.Machines.Sun4m
 
         private readonly IChip? _displayChip;
 
-        private readonly byte[] _ramData;
-
-        // A line of the SuperSPARC's caches, as it goes to and from memory.
-        private const int CacheLineBytes = 32;
         private readonly byte[] _promData;
 
         /// <summary>Strongly-typed accessor for the SPARC CPU.</summary>
@@ -855,7 +850,6 @@ namespace RetroCore.Machines.Sun4m
         {
             _config = config;
             _cpu = bundle.Cpu;
-            _ramData = bundle.RamData;
             _promData = bundle.PromData;
             _sccConsole = bundle.SccConsole;
             _sccKeyboard = bundle.SccKeyboard;
@@ -934,7 +928,7 @@ namespace RetroCore.Machines.Sun4m
             _superSparcCachePath = IsSuperSparc(config)
                 ? new SuperSparcCachePath(_superSparcMmu!, _superSparcCaches!, ReadPhysicalSized, WritePhysicalSized)
                 : null;
-            _superSparcCachePath?.UseWholeLines(ReadMemoryLine, WriteMemoryLine);
+            if (_superSparcCachePath != null) MoveCacheLinesOverTheBus();
             _bridge = bundle.Bridge;
             _eccMemoryController = bundle.EccMemoryController;
             _eprom = bundle.Eprom;
@@ -1363,7 +1357,6 @@ namespace RetroCore.Machines.Sun4m
         {
             public readonly SystemBus.SystemBus Bus;
             public readonly SPARCCpu Cpu;
-            public readonly byte[] RamData;
             public readonly byte[] PromData;
             public readonly Z8530SCC SccConsole;
             public readonly Z8530SCC SccKeyboard;
@@ -1386,7 +1379,7 @@ namespace RetroCore.Machines.Sun4m
             public readonly Sun4mSbus? Sbus;
 
             public Sun4mBootBundle(SystemBus.SystemBus bus, SPARCCpu cpu,
-                                   byte[] ramData, byte[] promData,
+                                   byte[] promData,
                                    Z8530SCC sccConsole, Z8530SCC sccKeyboard,
                                    SunESPBoard? esp, SunLance? lance, IChip? displayChip,
                                    Sun4mIommu iommu, SlavioIntCtl intCtl,
@@ -1404,7 +1397,6 @@ namespace RetroCore.Machines.Sun4m
                 Dma2 = dma2;
                 Bus = bus;
                 Cpu = cpu;
-                RamData = ramData;
                 PromData = promData;
                 SccConsole = sccConsole;
                 SccKeyboard = sccKeyboard;
@@ -1913,7 +1905,7 @@ namespace RetroCore.Machines.Sun4m
             // perf / instruction set diverge enough to matter.
             SPARCCpu cpu = new SPARCCpu(bus, CpuLevel.CY7C601);
 
-            return new Sun4mBootBundle(bus, cpu, ramData, promData, sccConsole, sccKeyboard,
+            return new Sun4mBootBundle(bus, cpu, promData, sccConsole, sccKeyboard,
                                        esp, lance, fb, iommu, intCtl, slavioTimer, slavioMisc, mmu, fwCfg, nvram, bridge,
                                        slavio, dma2, eccMemoryController, eprom, sx, sbus);
         }
@@ -2356,41 +2348,14 @@ namespace RetroCore.Machines.Sun4m
             return _superSparcCachePath!.TryReadStoredForDebugger(physicalAddress, space, out value);
         }
 
-        // A cache line goes straight from and to main memory when nothing has to see its words one by
-        // one: the memory controller, while the check bits of some doubleword are wrong, and a recording
-        // of the bus or a data breakpoint.
-        private bool IsPlainMemoryLine(uint pa, int space)
+        // Whole cache lines over the bus. While the check bits of some doubleword of main memory are wrong, the memory
+        // controller has to see each word (ReadPhysicalSized, WritePhysicalSized).
+        private void MoveCacheLinesOverTheBus()
         {
-            return space == 0 && pa <= (uint)_ramData.Length - CacheLineBytes
-                && !_eccMemoryController!.WatchesMemory && !((SystemBus.SystemBus)Bus).IsWatched;
-        }
-
-        private bool ReadMemoryLine(uint pa, int space, Span<uint> words)
-        {
-            if (!IsPlainMemoryLine(pa, space))
-            {
-                return false;
-            }
-            Span<byte> line = _ramData.AsSpan((int)pa, CacheLineBytes);
-            for (int i = 0; i < words.Length; i++)
-            {
-                words[i] = BinaryPrimitives.ReadUInt32BigEndian(line.Slice(i * 4, 4));
-            }
-            return true;
-        }
-
-        private bool WriteMemoryLine(uint pa, int space, ReadOnlySpan<uint> words)
-        {
-            if (!IsPlainMemoryLine(pa, space))
-            {
-                return false;
-            }
-            Span<byte> line = _ramData.AsSpan((int)pa, CacheLineBytes);
-            for (int i = 0; i < words.Length; i++)
-            {
-                BinaryPrimitives.WriteUInt32BigEndian(line.Slice(i * 4, 4), words[i]);
-            }
-            return true;
+            SystemBus.SystemBus bus = (SystemBus.SystemBus)Bus;
+            _superSparcCachePath!.UseWholeLines(
+                (uint pa, int space, Span<uint> words) => !_eccMemoryController!.WatchesMemory && bus.TryReadPhysicalLine(pa, space, words),
+                (uint pa, int space, ReadOnlySpan<uint> words) => !_eccMemoryController!.WatchesMemory && bus.TryWritePhysicalLine(pa, space, words));
         }
 
         // A 1-, 2- or 4-byte read of PA space:pa on the space-aware bus.

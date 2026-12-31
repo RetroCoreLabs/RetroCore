@@ -326,6 +326,40 @@ namespace RetroCore.SystemBus
         }
 
         /// <summary>
+        /// Finds the memory of a run of addresses that lies in one range.
+        /// </summary>
+        /// <param name="address">
+        /// The first address.
+        /// </param>
+        /// <param name="bytes">
+        /// How many there are.
+        /// </param>
+        /// <param name="isWrite">
+        /// True for a write, which needs RAM.
+        /// </param>
+        /// <param name="memory">
+        /// The bytes of the range, when they are found.
+        /// </param>
+        /// <returns>
+        /// <c>false</c> when they are in no range, in more than one, in a mirrored one, or in ROM for a write.
+        /// </returns>
+        internal bool TryFindLine(uint address, uint bytes, bool isWrite, out Span<byte> memory)
+        {
+            uint last = address + bytes - 1;
+            for (int i = 0; i < FastRangeCount; i++)
+            {
+                ref readonly FastMemoryRange range = ref FastRanges[i];
+                if (last < range.StartAddress || address > range.EndAddress) continue;
+                // The first range that touches the line decides.
+                if (address < range.StartAddress || last > range.EndAddress || range.AddressMask != 0xFFFF_FFFF || (isWrite && range.IsReadOnly)) break;
+                memory = range.Data.AsSpan((int)(address - range.StartAddress), (int)bytes);
+                return true;
+            }
+            memory = default;
+            return false;
+        }
+
+        /// <summary>
         /// Who answers an address, in the words the listeners of the bus are told.
         /// </summary>
         /// <param name="address">

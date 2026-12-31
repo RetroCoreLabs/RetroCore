@@ -41,6 +41,9 @@ namespace RetroCore.SystemBus
     /// </summary>
     public class SystemBus : ISystemBus, IBusTraceProvider, IWordIoAccessSource
     {
+        // The line of a SuperSPARC (TryReadPhysicalLine).
+        private const uint LineBytes = 32;
+
         // TIER 0 — memory overlays (runtime-toggleable regions, checked before fast path)
         private MemoryOverlay[] _overlays;
         private int _overlayCount;
@@ -1727,6 +1730,77 @@ namespace RetroCore.SystemBus
             _memoryStreamer?.RecordMemoryAccess(address, value, MemoryAccessType.Write, space);
             _spaces![space].Write32(address, value, _endian == Endian.BigEndian);
             if (_memoryAccessed != null) TellOfPhysical(address, space, value, 4, isWrite: true);
+        }
+
+        /// <summary>
+        /// Reads a cache line of eight words from one memory range of a space. The range is looked up once; a recorder and
+        /// the listeners get the same eight word reads as from <see cref="ReadPhysical32"/>.
+        /// </summary>
+        /// <param name="address">
+        /// An address in the line. The doubleword it lies in comes first, the others follow in address order and round
+        /// from the end of the line to its start.
+        /// </param>
+        /// <param name="space">
+        /// The number of the space.
+        /// </param>
+        /// <param name="words">
+        /// Room for eight words, in address order.
+        /// </param>
+        /// <returns>
+        /// <c>false</c>, with nothing read, when the line is not in one RAM or ROM: the caller reads the words.
+        /// </returns>
+        public bool TryReadPhysicalLine(uint address, int space, Span<uint> words)
+        {
+            uint line = address & ~(LineBytes - 1);
+            if (!_spaces![space].TryFindLine(line, LineBytes, isWrite: false, out Span<byte> memory) || words.Length != LineBytes / 4)
+            {
+                return false;
+            }
+            bool bigEndian = _endian == Endian.BigEndian;
+            for (uint i = 0; i < LineBytes; i += 4)
+            {
+                uint at = ((address & 0x18) + i) & (LineBytes - 1);
+                Span<byte> cell = memory.Slice((int)at, 4);
+                uint value = bigEndian ? BinaryPrimitives.ReadUInt32BigEndian(cell) : BinaryPrimitives.ReadUInt32LittleEndian(cell);
+                words[(int)at / 4] = value;
+                _memoryStreamer?.RecordMemoryAccess(line + at, value, MemoryAccessType.Read, space);
+                if (_memoryAccessed != null) TellOfPhysical(line + at, space, value, 4, isWrite: false);
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Writes a cache line of eight words to one memory range of a space, as <see cref="TryReadPhysicalLine"/> reads it.
+        /// </summary>
+        /// <param name="address">
+        /// The address of the line, a multiple of 32.
+        /// </param>
+        /// <param name="space">
+        /// The number of the space.
+        /// </param>
+        /// <param name="words">
+        /// The eight words, in address order. They go out in that order.
+        /// </param>
+        /// <returns>
+        /// <c>false</c>, with nothing written, when the line is not in one RAM: the caller writes the words.
+        /// </returns>
+        public bool TryWritePhysicalLine(uint address, int space, ReadOnlySpan<uint> words)
+        {
+            if (!_spaces![space].TryFindLine(address, LineBytes, isWrite: true, out Span<byte> memory) || words.Length != LineBytes / 4)
+            {
+                return false;
+            }
+            bool bigEndian = _endian == Endian.BigEndian;
+            for (int i = 0; i < words.Length; i++)
+            {
+                uint at = address + ((uint)i * 4), value = words[i];
+                _memoryStreamer?.RecordMemoryAccess(at, value, MemoryAccessType.Write, space);
+                Span<byte> cell = memory.Slice(i * 4, 4);
+                if (bigEndian) BinaryPrimitives.WriteUInt32BigEndian(cell, value);
+                else BinaryPrimitives.WriteUInt32LittleEndian(cell, value);
+                if (_memoryAccessed != null) TellOfPhysical(at, space, value, 4, isWrite: true);
+            }
+            return true;
         }
 
         /// <summary>

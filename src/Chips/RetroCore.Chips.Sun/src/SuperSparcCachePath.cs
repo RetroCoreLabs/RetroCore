@@ -188,7 +188,7 @@ namespace RetroCore.Chips.Sun
         /// Reads a whole cache line of main memory in one step.
         /// </summary>
         /// <param name="physicalAddress">
-        /// PA bits 31:0 of the first word.
+        /// PA bits 31:0 of the word that is needed. Its doubleword comes first, the others follow round the line.
         /// </param>
         /// <param name="space">
         /// PA bits 35:32.
@@ -949,7 +949,7 @@ namespace RetroCore.Chips.Sun
         // address order in 'words'.
         private void ReadBlock(uint lineAddr, int space, uint pa, Span<uint> words)
         {
-            if (_readLine != null && _readLine(lineAddr, space, words))
+            if (_readLine != null && _readLine(pa, space, words))
             {
                 return;
             }
