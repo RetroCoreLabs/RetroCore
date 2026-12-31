@@ -35,6 +35,9 @@ namespace RetroCore.Debugger.Symbols.Internal
         // (fileId, line, pc) triples accumulated unsorted.
         private readonly List<(uint FileId, int Line, uint Pc)> _lineRows = new List<(uint, int, uint)>();
 
+        // Addresses where the lines before them end.
+        private readonly List<uint> _lineEnds = new List<uint>();
+
         // Pending scope regions — each carries the entry-indices of the
         // variables it owns, NOT the slot offsets (which are assigned
         // during freeze).
@@ -62,6 +65,14 @@ namespace RetroCore.Debugger.Symbols.Internal
             ThrowIfFrozen();
             uint fileId = _files.Intern(sourcePath);
             _lineRows.Add((fileId, line, pc));
+        }
+
+        /// <summary>Tell that the lines before an address end there: from it on no line is known until the next row.</summary>
+        /// <param name="pc">The first address without a line.</param>
+        public void AddSourceLineEnd(uint pc)
+        {
+            ThrowIfFrozen();
+            _lineEnds.Add(pc);
         }
 
         /// <summary>Add a (file, line, pc) row using a pre-interned file id.</summary>
@@ -206,6 +217,8 @@ namespace RetroCore.Debugger.Symbols.Internal
             {
                 rows.Add(new SourceLineIndex.AddressRow(_lineRows[i].Pc, _lineRows[i].FileId, _lineRows[i].Line));
             }
+            // Line 0 sorts first, so a line that begins at the same address wins.
+            for (int i = 0; i < _lineEnds.Count; i++) rows.Add(new SourceLineIndex.AddressRow(_lineEnds[i], 0, 0));
             for (int i = 0; i < entries.Length; i++)
             {
                 if (entries[i].Kind == SymbolKind.Function)

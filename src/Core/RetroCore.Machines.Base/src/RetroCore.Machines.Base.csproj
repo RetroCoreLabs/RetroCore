@@ -20,6 +20,8 @@
     <ProjectReference Include="..\..\RetroCore.Common\src\RetroCore.Common.csproj" />
     <ProjectReference Include="..\..\RetroCore.CPU.Base\src\RetroCore.CPU.Base.csproj" />
     <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Abstractions\src\RetroCore.Debugger.Abstractions.csproj" />
+    <!-- The names and source lines of a loaded program (ProgramFileLoader). -->
+    <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Symbols\src\RetroCore.Debugger.Symbols.csproj" />
     <ProjectReference Include="..\..\RetroCore.Machines.Base.Scheduler\src\RetroCore.Machines.Base.Scheduler.csproj" />
   </ItemGroup>
 </Project>

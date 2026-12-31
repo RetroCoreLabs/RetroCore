@@ -95,13 +95,13 @@ namespace RetroCore.Hosting.Drop
         /// <summary>Loads a dropped program image into the machine's memory and runs it.</summary>
         private static (bool ok, string message) ApplyProgram(DropAction action, MachineBase machine, EmulationEngine engine)
         {
-            if (machine is not IProgramLoadable loadable)
+            if (machine is not IProgramLoadable)
             {
                 return (false, "This machine cannot load programs.");
             }
 
             bool ok = false;
-            engine.Invoke(() => ok = loadable.LoadProgramFile(action.Path, true));
+            engine.Invoke(() => ok = ProgramFileLoader.TryLoad(machine, action.Path, autoRun: true, out _));
             return ok
                 ? (true, action.Message)
                 : (false, "Failed to load " + System.IO.Path.GetFileName(action.Path) + ".");
