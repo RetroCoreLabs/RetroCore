@@ -54,7 +54,7 @@ namespace RetroCore.Debugger.Dap.Server
                 Body = new Protocol.Events.OutputEventBody
                 {
                     Category = Protocol.Enums.DapOutputCategory.Console,
-                    Output = message.Format(this, _shownBase) + "\n",
+                    Output = message.Format(this, ShownBase) + "\n",
                 }
             });
         }

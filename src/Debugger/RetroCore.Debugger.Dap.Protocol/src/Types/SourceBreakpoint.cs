@@ -33,5 +33,20 @@ namespace RetroCore.Debugger.Dap.Protocol.Types
         /// <summary>When set, the breakpoint logs the message and does NOT pause — a "logpoint".</summary>
         [JsonPropertyName("logMessage")]
         public string? LogMessage { get; set; }
+
+        /// <summary>
+        /// RetroCore-custom: the processor of the machine the break point is for, by its name in the
+        /// <c>cpu.list</c> command. Left out for the one this connection debugs.
+        /// </summary>
+        [JsonPropertyName("processor")]
+        public string? Processor { get; set; }
+
+        /// <summary>
+        /// RetroCore-custom: the program it stops in, for a processor that tells programs apart:
+        /// a number, or the kind and a number (<c>context:3</c>). Left out for any program.
+        /// </summary>
+        [JsonPropertyName("program")]
+        [JsonConverter(typeof(NumberOrTextConverter))]
+        public string? Program { get; set; }
     }
 }

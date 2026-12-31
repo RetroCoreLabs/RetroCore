@@ -54,7 +54,8 @@ namespace RetroCore.Debugger.Dap.Server
 
         private static bool IsLevelChange(DataBreakpoint bp)
         {
-            return bp.DataId != null && bp.DataId.StartsWith(LevelChangeDataIdPrefix, StringComparison.OrdinalIgnoreCase);
+            _ = BreakpointReference.TakeProcessor(bp.DataId, out string rest);
+            return rest.StartsWith(LevelChangeDataIdPrefix, StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool SameDataBreakpoint(DataBreakpoint a, DataBreakpoint b)
@@ -63,6 +64,8 @@ namespace RetroCore.Debugger.Dap.Server
                 && a.AccessType == b.AccessType
                 && a.AddressSpace == b.AddressSpace
                 && a.Pil == b.Pil
+                && DapBreakpointTable.SameText(a.Processor, b.Processor)
+                && DapBreakpointTable.SameText(a.Program, b.Program)
                 && DapBreakpointTable.SameText(a.Condition, b.Condition)
                 && DapBreakpointTable.SameText(a.HitCondition, b.HitCondition)
                 && DapBreakpointTable.SameText(a.LogMessage, b.LogMessage);
@@ -73,13 +76,14 @@ namespace RetroCore.Debugger.Dap.Server
         private bool DataBreakpointIsThere(int id, DataBreakpoint sent)
         {
             if (_watchpoints.ContainsKey(id) || _ioBreakpoints.ContainsKey(id)) return true;
-            if (!IsRegisterWatchDataId(sent.DataId) || DebugCpu == null) return false;
+            _ = BreakpointReference.TakeProcessor(sent.DataId, out string dataId);
+            if (!IsRegisterWatchDataId(dataId) || DebugCpu == null) return false;
             RegisterWatch[] armed = DebugCpu.GetArmedRegisterWatches();
             for (int i = 0; i < armed.Length; i++)
             {
                 if (RegisterWatchWireIdBase + armed[i].Id == id)
                 {
-                    return sent.DataId.AsSpan(RegisterWatchDataIdPrefix.Length).Equals(armed[i].RegisterName, StringComparison.OrdinalIgnoreCase);
+                    return dataId.AsSpan(RegisterWatchDataIdPrefix.Length).Equals(armed[i].RegisterName, StringComparison.OrdinalIgnoreCase);
                 }
             }
             return false;

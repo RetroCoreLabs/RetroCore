@@ -68,7 +68,7 @@ namespace RetroCore.Debugger.Dap.Server
         // ONLY the function-derived breakpoints — instruction-set BPs co-exist on
         // the same table and must survive a function-BP refresh (DAP wire contract:
         // each setX request is the full state of its own kind, not the global set).
-        private readonly HashSet<uint> _functionBreakpointAddresses = new HashSet<uint>();
+        private readonly HashSet<BreakpointPlace> _functionBreakpointAddresses = new HashSet<BreakpointPlace>();
         private readonly DapCallStackTracker _callStack = new DapCallStackTracker();
         private readonly Dictionary<int, WatchpointEntry> _watchpoints = new Dictionary<int, WatchpointEntry>();
 
@@ -203,7 +203,7 @@ namespace RetroCore.Debugger.Dap.Server
             if (_waitForClient)
             {
                 DebugCpu!.EnterStopMode(StopMode.PAUSED, "entry");
-                PauseRequested?.Invoke();
+                RequestPause();
             }
 
             // nd100x parity: emit thread { reason: started } when the
@@ -216,7 +216,7 @@ namespace RetroCore.Debugger.Dap.Server
                 Body = new ThreadEventBody
                 {
                     Reason = DapThreadEventReason.Started,
-                    ThreadId = 1,
+                    ThreadId = _threadId,
                 }
             });
         }
@@ -244,6 +244,22 @@ namespace RetroCore.Debugger.Dap.Server
         /// <param name="cpu">The specific CPU to debug. Must belong to (or be reachable from) the machine.</param>
         public void AttachToCpu(MachineBase machine, CpuBase cpu)
         {
+            if (cpu != null && _machine == null) TakeOverFromSessionBehind(cpu);
+            BindToCpu(machine, cpu!);
+            _hasOwnPort = true;
+            EmitEvent(new DapEvent
+            {
+                Event = DapEventNames.Thread,
+                Body = new ThreadEventBody
+                {
+                    Reason = DapThreadEventReason.Started,
+                    ThreadId = _threadId,
+                }
+            });
+        }
+
+        private void BindToCpu(MachineBase machine, CpuBase cpu)
+        {
             if (_disposed) throw new ObjectDisposedException(nameof(DapDebugSession));
             if (_machine != null) throw new InvalidOperationException("Session is already attached.");
             _machine = machine ?? throw new ArgumentNullException(nameof(machine));
@@ -268,24 +284,15 @@ namespace RetroCore.Debugger.Dap.Server
             if (_waitForClient)
             {
                 DebugCpu!.EnterStopMode(StopMode.PAUSED, "entry");
-                PauseRequested?.Invoke();
+                RequestPause();
             }
-
-            EmitEvent(new DapEvent
-            {
-                Event = DapEventNames.Thread,
-                Body = new ThreadEventBody
-                {
-                    Reason = DapThreadEventReason.Started,
-                    ThreadId = 1,
-                }
-            });
         }
 
         /// <summary>Detach the session from its current machine.</summary>
         public void Detach()
         {
             if (_machine == null) return;
+            EndSessionsBehind();
             _machine.BusAndCpuReplaced -= OnMachineBusAndCpuReplaced;
             // Let go of the machine's console: its output is no longer kept for this session.
             _consoleCapture.Disable();
@@ -315,6 +322,7 @@ namespace RetroCore.Debugger.Dap.Server
             }
 
             _secondaryCpu = false;
+            _hasOwnPort = false;
             _debugCpu = null;
             _machine = null;
         }
@@ -370,6 +378,7 @@ namespace RetroCore.Debugger.Dap.Server
             if (_machine == null) throw new InvalidOperationException("Session is not attached.");
             if (cpu == null) throw new ArgumentNullException(nameof(cpu));
             if (ReferenceEquals(_debugCpu, cpu)) return;
+            TakeOverFromSessionBehind(cpu);
 
             // ── Unwire the CPU we are leaving ──
             CpuBase? old = _debugCpu;
@@ -590,6 +599,11 @@ namespace RetroCore.Debugger.Dap.Server
         /// <summary>Emit <paramref name="evt"/> to every currently-subscribed transport.</summary>
         public void EmitEvent(DapEvent evt)
         {
+            if (_front != null)
+            {
+                _front.EmitEvent(evt);
+                return;
+            }
             evt.Seq = System.Threading.Interlocked.Increment(ref _nextSeq);
             NoteEventOut(evt);
             _eventEmitted?.Invoke(evt);
@@ -678,6 +692,12 @@ namespace RetroCore.Debugger.Dap.Server
         // ── Request dispatch ──────────────────────────────────────────────
 
         private void Dispatch(DapRequest request, DapResponse resp)
+        {
+            if (!TryDispatchToProcessors(request, resp)) DispatchHere(request, resp);
+        }
+
+        // Answers a request for the processor this session is bound to.
+        private void DispatchHere(DapRequest request, DapResponse resp)
         {
             switch (request.Command)
             {
@@ -833,6 +853,9 @@ namespace RetroCore.Debugger.Dap.Server
                 case DapCommands.SetRadix:
                     HandleSetRadix(request, resp);
                     return;
+                case DapCommands.ListProcessors:
+                    HandleListProcessors(resp);
+                    return;
                 case DapCommands.SetCpuTracing:
                     HandleSetCpuTracing(request, resp);
                     return;
@@ -934,7 +957,7 @@ namespace RetroCore.Debugger.Dap.Server
                 Body = new StoppedEventBody
                 {
                     Reason = DapStopReason.Entry,
-                    ThreadId = 1,
+                    ThreadId = _threadId,
                     AllThreadsStopped = true,
                     Description = "Stopped at entry — waiting for debugger.",
                 }
@@ -970,11 +993,11 @@ namespace RetroCore.Debugger.Dap.Server
                 return;
             }
 
-            DebugCpu!.ClearStopMode();
+            ClearStops();
             EmitEvent(new DapEvent
             {
                 Event = DapEventNames.Continued,
-                Body = new ContinuedEventBody { ThreadId = 1, AllThreadsContinued = true }
+                Body = new ContinuedEventBody { ThreadId = _threadId, AllThreadsContinued = true }
             });
             RunRequested?.Invoke();
         }
@@ -997,7 +1020,7 @@ namespace RetroCore.Debugger.Dap.Server
             }
 
             DebugCpu!.EnterStopMode(StopMode.PAUSED, "user pause");
-            PauseRequested?.Invoke();
+            RequestPause();
         }
 
         private void HandleContinue(DapResponse resp)
@@ -1042,7 +1065,7 @@ namespace RetroCore.Debugger.Dap.Server
                 // and is not taken away below.
                 // A break point of a function list or of a source file's list stays as well.
                 if (entry.IsOneShot) continue;
-                if (_functionBreakpointAddresses.Contains(entry.Address) || IsSourceBreakpoint(entry.Address)) continue;
+                if (_functionBreakpointAddresses.Contains(entry.Place) || IsSourceBreakpoint(entry.Place)) continue;
                 previousIds.Add(entry.Id);
             }
             _instructionBreakpointAddresses.Clear();
@@ -1056,41 +1079,27 @@ namespace RetroCore.Debugger.Dap.Server
                 for (int i = 0; i < args.Breakpoints.Count; i++)
                 {
                     Protocol.Types.InstructionBreakpoint bp = args.Breakpoints[i];
-                    if (!TryParseInstructionReference(bp.InstructionReference, out uint addr))
+                    if (!TryReadPlace(bp, out BreakpointPlace place, out string placeError))
                     {
-                        result.Add(new Protocol.Types.Breakpoint
-                        {
-                            Verified = false,
-                            Message = "Unparseable instructionReference: " + bp.InstructionReference
-                        });
+                        result.Add(RefusedBreakpoint(placeError));
                         continue;
                     }
-                    int offset = bp.Offset ?? 0;
-                    uint finalAddr = (uint)((long)addr + offset);
                     // A condition or hit count that cannot be read is refused here, with the
                     // reason: a break point that silently never fires looks like a program
                     // that never gets there.
                     if (!TryReadBreakpointCheck(bp.Condition, bp.HitCondition, out DapBreakpointCheck? check, out string checkError, logMessage: bp.LogMessage))
                     {
-                        result.Add(new Protocol.Types.Breakpoint
-                        {
-                            Verified = false,
-                            Message = checkError,
-                            InstructionReference = "0x" + finalAddr.ToString("X"),
-                        });
+                        Protocol.Types.Breakpoint refused = RefusedBreakpoint(checkError);
+                        refused.InstructionReference = WriteReference(in place);
+                        result.Add(refused);
                         continue;
                     }
-                    bool same = _breakpoints.TryFindSame(finalAddr, bp.Condition, bp.HitCondition, bp.LogMessage, out int id);
-                    if (!same) id = _breakpoints.Add(finalAddr, bp.Condition, bp.HitCondition, check, bp.LogMessage);
+                    bool same = _breakpoints.TryFindSame(place, bp.Condition, bp.HitCondition, bp.LogMessage, out int id);
+                    if (!same) id = _breakpoints.AddAt(place, bp.Condition, bp.HitCondition, check, bp.LogMessage);
                     kept.Add(id);
-                    _instructionBreakpointAddresses.Add(finalAddr);
-                    Protocol.Types.Breakpoint resolved = new Protocol.Types.Breakpoint
-                    {
-                        Id = id,
-                        Verified = true,
-                        InstructionReference = "0x" + finalAddr.ToString("X"),
-                        Offset = 0,
-                    };
+                    _instructionBreakpointAddresses.Add(place);
+                    Protocol.Types.Breakpoint resolved = new Protocol.Types.Breakpoint { Id = id, Verified = true };
+                    DescribePlace(resolved, in place);
                     result.Add(resolved);
                     if (!same) added.Add(resolved);
                 }
@@ -1102,7 +1111,7 @@ namespace RetroCore.Debugger.Dap.Server
             for (int i = 0; i < previousIds.Count; i++)
             {
                 int id = previousIds[i];
-                if (kept.Contains(id) && _breakpoints.TryGetAddress(id, out _)) continue;
+                if (kept.Contains(id) && _breakpoints.TryGetPlace(id, out _)) continue;
                 _breakpoints.Remove(id);
                 previousIds[gone++] = id;
             }
@@ -1153,7 +1162,7 @@ namespace RetroCore.Debugger.Dap.Server
                 }
                 else
                 {
-                    DebugCpu!.ClearStopMode();
+                    ClearStops();
                 }
             }
             resp.Success = true;
@@ -1168,7 +1177,7 @@ namespace RetroCore.Debugger.Dap.Server
                 Body = new ThreadEventBody
                 {
                     Reason = DapThreadEventReason.Exited,
-                    ThreadId = 1,
+                    ThreadId = _threadId,
                 }
             });
             EmitEvent(new DapEvent
@@ -1245,7 +1254,7 @@ namespace RetroCore.Debugger.Dap.Server
                 // synthetic step-complete stopped event so the IDE doesn't
                 // hang. This matches what HandleStep does for other step
                 // variants.
-                DebugCpu!.ClearStopMode();
+                ClearStops();
                 resp.Success = true;
                 EmitEvent(new DapEvent
                 {
@@ -1253,7 +1262,7 @@ namespace RetroCore.Debugger.Dap.Server
                     Body = new StoppedEventBody
                     {
                         Reason = DapStopReason.Step,
-                        ThreadId = 1,
+                        ThreadId = _threadId,
                         AllThreadsStopped = true,
                     }
                 });
@@ -1264,7 +1273,7 @@ namespace RetroCore.Debugger.Dap.Server
             // existing breakpoint table so the CPU's IDebuggerHost.ShouldBreak
             // pipeline catches the hit without any extra plumbing.
             _breakpoints.AddOneShot(DebugCpu!.GetStepOutTarget(target.Value));
-            DebugCpu!.ClearStopMode();
+            ClearStops();
             resp.Success = true;
             // Don't emit Stopped here — the BP-hit path emits it when the
             // CPU's run loop actually reaches the target PC.
@@ -1312,14 +1321,15 @@ namespace RetroCore.Debugger.Dap.Server
             if ((cmd == DapCommands.Next || cmd == DapCommands.StepOverOld) && DebugCpu!.TryGetStepOverTarget(out uint afterCall))
             {
                 _breakpoints.AddOneShot(afterCall);
-                DebugCpu!.ClearStopMode();
+                ClearStops();
                 resp.Success = true;
                 return;
             }
 
-            DebugCpu!.ClearStopMode();
+            ClearStops();
             long executed = 0;
-            try { executed = m.Run(1); }
+            bool stopped = false;
+            try { executed = RunOneInstruction(m, out stopped); }
             catch (Exception ex)
             {
                 resp.Success = false;
@@ -1329,13 +1339,14 @@ namespace RetroCore.Debugger.Dap.Server
             m.OnDebuggerStepDone();
 
             resp.Success = true;
+            if (stopped) return;
             EmitEvent(new DapEvent
             {
                 Event = DapEventNames.Stopped,
                 Body = new StoppedEventBody
                 {
                     Reason = DapStopReason.Step,
-                    ThreadId = 1,
+                    ThreadId = _threadId,
                     AllThreadsStopped = true,
                     Description = executed > 0 ? null : "Step requested but CPU did not advance (HLT or stop mode).",
                 }
@@ -1374,14 +1385,14 @@ namespace RetroCore.Debugger.Dap.Server
             // `breakpoint` events emit with the right ids. Snapshot first,
             // then drop them from the live table.
             List<int> removedIds = new List<int>(_functionBreakpointAddresses.Count);
-            uint[] previousAddrs = new uint[_functionBreakpointAddresses.Count];
+            BreakpointPlace[] previousAddrs = new BreakpointPlace[_functionBreakpointAddresses.Count];
             _functionBreakpointAddresses.CopyTo(previousAddrs);
             _functionBreakpointAddresses.Clear();
             for (int i = 0; i < previousAddrs.Length; i++)
             {
                 // An address that another list names too keeps its break point.
                 if (_instructionBreakpointAddresses.Contains(previousAddrs[i]) || IsSourceBreakpoint(previousAddrs[i])) continue;
-                int id = _breakpoints.GetId(previousAddrs[i]);
+                int id = _breakpoints.GetIdAt(previousAddrs[i]);
                 if (id != 0) removedIds.Add(id);
             }
             // A break point that is in the new list unchanged stays as it is; the others of the
@@ -1426,27 +1437,22 @@ namespace RetroCore.Debugger.Dap.Server
                         continue;
                     }
 
-                    uint addr = entry.Address;
-                    if (!TryReadBreakpointCheck(bp.Condition, bp.HitCondition, out DapBreakpointCheck? check, out string checkError, logMessage: bp.LogMessage))
+                    if (!TryReadPlaceOfCode(entry.Address, bp.Processor, bp.Program, out BreakpointPlace place, out string placeError))
                     {
-                        result.Add(new Protocol.Types.Breakpoint
-                        {
-                            Verified = false,
-                            Message = checkError,
-                        });
+                        result.Add(RefusedBreakpoint(placeError));
                         continue;
                     }
-                    bool same = _breakpoints.TryFindSame(addr, bp.Condition, bp.HitCondition, bp.LogMessage, out int id);
-                    if (!same) id = _breakpoints.Add(addr, bp.Condition, bp.HitCondition, check, bp.LogMessage);
-                    kept.Add(id);
-                    _functionBreakpointAddresses.Add(addr);
-                    Protocol.Types.Breakpoint resolved = new Protocol.Types.Breakpoint
+                    if (!TryReadBreakpointCheck(bp.Condition, bp.HitCondition, out DapBreakpointCheck? check, out string checkError, logMessage: bp.LogMessage))
                     {
-                        Id = id,
-                        Verified = true,
-                        InstructionReference = "0x" + addr.ToString("X"),
-                        Offset = 0,
-                    };
+                        result.Add(RefusedBreakpoint(checkError));
+                        continue;
+                    }
+                    bool same = _breakpoints.TryFindSame(place, bp.Condition, bp.HitCondition, bp.LogMessage, out int id);
+                    if (!same) id = _breakpoints.AddAt(place, bp.Condition, bp.HitCondition, check, bp.LogMessage);
+                    kept.Add(id);
+                    _functionBreakpointAddresses.Add(place);
+                    Protocol.Types.Breakpoint resolved = new Protocol.Types.Breakpoint { Id = id, Verified = true };
+                    DescribePlace(resolved, in place);
                     result.Add(resolved);
                     if (!same) added.Add(resolved);
                 }
@@ -1456,7 +1462,7 @@ namespace RetroCore.Debugger.Dap.Server
             for (int i = 0; i < removedIds.Count; i++)
             {
                 int id = removedIds[i];
-                if (kept.Contains(id) && _breakpoints.TryGetAddress(id, out _)) continue;
+                if (kept.Contains(id) && _breakpoints.TryGetPlace(id, out _)) continue;
                 _breakpoints.Remove(id);
                 removedIds[gone++] = id;
             }
@@ -1502,7 +1508,7 @@ namespace RetroCore.Debugger.Dap.Server
             // know about, verified=false for anything unrecognised so the
             // IDE doesn't silently drop the toggle.
             Protocol.Requests.SetExceptionBreakpointsRequest? args = DeserialiseArgs<Protocol.Requests.SetExceptionBreakpointsRequest>(req.Arguments);
-            _activeExceptionFilters.Clear();
+            Front._activeExceptionFilters.Clear();
             List<Protocol.Types.Breakpoint> verified = new List<Protocol.Types.Breakpoint>();
             if (args?.Filters != null)
             {
@@ -1510,7 +1516,7 @@ namespace RetroCore.Debugger.Dap.Server
                 {
                     string f = args.Filters[i];
                     bool known = f == "cpu";
-                    if (known) _activeExceptionFilters.Add(f);
+                    if (known) Front._activeExceptionFilters.Add(f);
                     verified.Add(new Protocol.Types.Breakpoint { Verified = known });
                 }
             }
@@ -1547,6 +1553,12 @@ namespace RetroCore.Debugger.Dap.Server
                         continue;
                     }
 
+                    if (!IsOnMemory(bp.DataId) && !TryTakeOffProcessor(bp, out bp, out string bindingError))
+                    {
+                        result.Add(RefusedBreakpoint(bindingError));
+                        continue;
+                    }
+
                     // Register watch (reg:NAME) — arm a CPU register watch instead of a
                     // memory watchpoint. Checked BEFORE TryParseMemoryReference because a
                     // "reg:" dataId is not a numeric/octal memory address.
@@ -1574,11 +1586,13 @@ namespace RetroCore.Debugger.Dap.Server
                     // libdap-aligned parse: pulls (addr, space, pil) from the dataId
                     // string. Structured fields on the DataBreakpoint then take
                     // priority when present (non-default).
-                    if (!TryParseDataRange(bp.DataId, out uint addr, out uint last, out var parsedSpace, out sbyte parsedPil))
+                    if (!TryReadDataPlace(bp, out DataPlace place, out string placeError))
                     {
-                        result.Add(new Protocol.Types.Breakpoint { Verified = false, Message = "Bad dataId: " + bp.DataId });
+                        result.Add(RefusedBreakpoint(placeError));
                         continue;
                     }
+                    uint addr = place.First;
+                    uint last = place.Last;
 
                     // A condition or hit count that cannot be read is refused, with the reason.
                     if (!TryReadBreakpointCheck(bp.Condition, bp.HitCondition, out DapBreakpointCheck? check, out string checkError, onMemory: true, logMessage: bp.LogMessage))
@@ -1587,9 +1601,8 @@ namespace RetroCore.Debugger.Dap.Server
                         continue;
                     }
 
-                    Protocol.Enums.DapDataAddressSpace effectiveSpace =
-                        bp.AddressSpace != Protocol.Enums.DapDataAddressSpace.Virtual ? bp.AddressSpace : parsedSpace;
-                    sbyte effectivePil = bp.Pil != -1 ? bp.Pil : parsedPil;
+                    Protocol.Enums.DapDataAddressSpace effectiveSpace = place.Space;
+                    sbyte effectivePil = place.Level;
 
                     // The machine says what to watch: its address unit, its address spaces, its levels.
                     if (machineBreakpoints != null)
@@ -1604,7 +1617,7 @@ namespace RetroCore.Debugger.Dap.Server
                             continue;
                         }
                         int machineId = _nextWatchpointId++;
-                        _watchpoints[machineId] = new WatchpointEntry(range.Start, range.End, MapAccessType(bp.AccessType), range.IsVirtual, range.Space, effectivePil);
+                        _watchpoints[machineId] = new WatchpointEntry(range.Start, range.End, MapAccessType(bp.AccessType), range.IsVirtual, range.Space, effectivePil, place.Kind, place.Program);
                         if (check != null) _watchpointChecks[machineId] = check;
                         RefreshBusWatch();
                         result.Add(new Protocol.Types.Breakpoint { Id = machineId, Verified = true });
@@ -1669,6 +1682,7 @@ namespace RetroCore.Debugger.Dap.Server
                         });
                         continue;
                     }
+                    if (place.Kind >= 0 || place.NamesProcessor) _watchpoints[id] = _watchpoints[id].BoundTo(in place);
                     if (check != null) _watchpointChecks[id] = check;
                     result.Add(new Protocol.Types.Breakpoint { Id = id, Verified = true });
                 }
@@ -1676,7 +1690,9 @@ namespace RetroCore.Debugger.Dap.Server
                 // Each break point that was taken, as it was sent (one answer for each).
                 for (int i = 0; i < result.Count; i++)
                 {
-                    if (result[i].Verified && result[i].Id.HasValue) _dataBreakpointsAsSent[result[i].Id!.Value] = args.Breakpoints[i];
+                    if (!result[i].Verified || !result[i].Id.HasValue) continue;
+                    _dataBreakpointsAsSent[result[i].Id!.Value] = args.Breakpoints[i];
+                    DescribeDataPlace(result[i], args.Breakpoints[i]);
                 }
             }
             resp.Success = true;
@@ -1833,7 +1849,7 @@ namespace RetroCore.Debugger.Dap.Server
                 Protocol.Types.StackFrame frame = new Protocol.Types.StackFrame
                 {
                     Id = idx,
-                    Name = RenderFrameName(pc, sp, _shownBase),
+                    Name = RenderFrameName(pc, sp, ShownBase),
                     Line = 0,
                     Column = 0,
                     InstructionPointerReference = "0x" + pc.ToString("X"),
@@ -2211,7 +2227,7 @@ namespace RetroCore.Debugger.Dap.Server
                         Protocol.Enums.DapInvalidatedArea.Variables,
                         Protocol.Enums.DapInvalidatedArea.Stacks,
                     },
-                    ThreadId = 1,
+                    ThreadId = _threadId,
                 }
             });
         }
@@ -2314,7 +2330,14 @@ namespace RetroCore.Debugger.Dap.Server
         {
             reference = default;
             reference.Pil = -1;
-            if (!TryParseMemoryReference(memoryReference, out uint address, out Protocol.Enums.DapDataAddressSpace space, out sbyte pil))
+            string? processor = BreakpointReference.TakeProcessor(memoryReference, out string rest);
+            if (!IsThisProcessor(processor, null, out string processorProblem))
+            {
+                resp.Success = false;
+                resp.Message = processorProblem;
+                return false;
+            }
+            if (!TryParseMemoryReference(rest, out uint address, out Protocol.Enums.DapDataAddressSpace space, out sbyte pil))
             {
                 resp.Success = false;
                 resp.Message = "Unparseable memoryReference: " + memoryReference + ". Expected [phys:|ispace:|dspace:]ADDRESS[@PIL]";
@@ -2804,36 +2827,51 @@ namespace RetroCore.Debugger.Dap.Server
 
         private void HandleListInstructionBreakpoints(DapResponse resp)
         {
+            resp.Success = true;
+            resp.Body = new Protocol.Responses.ListInstructionBreakpointsResponseBody { Breakpoints = OwnInstructionBreakpoints() };
+        }
+
+        /// <summary>
+        /// Lists the instruction break points of every processor of this connection, as
+        /// <c>listInstructionBreakpoints</c> answers them: for a window in the same program, which looks often.
+        /// </summary>
+        /// <returns>
+        /// The break points, those of the processor this session is bound to first.
+        /// </returns>
+        public IReadOnlyList<Protocol.Types.Breakpoint> DescribeInstructionBreakpoints()
+        {
+            List<Protocol.Types.Breakpoint> list = OwnInstructionBreakpoints();
+            DapDebugSession[] behind = _behind;
+            for (int i = 0; i < behind.Length; i++) list.AddRange(behind[i].OwnInstructionBreakpoints());
+            return list;
+        }
+
+        private List<Protocol.Types.Breakpoint> OwnInstructionBreakpoints()
+        {
             List<Protocol.Types.Breakpoint> list = new List<Protocol.Types.Breakpoint>();
             IReadOnlyList<DapBreakpointTable.BreakpointEntry> snapshot = _breakpoints.Snapshot();
             for (int i = 0; i < snapshot.Count; i++)
             {
                 DapBreakpointTable.BreakpointEntry entry = snapshot[i];
-                list.Add(new Protocol.Types.Breakpoint
-                {
-                    Id = entry.Id,
-                    Verified = true,
-                    InstructionReference = "0x" + entry.Address.ToString("X"),
-                    Offset = 0,
-                });
+                Protocol.Types.Breakpoint line = new Protocol.Types.Breakpoint { Id = entry.Id, Verified = true };
+                DescribePlace(line, entry.Place);
                 // On or off, count and last time - for a client's break point, not for the
                 // one-time stop of a step.
                 if (!entry.IsOneShot)
                 {
-                    _breakpoints.TryGetUse(entry.Address, out DapBreakpointUse? use);
-                    FillBreakpointUse(list[list.Count - 1], use);
-                    list[list.Count - 1].InstructionBreakpoint = new Protocol.Types.InstructionBreakpoint
+                    FillBreakpointUse(line, _breakpoints.FindUse(entry.Place));
+                    line.InstructionBreakpoint = new Protocol.Types.InstructionBreakpoint
                     {
-                        InstructionReference = "0x" + entry.Address.ToString("X"),
+                        InstructionReference = line.InstructionReference!,
                         Offset = 0,
                         Condition = entry.Condition,
                         HitCondition = entry.HitCondition,
                         LogMessage = entry.LogMessage,
                     };
                 }
+                list.Add(line);
             }
-            resp.Success = true;
-            resp.Body = new Protocol.Responses.ListInstructionBreakpointsResponseBody { Breakpoints = list };
+            return list;
         }
 
         private void HandleListDataBreakpoints(DapResponse resp)
@@ -2873,6 +2911,7 @@ namespace RetroCore.Debugger.Dap.Server
                     AccessType = MapAccessType(wp.AccessType),
                     AddressSpace = MapAddressSpace(in wp),
                 };
+                DescribeDataPlace(list[list.Count - 1], list[list.Count - 1].DataBreakpoint);
             }
             AddLevelBreakpointsToList(list);
             // Armed CPU register watches live outside the memory-watchpoint table — append them.
@@ -3096,7 +3135,7 @@ namespace RetroCore.Debugger.Dap.Server
                 Body = new StoppedEventBody
                 {
                     Reason = DapStopReason.Goto,
-                    ThreadId = 1,
+                    ThreadId = _threadId,
                     AllThreadsStopped = true,
                 }
             });
@@ -3320,11 +3359,36 @@ namespace RetroCore.Debugger.Dap.Server
                 && last >= first;
         }
 
+        private static Protocol.Types.Breakpoint RefusedBreakpoint(string why) => new Protocol.Types.Breakpoint { Verified = false, Message = why };
+
+        // The place of a break point on a function or a source line: the address comes from the symbols.
+        private bool TryReadPlaceOfCode(uint address, string? processor, string? program, out BreakpointPlace place, out string problem)
+        {
+            place = address;
+            if (!IsThisProcessor(processor, null, out problem)) return false;
+            if (!TryReadProgramAndLevel(-1, -1, null, program, out int level, out int kind, out ulong value, out problem)) return false;
+            place = new BreakpointPlace(address, Protocol.Enums.DapDataAddressSpace.Virtual, level, kind, value);
+            return true;
+        }
+
         // ── CPU event plumbing ────────────────────────────────────────────
 
         private void OnCpuStopModeChanged(StopMode oldMode, StopMode newMode, string reason)
         {
-            if (newMode == StopMode.NONE) return;
+            if (newMode == StopMode.NONE)
+            {
+                ReleaseHeldProcessors();
+                return;
+            }
+            if (reason == AnotherProcessorStoppedReason)
+            {
+                // The processor that stopped tells it. A step that was under way here is over.
+                _breakpoints.ClearOneShots();
+                return;
+            }
+            // Only a stop of the debugger holds the others: a processor that waits in its own halt
+            // instruction does so while the rest of the machine works.
+            if ((newMode & StopMode.PAUSED) != 0) HoldOtherProcessors();
             // Data-BP stops are owned by MatchAndFire — it calls EnterStopMode
             // with reason "data breakpoint" THEN emits its own stopped event
             // with Reason=DataBreakpoint and the hit-id list. Without this
@@ -3352,12 +3416,12 @@ namespace RetroCore.Debugger.Dap.Server
                     {
                         Reason = DapStopReason.DataBreakpoint,
                         Description = reason,
-                        ThreadId = 1,
+                        ThreadId = _threadId,
                         AllThreadsStopped = true,
                         HitBreakpointIds = regHits,
                     }
                 });
-                PauseRequested?.Invoke();
+                RequestPause();
                 _breakpoints.ClearOneShots();
                 return;
             }
@@ -3381,8 +3445,9 @@ namespace RetroCore.Debugger.Dap.Server
                 // checks them against (CpuBase.CheckBreakpointAndHaltIfHit), which on a
                 // segmented CPU (the x86) is the linear address of CS:IP, not the IP.
                 uint currentPc = DebugCpu!.BreakpointAddress;
-                int id = _breakpoints.GetId(currentPc);
-                if (id <= 0)
+                hitIds = TakeBoundHits(currentPc);
+                int id = hitIds != null ? 0 : _breakpoints.GetId(currentPc);
+                if (id <= 0 && hitIds == null)
                 {
                     uint faultPc = (uint)DebugCpu!.LastFaultingPC;
                     if (faultPc != currentPc) id = _breakpoints.GetId(faultPc);
@@ -3391,6 +3456,10 @@ namespace RetroCore.Debugger.Dap.Server
                 {
                     bpId = id;
                     hitIds = new List<int> { id };
+                }
+                else if (hitIds != null)
+                {
+                    bpId = hitIds[0];
                 }
             }
 
@@ -3409,7 +3478,7 @@ namespace RetroCore.Debugger.Dap.Server
             // user can choose to let bad-opcode behaviour run through. The
             // CPU itself is still stopped — only the user-visible event is
             // suppressed.
-            if (dapReason == DapStopReason.Exception && !_activeExceptionFilters.Contains("cpu"))
+            if (dapReason == DapStopReason.Exception && !Front._activeExceptionFilters.Contains("cpu"))
             {
                 // The CPU is stopped all the same: a step that was under way is over.
                 _breakpoints.ClearOneShots();
@@ -3426,7 +3495,7 @@ namespace RetroCore.Debugger.Dap.Server
                     // Says so when the stop is a break point whose condition could not be
                     // worked out (memory that cannot be read, a division by zero).
                     Text = (bpId.HasValue && conditionProblem.Length > 0) ? conditionProblem : null,
-                    ThreadId = 1,
+                    ThreadId = _threadId,
                     AllThreadsStopped = true,
                     HitBreakpointIds = hitIds,
                 }
@@ -3450,6 +3519,15 @@ namespace RetroCore.Debugger.Dap.Server
 
         /// <inheritdoc/>
         public bool ShouldBreak(uint pc)
+        {
+            bool stop = PlainBreakpointStops(pc);
+            BoundBreakpoint[] bound = _breakpoints.Bound;
+            if (bound.Length == 0) return stop;
+            _plainHitToo = stop;
+            return BoundBreakpointStops(bound, pc) || stop;
+        }
+
+        private bool PlainBreakpointStops(uint pc)
         {
             if (!_breakpoints.Contains(pc))
             {
@@ -3476,19 +3554,7 @@ namespace RetroCore.Debugger.Dap.Server
             {
                 return true;
             }
-            bool stop = check!.ShouldStop(this);
-            if (stop)
-            {
-                // A break point with a log message writes its line and lets the machine run on.
-                // One whose condition could not be worked out stops all the same, and says why.
-                if (check.LogMessage != null && check.LastProblem.Length == 0)
-                {
-                    EmitBreakpointLog(check.LogMessage);
-                    return false;
-                }
-                _conditionProblem = check.LastProblem;
-            }
-            return stop;
+            return CheckStops(check!);
         }
 
         /// <inheritdoc/>
@@ -3663,6 +3729,8 @@ namespace RetroCore.Debugger.Dap.Server
                     }
                     if (level != w.Pil) continue;
                 }
+                if (w.OwnAccessOnly && !HasTheBus()) continue;
+                if (w.ProgramKind >= 0 && !ProgramRunsNow(w.ProgramKind, w.Program)) continue;
                 // Switched off: not counted, not asked. Otherwise the arrival is counted.
                 if (!NoteDataBreakpointReached(kv.Key)) continue;
                 // A break point with a condition or a hit count is asked; the others stop.
@@ -3701,7 +3769,7 @@ namespace RetroCore.Debugger.Dap.Server
                 Body = new StoppedEventBody
                 {
                     Reason = DapStopReason.DataBreakpoint,
-                    ThreadId = 1,
+                    ThreadId = _threadId,
                     AllThreadsStopped = true,
                     HitBreakpointIds = hits,
                     // The access that hit, so a client can tell one write from the next (a guest loop that
@@ -3713,7 +3781,7 @@ namespace RetroCore.Debugger.Dap.Server
             });
             // Also close the host's auto-tick so the next frame doesn't slip
             // an instruction through after the stop event.
-            PauseRequested?.Invoke();
+            RequestPause();
             return true;
         }
 
@@ -3864,14 +3932,31 @@ namespace RetroCore.Debugger.Dap.Server
             /// <summary>The program level the break point is bound to, -1 for any level.</summary>
             public int Pil { get; }
 
-            public WatchpointEntry(uint start, uint end, MemoryAccessType accessType, bool isVirtual, int space, int pil = -1)
+            /// <summary>Which way of telling programs apart the break point is bound to, -1 for any program.</summary>
+            public int ProgramKind { get; }
+
+            /// <summary>The value of that kind.</summary>
+            public ulong Program { get; }
+
+            /// <summary>Whether an access of another processor on the same bus does not count.</summary>
+            public bool OwnAccessOnly { get; }
+
+            public WatchpointEntry(uint start, uint end, MemoryAccessType accessType, bool isVirtual, int space, int pil = -1, int programKind = -1, ulong program = 0, bool ownAccessOnly = false)
             {
+                OwnAccessOnly = ownAccessOnly;
+                ProgramKind = programKind;
+                Program = program;
                 Pil = pil;
                 StartAddress = start;
                 EndAddress = end;
                 AccessType = accessType;
                 IsVirtual = isVirtual;
                 Space = space;
+            }
+
+            public WatchpointEntry BoundTo(in DataPlace place)
+            {
+                return new WatchpointEntry(StartAddress, EndAddress, AccessType, IsVirtual, Space, Pil, place.Kind, place.Program, place.NamesProcessor);
             }
         }
     }

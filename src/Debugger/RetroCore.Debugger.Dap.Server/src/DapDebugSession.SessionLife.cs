@@ -58,7 +58,7 @@ namespace RetroCore.Debugger.Dap.Server
             if (DebugCpu!.StopMode == StopMode.NONE)
             {
                 DebugCpu!.EnterStopMode(StopMode.PAUSED, TerminatedReason);
-                PauseRequested?.Invoke();
+                RequestPause();
             }
             resp.Success = true;
             EmitEvent(new DapEvent { Event = DapEventNames.Terminated, Body = new TerminatedEventBody() });
@@ -77,7 +77,7 @@ namespace RetroCore.Debugger.Dap.Server
                     {
                         Reason = DapStopReason.Entry,
                         Description = StopAtEntryReason,
-                        ThreadId = 1,
+                        ThreadId = _threadId,
                         AllThreadsStopped = true,
                     }
                 });
@@ -86,7 +86,7 @@ namespace RetroCore.Debugger.Dap.Server
 
             // The stop message is sent by the stop handler, which knows this reason text.
             DebugCpu!.EnterStopMode(StopMode.PAUSED, StopAtEntryReason);
-            PauseRequested?.Invoke();
+            RequestPause();
         }
 
         // The client asked to have the machine paused when it joins. A machine that stands
@@ -95,7 +95,7 @@ namespace RetroCore.Debugger.Dap.Server
         {
             if (DebugCpu!.StopMode != StopMode.NONE) return;
             DebugCpu!.EnterStopMode(StopMode.PAUSED, PausedOnAttachReason);
-            PauseRequested?.Invoke();
+            RequestPause();
         }
 
         // The client goes and asked for the machine not to run on. A running machine is
@@ -104,7 +104,7 @@ namespace RetroCore.Debugger.Dap.Server
         {
             if (DebugCpu!.StopMode != StopMode.NONE) return;
             DebugCpu!.EnterStopMode(StopMode.PAUSED, StoppedOnDisconnectReason);
-            PauseRequested?.Invoke();
+            RequestPause();
         }
 
         // "launch" names a program file: the machine loads it its own way (IProgramLoadable -

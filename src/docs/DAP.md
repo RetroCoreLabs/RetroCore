@@ -428,6 +428,79 @@ override the dispatch switch to handle them.
 | `consoleWrite` | Send input to a captured terminal — plain text or hex-encoded bytes. |
 | `symbolList` | Fetch the adapter's currently-loaded symbol table. |
 
+### RetroCore custom requests
+
+| Command | Purpose |
+|---------|---------|
+| `listProcessors` | The processors of the machine: name, thread id, clock, and the kinds of program number each one has, with the number of the program that runs now. |
+| `listInstructionBreakpoints`, `listDataBreakpoints` | The break points as they are set now. |
+| `setBreakpointEnabled` | One break point off and on again. |
+
+### Where a break point is: address space, level, processor and program
+
+The address of an instruction break point (`instructionReference`) and of a data break point (`dataId`) is written
+
+```
+[processor/][space:]address[@level][#program]
+```
+
+| Part | Values | Meaning |
+|------|--------|---------|
+| `processor/` | a name from `listProcessors` | The processor that must use the address: `z80/0x1300`, `drive8/0xEB00`. Left out: the processor of the `threadId` 1, which is the one the connection is for. |
+| `space:` | `virt:` or `V:`, `phys:` or `P:`, `ispace:` or `I:`, `dspace:` or `D:` | Virtual is the address the program uses, and the default. Physical is the address after translation: an instruction break point stops when the instruction is fetched from that physical address, whatever virtual address the program used. Without address translation both are the same. `ispace:` and `dspace:` are the instruction and the data space of the ND-100. |
+| `address` | hexadecimal with `0x`, or decimal | |
+| `@level` | 0 to 15 | The program level of the ND-100. |
+| `#program` | a number, or `kind:number` | Stop only while that program runs: `0x2000#3`, `0x2000#context:3`. |
+
+A processor tells its programs apart by a number it holds in a register:
+
+| Processor | Kind | Number |
+|-----------|------|--------|
+| Sun-2, Sun-3, Sun-4c, Sun-4m | `context` | the context register of the MMU |
+| 68030 | `root` | the address in the CPU root pointer |
+| 386 and later, paging on | `directory` | the page directory's address in CR3 |
+| System/370, translation on | `segtable` | the segment table's address in control register 1 |
+| RISC-V, translation on | `root` | the page table's address in satp |
+| ND-100 | `level`, `ring` | the program level (the same as `@level`) and the ring |
+
+A break point bound to a program does not stop while the processor has no such number, for example a 386 with
+paging off. The other processors do not tell programs apart and refuse the part.
+
+The same can be sent in fields. A field and the text that say different things are refused.
+
+| Field | On | Same as |
+|-------|----|---------|
+| `addressSpace`: `virtual`, `physical`, `ispace`, `dspace` | instruction and data break points | `space:` |
+| `pil` | instruction and data break points | `@level` |
+| `processor` | instruction, data, source and function break points | `processor/` |
+| `program`: number or text | instruction, data, source and function break points | `#program` |
+
+```json
+{ "breakpoints": [
+    { "instructionReference": "phys:0x5000" },
+    { "instructionReference": "0x40010", "program": "context:3" },
+    { "instructionReference": "z80/0x1300" } ] }
+```
+
+The answer says what was set, in `addressSpace`, `pil`, `program` and, on a machine with several processors,
+`processor`. The `instructionReference` of an instruction break point in the answer is the whole address, and can be
+sent again as it is.
+
+What a processor cannot do is answered with `verified: false` and the reason in `message`. Among them: `dspace:` for an
+instruction; `phys:` on the ND-500, and on the 6809 above FFFF; `@level` where there are no levels; a
+program where the processor has none; a processor that is not there, or that is being debugged over its own port.
+
+The `initialize` answer announces the parts: `supportsBreakpointAddressSpace`, `supportsBreakpointProcessor`,
+`supportsBreakpointProgram`, `supportsListProcessorsRequest`. A client that does not know them loses nothing.
+
+### Threads
+
+`threads` answers one thread for each processor of the machine. Thread 1 is the processor the connection is for.
+`stackTrace`, `next`, `stepIn`, `stepOut` and `goto` take the `threadId`, and `stopped` tells which processor stopped.
+The machine stands still as a whole: when one processor stops, the others do too, and `continue` starts all of them.
+A connection to a processor's own port sees that processor alone. See
+[multi-cpu-dap-debugging.md](multi-cpu-dap-debugging.md).
+
 ---
 
 ## 12. libdap parity

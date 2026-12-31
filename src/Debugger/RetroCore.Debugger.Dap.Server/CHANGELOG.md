@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [0.1.0] - Unreleased
 
 ### Added
+- A break point can be on a physical address, on one processor of the machine and in one program:
+  `[processor/][space:]address[@level][#program]`, or the same in fields. The answer says what was set. What the
+  processor cannot do is refused with the reason.
+- One connection for all processors of a machine: each is a thread. A processor with a port of its own stays there.
+- `listProcessors`.
 - A data break point on a register can wait for a use: access type `read` or `readWrite`, or the
   condition `written` for every write. `dataBreakpointInfo` offers `read` where the CPU reports it.
   Access type `write` keeps its meaning, the value changes.

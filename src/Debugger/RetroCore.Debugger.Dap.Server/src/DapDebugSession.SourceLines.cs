@@ -35,15 +35,15 @@ namespace RetroCore.Debugger.Dap.Server
         private const int MaxSourceLineDrift = 10;
 
         // The addresses of the last list of each source file, by the path the client sent.
-        private readonly Dictionary<string, HashSet<uint>> _sourceBreakpointAddresses = new Dictionary<string, HashSet<uint>>(StringComparer.Ordinal);
+        private readonly Dictionary<string, HashSet<BreakpointPlace>> _sourceBreakpointAddresses = new Dictionary<string, HashSet<BreakpointPlace>>(StringComparer.Ordinal);
 
         // The addresses of the last list of instruction break points.
-        private readonly HashSet<uint> _instructionBreakpointAddresses = new HashSet<uint>();
+        private readonly HashSet<BreakpointPlace> _instructionBreakpointAddresses = new HashSet<BreakpointPlace>();
 
         // True when a source file's list names the address. The list of the file "except" does not count.
-        private bool IsSourceBreakpoint(uint address, string? except = null)
+        private bool IsSourceBreakpoint(BreakpointPlace address, string? except = null)
         {
-            Dictionary<string, HashSet<uint>>.Enumerator e = _sourceBreakpointAddresses.GetEnumerator();
+            Dictionary<string, HashSet<BreakpointPlace>>.Enumerator e = _sourceBreakpointAddresses.GetEnumerator();
             while (e.MoveNext())
             {
                 if (except != null && string.Equals(e.Current.Key, except, StringComparison.Ordinal)) continue;
@@ -59,8 +59,8 @@ namespace RetroCore.Debugger.Dap.Server
             string path = !string.IsNullOrEmpty(source.Path) ? source.Path : source.Name ?? string.Empty;
             ISymbolProvider? symbols = DebugCpu?.SymbolProvider;
 
-            _sourceBreakpointAddresses.TryGetValue(path, out HashSet<uint>? before);
-            HashSet<uint> now = new HashSet<uint>();
+            _sourceBreakpointAddresses.TryGetValue(path, out HashSet<BreakpointPlace>? before);
+            HashSet<BreakpointPlace> now = new HashSet<BreakpointPlace>();
             List<Protocol.Types.Breakpoint> result = new List<Protocol.Types.Breakpoint>();
             List<Protocol.Types.Breakpoint> added = new List<Protocol.Types.Breakpoint>();
             List<SourceBreakpoint>? wanted = args?.Breakpoints;
@@ -77,14 +77,14 @@ namespace RetroCore.Debugger.Dap.Server
             List<int> removed = new List<int>();
             if (before != null)
             {
-                HashSet<uint>.Enumerator e = before.GetEnumerator();
+                HashSet<BreakpointPlace>.Enumerator e = before.GetEnumerator();
                 while (e.MoveNext())
                 {
-                    uint address = e.Current;
-                    if (now.Contains(address) || !_breakpoints.IsUserBreakpoint(address)) continue;
+                    BreakpointPlace address = e.Current;
+                    if (now.Contains(address) || _breakpoints.GetIdAt(address) == 0) continue;
                     if (_functionBreakpointAddresses.Contains(address) || _instructionBreakpointAddresses.Contains(address)
                         || IsSourceBreakpoint(address, path)) continue;
-                    int id = _breakpoints.GetId(address);
+                    int id = _breakpoints.GetIdAt(address);
                     _breakpoints.Remove(id);
                     removed.Add(id);
                 }
@@ -118,7 +118,7 @@ namespace RetroCore.Debugger.Dap.Server
         // One line of the list: finds its address and sets the break point there. When that cannot
         // be done the answer says why, and the request as a whole still succeeds.
         private Protocol.Types.Breakpoint PlaceSourceBreakpoint(ISymbolProvider? symbols, Source source, string path,
-            SourceBreakpoint wanted, HashSet<uint> now, out bool isNew)
+            SourceBreakpoint wanted, HashSet<BreakpointPlace> now, out bool isNew)
         {
             isNew = false;
             if (symbols == null) return Refused(source, wanted.Line, "No symbols are loaded, so no address is known for a source line.");
@@ -131,19 +131,20 @@ namespace RetroCore.Debugger.Dap.Server
             if (!TryReadBreakpointCheck(wanted.Condition, wanted.HitCondition, out DapBreakpointCheck? check, out string checkError, logMessage: wanted.LogMessage))
                 return Refused(source, wanted.Line, checkError);
 
-            uint address = found.Address;
+            if (!TryReadPlaceOfCode(found.Address, wanted.Processor, wanted.Program, out BreakpointPlace address, out string placeError))
+                return Refused(source, wanted.Line, placeError);
             isNew = !_breakpoints.TryFindSame(address, wanted.Condition, wanted.HitCondition, wanted.LogMessage, out int id);
-            if (isNew) id = _breakpoints.Add(address, wanted.Condition, wanted.HitCondition, check, wanted.LogMessage);
+            if (isNew) id = _breakpoints.AddAt(address, wanted.Condition, wanted.HitCondition, check, wanted.LogMessage);
             now.Add(address);
-            return new Protocol.Types.Breakpoint
+            Protocol.Types.Breakpoint answer = new Protocol.Types.Breakpoint
             {
                 Id = id,
                 Verified = true,
                 Source = source,
                 Line = found.ResolvedLine,
-                InstructionReference = "0x" + address.ToString("X"),
-                Offset = 0,
             };
+            DescribePlace(answer, in address);
+            return answer;
         }
 
         private static Protocol.Types.Breakpoint Refused(Source source, int line, string why)
