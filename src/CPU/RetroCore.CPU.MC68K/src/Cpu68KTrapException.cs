@@ -172,6 +172,11 @@ namespace RetroCore.CPU.MC68K
         FpuUnimplemented = 55,       // 68060: removed FPU instruction (transcendentals, FMOVECR, packed decimal)
 
         /// <summary>
+        /// Vector 56: a value in TC, CRP or SRP the MMU of a 68030 cannot work with.
+        /// </summary>
+        MmuConfiguration = 56,
+
+        /// <summary>
         /// Vector 61: 68060 unimplemented integer instruction (MOVEP, CAS2, CHK2/CMP2).
         /// </summary>
         UnimplementedInteger = 61,   // 68060: removed integer instruction (MOVEP, CAS2, CHK2/CMP2)

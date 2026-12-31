@@ -3,6 +3,7 @@
 // RetroCore Labs
 
 using NUnit.Framework;
+using RetroCore.Abstractions.Scheduling;
 
 namespace RetroCore.CPU.MC68K.Tests
 {
@@ -15,11 +16,13 @@ namespace RetroCore.CPU.MC68K.Tests
     public class MmuTests
     {
         private MockSystemBus _bus = null!;
+        private uint _runAt;
 
         [SetUp]
         public void SetUp()
         {
             _bus = new MockSystemBus();
+            _runAt = 0x4000;
             _bus.WriteLong(0x000000, 0x00010000);
             _bus.WriteLong(0x000004, 0x00001000);
             _bus.WriteLong(0x000010, 0x00002000); // Illegal
@@ -59,7 +62,7 @@ namespace RetroCore.CPU.MC68K.Tests
             // reset with the MMU still on walked the old page tables for the reset vector and
             // took a bus error at address 0 (2026-11-02).
             MC68KCpu cpu = Create030();
-            _bus.WriteLong(0x2000, 0x80000000);
+            _bus.WriteLong(0x2000, 0x80C07760);
             cpu.State.A0 = 0x2000;
             uint pc = cpu.State.PC;
             _bus.WriteWord(pc, 0xF010);
@@ -84,7 +87,7 @@ namespace RetroCore.CPU.MC68K.Tests
             // pmove (A0),TC — opGroup=010, regSelect=000(TC), dir=0, fd=0
             // ext = 0x4000
             MC68KCpu cpu = Create030();
-            _bus.WriteLong(0x2000, 0x80000000); // TC with E bit set
+            _bus.WriteLong(0x2000, 0x80C07760); // E bit set, 4 KB pages, 7 + 7 + 6 bits of index: 32 in all
 
             cpu.State.A0 = 0x2000;
             uint pc = cpu.State.PC;
@@ -92,7 +95,7 @@ namespace RetroCore.CPU.MC68K.Tests
             _bus.WriteWord(pc + 2, 0x4000); // opGroup=010, regSelect=TC, dir=toMMU, fd=0
             cpu.ExecuteOneSafe();
 
-            Assert.That(cpu.State.TC, Is.EqualTo(0x80000000u), "TC should be written");
+            Assert.That(cpu.State.TC, Is.EqualTo(0x80C07760u), "TC should be written");
             Assert.That(cpu.State.MmuEnabled, Is.EqualTo(1), "MMU should be enabled");
         }
 
@@ -297,6 +300,8 @@ namespace RetroCore.CPU.MC68K.Tests
         {
             // Write TC=0 to disable MMU
             MC68KCpu cpu = Create030();
+            // A root pointer of type 1 with offset 0: every address maps to itself.
+            cpu.State.CRPLimit = 0x7FFF0001;
             cpu.State.TC = 0x80D07660;
             cpu.State.MmuEnabled = 1;
             _bus.WriteLong(0x100, 0x00000000);
@@ -376,6 +381,8 @@ namespace RetroCore.CPU.MC68K.Tests
             //   pmovefd (A0),TC  — enable PMMU
             //   pmove TC,(A1)    — read TC back to verify
             MC68KCpu cpu = Create030();
+            // A root pointer of type 1 with offset 0: every address maps to itself.
+            cpu.State.CRPLimit = 0x7FFF0001;
             _bus.WriteLong(0x0, 0x80D07660); // TC value at address 0
 
             // Step 1: pmovefd (A0),TC  [A0=0, ext=0x4100]
@@ -534,18 +541,17 @@ namespace RetroCore.CPU.MC68K.Tests
         [Test]
         public void PTEST_030_ViaInstruction()
         {
-            // PTEST: (ext & 0xE000) == 0x8000
-            // ext = 0x8100 (PTEST read, level=0, FC=0)
+            // PTESTR SFC,(A0),#0. With nothing in the translation cache only the I bit is set (table 9-3 of
+            // the MC68030 User's Manual), also with translation off.
             MC68KCpu cpu = Create030();
             cpu.State.A0 = 0x12345000;
 
             uint pc = cpu.State.PC;
             _bus.WriteWord(pc, 0xF010);
-            _bus.WriteWord(pc + 2, 0x8100); // PTEST: bit 15=1, bit 8=1 (read)
+            _bus.WriteWord(pc + 2, 0x8200); // level 0, bit 9 = read
             cpu.ExecuteOneSafe();
 
-            // Stub sets R bit for identity-mapped (MMU disabled) addresses
-            Assert.That(cpu.State.MMUSR & 0x0001, Is.EqualTo(1u), "PTEST R bit should be set");
+            Assert.That(cpu.State.MMUSR, Is.EqualTo(0x0400u), "I: no entry");
         }
 
         // ================================================================
@@ -806,9 +812,8 @@ namespace RetroCore.CPU.MC68K.Tests
             cpu.State.TC = 0x80000000;
             cpu.State.MmuEnabled = 1;
 
-            // Set TTR0 to transparently map 0xFF000000-0xFFFFFFFF
-            // Base=0xFF, Mask=0x00 (exact match on top byte), Enable=1, S=00 (both)
-            cpu.State.ITT0 = 0xFF008000; // Base=FF, Mask=00, E=1
+            // TT0 takes 0xFF000000-0xFFFFFFFF: base FF, mask 00, E, reads and writes, every function code
+            cpu.State.ITT0 = 0xFF008107;
 
             // Write test data at 0xFF001000 (physical = logical for TTR)
             _bus.WriteLong(0xFF001000, 0xCAFEBABE);
@@ -834,7 +839,8 @@ namespace RetroCore.CPU.MC68K.Tests
         [Test]
         public void MMU_PTEST_WithRealTranslation()
         {
-            MC68KCpu cpu = Create030();
+            // The status register of a 68040 holds the physical page; the 68030's is in Mc68030MmuRulesTests.
+            MC68KCpu cpu = Create040();
 
             // TC per MC68030 UM 9.5.2: PS@23-20, IS@19-16, TIA@15-12, TIB@11-8, TIC@7-4, TID@3-0
             // PS=12 (4K page), IS=0, TIA=7, TIB=7, TIC=6 → 7+7+6+12 = 32 bits
@@ -863,7 +869,8 @@ namespace RetroCore.CPU.MC68K.Tests
         [Test]
         public void MMU_PTEST_InvalidPage_SetsBBit()
         {
-            MC68KCpu cpu = Create030();
+            // The status register of a 68040 holds the physical page; the 68030's is in Mc68030MmuRulesTests.
+            MC68KCpu cpu = Create040();
 
             // TC per MC68030 UM 9.5.2: PS@23-20, IS@19-16, TIA@15-12, TIB@11-8, TIC@7-4, TID@3-0
             // PS=12 (4K page), IS=0, TIA=7, TIB=7, TIC=6 → 7+7+6+12 = 32 bits
@@ -930,6 +937,135 @@ namespace RetroCore.CPU.MC68K.Tests
                 "Instruction fetch must be MMU-translated: NOP at phys 0x20000 via logical 0x1000");
             Assert.That(cpu.State.D0, Is.EqualTo(0x12345678u),
                 "NOP should not modify D0");
+        }
+
+        /// <summary>
+        /// Two pages that follow each other in the program lie apart in memory. Amiga Unix lost the first bytes of a file
+        /// this way: the end of a long word went to the page that comes next in memory.
+        /// </summary>
+        [TestCase(1u, false)]
+        [TestCase(2u, false)]
+        [TestCase(3u, false)]
+        [TestCase(1u, true)]
+        [TestCase(2u, true)]
+        [TestCase(3u, true)]
+        public void ALongOverThePageBorder_GoesToBothPages(uint bytesInFirst, bool isClocked)
+        {
+            MC68KCpu cpu = Create030();
+            if (isClocked) cpu.AttachAccessClock(new WideMemoryClock());
+            MapTwoPagesApart(cpu);
+            uint first = 0x21000 - bytesInFirst;   // the end of the first page, in memory
+            _bus.WriteLong(0x21000, 0xEEEEEEEE);   // follows it in memory, but is another page
+            _bus.WriteLong(0x30000, 0xEEEEEEEE);
+            for (uint i = 0; i < 4; i++) _bus.WriteMemory(i < bytesInFirst ? first + i : 0x30000 + i - bytesInFirst, (byte)(0x11 * (i + 1)));
+            cpu.State.A0 = 0x2000 - bytesInFirst;
+
+            RunNext(cpu, 0x2210);                    // MOVE.L (A0),D1
+            Assert.That(cpu.State.D1, Is.EqualTo(0x11223344u), "read");
+
+            cpu.State.D2 = 0xA1B2C3D4;
+            RunNext(cpu, 0x2082);                    // MOVE.L D2,(A0)
+            Assert.That(_bus.ReadMemory32(0x21000), Is.EqualTo(0xEEEEEEEEu), "the page next in memory is left alone");
+            for (uint i = 0; i < 4; i++)
+            {
+                uint place = i < bytesInFirst ? first + i : 0x30000 + i - bytesInFirst;
+                Assert.That(_bus.ReadMemory(place), Is.EqualTo((byte)(0xA1B2C3D4u >> (int)(24 - (8 * i)))), $"byte {i}");
+            }
+        }
+
+        /// <summary>
+        /// The same for a word at an odd address.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AWordOverThePageBorder_GoesToBothPages(bool isClocked)
+        {
+            MC68KCpu cpu = Create030();
+            if (isClocked) cpu.AttachAccessClock(new WideMemoryClock());
+            MapTwoPagesApart(cpu);
+            _bus.WriteMemory(0x20FFF, 0x12);
+            _bus.WriteMemory(0x21000, 0xEE);
+            _bus.WriteMemory(0x30000, 0x34);
+            cpu.State.A0 = 0x1FFF;
+
+            RunNext(cpu, 0x3210);                    // MOVE.W (A0),D1
+            Assert.That(cpu.State.D1 & 0xFFFF, Is.EqualTo(0x1234u), "read");
+
+            cpu.State.D2 = 0xA1B2;
+            RunNext(cpu, 0x3082);                    // MOVE.W D2,(A0)
+            Assert.That(_bus.ReadMemory(0x20FFF), Is.EqualTo((byte)0xA1));
+            Assert.That(_bus.ReadMemory(0x30000), Is.EqualTo((byte)0xB2));
+            Assert.That(_bus.ReadMemory(0x21000), Is.EqualTo((byte)0xEE), "the page next in memory is left alone");
+        }
+
+        /// <summary>
+        /// A long constant in the program, with one word in each page.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AConstantOverThePageBorder_IsReadFromBothPages(bool isClocked)
+        {
+            MC68KCpu cpu = Create030();
+            if (isClocked) cpu.AttachAccessClock(new WideMemoryClock());
+            MapTwoPagesApart(cpu);
+            _bus.WriteWord(0x20FFC, 0x223C);       // MOVE.L #$12345678,D1
+            _bus.WriteWord(0x20FFE, 0x1234);
+            _bus.WriteWord(0x21000, 0xEEEE);
+            _bus.WriteWord(0x30000, 0x5678);
+            cpu.State.PC = 0x1FFC;
+            cpu.ExecuteOneSafe();
+            Assert.That(cpu.State.D1, Is.EqualTo(0x12345678u));
+            Assert.That(cpu.State.PC, Is.EqualTo(0x2002u));
+        }
+
+        /// <summary>
+        /// The second page is not there: the instruction runs again when the system has brought it in.
+        /// </summary>
+        [Test]
+        public void ALongOverThePageBorder_WithoutTheSecondPage_IsABusErrorThere()
+        {
+            MC68KCpu cpu = Create030();
+            MapTwoPagesApart(cpu);
+            _bus.WriteLong(0xA008, 0);
+            _bus.WriteLong(0x000008, 0x00006000);
+            cpu.State.A0 = 0x1FFE;
+            RunNext(cpu, 0x2210);                    // MOVE.L (A0),D1
+            Assert.That(cpu.State.PC, Is.EqualTo(0x6000u), "bus error");
+            Assert.That(_bus.ReadMemory32(cpu.State.SSP + 0x10), Is.EqualTo(0x2000u), "the address of the fault in the stack frame");
+        }
+
+        // Pages of 4 KB: 0x1000 is at 0x20000 and 0x2000 at 0x30000. The program, the vectors and the stack stay where they are.
+        private void MapTwoPagesApart(MC68KCpu cpu)
+        {
+            cpu.State.TC = 0x80000000 | (12u << 20) | (7u << 12) | (7u << 8) | (6u << 4);
+            cpu.State.MmuEnabled = 1;
+            cpu.State.CRPLimit = 0x80000002;
+            cpu.State.CRP = 0x00008000;
+            _bus.WriteLong(0x8000, 0x00009002);
+            _bus.WriteLong(0x9000, 0x0000A002);
+            for (uint page = 0; page < 0x20; page++) _bus.WriteLong(0xA000 + (page * 4), (page << 12) | 1);
+            _bus.WriteLong(0xA004, 0x00020001);
+            _bus.WriteLong(0xA008, 0x00030001);
+        }
+
+        // Each instruction gets a long of its own: the CPU keeps the long it fetched last.
+        private void RunNext(MC68KCpu cpu, ushort opcode)
+        {
+            _runAt += 4;
+            _bus.WriteWord(_runAt, opcode);
+            cpu.State.PC = _runAt;
+            cpu.ExecuteOneSafe();
+        }
+
+        private sealed class WideMemoryClock : ICpuAccessClock
+        {
+            public int BeforeAccess(int clocks, uint address, bool isWrite) => 0;
+
+            public void AfterInstruction(int clocks)
+            {
+            }
+
+            public bool Is32BitsWide(uint address) => true;
         }
 
         // ================================================================

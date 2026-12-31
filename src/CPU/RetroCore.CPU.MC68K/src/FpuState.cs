@@ -57,6 +57,16 @@ namespace RetroCore.CPU.MC68K
         /// </summary>
         public int FpuType;
 
+        /// <summary>
+        /// 0 after a reset and after FRESTORE of a null frame, 1 as soon as the chip has done any work.
+        /// </summary>
+        /// <remarks>
+        /// With 0 there is nothing to save and FSAVE writes a null frame of 4 bytes. An operating system looks for the
+        /// chip in this way, and skips the registers of a program that never used it (MC68881/MC68882 User's Manual, section
+        /// 6.4.2.1: https://www.nxp.com/docs/en/reference-manual/MC68881UM.pdf).
+        /// </remarks>
+        public int HasState;
+
         // FSAVE frame parameters (set by MC68881.AttachTo)
         /// <summary>
         /// FSAVE frame version byte (<c>0x1F</c>=68881, <c>0x40</c>=68882, <c>0x41</c>=68040).
