@@ -184,8 +184,15 @@ namespace RetroCore.CPU.RiscV
         public int JitExitSite;
 
         /// <summary>
-        /// Not 0 while generated code must not run: the CPU is stopped for the debugger, or somebody
-        /// watches its instructions, its data or the bus. Any thread may set it. Generated code
+        /// How many instructions generated code noted for the debugger's list of the last ones and then did not run,
+        /// because it left in the middle of a segment. The CPU sets it to 0 before each call.
+        /// </summary>
+        public int JitNotRun;
+
+        /// <summary>
+        /// Not 0 while generated code must not run: the CPU is stopped for the debugger, somebody
+        /// watches its instructions, its data or the bus, or a debugger client has come or gone and the code has to be
+        /// made anew. Any thread may set it. Generated code
         /// reads it where one block goes on into another and at the start of each loop in a block,
         /// and leaves; the hart reads it before each call.
         /// </summary>

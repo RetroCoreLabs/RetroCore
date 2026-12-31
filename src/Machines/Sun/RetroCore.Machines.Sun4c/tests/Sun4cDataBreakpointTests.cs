@@ -6,6 +6,7 @@
 //
 
 using NUnit.Framework;
+using RetroCore.Machines.Base;
 using RetroCore.Testing;
 
 namespace RetroCore.Machines.Sun4c.Tests
@@ -40,6 +41,28 @@ namespace RetroCore.Machines.Sun4c.Tests
             machine.MmuChip.WritePte(Chip, (ValidWritableSupervisorPage - Frame) | OnBoardIo | ((InterruptRegister / PageSize) & 0xFFFF));
             DataBreakpointFormsCheck.Run(machine, machine.Cpu, AccessLoop.ForSparc(Logical, Logical + 0x100, Chip),
                 address => address < Chip ? address - Logical + (Frame * PageSize) : address - Chip + InterruptRegister);
+        }
+
+        [TestCase("ss1")]
+        [TestCase("ss2")]
+        public void ABreakpoint_StopsTheWholeMachine(string model)
+        {
+            MachineBase machine = Ready(model);
+            WholeMachineStopsCheck.Run(machine, machine.Cpu, AccessLoop.ForSparc(Logical, Logical + 0x100), address => address - Logical + ((ValidWritableSupervisorPage & 0xFFFF) * 0x1000));
+        }
+
+        [TestCase("ss1")]
+        [TestCase("ss2")]
+        public void AfterABreakpoint_NothingIsLost(string model)
+            => WholeMachineStopsCheck.LosesNothing(() => Ready(model), AccessLoop.ForSparc(Logical, Logical + 0x100), address => address - Logical + ((ValidWritableSupervisorPage & 0xFFFF) * 0x1000));
+
+        private static Sun4cMachine Ready(string model)
+        {
+            Sun4cMachine machine = new Sun4cMachine(model, new byte[256 * 1024]);
+            machine.MmuChip.WriteSegmap(Logical, 5);
+            machine.MmuChip.WritePte(Logical, ValidWritableSupervisorPage);
+            machine.MmuChip.BootState = false;
+            return machine;
         }
     }
 }

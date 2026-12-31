@@ -8,6 +8,7 @@
 using System;
 using System.IO;
 using NUnit.Framework;
+using RetroCore.Machines.Base;
 using RetroCore.Testing;
 
 namespace RetroCore.Machines.TDV2200.Tests
@@ -42,6 +43,25 @@ namespace RetroCore.Machines.TDV2200.Tests
             for (int i = 0; i < Code.Length; i++) machine.MemoryMap.WriteByte((ushort)(Program + i), Code[i]);
             machine.Intel8085.Registers.PC = Program;
             BreakpointCheck.StopsStepsAndGoesOn(machine, Program + 3, Program + 4, () => machine.Intel8085.Registers.A);
+        }
+
+        [Test]
+        public void ABreakpoint_StopsTheWholeMachine()
+        {
+            MachineBase machine = Ready();
+            WholeMachineStopsCheck.Run(machine, machine.Cpu, AccessLoop.For8080(Program, Program + 0x80, port: 0xAA), null, "io:0xAA");
+        }
+
+        [Test]
+        public void AfterABreakpoint_NothingIsLost()
+            => WholeMachineStopsCheck.LosesNothing(() => Ready(), AccessLoop.For8080(Program, Program + 0x80, port: 0xAA), null, "io:0xAA");
+
+        private static TDV2200Machine Ready()
+        {
+            TDV2200Machine machine = new TDV2200Machine();
+            // The user's saved set-up must stay out of reach.
+            machine.NvramDirectoryOverride = Path.Combine(Path.GetTempPath(), "RetroCore.TDV2200.BreakpointTests", Guid.NewGuid().ToString("N"));
+            return machine;
         }
     }
 }

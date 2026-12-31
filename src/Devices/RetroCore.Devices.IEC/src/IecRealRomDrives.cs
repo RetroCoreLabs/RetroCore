@@ -37,6 +37,8 @@ namespace RetroCore.Devices.IEC
         // Told when a disk went in or out, or the file behind a disk changed.
         private readonly Action _storageChanged;
 
+        private readonly Func<bool>? _isComputerHeld;
+
         // The bay that holds the read-only flag and the shown file name of each unit. Set
         // after the bay is made, because the bay is made with hooks that point here.
         private IecDriveBay? _bay;
@@ -46,8 +48,10 @@ namespace RetroCore.Devices.IEC
         /// </summary>
         /// <param name="placeCount">How many places there are, counted from the first drive number.</param>
         /// <param name="storageChanged">Called when a disk went in or out or the file behind a disk changed.</param>
-        public IecRealRomDrives(int placeCount, Action storageChanged)
+        /// <param name="isComputerHeld">Answers <see cref="LleDriveBoard.IsComputerHeld"/> for every drive, or null.</param>
+        public IecRealRomDrives(int placeCount, Action storageChanged, Func<bool>? isComputerHeld = null)
         {
+            _isComputerHeld = isComputerHeld;
             _atPlace = new LleDriveBoard?[placeCount];
             _storageChanged = storageChanged ?? throw new ArgumentNullException(nameof(storageChanged));
         }
@@ -86,6 +90,7 @@ namespace RetroCore.Devices.IEC
         public void Add(int place, LleDriveBoard drive)
         {
             _atPlace[place] = drive;
+            drive.IsComputerHeld = _isComputerHeld;
             if (drive is LleGcrDriveBoard gcrDrive)
             {
                 // Told when the drive leaves a .d64 file for a new two-sided .d71 file.

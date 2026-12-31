@@ -1125,6 +1125,7 @@ namespace RetroCore.Machines.S370
             }
 
             if (!_servicesStarted && !_disposed) StartHostServices();
+            if (IsHeldByDebugger(_cpu)) return 0;
             EnterRunning();
             long executed = 0;
             long startedAt = _hostSpeed ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;

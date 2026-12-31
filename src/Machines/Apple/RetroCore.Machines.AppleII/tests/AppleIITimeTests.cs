@@ -216,6 +216,19 @@ namespace RetroCore.Machines.AppleII.Tests
             DataBreakpointFormsCheck.Run(machine, machine.Cpu, AccessLoop.For6502(Program, 0x2000, 0xC030, 0x00));
         }
 
+        [TestCase(AppleIIModel.AppleIIPlus)]
+        [TestCase(AppleIIModel.AppleIIeEnhanced)]
+        public void ABreakpoint_StopsTheWholeMachine(AppleIIModel model)
+        {
+            MachineBase machine = Playing(model);
+            WholeMachineStopsCheck.Run(machine, machine.Cpu, AccessLoop.For6502(Program, 0x2000, 0xC030, 0x00));
+        }
+
+        [TestCase(AppleIIModel.AppleIIPlus)]
+        [TestCase(AppleIIModel.AppleIIeEnhanced)]
+        public void AfterABreakpoint_NothingIsLost(AppleIIModel model)
+            => WholeMachineStopsCheck.LosesNothing(() => Playing(model), AccessLoop.For6502(Program, 0x2000, 0xC030, 0x00));
+
         // A machine with a program that turns the speaker over each 508 cycles.
         private static AppleIIMachine Playing(AppleIIModel model)
         {

@@ -174,8 +174,6 @@ namespace RetroCore.CPU.S370
         /// </remarks>
         public override void ClearStopMode()
         {
-            bool counted = CpuTimerCountsIn(StopMode);
-            bool intervalCounted = IntervalTimerCountsIn(StopMode);
             if (StopMode != StopMode.NONE && S370Log.IsOn(S370LogCategory.Cpu))
             {
                 LogRepeatsEnd();
@@ -183,8 +181,8 @@ namespace RetroCore.CPU.S370
             }
 
             base.ClearStopMode();
-            if (!counted) ThawCpuTimer();
-            if (!intervalCounted) ThawIntervalTimer();
+            ThawCpuTimer();
+            ThawIntervalTimer();
         }
 
         /// <summary>
@@ -258,12 +256,17 @@ namespace RetroCore.CPU.S370
 
         /// <summary>
         /// True when the CPU timer counts in a stop mode: running and the wait state (also the
-        /// core's WAIT stop, a wait nothing could end), not the stopped state, a breakpoint or a
-        /// crash.
+        /// core's WAIT stop, a wait nothing could end), not the stopped state or a crash. At a breakpoint
+        /// only on machine time, which stands still there.
         /// </summary>
         /// <param name="mode">The stop mode.</param>
         /// <returns>True when it counts.</returns>
-        private static bool CpuTimerCountsIn(StopMode mode) => mode == StopMode.NONE || mode == StopMode.WAIT;
+        private bool CpuTimerCountsIn(StopMode mode) => CountsIn(mode, _tod?.Source);
+
+        // Machine time stands still at the debugger's stop by itself. Freezing a timer there as well would take the end
+        // of the instruction the stop came in away from it.
+        private static bool CountsIn(StopMode mode, IS370TimeSource? source)
+            => mode == StopMode.NONE || mode == StopMode.WAIT || (mode == StopMode.PAUSED && source is S370MachineTimeSource);
 
         /// <summary>The CPU entered the stopped state: keep the CPU timer's value and stop counting.</summary>
         private void FreezeCpuTimer()

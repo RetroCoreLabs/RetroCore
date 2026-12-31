@@ -116,9 +116,12 @@ are the same after every instruction.
 - **Changed code.** Generated code goes to a block only while the fetch window holds it, and the
   eight words are compared each time the window opens on it. A new page table, a store to an
   instruction, or another process at the same addresses all close the window.
-- **Debugging.** With a breakpoint, a register or memory watch, a trace, or a client that asks for the
-  recent addresses, every instruction goes through `ExecuteOne()` from the next one on. Calls and
-  returns are reported to the debugger's call stack in both ways.
+- **Debugging.** With a breakpoint, a register or memory watch, or a trace, every instruction goes
+  through `ExecuteOne()` from the next one on. A client that only looks on leaves generated code
+  running: the code then notes the instructions it runs, so the list of the last 256 is the same as
+  without it. When a client connects or leaves, all generated code is made again, so nothing is paid
+  while there is none. A client that connects while the program runs finds the list starting up to
+  4096 instructions later. Calls and returns are reported to the debugger's call stack in both ways.
 - **At the end of a block.** When the window does not hold the next block, the machine's memory path is
   asked once whether its instruction cache holds it (`ISparcMemoryPath.TryOpenFetchWindow`), and
   generated code goes on. What the cache cannot answer by itself is fetched by `ExecuteOne()`, over the

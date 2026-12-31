@@ -11,6 +11,7 @@ using RetroCore.CPU.Base;
 using RetroCore.Debugger.Dap.Protocol.Messages;
 using RetroCore.Debugger.Dap.Protocol.Transport;
 using RetroCore.Debugger.Dap.Server.Hosting;
+using RetroCore.Debugger.Dap.Server.Transport;
 
 namespace RetroCore.Debugger.Dap.Server
 {
@@ -26,6 +27,14 @@ namespace RetroCore.Debugger.Dap.Server
         // only during a turn. Null while nothing is held back.
         private List<DapEvent>? _heldEvents;
         private int _holdingThread;
+
+        // Who asked for what is being done now: a connection, or a client in this program. Null for the
+        // program itself, whose debugger window steps without a request. Changed only during a turn, and
+        // kept by the session in front.
+        private object? _requester;
+
+        // The clients in this program, which cannot be told apart: they call without a connection.
+        private static readonly object s_clientInThisProgram = new object();
 
         // The machine has one host, also when several processors are debugged: what belongs to it is kept by the
         // session the client is connected to (Front), whichever processor it is about.
@@ -67,14 +76,44 @@ namespace RetroCore.Debugger.Dap.Server
                 _heldEvents = held;
                 try
                 {
+                    _requester = writer;
                     writer.Write(SendRequest(request));
                 }
                 finally
                 {
+                    _requester = null;
                     _heldEvents = null;
                 }
                 for (int i = 0; i < held.Count; i++) EmitEvent(held[i]);
             });
+        }
+
+        private void DispatchForRequester(DapRequest request, DapResponse resp)
+        {
+            object? connection = _requester;
+            _requester = connection ?? s_clientInThisProgram;
+            try
+            {
+                Dispatch(request, resp);
+            }
+            finally
+            {
+                _requester = connection;
+            }
+        }
+
+        private void StartServing(IDapServerTransport transport)
+        {
+            if (transport is ITellsOfGoneClients telling) telling.ClientGone += ClientGone;
+            transport.Start(Serve);
+        }
+
+        // A client may go without a word (a program that ends, a broken connection). What it waited for
+        // must not stop the machine later, with nobody there to let it run again.
+        private void ClientGone(object client)
+        {
+            // Asked first without a turn: on the way out of the program nobody may be left to give one.
+            if (HasStepAskedForBy(client)) TakeTurn(() => EndStepsAskedForBy(client));
         }
 
         // Keeps an event back while its request is being answered. False when it can go out now.

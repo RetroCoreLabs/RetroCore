@@ -41,5 +41,34 @@ namespace RetroCore.Machines.S370.Tests
         [TestCase(true)]
         [TestCase(false)]
         public void DataAccesses_AreSeenOnTheSystem360(bool hostSpeed) => Check(new System360Machine(), hostSpeed);
+
+        [Test]
+        public void ABreakpoint_StopsTheWholeMachine()
+        {
+            MachineBase machine = Ready(hostSpeed: false);
+            WholeMachineStopsCheck.Run(machine, machine.Cpu, AccessLoop.ForS370(0x800, 0x900));
+        }
+
+        [Test]
+        public void AfterABreakpoint_NothingIsLost()
+            => WholeMachineStopsCheck.LosesNothing(() => Ready(hostSpeed: false), AccessLoop.ForS370(0x800, 0x900));
+
+        // At host speed the chips follow the clock of the host, so only the time at the stop can be compared.
+        [Test]
+        public void AtHostSpeed_ABreakpointStopsTheWholeMachine()
+        {
+            using S370MachineBase machine = Ready(hostSpeed: true);
+            WholeMachineStopsCheck.Run(machine, machine.Cpu, AccessLoop.ForS370(0x800, 0x900));
+        }
+
+        private static S370MachineBase Ready(bool hostSpeed)
+        {
+            S370MachineBase machine = new System370Machine();
+            if (!hostSpeed) machine.ConfigureFromArgs(new[] { "--instructions-per-second=1000000" });
+            byte[] image = new byte[0x1000];
+            image[6] = 0x08;
+            Assert.That(((IProgramLoadable)machine).LoadProgram(image, false), Is.True);
+            return machine;
+        }
     }
 }

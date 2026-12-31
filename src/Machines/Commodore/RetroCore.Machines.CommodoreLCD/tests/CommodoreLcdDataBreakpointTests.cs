@@ -6,6 +6,7 @@
 //
 
 using NUnit.Framework;
+using RetroCore.Machines.Base;
 using RetroCore.Testing;
 
 namespace RetroCore.Machines.CommodoreLCD.Tests
@@ -51,6 +52,24 @@ namespace RetroCore.Machines.CommodoreLCD.Tests
             machine.Run(1000);
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For6502(0x0400, 0x0500));
             Assert.That(machine.AppLaunchPending, Is.True);
+        }
+
+        [Test]
+        public void ABreakpoint_StopsTheWholeMachine()
+        {
+            MachineBase machine = Ready();
+            WholeMachineStopsCheck.Run(machine, machine.Cpu, AccessLoop.For6502(0x0400, 0x0500, 0xF802, 0x00));
+        }
+
+        [Test]
+        public void AfterABreakpoint_NothingIsLost()
+            => WholeMachineStopsCheck.LosesNothing(() => Ready(), AccessLoop.For6502(0x0400, 0x0500, 0xF802, 0x00));
+
+        private static CommodoreLcdMachine Ready()
+        {
+            CommodoreLcdMachine machine = new CommodoreLcdMachine();
+            machine.Run(1000);
+            return machine;
         }
     }
 }

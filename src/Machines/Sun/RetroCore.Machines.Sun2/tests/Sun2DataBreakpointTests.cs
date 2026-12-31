@@ -9,6 +9,7 @@ using NUnit.Framework;
 using RetroCore.Chips.Sun;
 using RetroCore.Machines.Sun2.Mmu;
 using RetroCore.Machines.Sun2.Tests.Fixtures;
+using RetroCore.Machines.Base;
 using RetroCore.Testing;
 
 namespace RetroCore.Machines.Sun2.Tests
@@ -61,6 +62,28 @@ namespace RetroCore.Machines.Sun2.Tests
             machine.Mmu.WritePte(Logical, AllOfSupervisor | Frame);
             machine.SystemEnable.WriteByte(SystemEnableLowByte, Sun2SystemEnableRegister.FlagNotBoot);
             BusSeesEveryAccessCheck.Run(machine, machine.Cpu68010, Logical, Frame * PageSize);
+        }
+
+        [Test]
+        public void ABreakpoint_StopsTheWholeMachine()
+        {
+            MachineBase machine = Ready();
+            WholeMachineStopsCheck.Run(machine, machine.Cpu, AccessLoop.For68000(Logical, Logical + 0x100), address => address - Logical + (Frame * PageSize));
+        }
+
+        [Test]
+        public void AfterABreakpoint_NothingIsLost()
+            => WholeMachineStopsCheck.LosesNothing(() => Ready(), AccessLoop.For68000(Logical, Logical + 0x100), address => address - Logical + (Frame * PageSize));
+
+        private static Sun2Machine Ready()
+        {
+            Sun2Machine machine = Sun2TestFixtureFactory.Create("120");
+            const uint AllOfSupervisor = (uint)(Sun2PteBits.Valid | Sun2PteBits.SupervisorRead | Sun2PteBits.SupervisorWrite | Sun2PteBits.SupervisorExec);
+            machine.Mmu.WriteSegmap(Logical, 1);
+            machine.Mmu.WritePte(Logical, AllOfSupervisor | Frame);
+            machine.SystemEnable.WriteByte(SystemEnableLowByte, Sun2SystemEnableRegister.FlagNotBoot);
+            machine.Cpu68010.State.SSP = Logical + PageSize;
+            return machine;
         }
     }
 }

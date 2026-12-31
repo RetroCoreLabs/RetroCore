@@ -112,6 +112,12 @@ internal struct SparcJitContext
     /// <summary>As <see cref="LoadSpace"/>, for stores.</summary>
     public uint StoreSpace;
 
+    /// <summary>
+    /// Out, from code that notes its instructions (<see cref="SparcBlockTranslator.Notes"/>): how many of them were noted
+    /// and then not run. The loop sets it to 0 before each call.
+    /// </summary>
+    public int NotRun;
+
     /// <summary>What the mode adds to a fetch window key: 4 in supervisor mode, 0 in user mode.</summary>
     public uint FetchMode;
 }

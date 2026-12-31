@@ -25,7 +25,7 @@ namespace RetroCore.Debugger.Dap.Server.Transport
     /// process that spawned it. Stopping closes stdin, which the read pump
     /// detects on its next attempted read.
     /// </remarks>
-    public sealed class StdioServerTransport : IDapServerTransport, IDapResponseWriter
+    public sealed class StdioServerTransport : IDapServerTransport, IDapResponseWriter, ITellsOfGoneClients
     {
         private readonly Stream _input;
         private readonly Stream _output;
@@ -33,6 +33,15 @@ namespace RetroCore.Debugger.Dap.Server.Transport
         private Thread? _readPump;
         private volatile bool _running;
         private bool _disposed;
+
+        // Raised for each client whose connection has ended.
+        private event DapClientGoneHandler? ClientGone;
+
+        event DapClientGoneHandler? ITellsOfGoneClients.ClientGone
+        {
+            add => ClientGone += value;
+            remove => ClientGone -= value;
+        }
 
         /// <inheritdoc/>
         public bool IsRunning => _running;
@@ -114,6 +123,7 @@ namespace RetroCore.Debugger.Dap.Server.Transport
                 _running = false;
                 _outgoing?.Close();
             }
+            ClientGone?.Invoke(this);
         }
 
         /// <inheritdoc/>

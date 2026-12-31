@@ -87,6 +87,7 @@ namespace RetroCore.NativeCode
         private int _chainCountOffset;
         private int _siteOffset = -1;
         private int _leaveOffset = -1;
+        private int _notRunOffset = -1;
         private readonly List<X64Label> _siteLabels = new List<X64Label>();
         private readonly List<X64Label> _siteEnds = new List<X64Label>();
         private int[] _siteStarts = Array.Empty<int>();
@@ -231,6 +232,19 @@ namespace RetroCore.NativeCode
         public void UseLeaveByte(int leaveOffset)
         {
             _leaveOffset = leaveOffset;
+        }
+
+        /// <summary>
+        /// Lets every exit in the middle of a segment (<see cref="ExitTo"/> with instructions that did not run) store how
+        /// many they were, for a CPU that has noted the whole segment (<see cref="X64InstructionNotes"/>) and has to take
+        /// them back. Any other exit stores nothing, so the CPU sets the number to 0 before each call.
+        /// </summary>
+        /// <param name="notRunOffset">
+        /// Byte offset in the state of the 32-bit number.
+        /// </param>
+        public void UseNotRunCount(int notRunOffset)
+        {
+            _notRunOffset = notRunOffset;
         }
 
         /// <summary>
@@ -534,7 +548,11 @@ namespace RetroCore.NativeCode
             {
                 X64Label exit = _exitLabels[i];
                 _asm.Label(ref exit);
-                if (_exitNotRun[i] != 0) _asm.sub(Count, _exitNotRun[i]);
+                if (_exitNotRun[i] != 0)
+                {
+                    _asm.sub(Count, _exitNotRun[i]);
+                    if (_notRunOffset >= 0) _asm.mov(__dword_ptr[State + _notRunOffset], _exitNotRun[i]);
+                }
                 _asm.mov(rax, unchecked((long)_exitPcs[i]));
                 ExitWith(rax);
             }

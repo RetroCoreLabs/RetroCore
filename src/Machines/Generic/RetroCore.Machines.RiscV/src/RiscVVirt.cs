@@ -867,7 +867,7 @@ namespace RetroCore.Machines.RiscV
         /// <inheritdoc/>
         public override long Run(int maxInstructions)
         {
-            if (_poweredOff) return 0;
+            if (_poweredOff || IsHeldByDebugger(_cpu)) return 0;
             EnterRunning();
             long executed = 0;
             try

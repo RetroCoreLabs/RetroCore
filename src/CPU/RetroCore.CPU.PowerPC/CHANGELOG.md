@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - The constructor takes `CpuOptions` as its last parameter, as every CPU does. Every instruction counts one clock (`Fast`), and there is
   no JIT.
 
+### Changed
+
+- One package, `RetroCore.CPU.PowerPC`; the id `RetroCore.CPU.PowerPC.Fast` is gone. The build that counts clocks is not
+  finished and is not packed.
+
 ## [0.2.0] - 2026-04-16
 
 ### Changed (RetroCore.* NuGet foundation migration)

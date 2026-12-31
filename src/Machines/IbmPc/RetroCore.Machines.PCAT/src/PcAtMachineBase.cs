@@ -3393,6 +3393,7 @@ namespace RetroCore.Machines.PCAT
                 return 0;
             }
 
+            if (IsHeldByDebugger(_cpu)) return 0;
             EnterRunning();
             long executed = 0;
             long endTick = RunEndTick;

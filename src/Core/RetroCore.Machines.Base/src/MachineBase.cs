@@ -1386,6 +1386,23 @@ namespace RetroCore.Machines.Base
         }
 
         /// <summary>
+        /// Asked at the start of <see cref="Run"/>: true while a debugger holds a processor of this machine. Then not one
+        /// instruction may run, whoever asks for it, until the debugger lets the processor go.
+        /// </summary>
+        /// <param name="cpu">
+        /// The processor.
+        /// </param>
+        /// <returns>
+        /// True when the run has to end before it begins. The machine is <see cref="MachineRunState.Paused"/> then.
+        /// </returns>
+        protected bool IsHeldByDebugger(CPU.Base.CpuBase cpu)
+        {
+            if (cpu.StopMode != CPU.Base.StopMode.PAUSED) return false;
+            EnterPaused(cpu.LastStopReason);
+            return true;
+        }
+
+        /// <summary>
         /// Call when execution was paused by a debugger or similar external actor.
         /// Distinct from Stopped (user pause) / Halted (CPU fault). Fires
         /// <see cref="OnRunStateChanged"/> when this is a real state change.

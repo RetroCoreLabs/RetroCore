@@ -27,6 +27,7 @@ namespace RetroCore.Machines.Base.Tests
 
             public int AtOnce;
             public int StopAfter = int.MaxValue;
+            public int BreakAt = int.MaxValue;
             public int MostSeen;
             public int Ahead;
             public int Alone;
@@ -54,6 +55,11 @@ namespace RetroCore.Machines.Base.Tests
 
                 public void Execute()
                 {
+                    if (_machine.Alone + 1 == _machine.BreakAt)
+                    {
+                        _machine.Break();
+                        return;
+                    }
                     _machine.Alone++;
                     if (_machine.Alone == _machine.StopAfter) _machine.Stop();
                 }
@@ -87,10 +93,22 @@ namespace RetroCore.Machines.Base.Tests
         [Test]
         public void AStopOfTheCpu_EndsItInFrontOfTheInstruction()
         {
-            AheadMachine machine = new AheadMachine(new MachineBaseTests.CountingCpu(new MachineBaseTests.NullBus())) { AtOnce = 9 };
-            machine.Break();
+            AheadMachine machine = new AheadMachine(new MachineBaseTests.CountingCpu(new MachineBaseTests.NullBus())) { AtOnce = 9, BreakAt = 1 };
             Assert.That(machine.Run(1000), Is.EqualTo(9));
             Assert.That(machine.RunState, Is.EqualTo(MachineRunState.Paused));
+        }
+
+        [Test]
+        public void ACpuTheDebuggerHolds_RunsNothingUntilItIsLetGo()
+        {
+            AheadMachine machine = new AheadMachine(new MachineBaseTests.CountingCpu(new MachineBaseTests.NullBus())) { AtOnce = 9 };
+            machine.Break();
+            Assert.That(machine.Run(1000), Is.Zero);
+            Assert.That(machine.Ahead + machine.Alone, Is.Zero);
+            Assert.That(machine.RunState, Is.EqualTo(MachineRunState.Paused));
+
+            machine.Cpu.ClearStopMode();
+            Assert.That(machine.Run(1000), Is.EqualTo(1000));
         }
     }
 }
