@@ -14,6 +14,7 @@ Windows, and a set of .NET packages (one per processor, chip, device and machine
 emulators of your own.
 
 - **Documentation:** <https://retrocorelabs.github.io/RetroCore/>
+- **History:** [how RetroCore was built, 2021 to 2026](src/docs/HISTORY.md), and [what came after the move to GitHub](src/docs/HISTORY-GITHUB.md)
 - **Download:** [the latest release](https://github.com/RetroCoreLabs/RetroCore/releases/latest), `RetroCore.exe`, one file
 
 ## Get started
