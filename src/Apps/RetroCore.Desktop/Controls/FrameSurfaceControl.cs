@@ -126,9 +126,6 @@ namespace RetroCore.Desktop.Controls
                     return;
                 }
                 _smoothing = value;
-                RenderOptions.SetBitmapInterpolationMode(
-                    this,
-                    value ? BitmapInterpolationMode.HighQuality : BitmapInterpolationMode.None);
                 InvalidateVisual();
             }
         }
@@ -138,9 +135,6 @@ namespace RetroCore.Desktop.Controls
         /// </summary>
         public FrameSurfaceControl()
         {
-            // Crisp upscaling by default — never blur retro pixels unless asked.
-            RenderOptions.SetBitmapInterpolationMode(this, BitmapInterpolationMode.None);
-
             _timer = new DispatcherTimer
             {
                 Interval = TimeSpan.FromMilliseconds(1000.0 / 60.0),
@@ -258,14 +252,12 @@ namespace RetroCore.Desktop.Controls
 
             Rect source = new Rect(0, 0, _bitmapWidth, _bitmapHeight);
             Rect destination = new Rect(offsetX, offsetY, drawWidth, drawHeight);
-            if (_smoothing || (scaleX >= 1.0 && scaleY >= 1.0))
-            {
-                context.DrawImage(bitmap, source, destination);
-                return;
-            }
-
-            // Made smaller with no smoothing, whole dots and thin lines of the picture would be left out.
-            using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality }))
+            // Sharp dots unless smoothing is asked for. A picture made smaller is always smoothed: otherwise whole
+            // dots and thin lines are left out. A mode set on the control itself would win over this one.
+            BitmapInterpolationMode mode = _smoothing || scaleX < 1.0 || scaleY < 1.0
+                ? BitmapInterpolationMode.HighQuality
+                : BitmapInterpolationMode.None;
+            using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = mode }))
             {
                 context.DrawImage(bitmap, source, destination);
             }
