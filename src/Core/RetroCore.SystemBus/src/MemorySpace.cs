@@ -325,6 +325,29 @@ namespace RetroCore.SystemBus
             UnmappedHandler?.Invoke(address, Index, isRead: false);
         }
 
+        /// <summary>
+        /// Who answers an address, in the words the listeners of the bus are told.
+        /// </summary>
+        /// <param name="address">
+        /// The address in this space.
+        /// </param>
+        /// <param name="isWrite">
+        /// True for a write.
+        /// </param>
+        /// <returns>
+        /// "ram", "rom-dropped" for a write that ROM ignores, or "mapper" for a device and for nothing at all.
+        /// </returns>
+        internal string NameOfAnswer(uint address, bool isWrite)
+        {
+            for (int i = 0; i < FastRangeCount; i++)
+            {
+                ref readonly FastMemoryRange range = ref FastRanges[i];
+                if (address < range.StartAddress || address > range.EndAddress) continue;
+                return isWrite && range.IsReadOnly ? "rom-dropped" : "ram";
+            }
+            return "mapper";
+        }
+
         // ── 16/32-bit hot paths reuse the 8-bit primitives ───────────────
 
         /// <summary>Try the fused 16-bit fast path — both bytes share one fast range. Falls back to two 8-bit reads when the access straddles ranges or hits the slow path.</summary>

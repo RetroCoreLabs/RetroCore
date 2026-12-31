@@ -1634,6 +1634,7 @@ namespace RetroCore.SystemBus
         {
             byte value = _spaces![space].Read(address);
             _memoryStreamer?.RecordMemoryAccess(address, value, MemoryAccessType.Read, space);
+            if (_memoryAccessed != null) TellOfPhysical(address, space, value, 1, isWrite: false);
             return value;
         }
 
@@ -1643,6 +1644,7 @@ namespace RetroCore.SystemBus
         {
             _memoryStreamer?.RecordMemoryAccess(address, value, MemoryAccessType.Write, space);
             _spaces![space].Write(address, value);
+            if (_memoryAccessed != null) TellOfPhysical(address, space, value, 1, isWrite: true);
         }
 
         /// <summary>Read a 16-bit word from a specific memory space — fused fast-path lives on <see cref="MemorySpace.Read16"/>; SystemBus only adds the streamer hook.</summary>
@@ -1651,6 +1653,7 @@ namespace RetroCore.SystemBus
         {
             ushort value = _spaces![space].Read16(address, _endian == Endian.BigEndian);
             _memoryStreamer?.RecordMemoryAccess(address, value, MemoryAccessType.Read, space);
+            if (_memoryAccessed != null) TellOfPhysical(address, space, value, 2, isWrite: false);
             return value;
         }
 
@@ -1660,6 +1663,7 @@ namespace RetroCore.SystemBus
         {
             _memoryStreamer?.RecordMemoryAccess(address, value, MemoryAccessType.Write, space);
             _spaces![space].Write16(address, value, _endian == Endian.BigEndian);
+            if (_memoryAccessed != null) TellOfPhysical(address, space, value, 2, isWrite: true);
         }
 
         /// <summary>Read a 32-bit long from a specific memory space — two 16-bit bus cycles handled by <see cref="MemorySpace.Read32"/>.</summary>
@@ -1668,6 +1672,7 @@ namespace RetroCore.SystemBus
         {
             uint value = _spaces![space].Read32(address, _endian == Endian.BigEndian);
             _memoryStreamer?.RecordMemoryAccess(address, value, MemoryAccessType.Read, space);
+            if (_memoryAccessed != null) TellOfPhysical(address, space, value, 4, isWrite: false);
             return value;
         }
 
@@ -1677,6 +1682,22 @@ namespace RetroCore.SystemBus
         {
             _memoryStreamer?.RecordMemoryAccess(address, value, MemoryAccessType.Write, space);
             _spaces![space].Write32(address, value, _endian == Endian.BigEndian);
+            if (_memoryAccessed != null) TellOfPhysical(address, space, value, 4, isWrite: true);
+        }
+
+        // Listeners hear an access to a space as they hear one on the flat bus: byte by byte from the lowest address up,
+        // after it was done. The debugger's physical data breakpoints depend on it.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void TellOfPhysical(uint address, int space, uint value, int bytes, bool isWrite)
+        {
+            MemorySpace memory = _spaces![space];
+            MemoryAccessType type = isWrite ? MemoryAccessType.Write : MemoryAccessType.Read;
+            for (int i = 0; i < bytes; i++)
+            {
+                int shift = 8 * (_endian == Endian.BigEndian ? bytes - 1 - i : i);
+                uint at = address + (uint)i;
+                _memoryAccessed?.Invoke(at, space, (byte)(value >> shift), isWrite, memory.NameOfAnswer(at, isWrite), type);
+            }
         }
 
         /// <summary>
