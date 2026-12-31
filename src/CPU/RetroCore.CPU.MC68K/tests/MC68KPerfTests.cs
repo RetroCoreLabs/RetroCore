@@ -115,9 +115,59 @@ namespace RetroCore.CPU.MC68K.Tests
 
             ReportOutcome(Benchmark, outcome, perfFolder);
 
-            Assert.That(outcome.MiddlePerSecond, Is.GreaterThan(300_000),
-                "Generic tracer + 500-ring debug path must clear 300K instr/sec; falling below signals per-line reflection crept back in.");
+            // How fast a core is changes with the other programs on it and with the kind of core, so the
+            // tracer is held against the same sort of work done right beside it: only writing the text of
+            // the 17 registers. Turn by turn, and the middle of the turns.
+            const int Turns = 7;
+            const int Lines = 60_000;
+            uint[] values = new uint[17];
+            System.Text.StringBuilder line = new System.Text.StringBuilder(512);
+            Span<double> costs = stackalloc double[Turns];
+            for (int turn = 0; turn < Turns; turn++)
+            {
+                double traced = PerfHarness.MeasureWork(() =>
+                {
+                    for (int i = 0; i < Lines; i++)
+                    {
+                        cpu.ExecuteOneSafe();
+                        if (cpu.State.PC >= 0x2000 || cpu.State.PC < 0x1000) cpu.State.PC = 0x1000;
+                    }
+                }, Lines, out _);
+                double written = PerfHarness.MeasureWork(() =>
+                {
+                    for (int i = 0; i < Lines; i++) WriteRegisterText(line, values);
+                }, Lines, out _);
+                costs[turn] = written / traced;
+            }
+            costs.Sort();
+            double cost = costs[Turns / 2];
+            TestContext.Out.WriteLine("a traced instruction costs " + cost.ToString("F2") + " times writing its registers"
+                + " (" + costs[0].ToString("F2") + " to " + costs[Turns - 1].ToString("F2") + ")");
+            Assert.That(cost, Is.LessThan(MaxTraceCost),
+                "The trace path has become slower for the text it writes. Reading a register through reflection is "
+                + "caught by GenericTracer_ReadsNumbersWithoutAnObjectForEach in the CPU.Base tests.");
         }
+
+        // The text of 17 registers as the tracer writes it, digit by digit, from plain numbers.
+        private static void WriteRegisterText(System.Text.StringBuilder line, uint[] values)
+        {
+            line.Clear();
+            for (int r = 0; r < values.Length; r++)
+            {
+                line.Append("D0");
+                line.Append('=');
+                for (int shift = 28; shift >= 0; shift -= 4)
+                {
+                    int nibble = (int)((values[r] >> shift) & 0xF);
+                    line.Append(nibble < 10 ? (char)('0' + nibble) : (char)('A' + nibble - 10));
+                }
+                line.Append(' ');
+            }
+        }
+
+        // Measured 2026-12-31: 2.2 to 2.6, alone and with eight runs at once. With the registers read through
+        // reflection it was 2.9 to 3.2. This limit is a slowdown of about 1.7 times.
+        private const double MaxTraceCost = 4.0;
 
         /// <summary>
         /// Resolve the <c>perf/</c> folder at the package root from the test
