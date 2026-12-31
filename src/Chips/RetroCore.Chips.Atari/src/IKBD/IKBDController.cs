@@ -42,7 +42,8 @@ namespace RetroCore.Chips.Atari.IKBD
     /// </para>
     /// <para><b>Where the protocol is silent</b></para>
     ///  - How often the mouse, buttons and joysticks are looked at. It is every 10 ms here.
-    ///  - How long the self-test takes: "within 300 mS" (page 6). It is 100 ms here.
+    ///  - How long the self-test takes: "within 300 mS" (page 6) is only the longest time.
+    ///    It is 100 ms here, a round number inside that limit and not a measured one.
     ///  - How many bytes can wait to be sent: "up to the maximum supported by the microcontroller" (page 11). There is
     ///    room for 4096 here, more than in the real one, so that text typed by the host is not lost. A report that
     ///    does not fit is dropped whole.

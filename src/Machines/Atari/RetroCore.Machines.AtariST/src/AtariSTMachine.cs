@@ -914,13 +914,16 @@ namespace RetroCore.Machines.AtariST
             // wrong handler and the device interrupt is never serviced (e.g. the
             // IKBD-response handler that clears the keyboard busy flag never runs).
             //
-            // Two-step, per the MC68901 IACK protocol:
-            //  1. When the MFP asserts its IRQ, raise CPU level 6 and set the
-            //     pending VECTOR by PEEKING the MFP (read-only — no state change).
-            //  2. When the CPU actually acknowledges level 6, drive the MFP's
-            //     acknowledge cycle: set in-service (software-EOI), clear the
-            //     pending bit, and re-edge the IRQ so a still-pending lower-
-            //     priority channel re-asserts.
+            // Three steps:
+            //  1. When the MFP asserts its IRQ, raise CPU level 6. No vector yet.
+            //  2. When the CPU takes level 6 it asks for the vector
+            //     (InterruptVectorRequest). A more urgent channel may have come since
+            //     step 1, and the vector must be of the same channel that step 3
+            //     marks. With a vector fetched in step 1 the CPU could serve Timer C
+            //     while the MFP marked the keyboard as in service, for ever.
+            //  3. Right after that, with no time in between, drive the MFP's
+            //     acknowledge cycle: set in-service (software-EOI) and clear the
+            //     pending bit.
             _mfp.OnIRQ += asserted =>
             {
                 // Track the MFP IRQ as a LEVEL signal (not a one-shot) so it can't
@@ -947,6 +950,9 @@ namespace RetroCore.Machines.AtariST
             // Display enable is the count input of Timer B. TOS and most programs count the lines of
             // the picture with it, one at the end of each line's data.
             _shifter.DisplayEnableChanged += _mfp.TimerInputB;
+
+            // VBL and HBL have no chip that names a vector: 0 leaves them the autovector.
+            _cpu.InterruptVectorRequest = level => level == 6 ? _mfp.PeekInterruptVector() : 0;
 
             _cpu.OnInterruptAcknowledged += (level, vector) =>
             {
@@ -1003,8 +1009,8 @@ namespace RetroCore.Machines.AtariST
 
         /// <summary>
         /// GLUE/MFP interrupt priority encoder: set the CPU's pending interrupt
-        /// level + vector to the highest currently-asserted source. MFP (level 6)
-        /// is vectored (the CPU IACKs the MFP for <c>(VR &amp; 0xF0) | channel</c>);
+        /// level to the highest currently-asserted source. The MFP (level 6) names its
+        /// vector when the CPU takes the interrupt (see <see cref="WireInterrupts"/>);
         /// VBL (4) and HBL (2) are auto-vectored. A source stays asserted until
         /// its handler is acknowledged, so a higher level never permanently loses
         /// a lower pending one — they re-assert in priority order.
@@ -1014,7 +1020,7 @@ namespace RetroCore.Machines.AtariST
             if (_mfpIrq)
             {
                 _cpu.PendingInterruptLevel = 6;
-                _cpu.PendingInterruptVector = _mfp.PeekInterruptVector();
+                _cpu.PendingInterruptVector = 0;   // asked for when the interrupt is taken
             }
             else if (_vblPending)
             {
@@ -1682,8 +1688,8 @@ namespace RetroCore.Machines.AtariST
         /// address decoder (a plain ST reads it as open-bus <c>$FF</c> = "no RTC"),
         /// so unlike the blitter no decoder flag is needed — the Mega ST simply maps
         /// the chip into the physical space's slow-path mapper so the reads land on
-        /// it. The clock is host-driven (read-only); TOS/EmuTOS read its BCD digits
-        /// at boot to seed the GEMDOS date and time.
+        /// it. The clock starts with the time of the host, and a program can set it.
+        /// TOS/EmuTOS read its BCD digits at boot to seed the GEMDOS date and time.
         /// </remarks>
         private void WireRtc()
         {

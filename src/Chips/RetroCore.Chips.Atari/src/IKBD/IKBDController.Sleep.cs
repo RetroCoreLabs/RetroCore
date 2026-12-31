@@ -30,7 +30,7 @@ namespace RetroCore.Chips.Atari.IKBD
         private const int HundredthTicks = TicksPerSecond / 100;
 
         private const int ScanTicks = HundredthTicks;
-        private const int SelfTestTicks = TenthTicks;    // 100 ms
+        private const int SelfTestTicks = TenthTicks;    // 100 ms, chosen: "within 300 mS" (Protocol page 6)
 
         // "8 samples ... in the time it takes for the previous byte to be sent to the host" (Protocol page 13).
         private const int FireSampleTicks = TicksPerByte / 8;

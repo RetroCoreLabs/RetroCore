@@ -40,7 +40,7 @@ See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.
 - **Real-time 50 fps** (PAL field rate); the emulator is several × faster than real-time unthrottled.
 - **Mega ST (`megast`)** — the ST plus the **BLiTTER** block-transfer coprocessor
   (`$FF8A00-$FF8A3D`): full HOP/LOP/halftone/skew/FXSR/NFSR/endmask block copy
-  ported from the Hatari reference, decoded on the bus (so TOS detects it) and
+  written from Atari's BLiTTER user manual of 1987, decoded on the bus (so TOS detects it) and
   wired to MFP GPIP3 (GPU-done) — **plus the RP5C15 real-time clock**
   (`$FFFC21-$FFFC3F`), which EmuTOS reads at boot to set the GEMDOS date/time. Written from
   Ricoh's data sheet: it starts with the time of the host, and a program can set it.
