@@ -1,13 +1,11 @@
 # The ND-5000 Microcode CPU — Comprehensive Documentation
 
-**Date:** 2026-07-19
-**Status:** All solo phases (P0–P3, P5, P6 core) demonstrated green — 56/56 tests.
 **Package:** `src\CPU\RetroCore.CPU.Microcode.ND5000UC\`
-**Everything in this document was produced in one build campaign on 2026-07-19** (21
-loop iterations), executing the REAL, unmodified `MICRO-5800-B30.DATA` control-store
-image at microword level.
 
-Evidence grades used throughout (the project's honesty convention):
+The engine executes the REAL, unmodified `MICRO-5800-B30.DATA` control-store image at
+microword level.
+
+Evidence grades used throughout:
 **[V]** verified against a primary source (raw image bits, manual text, or observed
 execution matching an independent decode) · **[D]** derived/inferred, believed correct,
 awaiting independent confirmation · **[OPEN]** known unknown.
@@ -44,7 +42,7 @@ RetroCore.CPU.Microcode.ND5000UC\
 ├── RetroCore.CPU.Microcode.ND5000UC.sln
 ├── README.md
 ├── docs\
-│   ├── DISPATCH-MAP.md                ← IMAP research report (agent-produced, evidence chains)
+│   ├── DISPATCH-MAP.md                ← IMAP research report (evidence chains)
 │   ├── dispatch-map-b30.json          ← 1035-opcode reconstructed IMAP table
 │   └── ND5000-MICROCODE-CPU-COMPREHENSIVE-2026-07-19.md   ← this document
 ├── src\                               ← the CPU package (namespace RetroCore.CPU.Microcode.ND5000UC)
@@ -125,8 +123,8 @@ constraints the real microcode respects, or performance-only.
 
 ## 4. Calibrated hardware semantics — the discovery catalog
 
-These are the facts the manuals do not state (or state ambiguously) that were pinned
-during the campaign, each by running or raw-decoding the real image.
+These are the facts the manuals do not state (or state ambiguously) that were pinned,
+each by running or raw-decoding the real image.
 
 ### 4.1 The EXUC sneak word is the GUESSED JUMP TARGET [V, dataflow]
 
@@ -181,7 +179,7 @@ many-to-one (one `TYP,DR` entry serves all integer variants of a mnemonic; ~500 
 cover ~2500 opcode variants), NOT arithmetic, NOT in the CS image, and **no dump is
 preserved** — the table is reconstructed (docs\DISPATCH-MAP.md): 130 chapter-12
 ground-truth anchors (all reproduce exactly), 578 LABE↔manual name matches, 312
-naming-derived, plus campaign additions (the `+` family, ADD2, GO, IFEQL) with evidence
+naming-derived, plus additions (the `+` family, ADD2, GO, IFEQL) with evidence
 `ndix-layout-derived` [D]. Two-byte opcodes are stream byte `0xFF` + second byte.
 Entry-stub shapes [V]: group 1 = 1 word; groups 2/3 = 2 words at stride 2 (word 0 =
 TYP + operand access, word 1 = jump to implementation or ILLEG).
@@ -265,8 +263,7 @@ auto-sets AIBF on AIB write (manual §5.1.3); `OnAibWritten` named-delegate even
 `StubAccpController` (stub project): logs every transfer, auto-consumes AIB, plays
 queued replies per write, `DeliverNow` for async messages. Replaced at P4b by the
 RetroCore ACCP controller refactored out of `OctobusND5000Station` (riding
-`OctobusFabric`/`NDBusOctobus` unchanged — coordinate with the architect sessions;
-those files are frozen).
+`OctobusFabric`/`NDBusOctobus` unchanged).
 
 ### 5.4 The trap API
 
@@ -309,8 +306,7 @@ mystery.
 | Document | Content |
 |---|---|
 | `docs\DISPATCH-MAP.md` (this package) | The IMAP research report: mechanism, evidence chains, honesty boundaries |
-| `$RETRO_REPOS\ND5000UC\docs\ND5000-MICROCODE-CPU-FEASIBILITY-2026-07-19.md` | The original feasibility assessment + P0-P7 plan and decisions |
 | `$RETRO_REPOS\ND5000UC\manual\MICROCODE-FIELDS.md` | The decoded 128-bit field semantics (source of the JSON) |
 | `$RETRO_REPOS\ND5000UC\microcode\MAILBOX-MICROCODE-PSEUDOCODE.md` | The decoded mailbox/MON/trap pseudo-C this engine now executes for real |
-| `$RETRO_REPOS\ND5000UC\microcode\MICRO-5800-A30.md` / `B30.md` | The lossless listings (the campaign's constant companion) |
+| `$RETRO_REPOS\ND5000UC\microcode\MICRO-5800-A30.md` / `B30.md` | The lossless listings  |
 | ND-05.022.1 / ND-05.020.01 / ND-05.009.4 | The primary Norsk Data manuals |

@@ -1,4 +1,4 @@
-# Sun-4c MMU Port Plan
+# The Sun-4c memory management unit
 
 ## Source: TME `machine/sun4/sun44c-mmu.c` + `sun4-impl.h`
 

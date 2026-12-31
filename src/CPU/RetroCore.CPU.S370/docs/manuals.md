@@ -344,11 +344,9 @@ comparator and CPU timer feature (2001), the advanced control program support fe
 and the floating point arithmetic feature (3910). A multiplexor channel. A selector or byte
 multiplexor channel."
 
-### Other files already in the media folder (added by another session)
+### Functional characteristics of the models
 
 A22-6881-2 (360/40), A22-6898-1 (360/50), GA24-3231-7 (360/30), GA24-3557-3 (370/145),
-GA22-6942-1 (370/155), GA22-7011-4 (370/158), GA22-6935-0 (370/165), GA22-7010-4 (370/168) -
-all functional characteristics. Each has its own `SOURCE.txt`. I only checked that each one's
-title page names the model its file name says.
+GA22-6942-1 (370/155), GA22-7011-4 (370/158), GA22-6935-0 (370/165), GA22-7010-4 (370/168).
 
 ---

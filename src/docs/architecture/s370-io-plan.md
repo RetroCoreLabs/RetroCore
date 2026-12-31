@@ -1,12 +1,11 @@
-# System/360 and System/370 I/O plan: console, disks, booting an operating system
+# System/360 and System/370 input and output
 
-Every step of this plan is built: the interruption system, the channel subsystem
-(`RetroCore.Buses.S370Channel`), the consoles, 3270s, disks, tapes and unit record devices on the
-device list, and the real IPL. TK5 (MVS 3.8J) boots to "system initialization complete". What does not work yet is in the package READMEs. **Goal:** boot **MVS 3.8J**, the free public-domain IBM operating system for the System/370.
+RetroCore has the interruption system, the channel subsystem (`RetroCore.Buses.S370Channel`), the consoles, 3270s, disks, tapes and
+unit record devices, and the real IPL. **MVS 3.8J** (TK5), the free public-domain IBM operating system for the System/370, boots to
+"system initialization complete". What does not work yet is in the package READMEs.
 
-The IBM manuals are the authority: GA22-7000-4 (System/370 Principles of Operation),
-GA22-6821-8 (System/360 Principles of Operation), and the channel-to-device and device manuals
-named per step. Other emulators' code may be read as a spec only.
+The IBM manuals are the authority: GA22-7000-4 (System/370 Principles of Operation), GA22-6821-8 (System/360 Principles of
+Operation), and the channel-to-device and device manuals.
 
 ## Channel program rules (GA22-7000-4 pages 212-215)
 

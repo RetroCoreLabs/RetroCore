@@ -103,8 +103,7 @@ namespace RetroCore.Abstractions.Machines
     /// machine.
     ///
     /// <para>Renamed from <c>MediaDirectoryAttribute</c> — the "Machine"
-    /// prefix was redundant when the attribute is already on a machine class.
-    /// See <c>DOCS/MetadataAttributeRename.md</c> for the full rename mapping.</para>
+    /// prefix was redundant when the attribute is already on a machine class.</para>
     /// </summary>
     [AttributeUsage(AttributeTargets.Class, AllowMultiple = true)]
     public sealed class MediaDirectoryAttribute : Attribute
@@ -235,7 +234,7 @@ namespace RetroCore.Abstractions.Machines
     /// reset after insertion, and which file extensions are valid.
     ///
     /// <para>Renamed from <c>MachineCartridgeSupportAttribute</c> — the "Machine"
-    /// prefix was redundant.  See <c>DOCS/MetadataAttributeRename.md</c>.</para>
+    /// prefix was redundant.</para>
     /// </summary>
     [AttributeUsage(AttributeTargets.Class, AllowMultiple = false)]
     public sealed class CartridgeSupportAttribute : Attribute

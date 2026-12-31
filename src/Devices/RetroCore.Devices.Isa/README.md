@@ -4,8 +4,7 @@ The ISA plug-in cards of the PC family for the RetroCore emulation framework. On
 used by every PC-class machine (the PC/AT models today, the PC/XT next), so no machine keeps
 its own copy of a card.
 
-The bus, the slots, the card attributes and the card list are in `RetroCore.Buses.Isa`. The
-design is `src/docs/architecture/isa-plugin-cards-design.md`.
+The bus, the slots, the card attributes and the card list are in `RetroCore.Buses.Isa`.
 
 ## Ships
 

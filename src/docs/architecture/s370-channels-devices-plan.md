@@ -1,10 +1,9 @@
-# System/360 and System/370 channels and devices: detailed plan
+# System/360 and System/370 channels and devices
 
 Built: the channel package (`RetroCore.Buses.S370Channel`) and every device of section 6, on the
 device list of `RetroCore.Machines.S370`; MVS 3.8J (TK5) IPLs to its master console. This file describes the design.
 
-This is the detailed design behind the channel, device and IPL steps of `s370-io-plan.md` (same folder). The CPU side is
-in `s370-cpu-plan.md`. **Goal: IPL MVS 3.8J to the master console prompt.**
+The rules a channel program follows are in `s370-io-plan.md` (same folder).
 
 Words used in this document, explained once:
 
@@ -43,9 +42,7 @@ The CPU package does not reference the channel package. The CPU gets one small i
 calls for the I/O instructions (`IS370ChannelSubsystem`, below), the machine joins them. This
 keeps `RetroCore.CPU.S370` testable alone, as today.
 
-Reading the CKD image formats (section 6.5) is storage, so it belongs in RetroIO
-(`RetroIO.Storage.Ckd`, a new package there). **Open question 1**: whether that is wanted, or the
-reader lives inside `RetroCore.Devices.S370.Dasd`.
+Reading the CKD image formats (section 6.5) is storage, so it is in RetroIO (`RetroIO.Storage.Ckd`).
 
 ## 3. Channel subsystem
 
@@ -259,14 +256,11 @@ public interface IS370Device
 ```
 
 Each device is also decorated with `[Chip]` and a `[ChipRegisterMap]` of its sense bytes and
-state (see the `retrocore-chip-cli-decoration` skill), so `chip.read` shows it in the cli.
+state, so `chip.read` shows it in the cli.
 
 ## 5. EBCDIC
 
-- One table pair in the channel package: EBCDIC to Unicode and back. Which code page:
-  **Open question 2**. Options: code page 037 (US/Canada, the common modern choice); the
-  original System/370 "EBCDIC" chart in GA22-7000-4 Appendix (characters printable on a 1403
-  TN chain only); both, selectable per console with an `.ini` setting.
+- EBCDIC is turned into Unicode and back with code page 037 (US/Canada).
 - The CPU never translates; only console, printer, display and the host-side card-deck loader
   do.
 
@@ -296,9 +290,7 @@ state (see the `retrocore-chip-cli-decoration` skill), so `chip.read` shows it i
   sense (04), no-op (03). Data stream: orders SBA, SF, IC, RA, EUA, PT with 12-bit/14-bit
   addresses; AID byte on Enter/PF/PA keys. Manual: IBM 3270 Information Display System
   Component Description, GA27-2749 (**number not verified**).
-- Reaches the user two ways: a TN3270 port (RetroIO.Protocols.Tn3270 if it fits, so any
-  tn3270 client works), and a built-in 80x24 screen as an `IDisplayChip` so the Avalonia window
-  and the cli's display commands show it. Which first: **open question 3**.
+- Reaches the user through a TN3270 port (RetroIO.Protocols.Tn3270), so any tn3270 client works.
 
 ### 6.3 Card reader 2540 / 3505 and punch
 
@@ -395,8 +387,8 @@ All unit tests use values from the manuals, in each package's `tests` folder; no
      given in the test, no outside file).
   2. IPL a stand-alone program from a CKD volume.
   3. MVS 3.8J IPL from the TK4- volumes to the master console prompt (`IEE` messages, then the
-     reply prompt), proving the screen/console text; needs the TK4- image on the media root,
-     skipped-as-failed when missing per the testing skill.
+     reply prompt), proving the screen/console text; needs the TK4- image on the media root
+     and fails when it is missing.
 
 ## TK5 facts
 

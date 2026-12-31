@@ -21,9 +21,7 @@ namespace RetroCore.Abstractions.Machines
     /// <para>Lives in <c>Abstractions</c> so host UIs and tools can read it via
     /// reflection without pulling a dependency on <c>Machines.Base</c>.</para>
     ///
-    /// <para>Renamed from the earlier <c>MachineDescriptionAttribute</c> — see
-    /// <c>DOCS/MetadataAttributeRename.md</c> for the full old→new mapping so
-    /// in-flight ports can update their decorations.</para>
+    /// <para>Renamed from the earlier <c>MachineDescriptionAttribute</c>.</para>
     ///
     /// Example:
     /// <code>

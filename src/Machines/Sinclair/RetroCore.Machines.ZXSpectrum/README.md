@@ -92,7 +92,7 @@ SHA-1 of the three files in the `ZXSpectrum/ROMs` folder under the RetroCore mac
 `128-1.rom` `80080644289ed93d71a1103992a154cc9802b2fa`.
 
 `48.rom` came from the old (pre-NuGet) Spectrum machine of this repository
-(`Emulated.Machines/Sinclair/ZXSpectrum/ROMChips/48.rom`, same MD5; recorded in `PORT-PLAN.md`).
+(`Emulated.Machines/Sinclair/ZXSpectrum/ROMChips/48.rom`, same MD5).
 That machine's code names <https://sourceforge.net/projects/cse/> as its source.
 
 The permission: `Emulated.Machines/Sinclair/ZXSpectrum/ROMChips/amstrad-roms.txt` keeps Cliff

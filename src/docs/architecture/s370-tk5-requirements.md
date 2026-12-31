@@ -1,6 +1,6 @@
 # TK5 (MVS 3.8J Turnkey 5): what RetroCore must model
 
-Written 2026-12-02. The MVS system the System/370 machine targets is **MVS 3.8J Turnkey 5 (TK5)**
+The MVS system the System/370 machine targets is **MVS 3.8J Turnkey 5 (TK5)**
 from <https://www.prince-webdesign.nl/tk5>. This page lists every device and every setting in
 TK5's configuration files, and what RetroCore has for each today.
 
@@ -10,7 +10,6 @@ TK5's configuration files, and what RetroCore has for each today.
 |------|-------|
 | Web page | <https://www.prince-webdesign.nl/tk5> (read 2026-12-02): "MVS Turnkey 5 Update 6", page dated "Update 2026/11/30". Update 6 is cumulative (includes Updates 1-5). |
 | Download | `mvs-tk5.zip`, 468,269,935 bytes, server date 2026-12-01, SHA-256 `8c5e42f6083fb52c8c9b904a12fbc6a70398ced219134318e49157f327112968` (recorded in `SOURCE.txt` beside it). |
-| Where it lies | `%USERPROFILE%\OneDrive\Documents\RetroCore\Machines\S370\Downloads\prince-webdesign.nl\` (only `conf\` and `dasd\` are unpacked there). |
 | Manual | `TK5-Introduction-and-User-Manual.pdf` from the same site: chapter 9 "DASD volumes" (page 37) and chapter 11 "Running the TK5 environment" (pages 41-43). |
 | Files read | TK5's configuration files `conf/tk5.cnf` and everything it includes (`tk5_default.cnf`, `tk5_specific02.cnf`, `tk5_updates.cnf` + `tk5_updates/01-10`, `intcons.cnf`, `extcons.cnf`, `cbt_dasd.cnf`, `source_dasd.cnf`, `local.cnf` + `local_conf/01-10`, `local_conf/tcpnje`), and the start scripts `mvs.bat`, `mvs_ipl`, `scripts/ipl.rc`, `scripts/tk5.rc`, `scripts/SCR101A_*`, `scripts/SCR00010A`, `scripts/tk5_updates/*`, `unattended/mode`. Every line was read in order. |
 

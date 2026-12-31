@@ -1,11 +1,11 @@
-# IBM System/360 and System/370 operator panels - research
+# IBM System/360 and System/370 operator panels
 
 The generic System/370 panel and
 the Model 50 and Model 65 panels are drawn by `RetroCore.Machines.S370` (setting `panel`; see its
 README), from section 8 of this page.
 
-Purpose: find out what the real operator panels held (lamps, switches, keys), what each
-element shows or does, and which of them our emulator can drive truthfully. Our CPU
+This page says what the real operator panels held (lamps, switches, keys), what each
+element shows or does, and which of them the emulator can drive truthfully. Our CPU
 (`RetroCore.CPU.S370`) runs the instruction set directly. It does **not** run IBM
 microcode, so it has no read-only-storage (ROS) address, no ALU latches, no internal A/B
 registers and no machine cycles. Any lamp that shows that kind of state must stay dark or be
@@ -150,7 +150,7 @@ lamps on, a little dimmer; usable while running) (pp. 12-14).
 Note: on the Model 30, SET IC and STOP leave the address of the next instruction in the B and A
 register lamps (p. 13). Those are internal registers. To show the instruction address
 truthfully we would have to put it into a lamp row the real machine uses for something else -
-which is itself a fake. Decision needed later; see section 8.
+which is itself a fake.
 
 ### Lamps (Figure 4, pp. 14-15, read from the page images)
 
@@ -681,15 +681,6 @@ The generic panel is no IBM model: it has the controls every model has (section 
 
 Channel data moves straight between device and storage, not over the bus, so SAR and SDR do not see it.
 
-**Open questions for later (decisions for Ronny, not taken here):**
-
-1. Where a model shows a value we have (for example the instruction address) **only through an
-   internal register lamp row** (Model 30 A/B registers, Model 65 D register), is lighting that
-   row with our value allowed, given the real row showed other things at other times? It is true
-   when stopped and false while running.
-2. Rate positions we cannot honour (SINGLE CYCLE): draw them and refuse (a status message), or
-   leave them off the drawing?
-
 ---
 
 ## 9. Element kinds a generic panel interface must support
@@ -833,8 +824,7 @@ exact shades are not known.
   2026-12-02 (Commons, righto.com consoles post, classiccmp, general web) found no photo of a
   powered 360 or 370 panel with lamps lit. Every museum photo checked shows the lamps off, and
   Shirriff's consoles post does not state a lamp colour. Clear lenses over incandescent bulbs
-  would give a warm white, but that is an inference, not a measurement. Leave it as an open
-  item.
+  would give a warm white, but that is an inference, not a measurement.
 - The Model 65 photo `model65/IBM_System_360_Model_65_console.jpg` also shows the printed
   legend strips beside the six roller knobs; they are transcribed in section 6.
 - Keys (square, backlit plastic caps): most intervention keys blue-green (teal); START green;

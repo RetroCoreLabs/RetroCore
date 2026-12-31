@@ -1,23 +1,7 @@
 # Machine setups - design
 
-Status: BUILT except step 8 of section 12 (the OS tests and documents on checked-in setups).
-Written 2026-11-18, approved with the decisions at the end. Built together with the tabbed
-settings window (General / Cards / Ports / Printers / Controllers / Media / Setups / .ini).
-
-What is built, and where:
-
-- the settings code moved to the shared `RetroCore.Hosting.Machines` library (commit f0150b11d);
-- `MachineSetupStore`, the one-time conversion of `config-<model>.json` and the Setups tab
-  (commit a4cf1471a);
-- Load only fills the settings window, and tests never touch the user's settings folder
-  (commit 166896219);
-- the `machine.setup.*` commands, `--setup=` on `machine.start` / `create` / `switch` and on the
-  retrocore-cli command line, one shared start path for both programs (`MachineStartSettings` in
-  `Cli.Hosts`), the test helper `MachineSetupTestCopy`, and the fix that lets go of the disk image
-  files when a machine is stopped (this work; see `git log` for the commit).
-
-Still open: step 8 (the OS tests and documents on checked-in setups) and the `--setup=` line on
-the .ini tab (end of section 10).
+Setups are built, in the settings window and as commands. The code is in `RetroCore.Hosting.Machines` (`MachineSetupStore`,
+`MachineStartSettings`, `MachineSetupTestCopy`). Not built: the `--setup=` line on the .ini tab (end of section 10).
 
 ## 1. What a setup is
 
@@ -32,8 +16,8 @@ list for the 486 C&T board: "PC-DOS 3.30", "OS/2 Warp 3", "Slackware 3.3".
 
 The rules:
 
-- one folder per setup, `Machines/<machine folder>/Setups/<board id>/<setup name>/` (the board
-  level was question Q1, answered "per board" in the decisions at the end);
+- one folder per setup, `Machines/<machine folder>/Setups/<board id>/<setup name>/` (one list
+  per board: a setup for a 286 never shows on a 486);
 - the setup holds only the NAMES/paths of disk and floppy images; the images stay in
   `Media/Disks` and `Media/HardDisks` and are never copied;
 - each setup has its own BIOS settings file and its own network address;
@@ -68,10 +52,9 @@ Machines/PCAT/                              (machine home, unchanged)
 
 ### 3.1 Why a model level under Setups
 
-The PC/AT folder holds five models (286, 386, 486, 486 C&T, ...). The decision says "per machine
-type a list", and a setup for the 286 board cannot be loaded on the 486 C&T board (other BIOS,
-other CMOS layout). So the folder is `Setups/<model id>/<setup name>/`. This is a small change to
-the decided `Setups/<name>/` and is listed as open question Q1.
+The PC/AT folder holds five models (286, 386, 486, 486 C&T, ...). A setup for the 286
+board cannot be loaded on the 486 C&T board (other BIOS, other CMOS layout). So the folder is
+`Setups/<model id>/<setup name>/`.
 
 ### 3.2 Setup names
 
@@ -88,7 +71,7 @@ four fields added to that same class:
 |---|---|
 | `Name` | the setup's name as shown |
 | `Model` | the model id it belongs to (`pcat486-cs4031`); refused on another model |
-| `Roms` | the pinned ROM files for this setup: `{ "bios": "sweep_award286.rom" }` - a file name looked up in `ROMs/` (see Q3) |
+| `Roms` | the pinned ROM files for this setup: `{ "bios": "sweep_award286.rom" }` - a file name looked up in `ROMs/` |
 | `Description` | optional one line ("PC-DOS 3.30 from floppy, 10 MB hard disk type 1") |
 
 Everything else is the existing fields, written by the existing code: `Options` (memory, speed,
@@ -112,9 +95,8 @@ both. The program fills in the media folder from `RetroCorePaths.GetMachineMedia
 
 There is ALWAYS a current setup once setups exist (the first one is made by the conversion,
 section 7). "The machine's settings" from then on means "the current setup's `setup.json`".
-Every place that today saves into `config-<model>.json` (mounting a disk, Save in the settings
-window, printers, controllers, cards) writes into the current setup's `setup.json` instead. That
-is the "save the moment it changes" behaviour kept as it is - see Q2 for the other choice.
+Changes to hardware, media and options are written into a setup only with "Save over"; loading another
+setup or closing the program with unsaved changes asks first. Battery-backed memory is always saved by itself.
 
 ## 5. BIOS settings files: today and per setup
 
@@ -122,7 +104,7 @@ is the "save the moment it changes" behaviour kept as it is - see Q2 for the oth
 |---|---|---|
 | Where | `Machines/PCAT/Nvram/cmos-<model>.bin` | `Machines/PCAT/Setups/<model>/<name>/Nvram/cmos-<model>.bin` |
 | How many | one per model, shared by every OS you boot | one per setup |
-| Network address | `Nvram/ne2000-mac-<model>.bin`, one per model | one per setup, made new (Novell prefix 00:00:1B + random) for a new empty setup, copied on "save as" (see Q4) |
+| Network address | `Nvram/ne2000-mac-<model>.bin`, one per model | one per setup, made new (Novell prefix 00:00:1B + random) for a new empty setup, copied on "save as" |
 | When saved | about once per emulated second while changed, and at stop | unchanged (same code) |
 
 The old `Nvram/` folder in the machine home is left on disk and no longer used for models that
@@ -135,7 +117,7 @@ problems from the queue.
 
 ## 6. What "load" does
 
-Load never restarts the machine by itself (since commit 166896219).
+Load never restarts the machine by itself.
 
 **In the settings window**, Load on the Setups tab only fills every page of the window with the
 setup's settings. Nothing is applied yet:
@@ -147,8 +129,8 @@ setup's settings. Nothing is applied yet:
 **From a command** (command line, startup script, MCP), `machine.setup.load NAME` puts the setup
 in use and leaves the machine as it is; the machine gets the setup when it is built again. To do
 that at once, add `--restart`, or type `machine.poweroff` and then `machine.poweron`. The command
-is refused while the setup in use has changes that are not saved, unless `--discard` is given
-(decision 2). A change of BIOS settings is not such a change (decision 10).
+is refused while the setup in use has changes that are not saved, unless `--discard` is given.
+A change of BIOS settings is not such a change: they are always saved, as the real battery does.
 
 A running machine cannot change board, BIOS, memory or cards while it runs, and swapping the CMOS
 under a running BIOS is not what the hardware does, so a setup always reaches the machine through
@@ -174,17 +156,16 @@ which already moved the shared `config.json` onto each model).
 
 For each `config-<model>.json`:
 
-1. make `Setups/<model>/Default/` (name: see Q5);
+1. make `Setups/<model>/Default/`;
 2. copy the file to `setup.json` and add `Name`, `Model`; write image paths inside the media
    folder as relative paths;
 3. copy `Nvram/cmos-<model>.bin` and `Nvram/ne2000-mac-<model>.bin` (and any other
    `Nvram/*-<model>.bin`, for example Mac `pram`) into the setup's `Nvram/`;
 4. copy the model's section of `roms.override.json` into `Roms`;
 5. write `setups-<model>.json` with `Current` = that setup;
-6. rename the old file to `config-<model>.json.converted` (kept, not deleted - "do not delete
-   unless allowed"). The old `Nvram` files are left where they are.
+6. rename the old file to `config-<model>.json.converted` (kept, not deleted). The old `Nvram` files are left where they are.
 
-**The folder `.in-use` (2026-12-28).** A program from before decision 10 left the running machine's
+**The folder `.in-use` (2026-12-28).** An older program left the running machine's
 BIOS settings in `Setups/<model>/.in-use/Nvram/`. The first time the model's setups are asked for,
 each file there that is newer than the choice of setup (`setups-<model>.json`) goes into the setup
 in use: it is the machine's last memory. An older file may belong to another setup and is left out.
@@ -230,8 +211,7 @@ A setup names an image that is not on disk (deleted, renamed, or the setup came 
   through `RecordMount`. The builder must make sure a mount that failed at start is not saved as
   an eject.)
 - the command `machine.setup.list` and the Setups tab mark such a setup with "image missing";
-- in a test, a missing image is a FAILED test that names the file and folder (the same rule as
-  the recent "BIOS missing" change, commit 6305f8f3d), never a skip.
+- in a test, a missing image is a FAILED test that names the file and folder, never a skip.
 
 ## 9. Tests and OS documents
 
@@ -241,7 +221,7 @@ A setup names an image that is not on disk (deleted, renamed, or the setup came 
 folder with the setup in use; the test then starts the board with `machine.start` and gets the
 setup's settings and copied disks. What it does:
 
-- finds the setup by its name in the setups folder it is given (the checked-in setups of step 8,
+- finds the setup by its name in the setups folder it is given (the checked-in setups,
   or a folder the test made), so the test and the user's window use the same file shape;
 - copies the whole setup folder, its `Nvram/` included, into the temporary folder the test gives
   (the test deletes it), so a test never changes the user's saved BIOS settings;
@@ -254,7 +234,7 @@ Setups used by tests and documents are **checked into the repository** as files 
 package (for example `Machines.PCAT/setups/OS-2 Warp 3/setup.json` + `Nvram/cmos-....bin`), with
 image names only (relative), so a fresh clone has them. On first start the program copies any
 checked-in setup that the user does not have into `Setups/<model>/` (never overwriting a user's
-setup of the same name). See Q7.
+setup of the same name).
 
 **OS documents** (`Machines.PCAT/docs/<os>.md`) get one line at the top: "Setup: `OS/2 Warp 3`
 on the 486 C&T board", and the "BIOS settings" table the queue already asks for describes what is
@@ -278,7 +258,7 @@ gives an error that names the board searched and lists its setups.
 | `machine.setup.save` | saves the running machine's settings into the current setup now (BIOS settings are there already), with the options given at the start (`--args`, `--machine-args`) and the network it runs on; an argument no setup can hold is named |
 | `machine.setup.saveas <name>` | copies the current settings and BIOS settings into a new setup and makes it current |
 | `machine.setup.rename <old> <new>` | renames |
-| `machine.setup.delete <name>` | see Q6 |
+| `machine.setup.delete <name>` | deletes the setup; disk images are never touched |
 | start option `--setup=<name>` on `machine.start`, `machine.create`, `machine.switch` | `machine.start pcat486-cs4031 --setup="OS/2 Warp 3"` starts with that setup; `retrocore-cli --machine pcat486-cs4031 --setup "OS/2 Warp 3"` does the same from the command line |
 
 Not built yet: the .ini tab of the settings window showing `machine.start <model>
@@ -288,7 +268,7 @@ with the settings themselves, which also works in a startup script.
 ## 11. The Setups tab
 
 A tab in the tabbed settings window, LAST before .ini (order: General, Cards, Ports, Printers,
-Controllers, Media, Setups, .ini) - see Q8. It is one shared panel class like the other tabs
+Controllers, Media, Setups, .ini). It is one shared panel class like the other tabs
 (`MachineSetupsPanel`), and it is shown for every machine.
 
 ```
