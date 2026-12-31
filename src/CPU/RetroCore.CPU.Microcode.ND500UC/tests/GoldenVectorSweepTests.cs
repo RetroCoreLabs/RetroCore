@@ -68,6 +68,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private const int IllegalSpinEntry = 0x12B;     // 000453B
 
         /// <summary>
+        /// The word of the trap routine after P is put back: 011075B and 011076B take the address of the call from AM#36 when the trap came inside a call,
+        /// which has already moved P to its target. P is right from here on.
+        /// </summary>
+        private const int TrapAddressRestored = 0x123F; // 011077B
+
+        /// <summary>
         /// Outcome of one golden vector. NOTFOUND and UNSUPPORTED are BOTH "the
         /// engine would not run it", and keeping them apart is the whole point:
         /// one is our ignorance, the other is the machine's.
@@ -532,6 +538,16 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                     if ((r.S2 & InstructionTraps) != 0
                         && cpu.ExecCount[CpuND500UC.TrapForcedEntry] != trapsBefore)
                     {
+                        // P is what the trap routine gives the handler, so it runs on to that point.
+                        while (cpu.State.Mpc != TrapAddressRestored)
+                        {
+                            cpu.Tick();
+                            if (++guard > GuardTicksPerInstruction * maxInstr)
+                            {
+                                return (Bucket.NotFound, $"the trap routine did not put P back (parked at CS {Convert.ToString(cpu.State.Mpc, 8)}B)");
+                            }
+                        }
+
                         break;
                     }
 

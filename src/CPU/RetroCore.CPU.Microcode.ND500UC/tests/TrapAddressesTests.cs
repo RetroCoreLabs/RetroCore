@@ -70,6 +70,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             yield return Trap(33, "illegal instruction code", [0x00], First, First);
             yield return Trap(34, "illegal operand specifier, W1 =: 5", [0x20, 0x05], First, First);
             yield return Trap(35, "instruction sequence, ENTS without a call", [0xB8, 0x14], First, First);
+
+            // The call has already gone to its target, which is no entry point. AM#36 holds the address of the call (002341B, 002342B), and the trap routine
+            // takes P from there (011075B, 011076B).
+            yield return Trap(35, "instruction sequence, CALL to W4 := 5", [0xC3, 0, 0, 0x50, 0x22, 0], First, First);
+            yield return Trap(35, "instruction sequence, CALLG to W4 := 5", [0xB5, 0xCF, 0, 0, 0x50, 0x22, 0], First, First);
         }
 
         /// <summary>
