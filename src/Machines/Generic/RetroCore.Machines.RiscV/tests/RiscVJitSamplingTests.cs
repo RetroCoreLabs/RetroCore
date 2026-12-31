@@ -15,6 +15,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
+using RetroCore.CPU.Base;
 using RetroCore.CPU.RiscV;
 using RetroCore.Debugger.Dap.Server;
 using Iced.Intel;
@@ -55,7 +56,7 @@ public class RiscVJitSamplingTests
         using DapDebugSession session = new DapDebugSession();
         session.Attach(machine);
         CpuRiscV cpu = machine.RiscVCpu;
-        cpu.JitEnabled = true;
+        cpu.Use(new CpuOptions { Jit = CpuJit.On });
 
         const long Billion = 1_000_000_000;
         long executed = 0;

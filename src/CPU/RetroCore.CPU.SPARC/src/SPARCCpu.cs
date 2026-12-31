@@ -76,6 +76,7 @@ public partial class SPARCCpu : CpuBase
         set
         {
             _regs.State.TimingModel = (int)value;
+            Timings = value == SparcTimingModel.OneCyclePerInstruction ? CpuTimings.Fast : CpuTimings.Normal;
             _regs.State.LoadUseReg = 0;
             _regs.State.MicroSparc2 = value == SparcTimingModel.MicroSparc2
                 ? new MicroSparc2Timing { BranchFolding = _branchFolding }
@@ -137,8 +138,20 @@ public partial class SPARCCpu : CpuBase
     /// <summary>
     /// Create a new SPARC CPU emulator.
     /// </summary>
-    public SPARCCpu(ISystemBus bus, CpuLevel level = CpuLevel.MB86900)
-        : base(bus)
+    /// <param name="bus">
+    /// The bus of the machine.
+    /// </param>
+    /// <param name="level">
+    /// Which processor of the family it is.
+    /// </param>
+    /// <param name="options">
+    /// What is asked of the CPU, or null for <see cref="CpuOptions.Default"/>.
+    /// </param>
+    /// <exception cref="NotSupportedException">
+    /// The options ask for a way of counting clocks the CPU does not have.
+    /// </exception>
+    public SPARCCpu(ISystemBus bus, CpuLevel level = CpuLevel.MB86900, CpuOptions? options = null)
+        : base(bus, CpuTimings.Fast, options)
     {
         // Endian flows automatically from [CpuDescription] in CpuBase ctor.
         AddressMask = 0xFFFFFFFFu;
@@ -212,6 +225,7 @@ public partial class SPARCCpu : CpuBase
         {
             _routines = DispatchTable.For(level);
         }
+        SwitchJit();
     }
 
     /// <summary>

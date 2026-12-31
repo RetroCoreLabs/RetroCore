@@ -56,7 +56,7 @@ public class RiscVVirtRamOnTheBusTests
         _machine.Bus.WriteMemory32(Code + 4, SwX5);
         State.PC = Code;
 
-        if (inRuns) Assert.That(_machine.RiscVCpu.ExecuteBlock(2), Is.EqualTo(2));
+        if (inRuns) Assert.That(_machine.RiscVCpu.RunAhead(2), Is.EqualTo(2));
         else RunOne(LdX5);
 
         Assert.That(State.X5, Is.EqualTo(0x55ul));

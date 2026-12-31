@@ -101,7 +101,7 @@ namespace RetroCore.CPU.RiscV
         public byte NoMemory;
 
         /// <summary>
-        /// Set by every load, store and fetch that is not to RAM. <see cref="CpuRiscV.ExecuteBlock"/> clears it
+        /// Set by every load, store and fetch that is not to RAM. <see cref="CpuRiscV.RunAhead"/> clears it
         /// before a run and ends the run after an instruction that set it, since a device reached that way
         /// may have changed something the run depends on (an interrupt line, a reset, power).
         /// </summary>
@@ -170,7 +170,7 @@ namespace RetroCore.CPU.RiscV
         /// <summary>
         /// Set to 1 by generated code that left after an sstatus write which turned SIE on or
         /// changed a bit of the block's mode word: the hart's loop between blocks then stops, so
-        /// ExecuteBlock looks at the interrupts and the mode again before the next instruction.
+        /// RunAhead looks at the interrupts and the mode again before the next instruction.
         /// The loop clears it.
         /// </summary>
         public byte JitRecheck;

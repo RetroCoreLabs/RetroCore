@@ -22,6 +22,7 @@ using RetroCore.Abstractions.Storage;
 using RetroCore.CPU.Base;
 using RetroCore.Chips.Sun;
 using RetroCore.CPU.Jit;
+using RetroCore.CPU.SPARC;
 using RetroCore.Testing;
 
 namespace RetroCore.Machines.Sun4m.Tests
@@ -60,7 +61,7 @@ namespace RetroCore.Machines.Sun4m.Tests
         [TestCase("FREEBSD", false)]
         public void GeneratedCode_IsOnByDefault_OnLinuxOnly(string system, bool on)
         {
-            Assert.That(Sun4mMachine.JitByDefault(OSPlatform.Create(system)), Is.EqualTo(on));
+            Assert.That(SPARCCpu.JitByDefault(OSPlatform.Create(system)), Is.EqualTo(on));
         }
 
         [Test]
@@ -79,15 +80,15 @@ namespace RetroCore.Machines.Sun4m.Tests
         {
             Sun4mMachine machine = new Sun4mMachine(model, new byte[512 * 1024]);
             bool byDefault = OperatingSystem.IsLinux();
-            Assert.That(machine.Sparc.JitEnabled, Is.EqualTo(byDefault));
+            Assert.That(machine.Sparc.RunsAs.Jit, Is.EqualTo(byDefault ? CpuJitState.On : CpuJitState.Off));
             machine.ConfigureFromArgs(new[] { "--jit=" + (byDefault ? "false" : "true") });
-            Assert.That(machine.Sparc.JitEnabled, Is.EqualTo(!byDefault));
+            Assert.That(machine.Sparc.RunsAs.Jit, Is.EqualTo(!byDefault ? CpuJitState.On : CpuJitState.Off));
             machine.ConfigureFromArgs(new[] { "--jit=auto" });
-            Assert.That(machine.Sparc.JitEnabled, Is.EqualTo(byDefault));
+            Assert.That(machine.Sparc.RunsAs.Jit, Is.EqualTo(byDefault ? CpuJitState.On : CpuJitState.Off));
             machine.ConfigureFromArgs(new[] { "--jit=false" });
-            Assert.That(machine.Sparc.JitEnabled, Is.False);
+            Assert.That(machine.Sparc.RunsAs.Jit, Is.EqualTo(CpuJitState.Off));
             machine.ConfigureFromArgs(new[] { "--jit=TRUE" });
-            Assert.That(machine.Sparc.JitEnabled, Is.True);
+            Assert.That(machine.Sparc.RunsAs.Jit, Is.EqualTo(CpuJitState.On));
             Assert.Throws<ArgumentException>(() => machine.ConfigureFromArgs(new[] { "--jit=maybe" }));
         }
 
@@ -127,7 +128,12 @@ namespace RetroCore.Machines.Sun4m.Tests
         [Test]
         public void TheOtherModels_RunWithoutGeneratedCode()
         {
-            Assert.That(new Sun4mSs5Machine(new byte[256 * 1024]).Sparc.JitEnabled, Is.False);
+            SPARCCpu cpu = new Sun4mSs5Machine(new byte[256 * 1024]).Sparc;
+            Assert.That(cpu.RunsAs.Jit, Is.EqualTo(CpuJitState.Off));
+            Assert.That(cpu.RunsAs.Why, Is.Empty, "nobody asked for it");
+            cpu.Use(new CpuOptions { Jit = CpuJit.On });
+            Assert.That(cpu.RunsAs.Jit, Is.EqualTo(CpuJitState.Off));
+            Assert.That(cpu.RunsAs.Why, Does.Contain("this machine does not give"));
         }
 
         /// <summary>

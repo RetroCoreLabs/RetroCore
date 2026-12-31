@@ -9,6 +9,7 @@ using System;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text;
+using RetroCore.CPU.Base;
 using RetroCore.CPU.RiscV;
 using RetroCore.Machines.RiscV;
 using NUnit.Framework;
@@ -114,7 +115,7 @@ public class RiscVJitLockstepTests
         off.ConfigureFromArgs(new[] { Entropy, RtcBase });
         on.ConfigureFromArgs(new[] { Entropy, RtcBase });
         Assert.That(on.DeviceTree.SequenceEqual(off.DeviceTree), Is.True, "both machines boot with the same device tree");
-        on.RiscVCpu.JitEnabled = true;
+        on.RiscVCpu.Use(new CpuOptions { Jit = CpuJit.On });
         on.RiscVCpu.JitThreshold = 1;
 
         long executed = 0;

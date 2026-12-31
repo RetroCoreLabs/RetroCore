@@ -14,6 +14,7 @@
 using System;
 using System.Buffers.Binary;
 using MachineBus = RetroCore.SystemBus.SystemBus;
+using RetroCore.CPU.Base;
 using NUnit.Framework;
 
 namespace RetroCore.CPU.RiscV.Tests;
@@ -41,7 +42,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
     {
         if (!RetroCore.CPU.Jit.ExecutableMemory.IsSupported) Assert.Fail("the JIT runs only on x86-64 Windows and Linux; this host is neither");
         _cpu = NewHart(out _ram);
-        _cpu.JitEnabled = true;
+        _cpu.Use(new CpuOptions { Jit = CpuJit.On });
         _cpu.JitThreshold = 1;
     }
 
@@ -184,7 +185,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
     {
         uint[] program = { 0x0000100Fu, EncJ(0x6F, 0, 0) };   // FENCE.I
         Put(program);
-        _cpu.ExecuteBlock(2);
+        _cpu.RunAhead(2);
         Assert.That(_cpu.JitSteps, Is.EqualTo(0L), "FENCE.I ends the block before itself");
     }
 
@@ -197,10 +198,10 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         CpuRiscV plain = new CpuRiscV(bus, CpuLevel.RV64GC);
         plain.Reset();
         plain.DirectRam = bus.OpenDirectWindow(0);
-        plain.JitEnabled = true;
+        plain.Use(new CpuOptions { Jit = CpuJit.On });
         plain.JitThreshold = 1;
         WriteWords(ram, new[] { 0x60001013u | (10u << 7) | (11u << 15), EncJ(0x6F, 0, 0) });   // CLZ x10, x11
-        plain.ExecuteBlock(2);
+        plain.RunAhead(2);
         Assert.That(plain.JitSteps, Is.EqualTo(0L), "nothing ran as generated code");
         Assert.That(plain.State.Csrs.Mcause, Is.EqualTo(2ul), "an illegal instruction");
     }
@@ -211,7 +212,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         RunOne(EncU(0x37, 10, unchecked((int)0x8000_0000u)), 0, 0, 0xFFFF_FFFF_8000_0000ul);
         // AUIPC at 0: pc 0 plus 0x1000.
         _cpu = NewHart(out _ram);
-        _cpu.JitEnabled = true;
+        _cpu.Use(new CpuOptions { Jit = CpuJit.On });
         _cpu.JitThreshold = 1;
         RunOne(EncU(0x17, 10, 0x1000), 0, 0, 0x1000ul);
     }
@@ -233,7 +234,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         CpuRiscV reference = Reference(program);
         reference.State.X11 = 1000;
 
-        int ran = _cpu.ExecuteBlock(100_000);
+        int ran = _cpu.RunAhead(100_000);
 
         Assert.That(ran, Is.EqualTo(100_000), "the block ran its whole budget");
         Step(reference, ran);
@@ -250,12 +251,12 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         for (int budget = 2; budget < 60; budget++)
         {
             _cpu = NewHart(out _ram);
-            _cpu.JitEnabled = true;
+            _cpu.Use(new CpuOptions { Jit = CpuJit.On });
             _cpu.JitThreshold = 1;
             Put(program);
             CpuRiscV reference = Reference(program);
 
-            int ran = _cpu.ExecuteBlock(budget);
+            int ran = _cpu.RunAhead(budget);
 
             Assert.That(ran, Is.LessThanOrEqualTo(budget), "budget " + budget);
             Step(reference, ran);
@@ -273,7 +274,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         int budget = 3;
         while (done < 20_000)
         {
-            int ran = _cpu.ExecuteBlock(budget);
+            int ran = _cpu.RunAhead(budget);
             done += ran;
             budget = budget * 7 % 97 + 2;   // budgets of all sizes
         }
@@ -287,7 +288,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
     {
         _cpu.State.X11 = 0x101;
         Put(new[] { EncI(0x67, 1, 0, 11, 0x10) });   // JALR x1, 0x10(x11)
-        int ran = _cpu.ExecuteBlock(10);
+        int ran = _cpu.RunAhead(10);
         Assert.That(ran, Is.EqualTo(1));
         Assert.That(_cpu.State.PC, Is.EqualTo(0x110ul));
         Assert.That(_cpu.State.X1, Is.EqualTo(4ul));
@@ -299,7 +300,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
     {
         // ADDI x10, x0, 1 / BEQ x0, x0, +0xFFC (to 0x1000, the next page)
         Put(new[] { EncI(0x13, 10, 0, 0, 1), EncB(0x63, 0, 0, 0, 0xFFC) });
-        int ran = _cpu.ExecuteBlock(10);
+        int ran = _cpu.RunAhead(10);
         Assert.That(ran, Is.EqualTo(2));
         Assert.That(_cpu.State.PC, Is.EqualTo(0x1000ul));
         Assert.That(_cpu.State.X10, Is.EqualTo(1ul));
@@ -314,19 +315,19 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         Put(program);
         _ram[0x400] = 0x42;
 
-        int ran = _cpu.ExecuteBlock(10);
+        int ran = _cpu.RunAhead(10);
         Assert.That(ran, Is.EqualTo(1), "the table is empty: the block left before the load, after the ADDI");
         Assert.That(_cpu.State.PC, Is.EqualTo(4ul));
         Assert.That(_cpu.JitSteps, Is.EqualTo(1L));
 
         // The decoded run from the load makes it, which puts its page in the table.
-        _cpu.ExecuteBlock(10);
+        _cpu.RunAhead(10);
         Assert.That(_cpu.State.X12, Is.EqualTo(0x42ul));
 
         _cpu.State.PC = 0;
         _cpu.State.X12 = 0;
         long before = _cpu.JitSteps;
-        ran = _cpu.ExecuteBlock(4);
+        ran = _cpu.RunAhead(4);
         Assert.That(ran, Is.EqualTo(4));
         Assert.That(_cpu.JitSteps - before, Is.EqualTo(4L), "the load ran in the block");
         Assert.That(_cpu.State.X12, Is.EqualTo(0x42ul));
@@ -371,7 +372,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         uint[] program = { EncI(0x03, 10, 2, 11, 0), EncJ(0x6F, 0, 0) };   // LW x10, 0(x11)
         Put(program);
         _cpu.State.X11 = 0x800;
-        _cpu.ExecuteBlock(2);   // the aligned load puts the page in the table
+        _cpu.RunAhead(2);   // the aligned load puts the page in the table
 
         _cpu.State.PC = 0;
         _cpu.State.X11 = 0x802;
@@ -379,7 +380,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         CpuRiscV reference = Reference(program);
         CopyRam(reference);
         reference.State.X11 = 0x802;
-        int ran = _cpu.ExecuteBlock(2);
+        int ran = _cpu.RunAhead(2);
         Step(reference, ran);
 
         Assert.That(_cpu.JitSteps - before, Is.EqualTo(2L), "the misaligned load and the jump ran in the block");
@@ -395,7 +396,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         uint[] program = { EncS(0x23, 3, 11, 12, 0), EncJ(0x6F, 0, 0) };   // SD x12, 0(x11)
         Put(program);
         _cpu.State.X11 = 0x800;
-        _cpu.ExecuteBlock(2);   // the aligned store puts the page in the table
+        _cpu.RunAhead(2);   // the aligned store puts the page in the table
 
         for (int i = 0; i < 16; i++) _ram[0x800 + i] = 0xEE;
         _cpu.State.PC = 0;
@@ -406,7 +407,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         CopyRam(reference);
         reference.State.X11 = 0x803;
         reference.State.X12 = 0x1122_3344_5566_7788ul;
-        int ran = _cpu.ExecuteBlock(2);
+        int ran = _cpu.RunAhead(2);
         Step(reference, ran);
 
         Assert.That(_cpu.JitSteps - before, Is.EqualTo(2L), "the misaligned store and the jump ran in the block");
@@ -430,12 +431,12 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
 
         // First pass: the page is in no table, so the block leaves at the store and the hart
         // makes it, one byte at a time, straight in the RAM array.
-        int ran = _cpu.ExecuteBlock(2);
+        int ran = _cpu.RunAhead(2);
         Assert.That(_cpu.JitSteps, Is.EqualTo(0L), "the first store left the block");
 
         // Second pass: the hart's misaligned store put the page in the store table.
         _cpu.State.PC = 0;
-        ran += _cpu.ExecuteBlock(2);
+        ran += _cpu.RunAhead(2);
         Assert.That(_cpu.JitSteps, Is.EqualTo(2L), "the store and the jump ran in the block");
 
         byte[] expected = { 0xEE, 0xEE, 0xEE, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11, 0xEE };
@@ -453,11 +454,11 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         uint[] program = { EncI(0x13, 10, 0, 10, 1), EncI(0x13, 11, 0, 11, 2), EncI(0x13, 12, 0, 12, 3), EncI(0x13, 13, 0, 13, 4), EncJ(0x6F, 0, -16) };
         Put(program);
         CpuRiscV reference = Reference(program);
-        int ran = _cpu.ExecuteBlock(5);   // makes the block (threshold 1) and runs it
+        int ran = _cpu.RunAhead(5);   // makes the block (threshold 1) and runs it
         Assert.That(_cpu.JitSteps, Is.EqualTo(5L), "the whole segment ran in the block");
 
         long calls = _cpu.JitBlockCalls;
-        ran += _cpu.ExecuteBlock(3);
+        ran += _cpu.RunAhead(3);
         Assert.That(_cpu.JitBlockCalls, Is.EqualTo(calls), "with 3 steps left the block of 5 was not called");
         Assert.That(_cpu.JitSteps, Is.EqualTo(5L), "nothing more ran as generated code");
         Assert.That(ran, Is.EqualTo(8), "the hart ran the 3 steps itself");
@@ -473,10 +474,10 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         uint[] program = { EncI(0x03, 10, 2, 11, 0), EncJ(0x6F, 0, 0) };   // LW x10, 0(x11)
         Put(program);
         _cpu.State.X11 = 0xFFC;
-        _cpu.ExecuteBlock(2);   // the aligned load puts the first page in the table
+        _cpu.RunAhead(2);   // the aligned load puts the first page in the table
         _cpu.State.PC = 0;
         _cpu.State.X11 = 0x1000;
-        _cpu.ExecuteBlock(2);   // and this one the second
+        _cpu.RunAhead(2);   // and this one the second
 
         _cpu.State.PC = 0;
         _cpu.State.X11 = 0xFFE;
@@ -484,7 +485,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         CpuRiscV reference = Reference(program);
         CopyRam(reference);
         reference.State.X11 = 0xFFE;
-        int ran = _cpu.ExecuteBlock(2);
+        int ran = _cpu.RunAhead(2);
         Step(reference, ran);
 
         Assert.That(_cpu.JitSteps - before, Is.EqualTo(0L), "the block left before the load that runs from 0xFFE into the next page");
@@ -511,7 +512,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
             _cpu.State.PC = 0;
             reference.State.PC = 0;
             long before = _cpu.JitSteps;
-            int r = _cpu.ExecuteBlock(3);
+            int r = _cpu.RunAhead(3);
             Step(reference, r);
             ran += r;
             Assert.That(_cpu.JitSteps - before, Is.EqualTo(1L), $"pass {pass}: only the ADDI ran in the block");
@@ -526,10 +527,10 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         uint[] program = { EncI(0x03, 10, 3, 11, 0), EncJ(0x6F, 0, 0) };   // LD x10, 0(x11)
         Put(program);
         _cpu.State.X11 = 0x800;
-        _cpu.ExecuteBlock(2);
+        _cpu.RunAhead(2);
         _cpu.State.PC = 0;
         long before = _cpu.JitSteps;
-        _cpu.ExecuteBlock(2);
+        _cpu.RunAhead(2);
         Assert.That(_cpu.JitSteps - before, Is.EqualTo(2L), "in M-mode the load runs in the block");
 
         // mstatus.MPRV = 1 with MPP = U: fetches stay M-mode, loads and stores are made as U-mode
@@ -539,7 +540,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         _cpu.State.PC = 0;
         _cpu.State.Csrs.Mstatus = (_cpu.State.Csrs.Mstatus & ~CSRFile.MSTATUS_MPP) | CSRFile.MSTATUS_MPRV;
         before = _cpu.JitSteps;
-        int ran = _cpu.ExecuteBlock(2);
+        int ran = _cpu.RunAhead(2);
         Assert.That(_cpu.JitSteps - before, Is.EqualTo(0L), "the load did not run in the block");
         Assert.That(ran, Is.EqualTo(1), "the faulting load is the one step");
         Assert.That(_cpu.State.Csrs.Mcause, Is.EqualTo(5ul), "a load access fault");
@@ -553,7 +554,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         for (int budget = 2; budget < 90; budget++)
         {
             _cpu = NewHart(out _ram);
-            _cpu.JitEnabled = true;
+            _cpu.Use(new CpuOptions { Jit = CpuJit.On });
             _cpu.JitThreshold = 1;
             Put(program);
             CpuRiscV reference = Reference(program);
@@ -562,8 +563,8 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
 
             // Two passes: the first fills the tables, the second runs the loads and stores in the
             // block; misses in the middle of a segment happen in the first.
-            int ran = _cpu.ExecuteBlock(budget);
-            ran += _cpu.ExecuteBlock(budget);
+            int ran = _cpu.RunAhead(budget);
+            ran += _cpu.RunAhead(budget);
 
             Step(reference, ran);
             Same(reference, "budget " + budget);
@@ -583,7 +584,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         int budget = 3;
         while (done < 20_000)
         {
-            done += _cpu.ExecuteBlock(budget);
+            done += _cpu.RunAhead(budget);
             budget = budget * 7 % 97 + 2;
         }
         Step(reference, done);
@@ -596,13 +597,13 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
     public void ChangedCode_IsTranslatedAgain()
     {
         Put(new[] { EncI(0x13, 10, 0, 0, 5), EncJ(0x6F, 0, 0) });
-        _cpu.ExecuteBlock(2);
+        _cpu.RunAhead(2);
         Assert.That(_cpu.State.X10, Is.EqualTo(5ul));
         long made = _cpu.JitBlocksMade;
 
         Put(new[] { EncI(0x13, 10, 0, 0, 9), EncJ(0x6F, 0, 0) });
         _cpu.State.PC = 0;
-        _cpu.ExecuteBlock(2);
+        _cpu.RunAhead(2);
 
         Assert.That(_cpu.State.X10, Is.EqualTo(9ul), "the new instruction ran, not the old code");
         Assert.That(_cpu.JitBlocksMade, Is.EqualTo(made + 1));
@@ -615,7 +616,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         Put(program);
         CpuRiscV reference = Reference(program);
 
-        int ran = _cpu.ExecuteBlock(1000);
+        int ran = _cpu.RunAhead(1000);
 
         Assert.That(ran, Is.EqualTo(1000));
         Step(reference, ran);
@@ -638,7 +639,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         Put(program);
         CpuRiscV reference = Reference(program);
 
-        int ran = _cpu.ExecuteBlock(1000);
+        int ran = _cpu.RunAhead(1000);
 
         Assert.That(ran, Is.EqualTo(1000));
         Step(reference, ran);
@@ -668,7 +669,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         Put(program);
         CpuRiscV reference = Reference(program);
 
-        int ran = _cpu.ExecuteBlock(1000);
+        int ran = _cpu.RunAhead(1000);
 
         Assert.That(ran, Is.EqualTo(1000));
         Step(reference, ran);
@@ -692,7 +693,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         hart.State.Csrs.Write(CSRFile.SATP, (8ul << 60) | (SpaceARoot >> 12));
         hart.State.PC = CodeVa;
         int done = 0;
-        while (done < 400) done += hart.ExecuteBlock(400 - done);
+        while (done < 400) done += hart.RunAhead(400 - done);
         Assert.That(hart.JitChains, Is.GreaterThan(100L), "the two pages go on into each other");
 
         // Entry 0: the second code page, read only; entry 1: everything, as before.
@@ -703,7 +704,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         ulong x11 = hart.State.X11;
         // From the first page's block, which then jumps into the second page.
         hart.State.PC = CodeVa + 4;
-        for (int i = 0; i < 20 && hart.State.PrivMode == CpuStateRiscV.PRIV_S; i++) hart.ExecuteBlock(100);
+        for (int i = 0; i < 20 && hart.State.PrivMode == CpuStateRiscV.PRIV_S; i++) hart.RunAhead(100);
 
         Assert.That(hart.State.PrivMode, Is.EqualTo(CpuStateRiscV.PRIV_M), "the fetch trapped");
         Assert.That(csrs.Mcause, Is.EqualTo(1ul), "instruction access fault");
@@ -733,7 +734,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         csrs.Write(CSRFile.SATP, (8ul << 60) | (SpaceARoot >> 12));
         hart.State.PC = CodeVa;
         int done = 0;
-        while (done < 400) done += hart.ExecuteBlock(400 - done);
+        while (done < 400) done += hart.RunAhead(400 - done);
         Assert.That(hart.JitChains, Is.GreaterThan(100L), "the two pages go on into each other");
 
         // The second page: V R A, no X. Then SFENCE.VMA x0, x0 at CodeVa, in place of the NOP.
@@ -741,7 +742,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         PutAt(ram, SpaceACode, new[] { 0x1200_0073u });
         ulong x11 = hart.State.X11;
         hart.State.PC = CodeVa;
-        for (int i = 0; i < 20 && hart.State.PrivMode == CpuStateRiscV.PRIV_S; i++) hart.ExecuteBlock(100);
+        for (int i = 0; i < 20 && hart.State.PrivMode == CpuStateRiscV.PRIV_S; i++) hart.RunAhead(100);
 
         Assert.That(hart.State.PrivMode, Is.EqualTo(CpuStateRiscV.PRIV_M), "the fetch trapped");
         Assert.That(csrs.Mcause, Is.EqualTo(12ul), "instruction page fault");
@@ -801,13 +802,13 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
             harts[h].State.X14 = 0x3000;
         }
         int done = 0;
-        while (done < 3) done += _cpu.ExecuteBlock(3 - done);
+        while (done < 3) done += _cpu.RunAhead(3 - done);
         Step(reference, done);
         _cpu.State.PC = 0;
         reference.State.PC = 0;
         long before = _cpu.JitSteps;
 
-        int ran = _cpu.ExecuteBlock(3);
+        int ran = _cpu.RunAhead(3);
 
         Assert.That(ran, Is.EqualTo(3));
         Assert.That(_cpu.JitSteps - before, Is.EqualTo(3L), "both atomics ran as generated code");
@@ -827,7 +828,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         Put(program);
         CpuRiscV reference = Reference(program);
         int done = 0;
-        while (done < 2) done += _cpu.ExecuteBlock(2 - done);
+        while (done < 2) done += _cpu.RunAhead(2 - done);
         Step(reference, done);
 
         Assert.That(_cpu.State.Csrs.Mcause, Is.EqualTo(2ul), "illegal instruction");
@@ -894,7 +895,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         _cpu.State.X11 = 0x800;
         reference.State.X11 = 0x800;
         int done = 0;
-        while (done < 2) done += _cpu.ExecuteBlock(2 - done);
+        while (done < 2) done += _cpu.RunAhead(2 - done);
         Step(reference, done);
         // Again from the start, the page now in the table, mcause cleared, the address misaligned.
         _cpu.State.PC = 0;
@@ -904,9 +905,9 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         _cpu.State.Csrs.Write(CSRFile.MCAUSE, 0);
         reference.State.Csrs.Write(CSRFile.MCAUSE, 0);
         long before = _cpu.JitSteps;
-        int ran = _cpu.ExecuteBlock(10);
+        int ran = _cpu.RunAhead(10);
         Assert.That(ran, Is.EqualTo(1), "the block left before the AMO");
-        ran += _cpu.ExecuteBlock(1);
+        ran += _cpu.RunAhead(1);
         Step(reference, ran);
 
         Assert.That(_cpu.JitSteps - before, Is.EqualTo(1L), "the SB ran in the block, the AMO did not");
@@ -922,12 +923,12 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         for (int budget = 2; budget < 40; budget++)
         {
             _cpu = NewHart(out _ram);
-            _cpu.JitEnabled = true;
+            _cpu.Use(new CpuOptions { Jit = CpuJit.On });
             _cpu.JitThreshold = 1;
             Put(program);
             CpuRiscV reference = Reference(program);
             int done = 0;
-            while (done < 200) done += _cpu.ExecuteBlock(budget);
+            while (done < 200) done += _cpu.RunAhead(budget);
 
             Step(reference, done);
             Same(reference, "budget " + budget);
@@ -943,7 +944,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         CpuRiscV reference = Reference(program);
         // 100 instructions: 50 runs of each block, and PC back at 0x000, so the next call enters
         // the unchanged block and the changed one is reached only by a jump from it.
-        int done = _cpu.ExecuteBlock(101);
+        int done = _cpu.RunAhead(101);
         Assert.That(done, Is.EqualTo(100));
         Assert.That(_cpu.State.PC, Is.EqualTo(0ul));
         Step(reference, done);
@@ -957,7 +958,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         WriteWord(_ram, 0x100, changed);
         WriteWord(_referenceRam, 0x100, changed);
 
-        int ran = _cpu.ExecuteBlock(1000);
+        int ran = _cpu.RunAhead(1000);
         Step(reference, ran);
 
         Same(reference);
@@ -970,18 +971,18 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         uint[] program = TwoBlockProgram(0x100);
         Put(program);
         CpuRiscV reference = Reference(program);
-        int done = _cpu.ExecuteBlock(100);
+        int done = _cpu.RunAhead(100);
         Step(reference, done);
         long chains = _cpu.JitChains;
 
         _cpu.EnterStopMode(RetroCore.CPU.Base.StopMode.PAUSED, "test");
-        int ran = _cpu.ExecuteBlock(100);
+        int ran = _cpu.RunAhead(100);
         Assert.That(ran, Is.EqualTo(2), "the block at PC ran, and nothing after it");
         Assert.That(_cpu.JitChains, Is.EqualTo(chains), "no jump into the other block");
         Step(reference, ran);
 
         _cpu.ClearStopMode();
-        ran = _cpu.ExecuteBlock(100);
+        ran = _cpu.RunAhead(100);
         Assert.That(ran, Is.EqualTo(100));
         Assert.That(_cpu.JitChains, Is.GreaterThan(chains), "jumps again once the stop is cleared");
         Step(reference, ran);
@@ -994,7 +995,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         uint[] program = MixedProgram();
         Put(program);
         CpuRiscV reference = Reference(program);
-        int ran = _cpu.ExecuteBlock(40);
+        int ran = _cpu.RunAhead(40);
         Step(reference, ran);
         Assert.That(_cpu.State.Csrs.Minstret, Is.EqualTo(reference.State.Csrs.Minstret), "minstret");
         Assert.That(_cpu.State.Csrs.Mcycle, Is.EqualTo(reference.State.Csrs.Mcycle), "mcycle");
@@ -1014,10 +1015,10 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         CpuRiscV rv32 = new CpuRiscV(bus, CpuLevel.RV32GC);
         rv32.Reset();
         rv32.DirectRam = bus.OpenDirectWindow(0);
-        rv32.JitEnabled = true;
+        rv32.Use(new CpuOptions { Jit = CpuJit.On });
         rv32.JitThreshold = 1;
         WriteWords(ram, new[] { EncI(0x13, 10, 0, 10, 1), EncJ(0x6F, 0, -4) });
-        int ran = rv32.ExecuteBlock(10);
+        int ran = rv32.RunAhead(10);
         Assert.That(ran, Is.EqualTo(10), "the whole budget ran");
         Assert.That(rv32.JitSteps, Is.EqualTo(10L), "all of it as generated code");
         Assert.That(rv32.State.X10, Is.EqualTo(5ul), "five passes");
@@ -1099,7 +1100,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         reference.State.X11 = x11;
         reference.State.X12 = x12;
 
-        int first = _cpu.ExecuteBlock(2);
+        int first = _cpu.RunAhead(2);
         Step(reference, first);
 
         // Back to the start, RAM and rd included, on both.
@@ -1111,7 +1112,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         Array.Copy(start, _referenceRam, start.Length);
         long before = _cpu.JitSteps;
 
-        int ran = _cpu.ExecuteBlock(2);
+        int ran = _cpu.RunAhead(2);
 
         Assert.That(ran, Is.EqualTo(2));
         Assert.That(_cpu.JitSteps - before, Is.EqualTo(2L), "both ran as generated code");
@@ -1144,7 +1145,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
             harts[h].State.X14 = x14;
         }
         int done = 0;
-        while (done < n) done += _cpu.ExecuteBlock(n - done);
+        while (done < n) done += _cpu.RunAhead(n - done);
         Step(reference, done);
 
         for (int h = 0; h < 2; h++)
@@ -1158,7 +1159,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         Array.Copy(start, _referenceRam, start.Length);
         long before = _cpu.JitSteps;
 
-        int ran = _cpu.ExecuteBlock(n);
+        int ran = _cpu.RunAhead(n);
 
         Assert.That(ran, Is.EqualTo(n));
         Assert.That(_cpu.JitSteps - before, Is.EqualTo((long)n), "every instruction ran as generated code");
@@ -1191,7 +1192,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         reference.State.X11 = rs1;
         reference.State.X12 = rs2;
 
-        int ran = _cpu.ExecuteBlock(2);
+        int ran = _cpu.RunAhead(2);
 
         Assert.That(ran, Is.EqualTo(2));
         Assert.That(_cpu.JitSteps, Is.EqualTo(2L), "both ran as generated code");
@@ -1300,7 +1301,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         hart.State.X12 = 0;
         hart.State.PC = UserVa;
         int done = 0;
-        for (int i = 0; i < 4 && hart.State.PrivMode == CpuStateRiscV.PRIV_U; i++) done += hart.ExecuteBlock(4);
+        for (int i = 0; i < 4 && hart.State.PrivMode == CpuStateRiscV.PRIV_U; i++) done += hart.RunAhead(4);
         Assert.That(hart.JitBlocksMade, Is.GreaterThan(made), "the load was in a block");
 
         Assert.That(hart.State.PrivMode, Is.EqualTo(CpuStateRiscV.PRIV_M), "the load trapped");
@@ -1337,7 +1338,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
     {
         uint[] program = { EncI(0x73, rd, funct3, rs1, 0x100), EncI(0x13, 20, 0, 20, 1), EncJ(0x6F, 0, -8) };
         _cpu = StatusHart(out _ram);
-        _cpu.JitEnabled = true;
+        _cpu.Use(new CpuOptions { Jit = CpuJit.On });
         _cpu.JitThreshold = 1;
         Put(program);
         CpuRiscV reference = StatusHart(out byte[] referenceRam);
@@ -1348,7 +1349,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         reference.State.Csrs.Mstatus |= mstatus;
 
         int done = 0;
-        while (done < 60) done += _cpu.ExecuteBlock(7);
+        while (done < 60) done += _cpu.RunAhead(7);
         Step(reference, done);
 
         Same(reference);
@@ -1362,12 +1363,12 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         // SUM is part of the mode a block is made for: the next instruction must run in a block of
         // the new mode, so the block leaves after the CSRRS, having run that one instruction.
         _cpu = StatusHart(out _ram);
-        _cpu.JitEnabled = true;
+        _cpu.Use(new CpuOptions { Jit = CpuJit.On });
         _cpu.JitThreshold = 1;
         Put(new[] { EncI(0x73, 0, 2, 11, 0x100), EncI(0x13, 20, 0, 20, 1), EncJ(0x6F, 0, -8) });
         _cpu.State.X11 = CSRFile.MSTATUS_SUM;
 
-        Assert.That(_cpu.ExecuteBlock(100), Is.EqualTo(1), "only the CSRRS ran");
+        Assert.That(_cpu.RunAhead(100), Is.EqualTo(1), "only the CSRRS ran");
         Assert.That(_cpu.JitSteps, Is.EqualTo(1L), "as generated code");
         Assert.That(_cpu.State.PC, Is.EqualTo(4ul));
         Assert.That(_cpu.State.Csrs.Mstatus & CSRFile.MSTATUS_SUM, Is.EqualTo(CSRFile.MSTATUS_SUM));
@@ -1378,12 +1379,12 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
     {
         // Clearing SIE makes no interrupt takeable and is not part of a block's mode.
         _cpu = StatusHart(out _ram);
-        _cpu.JitEnabled = true;
+        _cpu.Use(new CpuOptions { Jit = CpuJit.On });
         _cpu.JitThreshold = 1;
         Put(new[] { EncI(0x73, 0, 7, 2, 0x100), EncI(0x13, 20, 0, 20, 1), EncJ(0x6F, 0, -8) });
         _cpu.State.Csrs.Mstatus |= CSRFile.MSTATUS_SIE;
 
-        int ran = _cpu.ExecuteBlock(30);
+        int ran = _cpu.RunAhead(30);
         Assert.That(ran, Is.GreaterThan(3), "went on past the CSRRCI, round the loop");
         Assert.That(_cpu.JitSteps, Is.EqualTo((long)ran), "all as generated code");
         Assert.That(_cpu.State.Csrs.Mstatus & CSRFile.MSTATUS_SIE, Is.EqualTo(0u));
@@ -1398,7 +1399,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         // pending, enabled, and SIE is set in S-mode), so sepc is that instruction's address and
         // x20 is never incremented. The ADDI before the CSRRSI runs in the same block.
         _cpu = StatusHart(out _ram);
-        _cpu.JitEnabled = true;
+        _cpu.Use(new CpuOptions { Jit = CpuJit.On });
         _cpu.JitThreshold = 1;
         Put(new[] { EncI(0x13, 21, 0, 21, 1), EncI(0x73, 0, 6, 2, 0x100), EncI(0x13, 20, 0, 20, 1), EncJ(0x6F, 0, -4) });
         WriteWord(_ram, 0x800, EncJ(0x6F, 0, 0));
@@ -1410,7 +1411,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         _cpu.State.PrivMode = CpuStateRiscV.PRIV_S;
 
         int done = 0;
-        for (int i = 0; i < 4 && _cpu.State.PC != 0x800; i++) done += _cpu.ExecuteBlock(20);
+        for (int i = 0; i < 4 && _cpu.State.PC != 0x800; i++) done += _cpu.RunAhead(20);
 
         Assert.That(_cpu.State.PC, Is.EqualTo(0x800ul), "the interrupt was taken");
         Assert.That(csrs.Read(CSRFile.SCAUSE), Is.EqualTo((1ul << 63) | 1ul), "supervisor software interrupt");
@@ -1445,7 +1446,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         hart.State.PC = CodeVa;
         long before = hart.JitSteps;
         int done = 0;
-        while (done < 10) done += hart.ExecuteBlock(10 - done);
+        while (done < 10) done += hart.RunAhead(10 - done);
         Assert.That(done, Is.EqualTo(10));
         return hart.JitSteps - before;
     }
@@ -1482,7 +1483,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         MapCodePage(ram, SpaceARoot, SpaceACode);
         MapCodePage(ram, SpaceBRoot, SpaceBCode);
         hart.State.PrivMode = CpuStateRiscV.PRIV_S;
-        hart.JitEnabled = true;
+        hart.Use(new CpuOptions { Jit = CpuJit.On });
         hart.JitThreshold = 1;
         return hart;
     }
@@ -1508,7 +1509,7 @@ public class CpuRiscVJitTranslateTests : CpuRiscVTestFixture
         hart.State.PC = CodeVa;
         long before = hart.JitSteps;
         int done = 0;
-        while (done < 10) done += hart.ExecuteBlock(10 - done);
+        while (done < 10) done += hart.RunAhead(10 - done);
         Assert.That(done, Is.EqualTo(10));
         Assert.That(hart.State.PC, Is.EqualTo((ulong)CodeVa + 12), "the JAL to itself holds the PC");
         return hart.JitSteps - before;

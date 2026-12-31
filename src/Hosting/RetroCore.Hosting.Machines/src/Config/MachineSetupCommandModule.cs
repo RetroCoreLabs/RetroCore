@@ -361,16 +361,16 @@ namespace RetroCore.Hosting.Machines.Config
             bool now = !option.RequiresReset && !restart;
             if (now)
             {
-                string? slowerBefore = machine.Cpu?.GeneratedCodeProblem;
+                RetroCore.CPU.Base.CpuOptions? optionsBefore = machine.Cpu?.Options;
                 _settings.Apply(machine, args, out string? refused);
                 if (refused == null && string.Equals(option.Name, HostNetworkOptions.Net, StringComparison.OrdinalIgnoreCase))
                 {
                     refused = machine.Ethernet.HostNetworkProblem;
                 }
-                // A new line, also with the same words, means that this option asked for generated code.
-                if (refused == null && !ReferenceEquals(machine.Cpu?.GeneratedCodeProblem, slowerBefore))
+                // Only when this option was one for the CPU.
+                if (refused == null && machine.Cpu is { RunsAs.Why.Length: > 0 } cpu && !ReferenceEquals(cpu.Options, optionsBefore))
                 {
-                    refused = machine.Cpu?.GeneratedCodeProblem;
+                    refused = cpu.RunsAs.Why;
                 }
                 if (refused != null)
                 {

@@ -3,6 +3,7 @@
 // RetroCore Labs
 
 using System;
+using RetroCore.CPU.Base;
 using NUnit.Framework;
 
 namespace RetroCore.CPU.SPARC.Tests;
@@ -62,12 +63,12 @@ public class JitSideBySideTests
                 asked++;
                 throw (Exception)Activator.CreateInstance(kind, "refused by the test")!;
             };
-            refused.Cpu.JitEnabled = true;
-            Assert.That(refused.Cpu.JitEnabled, Is.False);
+            refused.Cpu.Use(new CpuOptions { Jit = CpuJit.On });
+            Assert.That(refused.Cpu.RunsAs.Jit, Is.EqualTo(CpuJitState.Off));
             (long generated, long ran) = RunBoth(seed, refused);
             Assert.That(ran, Is.GreaterThan(0));
             Assert.That(generated, Is.Zero);
-            refused.Cpu.JitEnabled = false;
+            refused.Cpu.Use(new CpuOptions { Jit = CpuJit.Off });
         }
         // Where no generated code is made at all, nobody asks for memory.
         Assert.That(asked, Is.EqualTo(RetroCore.CPU.Jit.ExecutableMemory.IsSupported ? 10 : 0), "the memory was asked for");

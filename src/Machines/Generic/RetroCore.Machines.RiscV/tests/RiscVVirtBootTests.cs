@@ -10,6 +10,7 @@ using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using RetroCore.CPU.Base;
 using RetroCore.Chips.RiscV;
 using RetroCore.CPU.RiscV;
 using RetroCore.Machines.RiscV;
@@ -321,11 +322,11 @@ public class RiscVVirtBootTests
     {
         if (!RetroCore.CPU.Jit.ExecutableMemory.IsSupported) Assert.Fail("the JIT runs only on x86-64 Windows and Linux; this host is neither");
         Rv64Virt machine = new Rv64Virt(RiscV32BareMachine.Extensions);
-        Assert.That(machine.RiscVCpu.JitEnabled, Is.False, "off by default");
+        Assert.That(machine.RiscVCpu.RunsAs.Jit, Is.EqualTo(CpuJitState.Off), "off by default");
         machine.ConfigureFromArgs(new[] { "--jit=true" });
-        Assert.That(machine.RiscVCpu.JitEnabled, Is.True);
+        Assert.That(machine.RiscVCpu.RunsAs.Jit, Is.EqualTo(CpuJitState.On));
         machine.ConfigureFromArgs(new[] { "--jit=FALSE" });
-        Assert.That(machine.RiscVCpu.JitEnabled, Is.False);
+        Assert.That(machine.RiscVCpu.RunsAs.Jit, Is.EqualTo(CpuJitState.Off));
     }
 
     [TestCase("yes")]

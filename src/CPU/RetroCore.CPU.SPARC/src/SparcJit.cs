@@ -108,62 +108,45 @@ internal sealed unsafe class SparcJit : IDisposable
     }
 
     /// <summary>
-    /// Asks the computer for memory that code can run from.
-    /// </summary>
-    /// <param name="bytes">
-    /// How much of it.
-    /// </param>
-    /// <returns>
-    /// The memory. A computer that refuses it gives an exception.
-    /// </returns>
-    public delegate ExecutableMemory CodeMemoryMaker(int bytes);
-
-    /// <summary>
-    /// The maker every machine uses.
-    /// </summary>
-    /// <param name="bytes">
-    /// How much of it.
-    /// </param>
-    /// <returns>
-    /// The memory.
-    /// </returns>
-    public static ExecutableMemory MakeCodeMemory(int bytes) => new ExecutableMemory(bytes);
-
-    /// <summary>
     /// Creates the generated code's parts for a CPU.
     /// </summary>
     /// <param name="state">
     /// The CPU state, with its windows set.
     /// </param>
-    /// <param name="makeMemory">
-    /// Where the memory for the code comes from.
+    /// <param name="maker">
+    /// What makes the memory for the code, or null for the usual way. A test gives one that refuses.
+    /// </param>
+    /// <param name="problem">
+    /// Receives one line that tells the user why there is none, or null when there is.
     /// </param>
     /// <returns>
     /// The parts, or null when this computer or this machine cannot run generated code: not x86-64
     /// Windows or Linux, the host gives no memory for code, or the CPU has no windows on caches. The
     /// CPU then runs everything with its own routines.
     /// </returns>
-    public static SparcJit? TryCreate(ref CpuState state, CodeMemoryMaker makeMemory)
+    public static SparcJit? TryCreate(ref CpuState state, CodeMemoryMaker? maker, out string? problem)
     {
+        const string RunsWithout = " The machine runs without it, only slower.";
         InstructionWindow? fetch = state.FetchWindow;
         DataWindow? data = state.DataWindow;
-        if (!ExecutableMemory.IsSupported || fetch == null || fetch.Keys.Length != InstructionWindow.BlocksPerPage || data == null || !data.IsPinned
-            || state.NWindows != 8 || state.Version >= 9)
+        if (state.NWindows != 8 || state.Version >= 9)
         {
+            problem = "SPARC: generated code needs a Version 7 or 8 processor with eight register windows." + RunsWithout;
+            return null;
+        }
+        if (fetch == null || fetch.Keys.Length != InstructionWindow.BlocksPerPage || data == null || !data.IsPinned)
+        {
+            problem = "SPARC: generated code needs windows on the caches of the processor, which this machine does not give." + RunsWithout;
             return null;
         }
         byte[] context = GC.AllocateArray<byte>(SparcJitContext.Bytes, pinned: true);
-        if (!SparcJitLayout.TryCreate(ref state, context, fetch, data, out SparcJitLayout layout)) return null;
-        ExecutableMemory code;
-        try
+        if (!SparcJitLayout.TryCreate(ref state, context, fetch, data, out SparcJitLayout layout))
         {
-            code = makeMemory(CodeBytes);
-        }
-        catch (Exception refused) when (refused is InvalidOperationException or OutOfMemoryException or System.IO.IOException or System.ComponentModel.Win32Exception)
-        {
-            RetroCore.Common.Logger.Log($"SPARC: this computer gives no memory for generated code, so the machine runs without it: {refused.Message}", RetroCore.Common.Logger.LogLevel.CPU);
+            problem = "SPARC: the memory for generated code lies too far from the caches." + RunsWithout;
             return null;
         }
+        ExecutableMemory? code = CodeMemory.TryCreate("SPARC", CodeBytes, maker, out problem);
+        if (code == null) return null;
         return new SparcJit(code, context, layout, fetch, data);
     }
 

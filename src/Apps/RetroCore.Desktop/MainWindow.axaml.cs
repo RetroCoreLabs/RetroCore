@@ -4032,7 +4032,7 @@ namespace RetroCore.Desktop
             {
                 problems.Add(network);
             }
-            if (_host.Engine.CurrentMachine?.Cpu?.GeneratedCodeProblem is string slower)
+            if (_host.Engine.CurrentMachine?.Cpu?.RunsAs.Why is { Length: > 0 } slower)
             {
                 problems.Add(slower);
             }

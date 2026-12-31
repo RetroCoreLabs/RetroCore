@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.CPU.Base;
 using NUnit.Framework;
 using RetroCore.CPU.RiscV;
 using RetroCore.Testing;
@@ -40,7 +41,7 @@ public sealed class RiscVBoundBreakpointTests
     {
         RiscV64Xv6Machine machine = new RiscV64Xv6Machine();
         CpuRiscV cpu = machine.RiscVCpu;
-        cpu.JitEnabled = jit;
+        cpu.Use(new CpuOptions { Jit = jit ? CpuJit.On : CpuJit.Off });
         cpu.JitThreshold = 1;
         for (uint root = Root; root <= OtherRoot; root += OtherRoot - Root)
         {

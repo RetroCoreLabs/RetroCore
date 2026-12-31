@@ -79,7 +79,7 @@ public sealed class CpuRiscVJitWatchTests : CpuRiscVTestFixture
         _host = new Host();
         _cpu = NewHart(out _memoryBus, out _ram);
         _cpu.Debugger = _host;
-        _cpu.JitEnabled = true;
+        _cpu.Use(new CpuOptions { Jit = CpuJit.On });
         _cpu.JitThreshold = 1;
     }
 
@@ -103,7 +103,7 @@ public sealed class CpuRiscVJitWatchTests : CpuRiscVTestFixture
         {
             try
             {
-                _cpu.ExecuteBlock(int.MaxValue);
+                _cpu.RunAhead(int.MaxValue);
             }
             catch (Exception ex)
             {
@@ -153,10 +153,10 @@ public sealed class CpuRiscVJitWatchTests : CpuRiscVTestFixture
         WarmUp();
         StartWatching(watcher);
         _cpu.State.X5 = NewPage;
-        for (uint i = 0; i < 10 * LoopInstructions; i++) _cpu.ExecuteBlock(100);
+        for (uint i = 0; i < 10 * LoopInstructions; i++) _cpu.RunAhead(100);
         Assert.That(_ram[NewPage], Is.EqualTo(10));
         StopWatching(watcher);
-        for (int i = 0; i < 20; i++) _cpu.ExecuteBlock(100);
+        for (int i = 0; i < 20; i++) _cpu.RunAhead(100);
         Assert.That(BinaryPrimitives.ReadUInt32LittleEndian(_ram.AsSpan((int)NewPage)), Is.GreaterThan(400u));
     }
 
@@ -188,7 +188,7 @@ public sealed class CpuRiscVJitWatchTests : CpuRiscVTestFixture
         Exception? failure = null;
         try
         {
-            while (!Volatile.Read(ref done)) _cpu.ExecuteBlock(20);
+            while (!Volatile.Read(ref done)) _cpu.RunAhead(20);
         }
         catch (Exception ex)
         {
@@ -213,10 +213,10 @@ public sealed class CpuRiscVJitWatchTests : CpuRiscVTestFixture
         PutLoop(_ram, twoBlocks: false);
         WarmUp();
         StartWatching(watcher);
-        for (int i = 0; i < 20; i++) _cpu.ExecuteBlock(100);
+        for (int i = 0; i < 20; i++) _cpu.RunAhead(100);
         StopWatching(watcher);
         long steps = _cpu.JitSteps;
-        for (int i = 0; i < 20; i++) _cpu.ExecuteBlock(100);
+        for (int i = 0; i < 20; i++) _cpu.RunAhead(100);
         Assert.That(_cpu.JitSteps, Is.GreaterThan(steps));
     }
 
@@ -229,7 +229,7 @@ public sealed class CpuRiscVJitWatchTests : CpuRiscVTestFixture
     [Test]
     public void TheRecentAddresses_HaveNoGaps([Values] bool jit)
     {
-        _cpu.JitEnabled = jit;
+        _cpu.Use(new CpuOptions { Jit = jit ? CpuJit.On : CpuJit.Off });
         PutLoop(_ram, twoBlocks: true);
         CpuRiscV single = NewHart(out _, out byte[] singleRam);
         PutLoop(singleRam, twoBlocks: true);
@@ -241,7 +241,7 @@ public sealed class CpuRiscVJitWatchTests : CpuRiscVTestFixture
 
         StartWatching(Watcher.RecentAddresses);
         const int Steps = 100;
-        for (int done = 0; done < Steps;) done += _cpu.ExecuteBlock(Steps - done);
+        for (int done = 0; done < Steps;) done += _cpu.RunAhead(Steps - done);
         for (int i = 0; i < Steps; i++) single.ExecuteOne();
 
         uint[] recent = new uint[CpuBase.PcHistoryCapacity];
@@ -258,25 +258,25 @@ public sealed class CpuRiscVJitWatchTests : CpuRiscVTestFixture
     [Test]
     public void WithoutMemoryForCode_TheHartRunsTheNormalWay()
     {
-        _cpu.JitEnabled = false;
+        _cpu.Use(new CpuOptions { Jit = CpuJit.Off });
         _cpu.CodeMemory = _ => throw new PlatformNotSupportedException("no code here");
         PutLoop(_ram, twoBlocks: false);
 
-        _cpu.JitEnabled = true;
+        _cpu.Use(new CpuOptions { Jit = CpuJit.On });
 
-        Assert.That(_cpu.JitEnabled, Is.False);
-        Assert.That(_cpu.GeneratedCodeProblem, Does.StartWith("RISC-V: this computer cannot run generated code").And.Contain("no code here"));
+        Assert.That(_cpu.RunsAs.Jit, Is.EqualTo(CpuJitState.Off));
+        Assert.That(_cpu.RunsAs.Why, Does.StartWith("RISC-V: this computer cannot run generated code").And.Contain("no code here"));
         int ran = 0;
-        while (ran < 400) ran += _cpu.ExecuteBlock(400 - ran);
+        while (ran < 400) ran += _cpu.RunAhead(400 - ran);
         Assert.That(Count(), Is.EqualTo(100u));
         Assert.That(_cpu.JitSteps, Is.Zero);
 
-        _cpu.JitEnabled = false;
-        Assert.That(_cpu.GeneratedCodeProblem, Is.Null);
+        _cpu.Use(new CpuOptions { Jit = CpuJit.Off });
+        Assert.That(_cpu.RunsAs.Why, Is.Empty);
         _cpu.CodeMemory = null;
-        _cpu.JitEnabled = true;
-        Assert.That(_cpu.JitEnabled, Is.True);
-        Assert.That(_cpu.GeneratedCodeProblem, Is.Null);
+        _cpu.Use(new CpuOptions { Jit = CpuJit.On });
+        Assert.That(_cpu.RunsAs.Jit, Is.EqualTo(CpuJitState.On));
+        Assert.That(_cpu.RunsAs.Why, Is.Empty);
     }
 
     private void StartWatching(Watcher watcher)
@@ -341,14 +341,14 @@ public sealed class CpuRiscVJitWatchTests : CpuRiscVTestFixture
         long ran = _cpu.TotalInstructionsExecuted;
         if (watcher is Watcher.Breakpoint or Watcher.RegisterWatch or Watcher.Pause)
         {
-            for (uint i = 0; i < Rounds * LoopInstructions && _cpu.StopMode == StopMode.NONE; i++) _cpu.ExecuteBlock(100);
+            for (uint i = 0; i < Rounds * LoopInstructions && _cpu.StopMode == StopMode.NONE; i++) _cpu.RunAhead(100);
             Assert.That(_cpu.StopMode, Is.EqualTo(StopMode.PAUSED));
             Assert.That(Count() - count, Is.LessThanOrEqualTo(1u), "it stops in the first round");
             if (watcher == Watcher.Breakpoint) Assert.That(_cpu.State.PC, Is.EqualTo((ulong)(Code + 8)));
         }
         else
         {
-            for (uint i = 0; i < 1000 && Count() - count < Rounds; i++) _cpu.ExecuteBlock(100);
+            for (uint i = 0; i < 1000 && Count() - count < Rounds; i++) _cpu.RunAhead(100);
             ran = _cpu.TotalInstructionsExecuted - ran;
             switch (watcher)
             {
@@ -380,8 +380,8 @@ public sealed class CpuRiscVJitWatchTests : CpuRiscVTestFixture
 
     private void WarmUp()
     {
-        for (int i = 0; i < 20; i++) _cpu.ExecuteBlock(100);
-        if (_cpu.JitEnabled) Assert.That(_cpu.JitSteps, Is.GreaterThan(0), "the loop runs in generated code");
+        for (int i = 0; i < 20; i++) _cpu.RunAhead(100);
+        if (_cpu.RunsAs.Jit == CpuJitState.On) Assert.That(_cpu.JitSteps, Is.GreaterThan(0), "the loop runs in generated code");
     }
 
     private uint Count() => Volatile.Read(ref System.Runtime.CompilerServices.Unsafe.As<byte, uint>(ref _ram[Data]));

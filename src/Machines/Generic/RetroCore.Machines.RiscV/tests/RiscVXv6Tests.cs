@@ -7,6 +7,7 @@
 
 using System.IO;
 using System.Text;
+using RetroCore.CPU.Base;
 using RetroCore.Machines.RiscV;
 using NUnit.Framework;
 
@@ -173,7 +174,7 @@ public class RiscVXv6Tests
         RiscV64Xv6Machine machine = new RiscV64Xv6Machine();
         if (_jit)
         {
-            machine.RiscVCpu.JitEnabled = true;
+            machine.RiscVCpu.Use(new CpuOptions { Jit = CpuJit.On });
             machine.RiscVCpu.JitThreshold = 1;
         }
         return machine;

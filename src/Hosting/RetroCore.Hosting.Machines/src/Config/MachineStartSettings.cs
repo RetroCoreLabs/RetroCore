@@ -473,7 +473,7 @@ namespace RetroCore.Hosting.Machines.Config
             // decide which printer ports and game ports there are, and the disks go in last, into
             // the drives the cards made.
             ApplyOptionsAndCards(store, key, running, _lastNotes);
-            if (running.Cpu?.GeneratedCodeProblem is string slower) _lastNotes.Add(slower);
+            if (running.Cpu?.RunsAs.Why is { Length: > 0 } slower) _lastNotes.Add(slower);
             ApplyPrinters(store, key, running, _lastNotes);
             ApplyControllers(store, key, running, _lastNotes);
             ApplyPortConnections(store, key, running);

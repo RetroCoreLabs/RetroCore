@@ -193,7 +193,7 @@ namespace RetroCore.CPU.RiscV
             {
                 a.jmp(JitLeave(block, pc, JitPcOf(pc + (ulong)bytes, rv32)));
             }
-            // Where a block of this page jumps in: the checks ExecuteBlock and FindJitBlock make
+            // Where a block of this page jumps in: the checks RunAhead and FindJitBlock make
             // before a call that still matter inside generated code (the guest bytes, the stop),
             // then the first head.
             block.ChainEntry(labels[0], pc, ram.AsSpan(offset, guestBytes), s_jitPage, s_jitStop, s_jitChains);
@@ -212,7 +212,7 @@ namespace RetroCore.CPU.RiscV
         //
         // Going on in the same page skips nothing the hart's own loop between blocks
         // (ChainJitBlocks) checks. CodeAddress answers for a page, so it answers the same at
-        // target as at the block's start, which ExecuteBlock checked: the same fetch page, PMP and
+        // target as at the block's start, which RunAhead checked: the same fetch page, PMP and
         // RAM window, since generated code changes no CSR, no privilege and no mapping. Interrupts
         // and the hart's own stop cannot change inside generated code (an instruction that could
         // ends the block before it). What can change is the code at target, by a store or a
@@ -382,7 +382,7 @@ namespace RetroCore.CPU.RiscV
         //  - The operand is read before rd is written, so rd = rs1 works as in the hart.
         // A write that turned SIE on, which may have made a pending supervisor interrupt takeable,
         // or that changed SUM, MXR or FS, which are part of the block's mode word (JitContextBits),
-        // leaves the block after the instruction with JitRecheck set, so that ExecuteBlock takes
+        // leaves the block after the instruction with JitRecheck set, so that RunAhead takes
         // the interrupt or finds the block for the new mode, as after the decoded run that the
         // instruction ends in the hart. Turning SIE off, or changing SPIE or SPP, makes no
         // interrupt takeable and changes nothing a block depends on, so the block goes on.

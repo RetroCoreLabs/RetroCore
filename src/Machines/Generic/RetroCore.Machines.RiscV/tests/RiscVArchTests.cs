@@ -14,6 +14,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using RetroCore.CPU.Base;
 using RetroCore.Abstractions.Paths;
 using RetroCore.Common.Format;
 using RetroCore.CPU.RiscV;
@@ -207,7 +208,7 @@ public abstract class RiscVArchTestRunner
         ArchVirt machine = new ArchVirt();
         if (Jit)
         {
-            machine.RiscVCpu.JitEnabled = true;
+            machine.RiscVCpu.Use(new CpuOptions { Jit = CpuJit.On });
             machine.RiscVCpu.JitThreshold = 1;
         }
         StringBuilder uart = new StringBuilder();

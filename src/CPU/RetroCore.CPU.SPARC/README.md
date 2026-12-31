@@ -93,8 +93,9 @@ Two parallel paths, both fully gated when off:
 
 ### Generated code
 
-`JitEnabled` lets the CPU run its instructions as x86-64 code it makes itself, on x86-64 Windows and
-Linux. A machine that uses it calls `RunGenerated(most)` before each `ExecuteOne()`; it runs as many
+`CpuOptions.Jit` lets the CPU run its instructions as x86-64 code it makes itself, on x86-64 Windows and
+Linux. Automatic means on for Linux and off for Windows, where it has not been tried yet. A machine that
+uses it calls `RunAhead(most)` before each `ExecuteOne()`; it runs as many
 instructions as there is code for and gives their number, or 0 when the next one is for
 `ExecuteOne()`. The program cannot see the difference: registers, windows, traps, memory and clocks
 are the same after every instruction.
@@ -102,7 +103,8 @@ are the same after every instruction.
 - **What it needs.** A Version 7 or 8 CPU with eight register windows that charges one clock per
   instruction, and a machine that gives it windows on its caches (`CpuState.FetchWindow`,
   `CpuState.DataWindow`), as the SuperSPARC machines do. Anywhere else, and on a computer that gives
-  no memory for code, `JitEnabled` stays false and nothing changes.
+  no memory for code, the CPU runs without it, and `RunsAs.Why` says so. The machine calls `Use` after it
+  has given the windows.
 - **What is translated.** 32-byte blocks of eight instructions, after they have run a few times:
   arithmetic but SUBXcc, tagged and MULScc; logic; shifts; UMUL and SMUL; SETHI; RDY and WRY; SAVE and
   RESTORE; the integer branches, CALL and JMPL with their delay slots; and the integer loads and
@@ -243,6 +245,10 @@ using RetroCore.CPU.SPARC;
 ISystemBus bus = /* your memory implementation */;
 var cpu = new SPARCCpu(bus, CpuLevel.CY7C601);
 cpu.Reset();
+
+// Generated code: automatic unless the options say otherwise (RetroCore.CPU.Base)
+cpu.Use(new CpuOptions { Jit = CpuJit.Off });
+CpuRunsAs now = cpu.RunsAs;      // the timing, the state of the JIT, and why it is off if it was asked for
 
 // Execute instructions
 cpu.ExecuteOne();

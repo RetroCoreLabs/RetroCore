@@ -1203,7 +1203,7 @@ namespace RetroCore.Hosting.Machines.Tests
         public void ConfigureFromArgs(string[] args)
         {
             Args.AddRange(args);
-            if (Array.IndexOf(args, "--memory=9") >= 0) ((IdleCpu)Cpu).GetNoCodeMemory(new string(NoGeneratedCode));
+            if (Array.IndexOf(args, "--memory=9") >= 0) Cpu.Use(new RetroCore.CPU.Base.CpuOptions { Jit = RetroCore.CPU.Base.CpuJit.On });
             if (HostNetworkOptions.TryReadAll(args, out string net, out string device)) Ethernet.ApplyHostNetworking(net, device);
             PortForwardOptions.Apply(Ethernet, args);
         }
@@ -1230,13 +1230,8 @@ namespace RetroCore.Hosting.Machines.Tests
         {
             public IdleCpu(RetroCore.Abstractions.ISystemBus bus) : base(bus) { }
 
-            /// <summary>
-            /// Acts like a CPU on a computer that gives no memory for generated code.
-            /// </summary>
-            /// <param name="problem">
-            /// The line it gives.
-            /// </param>
-            public void GetNoCodeMemory(string problem) => SetGeneratedCodeProblem(problem);
+            // Acts like a CPU on a computer that gives no memory for generated code.
+            protected override string WhyNoJit => NoGeneratedCode;
         }
 
         /// <summary>

@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.CPU.Base;
 using NUnit.Framework;
 using RetroCore.Testing;
 
@@ -56,8 +57,8 @@ public sealed class RiscVDataBreakpointTests
 
     private static void SwitchJit(RiscVVirt machine, bool jit)
     {
-        machine.RiscVCpu.JitEnabled = jit;
+        machine.RiscVCpu.Use(new CpuOptions { Jit = jit ? CpuJit.On : CpuJit.Off });
         machine.RiscVCpu.JitThreshold = 1;
-        Assert.That(machine.RiscVCpu.JitEnabled, Is.EqualTo(jit));
+        Assert.That(machine.RiscVCpu.RunsAs.Jit, Is.EqualTo(jit ? CpuJitState.On : CpuJitState.Off));
     }
 }

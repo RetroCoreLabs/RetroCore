@@ -11,7 +11,7 @@ namespace RetroCore.CPU.RiscV
 {
     /// <summary>
     /// Runs of instructions decoded once, kept by the physical address of their first byte, so
-    /// <see cref="CpuRiscV.ExecuteBlock"/> can run them again without fetching, expanding and
+    /// <see cref="CpuRiscV.RunAhead"/> can run them again without fetching, expanding and
     /// looking each one up again.
     /// </summary>
     /// <remarks>

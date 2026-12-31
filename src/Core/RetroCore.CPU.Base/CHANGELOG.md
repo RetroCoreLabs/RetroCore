@@ -13,7 +13,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   one (`CpuTimings`, given to the constructor of `CpuBase`).
 - `CpuBase.CanRunAhead` and `RunAhead`: many instructions in one call, for a CPU that can. `CpuBase.PrepareToRun` checks
   the options at the start of a run.
-- `CpuBase.GeneratedCodeProblem`: why a CPU runs without generated code although it was switched on. The hosts show it.
 - `CpuBase.WatchersChanged`: called when breakpoints, watches or a trace come or go.
 - Break points on a physical address and for one program: `CpuBase.PhysicalFetchAddressMask`,
   `TryTranslateFetchForDebugger`, `DebuggerProgramKinds` and `TryGetDebuggerProgram`. A CPU with address translation

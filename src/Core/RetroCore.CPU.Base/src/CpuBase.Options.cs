@@ -30,7 +30,7 @@ namespace RetroCore.CPU.Base
             get
             {
                 CpuJitState jit = JitState;
-                bool isMissed = Options.Jit == CpuJit.On && jit == CpuJitState.Off;
+                bool isMissed = IsJitWanted && jit == CpuJitState.Off;
                 return new CpuRunsAs(TimingInUse, jit, isMissed ? WhyNoJit : string.Empty);
             }
         }
@@ -56,7 +56,12 @@ namespace RetroCore.CPU.Base
         protected virtual CpuJitState JitState => CpuJitState.Off;
 
         /// <summary>
-        /// Gets the sentence that tells why the JIT is off although it was asked for.
+        /// Gets whether the JIT shall be on. A CPU whose <see cref="CpuJit.Automatic"/> can mean on overrides it.
+        /// </summary>
+        protected virtual bool IsJitWanted => Options.Jit == CpuJit.On;
+
+        /// <summary>
+        /// Gets one line for the user that tells why the JIT is off although it is wanted (<see cref="IsJitWanted"/>).
         /// </summary>
         protected virtual string WhyNoJit => "This processor has no JIT.";
 
@@ -114,7 +119,7 @@ namespace RetroCore.CPU.Base
             string why = RunsAs.Why;
             if (why.Length == 0 || why == _loggedWhy) return;
             _loggedWhy = why;
-            Logger.Log(GetType().Name + ": " + why, Logger.LogLevel.Information);
+            Logger.Log(GetType().Name + ": " + why, Logger.LogLevel.Warning);
         }
 
         /// <summary>
@@ -127,7 +132,7 @@ namespace RetroCore.CPU.Base
         /// The most instructions to run. No chip may be due before the last of them has ended.
         /// </param>
         /// <returns>
-        /// The instructions run; 0 when the next one has to be run alone.
+        /// The instructions run; 0 when the next one has to be run alone, or when the CPU has stopped in front of it.
         /// </returns>
         public virtual int RunAhead(int most) => 0;
 

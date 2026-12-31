@@ -15,6 +15,7 @@
 
 using System;
 using MachineBus = RetroCore.SystemBus.SystemBus;
+using RetroCore.CPU.Base;
 using NUnit.Framework;
 
 namespace RetroCore.CPU.RiscV.Tests;
@@ -111,7 +112,7 @@ public class CpuRiscVJitRv32Tests : CpuRiscVTestFixture
         // (0x7FFF0004 + 0x80000000 = 0xFFFF0004).
         Put(Base, EncU(0x37, 10, unchecked((int)0x8000_0000u)), EncU(0x17, 11, unchecked((int)0x8000_0000u)), Loop());
         _cpu.State.PC = Base;
-        int ran = _cpu.ExecuteBlock(3);
+        int ran = _cpu.RunAhead(3);
         Assert.That(ran, Is.EqualTo(3));
         Assert.That(_cpu.JitSteps, Is.EqualTo(3L), "all three ran as generated code");
         Assert.That(GetX64(10), Is.EqualTo(Legal(0x8000_0000u)), "LUI");
@@ -125,7 +126,7 @@ public class CpuRiscVJitRv32Tests : CpuRiscVTestFixture
         // 0x8000000C: loop.
         Put(High, EncU(0x17, 11, 0), EncJ(0x6F, 1, 8), Loop(), Loop());
         _cpu.State.PC = High;
-        _cpu.ExecuteBlock(3);
+        _cpu.RunAhead(3);
         Assert.That(_cpu.JitSteps, Is.GreaterThanOrEqualTo(2L), "AUIPC and JAL ran as generated code");
         Assert.That(GetX64(11), Is.EqualTo(Legal(High)), "AUIPC at 0x80000000");
         Assert.That(GetX64(1), Is.EqualTo(Legal(High + 8)), "the link of the JAL at 0x80000004");
@@ -141,7 +142,7 @@ public class CpuRiscVJitRv32Tests : CpuRiscVTestFixture
         Put(0x7FFF_FFF0u, Loop());
         SetX(11, 0x8000_0010u);
         _cpu.State.PC = Base;
-        _cpu.ExecuteBlock(2);   // a budget below 2 is always one step of the hart's own
+        _cpu.RunAhead(2);   // a budget below 2 is always one step of the hart's own
         Assert.That(_cpu.JitSteps, Is.GreaterThanOrEqualTo(1L), "the JALR ran as generated code");
         Assert.That(_cpu.State.PC, Is.EqualTo(0x7FFF_FFF0ul), "the 32-bit target");
         Assert.That(GetX64(1), Is.EqualTo(Legal(Base + 4)), "the link");
@@ -154,7 +155,7 @@ public class CpuRiscVJitRv32Tests : CpuRiscVTestFixture
         Put(High, EncB(0x63, 0, 0, 0, -0x10));
         Put(0x7FFF_FFF0u, Loop());
         _cpu.State.PC = High;
-        _cpu.ExecuteBlock(2);   // a budget below 2 is always one step of the hart's own
+        _cpu.RunAhead(2);   // a budget below 2 is always one step of the hart's own
         Assert.That(_cpu.JitSteps, Is.GreaterThanOrEqualTo(1L), "the branch ran as generated code");
         Assert.That(_cpu.State.PC, Is.EqualTo(0x7FFF_FFF0ul));
     }
@@ -170,7 +171,7 @@ public class CpuRiscVJitRv32Tests : CpuRiscVTestFixture
         SetX(11, 0x8000_0010u);
         SetX(13, 0x8765_4321u);
         _cpu.State.PC = Base;
-        for (int i = 0; i < 4; i++) _cpu.ExecuteBlock(3);
+        for (int i = 0; i < 4; i++) _cpu.RunAhead(3);
         Assert.That(BitConverter.ToUInt32(_ram, (int)(0x7FFF_FFF0u - RamStart)), Is.EqualTo(0x8765_4321u), "the word stored at 0x7FFFFFF0");
         Assert.That(GetX64(14), Is.EqualTo(Legal(0x8765_4321u)), "LW sign-extends the word");
         Assert.That(_cpu.JitSteps, Is.GreaterThanOrEqualTo(3L), "a whole pass, the store and load included, ran as generated code");
@@ -189,7 +190,7 @@ public class CpuRiscVJitRv32Tests : CpuRiscVTestFixture
         SetX(12, 1u);
         _cpu.State.PC = Base;
         int done = 0;
-        while (done < 8) done += _cpu.ExecuteBlock(8 - done);
+        while (done < 8) done += _cpu.RunAhead(8 - done);
         Assert.That(_cpu.JitSteps, Is.GreaterThanOrEqualTo(1L), "the AMO ran as generated code");
         Assert.That(BitConverter.ToUInt32(_ram, (int)(0x7FFF_FFF0u - RamStart)), Is.EqualTo(0x8000_0004u), "four adds of 1");
         Assert.That(GetX64(10), Is.EqualTo(Legal(0x8000_0003u)), "the old word before the last add, sign-extended");
@@ -263,9 +264,9 @@ public class CpuRiscVJitRv32Tests : CpuRiscVTestFixture
         _cpu = NewHart(IsaExtensions.Zbb, out _ram);
         Put(Base, EncI(0x13, 11, 0, 0, 1), EncI(0x13, 10, 5, 11, 0x6B8), Loop());
         _cpu.State.PC = Base;
-        _cpu.ExecuteBlock(3);
+        _cpu.RunAhead(3);
         Assert.That(_cpu.JitSteps, Is.EqualTo(1L), "only the ADDI ran as generated code");
-        _cpu.ExecuteBlock(3);
+        _cpu.RunAhead(3);
         Assert.That(_cpu.State.Csrs.Mcause, Is.EqualTo(2ul), "illegal instruction");
     }
 
@@ -273,7 +274,7 @@ public class CpuRiscVJitRv32Tests : CpuRiscVTestFixture
     private void RunTwo()
     {
         _cpu.State.PC = Base;
-        int ran = _cpu.ExecuteBlock(2);
+        int ran = _cpu.RunAhead(2);
         Assert.That(ran, Is.EqualTo(2), "the block ran both instructions");
         Assert.That(_cpu.JitSteps, Is.EqualTo(2L), "both ran as generated code");
     }
@@ -288,7 +289,7 @@ public class CpuRiscVJitRv32Tests : CpuRiscVTestFixture
         Put(Base, EncI(0x73, 10, 2, 0, 0x100), Loop());
         _cpu.State.Csrs.Mstatus |= 0x6002u;
 
-        _cpu.ExecuteBlock(4);
+        _cpu.RunAhead(4);
 
         Assert.That(GetX64(10), Is.EqualTo(Legal(0x8000_6002u)));
         Assert.That(_cpu.JitSteps, Is.GreaterThan(0L), "ran as generated code");
@@ -304,7 +305,7 @@ public class CpuRiscVJitRv32Tests : CpuRiscVTestFixture
         uint before = _cpu.State.Csrs.Mstatus;
         _cpu.State.X11 = Legal(0xFFFF_FFFFu);
 
-        _cpu.ExecuteBlock(4);
+        _cpu.RunAhead(4);
 
         Assert.That(_cpu.State.Csrs.Mstatus, Is.EqualTo(before | 0x000C_6122u));
         Assert.That(GetX64(10), Is.EqualTo(Legal(before & 0x000C_6122u)), "the old sstatus");
@@ -339,7 +340,7 @@ public class CpuRiscVJitRv32Tests : CpuRiscVTestFixture
         CpuRiscV cpu = new CpuRiscV(bus, Xlen.Rv32, CpuLevel.RV32GC.ToExtensions() | extra);
         cpu.Reset();
         cpu.DirectRam = bus.OpenDirectWindow(RamStart);
-        cpu.JitEnabled = true;
+        cpu.Use(new CpuOptions { Jit = CpuJit.On });
         cpu.JitThreshold = 1;
         return cpu;
     }
