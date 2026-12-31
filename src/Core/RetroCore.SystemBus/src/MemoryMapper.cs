@@ -143,16 +143,27 @@ namespace RetroCore.SystemBus
         public IMemoryDevice? DeviceForWord(uint address) => OneDeviceFor(address, 2);
 
         /// <summary>
-        /// The device that must see the word at an address as one access, or null when the word goes byte by byte.
+        /// The device that must see the word or the long at an address as one access, or null when there is none.
         /// </summary>
         /// <param name="address">
         /// The address of the first byte.
         /// </param>
+        /// <param name="widthBytes">
+        /// 2 or 4.
+        /// </param>
         /// <returns>
         /// The device, or null.
         /// </returns>
-        internal IWordBusDevice? WordDeviceAt(uint address) =>
-            _map.At(address).HasWordDevice ? OneDeviceFor(address, 2) as IWordBusDevice : null;
+        internal IWordBusDevice? WordDeviceAt(uint address, int widthBytes)
+        {
+            if (_debuggingEnabled) return null;
+            DeviceMap map = _map;
+            DeviceClaim claim = map.At(address);
+            if (!claim.HasWordDevice) return null;
+            IWordBusDevice? device = claim.AnsweringWords();
+            if (device == null || (widthBytes == 4 && !device.TakesLongs)) return null;
+            return HasAll(map, claim, device, address, widthBytes) ? device : null;
+        }
 
         /// <summary>
         /// Attempt a 2-byte read as one call to the device that claims both bytes.
@@ -455,16 +466,21 @@ namespace RetroCore.SystemBus
             DeviceMap map = _map;
             DeviceClaim claim = map.At(address);
             IMemoryDevice? device = claim.Answering();
-            if (device == null) return null;
+            return device != null && HasAll(map, claim, device, address, widthBytes) ? device : null;
+        }
+
+        // Whether the device that answers the first byte of an access answers the others too.
+        private static bool HasAll(DeviceMap map, DeviceClaim claim, IMemoryDevice device, uint address, int widthBytes)
+        {
             for (uint k = 1; k < (uint)widthBytes; k++)
             {
                 uint next = address + k;
-                if (next < address) return null;
+                if (next < address) return false;
                 DeviceClaim other = map.At(next);
                 // Mostly the same devices; else the one that answers there must still be this one.
-                if (!ReferenceEquals(other, claim) && !ReferenceEquals(other.Answering(), device)) return null;
+                if (!ReferenceEquals(other, claim) && !ReferenceEquals(other.Answering(), device)) return false;
             }
-            return device;
+            return true;
         }
 
         private void MakeMap() => _map = new DeviceMap(_devices, _widthRules);

@@ -171,6 +171,32 @@ namespace RetroCore.SystemBus.Tests
         public void Write16(uint address, ushort value, bool bigEndian) => Note($"W16 {address:X} {value:X}");
     }
 
+    internal sealed class LongRuleChip : RuleChip, IWordBusDevice
+    {
+        public LongRuleChip(RuleNotes notes, string name, uint start, uint end, RuleShape shape)
+            : base(notes, name, start, end, shape)
+        {
+        }
+
+        public bool TakesLongs => true;
+
+        public ushort Read16(uint address, bool bigEndian)
+        {
+            Note($"R16 {address:X}");
+            return NextWord(address);
+        }
+
+        public void Write16(uint address, ushort value, bool bigEndian) => Note($"W16 {address:X} {value:X}");
+
+        public uint Read32(uint address, bool bigEndian)
+        {
+            Note($"R32 {address:X}");
+            return (uint)NextWord(address) << 16 | NextWord(address + 2);
+        }
+
+        public void Write32(uint address, uint value, bool bigEndian) => Note($"W32 {address:X} {value:X}");
+    }
+
     // Takes only some widths at two of its registers, and hears of the refusals.
     [ChipRegisterMap(typeof(Registers))]
     internal sealed class PickyRuleChip : RuleChip, IWrongWidthAccessDevice

@@ -316,7 +316,7 @@ namespace RetroCore.SystemBus.Tests
                 uint start = Place(random, size);
                 RuleShape shape = (RuleShape)Math.Max(0, random.Next(-3, 3));
                 string name = "chip" + _names++;
-                int kind = random.Next(3);
+                int kind = random.Next(4);
                 (RuleChip, RuleChip) pair = (Make(_a), Make(_b));
                 _chips.Add(pair);
                 _mapper.InstallDevice(pair.Item1, name);
@@ -326,6 +326,7 @@ namespace RetroCore.SystemBus.Tests
                 {
                     0 => new WordRuleChip(notes, name, start, start + size - 1, shape),
                     1 => new TellingRuleChip(notes, name, start, start + size - 1, shape),
+                    2 => new LongRuleChip(notes, name, start, start + size - 1, shape),
                     _ => new RuleChip(notes, name, start, start + size - 1, shape),
                 };
             }

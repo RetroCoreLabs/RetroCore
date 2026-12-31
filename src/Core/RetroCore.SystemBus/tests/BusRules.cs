@@ -45,6 +45,14 @@ namespace RetroCore.SystemBus.Tests
         public uint Read32(uint address)
         {
             address &= Mask;
+            IWordBusDevice? device = LongDevice(address);
+            if (device != null)
+            {
+                uint whole = device.Read32(address, BigEndian);
+                Streamer?.RecordMemoryAccess(address, whole, MemoryAccessType.Read);
+                TellLong(address, whole, false);
+                return whole;
+            }
             uint first = ReadHalf(address, false);
             uint second = ReadHalf(address + 2, false);
             uint value = BigEndian ? first << 16 | second : second << 16 | first;
@@ -56,6 +64,13 @@ namespace RetroCore.SystemBus.Tests
         {
             address &= Mask;
             Streamer?.RecordMemoryAccess(address, value, MemoryAccessType.Write);
+            IWordBusDevice? device = LongDevice(address);
+            if (device != null)
+            {
+                device.Write32(address, value, BigEndian);
+                TellLong(address, value, true);
+                return;
+            }
             WriteHalf(address, (ushort)(BigEndian ? value >> 16 : value), false);
             WriteHalf(address + 2, (ushort)(BigEndian ? value : value >> 16), false);
         }
@@ -197,6 +212,20 @@ namespace RetroCore.SystemBus.Tests
             }
             IMemoryDevice? device = DeviceAt(address);
             return device == DeviceAt(address + 1) ? device as IWordBusDevice : null;
+        }
+
+        // One with 32-bit registers gets an aligned long in one piece on the same terms.
+        private IWordBusDevice? LongDevice(uint address)
+        {
+            if ((address & 3) != 0) return null;
+            IWordBusDevice? device = WordDevice(address);
+            return device != null && device.TakesLongs && WordDevice(address + 2) == device ? device : null;
+        }
+
+        private void TellLong(uint address, uint value, bool isWrite)
+        {
+            TellBytes(address, (ushort)(BigEndian ? value >> 16 : value), isWrite);
+            TellBytes(address + 2, (ushort)(BigEndian ? value : value >> 16), isWrite);
         }
 
         private ushort ReadHalf(uint address, bool report)

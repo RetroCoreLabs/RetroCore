@@ -184,6 +184,42 @@ namespace RetroCore.Machines.PCAT.Tests
         }
 
         /// <summary>
+        /// A long access is the same as its two words: in DRAM, in ROM, over a DRAM page end and with two banks at
+        /// one address.
+        /// </summary>
+        [Test]
+        public void ALong_IsItsTwoWords()
+        {
+            Cs4031Chipset chip = Chip(Cs4031DramDepth.Deep1M);
+            Write(chip, 0x12, 0x02);
+            for (uint a = 0; a < 0x2000; a++) chip.WriteByte(a, (byte)(a * 7));
+            foreach (uint a in new uint[] { 0x0, 0x7FC, 0x7FE, 0x801, 0x1000, 0xFFFFFFF0 })
+            {
+                uint low = chip.Read16(a, false);
+                uint high = chip.Read16(a + 2, false);
+                Assert.That(chip.Read32(a, false), Is.EqualTo(low | (high << 16)), $"0x{a:X}");
+                uint first = chip.Read16(a, true);
+                uint second = chip.Read16(a + 2, true);
+                Assert.That(chip.Read32(a, true), Is.EqualTo((first << 16) | second), $"0x{a:X}, big-endian");
+            }
+            foreach (uint a in new uint[] { 0x100, 0x7FC, 0x7FE, 0x801 })
+            {
+                chip.Write32(a, 0x12345678, false);
+                Assert.That((chip.Read16(a, false), chip.Read16(a + 2, false)), Is.EqualTo(((ushort)0x5678, (ushort)0x1234)), $"0x{a:X}");
+                chip.Write32(a, 0x12345678, true);
+                Assert.That((chip.Read16(a, true), chip.Read16(a + 2, true)), Is.EqualTo(((ushort)0x1234, (ushort)0x5678)), $"0x{a:X}, big-endian");
+            }
+
+            Cs4031Chipset both = new Cs4031Chipset(new[] { Cs4031DramDepth.Deep1M, Cs4031DramDepth.Deep1M });
+            both.SetBiosRom(Rom);
+            Write(both, 0x12, 0x22);
+            both.Write32(0x100, 0xBEEF1234, false);
+            Assert.Throws<InvalidOperationException>(() => both.Read32(0x100, false));
+            Write(both, 0x12, 0x02);
+            Assert.That(both.Read32(0x100, false), Is.EqualTo(0xBEEF1234u), "the first bank took the long");
+        }
+
+        /// <summary>
         /// Sizing: 256K deep chips programmed as 1M deep. The chips have no MA9, so column A11
         /// and row A21 are lost and the cells repeat (p.65).
         /// </summary>

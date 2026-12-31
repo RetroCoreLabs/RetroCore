@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added - a chip with a 32-bit data bus gets a long in one access (2026-12-31)
+- **`IWordBusDevice.TakesLongs`**: true for a device that wants an aligned long as one `Read32` or `Write32`. The
+  default is false: a long is two words, as before.
+
 ### Added - a device can say that its addresses changed (2026-12-30)
 - **`IMovableDevice`**: the bus asks `IMemoryDevice.IsMappedAddress` once for each address and remembers the answer. A
   device whose answer can change while it is on a bus raises `AddressesChanged`. `ChipBase` has the event already.

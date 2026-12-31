@@ -46,6 +46,26 @@ namespace RetroCore.SystemBus
         public readonly uint Longs;
 
         /// <summary>
+        /// <see cref="Words"/> when memory answers a read, else 0.
+        /// </summary>
+        public readonly uint ReadWords;
+
+        /// <summary>
+        /// <see cref="Longs"/> when memory answers a read, else 0.
+        /// </summary>
+        public readonly uint ReadLongs;
+
+        /// <summary>
+        /// <see cref="Words"/> when <see cref="WriteData"/> takes a write, else 0.
+        /// </summary>
+        public readonly uint WriteWords;
+
+        /// <summary>
+        /// <see cref="Longs"/> when <see cref="WriteData"/> takes a write, else 0.
+        /// </summary>
+        public readonly uint WriteLongs;
+
+        /// <summary>
         /// The memory that answers a read, or null when a device does.
         /// </summary>
         public readonly byte[]? ReadData;
@@ -181,6 +201,14 @@ namespace RetroCore.SystemBus
             if (!IsRun(ReadMask) || !IsRun(WriteMask)) return;
             Words = more;
             Longs = more < 3 ? 0 : more - 2;
+            if (ReadData != null)
+            {
+                ReadWords = Words;
+                ReadLongs = Longs;
+            }
+            if (WriteData == null) return;
+            WriteWords = Words;
+            WriteLongs = Longs;
         }
 
         // Cuts the area so that it is wholly inside or wholly outside a range; true when it is inside.

@@ -872,6 +872,48 @@ namespace RetroCore.Machines.PCAT
             WriteByte(address + 1, (byte)(bigEndian ? value : value >> 8));
         }
 
+        /// <summary>
+        /// The DRAM is 32 bits wide.
+        /// </summary>
+        public bool TakesLongs => true;
+
+        /// <inheritdoc/>
+        public uint Read32(uint address, bool bigEndian)
+        {
+            if ((address & 0x80000003u) == 0)
+            {
+                int page = (int)((address & 0x07FFFFFFu) >> PageShift);
+                byte[]? cells = _readCells[page];
+                if (cells != null && !_readConflict[page])
+                {
+                    ReadOnlySpan<byte> bytes = cells.AsSpan(_readBase[page] + (int)(address & PageMask), 4);
+                    return bigEndian ? BinaryPrimitives.ReadUInt32BigEndian(bytes) : BinaryPrimitives.ReadUInt32LittleEndian(bytes);
+                }
+            }
+            uint first = Read16(address, bigEndian);
+            uint second = Read16(address + 2, bigEndian);
+            return bigEndian ? (first << 16) | second : (second << 16) | first;
+        }
+
+        /// <inheritdoc/>
+        public void Write32(uint address, uint value, bool bigEndian)
+        {
+            if ((address & 0x80000003u) == 0)
+            {
+                int page = (int)((address & 0x07FFFFFFu) >> PageShift);
+                byte[]? cells = _writeCells[page];
+                if (cells != null && _writeCells2[page] == null)
+                {
+                    Span<byte> bytes = cells.AsSpan(_writeBase[page] + (int)(address & PageMask), 4);
+                    if (bigEndian) BinaryPrimitives.WriteUInt32BigEndian(bytes, value);
+                    else BinaryPrimitives.WriteUInt32LittleEndian(bytes, value);
+                    return;
+                }
+            }
+            Write16(address, (ushort)(bigEndian ? value >> 16 : value), bigEndian);
+            Write16(address + 2, (ushort)(bigEndian ? value : value >> 16), bigEndian);
+        }
+
         /// <inheritdoc/>
         public byte PeekByte(uint address)
         {

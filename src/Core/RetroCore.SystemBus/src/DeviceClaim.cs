@@ -23,11 +23,14 @@ namespace RetroCore.SystemBus
 
         private readonly IMemoryDevice[] _devices;
         private readonly AccessWidthRule[]?[] _widthRules;
+        // The same devices, null for one that does not mind to get a word as two bytes.
+        private readonly IWordBusDevice?[] _wordDevices;
 
         private DeviceClaim()
         {
             _devices = Array.Empty<IMemoryDevice>();
             _widthRules = Array.Empty<AccessWidthRule[]?>();
+            _wordDevices = Array.Empty<IWordBusDevice?>();
         }
 
         /// <summary>
@@ -51,7 +54,10 @@ namespace RetroCore.SystemBus
             Array.Copy(before._widthRules, _widthRules, count);
             _devices[count] = device;
             _widthRules[count] = widthRules;
-            HasWordDevice = before.HasWordDevice || device is IWordBusDevice;
+            _wordDevices = new IWordBusDevice?[count + 1];
+            Array.Copy(before._wordDevices, _wordDevices, count);
+            _wordDevices[count] = device as IWordBusDevice;
+            HasWordDevice = before.HasWordDevice || _wordDevices[count] != null;
         }
 
         /// <summary>
@@ -77,6 +83,22 @@ namespace RetroCore.SystemBus
             for (int i = 0; i < devices.Length; i++)
             {
                 if (devices[i].IsEnabled) return devices[i];
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// The device that answers now, when it must see a word as one access.
+        /// </summary>
+        /// <returns>
+        /// The device, or null when another kind of device answers, or none.
+        /// </returns>
+        public IWordBusDevice? AnsweringWords()
+        {
+            IMemoryDevice[] devices = _devices;
+            for (int i = 0; i < devices.Length; i++)
+            {
+                if (devices[i].IsEnabled) return _wordDevices[i];
             }
             return null;
         }

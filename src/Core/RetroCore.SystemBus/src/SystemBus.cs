@@ -9,6 +9,7 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using RetroCore.Abstractions;
 using RetroCore.Abstractions.Bus;
 using RetroCore.Abstractions.Chips;
@@ -699,9 +700,16 @@ namespace RetroCore.SystemBus
             int offset = ReadOffset(address, 4, out byte[] data);
             if (offset >= 0)
             {
-                return _endian == Endian.LittleEndian
-                    ? BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(offset, 4))
-                    : BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(offset, 4));
+                uint stored = Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(data), offset));
+                return (_endian == Endian.LittleEndian) == BitConverter.IsLittleEndian ? stored : BinaryPrimitives.ReverseEndianness(stored);
+            }
+            IWordBusDevice? device = LongDeviceAt(address);
+            if (device != null)
+            {
+                uint whole = device.Read32(address, _endian != Endian.LittleEndian);
+                _memoryStreamer?.RecordMemoryAccess(address, whole, MemoryAccessType.Read);
+                ReportLong(address, whole, isWrite: false, MemoryAccessType.Read);
+                return whole;
             }
             ushort low = ReadHalfCore(address, false);
             ushort high = ReadHalfCore((address + 2) & _addressMask, false);
@@ -727,6 +735,14 @@ namespace RetroCore.SystemBus
             }
             _memoryStreamer?.RecordMemoryAccess(address, value, MemoryAccessType.Write);
 
+            IWordBusDevice? device = LongDeviceAt(address);
+            if (device != null)
+            {
+                device.Write32(address, value, _endian != Endian.LittleEndian);
+                ReportLong(address, value, isWrite: true, MemoryAccessType.Write);
+                return;
+            }
+
             if (_endian == Endian.LittleEndian)
             {
                 WriteHalfCore(address, (ushort)(value & 0xFFFF), false);
@@ -747,9 +763,8 @@ namespace RetroCore.SystemBus
             int offset = ReadOffset(address, 2, out byte[] data);
             if (offset >= 0)
             {
-                return _endian == Endian.LittleEndian
-                    ? BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(offset, 2))
-                    : BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(offset, 2));
+                ushort stored = Unsafe.ReadUnaligned<ushort>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(data), offset));
+                return (_endian == Endian.LittleEndian) == BitConverter.IsLittleEndian ? stored : BinaryPrimitives.ReverseEndianness(stored);
             }
             IWordBusDevice? device = WordDeviceAt(address);
             if (device != null)
@@ -1886,7 +1901,7 @@ namespace RetroCore.SystemBus
         {
             MemoryArea area = AreaAt(address);
             data = area.ReadData!;
-            if (_isObserved || data == null || address - area.Start >= (size == 2 ? area.Words : area.Longs)) return -1;
+            if (address - area.Start >= (size == 2 ? area.ReadWords : area.ReadLongs) || _isObserved) return -1;
             uint offset = (address - area.ReadBase) & area.ReadMask;
             return offset + (ulong)size <= (ulong)data.Length ? (int)offset : -1;
         }
@@ -1897,7 +1912,7 @@ namespace RetroCore.SystemBus
         {
             MemoryArea area = AreaAt(address);
             data = area.WriteData!;
-            if (_isObserved || data == null || address - area.Start >= (size == 2 ? area.Words : area.Longs)) return -1;
+            if (address - area.Start >= (size == 2 ? area.WriteWords : area.WriteLongs) || _isObserved) return -1;
             uint offset = (address - area.WriteBase) & area.WriteMask;
             return offset + (ulong)size <= (ulong)data.Length ? (int)offset : -1;
         }
@@ -1908,7 +1923,15 @@ namespace RetroCore.SystemBus
         {
             if ((address & 1) != 0 || _memoryIntercept != null) return null;
             MemoryArea area = AreaAt(address);
-            return area.IsForDevices && address - area.Start < area.Words ? _memoryMapper.WordDeviceAt(address) : null;
+            return area.IsForDevices && address - area.Start < area.Words ? _memoryMapper.WordDeviceAt(address, 2) : null;
+        }
+
+        // The 32-bit device that answers an aligned long, or null when the long goes as two halves.
+        private IWordBusDevice? LongDeviceAt(uint address)
+        {
+            if ((address & 3) != 0 || _memoryIntercept != null) return null;
+            MemoryArea area = AreaAt(address);
+            return area.IsForDevices && address - area.Start < area.Longs ? _memoryMapper.WordDeviceAt(address, 4) : null;
         }
 
         // Watchpoints work on bytes, so a word is told as its two bytes.
@@ -1920,6 +1943,15 @@ namespace RetroCore.SystemBus
             bool little = _endian == Endian.LittleEndian;
             _memoryAccessed.Invoke(address, 0, little ? low : high, isWrite, "mapper", type);
             _memoryAccessed.Invoke(address + 1, 0, little ? high : low, isWrite, "mapper", type);
+        }
+
+        // A long as its four bytes.
+        private void ReportLong(uint address, uint value, bool isWrite, MemoryAccessType type)
+        {
+            if (_memoryAccessed == null) return;
+            bool little = _endian == Endian.LittleEndian;
+            ReportWord(address, (ushort)(little ? value : value >> 16), isWrite, type);
+            ReportWord(address + 2, (ushort)(little ? value >> 16 : value), isWrite, type);
         }
 
         // The table for the overlays as they are switched now.
