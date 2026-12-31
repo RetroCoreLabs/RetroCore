@@ -74,7 +74,7 @@ namespace RetroCore.Desktop
         /// grid (or a second window) makes layout fail with a null reference. Each grid parses its
         /// own copy.
         /// </summary>
-        private const string RegisterColumnSpec = "26,90,170,80,60,160,110,*";
+        private const string RegisterColumnSpec = "26,90,170,90,84,240,110,*";
 
         private readonly EmulationEngine _engine;
         private readonly DispatcherTimer _timer;
@@ -124,6 +124,7 @@ namespace RetroCore.Desktop
         /// Scratch buffer the lock-held read fills, sized to the register rows.
         /// </summary>
         private ulong[] _readBuffer = Array.Empty<ulong>();
+        private string?[] _reasonBuffer = Array.Empty<string?>();
 
         /// <summary>
         /// Builds the window against <paramref name="engine"/>, which owns the machine.
@@ -458,6 +459,7 @@ namespace RetroCore.Desktop
             object chip = _selected.Chip;
             RegisterRow[] rows = _registerRows;
             ulong[] values = _readBuffer;
+            string?[] reasons = _reasonBuffer;
             DisplayCapabilities caps = default;
             DisplayStatistics stats = default;
             bool isDisplay = chip is IDisplayChip;
@@ -466,7 +468,8 @@ namespace RetroCore.Desktop
             {
                 for (int i = 0; i < rows.Length; i++)
                 {
-                    values[i] = ChipRegisterInspection.ReadRegister(chip, rows[i].Register, rows[i].Channel, live: false);
+                    // One register the chip cannot answer for right now must not stop the others.
+                    ChipRegisterInspection.TryReadRegister(chip, rows[i].Register, rows[i].Channel, live: false, out values[i], out reasons[i]);
                 }
 
                 if (isDisplay)
@@ -487,7 +490,8 @@ namespace RetroCore.Desktop
 
             for (int i = 0; i < rows.Length; i++)
             {
-                rows[i].Apply(values[i]);
+                if (reasons[i] != null) rows[i].ApplyNotKnown(reasons[i]!);
+                else rows[i].Apply(values[i]);
             }
 
             if (isDisplay)
@@ -672,6 +676,7 @@ namespace RetroCore.Desktop
             _registersPanel.Children.Clear();
             _registerRows = Array.Empty<RegisterRow>();
             _readBuffer = Array.Empty<ulong>();
+            _reasonBuffer = Array.Empty<string?>();
 
             if (row == null)
             {
@@ -713,6 +718,7 @@ namespace RetroCore.Desktop
 
             _registerRows = rows.ToArray();
             _readBuffer = new ulong[_registerRows.Length];
+            _reasonBuffer = new string?[_registerRows.Length];
             _registerCountText.Text = registers.Length.ToString(CultureInfo.InvariantCulture)
                 + (registers.Length == 1 ? " register" : " registers");
 
@@ -781,18 +787,19 @@ namespace RetroCore.Desktop
         private async void EditRegister(RegisterRow row)
         {
             if (_selected == null) return;
-            if (!row.Register.IsWritable || row.Register.WidthBytes != 1) return;
+            if (!row.Register.IsWritable) return;
 
             object chip = _selected.Chip;
-            ChipRegisterEditWindow dialog = new ChipRegisterEditWindow(_selected.Name, row.Register, (byte)row.Value);
+            ChipRegisterEditWindow dialog = new ChipRegisterEditWindow(_selected.Name, row.Register, row.Value);
             bool ok = await dialog.ShowDialog<bool>(this);
             if (!ok) return;
 
-            byte value = dialog.Value;
-            ulong offset = row.Register.Offset;
+            ulong value = dialog.Value;
+            ChipRegisterDescriptor register = row.Register;
             // Blocking Invoke, not TryInvoke: a write that is quietly dropped would be worse than a short wait.
-            _engine.Invoke(() => ChipRegisterInspection.WriteByte(chip, offset, value));
-            SetStatus("Wrote 0x" + value.ToString("X2", CultureInfo.InvariantCulture) + " to " + row.Register.Name);
+            _engine.Invoke(() => ChipRegisterInspection.WriteRegister(chip, register, value));
+            SetStatus("Wrote 0x" + value.ToString("X" + (register.WidthBytes * 2).ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture)
+                + " to " + register.Name);
             RefreshSelected();
         }
 
@@ -897,7 +904,7 @@ namespace RetroCore.Desktop
                   .Append(r.Register.Access.ToString().PadRight(20))
                   .AppendLine(r.Register.Description);
 
-                if (r.Register.BitsEnum != null && r.Register.IsReadable)
+                if (r.Register.BitsEnum != null && r.Register.IsReadable && r.IsKnown)
                 {
                     ChipBitDecode[] bits = ChipRegisterInspection.DecodeBits(r.Value, r.Register.BitsEnum);
                     for (int b = 0; b < bits.Length; b++)
@@ -1168,6 +1175,7 @@ namespace RetroCore.Desktop
 
             private ulong _baseline;
             private bool _hasBaseline;
+            private bool _known = true;
 
             /// <summary>
             /// Builds the row and its controls.
@@ -1251,7 +1259,7 @@ namespace RetroCore.Desktop
                 description.TextWrapping = TextWrapping.Wrap;
                 description.FontSize = 11;
                 tail.Children.Add(description);
-                if (register.IsWritable && register.WidthBytes == 1 && ChipRegisterInspection.CanAccessByOffset(chip))
+                if (register.IsWritable && ChipRegisterInspection.CanAccessByOffset(chip))
                 {
                     Button edit = new Button { Content = "Edit…", FontSize = 11, Padding = new Thickness(6, 1) };
                     edit.Click += (s, e) => _owner.EditRegister(this);
@@ -1326,6 +1334,14 @@ namespace RetroCore.Desktop
             public TextBlock Binary { get; }
 
             /// <summary>
+            /// False while the chip cannot say what the register holds.
+            /// </summary>
+            public bool IsKnown
+            {
+                get { return _known; }
+            }
+
+            /// <summary>
             /// Last value read.
             /// </summary>
             public ulong Value { get; private set; }
@@ -1340,6 +1356,11 @@ namespace RetroCore.Desktop
             {
                 Value = value;
                 if (!Register.IsReadable) return;
+                if (!_known)
+                {
+                    _known = true;
+                    ToolTip.SetTip(Hex, null);
+                }
 
                 int hexDigits = Register.WidthBytes * 2;
                 int bits = Register.WidthBytes * 8;
@@ -1366,10 +1387,30 @@ namespace RetroCore.Desktop
             }
 
             /// <summary>
+            /// Shows that the chip cannot say what the register holds right now, with its reason as the tooltip.
+            /// </summary>
+            /// <param name="reason">
+            /// Why there is no value.
+            /// </param>
+            public void ApplyNotKnown(string reason)
+            {
+                _known = false;
+                Value = 0;
+                Hex.Text = "not known";
+                Dec.Text = string.Empty;
+                Binary.Text = string.Empty;
+                Hex.Foreground = Themes.ThemeBrushes.SecondaryText;
+                Hex.FontWeight = FontWeight.Normal;
+                ToolTip.SetTip(Hex, reason);
+                _bitsPanel?.Children.Clear();
+            }
+
+            /// <summary>
             /// Takes the current value as the baseline for change highlighting.
             /// </summary>
             public void ResetBaseline()
             {
+                if (!_known) return;
                 _baseline = Value;
                 _hasBaseline = true;
                 Apply(Value);
@@ -1393,6 +1434,7 @@ namespace RetroCore.Desktop
             {
                 if (_bitsPanel == null || Register.BitsEnum == null) return;
                 _bitsPanel.Children.Clear();
+                if (!_known) return;
                 ChipBitDecode[] bits = ChipRegisterInspection.DecodeBits(Value, Register.BitsEnum);
                 for (int i = 0; i < bits.Length; i++)
                 {

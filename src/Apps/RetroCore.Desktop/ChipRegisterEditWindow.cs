@@ -21,7 +21,7 @@ using RetroCore.Desktop.Controls;
 namespace RetroCore.Desktop
 {
     /// <summary>
-    /// Edits one byte-wide chip register bit by bit: a hex box, a binary box, and a check box per
+    /// Edits one chip register bit by bit: a hex box, a binary box, and a check box per
     /// bit named from the register's <see cref="ChipRegisterBitsAttribute"/> enum when it has one.
     /// </summary>
     /// <remarks>
@@ -34,13 +34,18 @@ namespace RetroCore.Desktop
     /// </remarks>
     public sealed class ChipRegisterEditWindow : Window
     {
+        /// <summary>
+        /// Height at which the list of bits starts to scroll.
+        /// </summary>
+        private const double MaxBitPanelHeight = 420;
+
         private readonly ChipRegisterDescriptor _register;
         private readonly TextBox _hexBox;
         private readonly TextBox _binaryBox;
         private readonly List<CheckBox> _bitBoxes = new List<CheckBox>();
         private readonly TextBlock _error;
 
-        private byte _value;
+        private ulong _value;
         private bool _applying;
 
         /// <summary>
@@ -55,7 +60,7 @@ namespace RetroCore.Desktop
         /// <param name="currentValue">
         /// Its current value.
         /// </param>
-        public ChipRegisterEditWindow(string chipName, ChipRegisterDescriptor register, byte currentValue)
+        public ChipRegisterEditWindow(string chipName, ChipRegisterDescriptor register, ulong currentValue)
         {
             _register = register ?? throw new ArgumentNullException(nameof(register));
             _value = currentValue;
@@ -141,14 +146,33 @@ namespace RetroCore.Desktop
         /// <summary>
         /// The edited value. Valid when the dialog closed with true.
         /// </summary>
-        public byte Value
+        public ulong Value
         {
             get { return _value; }
         }
 
         /// <summary>
-        /// The check boxes: one per named bit when the register has a bit enum, otherwise bits 7
-        /// down to 0. A multi-bit field is shown as a read-out, since a check box cannot hold it.
+        /// Hex format with two digits for each byte of the register.
+        /// </summary>
+        private string HexFormat
+        {
+            get { return "X" + (_register.WidthBytes * 2).ToString(CultureInfo.InvariantCulture); }
+        }
+
+        /// <summary>
+        /// What a value of the register's width is called in an error text.
+        /// </summary>
+        private string WidthText
+        {
+            get
+            {
+                return _register.WidthBytes == 1 ? "byte" : (_register.WidthBytes * 8).ToString(CultureInfo.InvariantCulture) + "-bit value";
+            }
+        }
+
+        /// <summary>
+        /// The check boxes: one per named bit when the register has a bit enum, otherwise every bit
+        /// of the register, highest first. A multi-bit field is shown as a read-out, since a check box cannot hold it.
         /// </summary>
         /// <returns>
         /// The panel.
@@ -170,14 +194,14 @@ namespace RetroCore.Desktop
                     else
                     {
                         // A field wider than one bit: show its mask and name, edited through the hex box.
-                        panel.Children.Add(UiParts.MonoCaption("mask 0x" + bit.Mask.ToString("X2", CultureInfo.InvariantCulture)
+                        panel.Children.Add(UiParts.MonoCaption("mask 0x" + bit.Mask.ToString(HexFormat, CultureInfo.InvariantCulture)
                             + "  " + bit.Name + (bit.Description.Length > 0 ? " — " + bit.Description : string.Empty)));
                     }
                 }
             }
             else
             {
-                for (int bit = 7; bit >= 0; bit--)
+                for (int bit = _register.WidthBytes * 8 - 1; bit >= 0; bit--)
                 {
                     panel.Children.Add(MakeBitBox(bit, string.Empty));
                 }
@@ -190,7 +214,8 @@ namespace RetroCore.Desktop
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(4),
                 Padding = new Thickness(10, 8),
-                Child = panel,
+                // A 32-bit register has too many lines for a small screen.
+                Child = new ScrollViewer { MaxHeight = MaxBitPanelHeight, Content = panel },
             };
         }
 
@@ -225,14 +250,14 @@ namespace RetroCore.Desktop
         /// <param name="value">
         /// The new value.
         /// </param>
-        private void ApplyValue(byte value)
+        private void ApplyValue(ulong value)
         {
             _value = value;
             _applying = true;
             try
             {
-                _hexBox.Text = "0x" + value.ToString("X2", CultureInfo.InvariantCulture);
-                _binaryBox.Text = Convert.ToString(value, 2).PadLeft(8, '0');
+                _hexBox.Text = "0x" + value.ToString(HexFormat, CultureInfo.InvariantCulture);
+                _binaryBox.Text = Convert.ToString((long)value, 2).PadLeft(_register.WidthBytes * 8, '0');
                 for (int i = 0; i < _bitBoxes.Count; i++)
                 {
                     int bit = (int)_bitBoxes[i].Tag!;
@@ -261,9 +286,9 @@ namespace RetroCore.Desktop
             if (_applying) return;
             if (!(sender is CheckBox box) || !(box.Tag is int bit)) return;
 
-            byte next = box.IsChecked == true
-                ? (byte)(_value | (1 << bit))
-                : (byte)(_value & ~(1 << bit));
+            ulong next = box.IsChecked == true
+                ? _value | (1UL << bit)
+                : _value & ~(1UL << bit);
             ApplyValue(next);
         }
 
@@ -286,13 +311,13 @@ namespace RetroCore.Desktop
                 text = "0x" + text;
             }
 
-            if (ChipRegisterInspection.TryParseByte(text, out byte parsed))
+            if (ChipRegisterInspection.TryParseNumber(text, out ulong parsed) && ChipRegisterInspection.FitsIn(_register, parsed))
             {
                 ApplyValueFromBox(parsed, _hexBox);
             }
             else
             {
-                ShowError("Not a byte in hex: " + (_hexBox.Text ?? string.Empty));
+                ShowError("Not a " + WidthText + " in hex: " + (_hexBox.Text ?? string.Empty));
             }
         }
 
@@ -309,13 +334,13 @@ namespace RetroCore.Desktop
         {
             if (_applying) return;
             string text = (_binaryBox.Text ?? string.Empty).Trim();
-            if (ChipRegisterInspection.TryParseByte("0b" + text, out byte parsed))
+            if (ChipRegisterInspection.TryParseNumber("0b" + text, out ulong parsed) && ChipRegisterInspection.FitsIn(_register, parsed))
             {
                 ApplyValueFromBox(parsed, _binaryBox);
             }
             else
             {
-                ShowError("Not a byte in binary: " + (_binaryBox.Text ?? string.Empty));
+                ShowError("Not a " + WidthText + " in binary: " + (_binaryBox.Text ?? string.Empty));
             }
         }
 
@@ -329,7 +354,7 @@ namespace RetroCore.Desktop
         /// <param name="source">
         /// The box being typed in.
         /// </param>
-        private void ApplyValueFromBox(byte value, TextBox source)
+        private void ApplyValueFromBox(ulong value, TextBox source)
         {
             string keep = source.Text ?? string.Empty;
             ApplyValue(value);

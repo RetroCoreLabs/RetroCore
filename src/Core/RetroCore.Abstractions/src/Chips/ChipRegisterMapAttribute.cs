@@ -92,6 +92,21 @@ namespace RetroCore.Abstractions.Chips
         public int BaseOffset { get; set; } = 0;
 
         /// <summary>
+        /// Width in bytes of every register of the map: 1, 2 or 4. Default 1. A register that differs from the rest
+        /// carries <see cref="ChipRegisterWidthAttribute"/>.
+        /// </summary>
+        /// <remarks>
+        /// A map with a register wider than one byte must state its <see cref="ByteOrder"/>.
+        /// </remarks>
+        public int RegisterWidthBytes { get; set; } = 1;
+
+        /// <summary>
+        /// Which byte of a register wider than one byte is at the lowest address. Default
+        /// <see cref="RegisterByteOrder.NotStated"/>, which is right only while every register is one byte.
+        /// </summary>
+        public RegisterByteOrder ByteOrder { get; set; } = RegisterByteOrder.NotStated;
+
+        /// <summary>
         /// Construct the attribute pointing at the chip's register enum.
         /// </summary>
         /// <param name="registerEnum">

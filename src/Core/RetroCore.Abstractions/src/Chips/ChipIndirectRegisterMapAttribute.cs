@@ -56,13 +56,22 @@ namespace RetroCore.Abstractions.Chips
         public int ChannelCount { get; set; } = 1;
 
         /// <summary>
-        /// Width of each logical register in bytes. Default 1. Set to 2 for
+        /// Width of each logical register in bytes: 1, 2 or 4. Default 1. Set to 2 for
         /// chips whose logical registers are 16-bit (e.g. the Am7990 LANCE
         /// CSR0..3); tooling then reads them via
         /// <see cref="IIndirectRegisterFile.PeekIndirectRegister16"/> and renders
-        /// / decodes the full 16-bit value.
+        /// / decodes the full 16-bit value. Set to 4 for 32-bit registers, read via
+        /// <see cref="IIndirectRegisterFile.PeekIndirectRegister32"/>. A register that differs from
+        /// the rest carries <see cref="ChipRegisterWidthAttribute"/>. No byte order is needed: the
+        /// chip hands over whole values.
         /// </summary>
         public int RegisterWidthBytes { get; set; } = 1;
+
+        /// <summary>
+        /// Optional label of the register bank. Asked of the chip's <see cref="IRegisterRegionFilter"/>, when it has
+        /// one, and shown by tools when the chip has an offset-mapped bank as well. Null: the name of the enum is shown.
+        /// </summary>
+        public string? RegionName { get; set; }
 
         /// <summary>
         /// Construct the attribute pointing at the chip's logical-register enum.

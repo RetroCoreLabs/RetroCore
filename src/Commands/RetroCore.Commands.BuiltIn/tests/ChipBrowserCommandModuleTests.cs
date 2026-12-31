@@ -111,7 +111,118 @@ namespace RetroCore.Commands.BuiltIn.Tests
             RegC = 2,
         }
 
+        // A chip with 32-bit registers on the bus, one it cannot answer for, and 32-bit registers behind it.
+        [Chip(0, Name = "FAKE-WIDE", PartNumber = "WIDE", Manufacturer = "TestCorp", Year = 1990)]
+        [ChipRegisterMap(typeof(FakeWideRegister), RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
+        [ChipIndirectRegisterMap(typeof(FakeInnerRegister), RegisterWidthBytes = 4)]
+        private sealed class FakeWide : IMemoryDevice, IIndirectRegisterFile
+        {
+            private readonly byte[] _regs = new byte[8];
+
+            public string Name => "FAKE-WIDE";
+            public string ChipType => "WIDE";
+            public bool IsEnabled { get; set; } = true;
+            public uint StartAddress => 0x300;
+            public uint EndAddress => 0x307;
+            public uint Size => 8;
+            public ushort MemoryType { get; set; }
+
+            public byte ReadByte(uint address) => _regs[address - StartAddress];
+
+            public byte PeekByte(uint address)
+            {
+                if (address >= StartAddress + 4) throw new NotSupportedException("nothing is plugged in");
+                return _regs[address - StartAddress];
+            }
+
+            public void WriteByte(uint address, byte value) => _regs[address - StartAddress] = value;
+            public bool IsMappedAddress(uint address) => address >= StartAddress && address <= EndAddress;
+            public void Reset() { }
+            public byte PeekIndirectRegister(int channel, int registerIndex) => 0;
+            public uint PeekIndirectRegister32(int channel, int registerIndex) => 0x89ABCDEF;
+        }
+
+        private enum FakeWideRegister
+        {
+            [System.ComponentModel.Description("Control")]
+            [ChipRegisterBits(typeof(WideControlBits), Access = RegisterAccess.ReadWrite)]
+            WideControl = 0,
+
+            [System.ComponentModel.Description("Interrupt")]
+            WideInterrupt = 4,
+        }
+
+        private enum FakeInnerRegister
+        {
+            [System.ComponentModel.Description("Fault address")]
+            FaultAddress = 4,
+        }
+
+        [Flags]
+        private enum WideControlBits : uint
+        {
+            [System.ComponentModel.Description("Highest bit")]
+            Top = 1u << 31,
+        }
+
         // ─── tests ──────────────────────────────────────────────────────────
+
+        [Test]
+        public void A_wide_register_is_written_and_read_whole_by_name()
+        {
+            FakeWide chip = new FakeWide();
+            AttachContext ctx = new AttachContext(new ChipFakeAttachmentInfo(chip));
+            ChipBrowserCommandModule module = new ChipBrowserCommandModule();
+
+            module.Write("FAKE-WIDE", "WideControl", "0x80ABCDEF", ctx);
+            Assert.That(chip.ReadByte(0x300), Is.EqualTo((byte)0x80));
+            Assert.That(chip.ReadByte(0x303), Is.EqualTo((byte)0xEF));
+
+            module.Read("FAKE-WIDE", "WideControl", 0, false, ctx);
+            Assert.That(ContainsLine(ctx.Sink.Lines, "= 0x80ABCDEF  [peek]"), Is.True);
+            Assert.That(ctx.Sink.Tables[0].Cell(0, 2), Is.EqualTo("1"), "bit 31");
+
+            module.Write("FAKE-WIDE", "WideControl", "0x100000000", ctx);
+            Assert.That(ctx.Sink.Errors, Has.Count.EqualTo(1), "a value of 33 bits is refused");
+            Assert.That(chip.ReadByte(0x300), Is.EqualTo((byte)0x80));
+        }
+
+        [Test]
+        public void An_indirect_register_prints_all_8_digits()
+        {
+            AttachContext ctx = new AttachContext(new ChipFakeAttachmentInfo(new FakeWide()));
+            ChipBrowserCommandModule module = new ChipBrowserCommandModule();
+            module.Read("FAKE-WIDE", "FaultAddress", 0, false, ctx);
+            module.Read("FAKE-WIDE", "4", 0, false, ctx);
+            Assert.That(ContainsLine(ctx.Sink.Lines, "FaultAddress = 0x89ABCDEF"), Is.True);
+            Assert.That(ContainsLine(ctx.Sink.Lines, ".4 = 0x89ABCDEF"), Is.True, "by number");
+        }
+
+        [Test]
+        public void A_register_that_cannot_be_read_now_shows_its_reason_and_the_dump_goes_on()
+        {
+            AttachContext ctx = new AttachContext(new ChipFakeAttachmentInfo(new FakeWide()));
+            ChipBrowserCommandModule module = new ChipBrowserCommandModule();
+
+            module.Read("FAKE-WIDE", "WideInterrupt", 0, false, ctx);
+            Assert.That(ContainsLine(ctx.Sink.Lines, "nothing is plugged in"), Is.True);
+
+            module.Dump("FAKE-WIDE", ctx);
+            Assert.That(ctx.Sink.Tables, Has.Count.EqualTo(2), "the bus window, then the registers behind it");
+            Assert.That(ctx.Sink.Tables[0].Cell(0, 2), Is.EqualTo("0x00000000"));
+            Assert.That(ctx.Sink.Tables[0].Cell(1, 2), Is.EqualTo("not known"));
+            Assert.That(ctx.Sink.Tables[0].Cell(1, 3), Is.EqualTo("nothing is plugged in"));
+            Assert.That(ctx.Sink.Tables[1].Cell(0, 3), Is.EqualTo("0x89ABCDEF"));
+        }
+
+        [Test]
+        public void chip_ports_shows_the_width()
+        {
+            AttachContext ctx = new AttachContext(new ChipFakeAttachmentInfo(new FakeWide()));
+            new ChipBrowserCommandModule().Ports("FAKE-WIDE", ctx);
+            Assert.That(ctx.Sink.Tables[0].Columns[5], Is.EqualTo("Width"));
+            Assert.That(ctx.Sink.Tables[0].Cell(0, 5), Is.EqualTo("4"));
+        }
 
         [Test]
         public void chip_list_includes_decorated_chip()

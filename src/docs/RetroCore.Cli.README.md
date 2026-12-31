@@ -638,9 +638,9 @@ Always active; metadata-driven via `[Chip]`, `[ChipRegisterMap]`,
 | `chip.list [--all]`                           | Every chip with a `#` ID column + `[Chip]` metadata. Hides bus infrastructure by default; `--all` includes it. |
 | `chip.info <name\|#>`                         | Full property table — `[Chip]` metadata + nominal frequency + scheduler tick rate (from `ScheduledChipInfo`) + address window. |
 | `chip.ports`                                  | Without args: list every chip and whether it has a `[ChipRegisterMap]`.                                   |
-| `chip.ports <name\|#>`                        | Register table for one chip: offset, name, R/W access, bit-decode enum, description.                      |
-| `chip.read <name\|#> <reg\|offset> [--live]`  | One byte. **Default = debug-safe peek**; `--live` invokes the side-effecting `Read*`. Auto-decodes bits when `[ChipRegisterBits]` is present. |
-| `chip.write <name\|#> <reg\|offset> <value>`  | Write one byte; honours `RegisterAccess.ReadOnly`.                                                        |
+| `chip.ports <name\|#>`                        | Register table for one chip: offset, name, R/W access, bit-decode enum, description, width in bytes.      |
+| `chip.read <name\|#> <reg\|offset> [--live]`  | A register by name at its full width (1, 2 or 4 bytes), or one byte by offset. **Default = debug-safe peek**; `--live` invokes the side-effecting `Read*`. Auto-decodes bits when `[ChipRegisterBits]` is present. |
+| `chip.write <name\|#> <reg\|offset> <value>`  | Write a register by name in one write of its full width, or one byte by offset; honours `RegisterAccess.ReadOnly`. |
 | `chip.decode <name\|#> <reg> [--live]`        | Read + bit-by-bit decode via `[ChipRegisterBits]` + `[Description]`.                                      |
 | `chip.bits <name\|#> <reg>`                   | Bit definitions WITHOUT reading — always safe.                                                            |
 | `chip.dump <name\|#>`                         | Read every register in the chip's map using debug-safe peek; write-only registers render as `—`.          |

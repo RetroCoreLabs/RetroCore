@@ -77,6 +77,46 @@ namespace RetroCore.Desktop.Tests.Avalonia
         }
 
         /// <summary>
+        /// A chip with 32-bit registers, the middle one of which it cannot answer for.
+        /// </summary>
+        [Chip(0, Name = "FAKE-WIDE", Manufacturer = "TestCorp", Year = 1990)]
+        [ChipRegisterMap(typeof(FakeWideRegister), RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
+        private sealed class FakeWide : IMemoryDevice
+        {
+            public readonly uint[] Regs = new uint[] { 0x80ABCDEF, 0, 0x12345678 };
+
+            public string Name => "FAKE-WIDE";
+            public string ChipType => "WIDE";
+            public bool IsEnabled { get; set; } = true;
+            public uint StartAddress => 0x400;
+            public uint EndAddress => 0x40B;
+            public uint Size => 12;
+            public ushort MemoryType { get; set; }
+            public byte ReadByte(uint address) => throw new InvalidOperationException("the inspector must never make a real read");
+            public byte PeekByte(uint address)
+            {
+                uint offset = address - StartAddress;
+                if (offset / 4 == 1) throw new NotSupportedException("nothing is plugged in");
+                return (byte)(Regs[offset / 4] >> (int)(24 - 8 * (offset % 4)));
+            }
+            public void WriteByte(uint address, byte value) { }
+            public bool IsMappedAddress(uint address) => address >= StartAddress && address <= EndAddress;
+            public void Reset() { }
+        }
+
+        private enum FakeWideRegister
+        {
+            [System.ComponentModel.Description("Control")]
+            Control = 0,
+
+            [System.ComponentModel.Description("Input")]
+            Input = 4,
+
+            [System.ComponentModel.Description("Address")]
+            Address = 8,
+        }
+
+        /// <summary>
         /// A chip with identity metadata but no register map: must be listed, with no rows.
         /// </summary>
         [Chip(0, Name = "FAKE-PLAIN", Manufacturer = "TestCorp", Year = 1980)]
@@ -97,6 +137,8 @@ namespace RetroCore.Desktop.Tests.Avalonia
         {
             public readonly FakeCrtc Crtc = new FakeCrtc();
             public readonly FakePlain Plain = new FakePlain();
+            public readonly FakeWide Wide = new FakeWide();
+            public bool WithWide;
 
             public IReadOnlyList<IMemorySpace>? MemorySpaces => null;
             public byte ReadMemory(uint address) => 0;
@@ -124,7 +166,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
             public IIODevice16? FindIODeviceByType(string deviceType) => null;
             public IReadOnlyList<IIODevice16> GetIODevices16() => Array.Empty<IIODevice16>();
             public IReadOnlyList<IIODevice> GetIODevices() => new IIODevice[] { Crtc };
-            public IReadOnlyList<IChip> GetRegisteredDevices() => new IChip[] { Plain, Crtc };
+            public IReadOnlyList<IChip> GetRegisteredDevices() => WithWide ? new IChip[] { Plain, Crtc, Wide } : new IChip[] { Plain, Crtc };
             public string GetDeviceName(uint address) => "";
             public string GetIODeviceName(ushort port) => "";
             public bool IsROM(uint address) => false;
@@ -223,6 +265,68 @@ namespace RetroCore.Desktop.Tests.Avalonia
             {
                 window.Close();
                 engine.DetachMachine();
+            }
+        }
+
+        [AvaloniaTest]
+        public void A32BitRegisterShowsAllItsDigitsAndOneThatCannotBeReadDoesNotStopTheOthers()
+        {
+            (EmulationEngine engine, ChipBus bus) = EngineWithChips();
+            bus.WithWide = true;
+            ChipInspectorWindow window = new ChipInspectorWindow(engine);
+            try
+            {
+                Layout(window);
+                window.SelectChip(IndexOf(window.ListedChips, bus.Wide));
+
+                Assert.That(window.RegisterRowCount, Is.EqualTo(3));
+                Assert.That(window.RegisterHexText(0), Is.EqualTo("0x80ABCDEF"));
+                Assert.That(window.RegisterHexText(1), Is.EqualTo("not known"));
+                Assert.That(window.RegisterHexText(2), Is.EqualTo("0x12345678"));
+            }
+            finally
+            {
+                window.Close();
+                engine.DetachMachine();
+            }
+        }
+
+        [AvaloniaTest]
+        public void TheEditWindowTakesA32BitValueAndRefusesOneThatIsTooLarge()
+        {
+            ChipRegisterDescriptor register = ChipRegisterInspection.DescribeRegisters(new FakeWide())[0];
+            ChipRegisterEditWindow window = new ChipRegisterEditWindow("FAKE-WIDE", register, 0x80ABCDEF);
+            try
+            {
+                window.Show();
+                List<TextBox> boxes = new List<TextBox>();
+                List<CheckBox> bits = new List<CheckBox>();
+                IEnumerator<global::Avalonia.LogicalTree.ILogical> all = global::Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(window).GetEnumerator();
+                while (all.MoveNext())
+                {
+                    if (all.Current is TextBox text) boxes.Add(text);
+                    if (all.Current is CheckBox bit) bits.Add(bit);
+                }
+
+                Assert.That(boxes[0].Text, Is.EqualTo("0x80ABCDEF"));
+                Assert.That(boxes[1].Text, Is.EqualTo("10000000101010111100110111101111"));
+                Assert.That(bits.Count, Is.EqualTo(32), "one box for each bit when the register has no bit list");
+                Assert.That(bits[0].IsChecked, Is.True, "bit 31 comes first");
+
+                bits[0].IsChecked = false;
+                Assert.That(window.Value, Is.EqualTo(0x00ABCDEFUL));
+
+                boxes[0].Text = "0xFFFFFFFF";
+                global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();   // the text box tells of a change later
+                Assert.That(window.Value, Is.EqualTo(0xFFFFFFFFUL));
+
+                boxes[0].Text = "0x100000000";
+                global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                Assert.That(window.Value, Is.EqualTo(0xFFFFFFFFUL), "33 bits do not fit and change nothing");
+            }
+            finally
+            {
+                window.Close();
             }
         }
 

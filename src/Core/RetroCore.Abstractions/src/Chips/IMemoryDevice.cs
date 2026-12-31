@@ -100,6 +100,52 @@ namespace RetroCore.Abstractions.Chips
         }
 
         /// <summary>
+        /// Reads two bytes without changing the chip.
+        /// </summary>
+        /// <remarks>
+        /// For debug tools only, as <see cref="PeekByte"/>. The default puts two peeked bytes together. A chip whose
+        /// word read is not simply its bytes in a row overrides it.
+        /// </remarks>
+        /// <param name="address">
+        /// The address of the first byte.
+        /// </param>
+        /// <param name="bigEndian">
+        /// True when the byte at <paramref name="address"/> is the high byte.
+        /// </param>
+        /// <returns>
+        /// The 2-byte value.
+        /// </returns>
+        ushort Peek16(uint address, bool bigEndian)
+        {
+            byte b0 = PeekByte(address);
+            byte b1 = PeekByte(address + 1);
+            return bigEndian ? (ushort)((b0 << 8) | b1) : (ushort)((b1 << 8) | b0);
+        }
+
+        /// <summary>
+        /// Reads four bytes without changing the chip.
+        /// </summary>
+        /// <remarks>
+        /// For debug tools only, as <see cref="PeekByte"/>. The default is two <see cref="Peek16"/>, so a chip with
+        /// 16-bit registers needs to override only that one.
+        /// </remarks>
+        /// <param name="address">
+        /// The address of the first byte.
+        /// </param>
+        /// <param name="bigEndian">
+        /// True when the byte at <paramref name="address"/> is the most significant byte.
+        /// </param>
+        /// <returns>
+        /// The 4-byte value.
+        /// </returns>
+        uint Peek32(uint address, bool bigEndian)
+        {
+            uint w0 = Peek16(address, bigEndian);
+            uint w1 = Peek16(address + 2, bigEndian);
+            return bigEndian ? (w0 << 16) | w1 : (w1 << 16) | w0;
+        }
+
+        /// <summary>
         /// Writes a 2-byte access in one call.
         /// </summary>
         /// <remarks>

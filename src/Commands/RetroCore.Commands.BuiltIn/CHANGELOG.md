@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed - chip registers of two and four bytes
+- `chip.read`, `chip.decode`, `chip.write` and `chip.dump` take a register by name at its full width; `chip.ports` shows the width.
+  A register the chip cannot answer for right now is shown with the reason.
+- `chip.dump` also shows the registers behind the bus window of a chip that has both kinds.
+
 ### Added - licences
 - `licences` lists the parts of the program that hold work of others; `licences <part>` shows their copyright notices
   and licences.

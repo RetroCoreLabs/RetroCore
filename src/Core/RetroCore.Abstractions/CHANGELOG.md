@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added - chip registers of two and four bytes (2026-12-31)
+- `ChipRegisterMapAttribute.RegisterWidthBytes` and `ByteOrder`, and `[ChipRegisterWidth(n)]` on one register. A map
+  with a register wider than a byte must state its byte order.
+- `IMemoryDevice.Peek16` and `Peek32`: a wide read that changes nothing, put together from `PeekByte` unless the chip says otherwise.
+- `IIndirectRegisterFile.PeekIndirectRegister32`, and `RegisterWidthBytes = 4` on the indirect map.
+- `IRegisterRegionFilter`: a class with several shapes says which of its register maps an object has.
+- `ChipRegisterInspection.TryResolveRegister`, `WriteRegister` and `TryReadRegister`, which hands over the reason when a
+  chip cannot say what a register holds.
+
 ### Added - options a model does not have (2026-12-29)
 - `MachineOptionAttribute.NotOnThisModel`: a model takes away an option its base class declares.
 - `MachineOptionParser.UnknownNames`: the saved names that are no option of a machine.
