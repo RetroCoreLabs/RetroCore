@@ -3689,17 +3689,17 @@ namespace RetroCore.Debugger.Dap.Server
             // an instruction through after the stop event.
             HoldMachine();
             TellStopped(new StoppedEventBody
-                {
-                    Reason = DapStopReason.DataBreakpoint,
-                    ThreadId = 1,
-                    AllThreadsStopped = true,
-                    HitBreakpointIds = hits,
-                    // The access that hit, so a client can tell one write from the next (a guest loop that
-                    // writes the same address again stops there again, correctly).
-                    Description = "Watchpoint at 0x" + addr.ToString("X") + (isWrite ? ": write" : ": read") + (hasValue ? " 0x" + value.ToString(valueBits > 8 ? "X4" : "X2") : ""),
-                    // Says so when the stop is there because a condition could not be worked out.
-                    Text = conditionProblem.Length != 0 ? conditionProblem : null,
-                });
+            {
+                Reason = DapStopReason.DataBreakpoint,
+                ThreadId = 1,
+                AllThreadsStopped = true,
+                HitBreakpointIds = hits,
+                // The access that hit, so a client can tell one write from the next (a guest loop that
+                // writes the same address again stops there again, correctly).
+                Description = "Watchpoint at 0x" + addr.ToString("X") + (isWrite ? ": write" : ": read") + (hasValue ? " 0x" + value.ToString(valueBits > 8 ? "X4" : "X2") : ""),
+                // Says so when the stop is there because a condition could not be worked out.
+                Text = conditionProblem.Length != 0 ? conditionProblem : null,
+            });
             return true;
         }
 
