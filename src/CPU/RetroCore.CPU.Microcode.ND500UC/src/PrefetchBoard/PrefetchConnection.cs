@@ -179,6 +179,21 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// </summary>
         public bool OperandIsAlternative => _unit.HasOperand && Selected.Alternative;
 
+        /// <summary>
+        /// A request of the microprogram without ORMEM goes to the alternative domain: the prefix that the prefetch has kept (ALTS), and the
+        /// bit IDSW of its step (5018 sheet 5, gates 10A).
+        /// </summary>
+        /// <param name="stepEnds">
+        /// The word has PRF,PCONT or PRF,EOP.
+        /// </param>
+        /// <returns>
+        /// True when the request goes to the alternative domain.
+        /// </returns>
+        public bool RequestIsAlternative(bool stepEnds)
+        {
+            return _this.Alternative && _unit.RequestsFollowPrefix(stepEnds);
+        }
+
         /// <summary>True for an address inside the data of an operand with the ALT prefix.</summary>
         /// <param name="address">Logical data address.</param>
         /// <returns>False for its descriptor and for everything else.</returns>
@@ -678,11 +693,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             }
 
             _regs.Ea2 = address;
-            if (_unit.Operand.ImplicitDescriptor && _unit.Operand.Alternative)
+            if (_unit.Operand.ImplicitDescriptor && _unit.Operand.Alternative && _unit.Format.Operands.Length != 1)
             {
-                // "Only the byte string is found in the alternative domain" (14.1). The words that read and write the string have no
-                // ORMEM, and by gate 26B (5109 sheet 2) only that takes ALT into a request. See BUGS.md.
-                throw new NotImplementedException($"a string with the ALT prefix at P {Convert.ToString(_regs.P, 8)}B: the microprogram moves it with requests without ORMEM, and how they reach the alternative domain is not known");
+                // "Only the byte string is found in the alternative domain" (14.1). The words that read and write the strings have no
+                // ORMEM. The prefetch keeps one prefix for such requests (12A, 5018 sheet 5), and with two operands it is not known which.
+                throw new NotImplementedException($"a string with the ALT prefix and another operand at P {Convert.ToString(_regs.P, 8)}B: the microprogram moves it with requests without ORMEM, and which of the prefixes they follow is not known");
             }
 
             if (_unit.Operand.Descriptor || _unit.Operand.ImplicitDescriptor)

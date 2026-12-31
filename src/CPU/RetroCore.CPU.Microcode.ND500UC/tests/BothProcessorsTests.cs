@@ -36,9 +36,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private const uint StatusBits = 0xFFFFFBE0;
 
         // The microprogram keeps in its register for PS also whether memory management is on: for data (010545B) and for the program (010554B).
-        // The other processor has them apart, and here they are compared apart.
+        // The other processor has them apart, and here they are compared apart: as the change from the start of the case. A case can put any
+        // value in PS, and only here does that turn memory management on before the instruction.
         private const int DataManagementBit = 19;           // BM#23
         private const int ProgramManagementBit = 27;        // BM#33
+        private const uint ManagementBits = (1u << DataManagementBit) | (1u << ProgramManagementBit);
 
         // One kind of difference: which register, bit or part it is, how often, and the first case.
         private sealed class Kind
@@ -53,6 +55,16 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             "TOS", "LL", "HL", "THA", "CED", "CAD", "PS", "OTE1", "OTE2", "CTE1", "CTE2", "MTE1", "MTE2", "TEMM1", "TEMM2",
             "data memory management", "program memory management",
         };
+
+        // Takes the two bits out of PS on both sides, and makes the states of the microprogram's processor changes from the start, as those of the
+        // other one are, which starts with memory management off.
+        private static void CompareManagementApart(uint processAtStart, Span<uint> micro, Span<uint> ordinary)
+        {
+            micro[22] &= ~ManagementBits;
+            ordinary[22] &= ~ManagementBits;
+            micro[31] ^= processAtStart >> DataManagementBit & 1;
+            micro[32] ^= processAtStart >> ProgramManagementBit & 1;
+        }
 
         private static void ReadMicro(CpuND500UC cpu, ArrayMicroMemory memory, uint p, Span<uint> to)
         {
@@ -74,7 +86,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             to[19] = r.Al[7];
             to[20] = r.Am[13];
             to[21] = r.Am[12];
-            to[22] = r.Al[15] & ~((1u << DataManagementBit) | (1u << ProgramManagementBit));
+            to[22] = r.Al[15];
             to[31] = r.Al[15] >> DataManagementBit & 1;
             to[32] = r.Al[15] >> ProgramManagementBit & 1;
             for (uint i = 0; i < 8; i++)
@@ -243,6 +255,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 RetroCore.CPU.ND500.Registers ordinary = other.regs;
                 ReadMicro(bench.Micro, bench.Memory, p, a);
                 ReadOrdinary(other, b);
+                CompareManagementApart(Seed(v.GetProperty("initial").GetProperty("regs"), "ps"), a, b);
                 bool differs = false;
                 for (int i = 0; i < a.Length; i++)
                 {

@@ -111,6 +111,41 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// </summary>
         public bool SecondStep => HasOperand && !Step.BringsOperand;
 
+        /// <summary>
+        /// The bit IDSW of a step: while it is on, a memory request of the microprogram without ORMEM goes to the domain that the prefix of the
+        /// operand says (5018 sheet 5, gates 10A).
+        /// </summary>
+        /// <param name="stepEnds">
+        /// The word that makes the request has PRF,PCONT or PRF,EOP. The clock that takes the prefetch to its next step changes the bit, and it
+        /// comes before the request.
+        /// </param>
+        /// <returns>
+        /// True when the request follows the prefix.
+        /// </returns>
+        /// <remarks>
+        /// <para>The bit is in the control memory of the prefetch, bit 43, which has not been read out. INFERRED from what the instructions
+        /// have to do. Off in the step that brings the operand: there the descriptor words read the address of the array, which is in the
+        /// current domain (ND-05.009.4, 8.14), and the prefix is not kept before that step ends (flip-flop 12A). On in the steps after it. Off in
+        /// a step without an operand, where the microprogram uses the heap (GETB) or the table of the process. The step without an
+        /// operand after a string is the one where the string is read or written, so there it is on (14.1).</para>
+        /// <para>Only for instructions with one operand. With two it is not known which prefix 12A keeps.</para>
+        /// </remarks>
+        public bool RequestsFollowPrefix(bool stepEnds)
+        {
+            if (!HasOperand || Format.Operands.Length != 1)
+            {
+                return false;
+            }
+
+            int step = stepEnds && _step + 1 < Format.Steps.Length ? _step + 1 : _step;
+            if (Format.Steps[step].Empty)
+            {
+                return Format.Operands[0].ImplicitDescriptor;
+            }
+
+            return stepEnds || !Format.Steps[step].BringsOperand;
+        }
+
         /// <summary>PRF,CLEAR: forgets the instruction and anything half fetched.</summary>
         public void Clear()
         {
