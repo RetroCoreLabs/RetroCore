@@ -39,6 +39,19 @@ namespace RetroCore.CPU.Jit
         /// <returns>The address, for a memory operand.</returns>
         public static X64Address operator -(X64Reg64 register, int displacement) => new X64Address(register.Number, -displacement);
 
+        /// <summary>The address <paramref name="register"/> plus a scaled index register.</summary>
+        /// <param name="register">The base register.</param>
+        /// <param name="index">The index register times 1, 2, 4 or 8.</param>
+        /// <returns>The address, for a memory operand.</returns>
+        public static X64Address operator +(X64Reg64 register, X64Index index) => new X64Address(register.Number, 0, index);
+
+        /// <summary>The register as an index, times <paramref name="scale"/>.</summary>
+        /// <param name="register">The index register; not rsp, which the SIB byte cannot name.</param>
+        /// <param name="scale">1, 2, 4 or 8.</param>
+        /// <returns>The scaled index, to add to a base register.</returns>
+        /// <exception cref="System.ArgumentException">The register or the scale cannot be encoded.</exception>
+        public static X64Index operator *(X64Reg64 register, int scale) => new X64Index(register.Number, scale);
+
         /// <summary>True when both name the same register.</summary>
         /// <param name="a">One register.</param>
         /// <param name="b">The other.</param>
@@ -113,7 +126,28 @@ namespace RetroCore.CPU.Jit
     }
 
     /// <summary>
-    /// A base register plus a displacement: the one address shape the translators use.
+    /// An index register times 1, 2, 4 or 8.
+    /// </summary>
+    public readonly struct X64Index
+    {
+        /// <summary>The index register's number.</summary>
+        public readonly byte Number;
+
+        /// <summary>The scale as the SIB byte holds it: 0 to 3 for 1, 2, 4 and 8.</summary>
+        public readonly byte ScaleBits;
+
+        internal X64Index(int number, int scale)
+        {
+            // Index 100 in the SIB byte means no index; with REX.X it is r12.
+            if (number == 4) throw new System.ArgumentException("rsp cannot be an index register", nameof(number));
+            if (scale != 1 && scale != 2 && scale != 4 && scale != 8) throw new System.ArgumentException("the scale must be 1, 2, 4 or 8", nameof(scale));
+            Number = (byte)number;
+            ScaleBits = (byte)System.Numerics.BitOperations.Log2((uint)scale);
+        }
+    }
+
+    /// <summary>
+    /// A base register plus a displacement, and a scaled index register when it has one.
     /// </summary>
     public readonly struct X64Address
     {
@@ -123,11 +157,34 @@ namespace RetroCore.CPU.Jit
         /// <summary>The displacement added to it.</summary>
         public readonly int Displacement;
 
+        /// <summary>The scaled index added to it, when <see cref="HasIndex"/>.</summary>
+        public readonly X64Index Index;
+
+        /// <summary>True when the address has an index register.</summary>
+        public readonly bool HasIndex;
+
         internal X64Address(int baseRegister, int displacement)
         {
             Base = (byte)baseRegister;
             Displacement = displacement;
         }
+
+        internal X64Address(int baseRegister, int displacement, X64Index index)
+        {
+            Base = (byte)baseRegister;
+            Displacement = displacement;
+            Index = index;
+            HasIndex = true;
+        }
+
+        /// <summary>This address plus <paramref name="displacement"/>.</summary>
+        /// <param name="address">The address.</param>
+        /// <param name="displacement">What to add.</param>
+        /// <returns>The address, for a memory operand.</returns>
+        public static X64Address operator +(X64Address address, int displacement)
+            => address.HasIndex
+                ? new X64Address(address.Base, address.Displacement + displacement, address.Index)
+                : new X64Address(address.Base, address.Displacement + displacement);
     }
 
     /// <summary>
@@ -144,10 +201,22 @@ namespace RetroCore.CPU.Jit
         /// <summary>The displacement added to the base.</summary>
         public readonly int Displacement;
 
-        internal X64Memory(int baseRegister, int displacement, int size)
+        /// <summary>The index register's number, when <see cref="HasIndex"/>.</summary>
+        public readonly byte Index;
+
+        /// <summary>The scale of the index as the SIB byte holds it, 0 to 3.</summary>
+        public readonly byte ScaleBits;
+
+        /// <summary>True when the operand has an index register.</summary>
+        public readonly bool HasIndex;
+
+        internal X64Memory(X64Address address, int size)
         {
-            Base = (byte)baseRegister;
-            Displacement = displacement;
+            Base = address.Base;
+            Displacement = address.Displacement;
+            Index = address.Index.Number;
+            ScaleBits = address.Index.ScaleBits;
+            HasIndex = address.HasIndex;
             Size = (byte)size;
         }
     }
@@ -165,14 +234,14 @@ namespace RetroCore.CPU.Jit
         }
 
         /// <summary>The operand at <paramref name="address"/>.</summary>
-        /// <param name="address">A base register plus a displacement.</param>
+        /// <param name="address">A base register, a scaled index if any, and a displacement.</param>
         /// <returns>The memory operand.</returns>
-        public X64Memory this[X64Address address] => new X64Memory(address.Base, address.Displacement, _size);
+        public X64Memory this[X64Address address] => new X64Memory(address, _size);
 
         /// <summary>The operand at the address in <paramref name="register"/>.</summary>
         /// <param name="register">The base register.</param>
         /// <returns>The memory operand.</returns>
-        public X64Memory this[X64Reg64 register] => new X64Memory(register.Number, 0, _size);
+        public X64Memory this[X64Reg64 register] => new X64Memory(new X64Address(register.Number, 0), _size);
     }
 
     /// <summary>

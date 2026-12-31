@@ -227,15 +227,15 @@ namespace RetroCore.Testing
         public static AccessLoop ForSparc(uint code, uint data, uint? chip = null, byte chipValue = 0)
         {
             AccessLoop loop = new AccessLoop(code);
-            loop.Add(data, chip, chipValue, 4,
+            loop.Add(data, chip, chipValue, 8,
                 (_, address, bytes, value) => Big(
                     0x0300_0000u | (address >> 10), 4,                                                        // SETHI %hi(address),%g1
                     0x0500_0000u | (value >> 10), 4,                                                          // SETHI %hi(value),%g2
                     0x8410_A000u | (value & 0x3FF), 4,                                                        // OR %g2,%lo(value),%g2
-                    (bytes switch { 1 => 0xC428_6000u, 2 => 0xC430_6000u, _ => 0xC420_6000u }) | (address & 0x3FF), 4),     // STB, STH, ST %g2,[%g1+%lo(address)]
+                    (bytes switch { 1 => 0xC428_6000u, 2 => 0xC430_6000u, 4 => 0xC420_6000u, _ => 0xC438_6000u }) | (address & 0x3FF), 4),     // STB, STH, ST, STD %g2,[%g1+%lo(address)]
                 (_, address, bytes, _) => Big(
                     0x0300_0000u | (address >> 10), 4,                                                        // SETHI %hi(address),%g1
-                    (bytes switch { 1 => 0xC608_6000u, 2 => 0xC610_6000u, _ => 0xC600_6000u }) | (address & 0x3FF), 4));    // LDUB, LDUH, LD [%g1+%lo(address)],%g3
+                    (bytes switch { 1 => 0xC608_6000u, 2 => 0xC610_6000u, 4 => 0xC600_6000u, _ => 0xC418_6000u }) | (address & 0x3FF), 4));    // LDUB, LDUH, LD [%g1+%lo(address)],%g3; LDD into %g2 and %g3
             loop._code.AddRange(Big(0x3080_0000u | ((0u - (uint)loop._code.Count / 4) & 0x3F_FFFF), 4));      // BA,A code
             return loop;
         }
@@ -280,7 +280,7 @@ namespace RetroCore.Testing
 
         private void Add(uint address, int bytes, uint value, bool isChip, Instruction store, Instruction load)
         {
-            uint part = bytes == 4 ? value : value & ((1u << (8 * bytes)) - 1);
+            uint part = bytes >= 4 ? value : value & ((1u << (8 * bytes)) - 1);
             _code.AddRange(store(Code + (uint)_code.Count, address, bytes, part));
             _accesses.Add(new LoopAccess(address, bytes, true, isChip, Code + (uint)_code.Count));
             _code.AddRange(load(Code + (uint)_code.Count, address, bytes, 0));

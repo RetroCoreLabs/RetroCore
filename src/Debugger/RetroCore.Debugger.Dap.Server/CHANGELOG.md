@@ -19,6 +19,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - `DapDebugSession.StepOver`, `StepIn` and `StepOut`, for a debugger window in the same program.
 - `initialize` announces what already worked: function, conditional and hit-count breakpoints, log points, evaluate for
   hovers, and `exceptionInfo`.
+- A data break point on a physical address (`phys:`) also stops at an access the cache of the CPU answers, where the CPU
+  reports it: the SPARC machines do.
 - A data break point on a register can wait for a use: access type `read` or `readWrite`, or the
   condition `written` for every write. `dataBreakpointInfo` offers `read` where the CPU reports it.
   Access type `write` keeps its meaning, the value changes.

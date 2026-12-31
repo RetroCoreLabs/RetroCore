@@ -22,6 +22,9 @@
 //     (0F 40+cc), SETcc (0F 90+cc), BSF/BSR (0F BC, 0F BD), POPCNT (F3 0F B8), BSWAP (0F C8+r),
 //     CDQ/CQO (99), RET (C3), JMP (EB, E9, FF /4), Jcc (70+cc, 0F 80+cc);
 //     Appendix B.1.4.7, "Condition Test (tttn) Field": the condition numbers.
+//   AMD64 Architecture Programmer's Manual, Volume 3: General-Purpose and System Instructions, publication
+//   24594, revision 3.10, for the forms with an index register (1.4 "ModRM and SIB Bytes", REX.X) and for ADC (11), SBB
+//   (19), BT (0F BA /4), PUSH (50+r), POP (58+r), LAHF (9F), SAHF (9E), SETO (0F 90) and JMP m64 (FF /4).
 //   Iced (https://github.com/icedland/iced, MIT): the assembler this one replaces; its method names
 //   and operand forms are kept so the translators read the same, and it stays in the test projects
 //   as the reference every form here is checked against.
@@ -40,7 +43,7 @@ namespace RetroCore.CPU.Jit
     /// <para>
     /// It knows only the instruction forms the translators use, with the method names x86 gives
     /// them (<c>mov</c>, <c>add</c>, <c>jne</c>, ...), registers from <see cref="X64Registers"/>,
-    /// and memory operands of one base register plus a displacement. A form it does not know is a
+    /// and memory operands of a base register, an optional scaled index register and a displacement. A form it does not know is a
     /// compile error, not a wrong byte.
     /// </para>
     /// <para>
@@ -99,6 +102,7 @@ namespace RetroCore.CPU.Jit
         private int _instructions;
 
         // The condition numbers, Intel manual Vol 2 Appendix B.1.4.7.
+        private const int CcO = 0x0, CcNo = 0x1, CcS = 0x8, CcNs = 0x9;
         private const int CcB = 0x2, CcAe = 0x3, CcE = 0x4, CcNe = 0x5, CcBe = 0x6, CcA = 0x7, CcL = 0xC, CcGe = 0xD, CcLe = 0xE, CcG = 0xF;
 
         // The ModR/M reg field of the arithmetic group (80, 81, 83) for each operation, which is
@@ -268,6 +272,33 @@ namespace RetroCore.CPU.Jit
         /// <param name="target">The label.</param>
         public void jle(X64Label target) => Jump(CcLe, target);
 
+        /// <summary>JO (overflow) to a label.</summary>
+        /// <param name="target">The label.</param>
+        public void jo(X64Label target) => Jump(CcO, target);
+
+        /// <summary>JNO (no overflow) to a label.</summary>
+        /// <param name="target">The label.</param>
+        public void jno(X64Label target) => Jump(CcNo, target);
+
+        /// <summary>JS (the sign flag set) to a label.</summary>
+        /// <param name="target">The label.</param>
+        public void js(X64Label target) => Jump(CcS, target);
+
+        /// <summary>JNS (the sign flag clear) to a label.</summary>
+        /// <param name="target">The label.</param>
+        public void jns(X64Label target) => Jump(CcNs, target);
+
+        /// <summary>JMP m64 (FF /4): goes to the address held in memory.</summary>
+        /// <param name="target">Where the address is.</param>
+        public void jmp(X64Memory target)
+        {
+            if (target.Size != 8) throw new ArgumentException($"the memory operand is {target.Size} bytes, the instruction takes 8", nameof(target));
+            Prefixes(4, 0, target, false);
+            Byte(0xFF);
+            Address(4, target);
+            _instructions++;
+        }
+
         /// <summary>NOP (90).</summary>
         public void nop()
         {
@@ -378,7 +409,7 @@ namespace RetroCore.CPU.Jit
         {
             int size = dst.Size;
             CheckFits(size, value);
-            Prefixes(size, 0, dst.Base, false);
+            Prefixes(size, 0, dst, false);
             Byte(size == 1 ? 0xC6 : 0xC7);
             Address(0, dst);
             Immediate(size == 8 ? 4 : size, value);
@@ -788,7 +819,7 @@ namespace RetroCore.CPU.Jit
         public void inc(X64Memory dst)
         {
             CheckSized(dst);
-            Prefixes(dst.Size, 0, dst.Base, false);
+            Prefixes(dst.Size, 0, dst, false);
             Byte(dst.Size == 1 ? 0xFE : 0xFF);
             Address(0, dst);
             _instructions++;
@@ -865,6 +896,125 @@ namespace RetroCore.CPU.Jit
         /// <summary>SETL r8 (0F 9C /0).</summary>
         /// <param name="dst">Destination.</param>
         public void setl(X64Reg8 dst) => RegReg(1, 0x0F90 | CcL, 0, dst.Number, dst.Number >= 4);
+
+        /// <summary>ADD r32, m32 (03 /r).</summary>
+        /// <param name="dst">Destination.</param>
+        /// <param name="src">Source.</param>
+        public void add(X64Reg32 dst, X64Memory src) => RegMem(4, AluAdd * 8 + 3, dst.Number, src, 4);
+
+        /// <summary>OR r32, m32 (0B /r).</summary>
+        /// <param name="dst">Destination.</param>
+        /// <param name="src">Source.</param>
+        public void or(X64Reg32 dst, X64Memory src) => RegMem(4, AluOr * 8 + 3, dst.Number, src, 4);
+
+        /// <summary>AND r32, m32 (23 /r).</summary>
+        /// <param name="dst">Destination.</param>
+        /// <param name="src">Source.</param>
+        public void and(X64Reg32 dst, X64Memory src) => RegMem(4, AluAnd * 8 + 3, dst.Number, src, 4);
+
+        /// <summary>SUB r32, m32 (2B /r).</summary>
+        /// <param name="dst">Destination.</param>
+        /// <param name="src">Source.</param>
+        public void sub(X64Reg32 dst, X64Memory src) => RegMem(4, AluSub * 8 + 3, dst.Number, src, 4);
+
+        /// <summary>XOR r32, m32 (33 /r).</summary>
+        /// <param name="dst">Destination.</param>
+        /// <param name="src">Source.</param>
+        public void xor(X64Reg32 dst, X64Memory src) => RegMem(4, AluXor * 8 + 3, dst.Number, src, 4);
+
+        /// <summary>CMP r32, m32 (3B /r).</summary>
+        /// <param name="a">One operand.</param>
+        /// <param name="b">The other.</param>
+        public void cmp(X64Reg32 a, X64Memory b) => RegMem(4, AluCmp * 8 + 3, a.Number, b, 4);
+
+        /// <summary>OR r32, imm (83 /1 ib, or 81 /1 id).</summary>
+        /// <param name="dst">Destination.</param>
+        /// <param name="value">Immediate.</param>
+        public void or(X64Reg32 dst, int value) => AluImmediate(4, AluOr, dst.Number, value);
+
+        /// <summary>SUB r32, imm (83 /5 ib, or 81 /5 id).</summary>
+        /// <param name="dst">Destination.</param>
+        /// <param name="value">Immediate.</param>
+        public void sub(X64Reg32 dst, int value) => AluImmediate(4, AluSub, dst.Number, value);
+
+        /// <summary>XOR r32, imm (83 /6 ib, or 81 /6 id).</summary>
+        /// <param name="dst">Destination.</param>
+        /// <param name="value">Immediate.</param>
+        public void xor(X64Reg32 dst, int value) => AluImmediate(4, AluXor, dst.Number, value);
+
+        /// <summary>ADD r8, imm8 (04 ib for AL, or 80 /0 ib).</summary>
+        /// <param name="dst">Destination.</param>
+        /// <param name="value">Immediate, -128 to 127.</param>
+        public void add(X64Reg8 dst, sbyte value)
+        {
+            Prefixes(1, 0, dst.Number, dst.Number >= 4);
+            if (dst.Number == 0)
+            {
+                Byte(0x04);
+            }
+            else
+            {
+                Byte(0x80);
+                Byte(0xC0 | (dst.Number & 7));
+            }
+            Byte(value);
+            _instructions++;
+        }
+
+        /// <summary>ADC r32, r32 (11 /r).</summary>
+        /// <param name="dst">Destination.</param>
+        /// <param name="src">Source.</param>
+        public void adc(X64Reg32 dst, X64Reg32 src) => RegReg(4, 0x11, src.Number, dst.Number);
+
+        /// <summary>SBB r32, r32 (19 /r).</summary>
+        /// <param name="dst">Destination.</param>
+        /// <param name="src">Source.</param>
+        public void sbb(X64Reg32 dst, X64Reg32 src) => RegReg(4, 0x19, src.Number, dst.Number);
+
+        /// <summary>BT r32, imm8 (0F BA /4 ib): copies one bit to the carry flag.</summary>
+        /// <param name="a">The bits.</param>
+        /// <param name="bit">Which, 0 to 31.</param>
+        public void bt(X64Reg32 a, byte bit)
+        {
+            RegReg(4, 0x0FBA, 4, a.Number);
+            Byte(bit);
+        }
+
+        /// <summary>PUSH r64 (50+r).</summary>
+        /// <param name="src">The register.</param>
+        public void push(X64Reg64 src)
+        {
+            Rex(false, 0, src.Number, false);
+            Byte(0x50 | (src.Number & 7));
+            _instructions++;
+        }
+
+        /// <summary>POP r64 (58+r).</summary>
+        /// <param name="dst">The register.</param>
+        public void pop(X64Reg64 dst)
+        {
+            Rex(false, 0, dst.Number, false);
+            Byte(0x58 | (dst.Number & 7));
+            _instructions++;
+        }
+
+        /// <summary>LAHF (9F): SF, ZF, AF, PF and CF to bits 7, 6, 4, 2 and 0 of AH.</summary>
+        public void lahf()
+        {
+            Byte(0x9F);
+            _instructions++;
+        }
+
+        /// <summary>SAHF (9E): bits 7, 6, 4, 2 and 0 of AH to SF, ZF, AF, PF and CF.</summary>
+        public void sahf()
+        {
+            Byte(0x9E);
+            _instructions++;
+        }
+
+        /// <summary>SETO r8 (0F 90 /0).</summary>
+        /// <param name="dst">Destination.</param>
+        public void seto(X64Reg8 dst) => RegReg(1, 0x0F90 | CcO, 0, dst.Number, dst.Number >= 4);
 
         /// <summary>BSF r64, r64 (REX.W 0F BC /r).</summary>
         /// <param name="dst">Destination.</param>
@@ -1041,7 +1191,7 @@ namespace RetroCore.CPU.Jit
         private void RegMem(int size, int opcode, int reg, X64Memory m, int access, bool byteRex = false)
         {
             if (m.Size != access) throw new ArgumentException($"the memory operand is {m.Size} bytes, the instruction takes {access}", nameof(m));
-            Prefixes(size, reg, m.Base, byteRex);
+            Prefixes(size, reg, m, byteRex);
             Opcode(opcode);
             Address(reg, m);
             _instructions++;
@@ -1077,7 +1227,7 @@ namespace RetroCore.CPU.Jit
         {
             int size = m.Size;
             CheckFits(size, value);
-            Prefixes(size, 0, m.Base, false);
+            Prefixes(size, 0, m, false);
             if (size == 1)
             {
                 Byte(0x80);
@@ -1156,6 +1306,14 @@ namespace RetroCore.CPU.Jit
             Rex(size == 8, reg, rm, byteRex);
         }
 
+        // The same for a memory operand, whose index register takes the REX.X bit.
+        private void Prefixes(int size, int reg, X64Memory m, bool byteRex)
+        {
+            if (size == 2) Byte(0x66);
+            int rex = 0x40 | (size == 8 ? 8 : 0) | (reg >> 3 & 1) << 2 | (m.HasIndex ? m.Index >> 3 & 1 : 0) << 1 | (m.Base >> 3 & 1);
+            if (rex != 0x40 || byteRex) Byte(rex);
+        }
+
         // REX = 0100WR0B; written only when it is not 0x40, or when a byte register 4 to 7 needs it.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void Rex(bool w, int reg, int rm, bool force)
@@ -1171,14 +1329,16 @@ namespace RetroCore.CPU.Jit
             Byte(opcode);
         }
 
-        // ModR/M (and SIB) and displacement for [base + displacement], reg in the reg field.
+        // ModR/M (and SIB) and displacement for [base + index * scale + displacement], reg in the reg
+        // field. A base of rsp or r12 needs the SIB byte too, with index 100, which means none.
         private void Address(int reg, X64Memory m)
         {
             int b = m.Base & 7;
             int d = m.Displacement;
             int mod = d == 0 && b != 5 ? 0 : d >= sbyte.MinValue && d <= sbyte.MaxValue ? 1 : 2;
-            Byte(mod << 6 | (reg & 7) << 3 | b);
-            if (b == 4) Byte(0x24);
+            Byte(mod << 6 | (reg & 7) << 3 | (m.HasIndex ? 4 : b));
+            if (m.HasIndex) Byte(m.ScaleBits << 6 | (m.Index & 7) << 3 | b);
+            else if (b == 4) Byte(0x24);
             if (mod == 1) Byte(d);
             else if (mod == 2) Int32(d);
         }

@@ -101,6 +101,7 @@ namespace RetroCore.Debugger.Dap.Server
         // holds no physical watchpoint: see RefreshBusWatch.
         private ISystemBus? _watchedBus;
         private MemoryAccessedHandler? _busHandler;
+        private CpuBase? _cacheWatchedCpu;
         private int _nextSeq;
         private bool _disposed;
         private readonly List<IDapServerTransport> _transports = new List<IDapServerTransport>();
@@ -3847,6 +3848,9 @@ namespace RetroCore.Debugger.Dap.Server
             target.MemoryAccessed += handler;
             _watchedBus = target;
             _busHandler = handler;
+            // What the CPU's cache answers does not pass over the bus.
+            _cacheWatchedCpu = _debugCpu;
+            _cacheWatchedCpu!.WatchCachedAccesses(handler);
         }
 
         // Removes the bus subscriptions, for memory and for I/O, if there are any.
@@ -3865,6 +3869,8 @@ namespace RetroCore.Debugger.Dap.Server
             }
             _watchedBus = null;
             _busHandler = null;
+            _cacheWatchedCpu?.WatchCachedAccesses(null);
+            _cacheWatchedCpu = null;
         }
 
         // Has the debugged CPU report the program's data accesses while at least one logical watchpoint

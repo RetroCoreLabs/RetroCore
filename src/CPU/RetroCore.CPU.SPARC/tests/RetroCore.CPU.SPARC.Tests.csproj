@@ -22,5 +22,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\..\..\eng\test-helpers\LogicalAccessNotes.cs" Link="Helpers\LogicalAccessNotes.cs" />
+    <Compile Include="..\..\..\eng\test-helpers\DebuggerNeedsCheck.cs" Link="Helpers\DebuggerNeedsCheck.cs" />
+    <Compile Include="..\..\..\eng\test-helpers\SparcCpuComparison.cs" Link="Helpers\SparcCpuComparison.cs" />
   </ItemGroup>
 </Project>

@@ -40,15 +40,19 @@ namespace RetroCore.Chips.Sun.Tests
             public readonly SuperSparcCaches Caches = new SuperSparcCaches();
             public readonly SuperSparcCachePath Path;
 
-            public Processor(bool remembers)
+            public Processor(bool remembers, bool tagsWritten = true)
             {
-                Walker.PhysicalReadUInt32 = pa => Memory[Word(pa)];
+                Walker.PhysicalReadUInt32 = ReadTable;
                 Walker.PhysicalWriteUInt32 = (pa, v) => Memory[Word(pa)] = v;
                 Mmu = new SuperSparcMmu(Walker, mbusMode: true);
                 Path = new SuperSparcCachePath(Mmu, Caches, Read, Write) { RemembersLines = remembers };
                 for (uint i = 0; i < (uint)Memory.Length; i++)
                 {
                     Memory[i] = 0xA000_0000u | i;
+                }
+                if (!tagsWritten)
+                {
+                    return;
                 }
                 Caches.FlashClearInstruction(0);
                 Caches.FlashClearInstruction(0x8000_0000u);
@@ -73,9 +77,28 @@ namespace RetroCore.Chips.Sun.Tests
                 }
             }
 
+            // Whether every other fetch asks for the window first, as generated code does.
+            public bool OpensWindow;
+
+            public long Opened;
+
+            private bool _openThisTime;
+
+            public bool WindowHolds(uint address, int supervisor)
+            {
+                InstructionWindow window = Path.FetchWindow;
+                return window.Keys[(address >> 5) % InstructionWindow.BlocksPerPage] == InstructionWindow.Key(address, (uint)supervisor);
+            }
+
             // A fetch as the CPU makes it: from the window, or else through the path.
             public uint Fetch(uint address, int supervisor)
             {
+                _openThisTime = !_openThisTime;
+                if (OpensWindow && _openThisTime && !WindowHolds(address, supervisor) && Path.TryOpenFetchWindow(address, 0x08 + supervisor))
+                {
+                    Opened++;
+                    Assert.That(WindowHolds(address, supervisor), Is.True, "the window was opened");
+                }
                 if (Path.FetchWindow.TryFetch(address, (uint)supervisor, out uint instruction))
                 {
                     return instruction;
@@ -108,6 +131,18 @@ namespace RetroCore.Chips.Sun.Tests
             {
                 uint level3 = PageTables + (context * 0x4000) + 0x800 + ((page >> 8) * 0x100);
                 Memory[(level3 >> 2) + (page & 63)] = (frame << 8) | 0x80u | (3u << 2) | 2u;
+            }
+
+            // The words of the page tables that went over the bus, and their addresses in order.
+            public long TableReads { get; private set; }
+
+            public ulong TableReadSum { get; private set; }
+
+            private uint ReadTable(uint pa)
+            {
+                TableReads++;
+                TableReadSum = (TableReadSum ^ pa) * 0x0000_0100_0000_01B3UL;    // the 64-bit FNV prime
+                return Memory[Word(pa)];
             }
 
             private uint Word(uint pa) => (pa >> 2) & (uint)(Memory.Length - 1);
@@ -181,7 +216,7 @@ namespace RetroCore.Chips.Sun.Tests
         [TestCase(3)]
         public void RandomAccesses_GiveTheSameAnswersAndState_AsLookingEachOneUp(int seed)
         {
-            Processor remembering = new Processor(remembers: true);
+            Processor remembering = new Processor(remembers: true) { OpensWindow = true };
             Processor lookingUp = new Processor(remembers: false);
             remembering.BuildTables(new Random(seed));
             lookingUp.BuildTables(new Random(seed));
@@ -190,6 +225,7 @@ namespace RetroCore.Chips.Sun.Tests
             Both(remembering, lookingUp, 0, p => { p.Mmu.WriteRegister(0x000, CachesOn); return 0; });
 
             uint block = 0;
+            uint[] blocks = new uint[InstructionWindow.BlocksPerPage * 8];
             for (int step = 1; step <= 120_000; step++)
             {
                 // Mostly the block of the access before, or one of a few near it.
@@ -201,6 +237,7 @@ namespace RetroCore.Chips.Sun.Tests
                     block = (page << 12) | ((uint)random.Next(6) << 5);
                 }
                 Both(remembering, lookingUp, step, NextOperation(random, block));
+                CheckBlocksOfTheWindow(remembering, blocks, step);
                 if ((step & 15) == 0)
                 {
                     CompareState(remembering, lookingUp, step);
@@ -208,12 +245,154 @@ namespace RetroCore.Chips.Sun.Tests
             }
             Assert.That(remembering.Memory, Is.EqualTo(lookingUp.Memory));
             Assert.That(remembering.Path.FetchWindow.Fetches, Is.GreaterThan(3_000), "fetches from the window");
+            Assert.That(remembering.Opened, Is.GreaterThan(1_000), "windows opened for generated code");
             Assert.That(remembering.Path.DataWindow.Loads, Is.GreaterThan(3_000), "loads from the window");
             Assert.That(remembering.Path.DataWindow.Stores, Is.GreaterThan(1_000), "stores through the window");
             Assert.That(lookingUp.Path.FetchWindow.Fetches, Is.Zero);
             Assert.That(lookingUp.Path.DataWindow.Loads, Is.Zero);
             Assert.That(lookingUp.Path.DataWindow.Stores, Is.Zero);
             Assert.That(lookingUp.Walker.TlbHits, Is.GreaterThan(20_000), "the accesses hit often enough to be remembered");
+        }
+
+        /// <summary>
+        /// The same with a processor that asks its 64-entry TLB on every access, and keeps nothing beside it:
+        /// each access reads the same words of the page tables, in the same order, and gives up the same entries.
+        /// </summary>
+        /// <param name="seed">
+        /// The start of the random numbers.
+        /// </param>
+        /// <param name="segments">
+        /// Whether a segment now and then has one entry for all its 64 pages.
+        /// </param>
+        [Test]
+        public void RandomAccesses_WalkTheTables_AsWithOnlyThe64Entries([Values(1, 2, 3)] int seed, [Values] bool segments)
+        {
+            Processor remembering = new Processor(remembers: true);
+            Processor asking = new Processor(remembers: false);
+            asking.Walker.TlbEnabled = false;
+            remembering.BuildTables(new Random(seed));
+            asking.BuildTables(new Random(seed));
+            Random random = new Random(seed + 200);
+            Both(remembering, asking, 0, p => { p.Mmu.WriteRegister(0x100, ContextTable >> 4); return 0; });
+            Both(remembering, asking, 0, p => { p.Mmu.WriteRegister(0x000, CachesOn); return 0; });
+            uint block = 0;
+            for (int step = 1; step <= 120_000; step++)
+            {
+                if (random.Next(4) == 0)
+                {
+                    uint page = (uint)random.Next(random.Next(3) == 0 ? 64 : 6) | (random.Next(3) == 0 ? 0x100u : 0u);
+                    block = (page << 12) | ((uint)random.Next(6) << 5);
+                }
+                Both(remembering, asking, step, NextOperation(random, block));
+                if (segments && random.Next(400) == 0)
+                {
+                    // Segment 4 of context 0 comes and goes as one entry of 256 KB.
+                    uint entry = random.Next(2) == 0 ? (0x80u << 8) | 0x80u | (3u << 2) | 2u : ((PageTables + 0x900) >> 4) | 1u;
+                    Both(remembering, asking, step, p => p.Memory[((PageTables + 0x400) >> 2) + 4] = entry);
+                }
+                if (remembering.TableReads != asking.TableReads || remembering.TableReadSum != asking.TableReadSum)
+                {
+                    Assert.Fail($"step {step}: {remembering.TableReads} words of the tables read, with only the 64 entries {asking.TableReads}");
+                }
+                if ((step & 15) == 0)
+                {
+                    CompareTlb(remembering, asking, step);
+                }
+            }
+            Assert.That(remembering.Memory, Is.EqualTo(asking.Memory));
+            Assert.That(asking.TableReads, Is.GreaterThan(10_000));
+            Assert.That(remembering.Path.DataWindow.Loads, Is.GreaterThan(1_000), "loads from the window");
+            Assert.That(remembering.Path.FetchWindow.Fetches, Is.GreaterThan(1_000), "fetches from the window");
+        }
+
+        /// <summary>
+        /// 100 pages in turn, three times: more than the TLB holds, so the tables are read again.
+        /// </summary>
+        /// <param name="way">
+        /// What the CPU does with each page.
+        /// </param>
+        [Test]
+        public void AHundredPagesInTurn_WalkTheTablesAsOftenAs64EntriesNeed([Values] Way way)
+        {
+            Processor p = new Processor(remembers: true);
+            MapAllPages(p);
+            // Segment 1 too, so that no two of the 100 pages share a place in the 256 kept translations.
+            p.Memory[((PageTables + 0x400) >> 2) + 1] = ((PageTables + 0x900) >> 4) | 1u;
+            EntriesOfTheManual entries = new EntriesOfTheManual();
+            for (int round = 0; round < 3; round++)
+            {
+                long before = p.TableReads;
+                int walks = 0;
+                for (uint page = 0; page < 100; page++)
+                {
+                    uint address = (page << 12) | Used;
+                    // The second one is answered by what is remembered.
+                    for (int i = 0; i < 2; i++)
+                    {
+                        if (way == Way.Fetch) p.Fetch(address, 1);
+                        else if (way == Way.Load) p.Load(address, SupervisorData, 4);
+                        else p.Store(address, SupervisorData, 4, Stored);
+                    }
+                    if (!entries.Holds(page)) walks++;
+                }
+                Assert.That(walks, Is.GreaterThanOrEqualTo(100 - 64), $"round {round}: walks the 64 entries need");
+                Assert.That(p.TableReads - before, Is.EqualTo(walks * 4), $"round {round}: four words of the tables for each walk");
+            }
+        }
+
+        // The TLB of page 88, written down once more: which of 64 entries is given up. No page is locked.
+        private sealed class EntriesOfTheManual
+        {
+            private readonly long[] _page = new long[64];
+            private readonly bool[] _used = new bool[64];
+
+            public EntriesOfTheManual()
+            {
+                Array.Fill(_page, -1);
+            }
+
+            // An access to a page: whether an entry had it. It has one afterwards.
+            public bool Holds(uint page)
+            {
+                int entry = Array.IndexOf(_page, page);
+                bool held = entry >= 0;
+                if (!held)
+                {
+                    // "starting its selection from entry '0'": an invalid one, else the first not used.
+                    entry = Array.IndexOf(_page, -1L);
+                    if (entry < 0) entry = Array.IndexOf(_used, false);
+                    _page[entry] = page;
+                }
+                _used[entry] = true;
+                if (Array.IndexOf(_used, false) < 0)
+                {
+                    // "all used bits, except the last one to be set ... are cleared"
+                    Array.Clear(_used);
+                    _used[entry] = true;
+                }
+                return held;
+            }
+        }
+
+        // The CPU's generated code is made from the eight words a block had when the window was opened on
+        // it, and is used until the window closes there: until then no word of it may change.
+        private static void CheckBlocksOfTheWindow(Processor p, uint[] blocks, int step)
+        {
+            InstructionWindow window = p.Path.FetchWindow;
+            for (int place = 0; place < InstructionWindow.BlocksPerPage; place++)
+            {
+                if ((window.Keys[place] & 3) != 0) continue;          // closed
+                Span<uint> kept = blocks.AsSpan(place * 8, 8);
+                if (window.Translations[place] == window.NoTranslation)
+                {
+                    window.Translations[place] = window.NoTranslation + 1;
+                    window.Block(place).CopyTo(kept);
+                }
+                else if (!window.Block(place).SequenceEqual(kept))
+                {
+                    Assert.Fail($"step {step}: the words of place {place} changed while the window held them");
+                }
+            }
         }
 
         // When every entry of the TLB is marked used, all marks but the last go (page 88). A store to
@@ -365,6 +544,111 @@ namespace RetroCore.Chips.Sun.Tests
             }
             p.Store(0x20, SupervisorData, 4, 1);
             AssertReaches(p, way, 0x83);
+        }
+
+        // As above, but the last fetch went to the same line through another page: only that page is
+        // still remembered for the block, and the window must not go on holding the first one.
+        [Test]
+        public void AFetchThroughAnotherPageOfTheFrame_ClosesTheWindowOfTheFirst()
+        {
+            Processor p = WithARememberedLine(Way.Fetch);
+            // Both halves of the line are used, so another use of it does not end what is remembered.
+            p.Fetch(Used + 0x20, 1);
+            for (int i = 0; i < 3; i++) p.Fetch(Used, 1);
+            p.Fetch(0x8000 | Used, 1);           // page 8 is on frame 0x80 too
+            p.MapPage(0, 0, 0x83);
+            for (uint round = 0; round < 2; round++)
+            {
+                // Not page 8: a new translation of it would close the window at the block by itself.
+                for (uint page = 1; page < 64; page++)
+                {
+                    if (page != 8) p.Load((page << 12) | 0x800u, SupervisorData, 4);
+                }
+                p.Load(0x10_1800u, SupervisorData, 4);
+                p.Load(0x10_2800u, SupervisorData, 4);
+            }
+            p.Store(0x20, SupervisorData, 4, 1);
+            AssertReaches(p, Way.Fetch, 0x83);
+        }
+
+        [Test]
+        public void TheWindow_IsOpenBehindTheFetchThatFillsTheLine()
+        {
+            Processor p = new Processor(remembers: true);
+            MapAllPages(p);
+            p.Fetch(Used, 1);
+            p.Fetch(Used, 1);
+            Assert.That(p.WindowHolds(Used, 1), Is.True);
+        }
+
+        // The first look-up behind a change of the translations closes the window. When that is the one that opens
+        // the window for generated code, the next load must not close it again.
+        [Test]
+        public void TheWindow_OpenedBehindAnotherContext_StaysOpen()
+        {
+            Processor p = WithARememberedLine(Way.Fetch);
+            p.Mmu.WriteRegister(0x200, 1);
+            p.Mmu.WriteRegister(0x200, 0);
+            // The walk of a store brings the page back, and no fetch or load has been looked up yet.
+            p.Store(0x800, SupervisorData, 4, 1);
+            Assert.That(p.Path.TryOpenFetchWindow(Used, 0x09), Is.True);
+            p.Load(0x2800, SupervisorData, 4);
+            Assert.That(p.WindowHolds(Used, 1), Is.True);
+        }
+
+        // Generated code asks in the middle of a call, with instructions run that nobody has counted yet: the CPU's own
+        // fetch behind it has to be the one that stops the run.
+        [Test]
+        public void ATagNothingHasSet_StopsTheRunAtTheFetch_NotWhenTheWindowIsAskedFor()
+        {
+            Processor p = new Processor(remembers: true, tagsWritten: false);
+            MapAllPages(p);
+            p.Mmu.WriteRegister(0x000, CachesOn & ~DataCache);
+            p.Load(Used, SupervisorData, 4);     // past the data cache; the page is held from now on
+            Assert.That(p.Path.TryOpenFetchWindow(Used, 0x09), Is.False);
+            Assert.Throws<NotSupportedException>(() => p.Fetch(Used, 1));
+        }
+
+        /// <summary>
+        /// What the instruction cache cannot answer by itself is left to the CPU's own fetch, and nothing goes over
+        /// the bus for it.
+        /// </summary>
+        /// <param name="why">
+        /// Why the cache cannot answer.
+        /// </param>
+        [TestCase("the line is not in the cache")]
+        [TestCase("the cache is off")]
+        [TestCase("the MMU is off")]
+        [TestCase("boot mode")]
+        [TestCase("the translation is not held")]
+        [TestCase("the page may not be fetched from")]
+        [TestCase("the page is not cacheable")]
+        public void TheWindow_IsNotOpened_When(string why)
+        {
+            const uint BootMode = 1u << 13;
+            Processor p = new Processor(remembers: true);
+            MapAllPages(p);
+            uint entry = (PageTables + 0x800) >> 2;
+            if (why == "the page may not be fetched from") p.Memory[entry] = (0x80u << 8) | 0x80u | 2u;       // ACC 0: read only
+            if (why == "the page is not cacheable") p.Memory[entry] = (0x80u << 8) | (3u << 2) | 2u;
+            // Page 8 is on frame 0x80 too: through it the line comes into the cache whatever the entry of page 0 says.
+            if (why != "the line is not in the cache") p.Fetch(0x8000 | Used, 1);
+            p.Load(Used, SupervisorData, 4);
+            switch (why)
+            {
+                case "the cache is off": p.Mmu.WriteRegister(0x000, CachesOn & ~InstructionCache); break;
+                case "the MMU is off": p.Mmu.WriteRegister(0x000, CachesOn & ~Enable); break;
+                case "boot mode": p.Mmu.WriteRegister(0x000, CachesOn | BootMode); break;
+                case "the translation is not held": p.Mmu.Demap(0); break;
+                default: break;
+            }
+            long tables = p.TableReads;
+            long hits = p.Walker.TlbHits;
+            long fetches = p.Path.FetchWindow.Fetches;
+            Assert.That(p.Path.TryOpenFetchWindow(Used, 0x09), Is.False);
+            Assert.That(p.TableReads, Is.EqualTo(tables), "words of the page tables read");
+            Assert.That(p.Walker.TlbHits, Is.EqualTo(hits), "hits counted");
+            Assert.That(p.Path.FetchWindow.Fetches, Is.EqualTo(fetches));
         }
 
         [Test]
@@ -628,7 +912,7 @@ namespace RetroCore.Chips.Sun.Tests
                 return p => p.Store(address, 0x0A + user, size, value);
             }
             uint line = (uint)random.Next(4) << 26;
-            switch (random.Next(19))
+            switch (random.Next(20))
             {
                 case 0:
                     return p => { p.Mmu.WriteRegister(0x200, value & 1); return 0; };
@@ -682,6 +966,8 @@ namespace RetroCore.Chips.Sun.Tests
                     };
                 case 16:
                     return p => p.Path.TrySnoopDvmaRead(0x8_0000u | (address & 0x7FFCu), 0, out uint v) ? v : 0u;
+                case 18:
+                    return p => { p.Caches.WriteInstructionData(line | (address & 0xFFCu), value); return 0; };
                 case 17:
                     return p => { p.Path.UpdateByteForDebugger(0x8_0000u | (address & 0x7FFFu), 0, (byte)value); return 0; };
                 default:
@@ -726,6 +1012,13 @@ namespace RetroCore.Chips.Sun.Tests
                     }
                 }
             }
+            CompareTlb(a, b, step);
+            Assert.That(a.Walker.TlbHits, Is.EqualTo(b.Walker.TlbHits), $"hits counted, step {step}");
+            Assert.That(a.Walker.TlbMisses, Is.EqualTo(b.Walker.TlbMisses), $"misses counted, step {step}");
+        }
+
+        private static void CompareTlb(Processor a, Processor b, int step)
+        {
             // The used marks have no diagnostic address; they show in which entry goes next.
             for (uint entry = 0; entry < 64; entry++)
             {
@@ -737,8 +1030,6 @@ namespace RetroCore.Chips.Sun.Tests
                     Same(x, y, "TLB", address, step);
                 }
             }
-            Assert.That(a.Walker.TlbHits, Is.EqualTo(b.Walker.TlbHits), $"hits counted, step {step}");
-            Assert.That(a.Walker.TlbMisses, Is.EqualTo(b.Walker.TlbMisses), $"misses counted, step {step}");
             Assert.That(a.Walker.FaultStatus, Is.EqualTo(b.Walker.FaultStatus), $"fault status, step {step}");
             Assert.That(a.Walker.FaultAddress, Is.EqualTo(b.Walker.FaultAddress), $"fault address, step {step}");
         }

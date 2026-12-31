@@ -37,9 +37,10 @@ namespace RetroCore.Machines.Sun4m.Tests
     public class Sun4mDebuggerTests
     {
         private const uint Nop = 0x0100_0000u;
-        private const uint StoreByte = 0xC028_0000;
         private const int MmuRegisters = 0x04;
         private const uint TlbReplacementControl = 0x1000;
+        private const uint AsyncFaultStatus = 0x1000_1000u;
+        private const int PhysicalMemory = 0x20;
 
         // ss4.bin's routine for a load by physical address: LDA [%l0] 0x20, %g4 (decoded from the
         // PROM). It reads the fault registers through this one instruction.
@@ -93,40 +94,104 @@ namespace RetroCore.Machines.Sun4m.Tests
         }
 
         /// <summary>
+        /// With parity checking on, the debugger writes into a word that would fail the check, whatever ran last. No
+        /// store was made, so nothing is checked.
+        /// </summary>
+        [Test]
+        public void ADebuggerWrite_IntoAWordWithNoParityYet_IsNotChecked([Values("ss5", "ss4", "lx", "classic")] string model)
+        {
+            const uint parityOnFirst = 1u << 12, parityOnSecond = 1u << 18;   // PE: Figure 4.10, and microSPARC-II page 89
+            MachineBase machine = MachineOfNops(model);
+            machine.Run(3);
+            ((SPARCCpu)machine.Cpu).State.AsiWrite!(0, MmuRegisters, 4, machine is Sun4mMicroSparcMachine ? parityOnFirst : parityOnSecond);
+
+            Assert.DoesNotThrow(() => machine.Cpu.WriteByteForDebugger(0x2001, 0xAB));
+
+            Assert.That(machine.Cpu.ReadByteForDebugger(0x2001), Is.EqualTo(0xAB));
+        }
+
+        /// <summary>
+        /// The debugger's write to an address where no chip answers, or where the chip refuses a byte, is lost. The
+        /// machine runs on as if nobody had written: no exception, no fault status and no interrupt.
+        /// </summary>
+        [TestCase("ss5", 0x3000_0000u)]    // SBus slot 0, empty
+        [TestCase("ss5", 0x7200_0000u)]    // slot 4, in the address map of the SLAVIO and not answered
+        [TestCase("ss5", 0x5000_0000u)]    // SBus slot 2
+        [TestCase("ss5", 0x7840_0000u)]    // the DMA2, whose registers take no byte
+        [TestCase("ss4", 0x3000_0000u)]
+        [TestCase("lx", 0x3000_0000u)]
+        [TestCase("lx", 0x7840_0000u)]
+        [TestCase("lx", 0x7200_0000u)]
+        [TestCase("classic", 0x3000_0000u)]
+        [TestCase("ss10", 0xE000_0000u)]
+        [TestCase("ss20", 0xE000_0000u)]
+        public void ADebuggerWrite_NobodyAnswers_IsLost_AndTheMachineRunsOn(string model, uint address)
+        {
+            string without = RunOn(null), with = RunOn(address);
+            Assert.That(with, Is.EqualTo(without));
+
+            string RunOn(uint? write)
+            {
+                MachineBase machine = MachineOfNops(model);
+                SPARCCpu cpu = (SPARCCpu)machine.Cpu;
+                machine.Run(3);
+                if (write != null) Assert.DoesNotThrow(() => cpu.WriteByteForDebugger(write.Value, 0xAB));
+                machine.Run(20);
+                // The microSPARC keeps a store the bus failed in its asynchronous fault status register (Table 10.1).
+                uint kept = machine is Sun4mMachine ? 0 : cpu.State.AsiRead!(AsyncFaultStatus, PhysicalMemory, 4);
+                return $"PC {cpu.State.PC:X8} fault {kept:X8} interrupt level {cpu.PendingInterruptLevel} clock {machine.DeviceScheduler!.CurrentTick}";
+            }
+        }
+
+        /// <summary>
+        /// The same on the SPARCstation 10 and 20 in the SBus space, which only a page of the MMU leads to.
+        /// </summary>
+        [Test]
+        public void ADebuggerWrite_ThatTheSbusRefuses_IsLost(
+            [Values("ss10", "ss20")] string model,
+            [Values(0xEF0400u /* the DMA2, whose registers take no byte */, 0xE50000u /* nothing there */)] uint page)
+        {
+            const uint logical = 0x0104_2000;
+            MachineBase machine = MachineOfNops(model);
+            WriteWord(machine, 0x1000, 0x0000_0201u);
+            WriteWord(machine, 0x2004, 0x0000_0301u);
+            WriteWord(machine, 0x3004, 0x0000_0401u);
+            WriteWord(machine, 0x4008, (page << 8) | 0x0Eu);
+            SetMmu(machine, contextTable: 0x100, faultStatus: 0, faultAddress: 0);
+            machine.Run(3);
+
+            Assert.DoesNotThrow(() => machine.Cpu.WriteByteForDebugger(logical, 0xAB));
+        }
+
+        /// <summary>
         /// The CPU sees the debugger's byte in data and in an instruction its caches already hold.
         /// </summary>
         [Test]
         public void ADebuggerWrite_ReachesTheLinesInTheCaches(
             [Values("ss5", "ss4", "lx", "classic", "ss10", "ss20")] string model, [Values] bool watched)
         {
-            const uint contextTable = 0x0010_1000;
-            const uint cacheablePage = 0x8E;           // C, ACC 3 (all rights), a page: SPARC V8, Figure H-8
-            const uint cachesAndMmuOn = 0x0301;        // IE, DE and E, the same bits on all three processors
-            MachineBase machine = MachineOfNops(model);
+            MachineBase machine = MachineWithCachesOn(model);
             SPARCCpu cpu = (SPARCCpu)machine.Cpu;
-            cpu.State.IR = 0xC020_0000u;   // a word store: the SPARCstation 5's memory takes the size from it
-            WriteWord(machine, contextTable, 0x0001_0201u);
-            WriteWord(machine, 0x0010_2000, 0x0001_0301u);
-            WriteWord(machine, 0x0010_3000, 0x0001_0401u);
-            WriteWord(machine, 0x0010_4000, cacheablePage);
             for (int i = 0; i < SunCachedLoop.Words.Length; i++) WriteWord(machine, 4 * (uint)i, SunCachedLoop.Words[i]);
-            if (model is "ss10" or "ss20")
-            {
-                // Tags, use bits and lock bits are undefined until a flash clear (Viking manual 4.7.6.1, 4.8.6.1).
-                foreach (uint type in new uint[] { 0, 0x8000_0000u })
-                {
-                    cpu.State.AsiWrite!(type, 0x36, 4, 0);
-                    cpu.State.AsiWrite!(type, 0x37, 4, 0);
-                }
-            }
-            if (model is "ss5" or "ss4")
-            {
-                cpu.State.AsiWrite!(0x1000, 0x04, 4, 63u << 7);   // TRCR, WP 63: its reset value is not given (page 89)
-            }
-            cpu.State.AsiWrite!(0x100, 0x04, 4, contextTable >> 4);
-            cpu.State.AsiWrite!(0, 0x04, 4, cachesAndMmuOn);
 
             SunCachedLoop.SeesDebuggerWrites(machine, cpu, watched);
+        }
+
+        /// <summary>
+        /// A data breakpoint on a physical address stops at a load or store the data cache answers, and the bus tells
+        /// of no more than without it.
+        /// </summary>
+        [TestCase("ss5")]
+        [TestCase("ss4")]
+        [TestCase("lx")]
+        [TestCase("classic")]
+        [TestCase("ss10")]
+        [TestCase("ss20")]
+        public void APhysicalDataBreakpoint_StopsAtWhatTheCacheAnswers(string model)
+        {
+            MachineBase machine = MachineWithCachesOn(model);
+            // The page is VA 0 on PA 0, cacheable.
+            DataBreakpointFormsCheck.Run(machine, machine.Cpu, AccessLoop.ForSparc(0x100, 0x800));
         }
 
         [TestCase("ss5")]
@@ -201,9 +266,6 @@ namespace RetroCore.Machines.Sun4m.Tests
             const uint logical = 0x0104_2000, sameMemory = 0x0104_3000;
             MachineBase machine = MachineOfNops(model);
             SPARCCpu cpu = (SPARCCpu)machine.Cpu;
-            // The memory of the SPARCstation 4 and 5 takes the size of a store from the instruction that does it: here
-            // a store of one byte, as the debugger's writes are.
-            cpu.State.IR = StoreByte;
             WriteWord(machine, 0x1000, 0x0000_0201u);
             WriteWord(machine, 0x2004, 0x0000_0301u);
             WriteWord(machine, 0x3004, 0x0000_0401u);
@@ -234,7 +296,6 @@ namespace RetroCore.Machines.Sun4m.Tests
             // The page behind them shows the auxiliary register 1 of the SLAVIO: PA[35:12] stands in bits 31:8.
             const uint chip = 0x0104_4000;
             uint auxiliary = machine is Sun4mMachine ? 0xF180_0000u : 0x7180_0000u;
-            cpu.State.IR = StoreByte;
             WriteWord(machine, 0x4010, (machine is Sun4mMachine ? 0xF000_0000u : 0) | ((auxiliary >> 12) << 8) | 0x0Eu);
             AccessLoop loop = AccessLoop.ForSparc(logical, logical + 0x100, chip);
             Func<uint, uint> toPhysical = address => address < sameMemory ? address - logical + 0x5000 : address - chip + auxiliary;
@@ -308,6 +369,82 @@ namespace RetroCore.Machines.Sun4m.Tests
                 "ss10" or "ss20" => new Sun4mMachine(model, prom),
                 _ => throw new ArgumentException(model),
             };
+        }
+
+        /// <summary>
+        /// What the cache answers is told to the one who asked for it and not on the bus, and nothing is told twice.
+        /// </summary>
+        [TestCase("ss5", 1, 1)]
+        [TestCase("ss4", 1, 1)]
+        // The one line comes in with the first load, or on these two with the first store.
+        [TestCase("ss10", 0, 1)]
+        [TestCase("ss20", 0, 1)]
+        public void WhatTheCacheAnswers_IsNotToldOnTheBus(string model, int storesOnTheBusEachRound, int loadsOnTheBus)
+        {
+            const uint data = 0x800;
+            const int rounds = 100;
+            List<string> without = new List<string>();
+            List<string> with = new List<string>();
+            int storesOnTheBus = 0, loads = 0, stores = 0;
+            foreach (bool watched in new[] { false, true })
+            {
+                MachineBase machine = MachineWithCachesOn(model);
+                // SETHI 0,%g1 ; ST %g0,[%g1+data] ; LD [%g1+data],%g3 ; BA,A back.
+                uint[] program = { 0x0300_0000u, 0xC020_6000u | data, 0xC600_6000u | data, 0x30BF_FFFDu };
+                for (int i = 0; i < program.Length; i++) WriteWord(machine, 0x100 + (4 * (uint)i), program[i]);
+                Assert.That(machine.Cpu.TryGotoAddress(0x100, out _), Is.True);
+                List<string> told = watched ? with : without;
+                machine.Bus.MemoryAccessed += (address, space, value, write, _, _) =>
+                {
+                    told.Add($"{address:X}/{space}={value:X2} {write}");
+                    if (watched && write && address == data) storesOnTheBus++;
+                };
+                if (watched)
+                {
+                    machine.Cpu.WatchCachedAccesses((address, _, _, write, _, _) =>
+                    {
+                        if (address != data) return;
+                        if (write) stores++;
+                        else loads++;
+                    });
+                }
+                // The skipped instruction behind BA,A takes its place in the count too.
+                machine.Run(rounds * (program.Length + 1));
+            }
+            Assert.That(with, Is.EqualTo(without), "on the bus");
+            Assert.That(storesOnTheBus, Is.EqualTo(rounds * storesOnTheBusEachRound));
+            Assert.That(stores, Is.EqualTo(rounds - storesOnTheBus));
+            Assert.That(loads, Is.InRange(rounds - loadsOnTheBus, rounds));
+        }
+
+        // VA 0 to 0xFFF is memory at PA 0, cacheable, with the MMU and both caches on.
+        private static MachineBase MachineWithCachesOn(string model)
+        {
+            const uint contextTable = 0x0010_1000;
+            const uint cacheablePage = 0x8E;           // C, ACC 3 (all rights), a page: SPARC V8, Figure H-8
+            const uint cachesAndMmuOn = 0x0301;        // IE, DE and E, the same bits on all three processors
+            MachineBase machine = MachineOfNops(model);
+            SPARCCpu cpu = (SPARCCpu)machine.Cpu;
+            WriteWord(machine, contextTable, 0x0001_0201u);
+            WriteWord(machine, 0x0010_2000, 0x0001_0301u);
+            WriteWord(machine, 0x0010_3000, 0x0001_0401u);
+            WriteWord(machine, 0x0010_4000, cacheablePage);
+            if (model is "ss10" or "ss20")
+            {
+                // Tags, use bits and lock bits are undefined until a flash clear (Viking manual 4.7.6.1, 4.8.6.1).
+                foreach (uint type in new uint[] { 0, 0x8000_0000u })
+                {
+                    cpu.State.AsiWrite!(type, 0x36, 4, 0);
+                    cpu.State.AsiWrite!(type, 0x37, 4, 0);
+                }
+            }
+            if (model is "ss5" or "ss4")
+            {
+                cpu.State.AsiWrite!(0x1000, 0x04, 4, 63u << 7);   // TRCR, WP 63: its reset value is not given (page 89)
+            }
+            cpu.State.AsiWrite!(0x100, 0x04, 4, contextTable >> 4);
+            cpu.State.AsiWrite!(0, 0x04, 4, cachesAndMmuOn);
+            return machine;
         }
 
         // Sets the MMU registers without a guest store; the MMU is on.
