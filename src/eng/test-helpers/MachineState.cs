@@ -45,7 +45,7 @@ namespace RetroCore.Testing
             "<LastUpdateTime>k__BackingField", "_rmsSampleCount", "_rmsAccumulator", "_peakLevel", "<RmsLevel>k__BackingField",
             "_tempVisualizationBuffer", "_visualizationBuffers",
             // What the debugger keeps in the processor: its watches, its last stop, the addresses seen while it is there.
-            "_breakpointStopPc", "_pcHistory", "_pcHistorySlot", "_nextRegisterWatchId", "_registerWatches", "_lastRegisterWatchHits", "_contextKinds",
+            "_breakpointStopPc", "<Recent>k__BackingField", "_nextRegisterWatchId", "_registerWatches", "_lastRegisterWatchHits", "_contextKinds",
             // The x86 marks here for the debugger which entries were used last, beside the bits of the processor itself.
             "_tlb486Lru",
             // Counted for the user, and not the same when code runs in other blocks.
