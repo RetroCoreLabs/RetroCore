@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using RetroCore.Abstractions.Bus;
 using RetroCore.Abstractions.Chips;
 
 namespace RetroCore.SystemBus.Tests
@@ -25,6 +26,8 @@ namespace RetroCore.SystemBus.Tests
         public UnmappedSizedAccessCallback? UnmappedSized;
         public AccessAdmissionCallback? Admission;
         public WrongWidthAccessCallback? WrongWidth;
+        public IOPortLogHandler? Traced;
+        public bool IsTraced;
 
         // The bytes of the value stand in the order of the byte order.
         public uint Read(uint address, int width)
@@ -48,6 +51,16 @@ namespace RetroCore.SystemBus.Tests
                 if (address >= range.StartAddress && address <= range.EndAddress) return range.Read(address);
             }
             return DeviceAt(address)?.PeekByte(address) ?? Default;
+        }
+
+        // What a listener is told answers an address.
+        public string NameAt(uint address, bool isWrite)
+        {
+            foreach (FastMemoryRange range in Ranges)
+            {
+                if (address >= range.StartAddress && address <= range.EndAddress) return isWrite && range.IsReadOnly ? "rom-dropped" : "ram";
+            }
+            return "mapper";
         }
 
         private uint Value(byte[] bytes)
@@ -154,7 +167,9 @@ namespace RetroCore.SystemBus.Tests
                 RuleChip? device = DeviceAt(address + i);
                 if (device != null && isWrite) device.WriteByte(address + i, bytes[i]);
                 else if (device != null) bytes[i] = device.ReadByte(address + i);
-                else
+                // The trace hears a write also when no device took it.
+                if (IsTraced && (isWrite || device != null)) Traced?.Invoke(address + i, bytes[i], isWrite);
+                if (device == null)
                 {
                     if (!isWrite) bytes[i] = Default;
                     if (UnmappedSized != null) UnmappedSized(address + i, 0, 1, !isWrite);
@@ -163,9 +178,11 @@ namespace RetroCore.SystemBus.Tests
             }
         }
 
-        // The device gets the whole access when it answers every byte of it.
+        // The device gets the whole access when it answers every byte of it. The trace wants every byte by itself.
         private bool MoveAtOneDevice(uint address, byte[] bytes, bool isWrite)
         {
+            // An access that runs over the end of the address space goes byte by byte too.
+            if (IsTraced || address + (uint)bytes.Length - 1 < address) return false;
             RuleChip? device = DeviceAt(address);
             for (uint i = 1; i < bytes.Length; i++)
             {
