@@ -438,8 +438,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     return 0;
 
                 case AselXdMistat:
-                    // The micro status register of the trap board. One word reads it, 012164B, and it tests bit 15, the TSB flag. The other bits (index,
-                    // sign and zero of the last result on 5109 sheet 6) read 0 here; no word looks at them.
+                    // The micro status register of the trap board. One word reads it, 012164B, and it tests bit 15, the TSB flag. The other bits (the
+                    // status of the last word, 23B and 24D on 5019 sheet 3) read 0 here; no word looks at them.
                     return _regs.TsbFlag ? 1u << 15 : 0u;
 
                 // ----- Milestone 6: the MM status sources are REAL -----
@@ -805,7 +805,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     _regs.Dmm.McntrWrite(value);
                     return;
                 case DselTsbInd:    // D,TSBIND 1506B - the TSB flag of the trap board
-                    _cpu.Trap.WriteTsbFlag(value);
+                    _cpu.Trap.SetTsbFlag();
                     return;
                 case DselIcon1:     // D,ICON1 1423B - channel status scrub (unlock; milestone 9)
                     _regs.Imm.Con1Write(value);

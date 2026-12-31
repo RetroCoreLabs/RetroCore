@@ -122,6 +122,29 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
+        /// A data failure is one more input of the trap gate (16B into 23G, 5019 sheet 5). While another condition of that gate is still on after
+        /// D,TRAPCLR there is no edge, so it does not trap. The ND-500/2 has a way past the gate for it (SETDF, 5109 sheet 5).
+        /// </summary>
+        [Test]
+        public void ADataFailure_BehindAConditionThatStaysOn()
+        {
+            long raisedTick = 0;
+            long count = 0;
+            Run(cpu => cpu.Regs.S2 |= (uint)S2TrapStatus.IllegalInstructionCode, cpu =>
+            {
+                if (raisedTick == 0 && cpu.ExecCount[TrapWriterClears] != 0)
+                {
+                    raisedTick = cpu.TickCount;
+                    cpu.Regs.S2 |= (uint)S2TrapStatus.DataFailure;
+                }
+
+                count = cpu.ExecCount[TrapEntry];
+                return raisedTick != 0 && cpu.TickCount > raisedTick + 3;
+            });
+            Assert.That((raisedTick != 0, count), Is.EqualTo((true, 1L)));
+        }
+
+        /// <summary>
         /// D,TRAPCLR clears the two failures (15G and 10H). The errors of codes and of the processor stay until D,S2 (18H and 28H), and the
         /// outside requests are lines from the ND-100 (5C, sheet 6).
         /// </summary>

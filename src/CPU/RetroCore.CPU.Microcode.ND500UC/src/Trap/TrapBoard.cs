@@ -103,16 +103,15 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <returns>True when the trap entry is the next word.</returns>
         internal bool Sample()
         {
-            // The trap gate (12F) clocks the flip-flop of the trap (12E), and that flip-flop takes nothing while the latch LTRAP is on. So a
-            // condition that is on already does not trap again, and what comes while a trap is latched is lost for the gate. A data
-            // failure goes to the latch directly (SETDF into 11E), whatever else is on. The trap switches nothing off:
-            // the trap system stays on, and D,TRAPCLR takes the latch away.
+            // The trap gate (23G, 5019 sheet 5) clocks the flip-flop of the trap (16H), and that flip-flop takes nothing while the latch LTRAP
+            // (14H) is on. So a condition that is on already does not trap again, and what comes while a trap is latched is lost. A data failure
+            // is one more input of that gate; only the ND-500/2 has a way for it straight to the latch (SETDF, 5109 sheet 5). The trap switches
+            // nothing off: the trap system stays on, and D,TRAPCLR takes the latch away.
             uint now = _regs.TrapOnOff != 0 ? _regs.S2 & TrapsAtOnce : 0;
             uint before = _regs.TrapGateBefore;
             _regs.TrapGateBefore = now;
-            bool failure = (now & ~before & (uint)S2TrapStatus.DataFailure) != 0;
             bool gate = now != 0 ? before == 0 : _regs.TrapOnOff != 0 && TrapAtSample();
-            if (!_regs.TrapLatched && (failure || gate))
+            if (!_regs.TrapLatched && gate)
             {
                 LatchTrapInformation(now);
                 _prefetch.Board.Trapped();
@@ -127,14 +126,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
-        /// D,TSBIND (TFCLK): sets the TSB flag. The microprogram does it in one place, with a 1 (012155B).
+        /// D,TSBIND (TFCK): sets the TSB flag. The strobe goes to the preset input of the flip-flop (18H, 5019 sheet 6), so the value on the bus
+        /// does not count. The microprogram does it in one place (012155B).
         /// </summary>
-        /// <param name="value">
-        /// The value on the bus. The guide says "set and reset"; that a 0 resets it is INFERRED, no word sends one.
-        /// </param>
-        internal void WriteTsbFlag(uint value)
+        internal void SetTsbFlag()
         {
-            _regs.TsbFlag = (value & 1) != 0;
+            _regs.TsbFlag = true;
         }
 
         /// <summary>
@@ -259,6 +256,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </param>
         internal void WriteStatus1(uint value)
         {
+            if ((value & (uint)S1Status.ProcessSwitchDisable) == 0)
+            {
+                EndSwitchCount();
+            }
+
             _regs.S1 = (_regs.S1 & HardwareStatus1) | (value & ~HardwareStatus1);
         }
 
@@ -434,16 +436,31 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
-        /// A microcycle with the process switch disabled. After 256 of them comes the time-out, and a condition that traps at once gives the
-        /// error (2D, 2E and 20E, 5109 sheet 6).
+        /// The time-out of the disabled process switch. The gate 11H (5019 sheet 6) has the last bit of the counter, on from cycle 128 to 255, and
+        /// the disable bit. The time-out (29G) is set when that gate goes off. In a long sequence that is cycle 256. The gate also goes off
+        /// when the disable bit or the counter is cleared from cycle 128 on, and that sets the time-out as well. The ND-500/2 has the same circuit
+        /// (20D and 20E, 5109 sheet 6).
         /// </summary>
-        internal void CountDisabledSwitch()
+        private void EndSwitchCount()
         {
-            _regs.SwitchOffCycles++;
-            if (_regs.SwitchOffCycles == 0)
+            if ((_regs.S1 & (uint)S1Status.ProcessSwitchDisable) != 0 && _regs.SwitchOffCycles >= 128)
             {
                 _regs.S1 |= (uint)S1Status.DisableProcessSwitchTimeout;
             }
+        }
+
+        /// <summary>
+        /// A microcycle with the process switch disabled. After 256 of them comes the time-out, and a condition that traps at once gives the
+        /// error (10H and 29G, 5019 sheet 6).
+        /// </summary>
+        internal void CountDisabledSwitch()
+        {
+            if (_regs.SwitchOffCycles == byte.MaxValue)
+            {
+                EndSwitchCount();
+            }
+
+            _regs.SwitchOffCycles++;
 
             if ((_regs.S2 & TrapsAtOnce) != 0)
             {
@@ -511,6 +528,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             ClearAddressWait();
             _regs.ProgramAtZero = false;
             ShowAddressZero();
+            EndSwitchCount();
             _regs.SwitchOffCycles = 0;
             _regs.TrapLatched = false;
             _regs.S2 &= ~ClearedByTrapClear;

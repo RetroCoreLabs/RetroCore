@@ -41,7 +41,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             _trapped = false;
             _status = 0;
             _cyclesDisabled = 0;
-            byte[] all = new byte[0x20];
+            byte[] all = new byte[Math.Max(0x20, code.Length + 8)];
             for (int i = 0; i < all.Length; i += 2)
             {
                 all[i] = 0x0E;                              // W3 := 5
@@ -284,6 +284,37 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         {
             Run([0xFE, 0x00, 0x0C, 0x07, 0xFE, 0x01, 0xC0, 0xFA], 0, 0, 0, instructions: 800);
             Assert.That((_trapped, _cyclesDisabled > 256), Is.EqualTo((false, true)));
+        }
+
+        /// <summary>
+        /// SOLO, a number of W1 := 7, and TUTTI. The time-out is set when the last bit of the counter AND the disable bit goes off (11H and 29G, 5019
+        /// sheet 6; 20D and 20E, 5109 sheet 6). So a TUTTI from cycle 128 on gives it too, and one before that does not.
+        /// </summary>
+        /// <param name="moves">
+        /// The number of moves.
+        /// </param>
+        /// <param name="traps">
+        /// The time-out comes.
+        /// </param>
+        [TestCase(20, false)]
+        [TestCase(110, false)]
+        [TestCase(140, true)]
+        [TestCase(230, true)]
+        public void EnableAfterManyCycles(int moves, bool traps)
+        {
+            byte[] code = new byte[2 * moves + 4];
+            code[0] = 0xFE;                                 // SOLO
+            for (int i = 1; i <= moves; i++)
+            {
+                code[2 * i] = 0x0C;
+                code[2 * i + 1] = 0x07;
+            }
+
+            code[^2] = 0xFE;
+            code[^1] = 0x01;                                // TUTTI
+            Run(code, 0, 0, 0, instructions: moves + 3);
+            Assert.That(_cyclesDisabled >= 128, Is.EqualTo(traps), "the cycles of this program: " + _cyclesDisabled);
+            Assert.That((_trapped, _status & (TimeOut | SwitchError | Disabled)), Is.EqualTo((traps, traps ? TimeOut : 0u)));
         }
 
         /// <summary>

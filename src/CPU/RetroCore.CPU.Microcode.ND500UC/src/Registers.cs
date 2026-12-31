@@ -65,9 +65,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// Mask of all S1 DATA-status bits (Z=5, C=6, S=7, O=9, IVO=11, DZ=12,
         /// FU=13, FO=14, BO=15 - ND-05.009.4 §6.5.1 table 7). ST,SAVA rewrites
         /// this group ("all data status bits not mentioned are reset").
+        /// Bit 10 (INR, "inexact result", which the manuals call not used) is in the same register (26D, 5019 sheet 3) and has the same clock.
         /// </summary>
         public const uint S1DataStatusMask =
-            S1Zero | S1Carry | S1Sign | S1Overflow | (1u << 11) | (1u << 12) | (1u << 13) | (1u << 14) | (1u << 15);
+            S1Zero | S1Carry | S1Sign | S1Overflow | (1u << 10) | (1u << 11) | (1u << 12) | (1u << 13) | (1u << 14) | (1u << 15);
 
         /// <summary>
         /// Register file, most significant halves AM#0-37 (octal indexing in the
@@ -610,7 +611,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public bool FetchedAtZero;
 
         /// <summary>
-        /// The microcycles with the process switch disabled since the last D,TRAPCLR (2D and 2E, 5109 sheet 6).
+        /// The microcycles with the process switch disabled since the last D,TRAPCLR (10H, 5019 sheet 6).
         /// </summary>
         public byte SwitchOffCycles;
 
