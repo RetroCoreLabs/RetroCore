@@ -99,24 +99,28 @@
          0.1.0-alpha.9, and 0.1.0-alpha.11 (RetroIO tag at commit bb18bbfe) since the Amiga code
          came in the same day, which needs more than alpha.9 has; 0.1.0-alpha.12 (RetroIO commit
          663b878c) for Display3270.LocalAttachment; 0.1.0-alpha.15 (RetroIO commit 77f01843) for
-         G64Image, the .g64 disks of the Commodore drives. To move:
+         G64Image, the .g64 disks of the Commodore drives; 0.1.0-alpha.18 (RetroIO commit
+         4ccb5324), the first RetroIO version on nuget.org, in which six packages have new names:
+         RetroIO.Storage.Local is RetroIO.Storage.Formats, RetroIO.Hdlc is RetroIO.Protocols.Hdlc
+         (namespace RetroIO.Protocols.Hdlc, before RetroIO.Link.Hdlc), and RetroIO.Link,
+         RetroIO.Lapb, RetroIO.Sdlc and RetroIO.X25 are under RetroIO.Protocols too. To move:
          tag RetroIO, wait for its publish run, change the version here and in the five
          VersionOverride lines of the S/370 device projects and the IBM 3705 tests. -->
-    <PackageVersion Include="RetroIO.Storage.Core" Version="0.1.0-alpha.15" />
-    <PackageVersion Include="RetroIO.Storage.Local" Version="0.1.0-alpha.15" />
+    <PackageVersion Include="RetroIO.Storage.Core" Version="0.1.0-alpha.18" />
+    <PackageVersion Include="RetroIO.Storage.Formats" Version="0.1.0-alpha.18" />
     <!-- The Norsk Data (SINTRAN) file system, read by the disk.dir and disk.get commands. -->
-    <PackageVersion Include="RetroIO.Storage.Ndfs" Version="0.1.0-alpha.15" />
+    <PackageVersion Include="RetroIO.Storage.Ndfs" Version="0.1.0-alpha.18" />
     <!-- RetroIO's SLIP line protocol, used by RetroCore.Network.DialUp (the emulated ISP of
          Nuget/TODO.md item 18). Same local folder and floating version as above. -->
-    <PackageVersion Include="RetroIO.Protocols.Slip" Version="0.1.0-alpha.15" />
+    <PackageVersion Include="RetroIO.Protocols.Slip" Version="0.1.0-alpha.18" />
     <!-- RetroIO's network packages: the host side of a network card (backends, links), the
          built-in NAT, and the real-adapter bridge through Npcap. Moved out of RetroCore
          2026-11-22. Same local folder and floating version as above. -->
-    <PackageVersion Include="RetroIO.Network.Ethernet" Version="0.1.0-alpha.15" />
-    <PackageVersion Include="RetroIO.Network.Nat" Version="0.1.0-alpha.15" />
-    <PackageVersion Include="RetroIO.Network.Pcap" Version="0.1.0-alpha.15" />
+    <PackageVersion Include="RetroIO.Network.Ethernet" Version="0.1.0-alpha.18" />
+    <PackageVersion Include="RetroIO.Network.Nat" Version="0.1.0-alpha.18" />
+    <PackageVersion Include="RetroIO.Network.Pcap" Version="0.1.0-alpha.18" />
     <!-- RetroIO's dial-up session (login, then SLIP), used by RetroCore.Network.DialUp. -->
-    <PackageVersion Include="RetroIO.Network.DialUp" Version="0.1.0-alpha.15" />
+    <PackageVersion Include="RetroIO.Network.DialUp" Version="0.1.0-alpha.18" />
     <!-- RetroFrame: the shared window frame, side menu, settings tab and themes of every Retro
          desktop app (house UI style guide). Used by the desktop app (RetroCore.Desktop),
          which gets AppFolders (the pointer file that names the data root, and the hidden logs
@@ -131,7 +135,9 @@
          From 2026-12-27: 0.1.0-alpha.1, published to GitHub Packages by RetroFrame's v* tag workflow
          from RetroFrame commit 2ddc868 (the source is commit 7813048 of 2026-12-25 plus the
          workflow files), so a build on GitHub can restore it. -->
-    <PackageVersion Include="RetroFrame.Avalonia" Version="0.1.0-alpha.1" />
+    <!-- 0.1.0-alpha.2 (RetroFrame commit 608718e, 2026-12-31): the first RetroFrame version on
+         nuget.org; both RetroFrame packages move together. -->
+    <PackageVersion Include="RetroFrame.Avalonia" Version="0.1.0-alpha.2" />
     <!-- RetroFrame.Storage: RetroFrame's folder code (AppFolders, house UI guide section 17) on its
          own, with no Avalonia in it. Split out of RetroFrame.Avalonia on 2026-12-04 so
          RetroCore.Hosting.Machines and retrocore-cli get the data root without pulling in a window
@@ -140,7 +146,7 @@
          (AppFolders.ForOneRun, for the retrocore-cli home option); that commit only adds to Storage, so
          RetroFrame.Avalonia 20261206125207 works with it, and the desktop app's window code stays
          on the build it was tested with. From 2026-12-27 both are 0.1.0-alpha.1 again (see above). -->
-    <PackageVersion Include="RetroFrame.Storage" Version="0.1.0-alpha.1" />
+    <PackageVersion Include="RetroFrame.Storage" Version="0.1.0-alpha.2" />
   </ItemGroup>
   <PropertyGroup>
     <!-- Central package management refuses a floating version (NU1011) unless this is on; the

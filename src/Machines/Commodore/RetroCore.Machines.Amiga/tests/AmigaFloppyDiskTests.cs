@@ -13,7 +13,7 @@ using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Machines.Amiga.Floppy;
 using RetroIO.Storage.Core;
-using RetroIO.Storage.Local.Images;
+using RetroIO.Storage.Formats.Images;
 
 namespace RetroCore.Machines.Amiga.Tests
 {

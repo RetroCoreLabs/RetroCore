@@ -15,7 +15,7 @@ using RetroCore.Hosting.Abstractions;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Storage;
 using NUnit.Framework;
-using RetroIO.Storage.Local;
+using RetroIO.Storage.Formats;
 
 namespace RetroCore.Commands.BuiltIn.Tests
 {

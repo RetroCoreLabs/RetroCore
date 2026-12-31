@@ -8,7 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Reads .g64 disk files for the real-ROM 1541 and 1571 (G64Disk). -->
-    <PackageReference Include="RetroIO.Storage.Local" />
+    <PackageReference Include="RetroIO.Storage.Formats" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

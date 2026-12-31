@@ -33,7 +33,7 @@ namespace RetroCore.Devices.S370.CommLines
     /// the same order as every other character. None of the manuals found prints the two block
     /// check bytes of an example message; the order follows from the division and the line bit
     /// order above, and a receiver that runs the same register over the block check finds zero.</para>
-    /// <para>The RetroIO.Hdlc frame check uses X16 + X12 + X5 + 1 with a start value of all ones; it
+    /// <para>The RetroIO.Protocols.Hdlc frame check uses X16 + X12 + X5 + 1 with a start value of all ones; it
     /// is another check and is not used here.</para>
     /// </remarks>
     public struct BscBlockCheck

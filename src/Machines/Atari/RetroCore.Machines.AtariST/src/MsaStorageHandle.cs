@@ -9,7 +9,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using RetroCore.Machines.Base.Storage;
-using RetroIO.Storage.Local.Images;
+using RetroIO.Storage.Formats.Images;
 using DiskImageFile = RetroCore.Machines.Base.Storage.DiskImageFile;
 
 namespace RetroCore.Machines.AtariST

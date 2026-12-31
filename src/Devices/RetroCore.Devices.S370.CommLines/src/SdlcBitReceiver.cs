@@ -6,7 +6,7 @@
 //
 
 using System;
-using RetroIO.Link.Hdlc;
+using RetroIO.Protocols.Hdlc;
 
 namespace RetroCore.Devices.S370.CommLines
 {

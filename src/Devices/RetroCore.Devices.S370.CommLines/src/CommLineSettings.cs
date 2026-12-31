@@ -21,7 +21,7 @@ namespace RetroCore.Devices.S370.CommLines
 
         /// <summary>
         /// A connection over TCP for an SDLC line: each frame the line carries goes as one HDLC frame,
-        /// byte-stuffed (RetroIO.Hdlc), as nd100x --hdlc and the HDLC gateway send them
+        /// byte-stuffed (RetroIO.Protocols.Hdlc), as nd100x --hdlc and the HDLC gateway send them
         /// (<see cref="HdlcFrameStation"/>).
         /// </summary>
         Hdlc,

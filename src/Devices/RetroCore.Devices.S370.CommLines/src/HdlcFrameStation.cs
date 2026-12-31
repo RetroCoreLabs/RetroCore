@@ -11,14 +11,14 @@ using System.Globalization;
 using System.IO;
 using System.Net.Sockets;
 using System.Threading;
-using RetroIO.Link.Hdlc;
+using RetroIO.Protocols.Hdlc;
 
 namespace RetroCore.Devices.S370.CommLines
 {
     /// <summary>
     /// The far end of an SDLC line over TCP as whole frames: what the line sends is taken apart into
     /// frames (flags, zero deletion, NRZI and the frame check by <see cref="SdlcBitReceiver"/>) and
-    /// each good frame goes over TCP as one HDLC frame, byte-stuffed, by RetroIO.Hdlc's
+    /// each good frame goes over TCP as one HDLC frame, byte-stuffed, by RetroIO.Protocols.Hdlc's
     /// <see cref="HdlcEncoder"/>; frames from TCP (<see cref="HdlcDecoder"/>) are played onto the line
     /// at its speed, with flags, zero insertion and the frame check, by <see cref="SdlcBitSender"/>.
     /// </summary>
@@ -59,7 +59,7 @@ namespace RetroCore.Devices.S370.CommLines
 
         /// <summary>
         /// The longest frame in bytes, frame check included: 4105, the HDLC gateway's
-        /// <c>GW_FRAME_MAX</c> and RetroIO.Hdlc's X.25 limit (address, control of two bytes, a packet
+        /// <c>GW_FRAME_MAX</c> and RetroIO.Protocols.Hdlc's X.25 limit (address, control of two bytes, a packet
         /// header of four and 4096 data bytes, the check).
         /// </summary>
         public const int MaximumFrame = 4105;

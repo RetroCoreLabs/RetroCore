@@ -394,7 +394,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
                 return;
             }
 
-            RetroIO.Storage.Local.Images.DiskGeometry? geometry = null;
+            RetroIO.Storage.Formats.Images.DiskGeometry? geometry = null;
             if (!string.IsNullOrWhiteSpace(chs))
             {
                 string[] parts = chs.Split('/');
@@ -406,12 +406,12 @@ namespace RetroCore.Commands.BuiltIn.Modules
                     ctx.Output.WriteError("disk.convert: --chs must be cylinders/heads/sectors, such as 615/4/17 (cylinders 1-65535, heads and sectors 1-255). Got '" + chs + "'.");
                     return;
                 }
-                geometry = new RetroIO.Storage.Local.Images.DiskGeometry(c, h, s);
+                geometry = new RetroIO.Storage.Formats.Images.DiskGeometry(c, h, s);
             }
 
             try
             {
-                bool toVhd = RetroIO.Storage.Local.Images.DiskImageConverter.Convert(image, target, geometry);
+                bool toVhd = RetroIO.Storage.Formats.Images.DiskImageConverter.Convert(image, target, geometry);
                 ctx.Output.WriteLine("disk.convert: wrote " + target + (toVhd ? " (fixed VHD)." : " (raw image)."));
             }
             catch (Exception ex) when (ex is InvalidDataException || ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException)
