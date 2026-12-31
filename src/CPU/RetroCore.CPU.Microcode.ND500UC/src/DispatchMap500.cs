@@ -1998,7 +1998,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // they are the exact twins of the already-mapped F WCONV 000423B
             // (same word shape, EX,CTI instead of EX,CTF because that one
             // converts the other way). EX,CTF DOUBLE is already implemented
-            // (FloatUnit.CtfDouble), so no new execution support is needed.
+            // (FloatConverter.FromInteger), so no new execution support is needed.
             //
             // Row TYP is the SOURCE type (TypW) and dest = operand 2, exactly
             // like every other cell of the grid.

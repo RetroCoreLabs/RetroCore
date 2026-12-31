@@ -49,9 +49,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // The status of the decimal arithmetic (ST,SAVB).
             "7212 7242 7251 7261 7437",
 
-            // EX,CTIR, convert to integer with rounding, single and double (guide, chapter 5).
-            "433 434 2763 2764 2765",
-
             // The least half of a result that was one word (B,XRESL). Here nothing has started a function before them.
             "557 562 1107 2773",
 
@@ -59,8 +56,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             "5312 5332",
 
             // The array instructions, 177505B to 177507B, 177516B and 177517B: a result or data on the B bus in a word that also selects an index
-            // register, CAR on the A bus, a result with C,ALU, and EX,CTIR.
-            "12751 12763 12771 13002 13013 13030 13114 13142 13173 13666 14017 14027 14057 14105 14412 14417 14471 14641 15001 15237 15257 15517 "
+            // register, CAR on the A bus, and a result with C,ALU.
+            "12771 13002 13013 13030 13114 13142 13173 13666 14017 14027 14057 14105 14412 14417 14471 14641 15001 15237 15257 15517 "
                 + "15521 15545 15654 15660 16124 16216",
 
             // The channel to the ND-100, which this test does not connect.

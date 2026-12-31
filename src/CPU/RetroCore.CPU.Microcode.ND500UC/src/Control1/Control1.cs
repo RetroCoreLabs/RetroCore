@@ -653,16 +653,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // it said so - 002773B reads 704B too, on the dconv path. Both
                 // are live in the suite.
                 //
-                // Refuse when the last delivery had no least half. CtiDouble and
-                // DtofDouble produce ONE 32-bit word and used to leave a COPY of
-                // the most word here, so a word selecting 704B after either of
-                // them read a plausible number that was never computed as a least
-                // half. Verified reachable by inverting this condition: both
-                // 001107B and 002773B trip it, so the guard sits on a live path
-                // rather than being unreachable decoration.
+                // Refuse when the last delivery had no least half: the SINGLE divide, which is still made with a host double. Verified
+                // reachable by inverting this condition: both 001107B and 002773B trip it, so the guard sits on a live path.
                 if (!_regs.Fpu.ResultLeastValid)
                 {
-                    throw NotBuilt.At("BSEL 704B read the external result LEAST word at CS ", address, ", but the last external delivery produced a ONE-WORD result (EX,CTI DOUBLE or EX 20B DTOFR) and has no least half. The old code answered a copy of the most word. Carve what the hardware puts on the least half for that function before making this return anything.");
+                    throw NotBuilt.At("BSEL 704B read the external result LEAST word at CS ", address, ", but the last external delivery produced a ONE-WORD result and has no least half. Carve what the hardware puts on the least half for that function before making this return anything.");
                 }
                 return _regs.Fpu.ResultLeast;
             }
