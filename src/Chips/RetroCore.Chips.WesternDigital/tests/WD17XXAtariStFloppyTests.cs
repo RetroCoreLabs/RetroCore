@@ -465,7 +465,7 @@ namespace RetroCore.Chips.WesternDigital.Tests
                 if (n < track.Length) track[n++] = b;
             }
 
-            Assert.That(n, Is.EqualTo(6268), "the raw track must be the standard DD length");
+            Assert.That(n, Is.EqualTo(6250), "250000 bits a second at 300 turns a minute");
 
             // Find an IDAM (3x 0xA1 + 0xFE) and the following DAM (3x 0xA1 + 0xFB); the data
             // field's byte 2 (track tag) must be the track we seeked to (1), not 0.

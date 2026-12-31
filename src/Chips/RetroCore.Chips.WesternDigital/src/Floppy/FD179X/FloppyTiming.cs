@@ -228,13 +228,22 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         public static long IndexPeriodNs(int rpm = 300) => RevolutionNs(rpm);
 
         /// <summary>
-        /// Width of the index-hole pulse in nanoseconds — the time the Type I status
-        /// INDEX bit (S1) stays asserted once per revolution. ~3.71 ms on a real ST drive
-        /// (Hatari <c>FDC_DELAY_US_INDEX_PULSE_LENGTH</c>, fdc.c).
+        /// Length of the index pulse in nanoseconds: 3.25 ms.
         /// </summary>
-        public const long IndexPulseWidthNs = 3_710_000;
+        /// <remarks>
+        /// The pulse comes from the drive. A 3.5 inch drive gives 1 to 5.5 ms (TEAC FD-35HFN specification,
+        /// section 8.3.10), and this is the middle of that. The controller needs 20 microseconds (WD177x data
+        /// sheet, timing table).
+        /// </remarks>
+        public const long IndexPulseWidthNs = 3_250 * NsPerMicrosecond;
 
-        /// <summary>Standard IBM-MFM double-density raw track length in bytes (Hatari <c>FDC_TRACK_BYTES_STANDARD</c>, fdc.c).</summary>
-        public const int TrackBytesStandardDD = 6268;
+        /// <summary>
+        /// Bytes on one turn of a double-density track: 6250.
+        /// </summary>
+        /// <remarks>
+        /// Worked out from 250000 bits a second (WD177x data sheet, double density) and 300 turns a minute (TEAC
+        /// FD-35HFN specification): 200 ms at 32 microseconds a byte.
+        /// </remarks>
+        public const int TrackBytesStandardDD = (int)(60 * 1_000_000L / 300 / DoubleDensityByteUs);
     }
 }

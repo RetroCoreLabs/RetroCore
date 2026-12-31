@@ -1685,10 +1685,8 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
         }
 
         /// <summary>
-        /// Read Track - Type III command. Synthesises a standard IBM-MFM double-density raw
-        /// track (GAP/sync/IAM, per-sector IDAM+ID+CRC and DAM+data+CRC, gaps) so a
-        /// track-scanning protection finds the sync + address marks. The previous version
-        /// returned packed sector data of the wrong length.
+        /// Read Track - Type III command. Gives all bytes from one index pulse to the next: gaps,
+        /// sync bytes, marks, address fields, data and checksums (see <see cref="BuildRawTrack"/>).
         /// </summary>
         private void ExecuteReadTrack()
         {
@@ -1702,64 +1700,122 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             SetDRQ();
         }
 
+        // The bytes of a double-density track (WD177x data sheet, "Write Track" and "Control bytes for
+        // initialization").
+        private const byte TrackGapByte = 0x4E;
+        private const byte TrackSyncZero = 0x00;
+        private const byte TrackSyncMark = 0xA1;
+        private const byte TrackIdMark = 0xFE;
+        private const byte TrackDataMark = 0xFB;
+
+        // Between the ID field and the data mark: the controller counts these bytes when it writes a sector, so
+        // they are the same in every format (WD177x data sheet, "Write Sector").
+        private const int TrackGapAfterId = 22;
+        private const int TrackZerosBeforeData = 12;
+        private const int TrackMarkSyncs = 3;
+
+        // Everything of a sector but its data, the zeros before its ID field and the gap after its data: sync,
+        // mark, four bytes and checksum; the gap above; sync, mark and checksum.
+        private const int TrackSectorOverhead =
+            TrackMarkSyncs + 1 + 4 + 2 + TrackGapAfterId + TrackZerosBeforeData + TrackMarkSyncs + 1 + 2;
+
+        // The gaps that formats leave free: bytes at the start of the track, zeros before each ID field, bytes
+        // after each data field. The first row is the format of the Atari ST ("Atari ST Internals", listing of the
+        // format routine), 9 or 10 sectors of 512 bytes. The others are for tracks with more on them, all from
+        // J.-L. Guérin, "Floppy disk software": 18 of 256 bytes, 29 of 128 and 11 of 512.
+        private static readonly byte[] TrackGapSets =
+        {
+            60, 12, 40,
+            42, 11, 26,
+            40, 10, 25,
+            10, 3, 1,
+        };
+
         /// <summary>
-        /// Build <see cref="_rawTrack"/> for the current track/side: GAP1, then for each
-        /// sector GAP2 + 3xA1 sync + IDAM + ID(+CRC) + gap + 3xA1 sync + DAM + data(+CRC) +
-        /// gap, padded with 0x4E to the standard DD track length.
+        /// Makes the bytes that Read Track gives for the track under the head, from one index pulse to the next.
         /// </summary>
+        /// <remarks>
+        /// A sector image has the data only, so the rest is put together in the ordinary double-density layout:
+        ///  - a gap of 4Eh at the start;
+        ///  - for each sector zeros, three A1h, FEh, track, side, sector, size code and checksum, 22 bytes 4Eh,
+        ///    12 zeros, three A1h, FBh, the data, their checksum and a gap of 4Eh;
+        ///  - 4Eh up to the index pulse.
+        /// There is no index mark: the controller does not need it, and the ST does not write it. The sectors
+        /// stand in the order of their numbers. The gaps are the widest known ones that fit in one turn. A track
+        /// that holds more than 6250 bytes was written at twice the speed (high density) or four times. A sector
+        /// that lies past the end of the image is left out.
+        /// The controller also takes a pattern inside the data for a sync mark and then shifts the bytes behind
+        /// it; the bytes here are never shifted.
+        /// </remarks>
         private void BuildRawTrack()
         {
-            int trackLen = FloppyTiming.TrackBytesStandardDD;
-            if (_rawTrack.Length < trackLen) _rawTrack = new byte[trackLen];
+            int sectors = insertedFloppy.actualSectors;
+            int size = insertedFloppy.actualSectorSize;
+            FindTrackLayout(sectors, size, out int length, out int gapSet);
+            if (_rawTrack.Length < length) _rawTrack = new byte[length];
+            _rawTrackLen = length;
 
-            int sectorCount = insertedFloppy.actualSectors > 0 ? insertedFloppy.actualSectors : 1;
-            int secSize = insertedFloppy.actualSectorSize;
-            byte sizeCode = MapSectorSizeToType(secSize);
             byte track = (byte)currentTrack;
             byte side = currentFloppySide;
-
-            int p = 0;
-            for (int i = 0; i < 60 && p < trackLen; i++) _rawTrack[p++] = 0x4E;   // GAP1
-
-            for (int s = 0; s < sectorCount && p < trackLen; s++)
+            byte sizeCode = MapSectorSizeToType(size);
+            long offset = calculateSectorStartOffset(false);
+            int at = PutTrackBytes(0, TrackGapByte, TrackGapSets[gapSet]);
+            for (int i = 0; i < sectors && offset + size <= insertedFloppy.fileSize; i++, offset += size)
             {
-                byte idSector = (byte)(insertedFloppy.firstSectorId + s);
+                byte id = (byte)(insertedFloppy.firstSectorId + i);
+                at = PutTrackBytes(at, TrackSyncZero, TrackGapSets[gapSet + 1]);
+                at = PutTrackBytes(at, TrackSyncMark, TrackMarkSyncs);
+                _rawTrack[at++] = TrackIdMark;
+                _rawTrack[at++] = track;
+                _rawTrack[at++] = side;
+                _rawTrack[at++] = id;
+                _rawTrack[at++] = sizeCode;
+                at = PutTrackChecksum(at, ComputeIdCrc(TrackIdMark, track, side, id, sizeCode));
 
-                for (int i = 0; i < 12 && p < trackLen; i++) _rawTrack[p++] = 0x00;   // GAP2 (ID pre-gap)
-                for (int i = 0; i < 3 && p < trackLen; i++) _rawTrack[p++] = 0xA1;     // sync
-                if (p < trackLen) _rawTrack[p++] = 0xFE;                                // IDAM
-                if (p < trackLen) _rawTrack[p++] = track;
-                if (p < trackLen) _rawTrack[p++] = side;
-                if (p < trackLen) _rawTrack[p++] = idSector;
-                if (p < trackLen) _rawTrack[p++] = sizeCode;
-                ushort idCrc = ComputeIdCrc(0xFE, track, side, idSector, sizeCode);
-                if (p < trackLen) _rawTrack[p++] = (byte)(idCrc >> 8);
-                if (p < trackLen) _rawTrack[p++] = (byte)(idCrc & 0xFF);
-
-                for (int i = 0; i < 22 && p < trackLen; i++) _rawTrack[p++] = 0x4E;    // GAP3a
-                for (int i = 0; i < 12 && p < trackLen; i++) _rawTrack[p++] = 0x00;    // GAP3b (data pre-gap)
-                for (int i = 0; i < 3 && p < trackLen; i++) _rawTrack[p++] = 0xA1;     // sync
-                if (p < trackLen) _rawTrack[p++] = 0xFB;                                // DAM
-
-                // Sector data from the image (compute the byte offset directly). actualSides
-                // is 0 for single-sided / 1 for double-sided, so SHIFT the track by it
-                // (×1 / ×2) for the per-track stride — exactly as calculateSectorStartOffset
-                // does. (A multiply by actualSides would be ×0 single-sided → always track 0.)
-                long offset = insertedFloppy.headerSize
-                    + (((long)(currentTrack << insertedFloppy.actualSides) + side) * sectorCount + s) * secSize;
-                byte[] data = (offset >= 0 && offset + secSize <= insertedFloppy.fileSize)
-                    ? insertedFloppy.ReadAt(offset, secSize)
-                    : new byte[secSize];
-                ushort dataCrc = ComputeDataCrc(data, secSize);
-                for (int i = 0; i < secSize && p < trackLen; i++) _rawTrack[p++] = data[i];
-                if (p < trackLen) _rawTrack[p++] = (byte)(dataCrc >> 8);
-                if (p < trackLen) _rawTrack[p++] = (byte)(dataCrc & 0xFF);
-
-                for (int i = 0; i < 40 && p < trackLen; i++) _rawTrack[p++] = 0x4E;    // GAP4
+                at = PutTrackBytes(at, TrackGapByte, TrackGapAfterId);
+                at = PutTrackBytes(at, TrackSyncZero, TrackZerosBeforeData);
+                at = PutTrackBytes(at, TrackSyncMark, TrackMarkSyncs);
+                _rawTrack[at++] = TrackDataMark;
+                byte[] data = insertedFloppy.ReadAt(offset, size);
+                Array.Copy(data, 0, _rawTrack, at, size);
+                at = PutTrackChecksum(at + size, ComputeDataCrc(data, size));
+                at = PutTrackBytes(at, TrackGapByte, TrackGapSets[gapSet + 2]);
             }
+            PutTrackBytes(at, TrackGapByte, length - at);
+        }
 
-            while (p < trackLen) _rawTrack[p++] = 0x4E;   // GAP5 (fill to standard length)
-            _rawTrackLen = trackLen;
+        /// <summary>
+        /// Finds the length of a track and the gaps with which its sectors fit in it.
+        /// </summary>
+        /// <param name="sectors">Sectors on the track.</param>
+        /// <param name="size">Data bytes in a sector.</param>
+        /// <param name="length">Bytes on one turn.</param>
+        /// <param name="gapSet">Where the gaps start in <see cref="TrackGapSets"/>.</param>
+        private static void FindTrackLayout(int sectors, int size, out int length, out int gapSet)
+        {
+            for (length = FloppyTiming.TrackBytesStandardDD; ; length *= 2)
+            {
+                for (gapSet = 0; gapSet < TrackGapSets.Length; gapSet += 3)
+                {
+                    int perSector = TrackGapSets[gapSet + 1] + TrackSectorOverhead + size + TrackGapSets[gapSet + 2];
+                    if (TrackGapSets[gapSet] + (long)sectors * perSector <= length) return;
+                }
+            }
+        }
+
+        // Puts the same byte a number of times on the track and gives the place behind it.
+        private int PutTrackBytes(int at, byte value, int count)
+        {
+            _rawTrack.AsSpan(at, count).Fill(value);
+            return at + count;
+        }
+
+        // The checksum stands on the disk with its high byte first.
+        private int PutTrackChecksum(int at, ushort crc)
+        {
+            _rawTrack[at] = (byte)(crc >> 8);
+            _rawTrack[at + 1] = (byte)crc;
+            return at + 2;
         }
 
         /// <summary>
