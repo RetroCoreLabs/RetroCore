@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added - break points on physical addresses, for one processor and for one program
+- `break.set` and `watch.set` take `[processor/][space:]address[@level]`, `--processor` and `--program`:
+  `break.set phys:0x5000`, `break.set z80/0x1300`, `break.set 0x2000 --program=3`. `break.clear` and `watch.clear` take
+  the same with `--addr`. `break.list` and `watch.list` have a column "Bound to".
+
 ### Added - SCSI drives and typed commands
 - `machine.scsi.models [disk|tape|cdrom|optical]` lists the ready-made SCSI drives with maker, product and size.
 - `machine.scsi.setup [slot] [unit] [KEY=value ...]` lists the drives on the machine's SCSI buses, shows what one of

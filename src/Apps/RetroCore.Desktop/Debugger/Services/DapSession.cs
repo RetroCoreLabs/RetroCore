@@ -9,6 +9,8 @@ using RetroCore.Abstractions.Memory;
 using RetroCore.CPU.Base;
 using RetroCore.CPU.Base.Registers;
 using RetroCore.Debugger.Abstractions;
+using RetroCore.Debugger.Dap.Protocol.Enums;
+using RetroCore.Debugger.Dap.Protocol.Types;
 using RetroCore.Debugger.Dap.Server;
 using RetroCore.Debugger.Dap.Server.Breakpoints;
 using RetroCore.Hosting;
@@ -945,19 +947,33 @@ namespace RetroCore.Desktop.Debugger.Services
                 return list;
             }
 
-            System.Collections.Generic.IReadOnlyList<DapBreakpointTable.BreakpointEntry> bps = session.Breakpoints.Snapshot();
+            IReadOnlyList<Breakpoint> bps = session.DescribeInstructionBreakpoints();
             for (int i = 0; i < bps.Count; i++)
             {
+                Breakpoint bp = bps[i];
                 list.Add(new BreakpointItem
                 {
-                    Id = bps[i].Id,
-                    Location = "0x" + bps[i].Address.ToString("X4", CultureInfo.InvariantCulture),
-                    Status = "OK",
-                    Verified = true,
+                    Id = bp.Id ?? 0,
+                    Location = bp.InstructionReference ?? string.Empty,
+                    BoundTo = DescribeBinding(bp),
+                    Condition = bp.InstructionBreakpoint?.Condition ?? string.Empty,
+                    Status = bp.Verified ? "OK" : "Pend",
+                    Verified = bp.Verified,
                 });
             }
 
             return list;
+        }
+
+        // The address space, the processor of a machine with several, and the level or program.
+        private static string DescribeBinding(Breakpoint bp)
+        {
+            string text = bp.AddressSpace == DapDataAddressSpace.Physical ? "physical"
+                : bp.AddressSpace == DapDataAddressSpace.ISpace ? "instruction space" : "virtual";
+            if (bp.Processor != null) text += ", " + bp.Processor;
+            if (bp.Pil.HasValue) text += ", level " + bp.Pil.Value.ToString(CultureInfo.InvariantCulture);
+            if (bp.Program != null) text += ", " + bp.Program;
+            return text;
         }
 
         private static List<StackFrameItem> SnapshotStack(CpuBase cpu, uint pc)
