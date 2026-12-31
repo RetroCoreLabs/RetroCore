@@ -52,7 +52,8 @@ screen, sound, keyboard and joysticks. Some of what runs:
 |---|---|
 | Commodore 128 | GEOS 128 and CP/M 3.0, besides its own BASIC and the C64 mode |
 | PC/AT 486 (CS4031 board) | PC-DOS, Windows 3.11, Windows 95, OS/2 Warp 3, Slackware Linux |
-| Sun-3 and SPARCstation 5 | SunOS 4.1.1 and SunOS 4.1.4 |
+| Sun-3 | SunOS 4.1.1 |
+| SPARCstation 2, IPX, 4, 5, 10, 20 and LX | SunOS 4.1.4 |
 | System/370 | MVS 3.8J, used from a 3270 terminal |
 | RISC-V | Debian 13, also with a desktop |
 
@@ -123,22 +124,34 @@ Each machine is a package of its own under [`src/Machines`](src/Machines). How f
 gets (which ROMs it runs, which operating systems start) differs from machine to machine, and
 the README in its folder says so.
 
-| Family | Machines |
+These are all the machines in the Machine Gallery and in the `machine.list` command:
+
+| Maker | Machines |
 |---|---|
-| Acorn | BBC Micro (A, B, B+) and BBC Master 128 |
-| Apple | Apple I, Apple II family, Macintosh 128K, 512K, Plus, SE and IIci |
+| Acorn | BBC Micro Model A, Model B, Model B+ 64K and Model B+ 128K, BBC Master 128 |
+| Apple, 8-bit | Apple I, Apple II (original), Apple II, Apple II Plus, Apple II J-Plus (Japan), Apple IIe, Enhanced Apple IIe, Apple II clone |
+| Apple, Macintosh | Macintosh 128K, 512K, Plus, SE and IIci |
 | Atari | Atari ST and Mega ST |
-| Commodore | C64, C128, Amiga 500 and 1200, Commodore LCD |
-| Dragon Data | Dragon 32 and 64 |
-| IBM | System/360 and System/370 |
-| IBM PC | PC/XT, PC/AT (286, 386, 486) |
-| Norsk Data | ND-100, ND-500, and the Tandberg TDV 2200 and TDV 2215 terminals |
-| Sinclair | ZX Spectrum, Spectrum+ and Spectrum 128 |
-| Sun | Sun-2, Sun-3, Sun-4c, Sun-4m |
-| Tandy | Color Computer 1, 2 and 3 |
-| Tiki Data | Tiki-100 |
-| RISC-V | 32-bit and 64-bit boards that run Linux, Debian, FreeRTOS, NuttX and xv6 |
-| Generic boards | CP/M on 8080 and Z80, Tiny BASIC on 68000, bare 6502, 6809, 68000, 8080 and Z80 boards |
+| Commodore | Commodore 64, Commodore 128, Commodore LCD, Amiga 500, Amiga 1200 |
+| Dragon Data | Dragon 32 and Dragon 64 |
+| IBM mainframe | System/360 and System/370 |
+| IBM PC and compatibles | PC/XT, PC/AT with an 80286, 80386 or 80486, and a 486 board with the CS4031 chipset and AMI BIOS |
+| Norsk Data | ND-100, which can have ND-500 and ND-5000 processors on its bus; ND-500 on its own; ACCP (Samson), the access processor of the ND-5000 |
+| Sinclair | ZX Spectrum, ZX Spectrum+ and ZX Spectrum 128 |
+| Sun, 68000 family | Sun-2/120, Sun-2/50 (does not boot yet), Sun-3/60 |
+| Sun SPARCstation (Sun-4c) | SPARCstation 1, 1+, 2, IPC and IPX |
+| Sun SPARCstation (Sun-4m) | SPARCstation 4, 5, 10, 20 and LX; SPARCclassic (not finished); a Sun-4m board with OpenBIOS (not finished) |
+| Tandberg | TDV 2200/9 S and TDV 2215 terminals |
+| Tandy | TRS-80 Color Computer, Color Computer 2 and Color Computer 3 |
+| Tiki Data | TIKI-100 |
+| RISC-V, 32-bit | a bare board, and one with FreeRTOS |
+| RISC-V, 64-bit | Linux, Linux with a screen, Debian, Debian with a desktop, NuttX and xv6 |
+| Hobby and test boards | CP/M 2.2 on an 8080, Cpuville Z80 with CP/M, Tiny BASIC on a 68000 |
+
+For building your own there are also packages with bare 6502, 6809, 68000, 8080 and Z80 boards.
+
+The [history](src/docs/HISTORY.md) also names the VIC-20, the PDP-11 and the ARM1. They were in the first version of
+RetroCore and are not in this one.
 
 ## The programs
 
