@@ -53,7 +53,7 @@ On 68020/68030 silicon, the V flag is **always cleared to 0** for all BCD operat
 
 Verified against two independent references: Moira (`MoiraALU_cpp.h`, `bcd()`, sets `v = 0` for the `C68020` core) and WinUAE (`gencpu.cpp`, `xBCD_KEEPS_V_FLAG = 2`, emits `SET_VFLG(0)` for cpu_level 2-3). Note WinUAE marks 68040+ (`xBCD_KEEPS_N_FLAG = 4`) as behaving differently again — 68040/060 BCD flag behavior is NOT verified here.
 
-Our emulator: the BCD core functions check `cpu.Is020Plus` and force V=0 on 68020+, while preserving the Flamewing-verified V computation on 68000/68010. Covered by 6 dedicated tests (3 per CPU level).
+Our emulator: the BCD core functions check `cpu.Is020Plus` and force V=0 on 68020+, while on 68000/68010 V shows whether the decimal correction changed bit 7. Covered by 6 dedicated tests (3 per CPU level).
 
 ### References
 

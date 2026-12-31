@@ -1653,11 +1653,8 @@ namespace RetroCore.CPU.MC68K.Tests
         [Test]
         public void SBCD_VFlag_Set_68000()
         {
-            // SBCD D1,D0: dst=0x10, src=0x90 → dd = (0x10-0x90)&0xFF = 0x80
-            // bc = (~0x10 & 0x90 | 0x80 & ~0x10 | 0x80 & 0x90) & 0x88
-            //    = (0x80 | 0x80 | 0x80) & 0x88 = 0x80 & 0x88 = 0x80
-            // corf = 0x80 - 0x20 = 0x60, rr = (0x80 - 0x60)&0xFF = 0x20
-            // V = (0x80 & ~0x20) & 0x80 = (0x80 & 0xDF) & 0x80 = 0x80. V=1!
+            // SBCD D1,D0: 0x10 - 0x90. The binary difference is 0x80, and the high digit borrowed.
+            // The correction takes 0x60 off it: 0x20. Bit 7 went from 1 to 0, so V is set.
             _cpu.State.D0 = 0x10; // destination
             _cpu.State.D1 = 0x90; // source
             _cpu.State.XFlag = 0;
@@ -1670,8 +1667,8 @@ namespace RetroCore.CPU.MC68K.Tests
         [Test]
         public void NBCD_VFlag_Set_68000()
         {
-            // NBCD D0: dst=0x50 → dd=0xB0, bc=(0x50|0xB0)&0x88=0x80, corf=0x60
-            // rr=(0xB0-0x60)&0xFF=0x50, V=(0xB0 & ~0x50)&0x80=(0xB0&0xAF)&0x80=0xA0&0x80=0x80. V=1!
+            // NBCD D0: 0 - 0x50. The binary difference is 0xB0, and the high digit borrowed.
+            // The correction takes 0x60 off it: 0x50. Bit 7 went from 1 to 0, so V is set.
             _cpu.State.D0 = 0x50;
             _cpu.State.XFlag = 0;
             _cpu.State.NotZFlag = 0;
@@ -1679,5 +1676,45 @@ namespace RetroCore.CPU.MC68K.Tests
             Assert.That(_cpu.State.D0 & 0xFF, Is.EqualTo(0x50u), "NBCD 0-0x50=0x50 (borrow)");
             Assert.That((_cpu.State.VFlag & 0x80) != 0, Is.True, "68000 NBCD: V=1 (bit 7 transition 1→0)");
         }
+
+        /// <summary>
+        /// Every pair of two-digit decimal numbers, with and without extend, gives the decimal difference
+        /// modulo 100, and a borrow in C and X (M68000 Programmer's Reference Manual, SBCD and NBCD).
+        /// </summary>
+        [Test]
+        public void SBCD_And_NBCD_AllDecimalNumbers_GiveTheDecimalDifference()
+        {
+            Execute(0x8101);   // once, so the processor has started
+            for (int extend = 0; extend < 2; extend++)
+            {
+                for (int d = 0; d < 100; d++)
+                {
+                    for (int s = 0; s < 100; s++)
+                    {
+                        CheckDecimalSubtract(0x8101, d, s, d - s - extend, extend);   // SBCD D1,D0
+                    }
+                    CheckDecimalSubtract(0x4800, d, 0, -d - extend, extend);          // NBCD D0
+                }
+            }
+        }
+
+        private void CheckDecimalSubtract(ushort opcode, int d0, int d1, int difference, int extend)
+        {
+            uint expected = Bcd((difference + 200) % 100);
+            _cpu.State.PC = 0x1000;
+            _cpu.State.D0 = Bcd(d0);
+            _cpu.State.D1 = Bcd(d1);
+            _cpu.State.XFlag = extend << 8;
+            _cpu.State.NotZFlag = 0;
+            Execute(opcode);
+            if (_cpu.State.D0 != expected || (_cpu.State.CFlag != 0) != (difference < 0)
+                || (_cpu.State.XFlag != 0) != (difference < 0) || (_cpu.State.NotZFlag != 0) != (expected != 0))
+            {
+                Assert.Fail($"opcode {opcode:X4}: D0={d0} D1={d1} X={extend} gave {_cpu.State.D0:X2}, C={_cpu.State.CFlag}, "
+                    + $"X={_cpu.State.XFlag}, not-zero={_cpu.State.NotZFlag}; expected {expected:X2}");
+            }
+        }
+
+        private static uint Bcd(int number) => (uint)(((number / 10) << 4) | (number % 10));
     }
 }

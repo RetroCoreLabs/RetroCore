@@ -11,6 +11,7 @@
 //
 
 using System;
+using System.Runtime.Intrinsics;
 
 namespace RetroCore.Chips.MOS.Video.VICII
 {
@@ -46,11 +47,13 @@ namespace RetroCore.Chips.MOS.Video.VICII
         // True for the first dot of a pair in the multicolour modes.
         private bool _pair_start;
 
-        // Graphics and colour data on their way to the shifter, one cycle apart.
-        private byte _g_next, _g_after;
-        private ushort _c_next, _c_after;
         private byte _xscroll;
-        private byte _column;
+
+        // Graphics byte and colour data on their way: what Next was last given, and what the shifter
+        // takes at the dot XSCROLL gives in the cycle that is drawn now.
+        private byte _givenByte, _comingByte;
+        private ushort _givenColours, _comingColours;
+        private bool _given, _coming;   // it is a cell of the 40 columns
 
         /// <summary>Whether the chip is of the later kind, see <see cref="Vic2Base.IsLaterChip"/>.</summary>
         internal bool IsLaterChip { get; set; }
@@ -79,15 +82,16 @@ namespace RetroCore.Chips.MOS.Video.VICII
             mode = 0;
             _dot_mode = 0;
             _modeBefore = 0;
-            _dot_pairs = false;
             _inkValid = false;
-            _pair_start = false;
-            _g_next = 0;
-            _g_after = 0;
-            _c_next = 0;
-            _c_after = 0;
             _xscroll = 0;
-            _column = 0;
+            _givenByte = 0;
+            _comingByte = 0;
+            _givenColours = 0;
+            _comingColours = 0;
+            _given = false;
+            _coming = false;
+            _dot_pairs = false;
+            _pair_start = true;
             shift = 0;
             outp = 0;
             outp2 = 0;
@@ -108,101 +112,182 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <param name="picture">Receives the dots at their own index (alpha = foreground membership).</param>
         public void Draw(int first, int end, Span<uint> picture)
         {
-            // Almost always the dots already are in the mode of the registers, and then no dot of the
-            // cycle changes it (FollowMode).
-            if (first == 0 && end == 8 && _dot_mode == mode && _modeBefore == mode)
+            // A mode bit still on its way to the dots: go dot by dot. Otherwise all dots up to the load of
+            // the shifter, and all from there on, are of one kind.
+            bool settled = _dot_mode == mode
+                && _dot_pairs == ((mode & (VicConstants.CTRL2_MCM >> 4)) != 0)
+                && (!IsLaterChip || _modeBefore == mode);
+            int load = _xscroll;
+            if (settled && first == 0 && end == 8 && DrawCell(load, picture))
             {
-                _dot_pairs = (mode & (VicConstants.CTRL2_MCM >> 4)) != 0;
-                if (_xscroll > 0)
-                {
-                    DrawRun(0, _xscroll, picture);
-                }
-                LoadShifter();
-                DrawRun(_xscroll, 8, picture);
                 return;
             }
-            for (int dot = first; dot < end; dot++)
+            while (first < end)
             {
-                if (IsLaterChip)
+                int stop = settled ? end : first + 1;
+                if (!settled)
                 {
-                    FollowModeLaterChip(dot);
+                    if (IsLaterChip)
+                    {
+                        FollowModeLaterChip(first);
+                    }
+                    else
+                    {
+                        FollowMode(first);
+                    }
                 }
-                else
+                if (first == load)
                 {
-                    FollowMode(dot);
+                    LoadShifter();
                 }
-                int value = NextDot(dot);
+                else if (first < load && load < stop)
+                {
+                    stop = load;
+                }
+                ShiftOut(picture[first..stop]);
+                first = stop;
+            }
+        }
+
+        // The shifter and the colours take over the next cell; a pair of dots begins here.
+        private void LoadShifter()
+        {
+            shift = _comingByte;
+            _pair_start = true;
+            // Text modes take only some bits of the colour data: the colour, and with ECM the two bits of the
+            // screen code that choose the background.
+            int used = (_dot_mode & BitmapMode) != 0 ? 0xFFF
+                : (_dot_mode & (VicConstants.CTRL1_ECM >> 4)) != 0 ? 0xFC0
+                : 0xF00;
+            if (((c_data ^ _comingColours) & used) != 0)
+            {
+                _inkValid = false;
+            }
+            c_data = _comingColours;
+        }
+
+        // The dots of a whole cycle at once: those before the load in the old colours, the others in the new
+        // ones. Only for dots that do not go in pairs; false when there are any.
+        private bool DrawCell(int load, Span<uint> picture)
+        {
+            if (_dot_pairs && (ShowsPairs() || ((_dot_mode & BitmapMode) == 0 && (_comingColours & MulticolourCharacter) != 0)))
+            {
+                return false;
+            }
+            Vector256<uint> dots = default;
+            int bits = shift;
+            if (load != 0)
+            {
                 if (!_inkValid)
                 {
                     MixInk();
                 }
-                picture[dot] = _ink[value];
+                dots = Colour(bits);
             }
-            if (end == 8)
+            LoadShifter();
+            if (!_inkValid)
             {
-                _modeBefore = mode;
+                MixInk();
             }
+            if (load == 0)
+            {
+                dots = Colour(shift);
+            }
+            else
+            {
+                dots = Vector256.ConditionalSelect(Vector256.LessThan(s_places, Vector256.Create(load)).AsUInt32(),
+                    dots, Colour(shift >> load));
+            }
+            dots.CopyTo(picture);
+            _pair_start = (load & 1) == 0;
+            outp = (byte)(shift << (7 - load));
+            outp2 = (byte)(outp & 0x80);
+            shift = (byte)(outp << 1);
+            return true;
         }
 
-        // Draws dots between which neither the mode nor the data change: what FollowMode and NextDot do
-        // for each of them, with the questions that have one answer for all asked once.
-        private void DrawRun(int first, int end, Span<uint> picture)
+        // Eight dots, the first from bit 7: a one in the colour of "10", a zero in that of "00".
+        private Vector256<uint> Colour(int bits)
+        {
+            Vector256<uint> set = Vector256.Equals(Vector256.Create((uint)bits) & s_bits, s_bits);
+            return Vector256.ConditionalSelect(set, Vector256.Create(_ink[2]), Vector256.Create(_ink[0]));
+        }
+
+        private static readonly Vector256<uint> s_bits = Vector256.Create(0x80u, 0x40u, 0x20u, 0x10u, 8u, 4u, 2u, 1u);
+        private static readonly Vector256<int> s_places = Vector256.Create(0, 1, 2, 3, 4, 5, 6, 7);
+
+        private const int BitmapMode = VicConstants.CTRL1_BMM >> 4;
+        private const int MulticolourCharacter = 0x800;
+
+        // Shifts one dot out of the shifter for each place in the run. Zeros follow behind the last one.
+        private void ShiftOut(Span<uint> run)
         {
             if (!_inkValid)
             {
                 MixInk();
             }
-            bool pairData = HasPairData;
-            if (_dot_pairs && pairData)
+            uint[] ink = _ink;
+            int bits = shift;
+            if (_dot_pairs && ShowsPairs())
             {
-                for (int dot = first; dot < end; dot++)
+                int pair = outp2 >> 6;
+                bool begins = _pair_start;
+                for (int i = 0; i < run.Length; i++)
                 {
-                    if (_pair_start)
+                    if (begins)
                     {
-                        outp2 = shift;
+                        pair = (bits >> 6) & 3;
                     }
-                    shift <<= 1;
-                    _pair_start = !_pair_start;
-                    picture[dot] = _ink[outp2 >> 6];
+                    begins = !begins;
+                    run[i] = ink[pair];
+                    outp = (byte)bits;
+                    bits <<= 1;
                 }
+                _pair_start = begins;
+                outp2 = (byte)(pair << 6);
             }
             else
             {
-                byte set = SetDot(pairData);
-                uint on = _ink[set >> 6];
-                uint off = _ink[0];
-                int bits = shift;
-                for (int dot = first; dot < end; dot++)
+                for (int i = 0; i < run.Length; i++)
                 {
-                    picture[dot] = (bits & 0x80) != 0 ? on : off;
+                    run[i] = ink[(bits >> 6) & 2];
+                    outp = (byte)bits;
                     bits <<= 1;
                 }
-                // The last dot drawn has just moved out of bit 7.
-                outp2 = (bits & 0x100) != 0 ? set : (byte)0;
-                shift = (byte)bits;
-                _pair_start ^= ((end - first) & 1) != 0;
+                _pair_start ^= (run.Length & 1) != 0;
+                outp2 = (byte)(outp & 0x80);
             }
-            outp = (byte)(outp2 & 0x80);
+            shift = (byte)bits;
+        }
+
+        // In a multicolour bitmap all dots go in pairs, in multicolour text only those of a character whose
+        // colour has its bit 3 set ("vic-ii.txt" 3.7.3.2 and 3.7.3.4).
+        private bool ShowsPairs()
+        {
+            return (_dot_mode & BitmapMode) != 0 || (c_data & MulticolourCharacter) != 0;
+        }
+
+        // Works out the colour of each pair of bits at the top of the shifter. Where the mode looks at one bit
+        // only, the two pairs with the same first bit get the same colour.
+        private void MixInk()
+        {
+            byte dot = outp;
+            byte pair = outp2;
+            for (int bits = 0; bits < 4; bits++)
+            {
+                outp = (byte)(bits << 6);
+                outp2 = outp;
+                _ink[bits] = Decode();
+            }
+            outp = dot;
+            outp2 = pair;
+            _inkValid = true;
         }
 
         /// <summary>Background colours changed: the colours of the dots must be worked out again.</summary>
         public void ColoursChanged()
         {
             _inkValid = false;
-        }
-
-        private void MixInk()
-        {
-            byte pair = outp2;
-            for (int value = 0; value < 4; value++)
-            {
-                outp2 = (byte)(value << 6);
-                outp = (byte)(outp2 & 0x80);
-                _ink[value] = Decode();
-            }
-            outp2 = pair;
-            outp = (byte)(pair & 0x80);
-            _inkValid = true;
         }
 
         // Brings the mode bits of the registers to the dots, each at its own dot of the cycle: any
@@ -217,46 +302,58 @@ namespace RetroCore.Chips.MOS.Video.VICII
         // a 6569R1 and a 6569R5 have it at dot 5 in all four.
         private void FollowMode(int dot)
         {
-            const byte Extended = VicConstants.CTRL1_ECM >> 4;
-            const byte Matrix = (VicConstants.CTRL1_ECM | VicConstants.CTRL1_BMM) >> 4;
-            const byte Multicolour = VicConstants.CTRL2_MCM >> 4;
+            const int Multicolour = VicConstants.CTRL2_MCM >> 4;
+            const int Bitmap = VicConstants.CTRL1_BMM >> 4;
+            const int ExtendedColour = VicConstants.CTRL1_ECM >> 4;
 
-            byte before = _dot_mode;
-            bool late = (_dot_mode & Extended) != 0;
+            int before = _dot_mode;
+            int now = before;
+            int ending = before & ~mode;
             switch (dot)
             {
                 case 0:
-                    _dot_pairs = (_dot_mode & Multicolour) != 0;
+                    // The pairs that ECM kept one dot longer.
+                    _dot_pairs &= (_modeBefore & Multicolour) != 0;
                     break;
                 case 4:
-                    _dot_mode |= mode;
-                    if (!late)
+                    now |= mode;
+                    if ((now & ExtendedColour) == 0)
                     {
-                        _dot_mode &= (byte)(mode | Matrix);
+                        now &= ~(ending & Multicolour);
                     }
                     break;
                 case 5:
-                    _dot_mode &= (byte)(mode | Matrix);
-                    if ((_dot_mode & (Extended | Multicolour)) != 0)   // BMM alone waits for dot 6
+                    if ((before & (ExtendedColour | Multicolour)) != 0)
                     {
-                        _dot_mode &= (byte)(mode | Multicolour | Extended);
+                        now &= ~(ending & Bitmap);
                     }
+                    now &= ~(ending & Multicolour);
                     break;
                 case 6:
-                    _dot_mode &= (byte)(mode | Multicolour);
+                    now = mode;
                     break;
                 case 7:
-                    bool pairs = (_dot_mode & Multicolour) != 0;
-                    if (pairs && !_dot_pairs)
-                    {
-                        _pair_start = false;
-                    }
-                    _dot_pairs = pairs || (_dot_pairs && late);
+                    FollowPairs((mode & Multicolour) != 0, (before & ExtendedColour) != 0);
                     break;
             }
-            if (_dot_mode != before)
+            if (now != before)
             {
+                _dot_mode = (byte)now;
                 _inkValid = false;
+            }
+        }
+
+        // When the pairing goes on, the next dot counts as the second one of a pair.
+        private void FollowPairs(bool pairs, bool keepOneDot)
+        {
+            if (pairs && !_dot_pairs)
+            {
+                _dot_pairs = true;
+                _pair_start = false;
+            }
+            else if (!pairs && !keepOneDot)
+            {
+                _dot_pairs = false;
             }
         }
 
@@ -298,51 +395,6 @@ namespace RetroCore.Chips.MOS.Video.VICII
             }
         }
 
-        private void LoadShifter()
-        {
-            shift = _g_next;
-            if (c_data != _c_next)
-            {
-                c_data = _c_next;
-                _inkValid = false;
-            }
-            _pair_start = true;
-        }
-
-        // Pairs are used in bitmap modes, and in text modes for characters with colour bit 3.
-        private bool HasPairData => (_dot_mode & (VicConstants.CTRL1_BMM >> 4)) != 0 || (c_data & 0x0800) != 0;
-
-        // What a set single dot reads as, in bits 7 and 6: "11", but "10" for pair data while the colours
-        // are already multicolour and the dots are not yet paired.
-        private byte SetDot(bool pairData) => (byte)(!_dot_pairs && pairData ? 0x80 : 0xC0);
-
-        // The value of the next dot: 0-3 for a pair, 0 or 3 for a single dot.
-        private int NextDot(int dot)
-        {
-            if (dot == _xscroll)
-            {
-                LoadShifter();
-            }
-
-            bool pairData = HasPairData;
-            if (_dot_pairs && pairData)
-            {
-                if (_pair_start)
-                {
-                    outp2 = shift;
-                }
-            }
-            else
-            {
-                outp2 = (shift & 0x80) != 0 ? SetDot(pairData) : (byte)0;
-            }
-            outp = (byte)(outp2 & 0x80);
-
-            shift <<= 1;
-            _pair_start = !_pair_start;
-            return outp2 >> 6;
-        }
-
         /// <summary>
         /// Takes in the data for the cycle after the next one. Outside the 40 columns, and while
         /// the vertical border is closed, the sequencer is fed zeros.
@@ -354,25 +406,25 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <param name="vm">Video matrix line with the colour data.</param>
         public void Next(bool open, bool display, byte g_data, byte xscroll, VideoMatrix vm)
         {
-            _g_next = _g_after;
-            _c_next = _c_after;
-            if (!open)
+            _comingByte = _givenByte;
+            _comingColours = _givenColours;
+            _coming = _given;
+            _given = open;
+            _givenByte = open ? g_data : (byte)0;
+            // Behind the 40 columns only the zeros go on coming, at the dot of the last cell. The colours of that
+            // cell stay, and a new XSCROLL waits for the next line: the border-bm and vicii_reg_timing programs
+            // open the border there and show it.
+            if (open)
             {
-                _g_after = 0;
-                _column = 0;
-                return;
+                // The g-access has moved VMLI on to the next cell already. In idle state there is no colour
+                // data: all of its bits count as 0 ("vic-ii.txt" 3.7.3.9).
+                _givenColours = display ? vm.line[(vm.vmli - 1) & 0x3F] : (ushort)0;
             }
-            _g_after = g_data;
-            _xscroll = xscroll;
-            if (display)
+            if (_coming)
             {
-                _c_after = vm.line[_column];
-                _column = (byte)((_column + 1) & 0x3F);
+                _xscroll = xscroll;
             }
-            else
-            {
-                _c_after = 0;
-            }
+            _modeBefore = mode;
         }
 
         /// <summary>Decodes the current dot in the mode it is drawn in.</summary>

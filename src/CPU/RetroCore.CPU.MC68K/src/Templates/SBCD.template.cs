@@ -16,7 +16,8 @@
         /// Encoding: 1000 xxx 10000 R yyy
         ///   R=0: register, R=1: memory (pre-decrement)
         ///
-        /// Algorithm from Flamewing's 68k-bcd-verifier, hardware-tested against real MC68000.
+        /// Result, X, C and Z: M68000 Family Programmer's Reference Manual (M68000PM/AD), "SBCD".
+        /// N and V are "undefined" there; see <see cref="SbcdCore"/> for what the chip does.
         /// </summary>
         [Opcode(Mask = 0xF1F8, Match = 0x8100, Mnemonic = "SBCD", Cpu = CpuLevel.M68000, BaseCycles = 6)]
         [Opcode(Mask = 0xF1F8, Match = 0x8108, Mnemonic = "SBCD", Cpu = CpuLevel.M68000, BaseCycles = 18)]
@@ -63,39 +64,43 @@
         }
 
         /// <summary>
-        /// SBCD core algorithm — Flamewing's hardware-tested implementation.
-        /// dst - src - X, with BCD correction.
+        /// Takes one byte of two decimal digits, and the extend bit, from another, digit by digit.
         /// </summary>
-        private static uint SbcdCore(ref CpuState cpu, uint xx, uint yy, uint x)
+        /// <remarks>
+        /// <para>The chip subtracts in binary. A digit that had to borrow got 16 where a decimal digit
+        /// is worth 10, so 6 is taken off it afterwards. Whether a digit borrowed is seen in the binary
+        /// subtraction, before any correction.</para>
+        /// <para>Digits above 9 go through the same steps. With them, the 6 taken off the low digit can
+        /// borrow from a high digit that had not borrowed: that sets carry and extend too, but the high
+        /// digit is not corrected for it. The manual does not cover this; it was read off the recorded
+        /// single-instruction tests of a 68000 (SBCD and NBCD files).</para>
+        /// <para>N and V are "undefined" in the manual. On the chip N is bit 7 of the result, and V is
+        /// set when the correction turns bit 7 from 1 to 0. From the 68020 on V is always 0.</para>
+        /// </remarks>
+        /// <param name="cpu">The processor state; X, N, Z, V and C are set.</param>
+        /// <param name="minuend">The byte to subtract from.</param>
+        /// <param name="subtrahend">The byte to subtract.</param>
+        /// <param name="extend">The extend bit, 0 or 1.</param>
+        /// <returns>The difference, two decimal digits.</returns>
+        private static uint SbcdCore(ref CpuState cpu, uint minuend, uint subtrahend, uint extend)
         {
-            // dd = xx - yy - X (uncorrected binary subtraction)
-            uint dd = (uint)((int)xx - (int)yy - (int)x) & 0xFF;
+            // The low digit: a borrow makes it negative.
+            int low = (int)(minuend & 0x0F) - (int)(subtrahend & 0x0F) - (int)extend;
+            int lowCorrection = low < 0 ? 0x06 : 0;
 
-            // bc = borrow detection in nibbles
-            // Formula: ((~xx & yy) | (dd & ~xx) | (dd & yy)) & 0x88
-            uint bc = (uint)(((~xx & yy) | (dd & ~xx) | (dd & yy)) & 0x88);
+            // The high digit, with the low one below it: negative when the high digit borrowed.
+            int binary = (int)(minuend & 0xF0) - (int)(subtrahend & 0xF0) + low;
+            int highCorrection = binary < 0 ? 0x60 : 0;
 
-            // corf = correction factor: bc - (bc >> 2)
-            // bit 7 → 0x60 correction, bit 3 → 0x06 correction
-            uint corf = bc - (bc >> 2);
+            int corrected = binary - lowCorrection - highCorrection;
+            uint result = (uint)corrected & 0xFF;
 
-            // rr = final BCD-corrected result
-            uint rr = (dd - corf) & 0xFF;
+            cpu.CFlag = corrected < 0 ? 0x100 : 0;
+            cpu.XFlag = cpu.CFlag;
+            cpu.NFlag = FlagHelpers.NFlag8(result);
+            cpu.VFlag = cpu.Is020Plus != 0 ? 0 : binary & ~corrected & 0x80;
 
-            // Carry/Extend: C = X = (bc | (~dd & rr)) >> 7
-            cpu.XFlag = cpu.CFlag = ((bc | (~dd & rr)) & 0x80) != 0 ? 0x100 : 0;
-
-            // V = (dd & ~rr) >> 7 — MSB transition 1→0.
-            // 68020+ silicon always produces V=0 for BCD operations (different microcode).
-            // Verified against Moira (MoiraALU_cpp.h bcd(), C68020 core) and WinUAE
-            // (gencpu.cpp xBCD_KEEPS_V_FLAG, cpu_level 2-3 emits SET_VFLG(0)).
-            cpu.VFlag = cpu.Is020Plus != 0 ? 0 : (int)((dd & ~rr) & 0x80);
-
-            // N flag: from result
-            cpu.NFlag = (int)(rr & 0x80);
-
-            // Z flag: OR'd (multi-precision)
-            cpu.NotZFlag |= (int)rr;
-
-            return rr;
+            // Z is only ever cleared, so it is right for a number of many bytes at the end.
+            cpu.NotZFlag |= (int)result;
+            return result;
         }

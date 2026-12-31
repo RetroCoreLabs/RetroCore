@@ -16,8 +16,8 @@
         /// Encoding: 1100 xxx 10000 R yyy
         ///   R=0: register, R=1: memory (pre-decrement)
         ///
-        /// Algorithm from Flamewing's 68k-bcd-verifier, hardware-tested against real MC68000.
-        /// Verified against all 8,065 test cases from flamewing's test suite.
+        /// The steps are those of Musashi (m68kcpu): the low digit, its correction by 6, the high digit,
+        /// its correction by 6. V is set when the correction turns bit 7 from 0 to 1.
         /// </summary>
         [Opcode(Mask = 0xF1F8, Match = 0xC100, Mnemonic = "ABCD", Cpu = CpuLevel.M68000, BaseCycles = 6)]
         [Opcode(Mask = 0xF1F8, Match = 0xC108, Mnemonic = "ABCD", Cpu = CpuLevel.M68000, BaseCycles = 18)]
@@ -64,7 +64,7 @@
         }
 
         /// <summary>
-        /// ABCD core algorithm — Flamewing's hardware-tested implementation.
+        /// Adds two bytes of two decimal digits, and the extend bit, with the steps of Musashi.
         /// Sets X, C, V, N flags. Z flag is OR'd (multi-precision).
         /// Returns the BCD-corrected byte result.
         /// </summary>
@@ -89,10 +89,8 @@
             // Combine corrected nibbles
             uint result = (hi & 0xF0) | (lo & 0x0F);
 
-            // V flag: Flamewing's formula — bit 7 transition 0→1 during BCD correction.
-            // 68020+ silicon always produces V=0 for BCD operations (different microcode).
-            // Verified against Moira (MoiraALU_cpp.h bcd(), C68020 core) and WinUAE
-            // (gencpu.cpp xBCD_KEEPS_V_FLAG, cpu_level 2-3 emits SET_VFLG(0)).
+            // V flag: set when the decimal correction turns bit 7 from 0 in the binary sum to 1.
+            // From the 68020 on V is always 0 after a decimal instruction.
             cpu.VFlag = cpu.Is020Plus != 0 ? 0 : (int)((~ss & result) & 0x80);
 
             // N flag: from result

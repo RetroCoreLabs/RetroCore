@@ -185,6 +185,127 @@ namespace RetroCore.Chips.MOS.Tests
         }
 
         /// <summary>
+        /// The mask taken away in the very clock a flag comes is too late to hold the interrupt back: the
+        /// cia-icr-test2 (timer A) and cia-int (timer B) programs of the C64 test collection, on real chips.
+        /// </summary>
+        /// <param name="low">The timer's low latch register.</param>
+        /// <param name="control">Its control register.</param>
+        /// <param name="source">Its bit in the interrupt register.</param>
+        [TestCase(TimerALow, ControlA, (byte)1)]
+        [TestCase(TimerBLow, ControlB, (byte)2)]
+        public void Interrupt_MaskTakenAwayAsTheFlagComes_StillPullsTheLine(uint low, uint control, byte source)
+        {
+            _cia.WriteByte(InterruptControl, (byte)(0x80 | source));
+            StartTimer(low, control, 5, 0x09);
+            ClocksUntilFlag(source);
+            _cia.WriteByte(InterruptControl, 0x7F);
+            Clocks(1);
+            Assert.That(_line, Is.True);
+        }
+
+        /// <summary>
+        /// As the second of two writes in a row, as INC $DD0D,X does them, it does hold the interrupt back: test 11
+        /// of the dd0dtest program of the C64 test collection.
+        /// </summary>
+        [Test]
+        public void Interrupt_MaskTakenAwayByTheSecondOfTwoWrites_HoldsTheLine()
+        {
+            _cia.WriteByte(InterruptControl, 0x81);
+            StartTimer(TimerALow, ControlA, 5, 0x09);
+            Clocks(6);
+            _cia.WriteByte(InterruptControl, 0x00);
+            Clocks(1);
+            Assert.That(_cia.PeekByte(InterruptControl), Is.EqualTo(0x01), "the flag comes in this clock");
+            _cia.WriteByte(InterruptControl, 0x01);
+            Clocks(5);
+            Assert.That(_line, Is.False);
+        }
+
+        /// <summary>
+        /// A source that waits and is let through pulls the line in the second clock after the write, not in the
+        /// first (the imr program of the C64 test collection).
+        /// </summary>
+        [Test]
+        public void Interrupt_MaskOpenedLater_PullsTheLineInTheSecondClock()
+        {
+            StartTimer(TimerALow, ControlA, 5, 0x09);
+            Clocks(20);
+            _cia.WriteByte(InterruptControl, 0x81);
+            Clocks(1);
+            Assert.That(_line, Is.False);
+            Clocks(1);
+            Assert.That(_line, Is.True);
+        }
+
+        /// <summary>
+        /// A latch byte written in the clock in which the timer runs out gets into the counter too (the cia1ta
+        /// program of the C64 test collection). One clock later it waits for the next reload.
+        /// </summary>
+        /// <param name="late">Clocks after the reload at which the latch is written.</param>
+        /// <param name="expected">What the counter shows then.</param>
+        [TestCase(0, 20)]
+        [TestCase(1, 5)]
+        public void Timer_LatchWrittenAsItRunsOut_GoesIntoTheCounter(int late, int expected)
+        {
+            StartTimer(TimerALow, ControlA, 5, 0x01);
+            ClocksUntilFlag(1);
+            Clocks(late);
+            _cia.WriteByte(TimerALow, 20);
+            Assert.That(_cia.ReadByte(TimerALow), Is.EqualTo(expected));
+        }
+
+        /// <summary>
+        /// One-shot mode switched off is still felt in the next clock, not in the one after it (the flipos program
+        /// of the C64 test collection).
+        /// </summary>
+        /// <param name="early">Clocks between the write and the clock in which the timer runs out.</param>
+        /// <param name="runs">Whether the timer goes on.</param>
+        [TestCase(1, false)]
+        [TestCase(2, true)]
+        public void Timer_OneShotSwitchedOffJustBeforeItRunsOut(int early, bool runs)
+        {
+            // With a latch of 5 the timer runs out in clock 7 after the start.
+            StartTimer(TimerALow, ControlA, 5, 0x09);
+            Clocks(7 - early);
+            _cia.WriteByte(ControlA, 0x01);
+            Clocks(early + 1);
+            Assert.That((_cia.ReadByte(ControlA) & 1) != 0, Is.EqualTo(runs));
+        }
+
+        /// <summary>
+        /// Two reads one clock apart, the first in the clock of the flag: the flag alone, and then bit 7 alone. No
+        /// interrupt (the INC $DD0D,X of the dd0dtest program).
+        /// </summary>
+        [Test]
+        public void Interrupt_ReadTwiceFromTheClockOfTheFlag_ShowsBitSevenLate()
+        {
+            _cia.WriteByte(InterruptControl, 0x81);
+            StartTimer(TimerALow, ControlA, 5, 0x09);
+            ClocksUntilFlag(1);
+            Assert.That(_cia.ReadByte(InterruptControl), Is.EqualTo(0x01));
+            Clocks(1);
+            Assert.That(_cia.ReadByte(InterruptControl), Is.EqualTo(0x80));
+            Clocks(1);
+            Assert.That(_cia.ReadByte(InterruptControl), Is.EqualTo(0x00));
+            Assert.That(_line, Is.False);
+        }
+
+        /// <summary>
+        /// A timer with a zero in the latch runs out in every clock. A latch value written then is counted down one
+        /// clock sooner than after an ordinary reload: 13 is left of 20 after 8 clocks (the reload0b program of the
+        /// C64 test collection).
+        /// </summary>
+        [Test]
+        public void Timer_ZeroInTheLatch_CountsTheNextValueWithoutAWait()
+        {
+            StartTimer(TimerALow, ControlA, 0, 0x11);
+            Clocks(12);
+            _cia.WriteByte(TimerALow, 20);
+            Clocks(8);
+            Assert.That(_cia.ReadByte(TimerALow), Is.EqualTo(13));
+        }
+
+        /// <summary>
         /// Two bytes written one after the other leave without a gap: 16 bits, the interrupt of the
         /// first one as its last bit begins.
         /// </summary>
