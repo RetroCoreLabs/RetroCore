@@ -223,6 +223,9 @@ namespace RetroCore.Desktop.Tests
             /// <summary>Instructions the CPU retired while the machine was watched.</summary>
             public long Instructions;
 
+            /// <summary>Whether the machine answered when it was asked for that number.</summary>
+            public bool Answered;
+
             /// <summary>Whether a frame carrying real content arrived, or the picture moved.</summary>
             public bool Content;
 
@@ -355,12 +358,14 @@ namespace RetroCore.Desktop.Tests
 
                 // How much did the CPU actually DO? A frozen power-on pattern can carry plenty of
                 // pixels, so pixel content alone cannot tell a booting machine from one that
-                // never executed a single instruction.
-                host.Engine.TryInvoke(() =>
+                // never executed a single instruction. The machine answers between two slices of its
+                // work, and on a busy PC one slice of a slow machine takes longer than half a second;
+                // no answer is not the same as no instructions, so it is kept apart.
+                result.Answered = host.Engine.TryInvoke(() =>
                 {
                     RetroCore.Machines.Base.MachineBase? m = host.Engine.CurrentMachine;
                     if (m != null && m.Cpu != null) result.Instructions = m.Cpu.TotalInstructionsExecuted;
-                }, 500);
+                }, (int)StandstillMilliseconds);
 
                 result.Notice = host.Engine.HasNotice;
                 result.NoticeText = host.Engine.NoticeText;
@@ -417,6 +422,8 @@ namespace RetroCore.Desktop.Tests
             // came out False once and True the next time, so the gate's verdict on a machine that
             // never executes was decided by a coin toss. An escape hatch that a dead machine can
             // take at random is worse than no check.
+            Assert.That(o.Answered, Is.True,
+                machineId + " did not answer within " + StandstillMilliseconds + " ms when asked how many instructions it ran.");
             Assert.That(o.Instructions, Is.GreaterThan(0),
                 machineId + " published a picture but never executed a single instruction. What is "
                 + "on screen is power-on state, not a machine running."
