@@ -2708,11 +2708,11 @@ namespace RetroCore.CPU.MC68K.Tests
         public void PackedDecimal_Read_PositiveInteger()
         {
             // Packed decimal for 1.0: SM=0, SE=0, exp=000, intDigit=1, fraction=all zeros
-            // dw1: 0000_0000_0000_0000_0000_0001_0000_0000 = 0x00000100
+            // The first digit is in the lowest four bits (figure 3-11 of the manual).
             MC68KCpu cpu = Create040();
             uint dataAddr = 0x00003000;
             cpu.State.A0 = dataAddr;
-            _bus.WriteLong(dataAddr, 0x00000100);     // SM=0, SE=0, exp=000, intDigit=1
+            _bus.WriteLong(dataAddr, 0x00000001);     // SM=0, SE=0, exp=000, intDigit=1
             _bus.WriteLong(dataAddr + 4, 0x00000000); // fraction digits d15..d8 = 0
             _bus.WriteLong(dataAddr + 8, 0x00000000); // fraction digits d7..d0 = 0
 
@@ -2731,7 +2731,7 @@ namespace RetroCore.CPU.MC68K.Tests
             MC68KCpu cpu = Create040();
             uint dataAddr = 0x00003000;
             cpu.State.A0 = dataAddr;
-            _bus.WriteLong(dataAddr, 0x80000100);     // SM=1
+            _bus.WriteLong(dataAddr, 0x80000001);     // SM=1
             _bus.WriteLong(dataAddr + 4, 0x00000000);
             _bus.WriteLong(dataAddr + 8, 0x00000000);
 
@@ -2746,11 +2746,11 @@ namespace RetroCore.CPU.MC68K.Tests
         public void PackedDecimal_Read_WithExponent()
         {
             // Packed decimal for 1.5e2 = 150.0: intDigit=1, d15=5, exp=002
-            // dw1: SM=0, SE=0, exp=002, intDigit=1 = 0x00020100
+            // dw1: SM=0, SE=0, exp=002, intDigit=1 = 0x00020001
             MC68KCpu cpu = Create040();
             uint dataAddr = 0x00003000;
             cpu.State.A0 = dataAddr;
-            _bus.WriteLong(dataAddr, 0x00020100);     // exp=002, intDigit=1
+            _bus.WriteLong(dataAddr, 0x00020001);     // exp=002, intDigit=1
             _bus.WriteLong(dataAddr + 4, 0x50000000); // d15=5, rest=0
             _bus.WriteLong(dataAddr + 8, 0x00000000);
 
@@ -2765,11 +2765,11 @@ namespace RetroCore.CPU.MC68K.Tests
         public void PackedDecimal_Read_NegativeExponent()
         {
             // Packed decimal for 1.0e-1 = 0.1: SE=1, exp=001, intDigit=1
-            // dw1: SM=0, SE=1, exp=001, intDigit=1 = 0x40010100
+            // dw1: SM=0, SE=1, exp=001, intDigit=1 = 0x40010001
             MC68KCpu cpu = Create040();
             uint dataAddr = 0x00003000;
             cpu.State.A0 = dataAddr;
-            _bus.WriteLong(dataAddr, 0x40010100);     // SE=1, exp=001, intDigit=1
+            _bus.WriteLong(dataAddr, 0x40010001);     // SE=1, exp=001, intDigit=1
             _bus.WriteLong(dataAddr + 4, 0x00000000);
             _bus.WriteLong(dataAddr + 8, 0x00000000);
 
@@ -2844,7 +2844,7 @@ namespace RetroCore.CPU.MC68K.Tests
             cpu.State.A0 = dataAddr;
 
             // FMOVE.P FP0,(A0): type=3, format=3
-            ushort extWrite = (ushort)((3 << 13) | (3 << 10) | (0 << 7));
+            ushort extWrite = (ushort)((3 << 13) | (3 << 10) | (0 << 7) | 17); // 17 digits
             Execute(cpu, 0xF210, extWrite);
 
             // Now read it back into FP1
@@ -3019,6 +3019,128 @@ namespace RetroCore.CPU.MC68K.Tests
                 "Division producing subnormal result should set UNFL");
             Assert.That(cpu.State.Fpu.FPSR & FpuState.FPSR_AUNFL, Is.Not.EqualTo(0u),
                 "UNFL accrued bit should also be set");
+        }
+
+        // ================================================================
+        // SECTION S: Constants in the program, and whole numbers out
+        // ================================================================
+
+        /// <summary>
+        /// A constant of 8 or 12 bytes stands in the program behind the instruction, as one of 4 bytes does, and the next
+        /// instruction comes after all of it.
+        /// </summary>
+        [TestCase(5, new uint[] { 0x3FF80000, 0x00000000 }, TestName = "AConstantInTheProgram_Double")]
+        [TestCase(2, new uint[] { 0x3FFF0000, 0xC0000000, 0x00000000 }, TestName = "AConstantInTheProgram_Extended")]
+        [TestCase(3, new uint[] { 0x00000001, 0x50000000, 0x00000000 }, TestName = "AConstantInTheProgram_Packed")]
+        [TestCase(1, new uint[] { 0x3FC00000 }, TestName = "AConstantInTheProgram_Single")]
+        public void AConstantInTheProgram(int format, uint[] constant)
+        {
+            MC68KCpu cpu = Create030With68882();
+            uint pc = cpu.State.PC;
+            for (int i = 0; i < constant.Length; i++) _bus.WriteLong(pc + 4 + (uint)(i * 4), constant[i]);
+            cpu.State.Fpu.FP1 = 2.0;
+
+            Execute(cpu, 0xF23C, FpuER(format, 1, 0x22));   // FADD #1.5,FP1
+
+            Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(3.5));
+            Assert.That(cpu.State.PC, Is.EqualTo(pc + 4 + (uint)(constant.Length * 4)), "the next instruction");
+        }
+
+        /// <summary>
+        /// FMOVEM.L #a,#b,FPCR/FPSR: two constants.
+        /// </summary>
+        [Test]
+        public void TwoConstantsInTheProgram_ForTheControlRegisters()
+        {
+            MC68KCpu cpu = Create030With68882();
+            uint pc = cpu.State.PC;
+            _bus.WriteLong(pc + 4, 0x30);
+            _bus.WriteLong(pc + 8, 0x08000000);
+
+            Execute(cpu, 0xF23C, 0x9800);
+
+            Assert.That(cpu.State.Fpu.FPCR, Is.EqualTo(0x30u));
+            Assert.That(cpu.State.Fpu.FPSR, Is.EqualTo(0x08000000u));
+            Assert.That(cpu.State.PC, Is.EqualTo(pc + 12), "the next instruction");
+        }
+
+        /// <summary>
+        /// MC68881/MC68882 User's Manual, FMOVE to B, W or L: the number is rounded as FPCR says. One that does not fit
+        /// becomes the largest of its sign, with OPERR.
+        /// </summary>
+        [TestCase(0, 0x00u, 2.7, 3u, false)]
+        [TestCase(0, 0x00u, 2.5, 2u, false)]
+        [TestCase(0, 0x00u, -2.7, 0xFFFFFFFDu, false)]
+        [TestCase(0, 0x10u, 2.7, 2u, false)]
+        [TestCase(0, 0x20u, -2.1, 0xFFFFFFFDu, false)]
+        [TestCase(0, 0x30u, 2.1, 3u, false)]
+        [TestCase(0, 0x00u, 3e9, 0x7FFFFFFFu, true)]
+        [TestCase(0, 0x00u, -3e9, 0x80000000u, true)]
+        [TestCase(0, 0x00u, double.NegativeInfinity, 0x80000000u, true)]
+        [TestCase(4, 0x00u, 99.6, 0x55550064u, false)]
+        [TestCase(4, 0x00u, 40000.0, 0x55557FFFu, true)]
+        [TestCase(4, 0x00u, -40000.0, 0x55558000u, true)]
+        [TestCase(6, 0x00u, 9.6, 0x5555550Au, false)]
+        [TestCase(6, 0x00u, 200.0, 0x5555557Fu, true)]
+        [TestCase(6, 0x00u, -200.0, 0x55555580u, true)]
+        public void AWholeNumberOut_IsRoundedAndHeldToItsSize(int format, uint control, double value, uint expected, bool isError)
+        {
+            MC68KCpu cpu = Create030With68882();
+            cpu.State.Fpu.FPCR = control;
+            cpu.State.Fpu.FP0 = value;
+            cpu.State.D0 = 0x55555555;
+
+            Execute(cpu, 0xF200, (ushort)(0x6000 | (format << 10)));   // FMOVE FP0,D0
+
+            Assert.That(cpu.State.D0, Is.EqualTo(expected));
+            Assert.That((cpu.State.Fpu.FPSR & FpuState.FPSR_OPERR) != 0, Is.EqualTo(isError), "OPERR");
+        }
+
+        /// <summary>
+        /// The table of the MC68881/MC68882 User's Manual, FMOVE, page 4-69: the k-factor chooses the number of digits, and
+        /// it stands in the instruction or in a data register.
+        /// </summary>
+        [TestCase(-5, 12345.678765, 0x00040001u, 0x23456787u, 0x70000000u)]
+        [TestCase(-3, 12345.678765, 0x00040001u, 0x23456790u, 0x00000000u)]
+        [TestCase(-1, 12345.678765, 0x00040001u, 0x23457000u, 0x00000000u)]
+        [TestCase(0, 12345.678765, 0x00040001u, 0x23460000u, 0x00000000u)]
+        [TestCase(1, 12345.678765, 0x00040001u, 0x00000000u, 0x00000000u)]
+        [TestCase(3, 12345.678765, 0x00040001u, 0x23000000u, 0x00000000u)]
+        [TestCase(5, 12345.678765, 0x00040001u, 0x23460000u, 0x00000000u)]
+        [TestCase(3, -0.00125, 0xC0030001u, 0x25000000u, 0x00000000u)]
+        [TestCase(17, 0.0, 0x00000000u, 0x00000000u, 0x00000000u)]
+        [TestCase(17, double.NegativeInfinity, 0xFFFF0000u, 0x00000000u, 0x00000000u)]
+        public void PackedDecimal_Write_HasTheDigitsAskedFor(int digits, double value, uint first, uint second, uint third)
+        {
+            for (int dynamic = 0; dynamic <= 1; dynamic++)
+            {
+                MC68KCpu cpu = Create030With68882();
+                cpu.State.A0 = 0x3000;
+                cpu.State.D3 = (uint)digits;
+                cpu.State.Fpu.FP0 = value;
+                Execute(cpu, 0xF210, dynamic != 0 ? (ushort)0x7C30 : (ushort)(0x6C00 | (digits & 0x7F)));
+
+                Assert.That(_bus.ReadMemory32(0x3000), Is.EqualTo(first), "sign, exponent and first digit");
+                Assert.That(_bus.ReadMemory32(0x3004), Is.EqualTo(second), "digits 2 to 9");
+                Assert.That(_bus.ReadMemory32(0x3008), Is.EqualTo(third), "digits 10 to 17");
+            }
+        }
+
+        /// <summary>
+        /// 17 digits are enough to get a number of 64 bits back exactly.
+        /// </summary>
+        [TestCase(0.1)]
+        [TestCase(-1.7976931348623157e308)]
+        [TestCase(2.2250738585072014e-308)]
+        [TestCase(123456789.987654321)]
+        public void PackedDecimal_OutAndIn_GivesTheSameNumber(double value)
+        {
+            MC68KCpu cpu = Create030With68882();
+            cpu.State.A0 = 0x3000;
+            cpu.State.Fpu.FP0 = value;
+            Execute(cpu, 0xF210, 0x6C11);
+            Execute(cpu, 0xF210, FpuER(3, 1, 0x00));
+            Assert.That(cpu.State.Fpu.FP1, Is.EqualTo(value));
         }
     }
 }
