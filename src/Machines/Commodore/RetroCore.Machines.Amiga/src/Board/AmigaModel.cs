@@ -35,20 +35,40 @@ namespace RetroCore.Machines.Amiga.Board
             AddressMask = Lines24,
             ClocksPerColorClock = 4,
             ChipRamBytes = 2048 * Kilobyte,
-            HasAgaChips = true,
+            Chips = AmigaChipGeneration.Advanced,
+            Has32DataLines = true,
             BoardChip = AmigaBoardChip.Gayle,
             InsideDriveHasIdentity = true,
             Keyboard = AmigaKeyboardModel.A1200,
+        };
+
+        // The enhanced chip set around a 68030 with a crystal of its own and all 32 address lines, and a SCSI port.
+        // ASSUMPTION: chip memory has 32 data lines for the processor and its timing is that of the Amiga 4000.
+        public static readonly AmigaModel A3000 = new AmigaModel
+        {
+            Processor = CpuLevel.M68030,
+            ProcessorHz = FatGaryClock.ProcessorHz,
+            ClocksPerColorClock = 4,
+            ChipRamBytes = 2048 * Kilobyte,
+            Chips = AmigaChipGeneration.Enhanced,
+            Has32DataLines = true,
+            HasScsiPort = true,
+            HasMmuAndFloatingPoint = true,
+            CountsMainsPeriods = true,
+            BoardChip = AmigaBoardChip.FatGary,
+            InsideDriveHasIdentity = true,
+            Keyboard = AmigaKeyboardModel.A3000,
         };
 
         // The advanced chip set around a 68030 with a crystal of its own and all 32 address lines.
         public static readonly AmigaModel A4000 = new AmigaModel
         {
             Processor = CpuLevel.M68030,
-            ProcessorHz = A4000Clock.ProcessorHz,
+            ProcessorHz = FatGaryClock.ProcessorHz,
             ClocksPerColorClock = 4,
             ChipRamBytes = 2048 * Kilobyte,
-            HasAgaChips = true,
+            Chips = AmigaChipGeneration.Advanced,
+            Has32DataLines = true,
             BoardChip = AmigaBoardChip.FatGary,
             InsideDriveHasIdentity = true,
             Keyboard = AmigaKeyboardModel.A4000,
@@ -77,8 +97,19 @@ namespace RetroCore.Machines.Amiga.Board
 
         public required AmigaKeyboardModel Keyboard { get; init; }
 
-        // Alice and Lisa in place of Agnus and Denise, and a 32-bit data bus.
-        public bool HasAgaChips { get; private init; }
+        public AmigaChipGeneration Chips { get; private init; }
+
+        // The processor reaches chip memory and ROM over 32 data lines.
+        public bool Has32DataLines { get; private init; }
+
+        // The SDMAC and its SCSI chip in place of an IDE port.
+        public bool HasScsiPort { get; private init; }
+
+        // A 68030 with its MMU and a floating point chip are on the board, not a choice.
+        public bool HasMmuAndFloatingPoint { get; private init; }
+
+        // CIA-A counts periods of the mains, not pictures.
+        public bool CountsMainsPeriods { get; private init; }
 
         public AmigaBoardChip BoardChip { get; private init; }
     }

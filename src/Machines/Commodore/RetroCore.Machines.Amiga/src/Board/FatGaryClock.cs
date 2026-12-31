@@ -10,9 +10,9 @@ using RetroCore.Machines.Base.Scheduler;
 
 namespace RetroCore.Machines.Amiga.Board
 {
-    // The 68EC030 of the Amiga 4000/030 runs at half of a 50 MHz crystal (amiga-internals, machines/a4000). RAMSEY and Fat Gary
-    // give it the fast memory and the ROM without the chips' bus.
-    internal sealed class A4000Clock : ProcessorCrystalClock
+    // The 68030 of an Amiga 3000 or 4000/030 runs at 25 MHz, half of a crystal of its own (amiga-internals, machines/a3000 and
+    // machines/a4000). RAMSEY and Fat Gary give it the fast memory and the ROM without the chips' bus.
+    internal sealed class FatGaryClock : ProcessorCrystalClock
     {
         public const int ProcessorHz = 25_000_000;
 
@@ -32,7 +32,7 @@ namespace RetroCore.Machines.Amiga.Board
         // ASSUMPTION: the jumper J151 stands on 200 ns, five clocks. The other place is 160 ns.
         private const int RomCycle = 5;
 
-        public A4000Clock(DeviceScheduler scheduler, IBusArbiter board)
+        public FatGaryClock(DeviceScheduler scheduler, IBusArbiter board)
             : base(scheduler, board, ProcessorHz)
         {
         }

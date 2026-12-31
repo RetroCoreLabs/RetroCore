@@ -24,7 +24,7 @@ namespace RetroCore.Machines.Amiga
         Description = "Commodore Amiga 4000/030 (PAL): MC68EC030 at 25 MHz, advanced chip set, 2 MB chip memory, 16 MB fast memory, IDE.",
         Vendor = "Commodore",
         Family = "MC68K",
-        CpuClockHz = A4000Clock.ProcessorHz,
+        CpuClockHz = FatGaryClock.ProcessorHz,
         ScreenWidth = DeniseBase.PictureWidth,
         ScreenHeight = DeniseBase.PictureHeight,
         XFactor = 1,

@@ -28,7 +28,6 @@ namespace RetroCore.Machines.Amiga.Scsi
         protected const int InterruptPending = 0x10;
         protected const int BufferEmpty = 0x01;
 
-        private readonly SystemBus.SystemBus _memory;
         private readonly SCSIBus _bus = new SCSIBus();
         private readonly WD33C93A _scsi;
         private readonly ScsiTargets _targets;
@@ -36,6 +35,7 @@ namespace RetroCore.Machines.Amiga.Scsi
         private readonly int _resetPorts;
         private readonly int _interruptEnable;
         private readonly int _toDevice;
+        private SystemBus.SystemBus _memory = null!;
         private DeviceWake? _wake;
         private int _halfWord = -1;        // the byte of a word that waits for its other half
         private bool _interrupt;
@@ -43,9 +43,6 @@ namespace RetroCore.Machines.Amiga.Scsi
         /// <summary>
         /// Builds the pair with no disks.
         /// </summary>
-        /// <param name="memory">
-        /// The bus the data goes over.
-        /// </param>
         /// <param name="scsiClockHz">
         /// The clock of the SCSI chip.
         /// </param>
@@ -55,9 +52,8 @@ namespace RetroCore.Machines.Amiga.Scsi
         /// <param name="controlShift">
         /// How far the bits of the control register lie above those of the SDMAC.
         /// </param>
-        protected ScsiDataMover(SystemBus.SystemBus memory, int scsiClockHz, uint memoryLines, int controlShift)
+        protected ScsiDataMover(int scsiClockHz, uint memoryLines, int controlShift)
         {
-            _memory = memory;
             _memoryLines = memoryLines;
             _resetPorts = 0x10 << controlShift;
             _interruptEnable = 0x04 << controlShift;
@@ -74,6 +70,9 @@ namespace RetroCore.Machines.Amiga.Scsi
         public SCSIBus Bus => _bus;
 
         public WD33C93A Scsi => _scsi;
+
+        // The bus the data goes over. Must be called before the first transfer.
+        public void ConnectMemory(SystemBus.SystemBus memory) => _memory = memory;
 
         protected int Status { get; private set; }
 
@@ -130,6 +129,9 @@ namespace RetroCore.Machines.Amiga.Scsi
             IsMoving = true;
             MoveData();
         }
+
+        // No more words are moved; the status stays.
+        protected void HoldMoving() => IsMoving = false;
 
         protected void StopMoving()
         {

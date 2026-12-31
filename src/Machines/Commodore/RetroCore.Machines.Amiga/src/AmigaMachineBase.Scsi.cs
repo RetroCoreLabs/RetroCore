@@ -9,11 +9,13 @@ using System;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Devices.SCSI;
 using RetroCore.Machines.Amiga.Expansion;
+using RetroCore.Machines.Amiga.Scsi;
 using RetroCore.Machines.Base;
 
 namespace RetroCore.Machines.Amiga
 {
-    // The A590 hard disk unit in the expansion slot, off unless an option fits it.
+    // The SCSI port of the Amiga 3000, and the A590 hard disk unit in the expansion slot of the Amiga 500, which is off unless an
+    // option fits it.
     public abstract partial class AmigaMachineBase
     {
         private const string A590Slot = "a590";
@@ -23,6 +25,8 @@ namespace RetroCore.Machines.Amiga
 
         // The plain disk of the shared SCSI presets: its size comes from the image.
         private const string PlainDisk = "GenericDisk";
+        private const string PlainTapeDrive = "GenericTape";
+        private const string PlainCdDrive = "GenericCDROM";
 
         private A590Board? _a590;
         private FastMemoryCard? _a590Memory;
@@ -31,15 +35,19 @@ namespace RetroCore.Machines.Amiga
 
         internal A590Board? A590 => _a590;
 
+        internal Sdmac? ScsiPort => _board.Scsi;
+
         internal AutoconfigChain Expansion => _board.Expansion;
 
-        // Nothing is connected or clocked until the unit is fitted.
+        // The A590 is connected and clocked when it is fitted.
         private void ConnectScsi()
         {
+            if (_board.Scsi != null) _board.Scsi.OnInterruptChanged += asserted => SetPortsSource(PortsSources.Scsi, asserted);
         }
 
         private void RegisterScsiClocks()
         {
+            if (_board.Scsi != null) ConnectScsiPort(_board.Scsi, Sdmac.ScsiClockHz, "SDMAC", PlainTapeDrive, PlainCdDrive);
         }
 
         private void PowerOnScsi() => _a590Memory?.PowerOff();
@@ -93,21 +101,27 @@ namespace RetroCore.Machines.Amiga
             A590Board unit = new A590Board(_board.Bus);
             _a590 = unit;
             unit.OnInterruptChanged += asserted => SetPortsSource(PortsSources.Scsi, asserted);
-            RegisterDeviceByFrequency(unit, A590Board.ScsiClockHz, "A590");
-            AddController(ScsiSlot, unit);
+            ConnectScsiPort(unit, A590Board.ScsiClockHz, "A590", null, null);
+        }
+
+        // The disks of a SCSI port, and its tape and CD drives when the names of drives are given.
+        private void ConnectScsiPort(ScsiDataMover port, int clockHz, string name, string? tapeDrive, string? cdDrive)
+        {
+            RegisterDeviceByFrequency(port, clockHz, name);
+            AddController(ScsiSlot, port);
             ScsiStorageSlot disks = new ScsiStorageSlot(
-                unit, ScsiSlot, A590Board.DiskAddresses, -1, "Amiga",
+                port, ScsiSlot, ScsiDataMover.DiskAddresses, -1, "Amiga",
                 StorageManager.Mount, StorageManager.MountFromData, StorageManager.Unmount,
-                PlainDisk, null, null);
+                PlainDisk, tapeDrive, cdDrive);
             Storage.RegisterSlot(
-                disks.Descriptor(ScsiSlot, "A590 SCSI disks; unit = SCSI address, 0 to 6"),
+                disks.Descriptor(ScsiSlot, (tapeDrive == null ? name + " SCSI disks" : "SCSI disks, tapes and CDs") + "; unit = SCSI address, 0 to 6"),
                 mountHandler: disks.MountStream,
                 unmountHandler: disks.Unmount,
                 isMountedHandler: disks.IsMounted,
                 mountTypedFileHandler: disks.MountFile,
                 suggestDeviceTypeHandler: disks.SuggestDeviceType,
                 describeUnitHandler: disks.Describe);
-            DebugBuses.Register("SCSI", BusKind.Scsi, unit.Bus);
+            DebugBuses.Register("SCSI", BusKind.Scsi, port.Bus);
         }
 
         private void RemoveA590()

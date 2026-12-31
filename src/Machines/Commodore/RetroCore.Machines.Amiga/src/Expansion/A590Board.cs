@@ -65,9 +65,10 @@ namespace RetroCore.Machines.Amiga.Expansion
 
         private readonly byte[] _rom = new byte[RomBytes];
 
-        public A590Board(SystemBus.SystemBus memory) : base(memory, ScsiClockHz, MemoryLines, ControlShift)
+        public A590Board(SystemBus.SystemBus memory) : base(ScsiClockHz, MemoryLines, ControlShift)
         {
             Name = "A590";
+            ConnectMemory(memory);
             SetRom(Array.Empty<byte>(), false);
         }
 
