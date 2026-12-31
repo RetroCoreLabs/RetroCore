@@ -61,7 +61,7 @@ namespace RetroCore.CPU.ND500.Tests
     [Category("ND500IF")]
     [Category("Microword")]
     [Explicit("Long-running full-system boot: starts SINTRAN III L from the BIGDISK0 disk image with the ND-500 microcode CPU")]
-    public class Nd500UCSintranBootTests
+    public partial class Nd500UCSintranBootTests
     {
         // THE PACK. A SINTRAN L pack is only of use here with the ND-500 monitor on it and with the 144-bit microcode this
         // CPU runs: (SYSTEM)CONTROL-STORE:DATA of 147456 bytes (8192 words of 18 bytes). BIGDISK0-L.IMG has neither, so
@@ -86,7 +86,8 @@ namespace RetroCore.CPU.ND500.Tests
         private static string ImageForCurrentTest()
         {
             string name = TestContext.CurrentContext.Test.Name ?? string.Empty;
-            return name.StartsWith("Gate5", StringComparison.Ordinal) ? DomImagePath : ImagePath;
+            return name.StartsWith("Gate5", StringComparison.Ordinal) ? DomImagePath
+                : IsProgramTest ? ProgramImagePath : ImagePath;
         }
 
         private const char ESC = (char)0x1B;
@@ -1109,7 +1110,7 @@ namespace RetroCore.CPU.ND500.Tests
 
             _machine.ConnectionManager.OnActiveConsoleOutput += OnConsoleChar;
 
-            byte[] data = File.ReadAllBytes(_imagePath);
+            byte[] data = IsProgramTest ? ReadProgramDisk() : File.ReadAllBytes(_imagePath);
             bool mounted = _machine.AttachDeviceFile("BD0", _imagePath, data, loadBootStrap: false);
             Assert.That(mounted, Is.True, $"failed to mount BIGDISK0-L on bd0: {_machine.LastAttachError}");
             TestContext.Out.WriteLine($"[setup] mounted pack: {_imagePath}");
