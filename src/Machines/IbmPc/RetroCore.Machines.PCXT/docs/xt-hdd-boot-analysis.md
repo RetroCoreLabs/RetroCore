@@ -1,11 +1,9 @@
-# Booting the PC/XT from a Hard Disk — Analysis
+# Booting the PC/XT from a Hard Disk
 
-Status: **IMPLEMENTED** (both approaches; HLE verified end-to-end). Goal: make
-GLaBIOS (our shipping XT BIOS) boot an OS from the XT-IDE hard disk that is
-already wired through the MachineBase block-device manager (`XtIdeAdapter` @
-0x300/IRQ5 + `AtaHardDisk` + `StorageManager`).
+How the PC/XT starts from an XT-IDE hard disk (`XtIdeAdapter` @ 0x300/IRQ5 +
+`AtaHardDisk` + `StorageManager`) with GLaBIOS, and the two ways RetroCore offers.
 
-> **Implementation note (delivered).** Selectable via `--hdd-bios=hle|rom`
+> Selectable via `--hdd-bios=hle|rom`
 > (default `hle`). Approach B (HLE) is wired and VERIFIED: a CPU software-INT
 > trap (`Cpu8086.OnSoftwareInterrupt`, fired only from the `INT imm8` opcode
 > `0xCD`) routes every `DL >= 0x80` INT 13h call to a C# servicer
@@ -24,19 +22,19 @@ already wired through the MachineBase block-device manager (`XtIdeAdapter` @
 
 ---
 
-## 1. Why the HDD does not boot today
+## 1. Why GLaBIOS alone does not boot a hard disk
 
 GLaBIOS is an 8 KB XT BIOS. Per the cloned reference
 (`hdd_emulator_implementation_guide.md`, kept with a copy of the GLaBIOS source, §1) and the
 GLaBIOS boot analysis (`glabios_boot_analysis.md`):
 
-- **Floppy INT 13h is built into the BIOS ROM** — that is why our floppy DOS boot
-  works today.
+- **Floppy INT 13h is built into the BIOS ROM** — so DOS boots from a floppy
+  without more.
 - **Hard-disk INT 13h is NOT in GLaBIOS.** On a real PC/XT the fixed-disk INT 13h
   handler lives in an **option ROM on the controller card** (the IBM/Xebec or WD
   hard-card BIOS, or the XT-IDE Universal BIOS for an XT-IDE card).
 
-So our machine has the *controller* (the `XtIdeAdapter` register file at 0x300) but
+So the machine has the *controller* (the `XtIdeAdapter` register file at 0x300) but
 no code that knows how to drive it for INT 13h, and nothing tells INT 19h that a
 fixed disk exists. Result: INT 19h finds no bootable HDD.
 
@@ -75,7 +73,7 @@ Ship/operate a genuine fixed-disk option ROM and let it drive a cycle-faithful
 controller:
 
 - **Controller options:**
-  - **XT-IDE** (what we already started): keep `XtIdeAdapter` @ 0x300, pair it with
+  - **XT-IDE**: keep `XtIdeAdapter` @ 0x300, pair it with
     the **XTIDE Universal BIOS** option ROM. XUB is the canonical open-source ROM
     that lets any XT boot from IDE/CF (xtideuniversalbios.org). It must be built
     with `XTIDECFG.COM` for our exact port layout + the **high-byte latch register
@@ -93,14 +91,12 @@ controller:
     74LS373 high-byte latch offset, IRQ, the `IDENTIFY`/CHS/LBA behaviour of
     `AtaHardDisk`). Today the latch is at offset 8 — XUB's "XT-IDE rev 2" / "Lo-tech"
     layouts differ; this needs reconciling. `[VERIFY]`
-  - Most work for the least reuse of what we already built.
 
-### Approach B — HLE INT 13h trap (recommended, matches our codebase)
+### Approach B — HLE INT 13h trap (the default)
 
 Service fixed-disk INT 13h **in C#**, straight from the `StorageManager`-backed
-`AtaHardDisk`, exactly like the existing **C64 KERNAL `$FFD5` LOAD trap**
-(`project_c64_loading_iec_cartridge_plan`: a `CpuMOS6502` PC-trap hook → handler in
-C#). The same pattern exists for this CPU: `Cpu8086` already has the interrupt
+`AtaHardDisk`, exactly like the **C64 KERNAL `$FFD5` LOAD trap**
+(a `CpuMOS6502` PC-trap hook → handler in C#). The same pattern exists for this CPU: `Cpu8086` already has the interrupt
 plumbing we added for the PIC.
 
 Mechanism:

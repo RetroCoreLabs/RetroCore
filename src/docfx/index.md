@@ -5,9 +5,10 @@ _layout: landing
 # RetroCore
 
 RetroCore emulates old computers: their processors, chips, buses, disks and screens, put
-together as whole machines you can start, use and look inside. It is one desktop program for
-Windows, and a set of .NET packages (one per processor, chip, device and machine) for building
-emulators of your own.
+together as whole machines you can start, use and look inside. Use and play with the machines and the software
+made for them, build your own code, load it into a machine and debug it, or let an AI assistant help through MCP.
+It comes as a program with windows, as a light command-line program that also runs in Docker, and as a set of .NET
+packages (one per processor, chip, device and machine) for building emulators of your own.
 
 The source code is on GitHub: <https://github.com/RetroCoreLabs/RetroCore>.
 
@@ -16,6 +17,9 @@ The source code is on GitHub: <https://github.com/RetroCoreLabs/RetroCore>.
  - **[Get started](get-started.md)**: download the program, pick a machine, add its ROM files.
  - **[Download the latest release](https://github.com/RetroCoreLabs/RetroCore/releases/latest)**:
    `RetroCore.exe`, one file.
+ - **[Debugging with Visual Studio Code](../docs/Debugging_With_VS_Code.md)**: load your program into a machine and
+   step through it.
+ - **[Controlling RetroCore through MCP](../docs/MCP.md)**: what an AI assistant can do, and how to connect one.
  - **[Packages and guides](packages/index.md)**: the README of every package.
  - **[API reference](api/index.md)**: every public type and member, from the comments in the code.
 

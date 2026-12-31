@@ -25,6 +25,11 @@ of tools:
   first-class CPU execution-tracing tools (enable + ring size + PC filter, dump
   the last N retired instructions). Equivalent to the `trace.*` CLI commands but
   directly discoverable as tools.
+- `console_wait` — wait until a machine console prints a text, such as a login prompt.
+- `bus_list`, `bus_trace_*`, `bus_read`, `bus_wait`, `bus_stop*`, `bus_lines`, `bus_transfer*`, `bus_save` and `iec_state` —
+  record, follow and stop on what goes over the machine's buses.
+
+All 25 tools with their arguments and examples: [Controlling RetroCore through MCP](../../docs/MCP.md).
 
 It is a peer of the DAP debugger, not a replacement.
 

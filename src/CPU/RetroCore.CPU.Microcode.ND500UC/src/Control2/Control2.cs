@@ -102,11 +102,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         break;
                     case PrfStart:
                         _prefetch.Memory = _cpu.Memory;
-                        _regs.ProgramPageMissing = false;
                         _prefetch.Start(address);
                         break;
                     case PrfClear:
-                        _regs.ProgramPageMissing = false;
                         _prefetch.Clear();
                         break;
                     case PrfPcont:

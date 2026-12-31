@@ -1,6 +1,5 @@
 # Controller input: game pads, the keyboard joystick and the machines' controller ports
 
-Built 2026-11-18 (steps 1 and 2 of 3, and the virtual pads). 
 
 This is how a joystick, paddle or other controller reaches an emulated machine, in both
 programs (the RetroCore window program and `retrocore-cli`). It follows the same plan as the

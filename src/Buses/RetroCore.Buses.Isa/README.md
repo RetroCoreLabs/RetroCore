@@ -3,8 +3,6 @@
 The PC's ISA bus for the RetroCore emulation framework: plug-in cards with jumpers, in
 numbered 8-bit and 16-bit slots.
 
-The design is `src/docs/architecture/isa-plugin-cards-design.md`.
-
 ## Ships
 
 - `IIsaCard`: a card. `GetResources(settings)` says what the card claims for its jumpers and

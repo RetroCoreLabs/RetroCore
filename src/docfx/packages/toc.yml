@@ -625,5 +625,9 @@
     href: ../../docs/RetroCore.Cli.UserGuide.md
   - name: Debugger commands
     href: ../../docs/Debug_Commands_Guide.md
+  - name: Debugging with Visual Studio Code
+    href: ../../docs/Debugging_With_VS_Code.md
+  - name: Controlling RetroCore through MCP
+    href: ../../docs/MCP.md
   - name: Ethernet networking
     href: ../../docs/Ethernet_Networking_Guide.md

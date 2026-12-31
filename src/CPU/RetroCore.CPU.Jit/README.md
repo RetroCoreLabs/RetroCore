@@ -28,9 +28,7 @@ r8 to r11, which both conventions let a callee change.
 
 ## Status
 
-Used by the RISC-V hart (`RetroCore.CPU.RiscV`) behind the `jit` machine option;
-the open work is in `src/docs/architecture/riscv-jit-plan.md`, the measurements in
-`riscv-jit-history.md` and the lessons in `jit-lessons-learned.md` beside it.
+Used by the RISC-V hart (`RetroCore.CPU.RiscV`) behind the `jit` machine option.
 
 - **Hosts:** x86-64 Windows and Linux. `ExecutableMemory.IsSupported` is false everywhere else,
   and turning the JIT on there throws. On Linux the two views are of a `memfd_create` memory file;

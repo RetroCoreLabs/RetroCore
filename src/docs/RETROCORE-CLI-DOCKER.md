@@ -3,12 +3,9 @@
 Run an emulated machine in a container: no window, the machine's console on a TCP port
 (telnet), and everything it keeps (disks, ROMs, settings) in a folder on the host.
 
-> **Status, 2026-12-22.** The image builds (Docker Desktop 29.10 on Windows, base image
-> `mcr.microsoft.com/dotnet/runtime-deps:10.0`). In it, the Sun-3 example below booted SunOS
-> 4.1.1 to `login:` in a telnet client on the Windows side, from a Windows folder and from a
-> Docker volume; with `PUID=1000 PGID=1000` the program ran as user 1000. A second container on
-> the same disk image is refused and says why, and so is `disk.put` from another container while
-> a machine has the image.
+The container gives you the machine's text console, not its graphics screen. It suits machines that can be used from a
+console, such as the Suns, CP/M, the ND-100 and RISC-V Linux. The base image is
+`mcr.microsoft.com/dotnet/runtime-deps:10.0`.
 
 The files: `src/Apps/RetroCore.Cli/docker/Dockerfile` and `src/Apps/RetroCore.Cli/docker/retrocore-start.sh`.
 
@@ -46,15 +43,14 @@ Anything written after the image name on `docker run` is passed to retrocore-cli
 1. **One machine, its own folder.** `-v ~/retro/sun3:/data`. The simplest case.
 2. **Several machines, one shared folder.** Every container mounts the same folder at `/data`
    and starts a different `MACHINE`; each machine uses its own `Machines/<machine>` folder.
-   Not checked: the settings files at the top of the folder (`config.json`, `preferences.txt`)
-   are then shared by several programs, and whether two of them writing at once is safe has not
-   been tested. Until it is, setup 1 (a folder per container) is the safe choice.
+   The settings files (`config.json`, `preferences.txt`) are then shared by several programs that
+   may write them at the same time, so setup 1 (a folder per container) is the safe choice.
 3. **The same machine twice, on one disk image: refused.** A disk image has one writer. The
    second container starts with an empty drive and prints:
    `Setup 'X': disk.img was not mounted in scsi unit 0. ... is already open for writing ... The drive is empty.`
    Give each container its own copy of the disk image (its own setup), or mount it read-only.
    On Linux this rule is the system's file lock, so it holds between containers on one host
-   folder. It is not checked over a network file system (NFS, SMB).
+   folder. Do not count on it over a network file system (NFS, SMB).
 
 ## Example: Sun-3 with SunOS
 
@@ -97,7 +93,7 @@ dotnet publish -c Release -r linux-x64 -o docker/out
 ```
 
 The project file makes a publish for a system one file: the program is the one file
-`retrocore-cli` (45 MB, measured 2026-12-10 and 2026-12-22); the debug symbol files (`.pdb`) the
+`retrocore-cli` (45 MB); the debug symbol files (`.pdb`) the
 publish puts beside it are not copied into the image. Then from `src/Apps/RetroCore.Cli/docker`:
 `docker build -t retrocore-cli .`
 
@@ -106,13 +102,14 @@ publish puts beside it are not copied into the image. Then from `src/Apps/RetroC
 A Windows folder given with `-v C:\...:/data` reaches the container through Docker Desktop's
 file share (a `9p` mount inside the container). On that share the lock .NET takes on every file
 it opens clashed with RetroCore's one-writer lock in the same program, and every writable disk
-was refused as "already open for writing" (measured 2026-12-22). retrocore-cli therefore turns
+was refused as "already open for writing". retrocore-cli therefore turns
 .NET's own file lock off (`System.IO.DisableFileLocking` in `RetroCore.Cli.csproj`); the
 one-writer rule is RetroCore's own lock, which stays. A Windows folder and a Docker volume both
-work. Not checked: a folder on a Linux host (Docker without Docker Desktop).
-## Not offered yet
+work.
+
+## Not offered
 
 - **The shared console server** (`console.mux ... local`) from outside a container: its "local"
-  rule has not been checked against the address a Docker client arrives from. Use
+  rule may not accept the address a Docker client arrives from. Use
   `CONSOLE_PORT` / `SERIAL_PORT` instead.
 - **Native macOS** (outside Docker) has no one-writer lock; Docker on a Mac runs Linux and is covered.

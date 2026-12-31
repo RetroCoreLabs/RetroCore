@@ -3,8 +3,8 @@
 **Scope:** the ND-500/5000 macro-visible state and memory-protection model as the RetroCore
 `CpuND5000UC` (microword) emulator sees it — registers, ST1/ST2 status & trap bits, the Domain
 Information Table (DIT == PCB), the Context Block (CXB), context load, the PIA privileged-instruction
-gate, and the MMS. Per-instruction/opcode docs live elsewhere (`ORACLE-VALIDATION-PLAN-2026-07-21.md`,
-`ORACLE-CORPUS-FINDINGS-2026-07-21.md`, nd500x `docs/instruction-reference/`).
+gate, and the MMS. Per-instruction and opcode
+documentation is in nd500x, `docs/instruction-reference/`.
 
 **Grading:** [MANUAL] ND-500 Ref Manual ND-05.009.4 / ND-5000 HW Desc ND-05.020.01 · [NDIX] real
 ND-500 Unix source (`$RETRO_REPOS\NDIX-C\`, `verified-docs\*`) · [MICRO] B30 microcode decode ·

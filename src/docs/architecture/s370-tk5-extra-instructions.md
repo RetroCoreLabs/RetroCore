@@ -1,6 +1,6 @@
 # System/370: the extra instructions MVS 3.8J turnkey 5 (TK5) switches on
 
-Status 2026-12-02. Package: `src/CPU/RetroCore.CPU.S370`.
+Package: `src/CPU/RetroCore.CPU.S370`.
 
 ## What TK5 turns on
 
@@ -15,17 +15,17 @@ and `03`):
   (opcode X'75', a host-socket instruction that is not IBM's).
 - Optional, commented out by default: two more crypto/extension settings.
 
-## The split
+## Two groups
 
-- **#1 (built):** instructions IBM itself defined later (ESA/390, z/Architecture), as
+- **IBM's own (built):** instructions IBM itself defined later (ESA/390, z/Architecture), as
   OFF-by-default settings. Source: z/Architecture Principles of Operation SA22-7832-13,
   saved with `SOURCE.txt` under `%USERPROFILE%\OneDrive\Documents\RetroCore\Machines\S370\Downloads\ibm.com\SA22-7832-13\`.
   The ESA/390 manual SA22-7201 was NOT found online; every page number below is from
   SA22-7832-13.
-- **#2:** what only the emulator TK5 was built for has: X'75' host TCP/IP and DIAGNOSE 8 host
+- **The emulator's:** what only the emulator TK5 was built for has: X'75' host TCP/IP and DIAGNOSE 8 host
   commands (both built, OFF by default, below), and the crypto assists (not built).
 
-## #1 builds these
+## IBM's own instructions
 
 Settings on `S370Facility`, switched on with `S370ModelProfile.With(...)`:
 `InstructionExtension`, `HexFloatExtension`, `BinaryFloatingPoint`, and
@@ -35,7 +35,7 @@ real System/370.
 Mapping chosen by this core (IBM defines no System/370 mode for these): System/370 runs them
 as the 24-bit addressing mode, and a 32-bit register is bits 32-63 of a z register.
 
-### Pass 1 - running now (134 instructions)
+### Integer instructions (134)
 
 | Group | Instructions | Pages |
 |---|---|---|
@@ -56,19 +56,19 @@ Choices written into the code: the CPU-determined amount for MVST/CLST/SRST/CKSM
 with the general group on, 84/85 are BRXH/BRXLE, so WRD/RDD (System/370 direct control) are
 gone on such a CPU.
 
-### Later passes (197 rows; all of them run now)
+### General and floating-point instructions (197)
 
 - General (41): CFC, CUSE, CMPSC, TRE, CU12/CU21/CU14/CU24/CU41/CU42, UPT, MVCLE, CLCLE,
   MVCLU, CLCLU, PKA, UNPKA, PKU, UNPKU, TROO/TROT/TRTO/TRTT, TRTE, TRTRE, SRSTU, CVBY, CVDY, TP,
   LPD; CSST function codes other than 1.
-- Hex floating point: none left. All 56 rows run (2026-12-02): SQER/SQDR/SQE/SQD/SQXR,
+- Hex floating point: none left. All 56 rows run: SQER/SQDR/SQE/SQD/SQXR,
   multiply and add/subtract, MEER/MEE, MY*/MAY*, extended loads, lengthen, LEXR, CXR,
   FIER/FIDR/FIXR, CEFR/CDFR/CXFR, CFER/CFDR/CFXR, LPDFR/LNDFR/LCDFR/CPSDR, LZER/LZDR/LZXR.
   Register choice: only 0, 2, 4, 6 exist, so any other number is a data exception with DXC 1
   (AFP-register control taken as zero). THDR/THDER (convert BFP to HFP) are rows of the binary
   group, not this one. With the binary group also on, the 12 AFP registers exist and
   `HfpRegister` accepts them.
-- Binary floating point: none left. All 100 rows run (2026-12-02): the whole BFP set plus
+- Binary floating point: none left. All 100 rows run: the whole BFP set plus
   SFPC/EFPC/LFPC/STFPC/SRNM/SRNMB/LFAS/SFASR and THDR/THDER/TBDR/TBEDR, IEEE rounding as exact
   integer work in `S370BinaryFloat` (no host `float`/`double`). Choices: the CPU acts as if the
   AFP-register control were one when this group is on (16 floating-point registers, never DXC
@@ -76,7 +76,7 @@ gone on such a CPU.
   mode 7, convert to/from logical); DFP is not installed, so the FPC DFP rounding bits must
   be zero. SFASR takes FPC flag bits 0-4 as the signaling flags (page 9-48), LFAS bits 0-5.
 
-## Decided 2026-12-02 and built: the mode and trap rows
+## The mode and trap instructions
 
 IBM defines no System/370 mode for these, so each does what the
 reference implementation (the emulator TK5 was built for) does in System/370 mode. Its source

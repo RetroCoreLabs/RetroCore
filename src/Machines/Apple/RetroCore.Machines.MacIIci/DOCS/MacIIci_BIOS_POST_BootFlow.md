@@ -126,7 +126,7 @@ NORMAL; box-IDs 5/8/9/10 → bits 8/11/12/13 (set) → DIAGNOSTIC.
 Our signature `0xC7080000 & 0x40000008 = 0x40000000` matches box-ID 3 (NORMAL) **by
 signature alone**, but the `VIA_IER_WalkingBitProbe` (which tests VIA1 IER aliasing
 at `+0x20000` and `+0x40000`) overrides the selection to class 0x05 / box-ID 5. Our
-VIA1 decode now matches MAME exactly, so this is the open question (§6).
+VIA1 decode now matches MAME exactly. Why the probe still picks class 0x05 is not known.
 
 ---
 

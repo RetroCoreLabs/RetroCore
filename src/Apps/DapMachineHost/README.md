@@ -61,22 +61,8 @@ dotnet run --project src\Apps\DapMachineHost -- --script my-session.txt
 The listener binds on `127.0.0.1` and speaks DAP-over-TCP with
 Content-Length framing. Any DAP client points at the port:
 
-**VS Code** — minimal `.vscode/launch.json`:
-
-```json
-{
-  "version": "0.2.0",
-  "configurations": [
-    {
-      "name": "Attach to DapMachineHost",
-      "type": "node",
-      "request": "attach",
-      "address": "127.0.0.1",
-      "port": 4711
-    }
-  ]
-}
-```
+**VS Code** — needs a debugger plugin; see
+[Debugging with Visual Studio Code](../../docs/Debugging_With_VS_Code.md).
 
 **.NET in-repo** — `RetroCore.Debugger.Dap.Client`:
 

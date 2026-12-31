@@ -5,4 +5,8 @@
   <ItemGroup>
     <ProjectReference Include="..\src\RetroCore.Commands.Mcp.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The bridge program carries a copy of the tool list; StdioBridgeToolListTests compares it with the server. -->
+    <None Include="..\tools\mcp-stdio-bridge.py" Link="mcp-stdio-bridge.py" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

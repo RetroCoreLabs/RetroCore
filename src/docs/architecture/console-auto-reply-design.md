@@ -1,7 +1,5 @@
 # Console auto-reply
 
-Written 2026-12-02. Status: built.
-
 ## What it is
 
 The host watches what a machine prints on one of its consoles and, when a rule's text

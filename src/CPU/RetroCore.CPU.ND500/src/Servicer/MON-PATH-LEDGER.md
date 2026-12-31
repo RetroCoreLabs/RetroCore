@@ -1,21 +1,7 @@
 # MON / MICFU path ledger — who actually answers each message
 
-**Full path:** `ND5000UC/MON-PATH-LEDGER.md`
-**Created:** 2026-08-28 · **Recommended:** 2026-08-08 (as R5), rebuilt as R14 after it cost a day.
-
----
-
-## Why this file exists
-
-Project rule, from `CLAUDE.md`:
-
-> **THE GOAL: run real ND-500/ND-5000 programs under REAL SINTRAN, with MON calls FORWARDED over the
-> bus/octobus. A run where our C# `SintranEmulation` answers the MON calls DOES NOT COUNT.**
-> Before believing any "the program runs" claim, ask **WHO ANSWERED THE MON CALLS?**
-
-On 2026-08-24 that question was asked in anger — *"i hope we are not running simulated MON calls"* —
-and there was no way to answer it except by reading four thousand lines of servicer. This file is
-the answer, and the test described in §4 is what stops it going stale.
+When a program on an ND-500 or ND-5000 makes a SINTRAN monitor call, the ND-100 and the ND-500 exchange messages. This page says for
+each message who answers it: the attached processor, real SINTRAN, or the emulator itself.
 
 **The status that matters most is not FAKED. It is CONDITIONAL** — a path that is real when a CPU is
 attached and a canned answer when it is not, because *from SINTRAN's side the two are
@@ -44,21 +30,10 @@ a status that is silent about generation is a status that is wrong for one of th
 
 ## 2. The ledger
 
-Keyed on **MICFU octal** and **enum member name** — both stable across the `classic → ND500` rename
-running in the RetroCore tree, unlike line numbers.
+Keyed on **MICFU octal** and **enum member name**.
 
-> **WHAT THE ENFORCING TEST DOES AND DOES NOT CHECK (added 2026-08-29).**
-> `TestND500_MonPathLedgerIsComplete` verifies STRUCTURE: every `N5MicroFunction` has a row, every
-> row names a member that exists, and every servicer `case` arm is declared here. **It does NOT
-> verify that a row's STATUS is still true.** Two rows (`10`, `11`) sat at "NOT MODELLED / answers
-> 5ERANSWER" — stamped *Verified 2026-08-28* — while the arms had been implemented, and the test
-> passed the whole time. A green ledger test means "nothing is missing", never "everything here is
-> current".
->
-> They were caught by a CROSS-LANE MICFU CENSUS, not by reading the file: the classic lane emits
-> 132 `DMEMRD` in a run that COMPLETES, and a function answered `5ERANSWER` cannot do that. **A
-> status claim is checkable against behaviour; prefer that over re-reading the arm**, which is how
-> the wrong status got written down twice.
+> `TestND500_MonPathLedgerIsComplete` checks that every `N5MicroFunction` has a row, that every row names a member that exists, and
+> that every `case` arm of the servicer is declared here. It does not check that a status is true.
 
 | MICFU | enum member | ND-500 | ND-5000 | status | who answers |
 |---|---|---|---|---|---|
@@ -90,39 +65,17 @@ running in the RetroCore tree, unlike line numbers.
 
 `24` **`MonitorCallContinue`** and `26` **`WaitMonitorCall`**. Everything else is either really doing
 the work or really refusing. These two are the only paths that can *look* like a serviced MON call
-while nothing ran — and they are exactly the MON-restart path the project goal is about.
+while nothing ran.
 
 **The check is already instrumented, so use it instead of reasoning:** `MonitorCallRestartsSeen`
 versus `MonitorCallRestartsTaken`. Equal means every restart reached a CPU. `Seen > Taken` means the
-difference was answered by us. That is a denominator, which is what
-`feedback-friction-lessons-nd5000` §0 #7 says a single count always lacks.
+difference was answered by the emulator.
 
 ---
 
 ## 3. Why the default arm throws instead of answering
 
-Ronny, 2026-07-27: **FAIL LOUDLY.** An unknown MICFU answered with `5ERANSWER` is not a quiet gap —
+An unknown MICFU answered with `5ERANSWER` is not a quiet gap —
 SINTRAN retries it, so it becomes an infinite retry loop that burns a whole run and announces itself
-as something else entirely. `ResidentWrite` (14B) was silently dropped that way once. The throw is
+as something else entirely. The throw is
 deliberate; do not "fix" it into an answer.
-
----
-
-## 4. The test that keeps this file honest (to be written — task #62)
-
-Lives in `Emulated.Tests.ND500`. **Deferred only because `nd500uc-47` currently owns the RetroCore
-tree for the naming sweep; the design is settled.**
-
-1. **Completeness.** Enumerate `N5MicroFunction` by reflection; **fail** for any member with no row
-   in this table. A new MICFU cannot be added without declaring who answers it.
-2. **No orphan rows.** Fail for any row naming a member that no longer exists — catches this file
-   rotting after a rename.
-3. **Claim agreement.** Parse the servicer source for `case N5MicroFunction.<name>` and fail where a
-   row says a path is handled and no arm exists, or vice versa.
-4. **No silent skip.** If the servicer source cannot be located, the test **fails**. It must never
-   skip: a skipped NUnit run still prints *"Test Run Successful"*, which is indistinguishable from a
-   pass at the exact place a reader stops reading (`nd500uc-47`, 2026-08-28).
-
-What the test deliberately does **not** do is verify that a status is *correct* — it cannot know
-that a REAL is truly real. It verifies that **every path has a declared answer and that the declaration matches
-the code's shape.** Correctness of a status stays a human carve, graded as everywhere else.

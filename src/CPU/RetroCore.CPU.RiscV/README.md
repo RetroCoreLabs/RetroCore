@@ -11,9 +11,7 @@ through the `RetroCore.CPU.Jit` package). So far it translates I and M on RV64 a
 forms, branches, jumps, Zbb, and integer loads and stores and the atomics straight in RAM
 through inline page tables; every other instruction ends the block and runs as with the JIT
 off. The first 2 billion desktop-boot instructions run
-1.8 to 2.2 times as fast with it on (measured 2026-10-31). The open work is in
-`src/docs/architecture/riscv-jit-plan.md`, what was measured in `riscv-jit-history.md`
-and the lessons in `jit-lessons-learned.md` beside it.
+1.8 to 2.2 times as fast with it on (measured 2026-10-31).
 
 See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.CPU.RiscV.html) for the full surface area exposed by this NuGet package.
 

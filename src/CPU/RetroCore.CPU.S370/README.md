@@ -146,8 +146,6 @@ Chosen or reference answers:
 - An interruption while the prefix block is outside storage (only after storage was made smaller
   with the prefix set): the CPU hangs, as GA22-7000-6 page 10-10 says; a reset ends that.
 
-See the plan in the shared architecture docs (`s370-cpu-plan.md`).
-
 ## Log
 
 `S370Log` holds the on/off switches of every S/360 and S/370 log part (machine, cpu, channel,
