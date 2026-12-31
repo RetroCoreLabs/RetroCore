@@ -8,6 +8,7 @@ All notable changes to this package will be documented in this file.
 
 `AttachPagedMemoryWindow` is gone: fetches, loads and stores call the bus, watched or not. The 486 reads the 16-byte
 block of its prefetch unit as four 32-bit bus reads when it enters the block, and runs those bytes.
+
 ### Added — break points on a physical address and under one page directory
 
 The debugger can stop at a physical address, and only while CR3 holds one page directory (`directory:0x1000`).
