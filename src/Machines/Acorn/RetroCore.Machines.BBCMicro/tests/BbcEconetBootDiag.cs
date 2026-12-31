@@ -110,7 +110,10 @@ namespace RetroCore.Machines.BBCMicro.Tests
         }
 
         [Test]
-        [Timeout(60_000)]
+        // The deadline that judges is the 1200 runs below, in the BBC's own time. The ROM needs 506 of them,
+        // about 20 million instructions, before it gives up. This one only ends a test whose host hangs, so
+        // it has to be longer than the 1200 runs take.
+        [Timeout(240_000)]
         public void IAm_WithNoServerResponse_StaysAlive_DoesNotHang()
         {
             BBCMicroMachine m = new BBCMicroMachine();
@@ -133,22 +136,23 @@ namespace RetroCore.Machines.BBCMicro.Tests
             m.Adlc.OnIRQ += a => { if (a) irqAsserts++; };
 
             // Ring of the last register accesses, to reveal the loop the ROM is stuck in.
-            string[] ring = new string[64];
+            // Kept as numbers and written out once at the end: the ROM polls the chip all the time it waits.
+            (bool Write, int Offset, byte Value, byte Sr1, byte Sr2)[] ring = new (bool, int, byte, byte, byte)[64];
             int ringPos = 0; bool capture = false;
             string[] offName = { "SR1/CR1", "SR2/CR2", "FIFO", "FIFOl" };
             m.Adlc.OnRegisterAccess += (write, offset, value, sr1, sr2) =>
             {
                 if (!capture) return;
-                ring[ringPos % ring.Length] = $"{(write ? "W" : "R")} {offName[offset & 3]} v={value:X2} sr1={sr1:X2} sr2={sr2:X2}";
+                ring[ringPos % ring.Length] = (write, (int)offset, value, sr1, sr2);
                 ringPos++;
             };
 
             m.Reset();
-            for (int i = 0; i < 150; i++) m.Run(40_000);
+            BbcTestHarness.RunUntilQuiet(m, 150);
             IMatrixKeyboardMachine kb = m;
             for (int i = 0; i < 4; i++) kb.QueueChar("*NET"[i]);
             kb.QueueChar('\r');
-            for (int i = 0; i < 150; i++) m.Run(40_000);
+            BbcTestHarness.RunUntilQuiet(m, 150);
 
             string cmd = "*I AM SYST mypassword";
             for (int i = 0; i < cmd.Length; i++) kb.QueueChar(cmd[i]);
@@ -156,23 +160,27 @@ namespace RetroCore.Machines.BBCMicro.Tests
             int irqBefore = irqAsserts;
             capture = true;
             // Wait for the ROM to give up: it prints "Net Error" when the file server never
-            // answers. Polled on the screen with a deadline of 1200 runs (24 s of BBC time), not a
+            // answers. Polled on the screen with a deadline of 1200 runs, not a
             // fixed wait, so the test spends only the guest time the timeout really takes.
             int runsToError = -1;
+            long cyclesBefore = m.Cpu.TotalCycles;
             for (int i = 0; i < 1200 && runsToError < 0; i++)
             {
                 m.Run(40_000);
                 if (ReadTeletext(m).Contains("Net Error")) runsToError = i + 1;
             }
             capture = false;
-            TestContext.Out.WriteLine("runs of 40 000 cycles until Net Error = " + runsToError);
+            TestContext.Out.WriteLine("runs of 40 000 instructions until Net Error = " + runsToError
+                + ", " + ((m.Cpu.TotalCycles - cyclesBefore) / 2_000_000.0) + " s of BBC time");
             int irqDuring = irqAsserts - irqBefore;
 
             System.Text.StringBuilder rb = new System.Text.StringBuilder("stuck loop (last accesses):\n");
             for (int i = 0; i < ring.Length; i++)
             {
-                string? e = ring[(ringPos + i) % ring.Length];
-                if (e != null) rb.AppendLine(e);
+                if (ringPos < ring.Length && i >= ringPos) break;
+                int at = ringPos < ring.Length ? i : (ringPos + i) % ring.Length;
+                (bool write, int offset, byte value, byte sr1, byte sr2) = ring[at];
+                rb.AppendLine($"{(write ? "W" : "R")} {offName[offset & 3]} v={value:X2} sr1={sr1:X2} sr2={sr2:X2}");
             }
             TestContext.Out.WriteLine(rb.ToString());
 

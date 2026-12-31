@@ -206,6 +206,13 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             _floppyDriver?.Clock(tick.EmulatedNanoseconds);
         }
 
+        /// <summary>
+        /// Gets whether the chip has nothing to do on its clock: no command is running and no /DRQ or
+        /// /INTRQ edge is on its way. A board may then leave out calls of
+        /// <see cref="Clock(in SchedulerTick)"/> until the next access, and make one before it.
+        /// </summary>
+        public bool IsIdle => _floppyDriver.IsIdle;
+
         private void FloppyDriver_OnIrqtRequest(InterruptType it, bool value)
         {
             OnIrqtRequest?.Invoke(it, value);

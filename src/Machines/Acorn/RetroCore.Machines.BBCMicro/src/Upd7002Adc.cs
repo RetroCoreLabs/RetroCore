@@ -8,6 +8,7 @@
 using System;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Controllers;
+using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Base;
 
 namespace RetroCore.Machines.BBCMicro
@@ -56,7 +57,7 @@ namespace RetroCore.Machines.BBCMicro
         Manufacturer = "NEC",
         PartNumber = "uPD7002",
         Year = 1981)]
-    public sealed class Upd7002Adc : ChipBase, IMemoryDevice
+    public sealed class Upd7002Adc : ChipBase, IMemoryDevice, IWakeableDevice
     {
         // ── Fields ──
 
@@ -75,6 +76,9 @@ namespace RetroCore.Machines.BBCMicro
         // took at its start.
         private long _conversionTicks;
         private long _sampledMicrovolts;
+
+        // Brings the converter up to the present clock; it sleeps but for the end of a conversion.
+        private DeviceWake? _wake;
 
         // ── Constants ──
 
@@ -229,6 +233,7 @@ namespace RetroCore.Machines.BBCMicro
         /// <inheritdoc/>
         public override void Reset()
         {
+            _wake?.Invoke();
             _status = 0x40;          // not busy, conversion complete (power-on default)
             _high = _low = 0;
             _conversionTicks = 0;
@@ -236,14 +241,27 @@ namespace RetroCore.Machines.BBCMicro
         }
 
         /// <inheritdoc/>
-        public override void Tick()
-        {
-            if (_conversionTicks <= 0)
-                return;
+        public override void Tick() => RunClocks(1);
 
-            _conversionTicks--;
-            if (_conversionTicks == 0)
-                CompleteConversion();
+        /// <inheritdoc/>
+        public override void Clock(in SchedulerTick tick) => RunClocks(tick.Clocks);
+
+        /// <inheritdoc/>
+        public void AttachWake(DeviceWake wake, double clockHz)
+        {
+            _wake = wake;
+        }
+
+        /// <summary>
+        /// The converter's only work is the end of a conversion; until then it counts.
+        /// </summary>
+        /// <returns>
+        /// The clocks before the one that ends the conversion, or
+        /// <see cref="IWakeableDevice.NoWorkUntilWoken"/> when none is in progress.
+        /// </returns>
+        public long ClocksUntilWork()
+        {
+            return _conversionTicks > 0 ? _conversionTicks - 1 : IWakeableDevice.NoWorkUntilWoken;
         }
 
         /// <inheritdoc/>
@@ -272,6 +290,8 @@ namespace RetroCore.Machines.BBCMicro
             if ((address & 3) != 0)
                 return;
 
+            _wake?.Invoke();
+
             // Bit 6 = 0 (busy), bit 7 = 1 (not completed), with the latched channel, flag and
             // resolution in the low nibble.
             _status = (byte)((value & 0x0F) | 0x80);
@@ -283,6 +303,20 @@ namespace RetroCore.Machines.BBCMicro
         }
 
         // ── Private methods ──
+
+        // Moves the conversion on. A sleep ends at the conversion's last clock, never past it.
+        private void RunClocks(long clocks)
+        {
+            if (_conversionTicks <= 0)
+                return;
+
+            _conversionTicks -= clocks;
+            if (_conversionTicks <= 0)
+            {
+                _conversionTicks = 0;
+                CompleteConversion();
+            }
+        }
 
         private void CompleteConversion()
         {

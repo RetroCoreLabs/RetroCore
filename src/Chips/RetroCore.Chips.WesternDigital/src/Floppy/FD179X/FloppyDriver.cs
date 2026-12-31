@@ -186,6 +186,12 @@ namespace RetroCore.Chips.WesternDigital.Floppy.FD179X
             ServicePending(nowNs);
         }
 
+        /// <summary>
+        /// Whether the clock has nothing to do but turn the disk: no command is running and no /DRQ or
+        /// /INTRQ edge is on its way. The turning is elapsed time, so one later call makes up for it.
+        /// </summary>
+        internal bool IsIdle => !_drqPending && !_intrqPending && currentFloppyCommand == ExecutingCommand.NoActiveCommand;
+
         /// <summary>Fire any pending Type I completion whose scheduled due time has arrived.</summary>
         /// <param name="nowNs">Current emulated time in nanoseconds.</param>
         private void ServicePending(long nowNs)
