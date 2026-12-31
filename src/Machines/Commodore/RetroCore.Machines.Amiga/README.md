@@ -3,10 +3,12 @@
 **First start:** [the machine's help](src/Help/Amiga/about.md) has the Kickstart ROM, floppies, hard disks. In the program:
 `machine.help amiga500`.
 
-Three machines, all PAL. They share everything but the processor, two of the three custom chips and the memory map.
+Four machines, all PAL. They share everything but the processor, two of the three custom chips and the memory map.
 
 - **Amiga 1200** (`amiga1200`): MC68EC020 at 14.18758 MHz, 2 MB chip memory, advanced chip set (Alice, Lisa, Paula),
   IDE port. See "Amiga 1200" below.
+- **Amiga 3000** (`amiga3000`): MC68030 and MC68882 at 25 MHz, 2 MB chip memory, 16 MB fast memory, enhanced chip set,
+  SCSI port for disks, tapes and CDs, battery clock. See "Amiga 3000" below.
 - **Amiga 4000/030** (`amiga4000`): MC68EC030 at 25 MHz, 2 MB chip memory, 16 MB fast memory, the same chips as the
   Amiga 1200, IDE port, battery clock. See "Amiga 4000/030" below.
 - **Amiga 500** (`amiga500`): described first.
@@ -127,6 +129,34 @@ smaller; make the window larger to see every dot of the 1280 modes.
 Kickstart 3.0 and 3.1 read an IDE disk by cylinder, head and sector. A disk image made elsewhere should be a
 multiple of 516,096 bytes (16 heads of 63 sectors); what is above that cannot be read.
 
+## Amiga 3000
+
+| Address | What |
+|---|---|
+| `$000000-$1FFFFF` | Chip memory; the ROM for as long as port A of CIA-A says so |
+| `$BF0000-$BFFFFF` | CIA-A and CIA-B |
+| `$C00000-$CFFFFF`, `$DF0000-$DFFFFF` | Chip registers |
+| `$DC0000-$DC7FFF` | Battery clock, a Ricoh RP5C01A |
+| `$DD0000-$DD3FFF` | SDMAC, with the WD33C93 SCSI chip behind it |
+| `$DE0000-$DE7FFF` | Registers of Fat Gary and RAMSEY |
+| `$E80000-$EFFFFF` | Where a card in an expansion slot shows itself |
+| `$F80000-$FFFFFF` | Kickstart |
+| up to `$07FFFFFF` | Fast memory of the board, which grows down from there |
+
+Kickstart 2.04 (37.175), 3.1 (40.55 and 40.68) and 3.1.4 for the A3000 are known by their checksum. The usual file is
+`kick-a3000.rom`. The options are `--rom`, `--fastram`, `--floppy-drives`, `--a2065`, `--net` and `--keyboard`, as on the Amiga 4000.
+The MMU and the floating point chip are always there.
+
+The SCSI port has the addresses 0 to 6. A disk is usually at 6. A tape and a CD are mounted with their type:
+
+```
+machine.mount scsi disk.hdf --unit 6
+machine.mount scsi index.tape --unit 4 --type tape
+machine.mount scsi disc.iso --unit 2 --type cdrom
+```
+
+A tape is a `.tap` file, or a folder with one file for each file of the tape and a list of them named `index.tape`.
+
 ## Amiga 4000/030
 
 | Address | What |
@@ -177,7 +207,12 @@ Amiga Unix (System V Release 4) starts from the IDE port with the ready disk "68
 - The first start asks some questions and then works for a long time before it shows the login.
 - On an Amiga 1200 with the Blizzard 1230 IV its loader stops with "no fast memory below 0x40000000": the memory of that
   card is above. The makers list the card as not supported.
-- Commodore's own Amiga Unix was made for the Amiga 3000 and has not been started here.
+
+**From the install CD.** Give the machine a CD drive (`--cdrom=on`), an empty disk image of 200 MB or more on the IDE port, the
+first of the two boot floppies of amigaux.org in DF0 and the CD in its drive. The program asks for the second floppy, and
+then for the disk.
+At its first look it may not find the CD: press RETURN, and answer the question again. When it is done, take the floppy and the
+CD out and reset the machine.
 
 Not there: high density floppies (the drive reads 880 KB disks) and Zorro III cards. The burst and
 page modes of RAMSEY are not counted: each long from the fast memory takes the five clocks of its plain cycle. How long
