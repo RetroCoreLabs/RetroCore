@@ -89,6 +89,31 @@ namespace RetroCore.Chips.Sun
         }
 
         /// <summary>
+        /// Writes a halfword or word of the data cache data array.
+        /// </summary>
+        /// <param name="virtualAddress">
+        /// The address of the access, aligned to <paramref name="widthBytes"/>; bits 10:0 are used.
+        /// </param>
+        /// <param name="widthBytes">
+        /// 2 or 4.
+        /// </param>
+        /// <param name="value">
+        /// The value, right-aligned; the first byte is the high one.
+        /// </param>
+        public void WriteDataWide(uint virtualAddress, int widthBytes, uint value)
+        {
+            Span<byte> bytes = _dataArray.AsSpan((int)(virtualAddress & (DataCacheBytes - 1)), widthBytes);
+            if (widthBytes == 4)
+            {
+                BinaryPrimitives.WriteUInt32BigEndian(bytes, value);
+            }
+            else
+            {
+                BinaryPrimitives.WriteUInt16BigEndian(bytes, (ushort)value);
+            }
+        }
+
+        /// <summary>
         /// Writes one doubleword of a line fill into the data cache data array.
         /// </summary>
         /// <param name="virtualAddress">
@@ -182,8 +207,8 @@ namespace RetroCore.Chips.Sun
         /// </returns>
         public bool DataHit(uint physicalAddress)
         {
-            uint tag = _dataTags[(physicalAddress >> 4) & (LineCount - 1)];
-            return (tag & ValidBit) != 0 && (tag & DataTagMask & ~ValidBit) == (physicalAddress & DataTagMask & ~ValidBit);
+            // Every write of a tag leaves only the bits of the mask, so one comparison is the tag and the valid bit.
+            return _dataTags[(physicalAddress >> 4) & (LineCount - 1)] == ((physicalAddress & DataTagMask) | ValidBit);
         }
 
         /// <summary>
@@ -208,8 +233,7 @@ namespace RetroCore.Chips.Sun
         /// </returns>
         public bool InstructionHit(uint physicalAddress)
         {
-            uint tag = _instructionTags[(physicalAddress >> 5) & (LineCount - 1)];
-            return (tag & ValidBit) != 0 && (tag & InstructionTagMask & ~ValidBit) == (physicalAddress & InstructionTagMask & ~ValidBit);
+            return _instructionTags[(physicalAddress >> 5) & (LineCount - 1)] == ((physicalAddress & InstructionTagMask) | ValidBit);
         }
 
         /// <summary>
