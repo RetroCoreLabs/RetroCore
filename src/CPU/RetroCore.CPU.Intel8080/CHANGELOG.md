@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - The clocks of an interrupt entry are counted. They were lost, so an interrupt took no time at all. `ExecuteOne` returns them together with the first instruction of the handler, `TotalCycles` has them, and the trace shows the handler starting after them. `CheckForInterrupt` returns them.
 
 ### Added
+- The debugger steps over CALL and RST: the subroutine runs to its end.
 
 - Package scaffolded from `src\eng\_template`.
 - `Intel8080Registers : RegistersBase` — every architectural register with `[Register]` / `[RegisterGroup]` attributes, flag byte ↔ bool conversion, interrupt latch with RST7.5 sticky flip-flop and TRAP non-maskable rule.

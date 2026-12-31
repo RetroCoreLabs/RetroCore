@@ -1,8 +1,15 @@
 //
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND BSD-3-Clause
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
+//
+// Parts follow MAME:
+//   https://github.com/mamedev/mame/blob/master/src/lib/util/simh_tape_file.cpp
+//   license:BSD-3-Clause, copyright-holders:Mietek Bak
+//   https://github.com/mamedev/mame/blob/master/src/lib/util/tape_file_interface.h
+//   license:BSD-3-Clause, copyright-holders:Mietek Bak
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
 //
 
 /*
@@ -135,7 +142,7 @@ namespace RetroCore.Devices.SCSI
 
     /// <summary>
     /// Tape image reader supporting TME split-file, CPTP and SIMH formats.
-    /// Ported from TME posix-tape.c (split-file) and copytape.5 (CPTP); SIMH from its format
+    /// The split-file layout is the one TME's posix-tape.c reads, CPTP is from copytape.5; SIMH from its format
     /// document (see the file header).
     /// </summary>
     public class tape_file : IDisposable

@@ -102,7 +102,7 @@ and every test fails with "no machine with id 'foo' in the catalogue."
 
 ## Bootstrap helper
 
-Use `CliIntegrationBootstrap.Create` exactly as the Sdl2 demo does —
+Use `CliIntegrationBootstrap.Create` exactly as the Sdl3 demo does —
 that's what's being validated. Two services need to be supplied via
 `ExtraServices` for `kb.*` commands to even compile a callable graph:
 
@@ -119,7 +119,7 @@ CliBootstrapResult r = CliIntegrationBootstrap.Create(new CliBootstrapOptions
 
 A `StubClipboard` lives in the fixture as a private nested class — a
 ~10-line `IClipboardSource` whose `GetText`/`SetText` mutate an
-in-memory string. No need to touch the SDL2 host's clipboard.
+in-memory string. No need to touch the SDL3 host's clipboard.
 
 ---
 

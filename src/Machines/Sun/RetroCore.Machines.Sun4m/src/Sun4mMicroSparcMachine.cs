@@ -1575,6 +1575,8 @@ namespace RetroCore.Machines.Sun4m
         /// </summary>
         private void SbusSlaveFault(uint physicalAddress, int widthBytes, bool isRead, bool timeout)
         {
+            // The debugger's write is lost here: the program made no store that could fail.
+            if (_cpu.IsDebuggerWriting) return;
             if (isRead)
             {
                 _mmu.RecordBusError(timeout);

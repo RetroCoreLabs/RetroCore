@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>RetroCore.UI.Sdl3</PackageId>
+    <RootNamespace>RetroCore.UI.Sdl3</RootNamespace>
+    <Description>SDL3 glue for the RetroCoreLabs Cli framework — connects Cli.Overlay state models to an SDL window owned by the runner. Sdl3DisplaySurface, Sdl3OverlayState (composes ScrollbackBuffer + LineEditorState + F12 toggle), Sdl3ScrollbackSink. The runner keeps the SDL event pump, pixel rendering, and window lifecycle; this package is just the wiring. SDL3 comes with RetroCore.Hosting.Gamepads.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>cli;sdl3;overlay;hosts;retrocore</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Commands\RetroCore.Commands.Abstractions\src\RetroCore.Commands.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\Hosting\RetroCore.Hosting.Abstractions\src\RetroCore.Hosting.Abstractions.csproj" />
+    <!-- The sound output takes its samples from the engine's AudioPump. -->
+    <ProjectReference Include="..\..\..\Hosting\RetroCore.Hosting\src\RetroCore.Hosting.csproj" />
+    <ProjectReference Include="..\..\RetroCore.UI.TextOverlay\src\RetroCore.UI.TextOverlay.csproj" />
+    <!-- Emulation.Abstractions provides HostKey + KeyModifiers used by
+         Sdl3KeyTranslation and Sdl3OverlayState. Lightweight (zero-dep)
+         contracts package — no transitive bloat. -->
+    <ProjectReference Include="..\..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
+    <!-- Carries SDL3 and the library itself for Windows, Linux and macOS. -->
+    <ProjectReference Include="..\..\..\Hosting\RetroCore.Hosting.Gamepads\src\RetroCore.Hosting.Gamepads.csproj" />
+    <!-- The letters Sdl3TextPainter draws: the bitmap fonts of the terminals. -->
+    <ProjectReference Include="..\..\..\Chips\RetroCore.Chips.Terminal\src\RetroCore.Chips.Terminal.csproj" />
+  </ItemGroup>
+</Project>

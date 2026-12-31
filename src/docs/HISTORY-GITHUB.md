@@ -23,3 +23,4 @@ A date is the date of the commit.
 | 29 December | Sun | The Sun-2 gets its 3Com Ethernet board |
 | 29 December | Norsk Data | The ND-100 is on the web page, and its console can be an emulated TDV 2200 or 2215 terminal |
 | 30 December | Norsk Data | The ND-500 that runs its real microcode gets a new instruction fetch unit |
+| 31 December | Amiga | New machine: the Amiga 4000/030 |

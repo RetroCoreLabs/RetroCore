@@ -68,7 +68,50 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
             Assert.That(answer.Success, Is.True, answer.Message);
             Assert.That(machine.Paths, Is.EqualTo(new[] { "some/folder/test.bin" }));
             Assert.That(machine.AutoRuns, Is.EqualTo(new[] { true }));
+            Assert.That(machine.MockCpu.StopMode, Is.EqualTo(StopMode.PAUSED), "its break points may still come");
+            lock (_stops) Assert.That(_stops, Is.Empty, "that wait is no stop to a client");
+
+            _client.SendRequest<object>(DapCommands.ConfigurationDone, null);
+
             Assert.That(machine.MockCpu.StopMode, Is.EqualTo(StopMode.NONE));
+        }
+
+        [Test]
+        public void ConfigurationDone_BeforeTheLaunch_LetsTheProgramStartAtOnce()
+        {
+            MockProgramMachine machine = MockProgramMachine.Create();
+            Connect(machine);
+            _client.SendRequest<object>(DapCommands.ConfigurationDone, null);
+
+            Launch("test.bin");
+
+            Assert.That(machine.MockCpu.StopMode, Is.EqualTo(StopMode.NONE));
+        }
+
+        [Test]
+        public void ConfigurationDone_WithoutALaunch_LeavesAPausedMachinePaused()
+        {
+            MockProgramMachine machine = MockProgramMachine.Create();
+            Connect(machine);
+            _session.Pause();
+
+            _client.SendRequest<object>(DapCommands.ConfigurationDone, null);
+
+            Assert.That(machine.MockCpu.StopMode, Is.EqualTo(StopMode.PAUSED));
+        }
+
+        [Test]
+        public void APause_WhileTheProgramWaits_IsToldAsAStop()
+        {
+            MockProgramMachine machine = MockProgramMachine.Create();
+            Connect(machine);
+            Launch("test.bin");
+
+            _session.Pause();
+            _client.SendRequest<object>(DapCommands.ConfigurationDone, null);
+
+            lock (_stops) Assert.That(_stops, Has.Count.EqualTo(1));
+            Assert.That(machine.MockCpu.StopMode, Is.EqualTo(StopMode.PAUSED), "the user paused it");
         }
 
         [Test]
@@ -97,6 +140,7 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
             _session.Pause();
 
             DapResponse answer = Launch("test.bin");
+            _client.SendRequest<object>(DapCommands.ConfigurationDone, null);
 
             Assert.That(answer.Success, Is.True, answer.Message);
             Assert.That(machine.MockCpu.StopMode, Is.EqualTo(StopMode.NONE), "the loaded program is started");

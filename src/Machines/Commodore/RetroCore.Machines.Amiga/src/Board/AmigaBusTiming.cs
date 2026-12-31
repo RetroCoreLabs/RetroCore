@@ -32,6 +32,7 @@ namespace RetroCore.Machines.Amiga.Board
         private readonly DeviceScheduler _scheduler;
         private readonly AgnusBase _agnus;
         private readonly bool _is32Bits;
+        private readonly bool _isFatGary;
         private readonly int _colorClock;
 
         // Processor clocks in a clock of the 68000.
@@ -44,7 +45,8 @@ namespace RetroCore.Machines.Amiga.Board
         {
             _scheduler = scheduler;
             _agnus = agnus;
-            _is32Bits = model.IsAdvanced;
+            _is32Bits = model.HasAgaChips;
+            _isFatGary = model.BoardChip == AmigaBoardChip.FatGary;
             _colorClock = model.ClocksPerColorClock;
             _scale = _colorClock / 2;
         }
@@ -84,7 +86,7 @@ namespace RetroCore.Machines.Amiga.Board
             if (_is32Bits)
             {
                 if (bank == 0xBF) return WaitForCia();
-                return bank == 0xDF ? WaitForSlot() : 0;
+                return bank == 0xDF || (_isFatGary && bank >= 0xC0 && bank < 0xD0) ? WaitForSlot() : 0;
             }
             if (bank >= 0xA0 && bank < 0xC0) return WaitForCia();
             if ((bank >= 0xC0 && bank < 0xD8) || bank == 0xDE || bank == 0xDF) return WaitForSlot();

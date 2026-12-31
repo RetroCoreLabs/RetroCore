@@ -92,11 +92,73 @@ namespace RetroCore.Desktop.Controls
         /// </returns>
         public static Geometry Cap(double width, double height, KeyShape? shape, double unit)
         {
-            if (shape == null || shape.CutWidth <= 0 || shape.CutHeight <= 0)
+            if (!IsCut(shape))
             {
                 return new RectangleGeometry(new Rect(0, 0, width, height), CornerRadius, CornerRadius);
             }
+            return Rounded(Corners(width, height, shape!, unit), CornerRadius);
+        }
 
+        /// <summary>
+        /// Makes the outline of the top of a moulded key, which is smaller than its foot.
+        /// </summary>
+        /// <param name="width">
+        /// The key's width in pixels.
+        /// </param>
+        /// <param name="height">
+        /// The key's height in pixels.
+        /// </param>
+        /// <param name="shape">
+        /// The key's shape, or null for a rectangle.
+        /// </param>
+        /// <param name="unit">
+        /// Pixels in one key unit.
+        /// </param>
+        /// <param name="slopes">
+        /// The width of the sloping sides as seen from above.
+        /// </param>
+        /// <returns>
+        /// The outline.
+        /// </returns>
+        public static Geometry Top(double width, double height, KeyShape? shape, double unit, Thickness slopes)
+        {
+            const double TopRadius = 5;
+            Rect top = new Rect(0, 0, width, height).Deflate(slopes);
+            double radius = System.Math.Min(TopRadius, System.Math.Min(top.Width, top.Height) / 2);
+            if (!IsCut(shape)) return new RectangleGeometry(top, radius, radius);
+
+            Point[] corners = Corners(width, height, shape!, unit);
+            Point[] moved = new Point[corners.Length];
+            bool clockwise = AreaOf(corners) > 0;
+            for (int i = 0; i < corners.Length; i++)
+            {
+                Vector before = corners[i] - corners[(i + corners.Length - 1) % corners.Length];
+                Vector after = corners[(i + 1) % corners.Length] - corners[i];
+                Vector across = System.Math.Abs(before.X) > System.Math.Abs(before.Y) ? before : after;
+                Vector down = System.Math.Abs(before.X) > System.Math.Abs(before.Y) ? after : before;
+                // Clockwise, the upper sides run to the right and the right sides run down.
+                bool upper = across.X > 0 == clockwise;
+                bool right = down.Y > 0 == clockwise;
+                moved[i] = corners[i] + new Vector(right ? -slopes.Right : slopes.Left, upper ? slopes.Top : -slopes.Bottom);
+            }
+            return Rounded(moved, radius);
+        }
+
+        private static bool IsCut(KeyShape? shape) => shape != null && shape.CutWidth > 0 && shape.CutHeight > 0;
+
+        private static double AreaOf(Point[] corners)
+        {
+            double area = 0;
+            for (int i = 0; i < corners.Length; i++)
+            {
+                Point next = corners[(i + 1) % corners.Length];
+                area += (corners[i].X * next.Y) - (next.X * corners[i].Y);
+            }
+            return area;
+        }
+
+        private static Point[] Corners(double width, double height, KeyShape shape, double unit)
+        {
             double cutX = shape.CutWidth * unit;
             double cutY = shape.CutHeight * unit;
             // The L with its top left corner taken out, clockwise; the other corners are its mirror images.
@@ -112,13 +174,18 @@ namespace RetroCore.Desktop.Controls
                 corners[i] = new Point(right ? width - corners[i].X : corners[i].X, bottom ? height - corners[i].Y : corners[i].Y);
             }
 
+            return corners;
+        }
+
+        private static StreamGeometry Rounded(Point[] corners, double radius)
+        {
             StreamGeometry outline = new StreamGeometry();
             using StreamGeometryContext context = outline.Open();
             for (int i = 0; i < corners.Length; i++)
             {
                 Point corner = corners[i];
-                Point from = Towards(corner, corners[(i + corners.Length - 1) % corners.Length]);
-                Point to = Towards(corner, corners[(i + 1) % corners.Length]);
+                Point from = Towards(corner, corners[(i + corners.Length - 1) % corners.Length], radius);
+                Point to = Towards(corner, corners[(i + 1) % corners.Length], radius);
                 if (i == 0) context.BeginFigure(from, isFilled: true);
                 else context.LineTo(from);
                 context.QuadraticBezierTo(corner, to);
@@ -147,17 +214,22 @@ namespace RetroCore.Desktop.Controls
         /// </returns>
         public static Rect PrintArea(double width, double height, KeyShape? shape, double unit)
         {
-            if (shape == null || shape.CutWidth <= 0 || shape.CutHeight <= 0) return new Rect(0, 0, width, height);
-            double cut = shape.CutWidth * unit;
+            if (!IsCut(shape)) return new Rect(0, 0, width, height);
+            double cut = shape!.CutWidth * unit;
             bool left = shape.CutCorner == KeyCorner.TopLeft || shape.CutCorner == KeyCorner.BottomLeft;
             return new Rect(left ? cut : 0, 0, width - cut, height);
         }
 
-        private static Point Towards(Point from, Point to)
+        private static Point Towards(Point from, Point to, double radius)
         {
             Vector way = to - from;
-            return from + (way * (CornerRadius / way.Length));
+            return from + (way * (radius / way.Length));
         }
+
+        /// <summary>
+        /// The sign on the Commodore key. Unicode has none, so this is a character of the private range.
+        /// </summary>
+        public const char CommodoreSign = '\uE002';
 
         private static bool IsSymbol(char c)
         {
@@ -170,6 +242,7 @@ namespace RetroCore.Desktop.Controls
                 case '\u21E6': case '\u21E8': case '\u21E9':                   // hollow arrows
                 case '\u2196': case '\u21DF': case '\u2B91':                   // up to the left, line feed, new paragraph
                 case '\u23B5': case '\u3030': case '\u2C65':                   // space, zigzag, small a struck out
+                case CommodoreSign:
                     return true;
                 default:
                     return false;
@@ -268,6 +341,15 @@ namespace RetroCore.Desktop.Controls
                     p.Outline(0.65, 0.65, 0.58, 0.83, 0.42, 0.9, 0.26, 0.83, 0.19, 0.65, 0.26, 0.47, 0.42, 0.4, 0.58, 0.47);
                     p.Line(0.67, 0.38, 0.67, 0.92);
                     p.Line(0.92, 0.1, 0.12, 0.98);
+                    break;
+                case CommodoreSign:
+                    p.Solid(
+                        0.56, 0.112, 0.446, 0.0826, 0.329, 0.086, 0.217, 0.122, 0.12, 0.187, 0.0443, 0.277, -0.00362, 0.384, -0.02, 0.5,
+                        -0.00362, 0.616, 0.0443, 0.723, 0.12, 0.813, 0.217, 0.878, 0.329, 0.914, 0.446, 0.917, 0.56, 0.888, 0.56, 0.665,
+                        0.497, 0.709, 0.423, 0.729, 0.347, 0.724, 0.276, 0.694, 0.22, 0.643, 0.183, 0.575, 0.17, 0.5, 0.183, 0.425,
+                        0.22, 0.357, 0.276, 0.306, 0.347, 0.276, 0.423, 0.271, 0.497, 0.291, 0.56, 0.335);
+                    p.Solid(0.61, 0.3, 1, 0.3, 0.83, 0.475, 0.61, 0.475);
+                    p.Solid(0.61, 0.7, 1, 0.7, 0.83, 0.525, 0.61, 0.525);
                     break;
                 case '\u2302':
                     p.Outline(0.5, 0.05, 0.95, 0.5, 0.8, 0.5, 0.8, 0.95, 0.2, 0.95, 0.2, 0.5, 0.05, 0.5);

@@ -55,9 +55,9 @@ namespace RetroCore.Desktop.Tests.Avalonia
                     string path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "keyboard-" + layout.Id + ".png");
                     picture.Save(path, PngBitmapEncoderOptions.Default);
                     TestContext.Out.WriteLine(path);
-                    // Space has no print, so its middle is bare cap; F1 is bare below its print.
+                    // Space has no print, so its middle is bare cap; F1 is bare beside its print.
                     Assert.That(Colour(picture, rig.PointOn("$40", 0.5, 0.5)), Is.EqualTo(s_models[m].LightCap), layout.Id);
-                    Assert.That(Colour(picture, rig.PointOn("$50", 0.5, 0.85)), Is.EqualTo(s_models[m].DarkCap), layout.Id);
+                    Assert.That(Colour(picture, rig.PointOn("$50", 0.7, 0.5)), Is.EqualTo(s_models[m].DarkCap), layout.Id);
                     KeyboardDrawingTests.AssertNoKeyLiesOverAnother(layout);
                     drawn++;
                 }

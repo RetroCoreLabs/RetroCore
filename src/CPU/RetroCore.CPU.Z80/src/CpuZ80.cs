@@ -73,6 +73,39 @@ namespace RetroCore.CPU.Z80
         public CpuZ80Disassembler Disassembler => _disasm;
 
         /// <inheritdoc/>
+        public override bool TryGetStackPointer(out uint address)
+        {
+            address = _regs.State.SP;
+            return true;
+        }
+
+        /// <summary>
+        /// Where "step over" stops: the address after the instruction when it calls a subroutine.
+        /// CALL, CALL cc and RST do.
+        /// </summary>
+        /// <param name="address">
+        /// The address after the call; 0 when there is no call.
+        /// </param>
+        /// <returns>
+        /// True when the next instruction is a call.
+        /// </returns>
+        public override bool TryGetStepOverTarget(out uint address)
+        {
+            uint pc = BreakpointAddress;
+            uint length = CallLength(pc);
+            address = length == 0 ? 0 : (pc + length) & 0xFFFF;
+            return length != 0;
+        }
+
+        // Bytes of the call at pc, 0 when the instruction is not a call.
+        private uint CallLength(uint pc)
+        {
+            byte opcode = ReadByteForDebugger(pc);
+            if (opcode == 0xCD || (opcode & 0xC7) == 0xC4) return 3;    // CALL nn, CALL cc,nn
+            return (opcode & 0xC7) == 0xC7 ? 1u : 0u;                   // RST p
+        }
+
+        /// <inheritdoc/>
         public override DisassemblerBase DebuggerDisassembler => _disasm;
 
         /// <summary>

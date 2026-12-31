@@ -12,7 +12,7 @@ namespace RetroCore.UI.TextOverlay
     /// <summary>
     /// Fixed-size ring buffer of previously-submitted command lines, with
     /// up/down navigation. Pure C# — no rendering, no input events. Overlay
-    /// hosts (<c>Sdl2OverlayState</c> today, Avalonia terminal panes later)
+    /// hosts (<c>Sdl3OverlayState</c> today, Avalonia terminal panes later)
     /// own one of these and drive it from the line-editor Enter path.
     /// </summary>
     /// <remarks>

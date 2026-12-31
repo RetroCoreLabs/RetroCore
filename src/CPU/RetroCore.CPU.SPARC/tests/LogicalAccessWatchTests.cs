@@ -203,6 +203,60 @@ public sealed class LogicalAccessWatchTests
     }
 
     /// <summary>
+    /// The accesses the bus does not tell of are told by physical address, beside the ones by virtual address or
+    /// alone, and one that faults is not told.
+    /// </summary>
+    [Test]
+    public void WhatTheBusDoesNotTell_IsToldByPhysicalAddress()
+    {
+        FaultingPath path = new FaultingPath(_bus);
+        _cpu.State.MemoryPath = path;
+        _cpu.State.Translator = new UpBy4000();
+        LogicalAccessNotes cached = new LogicalAccessNotes();
+        _cpu.WatchLogicalAccesses(_notes.Note);
+        _cpu.WatchCachedAccesses(cached.Note);
+
+        Assert.That(RunOne(Memory(0x01)), Is.EqualTo("R2000=A0"), "LDUB, virtual");
+        Assert.That(cached.Take(), Is.EqualTo("R6000=A0"), "LDUB, physical");
+        Assert.That(RunOne(Memory(0x07)), Is.EqualTo("W2000=11 W2001=22 W2002=33 W2003=44 W2004=55 W2005=66 W2006=77 W2007=88"), "STD, virtual");
+        Assert.That(cached.Take(), Is.EqualTo("W6000=11 W6001=22 W6002=33 W6003=44 W6004=55 W6005=66 W6006=77 W6007=88"), "STD, physical");
+
+        path.Faults = true;
+        RunOne(Memory(0x01));
+        // The trap has switched traps off, and a second one would then halt the CPU.
+        _cpu.State.PSR |= CpuState.PSR_ET;
+        RunOne(Memory(0x05));
+        _cpu.State.PSR |= CpuState.PSR_ET;
+        Assert.That(cached.Take(), Is.Empty, "accesses that fault");
+        path.Faults = false;
+
+        _cpu.WatchLogicalAccesses(null);
+        Assert.That(RunOne(Memory(0x01)), Is.Empty);
+        Assert.That(cached.Take(), Is.EqualTo("R6000=A0"), "the end of one does not end the other");
+
+        _cpu.WatchCachedAccesses(null);
+        RunOne(Memory(0x01));
+        Assert.That(cached.Take(), Is.Empty);
+        Assert.That(_cpu.State.MemoryPath, Is.SameAs(path), "nothing is left in the way to memory");
+    }
+
+    /// <summary>
+    /// A load or store in a bypass space names the physical address itself.
+    /// </summary>
+    [Test]
+    public void ABypassSpace_IsToldByItsAddress()
+    {
+        _cpu.State.MemoryPath = new FaultingPath(_bus);
+        _cpu.State.AsiRead = (address, _, _) => _bus.ReadMemory(address);
+        _cpu.State.AsiWrite = (address, _, _, value) => _bus.WriteMemory(address, (byte)value);
+        _cpu.WatchCachedAccesses(_notes.Note);
+
+        Assert.That(RunOne(MemoryInSpace(0x11, 0x20)), Is.EqualTo("R2000=A0"), "LDUBA");
+        Assert.That(RunOne(MemoryInSpace(0x15, 0x20)), Is.EqualTo("W2000=44"), "STBA");
+        Assert.That(RunOne(MemoryInSpace(0x11, 0x0E)), Is.Empty, "a space that is not memory");
+    }
+
+    /// <summary>
     /// With a translator the address told is the one before it.
     /// </summary>
     [Test]

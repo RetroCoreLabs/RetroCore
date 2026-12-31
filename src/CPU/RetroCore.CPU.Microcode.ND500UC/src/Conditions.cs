@@ -275,8 +275,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     // the answer is a fault. Here the memory answers within the word that asks, so between two words there is none.
                     return true;
                 default:
-                    throw new NotImplementedException(
-                        $"COND code {Convert.ToString(code, 8)}B tested at CS {Convert.ToString(address, 8)}B not implemented yet");
+                    throw NotBuilt.Code("COND code ", code, " tested at CS ", address, " not implemented yet");
             }
         }
 
@@ -289,8 +288,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         {
             if (regs.Prefetch == null)
             {
-                throw new NotImplementedException(
-                    $"prefetch-driven COND tested at CS {Convert.ToString(address, 8)}B with no prefetch wired");
+                throw NotBuilt.At("prefetch-driven COND tested at CS ", address, " with no prefetch wired");
             }
             return regs.Prefetch;
         }

@@ -119,14 +119,16 @@ namespace RetroCore.Machines.Amiga
             ConnectScsi();
             ConnectIde();
             RegisterScheduledDevices();
-            if (!model.IsAdvanced) ConnectClock();
+            if (model.BoardChip == AmigaBoardChip.Gary) ConnectClock();
             else
             {
                 FitIdePort(true);
                 ConnectFolderDrive();
+                if (board.Ricoh != null) ConnectRicohClock(board.Ricoh.Chip);
             }
             _timing = new AmigaBusTiming(DeviceScheduler!, board.Agnus, model);
-            _cpu.AttachAccessClock(new CpuAccessClock(DeviceScheduler!, _timing));
+            if (model.BoardChip == AmigaBoardChip.FatGary) ConnectAmiga4000Parts();
+            else _cpu.AttachAccessClock(new CpuAccessClock(DeviceScheduler!, _timing));
 
             InstallSlowRam(slowRamKilobytes);
             if (kickstart != null) InstallKickstart(kickstart);
@@ -171,6 +173,7 @@ namespace RetroCore.Machines.Amiga
             PowerOnScsi();
             PowerOnFastMemory();
             PowerOnProcessorCard();
+            _board.Gary?.PowerOn();
             PowerOnClock();
             base.ColdReset();
         }
@@ -184,7 +187,7 @@ namespace RetroCore.Machines.Amiga
         public void ConfigureFromArgs(string[] args)
         {
             if (args == null) return;
-            bool changed = _model.IsAdvanced && TakeTrapdoorOptions(args);
+            bool changed = _model.BoardChip == AmigaBoardChip.Gayle ? TakeTrapdoorOptions(args) : _model.BoardChip == AmigaBoardChip.FatGary && TakeAmiga4000Options(args);
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i].StartsWith("--rom=", StringComparison.Ordinal))
@@ -192,7 +195,7 @@ namespace RetroCore.Machines.Amiga
                     LoadKickstart(args[i].Substring("--rom=".Length).Trim());
                     changed = true;
                 }
-                else if (!_model.IsAdvanced && args[i].StartsWith("--slowram=", StringComparison.Ordinal))
+                else if (_model.BoardChip == AmigaBoardChip.Gary && args[i].StartsWith("--slowram=", StringComparison.Ordinal))
                 {
                     string size = args[i].Substring("--slowram=".Length).Trim();
                     if (!int.TryParse(size, out int kilobytes)) throw new ArgumentException("--slowram must be a number of kilobytes, not " + size, nameof(args));
@@ -203,7 +206,7 @@ namespace RetroCore.Machines.Amiga
                 {
                     changed |= TakeFloppyOption(args[i]) || TakeInputOption(args[i]) || TakeSoundOption(args[i])
                         || TakeKeyboardOption(args[i])
-                        || (!_model.IsAdvanced && TakeAmiga500PartOption(args[i]));
+                        || (_model.BoardChip == AmigaBoardChip.Gary && TakeAmiga500PartOption(args[i]));
                 }
             }
             // The processor reads its first two addresses from the ROM, so it must start again.
@@ -221,7 +224,7 @@ namespace RetroCore.Machines.Amiga
             _board.CiaA.OnPortRead += ReadCiaA;
             _board.CiaA.OnPortWrite += CiaAPortChanged;
             _board.CiaB.OnPortWrite += CiaBPortChanged;
-            if (_model.IsAdvanced) _board.Cias.OnCiaAWritten += () => SetRomAtZero(false);
+            if (_model.BoardChip == AmigaBoardChip.Gayle) _board.Cias.OnCiaAWritten += () => SetRomAtZero(false);
             _board.CiaA.OnInterruptChanged += asserted => SetPortsSource(PortsSources.CiaA, asserted);
             _board.CiaB.OnInterruptChanged += _board.Paula.SetExternalLine;
         }
@@ -270,7 +273,7 @@ namespace RetroCore.Machines.Amiga
         // pulled high, so the processor finds its start address in the ROM.
         private void CiaAPortChanged(PortType port, byte pins)
         {
-            if (port == PortType.PORT_A && !_model.IsAdvanced) SetRomAtZero((pins & 1) != 0);
+            if (port == PortType.PORT_A && _model.BoardChip != AmigaBoardChip.Gayle) SetRomAtZero((pins & 1) != 0);
         }
 
         private void CiaBPortChanged(PortType port, byte pins)

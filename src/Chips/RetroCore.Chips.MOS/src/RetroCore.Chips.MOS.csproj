@@ -5,6 +5,8 @@
     <Description>MOS Technology chip emulations for the Commodore family: 6522 VIA, 6526 CIA, the 6510/8502 CPU I/O port, the C64 PLA bank decoder, the 6567/6569 VIC-II, the 6560/6561 VIC-I, the 6581 SID, the 8563 VDC, and the 8722 MMU.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>retrocore;emulation;chips;mos;6522;via;6526;cia;6510;pla;c64;c128;vic-20;vic;vic-ii;sid;vdc;mmu;6581;8563;8722;6569;6567;6560;6561;parallel;serial</PackageTags>
+    <!-- The parts that come from others are listed in THIRD-PARTY-NOTICES.txt. -->
+    <PackageLicenseExpression>MIT AND Zlib</PackageLicenseExpression>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

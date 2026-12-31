@@ -92,7 +92,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         public uint AfterDisplacement { get; private set; }
 
         /// <summary>The format of the instruction.</summary>
-        public InstructionFormat Format => InstructionFormat.Find(OperationCode);
+        public InstructionFormat Format { get; private set; } = InstructionFormat.Find(0);
 
         /// <summary>Register number 0 to 3 from the code.</summary>
         public int Register => OperationCode & 3;
@@ -369,6 +369,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             }
 
             OperationCode = InstructionFormat.OperationCode(code);
+            Format = InstructionFormat.Find(OperationCode);
             if (!Format.Known)
             {
                 throw new NotSupportedException(Name() + " has no format in the prefetch yet");
@@ -385,7 +386,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
                 length += 4;
             }
 
-            Counters.PrefetchClock(length, false, _keepSaved);
+            UseBytes(length, _keepSaved);
             _codeTaken = true;
             HasOperand = false;
             _step = 0;
@@ -395,6 +396,17 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             }
 
             return true;
+        }
+
+        // The trap board looks at next P as it was before the clock (5109 sheet 4, 13F).
+        private void UseBytes(uint bytes, bool keepSaved)
+        {
+            if (!Counters.PrefetchClocksStopped)
+            {
+                _ports.ProgramBytesUsed(Counters.Next);
+            }
+
+            Counters.PrefetchClock(bytes, false, keepSaved);
         }
 
         private void StartOperand()
@@ -417,7 +429,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             }
 
             _operandRunning = false;
-            Counters.PrefetchClock(Operand.NextByte - _at, false, false);
+            UseBytes(Operand.NextByte - _at, false);
             return true;
         }
 
@@ -437,7 +449,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
             _displacementTaken = true;
             _displacement = bytes == 1 ? (uint)(sbyte)value : bytes == 2 ? (uint)(short)value : value;
-            Counters.PrefetchClock((uint)bytes, false, false);
+            UseBytes((uint)bytes, false);
             AfterDisplacement = Counters.Next;
             if (Format.JumpsAlone)
             {

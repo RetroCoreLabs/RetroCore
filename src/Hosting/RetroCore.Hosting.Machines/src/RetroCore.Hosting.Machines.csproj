@@ -2,7 +2,7 @@
   <PropertyGroup>
     <PackageId>RetroCore.Hosting.Machines</PackageId>
     <RootNamespace>RetroCore.Hosting.Machines</RootNamespace>
-    <Description>Runtime implementations of the RetroCoreLabs Cli host-integration contracts — MachineCatalogue (reflection-scans [Machine]-decorated DLLs across five discovery paths), MachineSession (atomic attach/detach/switch), NullDisplaySurface, RunnerServiceCollection, and CliIntegrationBootstrap. Shared by the console, SDL2, and Avalonia runners.</Description>
+    <Description>Runtime implementations of the RetroCoreLabs Cli host-integration contracts — MachineCatalogue (reflection-scans [Machine]-decorated DLLs across five discovery paths), MachineSession (atomic attach/detach/switch), NullDisplaySurface, RunnerServiceCollection, and CliIntegrationBootstrap. Shared by the console, SDL3, and Avalonia runners.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>cli;hosts;catalogue;session;bootstrap;retrocore</PackageTags>
     <!-- IL3000 (single-file analyzer): MachineCatalogue / MachineCatalogueScanner /
@@ -32,7 +32,7 @@
          its API directly and a transitive reference is not a contract. -->
     <ProjectReference Include="..\..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
     <!-- Machine-console surface (src\Console\): the VT100 auto-attach rule + console.* commands
-         live here, NOT in a host app, so every UI (Avalonia, SDL2, any future one) gets them. -->
+         live here, NOT in a host app, so every UI (Avalonia, SDL3, any future one) gets them. -->
     <ProjectReference Include="..\..\..\Chips\RetroCore.Chips.Terminal\src\RetroCore.Chips.Terminal.csproj" />
     <ProjectReference Include="..\..\RetroCore.Transports.Tcp\src\RetroCore.Transports.Tcp.csproj" />
     <ProjectReference Include="..\..\RetroCore.Transports.Modem\src\RetroCore.Transports.Modem.csproj" />

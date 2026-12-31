@@ -255,7 +255,6 @@ namespace RetroCore.CPU.ND500.Tests.nd500if
             ch.TsbWrite(0x0FF2);
             ch.Translate(0x00000030u, false, false, out _);
             ch.TsbWrite(0x01A6);
-            ch.TsbIndicator(1);
 
             // The write unlocked the channel, but the retry below faults again and
             // re-locks it, so each retry needs the walker's own unlock first. Use

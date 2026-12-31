@@ -115,7 +115,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
             }
             for (uint i = 0; i < steps; i++)
             {
-                if (!SendOk(ctx, DapCommands.StepIn, new StepInRequest { ThreadId = MainThreadId }, "stepIn")) return;
+                if (!SendOk(ctx, DapCommands.StepIn, new StepInRequest { ThreadId = MainThreadId, Granularity = SteppingGranularity.Instruction }, "stepIn")) return;
             }
             ctx.Output.WriteLine(steps == 1 ? "Stepped (in)." : "Stepped (in) " + steps + " instructions.");
         }
@@ -124,7 +124,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
         [Command("cpu.next", Description = "Step over — execute the current instruction without descending into calls (DAP next).", Aliases = new[] { "n" }, RequiresMachineThread = true)]
         public void CpuNext(ICommandContext ctx)
         {
-            if (!SendOk(ctx, DapCommands.Next, new NextRequest { ThreadId = MainThreadId }, "next")) return;
+            if (!SendOk(ctx, DapCommands.Next, new NextRequest { ThreadId = MainThreadId, Granularity = SteppingGranularity.Instruction }, "next")) return;
             ctx.Output.WriteLine("Stepped (over).");
         }
 

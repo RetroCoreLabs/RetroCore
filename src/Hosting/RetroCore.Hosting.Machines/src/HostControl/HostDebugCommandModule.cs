@@ -16,7 +16,7 @@ namespace RetroCore.Hosting.Machines.HostControl
     /// mapping, open / close the command overlay, and capture the window to an image.
     /// </summary>
     /// <remarks>
-    /// <para>These commands used to live inside the SDL2 demo app and called SDL directly, so no
+    /// <para>These commands used to live inside the SDL3 demo app and called SDL directly, so no
     /// other UI could have them. They now depend only on <see cref="IHostKeyInjector"/>,
     /// <see cref="IHostOverlay"/> and <see cref="IHostScreenshot"/>, which each UI implements over
     /// its own windowing stack.</para>

@@ -46,6 +46,9 @@ namespace RetroCore.Chips.Commodore.Agnus
         private readonly int _tenthBits;
         private int _bytes = 2;
         private bool _fullLong;
+
+        // SSCAN2: a sprite with bit 7 of its position set gets each line of its dots shown twice.
+        private bool _linesTwice;
         private Words _words;
 
         public SpriteFetch(ChipMemory memory, RegisterWriter write, WideRegisterWriter? writeWide, AmigaBeam beam, AgnusModel model)
@@ -61,12 +64,13 @@ namespace RetroCore.Chips.Commodore.Agnus
         {
             _running = 0;
             _words = Words.None;
-            SetFetchMode(0);
+            SetFetchMode(0, linesTwice: false);
         }
 
-        // FMODE bits 3 and 2: how many bits one slot fetches.
-        public void SetFetchMode(int mode)
+        // FMODE bits 3 and 2: how many bits one slot fetches. Bit 15: lines can be shown twice.
+        public void SetFetchMode(int mode, bool linesTwice)
         {
+            _linesTwice = linesTwice;
             _bytes = mode == 0 ? 2 : mode == 3 ? 8 : 4;
             _fullLong = mode != 2;
         }
@@ -81,6 +85,7 @@ namespace RetroCore.Chips.Commodore.Agnus
             bool second = (place & 2) != 0;
             if (!second) _words = ChooseWords(sprite);
             if (_words == Words.None || !enabled || blocked) return false;
+            if (_words == Words.Data && ShowsLineAgain(sprite)) return false;
 
             int offset = AmigaRegister.SPR0POS + (sprite * RegistersOfOneSprite) + (second ? 2 : 0);
             if (_words == Words.Data) offset += DataWords;
@@ -121,9 +126,19 @@ namespace RetroCore.Chips.Commodore.Agnus
         // be set in the blank). The stop line reads the control words of the sprite's next use.
         private Words ChooseWords(int sprite)
         {
-            if (_beam.Line < AmigaBeam.LastBlankLine) return Words.None;
+            if (BeforeFirstWords) return Words.None;
             if (CompareLines(sprite)) return Words.Control;
             return (_running & (1 << sprite)) != 0 ? Words.Data : Words.None;
+        }
+
+        // In the blank, but not on its last line.
+        private bool BeforeFirstWords => _beam.InBlank && _beam.Line != _beam.BlankStopLine;
+
+        // On every second line of such a sprite nothing is fetched, and Lisa shows the words that she has (AA
+        // specification, FMODE and SPRxPOS).
+        private bool ShowsLineAgain(int sprite)
+        {
+            return _linesTwice && (_position[sprite] & 0x80) != 0 && ((_beam.Line ^ (_position[sprite] >> 8)) & 1) != 0;
         }
 
         // Start is looked at first and stop last, so a sprite with both on one line shows nothing.
@@ -131,12 +146,12 @@ namespace RetroCore.Chips.Commodore.Agnus
         private bool CompareLines(int sprite)
         {
             int line = _beam.Line;
-            if (line < AmigaBeam.LastBlankLine) return false;
+            if (BeforeFirstWords) return false;
             int control = _control[sprite];
             int tenth = control & _tenthBits;
             // The ninth bits of the lines are bits 2 (start) and 1 (stop) of SPRxCTL.
             if (line == ((_position[sprite] >> 8) | ((control & 4) << 6) | ((tenth & 0x40) << 3))) _running |= 1 << sprite;
-            if (line != ((control >> 8) | ((control & 2) << 7) | ((tenth & 0x20) << 4)) && line != AmigaBeam.LastBlankLine) return false;
+            if (line != ((control >> 8) | ((control & 2) << 7) | ((tenth & 0x20) << 4)) && line != _beam.BlankStopLine) return false;
             _running &= ~(1 << sprite);
             return true;
         }

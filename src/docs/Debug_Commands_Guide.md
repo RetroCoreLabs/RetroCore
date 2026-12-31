@@ -34,7 +34,7 @@ quiescent before the read happens.
 | `cpu.continue [addr]` | `c`, `g`, `run`, `cont` | `goto`, `continue` | Resume execution. With an address, the program counter is moved there first: `run 0x1000`. |
 | `cpu.pause`      | `p`                      | `pause`        | Stop the CPU at the next instruction boundary.            |
 | `cpu.step`       | `s`, `stepi`, `si`       | `stepIn`       | Step one instruction, descending into calls.              |
-| `cpu.next`       | `n`                      | `next`         | Step over — execute one instruction without descending.   |
+| `cpu.next`       | `n`                      | `next`         | Step over — one instruction; a called subroutine runs to its end. |
 | `cpu.stepout`    | `so`                     | `stepOut`      | Run until the current frame returns.                      |
 | `cpu.reset`      | —                        | `restart`      | Reset machine, clear breakpoints + call stack.            |
 | `cpu.stack`      | `bt`, `where`            | `stackTrace`   | Show call stack (frame 0 = current PC).                    |
@@ -102,7 +102,7 @@ The address at the start of each `mem.dump` line counts as the processor does: o
 `cpu.list` shows the processors and `cpu.info` the program that runs now. The lists have a column "Bound to". What a
 machine cannot do is refused with the reason. `break.clear --addr=...` and `watch.clear --addr=...` take the same
 and remove the ones that fit every part typed. A debugger client writes the program behind the address, `0x2000#3`; on a
-command line `#` starts a comment, so there it is `--program=3`. All parts are described in [DAP.md](DAP.md), section 11.
+command line `#` starts a comment, so there it is `--program=3`. All parts are described in [DAP.md](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/docs/DAP.md), section 11.
 
 ### Inspection
 

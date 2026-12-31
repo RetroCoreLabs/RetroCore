@@ -24,3 +24,6 @@ The complete computer, with its cards and its console, is the package `RetroCore
 ## License
 
 The package code is MIT, see [LICENSE](LICENSE).
+
+Parts of this package come from [Open SIMH](https://github.com/open-simh/simh), each under its own licence: see
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).

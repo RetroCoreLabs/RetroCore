@@ -19,7 +19,7 @@ namespace RetroCore.Hosting.Machines.Tests
     /// no framebuffer: a machine exposing console ports but not <c>IGraphicsMachine</c> must get a
     /// VT100 renderer whose surface stands in for the missing display.
     ///
-    /// <para>This rule used to live inside the SDL2 demo app, so the Avalonia UI never had it —
+    /// <para>This rule used to live inside the SDL3 demo app, so the Avalonia UI never had it —
     /// serial-only machines (ACCP, CP/M, ND-100) rendered nothing and the user got no hint why.
     /// These tests keep it in the shared host layer where every UI inherits it.</para>
     /// </summary>

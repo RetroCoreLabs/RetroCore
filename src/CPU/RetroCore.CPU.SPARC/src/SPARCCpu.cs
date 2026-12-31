@@ -362,9 +362,29 @@ public partial class SPARCCpu : CpuBase
     /// </remarks>
     public override bool WatchLogicalAccesses(MemoryAccessedHandler? handler)
     {
-        _dataWatch?.Remove();
-        _dataWatch = handler != null ? new LogicalAccessPath(this, handler) : null;
+        WatchData(handler, _dataWatch?.CachedHandler);
         return true;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Told for the accesses of <see cref="WatchLogicalAccesses"/> and for the bypass spaces (ASI 0x20 to 0x2F).
+    /// </remarks>
+    public override void WatchCachedAccesses(MemoryAccessedHandler? handler) => WatchData(_dataWatch?.Handler, handler);
+
+    // One path does both. It stays in place while either is wanted, so no access goes by unseen when the other changes.
+    private void WatchData(MemoryAccessedHandler? logical, MemoryAccessedHandler? cached)
+    {
+        if (logical == null && cached == null)
+        {
+            _dataWatch?.Remove();
+            _dataWatch = null;
+            return;
+        }
+        LogicalAccessPath watch = _dataWatch ?? new LogicalAccessPath(this);
+        watch.Handler = logical;
+        watch.CachedHandler = cached;
+        _dataWatch = watch;
     }
 
     /// <inheritdoc/>

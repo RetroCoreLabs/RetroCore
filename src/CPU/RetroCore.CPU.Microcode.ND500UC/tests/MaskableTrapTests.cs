@@ -65,17 +65,20 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             }
         }
 
+        // The bits that the end of each instruction writes: SIT, BT and CT (TraceTrapTests).
+        private const uint TraceBits = 7u << 17;
+
         /// <summary>
-        /// Each bit from 9 to 29 traps when it is on in both registers, and not when it is on in one of them. The instruction leaves the status
-        /// alone. The trap comes when it has ended, and P is the next one.
+        /// Each bit from 9 to 29, but bits 17 to 19 and 21, which the end of each instruction writes (27F, 5109 sheet 4), traps when it is
+        /// on in both registers, and not when it is on in one of them. The instruction leaves the status alone. The trap comes when it has ended, and P is the next one.
         /// </summary>
         [Test]
-        public void EveryBit([Range(9, 29)] int bit)
+        public void EveryBit([Range(9, 16)] [Values(20)] [Range(22, 29)] int bit)
         {
             uint mask = 1u << bit;
             Run(SetFlagTwice, 0, mask);
             Assert.That(_trapped, Is.False, "enabled, the bit is off");
-            Run(SetFlagTwice, mask, ~mask);
+            Run(SetFlagTwice, mask, ~(mask | TraceBits));
             Assert.That(_trapped, Is.False, "not enabled");
             Run(SetFlagTwice, mask, mask);
             Assert.That((_trapped, _p, _endOfOperation), Is.EqualTo((true, OracleRunner.Program + 2, true)));
@@ -97,7 +100,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [Test]
         public void TheLowBits_DoNotTrap()
         {
-            Run(SetFlagTwice, 0x1EF, 0xFFFFFFFF);
+            Run(SetFlagTwice, 0x1EF, ~TraceBits);
             Assert.That(_trapped, Is.False);
         }
 

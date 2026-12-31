@@ -60,10 +60,10 @@ And a minimal `package.json` contributing the debug adapter:
 VS Code's internal [adapter-compliance tester](https://github.com/microsoft/vscode-debugadapter-node)
 drives the full handshake:
 
-1. `initialize` — expects capabilities struct back.
-2. `launch` / `attach` — expects success + `initialized` event.
+1. `initialize` — expects capabilities struct back, then the `initialized` event.
+2. `launch` / `attach` — expects success. A launched program waits for step 4.
 3. `setBreakpoints` / `setInstructionBreakpoints` — expects verified bp list + `breakpoint` events.
-4. `configurationDone` — expects success.
+4. `configurationDone` — expects success; the launched program starts.
 5. `threads`, `stackTrace`, `scopes`, `variables` — populated inspection flow.
 6. Execution control: `continue`, `next`, `stepIn`, `stepOut`, `pause` —
    each followed by a matching `stopped`/`continued` event.

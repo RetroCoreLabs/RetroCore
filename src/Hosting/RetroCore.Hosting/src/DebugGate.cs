@@ -53,6 +53,9 @@ namespace RetroCore.Hosting
         /// </summary>
         private readonly DapDebugSession? _externalSession;
 
+        /// <summary>Lets the session's requests take turns with the running machine; null without one.</summary>
+        private readonly Debugger.Dap.Server.Hosting.IDapMachineHost? _host;
+
         /// <summary>The live DAP session while attached, or <c>null</c> when fully detached.</summary>
         private DapDebugSession? _session;
 
@@ -92,8 +95,14 @@ namespace RetroCore.Hosting
         /// <param name="externalSession">
         /// A session owned elsewhere to share, or <c>null</c> to let the gate own one.
         /// </param>
-        public DebugGate(DebugRunStateRequested runStateRequested, DapDebugSession? externalSession = null)
+        /// <param name="host">
+        /// What runs the machine, or <c>null</c> when nothing runs it during a debugger's request.
+        /// </param>
+        public DebugGate(DebugRunStateRequested runStateRequested, DapDebugSession? externalSession = null, Debugger.Dap.Server.Hosting.IDapMachineHost? host = null)
         {
+            _host = host;
+            // The owner may attach a shared session itself, before any panel opens.
+            if (externalSession != null && host != null) externalSession.MachineHost = host;
             _runStateRequested = runStateRequested;
             _externalSession = externalSession;
         }
@@ -221,6 +230,7 @@ namespace RetroCore.Hosting
                 // Reuse the shared session when one was injected; otherwise own a fresh one.
                 _session = _externalSession ?? new DapDebugSession();
                 _ownsSession = _externalSession == null;
+                if (_host != null) _session.MachineHost = _host;
                 _session.RunRequested += OnRunRequested;
                 _session.PauseRequested += OnPauseRequested;
             }

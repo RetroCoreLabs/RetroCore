@@ -78,14 +78,50 @@ namespace RetroCore.Abstractions.Cpu
         /// <param name="words">
         /// The data of the cache, eight words for each line.
         /// </param>
-        public DataWindow(uint[] loadKeys, int[] loadLines, uint[] storeKeys, int[] storeLines, uint[] words)
+        /// <param name="pinned">
+        /// <c>true</c> when all five arrays are pinned (they never move in memory), so that generated
+        /// code can use the window by their addresses.
+        /// </param>
+        public DataWindow(uint[] loadKeys, int[] loadLines, uint[] storeKeys, int[] storeLines, uint[] words, bool pinned = false)
         {
+            IsPinned = pinned;
             _loadKeys = loadKeys;
             _loadLines = loadLines;
             _storeKeys = storeKeys;
             _storeLines = storeLines;
             _words = words;
         }
+
+        /// <summary>
+        /// True when the arrays never move in memory.
+        /// </summary>
+        public bool IsPinned { get; }
+
+        /// <summary>
+        /// For each place, address bits 11:5, the block loads may use it for: its virtual address with
+        /// the ASI in the low 5 bits.
+        /// </summary>
+        public uint[] LoadKeys => _loadKeys;
+
+        /// <summary>
+        /// The cache line of each block of <see cref="LoadKeys"/>.
+        /// </summary>
+        public int[] LoadLines => _loadLines;
+
+        /// <summary>
+        /// As <see cref="LoadKeys"/>, for stores.
+        /// </summary>
+        public uint[] StoreKeys => _storeKeys;
+
+        /// <summary>
+        /// The cache line of each block of <see cref="StoreKeys"/>.
+        /// </summary>
+        public int[] StoreLines => _storeLines;
+
+        /// <summary>
+        /// The data, eight words for each line; bits 31:24 of a word are its first byte.
+        /// </summary>
+        public uint[] Words => _words;
 
         /// <summary>
         /// Closes the window for loads and stores: the memory path answers until it opens it again.

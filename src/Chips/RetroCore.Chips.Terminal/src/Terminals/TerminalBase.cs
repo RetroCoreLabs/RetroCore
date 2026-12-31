@@ -714,7 +714,7 @@ namespace RetroCore.Chips.Terminal.Terminals
         /// it to the host via <see cref="SendCharToHost"/>.
         ///
         /// Replaces the legacy SDL_Keysym overload — the new package stays free of any
-        /// UI-toolkit dependency, and the host (SDL2 runner, Avalonia front-end, ...)
+        /// UI-toolkit dependency, and the host (SDL3 runner, Avalonia front-end, ...)
         /// hands us a <see cref="HostKey"/> instead.
         /// </summary>
         public virtual void TerminalKeyPressed(HostKey key, bool keyDown, bool ctrl = false, bool shift = false)

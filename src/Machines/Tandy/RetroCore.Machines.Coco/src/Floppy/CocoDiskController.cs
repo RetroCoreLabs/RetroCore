@@ -1,8 +1,13 @@
 //
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND BSD-3-Clause
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
+//
+// The rules for the NMI and HALT lines are from MAME:
+//   https://github.com/mamedev/mame/blob/master/src/devices/bus/coco/coco_fdc.cpp
+//   license:BSD-3-Clause, copyright-holders:Nathan Woods
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
 //
 
 using RetroCore.Abstractions.Chips;

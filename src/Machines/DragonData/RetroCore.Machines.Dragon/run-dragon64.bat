@@ -1,5 +1,5 @@
 @echo off
-rem Launch Dragon 64 in GraphicsMachineRunner (SDL2 window, keyboard, audio).
+rem Launch Dragon 64 in GraphicsMachineRunner (SDL3 window, keyboard, audio).
 rem Forwards any extra args to the runner (e.g. --cart=file.rom, --tape=file.cas, --input=matrix).
 
 setlocal

@@ -7,6 +7,8 @@
     <RootNamespace>RetroCore.CPU.MC68K</RootNamespace>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;cpu;motorola;68000;68k;m68k;retro</PackageTags>
+    <!-- The parts that come from others are listed in THIRD-PARTY-NOTICES.txt. -->
+    <PackageLicenseExpression>MIT AND BSD-3-Clause</PackageLicenseExpression>
     <!-- Write source-generated files to disk for debugging/inspection -->
     <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
   </PropertyGroup>
@@ -16,10 +18,8 @@
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />
     <None Include="..\LICENSE" Pack="true" PackagePath="\" />
-    <!-- Musashi's MIT licence and MAME's BSD-3-Clause ask for their notices in every copy. The file goes
-         into the package, and into the DLL so that a program shipped as one file carries it too. -->
-    <None Include="..\THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="\" />
-    <EmbeddedResource Include="..\THIRD-PARTY-NOTICES.txt" LogicalName="RetroCore.CPU.MC68K.THIRD-PARTY-NOTICES.txt" />
+    <!-- Musashi's MIT licence and MAME's BSD-3-Clause ask for their notices in every copy:
+         eng/build/src.Directory.Build.props puts THIRD-PARTY-NOTICES.txt into the package and the DLL. -->
   </ItemGroup>
   <!-- Source generator for template-based instruction expansion -->
   <ItemGroup>

@@ -41,8 +41,8 @@ namespace RetroCore.Machines.Sun3.Tests
             machine.MovePointer(5, 3, button1: true, button2: false);
             Assert.That(machine.Mouse.HasPendingState, Is.True);
 
-            // 16.67 MHz / 24 Hz is about 695 000 scheduler ticks per packet; give it two.
-            for (int i = 0; i < 24 && machine.Mouse.HasPendingState; i++) machine.Run(65536);
+            // 20 MHz / 24 Hz is about 833 000 scheduler ticks per packet; give it two.
+            for (int i = 0; i < 26 && machine.Mouse.HasPendingState; i++) machine.Run(65536);
 
             Assert.That(machine.Mouse.HasPendingState, Is.False, "the scheduler never ticked the mouse");
             Assert.That(machine.Mouse.LastButtonByte, Is.EqualTo((byte)0x83));

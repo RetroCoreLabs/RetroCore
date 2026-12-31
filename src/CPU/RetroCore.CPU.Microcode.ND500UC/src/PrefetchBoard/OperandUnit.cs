@@ -26,6 +26,14 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// <returns>False when the read faulted.</returns>
         bool ReadAddressWord(uint address, out uint value);
 
+        /// <summary>
+        /// The clock of next P (NPCK): bytes of the program from this address on have been used.
+        /// </summary>
+        /// <param name="address">
+        /// Next P before the clock.
+        /// </param>
+        void ProgramBytesUsed(uint address);
+
         /// <summary>The B register as it is now.</summary>
         uint B { get; }
 

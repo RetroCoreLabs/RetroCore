@@ -14,7 +14,7 @@ namespace RetroCore.Hosting.Machines.Wasm
     /// into the UI-neutral <see cref="HostKey"/>.
     /// </summary>
     /// <remarks>
-    /// The WASM sibling of <c>Sdl2KeyTranslation</c> / <c>AvaloniaKeyMap</c>: it maps the physical key
+    /// The WASM sibling of <c>Sdl3KeyTranslation</c> / <c>AvaloniaKeyMap</c>: it maps the physical key
     /// position only. We key off <c>event.code</c> (e.g. <c>"KeyA"</c>, <c>"Digit1"</c>, <c>"ArrowUp"</c>)
     /// rather than <c>event.key</c> because <c>code</c> is stable regardless of the user's OS keyboard
     /// layout — matching how the desktop hosts map physical keys into a machine's matrix keyboard. Codes

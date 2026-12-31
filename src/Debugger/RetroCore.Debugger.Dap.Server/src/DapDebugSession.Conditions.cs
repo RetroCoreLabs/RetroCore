@@ -44,9 +44,51 @@ namespace RetroCore.Debugger.Dap.Server
         private ulong _accessValue;
         private bool _accessHasValue;
 
+        /// <summary>
+        /// How many lines of break point messages go out in one second. A message in a loop makes
+        /// millions; a client shows none of them in time and the machine would crawl.
+        /// </summary>
+        internal const int MaxLogLinesPerSecond = 100;
+
+        private long _logSecondStart;
+        private int _logLinesThisSecond;
+        private long _logLinesLeftOut;
+
+        // Whether one more line may go out now, from whichever processor. Tells of the lines left out when a new second begins.
+        private bool MayLogLine()
+        {
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (_logLinesThisSecond == 0 || now - _logSecondStart >= System.Diagnostics.Stopwatch.Frequency)
+            {
+                TellLeftOutLogLines();
+                _logSecondStart = now;
+                _logLinesThisSecond = 0;
+            }
+            if (_logLinesThisSecond >= MaxLogLinesPerSecond)
+            {
+                _logLinesLeftOut++;
+                return false;
+            }
+            _logLinesThisSecond++;
+            return true;
+        }
+
+        private void TellLeftOutLogLines()
+        {
+            long leftOut = _logLinesLeftOut;
+            if (leftOut == 0) return;
+            _logLinesLeftOut = 0;
+            EmitLogText("(" + leftOut + " more log lines left out: at most " + MaxLogLinesPerSecond + " a second are sent)");
+        }
+
         // A break point with a log message was reached: the line goes to the clients and the
         // machine runs on.
         private void EmitBreakpointLog(DapLogMessage message)
+        {
+            if (Front.MayLogLine()) EmitLogText(message.Format(this, ShownBase));
+        }
+
+        private void EmitLogText(string text)
         {
             EmitEvent(new Protocol.Messages.DapEvent
             {
@@ -54,7 +96,7 @@ namespace RetroCore.Debugger.Dap.Server
                 Body = new Protocol.Events.OutputEventBody
                 {
                     Category = Protocol.Enums.DapOutputCategory.Console,
-                    Output = message.Format(this, ShownBase) + "\n",
+                    Output = text + "\n",
                 }
             });
         }

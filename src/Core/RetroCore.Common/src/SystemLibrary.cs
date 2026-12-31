@@ -16,11 +16,9 @@ namespace RetroCore.Common
     /// one the program's bindings ask for.
     /// </summary>
     /// <remarks>
-    /// For the name "SDL2" .NET looks on Linux for <c>SDL2.so</c> and <c>libSDL2.so</c>. The library
-    /// package of Debian and Ubuntu (<c>libsdl2-2.0-0</c>) holds only <c>libSDL2-2.0.so.0</c>, the
-    /// name with the version; <c>libSDL2.so</c> comes with the package for programmers
-    /// (<c>libsdl2-dev</c>). Measured 2026-12-29: with only the library package installed the program
-    /// said that SDL2 was missing.
+    /// For the name "SDL3" .NET looks on Linux for <c>SDL3.so</c> and <c>libSDL3.so</c>. A library
+    /// package of Debian and Ubuntu holds only the name with the version, as <c>libSDL3.so.0</c>; the
+    /// name without it comes with the package for programmers.
     /// </remarks>
     public static class SystemLibrary
     {

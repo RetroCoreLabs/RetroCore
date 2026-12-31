@@ -119,7 +119,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         public struct TsbEntry
         {
-            /// <summary>Entry holds a valid mapping (the TSBIND/used indicator).</summary>
+            /// <summary>
+            /// Entry holds a valid mapping: written since the last clear (USED).
+            /// </summary>
             public bool Valid;
 
             /// <summary>Packed tag: proc(3) | dom(8)&lt;&lt;3 | seg(5)&lt;&lt;11 | laPage(16)&lt;&lt;16.</summary>
@@ -352,8 +354,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public int PresentedIndex;
 
         /// <summary>The slot the last <see cref="TsbWrite"/> actually landed on -
-        /// the hashed index, or the sequential top when FAS2A routed it there.
-        /// D,TSBIND follows the write, so it uses this.</summary>
+        /// the hashed index, or the sequential top when FAS2A routed it there.</summary>
         public int LastWriteSlot;
 
         /// <summary>Tag of the last presented request - the tag D,xTSB stores.</summary>
@@ -375,8 +376,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <summary>Paging on (PROCC bit 3).</summary>
         public bool PagingOn => (Procc & ProccPon) != 0;
 
-        /// <summary>Channel locked by a pending MM trap (STS bit 8).</summary>
-        public bool Locked => (Sts & StsMwtr) != 0;
+        /// <summary>
+        /// The address registers hold the address that missed: from the fault until the TSB is written or a control register clears it. The locked bits
+        /// of the status go free earlier, when paging is turned off (<see cref="WriteProcc"/>).
+        /// </summary>
+        public bool Locked { get; private set; }
 
         /// <summary>ISTS0/DSTS0 read value: bit 4 = MM trap pending (the MWTR
         /// latch). NEC-01 §3.17.4.1 labels the bit "TSB-fault", but the sorter's
@@ -457,7 +461,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         private const int TrailSize = 48;
 
         /// <summary>The ring itself; <see cref="TrailNext"/> is the write cursor.</summary>
-        private readonly string[] _trail = new string[TrailSize];
+        private readonly TraceRing<TranslationRow> _trail = new TraceRing<TranslationRow>(TrailSize);
 
         /// <summary>Number of entries ever recorded (the cursor, unwrapped).</summary>
         public long TrailNext;
@@ -472,34 +476,29 @@ namespace RetroCore.CPU.Microcode.ND500UC
         {
             get
             {
-                var list = new System.Collections.Generic.List<string>(TrailSize);
-                long count = TrailNext < TrailSize ? TrailNext : TrailSize;
-                long start = TrailNext - count;
-                for (long i = start; i < TrailNext; i++)
+                var list = new System.Collections.Generic.List<string>(_trail.Count);
+                for (int i = 0; i < _trail.Count; i++)
                 {
-                    string s = _trail[(int)(i % TrailSize)];
-                    if (s != null)
-                    {
-                        list.Add(s);
-                    }
+                    list.Add(_trail[i]);
                 }
+
                 return list;
             }
         }
 
-        /// <summary>Appends one line to the ring.</summary>
-        private void TrailAdd(string line)
+        // The place for one more row, with the registers that give the entry and its tag filled in.
+        private ref TranslationRow NextRow(TranslationEvent what)
         {
-            _trail[(int)(TrailNext % TrailSize)] = line;
             TrailNext++;
-        }
-
-        /// <summary>Formats the registers that feed TsbIndex/MakeTag, so a
-        /// WRITE line and a FAULT line can be compared field by field.</summary>
-        private string TrailRegs()
-        {
-            return $"PROCC=0x{Procc:X2} DOMR=0x{Domr:X2} ADOM=0x{Adom:X2} "
-                 + $"CSEG=0x{Cseg:X2} STSB=0x{Stsb:X2} part={(((Procc & ProccHx8) != 0) ? 1 : 0)}";
+            ref TranslationRow row = ref _trail.Next();
+            row = default;
+            row.Event = what;
+            row.Procc = Procc;
+            row.Domr = Domr;
+            row.Adom = Adom;
+            row.Cseg = Cseg;
+            row.Stsb = Stsb;
+            return ref row;
         }
 
         /// <summary>Creates a channel.</summary>
@@ -519,6 +518,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             Aseg = 0;
             Scfa = 0;
             Sts = 0;
+            Locked = false;
             LAddr = 0;
             RAddr = 0;
             Stsb = 0;
@@ -568,6 +568,20 @@ namespace RetroCore.CPU.Microcode.ND500UC
         {
             uint seg = la >> 27;
             return seg != 0 ? seg : Cseg & 0x1F;
+        }
+
+        /// <summary>
+        /// The address with the segment register in bits 31-27 when they are zero, as the limit check compares it (TST18, ND-30.013.02).
+        /// </summary>
+        /// <param name="la">
+        /// The logical address.
+        /// </param>
+        /// <returns>
+        /// The whole address.
+        /// </returns>
+        internal uint WholeAddress(uint la)
+        {
+            return la >> 27 != 0 ? la : la | (Cseg & 0x1F) << 27;
         }
 
         /// <summary>Packs the TSB tag for a logical address under the CURRENT
@@ -729,16 +743,25 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
             if (Locked)
             {
-                // Locked (pending MM trap): the request only RE-PRESENTS the
-                // address so the coming D,xTSB write lands on the right slot -
-                // no memory access, no new S2 edge (the walker's probe idiom
-                // 012144-012145; INFERRED items 33/37).
+                // A request after the one that missed. While the status is locked it changes nothing there. The microprogram makes one more itself, for the
+                // missed address, after paging was off (007606B) and the status is free (012143B to 012145B, 012270B to 012275B). It reads the new
+                // status in the next word, and needs TSEF (012147B, else the error arm 012402B) and FAS2A (012152B). The address registers keep the
+                // missed address all the time: 012110B reads it back after table reads. The caller raises no new failure: 012141B and 012273B
+                // have just put bit 4 of CON1 off (that this is what stops it is INFERRED).
                 PresentedIndex = TsbIndex(la, alt);
                 PresentedTag = MakeTag(la, alt);
+                if ((Sts & StsMwtr) == 0 && FindTsbSlot(PresentedIndex, PresentedTag, false, out bool collision) < 0)
+                {
+                    Sts |= StsMwtr | (collision ? StsTsef | StsFas2A : StsTsef);
+                }
                 TsbPresents++;
                 // The walker's probe (012144B-012145B) is what decides where the
                 // coming D,DTSB lands - so it is recorded, not just the write.
-                TrailAdd($"PROBE la=0x{la:X8} slot={PresentedIndex} tag=0x{PresentedTag:X8} alt={alt} " + TrailRegs());
+                ref TranslationRow probe = ref NextRow(TranslationEvent.Probe);
+                probe.LogicalAddress = la;
+                probe.Slot = PresentedIndex;
+                probe.Tag = PresentedTag;
+                probe.Alternative = alt;
                 physical = 0;
                 return MmsResult.Presented;
             }
@@ -770,25 +793,25 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // an unmapped read-only page is covered too: the miss walks
                 // first, the walker fills the entry with the capability permits
                 // (via DCSEG), the restart hits HERE and faults WRPV. ──
-                if (alt && !e.ParamPermit)
-                {
-                    // ALT access to a segment without parameter access (NEC-01
-                    // §3.17.8.2 bit 9; CSEG bit 6 "1: Not permitted").
-                    ProtectFaults++;
-                    LatchFault(la, index, tag, alt, StsAltPv);
-                    physical = 0;
-                    return MmsResult.Fault;
-                }
+                // ALT access to a segment without parameter access (NEC-01
+                // §3.17.8.2 bit 9; CSEG bit 6 "1: Not permitted").
+                uint violation = alt && !e.ParamPermit ? StsAltPv : 0;
                 if (isWrite && !e.WritePermit)
                 {
                     // Write to a write-protected segment (NEC-01 §3.17.8.2 bit
                     // 10 WRPV; ND-05.020.01: "WPM-trap always signifies
                     // write-permit protect-violation trap" on the ND-500/1+2).
+                    violation |= StsWrPv;
+                }
+
+                if (violation != 0)
+                {
+                    // One access can give both: they come from two gates (4G) and are latched by the same clock pulse (3G), 5112 sheet 3.
                     // NO TSEF - the sorter routes this to the 011142 subtype-10B
                     // word and the 011146 protect-class arm -> TRAPN 44B (PV,
                     // architectural trap 36, ND-05.009.4 trap list).
                     ProtectFaults++;
-                    LatchFault(la, index, tag, alt, StsWrPv);
+                    LatchFault(la, index, tag, alt, violation, hitIndex);
                     physical = 0;
                     return MmsResult.Fault;
                 }
@@ -809,7 +832,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 SequentialMisses++;
             }
-            LatchFault(la, index, tag, alt, sequentialConsulted ? StsTsef | StsFas2A : StsTsef);
+            // The search in the sequential part ends at the place the pointer names (5112 sheet 3, 32G).
+            LatchFault(la, index, tag, alt, sequentialConsulted ? StsTsef | StsFas2A : StsTsef,
+                sequentialConsulted ? PartBase + SequentialBase + (int)(Stsb & 0xFF) : index);
             physical = 0;
             return MmsResult.Fault;
         }
@@ -941,7 +966,25 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// to choose the main/ALT arm), MWTR locks, the cause bit is
         /// <paramref name="cause"/> (TSEF, WRPV or ALTPV).
         /// </summary>
-        private void LatchFault(uint la, int index, uint tag, bool alt, uint cause)
+        /// <param name="la">
+        /// The logical address.
+        /// </param>
+        /// <param name="index">
+        /// The hashed place.
+        /// </param>
+        /// <param name="tag">
+        /// The tag that was looked for.
+        /// </param>
+        /// <param name="alt">
+        /// True for an access in the alternative domain.
+        /// </param>
+        /// <param name="cause">
+        /// The bits that tell why.
+        /// </param>
+        /// <param name="compared">
+        /// The place that was compared last.
+        /// </param>
+        private void LatchFault(uint la, int index, uint tag, bool alt, uint cause, int compared)
         {
             PresentedIndex = index;
             PresentedTag = tag;
@@ -949,11 +992,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // The lookup side of the write-vs-lookup comparison: the slot and tag
             // the RESTART computed, plus whether the slot was occupied by someone
             // else's tag (which is what sets FAS2A and steers the walker's arm).
-            TrailAdd($"FAULT la=0x{la:X8} slot={index} tag=0x{tag:X8} "
-                   + $"held={(Tsb[index].Valid ? $"0x{Tsb[index].Tag:X8}" : "invalid")} "
-                   + $"cause=0x{cause:X} alt={alt} " + TrailRegs());
+            ref TranslationRow row = ref NextRow(TranslationEvent.Fault);
+            row.LogicalAddress = la;
+            row.Slot = index;
+            row.Tag = tag;
+            row.HeldValid = Tsb[index].Valid;
+            row.HeldTag = Tsb[index].Tag;
+            row.Cause = cause;
+            row.Alternative = alt;
             uint seg = la >> 27;
-            uint sts = cause | StsMwtr | StsPqn;            // locked, paging on
+            uint sts = cause | StsMwtr | StsPqn | CompareStatus(index, tag, compared);     // locked, paging on
             if (!alt)
             {
                 sts |= StsPamt;                             // 1 = normal mode, 0 = ALT
@@ -971,9 +1019,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 sts |= StsNews;                             // 0 = NEW segment (nonzero and != seg reg)
             }
             // ── WHY THIS IS AN ASSIGNMENT AND NOT AN OR (checked 2026-09-28, plan item 3C.4).
-            // It composes bits 0,1,2,6,7,8,9,10,11 here plus 13 through `cause`, and WIPES every
-            // other bit NEC-01 §3.17.8.2 defines: 3 PUS, 4 WIP, 5 USED, 12 TSBC, 16-20 and 23 the
-            // parity bits, 24-26 the TSQ match bits.
+            // It composes bits 0,1,2,5,6,7,8,9,10,11,24-28 here plus 13 through `cause`, and WIPES every
+            // other bit NEC-01 §3.17.8.2 defines: 3 PUS, 4 WIP, 12 TSBC, 16-20 and 23 the
+            // parity bits.
             //
             // Only TWO of the wiped bits are read by any microword in this store, and both are
             // CORRECT at zero given what is not modelled:
@@ -983,8 +1031,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
             //   bit 23 BUFFP "OR-ed parity error" - tested against BM#27 on both channels in the
             //     trap sorter (-> 011140 / 012207). Zero means no parity error, which is true:
             //     there is no parity model.
-            // Everything else wiped (PUS, WIP, USED, the parity detail bits, the TSQ match bits) is
-            // never tested by a microword, so nothing reads a zero it should not.
+            // Everything else wiped (PUS, WIP, the parity detail bits) is never tested by a microword, but
+            // 011210B and 011231B copy the whole word for the trap record.
             //
             // SO THIS IS NOT A LIVE DEFECT - it is latent, and here is the trigger: bit 8 MWTR is
             // DEFINED as "inclusive or of bits 6, 7, 9, 10, 23". It is set unconditionally above,
@@ -992,7 +1040,35 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // MWTR must become a real OR that includes bit 23, and these bits must survive a latch
             // instead of being overwritten.
             Sts = sts;
+            Locked = true;
             FaultWasWrite = _translateIsWrite;
+        }
+
+        /// <summary>
+        /// The status bits that tell how the last comparison went: 5 and 28, is the hashed place in use, and 24 to 27, which parts of the tag match. All are 0
+        /// for yes (NEC-01, 3.17.8.2).
+        /// </summary>
+        /// <param name="index">
+        /// The hashed place.
+        /// </param>
+        /// <param name="tag">
+        /// The tag that was looked for.
+        /// </param>
+        /// <param name="compared">
+        /// The place that was compared last.
+        /// </param>
+        /// <returns>
+        /// The bits.
+        /// </returns>
+        private uint CompareStatus(int index, uint tag, int compared)
+        {
+            // Each match bit is for one byte of the tag: process and domain 0-4, domain 5-7 and segment, address 11-18, address 19-26.
+            uint differs = Tsb[compared].Tag ^ tag;
+            return (Tsb[index].Valid ? 0 : (uint)(MmsStatus.Used | MmsStatus.Usd))
+                | ((differs & 0x000000FF) != 0 ? (uint)MmsStatus.Tsq0 : 0)
+                | ((differs & 0x0000FF00) != 0 ? (uint)MmsStatus.Tsq1 : 0)
+                | ((differs & 0x00FF0000) != 0 ? (uint)MmsStatus.Tsq2 : 0)
+                | ((differs & 0xFF000000) != 0 ? (uint)MmsStatus.Tsq3 : 0);
         }
 
         // The access kind of the Translate call in progress, kept for LatchFault.
@@ -1009,6 +1085,30 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// bit 1. Without it every page fault on this lane reached the swapper as a read.
         /// </remarks>
         public bool FaultWasWrite;
+
+        /// <summary>
+        /// D,IPROCC / D,DPROCC: writes the process control register.
+        /// </summary>
+        /// <remarks>
+        /// "Locked bits are unlocked when the memory management is turned off, or when the TSB is written into" (NEC-01 3.17.8.2). 5112 sheet 3 shows it for
+        /// two flip-flops (9H): that of the TSB fault is held clear while PON is off, and FAS2A while FAS2 is off. FAS2A also selects the sequential part
+        /// for the next access (SELF2), so one word with FAS2 off is enough to send the coming write to the hashed part; 012166B is such a word.
+        /// </remarks>
+        /// <param name="value">
+        /// The value on the bus, 8 bits.
+        /// </param>
+        public void WriteProcc(uint value)
+        {
+            Procc = value & 0xFF;
+            if (!PagingOn)
+            {
+                Sts &= ~(StsTsef | StsFas2A | StsMwtr | StsAltPv | StsWrPv);
+            }
+            if ((Procc & ProccFas2) == 0)
+            {
+                Sts &= ~StsFas2A;
+            }
+        }
 
         /// <summary>
         /// D,ITSB / D,DTSB: writes the TSB entry at the last PRESENTED slot -
@@ -1045,14 +1145,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // so the model contradicted itself: nothing could ever populate what
             // it searched (pinned by MmsHashTests).
             //
-            // CAUTION, and it is not resolved by this change alone: an entry
-            // parked at DSTSB only becomes FINDABLE once the microcode raises
-            // DSTSB past it (012171B `AL#33 := DCINHLU + 1`, 012175B `DSTSB :=
-            // AL#33`) - and that lives on the 012170B arm, which is gated on
-            // MISTAT bit 15 (see 012164B). The other arm, 012154B, ZEROES DSTSB
-            // at 012157B. So with MISTAT stubbed to 0 the entry lands in the
-            // right place and the search bound stays 0.
-            int slot = (Sts & StsFas2A) != 0
+            // Two arms of the microprogram write after such a collision. 012170B adds the entry to the sequential part and raises DSTSB past
+            // it (012171B, 012175B). 012166B switches FAS2 off, which clears FAS2A (see WriteProcc), 012167B switches it on again, and 012154B
+            // then writes the hashed place and empties the sequential part (012157B).
+            bool sequential = (Sts & StsFas2A) != 0;
+            int slot = sequential
                 ? PartBase + SequentialBase + (int)(Stsb & 0xFF)
                 : PresentedIndex;
             if (slot >= PartBase + PartSize)
@@ -1072,21 +1169,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
             e.WritePermit = (Cseg & 0x80) == 0;             // CSEG bit 7: 0 = write permitted
             e.ParamPermit = (Cseg & 0x40) == 0;             // CSEG bit 6: 0 = parameter access permitted
             // The write side of the comparison: where the entry actually landed.
-            TrailAdd($"WRITE slot={slot} (hashed={PresentedIndex} seq={((Sts & StsFas2A) != 0)}) "
-                   + $"tag=0x{PresentedTag:X8} page=0x{e.Page:X4} "
-                   + $"val=0x{value:X8} wp={e.WritePermit} pp={e.ParamPermit} " + TrailRegs());
+            ref TranslationRow row = ref NextRow(TranslationEvent.Write);
+            row.Slot = slot;
+            row.HashedSlot = PresentedIndex;
+            row.Sequential = sequential;
+            row.Tag = PresentedTag;
+            row.Page = e.Page;
+            row.Value = value;
+            row.WritePermit = e.WritePermit;
+            row.ParameterPermit = e.ParamPermit;
             Unlock();
-        }
-
-        /// <summary>D,TSBIND: sets (bit 0 = 1) or clears the valid/used
-        /// indicator of the entry the LAST D,xTSB wrote (INFERRED item 34).
-        /// The walker issues it immediately after the write (012155B follows
-        /// 012154B), so it must follow the write to the SEQUENTIAL slot too -
-        /// using the hashed index here would mark the wrong entry used whenever
-        /// FAS2A routed the write into the sequential section.</summary>
-        public void TsbIndicator(uint value)
-        {
-            Tsb[LastWriteSlot].Valid = (value & 1) != 0;
         }
 
         /// <summary>
@@ -1154,6 +1246,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         private void Unlock()
         {
             Sts &= ~(StsTsef | StsMwtr | StsAltPv | StsWrPv);
+            Locked = false;
         }
     }
 

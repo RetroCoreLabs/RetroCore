@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ─────────────────────────────────────────────────────────────────────
-#  Start an Apple II in the generic SDL2 graphics runner
+#  Start an Apple II in the generic SDL3 graphics runner
 #  (Mac / Linux sibling of run-appleii.bat).
 #
 #  With no args it is an Apple ][+. The machine finds its ROM in the

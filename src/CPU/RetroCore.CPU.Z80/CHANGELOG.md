@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - The constructor takes `CpuOptions` as its last parameter, as every CPU does. The CPU counts its clocks from a table (`Normal`) and
   has no JIT.
+- The debugger steps over CALL and RST: the subroutine runs to its end.
 
 ### Stage 1 — scaffolding
 

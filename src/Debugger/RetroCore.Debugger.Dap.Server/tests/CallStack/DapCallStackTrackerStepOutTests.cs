@@ -96,6 +96,8 @@ namespace RetroCore.Debugger.Dap.Server.Tests.CallStack
 
             client.StepOut(threadId: 1);
 
+            Assert.That(session.ShouldBreak(0x0103), Is.False, "the subroutine has not returned");
+            machine.MockCpu.CallStack!.OnReturn(0x0103);
             Assert.That(session.ShouldBreak(0x0103), Is.True, "a one-time break point stands at the return address");
         }
     }

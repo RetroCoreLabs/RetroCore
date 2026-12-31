@@ -9,7 +9,7 @@ namespace RetroCore.Abstractions.Input
 {
     /// <summary>
     /// Pure classification helpers over the <see cref="HostKey"/> enum.
-    /// Lives next to the enum so any host (SDL2, Avalonia, future Blazor)
+    /// Lives next to the enum so any host (SDL3, Avalonia, future Blazor)
     /// shares the same answer to "does pressing this key normally produce
     /// a text character?" — used by hosts to decide whether to route a
     /// physical-key event to a matrix machine in <c>input.mode text</c>

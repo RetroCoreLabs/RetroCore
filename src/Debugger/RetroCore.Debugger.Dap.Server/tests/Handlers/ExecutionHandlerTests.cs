@@ -121,16 +121,16 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
         }
 
         [Test]
-        public void StepOut_EmitsStoppedReasonStep()
+        public void StepOut_WithNoCallKnown_IsRefused_AndNothingIsToldAsStopped()
         {
-            using ManualResetEventSlim gate = new ManualResetEventSlim(false);
-            StoppedEventBody? captured = null;
-            _client.Stopped += b => { captured = b; gate.Set(); };
+            int stops = 0;
+            _client.Stopped += _ => stops++;
 
-            _client.StepOut(threadId: 1);
+            var answer = _client.SendRequest(DapCommands.StepOut, new { threadId = 1 });
 
-            Assert.That(gate.Wait(500), Is.True);
-            Assert.That(captured!.Reason, Is.EqualTo(DapStopReason.Step));
+            Assert.That(answer.Success, Is.False);
+            Assert.That(answer.Message, Does.Contain("No call is known"));
+            Assert.That(stops, Is.Zero, "nothing has moved");
         }
     }
 }

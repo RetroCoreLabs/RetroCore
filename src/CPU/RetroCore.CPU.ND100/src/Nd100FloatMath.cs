@@ -1,8 +1,13 @@
 //
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND BSD-2-Clause
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
+//
+// The 48-bit routines come from Open SIMH, ND100/nd100_cpu.c:
+//   https://github.com/open-simh/simh
+//   Copyright (c) 2023 Anders Magnusson, BSD-2-Clause licence
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
 //
 
 namespace RetroCore.CPU.ND100

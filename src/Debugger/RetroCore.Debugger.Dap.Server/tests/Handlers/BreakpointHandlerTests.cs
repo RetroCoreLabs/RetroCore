@@ -407,6 +407,32 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Handlers
             Assert.That(body.AccessTypes, Contains.Item(DapDataAccessType.ReadWrite));
         }
 
+        /// <summary>
+        /// A name that is nothing here gets no data id, and the reason (Debug Adapter Protocol,
+        /// dataBreakpointInfo: a null id means that no data break point is possible).
+        /// </summary>
+        [TestCase("no_such_thing")]
+        [TestCase("0x4000..0x3000")]
+        [TestCase("")]
+        public void DataBreakpointInfo_OnANameThatIsNothing_GivesNoId(string name)
+        {
+            DataBreakpointInfoResponseBody body = _client.DataBreakpointInfo(name);
+
+            Assert.That(body.DataId, Is.Null);
+            Assert.That(body.Description, Does.Contain("no register"));
+        }
+
+        /// <summary>
+        /// Every form that setDataBreakpoints takes is offered.
+        /// </summary>
+        [TestCase("0x4000..0x4010")]
+        [TestCase("phys:0x4000")]
+        [TestCase("io:0x20")]
+        public void DataBreakpointInfo_OnTheOtherForms_GivesAnId(string name)
+        {
+            Assert.That(_client.DataBreakpointInfo(name).DataId, Is.EqualTo(name));
+        }
+
         // ── stops on the use of a register ───────────────────────────────
         /// <summary>
         /// Read is offered only where the CPU can tell that a register was read.

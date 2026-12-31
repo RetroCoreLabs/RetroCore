@@ -2,7 +2,7 @@
 
 How the `RetroCore.Cli.*` framework plugs into the existing
 runner hosts — `MachineRunner` (console) and `GraphicsMachineRunner`
-(SDL2) — plus a new `AvaloniaMachineRunner` sibling. Adds command
+(SDL3) — plus a new `AvaloniaMachineRunner` sibling. Adds command
 surfaces, scripting, and interactive UI to the runners that today
 execute machines as pure emulation harnesses.
 
@@ -14,7 +14,7 @@ glue between them.
 
 > **Scope reminder:** These hosts live entirely in the new NuGet
 > ecosystem. They do not reference `Emulated.Debugger`,
-> `Emulated.UI.Avalon`, `Emulated.UI.SDL2`, or any other `Emulated.*`
+> `Emulated.UI.Avalon`, `Emulated.UI.SDL3`, or any other `Emulated.*`
 > assembly. The legacy UIs remain on the legacy command system until
 > they themselves move to NuGet.
 
@@ -33,7 +33,7 @@ glue between them.
 - [Three output streams](#three-output-streams)
 - [IDisplaySurface — per-runner graphics handoff](#idisplaysurface--per-runner-graphics-handoff)
 - [Module discovery](#module-discovery)
-- [SDL2 dropdown overlay](#sdl2-dropdown-overlay)
+- [SDL3 dropdown overlay](#sdl3-dropdown-overlay)
 - [MachineRunner CLI/machine-IO coexistence](#machinerunner-climachine-io-coexistence)
 - [Avalonia surfaces](#avalonia-surfaces)
 - [DAP as a Cli module](#dap-as-a-cli-module)
@@ -48,7 +48,7 @@ glue between them.
 ## Goals
 
 1. **Commands everywhere, one surface.** Typed into a console REPL,
-   typed into an SDL2 dropdown overlay, clicked from an Avalonia
+   typed into an SDL3 dropdown overlay, clicked from an Avalonia
    menu, or issued by a startup script — all paths route through the
    same `ICommandDispatcher` and execute the same `[CommandModule]`
    handlers.
@@ -78,7 +78,7 @@ them.
 | Runner | Target | Shape |
 |---|---|---|
 | `MachineRunner` (`machinerun`) | Character-oriented machines (CP/M, 8080, serial BBS…) | Loads a machine DLL, wires `IConsoleMachine` to stdin/stdout, runs a simple `while(!halted) { Run(N); }` loop. |
-| `GraphicsMachineRunner` (`graphicsmachinerun`) | Framebuffer machines (Apple II, Tiki-100, C64) | Loads a machine DLL, opens SDL2 window, pumps `IInputMachine` + `IGraphicsMachine` + `IAudioMachine`, runs at ~60 Hz. |
+| `GraphicsMachineRunner` (`graphicsmachinerun`) | Framebuffer machines (Apple II, Tiki-100, C64) | Loads a machine DLL, opens SDL3 window, pumps `IInputMachine` + `IGraphicsMachine` + `IAudioMachine`, runs at ~60 Hz. |
 
 What they share:
 
@@ -107,7 +107,7 @@ changes to the runner contracts.
 ```
 RetroCore.Hosting.Abstractions     — zero-dep contracts: IDisplaySurface, IMachineSession, IMachineCatalogue, ILogBridge, delegates
 RetroCore.Hosting.Machines                  — runtime impls: MachineCatalogue, MachineSession, NullDisplaySurface, RunnerServiceCollection, CliIntegrationBootstrap
-RetroCore.UI.Sdl2             — SDL2 overlay + IDisplaySurface + command-sink + prompter
+RetroCore.UI.Sdl3             — SDL3 overlay + IDisplaySurface + command-sink + prompter
 RetroCore.Hosting.Machines.Avalonia         — Avalonia surfaces (menu, REPL pane, log pane, terminal pane) — NOTE: never built; the Avalonia host was instead realized as RetroCore.Desktop (see note in "Avalonia surfaces" below)
 RetroCore.Debugger.Dap.Cli — DAP server as a [CommandModule]
 ```
@@ -127,7 +127,7 @@ Existing runner executables gain Cli integration:
 
 ```
 src/Apps/MachineRunner          → adds refs to Cli.Console + Cli.Scripting + Hosts.Abstractions
-src/Apps/GraphicsMachineRunner  → adds refs to Cli.Scripting + Hosts.Sdl2 + Hosts.Abstractions
+src/Apps/GraphicsMachineRunner  → adds refs to Cli.Scripting + Hosts.Sdl3 + Hosts.Abstractions
 ```
 
 And a new runner appears:
@@ -146,13 +146,13 @@ to be two things; pick the runner that matches what the user wants.
 | Runner | CLI access | Graphics | Startup script | Primary user |
 |---|---|---|---|---|
 | `MachineRunner` (`machinerun`) | REPL in the host terminal | Via `Process.Start` of `graphicsmachinerun` on command, or not at all | Before REPL opens | Text adventures, CP/M tools, test harnesses, CI |
-| `GraphicsMachineRunner` (`graphicsmachinerun`) | Dropdown overlay in the SDL2 window (toggle on backquote / F12) | Yes (SDL2 framebuffer) | Before SDL window opens | Apple II, Tiki-100, C64 users; the "normal" desktop case |
+| `GraphicsMachineRunner` (`graphicsmachinerun`) | Dropdown overlay in the SDL3 window (toggle on backquote / F12) | Yes (SDL3 framebuffer) | Before SDL window opens | Apple II, Tiki-100, C64 users; the "normal" desktop case |
 | `AvaloniaMachineRunner` (`avaloniamachinerun`) | Dockable REPL pane + auto-generated menu bar + form dialogs | Yes (Avalonia control hosting framebuffer) | Before window shows | Power users, developers, anyone wanting menus + introspection |
 
 ### Transitioning mid-run
 
 The user's stated discomfort ("today the architecture for opening
-the SDL2 window is not the way I like it — with callback from CLI
+the SDL3 window is not the way I like it — with callback from CLI
 to some main routine") is resolved by **process boundaries**, not
 by a runtime transition inside one process. If you launched
 `machinerun` and want graphics, exit and relaunch with
@@ -314,7 +314,7 @@ The same catalogue drives three UX flows:
 - **`machinerun` (console)** — if launched without `--dll`, prints a
   numbered `machine.list`, prompts `Select a machine:`, forwards
   the choice to `machine.start`.
-- **`graphicsmachinerun` (SDL2)** — if launched without `--dll`,
+- **`graphicsmachinerun` (SDL3)** — if launched without `--dll`,
   renders a selection screen in the SDL framebuffer (reuses the
   overlay's bitmap font). Arrow keys + Enter to pick; overlay
   toggle still opens the REPL.
@@ -553,7 +553,7 @@ public interface IDisplaySurface
 |---|---|
 | `MachineRunner` | `NullDisplaySurface` (default) — `IsAvailable = false`. `display.open` returns an error. |
 | `MachineRunner` (optional) | `ProcessLaunchDisplaySurface` — `Open(machine)` spawns `graphicsmachinerun --dll <same-dll>` as a child process. |
-| `GraphicsMachineRunner` | `Sdl2DisplaySurface` — directly controls the SDL window already owned by the runner. `Open()` brings window to front; `Close()` hides it. |
+| `GraphicsMachineRunner` | `Sdl3DisplaySurface` — directly controls the SDL window already owned by the runner. `Open()` brings window to front; `Close()` hides it. |
 | `AvaloniaMachineRunner` | `AvaloniaDisplaySurface` — targets a `Control` in the main window that hosts the machine's framebuffer. |
 
 Built-in `display.*` commands (shipped in
@@ -637,9 +637,9 @@ the runner registered when it attached the machine.
 
 ---
 
-## SDL2 dropdown overlay
+## SDL3 dropdown overlay
 
-Lives in `RetroCore.UI.Sdl2`. Owned by
+Lives in `RetroCore.UI.Sdl3`. Owned by
 `GraphicsMachineRunner` at startup.
 
 ### Layout
@@ -694,14 +694,14 @@ else
 ### Components
 
 ```
-Sdl2DisplaySurface           : IDisplaySurface         (wraps existing SDL window)
-Sdl2CommandOutputSink        : ICommandOutputSink      (writes to overlay ring buffer)
-Sdl2CommandPrompter          : ICommandPrompter        (numbered-menu overlay + key read)
-Sdl2ConsoleOverlay                                     (input reader + renderer, ring buffer)
+Sdl3DisplaySurface           : IDisplaySurface         (wraps existing SDL window)
+Sdl3CommandOutputSink        : ICommandOutputSink      (writes to overlay ring buffer)
+Sdl3CommandPrompter          : ICommandPrompter        (numbered-menu overlay + key read)
+Sdl3ConsoleOverlay                                     (input reader + renderer, ring buffer)
 ```
 
 The overlay is a text renderer — not SDL_ttf-heavy, a bitmap font
-bundled with `Hosts.Sdl2` for minimal dependencies. Scrolling
+bundled with `Hosts.Sdl3` for minimal dependencies. Scrolling
 history, tab completion via `ICommandDispatcher.GetCompletions`,
 and history navigation (↑/↓, `!!`) all reuse the same line-editor
 behaviour as the Console REPL, ported to work on top of SDL key
@@ -717,7 +717,7 @@ machine's `IConsoleMachine` reads from stdin and writes to stdout,
 can't both claim it at once.
 
 Resolution: **mode-toggled terminal**, same ergonomic shape as the
-SDL2 overlay.
+SDL3 overlay.
 
 ```
 ┌── Terminal (host stdin/stdout) ───────────────────────────┐
@@ -740,7 +740,7 @@ SDL2 overlay.
 - **Machine mode (default).** stdin bytes feed the machine's
   `ICharacterDevice`. stdout bytes come from the machine. Prompt,
   echo, line editing — all the machine's job. The CLI is idle.
-- **CLI mode.** Entered by pressing **F12** (same key as the SDL2
+- **CLI mode.** Entered by pressing **F12** (same key as the SDL3
   overlay). stdin bytes feed the CLI line reader instead; tab
   completion and history work. Machine output still prints (tagged
   `[machine]` if it would interleave with command output) so the
@@ -901,7 +901,7 @@ The attribute lives in `RetroCore.Commands.Abstractions` so
 commands can declare a custom view without referencing
 `Cli.Hosts.Avalonia`. The `ViewType` only needs to be loadable at
 runtime; `Cli.Hosts.Avalonia`'s dialog host uses reflection to
-instantiate and call `ShowAsync`. SDL2 and Console runners simply
+instantiate and call `ShowAsync`. SDL3 and Console runners simply
 ignore `[CommandUi]` — they use the text-form path.
 
 ### Components
@@ -952,7 +952,7 @@ public sealed class DapCommandModule
 ```
 
 DAP is then controllable from any runner the user chose — console
-REPL, SDL2 overlay, Avalonia command window — without any
+REPL, SDL3 overlay, Avalonia command window — without any
 runner-specific wiring beyond referencing the Dap.Cli package.
 
 ---
@@ -994,7 +994,7 @@ Program.Main(args)
   │
   └─ enter runner-specific UI loop:
          MachineRunner           → ConsoleCliHost.RunAsync() (mode-toggled machine ↔ cli)
-         GraphicsMachineRunner   → SDL event pump with Sdl2ConsoleOverlay bolted on
+         GraphicsMachineRunner   → SDL event pump with Sdl3ConsoleOverlay bolted on
          AvaloniaMachineRunner   → Avalonia Application.Run() (machine may still be null)
 ```
 
@@ -1045,13 +1045,13 @@ src/Hosting/RetroCore.Hosting.Machines/
       CliIntegrationBootstrap.cs  — shared steps 2-7 + step 9 helper
   tests/
 
-src/UI/RetroCore.UI.Sdl2/
+src/UI/RetroCore.UI.Sdl3/
   src/
-    Sdl2DisplaySurface.cs
-    Sdl2CommandOutputSink.cs
-    Sdl2CommandPrompter.cs
+    Sdl3DisplaySurface.cs
+    Sdl3CommandOutputSink.cs
+    Sdl3CommandPrompter.cs
     Overlay/
-      Sdl2ConsoleOverlay.cs
+      Sdl3ConsoleOverlay.cs
       OverlayInputReader.cs
       OverlayRenderer.cs
       BitmapFont.cs
@@ -1088,11 +1088,11 @@ Nuget/Tools/AvaloniaMachineRunner/    — new sibling
 
 ## Answering the "no callback" requirement
 
-The user stated: *"today the architecture for opening the SDL2
+The user stated: *"today the architecture for opening the SDL3
 window is not the way I like it — with callback from CLI to some
 main routine — so we need to design this better."*
 
-That complaint was about the legacy `Emulated.UI.SDL2` + `RetroCore`
+That complaint was about the legacy `Emulated.UI.SDL3` + `RetroCore`
 combo, which had a `_commandParser.SetEmuExecuteCallback(action)`
 hook where the console exe registered a closure the CLI could fire.
 The new architecture solves this in three layers:

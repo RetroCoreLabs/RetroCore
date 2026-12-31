@@ -20,7 +20,7 @@ namespace RetroCore.Hosting.Abstractions
     /// <para>The catalogue is consumed by:
     /// <list type="bullet">
     ///   <item><description><c>machine.list</c>, <c>machine.info</c>, <c>machine.start</c> tab completion.</description></item>
-    ///   <item><description>The SDL2 runner's startup selection screen.</description></item>
+    ///   <item><description>The SDL3 runner's startup selection screen.</description></item>
     ///   <item><description>The Avalonia runner's auto-built <c>Machine</c> menu.</description></item>
     ///   <item><description>Scripts that iterate available machines.</description></item>
     /// </list>

@@ -1,8 +1,13 @@
 ﻿//
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 1985-2026 Ronny Hansen 
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
+//
+// Ported from MAME:
+//   https://github.com/mamedev/mame/blob/master/src/devices/machine/ncr5385.cpp
+//   license:BSD-3-Clause, copyright-holders:Ryan Holtz
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
 //
 
 /* This is a port of the C++ class ncr5385.cpp from MAME

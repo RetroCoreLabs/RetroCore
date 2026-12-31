@@ -24,7 +24,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
         // Below the last bit: G, one more that becomes G when the result is moved one place to the left, and St.
         private const int ExtraBits = 3;
         private const int Leading = FractionBits + ExtraBits;
-        private const int LargestExponent = 511;
 
         /// <summary>
         /// Adds or subtracts two numbers. A 32-bit number is given with 0 as its least significant half.
@@ -60,7 +59,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
             int exponent = aExponent + BitOperations.Log2(sum) - Leading;
             sum = exponent > aExponent ? ShiftRight(sum, exponent - aExponent) : sum << (aExponent - exponent);
-            return Round(aSign, exponent, sum, single);
+            return FloatRounder.Round(aSign, exponent, sum << (63 - Leading), false, single);        // St is the last bit of the sum
         }
 
         // Exponent 0 is exactly zero whatever the sign and the mantissa are (ND-05.009.4, 7.2.5).
@@ -82,40 +81,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
             ulong shifted = value >> count;
             return shifted << count == value ? shifted : shifted | 1;
         }
-
-        private static FloatResult Round(bool sign, int exponent, ulong mantissa, bool single)
-        {
-            uint signBit = sign ? Float500.Sign : 0u;
-            int below = single ? ExtraBits + 32 : ExtraBits;            // the bits to the right of L
-            ulong last = 1UL << below;
-            ulong guard = last >> 1;
-            bool up = (mantissa & guard) != 0 && (mantissa & (last | (guard - 1))) != 0;
-            mantissa = (mantissa & ~(last - 1)) + (up ? last : 0);
-            if (mantissa >> (Leading + 1) != 0)
-            {
-                mantissa >>= 1;
-                exponent++;
-            }
-
-            if (exponent > LargestExponent)
-            {
-                return new FloatResult(signBit | Float500.Exp | Float500.Mant, single ? 0 : uint.MaxValue, false, sign, true, false);
-            }
-
-            if (exponent < 1)
-            {
-                // The only -0 there is comes from an underflow (7.2.5).
-                return new FloatResult(signBit, 0, true, sign, false, true);
-            }
-
-            ulong fraction = mantissa >> ExtraBits;
-            return new FloatResult(signBit | ((uint)exponent << 22) | ((uint)(fraction >> 32) & Float500.Mant), (uint)fraction, false, sign, false, false);
-        }
     }
 
     /// <summary>A result of the floating point unit.</summary>
     /// <param name="Most">The most significant half, or the whole 32-bit number.</param>
-    /// <param name="Least">The least significant half.</param>
+    /// <param name="Least">
+    /// The least significant half. After a SINGLE function: what the rounding left below the 32-bit number.
+    /// </param>
     /// <param name="Zero">The result is 0.</param>
     /// <param name="Negative">The result is negative; after an underflow, what it would have been.</param>
     /// <param name="Overflow">It was too large; the largest number is given.</param>

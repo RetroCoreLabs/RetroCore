@@ -61,7 +61,7 @@ namespace RetroCore.CPU.ND500.Tests
     [Category("ND500IF")]
     [Category("Microword")]
     [Explicit("Long-running full-system boot: starts SINTRAN III L from the BIGDISK0 disk image with the ND-500 microcode CPU")]
-    public class Nd500UCSintranBootTests
+    public partial class Nd500UCSintranBootTests
     {
         // THE PACK. A SINTRAN L pack is only of use here with the ND-500 monitor on it and with the 144-bit microcode this
         // CPU runs: (SYSTEM)CONTROL-STORE:DATA of 147456 bytes (8192 words of 18 bytes). BIGDISK0-L.IMG has neither, so
@@ -86,7 +86,8 @@ namespace RetroCore.CPU.ND500.Tests
         private static string ImageForCurrentTest()
         {
             string name = TestContext.CurrentContext.Test.Name ?? string.Empty;
-            return name.StartsWith("Gate5", StringComparison.Ordinal) ? DomImagePath : ImagePath;
+            return name.StartsWith("Gate5", StringComparison.Ordinal) ? DomImagePath
+                : IsProgramTest ? ProgramImagePath : ImagePath;
         }
 
         private const char ESC = (char)0x1B;
@@ -1109,7 +1110,7 @@ namespace RetroCore.CPU.ND500.Tests
 
             _machine.ConnectionManager.OnActiveConsoleOutput += OnConsoleChar;
 
-            byte[] data = File.ReadAllBytes(_imagePath);
+            byte[] data = IsProgramTest ? ReadProgramDisk() : File.ReadAllBytes(_imagePath);
             bool mounted = _machine.AttachDeviceFile("BD0", _imagePath, data, loadBootStrap: false);
             Assert.That(mounted, Is.True, $"failed to mount BIGDISK0-L on bd0: {_machine.LastAttachError}");
             TestContext.Out.WriteLine($"[setup] mounted pack: {_imagePath}");
@@ -1142,6 +1143,10 @@ namespace RetroCore.CPU.ND500.Tests
             // wall-clock RTC + a large, sleep-free pump. The Test-mode
             // deterministic RTC makes SINTRAN's CS-load verify blow its
             // RTC-tick budget; the app's timing completes it.
+            _stage = "start of SINTRAN";
+            _stageMicrowords = 0;
+            _nd500Clock.Reset();
+            _stageClock.Restart();
             _batchCycles = 2_000_000;
             var devs = _machine.systemBus?.GetIODevices16();
             if (devs != null)
@@ -1157,16 +1162,100 @@ namespace RetroCore.CPU.ND500.Tests
                         // the host clock around that run - the ND-500 is concurrent on real HW.
                         if (_nd500if != null)
                         {
-                            _nd500if.PauseHostClock = rtc.PauseWallClock;
-                            _nd500if.ResumeHostClock = rtc.ResumeWallClock;
+                            _nd500if.PauseHostClock = () =>
+                            {
+                                rtc.PauseWallClock();
+                                NoteMessage(false);
+                                _nd500Clock.Start();
+                            };
+                            _nd500if.ResumeHostClock = () =>
+                            {
+                                _nd500Clock.Stop();
+                                _lastNd500Work = _stageClock.Elapsed;
+                                NoteMessage(true);
+                                rtc.ResumeWallClock();
+                            };
                         }
                     }
             }
         }
 
+        // The time of each stage: a stage begins with a command that is typed and ends with the next one. _nd500Clock runs only while the card
+        // runs the microcode CPU, so the rest is the ND-100, the discs and the waiting of the test.
+        private readonly System.Diagnostics.Stopwatch _stageClock = new System.Diagnostics.Stopwatch();
+        private readonly System.Diagnostics.Stopwatch _nd500Clock = new System.Diagnostics.Stopwatch();
+        private string _stage = "start of SINTRAN";
+        private long _stageMicrowords;
+        private TimeSpan _lastNd500Work;    // in the time of the stage: when the card last ran the CPU
+
+        /// <summary>
+        /// Prints a message to the ND-500: one that ends a pause of more than half a second, and with ND500UC_MESSAGES=1 every message.
+        /// </summary>
+        /// <param name="after">
+        /// True when the CPU has run, false before it does.
+        /// </param>
+        private void NoteMessage(bool after)
+        {
+            double idle = (_stageClock.Elapsed - _lastNd500Work).TotalSeconds;
+            if (!_everyMessage && (after || idle <= 0.5))
+            {
+                return;
+            }
+
+            // While the control store is loaded the card gets this signal for every word, and the CPU does not run.
+            if (_nd500if.MicrowordClockStopped || _nd500if.MicrowordMar == 0)
+            {
+                return;
+            }
+
+            uint message = (_nd500if.MicrowordMar & 0xFFFFFF) << 1;
+            message = message >= _nd500if.SharedMemoryStart ? message - _nd500if.SharedMemoryStart : message;
+            // The words of a message: 2 state, 4 process, 6 function, 11B stop reason, 13B monitor call.
+            string words = "";
+            ReadOnlySpan<byte> places = [2, 4, 6, 9, 11];
+            for (int i = 0; i < places.Length; i++)
+            {
+                words += " " + Convert.ToString(_nd500if.ReadSharedMemoryWord(message + (uint)places[i] * 2), 8) + "B";
+            }
+
+            if (after)
+            {
+                words += $", {_adapter.Cpu.TickCount - _messageMicrowords} microwords, back in idle: {_adapter.LastRunReachedIdle}";
+            }
+
+            _messageMicrowords = _adapter.Cpu.TickCount;
+            TestContext.Out.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"[time]   at {_stageClock.Elapsed.TotalSeconds:F2} s {(after ? "done  " : $"idle {idle:F1} s")} message {message:X6} state, process, function, stop reason, call:{words}"));
+        }
+
+        private long _messageMicrowords;
+        private readonly bool _everyMessage = Environment.GetEnvironmentVariable("ND500UC_MESSAGES") == "1";
+
+        /// <summary>
+        /// Prints the time of the stage that ends here, and begins the next one.
+        /// </summary>
+        /// <param name="next">
+        /// The name of the next stage, or null at the end of the test.
+        /// </param>
+        private void NextStage(string? next)
+        {
+            long microwords = _adapter?.Cpu?.TickCount ?? 0;
+            // A start of the microcode sets the counter to 0.
+            long done = microwords >= _stageMicrowords ? microwords - _stageMicrowords : microwords;
+            TestContext.Out.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"[time] {_stageClock.Elapsed.TotalSeconds,7:F1} s, of it ND-500 {_nd500Clock.Elapsed.TotalSeconds,6:F2} s, {done,10} microwords: {_stage}"));
+            _stageMicrowords = microwords;
+            _stage = next ?? "";
+            _nd500Clock.Reset();
+            _lastNd500Work = TimeSpan.Zero;
+            _stageClock.Restart();
+        }
+
         [TearDown]
         public void TearDown()
         {
+            NextStage(null);
+
             // CLOSE ANY OPEN LOAD LOG FIRST, BEFORE THE MACHINE GOES.
             //
             // StartLoadLog/StopLoadLog are paired inside the test BODY, so a test that throws
@@ -1367,6 +1456,22 @@ namespace RetroCore.CPU.ND500.Tests
             return sb.ToString();
         }
 
+        /// <summary>
+        /// LIST-FILES asks "OUTPUT FILE:". An empty answer is the terminal.
+        /// </summary>
+        /// <param name="from">
+        /// The place in the console text where the command was typed.
+        /// </param>
+        private void AnswerOutputFile(int from)
+        {
+            if (RunUntilAny(from, 60_000, "OUTPUT FILE:", "@") == 0)
+            {
+                int at = ConsoleLength();
+                Type("");
+                RunUntilAny(at, 60_000, "@");
+            }
+        }
+
         private void RunFor(int ms)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -1379,6 +1484,11 @@ namespace RetroCore.CPU.ND500.Tests
 
         private void Type(string text, bool enter = true)
         {
+            if (text.Length > 0)
+            {
+                NextStage(text);
+            }
+
             for (int i = 0; i < text.Length; i++)
                 _machine.SerialDataOutput(text[i]);
             if (enter) _machine.SerialDataOutput('\r');
@@ -3093,9 +3203,10 @@ namespace RetroCore.CPU.ND500.Tests
             string lsDomain = Environment.GetEnvironmentVariable("ND500_DOMAIN");
             if (string.IsNullOrWhiteSpace(lsDomain)) lsDomain = "CPU-STAT";
             Type("list-files " + lsDomain + ":DOM,");
-            RunUntilAny(atLs, 60_000, "@");
+            AnswerOutputFile(atLs);
+            atLs = ConsoleLength();
             Type("list-files SWAP-FILE:DATA,");
-            RunUntilAny(atLs, 60_000, "@");
+            AnswerOutputFile(atLs);
             TestContext.Out.WriteLine("----- @LIST-FILES diagnostic -----");
             TestContext.Out.WriteLine(ConsoleText().Substring(Math.Min(atLs, ConsoleText().Length)));
 
@@ -3873,8 +3984,9 @@ namespace RetroCore.CPU.ND500.Tests
                         int atOpen = ConsoleLength();
                         Type(one);
                         if (RunUntilAny(atOpen, 60_000, "N500:") < 0) { Type(""); RunUntilAny(atOpen, 60_000, "N500:"); }
-                        TestContext.Out.WriteLine("----- monitor command: " + one + " -----");
-                        TestContext.Out.WriteLine(ConsoleText().Substring(Math.Min(atOpen, ConsoleText().Length)));
+                        // In the gate file too: a run that is ended from outside leaves nothing else behind.
+                        GateLine("----- monitor command: " + one + " -----");
+                        GateLine(ConsoleText().Substring(Math.Min(atOpen, ConsoleText().Length)));
                     }
                 }
             }

@@ -115,9 +115,11 @@ namespace RetroCore.Machines.Sun3.Tests
 
         // Sun Field Engineer Handbook, Volume I, December 1990, the factory jumper settings: 3/50
         // page CPU-29 (J0123), the Sun 3004 board of the 3/75, 3/140 and 3/160 pages CPU-37 and
-        // CPU-39 (J400), 3/260 page CPU-43 (J200). The 3/60 and 3/110 rates are not from it.
+        // CPU-39 (J400), 3/260 page CPU-43 (J200). The 3/60: Sun-3 Hardware Configuration Guide,
+        // November 1989, page 7, table 1-1. The 3/110: Sun-3 Customer Maintenance
+        // Training, September 1988, page 1-2.
         [TestCase(Sun3MachineVariant.Sun3_50, 15_000_000u)]
-        [TestCase(Sun3MachineVariant.Sun3_60, 16_670_000u)]
+        [TestCase(Sun3MachineVariant.Sun3_60, 20_000_000u)]
         [TestCase(Sun3MachineVariant.Sun3_75, 16_670_000u)]
         [TestCase(Sun3MachineVariant.Sun3_110, 16_670_000u)]
         [TestCase(Sun3MachineVariant.Sun3_140, 16_670_000u)]

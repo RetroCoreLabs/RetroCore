@@ -710,7 +710,7 @@ inspection.
 |------------------------------|---------------------------------------|
 | `kb.queue` (alias `kb.type`) / `kb.paste` / `kb.inject` | `PasteQueue` + `IClipboardSource`     |
 | `bg.show` / `bg.hide` / `bg.toggle` | `BackgroundVisibilityState`     |
-| `input.mode`                 | `InputModeState` (SDL2 runner only)   |
+| `input.mode`                 | `InputModeState` (SDL3 runner only)   |
 
 ---
 

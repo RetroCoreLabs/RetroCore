@@ -716,6 +716,14 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
         private void Request(uint address, int bytes, bool alternative)
         {
+            if (_engine.Trap.PrefetchDataWaits)
+            {
+                // The trap comes in the next word, and the microprogram starts this instruction from the beginning.
+                _dataArrived = false;
+                _data = 0;
+                return;
+            }
+
             _regs.PrefetchAskedForData = !_regs.Dmm.Locked;
             _dataArrived = _engine.Mem.ChannelRead(_regs.Dmm, address, bytes, out _data, alternative);
         }
@@ -802,8 +810,19 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
 
         bool IOperandPorts.ReadAddressWord(uint address, out uint value)
         {
+            if (_engine.Trap.PrefetchDataWaits)
+            {
+                value = 0;
+                return false;
+            }
+
             _regs.PrefetchAskedForData = !_regs.Dmm.Locked;
             return _engine.Mem.ChannelRead(_regs.Dmm, address, 4, out value, _engine.Mem.DataAltDefault);
+        }
+
+        void IOperandPorts.ProgramBytesUsed(uint address)
+        {
+            _engine.Trap.ProgramBytesUsed(address);
         }
 
         uint IOperandPorts.B => _regs.B;

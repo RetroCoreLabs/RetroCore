@@ -300,13 +300,14 @@ namespace RetroCore.CPU.MC68K.Tests.DapIntegration
             machine.MountProgram(MoveValueProgram(0x1));
 
             // dataBreakpointInfo on a non-register name must NOT fabricate a reg: dataId;
-            // it falls back to the memory-watchpoint path (Name echoed verbatim).
+            // it is no address either, so there is no data id and the answer says why.
             DapResponse infoRaw = client.SendRequest(DapCommands.DataBreakpointInfo,
                 new DataBreakpointInfoRequest { Name = "NOPE" });
             DataBreakpointInfoResponseBody info =
                 DapClient.DeserializeBody<DataBreakpointInfoResponseBody>(infoRaw);
-            Assert.That(info.DataId, Is.EqualTo("NOPE"),
+            Assert.That(info.DataId, Is.Null,
                 "Unknown register name must not be turned into a reg: dataId.");
+            Assert.That(info.Description, Does.Contain("no register"));
 
             // Force a reg: dataId for a non-existent register and confirm it is rejected.
             DapResponse setRaw = client.SendRequest(DapCommands.SetDataBreakpoints,

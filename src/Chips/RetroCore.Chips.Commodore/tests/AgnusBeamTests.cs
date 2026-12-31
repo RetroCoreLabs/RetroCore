@@ -81,6 +81,43 @@ namespace RetroCore.Chips.Commodore.Tests
             Assert.That(set.Agnus.Beam.LongFrame, Is.Not.EqualTo(first));
         }
 
+        // BPLCON0 bit 1 takes the sync from outside (manual, chapter 3, "Using an External Video Source").
+        // Kickstart finds a genlock with it: a beam that goes on has one.
+        [Test]
+        public void SyncFromOutside_WithNothingConnected_StopsTheBeamAtTheEndOfTheLine()
+        {
+            ChipSet set = new ChipSet();
+            set.RunTo(100, 50);
+            set.Set(AmigaRegister.BPLCON0, 2);
+            set.Clock(500);
+            int position = set.Get(AmigaRegister.VHPOSR);
+            Assert.That(position, Is.EqualTo(0x6400));
+            set.Clock(500);
+            Assert.That(set.Get(AmigaRegister.VHPOSR), Is.EqualTo(position));
+
+            set.Set(AmigaRegister.BPLCON0, 0);
+            set.Clock();
+            Assert.That(set.Get(AmigaRegister.VHPOSR), Is.EqualTo(0x6502));
+        }
+
+        [Test]
+        public void SyncFromOutside_WithNothingConnected_LeavesAllSlotsToTheProcessor()
+        {
+            ChipSet set = new ChipSet();
+            // A copper list that would go on for a long time.
+            for (uint at = 0x1000; at < 0x3000; at += 4) set.Poke(at, 0x01FE, 0x0000);
+            set.SetPointer(AmigaRegister.COP1LCH, 0x1000);
+            set.Set(AmigaRegister.COPJMP1, 0);
+            set.Set(AmigaRegister.DMACON, 0x83A0);
+            set.Set(AmigaRegister.BPLCON0, 2);
+            set.Clock(300);
+            for (int i = 0; i < 300; i++)
+            {
+                set.Clock();
+                Assert.That(set.Agnus.TryTakeSlot(), Is.True);
+            }
+        }
+
         [Test]
         public void DmaControl_Bit15SetsOrClears()
         {

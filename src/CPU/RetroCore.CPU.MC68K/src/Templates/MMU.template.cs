@@ -166,6 +166,7 @@
             // MMU Register field = extension-word bits 14-10 (five bits).
             int mmuRegister = (ext >> 10) & 0x1F;
             uint ea = EAExecute.GetEffectiveAddress(ref cpu, eaMode, eaReg, OperationSize.Long);
+            if (cpu.IsWithoutMmu != 0 && mmuRegister >= 0x10 && mmuRegister <= 0x13) return;
 
             switch (mmuRegister)
             {

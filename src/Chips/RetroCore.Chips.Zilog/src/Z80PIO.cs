@@ -1,8 +1,13 @@
 //
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
+//
+// Ported from MAME:
+//   https://github.com/mamedev/mame/blob/master/src/devices/machine/z80pio.cpp
+//   license:BSD-3-Clause, copyright-holders:Curt Coder
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
 //
 // Z80 PIO (Z8420) behaviour ported from MAME z80pio_device (z80pio.cpp / z80pio.h).
 // MAME note preserved: if port A is bidirectional, port B should not issue interrupts

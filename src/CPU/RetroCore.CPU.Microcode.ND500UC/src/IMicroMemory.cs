@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Runtime.CompilerServices;
 
 namespace RetroCore.CPU.Microcode.ND500UC
 {
@@ -78,6 +79,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
             Bytes = new byte[size];
         }
 
+        // Apart from the check, which runs at every access.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private InvalidOperationException OutsideMemory(uint byteAddress, int byteWidth, bool writing)
+        {
+            return new InvalidOperationException(
+                $"{(writing ? "write" : "read")} of {byteWidth} byte(s) at 0x{byteAddress:X8} is outside this "
+                + $"{Bytes.Length}-byte flat memory (no MMU behind it). Either the program computed a wild "
+                + "address, or the bench needs more memory than it was given.");
+        }
+
         /// <summary>
         /// Rejects an access that runs off the end of this flat memory, naming the
         /// address, so the caller gets a DIAGNOSIS instead of a bare
@@ -98,10 +109,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         {
             if (byteAddress + (ulong)(uint)byteWidth > (ulong)Bytes.Length)
             {
-                throw new InvalidOperationException(
-                    $"{(writing ? "write" : "read")} of {byteWidth} byte(s) at 0x{byteAddress:X8} is outside this "
-                    + $"{Bytes.Length}-byte flat memory (no MMU behind it). Either the program computed a wild "
-                    + "address, or the bench needs more memory than it was given.");
+                throw OutsideMemory(byteAddress, byteWidth, writing);
             }
         }
 

@@ -19,6 +19,7 @@ using RetroCore.Debugger.Dap.Protocol.Requests;
 using RetroCore.Debugger.Dap.Protocol.Responses;
 using RetroCore.Debugger.Dap.Protocol.Types;
 using RetroCore.Debugger.Dap.Server;
+using RetroCore.Debugger.Dap.Server.Hosting;
 using RetroCore.Devices.IEC;
 using RetroCore.Machines.Base;
 using RetroCore.Testing;
@@ -178,6 +179,64 @@ namespace RetroCore.Machines.C128.Tests
             _c128.Run(200);
             Assert.That(_c128.Z80.StopMode, Is.EqualTo(StopMode.NONE));
             Assert.That(_c128.Z80.CpuRegisters!.PC, Is.EqualTo(ProgramZ80 + 8), "the program went on to its end");
+        }
+
+        /// <summary>
+        /// Step over and step out of the Z80 let the machine run and hold it behind the call. A client that then goes leaves
+        /// it running.
+        /// </summary>
+        /// <param name="over">
+        /// True for step over, false for step out.
+        /// </param>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void AStepOfTheZ80_RunsToTheEndOfTheCall(bool over)
+        {
+            Host host = new Host();
+            _session.MachineHost = host;
+            LoadBothPrograms();
+            // LD SP,1700; CALL 1410; NOP; JR to itself. The subroutine: LD HL,1500; INC (HL); RET.
+            byte[] program = { 0x31, 0x00, 0x17, 0xCD, 0x10, 0x14, 0x00, 0x18, 0xFE, 0, 0, 0, 0, 0, 0, 0, 0x21, 0x00, 0x15, 0x34, 0xC9 };
+            for (int i = 0; i < program.Length; i++) _c128.Cpu.WriteByteForDebugger(ProgramZ80 + (uint)i, program[i]);
+            _c128.Cpu.WriteByteForDebugger(Data, 0);
+            Set(over ? "z80/0x1403" : "z80/0x1413");
+            RunWhileLetRun(host);
+            int thread = ThreadOf("z80");
+            Assert.That(StopOf(thread).Reason, Is.EqualTo(DapStopReason.Breakpoint));
+            Assert.That(host.IsRunning, Is.False);
+            _client.SetInstructionBreakpoints();
+            _stops.Clear();
+
+            if (over) _client.Next(thread, SteppingGranularity.Instruction);
+            else _client.StepOut(thread);
+            Assert.That(host.IsRunning, Is.True);
+            RunWhileLetRun(host);
+
+            Assert.That(_stops, Has.Count.EqualTo(1));
+            Assert.That(StopOf(thread).Reason, Is.EqualTo(DapStopReason.Step));
+            Assert.That(_c128.Z80.CpuRegisters!.PC, Is.EqualTo(ProgramZ80 + 6));
+            Assert.That(_c128.Cpu.ReadByteForDebugger(Data), Is.EqualTo(1));
+            Assert.That(_c128.Cpu.StopMode, Is.EqualTo(StopMode.PAUSED), "the 8502 is held");
+            Assert.That(host.IsRunning, Is.False);
+
+            _client.Disconnect();
+            Assert.That(host.IsRunning, Is.True);
+            RunWhileLetRun(host);
+            Assert.That(_c128.Z80.CpuRegisters!.PC, Is.EqualTo(ProgramZ80 + 7));
+        }
+
+        private void RunWhileLetRun(Host host)
+        {
+            for (int i = 0; i < 20 && host.IsRunning; i++) _c128.Run(50);
+        }
+
+        private sealed class Host : IDapMachineHost
+        {
+            public bool IsRunning { get; private set; } = true;
+
+            public void SetRunning(bool run) => IsRunning = run;
+
+            public void RunBetweenSlices(DapMachineWork work) => work();
         }
 
         /// <summary>

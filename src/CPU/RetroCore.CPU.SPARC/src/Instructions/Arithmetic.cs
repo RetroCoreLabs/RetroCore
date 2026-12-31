@@ -103,9 +103,9 @@ internal static partial class Instructions
 
         cpu.ICC_N = (result >> 31) != 0 ? 1 : 0;
         cpu.ICC_Z = result == 0 ? 1 : 0;
-        // Overflow: src1 and (src2+C) have different signs, result has same sign as (src2+C)
-        uint effectiveSrc2 = (uint)sub64;
-        cpu.ICC_V = (((src1 ^ effectiveSrc2) & (src1 ^ result)) >> 31) != 0 ? 1 : 0;
+        // Overflow: the operands have different signs and the result has not the sign of src1 (SPARC V8,
+        // B.15). The carry is not part of the operand: 0x7FFFFFFF + 1 would change its sign.
+        cpu.ICC_V = (((src1 ^ src2) & (src1 ^ result)) >> 31) != 0 ? 1 : 0;
         // Carry (borrow): use 64-bit comparison
         cpu.ICC_C = (ulong)src1 < sub64 ? 1 : 0;
         RegisterAccess.SyncPSRFromICC(ref cpu);

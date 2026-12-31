@@ -23,7 +23,7 @@ same advisory.
 
 ## What is in scope
 
-RetroCore runs old computers as software. What it takes in from outside:
+RetroCore runs retro computers as software. What it takes in from outside:
 
  - **Files the user gives it:** ROM files, floppy, hard-disk, tape and CD images, cartridge files,
    machine setup files and saved settings. A file that makes the program (not the emulated

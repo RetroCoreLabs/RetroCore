@@ -17,6 +17,7 @@
     <ProjectReference Include="..\..\..\Machines\Sun\RetroCore.Machines.Sun2\src\RetroCore.Machines.Sun2.csproj" />
     <ProjectReference Include="..\..\..\Machines\Sun\RetroCore.Machines.Sun3\src\RetroCore.Machines.Sun3.csproj" />
     <ProjectReference Include="..\..\..\Machines\Sun\RetroCore.Machines.Sun4c\src\RetroCore.Machines.Sun4c.csproj" />
+    <ProjectReference Include="..\..\..\Machines\Sun\RetroCore.Machines.Sun4m\src\RetroCore.Machines.Sun4m.csproj" />
     <ProjectReference Include="..\..\..\Machines\Tiki\RetroCore.Machines.Tiki100\src\RetroCore.Machines.Tiki100.csproj" />
     <ProjectReference Include="..\..\..\Machines\Apple\RetroCore.Machines.AppleI\src\RetroCore.Machines.AppleI.csproj" />
     <ProjectReference Include="..\..\..\Machines\Apple\RetroCore.Machines.AppleII\src\RetroCore.Machines.AppleII.csproj" />

@@ -196,6 +196,11 @@ namespace RetroCore.Desktop.ViewModels
         void OpenCommandHelp();
 
         /// <summary>
+        /// Opens the window with the licences of the work of others in the program.
+        /// </summary>
+        void OpenLicences();
+
+        /// <summary>
         /// File, Export setup: writes one setup of the chosen machine (its settings and only the disk
         /// images and ROMs it uses) to one <c>.retrocore-setup</c> file the user picks.
         /// </summary>

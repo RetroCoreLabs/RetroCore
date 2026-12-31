@@ -7,10 +7,29 @@
 - Fetches, loads, stores, the table walks of the MMU and the IOMMU and the DMA of the SBus devices call the bus, watched
   or not. Table walks and DMA have a bus space of their own.
 
+### Fixed: writing to memory from outside the program
+
+- SPARCstation 4 and 5: a write that came over the bus from outside the machine, such as a host that loads a file into
+  memory, stopped with an exception unless the instruction that ran last was a store. It now stores its bytes and
+  nothing else, as a write of the debugger does.
+- On all models a debugger write to an address where no chip answers, or where the chip refuses a byte, is lost. The
+  SPARCstation 10 and 20 gave an exception; the others put it into the fault status register, as if the program had
+  made a failed store.
+
 ### Fixed: a data breakpoint on a physical address (`phys:`) stops the CPU
 
 - It was taken and never hit. The bus did not tell of the accesses to its memory spaces, and the machines took main
   memory straight while only a breakpoint watched.
+- It also stops at a load or store the data cache answers. The bus does not tell of that one, so a trace of the bus
+  still shows only what passed over it.
+- SPARCstation 4 and 5: when the debugger looks up an address, its reads of the page tables no longer show on the bus.
+
+### Added: the SPARCstation 10 and 20 run generated code
+
+- On x86-64 Linux the CPU turns the SPARC instructions it runs often into x86-64 code. The machine runs exactly as
+  before, clock for clock. The option `jit` (`--jit=false`) switches it off.
+- On x86-64 Windows it is off until it has been tried there; `--jit=true` switches it on. On other computers the option
+  changes nothing.
 
 ### Added: sound on the LX, SPARCstation 10 and 20
 

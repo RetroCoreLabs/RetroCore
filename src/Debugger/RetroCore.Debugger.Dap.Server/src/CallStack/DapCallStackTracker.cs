@@ -6,6 +6,7 @@
 //
 
 using System.Collections.Generic;
+using RetroCore.CPU.Base;
 using RetroCore.Debugger.Abstractions;
 
 namespace RetroCore.Debugger.Dap.Server.CallStack
@@ -47,6 +48,15 @@ namespace RetroCore.Debugger.Dap.Server.CallStack
         /// </summary>
         private readonly List<uint> _returns = new List<uint>(32);
 
+        // The stack pointer just after each call, same index: below it nothing of the call's own return
+        // address is left. NoSlot on a CPU without a stack that grows down.
+        private readonly List<long> _stackAfterCall = new List<long>(32);
+
+        /// <summary>
+        /// The CPU that reports here, asked for its stack pointer at each call.
+        /// </summary>
+        public CpuBase? Cpu { get; set; }
+
         /// <inheritdoc/>
         public int Depth => _frames.Count;
 
@@ -55,6 +65,7 @@ namespace RetroCore.Debugger.Dap.Server.CallStack
         {
             _frames.Add(callerPc);
             _slots.Add(NoSlot);
+            _stackAfterCall.Add(Cpu != null && Cpu.TryGetStackPointer(out uint stack) ? stack : NoSlot);
             _returns.Add(returnPc);
         }
 
@@ -66,6 +77,7 @@ namespace RetroCore.Debugger.Dap.Server.CallStack
             DropFramesBelow((long)returnSlot + 1);
             _frames.Add(callerPc);
             _slots.Add(returnSlot);
+            _stackAfterCall.Add(returnSlot);
             _returns.Add(returnPc);
         }
 
@@ -74,9 +86,7 @@ namespace RetroCore.Debugger.Dap.Server.CallStack
         {
             if (_frames.Count > 0)
             {
-                _frames.RemoveAt(_frames.Count - 1);
-                _slots.RemoveAt(_slots.Count - 1);
-                _returns.RemoveAt(_returns.Count - 1);
+                KeepFirst(_frames.Count - 1);
             }
         }
 
@@ -98,9 +108,7 @@ namespace RetroCore.Debugger.Dap.Server.CallStack
         /// <inheritdoc/>
         public void Clear()
         {
-            _frames.Clear();
-            _slots.Clear();
-            _returns.Clear();
+            KeepFirst(0);
         }
 
         /// <inheritdoc/>
@@ -116,6 +124,45 @@ namespace RetroCore.Debugger.Dap.Server.CallStack
         /// comes back somewhere else, and the stop is then not reached.
         /// </remarks>
         public uint? GetStepOutTarget() => _returns.Count == 0 ? null : _returns[_returns.Count - 1];
+
+        /// <summary>
+        /// The return address of one open call, as the CPU reported it.
+        /// </summary>
+        /// <param name="index">
+        /// Which call: 0 is the first one made, <see cref="Depth"/> - 1 the last.
+        /// </param>
+        /// <returns>
+        /// The address after the call.
+        /// </returns>
+        public uint ReturnAddressOf(int index) => _returns[index];
+
+        /// <summary>
+        /// Where the stack pointer stood just after one open call was made. Above it the call has
+        /// been left.
+        /// </summary>
+        /// <param name="index">
+        /// Which call, as for <see cref="ReturnAddressOf"/>.
+        /// </param>
+        /// <returns>
+        /// The address, or -1 when the CPU has no stack that grows down.
+        /// </returns>
+        public long StackAfterCall(int index) => _stackAfterCall[index];
+
+        /// <summary>
+        /// Forgets the last calls made, those the program has left without the CPU seeing a return.
+        /// </summary>
+        /// <param name="count">
+        /// How many calls stay.
+        /// </param>
+        public void KeepFirst(int count)
+        {
+            int remove = _frames.Count - count;
+            if (remove <= 0) return;
+            _frames.RemoveRange(count, remove);
+            _slots.RemoveRange(count, remove);
+            _returns.RemoveRange(count, remove);
+            _stackAfterCall.RemoveRange(count, remove);
+        }
 
         /// <summary>
         /// Drop frames from the top of the stack while their return address lies below
@@ -143,13 +190,7 @@ namespace RetroCore.Debugger.Dap.Server.CallStack
                 top--;
             }
 
-            int remove = _frames.Count - 1 - top;
-            if (remove > 0)
-            {
-                _frames.RemoveRange(top + 1, remove);
-                _slots.RemoveRange(top + 1, remove);
-                _returns.RemoveRange(top + 1, remove);
-            }
+            KeepFirst(top + 1);
         }
     }
 }

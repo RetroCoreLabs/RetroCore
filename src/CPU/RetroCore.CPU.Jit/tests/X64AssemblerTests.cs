@@ -95,6 +95,8 @@ namespace RetroCore.CPU.Jit.Tests
             RR("bsf", (a, d, s) => a.bsf(Reg32(d), Reg32(s)), (a, d, s) => a.bsf(R32(d), R32(s)));
             RR("bsr", (a, d, s) => a.bsr(Reg32(d), Reg32(s)), (a, d, s) => a.bsr(R32(d), R32(s)));
             RR("popcnt", (a, d, s) => a.popcnt(Reg32(d), Reg32(s)), (a, d, s) => a.popcnt(R32(d), R32(s)));
+            RR("adc", (a, d, s) => a.adc(Reg32(d), Reg32(s)), (a, d, s) => a.adc(R32(d), R32(s)));
+            RR("sbb", (a, d, s) => a.sbb(Reg32(d), Reg32(s)), (a, d, s) => a.sbb(R32(d), R32(s)));
             RR("movzx r32,r8", (a, d, s) => a.movzx(Reg32(d), Reg8(s)), (a, d, s) => a.movzx(R32(d), R8(s)));
             RR("movzx r32,r16", (a, d, s) => a.movzx(Reg32(d), Reg16(s)), (a, d, s) => a.movzx(R32(d), R16(s)));
         }
@@ -121,6 +123,13 @@ namespace RetroCore.CPU.Jit.Tests
             R("dec r64", (a, r) => a.dec(Reg64(r)), (a, r) => a.dec(R64(r)));
             R("bswap r64", (a, r) => a.bswap(Reg64(r)), (a, r) => a.bswap(R64(r)));
             R("bswap r32", (a, r) => a.bswap(Reg32(r)), (a, r) => a.bswap(R32(r)));
+            R("push", (a, r) => a.push(Reg64(r)), (a, r) => a.push(R64(r)));
+            R("pop", (a, r) => a.pop(Reg64(r)), (a, r) => a.pop(R64(r)));
+            R("seto", (a, r) => a.seto(Reg8(r)), (a, r) => a.seto(R8(r)));
+            R("add r8,127", (a, r) => a.add(Reg8(r), 127), (a, r) => a.add(R8(r), (sbyte)127));
+            R("add r8,-128", (a, r) => a.add(Reg8(r), -128), (a, r) => a.add(R8(r), (sbyte)-128));
+            R("bt r32,0", (a, r) => a.bt(Reg32(r), 0), (a, r) => a.bt(R32(r), 0));
+            R("bt r32,31", (a, r) => a.bt(Reg32(r), 31), (a, r) => a.bt(R32(r), 31));
             R("setb", (a, r) => a.setb(Reg8(r)), (a, r) => a.setb(R8(r)));
             R("setl", (a, r) => a.setl(Reg8(r)), (a, r) => a.setl(R8(r)));
             R("shl r64,cl", (a, r) => a.shl(Reg64(r), cl), (a, r) => a.shl(R64(r), Ice.cl));
@@ -159,6 +168,8 @@ namespace RetroCore.CPU.Jit.Tests
             Same("nop", a => a.nop(), a => a.nop());
             Same("cdq", a => a.cdq(), a => a.cdq());
             Same("cqo", a => a.cqo(), a => a.cqo());
+            Same("lahf", a => a.lahf(), a => a.lahf());
+            Same("sahf", a => a.sahf(), a => a.sahf());
         }
 
         #endregion
@@ -177,6 +188,9 @@ namespace RetroCore.CPU.Jit.Tests
             RI("xor r64", (a, r, v) => a.xor(Reg64(r), v), (a, r, v) => a.xor(R64(r), v));
             RI("cmp r64", (a, r, v) => a.cmp(Reg64(r), v), (a, r, v) => a.cmp(R64(r), v));
             RI("cmp r32", (a, r, v) => a.cmp(Reg32(r), v), (a, r, v) => a.cmp(R32(r), v));
+            RI("or r32", (a, r, v) => a.or(Reg32(r), v), (a, r, v) => a.or(R32(r), v));
+            RI("sub r32", (a, r, v) => a.sub(Reg32(r), v), (a, r, v) => a.sub(R32(r), v));
+            RI("xor r32", (a, r, v) => a.xor(Reg32(r), v), (a, r, v) => a.xor(R32(r), v));
             RI("test r32", (a, r, v) => a.test(Reg32(r), v), (a, r, v) => a.test(R32(r), v));
             RI("mov r32", (a, r, v) => a.mov(Reg32(r), v), (a, r, v) => a.mov(R32(r), v));
             RI("imul r64,rcx", (a, r, v) => a.imul(Reg64(r), rcx, v), (a, r, v) => a.imul(R64(r), Ice.rcx, v));
@@ -243,8 +257,53 @@ namespace RetroCore.CPU.Jit.Tests
             RM("movsx r64,m16", (a, r, b, d) => a.movsx(Reg64(r), __word_ptr[Reg64(b) + d]), (a, r, b, d) => a.movsx(R64(r), Ice.__word_ptr[R64(b) + d]));
             RM("movzx r32,m8", (a, r, b, d) => a.movzx(Reg32(r), __byte_ptr[Reg64(b) + d]), (a, r, b, d) => a.movzx(R32(r), Ice.__byte_ptr[R64(b) + d]));
             RM("movzx r32,m16", (a, r, b, d) => a.movzx(Reg32(r), __word_ptr[Reg64(b) + d]), (a, r, b, d) => a.movzx(R32(r), Ice.__word_ptr[R64(b) + d]));
+            RM("add r32,m32", (a, r, b, d) => a.add(Reg32(r), __dword_ptr[Reg64(b) + d]), (a, r, b, d) => a.add(R32(r), Ice.__dword_ptr[R64(b) + d]));
+            RM("or r32,m32", (a, r, b, d) => a.or(Reg32(r), __dword_ptr[Reg64(b) + d]), (a, r, b, d) => a.or(R32(r), Ice.__dword_ptr[R64(b) + d]));
+            RM("and r32,m32", (a, r, b, d) => a.and(Reg32(r), __dword_ptr[Reg64(b) + d]), (a, r, b, d) => a.and(R32(r), Ice.__dword_ptr[R64(b) + d]));
+            RM("sub r32,m32", (a, r, b, d) => a.sub(Reg32(r), __dword_ptr[Reg64(b) + d]), (a, r, b, d) => a.sub(R32(r), Ice.__dword_ptr[R64(b) + d]));
+            RM("xor r32,m32", (a, r, b, d) => a.xor(Reg32(r), __dword_ptr[Reg64(b) + d]), (a, r, b, d) => a.xor(R32(r), Ice.__dword_ptr[R64(b) + d]));
+            RM("cmp r32,m32", (a, r, b, d) => a.cmp(Reg32(r), __dword_ptr[Reg64(b) + d]), (a, r, b, d) => a.cmp(R32(r), Ice.__dword_ptr[R64(b) + d]));
+            RM("jmp m64", (a, r, b, d) => a.jmp(__qword_ptr[Reg64(b) + d]), (a, r, b, d) => a.jmp(Ice.__qword_ptr[R64(b) + d]));
             RM("inc m64", (a, r, b, d) => a.inc(__qword_ptr[Reg64(b) + d]), (a, r, b, d) => a.inc(Ice.__qword_ptr[R64(b) + d]));
             RM("inc m8", (a, r, b, d) => a.inc(__byte_ptr[Reg64(b) + d]), (a, r, b, d) => a.inc(Ice.__byte_ptr[R64(b) + d]));
+        }
+
+        // Every base with every index register and scale, for each way the assembler writes a memory operand.
+        [Test]
+        public void AScaledIndex_IsIcedsBytes()
+        {
+            int[] displacements = { 0, 1, -128, 128, int.MaxValue };
+            for (int b = 0; b < 16; b++)
+            {
+                for (int x = 0; x < 16; x++)
+                {
+                    if (x == 4) continue;
+                    for (int s = 1; s <= 8; s *= 2)
+                    {
+                        for (int i = 0; i < displacements.Length; i++)
+                        {
+                            int bb = b, xx = x, n = s, d = displacements[i];
+                            string at = $"[{b}+{x}*{s}+{d}]";
+                            AssemblerMemoryOperand Theirs(AssemblerMemoryOperandFactory of) => of[R64(bb) + R64(xx) * n + d];
+                            Same("mov r9d," + at, a => a.mov(r9d, __dword_ptr[Reg64(bb) + Reg64(xx) * n + d]), a => a.mov(Ice.r9d, Theirs(Ice.__dword_ptr)));
+                            Same("mov " + at + ",sil", a => a.mov(__byte_ptr[Reg64(bb) + Reg64(xx) * n + d], sil), a => a.mov(Theirs(Ice.__byte_ptr), Ice.sil));
+                            Same("mov " + at + ",r9w", a => a.mov(__word_ptr[Reg64(bb) + Reg64(xx) * n + d], r9w), a => a.mov(Theirs(Ice.__word_ptr), Ice.r9w));
+                            Same("movzx eax," + at, a => a.movzx(eax, __byte_ptr[Reg64(bb) + Reg64(xx) * n + d]), a => a.movzx(Ice.eax, Theirs(Ice.__byte_ptr)));
+                            Same("cmp " + at + ",300", a => a.cmp(__dword_ptr[Reg64(bb) + Reg64(xx) * n + d], 300), a => a.cmp(Theirs(Ice.__dword_ptr), 300));
+                            Same("mov " + at + ",5", a => a.mov(__qword_ptr[Reg64(bb) + Reg64(xx) * n + d], 5), a => a.mov(Theirs(Ice.__qword_ptr), 5));
+                            Same("jmp " + at, a => a.jmp(__qword_ptr[Reg64(bb) + Reg64(xx) * n + d]), a => a.jmp(Theirs(Ice.__qword_ptr)));
+                            Same("lea r13," + at, a => a.lea(r13, __[Reg64(bb) + Reg64(xx) * n + d]), a => a.lea(Ice.r13, Theirs(Ice.__)));
+                        }
+                    }
+                }
+            }
+        }
+
+        [Test]
+        public void AnIndexThatCannotBeEncoded_IsRefused()
+        {
+            Assert.That(() => rsp * 1, Throws.ArgumentException);
+            Assert.That(() => rax * 3, Throws.ArgumentException);
         }
 
         [Test]
@@ -382,6 +441,10 @@ namespace RetroCore.CPU.Jit.Tests
             a.jbe(forward);
             a.jg(forward);
             a.jle(forward);
+            a.jo(forward);
+            a.jno(forward);
+            a.js(forward);
+            a.jns(forward);
             for (int i = 0; i < gap; i++) a.nop();
             a.jmp(forward);
             a.jmp(back);
@@ -407,6 +470,10 @@ namespace RetroCore.CPU.Jit.Tests
             a.jbe(forward);
             a.jg(forward);
             a.jle(forward);
+            a.jo(forward);
+            a.jno(forward);
+            a.js(forward);
+            a.jns(forward);
             for (int i = 0; i < gap; i++) a.nop();
             a.jmp(forward);
             a.jmp(back);

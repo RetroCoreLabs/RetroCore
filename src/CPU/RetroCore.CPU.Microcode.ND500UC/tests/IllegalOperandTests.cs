@@ -93,6 +93,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [TestCase(new byte[] { 0xFD, 0x67, 0xD1, 0x44 }, Description = "a register is not a descriptor")]
         [TestCase(new byte[] { 0xFD, 0x67, 0x05, 0x44 }, Description = "a constant is not a descriptor")]
         [TestCase(new byte[] { 0xFE, 0x79, 0x42, 0x05, 0x01 }, Description = "block move to a constant")]
+        [TestCase(new byte[] { 0xFE, 0x79, 0x42, 0xD1, 0x01 }, Description = "block move of words to a register: the microprogram finds it (003023B)")]
+        [TestCase(new byte[] { 0xFD, 0x20, 0x42, 0xD1, 0x01 }, Description = "block move of bytes to a register")]
         [TestCase(new byte[] { 0xFC, 0xE0, 0x42, 0x42, 0x42 }, Description = "POLY, the degree is not a constant, 12.3")]
         public void Traps_AndNothingIsStored(byte[] code)
         {

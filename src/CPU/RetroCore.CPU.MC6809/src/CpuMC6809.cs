@@ -94,6 +94,65 @@ namespace RetroCore.CPU.MC6809
         public CpuMC6809Disassembler Disassembler => _disasm;
 
         /// <inheritdoc/>
+        public override bool TryGetStackPointer(out uint address)
+        {
+            address = _regs.State.S;
+            return true;
+        }
+
+        /// <summary>
+        /// Where "step over" stops: the address after the instruction when it calls a subroutine.
+        /// JSR, BSR, LBSR and the three SWI do.
+        /// </summary>
+        /// <param name="address">
+        /// The address after the call; 0 when there is no call.
+        /// </param>
+        /// <returns>
+        /// True when the next instruction is a call.
+        /// </returns>
+        public override bool TryGetStepOverTarget(out uint address)
+        {
+            uint pc = BreakpointAddress;
+            uint length = CallLength(pc);
+            address = length == 0 ? 0 : (pc + length) & 0xFFFF;
+            return length != 0;
+        }
+
+        // Bytes of the call at pc, 0 when the instruction is not a call.
+        private uint CallLength(uint pc)
+        {
+            switch (ReadByteForDebugger(pc))
+            {
+                case 0x8D: return 2;    // BSR
+                case 0x9D: return 2;    // JSR direct
+                case 0x17: return 3;    // LBSR
+                case 0xBD: return 3;    // JSR extended
+                case 0xAD: return 2 + IndexedOffsetBytes(ReadByteForDebugger((pc + 1) & 0xFFFF));   // JSR indexed
+                case 0x3F: return 1;    // SWI
+                case 0x10:              // SWI2
+                case 0x11:              // SWI3
+                    return ReadByteForDebugger((pc + 1) & 0xFFFF) == 0x3F ? 2u : 0u;
+                default: return 0;
+            }
+        }
+
+        // The offset or address bytes after an indexed postbyte (MC6809 Programming Manual, indexed
+        // addressing postbyte register bit assignments).
+        private static uint IndexedOffsetBytes(byte postbyte)
+        {
+            if ((postbyte & 0x80) == 0) return 0;       // 5-bit offset in the postbyte itself
+            switch (postbyte & 0x0F)
+            {
+                case 0x08:                              // 8-bit offset from the register
+                case 0x0C: return 1;                    // 8-bit offset from PC
+                case 0x09:                              // 16-bit offset from the register
+                case 0x0D:                              // 16-bit offset from PC
+                case 0x0F: return 2;                    // [address]
+                default: return 0;
+            }
+        }
+
+        /// <inheritdoc/>
         public override DisassemblerBase DebuggerDisassembler => _disasm;
 
         /// <summary>

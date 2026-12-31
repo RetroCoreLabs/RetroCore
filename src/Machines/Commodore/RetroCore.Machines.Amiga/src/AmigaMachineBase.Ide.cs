@@ -28,7 +28,7 @@ namespace RetroCore.Machines.Amiga
         // For each drive what Kickstart cannot read of its disk, in words for the user, or null.
         private readonly string?[] _unreadEnds = new string?[2];
 
-        internal GayleIdePort Ide => _board.Ide;
+        internal IAmigaIdePort Ide => _board.Ide;
 
         private void ConnectIde()
         {

@@ -1,0 +1,46 @@
+//
+// SPDX-License-Identifier: MIT
+// Copyright (c) 1985-2026 Ronny Hansen
+// RetroCore Labs — https://github.com/RetroCoreLabs
+// RetroCore -- Emulating yesterday's technology with today's code
+//
+
+using RetroCore.Abstractions.Scheduling;
+using RetroCore.Machines.Base.Scheduler;
+
+namespace RetroCore.Machines.Amiga.Board
+{
+    // The 68EC030 of the Amiga 4000/030 runs at half of a 50 MHz crystal (amiga-internals, machines/a4000). RAMSEY and Fat Gary
+    // give it the fast memory and the ROM without the chips' bus.
+    internal sealed class A4000Clock : ProcessorCrystalClock
+    {
+        public const int ProcessorHz = 25_000_000;
+
+        // The fast memory of the board ends before this address.
+        public const uint EndOfFastMemory = 0x08000000;
+        public const uint LowestFastMemory = 0x07000000;
+
+        private const uint EndOfBoard = 0x01000000;
+        private const uint Kickstart = 0xF80000;
+
+        private const int ShortestCycle = 2;
+
+        // RAMSEY's plain cycle (A3000+ System Specification, section 2.2.2). Its burst and page-detect modes are
+        // not counted.
+        private const int FastMemoryCycle = 5;
+
+        // ASSUMPTION: the jumper J151 stands on 200 ns, five clocks. The other place is 160 ns.
+        private const int RomCycle = 5;
+
+        public A4000Clock(DeviceScheduler scheduler, IBusArbiter board)
+            : base(scheduler, board, ProcessorHz)
+        {
+        }
+
+        protected override int WaitForOwn(uint address)
+        {
+            if (address >= EndOfBoard) return address >= LowestFastMemory && address < EndOfFastMemory ? FastMemoryCycle - ShortestCycle : 0;
+            return address >= Kickstart ? RomCycle - ShortestCycle : OnTheBoard;
+        }
+    }
+}

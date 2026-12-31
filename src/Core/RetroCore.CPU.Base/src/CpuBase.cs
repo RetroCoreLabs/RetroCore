@@ -488,6 +488,22 @@ namespace RetroCore.CPU.Base
         public virtual bool WatchLogicalAccesses(MemoryAccessedHandler? handler) => false;
 
         /// <summary>
+        /// Tells a debugger of every byte of data the program reads or writes that the CPU's cache answers, by its
+        /// physical address. For data breakpoints on physical addresses.
+        /// </summary>
+        /// <remarks>
+        /// The bus tells of all other accesses, and is not told of these: a trace of it goes on showing only what
+        /// passes over it. A CPU with a cache in front of its bus overrides this; it must cost nothing while there is
+        /// no handler. Called from the debugger's thread too.
+        /// </remarks>
+        /// <param name="handler">
+        /// Told of each byte after its access, or null to end it.
+        /// </param>
+        public virtual void WatchCachedAccesses(MemoryAccessedHandler? handler)
+        {
+        }
+
+        /// <summary>
         /// The bus a CPU without address translation does its data accesses on: <see cref="Bus"/> itself, or while
         /// a debugger watches one that reports each byte.
         /// </summary>
@@ -520,6 +536,26 @@ namespace RetroCore.CPU.Base
         /// True when the next instruction is a call.
         /// </returns>
         public virtual bool TryGetStepOverTarget(out uint address)
+        {
+            address = 0;
+            return false;
+        }
+
+        /// <summary>
+        /// The stack pointer that calls and returns use now, for a CPU whose stack grows down.
+        /// </summary>
+        /// <remarks>
+        /// With it a debugger knows whether a subroutine has been left, however the program left it:
+        /// the stack pointer is then above the place of its return address. The default is a CPU
+        /// without such a stack.
+        /// </remarks>
+        /// <param name="address">
+        /// The stack pointer; 0 when there is none.
+        /// </param>
+        /// <returns>
+        /// True for a CPU with a stack that grows down.
+        /// </returns>
+        public virtual bool TryGetStackPointer(out uint address)
         {
             address = 0;
             return false;
@@ -1229,6 +1265,23 @@ namespace RetroCore.CPU.Base
             {
                 StopModeChanged?.Invoke(oldMode, StopMode.NONE, "");
             }
+        }
+
+        /// <summary>
+        /// Lets the instruction at <see cref="BreakpointAddress"/> run once although a breakpoint is there.
+        /// </summary>
+        /// <remarks>
+        /// For a debugger that lets the program go on from an address it has already shown the user, but did
+        /// not reach through the breakpoint: after a step, or a program counter that was changed. After a
+        /// stop on the breakpoint itself <see cref="ClearStopMode"/> does this.
+        /// </remarks>
+        public void PassBreakpointHere()
+        {
+            if (CpuRegisters == null) return;
+            _stoppedOnBreakpoint = false;
+            _breakpointStopPc = BreakpointAddress;
+            _resumingFromBreakpoint = true;
+            DebuggerNeedsChanged();
         }
 
         /// <summary>Record that the CPU is blocked on <paramref name="state"/>.</summary>

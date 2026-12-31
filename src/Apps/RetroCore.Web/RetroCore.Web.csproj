@@ -3,7 +3,7 @@
   <!--
        RetroCore.Wasm — the browser (Blazor WebAssembly) front end for the NuGet emulation
        ecosystem. It runs the SAME UI-neutral RetroCore.Hosting engine the
-       Avalonia and SDL2 hosts use; the only difference is the host glue lives in
+       Avalonia and SDL3 hosts use; the only difference is the host glue lives in
        RetroCore.Hosting.Machines.WASM and the engine is driven single-threaded from
        requestAnimationFrame via EmulationEngine.TickFrame() (the browser has no background
        thread). This is an APPLICATION, not a packable library, so it overrides the library

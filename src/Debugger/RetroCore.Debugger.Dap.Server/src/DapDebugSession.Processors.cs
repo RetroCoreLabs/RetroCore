@@ -555,19 +555,30 @@ namespace RetroCore.Debugger.Dap.Server
 
         // ── Stopping and going on ──
 
-        private void RequestPause() => Front.PauseRequested?.Invoke();
-
         // One processor stopped, so the whole machine stands: the others are held where they are. They say
         // nothing about it themselves. One that is debugged over its own port is left alone.
         private void HoldOtherProcessors()
         {
             if (_hasOwnPort) return;
+            EndStepsOfOthers();
             IReadOnlyList<DebuggableCpu>? all = SeveralProcessors();
             for (int i = 0; all != null && i < all.Count; i++)
             {
                 CpuBase cpu = all[i].Cpu;
                 if (ReferenceEquals(cpu, _debugCpu) || cpu.StopMode != StopMode.NONE || SessionElsewhere(cpu) != null) continue;
                 cpu.EnterStopMode(StopMode.PAUSED, AnotherProcessorStoppedReason);
+            }
+        }
+
+        // One stop is the end of every step of this connection, also of one by a processor that waits in its own
+        // halt instruction and so is not held.
+        private void EndStepsOfOthers()
+        {
+            if (!ReferenceEquals(Front, this)) Front.EndStep();
+            DapDebugSession[] behind = Front._behind;
+            for (int i = 0; i < behind.Length; i++)
+            {
+                if (!ReferenceEquals(behind[i], this)) behind[i].EndStep();
             }
         }
 
@@ -587,6 +598,7 @@ namespace RetroCore.Debugger.Dap.Server
         private void ClearStops()
         {
             DebugCpu!.ClearStopMode();
+            PassBreakpointAfterStep();
             if (_hasOwnPort) return;
             IReadOnlyList<DebuggableCpu>? all = SeveralProcessors();
             for (int i = 0; all != null && i < all.Count; i++)
@@ -594,6 +606,9 @@ namespace RetroCore.Debugger.Dap.Server
                 CpuBase cpu = all[i].Cpu;
                 if (cpu.StopMode == StopMode.PAUSED && SessionElsewhere(cpu) == null) cpu.ClearStopMode();
             }
+            if (!ReferenceEquals(Front, this)) Front.PassBreakpointAfterStep();
+            DapDebugSession[] behind = Front._behind;
+            for (int i = 0; i < behind.Length; i++) behind[i].PassBreakpointAfterStep();
         }
 
         // Runs one instruction of this session's processor. On a machine with several the others may have to

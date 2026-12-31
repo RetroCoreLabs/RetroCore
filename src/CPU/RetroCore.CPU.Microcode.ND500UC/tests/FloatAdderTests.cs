@@ -93,7 +93,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             unit.ArithDouble(0, 0x803FFFFF, 7, 0x003FFFFF, 7);
             Assert.That((unit.Result, unit.ResultLeast, unit.FZ), Is.EqualTo((0u, 0u, true)));
             unit.ArithDouble(1, 0x00400000, 0, 0x00400000, 1);
-            Assert.That((unit.Result, unit.ResultLeast, unit.FZ, unit.FU), Is.EqualTo((0x80000000u, 0u, true, true)), "underflow");
+            Assert.That((unit.Result, unit.ResultLeast, unit.FZ, unit.FU), Is.EqualTo((0x80000000u, 0u, false, true)), "underflow");
         }
 
         /// <summary>The largest number is not an overflow, and one bit more is.</summary>

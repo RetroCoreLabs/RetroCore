@@ -86,10 +86,10 @@ namespace RetroCore.Machines.Sun3
         KeyHints = new[] { RetroCore.Chips.Sun.SunKeyboardMapper.AbortKeyHint },
         // F11 is the Sun L1 (Stop) key: a host window gives it to the machine and keeps it off full screen.
         ClaimedHostKeys = new[] { RetroCore.Abstractions.Input.HostKey.F11 },
-        CpuClockHz = 16_670_000,
+        CpuClockHz = 20_000_000,
         FolderName = "Sun3",
         WindowTitle = "Sun-3 Workstation Emulator",
-        Description = "Sun-3/60 desktop workstation: 16.67 MHz MC68020, Sun-3 MMU, 24 MB RAM, black-and-white or colour screen, SCSI disk, tape and CD. SunOS 4.1.1 starts from its disk.",
+        Description = "Sun-3/60 desktop workstation: 20 MHz MC68020, Sun-3 MMU, 24 MB RAM, black-and-white or colour screen, SCSI disk, tape and CD. SunOS 4.1.1 starts from its disk.",
         Id = "sun3",
         DisplayName = "Sun-3",
         Family = "MC68K",
@@ -132,7 +132,7 @@ namespace RetroCore.Machines.Sun3
             "|" + Sun3Screens.CgEightValue + "=Colour screen, 1152x900, 16.7 million colours (cgeight). SunOS on it is untried.",
         Description = "The screen card in the P4 connector. It is a screen of its own beside the built-in one; the boot PROM writes on it when the built-in screen is off. The machine is reset when this changes.")]
     // Host Ethernet wiring for the OBIO "le" LANCE, surfaced by the generic config window +
-    // machine.info, so the same option string works from the SDL2 CLI (--args "net=pcap")
+    // machine.info, so the same option string works from the SDL3 CLI (--args "net=pcap")
     // and the Avalonia config UI. 'none' = no host networking (frames dropped). 'pcap'
     // bridges a real host adapter via the host-registered PcapEthernetBackend factory
     // (the machine carries no pcap dependency).

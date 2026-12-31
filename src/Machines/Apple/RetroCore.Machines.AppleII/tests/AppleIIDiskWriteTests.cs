@@ -229,6 +229,7 @@ namespace RetroCore.Machines.AppleII.Tests
             machine.Bus.ReadMemory(Slot6 + 9);
             machine.Bus.ReadMemory(Slot6 + 3);
             Assert.That(WriteDataField(machine, 0, -1, NewSector()), Is.EqualTo(Protected));
+            machine.Storage.Unmount("disk", 0);
         }
 
         /// <summary>What is written between two tracks can be read there, and is not put in a sector file.</summary>
@@ -294,11 +295,15 @@ namespace RetroCore.Machines.AppleII.Tests
             TestContext.Out.WriteLine(screen);
             Assert.That(screen, Does.Contain("HELLO").And.Contain("SECOND"));
 
+            // One machine at a time has a disk: the first one lets go of both files.
+            machine.Storage.Unmount("disk", 0);
+            machine.Storage.Unmount("disk", 1);
             machine = With(empty);
             machine.Run(20_000_000);
             Assert.That(string.Join("\n", machine.ReadScreenText()), Does.Contain("\n42"), "the greeting program ran");
             AppleIIBasic.Type(machine, "RUN SECOND\r");
             Assert.That(string.Join("\n", machine.ReadScreenText()), Does.Contain("SAVED"));
+            machine.Storage.Unmount("disk", 0);
         }
 
         /// <summary>Selecting the other drive stops one motor and starts the other.</summary>

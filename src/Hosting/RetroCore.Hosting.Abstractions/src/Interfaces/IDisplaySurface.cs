@@ -18,7 +18,7 @@ namespace RetroCore.Hosting.Abstractions
     ///   <item><description>Console runner — a null surface where
     ///     <see cref="IsAvailable"/> is <see langword="false"/> unless an
     ///     out-of-process launcher variant is registered.</description></item>
-    ///   <item><description>SDL2 runner — controls the in-process SDL window;
+    ///   <item><description>SDL3 runner — controls the in-process SDL window;
     ///     <see cref="Open"/> brings it to front, <see cref="Close"/> hides it.</description></item>
     ///   <item><description>Avalonia runner — activates a docked control that
     ///     hosts the machine framebuffer.</description></item>

@@ -339,12 +339,29 @@ namespace RetroCore.Machines.C64.Tests
             Assert.That(FindKey(layout, "RESTORE"), Is.Not.Null, "RESTORE key present");
             Assert.That(FindKey(layout, "RUN\nSTOP"), Is.Not.Null, "RUN/STOP key present");
             Assert.That(FindKey(layout, "SHIFT\nLOCK"), Is.Not.Null, "SHIFT LOCK key present");
-            Assert.That(FindKey(layout, "F2"), Is.Not.Null, "F2 sub-label present");
-            Assert.That(FindKey(layout, "F8"), Is.Not.Null, "F8 sub-label present");
+            Assert.That(FindKey(layout, "f 2"), Is.Not.Null, "F2 sub-label present");
+            Assert.That(FindKey(layout, "f 8"), Is.Not.Null, "F8 sub-label present");
 
-            var space = FindKey(layout, "SPACE");
+            var space = FindKeyThatSends(layout, ' ');
             Assert.That(space, Is.Not.Null, "space bar present");
             Assert.That(space!.Width, Is.GreaterThan(4.0), "space bar spans the main block");
+        }
+
+        // The space bar has no print, so it is found by what it sends.
+        private static KeyDefinition? FindKeyThatSends(KeyboardLayout layout, char character)
+        {
+            for (int s = 0; s < layout.Sections.Count; s++)
+            {
+                IReadOnlyList<KeyDefinition> keys = layout.Sections[s].Keys;
+                for (int k = 0; k < keys.Count; k++)
+                {
+                    for (int o = 0; o < keys[k].Outputs.Count; o++)
+                    {
+                        if (keys[k].Outputs[o].Kind == KeyOutputKind.Character && keys[k].Outputs[o].Character == character) return keys[k];
+                    }
+                }
+            }
+            return null;
         }
 
         /// <summary>
@@ -421,17 +438,17 @@ namespace RetroCore.Machines.C64.Tests
             C64Machine c64 = new C64Machine();
             var layout = ((IVirtualKeyboardMachine)c64).GetKeyboardLayout();
 
-            double f1 = AbsColumn(layout, "F1");
-            double f3 = AbsColumn(layout, "F3");
-            double f5 = AbsColumn(layout, "F5");
-            double f7 = AbsColumn(layout, "F7");
+            double f1 = AbsColumn(layout, "f 1");
+            double f3 = AbsColumn(layout, "f 3");
+            double f5 = AbsColumn(layout, "f 5");
+            double f7 = AbsColumn(layout, "f 7");
             Assert.That(f1, Is.Not.NaN, "F1 should be present");
             Assert.That(f3, Is.EqualTo(f1), "F3 aligned under F1");
             Assert.That(f5, Is.EqualTo(f1), "F5 aligned under F1");
             Assert.That(f7, Is.EqualTo(f1), "F7 aligned under F1");
 
             // Stacked top to bottom and right of the main block (Q is in the QWERTY row).
-            Assert.That(AbsRow(layout, "F1"), Is.LessThan(AbsRow(layout, "F7")), "F1 above F7");
+            Assert.That(AbsRow(layout, "f 1"), Is.LessThan(AbsRow(layout, "f 7")), "F1 above F7");
             Assert.That(f1, Is.GreaterThan(AbsColumn(layout, "Q")), "function column is right of the main block");
         }
 

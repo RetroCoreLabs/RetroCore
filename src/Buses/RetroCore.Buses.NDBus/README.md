@@ -16,3 +16,6 @@ gives them to the processor. The complete computer is the package `RetroCore.Mac
 ## License
 
 The package code is MIT, see [LICENSE](LICENSE).
+
+Parts of this package come from [MAME](https://github.com/mamedev/mame), each under its own licence: see
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).

@@ -4,6 +4,11 @@
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
+// Based in part on Dragon32-RPi-Bare-Metal:
+//   https://github.com/eyalabraham/Dragon32-RPi-Bare-Metal
+//   Copyright (c) 2018 Eyal Abraham, MIT licence
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
+//
 
 // Code ported from https://github.com/eyalabraham/Dragon32-RPi-Bare-Metal/
 // then reworked into a per-scanline rasteriser so mid-frame mode changes

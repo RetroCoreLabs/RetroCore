@@ -38,6 +38,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   the old 3 cycles and now expects 2.
 
 ### Added
+- The debugger steps over JSR and BRK: the subroutine runs to its end.
 
 - Bus clock (`CpuMOS6502.BusClock.cs`, 2026-12-26): a machine can attach a callback that runs before
   every bus access, so its chips move on clock by clock inside an instruction. RDY then stops the CPU

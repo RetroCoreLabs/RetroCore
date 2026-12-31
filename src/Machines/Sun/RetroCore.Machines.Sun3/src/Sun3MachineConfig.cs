@@ -69,7 +69,7 @@ namespace RetroCore.Machines.Sun3
         /// <summary>Sun-3/50 — Desktop, 8 MB RAM, 15 MHz 68020, no VME slots.</summary>
         Sun3_50,
 
-        /// <summary>Sun-3/60 — Desktop, 8-24 MB RAM, 16.67 MHz 68020, no VME slots. Default Sun-3 variant; boots SunOS in the legacy emulator.</summary>
+        /// <summary>Sun-3/60 — Desktop, 4-24 MB RAM, 20 MHz 68020, no VME slots. Default Sun-3 variant; boots SunOS in the legacy emulator.</summary>
         Sun3_60,
 
         /// <summary>Sun-3/75 — Desktop with VME, 16.67 MHz 68020.</summary>
@@ -261,7 +261,10 @@ namespace RetroCore.Machines.Sun3
                     "60",
                     // Sun-3/60 max = 24MB (4MB onboard + 20MB expansion)
                     ramSizeBytes: 24 * 1024 * 1024,
-                    cpuClockHz: 16_670_000,
+                    // Sun-3/60 CPU schematic, drawing 501-1205-01, July 1987, sheet 1: the 40 MHz
+                    // oscillator U110 divided by two in U113 clocks the 68020 and the 68881. Sun-3 Hardware
+                    // Configuration Guide, November 1989, page 7, table 1-1: 20 MHz.
+                    cpuClockHz: 20_000_000,
                     hasVmeSlots: false,
                     idpromMachineType: 0x17,
                     promBase: Sun3_PROM_Base,

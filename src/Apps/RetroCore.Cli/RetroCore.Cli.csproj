@@ -58,7 +58,7 @@
     <ProjectReference Include="..\..\Hosting\RetroCore.Hosting.Abstractions\src\RetroCore.Hosting.Abstractions.csproj" />
     <ProjectReference Include="..\..\Hosting\RetroCore.Hosting.Machines\src\RetroCore.Hosting.Machines.csproj" />
     <ProjectReference Include="..\..\UI\RetroCore.UI.TextOverlay\src\RetroCore.UI.TextOverlay.csproj" />
-    <ProjectReference Include="..\..\UI\RetroCore.UI.Sdl2\src\RetroCore.UI.Sdl2.csproj" />
+    <ProjectReference Include="..\..\UI\RetroCore.UI.Sdl3\src\RetroCore.UI.Sdl3.csproj" />
     <!-- The SDL3 game pad reader the window program uses too; it brings SDL3 itself. -->
     <ProjectReference Include="..\..\Hosting\RetroCore.Hosting.Gamepads\src\RetroCore.Hosting.Gamepads.csproj" />
     <!-- Cli.Mcp: MCP server so an LLM can connect over TCP (default :46000)
@@ -184,4 +184,11 @@
   <!-- The list of bundled machine DLLs written into the exe, so a one-file build (Linux for Docker,
        or Windows) finds its machines: see the shared file. -->
   <Import Project="../../eng/build/RetroCoreBundledAssemblies.targets" />
+
+  <!-- The licences of the libraries in the program. It is one file, so the texts are inside it; the
+       licences command shows them. A test compares the list with the libraries in the build. -->
+  <ItemGroup>
+    <EmbeddedResource Include="THIRD-PARTY-NOTICES.txt" LogicalName="retrocore-cli.THIRD-PARTY-NOTICES.txt" />
+    <EmbeddedResource Include="..\..\eng\licences\dotnet.THIRD-PARTY-NOTICES.txt" LogicalName=".NET.THIRD-PARTY-NOTICES.txt" />
+  </ItemGroup>
 </Project>

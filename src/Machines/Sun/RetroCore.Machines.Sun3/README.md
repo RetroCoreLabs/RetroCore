@@ -15,7 +15,7 @@ within-family variants via a constructor `configId`. Default = Sun-3/60
 | configId | CPU   | Clock     | RAM   | IDPROM | Notes                                          |
 |----------|-------|-----------|-------|--------|------------------------------------------------|
 | `50`     | 68020 | 15 MHz    | 8 MB  | 0x12   | Desktop, no VME                                |
-| `60`     | 68020 | 16.67 MHz | 24 MB | 0x17   | Desktop, no VME — **default**, boots SunOS    |
+| `60`     | 68020 | 20 MHz    | 24 MB | 0x17   | Desktop, no VME — **default**, boots SunOS    |
 | `75`     | 68020 | 16.67 MHz | 16 MB | 0x11   | Desktop + VME                                  |
 | `110`    | 68020 | 16.67 MHz | 16 MB | 0x14   | Desktop + VME                                  |
 | `140`    | 68020 | 16.67 MHz | 16 MB | 0x11   | Carrera deskside                               |
@@ -299,7 +299,7 @@ headless variants (no on-board display) get `EED_CONS_TTYA` automatically.
 That's correct behaviour. With `eed_console = EED_CONS_BW`:
 
 - The PROM draws every character on the bwtwo at PA `0xFF000000` —
-  that's what `display.show` renders in the SDL2 window.
+  that's what `display.show` renders in the SDL3 window.
 - The SCC serial chip emits **zero bytes** during boot (the
   `Sun3_60_ConsoleOutputDuringBootTests` regression test pins this
   numerically — 0 bytes on ttya / ttyb, ~131 KB of pixels on VRAM).

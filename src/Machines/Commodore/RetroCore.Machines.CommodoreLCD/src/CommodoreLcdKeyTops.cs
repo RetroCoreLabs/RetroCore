@@ -47,6 +47,7 @@ namespace RetroCore.Machines.CommodoreLCD
                 .Key("CAPS", Main + 4, 2.25, print: "CAPS\nLOCK").Key("SPACE", Main + 4, 3.25, 8, print: string.Empty).Key("STOP", Main + 4, 11.25)
                 .Key("↑", Main + 3.1, 13.6, Small, Small).Key("←", Main + 4, 12.75, Small, Small)
                 .Key("→", Main + 4, 14.45, Small, Small).Key("↓", Main + 4.9, 13.6, Small, Small)
+                .Look(new KeyboardLook("#E6DCC7", KeyLettering.Plain) { CapStyle = KeyCapStyle.Flat })
                 .Build();
         }
 

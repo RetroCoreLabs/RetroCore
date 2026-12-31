@@ -45,7 +45,7 @@ namespace RetroCore.Hosting.Machines.Wasm
     /// <para>
     /// It owns the UI-neutral <see cref="EmulationEngine"/> and the reusable
     /// <see cref="MachineCatalogue"/> / <see cref="MachineSession"/> building blocks, wiring them
-    /// together exactly as the Avalonia and SDL2 hosts do, with two browser-mandated differences:
+    /// together exactly as the Avalonia and SDL3 hosts do, with two browser-mandated differences:
     /// </para>
     /// <list type="bullet">
     ///   <item><description>
@@ -385,7 +385,7 @@ namespace RetroCore.Hosting.Machines.Wasm
         /// </summary>
         /// <remarks>
         /// The browser's <c>KeyboardEvent.code</c> is mapped to a <see cref="HostKey"/> (physical position,
-        /// layout-independent) and pushed as a <c>KeyDown</c>/<c>KeyUp</c> — the same path the SDL2 and
+        /// layout-independent) and pushed as a <c>KeyDown</c>/<c>KeyUp</c> — the same path the SDL3 and
         /// Avalonia hosts use. The engine drains the queue each tick and routes it to the machine's
         /// keyboard (matrix machines like the C64 resolve the physical key + held SHIFT into the glyph).
         /// Unmapped codes (<see cref="HostKey.None"/>) are ignored so they fall through to the browser.
@@ -651,7 +651,7 @@ namespace RetroCore.Hosting.Machines.Wasm
 
         /// <summary>
         /// Routes a file dropped onto the screen — auto-detecting cartridge / program / disk / tape /
-        /// keyboard-text from the machine's own metadata — exactly like the SDL2 host's drop handling.
+        /// keyboard-text from the machine's own metadata — exactly like the SDL3 host's drop handling.
         /// </summary>
         /// <remarks>
         /// Reuses the shared <see cref="DropClassifier"/> / <see cref="DropRouter"/>. Those load by file
@@ -969,8 +969,7 @@ namespace RetroCore.Hosting.Machines.Wasm
 
         /// <summary>
         /// Execution control from the debugger window. Mirrors the Avalonia DapSession commands: continue /
-        /// pause via the session (falling back to the engine run flag), single-step (Over/In/Out collapse to
-        /// one instruction without source info), and restart (machine reset).
+        /// pause via the session (falling back to the engine run flag), single-step (one instruction), and restart (machine reset).
         /// </summary>
         /// <param name="name">"continue" | "pause" | "step" | "restart".</param>
         public void DebuggerCommand(string name)
@@ -994,28 +993,18 @@ namespace RetroCore.Hosting.Machines.Wasm
                     break;
 
                 case "step":
-                    // Park, then advance exactly one instruction (stepping off a breakpoint on the current PC
-                    // must not re-halt), then re-enter PAUSED. Same as Avalonia DapSession.StepOne.
+                    // The session makes the step, as for a client on the protocol: the break points stay
+                    // as they are, and one under the program does not hold it. Same as Avalonia DapSession.
                     _engine.SetAutoRun(false);
                     _engine.Invoke(() =>
                     {
+                        DapDebugSession? s = _engine.Debug.Session;
+                        if (s != null) { s.StepIn(out _); return; }
+
                         MachineBase? machine = _engine.CurrentMachine;
                         if (machine == null) { return; }
-                        DapDebugSession? s = _engine.Debug.Session;
-
                         machine.Cpu.EnterStopMode(StopMode.NONE, "step");
-                        uint pc = machine.Cpu.CpuRegisters != null ? (uint)machine.Cpu.CpuRegisters.PC : 0u;
-                        if (s != null && s.Breakpoints.Contains(pc))
-                        {
-                            int id = s.Breakpoints.GetId(pc);
-                            if (id > 0) { s.Breakpoints.Remove(id); }
-                            machine.Run(1);
-                            if (id > 0) { s.Breakpoints.Add(pc); }
-                        }
-                        else
-                        {
-                            machine.Run(1);
-                        }
+                        machine.Run(1);
                         machine.Cpu.EnterStopMode(StopMode.PAUSED, "step");
                     });
                     break;

@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System.Runtime.CompilerServices;
 using static RetroCore.CPU.Microcode.ND500UC.BusSelect;
 
 namespace RetroCore.CPU.Microcode.ND500UC
@@ -19,13 +20,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
         private readonly Registers _regs;
         private readonly Prefetch500 _prefetch;
         private readonly ExternalArithmetic _arithmetic;
-
-        /// <summary>
-        /// The MM channel that took the most recent D,ITSB/D,DTSB write - the
-        /// target of a following D,TSBIND strobe (the data walker's 012154 ->
-        /// 012155 idiom; INFERRED item 34).
-        /// </summary>
-        internal MmsChannel? LastTsbWrite;
 
         internal Control1(CpuND500UC cpu)
         {
@@ -129,6 +123,18 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
+        /// Whether the B bus carries the result of the arithmetic, with an index register beside it or not.
+        /// </summary>
+        /// <param name="sel">
+        /// The code of the B operand.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> for B,XRESM and B,XRESL.
+        /// </returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static bool TakesResult(int sel) => (sel & ~BselResultMask) == BselExtResult;
+
+        /// <summary>
         /// The destination: the select in the microword, or the register the instruction names.
         /// </summary>
         internal void Store(ref readonly Microword w, uint result, int typ, bool exUnknown, int address)
@@ -140,7 +146,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // A result straight from the float unit is 64 bits wide and fills both halves of the register. One
                 // that comes through the ALU (B,XRESM, B,XRESL and the plain moves) is 32: one half in each word.
                 if (_arithmetic.PairDelivery && w.XRes != 0 && !exUnknown
-                    && w.BSelect != BselExtResult && w.BSelect != BselExtResultLeast && w.BSelect != BselExtResultLeastRaw)
+                    && !TakesResult(w.BSelect))
                 {
                     _prefetch.Board.WriteDPair(result, _regs.Fpu.ResultLeast);
                 }
@@ -224,18 +230,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
 
         /// <summary>
-        /// Supply MISTAT bit 15 so the sequential-TSB arm at 012170B is
-        /// reachable. ON by default: returning 0 is NOT a neutral default, it is
-        /// a known-wrong one - it makes the sequential TSB unreachable, and the
-        /// real machine demonstrably used it (with the bit supplied, the swapper
-        /// reaches idle and cpu-stat runs; with it stubbed to 0, both livelock).
-        /// Set ND500UC_MISTAT15=0 to restore the old stub for an A/B run.
-        /// The bit's exact MEANING is still unknown - see the AselXdMistat case.
-        /// </summary>
-        private static readonly bool _mistatBit15Experiment =
-            Environment.GetEnvironmentVariable("ND500UC_MISTAT15") != "0";
-
-        /// <summary>
         /// Reads the A operand for a word.
         /// </summary>
         private uint ReadA(ref readonly Microword w, int address)
@@ -283,8 +277,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     return (uint)(int)(short)w.Sarg;
                 case AselXdLarg:
                     return w.Larg;
+                case AselXdCar:
+                    return _regs.Car;
                 case AselXdShc:
-                    return _regs.Shc;        // A,XD,SHC 723B (milestone 13; unused by the image)
+                    return _regs.Shc;        // A,XD,SHC 723B, through 29H (unused by the image)
                 case AselXdS1:
                     return _regs.S1;
                 case AselXdS2:
@@ -442,47 +438,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     return 0;
 
                 case AselXdMistat:
-                    // ══════════════════════════════════════════════════════════
-                    // EXPERIMENT, NOT A PINNED FACT (2026-08-22, ND500UC_MISTAT15).
-                    //
-                    // MISTAT is read at EXACTLY ONE address in all 8192 control
-                    // store words - 012164B `ALU,AND A,XD,MISTAT B,BM#17
-                    // COND,MZRO NEXT SET` - and 012165B routes to 012170B, the
-                    // SEQUENTIAL-TSB write, only when bit 15 is NONZERO. 012170B
-                    // is also the only arm that RAISES DSTSB (012171B/012175B);
-                    // the other arm zeroes it at 012157B. So without bit 15 the
-                    // sequential buffer can never grow, and two addresses that
-                    // collide in the hashed section can never both be resident.
-                    //
-                    // NO BIT LAYOUT FOR MISTAT EXISTS IN ANY MANUAL WE HAVE:
-                    // it is absent from NEC-01 §3.17's register reference, the
-                    // Micro Program Guide gives only the name ("A-OPERAND IS
-                    // MICRO STATUS REGISTER"), and ND-30.013.02's TST13 mentions
-                    // reporting "micro status" without a table. Searched, not
-                    // found - see ND500-MECHANISM-MODEL.md.
-                    //
-                    // What the evidence DOES support is a falsifiable constraint:
-                    // at 012164B, with a collision pending, bit 15 must read
-                    // nonzero on real hardware or the machine could not use its
-                    // sequential TSB at all. This env-gated experiment supplies
-                    // that bit so the constraint can be TESTED end to end. If the
-                    // boot then works, the constraint is corroborated; if it does
-                    // not, it is refuted. Either way the result is evidence, and
-                    // the default (off) keeps the stub's behaviour.
-                    //
-                    // The value modelled is "the sequential buffer is not full"
-                    // (§3.17.8.14: DSTSB = 0377 means full, 255 entries) - the
-                    // one condition the hardware would HAVE to check before
-                    // telling the microcode it may append. That specific reading
-                    // is INFERRED and must not be quoted as fact.
-                    _regs.ExternalSourceReads++;
-                    _cpu.NoteFabricatedRead(CpuND500UC.FabMistat, address);
-                    if (_mistatBit15Experiment)
-                    {
-                        MmsChannel ch = _regs.Dmm;
-                        return (ch.Stsb & 0xFF) != 0xFF ? 1u << 15 : 0u;
-                    }
-                    return 0;
+                    // The micro status register of the trap board. One word reads it, 012164B, and it tests bit 15, the TSB flag. The other bits (index,
+                    // sign and zero of the last result on 5109 sheet 6) read 0 here; no word looks at them.
+                    return _regs.TsbFlag ? 1u << 15 : 0u;
 
                 // ----- Milestone 6: the MM status sources are REAL -----
                 case AselXdIcInhLl:
@@ -555,8 +513,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     return _regs.Constant;
 
                 default:
-                    throw new NotImplementedException(
-                        $"ASEL code {Convert.ToString(sel, 8)}B at CS {Convert.ToString(address, 8)}B not implemented yet");
+                    throw NotBuilt.Code("ASEL code ", sel, " at CS ", address, " not implemented yet");
             }
         }
 
@@ -597,7 +554,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 return 1u << (sel - BselBmBase);        // B,BM#n one-hot constants
             }
-            if (sel == BselData)
+            if ((sel & ~BselIndexMask) == BselData)
             {
                 // B,DATA 100B: the memory DATA-in register on the B bus (the B-side
                 // twin of A,DATA; the stop path's context reads 012547/012550
@@ -685,48 +642,23 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 }
                 return v;
             }
-            if (_regs.Fpu.ResultMissing && (sel == BselExtResult || sel == BselExtResultLeast || sel == BselExtResultLeastRaw))
+            if (TakesResult(sel))
             {
-                throw new NotImplementedException(
-                    $"the word at CS {Convert.ToString(address, 8)}B takes a result of the arithmetic, and there is no result: the function that was started last is not built");
-            }
-            if (sel == BselExtResult)
-            {
-                // Raw BSEL 700B (no Appendix A mnemonic): the external ARITH
-                // unit's result register on the B bus - the collect words
-                // 001104B/001105B/001110B read it with `ALU,BDIR BSEL=700`
-                // (they also carry XRES, which delivers the same value to the
-                // result bus - two routes to one register). INFERRED source,
-                // pinned by the F*/F/ oracle results (milestone 7).
-                return _regs.Fpu.Result;
-            }
-            if (sel == BselExtResultLeast || sel == BselExtResultLeastRaw)
-            {
-                // Raw BSEL 704B (milestone 14, no Appendix A mnemonic either):
-                // the external unit's result LEAST word - the D-store collect
-                // 001107B (`ALU,BDIR BSEL=704 ... DOUBLE XRES` writing the
-                // second half at dest+4). INFERRED source, pinned by the D DIV3
-                // host-math oracle.
-                //
-                // 2026-09-28: "001107B is the only user" was WRONG, and measuring
-                // it said so - 002773B reads 704B too, on the dconv path. Both
-                // are live in the suite.
-                //
-                // Refuse when the last delivery had no least half. CtiDouble and
-                // DtofDouble produce ONE 32-bit word and used to leave a COPY of
-                // the most word here, so a word selecting 704B after either of
-                // them read a plausible number that was never computed as a least
-                // half. Verified reachable by inverting this condition: both
-                // 001107B and 002773B trip it, so the guard sits on a live path
-                // rather than being unreachable decoration.
+                if (_regs.Fpu.ResultMissing)
+                {
+                    throw NotBuilt.At("the word at CS ", address, " takes a result of the arithmetic, and there is no result: the function that was started last is not built");
+                }
+
+                if ((sel & BselLeastBit) == 0)
+                {
+                    return _regs.Fpu.Result;            // B,XRESM
+                }
+
+                // B,XRESL: the store of a D register at 001107B and the conversions to D at 002773B.
+                // Refuse when no function has left a least half.
                 if (!_regs.Fpu.ResultLeastValid)
                 {
-                    throw new NotImplementedException(
-                        $"BSEL 704B read the external result LEAST word at CS {Convert.ToString(address, 8)}B, "
-                        + "but the last external delivery produced a ONE-WORD result (EX,CTI DOUBLE or "
-                        + "EX 20B DTOFR) and has no least half. The old code answered a copy of the most "
-                        + "word. Carve what the hardware puts on the least half for that function before "
-                        + "making this return anything.");
+                    throw NotBuilt.At("BSEL 704B read the external result LEAST word at CS ", address, ", but the last external delivery produced a ONE-WORD result and has no least half. Carve what the hardware puts on the least half for that function before making this return anything.");
                 }
                 return _regs.Fpu.ResultLeast;
             }
@@ -738,8 +670,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 return _regs.Al[sel - BselAlBase];
             }
-            throw new NotImplementedException(
-                $"BSEL code {Convert.ToString(sel, 8)}B at CS {Convert.ToString(address, 8)}B not implemented yet");
+            throw NotBuilt.Code("BSEL code ", sel, " at CS ", address, " not implemented yet");
         }
 
         /// <summary>
@@ -782,10 +713,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // float 0.0 (AD#5 := FZRO) and integer -1 (AD#37 := sign-extended
                 // SARG) correctly. Milestone 12: a DOUBLE XRES delivery splits
                 // the pair - AM := most, AL := least (see Arithmetic.PairDelivery).
-                // A SINGLE floating function gives zero there (see Arithmetic.SingleFloat).
+                // After a SINGLE floating function it is what the rounding left (see Arithmetic.SingleFloat).
                 _regs.Am[sel - DselAdBase] = value; Prefetch500.RegisterWriteTrace?.Invoke($"Am[{sel - DselAdBase}]:={value:X8} at {Convert.ToString(address, 8)}B (D,AD#)");
                 _regs.Al[sel - DselAdBase] = _arithmetic.PairDelivery ? _regs.Fpu.ResultLeast
-                    : _arithmetic.SingleFloat ? 0 : value;
+                    : _arithmetic.SingleFloat ? (_regs.Fpu.ResultLeastValid ? _regs.Fpu.ResultLeast : 0) : value;
                 return;
             }
             if (sel >= DselXBase && sel < DselXBase + 4)
@@ -818,10 +749,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     _regs.Dmm.Scfa = value & 15;
                     return;
                 case DselIprocc:    // D,IPROCC 1430B (start path 011515; walkers restore from scratch)
-                    _regs.Imm.Procc = value & 0xFF;
+                    _regs.Imm.WriteProcc(value);
                     return;
                 case DselDprocc:    // D,DPROCC 1450B (007606 := 0 turns the walk physical)
-                    _regs.Dmm.Procc = value & 0xFF;
+                    _regs.Dmm.WriteProcc(value);
                     return;
                 case DselIdomr:     // D,IDOMR 1431B - main domain register
                     _regs.Imm.Domr = value & 0xFF;
@@ -843,7 +774,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     return;
                 case DselItsb:      // D,ITSB 1435B - TSB page write at the presented slot; UNLOCKS
                     _regs.Imm.TsbWrite(value);
-                    LastTsbWrite = _regs.Imm;
                     return;
                 case DselIwipgu:    // D,IWIPGU 1436B - broadside write-back (milestone 12:
                                     // ZPGU/ZWIP clear-bit 010643, CPGU/CWIP zero fill 010656)
@@ -854,7 +784,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     return;
                 case DselDtsb:      // D,DTSB 1455B (walker 012154/012170)
                     _regs.Dmm.TsbWrite(value);
-                    LastTsbWrite = _regs.Dmm;
                     return;
                 // D,ISTSB / D,DSTSB: the SEQUENTIAL-TSB top pointer (NEC-01
                 // §3.17.8.14 - "0 means that the sequential buffer is empty,
@@ -875,8 +804,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 case DselDmcntr:    // D,DCINHLU 1440B = DMCNTR (init 20B strobes; walker reset 012200)
                     _regs.Dmm.McntrWrite(value);
                     return;
-                case DselTsbInd:    // D,TSBIND 1506B - set/reset the presented entry's indicator
-                    (LastTsbWrite ?? _regs.Dmm).TsbIndicator(value);
+                case DselTsbInd:    // D,TSBIND 1506B - the TSB flag of the trap board
+                    _cpu.Trap.WriteTsbFlag(value);
                     return;
                 case DselIcon1:     // D,ICON1 1423B - channel status scrub (unlock; milestone 9)
                     _regs.Imm.Con1Write(value);
@@ -911,7 +840,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     _regs.Bmr = value;
                     return;
                 case DselS1:
-                    _regs.S1 = value;
+                    _cpu.Trap.WriteStatus1(value);
                     return;
                 case DselS2:
                     // ── TRAP TRAIL (diagnostic). A trap the MICROCODE raises
@@ -933,19 +862,18 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     _regs.S2 = (value & ~TrapBoard.OutsideRequests) | (_regs.S2 & TrapBoard.OutsideRequests);
                     return;
                 case DselTe:
-                    _regs.Te = value;
+                    _cpu.Trap.WriteEnable(value);
                     return;
                 case DselTrapOnOff:
-                    _regs.TrapOnOff = value;
+                    _cpu.Trap.WriteOnOff(value);
                     return;
                 case DselXst1:
-                    // XST1 = "S1, bits 17-19, 21-24, 30-31" (Appendix A). Milestone 1
-                    // keeps it as a plain latch; the sub-bit merge into S1 is wired
-                    // when a consumer appears.
+                    // XST1 = "S1, bits 17-19, 21-24, 30-31" (Appendix A).
                     _regs.Xst1 = value;
+                    _cpu.Trap.WriteHardwareStatus1(value);
                     return;
                 case DselCar:
-                    _regs.Car = value;
+                    _regs.Car = value & 0xFFFF;         // 16 bits, 23E and 23F (5106 sheet 2)
                     return;
                 case DselDp:
                     // D,DP pushes the two-deep DP stack (guide ch.12: "destination
@@ -961,25 +889,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     // GETBF loads 0 - position (001520B), PUTBF the position
                     // (001530B); the SHCFR-modified shift words consume it.
                     //
-                    // MILESTONE 15: SHC is a SIX-BIT two's-complement register
-                    // (-32..31) - the load truncates and sign-extends. The
-                    // swapper DEPENDS on it: its shift-count byte constants
-                    // encode negatives in 6 bits - `h shl r2,$72` (0x3A = -6,
-                    // sub 1000077433), `w shl r1,$66` (0x36 = -10, the
-                    // 1000001165 page-table directory index - EVERY fn-5
-                    // Table-A walk), `w sha r1,$76` (0x3E = -2, the heap
-                    // sizing 1000006064). Stored as a full byte those read
-                    // +58/+54/+62, the EX shift's range guard zeroes the
-                    // result, and the 1165 walk collapses every directory
-                    // index to 0 (observed in-swapper before this fix: the
-                    // 66411 probe leaf write landed at T0[0] and the 70054
-                    // k=2 probe aliased into dir[0]). The GETBF/PUTBF
-                    // positions (0-31 and their negations) fit 6 bits
-                    // unchanged. (No functional discrepancy: the functional
-                    // CPU's operand DECODER sign-extends short constants
-                    // 0x20-0x3F per Table 13, so both worlds agree - pinned
-                    // by ShiftCount_SixBitNegativeConstant_BothEnginesAgree.)
-                    _regs.Shc = (uint)(((int)value << 26) >> 26);
+                    // Eight bits, register 27H (5106 sheet 1). It was modelled with six, because the short constants of the swapper
+                    // (`h shl r2,$72`, `w shl r1,$66`, `w sha r1,$76`) are negative numbers in six bits. That is the operand decoder's
+                    // work, not this register's: it extends the sign of a short constant before the microprogram sees it.
+                    _regs.Shc = value & 0xFF;
                     return;
 
                 case DselTag:
@@ -1022,28 +935,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     return;
 
                 case DselSetLim:
-                    // ── D,SETLIM (1504B) "SET LIMIT CONDS FOR HL-LL" - NOT MODELLED, and it is
-                    // a PROTECTION MECHANISM, so its absence is a correctness hole rather than a
-                    // missing convenience. Plan item 1.3.
-                    //
-                    // Regs.Ll and Regs.Hl are written (D,LL / D,HL) and can be read back
-                    // (A,XD,LL / A,XD,HL), but NOTHING in this engine ever compares an address
-                    // against either of them. So a guest relying on a bounds trap gets none.
-                    //
-                    // EXACTLY FOUR microwords in CONT-STORE-10611 write it, found by scanning the
-                    // disassembly rather than guessing:
-                    //   007605  ALU,FZRO A,A#0/A,AM#0 D,SETLIM SET COND,ICRDY SLOW1   (the limit-arm sub)
-                    //   011766  ALU,ADIR A,XD,SARG SARG=000000 D,SETLIM SLOW1
-                    //   012543  ALU,FZRO A,A#0/A,AM#0 D,SETLIM POPRET SLOW1
-                    //   012557  C,ALU T,ADIR F,A+1 A,AM#5/A,ZRO D,SETLIM POPRET SLOW1
-                    // So the mechanism is present in the store and reachable in principle - this is
-                    // NOT dead code, which is the reason it matters.
-                    //
-                    // Counted rather than thrown because throwing would break any path that
-                    // executes it, and whether the boot does is not yet known. The count settles
-                    // that: stay zero across the suites and a boot and a throw becomes safe, turning
-                    // this into a loud refusal. Fire, and the conditions SETLIM should set have to be
-                    // carved from those four words before anything else is decided.
+                    // D,SETLIM (1504B) "SET LIMIT CONDS FOR HL-LL": bit 0 says whether the watched area is between the limits or
+                    // outside them (24G, 5109 sheet 4; NEC-01, 3.17.6). Four words write it: 007605B, 011766B, 012543B and
+                    // 012557B; the last one gives 1 when HL is under LL (012556B). The /2 board has an enable in bit 1; this
+                    // microprogram never sets it.
+                    _regs.WatchesOutsideLimits = (value & 1) != 0;
                     _cpu._setLimWrites++;
                     if (_cpu._setLimFirstCs < 0)
                     {
@@ -1051,7 +947,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     }
                     return;
                 case DselIcClr:     // index counter clear
-                    Array.Clear(_regs.IndexCount);
+                    _regs.ClearIndexCounts();
                     return;
 
                 case DselCsCnt:     // 5015 control-store control register
@@ -1087,11 +983,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     }
                     return;
                 case DselRaw1513:   // group 6 / module 4 / fn 11 - STATUS-TRAP-SLICE module
+                    return;         // SBCLR: at the end of the word (CpuND500UC.Tick)
                 case DselRaw1514:   // group 6 / module 4 / fn 12 - same module (see the
                                     // constants above: the "prefetch strobe" reading was
                                     // company from PRF,START, and the prefetch destinations
-                                    // are a different module entirely)
-                    return;         // counted via DselWrites above
+                                    // are a different module entirely). ADWCLR, 5109 sheet 1, 2B.
+                    _cpu.Trap.ClearAddressWait();
+                    return;
                 case DselIdat:
                     // Puts the value on the bus to instruction memory. The request of the same word stores it.
                     return;
@@ -1099,8 +997,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     return;         // at the end of the word: MoveOnXdBus
 
                 default:
-                    throw new NotImplementedException(
-                        $"DSEL code {Convert.ToString(sel, 8)}B at CS {Convert.ToString(address, 8)}B not implemented yet");
+                    throw NotBuilt.Code("DSEL code ", sel, " at CS ", address, " not implemented yet");
             }
         }
     }
