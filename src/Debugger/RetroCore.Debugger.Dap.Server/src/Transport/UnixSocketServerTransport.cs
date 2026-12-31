@@ -21,7 +21,7 @@ namespace RetroCore.Debugger.Dap.Server.Transport
     /// <c>DAP_TRANSPORT_UNIX</c>. Supported on Linux/macOS and on Windows 10+
     /// (which also implements <c>AF_UNIX</c>).
     /// </summary>
-    public sealed class UnixSocketServerTransport : IDapServerTransport
+    public sealed class UnixSocketServerTransport : IDapServerTransport, ITellsOfGoneClients
     {
         private readonly string _socketPath;
         private readonly List<UnixConnection> _connections = new List<UnixConnection>();
@@ -30,6 +30,15 @@ namespace RetroCore.Debugger.Dap.Server.Transport
         private Thread? _acceptLoop;
         private volatile bool _running;
         private bool _disposed;
+
+        // Raised for each client whose connection has ended.
+        private event DapClientGoneHandler? ClientGone;
+
+        event DapClientGoneHandler? ITellsOfGoneClients.ClientGone
+        {
+            add => ClientGone += value;
+            remove => ClientGone -= value;
+        }
 
         /// <inheritdoc/>
         public bool IsRunning => _running;
@@ -97,6 +106,7 @@ namespace RetroCore.Debugger.Dap.Server.Transport
                     {
                         lock (_connectionsLock) { _connections.Remove(pinned); }
                         pinned.Dispose();
+                        ClientGone?.Invoke(pinned);
                     };
                     lock (_connectionsLock) { _connections.Add(c); }
                 }

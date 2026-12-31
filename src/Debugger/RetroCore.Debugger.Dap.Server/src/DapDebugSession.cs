@@ -445,7 +445,7 @@ namespace RetroCore.Debugger.Dap.Server
             tcp.ClientConnected += OnTcpClientConnected;
             tcp.ClientDisconnected += OnTcpClientDisconnected;
             tcp.MessageTransferred += Statistics.RecordMessage;
-            tcp.Start(Serve);
+            StartServing(tcp);
             Statistics.Initialize(tcp.ActualPort);
             _tcpTransport = tcp;
             lock (_transportsLock) { _transports.Add(tcp); }
@@ -467,7 +467,7 @@ namespace RetroCore.Debugger.Dap.Server
         {
             if (_disposed) throw new ObjectDisposedException(nameof(DapDebugSession));
             if (transport == null) throw new ArgumentNullException(nameof(transport));
-            transport.Start(Serve);
+            StartServing(transport);
             lock (_transportsLock) { _transports.Add(transport); }
             ClientsChanged();
         }
@@ -504,7 +504,7 @@ namespace RetroCore.Debugger.Dap.Server
         {
             if (_disposed) throw new ObjectDisposedException(nameof(DapDebugSession));
             UnixSocketServerTransport u = new UnixSocketServerTransport(path);
-            u.Start(Serve);
+            StartServing(u);
             lock (_transportsLock) { _transports.Add(u); }
             ClientsChanged();
         }
@@ -514,7 +514,7 @@ namespace RetroCore.Debugger.Dap.Server
         {
             if (_disposed) throw new ObjectDisposedException(nameof(DapDebugSession));
             NamedPipeServerTransport p = new NamedPipeServerTransport(pipeName);
-            p.Start(Serve);
+            StartServing(p);
             lock (_transportsLock) { _transports.Add(p); }
             ClientsChanged();
         }
@@ -524,7 +524,7 @@ namespace RetroCore.Debugger.Dap.Server
         {
             if (_disposed) throw new ObjectDisposedException(nameof(DapDebugSession));
             StdioServerTransport s = new StdioServerTransport();
-            s.Start(Serve);
+            StartServing(s);
             lock (_transportsLock) { _transports.Add(s); }
             ClientsChanged();
         }
@@ -537,7 +537,7 @@ namespace RetroCore.Debugger.Dap.Server
         {
             if (_disposed) throw new ObjectDisposedException(nameof(DapDebugSession));
             StdioServerTransport s = new StdioServerTransport(input, output);
-            s.Start(Serve);
+            StartServing(s);
             lock (_transportsLock) { _transports.Add(s); }
             ClientsChanged();
         }
@@ -555,8 +555,14 @@ namespace RetroCore.Debugger.Dap.Server
             }
             remove
             {
-                lock (_transportsLock) { _eventEmitted -= value; }
+                bool last;
+                lock (_transportsLock)
+                {
+                    _eventEmitted -= value;
+                    last = _eventEmitted == null;
+                }
                 ClientsChanged();
+                if (last) ClientGone(s_clientInThisProgram);
             }
         }
 
@@ -583,7 +589,7 @@ namespace RetroCore.Debugger.Dap.Server
             long started = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
-                TakeTurn(() => Dispatch(request, resp));
+                TakeTurn(() => DispatchForRequester(request, resp));
             }
             catch (Exception ex)
             {
@@ -1164,6 +1170,7 @@ namespace RetroCore.Debugger.Dap.Server
 
         private void HandleDisconnect(DapRequest req, DapResponse resp)
         {
+            Front.EndStepsAskedForBy(Front._requester);
             MachineBase? m = _machine;
             if (m != null)
             {

@@ -225,6 +225,71 @@ namespace RetroCore.Machines.C128.Tests
             Assert.That(_c128.Z80.CpuRegisters!.PC, Is.EqualTo(ProgramZ80 + 7));
         }
 
+        /// <summary>
+        /// A client goes while its step over a call is under way: neither processor stops at the end of it.
+        /// </summary>
+        /// <param name="z80">
+        /// True for a step of the Z80, the processor the session makes a second one for; false for the 8502.
+        /// </param>
+        /// <param name="clean">
+        /// True when the client says goodbye.
+        /// </param>
+        /// <param name="anotherStays">
+        /// True when a second client stays connected.
+        /// </param>
+        [Test]
+        public void AClientGoesDuringItsStep_TheMachineRunsOn([Values] bool z80, [Values] bool clean, [Values] bool anotherStays)
+        {
+            Host host = new Host();
+            _session.MachineHost = host;
+            LoadBothPrograms();
+            if (z80)
+            {
+                // LD SP,1700; CALL 1410; NOP; JR to itself. The subroutine: RET.
+                byte[] program = { 0x31, 0x00, 0x17, 0xCD, 0x10, 0x14, 0x00, 0x18, 0xFE, 0, 0, 0, 0, 0, 0, 0, 0xC9 };
+                for (int i = 0; i < program.Length; i++) _c128.Cpu.WriteByteForDebugger(ProgramZ80 + (uint)i, program[i]);
+            }
+            else
+            {
+                // JSR 1310; NOP; JMP to itself. The subroutine: RTS.
+                byte[] program = { 0x20, 0x10, 0x13, 0xEA, 0x4C, 0x04, 0x13, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x60 };
+                for (int i = 0; i < program.Length; i++) _c128.Cpu.WriteByteForDebugger(Program8502 + (uint)i, program[i]);
+            }
+            // The other clients are on a network connection; the test's own one listens in this program.
+            if (!anotherStays)
+            {
+                _client.Dispose();
+                _transport.Dispose();
+            }
+            _session.StartTcp(0);
+            TcpTransport transport = new TcpTransport("127.0.0.1", _session.TcpPort);
+            using DapClient client = new DapClient(transport);
+            transport.Open();
+            client.SetInstructionBreakpoints(new InstructionBreakpoint { InstructionReference = z80 ? "z80/0x1403" : "0x1300" });
+            CpuBase cpu = z80 ? _c128.Z80 : _c128.Cpu;
+            RunWhileLetRun(host);
+            Assert.That(cpu.StopMode, Is.EqualTo(StopMode.PAUSED));
+            client.SetInstructionBreakpoints();
+            client.Next(z80 ? 2 : 1, SteppingGranularity.Instruction);
+            Assert.That(host.IsRunning, Is.True);
+
+            if (clean) client.Disconnect();
+            transport.Dispose();
+            Assert.That(System.Threading.SpinWait.SpinUntil(ClientHasGone, 20_000), Is.True);
+            _stops.Clear();
+            RunWhileLetRun(host);
+
+            Assert.That(host.IsRunning, Is.True, "nobody is there to let the machine run again");
+            Assert.That(cpu.BreakpointAddress, Is.EqualTo(z80 ? ProgramZ80 + 7 : Program8502 + 4), "the program went on to its end");
+            Assert.That(_stops, Is.Empty);
+        }
+
+        private bool ClientHasGone()
+        {
+            RetroCore.Debugger.Dap.Server.Monitoring.DapActivityEntry[] entries = _session.ActivityLog.GetSnapshot();
+            return System.Array.Exists(entries, static entry => entry.Command == "client.disconnected");
+        }
+
         private void RunWhileLetRun(Host host)
         {
             for (int i = 0; i < 20 && host.IsRunning; i++) _c128.Run(50);

@@ -23,7 +23,7 @@ namespace RetroCore.Debugger.Dap.Server.Transport
     /// platform via <c>NamedPipeServerStream</c> (works on Linux/macOS too for
     /// pipe-like IPC though the POSIX variant ships as Unix-socket).
     /// </summary>
-    public sealed class NamedPipeServerTransport : IDapServerTransport
+    public sealed class NamedPipeServerTransport : IDapServerTransport, ITellsOfGoneClients
     {
         private readonly string _pipeName;
         private readonly object _lock = new object();
@@ -31,6 +31,15 @@ namespace RetroCore.Debugger.Dap.Server.Transport
         private Thread? _acceptLoop;
         private volatile bool _running;
         private bool _disposed;
+
+        // Raised for each client whose connection has ended.
+        private event DapClientGoneHandler? ClientGone;
+
+        event DapClientGoneHandler? ITellsOfGoneClients.ClientGone
+        {
+            add => ClientGone += value;
+            remove => ClientGone -= value;
+        }
 
         /// <inheritdoc/>
         public bool IsRunning => _running;
@@ -90,6 +99,7 @@ namespace RetroCore.Debugger.Dap.Server.Transport
                     conn.WaitForClose();
                     lock (_lock) { if (_current == conn) _current = null; }
                     conn.Dispose();
+                    ClientGone?.Invoke(conn);
                 }
                 catch (IOException) { pipe?.Dispose(); }
                 catch (ObjectDisposedException) { break; }
