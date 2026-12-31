@@ -5,7 +5,7 @@
 - The package is called RetroCore.NativeCode; it was RetroCore.CPU.Jit. The namespace has the same name. It is no
   processor, it is what the processors make their x86-64 code with.
 - `X64InstructionNotes`: code that notes the instructions a block runs in a ring of 64-bit records, for the debugger's
-  list of the last instructions.
+  list of the last instructions. `X64Block.UseNotRunCount` stores how many of them did not run after all.
 - `X64Assembler` takes memory operands with an index register: `__dword_ptr[rbp + rax * 4 + 64]`,
   scale 1, 2, 4 or 8, any index but rsp (new struct `X64Index`; a scale or index x86 cannot encode
   throws `ArgumentException`). New forms: ADD, OR, AND, SUB, XOR and CMP r32, m32; OR, SUB and XOR

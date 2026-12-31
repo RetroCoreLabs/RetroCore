@@ -12,7 +12,8 @@
   the hart runs takes effect at the end of the block, or at the next turn of a loop in it. Before, a loop ran to the
   end of the instructions the machine had asked for. One that is set while the machine stands still sees the next
   instruction, as before.
-- The list of the last instructions has no gaps. The JIT stands aside while a debugger client is connected.
+- The list of the last instructions has no gaps. With a debugger client connected the JIT goes on: its blocks note their
+  instructions for the list themselves. When a client connects or leaves, all blocks are made again.
 - The hart's fetches, loads and stores always call the bus, watched or not. A decoded run fetches each of its
   instructions over the bus and compares it with the code it was decoded from, so changed code is seen at once.
   `SetRam` tells the hart where RAM is, so that a run goes on after an access there. `DirectRam` is used by

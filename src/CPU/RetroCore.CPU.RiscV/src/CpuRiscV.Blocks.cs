@@ -189,7 +189,7 @@ namespace RetroCore.CPU.RiscV
             byte[] ram = null!;
             int offset = 0;
             uint ramStart = 0;
-            bool jit = _jitOn && (Volatile.Read(ref s.JitStop) & JitWatched) == 0 && InJitRam(ref s, pa, out ram, out ramStart, out offset) && FindJitBlock(ref s, ram, offset);
+            bool jit = _jitOn && ((Volatile.Read(ref s.JitStop) & (JitWatched | JitOtherCode)) == 0 || JitMayRun(ref s)) && InJitRam(ref s, pa, out ram, out ramStart, out offset) && FindJitBlock(ref s, ram, offset);
             if (jit && s.JitExitSite != 0) PatchJitExit(ref s);
             ref DecodedBlockCache.Block block = ref Unsafe.NullRef<DecodedBlockCache.Block>();
             if (!jit)
