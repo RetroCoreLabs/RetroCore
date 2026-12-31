@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using RetroCore.CPU.Base;
 using NUnit.Framework;
 using RetroCore.Abstractions.Cpu;
 using RetroCore.Debugger.Abstractions;
@@ -60,7 +61,7 @@ internal sealed class JitTestCpu : ISparcMemoryPath, ICallStackTracker, IDisposa
         Cpu.CallStack = this;
         if (generated)
         {
-            Cpu.JitEnabled = true;
+            Cpu.Use(new CpuOptions { Jit = CpuJit.On });
             if (Cpu.Jit == null) Assert.Ignore("generated code runs only on x86-64 Windows and Linux");
             Cpu.Jit!.Meetings = 1;
         }
@@ -86,7 +87,7 @@ internal sealed class JitTestCpu : ISparcMemoryPath, ICallStackTracker, IDisposa
     {
         while (count > 0)
         {
-            int ran = Cpu.RunGenerated(count);
+            int ran = Cpu.RunAhead(count);
             if (ran == 0)
             {
                 Cpu.ExecuteOne();
@@ -229,5 +230,5 @@ internal sealed class JitTestCpu : ISparcMemoryPath, ICallStackTracker, IDisposa
         generated.CallsSeen.Clear();
     }
 
-    public void Dispose() => Cpu.JitEnabled = false;
+    public void Dispose() => Cpu.Use(new CpuOptions { Jit = CpuJit.Off });
 }

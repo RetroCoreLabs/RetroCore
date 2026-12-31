@@ -15,12 +15,10 @@ namespace RetroCore.Hosting.Tests
     /// </summary>
     /// <remarks>
     /// <para><b>The fault this pins</b></para>
-    /// The effective-clock reading was the delta of the CPU's cycle counter over wall time. The
-    /// whole 68K family compiles cycle counting out of its fast build, so that counter never moved
-    /// and the reading was always zero — every Macintosh, Atari ST and Sun-3 displayed no clock at
-    /// all while running perfectly well.
+    /// The effective-clock reading was the delta of the CPU's cycle counter over wall time. A
+    /// CPU that counts no cycles never moves that counter, and the reading was always zero.
     ///
-    /// <para>The instruction counter DOES move in that build. Multiplying instructions per second
+    /// <para>The instruction counter DOES move. Multiplying instructions per second
     /// by the machine's own cycles-per-instruction gives a real clock in the same unit as the
     /// rated one, without measuring anything per opcode.</para>
     /// </remarks>

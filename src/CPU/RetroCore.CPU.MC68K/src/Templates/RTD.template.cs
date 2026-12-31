@@ -33,7 +33,5 @@
             sp = (uint)((int)sp + displacement);
             RegisterAccess.WriteA(ref cpu, 7, sp);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 16;
-#endif
         }

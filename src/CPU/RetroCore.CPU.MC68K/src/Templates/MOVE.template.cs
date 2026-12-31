@@ -73,13 +73,11 @@
             // Add destination EA cycles.
             // MOVE dest costs are same as source EXCEPT -(An) which saves 2 cycles
             // (pre-decrement overlaps with data transfer on writes).
-#if CYCLE_ACCURATE
             EACycles.Add(ref cpu, dstMode, dstReg, size);
             if (dstMode == AddressingMode.PreDecrement)
             {
                 cpu.Cycles -= 2;
             }
-#endif
 
             // Write to destination
             EAExecute.WriteEA(ref cpu, dstMode, dstReg, size, result);
@@ -88,9 +86,7 @@
             FlagHelpers.SetFlagsLogic(ref cpu, result, size);
 
             // Base cycles
-#if CYCLE_ACCURATE
             cpu.Cycles += 4;
-#endif
         }
 
         /// <summary>
@@ -112,7 +108,5 @@
             RegisterAccess.WriteA(ref cpu, dstReg, value);
 
             // MOVEA does NOT affect flags
-#if CYCLE_ACCURATE
             cpu.Cycles += 4;
-#endif
         }

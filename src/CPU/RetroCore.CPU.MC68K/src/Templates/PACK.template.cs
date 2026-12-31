@@ -30,9 +30,7 @@
             uint dxVal = RegisterAccess.ReadD(ref cpu, dx);
             RegisterAccess.WriteD(ref cpu, dx, (dxVal & 0xFFFFFF00) | (packed & 0xFF), OperationSize.Long);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 6;
-#endif
         }
 
         /// <summary>
@@ -60,9 +58,7 @@
             RegisterAccess.DecA(ref cpu, ax, OperationSize.Byte);
             MemoryAccess.WriteByte(ref cpu, RegisterAccess.ReadA(ref cpu, ax), packed);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 13;
-#endif
         }
 
         /// <summary>
@@ -86,9 +82,7 @@
             uint dxVal = RegisterAccess.ReadD(ref cpu, dx);
             RegisterAccess.WriteD(ref cpu, dx, (dxVal & 0xFFFF0000) | (unpacked & 0xFFFF), OperationSize.Long);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 8;
-#endif
         }
 
         /// <summary>
@@ -115,7 +109,5 @@
             uint axAddr = RegisterAccess.ReadA(ref cpu, ax);
             MemoryAccess.WriteWord(ref cpu, axAddr, (ushort)(unpacked & 0xFFFF));
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 13;
-#endif
         }

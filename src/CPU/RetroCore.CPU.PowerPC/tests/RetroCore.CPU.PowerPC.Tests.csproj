@@ -7,6 +7,7 @@
     <DefineConstants>$(DefineConstants);CYCLE_ACCURATE</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\..\..\eng\test-helpers\CpuOptionsCheck.cs" Link="Helpers\CpuOptionsCheck.cs" />
     <ProjectReference Include="..\src\RetroCore.CPU.PowerPC.csproj" />
     <ProjectReference Include="..\..\..\Core\RetroCore.SystemBus\src\RetroCore.SystemBus.csproj" />
     <ProjectReference Include="..\..\..\Chips\RetroCore.Chips.NationalSemi\src\RetroCore.Chips.NationalSemi.csproj" />

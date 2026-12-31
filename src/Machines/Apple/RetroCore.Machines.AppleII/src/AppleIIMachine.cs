@@ -676,7 +676,7 @@ namespace RetroCore.Machines.AppleII
             AppleIIMemoryMap memory,
             AppleIIDisplay display,
             AppleIISpeaker speaker)
-            : base(bus, new CpuMOS6502(bus, config.Cpu))
+            : base(bus, new CpuMOS6502(bus, config.Cpu, new CpuOptions { Timing = CpuTiming.Accurate }))
         {
             _config = config;
             _bus = bus;

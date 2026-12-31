@@ -27,8 +27,6 @@
     href: ../../CPU/RetroCore.CPU.Intel8080/README.md
   - name: RetroCore.CPU.Intelx86
     href: ../../CPU/RetroCore.CPU.Intelx86/README.md
-  - name: RetroCore.CPU.Jit
-    href: ../../CPU/RetroCore.CPU.Jit/README.md
   - name: RetroCore.CPU.MC6809
     href: ../../CPU/RetroCore.CPU.MC6809/README.md
   - name: RetroCore.CPU.MC68K
@@ -59,6 +57,8 @@
     href: ../../CPU/RetroCore.CPU.SPARC/README.md
   - name: RetroCore.CPU.Z80
     href: ../../CPU/RetroCore.CPU.Z80/README.md
+  - name: RetroCore.NativeCode
+    href: ../../CPU/RetroCore.NativeCode/README.md
 - name: Chips
   items:
   - name: RetroCore.Chips.Amd

@@ -15,7 +15,7 @@ using NUnit.Framework;
 namespace RetroCore.CPU.RiscV.Tests;
 
 /// <summary>
-/// <see cref="CpuRiscV.ExecuteBlock"/>: runs of decoded instructions must do exactly what the
+/// <see cref="CpuRiscV.RunAhead"/>: runs of decoded instructions must do exactly what the
 /// same instructions do one <see cref="CpuRiscV.ExecuteOne"/> at a time, and must end where
 /// the rules say a run ends.
 /// </summary>
@@ -50,7 +50,7 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
         Put(0x0C, EncJ(0x6F, 0, 0x40));   // JAL x0, +0x40
         Put(0x10, Addi(10, 10, 100));    // not reached
 
-        int steps = _cpu.ExecuteBlock(100);
+        int steps = _cpu.RunAhead(100);
 
         Assert.That(steps, Is.EqualTo(4));
         Assert.That(GetX(10), Is.EqualTo(6u));
@@ -65,7 +65,7 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
     {
         for (uint a = 0; a < 0x40; a += 4) Put(a, Addi(10, 10, 1));
 
-        int steps = _cpu.ExecuteBlock(3);
+        int steps = _cpu.RunAhead(3);
 
         Assert.That(steps, Is.EqualTo(3));
         Assert.That(GetX(10), Is.EqualTo(3u));
@@ -89,7 +89,7 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
         while (done < Steps)
         {
             int left = Steps - done;
-            done += left > 1 ? _cpu.ExecuteBlock(left) : _cpu.ExecuteOne();
+            done += left > 1 ? _cpu.RunAhead(left) : _cpu.ExecuteOne();
         }
 
         Assert.That(done, Is.EqualTo(Steps));
@@ -111,12 +111,12 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
     {
         Put(0x00, Addi(10, 10, 1));
         Put(0x04, EncJ(0x6F, 0, -4));   // JAL x0, -4: back to 0x00
-        _cpu.ExecuteBlock(100);          // decodes and runs the run at 0x00
+        _cpu.RunAhead(100);          // decodes and runs the run at 0x00
         Assert.That(GetX(10), Is.EqualTo(1u));
 
         // Written straight into the array, as a DMA device does: nothing tells the cache.
         Put(0x00, Addi(10, 10, 0x10));
-        _cpu.ExecuteBlock(100);
+        _cpu.RunAhead(100);
 
         Assert.That(GetX(10), Is.EqualTo(0x11u));
     }
@@ -132,7 +132,7 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
         Put(0x10, Addi(10, 10, 1));
         Put(0x1000, Addi(10, 10, 0x20));
 
-        int steps = _cpu.ExecuteBlock(100);
+        int steps = _cpu.RunAhead(100);
 
         Assert.That(steps, Is.EqualTo(5));
         Assert.That(GetX(10), Is.EqualTo(0x21u));
@@ -146,11 +146,11 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
         Put(0x08, Addi(10, 10, 1));
         Put(0x0C, Addi(10, 10, 1));
 
-        int steps = _cpu.ExecuteBlock(100);
+        int steps = _cpu.RunAhead(100);
 
         Assert.That(steps, Is.EqualTo(2), "the run ends after the store that left RAM");
         Assert.That(_cpu.State.PC, Is.EqualTo(0x08ul));
-        Assert.That(_cpu.ExecuteBlock(100), Is.GreaterThanOrEqualTo(2), "the next run starts after it");
+        Assert.That(_cpu.RunAhead(100), Is.GreaterThanOrEqualTo(2), "the next run starts after it");
         Assert.That(GetX(10), Is.EqualTo(2u));
     }
 
@@ -160,7 +160,7 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
         for (uint a = 0xFF0; a < 0x1010; a += 4) Put(a, Addi(10, 10, 1));
         _cpu.State.PC = 0xFF0;
 
-        int steps = _cpu.ExecuteBlock(100);
+        int steps = _cpu.RunAhead(100);
 
         Assert.That(steps, Is.EqualTo(4));
         Assert.That(_cpu.State.PC, Is.EqualTo(0x1000ul));
@@ -174,7 +174,7 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
         WriteAt(_ram, 0xFFE, Addi(10, 10, 4));
         _cpu.State.PC = 0xFFE;
 
-        int steps = _cpu.ExecuteBlock(100);
+        int steps = _cpu.RunAhead(100);
 
         Assert.That(steps, Is.EqualTo(1));
         Assert.That(GetX(10), Is.EqualTo(4u));
@@ -191,7 +191,7 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
         Put(0x08, 0x00000053u);   // FADD.S f0, f0, f0
         Put(0x0C, Addi(10, 10, 1));
 
-        int steps = _cpu.ExecuteBlock(100);
+        int steps = _cpu.RunAhead(100);
 
         Assert.That(steps, Is.EqualTo(3));
         Assert.That(_cpu.State.Csrs.Mcause, Is.EqualTo((ulong)ExceptionCause.IllegalInstruction));
@@ -208,7 +208,7 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
         for (uint a = 0; a < 0x20; a += 4) Put(a, Addi(10, 10, 1));
         _cpu.Debugger = new OneBreakpoint(0x08, hasBreakpoints: true);
 
-        int steps = _cpu.ExecuteBlock(100);
+        int steps = _cpu.RunAhead(100);
 
         Assert.That(steps, Is.EqualTo(2));
         Assert.That(_cpu.State.PC, Is.EqualTo(0x08ul));
@@ -222,7 +222,7 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
         OneBreakpoint host = new OneBreakpoint(0x08, hasBreakpoints: false);
         _cpu.Debugger = host;
 
-        int steps = _cpu.ExecuteBlock(100);
+        int steps = _cpu.RunAhead(100);
 
         Assert.That(steps, Is.GreaterThan(2));
         Assert.That(host.Asked, Is.Zero);
@@ -236,9 +236,9 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
         _cpu.Tracer = tracer;
         _cpu.Debugger = new OneBreakpoint(0x100, hasBreakpoints: true, whenAskedAt8: () => _cpu.TracingEnabled = true);
 
-        int steps = _cpu.ExecuteBlock(100);
+        int steps = _cpu.RunAhead(100);
         Assert.That(steps, Is.InRange(2, 3), "the run ends where the trace begins");
-        _cpu.ExecuteBlock(1);
+        _cpu.RunAhead(1);
 
         Assert.That(tracer.First, Is.EqualTo(4u * (uint)steps));
     }
@@ -248,14 +248,14 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
     {
         Put(0x00, Addi(10, 10, 1));
         Put(0x04, Addi(10, 10, 1));
-        _cpu.ExecuteBlock(2);   // decode the run while nothing is pending
+        _cpu.RunAhead(2);   // decode the run while nothing is pending
         _cpu.State.PC = 0;
         _cpu.State.Csrs.Write(CSRFile.MTVEC, Mtvec);
         _cpu.State.Csrs.Write(CSRFile.MSTATUS, CSRFile.MSTATUS_MIE);
         _cpu.State.Csrs.Write(CSRFile.MIE, CSRFile.MIP_MTIP);
         _cpu.State.Csrs.SetInterruptPending(CSRFile.MIP_MTIP);
 
-        int steps = _cpu.ExecuteBlock(100);
+        int steps = _cpu.RunAhead(100);
 
         Assert.That(steps, Is.EqualTo(1));
         Assert.That(_cpu.State.PC, Is.EqualTo((ulong)Mtvec));
@@ -269,7 +269,7 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
         MemoryAccessedHandler watcher = (uint address, int space, byte value, bool isWrite, string region, MemoryAccessType type) => { };
         _systemBus.MemoryAccessed += watcher;
 
-        int steps = _cpu.ExecuteBlock(100);
+        int steps = _cpu.RunAhead(100);
 
         _systemBus.MemoryAccessed -= watcher;
         Assert.That(steps, Is.EqualTo(1));
@@ -291,7 +291,7 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
             byte[] target = k == 0 ? ram : referenceRam;
             for (int i = 0; i < words.Length; i += 2) WriteAt(target, words[i], words[i + 1]);
         }
-        cpu.JitEnabled = true;
+        cpu.Use(new CpuOptions { Jit = CpuJit.On });
         cpu.JitThreshold = 1;
         const int Steps = 2000;
 
@@ -300,7 +300,7 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
         while (done < Steps)
         {
             int left = Steps - done;
-            done += left > 1 ? cpu.ExecuteBlock(left) : cpu.ExecuteOne();
+            done += left > 1 ? cpu.RunAhead(left) : cpu.ExecuteOne();
         }
 
         Assert.That(done, Is.EqualTo(Steps));
@@ -329,16 +329,16 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
         CpuRiscV cpu = NewHart(CpuLevel.RV64GC, out _, out byte[] ram);
         WriteAt(ram, 0x00, Addi(10, 10, 1));
         WriteAt(ram, 0x04, EncJ(0x6F, 0, -4));   // JAL x0, -4: back to 0x00
-        cpu.JitEnabled = true;
+        cpu.Use(new CpuOptions { Jit = CpuJit.On });
         cpu.JitThreshold = 3;
 
-        cpu.ExecuteBlock(100);
-        cpu.ExecuteBlock(100);
+        cpu.RunAhead(100);
+        cpu.RunAhead(100);
         Assert.That(cpu.JitBlocksMade, Is.EqualTo(0), "entered twice: not yet");
-        cpu.ExecuteBlock(100);
+        cpu.RunAhead(100);
         Assert.That(cpu.JitBlocksMade, Is.EqualTo(1), "the third entry makes it");
         Assert.That(cpu.JitBlockCalls, Is.EqualTo(1));
-        cpu.ExecuteBlock(100);
+        cpu.RunAhead(100);
         Assert.That(cpu.JitBlocksMade, Is.EqualTo(1), "made once");
         Assert.That(cpu.JitBlockCalls, Is.EqualTo(2), "called on every entry after");
         // Two decoded runs of 2 instructions, then two calls that each run the loop to the budget.
@@ -352,10 +352,10 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
         RequireJitHost();
         for (uint a = 0; a < 0x20; a += 4) Put(a, Addi(10, 10, 1));
         _cpu.Debugger = new OneBreakpoint(0x40, hasBreakpoints: true);
-        _cpu.JitEnabled = true;
+        _cpu.Use(new CpuOptions { Jit = CpuJit.On });
         _cpu.JitThreshold = 1;
 
-        _cpu.ExecuteBlock(100);
+        _cpu.RunAhead(100);
 
         Assert.That(_cpu.JitBlockCalls, Is.EqualTo(0));
         Assert.That(_cpu.JitBlocksMade, Is.EqualTo(0));
@@ -368,20 +368,20 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
     }
 
     [Test]
-    public void JitEnabled_SwitchedOffAndOnAgain_StartsWithNoBlocks()
+    public void Jit_SwitchedOffAndOnAgain_StartsWithNoBlocks()
     {
         RequireJitHost();
         Put(0x00, Addi(10, 10, 1));
         Put(0x04, EncJ(0x6F, 0, -4));
-        _cpu.JitEnabled = true;
+        _cpu.Use(new CpuOptions { Jit = CpuJit.On });
         _cpu.JitThreshold = 1;
-        _cpu.ExecuteBlock(100);
+        _cpu.RunAhead(100);
         long made = _cpu.JitBlocksMade;
-        _cpu.JitEnabled = false;
-        _cpu.ExecuteBlock(100);
+        _cpu.Use(new CpuOptions { Jit = CpuJit.Off });
+        _cpu.RunAhead(100);
         Assert.That(_cpu.JitBlocksMade, Is.EqualTo(made), "nothing made while off");
-        _cpu.JitEnabled = true;
-        _cpu.ExecuteBlock(100);
+        _cpu.Use(new CpuOptions { Jit = CpuJit.On });
+        _cpu.RunAhead(100);
         Assert.That(_cpu.JitBlocksMade, Is.EqualTo(made + 1), "the block is made again: the old cache went with the old pages");
     }
 
@@ -435,7 +435,7 @@ public class CpuRiscVDecodedRunTests : CpuRiscVTestFixture
 
     private static void RequireJitHost()
     {
-        if (!RetroCore.CPU.Jit.ExecutableMemory.IsSupported) Assert.Fail("the JIT runs only on x86-64 Windows and Linux; this host is neither");
+        if (!RetroCore.NativeCode.ExecutableMemory.IsSupported) Assert.Fail("the JIT runs only on x86-64 Windows and Linux; this host is neither");
     }
 
     private void Put(uint address, uint word) => WriteAt(_ram, address, word);

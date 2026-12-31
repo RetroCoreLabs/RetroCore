@@ -3,6 +3,7 @@
     <RootNamespace>RetroCore.CPU.Intel8080.Tests</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\..\..\eng\test-helpers\CpuOptionsCheck.cs" Link="Helpers\CpuOptionsCheck.cs" />
     <ProjectReference Include="..\src\RetroCore.CPU.Intel8080.csproj" />
     <!-- DAP integration tests below pull in the full machine + DAP stack -->
     <ProjectReference Include="..\..\..\Machines\Generic\RetroCore.Machines.Generic8080\src\RetroCore.Machines.Generic8080.csproj" />

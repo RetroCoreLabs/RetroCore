@@ -8,6 +8,7 @@ Shared self-contained pieces that every concrete CPU package wants:
 
 - **Runtime enums** — `IrqType`, `StopMode`, `BlockingState`, `BreakpointType`.
 - **`InstructionFlags`** + `InstructionFlagsHelper` — cross-architecture instruction-metadata flags used for call-stack tracking, CFG construction, and data-flow analysis. Full behavioural docstrings preserved from `Emulated.HW`.
+- **`CpuOptions`**, **`CpuRunsAs`** — how a CPU shall run, and what it makes of it; the same for every CPU package (see Usage).
 - **`BreakPoint`** — small data class for identifying a debugger breakpoint.
 
 ## Depends on
@@ -32,8 +33,14 @@ dotnet add package RetroCore.CPU.Base
 ```csharp
 using RetroCore.CPU.Base;
 
-// Usage examples to be added.
-// See the API reference (linked at the top) for the full type surface.
+// Every CPU takes the same options as the last parameter of its constructor. Leave them out for "automatic".
+CpuMOS6502 cpu = new CpuMOS6502(bus, CpuLevel6502.NMOS, new CpuOptions { Jit = CpuJit.On });
+
+// What only makes it faster is no error where it is missing: the CPU runs without it and says why.
+Console.WriteLine(cpu.RunsAs.Why);   // This processor has no JIT.
+
+// Later, while the CPU stands still.
+cpu.Use(cpu.Options with { Jit = CpuJit.Off });
 ```
 
 <!-- END nuget-template-sections -->

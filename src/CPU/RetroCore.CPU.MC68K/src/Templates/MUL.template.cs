@@ -37,9 +37,7 @@
 
             // Dynamic cycle calculation: base 38 + 2 per set bit in source
             // Simplified to base cycles for now
-#if CYCLE_ACCURATE
             cpu.Cycles += 54;
-#endif
         }
 
         /// <summary>
@@ -70,7 +68,5 @@
             cpu.VFlag = FlagHelpers.VFLAG_CLEAR;
             cpu.CFlag = FlagHelpers.CFLAG_CLEAR;
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 54;
-#endif
         }

@@ -3762,7 +3762,7 @@ namespace RetroCore.Machines.C128
             // $1290, so the keyboard decodes real characters instead of ^D.
             bus.InstallOverlay(0x1000, 0x13FF, ioBlock.ColorRam, readOnly: false, Z80ColorRamOverlay, enabled: false);
 
-            CpuMOS6502 cpu = new CpuMOS6502(bus);
+            CpuMOS6502 cpu = new CpuMOS6502(bus, CpuLevel6502.NMOS, new CpuOptions { Timing = CpuTiming.Accurate });
 
             return new C128Components
             {

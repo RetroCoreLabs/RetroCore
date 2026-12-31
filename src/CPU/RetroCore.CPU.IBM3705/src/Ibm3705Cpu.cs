@@ -89,8 +89,10 @@ namespace RetroCore.CPU.IBM3705
         /// <param name="storageSize">Installed storage in bytes; see <see cref="Ibm3705ModelProfile.Create"/>.</param>
         /// <exception cref="ArgumentNullException">When <paramref name="bus"/> is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException">When the model was not made with that size.</exception>
-        public Ibm3705Cpu(SystemBusType bus, Ibm3705Model model, uint storageSize)
-            : base(bus ?? throw new ArgumentNullException(nameof(bus)))
+        /// <param name="options">What is asked of the CPU, or null for <see cref="CpuOptions.Default"/>.</param>
+        /// <exception cref="NotSupportedException">The options ask for a way of counting clocks the CPU does not have.</exception>
+        public Ibm3705Cpu(SystemBusType bus, Ibm3705Model model, uint storageSize, CpuOptions? options = null)
+            : base(bus ?? throw new ArgumentNullException(nameof(bus)), CpuTimings.Normal, options)
         {
             _bus = bus;
             _bus.SetEndian(Endian.BigEndian);

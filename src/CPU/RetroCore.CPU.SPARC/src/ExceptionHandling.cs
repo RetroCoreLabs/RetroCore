@@ -104,10 +104,6 @@ internal static class ExceptionHandling
 
         // The annul is used up by the trap (execute_trap: annul <- 0).
         cpu.Annulled = 0;
-
-#if CYCLE_ACCURATE
-        cpu.Cycles += 4;
-#endif
     }
 
     /// <summary>
@@ -173,10 +169,6 @@ internal static class ExceptionHandling
         cpu.NPC = (uint)(vectorAddr + 4);
 
         cpu.Annulled = 0;
-
-#if CYCLE_ACCURATE
-        cpu.Cycles += 4;
-#endif
     }
 
     /// <summary>

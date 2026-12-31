@@ -4017,7 +4017,7 @@ namespace RetroCore.Desktop
 
         /// <summary>
         /// Shows in the red strip what the machine started without and what to do about it: a disk another
-        /// program writes to, its network (a TAP card that does not exist, a port in use). Takes the strip
+        /// program writes to, its network (a TAP card that does not exist, a port in use), generated code. Takes the strip
         /// away when nothing is wrong.
         /// </summary>
         /// <remarks>
@@ -4031,6 +4031,10 @@ namespace RetroCore.Desktop
             if (network != null)
             {
                 problems.Add(network);
+            }
+            if (_host.Engine.CurrentMachine?.Cpu?.RunsAs.Why is { Length: > 0 } slower)
+            {
+                problems.Add(slower);
             }
             _frame.ErrorMessage = problems.Count == 0 ? null : string.Join("\n", problems);
         }

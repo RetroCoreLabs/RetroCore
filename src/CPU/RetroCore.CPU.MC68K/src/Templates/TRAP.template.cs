@@ -36,9 +36,7 @@
                 cpu.PendingTrap = TrapVector.TrapVInstruction;
                 return;
             }
-#if CYCLE_ACCURATE
             cpu.Cycles += 4;
-#endif
         }
 
         /// <summary>
@@ -67,7 +65,5 @@
             // Enter stopped state — CPU halts until interrupt
             cpu.StopFlag = 1;
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 4;
-#endif
         }

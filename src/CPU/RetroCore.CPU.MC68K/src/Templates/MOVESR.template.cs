@@ -27,9 +27,7 @@
             uint value = EAExecute.ReadEA(ref cpu, mode, reg, OperationSize.Word);
             SRHelpers.SetCCR(ref cpu, (byte)(value & 0xFF));
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 12;
-#endif
         }
 
         /// <summary>
@@ -49,7 +47,6 @@
             ushort sr = SRHelpers.GetSR(ref cpu);
             EAExecute.WriteEA(ref cpu, mode, reg, OperationSize.Word, sr);
 
-#if CYCLE_ACCURATE
             if (mode == AddressingMode.DataRegDirect)
                 cpu.Cycles += 6;
             else
@@ -57,7 +54,6 @@
                 EACycles.Add(ref cpu, mode, reg, OperationSize.Word);
                 cpu.Cycles += 8;
             }
-#endif
         }
 
         /// <summary>
@@ -80,7 +76,6 @@
             ushort sr = SRHelpers.GetSR(ref cpu);
             EAExecute.WriteEA(ref cpu, mode, reg, OperationSize.Word, sr);
 
-#if CYCLE_ACCURATE
             if (mode == AddressingMode.DataRegDirect)
                 cpu.Cycles += 6;
             else
@@ -88,7 +83,6 @@
                 EACycles.Add(ref cpu, mode, reg, OperationSize.Word);
                 cpu.Cycles += 8;
             }
-#endif
         }
 
         /// <summary>
@@ -109,7 +103,6 @@
             ushort ccr = (ushort)(SRHelpers.GetSR(ref cpu) & 0xFF);
             EAExecute.WriteEA(ref cpu, mode, reg, OperationSize.Word, ccr);
 
-#if CYCLE_ACCURATE
             if (mode == AddressingMode.DataRegDirect)
                 cpu.Cycles += 6;
             else
@@ -117,7 +110,6 @@
                 EACycles.Add(ref cpu, mode, reg, OperationSize.Word);
                 cpu.Cycles += 8;
             }
-#endif
         }
 
         /// <summary>
@@ -142,9 +134,7 @@
             uint value = EAExecute.ReadEA(ref cpu, mode, reg, OperationSize.Word);
             SRHelpers.SetSR(ref cpu, (ushort)value);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 12;
-#endif
         }
 
         /// <summary>
@@ -167,9 +157,7 @@
             int reg = opcode & 7;
             cpu.USP = RegisterAccess.ReadA(ref cpu, reg);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 4;
-#endif
         }
 
         [Opcode(Mask = 0xFFF8, Match = 0x4E68, Mnemonic = "MOVE_USP", Cpu = CpuLevel.M68000, BaseCycles = 4)]
@@ -184,7 +172,5 @@
             int reg = opcode & 7;
             RegisterAccess.WriteA(ref cpu, reg, cpu.USP);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 4;
-#endif
         }

@@ -7,6 +7,7 @@
 
 using System;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using RetroCore.CPU.Base;
 using RetroCore.SystemBus;
 
@@ -14,24 +15,24 @@ namespace RetroCore.CPU.RiscV
 {
     public partial class CpuRiscV
     {
-        // Decoded runs of instructions, made on the first ExecuteBlock (most tests never call it).
+        // Decoded runs of instructions, made on the first RunAhead (most tests never call it).
         private DecodedBlockCache? _blocks;
 
         /// <summary>
         /// How many times the decoded-run cache was emptied because it was full; 0 before the
-        /// first <see cref="ExecuteBlock"/>.
+        /// first <see cref="RunAhead"/>.
         /// </summary>
         public long DecodedRunRefills => _blocks?.Refills ?? 0;
 
         /// <summary>
-        /// How many times <see cref="ExecuteBlock"/> took one single step because of the hart's
+        /// How many times <see cref="RunAhead"/> took one single step because of the hart's
         /// state: a budget under 2, a stopped or waiting hart, an armed execute trigger, the
         /// plug-in translator, or a tracer.
         /// </summary>
         public long BlockStepsForMode { get; private set; }
 
         /// <summary>
-        /// How many times <see cref="ExecuteBlock"/> took one single step because the code at PC
+        /// How many times <see cref="RunAhead"/> took one single step because the code at PC
         /// may not be run from a decoded run: the fetch page is not known, PMP does not let the
         /// whole page run, the code is not in RAM, or somebody listens on the bus.
         /// </summary>
@@ -45,7 +46,7 @@ namespace RetroCore.CPU.RiscV
         /// The entry count from which a run counts as hot.
         /// </param>
         /// <returns>
-        /// All zero before the first <see cref="ExecuteBlock"/>.
+        /// All zero before the first <see cref="RunAhead"/>.
         /// </returns>
         /// <remarks>
         /// Walks the whole run table; for measurements, not for the run loop.
@@ -80,7 +81,7 @@ namespace RetroCore.CPU.RiscV
         /// </param>
         /// <returns>
         /// How many entries of <paramref name="into"/> were filled; 0 before the first
-        /// <see cref="ExecuteBlock"/>.
+        /// <see cref="RunAhead"/>.
         /// </returns>
         /// <remarks>
         /// Entry counts start again when the cache is emptied for being full. Walks the whole run
@@ -110,11 +111,16 @@ namespace RetroCore.CPU.RiscV
         }
 
         /// <summary>
-        /// Executes up to <paramref name="maxSteps"/> instructions from one run decoded earlier,
+        /// Always true: without the JIT the hart still runs whole runs of decoded instructions.
+        /// </summary>
+        public override bool CanRunAhead => true;
+
+        /// <summary>
+        /// Executes up to <paramref name="most"/> instructions from one run decoded earlier,
         /// each exactly as <see cref="ExecuteOne"/> would; falls back to one
         /// <see cref="ExecuteOne"/> when there is no run to use.
         /// </summary>
-        /// <param name="maxSteps">
+        /// <param name="most">
         /// The most steps to take. The caller passes its distance to the next device deadline,
         /// so a deadline falls after the same instruction as it does with single steps.
         /// </param>
@@ -130,7 +136,7 @@ namespace RetroCore.CPU.RiscV
         /// just before. What the run saves is the checks of the fetch, the C expansion and the decode lookup. The debugger's breakpoint check is made
         /// before the first instruction, and before each of the others while
         /// <see cref="CpuBase.BreakpointChecksArmed"/> is true. Generated code does not ask: a breakpoint set
-        /// from another thread is seen when it returns, after <paramref name="maxSteps"/> at most.
+        /// from another thread makes it leave at the end of the block it runs, or at the next turn of a loop in it.
         /// </para>
         /// <para>
         /// An interrupt is taken before the run, as <see cref="ExecuteOne"/> takes it before an
@@ -158,11 +164,11 @@ namespace RetroCore.CPU.RiscV
         /// <see cref="ExecuteOne"/> path.
         /// </para>
         /// </remarks>
-        public unsafe int ExecuteBlock(int maxSteps)
+        public sealed override unsafe int RunAhead(int most)
         {
             ref CpuStateRiscV s = ref _regs.State;
             CSRFile csrs = s.Csrs;
-            if (maxSteps < 2 || s.stopMode != StopMode.NONE || (csrs.TriggerArm & CSRFile.MCONTROL_EXECUTE) != 0
+            if (most < 2 || s.stopMode != StopMode.NONE || (csrs.TriggerArm & CSRFile.MCONTROL_EXECUTE) != 0
                 || s.Translator != null || TraceActive)
             {
                 BlockStepsForMode++;
@@ -179,10 +185,11 @@ namespace RetroCore.CPU.RiscV
 
             // Generated code is looked for first: when there is code for this PC that runs at least
             // one instruction, the decoded run is not looked up (nor its bytes compared) unless the
-            // code ends up running nothing. Never while the debugger's breakpoint checks are armed.
+            // code ends up running nothing. Never while somebody watches (JitStop).
             byte[] ram = null!;
             int offset = 0;
-            bool jit = _jitOn && !BreakpointChecksArmed && InJitRam(ref s, pa, out ram, out offset) && FindJitBlock(ref s, ram, offset);
+            uint ramStart = 0;
+            bool jit = _jitOn && (Volatile.Read(ref s.JitStop) & JitWatched) == 0 && InJitRam(ref s, pa, out ram, out ramStart, out offset) && FindJitBlock(ref s, ram, offset);
             if (jit && s.JitExitSite != 0) PatchJitExit(ref s);
             ref DecodedBlockCache.Block block = ref Unsafe.NullRef<DecodedBlockCache.Block>();
             if (!jit)
@@ -204,25 +211,25 @@ namespace RetroCore.CPU.RiscV
 
             // Generated code is entered here: the fetch, PMP and RAM checks above have passed, the
             // breakpoint check is made and any interrupt taken. When the code ran nothing (too
-            // little budget for its first segment), the decoded run below runs instead. Its first
-            // instruction lies wholly in this page (the code translated it), so the decode cannot
-            // fail, and the breakpoint and interrupt checks made above stand for it too.
+            // little budget for its first segment, or somebody began to watch), the decoded run below runs
+            // instead. The breakpoint and interrupt checks made above stand for it too.
             if (jit)
             {
-                int ran = RunJitBlock(ref s, maxSteps, ram, offset);
+                int ran = RunJitBlock(ref s, most, ram, ramStart, offset);
                 if (ran != 0)
                 {
-                    if (ran < maxSteps) return ChainJitBlocks(ref s, pc, ran, maxSteps, pending);
+                    if (ran < most) return ChainJitBlocks(ref s, pc, ran, most, pending);
                     s.JitRecheck = 0;
                     return ran;
                 }
                 block = ref DecodedRunAt(cache, pa);
-                if (Unsafe.IsNullRef(ref block)) throw new InvalidOperationException($"no decoded run at 0x{pc:X}, where generated code translated the first instruction");
+                // None is there when a debugger began to watch the data just now: the hart then has no RAM for runs.
+                if (Unsafe.IsNullRef(ref block)) return StepOne();
             }
 
             if (block.Entries != uint.MaxValue) block.Entries++;
             cache.Entries++;
-            int count = block.OpCount < maxSteps ? block.OpCount : maxSteps;
+            int count = block.OpCount < most ? block.OpCount : most;
             // When generated code for this PC translates nothing, the run goes on through the
             // straight line after that instruction. Running only that one instruction and looking
             // the next PC up again was tried and measured 2026-11-02 over 40 billion desktop-boot
@@ -278,7 +285,8 @@ namespace RetroCore.CPU.RiscV
                 pc = next;
                 // Looked at each time: a breakpoint or a trace may be switched on meanwhile. A trace is
                 // not made here, so it ends the run.
-                if (IsObserved && !WantsOnlyRecentAddresses && (TraceActive || CheckBreakpointAndHaltIfHit()))
+                // CheckBreakpointAndHaltIfHit also keeps the address for the list of the last instructions.
+                if (IsObserved && (TraceActive || CheckBreakpointAndHaltIfHit()))
                 {
                     cache.Steps += done;
                     return done;
@@ -312,17 +320,20 @@ namespace RetroCore.CPU.RiscV
             return pa - s.RamStart < s.RamLength;
         }
 
-        // The RAM array generated code works in and the offset of pa in it; false when the bus has
-        // the window closed.
+        // The RAM array generated code works in, its first address and the offset of pa in it; false when the
+        // bus has the window closed. The array is taken once and used for the whole call: a debugger that starts
+        // to watch may close the window at any moment.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static bool InJitRam(ref CpuStateRiscV s, uint pa, out byte[] ram, out int offset)
+        private static bool InJitRam(ref CpuStateRiscV s, uint pa, out byte[] ram, out uint start, out int offset)
         {
             ram = null!;
+            start = 0;
             offset = 0;
             DirectMemoryWindow? window = s.DirectRam;
             if (window == null) return false;
             byte[]? data = window.Data;
-            uint at = pa - window.Start;
+            start = window.Start;
+            uint at = pa - start;
             if (data == null || at > (uint)(data.Length - 2)) return false;
             ram = data;
             offset = (int)at;
@@ -331,31 +342,31 @@ namespace RetroCore.CPU.RiscV
 
         // After a block of generated code ran `done` of maxSteps steps: calls the code for the PC it
         // left at, and the next, while each has code that runs something and budget is left, and
-        // returns the steps taken in all. Each further block is entered as ExecuteBlock would enter
-        // it: the fetch, PMP and RAM checks of CodeAddress, then the block lookup. What ExecuteBlock
+        // returns the steps taken in all. Each further block is entered as RunAhead would enter
+        // it: the fetch, PMP and RAM checks of CodeAddress, then the block lookup. What RunAhead
         // checks besides cannot have changed since its own checks: generated code changes no
         // privilege and no device, and of the CSRs only sstatus (an instruction that could change
         // anything else ends the block before it), so the pending and enabled interrupts are as
-        // they were (mip and mie are compared all the same), the hart is not stopped, and the
+        // they were (mip and mie are compared all the same), and the
         // device deadlines are still covered by maxSteps. An sstatus write that turned SIE on, and
         // so may have made a pending interrupt takeable, or changed the mode word, leaves its
-        // block with JitRecheck set, which stops this loop for ExecuteBlock to look again. The
-        // breakpoint checks are not armed (generated code is never entered while they are), and
-        // ExecuteBlock made the one check the first instruction needs.
+        // block with JitRecheck set, which stops this loop for RunAhead to look again. The
+        // hart is not stopped and nobody watches while JitStop is 0, and RunAhead made the one
+        // breakpoint check the first instruction needs.
         [MethodImpl(MethodImplOptions.NoInlining)]
         private int ChainJitBlocks(ref CpuStateRiscV s, ulong started, int done, int maxSteps, uint pending)
         {
             CSRFile csrs = s.Csrs;
             ulong last = started;
-            while (done < maxSteps && !BreakpointChecksArmed && s.JitRecheck == 0 && (csrs.Mip & csrs.Mie) == pending && s.stopMode == StopMode.NONE && StopMode == StopMode.NONE)
+            while (done < maxSteps && Volatile.Read(ref s.JitStop) == 0 && s.JitRecheck == 0 && (csrs.Mip & csrs.Mie) == pending && s.stopMode == StopMode.NONE)
             {
-                if (!CodeAddress(ref s, s.PC, out uint pa) || !InJitRam(ref s, pa, out byte[] ram, out int offset)) break;
+                if (!CodeAddress(ref s, s.PC, out uint pa) || !InJitRam(ref s, pa, out byte[] ram, out uint ramStart, out int offset)) break;
                 bool found = FindJitBlock(ref s, ram, offset);
                 CountJitReturn(ref s, last, s.PC, found, ram, offset);
                 if (!found) break;
                 if (s.JitExitSite != 0) PatchJitExit(ref s);
                 last = s.PC;
-                int ran = RunJitBlock(ref s, maxSteps - done, ram, offset);
+                int ran = RunJitBlock(ref s, maxSteps - done, ram, ramStart, offset);
                 if (ran == 0) break;
                 done += ran;
             }
@@ -384,7 +395,7 @@ namespace RetroCore.CPU.RiscV
         // fields. Before this, the first instruction after every jump into another page took the
         // single-step path to set them; measured 2026-11-01 on the first 2 billion instructions
         // of the Debian desktop boot with the JIT on, 31.6 million of the 135 million calls to
-        // ExecuteBlock. False, with nothing changed, when Fetch would walk or fault.
+        // RunAhead. False, with nothing changed, when Fetch would walk or fault.
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static bool RememberFetchPage(CSRFile csrs, ulong pc, byte priv)
         {
@@ -398,18 +409,18 @@ namespace RetroCore.CPU.RiscV
         }
 
         // One ExecuteOne, for the cases where no run is used. ExecuteOne is AggressiveInlining,
-        // so calling it straight from ExecuteBlock copies the whole single step (fetch, page
-        // walk, PMP, dispatch) into ExecuteBlock three times. Measured 2026-10-31 with the
+        // so calling it straight from RunAhead copies the whole single step (fetch, page
+        // walk, PMP, dispatch) into RunAhead three times. Measured 2026-10-31 with the
         // hardware counters on the first 2 billion instructions of the Debian desktop boot: the
-        // copies made ExecuteBlock 18,126 bytes with a 1,104-byte stack frame that its prologue
+        // copies made RunAhead 18,126 bytes with a 1,104-byte stack frame that its prologue
         // zeroed on every one of the 330 million run entries, a quarter of all the machine
-        // instructions ExecuteBlock ran. Kept out of line, the frame holds only what runs use.
+        // instructions RunAhead ran. Kept out of line, the frame holds only what runs use.
         [MethodImpl(MethodImplOptions.NoInlining)]
         private int StepOne() => ExecuteOne();
 
         // Decodes the run starting at pa into block, as ExecuteOne would decode each of its
         // instructions. It looks ahead without a bus access: what is found only saves the decoding,
-        // since ExecuteBlock fetches every instruction over the bus before it runs and compares.
+        // since RunAhead fetches every instruction over the bus before it runs and compares.
         // False when not even the first instruction lies wholly in this page: a 32-bit instruction
         // across a page end is fetched one parcel at a time by ExecuteOne, each parcel checked on
         // its own. Out of line for the same reason as StepOne: it runs on 0.13% of run entries.

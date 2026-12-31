@@ -2,10 +2,17 @@
 
 ## Unreleased
 
+### Changed: the generated code is an option of the CPU
+
+- The option `jit` sets `CpuOptions.Jit` of the CPU. Where the CPU cannot run generated code although it is asked for,
+  `RunsAs.Why` has one line that says so, and the host shows it.
+
 ### Changed: the SPARCstation LX and Classic do every memory access over the bus
 
 - Fetches, loads, stores, the table walks of the MMU and the IOMMU and the DMA of the SBus devices call the bus, watched
   or not. Table walks and DMA have a bus space of their own.
+- The caches, the memory and the MMU behind the bus take less host work. What the bus tells, the clocks and the results
+  are the same.
 
 ### Fixed: writing to memory from outside the program
 

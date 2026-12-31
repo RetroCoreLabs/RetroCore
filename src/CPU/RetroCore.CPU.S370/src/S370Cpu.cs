@@ -275,14 +275,20 @@ namespace RetroCore.CPU.S370
         /// <param name="storageSize">
         /// Installed main storage in bytes: a whole number of 2,048-byte blocks, at most 16 MB.
         /// </param>
+        /// <param name="options">
+        /// What is asked of the CPU, or null for <see cref="CpuOptions.Default"/>.
+        /// </param>
         /// <exception cref="ArgumentNullException">
         /// When <paramref name="bus"/> is null.
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException">
         /// When <paramref name="storageSize"/> is not a whole number of blocks in range.
         /// </exception>
-        public S370Cpu(SystemBusType bus, S370Model model, uint storageSize)
-            : this(bus, model, storageSize, S370CpuIdentity.Generic)
+        /// <exception cref="NotSupportedException">
+        /// The options ask for a way of counting clocks the CPU does not have.
+        /// </exception>
+        public S370Cpu(SystemBusType bus, S370Model model, uint storageSize, CpuOptions? options = null)
+            : this(bus, model, storageSize, S370CpuIdentity.Generic, options)
         {
         }
 
@@ -297,8 +303,10 @@ namespace RetroCore.CPU.S370
         /// <param name="identity">What STIDP stores.</param>
         /// <exception cref="ArgumentNullException">When <paramref name="bus"/> is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException">When <paramref name="storageSize"/> is not a whole number of blocks in range.</exception>
-        public S370Cpu(SystemBusType bus, S370Model model, uint storageSize, S370CpuIdentity identity)
-            : this(bus, S370ModelProfile.Resolve(model), storageSize, identity)
+        /// <param name="options">What is asked of the CPU, or null for <see cref="CpuOptions.Default"/>.</param>
+        /// <exception cref="NotSupportedException">The options ask for a way of counting clocks the CPU does not have.</exception>
+        public S370Cpu(SystemBusType bus, S370Model model, uint storageSize, S370CpuIdentity identity, CpuOptions? options = null)
+            : this(bus, S370ModelProfile.Resolve(model), storageSize, identity, options)
         {
         }
 
@@ -314,8 +322,10 @@ namespace RetroCore.CPU.S370
         /// <param name="identity">What STIDP stores.</param>
         /// <exception cref="ArgumentNullException">When <paramref name="bus"/> or <paramref name="profile"/> is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException">When <paramref name="storageSize"/> is not a whole number of blocks in range.</exception>
-        public S370Cpu(SystemBusType bus, S370ModelProfile profile, uint storageSize, S370CpuIdentity identity)
-            : base(bus ?? throw new ArgumentNullException(nameof(bus)))
+        /// <param name="options">What is asked of the CPU, or null for <see cref="CpuOptions.Default"/>.</param>
+        /// <exception cref="NotSupportedException">The options ask for a way of counting clocks the CPU does not have.</exception>
+        public S370Cpu(SystemBusType bus, S370ModelProfile profile, uint storageSize, S370CpuIdentity identity, CpuOptions? options = null)
+            : base(bus ?? throw new ArgumentNullException(nameof(bus)), CpuTimings.Fast, options)
         {
             Identity = identity;
             CheckStorageSize(storageSize);

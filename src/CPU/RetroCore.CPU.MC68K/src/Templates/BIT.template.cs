@@ -54,9 +54,7 @@
                 bitNum &= 31;
                 uint regVal = RegisterAccess.ReadD(ref cpu, eaReg);
                 cpu.NotZFlag = (int)(regVal & (1u << bitNum));
-#if CYCLE_ACCURATE
                 cpu.Cycles += isDynamic ? 6 : 10;
-#endif
             }
             else
             {
@@ -64,16 +62,12 @@
                 bitNum &= 7;
                 uint value = EAExecute.ReadEA(ref cpu, eaMode, eaReg, OperationSize.Byte);
                 cpu.NotZFlag = (int)(value & (1u << bitNum));
-#if CYCLE_ACCURATE
                 cpu.Cycles += isDynamic ? 4 : 8;
-#endif
 
                 // Immediate destination costs 2 extra cycles (bit test of immediate value)
                 if (eaMode == AddressingMode.Extended && eaReg == 4)
                 {
-#if CYCLE_ACCURATE
                     cpu.Cycles += 2;
-#endif
                 }
             }
         }
@@ -174,7 +168,6 @@
                 RegisterAccess.WriteD(ref cpu, eaReg, regVal, OperationSize.Long);
 
                 // Cycle costs: BCLR Dn is 10/14, BCHG/BSET Dn is 8/12
-#if CYCLE_ACCURATE
                 if (operation == BitOp.Clear)
                 {
                     cpu.Cycles += isDynamic ? 10 : 14;
@@ -183,7 +176,6 @@
                 {
                     cpu.Cycles += isDynamic ? 8 : 12;
                 }
-#endif
             }
             else
             {
@@ -208,9 +200,7 @@
                 // Write back to the same address
                 MemoryAccess.WriteByte(ref cpu, address, (byte)value);
 
-#if CYCLE_ACCURATE
                 cpu.Cycles += isDynamic ? 8 : 12;
-#endif
             }
         }
 

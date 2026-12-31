@@ -273,10 +273,8 @@
                         return;
                 }
 
-#if CYCLE_ACCURATE
                 // Rn→Rc: 68010=10 cycles, 68020+=12 cycles
                 cpu.Cycles += cpu.Is020Plus != 0 ? 12 : 10;
-#endif
             }
             else
             {
@@ -451,9 +449,7 @@
                     RegisterAccess.WriteA(ref cpu, regNum - 8, value);
                 }
 
-#if CYCLE_ACCURATE
                 // Rc→Rn: 68010=12 cycles, 68020+=6 cycles
                 cpu.Cycles += cpu.Is020Plus != 0 ? 6 : 12;
-#endif
             }
         }

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>RetroCore.NativeCode.Tests</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\RetroCore.NativeCode.csproj" />
+    <!-- The reference encoder X64Assembler is checked against, byte for byte; not in the package. -->
+    <PackageReference Include="Iced" />
+  </ItemGroup>
+</Project>

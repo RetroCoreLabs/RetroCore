@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [0.1.0] - Unreleased
 
 ### Added
+- A run starts with `CpuBase.PrepareToRun`, which checks the options of the CPU. A machine whose CPU was asked for accurate
+  timing and got no clock gives an error, not a machine that runs wrong.
 - `MachineHelpChapters` has the chapter `cards`, for machines with slots.
 - `IMultiCpuDebugMachine.HasBus` tells whether a processor that shares a bus with another one has it now.
 - `RunScheduledAhead` and `IScheduledCpuRunAhead` (2026-12-30): the shared run loop for a CPU that can run many

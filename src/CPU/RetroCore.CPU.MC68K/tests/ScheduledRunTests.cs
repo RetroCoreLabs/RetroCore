@@ -68,7 +68,6 @@ namespace RetroCore.CPU.MC68K.Tests
         [SetUp]
         public void SetUp()
         {
-            if (!MC68KCpu.CountsCycles) Assert.Ignore("Needs the build that counts cycles (-p:FastMode=false).");
             _machine = new ClockedMachine();
             _machine.Bus.WriteMemory32(0, 0x8000);
             _machine.Bus.WriteMemory32(4, 0x1000);

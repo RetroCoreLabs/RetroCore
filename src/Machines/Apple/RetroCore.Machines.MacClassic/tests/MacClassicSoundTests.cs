@@ -151,8 +151,7 @@ namespace RetroCore.Machines.MacClassic.Tests
         /// <summary>
         /// The beep's length: the ROM plays it for forty frames, about 0.66 s on the machine, waiting
         /// for each vertical blank by polling the VIA with a timeout. The 68000 core counts cycles, so
-        /// that wait takes as long as on the machine (0.70 s measured 2026-11-02). The fast core build
-        /// (-p:FastMode=true) counts one unit per instruction and cuts it to 0.36 s.
+        /// that wait takes as long as on the machine (0.70 s measured 2026-11-02).
         /// </summary>
         [Test]
         [Timeout(600_000)]
@@ -212,7 +211,7 @@ namespace RetroCore.Machines.MacClassic.Tests
             float[] slice = new float[8_192];
             Array.Copy(all, Math.Min(middle, all.Length - slice.Length), slice, 0, slice.Length);
             hz = FundamentalHz(slice, 44_100);
-            TestContext.Out.WriteLine($"beep: peak {peak:F3}, from {firstLoud / 44_100.0:F3} s to {lastLoud / 44_100.0:F3} s ({seconds:F2} s), pitch {hz:F1} Hz (601.5 expected); CPU core counts cycles={RetroCore.CPU.MC68K.MC68KCpu.CountsCycles}");
+            TestContext.Out.WriteLine($"beep: peak {peak:F3}, from {firstLoud / 44_100.0:F3} s to {lastLoud / 44_100.0:F3} s ({seconds:F2} s), pitch {hz:F1} Hz (601.5 expected)");
         }
 
         // A ROM of the given size whose reset vector points at a branch-to-self in the ROM.

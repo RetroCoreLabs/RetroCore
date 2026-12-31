@@ -102,6 +102,9 @@ namespace RetroCore.SystemBus
         private readonly object _windowLock = new object();
         private DirectMemoryWindow[] _windows = Array.Empty<DirectMemoryWindow>();
         private MemoryAccessedHandler? _memoryAccessed;
+        private readonly List<string> _chipsOnBus = new List<string>();
+        // The chip that has the bus for the access going on, 0 for the processor.
+        private int _accessingChip;
 
         // What answers each address, found before, so the overlays and ranges are not searched for each access. There is
         // one table for each setting of the overlays, so a machine that switches banks finds its tables again.
@@ -465,8 +468,8 @@ namespace RetroCore.SystemBus
             // override ROM overlays AND base RAM in its active window.
             if (_memoryIntercept != null && _memoryIntercept.TryReadMemory(address, out byte interceptValue))
             {
-                if (report) _memoryStreamer?.RecordMemoryAccess(address, interceptValue, MemoryAccessType.Read);
-                _memoryAccessed?.Invoke(address, 0, interceptValue, isWrite: false, "intercept", MemoryAccessType.Read);
+                if (report) Record(address, interceptValue, MemoryAccessType.Read);
+                _memoryAccessed?.Invoke(address, 0, interceptValue, isWrite: false, "intercept", TypeOf(MemoryAccessType.Read));
                 return interceptValue;
             }
 
@@ -474,8 +477,8 @@ namespace RetroCore.SystemBus
             MemoryArea area = AreaAt(address);
             byte[]? data = area.ReadData;
             byte value = data != null ? data[(address - area.ReadBase) & area.ReadMask] : ReadDevice(address);
-            if (report) _memoryStreamer?.RecordMemoryAccess(address, value, MemoryAccessType.Read);
-            _memoryAccessed?.Invoke(address, 0, value, isWrite: false, data != null ? area.ReadBy : "mapper", MemoryAccessType.Read);
+            if (report) Record(address, value, MemoryAccessType.Read);
+            _memoryAccessed?.Invoke(address, 0, value, isWrite: false, data != null ? area.ReadBy : "mapper", TypeOf(MemoryAccessType.Read));
             return value;
         }
 
@@ -492,6 +495,121 @@ namespace RetroCore.SystemBus
             _unmappedHandler?.Invoke(address, 0, isRead: true);
             return _unmappedDefault;
         }
+
+        /// <inheritdoc/>
+        public IReadOnlyList<string> ChipsOnBus => _chipsOnBus;
+
+        /// <inheritdoc/>
+        public int AccessingChip => _accessingChip;
+
+        /// <summary>
+        /// Gives a chip that reads or writes memory by itself its number on the bus.
+        /// </summary>
+        /// <param name="name">
+        /// The name the bus window, the trace and the debugger show, without spaces.
+        /// </param>
+        /// <returns>
+        /// The number, 1 or more.
+        /// </returns>
+        public int AddChipOnBus(string name)
+        {
+            _chipsOnBus.Add(name);
+            return _chipsOnBus.Count;
+        }
+
+        /// <summary>
+        /// Reads a byte for a chip that has the bus and sees memory as the processor does, with the ROMs and I/O chips.
+        /// </summary>
+        /// <param name="address">
+        /// The address.
+        /// </param>
+        /// <param name="chip">
+        /// The number from <see cref="AddChipOnBus"/>.
+        /// </param>
+        /// <returns>
+        /// The byte.
+        /// </returns>
+        public byte ReadMemoryForChip(uint address, int chip)
+        {
+            _accessingChip = chip;
+            try
+            {
+                return ReadMemory(address);
+            }
+            finally
+            {
+                _accessingChip = 0;
+            }
+        }
+
+        /// <summary>
+        /// Writes a byte for a chip that has the bus and sees memory as the processor does.
+        /// </summary>
+        /// <param name="address">
+        /// The address.
+        /// </param>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
+        /// <param name="chip">
+        /// The number from <see cref="AddChipOnBus"/>.
+        /// </param>
+        public void WriteMemoryForChip(uint address, byte value, int chip)
+        {
+            _accessingChip = chip;
+            try
+            {
+                WriteMemory(address, value);
+            }
+            finally
+            {
+                _accessingChip = 0;
+            }
+        }
+
+        /// <summary>
+        /// Tells the recorder and the listeners of an access a chip made by itself. For a machine whose board finds the
+        /// byte for the chip, as with <see cref="ReadVideoMemory"/>; ask <see cref="IsWatched"/> first, so that it costs
+        /// nothing while nobody listens.
+        /// </summary>
+        /// <param name="address">
+        /// The address the chip puts on the bus.
+        /// </param>
+        /// <param name="value">
+        /// The byte.
+        /// </param>
+        /// <param name="isWrite">
+        /// True for a write.
+        /// </param>
+        /// <param name="chip">
+        /// The number from <see cref="AddChipOnBus"/>.
+        /// </param>
+        /// <param name="answeredBy">
+        /// What answers there, as in <see cref="MemoryAccessed"/>.
+        /// </param>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public void TellOfChipAccess(uint address, byte value, bool isWrite, int chip, string answeredBy)
+        {
+            MemoryAccessType type = isWrite ? MemoryAccessType.Write : MemoryAccessType.Read;
+            _accessingChip = chip;
+            try
+            {
+                Record(address, value, type);
+                _memoryAccessed?.Invoke(address, 0, value, isWrite, answeredBy, TypeOf(type));
+            }
+            finally
+            {
+                _accessingChip = 0;
+            }
+        }
+
+        private void Record(uint address, uint value, MemoryAccessType type)
+        {
+            if (_accessingChip == 0) _memoryStreamer?.RecordMemoryAccess(address, value, type);
+            else _memoryStreamer?.RecordChipAccess(address, value, type, MemoryAccessEvent.NoSpace, _accessingChip);
+        }
+
+        private MemoryAccessType TypeOf(MemoryAccessType type) => _accessingChip == 0 ? type : type | MemoryAccessType.DMA;
 
         /// <summary>
         /// Read a byte for a VIDEO / DMA fetch, BYPASSING the CPU's ROM overlays.
@@ -580,14 +698,14 @@ namespace RetroCore.SystemBus
         [MethodImpl(MethodImplOptions.NoInlining)]
         private void WriteObservedByte(uint address, byte value, bool report)
         {
-            if (report) _memoryStreamer?.RecordMemoryAccess(address, value, MemoryAccessType.Write);
+            if (report) Record(address, value, MemoryAccessType.Write);
 
             // Pre-overlay intercept (banked expansion). Returns true when it
             // consumes the write (base path suppressed); false to let the write
             // also reach the normal path (e.g. snooping a register a chip needs).
             if (_memoryIntercept != null && _memoryIntercept.TryWriteMemory(address, value))
             {
-                _memoryAccessed?.Invoke(address, 0, value, isWrite: true, "intercept", MemoryAccessType.Write);
+                _memoryAccessed?.Invoke(address, 0, value, isWrite: true, "intercept", TypeOf(MemoryAccessType.Write));
                 return;
             }
 
@@ -597,7 +715,7 @@ namespace RetroCore.SystemBus
             if (data != null)
             {
                 data[(address - area.WriteBase) & area.WriteMask] = value;
-                _memoryAccessed?.Invoke(address, 0, value, isWrite: true, area.WriteBy, MemoryAccessType.Write);
+                _memoryAccessed?.Invoke(address, 0, value, isWrite: true, area.WriteBy, TypeOf(MemoryAccessType.Write));
             }
             else if (area.IsForDevices) WriteDevice(address, value);
             else WriteBySearch(address, value);
@@ -617,7 +735,7 @@ namespace RetroCore.SystemBus
                         if (!overlay.ReadOnly)
                         {
                             overlay.Data[address - overlay.StartAddress] = value;
-                            _memoryAccessed?.Invoke(address, 0, value, isWrite: true, "overlay", MemoryAccessType.Write);
+                            _memoryAccessed?.Invoke(address, 0, value, isWrite: true, "overlay", TypeOf(MemoryAccessType.Write));
                             return;
                         }
                         if (overlay.DisableOnWrite)
@@ -630,7 +748,7 @@ namespace RetroCore.SystemBus
                         }
                         if (overlay.DropsWrites)
                         {
-                            _memoryAccessed?.Invoke(address, 0, value, isWrite: true, "overlay", MemoryAccessType.Write);
+                            _memoryAccessed?.Invoke(address, 0, value, isWrite: true, "overlay", TypeOf(MemoryAccessType.Write));
                             return;
                         }
                         // ROM overlay: writes fall through to the underlying device (silicon decodes ROM for reads only).
@@ -655,7 +773,7 @@ namespace RetroCore.SystemBus
                         continue;
                     }
                     range.Write(address, value);
-                    _memoryAccessed?.Invoke(address, 0, value, isWrite: true, "ram", MemoryAccessType.Write);
+                    _memoryAccessed?.Invoke(address, 0, value, isWrite: true, "ram", TypeOf(MemoryAccessType.Write));
                     return;
                 }
             }
@@ -666,7 +784,7 @@ namespace RetroCore.SystemBus
                 // the slow-path bus-error handler. Still surfaces as an
                 // attempted write to the watchpoint manager so the IDE can
                 // see ROM-write-attempted events.
-                _memoryAccessed?.Invoke(address, 0, value, isWrite: true, "rom-dropped", MemoryAccessType.Write);
+                _memoryAccessed?.Invoke(address, 0, value, isWrite: true, "rom-dropped", TypeOf(MemoryAccessType.Write));
                 return;
             }
 
@@ -684,7 +802,7 @@ namespace RetroCore.SystemBus
                 // null) the write is silently dropped (bus-float).
                 _unmappedHandler?.Invoke(address, 0, isRead: false);
             }
-            _memoryAccessed?.Invoke(address, 0, value, isWrite: true, "mapper", MemoryAccessType.Write);
+            _memoryAccessed?.Invoke(address, 0, value, isWrite: true, "mapper", TypeOf(MemoryAccessType.Write));
         }
 
         /// <inheritdoc/>
@@ -2031,7 +2149,7 @@ namespace RetroCore.SystemBus
                     if (same) present = true;
                     if (!same && range.EndAddress >= window.Start && range.StartAddress <= window.End) open = false;
                 }
-                window.Data = open && present ? window.Range : null;
+                window.SetData(open && present ? window.Range : null);
             }
         }
     }

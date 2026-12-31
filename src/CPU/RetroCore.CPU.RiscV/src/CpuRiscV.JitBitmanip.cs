@@ -13,8 +13,8 @@
 //
 
 using System.Runtime.Intrinsics.X86;
-using RetroCore.CPU.Jit;
-using static RetroCore.CPU.Jit.X64Registers;
+using RetroCore.NativeCode;
+using static RetroCore.NativeCode.X64Registers;
 
 namespace RetroCore.CPU.RiscV
 {

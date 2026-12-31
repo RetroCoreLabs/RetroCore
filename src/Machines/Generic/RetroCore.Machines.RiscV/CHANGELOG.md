@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `--jit=true` on a computer that cannot run generated code: the machine runs without it and one line says so. Before,
+  the start failed with an error.
 - The VirtIO devices read and write RAM over the bus, so the activity window, the trace and data breakpoints see them.
 - The machines without a disk of their own (bare metal, FreeRTOS, NuttX, xv6 and the two Linux ones)
   declare the folder `Media/HardDisks` for the disk `vda`, so it is made and the disk picker opens it.

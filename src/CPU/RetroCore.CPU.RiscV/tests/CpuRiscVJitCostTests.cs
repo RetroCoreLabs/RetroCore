@@ -83,10 +83,10 @@ public class CpuRiscVJitCostTests
         for (int i = 0; i < Instructions; i++) Put(ram, (uint)i * 4, words[i % words.Length]);
         Put(ram, Instructions * 4, 0x0000006Fu | Jump(-Instructions * 4));
         hart.State.PC = 0;
-        for (int i = 0; i < Times; i++) hart.ExecuteBlock(1000);   // warm up: long enough for the runtime to finish optimising it
+        for (int i = 0; i < Times; i++) hart.RunAhead(1000);   // warm up: long enough for the runtime to finish optimising it
         Stopwatch clock = Stopwatch.StartNew();
         long steps = 0;
-        for (int i = 0; i < Times; i++) steps += hart.ExecuteBlock(1000);
+        for (int i = 0; i < Times; i++) steps += hart.RunAhead(1000);
         clock.Stop();
         double decoded = clock.Elapsed.TotalMilliseconds * 1e6 / steps;
 

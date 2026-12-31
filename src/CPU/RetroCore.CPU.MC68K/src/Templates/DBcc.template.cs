@@ -35,9 +35,7 @@
             {
                 // Condition TRUE: skip displacement word, no decrement
                 cpu.PC += 2;
-#if CYCLE_ACCURATE
                 cpu.Cycles += 12;
-#endif
                 return;
             }
 
@@ -55,17 +53,13 @@
                 short disp16 = (short)MemoryAccess.FetchWord(ref cpu);
                 // Displacement is relative to the extension word address (PC - 2)
                 cpu.PC = (uint)((int)cpu.PC - 2 + disp16);
-#if CYCLE_ACCURATE
                 cpu.Cycles += 10;
-#endif
             }
             else
             {
                 // Counter expired: skip displacement, fall through
                 cpu.InstructionDetail = 1;
                 cpu.PC += 2;
-#if CYCLE_ACCURATE
                 cpu.Cycles += 14;
-#endif
             }
         }

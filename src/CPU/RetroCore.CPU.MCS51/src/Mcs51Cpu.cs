@@ -132,14 +132,20 @@ namespace RetroCore.CPU.MCS51
         /// <param name="variant">
         /// The family member. Defaults to the 8051.
         /// </param>
+        /// <param name="options">
+        /// What is asked of the CPU, or null for <see cref="CpuOptions.Default"/>.
+        /// </param>
         /// <exception cref="ArgumentNullException">
         /// When <paramref name="bus"/> is null.
         /// </exception>
         /// <exception cref="ArgumentException">
         /// When the bus has fewer than two memory spaces.
         /// </exception>
-        public Mcs51Cpu(SystemBusType bus, Mcs51Variant variant = Mcs51Variant.I8051)
-            : base(bus ?? throw new ArgumentNullException(nameof(bus)))
+        /// <exception cref="NotSupportedException">
+        /// The options ask for a way of counting clocks the CPU does not have.
+        /// </exception>
+        public Mcs51Cpu(SystemBusType bus, Mcs51Variant variant = Mcs51Variant.I8051, CpuOptions? options = null)
+            : base(bus ?? throw new ArgumentNullException(nameof(bus)), CpuTimings.Normal, options)
         {
             if (bus.MemorySpaces == null || bus.MemorySpaces.Count < 2)
             {

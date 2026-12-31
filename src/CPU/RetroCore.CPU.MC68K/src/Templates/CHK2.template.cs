@@ -68,9 +68,7 @@
                 return;
             }
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 18;
-#endif
         }
 
         [Opcode(Mask = 0xFFC0, Match = 0x02C0, Mnemonic = "CHK2", Cpu = CpuLevel.M68020, BaseCycles = 18,
@@ -114,9 +112,7 @@
                 return;
             }
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 18;
-#endif
         }
 
         [Opcode(Mask = 0xFFC0, Match = 0x04C0, Mnemonic = "CHK2", Cpu = CpuLevel.M68020, BaseCycles = 18,
@@ -160,7 +156,5 @@
                 return;
             }
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 18;
-#endif
         }

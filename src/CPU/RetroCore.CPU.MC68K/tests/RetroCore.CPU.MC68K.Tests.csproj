@@ -2,13 +2,9 @@
   <PropertyGroup>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>RetroCore.CPU.MC68K.Tests</RootNamespace>
-    <FastMode Condition="'$(FastMode)' == ''">true</FastMode>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(FastMode)' != 'true'">
-    <!-- Cycle-accurate mode: enable cycle validation in tests -->
-    <DefineConstants>$(DefineConstants);CYCLE_ACCURATE</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\..\..\eng\test-helpers\CpuOptionsCheck.cs" Link="Helpers\CpuOptionsCheck.cs" />
     <Compile Include="..\..\..\eng\test-helpers\LogicalDataBreakpointCheck.cs" Link="Helpers\LogicalDataBreakpointCheck.cs" />
     <Compile Include="..\..\..\eng\test-helpers\AccessLoop.cs" Link="Helpers\AccessLoop.cs" />
     <Compile Include="..\..\..\eng\test-helpers\DataBreakpointFormsCheck.cs" Link="Helpers\DataBreakpointFormsCheck.cs" />

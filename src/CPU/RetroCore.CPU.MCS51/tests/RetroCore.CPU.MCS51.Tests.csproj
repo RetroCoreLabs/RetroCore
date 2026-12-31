@@ -3,6 +3,7 @@
     <RootNamespace>RetroCore.CPU.MCS51.Tests</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\..\..\eng\test-helpers\CpuOptionsCheck.cs" Link="Helpers\CpuOptionsCheck.cs" />
     <ProjectReference Include="..\src\RetroCore.CPU.MCS51.csproj" />
     <!-- The DAP tests run the CPU inside a small test machine with the DAP server attached. -->
     <ProjectReference Include="..\..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />

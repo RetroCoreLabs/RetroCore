@@ -84,11 +84,15 @@ namespace RetroCore.CPU.RiscV
         /// <param name="level">
         /// The preset; it stands for a set of <see cref="IsaExtensions"/>.
         /// </param>
+        /// <param name="options">
+        /// What is asked of the CPU, or null for <see cref="CpuOptions.Default"/>.
+        /// </param>
         /// <exception cref="System.NotSupportedException">
-        /// The preset names an extension that is not implemented yet.
+        /// The preset names an extension that is not implemented yet, or the options ask for a way of counting clocks the CPU
+        /// does not have.
         /// </exception>
-        public CpuRiscV(ISystemBus bus, CpuLevel level = CpuLevel.RV32I_MAFD_None)
-            : this(bus, level.ToXlen(), level.ToExtensions())
+        public CpuRiscV(ISystemBus bus, CpuLevel level = CpuLevel.RV32I_MAFD_None, CpuOptions? options = null)
+            : this(bus, level.ToXlen(), level.ToExtensions(), options)
         {
             _level = level;
         }
@@ -102,11 +106,15 @@ namespace RetroCore.CPU.RiscV
         /// <param name="extensions">
         /// The extensions on top of I and Zicsr, which are always present.
         /// </param>
+        /// <param name="options">
+        /// What is asked of the CPU, or null for <see cref="CpuOptions.Default"/>.
+        /// </param>
         /// <exception cref="System.NotSupportedException">
-        /// <paramref name="extensions"/> holds a flag outside <see cref="IsaExtensions.Implemented"/>.
+        /// <paramref name="extensions"/> holds a flag outside <see cref="IsaExtensions.Implemented"/>, or the options ask for a
+        /// way of counting clocks the CPU does not have.
         /// </exception>
-        public CpuRiscV(ISystemBus bus, IsaExtensions extensions)
-            : this(bus, Xlen.Rv32, extensions)
+        public CpuRiscV(ISystemBus bus, IsaExtensions extensions, CpuOptions? options = null)
+            : this(bus, Xlen.Rv32, extensions, options)
         {
         }
 
@@ -122,8 +130,12 @@ namespace RetroCore.CPU.RiscV
         /// <param name="extensions">
         /// The extensions on top of I and Zicsr, which are always present.
         /// </param>
+        /// <param name="options">
+        /// What is asked of the CPU, or null for <see cref="CpuOptions.Default"/>.
+        /// </param>
         /// <exception cref="System.NotSupportedException">
-        /// <paramref name="extensions"/> holds a flag outside <see cref="IsaExtensions.Implemented"/>.
+        /// <paramref name="extensions"/> holds a flag outside <see cref="IsaExtensions.Implemented"/>, or the options ask for a
+        /// way of counting clocks the CPU does not have.
         /// </exception>
         /// <exception cref="System.ArgumentOutOfRangeException">
         /// <paramref name="xlen"/> is not exactly one width.
@@ -131,8 +143,8 @@ namespace RetroCore.CPU.RiscV
         /// <exception cref="System.ArgumentException">
         /// <paramref name="extensions"/> holds D without F, or Sstc without S.
         /// </exception>
-        public CpuRiscV(ISystemBus bus, Xlen xlen, IsaExtensions extensions)
-            : base(bus)
+        public CpuRiscV(ISystemBus bus, Xlen xlen, IsaExtensions extensions, CpuOptions? options = null)
+            : base(bus, CpuTimings.Fast, options)
         {
             _systemBus = bus as RetroCore.SystemBus.SystemBus;
             IsaExtensions missing = extensions & ~IsaExtensions.Implemented;
@@ -165,6 +177,7 @@ namespace RetroCore.CPU.RiscV
             ApplyMisaExtensions();
 
             _disasm = new CpuRiscVDisassembler(this);
+            SwitchJit();
         }
 
         /// <summary>
@@ -234,9 +247,11 @@ namespace RetroCore.CPU.RiscV
             get => _directRam;
             set
             {
+                if (_directRam != null) _directRam.Changed -= UpdateJitStop;
                 _directRam = value;
                 if (value != null)
                 {
+                    value.Changed += UpdateJitStop;
                     _ramStart = value.Start;
                     _ramLength = value.End - value.Start + 1;
                 }
@@ -246,7 +261,7 @@ namespace RetroCore.CPU.RiscV
 
         /// <summary>
         /// Tells the hart which addresses are plain RAM. An access there reaches no device, so a run of decoded
-        /// instructions (<see cref="ExecuteBlock"/>) may start there and go on after it. Kept across resets.
+        /// instructions (<see cref="RunAhead"/>) may start there and go on after it. Kept across resets.
         /// </summary>
         /// <param name="start">
         /// The first address.
@@ -328,7 +343,6 @@ namespace RetroCore.CPU.RiscV
             _regs.ResetRegs();
             _regs.State.MemoryAt = _memoryAt;
             ConnectMemory();
-            _regs.State.JitStop = StopMode != StopMode.NONE ? (byte)1 : (byte)0;
             // ResetRegs made a new CSR file, so a new translation cache: the JIT's page tables are
             // hooked onto it again, or a fence would no longer empty them, and the hart again
             // notes its loads and stores in them. Their entries were made under the state before
@@ -344,7 +358,7 @@ namespace RetroCore.CPU.RiscV
 
         /// <summary>
         /// Stops the CPU for the debugger, as <see cref="CpuBase.EnterStopMode"/> does, and tells
-        /// generated code to make no jump into another block (<see cref="CpuStateRiscV.JitStop"/>).
+        /// generated code to leave (<see cref="CpuStateRiscV.JitStop"/>).
         /// </summary>
         /// <param name="mode">The stop mode.</param>
         /// <param name="reason">Why, for the debugger.</param>
@@ -352,17 +366,17 @@ namespace RetroCore.CPU.RiscV
         public override void EnterStopMode(StopMode mode, string reason, uint faultingPc = 0)
         {
             base.EnterStopMode(mode, reason, faultingPc);
-            _regs.State.JitStop = StopMode != StopMode.NONE ? (byte)1 : (byte)0;
+            UpdateJitStop();
         }
 
         /// <summary>
         /// Lets the CPU run again, as <see cref="CpuBase.ClearStopMode"/> does, and lets generated
-        /// code jump into other blocks again.
+        /// code run again.
         /// </summary>
         public override void ClearStopMode()
         {
             base.ClearStopMode();
-            _regs.State.JitStop = StopMode != StopMode.NONE ? (byte)1 : (byte)0;
+            UpdateJitStop();
         }
 
         /// <summary>

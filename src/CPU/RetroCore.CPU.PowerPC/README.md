@@ -17,8 +17,15 @@ dotnet add package RetroCore.CPU.PowerPC
 ```csharp
 using RetroCore.CPU.PowerPC;
 
-// Usage examples to be added.
-// See the API reference (linked at the top) for the full type surface.
+using RetroCore.CPU.Base;
+
+PowerPCCpu cpu = new PowerPCCpu(bus, CpuLevel.G3_750);
+cpu.Reset();
+int cycles = cpu.ExecuteOne();
+
+// The options are the same for every CPU. This one has no JIT, so it runs without and says so.
+cpu.Use(new CpuOptions { Jit = CpuJit.On });
+Console.WriteLine(cpu.RunsAs.Why);
 ```
 
 ## License

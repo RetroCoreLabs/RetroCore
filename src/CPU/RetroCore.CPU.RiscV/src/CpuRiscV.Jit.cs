@@ -7,7 +7,9 @@
 
 using System;
 using System.Runtime.CompilerServices;
-using RetroCore.CPU.Jit;
+using System.Threading;
+using RetroCore.CPU.Base;
+using RetroCore.NativeCode;
 
 namespace RetroCore.CPU.RiscV
 {
@@ -33,6 +35,12 @@ namespace RetroCore.CPU.RiscV
         private ulong _jitSiteContext;
         private long _jitSiteClears;
         private bool _jitOn;
+        // One line that tells why the JIT is off although it is wanted, or null.
+        private string? _whyNoJit;
+        private readonly object _jitStopLock = new object();
+        // The bits of JitStop.
+        private const int JitStopped = 1;       // the debugger or an error has stopped the CPU
+        private const int JitWatched = 2;       // somebody watches the instructions, the data or the bus
         // JitReturns, JitMemoryExits.
         private readonly long[] _jitReturns = new long[6];
         private readonly long[] _jitMemoryExits = new long[3];
@@ -83,17 +91,17 @@ namespace RetroCore.CPU.RiscV
         private const uint JitContextBits = CSRFile.MSTATUS_SUM | CSRFile.MSTATUS_MXR | CSRFile.MSTATUS_MPRV | CSRFile.MSTATUS_MPP | CSRFile.MSTATUS_FS;
 
         /// <summary>
-        /// Whether <see cref="ExecuteBlock"/> calls generated code (the JIT plan, steps J4 and J5).
+        /// What the JIT does now.
         /// </summary>
         /// <remarks>
         /// <para>
-        /// Off by default. A block is translated from the RV64I and M instructions, their C forms,
+        /// <see cref="CpuJit.Automatic"/> means off. A block is translated from the RV64I and M instructions, their C forms,
         /// the branches and jumps, and the integer loads and stores, through direct branches inside
         /// its 4 KiB page. Loads and stores go straight to the RAM array through the inline page
         /// tables (<see cref="JitMemoryTables"/>), a misaligned one too when it lies inside one
         /// page; a page not in them, or an access that runs into the next page, leaves the block
         /// before that instruction. A block ends before
-        /// any other instruction, which <see cref="ExecuteBlock"/> then runs as with the JIT off.
+        /// any other instruction, which <see cref="RunAhead"/> then runs as with the JIT off.
         /// Guest registers stay in the state struct. An RV32 hart gets the same translation with
         /// 32-bit results, addresses and PCs, as its own instruction handlers make them, Zbb
         /// included, with RV32's encodings.
@@ -106,45 +114,79 @@ namespace RetroCore.CPU.RiscV
         /// </para>
         /// <para>
         /// A block is entered only where a decoded run may be used (the same fetch, PMP and RAM
-        /// checks), after the breakpoint check and after any interrupt is taken, and never while the
-        /// debugger's breakpoint checks are armed.
+        /// checks), after the breakpoint check and after any interrupt is taken, and never while somebody
+        /// watches: a breakpoint, a register watch, a trace, a client that wants the list of the last
+        /// instructions, a data breakpoint, or a listener on the bus. When one of them comes while a block runs,
+        /// the block is left at its end or at the next turn of a loop in it.
         /// </para>
         /// </remarks>
-        /// <exception cref="PlatformNotSupportedException">
-        /// Switched on where generated code cannot run (<see cref="ExecutableMemory.IsSupported"/>
-        /// is false).
-        /// </exception>
-        public bool JitEnabled
+        protected override CpuJitState JitState
         {
-            get => _jitOn;
-            set
+            get
             {
-                if (value == _jitOn) return;
-                if (value)
-                {
-                    if (!ExecutableMemory.IsSupported) throw new PlatformNotSupportedException("the RISC-V JIT runs only on x86-64 Windows and Linux");
-                    _jitBlocks = new JitBlockCache(JitSlots, JitGuestBytes, JitWays) { Threshold = _jitThreshold };
-                    _jitCode = new ExecutableMemory(JitCodeBytes);
-                    _jitMemory = new JitMemoryTables();
-                    _jitAssembler = new X64Assembler();
-                    ref CpuStateRiscV s = ref _regs.State;
-                    s.JitMemory = _jitMemory;
-                    s.Csrs.Tlb.Jit = _jitMemory;
-                }
-                else
-                {
-                    // The code names the tables' addresses, so both go together.
-                    ref CpuStateRiscV s = ref _regs.State;
-                    s.JitMemory = null;
-                    s.Csrs.Tlb.Jit = null;
-                    _jitMemory?.Dispose();
-                    _jitMemory = null;
-                    _jitCode?.Dispose();
-                    _jitCode = null;
-                    _jitBlocks = null;
-                    _jitAssembler = null;
-                }
-                _jitOn = value;
+                if (!_jitOn) return CpuJitState.Off;
+                return (Volatile.Read(ref _regs.State.JitStop) & JitWatched) != 0 ? CpuJitState.Waiting : CpuJitState.On;
+            }
+        }
+
+        /// <inheritdoc/>
+        protected override string WhyNoJit => _whyNoJit ?? base.WhyNoJit;
+
+        /// <inheritdoc/>
+        protected override void OnOptionsChanged() => SwitchJit();
+
+        // Makes the JIT as Options say. Where there is no memory for the code, _whyNoJit keeps the reason.
+        private void SwitchJit()
+        {
+            bool on = IsJitWanted;
+            _whyNoJit = null;
+            if (on && !_jitOn)
+            {
+                ExecutableMemory? code = RetroCore.NativeCode.CodeMemory.TryCreate("RISC-V", JitCodeBytes, CodeMemory, out _whyNoJit);
+                if (code == null) return;
+                _jitBlocks = new JitBlockCache(JitSlots, JitGuestBytes, JitWays) { Threshold = _jitThreshold };
+                _jitCode = code;
+                _jitMemory = new JitMemoryTables();
+                _jitAssembler = new X64Assembler();
+                ref CpuStateRiscV s = ref _regs.State;
+                s.JitMemory = _jitMemory;
+                s.Csrs.Tlb.Jit = _jitMemory;
+            }
+            else if (!on && _jitOn)
+            {
+                // The code names the tables' addresses, so both go together.
+                ref CpuStateRiscV s = ref _regs.State;
+                s.JitMemory = null;
+                s.Csrs.Tlb.Jit = null;
+                _jitMemory?.Dispose();
+                _jitMemory = null;
+                _jitCode?.Dispose();
+                _jitCode = null;
+                _jitBlocks = null;
+                _jitAssembler = null;
+            }
+            _jitOn = on;
+        }
+
+        /// <summary>
+        /// What makes the memory for generated code; null for the usual way. A test puts one here that refuses.
+        /// </summary>
+        internal CodeMemoryMaker? CodeMemory;
+
+        /// <inheritdoc/>
+        protected override void WatchersChanged() => UpdateJitStop();
+
+        // Works out JitStop. Called after each change of what it depends on, by the thread that made the change.
+        // The lock keeps two callers from leaving the older answer behind.
+        private void UpdateJitStop()
+        {
+            // The base class calls this from its constructor, when there are no registers yet.
+            if (_regs == null) return;
+            lock (_jitStopLock)
+            {
+                int stop = StopMode != StopMode.NONE ? JitStopped : 0;
+                if (IsObserved || _dataWatch != null || (_directRam != null && _directRam.Data == null)) stop |= JitWatched;
+                Volatile.Write(ref _regs.State.JitStop, (byte)stop);
             }
         }
 
@@ -314,12 +356,12 @@ namespace RetroCore.CPU.RiscV
         /// </summary>
         public (long Blocks, long Entries) JitCountsLost => _jitBlocks == null ? (0, 0) : (_jitBlocks.CountsLost, _jitBlocks.EntriesLost);
 
-        // Called by ExecuteBlock, when the JIT is on, before the decoded run is looked up, with the
+        // Called by RunAhead, when the JIT is on, before the decoded run is looked up, with the
         // code at PC in ram at offset (CodeAddress found it, so fetching there is allowed). Finds
         // or starts the block for PC under the hart's mode; a block whose guest bytes are not the
         // bytes at PC now is started over. Makes the code once the start is hot. True when the
         // block now has code that translates at least one instruction, for RunJitBlock to call.
-        // Changes nothing the guest can see. Out of line, so ExecuteBlock stays small when the JIT
+        // Changes nothing the guest can see. Out of line, so RunAhead stays small when the JIT
         // is off.
         //
         // The address space (satp) is not part of the key, so every address space shares the
@@ -327,7 +369,7 @@ namespace RetroCore.CPU.RiscV
         // in a block depends on satp: its code depends on the virtual PC, its guest bytes and the
         // mode word; the bytes are compared with the RAM the PC translates to now, here and in
         // every chain entry (at the page's host address the hart's own fetch translation found);
-        // the fetch, PMP and RAM checks are ExecuteBlock's, on every entry; and loads and stores
+        // the fetch, PMP and RAM checks are RunAhead's, on every entry; and loads and stores
         // look their page up at run time in tables emptied when satp changes (JitMemoryTables).
         // Two address spaces with different code at one virtual PC get a block each in the PC's
         // set, told apart by their bytes (JitBlockCache.Lookup), as long as the set has room
@@ -401,14 +443,14 @@ namespace RetroCore.CPU.RiscV
             if ((word & 0x7Fu) == 0x73u) _jitUntranslatedSystem[(int)(((word >> 12) & 7u) * 4096u + (word >> 20))]++;
         }
 
-        // Calls the code FindJitBlock just found for PC, after ExecuteBlock's breakpoint and
-        // interrupt checks (neither changed PC, the mode or the address space, or ExecuteBlock
+        // Calls the code FindJitBlock just found for PC, after RunAhead's breakpoint and
+        // interrupt checks (neither changed PC, the mode or the address space, or RunAhead
         // has returned), and counts what it ran exactly as the decoded run counts each
         // instruction it runs: minstret, mcycle and the two instruction and cycle totals. ram is
-        // the array the code was found in, offset where PC's code is in it. Returns the
+        // the array the code was found in, ramStart its first address, offset where PC's code is in it. Returns the
         // instructions run, 0 when none (the caller then runs the decoded run).
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private unsafe int RunJitBlock(ref CpuStateRiscV s, int maxSteps, byte[] ram, int offset)
+        private unsafe int RunJitBlock(ref CpuStateRiscV s, int maxSteps, byte[] ram, uint ramStart, int offset)
         {
             ulong pc = s.PC;
             ref JitBlock block = ref _jitBlocks!.Slot(pc);
@@ -422,9 +464,9 @@ namespace RetroCore.CPU.RiscV
             // The page tables must match the hart as it is now (an entry made under another
             // privilege or address space would send an access to the wrong place), and the RAM
             // array the RAM offsets in them are counted from is pinned for the call. ram is the
-            // window's array CodeAddress found, the one the tables are kept for.
+            // window's array InJitRam found, the one the tables are kept for.
             JitMemoryTables tables = _jitMemory!;
-            tables.Current(ref s);
+            tables.Current(ref s, ram, ramStart);
             // The page PC is in, for the chain entries of the blocks this one may jump into in this
             // page: its host address when the whole page is in the array, else 0, which makes every
             // chain entry leave. The checks made before this call answer for the whole page, so it
@@ -437,7 +479,7 @@ namespace RetroCore.CPU.RiscV
             fixed (byte* ramBase = ram)
             {
                 s.JitRamBase = (nint)ramBase;
-                s.JitRamStart = s.DirectRam!.Start;
+                s.JitRamStart = ramStart;
                 s.JitPage = whole ? (nint)(ramBase + page) : 0;
                 s.JitStatus = s.Csrs.MstatusAddress;
                 s.JitExitSite = 0;

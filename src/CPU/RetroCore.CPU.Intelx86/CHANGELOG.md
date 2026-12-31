@@ -4,6 +4,11 @@ All notable changes to this package will be documented in this file.
 
 ## [Unreleased]
 
+### Added — options in the constructor
+
+The constructor takes `CpuOptions` as its last parameter, as every CPU does. Every instruction counts one clock (`Fast`), and
+there is no JIT.
+
 ### Changed — every access goes over the bus (2026-12-31)
 
 `AttachPagedMemoryWindow` is gone: fetches, loads and stores call the bus, watched or not. The 486 reads the 16-byte

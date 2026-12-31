@@ -226,9 +226,17 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// The same for the reads the chip makes in the CPU's half of a cycle, when the machine shows
         /// other memory then; <see langword="null"/> when it does not.
         /// </param>
-        public void SetMemoryFetcher(VicMemoryFetch fetcher, VicMemoryFetch? secondHalf = null)
+        /// <param name="look">
+        /// Reads the same as <paramref name="fetcher"/> without being an access of the chip, for a machine that tells its
+        /// bus of each access; <see langword="null"/> when there is no difference.
+        /// </param>
+        /// <param name="lookInSecondHalf">
+        /// The same for <paramref name="secondHalf"/>.
+        /// </param>
+        public void SetMemoryFetcher(VicMemoryFetch fetcher, VicMemoryFetch? secondHalf = null, VicMemoryFetch? look = null,
+            VicMemoryFetch? lookInSecondHalf = null)
         {
-            state.mem.SetMemoryFetcher(fetcher, secondHalf);
+            state.mem.SetMemoryFetcher(fetcher, secondHalf, look, lookInSecondHalf);
         }
 
         /// <summary>

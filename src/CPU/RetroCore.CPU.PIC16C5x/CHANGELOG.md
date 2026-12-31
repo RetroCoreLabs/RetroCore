@@ -5,6 +5,8 @@ All notable changes to this package are documented here.
 ## [Unreleased]
 
 ### Added
+- The constructor takes `CpuOptions` as its last parameter, as every CPU does. The CPU counts its clocks from a table (`Normal`) and
+  has no JIT.
 - Initial PIC16C5x-family CPU core, modelled cycle-for-cycle on the reference
   PIC16C5x core.
 - Model-parameterized core (`Pic16C5xVariant`) covering GI PIC1650 / **PIC1654S** /

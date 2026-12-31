@@ -32,7 +32,5 @@
             cpu.VFlag = FlagHelpers.VFLAG_CLEAR;
             cpu.CFlag = FlagHelpers.CFLAG_CLEAR;
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 4;
-#endif
         }

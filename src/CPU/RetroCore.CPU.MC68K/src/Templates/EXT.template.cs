@@ -40,9 +40,7 @@
             cpu.VFlag = FlagHelpers.VFLAG_CLEAR;
             cpu.CFlag = FlagHelpers.CFLAG_CLEAR;
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 4;
-#endif
         }
 
         [Opcode(Mask = 0xFFF8, Match = 0x48C0, Mnemonic = "EXT", Cpu = CpuLevel.M68000, BaseCycles = 4)]
@@ -61,9 +59,7 @@
             cpu.VFlag = FlagHelpers.VFLAG_CLEAR;
             cpu.CFlag = FlagHelpers.CFLAG_CLEAR;
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 4;
-#endif
         }
 
         /// <summary>
@@ -92,7 +88,5 @@
             cpu.VFlag = FlagHelpers.VFLAG_CLEAR;
             cpu.CFlag = FlagHelpers.CFLAG_CLEAR;
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 4;
-#endif
         }

@@ -143,9 +143,7 @@
                     {
                         cpu.VFlag = 0x80;
                         cpu.CFlag = FlagHelpers.CFLAG_CLEAR;
-#if CYCLE_ACCURATE
                         cpu.Cycles += 84;
-#endif
                         return;
                     }
 
@@ -185,7 +183,5 @@
             cpu.CFlag = FlagHelpers.CFLAG_CLEAR;
             // X unchanged
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 84;
-#endif
         }

@@ -800,9 +800,10 @@ namespace RetroCore.Machines.Sun4m
                 // breakpoint the instruction has run, and the chips get its clocks below.
                 return;
             }
-            int waits = TakeWaitClocks();
-            if (waits != 0)
+            // Mostly nothing waited: the memory, the PROM and the timer have nothing new.
+            if ((_memory.PendingReadWaitClocks | _eprom.PendingByteCycles) != 0 || _slavioTimer.RegisterReads != _chargedCounterReads)
             {
+                int waits = TakeWaitClocks();
                 _cpu.AddWaitClocks(waits);     // a host sizes a frame by the CPU's count
                 cycles += waits;
             }
@@ -819,24 +820,25 @@ namespace RetroCore.Machines.Sun4m
         /// <inheritdoc/>
         bool ISparcMemoryPath.Read(uint virtualAddress, AccessKind kind, int asi, int sizeBytes, out uint value, out TranslationFault fault)
         {
-            if (!_mmu.Translate(virtualAddress, kind, asi, out uint pa, out int space, out fault))
+            if (_mmu.TryTranslateAgain(virtualAddress, kind, asi, out uint pa, out int space))
             {
-                value = 0;
-                return false;
+                fault = TranslationFault.None;
+                value = ReadPhysical(pa, space, sizeBytes);
+                return true;
             }
-            value = ReadPhysical(pa, space, sizeBytes);
-            return true;
+            return ReadTranslated(virtualAddress, kind, asi, sizeBytes, out value, out fault);
         }
 
         /// <inheritdoc/>
         bool ISparcMemoryPath.Write(uint virtualAddress, int asi, int sizeBytes, uint value, out TranslationFault fault)
         {
-            if (!_mmu.Translate(virtualAddress, AccessKind.Write, asi, out uint pa, out int space, out fault))
+            if (_mmu.TryTranslateAgain(virtualAddress, AccessKind.Write, asi, out uint pa, out int space))
             {
-                return false;
+                fault = TranslationFault.None;
+                WritePhysical(pa, space, sizeBytes, value);
+                return true;
             }
-            WritePhysical(pa, space, sizeBytes, value);
-            return true;
+            return WriteTranslated(virtualAddress, asi, sizeBytes, value, out fault);
         }
 
         /// <inheritdoc/>
@@ -851,11 +853,35 @@ namespace RetroCore.Machines.Sun4m
 
         // ── Private methods ──────────────────────────────────────────────
 
+        // A read of a page the MMU does not remember: the TLB, a table walk, or a fault.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private bool ReadTranslated(uint virtualAddress, AccessKind kind, int asi, int sizeBytes, out uint value, out TranslationFault fault)
+        {
+            if (!_mmu.Translate(virtualAddress, kind, asi, out uint pa, out int space, out fault))
+            {
+                value = 0;
+                return false;
+            }
+            value = ReadPhysical(pa, space, sizeBytes);
+            return true;
+        }
+
+        // A store on the same terms.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private bool WriteTranslated(uint virtualAddress, int asi, int sizeBytes, uint value, out TranslationFault fault)
+        {
+            if (!_mmu.Translate(virtualAddress, AccessKind.Write, asi, out uint pa, out int space, out fault))
+            {
+                return false;
+            }
+            WritePhysical(pa, space, sizeBytes, value);
+            return true;
+        }
+
         // CPU clocks the last instruction waited: on the SBus, its boot PROM byte cycles (its own
         // fetch included) and its counter/timer reads; on main memory, the reads the caches did
         // not answer (MicroSparcMemorySystem, "Read time"). Every count is taken, so each is
         // charged once.
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private int TakeWaitClocks()
         {
             int wait = _memory.PendingReadWaitClocks != 0 ? _memory.TakeReadWaitClocks() : 0;

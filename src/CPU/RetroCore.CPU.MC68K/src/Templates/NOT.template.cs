@@ -31,9 +31,7 @@
                 uint res = ~src & mask;
                 FlagHelpers.SetFlagsLogic(ref cpu, res, size);
                 RegisterAccess.WriteD(ref cpu, eaReg, res, size);
-#if CYCLE_ACCURATE
                 cpu.Cycles += (size == OperationSize.Long) ? 6 : 4;
-#endif
             }
             else
             {
@@ -41,8 +39,6 @@
                 uint res = ~src & mask;
                 FlagHelpers.SetFlagsLogic(ref cpu, res, size);
                 EAExecute.WriteToAddr(ref cpu, addr, res & mask, size);
-#if CYCLE_ACCURATE
                 cpu.Cycles += (size == OperationSize.Long) ? 12 : 8;
-#endif
             }
         }

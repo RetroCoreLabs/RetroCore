@@ -12,6 +12,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using RetroCore.CPU.Base;
 using RetroCore.Abstractions.Paths;
 using RetroCore.Common.Format;
 using NUnit.Framework;
@@ -52,7 +53,7 @@ public class RiscVOfficialTests
 {
     private const ushort EmRiscV = 243;
     private const int MaxInstructions = 2_000_000;
-    // Steps per ExecuteBlock with the JIT on; tohost is read between them.
+    // Steps per RunAhead with the JIT on; tohost is read between them.
     private const int JitSlice = 1000;
     private const ulong MinRam = 0x100000;
     private const string BuildHint = "run src/eng/scripts/riscv/build-guests.ps1 to build the riscv-tests ELFs";
@@ -119,7 +120,7 @@ public class RiscVOfficialTests
 
     /// <summary>
     /// Every ELF of <see cref="MediaRoot"/> again with the JIT on and a block made at the first
-    /// entry of each start (threshold 1), run through <see cref="CpuRiscV.ExecuteBlock"/>, so the
+    /// entry of each start (threshold 1), run through <see cref="CpuRiscV.RunAhead"/>, so the
     /// test bodies run as generated code wherever the translator takes them. x86-64 Windows and Linux only.
     /// </summary>
     /// <param name="file">
@@ -182,7 +183,7 @@ public class RiscVOfficialTests
         return cases;
     }
 
-    // jit: run through ExecuteBlock with the JIT on, threshold 1, JitSlice steps at a time, and
+    // jit: run through RunAhead with the JIT on, threshold 1, JitSlice steps at a time, and
     // check that some of it ran as generated code; otherwise one ExecuteOne at a time.
     private static void RunAndAssert(string file, IsaExtensions extra, bool jit = false)
     {
@@ -205,7 +206,7 @@ public class RiscVOfficialTests
         {
             // Generated code reads and writes RAM straight in its array, as on the machines.
             cpu.DirectRam = bus.OpenDirectWindow(ramStart);
-            cpu.JitEnabled = true;
+            cpu.Use(new CpuOptions { Jit = CpuJit.On });
             cpu.JitThreshold = 1;
         }
         // Only the low 32-bit word of tohost is read. The results are small numbers and RISC-V is
@@ -216,7 +217,7 @@ public class RiscVOfficialTests
         int executed = 0;
         while (executed < MaxInstructions)
         {
-            if (jit) executed += cpu.ExecuteBlock(JitSlice);
+            if (jit) executed += cpu.RunAhead(JitSlice);
             else
             {
                 cpu.ExecuteOne();

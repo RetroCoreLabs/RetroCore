@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [0.1.0] - Unreleased
 
 ### Added
+- A data break point can be for a chip that reads or writes memory by itself: `VIC-II/phys:0x0400` on a C64, or
+  `any/phys:0x0400` for everybody. Without a name the processor alone counts. The stop names the chip.
 - A break point can be on a physical address, on one processor of the machine and in one program:
   `[processor/][space:]address[@level][#program]`, or the same in fields. The answer says what was set. What the
   processor cannot do is refused with the reason.

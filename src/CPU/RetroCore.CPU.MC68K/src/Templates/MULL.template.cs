@@ -101,7 +101,5 @@
             cpu.CFlag = FlagHelpers.CFLAG_CLEAR;
             // X unchanged
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 43;
-#endif
         }

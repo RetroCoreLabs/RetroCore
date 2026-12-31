@@ -47,9 +47,7 @@
             // Write to lower word of data register, preserving upper word
             RegisterAccess.WriteD(ref cpu, dReg, result, OperationSize.Word);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 16;
-#endif
         }
 
         [Opcode(Mask = 0xF1F8, Match = 0x0148, Mnemonic = "MOVEP", Cpu = CpuLevel.M68000, BaseCycles = 24)]
@@ -70,9 +68,7 @@
 
             RegisterAccess.WriteD(ref cpu, dReg, result, OperationSize.Long);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 24;
-#endif
         }
 
         [Opcode(Mask = 0xF1F8, Match = 0x0188, Mnemonic = "MOVEP", Cpu = CpuLevel.M68000, BaseCycles = 16)]
@@ -89,9 +85,7 @@
             MemoryAccess.WriteByte(ref cpu, addr, (byte)(value >> 8));
             MemoryAccess.WriteByte(ref cpu, addr + 2, (byte)value);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 16;
-#endif
         }
 
         [Opcode(Mask = 0xF1F8, Match = 0x01C8, Mnemonic = "MOVEP", Cpu = CpuLevel.M68000, BaseCycles = 24)]
@@ -110,7 +104,5 @@
             MemoryAccess.WriteByte(ref cpu, addr + 4, (byte)(value >> 8));
             MemoryAccess.WriteByte(ref cpu, addr + 6, (byte)value);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 24;
-#endif
         }

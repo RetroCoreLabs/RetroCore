@@ -59,12 +59,17 @@ dotnet add package RetroCore.CPU.MC68K
 
 ```csharp
 using RetroCore.Abstractions.Bus;
+using RetroCore.CPU.Base;
 using RetroCore.CPU.MC68K;
 
 ISystemBus bus = /* canonical SystemBus from MachineBuilder */;
 MC68KCpu cpu = new MC68KCpu(bus, CpuLevel.M68000);
 cpu.Reset();
-cpu.ExecuteOne();
+int cycles = cpu.ExecuteOne();
+
+// A machine whose chips have to see each access in its own clock (68000 to 68030).
+MC68KCpu exact = new MC68KCpu(bus, CpuLevel.M68000, options: new CpuOptions { Timing = CpuTiming.Accurate });
+exact.AttachAccessClock(clock);      // without it the first run is an error
 ```
 
 ## Features
@@ -76,11 +81,8 @@ cpu.ExecuteOne();
 - 65,536-entry flat dispatch table built once from `[Opcode]` metadata.
 - Musashi-style individual flag fields for branch-free CCR / SR
   reconstruction.
-- Two NuGet variants from the same source:
-  - `RetroCore.CPU.MC68K` — counts clock cycles (`#if
-    CYCLE_ACCURATE`).
-  - `RetroCore.CPU.MC68K.Fast` — throughput-optimised, no
-    cycle accounting.
+- `ExecuteOne` returns the clocks of the instruction: those of the 68000, or those of the 68030 with
+  `CountsMc68030Clocks`.
 
 ## Building
 

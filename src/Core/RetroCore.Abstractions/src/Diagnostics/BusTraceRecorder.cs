@@ -102,8 +102,12 @@ namespace RetroCore.Abstractions.Diagnostics
         /// <param name="member">
         /// Which device did it, as a number the bus gives meaning to (a slot on the ISA bus).
         /// </param>
-        public BusTraceRecord(long number, ulong time, uint address, uint value, BusActivityKind kind, int member)
+        /// <param name="chip">
+        /// On a memory bus the number of the chip that made the access by itself, 0 for the processor.
+        /// </param>
+        public BusTraceRecord(long number, ulong time, uint address, uint value, BusActivityKind kind, int member, int chip = 0)
         {
+            Chip = chip;
             Number = number;
             Time = time;
             Address = address;
@@ -144,6 +148,11 @@ namespace RetroCore.Abstractions.Diagnostics
         /// Gets which device did it.
         /// </summary>
         public int Member { get; }
+
+        /// <summary>
+        /// Gets the number of the chip that made the access on a memory bus; 0 for the processor and on every other bus.
+        /// </summary>
+        public int Chip { get; }
 
         /// <summary>
         /// Gets whether this is a marker the user put in (<c>bus.mark</c>), not bus activity. A
@@ -262,11 +271,14 @@ namespace RetroCore.Abstractions.Diagnostics
         /// <param name="member">
         /// Which device did it.
         /// </param>
-        public void Add(ulong time, uint address, uint value, BusActivityKind kind, int member)
+        /// <param name="chip">
+        /// On a memory bus the number of the chip that made the access by itself, 0 for the processor.
+        /// </param>
+        public void Add(ulong time, uint address, uint value, BusActivityKind kind, int member, int chip = 0)
         {
             _number++;
             BusTraceOrder? order = Order;
-            Store(order != null ? order.Next() : _number, time, address, value, kind, member);
+            Store(order != null ? order.Next() : _number, time, address, value, kind, member, chip);
         }
 
         /// <summary>
@@ -391,9 +403,9 @@ namespace RetroCore.Abstractions.Diagnostics
 
         // Keeps one numbered record, or counts what is lost when the store is full, and tells whoever
         // waits for records.
-        private void Store(long number, ulong time, uint address, uint value, BusActivityKind kind, int member)
+        private void Store(long number, ulong time, uint address, uint value, BusActivityKind kind, int member, int chip = 0)
         {
-            BusTraceRecord record = new BusTraceRecord(number, time, address, value, kind, member);
+            BusTraceRecord record = new BusTraceRecord(number, time, address, value, kind, member, chip);
             int capacity = _capacity;
             bool full = _written >= capacity;
             if (full)

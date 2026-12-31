@@ -37,9 +37,7 @@
                 uint res = src ^ dst;
                 FlagHelpers.SetFlagsLogic(ref cpu, res, size);
                 RegisterAccess.WriteD(ref cpu, eaReg, res, size);
-#if CYCLE_ACCURATE
                 cpu.Cycles += (size == OperationSize.Long) ? 8 : 4;
-#endif
             }
             else
             {
@@ -47,9 +45,7 @@
                 uint res = src ^ dst;
                 FlagHelpers.SetFlagsLogic(ref cpu, res, size);
                 EAExecute.WriteToAddr(ref cpu, addr, res & mask, size);
-#if CYCLE_ACCURATE
                 cpu.Cycles += (size == OperationSize.Long) ? 12 : 8;
-#endif
             }
         }
 
@@ -79,9 +75,7 @@
                 uint res = src ^ dst;
                 FlagHelpers.SetFlagsLogic(ref cpu, res, size);
                 RegisterAccess.WriteD(ref cpu, eaReg, res, size);
-#if CYCLE_ACCURATE
                 cpu.Cycles += (size == OperationSize.Long) ? 16 : 8;
-#endif
             }
             else
             {
@@ -89,9 +83,7 @@
                 uint res = src ^ dst;
                 FlagHelpers.SetFlagsLogic(ref cpu, res, size);
                 EAExecute.WriteToAddr(ref cpu, addr, res & mask, size);
-#if CYCLE_ACCURATE
                 cpu.Cycles += (size == OperationSize.Long) ? 20 : 12;
-#endif
             }
         }
 
@@ -107,9 +99,7 @@
             uint imm = MemoryAccess.FetchImmediate(ref cpu, OperationSize.Byte);
             byte ccr = SRHelpers.GetCCR(ref cpu);
             SRHelpers.SetCCR(ref cpu, (byte)(ccr ^ imm));
-#if CYCLE_ACCURATE
             cpu.Cycles += 20;
-#endif
         }
 
         /// <summary>
@@ -130,7 +120,5 @@
             uint imm = MemoryAccess.FetchImmediate(ref cpu, OperationSize.Word);
             ushort sr = SRHelpers.GetSR(ref cpu);
             SRHelpers.SetSR(ref cpu, (ushort)(sr ^ imm));
-#if CYCLE_ACCURATE
             cpu.Cycles += 20;
-#endif
         }

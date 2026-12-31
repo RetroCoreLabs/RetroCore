@@ -172,7 +172,7 @@ namespace RetroCore.Machines.Sun4m
 
         /// <summary>
         /// Name of the machine option of the SPARCstation 10 and 20 that switches the CPU's generated
-        /// code (<see cref="SPARCCpu.JitEnabled"/>) on or off (<c>--jit=auto|true|false</c>).
+        /// code (<see cref="CpuOptions.Jit"/>) on or off (<c>--jit=auto|true|false</c>).
         /// </summary>
         public const string JitOption = "jit";
 
@@ -183,23 +183,6 @@ namespace RetroCore.Machines.Sun4m
         internal const string JitValues = "auto|true|false";
         internal const string JitLabels = "auto=Automatic|true=On|false=Off";
         internal const string JitValueDescriptions = "auto=On for x86-64 Linux, off for every other system.";
-
-        /// <summary>
-        /// Whether <c>--jit=auto</c> means on.
-        /// </summary>
-        /// <param name="system">
-        /// The system the program runs on.
-        /// </param>
-        /// <returns>
-        /// True for Linux. False for Windows, where generated code can be switched on but nobody has tried
-        /// it, and for every other system, which has none.
-        /// </returns>
-        public static bool JitByDefault(OSPlatform system) => system == OSPlatform.Linux;
-
-        private static bool JitByDefaultHere()
-        {
-            return JitByDefault(OperatingSystem.IsLinux() ? OSPlatform.Linux : OperatingSystem.IsWindows() ? OSPlatform.Windows : OSPlatform.OSX);
-        }
 
         // ── SPARCstation 10 / 20 (SuperSPARC) physical map, PA bits 35:32 = bus space ──
         // No Sun document for the SS10 / SS20 board address map has been found. Each address
@@ -1176,7 +1159,8 @@ namespace RetroCore.Machines.Sun4m
                 _cpu.State.MemoryPath = this;
                 _cpu.State.FetchWindow = _superSparcCachePath!.FetchWindow;
                 _cpu.State.DataWindow = _superSparcCachePath.DataWindow;
-                _cpu.JitEnabled = JitByDefaultHere();
+                // The CPU has what its JIT needs only now, so it looks at its options again.
+                _cpu.Use(_cpu.Options);
                 // Every one of the 16 spaces PA[35:32] can name: a space with nothing built in it
                 // must not answer 0xFF either.
                 for (int space = 0; space < 16; space++)
@@ -2873,7 +2857,7 @@ namespace RetroCore.Machines.Sun4m
         }
 
         // SS10 / SS20: the option --jit=auto|true|false. Where the computer cannot run generated code, "true"
-        // changes nothing: the machine is the same, only slower.
+        // changes nothing: the machine is the same, only slower, and CpuBase.RunsAs says why.
         private void ConfigureJit(string[] args)
         {
             const string Prefix = "--" + JitOption + "=";
@@ -2881,9 +2865,9 @@ namespace RetroCore.Machines.Sun4m
             {
                 if (!args[i].StartsWith(Prefix, StringComparison.OrdinalIgnoreCase)) continue;
                 string value = args[i].Substring(Prefix.Length).Trim();
-                if (string.Equals(value, "auto", StringComparison.OrdinalIgnoreCase)) _cpu.JitEnabled = JitByDefaultHere();
-                else if (string.Equals(value, "true", StringComparison.OrdinalIgnoreCase)) _cpu.JitEnabled = true;
-                else if (string.Equals(value, "false", StringComparison.OrdinalIgnoreCase)) _cpu.JitEnabled = false;
+                if (string.Equals(value, "auto", StringComparison.OrdinalIgnoreCase)) _cpu.Use(_cpu.Options with { Jit = CpuJit.Automatic });
+                else if (string.Equals(value, "true", StringComparison.OrdinalIgnoreCase)) _cpu.Use(_cpu.Options with { Jit = CpuJit.On });
+                else if (string.Equals(value, "false", StringComparison.OrdinalIgnoreCase)) _cpu.Use(_cpu.Options with { Jit = CpuJit.Off });
                 else throw new ArgumentException("sun4m: " + JitOption + " must be auto, true or false, not '" + value + "'.");
             }
         }
@@ -2939,7 +2923,7 @@ namespace RetroCore.Machines.Sun4m
         /// </summary>
         public override long Run(int maxInstructions)
         {
-            long executed = _cpu.JitEnabled
+            long executed = _cpu.CanRunAhead
                 ? RunScheduledAhead(new BoardStep(this), maxInstructions)
                 : RunScheduled(new BoardStep(this), maxInstructions);
             // Saves the MK48T08 a while after the PROM changed it (SS10 / SS20 only).
@@ -3022,7 +3006,7 @@ namespace RetroCore.Machines.Sun4m
                 long free = scheduler.NextDueTick - scheduler.CurrentTick;
                 // A reset that waited for the debugger to let the CPU go comes with the next Step.
                 if (free <= 0 || _machine._softwareResetPending) return 0;
-                int ran = _machine._cpu.RunGenerated((int)Math.Min(most, free));
+                int ran = _machine._cpu.RunAhead((int)Math.Min(most, free));
                 if (ran != 0) scheduler.ProcessTicks(ran);
                 return ran;
             }

@@ -166,11 +166,11 @@ public unsafe class CpuRiscVNativeCodeTests
         for (int i = 0; i < Instructions; i++) Put(ram, (uint)i * 4, s_words[i % s_words.Length]);
         Put(ram, Instructions * 4, 0x0000006Fu | Jump(-Instructions * 4));
         hart.State.PC = 0;
-        for (int i = 0; i < Times; i++) hart.ExecuteBlock(1000);   // warm up: long enough for the runtime to finish optimising it
+        for (int i = 0; i < Times; i++) hart.RunAhead(1000);   // warm up: long enough for the runtime to finish optimising it
         ClearRegisters(ref hart.State);
         Stopwatch clock = Stopwatch.StartNew();
         long steps = 0;
-        for (int i = 0; i < Times; i++) steps += hart.ExecuteBlock(1000);
+        for (int i = 0; i < Times; i++) steps += hart.RunAhead(1000);
         double decoded = clock.Elapsed.TotalMilliseconds * 1e6 / steps;
         Assert.That(steps, Is.EqualTo((long)Times * (Instructions + 1)));
 
@@ -320,7 +320,7 @@ public unsafe class CpuRiscVNativeCodeTests
                 long calls = 0;
                 while (hart.State.PC != LoopExit)
                 {
-                    decodedSteps += hart.ExecuteBlock(Budget);
+                    decodedSteps += hart.RunAhead(Budget);
                     if (++calls > 4L * Iterations * 23) Assert.Fail($"decoded runs did not leave the loop: pc=0x{hart.State.PC:X}, a7={hart.State.X17}, mcause=0x{csrs.Mcause:X}, scause=0x{csrs.Scause:X}");
                 }
             }
@@ -580,7 +580,7 @@ public unsafe class CpuRiscVNativeCodeTests
             long calls = 0;
             while (hart.State.PC != ExitStop)
             {
-                steps += hart.ExecuteBlock(Budget);
+                steps += hart.RunAhead(Budget);
                 if (++calls > 2 * wantSteps) Assert.Fail($"decoded runs did not stop: pc=0x{hart.State.PC:X}, scause=0x{csrs.Scause:X}");
             }
             perBlock[0] = clock.Elapsed.TotalMilliseconds * 1e6 / Blocks;

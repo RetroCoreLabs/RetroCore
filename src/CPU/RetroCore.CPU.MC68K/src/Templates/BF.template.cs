@@ -187,9 +187,7 @@
                 cpu.CFlag = FlagHelpers.CFLAG_CLEAR;
             }
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 6;
-#endif
         }
 
         // ================================================================
@@ -228,9 +226,7 @@
 
             RegisterAccess.WriteD(ref cpu, dn, field, OperationSize.Long);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 8;
-#endif
         }
 
         // ================================================================
@@ -271,9 +267,7 @@
 
             RegisterAccess.WriteD(ref cpu, dn, field, OperationSize.Long);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 8;
-#endif
         }
 
         // ================================================================
@@ -310,9 +304,7 @@
                 WriteMemField(ref cpu, ea, offset, width, toggled);
             }
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 12;
-#endif
         }
 
         // ================================================================
@@ -347,9 +339,7 @@
                 WriteMemField(ref cpu, ea, offset, width, 0);
             }
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 12;
-#endif
         }
 
         // ================================================================
@@ -385,9 +375,7 @@
                 WriteMemField(ref cpu, ea, offset, width, allOnes);
             }
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 12;
-#endif
         }
 
         // ================================================================
@@ -434,9 +422,7 @@
 
             RegisterAccess.WriteD(ref cpu, dn, (uint)result, OperationSize.Long);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 18;
-#endif
         }
 
         // ================================================================
@@ -478,7 +464,5 @@
                 WriteMemField(ref cpu, ea, offset, width, masked);
             }
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 10;
-#endif
         }

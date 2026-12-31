@@ -42,7 +42,5 @@
             FlagHelpers.SetFlagsLogic(ref cpu, value, size);
 
             // Base cycles (EA cost already added by ReadEA)
-#if CYCLE_ACCURATE
             cpu.Cycles += 4;
-#endif
         }

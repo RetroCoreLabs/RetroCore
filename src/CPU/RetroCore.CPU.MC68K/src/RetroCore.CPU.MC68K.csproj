@@ -1,57 +1,9 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
-  <!-- FastMode toggle: false (default) = cycle-accurate, true = fast, no cycle counting.
-       The comment used to say the default was false while the line below set it to true, so
-       every build was in fast mode and NO 68K MACHINE EVER COUNTED A CYCLE. Measured
-       2026-09-06 through the engine: every Macintosh, the Atari ST and the Sun-3 reported an
-       effective clock of 0 Hz, which is also why the UI showed them as "- MHz". The cycle
-       tables were present the whole time; they were simply compiled out.
-
-       Cost of counting, measured on the Mac Plus over 39,167,963 instructions. Three runs of
-       each, taken BACK TO BACK so both modes see the same machine load - a first attempt
-       compared samples taken minutes apart and was worthless, because this box's load moves
-       by more than the effect being measured:
-           fast     12,984 / 12,600 / 12,963 ms      0 cycles counted
-           counted  13,546 / 13,485 / 13,483 ms      313,343,704 cycles (8.0 per instruction)
-       So roughly 4 to 7 percent slower, in exchange for the machines knowing how fast they are
-       running. Within a single moment the runs agree to about 0.5 percent; it is the drift
-       BETWEEN moments that makes a lone before/after pair meaningless.
-       AND IT IS BACK ON FAST FOR NOW. Switching it off is NOT the metrics-only change it
-       looks like: under CYCLE_ACCURATE, MC68KCpu.ExecuteOne returns the real cycle count
-       instead of 1, so every machine that paces its devices from that return value gets a
-       different tick cadence. Measured 2026-09-07: MacIIci_PaintsItsDesktop passes with
-       FastMode=true and FAILS with it false. The Mac IIci stops painting its desktop.
-
-       So the 68K speed readout stays at zero until someone makes the machines correct at the
-       real cycle rate, which is emulation work rather than a flag flip. Note the instruction
-       COUNT is unaffected either way - AccountInstruction still runs - so the "machine retired
-       zero instructions" check that found the Mac SE ROM bug keeps working.
-
-       Pass -p:FastMode=false to build cycle-accurate and take that regression with it.
-
-       2026-11-03: CYCLE COUNTING IS THE DEFAULT NOW. Every 68000-family machine's tests were run
-       both ways. The Atari ST, Sun-2, Sun-3, ACCP, Generic68K and M68000 gave the same results
-       (the Sun-2, Sun-3 and ACCP ignore the returned count). The compact Macs were seven times
-       slower in real time, because their SCC, floppy chip, SCSI card and keyboard were stepped
-       once per CPU cycle; they now run at their own clock rates. The IIci broke because it read
-       the 68000 cycle counts as its own 68030 ticks; it now charges a fixed tick per instruction
-       in both builds, since no 68030 timing tables exist (BUGS.md). What this buys: the compact
-       Macs see real time, so ROM delay loops (the forty-frame start-up beep) last as long as on
-       the machine. Pass -p:FastMode=true for the old fast build. -->
   <PropertyGroup>
     <!-- The instruction routines are called through their addresses (RoutineTable). -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <FastMode Condition="'$(FastMode)' == ''">false</FastMode>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(FastMode)' != 'true'">
-    <DefineConstants>$(DefineConstants);CYCLE_ACCURATE</DefineConstants>
     <PackageId>RetroCore.CPU.MC68K</PackageId>
     <Description>Motorola 68000 series CPU emulator for the RetroCoreLabs emulation ecosystem</Description>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(FastMode)' == 'true'">
-    <PackageId>RetroCore.CPU.MC68K.Fast</PackageId>
-    <Description>Motorola 68000 series CPU emulator (fast mode, no cycle counting)</Description>
-  </PropertyGroup>
-  <PropertyGroup>
     <RootNamespace>RetroCore.CPU.MC68K</RootNamespace>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;cpu;motorola;68000;68k;m68k;retro</PackageTags>

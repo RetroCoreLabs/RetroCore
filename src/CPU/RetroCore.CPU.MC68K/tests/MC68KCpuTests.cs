@@ -123,7 +123,7 @@ namespace RetroCore.CPU.MC68K.Tests
             Assert.That(cpu.State.PC, Is.EqualTo(0x2000u + (uint)vector * 16));
             Assert.That(cpu.State.SupervisorFlag, Is.Not.Zero);
             Assert.That(_bus.ReadMemory32(0x8000 - 4), Is.EqualTo(stacksItself ? 0x1000u : opcode == 0x80FC ? 0x1004u : 0x1002u), "stacked address");
-            if (MC68KCpu.CountsCycles) Assert.That(cycles, Is.EqualTo(clocks));
+            Assert.That(cycles, Is.EqualTo(clocks));
             Assert.That(cpu.TotalInstructionsExecuted, Is.Zero, "a trap is no finished instruction");
         }
 
@@ -188,9 +188,7 @@ namespace RetroCore.CPU.MC68K.Tests
 
             // NOP (0x4E71) should execute without throwing
             Assert.DoesNotThrow(() => table[0x4E71](ref state, 0x4E71));
-#if CYCLE_ACCURATE
             Assert.That(state.Cycles, Is.EqualTo(4));
-#endif
         }
 
         [Test]

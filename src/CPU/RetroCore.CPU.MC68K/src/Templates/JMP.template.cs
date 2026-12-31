@@ -23,7 +23,6 @@
             cpu.PC = ea;
 
             // Cycle counts depend on addressing mode
-#if CYCLE_ACCURATE
             switch (mode)
             {
                 case AddressingMode.AddrRegIndirect: cpu.Cycles += 8; break;   // (An)
@@ -40,7 +39,6 @@
                     break;
                 default: cpu.Cycles += 4; break;
             }
-#endif
         }
 
         /// <summary>
@@ -77,7 +75,6 @@
             cpu.Owner?.CallStack?.OnCall(callerPc, ea, returnPc);
 
             // Cycle counts depend on addressing mode
-#if CYCLE_ACCURATE
             switch (mode)
             {
                 case AddressingMode.AddrRegIndirect: cpu.Cycles += 16; break;
@@ -94,5 +91,4 @@
                     break;
                 default: cpu.Cycles += 12; break;
             }
-#endif
         }

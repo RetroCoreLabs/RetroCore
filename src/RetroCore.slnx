@@ -129,8 +129,8 @@
     <Project Path="CPU/RetroCore.CPU.Intel8080/tests/RetroCore.CPU.Intel8080.Tests.csproj" />
     <Project Path="CPU/RetroCore.CPU.Intelx86/src/RetroCore.CPU.Intelx86.csproj" />
     <Project Path="CPU/RetroCore.CPU.Intelx86/tests/RetroCore.CPU.Intelx86.Tests.csproj" />
-    <Project Path="CPU/RetroCore.CPU.Jit/src/RetroCore.CPU.Jit.csproj" />
-    <Project Path="CPU/RetroCore.CPU.Jit/tests/RetroCore.CPU.Jit.Tests.csproj" />
+    <Project Path="CPU/RetroCore.NativeCode/src/RetroCore.NativeCode.csproj" />
+    <Project Path="CPU/RetroCore.NativeCode/tests/RetroCore.NativeCode.Tests.csproj" />
     <Project Path="CPU/RetroCore.CPU.MC6809/src/RetroCore.CPU.MC6809.csproj" />
     <Project Path="CPU/RetroCore.CPU.MC6809/tests/RetroCore.CPU.MC6809.Tests.csproj" />
     <Project Path="CPU/RetroCore.CPU.MC68K/benchmarks/RetroCore.CPU.MC68K.Benchmarks.csproj" />

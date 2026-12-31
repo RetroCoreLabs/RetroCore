@@ -400,10 +400,7 @@ namespace RetroCore.Chips.Sun.Sun4mBus
             NoteRequest(physicalAddress);
             if (cached && _caches.DataHit(physicalAddress))
             {
-                for (int i = 0; i < widthBytes; i++)
-                {
-                    _caches.WriteDataByte(physicalAddress + (uint)i, (byte)(value >> (8 * (widthBytes - 1 - i))));
-                }
+                _caches.WriteDataWide(physicalAddress, widthBytes, value);
             }
             uint offset = (physicalAddress & BankOffsetMask) & (uint)(bank.Length - 1);
             Span<byte> word = bank.AsSpan((int)(offset & ~3u), 4);
@@ -416,7 +413,7 @@ namespace RetroCore.Chips.Sun.Sun4mBus
                 BinaryPrimitives.WriteUInt16BigEndian(word.Slice((int)(offset & 2u), 2), (ushort)value);
             }
             MarkWritten(physicalAddress);
-            _dataBus.DriveOnlyWord(physicalAddress, word);
+            _dataBus.DriveOnlyWord(physicalAddress, widthBytes == 4 ? value : BinaryPrimitives.ReadUInt32BigEndian(word));
         }
 
         /// <summary>
@@ -621,6 +618,7 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         /// An uncached IU read of a halfword or word: one 8-byte read of the doubleword (Table 7.1,
         /// d.rd.8b) for the whole access, where the byte path above makes one for each byte.
         /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
         private uint ReadUncached(uint physicalAddress, int widthBytes)
         {
             ChargeRead(physicalAddress);
@@ -661,13 +659,15 @@ namespace RetroCore.Chips.Sun.Sun4mBus
             }
             byte[] bank = _banks[(doubleword >> BankShift) & (BankCount - 1)]!;
             ReadOnlySpan<byte> bytes = new ReadOnlySpan<byte>(bank, (int)((doubleword & BankOffsetMask) & (uint)(bank.Length - 1)), 8);
-            _dataBus.DriveDoubleword(bytes);
-            return BinaryPrimitives.ReadUInt64BigEndian(bytes);
+            ulong value = BinaryPrimitives.ReadUInt64BigEndian(bytes);
+            _dataBus.DriveDoubleword(value);
+            return value;
         }
 
         /// <summary>
         /// A data cache miss: the 16-byte line, requested doubleword first (Table 5.1, d.rd.16b).
         /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
         private void FillDataLine(uint physicalAddress)
         {
             ChargeRead(physicalAddress);
@@ -694,6 +694,7 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         /// An instruction cache miss: the 32-byte line, requested doubleword first, then the next
         /// ones, wrapping (Table 6.1, d.rd.32b).
         /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
         private void FillInstructionLine(uint physicalAddress)
         {
             ChargeRead(physicalAddress);
@@ -796,6 +797,14 @@ namespace RetroCore.Chips.Sun.Sun4mBus
 
         // The word of a byte just written: written since power-on, in the sense PC selects.
         private void MarkWritten(uint physicalAddress)
+        {
+            // With no bad word every word is written, and in the sense PC selects: there is nothing to mark. That is so
+            // from the memory test of the boot PROM on.
+            if (_badWords != 0) MarkFirstWrite(physicalAddress);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void MarkFirstWrite(uint physicalAddress)
         {
             int b = (int)((physicalAddress >> BankShift) & (BankCount - 1));
             uint word = WordIndex(physicalAddress, b);

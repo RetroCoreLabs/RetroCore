@@ -14,6 +14,7 @@ using RetroCore.Chips.Commodore.Agnus;
 using RetroCore.Chips.Commodore.Bus;
 using RetroCore.Chips.Commodore.Paula;
 using RetroCore.Chips.MOS.CIA.MOS6526;
+using RetroCore.CPU.Base;
 using RetroCore.CPU.MC68K;
 using RetroCore.Machines.Amiga.Board;
 using RetroCore.Machines.Base;
@@ -100,7 +101,7 @@ namespace RetroCore.Machines.Amiga
         }
 
         private AmigaMachineBase(AmigaBoard board, AmigaModel model, int slowRamKilobytes, byte[]? kickstart)
-            : base(board.Bus, new MC68KCpu(board.Bus, model.Processor, model.AddressMask))
+            : base(board.Bus, new MC68KCpu(board.Bus, model.Processor, model.AddressMask, new CpuOptions { Timing = CpuTiming.Accurate }))
         {
             _model = model;
             _board = board;

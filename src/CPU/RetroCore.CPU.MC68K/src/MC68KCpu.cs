@@ -48,34 +48,22 @@ namespace RetroCore.CPU.MC68K
         private readonly object _watchGate = new object();
 
         /// <summary>
-        /// True when this build of the core counts cycles per instruction (the CYCLE_ACCURATE
-        /// build), so <see cref="ExecuteOne"/> returns each instruction's real cycle count. False
-        /// in the fast build, where every instruction returns 1 and a machine that paces devices
-        /// from that value must treat one return as one average instruction, not one cycle.
-        /// </summary>
-#if CYCLE_ACCURATE
-        public static readonly bool CountsCycles = true;
-#else
-        public static readonly bool CountsCycles = false;
-#endif
-
-        /// <summary>
         /// Gets or sets a value indicating whether each instruction returns the clocks of the MC68030, from
         /// the timing tables of its manual (<see cref="Mc68030Clocks"/>): code from the instruction cache,
         /// two-clock bus cycles, no wait states. False, as the core starts, for the clocks of the 68000, which
         /// is all the other processors have.
         /// </summary>
         /// <exception cref="NotSupportedException">
-        /// When it is set for another processor, or in the build that counts no clocks.
+        /// When it is set for another processor.
         /// </exception>
         public bool CountsMc68030Clocks
         {
             get => _tableClocks != null && _level == CpuLevel.M68030;
             set
             {
-                if (value && (_level != CpuLevel.M68030 || !CountsCycles))
+                if (value && _level != CpuLevel.M68030)
                 {
-                    throw new NotSupportedException("The clocks of the 68030 need a 68030, in the build that counts cycles.");
+                    throw new NotSupportedException("The clocks of the 68030 need a 68030.");
                 }
                 _tableClocks = value ? Mc68030Clocks.Lines : null;
                 _tail = 0;
@@ -122,6 +110,9 @@ namespace RetroCore.CPU.MC68K
             remove { _state.ExceptionEntered -= value; }
         }
 
+        /// <inheritdoc/>
+        protected override bool HasAccessClock => _state.AccessClock != null;
+
         /// <summary>
         /// Create a new MC68K CPU emulator.
         /// </summary>
@@ -131,8 +122,10 @@ namespace RetroCore.CPU.MC68K
         /// The address lines the chip has, or 0 for the usual ones of its level. A 68EC020 is a 68020
         /// with 24 of them: <c>0x00FFFFFF</c>.
         /// </param>
-        public MC68KCpu(ISystemBus bus, CpuLevel level = CpuLevel.M68000, uint addressMask = 0)
-            : base(bus)
+        /// <param name="options">What is asked of the CPU, or null for <see cref="CpuOptions.Default"/>.</param>
+        /// <exception cref="NotSupportedException">The options ask for a way of counting clocks the CPU does not have.</exception>
+        public MC68KCpu(ISystemBus bus, CpuLevel level = CpuLevel.M68000, uint addressMask = 0, CpuOptions? options = null)
+            : base(bus, TimingsOf(level), options)
         {
             // Endian flows automatically from [CpuDescription] in CpuBase ctor.
             _state = default;
@@ -158,10 +151,17 @@ namespace RetroCore.CPU.MC68K
             _disassembler = new MC68KDisassembler(this, level);
         }
 
+        // The bus cycles that AttachAccessClock needs are known up to the 68030.
+        private static CpuTimings TimingsOf(CpuLevel level)
+        {
+            return level <= CpuLevel.M68030 ? CpuTimings.Normal | CpuTimings.Accurate : CpuTimings.Normal;
+        }
+
         // What makes the core one processor and not another.
         private void SetLevel(CpuLevel level, uint addressMask)
         {
             _level = level;
+            Timings = TimingsOf(level);
 
             // Set address mask and feature flags based on CPU level
             _state.AddressMask = level >= CpuLevel.M68020 ? 0xFFFFFFFF : 0x00FFFFFF;
@@ -457,6 +457,7 @@ namespace RetroCore.CPU.MC68K
         {
             // Endian flows automatically from [CpuDescription] in CpuBase ctor.
             _level = CpuLevel.M68000;
+            Timings = TimingsOf(_level);
             _state = default;
             _state.Owner = this;
             _state.AddressMask = 0x00FFFFFF;
@@ -547,10 +548,8 @@ namespace RetroCore.CPU.MC68K
             _state.HasFunctionCodeOverride = 0;
 
             // Reset cycle counters
-#if CYCLE_ACCURATE
             _state.Cycles = 0;
             _state.TotalCycles = 0;
-#endif
         }
 
         #region Exception Hook
@@ -626,12 +625,10 @@ namespace RetroCore.CPU.MC68K
         /// </remarks>
         public event InterruptAcknowledgedHandler? OnInterruptAcknowledged;
 
-#if CYCLE_ACCURATE
         // The clocks of one step in STOP: about those of an ordinary instruction, because the host works
         // out how many steps to ask for from the clocks a step takes.
         private const int MostClocksOfAWait = 16;
         private const int ClocksPerFetch = 4;
-#endif
 
         /// <summary>
         /// Delegate for the interrupt acknowledge cycle: the hardware around the CPU is asked which
@@ -671,9 +668,7 @@ namespace RetroCore.CPU.MC68K
             // but the clock: the rest of the machine goes on.
             if (_state.HaltedFlag != 0)
             {
-#if CYCLE_ACCURATE
                 _state.Cycles = 1;
-#endif
                 return EndWithoutInstruction();
             }
 
@@ -685,9 +680,7 @@ namespace RetroCore.CPU.MC68K
             // instruction, which runs only when an interrupt handler returns to it.
             if (_state.StopFlag == 0 && CheckBreakpointAndHaltIfHit()) return 0;
 
-#if CYCLE_ACCURATE
             _state.Cycles = 0;
-#endif
 
             // Check for pending interrupts — must run BEFORE the StopFlag idle
             // check so an arriving IRQ wakes the CPU from a STOP. Mirrors legacy
@@ -721,16 +714,12 @@ namespace RetroCore.CPU.MC68K
                 // They are told before the stack is written: with an access clock the chips move
                 // during those writes, and a request that comes then is a new one.
                 OnInterruptAcknowledged?.Invoke(level, vector);
-#if CYCLE_ACCURATE
                 bool onMasterStack = _state.MasterFlag != 0;
                 _state.Cycles += ExceptionHandling.ProcessInterrupt(ref _state, level, vector);
                 if (_tableClocks != null)
                 {
                     _state.Cycles = CountTableException(onMasterStack ? Mc68030Clocks.InterruptFromMasterStack : Mc68030Clocks.Interrupt);
                 }
-#else
-                ExceptionHandling.ProcessInterrupt(ref _state, level, vector);
-#endif
                 return EndWithoutInstruction();
             }
 
@@ -743,9 +732,7 @@ namespace RetroCore.CPU.MC68K
             // The clock keeps running while the CPU waits.
             if (_state.StopFlag != 0)
             {
-#if CYCLE_ACCURATE
                 _state.Cycles = _state.AccessClock != null ? WaitForInterrupt(_state.AccessClock) : 1;
-#endif
                 return EndWithoutInstruction(waited: true);
             }
 
@@ -770,9 +757,7 @@ namespace RetroCore.CPU.MC68K
                 _routines[opcode](ref _state, opcode);
 
             if (_state.PendingTrap != 0) return EnterTrap(_state.PendingTrap);
-#if CYCLE_ACCURATE
             if (_tableClocks != null) _state.Cycles = CountTableClocks(_tableClocks, opcode);
-#endif
 
             // Handle trace exceptions after instruction
             // T1: trace every instruction
@@ -790,26 +775,18 @@ namespace RetroCore.CPU.MC68K
             if (doTrace)
             {
                 ExceptionHandling.ProcessException(ref _state, TrapVector.Trace);
-#if CYCLE_ACCURATE
                 _state.Cycles += _tableClocks != null ? CountTableException(Mc68030Clocks.Trace) : 34;
-#endif
             }
 
             // Retire the instruction on the base counters. Without this the base
             // TotalInstructionsExecuted / TotalCycles stay 0 — the trace-ring header
             // and the DAP getCpuTraceRing report both read these, so an unaccounted
             // CPU reports "0 instructions executed" even while the PC advances.
-#if CYCLE_ACCURATE
             if (_state.AccessClock != null) ReportEndOfInstruction();
-#endif
             AccountInstruction(_state.Cycles);
 
-#if CYCLE_ACCURATE
             _state.TotalCycles += _state.Cycles;
             return _state.Cycles;
-#else
-            return 1;
-#endif
         }
 
         /// <summary>
@@ -832,7 +809,6 @@ namespace RetroCore.CPU.MC68K
             if (_state.PendingTrap == 0) TraceInstruction(in evt, CpuTraceStage.AfterExecution);
         }
 
-#if CYCLE_ACCURATE
         // The clocks of the instruction that has just run: its line of the manual's tables, less what it
         // overlapped of the one before.
         private int CountTableClocks(Mc68030Clocks.Line[] lines, ushort opcode)
@@ -880,7 +856,6 @@ namespace RetroCore.CPU.MC68K
                 default: return 34;
             }
         }
-#endif
 
         /// <summary>
         /// Ends a step whose instruction trapped: enters the exception with the clocks of the entry.
@@ -894,11 +869,9 @@ namespace RetroCore.CPU.MC68K
         {
             _state.PendingTrap = 0;
             _state.HasFunctionCodeOverride = 0;
-#if CYCLE_ACCURATE
             // The operand has been fetched when a division or CHK finds out that it must trap.
             bool hasOperand = vector == TrapVector.DivideByZero || vector == TrapVector.ChkInstruction;
             _state.Cycles = hasOperand && _state.Is010Plus == 0 ? _state.Cycles : 0;
-#endif
             FireExceptionHook((byte)vector, _state.PPC, 0, true);
 
             try
@@ -912,9 +885,7 @@ namespace RetroCore.CPU.MC68K
                 _state.StopFlag = 1;
             }
 
-#if CYCLE_ACCURATE
             _state.Cycles += TrapClocks(vector);
-#endif
             return EndWithoutInstruction();
         }
 
@@ -949,9 +920,7 @@ namespace RetroCore.CPU.MC68K
                 }
 
                 _state.HasFunctionCodeOverride = 0;
-#if CYCLE_ACCURATE
                 _state.Cycles = 0;
-#endif
                 FireExceptionHook((byte)trap.Vector, _state.PPC, trap.AccessAddress, trap.IsRead);
 
                 try
@@ -969,17 +938,13 @@ namespace RetroCore.CPU.MC68K
                     _state.StopFlag = 1;
                 }
 
-#if CYCLE_ACCURATE
                 _state.Cycles += _tableClocks != null ? CountTableException(Mc68030Clocks.BusFault) : 50;
-#endif
                 return EndWithoutInstruction();
             }
             catch (BusErrorException busError)
             {
                 _state.HasFunctionCodeOverride = 0;
-#if CYCLE_ACCURATE
                 _state.Cycles = 0;
-#endif
                 FireExceptionHook((byte)TrapVector.BusError, _state.PPC, busError.Address, busError.IsRead);
 
                 try
@@ -997,14 +962,11 @@ namespace RetroCore.CPU.MC68K
                     _state.StopFlag = 1;
                 }
 
-#if CYCLE_ACCURATE
                 _state.Cycles += _tableClocks != null ? CountTableException(Mc68030Clocks.BusFault) : 50;
-#endif
                 return EndWithoutInstruction();
             }
         }
 
-#if CYCLE_ACCURATE
         // Lets clocks pass from chip to chip until one asks for an interrupt that will be taken, so the
         // CPU wakes on the same clock as when it looks on every clock. The clocks are reported already.
         private int WaitForInterrupt(RetroCore.Abstractions.Scheduling.ICpuAccessClock clock)
@@ -1018,7 +980,6 @@ namespace RetroCore.CPU.MC68K
             _state.ReportedClocks = waited;
             return waited;
         }
-#endif
 
         /// <summary>
         /// Ends a step that retired no instruction (interrupt entry, trap, waiting in STOP): its
@@ -1029,18 +990,14 @@ namespace RetroCore.CPU.MC68K
         /// a count from the 68000's tables.
         /// </param>
         /// <returns>
-        /// The clocks of the step; 1 in the fast build, which counts none.
+        /// The clocks of the step.
         /// </returns>
         private int EndWithoutInstruction(bool waited = false)
         {
-#if CYCLE_ACCURATE
             if (_state.AccessClock != null) ReportEnd(waited ? _state.Cycles : ClocksOfStep());
             AccountCycles(_state.Cycles);
             _state.TotalCycles += _state.Cycles;
             return _state.Cycles;
-#else
-            return 1;
-#endif
         }
 
         // The end of an instruction that ran to its end. The 68000 fetches the next word before the last
@@ -1123,15 +1080,15 @@ namespace RetroCore.CPU.MC68K
         /// Receives the clocks. It moves the chips itself, so the machine's run loop must not.
         /// </param>
         /// <exception cref="System.NotSupportedException">
-        /// Thrown for a 68040 or later, for a 68020 or 68030 with a translator outside the processor, or in the fast build.
+        /// Thrown for a 68040 or later, for a 68020 or 68030 with a translator outside the processor.
         /// </exception>
         public void AttachAccessClock(RetroCore.Abstractions.Scheduling.ICpuAccessClock? clock)
         {
             bool isTranslated020 = _state.Is020Plus != 0 && LogicalAccessWatch.Without(_state.Translator) != null;
-            if (clock != null && (!CountsCycles || _level > CpuLevel.M68030 || isTranslated020))
+            if (clock != null && (_level > CpuLevel.M68030 || isTranslated020))
             {
                 throw new System.NotSupportedException(
-                    "Reporting each access needs a 68000, 68010, 68020 or 68030, the last two without a translator outside the processor, in the build that counts cycles.");
+                    "Reporting each access needs a 68000, 68010, 68020 or 68030, the last two without a translator outside the processor.");
             }
             _state.AccessClock = clock;
             _state.ClocksPerBusCycle = _level switch
@@ -1140,11 +1097,9 @@ namespace RetroCore.CPU.MC68K
                 CpuLevel.M68020 => 3,
                 _ => 4,
             };
-#if CYCLE_ACCURATE
             if (_level == CpuLevel.M68020) _tableClocks = clock != null ? Mc68020Clocks.Lines : null;
             if (_level == CpuLevel.M68030 && clock != null) _tableClocks = Mc68030Clocks.Lines;
             _tail = 0;
-#endif
             _state.FetchedAddress = CpuState.NothingFetched;
             _state.BusCycleClocks = 0;
             _state.OverlapClocks = 0;
