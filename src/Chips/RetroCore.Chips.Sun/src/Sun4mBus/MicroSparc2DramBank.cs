@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Buffers.Binary;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Base;
 
@@ -265,11 +266,7 @@ namespace RetroCore.Chips.Sun.Sun4mBus
             {
                 CheckParity(word, address, "read");
             }
-            uint wordAddress = address & ~3u;
-            for (uint i = 0; i < 4; i++)
-            {
-                _dataBus.Drive(wordAddress + i, _memory[word + i]);
-            }
+            _dataBus.DriveWord(address, BinaryPrimitives.ReadUInt32BigEndian(_memory.AsSpan((int)word, 4)));
             _dataBus.ForgetOtherWord(address);
             return _memory[word + (address & 3u)];
         }
@@ -327,8 +324,7 @@ namespace RetroCore.Chips.Sun.Sun4mBus
             {
                 case 4:
                     // The word is on both halves of the bus (page 38, page 128, Figure 8.1).
-                    _dataBus.Drive(address, value);
-                    _dataBus.Drive(address ^ 4u, value);
+                    _dataBus.DriveOnBothWords(address, value);
                     return;
                 case 8:
                     _dataBus.Drive(address, value);
@@ -341,11 +337,7 @@ namespace RetroCore.Chips.Sun.Sun4mBus
                     if (_memory != null)
                     {
                         uint word = (address - _baseAddress) & _memoryMask & ~3u;
-                        uint wordAddress = address & ~3u;
-                        for (uint i = 0; i < 4; i++)
-                        {
-                            _dataBus.Drive(wordAddress + i, _memory[word + i]);
-                        }
+                        _dataBus.DriveWord(address, BinaryPrimitives.ReadUInt32BigEndian(_memory.AsSpan((int)word, 4)));
                     }
                     else
                     {

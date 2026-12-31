@@ -87,6 +87,48 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         }
 
         /// <summary>
+        /// Records a byte carried on its lane and on the same lane of the other word.
+        /// </summary>
+        /// <param name="physicalAddress">
+        /// The address of the byte; bits 1:0 pick the two lanes.
+        /// </param>
+        /// <param name="value">
+        /// The byte on the lanes.
+        /// </param>
+        /// <remarks>
+        /// The same as two calls of <see cref="Drive"/>. The microSPARC-II puts the word of a store on both halves of the
+        /// bus (microSPARC-II User's Manual, page 128).
+        /// </remarks>
+        public void DriveOnBothWords(uint physicalAddress, byte value)
+        {
+            const ulong lastLaneOfBoth = 0x0000_0001_0000_0001ul;
+            int lane = (int)(physicalAddress & 3u);
+            int shift = 8 * (3 - lane);
+            _lanes = (_lanes & ~((lastLaneOfBoth * 0xFF) << shift)) | ((lastLaneOfBoth * value) << shift);
+            _known |= (byte)(0x11 << lane);
+        }
+
+        /// <summary>
+        /// Records the four bytes of a word on its lanes and leaves the other word's lanes as they are.
+        /// </summary>
+        /// <param name="physicalAddress">
+        /// An address in the word; bit 2 picks its four lanes.
+        /// </param>
+        /// <param name="value">
+        /// The word; its high byte has the lowest address.
+        /// </param>
+        /// <remarks>
+        /// The same as four calls of <see cref="Drive"/>.
+        /// </remarks>
+        public void DriveWord(uint physicalAddress, uint value)
+        {
+            int first = (int)(physicalAddress & 4u);
+            int shift = 32 - (8 * first);
+            _lanes = (_lanes & ~(0xFFFF_FFFFul << shift)) | ((ulong)value << shift);
+            _known |= (byte)(0x0F << first);
+        }
+
+        /// <summary>
         /// Records the eight bytes of one doubleword carried on all eight lanes.
         /// </summary>
         /// <param name="value">
