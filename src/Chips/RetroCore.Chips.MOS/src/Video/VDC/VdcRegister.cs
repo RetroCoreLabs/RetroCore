@@ -182,10 +182,6 @@ namespace RetroCore.Chips.MOS.Video.VDC
         [Description("Memory refresh cycles in each line")]
         [ChipRegisterBits(typeof(VdcFourBits))]
         DRR = 36,
-
-        /// <summary>Number of internal registers (37).</summary>
-        [System.ComponentModel.Browsable(false)] // a count, not a register
-        NUM_REGS = 37
     }
 
     /// <summary>
@@ -194,7 +190,12 @@ namespace RetroCore.Chips.MOS.Video.VDC
     /// </summary>
     public sealed class VdcRegisters
     {
-        private readonly byte[] _reg = new byte[(int)VdcRegister.NUM_REGS];
+        /// <summary>
+        /// Number of register slots, all inside the chip.
+        /// </summary>
+        public const int Count = 37;
+
+        private readonly byte[] _reg = new byte[Count];
 
         /// <summary>Read a register by enum offset.</summary>
         /// <param name="register">Register to read.</param>
@@ -217,7 +218,7 @@ namespace RetroCore.Chips.MOS.Video.VDC
         /// <summary>Clear every register to zero.</summary>
         public void Reset()
         {
-            for (VdcRegister i = 0; i < VdcRegister.NUM_REGS; i++)
+            for (VdcRegister i = 0; i < (VdcRegister)Count; i++)
             {
                 this[i] = 0;
             }

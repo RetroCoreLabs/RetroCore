@@ -103,10 +103,6 @@ namespace RetroCore.Chips.MOS.Video.VICI
         [Description("Border and background colour")]
         [ChipRegisterBits(typeof(Vic1ColorBits), Access = RegisterAccess.ReadWrite)]
         COLORS = 0x0F,
-
-        /// <summary>Number of registers (16).</summary>
-        [System.ComponentModel.Browsable(false)] // a count, not a register
-        NUM_REGS = 0x10
     }
 
     /// <summary>
@@ -115,7 +111,12 @@ namespace RetroCore.Chips.MOS.Video.VICI
     /// </summary>
     public sealed class Vic1Registers
     {
-        private readonly byte[] _reg = new byte[(int)Vic1Register.NUM_REGS];
+        /// <summary>
+        /// Number of register slots.
+        /// </summary>
+        public const int Count = 0x10;
+
+        private readonly byte[] _reg = new byte[Count];
 
         /// <summary>Indexer access to a register by enum offset.</summary>
         /// <param name="register">Register to access.</param>

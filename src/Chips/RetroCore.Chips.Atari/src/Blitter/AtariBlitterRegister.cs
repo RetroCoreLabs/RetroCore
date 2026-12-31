@@ -95,13 +95,13 @@ namespace RetroCore.Chips.Atari.Blitter
 
         /// <summary>Control / line ($FF8A3C). Writing bit 7 starts the blit.</summary>
         [Description("Start, bus use, halftone line")]
-        [ChipRegisterBits(typeof(AtariBlitterControlFields), Access = RegisterAccess.ReadWrite)]
+        [ChipRegisterBits(typeof(AtariBlitterControlBits), Access = RegisterAccess.ReadWrite)]
         [ChipRegisterWidth(1)]
         Control = 0x3C,
 
         /// <summary>Skew / edge handling ($FF8A3D).</summary>
         [Description("Shift to the right, and the extra source reads")]
-        [ChipRegisterBits(typeof(AtariBlitterSkewFields), Access = RegisterAccess.ReadWrite)]
+        [ChipRegisterBits(typeof(AtariBlitterSkewBits), Access = RegisterAccess.ReadWrite)]
         [ChipRegisterWidth(1)]
         Skew = 0x3D,
 
@@ -217,7 +217,7 @@ namespace RetroCore.Chips.Atari.Blitter
     {
         /// <summary>Halftone line counter (bits 3-0) — current line index into halftone RAM.</summary>
         [Description("Halftone line counter (bits 3-0) — index into the 16-word halftone RAM")]
-        HalftoneLine = 1 << 0,
+        HalftoneLine = 0x0F,
 
         /// <summary>SMUDGE mode — halftone word indexed by the source data instead of the line counter.</summary>
         [Description("SMUDGE (bit 5) — halftone indexed by source pixels instead of the line counter")]
@@ -238,7 +238,7 @@ namespace RetroCore.Chips.Atari.Blitter
     {
         /// <summary>Pixel skew (bits 3-0) — right-shift applied to the source word across word boundaries.</summary>
         [Description("Skew (bits 3-0) — source right-shift (0-15) for sub-word pixel alignment")]
-        Skew = 1 << 0,
+        Skew = 0x0F,
 
         /// <summary>NFSR — No Final Source Read; suppresses the last source fetch of each line.</summary>
         [Description("NFSR (bit 6) — No Final Source Read: suppress the last source fetch of each line")]

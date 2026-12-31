@@ -325,28 +325,12 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <summary>Unused register $3F (reads as $FF).</summary>
         [Description("Nothing here; reads $FF")]
         Unused3F = 0x3F,
-
-        /// <summary>Number of register slots in one decoded image (64).</summary>
-        [System.ComponentModel.Browsable(false)] // a count, not a register
-        NUM_REGS = 0x40
     }
 
     /// <summary>Bit layout of control register 1 (<c>$D011</c>, <see cref="VReg.SCROLY_ctrl_1"/>).</summary>
     [System.Flags]
     public enum Ctrl1Bits : byte
     {
-        /// <summary>Vertical scroll bit 0.</summary>
-        [System.ComponentModel.Browsable(false)] // part of YSCROLL
-        YSCROLL0 = 1 << 0,
-
-        /// <summary>Vertical scroll bit 1.</summary>
-        [System.ComponentModel.Browsable(false)] // part of YSCROLL
-        YSCROLL1 = 1 << 1,
-
-        /// <summary>Vertical scroll bit 2.</summary>
-        [System.ComponentModel.Browsable(false)] // part of YSCROLL
-        YSCROLL2 = 1 << 2,
-
         /// <summary>Row select — 25 rows when set, 24 when clear.</summary>
         [Description("Screen height: 1 = 25 rows, 0 = 24 rows")]
         RSEL = 1 << 3,
@@ -378,18 +362,6 @@ namespace RetroCore.Chips.MOS.Video.VICII
     [System.Flags]
     public enum Ctrl2Bits : byte
     {
-        /// <summary>Horizontal scroll bit 0.</summary>
-        [System.ComponentModel.Browsable(false)] // part of XSCROLL
-        XSCROLL0 = 1 << 0,
-
-        /// <summary>Horizontal scroll bit 1.</summary>
-        [System.ComponentModel.Browsable(false)] // part of XSCROLL
-        XSCROLL1 = 1 << 1,
-
-        /// <summary>Horizontal scroll bit 2.</summary>
-        [System.ComponentModel.Browsable(false)] // part of XSCROLL
-        XSCROLL2 = 1 << 2,
-
         /// <summary>Column select — 40 columns when set, 38 when clear.</summary>
         [Description("Screen width: 1 = 40 columns, 0 = 38 columns")]
         CSEL = 1 << 3,
@@ -440,7 +412,12 @@ namespace RetroCore.Chips.MOS.Video.VICII
     /// </summary>
     public sealed class VicRegisters
     {
-        private readonly byte[] _reg = new byte[(int)VReg.NUM_REGS];
+        /// <summary>
+        /// Number of register slots in one decoded image.
+        /// </summary>
+        public const int Count = 0x40;
+
+        private readonly byte[] _reg = new byte[Count];
 
         /// <summary>Read a register by enum offset.</summary>
         /// <param name="register">Register to read.</param>
@@ -477,7 +454,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <summary>Clear every register slot to zero.</summary>
         public void Reset()
         {
-            for (VReg i = 0; i < VReg.NUM_REGS; i++)
+            for (VReg i = 0; i < (VReg)Count; i++)
             {
                 this[i] = 0;
             }

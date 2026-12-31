@@ -82,9 +82,5 @@ namespace RetroCore.Chips.MOS.MMU.MOS8722
         [Description("Version of the chip and number of 64 KB banks")]
         [ChipRegisterBits(typeof(MmuVersionBits), Access = RegisterAccess.ReadOnly)]
         VER = 11,
-
-        /// <summary>Number of registers in the I/O-block group (12).</summary>
-        [System.ComponentModel.Browsable(false)] // a count, not a register
-        NUM_REGS = 12
     }
 }

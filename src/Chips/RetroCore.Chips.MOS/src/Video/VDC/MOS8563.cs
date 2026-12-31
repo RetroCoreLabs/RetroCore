@@ -351,7 +351,7 @@ namespace RetroCore.Chips.MOS.Video.VDC
         /// <inheritdoc/>
         public byte PeekIndirectRegister(int channel, int registerIndex)
         {
-            return channel == 0 && registerIndex >= 0 && registerIndex < (int)VdcRegister.NUM_REGS ? PeekRegister(registerIndex) : (byte)0;
+            return channel == 0 && registerIndex >= 0 && registerIndex < VdcRegisters.Count ? PeekRegister(registerIndex) : (byte)0;
         }
 
         // ── Bus interface (the two external registers) ──
@@ -441,7 +441,7 @@ namespace RetroCore.Chips.MOS.Video.VDC
         /// </remarks>
         private byte ReadRegister(VdcRegister register)
         {
-            if ((int)register >= (int)VdcRegister.NUM_REGS)
+            if ((int)register >= VdcRegisters.Count)
             {
                 return NoSuchRegister;
             }
@@ -453,7 +453,7 @@ namespace RetroCore.Chips.MOS.Video.VDC
             // The select port takes 6 bits but the chip has registers 0 to 36 only. A write
             // to a number above that has nowhere to go. (Register 37, sync polarity, exists
             // on the 8568 only and is not modelled.)
-            if ((int)_selectedRegister >= (int)VdcRegister.NUM_REGS)
+            if ((int)_selectedRegister >= VdcRegisters.Count)
             {
                 return;
             }

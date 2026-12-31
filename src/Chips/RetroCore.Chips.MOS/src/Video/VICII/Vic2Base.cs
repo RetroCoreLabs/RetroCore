@@ -194,7 +194,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <param name="timing">Per-variant timing descriptor.</param>
         /// <param name="name">Diagnostic name.</param>
         protected Vic2Base(uint startAddress, VicTiming timing, string name)
-            : base(startAddress, (uint)VReg.NUM_REGS, name)
+            : base(startAddress, VicRegisters.Count, name)
         {
             Timing = timing;
             _cycles = new VicCycleTable(timing.LastCycle, timing.Sprite0Cycle);
@@ -296,7 +296,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         {
             // The VIC decodes only 6 address bits, so the register block repeats
             // every 64 bytes through the rest of the I/O page.
-            VReg register = (VReg)(address & ((uint)VReg.NUM_REGS - 1));
+            VReg register = (VReg)(address & (VicRegisters.Count - 1));
             byte data;
 
             switch (register)
@@ -342,7 +342,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <inheritdoc/>
         public override void Write(uint address, byte value)
         {
-            VReg register = (VReg)(address & ((uint)VReg.NUM_REGS - 1));
+            VReg register = (VReg)(address & (VicRegisters.Count - 1));
             byte data = (byte)(value & RegisterMask[(int)register]);
             VicRegisters r = state.reg;
             bool write = true;
@@ -492,7 +492,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <returns>The register value with no observable side effects.</returns>
         public byte PeekByte(uint address)
         {
-            VReg register = (VReg)(address & ((uint)VReg.NUM_REGS - 1));
+            VReg register = (VReg)(address & (VicRegisters.Count - 1));
             if (register > VReg.CLKRATE)
             {
                 return 0xFF;

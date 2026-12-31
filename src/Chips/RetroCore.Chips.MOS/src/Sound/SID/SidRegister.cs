@@ -211,22 +211,6 @@ namespace RetroCore.Chips.MOS.Sound.SID
         [Description("The external input goes through the filter")]
         FILTEX = 1 << 3,
 
-        /// <summary>Resonance bit 0.</summary>
-        [System.ComponentModel.Browsable(false)] // part of RES
-        RES0 = 1 << 4,
-
-        /// <summary>Resonance bit 1.</summary>
-        [System.ComponentModel.Browsable(false)] // part of RES
-        RES1 = 1 << 5,
-
-        /// <summary>Resonance bit 2.</summary>
-        [System.ComponentModel.Browsable(false)] // part of RES
-        RES2 = 1 << 6,
-
-        /// <summary>Resonance bit 3.</summary>
-        [System.ComponentModel.Browsable(false)] // part of RES
-        RES3 = 1 << 7,
-
         /// <summary>
         /// Resonance, 0 to 15.
         /// </summary>
@@ -238,22 +222,6 @@ namespace RetroCore.Chips.MOS.Sound.SID
     [Flags]
     public enum ModeVolumeBits : byte
     {
-        /// <summary>Master volume bit 0.</summary>
-        [System.ComponentModel.Browsable(false)] // part of VOLUME
-        VOL0 = 1 << 0,
-
-        /// <summary>Master volume bit 1.</summary>
-        [System.ComponentModel.Browsable(false)] // part of VOLUME
-        VOL1 = 1 << 1,
-
-        /// <summary>Master volume bit 2.</summary>
-        [System.ComponentModel.Browsable(false)] // part of VOLUME
-        VOL2 = 1 << 2,
-
-        /// <summary>Master volume bit 3.</summary>
-        [System.ComponentModel.Browsable(false)] // part of VOLUME
-        VOL3 = 1 << 3,
-
         /// <summary>Low-pass filter enable.</summary>
         [Description("Low-pass output of the filter")]
         LP = 1 << 4,
