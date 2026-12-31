@@ -70,10 +70,11 @@ namespace RetroCore.Chips.Atari.IKBD
         // many bytes before treating the next byte as a new command — otherwise a
         // parameter byte that happens to equal a command opcode (a clock digit, a
         // mouse position, ...) is mis-executed and silently corrupts the device
-        // mode. Parameter counts are the authoritative Hatari ikbd.c
-        // KeyboardCommands[] table (its counts include the command byte).
+        // mode. The parameter counts are those of the command descriptions in "Intelligent
+        // Keyboard (ikbd) Protocol", section 9.
         private byte _pendingCmd;              // command whose parameters we are collecting
         private int _paramsRemaining;          // parameter bytes still expected (0 = idle)
+        private int _loadBytesRemaining;       // data bytes of MEMORY LOAD still expected
         private int _paramCount;               // parameter bytes collected so far
         private readonly byte[] _paramBuffer = new byte[8];  // max command is 7 bytes (cmd + 6 params)
 
@@ -123,7 +124,7 @@ namespace RetroCore.Chips.Atari.IKBD
         // Mouse vertical-axis origin: +1 = "Y=0 at top" (IKBD command 0x10, the
         // power-on default), -1 = "Y=0 at bottom" (command 0x0F). The reported dy
         // byte is multiplied by this so EmuTOS/TOS see the convention they asked
-        // for (mirrors Hatari ikbd.c: IKBD_Cmd_Return_Byte(ByteRelY * YAxis)).
+        // for (protocol 9.10: "motion toward the user to be negative in sign"; 9.11: positive).
         private int _mouseYAxis = 1;
         private byte _mouseButtonAction;       // 0x07 SET-BUTTON-ACTION mask (stored; reporting handled elsewhere)
 
@@ -222,6 +223,14 @@ namespace RetroCore.Chips.Atari.IKBD
         public void ReceiveFromHost(byte data)
         {
             _wake?.Invoke();
+            // The data of MEMORY LOAD (section 9.24) are not commands. The controller's memory is not
+            // modelled, so they go nowhere.
+            if (_loadBytesRemaining > 0)
+            {
+                _loadBytesRemaining--;
+                return;
+            }
+
             // Collecting the fixed parameter tail of a multi-byte command.
             if (_paramsRemaining > 0)
             {
@@ -233,9 +242,9 @@ namespace RetroCore.Chips.Atari.IKBD
                 return;
             }
 
-            // First byte of a new command — look up its total length (Hatari table,
-            // counts INCLUDE the command byte). Single-byte commands run now;
-            // multi-byte commands latch and wait for their parameter tail.
+            // First byte of a new command — look up its total length, the command byte
+            // included. Single-byte commands run now; multi-byte commands latch and
+            // wait for their parameter tail.
             int total = CommandLength(data);
             if (total <= 1)
             {
@@ -250,44 +259,46 @@ namespace RetroCore.Chips.Atari.IKBD
         }
 
         /// <summary>
-        /// Total IKBD command length in bytes (command byte + its fixed parameter
-        /// tail), per the authoritative Hatari <c>KeyboardCommands[]</c> table.
-        /// Unknown commands are length 1 so the parser resynchronises on the next
-        /// byte instead of swallowing data.
+        /// Gives the number of bytes of a command, the command byte included. Atari, "Intelligent
+        /// Keyboard (ikbd) Protocol", section 9; the numbers below are its sections.
         /// </summary>
-        /// <param name="cmd">The IKBD command opcode.</param>
-        /// <returns>Number of bytes the command consumes, including the opcode.</returns>
+        /// <param name="cmd">The command byte.</param>
+        /// <returns>1 to 7; 1 for a code the document does not give ("should perform no operation").</returns>
+        /// <remarks>
+        /// MEMORY LOAD (0x20) is followed by as many data bytes as its last parameter says. They are not
+        /// in the 4 returned for it.
+        /// </remarks>
         private static int CommandLength(byte cmd)
         {
             switch (cmd)
             {
-                case 0x80: return 2;   // Reset (0x80 0x01)
-                case 0x07: return 2;   // Set mouse button action (1 param)
-                case 0x08: return 1;   // Set relative mouse mode
-                case 0x09: return 5;   // Set absolute mouse mode (4 params)
-                case 0x0A: return 3;   // Set mouse cursor keycode mode (2 params)
-                case 0x0B: return 3;   // Set mouse threshold (2 params)
-                case 0x0C: return 3;   // Set mouse scale (2 params)
-                case 0x0D: return 1;   // Interrogate absolute mouse position
-                case 0x0E: return 6;   // Load mouse position (5 params)
-                case 0x0F: return 1;   // Set Y=0 at bottom
-                case 0x10: return 1;   // Set Y=0 at top (default)
-                case 0x11: return 1;   // Resume
-                case 0x12: return 1;   // Disable / turn mouse off
-                case 0x13: return 1;   // Pause output
-                case 0x14: return 1;   // Set joystick event reporting (auto)
-                case 0x15: return 1;   // Set joystick interrogation mode
-                case 0x16: return 1;   // Joystick interrogate
-                case 0x17: return 2;   // Set joystick monitoring (1 param)
-                case 0x18: return 1;   // Set fire-button monitoring
-                case 0x19: return 7;   // Set joystick keycode mode (6 params)
-                case 0x1A: return 1;   // Disable joysticks
-                case 0x1B: return 7;   // Set time-of-day clock (6 params)
-                case 0x1C: return 1;   // Interrogate time-of-day clock
-                case 0x20: return 4;   // Memory load (3 params)
-                case 0x21: return 3;   // Memory read (2 params)
-                case 0x22: return 3;   // Controller execute (2 params)
-                default: return 1;     // 0x87-0x9A status inquiries + unknown
+                case 0x80: return 2;   // 9.1  RESET: 0x80 0x01
+                case 0x07: return 2;   // 9.2  SET MOUSE BUTTON ACTION: mode
+                case 0x08: return 1;   // 9.3  SET RELATIVE MOUSE POSITION REPORTING
+                case 0x09: return 5;   // 9.4  SET ABSOLUTE MOUSE POSITIONING: X and Y maximum, two bytes each
+                case 0x0A: return 3;   // 9.5  SET MOUSE KEYCODE MODE: X and Y distance
+                case 0x0B: return 3;   // 9.6  SET MOUSE THRESHOLD: X, Y
+                case 0x0C: return 3;   // 9.7  SET MOUSE SCALE: X, Y
+                case 0x0D: return 1;   // 9.8  INTERROGATE MOUSE POSITION
+                case 0x0E: return 6;   // 9.9  LOAD MOUSE POSITION: filler, X and Y, two bytes each
+                case 0x0F: return 1;   // 9.10 SET Y=0 AT BOTTOM
+                case 0x10: return 1;   // 9.11 SET Y=0 AT TOP
+                case 0x11: return 1;   // 9.12 RESUME
+                case 0x12: return 1;   // 9.13 DISABLE MOUSE
+                case 0x13: return 1;   // 9.14 PAUSE OUTPUT
+                case 0x14: return 1;   // 9.15 SET JOYSTICK EVENT REPORTING
+                case 0x15: return 1;   // 9.16 SET JOYSTICK INTERROGATION MODE
+                case 0x16: return 1;   // 9.17 JOYSTICK INTERROGATE
+                case 0x17: return 2;   // 9.18 SET JOYSTICK MONITORING: rate
+                case 0x18: return 1;   // 9.19 SET FIRE BUTTON MONITORING
+                case 0x19: return 7;   // 9.20 SET JOYSTICK KEYCODE MODE: RX, RY, TX, TY, VX, VY
+                case 0x1A: return 1;   // 9.21 DISABLE JOYSTICKS
+                case 0x1B: return 7;   // 9.22 TIME-OF-DAY CLOCK SET: year, month, day, hour, minute, second
+                case 0x1C: return 1;   // 9.23 INTERROGATE TIME-OF-DAY CLOCK
+                case 0x20: return 4;   // 9.24 MEMORY LOAD: address, two bytes, and count; then the data
+                case 0x21: return 3;   // 9.25 MEMORY READ: address, two bytes
+                case 0x22: return 3;   // 9.26 CONTROLLER EXECUTE: address, two bytes
+                default: return 1;     // 9.27 STATUS INQUIRIES (0x87 and up), and codes not given
             }
         }
 
@@ -324,6 +335,11 @@ namespace RetroCore.Chips.Atari.IKBD
 
             switch (cmd)
             {
+                case 0x20:
+                    // Memory load: address (two bytes) and the number of data bytes that follow.
+                    _loadBytesRemaining = _paramBuffer[2];
+                    break;
+
                 case 0x80:
                     // Reset — only the documented 0x80 0x01 sequence resets.
                     if (_paramCount >= 1 && _paramBuffer[0] == 0x01)
@@ -459,10 +475,11 @@ namespace RetroCore.Chips.Atari.IKBD
                     break;
 
                 case 0x87:
-                    // Status inquiry — respond with mouse status.
+                    // Status inquiry, mouse button action: the command that sets it, with the mode in
+                    // force, padded to a packet of 8 bytes (section 9.27).
                     if (!InMonitoringMode)
                     {
-                        QueueRecord(0xF6, 0x07, 0x08, 0x00, 0x00, 0x00, 0x00);
+                        QueueRecord(0xF6, 0x07, _mouseButtonAction, 0x00, 0x00, 0x00, 0x00, 0x00);
                     }
                     break;
 
@@ -528,10 +545,11 @@ namespace RetroCore.Chips.Atari.IKBD
                 if (_resetDelayCycles <= 0)
                 {
                     _resetPending = false;
-                    // Reset-complete response = the IKBD ROM version byte 0xF1. Only the
-                    // earliest STs returned 0xF0; real machines (and Hatari, IKBD_ROM_VERSION)
-                    // return 0xF1, and some demos (e.g. Dragonnels) explicitly wait for it.
-                    // EmuTOS accepts either (it masks with 0xF0), so this is safe + faithful.
+                    // Reset-complete response = the version byte of the controller's ROM. "The first
+                    // release of the ikbd is version 0xF0, should there be a second release it will be
+                    // 0xF1" (protocol, "Power-Up Mode"). Here it is the second: some demos (e.g.
+                    // Dragonnels) wait for 0xF1.
+                    // EmuTOS accepts either (it masks with 0xF0).
                     QueueRecord(0xF1);
                 }
                 return; // Don't drain queue during reset delay
@@ -773,6 +791,7 @@ namespace RetroCore.Chips.Atari.IKBD
         {
             _wake?.Invoke();
             // Clear any half-received multi-byte command tail.
+            _loadBytesRemaining = 0;
             _paramsRemaining = 0;
             _paramCount = 0;
             _pendingCmd = 0;
