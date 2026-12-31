@@ -22,8 +22,8 @@ namespace RetroCore.Machines.Sun3.Mmu
         /// <summary>
         /// The 8-bit LED byte.
         /// </summary>
-        [System.ComponentModel.Description("Diagnostic LEDs -- the POST test number the PROM wrote last (reads back the last value written)")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Eight lights on the board; the real register can only be written")]
+        [ChipRegisterBits(typeof(Sun3DiagLedBits), Access = RegisterAccess.ReadWrite)]
         Leds = 0,
     }
 

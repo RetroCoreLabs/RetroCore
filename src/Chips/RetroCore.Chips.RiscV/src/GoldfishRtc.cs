@@ -68,7 +68,7 @@ namespace RetroCore.Chips.RiscV
         Manufacturer = "Google",
         PartNumber = "goldfish-rtc",
         Year = 2007)]
-    [ChipRegisterMap(typeof(GoldfishRtcRegister))]
+    [ChipRegisterMap(typeof(GoldfishRtcRegister), RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.LittleEndian)]
     public sealed class GoldfishRtc : ChipBase, IMemoryDevice
     {
         private readonly uint _start;

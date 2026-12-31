@@ -150,7 +150,7 @@ namespace RetroCore.Machines.Sun3.Devices
         Description = "Sun-3 memory error register (OBIO 0x080000) -- parity error CSR and the fault virtual address",
         Manufacturer = "Sun Microsystems",
         PartNumber = "Sun-3 Memory Error register")]
-    [ChipRegisterMap(typeof(Sun3MemoryErrorRegisterMap))]
+    [ChipRegisterMap(typeof(Sun3MemoryErrorWideRegister), ByteOrder = RegisterByteOrder.BigEndian)]
     public sealed class Sun3MemoryErrorRegister : ChipBase, IMemoryDevice
     {
         /// <summary>OBIO base for the Memory Error register (Sun-3).</summary>

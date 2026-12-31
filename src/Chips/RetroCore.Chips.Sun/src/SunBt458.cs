@@ -75,6 +75,17 @@ namespace RetroCore.Chips.Sun
         public ReadOnlySpan<uint> Argb => _argb;
 
         /// <summary>
+        /// A control register, without going through the address register.
+        /// </summary>
+        /// <param name="index">
+        /// Its number, 0 to 255.
+        /// </param>
+        /// <returns>
+        /// The byte it holds.
+        /// </returns>
+        public byte PeekControl(int index) => _control[index & 0xFF];
+
+        /// <summary>
         /// The read mask: which bits of a pixel reach the palette.
         /// </summary>
         public byte ReadMask => _control[ReadMaskRegister];

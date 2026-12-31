@@ -598,6 +598,21 @@ public class Ns16550Tests
         uart.WriteByte(Base + IER, 0x01);
     }
 
+    /// <summary>
+    /// The baud rate divisor and the FIFO settings are shown by name while the divisor latch is closed and the FIFO
+    /// register cannot be read by a program.
+    /// </summary>
+    [Test]
+    public void DivisorAndFifoControl_AreShownByName()
+    {
+        Ns16550 uart = Timed(out _, divisor: 0x0123);
+
+        Assert.That(uart.PeekIndirectRegister(0, (int)Ns16550LatchRegister.DivisorLow), Is.EqualTo(0x23));
+        Assert.That(uart.PeekIndirectRegister(0, (int)Ns16550LatchRegister.DivisorHigh), Is.EqualTo(0x01));
+        Assert.That(uart.PeekIndirectRegister(0, (int)Ns16550LatchRegister.InterruptEnable), Is.EqualTo(0x01));
+        Assert.That(uart.PeekIndirectRegister(0, (int)Ns16550LatchRegister.FifoControl) & 0x81, Is.EqualTo(0x81));
+    }
+
     private void W(uint register, byte value) => _uart.WriteByte(Base + register, value);
 
     private int R(uint register) => _uart.ReadByte(Base + register);

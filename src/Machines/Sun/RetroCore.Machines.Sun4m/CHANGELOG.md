@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: registers in the chip tools
+
+- The chip tools show every register of the board's chips with its name, its whole width and its bits.
+
 ### Added: sound on the LX, SPARCstation 10 and 20
 
 - The DBRI plays and records from memory, and the CS4215 codec turns it into sound in every rate and format it has.

@@ -23,8 +23,8 @@ namespace RetroCore.Machines.Sun3.Mmu
         /// <summary>
         /// The 8-bit user DVMA enable byte.
         /// </summary>
-        [System.ComponentModel.Description("User DVMA enable -- which user contexts may do DVMA (stored only; the MMU does not check it)")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Which address spaces devices on the VME bus may reach")]
+        [ChipRegisterBits(typeof(Sun3UdvmaBits), Access = RegisterAccess.ReadWrite)]
         UserDvmaEnable = 0,
     }
 

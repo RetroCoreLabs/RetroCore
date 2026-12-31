@@ -44,6 +44,7 @@ namespace RetroCore.Chips.Sun.Ethernet
         Manufacturer = "Sun Microsystems",
         PartNumber = "OBIE",
         Year = 1985)]
+    [ChipRegisterMap(typeof(SunOBIERegister), RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
     public class SunOBIE : ChipBase, IMemoryDevice
     {
         // ── CSR bits ──

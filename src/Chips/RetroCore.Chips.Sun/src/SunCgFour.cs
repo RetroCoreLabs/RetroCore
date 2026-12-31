@@ -238,8 +238,10 @@ namespace RetroCore.Chips.Sun
         Description = "Color Frame Buffer, 8-bit indexed, 1152x900, Bt458 RAMDAC, P4 bus",
         PartNumber = "CG4B",
         Year = 1988)]
-    [ChipRegisterMap(typeof(SunCgFourRegister))]
-    public sealed class SunCgFour : SunP4ColourCard
+    [ChipRegisterMap(typeof(SunCgFourDacPort), RegionName = "Colour chip")]
+    [ChipRegisterMap(typeof(SunP4Register), BaseOffset = 0x10_0000, RegionName = "P4", RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
+    [ChipIndirectRegisterMap(typeof(SunRamdacRegister))]
+    public sealed class SunCgFour : SunP4ColourCard, IIndirectRegisterFile
     {
         /// <summary>P4 type byte for 8-bit color + overlay (CG4 / CG8).</summary>
         public const byte P4_ID_COLOR8P1 = 0x40;
@@ -336,6 +338,27 @@ namespace RetroCore.Chips.Sun
         /// <returns>The colour the entry holds, opaque ARGB.</returns>
         public uint GetPaletteColor(int index)
             => Argb(_cmapR[index & 0xFF], _cmapG[index & 0xFF], _cmapB[index & 0xFF]);
+
+        /// <summary>
+        /// Reads a register inside the colour chip, without going through its address port.
+        /// </summary>
+        /// <param name="channel">
+        /// Always 0: the card has one colour chip.
+        /// </param>
+        /// <param name="registerIndex">
+        /// The register number, a <see cref="SunRamdacRegister"/>.
+        /// </param>
+        /// <returns>
+        /// The byte the register holds.
+        /// </returns>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (uint)registerIndex switch
+        {
+            BT_REG_READ_MASK => _btReadMask,
+            BT_REG_BLINK_MASK => _btBlinkMask,
+            BT_REG_COMMAND => _btCommand,
+            BT_REG_TEST => _btTest,
+            _ => 0,
+        };
 
         /// <inheritdoc/>
         private protected override byte ReadDac(uint port, bool sideEffects)

@@ -5,11 +5,19 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using RetroCore.Abstractions.Chips;
+
 namespace RetroCore.Chips.Sun.Sun4mBus
 {
     /// <summary>
     /// Puts the register window of a <see cref="SunEccMemoryController"/> on the bus.
     /// </summary>
+    [Chip(0,
+        Name = "ECC memory controller",
+        Description = "Memory controller of the SPARCstation 10 and 20: refresh, error check and correct",
+        Manufacturer = "Sun Microsystems",
+        PartNumber = "EMC")]
+    [ChipRegisterMap(typeof(SunEccMemoryRegister), RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
     public sealed class SunEccMemoryControllerBusAdapter : MmioRegisterAdapter
     {
         private readonly SunEccMemoryController _controller;

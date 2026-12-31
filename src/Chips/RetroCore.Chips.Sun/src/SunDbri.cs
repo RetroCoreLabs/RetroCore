@@ -169,7 +169,7 @@ namespace RetroCore.Chips.Sun
         Description = "Dual Basic Rate ISDN Interface: ID code (FCode) and host registers REG0-REG3, REG8, REG9",
         Manufacturer = "AT&T",
         PartNumber = "T5900FC")]
-    [ChipRegisterMap(typeof(SunDbriRegister))]
+    [ChipRegisterMap(typeof(SunDbriRegister), RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
     public sealed class SunDbri : ChipBase, IMemoryDevice, IWakeableDevice, ISunDbriPipeHost
     {
         private readonly SunDbriIdCode _idCode;
@@ -1504,38 +1504,43 @@ namespace RetroCore.Chips.Sun
         /// <summary>
         /// REG0, the status and control register.
         /// </summary>
-        [System.ComponentModel.Description("REG0: status and control (P G S E X T N C F D H R)")]
+        [System.ComponentModel.Description("REG0: turns the serial interfaces and burst transfers on and off")]
+        [ChipRegisterBits(typeof(SunDbriReg0Bits), Access = RegisterAccess.ReadWrite)]
         Reg0 = 0x00,
 
         /// <summary>
         /// REG1, the mode and interrupt register.
         /// </summary>
-        [System.ComponentModel.Description("REG1: byte order and the SBus error and interrupt bits, cleared by a read")]
+        [System.ComponentModel.Description("REG1: interrupt and bus error flags; a read clears them")]
         [ChipRegisterBits(typeof(SunDbriReg1Bits), Access = RegisterAccess.ReadHasSideEffects)]
         Reg1 = 0x04,
 
         /// <summary>
         /// REG2, the parallel I/O register.
         /// </summary>
-        [System.ComponentModel.Description("REG2: PIO enables (7-4) and PIO bits (3-0)")]
+        [System.ComponentModel.Description("REG2: four general-purpose pins")]
+        [ChipRegisterBits(typeof(SunDbriReg2Bits), Access = RegisterAccess.ReadWrite)]
         Reg2 = 0x08,
 
         /// <summary>
         /// REG3, the manufacturer test register.
         /// </summary>
-        [System.ComponentModel.Description("REG3: manufacturer test register, normally 0")]
+        [System.ComponentModel.Description("REG3: test register of the manufacturer, normally 0")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Reg3 = 0x0C,
 
         /// <summary>
         /// REG8, the command queue pointer.
         /// </summary>
-        [System.ComponentModel.Description("REG8: command queue pointer; a write starts the command queue")]
+        [System.ComponentModel.Description("REG8: address of the command being carried out; a write starts the list")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Reg8 = 0x20,
 
         /// <summary>
         /// REG9, the interrupt queue pointer.
         /// </summary>
-        [System.ComponentModel.Description("REG9: interrupt queue pointer, set by the IIQ command")]
+        [System.ComponentModel.Description("REG9: address where interrupt words are stored")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
         Reg9 = 0x24,
     }
 
@@ -1548,37 +1553,37 @@ namespace RetroCore.Chips.Sun
         /// <summary>
         /// IR: an interrupt has occurred.
         /// </summary>
-        [System.ComponentModel.Description("IR: an interrupt has occurred; cleared by a read")]
+        [System.ComponentModel.Description("IR: an interrupt word was stored")]
         InterruptIndicator = 1u << 0,
 
         /// <summary>
         /// MBE: a burst error on the SBus.
         /// </summary>
-        [System.ComponentModel.Description("MBE: burst error on the SBus; cleared by a read")]
+        [System.ComponentModel.Description("MBE: a burst failed on the SBus")]
         BurstError = 1u << 1,
 
         /// <summary>
         /// LBG: a lost bus grant on the SBus.
         /// </summary>
-        [System.ComponentModel.Description("LBG: lost bus grant on the SBus; cleared by a read")]
+        [System.ComponentModel.Description("LBG: the bus was lost during a transfer")]
         LostBusGrant = 1u << 2,
 
         /// <summary>
         /// MLE: multiple late errors on the SBus.
         /// </summary>
-        [System.ComponentModel.Description("MLE: multiple late errors on the SBus; cleared by a read")]
+        [System.ComponentModel.Description("MLE: several late errors on the SBus")]
         MultipleLateError = 1u << 3,
 
         /// <summary>
         /// MRR: multiple error acknowledges on the SBus.
         /// </summary>
-        [System.ComponentModel.Description("MRR: multiple error acknowledges on the SBus; cleared by a read")]
+        [System.ComponentModel.Description("MRR: several error answers on the SBus")]
         MultipleErrorAck = 1u << 4,
 
         /// <summary>
         /// BO: data buffer byte order, 1 little endian.
         /// </summary>
-        [System.ComponentModel.Description("BO: data buffer byte order, 1 = little endian, 0 = big endian")]
+        [System.ComponentModel.Description("BO: order of data bytes, 1 = lowest byte first")]
         ByteOrder = 1u << 8,
     }
 

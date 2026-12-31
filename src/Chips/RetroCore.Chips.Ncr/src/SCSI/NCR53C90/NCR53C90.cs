@@ -105,7 +105,7 @@ namespace RetroCore.Chips.Ncr.SCSI.NCR53C90
         Manufacturer = "NCR Corporation",
         PartNumber = "NCR53C90",
         Year = 1988)]
-    [ChipRegisterMap(typeof(RegisterAddress))]
+    [ChipRegisterMap(typeof(Ncr53C90Register))]
     public partial class NCR53C90 : SCSIDevice, IChip, ISchedulableDevice, IMemoryDevice
     {
         // Event delegates for interrupt and DMA request

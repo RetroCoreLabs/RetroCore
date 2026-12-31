@@ -60,7 +60,7 @@ namespace RetroCore.Chips.RiscV
         Manufacturer = "SiFive",
         PartNumber = "clint0",
         Year = 2016)]
-    [ChipRegisterMap(typeof(ClintRegister))]
+    [ChipRegisterMap(typeof(ClintRegister), RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.LittleEndian)]
     public sealed class Clint : ChipBase, IMemoryDevice
     {
         /// <summary>

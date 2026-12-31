@@ -45,6 +45,7 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         Manufacturer = "virtual device",
         PartNumber = "fw_cfg",
         Year = 2008)]
+    [ChipRegisterMap(typeof(Sun4mFwCfgRegister), ByteOrder = RegisterByteOrder.BigEndian)]
     public sealed class Sun4mFwCfgBusAdapter : ChipBase, IMemoryDevice
     {
         private const uint SelectorAddrHi = 0x510;

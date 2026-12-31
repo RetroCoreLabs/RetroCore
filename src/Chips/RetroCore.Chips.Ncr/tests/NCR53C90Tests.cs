@@ -228,10 +228,10 @@ namespace RetroCore.Chips.Ncr.Tests
                     typeof(RetroCore.Abstractions.Chips.ChipRegisterMapAttribute));
 
             Assert.That(map, Is.Not.Null, "NCR53C90 must declare [ChipRegisterMap]");
-            Assert.That(map!.RegisterEnum, Is.EqualTo(typeof(RegisterAddress)));
+            Assert.That(map!.RegisterEnum, Is.EqualTo(typeof(Ncr53C90Register)));
 
             System.Reflection.FieldInfo[] fields =
-                typeof(RegisterAddress).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                typeof(Ncr53C90Register).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
             for (int i = 0; i < fields.Length; i++)
             {
                 System.ComponentModel.DescriptionAttribute? desc =

@@ -856,6 +856,30 @@ namespace RetroCore.Chips.Zilog.SIO
             }
         }
 
+        /// <summary>
+        /// Reads what was last written to a write register, for the chip browser.
+        /// </summary>
+        /// <param name="wr">
+        /// The register number, 1 to 7. WR0 is a command, of which nothing is kept to look at.
+        /// </param>
+        /// <returns>
+        /// The byte, or 0 for another number.
+        /// </returns>
+        internal byte PeekWriteRegister(int wr)
+        {
+            switch (wr)
+            {
+                case 1: return (byte)m_wr1;
+                case 2: return (byte)m_wr2;
+                case 3: return (byte)m_wr3;
+                case 4: return (byte)m_wr4;
+                case 5: return (byte)m_wr5;
+                case 6: return m_wr6;
+                case 7: return m_wr7;
+                default: return 0;
+            }
+        }
+
 #if false
 		/// <summary>
 		/// control_read - read control register

@@ -20,7 +20,8 @@ namespace RetroCore.Chips.Sun
         Description = "MMU of the SuperSPARC (Viking) processor, TMS390Z50.",
         Manufacturer = "Texas Instruments",
         PartNumber = "TMS390Z50")]
-    public sealed partial class SuperSparcMmu : IChip, IMmuInspectable
+    [ChipIndirectRegisterMap(typeof(SuperSparcMmuRegister), RegisterWidthBytes = 4)]
+    public sealed partial class SuperSparcMmu : IChip, IMmuInspectable, IIndirectRegisterFile
     {
         /// <inheritdoc/>
         public string Name { get; set; } = "SuperSPARC MMU";
@@ -33,6 +34,38 @@ namespace RetroCore.Chips.Sun
         /// The part is always there; whether it translates is <see cref="MmuEnabled"/>.
         /// </remarks>
         bool IChip.IsEnabled { get => true; set { } }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The low byte of <see cref="PeekIndirectRegister32"/>.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)PeekIndirectRegister32(channel, registerIndex);
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Numbers below 0x20 are those of address space 4. 0x20 to 0x27 are the two halves of the four breakpoint
+        /// registers of address space 0x38, 0x28 is the ACTION register of address space 0x4C.
+        /// </remarks>
+        public uint PeekIndirectRegister32(int channel, int registerIndex)
+        {
+            const int FirstBreakpoint = 0x20;
+            const int ActionRegister = 0x28;
+            if (registerIndex == ActionRegister)
+            {
+                return ReadActionRegister();
+            }
+            if (registerIndex >= FirstBreakpoint && registerIndex < FirstBreakpoint + _breakpoint.Length)
+            {
+                // A load of the status half clears it (ReadBreakpointRegister); this does not.
+                return _breakpoint[registerIndex - FirstBreakpoint];
+            }
+            if (registerIndex == RegFaultStatus)
+            {
+                // A load clears it.
+                return _walker.FaultStatus;
+            }
+            return ReadRegister((uint)registerIndex << 8);
+        }
 
         /// <inheritdoc/>
         public string MmuName => "SuperSPARC MMU";

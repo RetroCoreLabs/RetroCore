@@ -147,7 +147,7 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
         Manufacturer = "Zilog",
         PartNumber = "Z8530",
         Year = 1981)]
-    [ChipIndirectRegisterMap(typeof(ReadRegister), ChannelCount = 2)]
+    [ChipIndirectRegisterMap(typeof(Z8530Register), ChannelCount = 2)]
     public class Z8530SCC : ChipBase, IMemoryDevice, IIndirectRegisterFile, IWakeableDevice
     {
         Registers regs;
@@ -983,10 +983,16 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
         /// register index instead of the live bus address / register pointer.
         /// </summary>
         /// <param name="channel">0 = channel A, 1 = channel B.</param>
-        /// <param name="registerIndex">Logical register number 0..15 (see <see cref="ReadRegister"/>).</param>
+        /// <param name="registerIndex">
+        /// Logical register number 0..15 (see <see cref="ReadRegister"/>), or 16..31 for what was last written to
+        /// WR0..WR15 (see <see cref="Z8530Register"/>).
+        /// </param>
         /// <returns>The register's current value, side-effect free; 0 for out-of-range indices.</returns>
         public byte PeekIndirectRegister(int channel, int registerIndex)
         {
+            if (channel >= 0 && channel <= 1 && registerIndex >= FirstWriteRegister && registerIndex < FirstWriteRegister + 16)
+                return PeekWriteRegister(channel == 0 ? regs.ChannelA : regs.ChannelB, registerIndex - FirstWriteRegister);
+
             if (channel < 0 || channel > 1 || registerIndex < 0 || registerIndex > 15)
                 return 0;
 
@@ -1032,6 +1038,33 @@ namespace RetroCore.Chips.Zilog.SCC.Z8530
                 case ReadRegister.REG_RR14_WR7_OR_R10: return (byte)activeChannel.WriteRegister7;
                 case ReadRegister.RR15_EXTERNALSTATUS_IRQCONTROL:
                     return (byte)(activeChannel.InterruptEnable & R15Flags.ZERO_MASK);
+                default: return 0;
+            }
+        }
+
+        // In the register numbers of PeekIndirectRegister, WR0 comes after RR15.
+        private const int FirstWriteRegister = 16;
+
+        // What was last written to a write register. WR0 is a command and WR8 the send buffer: nothing of them is kept
+        // here, and Z8530Register does not list them. WR2 and WR9 are one register for both channels.
+        private byte PeekWriteRegister(Channel channel, int number)
+        {
+            switch (number)
+            {
+                case 1: return (byte)channel.WriteRegister1;
+                case 2: return (byte)regs.InterruptVector;
+                case 3: return (byte)channel.WriteRegister3;
+                case 4: return (byte)channel.WriteRegister4;
+                case 5: return (byte)channel.WriteRegister5;
+                case 6: return (byte)channel.WriteRegister6;
+                case 7: return (byte)channel.WriteRegister7;
+                case 9: return (byte)regs.MasterInterruptControl;
+                case 10: return (byte)channel.WriteRegister10;
+                case 11: return (byte)channel.WriteRegister11;
+                case 12: return (byte)channel.WriteRegister12;
+                case 13: return (byte)channel.WriteRegister13;
+                case 14: return (byte)channel.WriteRegister14;
+                case 15: return (byte)channel.InterruptEnable;
                 default: return 0;
             }
         }

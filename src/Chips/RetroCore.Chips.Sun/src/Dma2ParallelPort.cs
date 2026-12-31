@@ -85,7 +85,7 @@ namespace RetroCore.Chips.Sun
         Manufacturer = "NCR",
         PartNumber = "NCR89C100",
         Year = 1993)]
-    [ChipRegisterMap(typeof(Dma2ParallelRegister))]
+    [ChipRegisterMap(typeof(Dma2ParallelPortRegister), RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
     public sealed class Dma2ParallelPort : ChipBase, IMemoryDevice, IWrongWidthAccessDevice, IWakeableDevice
     {
         private uint _start;
@@ -1398,91 +1398,115 @@ namespace RetroCore.Chips.Sun
         /// <summary>
         /// Bit 0.
         /// </summary>
-        [System.ComponentModel.Description("P_INT_PEND - a parallel port interrupt is pending")]
+        [System.ComponentModel.Description("The port asks for an interrupt (read only)")]
         IntPend = 1u << 0,
 
         /// <summary>
         /// Bit 1.
         /// </summary>
-        [System.ComponentModel.Description("P_ERR_PEND - SBus error on a transfer")]
+        [System.ComponentModel.Description("A transfer met a memory error (read only)")]
         ErrPend = 1u << 1,
 
         /// <summary>
         /// Bit 4.
         /// </summary>
-        [System.ComponentModel.Description("P_INT_EN - sb_p_irq_ enabled")]
+        [System.ComponentModel.Description("The two causes above give an interrupt")]
         IntEn = 1u << 4,
 
         /// <summary>
         /// Bit 6.
         /// </summary>
-        [System.ComponentModel.Description("P_SLAVE_ERR - slave access size error")]
+        [System.ComponentModel.Description("A register was reached with the wrong size")]
         SlaveErr = 1u << 6,
 
         /// <summary>
         /// Bit 7.
         /// </summary>
-        [System.ComponentModel.Description("P_RESET - parallel port held in reset")]
+        [System.ComponentModel.Description("The port is held in reset")]
         Reset = 1u << 7,
 
         /// <summary>
         /// Bit 8.
         /// </summary>
-        [System.ComponentModel.Description("P_WRITE - DMA direction, 1 = to memory (DIR OR MEM_CLR)")]
+        [System.ComponentModel.Description("Direction: 1 = into memory (read only)")]
         Write = 1u << 8,
 
         /// <summary>
         /// Bit 9.
         /// </summary>
-        [System.ComponentModel.Description("P_EN_DMA - DMA enabled")]
+        [System.ComponentModel.Description("The port may transfer to and from memory")]
         EnDma = 1u << 9,
 
         /// <summary>
         /// Bit 13.
         /// </summary>
-        [System.ComponentModel.Description("P_EN_CNT - byte counter enabled")]
+        [System.ComponentModel.Description("The byte counter counts")]
         EnCnt = 1u << 13,
 
         /// <summary>
         /// Bit 14.
         /// </summary>
-        [System.ComponentModel.Description("P_TC - terminal count")]
+        [System.ComponentModel.Description("The byte counter reached zero")]
         TerminalCount = 1u << 14,
 
         /// <summary>
         /// Bit 20.
         /// </summary>
-        [System.ComponentModel.Description("P_DIAG - no P-FIFO drain or reset on a P_ADDR load")]
+        [System.ComponentModel.Description("Loading the address leaves the buffer alone")]
         Diag = 1u << 20,
 
         /// <summary>
         /// Bit 23.
         /// </summary>
-        [System.ComponentModel.Description("P_TCI_DIS - P_TC does not interrupt")]
+        [System.ComponentModel.Description("The end of the count gives no interrupt")]
         TciDis = 1u << 23,
 
         /// <summary>
         /// Bit 24.
         /// </summary>
-        [System.ComponentModel.Description("P_EN_NEXT - DMA chaining")]
+        [System.ComponentModel.Description("A second address and count may wait their turn")]
         EnNext = 1u << 24,
 
         /// <summary>
         /// Bit 25.
         /// </summary>
-        [System.ComponentModel.Description("P_DMA_ON - DMA can answer requests")]
+        [System.ComponentModel.Description("The port can answer transfer requests (read only)")]
         DmaOn = 1u << 25,
 
         /// <summary>
         /// Bit 26.
         /// </summary>
-        [System.ComponentModel.Description("P_A_LOADED - address and count valid")]
+        [System.ComponentModel.Description("Address and count are valid (read only)")]
         ALoaded = 1u << 26,
 
         /// <summary>
         /// Bit 27.
         /// </summary>
-        [System.ComponentModel.Description("P_NA_LOADED - NEXT address and count written, not yet used")]
+        [System.ComponentModel.Description("The second address and count are waiting (read only)")]
         NaLoaded = 1u << 27,
+
+        /// <summary>
+        /// The buffer is being written to memory (read only).
+        /// </summary>
+        [System.ComponentModel.Description("The buffer is being written to memory (read only)")]
+        Draining = 0x0000000Cu,
+
+        /// <summary>
+        /// Writing 1 empties the buffer; reads 0.
+        /// </summary>
+        [System.ComponentModel.Description("Writing 1 empties the buffer; reads 0")]
+        Invalidate = 1u << 5,
+
+        /// <summary>
+        /// Burst length on the SBus.
+        /// </summary>
+        [System.ComponentModel.Description("Burst length on the SBus")]
+        BurstSize = 0x000C0000u,
+
+        /// <summary>
+        /// Number of this chip (read only).
+        /// </summary>
+        [System.ComponentModel.Description("Number of this chip (read only)")]
+        DevId = 0xF0000000u,
     }
 }

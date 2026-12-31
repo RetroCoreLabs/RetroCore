@@ -524,6 +524,8 @@ namespace RetroCore.Machines.Sun4c
 
             _systemEnable = new Sun4cSystemEnable();
             _mmu = new Sun4cMMU(contexts: config.ContextCount, pmegs: config.PmegCount, promSize: config.PromSize);
+            // The system enable register is on no bus; the MMU shows it among its own.
+            _mmu.SystemEnable = _systemEnable;
             _bus.RegisterChip(_mmu, _mmu.Name);
             _mmu.ErrorRegisters.AsyncDataRegistersPresent = config.HasAsyncErrorDataRegisters;
             // A model whose line size is not known gets the SPARCstation 1 shape, which is never

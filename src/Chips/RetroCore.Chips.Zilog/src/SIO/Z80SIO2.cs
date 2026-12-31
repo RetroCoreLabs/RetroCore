@@ -58,7 +58,8 @@ namespace RetroCore.Chips.Zilog.SIO
         Manufacturer = "Zilog",
         PartNumber = "Z8440",
         Year = 1977)]
-    [ChipIndirectRegisterMap(typeof(Z80SioReadRegister), ChannelCount = 2)]
+    [ChipRegisterMap(typeof(Z80SioPort))]
+    [ChipIndirectRegisterMap(typeof(Z80SioRegister), ChannelCount = 2)]
     public class Z80SIO2 : ChipBase, IIODevice, IIndirectRegisterFile
     {
 
@@ -251,10 +252,12 @@ namespace RetroCore.Chips.Zilog.SIO
         /// <returns>Register value, side-effect free; 0 for out-of-range indices.</returns>
         public byte PeekIndirectRegister(int channel, int registerIndex)
         {
-            if (channel < 0 || channel > 1 || registerIndex < 0 || registerIndex > 2)
+            if (channel < 0 || channel > 1 || registerIndex < 0)
                 return 0;
 
             SioChannel ch = channel == 0 ? m_chanA : m_chanB;
+            // 16 and up: what was last written to WR0 and up (Z80SioRegister).
+            if (registerIndex >= 16) return ch.PeekWriteRegister(registerIndex - 16);
             return ch.PeekReadRegister(registerIndex);
         }
 

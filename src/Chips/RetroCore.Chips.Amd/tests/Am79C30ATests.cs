@@ -247,6 +247,36 @@ namespace RetroCore.Chips.Amd.Tests
             Assert.Throws<InvalidOperationException>(() => _chip.WriteByte(Base + (uint)reg, 0x00));
         }
 
+        // ── Shown by name in the Chip Inspector ─────────────────────────
+
+        /// <summary>
+        /// INIT is shown as it was written and the command under way is not disturbed; a register the chip cannot answer
+        /// for is shown as not known, with the reason.
+        /// </summary>
+        [Test]
+        public void RegistersByName_WhatIsKnown_AndWhatIsNot()
+        {
+            _chip.WriteByte(Cr, 0x21);
+            _chip.WriteByte(Dr, 0x04);
+            _chip.WriteByte(Cr, 0x21);
+
+            Assert.That(TryShow("Init", out ulong init, out _), Is.True);
+            Assert.That(init, Is.EqualTo(0x04));
+            Assert.That(_chip.ReadByte(Dr), Is.EqualTo(0x04), "the read of INIT is still under way");
+
+            Assert.That(TryShow("LiuStatus", out _, out string? status), Is.False);
+            Assert.That(status, Does.Contain("not modelled"));
+            Assert.That(TryShow("MuxControl1", out _, out string? unwritten), Is.False);
+            Assert.That(unwritten, Does.Contain("not been written"));
+        }
+
+        private bool TryShow(string register, out ulong value, out string? reason)
+        {
+            Assert.That(RetroCore.Abstractions.Chips.ChipRegisterInspection.TryResolveRegister(_chip, register,
+                out RetroCore.Abstractions.Chips.ChipRegisterDescriptor? found), Is.True, register + " is not listed");
+            return RetroCore.Abstractions.Chips.ChipRegisterInspection.TryReadRegister(_chip, found!, 0, live: false, out value, out reason);
+        }
+
         // ── Address decode ──────────────────────────────────────────────
 
         [Test]

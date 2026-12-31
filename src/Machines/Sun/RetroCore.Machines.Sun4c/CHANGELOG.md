@@ -4,6 +4,9 @@ All notable changes to `RetroCore.Machines.Sun4c`.
 
 ## [Unreleased]
 
+### Added
+- The chip tools show every register of the board's chips with its name, its whole width and its bits.
+
 ### Changed
 - A screen card in every free SBus slot: the settings `slot1`, `slot2` and `slot3` take `empty`, `cgthree` or
   `turbogx+`. Every card is a screen of its own with its own tab. The option `display` is gone; a saved setup that has

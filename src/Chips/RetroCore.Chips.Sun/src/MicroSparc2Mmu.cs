@@ -1068,6 +1068,28 @@ namespace RetroCore.Chips.Sun
         }
 
         /// <summary>
+        /// Reads a register of address space 4 for a debugger: a read that changes nothing.
+        /// </summary>
+        /// <param name="registerIndex">
+        /// The register number, address bits 12 to 8.
+        /// </param>
+        /// <returns>
+        /// The value <see cref="ReadRegister"/> would return.
+        /// </returns>
+        /// <remarks>
+        /// The fault status (0x03) and the fault address (0x04) are taken from 0x13 and 0x14, the same registers read
+        /// without clearing them.
+        /// </remarks>
+        public uint PeekRegister(int registerIndex)
+        {
+            if (registerIndex == 0x03 || registerIndex == 0x04)
+            {
+                registerIndex += 0x10;
+            }
+            return ReadRegister((uint)registerIndex << 8);
+        }
+
+        /// <summary>
         /// An ASI 4 store: one of the MMU registers of Table 19.
         /// </summary>
         /// <param name="virtualAddr">

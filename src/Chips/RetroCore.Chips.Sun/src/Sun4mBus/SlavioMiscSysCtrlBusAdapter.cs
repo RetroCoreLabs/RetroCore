@@ -21,6 +21,7 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         Manufacturer = "Sun Microsystems",
         PartNumber = "SLAVIO",
         Year = 1992)]
+    [ChipRegisterMap(typeof(SlavioSystemControlRegister), RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
     public sealed class SlavioMiscSysCtrlBusAdapter : MmioRegisterAdapter
     {
         private readonly SlavioMisc _misc;

@@ -30,6 +30,10 @@ namespace RetroCore.Machines.M68000
     /// Same protocol as Gordon Brandly's MC68000 Tiny BASIC v1.2 console — same
     /// ROM image runs unmodified.
     /// </remarks>
+    [Chip(0,
+        Name = "Console port",
+        Description = "Simple console port for the generic 68000 machine; not a real chip")]
+    [ChipRegisterMap(typeof(Generic68000SerialRegister))]
     public sealed class Generic68000Serial : ChipBase, IMemoryDevice
     {
         private readonly Queue<byte> _rxQueue = new Queue<byte>();

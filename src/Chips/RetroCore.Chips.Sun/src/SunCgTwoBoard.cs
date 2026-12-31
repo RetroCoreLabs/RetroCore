@@ -79,7 +79,9 @@ namespace RetroCore.Chips.Sun
         Description = "Color Frame Buffer, 8-bit indexed color, 1152×900 @ 66 Hz, 256-entry RGB colormap",
         PartNumber = "501-1101",
         Year = 1985)]
-    public sealed class SunCgTwoBoard : ChipBase, IDisplayChip, IMemoryDevice
+    [ChipRegisterMap(typeof(SunCgTwoRegister), RegionName = "Board", RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
+    [ChipIndirectRegisterMap(typeof(SunCgTwoRasterRegister), ChannelCount = ROP_UNIT_COUNT, RegisterWidthBytes = 2)]
+    public sealed class SunCgTwoBoard : ChipBase, IDisplayChip, IMemoryDevice, IIndirectRegisterFile
     {
         // ── Memory layout constants ──
         private const int BITMAP_PLANE_SIZE = 131072;       // 1024*1024/8 = 128 KB per plane
@@ -313,6 +315,27 @@ namespace RetroCore.Chips.Sun
 
         /// <inheritdoc/>
         public ushort MemoryType { get; set; }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The low byte of <see cref="PeekIndirectRegister16"/>.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)PeekIndirectRegister16(channel, registerIndex);
+
+        /// <summary>
+        /// Reads a register of a raster chip.
+        /// </summary>
+        /// <param name="channel">
+        /// 0 to 7 for the raster chip of a plane, 8 for the address that writes to all of them.
+        /// </param>
+        /// <param name="registerIndex">
+        /// The register number, a <see cref="SunCgTwoRasterRegister"/>.
+        /// </param>
+        /// <returns>
+        /// The word the register holds.
+        /// </returns>
+        public ushort PeekIndirectRegister16(int channel, int registerIndex)
+            => (uint)channel < ROP_UNIT_COUNT && (uint)registerIndex < ROP_REGS_PER_UNIT ? _ropRegs[channel * 2, registerIndex] : (ushort)0;
 
         /// <inheritdoc/>
         public byte ReadByte(uint address) => ReadImpl(address, peek: false);

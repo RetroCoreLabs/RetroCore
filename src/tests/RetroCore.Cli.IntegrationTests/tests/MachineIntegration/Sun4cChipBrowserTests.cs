@@ -41,22 +41,21 @@ public sealed class Sun4cChipBrowserTests
         typeof(Sun4cSS1Machine),
     };
 
-    // Every chip on the SPARCstation 1 bus with a flat map or a deliberate
-    // "no map", with the number of chip.ports rows its register map gives
-    // (0 = no flat map, so chip.ports prints "declares no register map" and
-    // no table). The two Z8530s share one name and have an indirect map, so
+    // Every chip on the SPARCstation 1 bus with a register map, with the number
+    // of chip.ports rows its maps give together (0 = no map, so chip.ports
+    // prints "declares no register map" and no table). The two Z8530s share one name and have an indirect map, so
     // they are checked by name only.
     private static readonly (string Name, int Rows)[] DecoratedChips =
     {
         ("MK48T02", 8),
         ("Sun4cCounterTimer", 4),
-        ("Sun-4c Memory Error Register", 2),  // Parity (offset 3) and MER (offset 7, SS2 and IPX)
+        ("Sun-4c Memory Error Register", 1),  // Parity (offset 3); MER (offset 7) is on the SS2 and IPX only
         ("Sun-4c Interrupt Register", 1),
         ("Intel 82072", 2),
         ("Sun-4c Auxiliary I/O", 1),
-        ("Am79C30A", 0),
-        ("Sun LANCE", 4),
-        ("CGTHREE", 20),
+        ("Am79C30A", 59),
+        ("Sun LANCE", 6),
+        ("CGTHREE", 24),
     };
 
     // ───────────────────── Harness with capturing sink ──────────────────
@@ -193,8 +192,9 @@ public sealed class Sun4cChipBrowserTests
                 Assert.That(h.Sink.AllText, Does.Contain("declares no register map"), name);
                 continue;
             }
-            Assert.That(h.Sink.Tables, Has.Count.EqualTo(1), name + " has one register bank");
-            Assert.That(h.Sink.Tables[0].RowCount, Is.EqualTo(rows), name + " chip.ports row count");
+            int listed = 0;
+            for (int t = 0; t < h.Sink.Tables.Count; t++) listed += h.Sink.Tables[t].RowCount;
+            Assert.That(listed, Is.EqualTo(rows), name + " chip.ports row count");
         }
     }
 
@@ -258,10 +258,13 @@ public sealed class Sun4cChipBrowserTests
 
         h.Ok("chip.ports \"Sun4cCounterTimer\"");
         ITableModel table = h.Sink.Tables[0];
+        Assert.That(table.RowCount, Is.EqualTo(4));
         for (int r = 0; r < table.RowCount; r++)
         {
-            Assert.That(table.Cell(r, 2), Is.EqualTo("ReadHasSideEffects"), table.Cell(r, 1));
-            Assert.That(table.Cell(r, 3), Is.EqualTo("Sun4cCounterTimerTopByteBits"), table.Cell(r, 1));
+            // A read of the limit register clears L in both; a read of the counter clears nothing.
+            bool limit = table.Cell(r, 1).StartsWith("Limit", StringComparison.Ordinal);
+            Assert.That(table.Cell(r, 2), Is.EqualTo(limit ? "ReadHasSideEffects" : "ReadWrite"), table.Cell(r, 1));
+            Assert.That(table.Cell(r, 3), Is.EqualTo("Sun4cCounterTimerBits"), table.Cell(r, 1));
         }
     }
 

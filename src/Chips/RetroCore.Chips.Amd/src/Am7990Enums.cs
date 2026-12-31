@@ -24,20 +24,20 @@ namespace RetroCore.Chips.Amd
     public enum CSRAddress
     {
         /// <summary>CSR0 — control and status (start/stop/init + interrupt flags).</summary>
-        [System.ComponentModel.Description("CSR0 — Control and Status (INIT/STRT/STOP, TX/RX-on, interrupt + error flags).")]
-        [ChipRegisterBits(typeof(CSR0Flags), Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("State, start and stop, interrupts and errors")]
+        [ChipRegisterBits(typeof(Am7990Csr0Bits), Access = RegisterAccess.ReadWrite)]
         CSR0 = 0,
         /// <summary>CSR1 — initialisation-block address, low word.</summary>
-        [System.ComponentModel.Description("CSR1 — initialization block address (low 16 bits).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Address of the start-up block in memory, bits 15 to 0")]
+        [ChipRegisterBits(typeof(Am7990Csr1Bits), Access = RegisterAccess.ReadWrite)]
         CSR1 = 1,
         /// <summary>CSR2 — initialisation-block address, high bits.</summary>
-        [System.ComponentModel.Description("CSR2 — initialization block address (high bits).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Address of the start-up block in memory, bits 23 to 16")]
+        [ChipRegisterBits(typeof(Am7990Csr2Bits), Access = RegisterAccess.ReadWrite)]
         CSR2 = 2,
         /// <summary>CSR3 — bus master interface + interrupt masks.</summary>
-        [System.ComponentModel.Description("CSR3 — byte order / ALE timing + per-source interrupt masks.")]
-        [ChipRegisterBits(typeof(CSR3Flags), Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("How the chip uses the bus")]
+        [ChipRegisterBits(typeof(Am7990Csr3Bits), Access = RegisterAccess.ReadWrite)]
         CSR3 = 3
     }
 

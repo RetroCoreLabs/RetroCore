@@ -19,6 +19,7 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         Manufacturer = "Sun Microsystems",
         PartNumber = "",
         Year = 1992)]
+    [ChipRegisterMap(typeof(MbusSbusBridgeRegister), RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
     public sealed class MbusSbusBridgeBusAdapter : MmioRegisterAdapter
     {
         private readonly MbusSbusBridge _bridge;

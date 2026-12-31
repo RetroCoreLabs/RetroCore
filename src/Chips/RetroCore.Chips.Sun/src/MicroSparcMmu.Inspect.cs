@@ -21,7 +21,8 @@ namespace RetroCore.Chips.Sun
         Description = "MMU of the microSPARC processor, TMS390S10.",
         Manufacturer = "Texas Instruments",
         PartNumber = "TMS390S10")]
-    public sealed partial class MicroSparcMmu : IChip, IMmuInspectable
+    [ChipIndirectRegisterMap(typeof(MicroSparcMmuRegister), RegisterWidthBytes = 4)]
+    public sealed partial class MicroSparcMmu : IChip, IMmuInspectable, IIndirectRegisterFile
     {
         /// <inheritdoc/>
         public string ChipType => "MMU";
@@ -31,6 +32,15 @@ namespace RetroCore.Chips.Sun
         /// The part is always there; whether it translates is <see cref="IsEnabled"/>.
         /// </remarks>
         bool IChip.IsEnabled { get => true; set { } }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The low byte of <see cref="PeekIndirectRegister32"/>.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)PeekIndirectRegister32(channel, registerIndex);
+
+        /// <inheritdoc/>
+        public uint PeekIndirectRegister32(int channel, int registerIndex) => PeekRegister(registerIndex);
 
         /// <inheritdoc/>
         public string MmuName => "microSPARC MMU";

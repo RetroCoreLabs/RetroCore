@@ -140,7 +140,8 @@ namespace RetroCore.Chips.NationalSemi
     // it cannot follow an instance built with a larger shift: such a machine needs the map's
     // Stride per instance before chip.read can be trusted on it.
     [ChipRegisterMap(typeof(Ns16550Register))]
-    public sealed class Ns16550 : ChipBase, IMemoryDevice
+    [ChipIndirectRegisterMap(typeof(Ns16550LatchRegister))]
+    public sealed class Ns16550 : ChipBase, IMemoryDevice, IIndirectRegisterFile
     {
         /// <summary>
         /// FIFO depth of the NS16550A.
@@ -536,6 +537,27 @@ namespace RetroCore.Chips.NationalSemi
 
         /// <inheritdoc/>
         public byte ReadByte(uint address) => Read(address, false);
+
+        /// <summary>
+        /// Reads a register that shares its bus address with another one.
+        /// </summary>
+        /// <param name="channel">
+        /// Always 0.
+        /// </param>
+        /// <param name="registerIndex">
+        /// The register number.
+        /// </param>
+        /// <returns>
+        /// The byte the chip keeps, whatever the divisor latch bit says.
+        /// </returns>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (Ns16550LatchRegister)registerIndex switch
+        {
+            Ns16550LatchRegister.DivisorLow => _dll,
+            Ns16550LatchRegister.DivisorHigh => _dlm,
+            Ns16550LatchRegister.InterruptEnable => _ier,
+            Ns16550LatchRegister.FifoControl => _fcr,
+            _ => 0,
+        };
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)

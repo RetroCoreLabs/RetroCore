@@ -97,22 +97,25 @@ namespace RetroCore.Chips.Sun.SCSI
         /// <summary>
         /// D_CSR, the SCSI control/status register.
         /// </summary>
-        [System.ComponentModel.Description("D_CSR - SCSI DMA control/status")]
         [ChipRegisterAccessWidth(4, AccessWidths.Bits32)]
+        [System.ComponentModel.Description("D_CSR: state and control of the transfer")]
+        [ChipRegisterBits(typeof(SunEspDma2CsrBits), Access = RegisterAccess.ReadWrite)]
         ControlStatus = 0x0,
 
         /// <summary>
         /// D_ADDR, the SCSI DMA address register.
         /// </summary>
-        [System.ComponentModel.Description("D_ADDR - SCSI DMA address")]
         [ChipRegisterAccessWidth(4, AccessWidths.Bits32)]
+        [System.ComponentModel.Description("D_ADDR: memory address of the transfer")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Address = 0x4,
 
         /// <summary>
         /// D_BCNT, the SCSI DMA byte count register.
         /// </summary>
-        [System.ComponentModel.Description("D_BCNT - SCSI DMA byte count (24 bits)")]
         [ChipRegisterAccessWidth(4, AccessWidths.Bits32)]
+        [System.ComponentModel.Description("D_BCNT: bytes left to transfer")]
+        [ChipRegisterBits(typeof(SunEspDmaByteCountBits), Access = RegisterAccess.ReadWrite)]
         ByteCount = 0x8,
     }
 
@@ -290,6 +293,7 @@ namespace RetroCore.Chips.Sun.SCSI
         Manufacturer = "Sun Microsystems",
         PartNumber = "ESP",
         Year = 1989)]
+    [ChipRegisterMap(typeof(Ncr53C90Register), Stride = 4)]
     public class SunESPBoard : ChipBase, IWakeableDevice, IMemoryDevice, ISCSIHostAdapter, IStorageCallbackReceiver
     {
         // ── Constants ──
@@ -1294,6 +1298,12 @@ namespace RetroCore.Chips.Sun.SCSI
         /// at a base address chosen by the host machine. Backed by the parent <see cref="SunESPBoard"/>
         /// so all DMA state stays in a single place.
         /// </summary>
+        [Chip(0,
+            Name = "S4-DMA",
+            Description = "SCSI transfers to memory",
+            Manufacturer = "Sun Microsystems",
+            PartNumber = "S4-DMA")]
+        [ChipRegisterMap(typeof(SunEspS4DmaRegister), RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
         class DmaRegisterWindow : IMemoryDevice
         {
             readonly SunESPBoard _parent;
@@ -1386,7 +1396,12 @@ namespace RetroCore.Chips.Sun.SCSI
         /// The NCR89C100 DMA2 register window: word accesses only (page 3-11), and a refused
         /// access sets D_SLAVE_ERR.
         /// </summary>
-        [ChipRegisterMap(typeof(SunEspDma2Register))]
+        [Chip(0,
+            Name = "DMA2 SCSI",
+            Description = "SCSI transfers to memory",
+            Manufacturer = "NCR",
+            PartNumber = "NCR89C100")]
+        [ChipRegisterMap(typeof(SunEspDma2Register), RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
         sealed class Dma2RegisterWindow : DmaRegisterWindow, IWrongWidthAccessDevice
         {
             readonly SunESPBoard _owner;
