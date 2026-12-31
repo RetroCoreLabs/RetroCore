@@ -25,7 +25,13 @@ namespace RetroCore.Machines.ZXSpectrum.IO
     /// The decoded values are handed to the machine through a named delegate; the
     /// port object holds no machine state itself.
     /// </remarks>
-    public sealed class Spectrum128PagingPort : ChipBase, IIODevice
+    [Chip(0,
+        Name = "Spectrum 128 paging",
+        Description = "Memory paging port $7FFD of the ZX Spectrum 128",
+        Manufacturer = "Sinclair",
+        PartNumber = "ZX128")]
+    [ChipIndirectRegisterMap(typeof(Spectrum128PagingRegister))]
+    public sealed class Spectrum128PagingPort : ChipBase, IIODevice, IIndirectRegisterFile
     {
         /// <summary>Raised on a $7FFD write (before the lock is applied) with the decoded fields.</summary>
         /// <param name="ramBank">RAM bank 0-7 for $C000.</param>
@@ -87,6 +93,12 @@ namespace RetroCore.Machines.ZXSpectrum.IO
             OnPagingWrite?.Invoke(ramBank, screenBank7, rom1, lockPaging);
 
             if (lockPaging) _locked = true;
+        }
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            return channel == 0 && registerIndex == (int)Spectrum128PagingRegister.Paging ? _last : (byte)0;
         }
     }
 }

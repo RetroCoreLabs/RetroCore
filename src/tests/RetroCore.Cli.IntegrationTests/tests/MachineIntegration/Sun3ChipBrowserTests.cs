@@ -59,11 +59,11 @@ public sealed class Sun3ChipBrowserTests
         ("Sun-3 BUSERR", 1),
         ("Sun-3 UDVMA", 1),
         ("Sun-3 VAC/BlockCopy stub", 4),
-        ("Sun-3 MEMERR", 5),
+        ("Sun-3 MEMERR", 2),
         ("Sun-3 INTREG", 1),
-        ("Sun LANCE", 4),
+        ("Sun LANCE", 6),
         ("Sun-3 OBIO PROM Mirror", 0),
-        ("BWTWO", 0),
+        ("BWTWO", 1),
     };
 
     // ───────────────────── Harness with capturing sink ──────────────────
@@ -200,8 +200,9 @@ public sealed class Sun3ChipBrowserTests
                 Assert.That(h.Sink.AllText, Does.Contain("declares no register map"), name);
                 continue;
             }
-            Assert.That(h.Sink.Tables, Has.Count.EqualTo(1), name + " has one register bank");
-            Assert.That(h.Sink.Tables[0].RowCount, Is.EqualTo(rows), name + " chip.ports row count");
+            int listed = 0;
+            for (int t = 0; t < h.Sink.Tables.Count; t++) listed += h.Sink.Tables[t].RowCount;
+            Assert.That(listed, Is.EqualTo(rows), name + " chip.ports row count");
         }
     }
 
@@ -230,9 +231,9 @@ public sealed class Sun3ChipBrowserTests
         h.Ok("chip.read \"Sun-3 ENABLE\" Enable");
         Assert.That(h.Sink.AllText, Does.Contain("[peek]"), "chip.read default must report [peek] mode");
         Assert.That(h.Sink.Tables, Has.Count.EqualTo(1), "auto-decode table missing on read of a [ChipRegisterBits] register");
-        // One row per bit named in Sun3EnableBits: DIAG, VIDEO, CACHE, SDVMA, FPP, NOTBOOT.
+        // One row per bit named in Sun3EnableBits: DIAG, FPA, COPY, VIDEO, CACHE, SDVMA, FPP, NOTBOOT.
         ITableModel bits = h.Sink.Tables[0];
-        Assert.That(bits.RowCount, Is.EqualTo(6));
+        Assert.That(bits.RowCount, Is.EqualTo(8));
         List<string> names = new List<string>(bits.RowCount);
         for (int r = 0; r < bits.RowCount; r++) names.Add(bits.Cell(r, 1));
         Assert.That(names, Does.Contain("NotBoot"));
@@ -252,8 +253,8 @@ public sealed class Sun3ChipBrowserTests
         h.Ok("chip.read \"Sun-3 BUSERR\" Cause");
         Assert.That(h.Sink.AllText, Does.Contain("[peek]"));
         Assert.That(h.Sink.Tables, Has.Count.EqualTo(1));
-        // WATCHDOG, VMEBUSERR, TIMEOUT, PROTERR, INVALID.
-        Assert.That(h.Sink.Tables[0].RowCount, Is.EqualTo(5));
+        // WATCHDOG, FPAENERR, FPABERR, VMEBUSERR, TIMEOUT, PROTERR, INVALID.
+        Assert.That(h.Sink.Tables[0].RowCount, Is.EqualTo(7));
     }
 
     [Test]
@@ -263,25 +264,26 @@ public sealed class Sun3ChipBrowserTests
         h.Attach("sun3");
 
         h.Ok("chip.ports \"Sun-3 SI Board\"");
-        // NCR 5380, both variants, onboard only, VME only.
+        // NCR 5380, both variants, onboard only, and the registers inside the onboard DMA chip.
+        // The board of this machine is the onboard one, so the VME registers are not listed.
         Assert.That(h.Sink.Tables, Has.Count.EqualTo(4));
         Assert.That(h.Sink.Tables[0].RowCount, Is.EqualTo(8), "NCR 5380 registers");
-        Assert.That(h.Sink.Tables[1].RowCount, Is.EqualTo(4), "FIFO count + CSR");
-        Assert.That(h.Sink.Tables[2].RowCount, Is.EqualTo(6), "onboard UDC + FIFO data");
-        Assert.That(h.Sink.Tables[3].RowCount, Is.EqualTo(16), "VME DMA / BPR / IV-AM / FIFO count high");
+        Assert.That(h.Sink.Tables[1].RowCount, Is.EqualTo(2), "FIFO count + CSR");
+        Assert.That(h.Sink.Tables[2].RowCount, Is.EqualTo(3), "onboard UDC + FIFO data");
+        Assert.That(h.Sink.Tables[3].RowCount, Is.EqualTo(39), "Am9516 registers");
         Assert.That(h.Sink.AllText, Does.Contain("[NCR 5380]"));
     }
 
     [Test]
-    public void Sun3_SI_board_chip_read_CsrHigh_auto_decodes_bits()
+    public void Sun3_SI_board_chip_read_Csr_auto_decodes_bits()
     {
         using Harness h = new Harness();
         h.Attach("sun3");
 
-        h.Ok("chip.read \"Sun-3 SI Board\" CsrHigh");
+        h.Ok("chip.read \"Sun-3 SI Board\" Csr");
         Assert.That(h.Sink.AllText, Does.Contain("[peek]"));
         Assert.That(h.Sink.Tables, Has.Count.EqualTo(1));
-        Assert.That(h.Sink.Tables[0].RowCount, Is.EqualTo(8));
+        Assert.That(h.Sink.Tables[0].RowCount, Is.EqualTo(15));
     }
 
     /// <summary>

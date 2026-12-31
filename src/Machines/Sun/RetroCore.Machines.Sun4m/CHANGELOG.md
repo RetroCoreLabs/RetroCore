@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added: registers in the chip tools
+
+- The chip tools show every register of the board's chips with its name, its whole width and its bits.
+
 ### Changed: the generated code is an option of the CPU
 
 - The option `jit` sets `CpuOptions.Jit` of the CPU. Where the CPU cannot run generated code although it is asked for,

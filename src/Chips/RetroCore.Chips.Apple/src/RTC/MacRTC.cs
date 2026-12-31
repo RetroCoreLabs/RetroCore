@@ -66,15 +66,16 @@ namespace RetroCore.Chips.Apple.RTC
     // NO [ChipRegisterMap] — although MacRTC implements IMemoryDevice, the RTC's internal registers
     // (seconds counter + 20/256 bytes of PRAM) are NOT flat bus registers: the host reaches them with
     // a bit-serial CE/CLK/DATA protocol bit-banged through VIA1 Port B (an indirect, command-framed
-    // interface). A flat offset→register map would mis-decode it, so chip.ports correctly reports
-    // "no register map". The serial pins (SetChipEnable / ClockBit / SetDataIn / DataOut) are the API.
+    // interface). A flat offset→register map would mis-decode it, so they are shown as indirect
+    // registers, by the number in the command byte. The serial pins (SetChipEnable / ClockBit / SetDataIn / DataOut) are the API.
     [Chip(0,
         Name = "Apple Mac RTC",
         Description = "Apple Real-Time Clock with battery-backed PRAM (343-0042-B / 343-0040)",
         Manufacturer = "Apple",
         PartNumber = "343-0042-B",
         Year = 1984)]
-    public class MacRTC : ChipBase, IMemoryDevice, IBatteryBackedMemory, IWakeableDevice
+    [ChipIndirectRegisterMap(typeof(MacRtcRegister))]
+    public class MacRTC : ChipBase, IMemoryDevice, IBatteryBackedMemory, IWakeableDevice, IIndirectRegisterFile
     {
         #region Fields
 
@@ -270,6 +271,20 @@ namespace RetroCore.Chips.Apple.RTC
         /// 17 leap days = (66 * 365 + 17) * 86400 = 2,082,844,800.
         /// </summary>
         const long MacEpochOffsetFromUnix = 2_082_844_800L;
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The register number is the one in bits 2-6 of the command byte. The serial line between the chip and the
+        /// VIA is not used, so a command on its way is not disturbed.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            if (registerIndex < 0 || registerIndex > 31) return 0;
+            if (registerIndex < 8) return SecondsByte(registerIndex & 3);
+            if (registerIndex == (int)MacRtcRegister.Test) return (byte)(_testMode << 7);
+            if (registerIndex == (int)MacRtcRegister.WriteProtect) return _writeProtect;
+            return registerIndex < 12 || registerIndex > 15 ? _pram[registerIndex] : (byte)0;
+        }
 
         /// <summary>
         /// Compute the current seconds-since-Mac-epoch from the host clock.
@@ -594,6 +609,17 @@ namespace RetroCore.Chips.Apple.RTC
 
         #region Private methods
 
+        // One byte of the seconds, 0 the lowest.
+        // When UseHostClock is enabled, compute live host
+        // time (in Mac epoch seconds) at read time and
+        // return the requested byte from it. Leaves the
+        // internal counter alone — see UseHostClock docs.
+        private byte SecondsByte(int number)
+        {
+            if (UseHostClock) return (byte)((GetHostSecondsMacEpoch() >> (number * 8)) & 0xFF);
+            return _seconds[number];
+        }
+
         /// <summary>Set the 32-bit seconds counter.</summary>
         private void SetSeconds(uint value)
         {
@@ -793,19 +819,7 @@ namespace RetroCore.Chips.Apple.RTC
                         case 5:
                         case 6:
                         case 7:
-                            // When UseHostClock is enabled, compute live host
-                            // time (in Mac epoch seconds) at read time and
-                            // return the requested byte from it. Leaves the
-                            // internal counter alone — see UseHostClock docs.
-                            if (UseHostClock)
-                            {
-                                uint hostSec = GetHostSecondsMacEpoch();
-                                _dataByte = (byte)((hostSec >> ((regAddr & 3) * 8)) & 0xFF);
-                            }
-                            else
-                            {
-                                _dataByte = _seconds[regAddr & 3];
-                            }
+                            _dataByte = SecondsByte(regAddr & 3);
                             break;
 
                         case 8:

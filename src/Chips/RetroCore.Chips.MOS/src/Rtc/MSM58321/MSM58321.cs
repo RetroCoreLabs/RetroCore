@@ -68,7 +68,8 @@ namespace RetroCore.Chips.MOS.Rtc.MSM58321
         Manufacturer = "OKI",
         PartNumber = "MSM58321RS",
         Year = 1985)]
-    public sealed class MSM58321 : ChipBase, IWakeableDevice
+    [ChipIndirectRegisterMap(typeof(MSM58321Register))]
+    public sealed class MSM58321 : ChipBase, IWakeableDevice, IIndirectRegisterFile
     {
         // ── Constants ──────────────────────────────────────────────────────
         // Register indices (datasheet order). 13/14/15 are control/reference, not time digits.
@@ -408,6 +409,12 @@ namespace RetroCore.Chips.MOS.Rtc.MSM58321
         /// <param name="register">Register index 0-15.</param>
         /// <returns>The stored 4-bit value.</returns>
         public byte PeekRegister(int register) => (byte)(_reg[register & 0x0F] & 0x0F);
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            return channel == 0 && registerIndex >= 0 && registerIndex < _reg.Length ? PeekRegister(registerIndex) : (byte)0;
+        }
 
         /// <summary>
         /// Force a fresh snapshot of the running clock into the registers right now (ignores the hold

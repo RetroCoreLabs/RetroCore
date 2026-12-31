@@ -6,6 +6,7 @@
 //
 
 using System;
+using RetroCore.Abstractions.Chips;
 
 namespace RetroCore.Machines.Accp.Devices
 {
@@ -163,7 +164,13 @@ namespace RetroCore.Machines.Accp.Devices
     /// restores around a patch. The conclusion was right; that reason for it was not.
     /// </para>
     /// </summary>
-    public sealed class Nd5000ControlStoreLink : IAccpStatusBitSource
+    [Chip(0,
+        Name = "ND-5000 link",
+        Description = "What the ACCP has set on the signals to the ND-5000: command, mode, data pair, address and microinstruction register",
+        Manufacturer = "Norsk Data",
+        PartNumber = "ND-324716")]
+    [ChipIndirectRegisterMap(typeof(Nd5000LinkRegister), RegisterWidthBytes = 2)]
+    public sealed class Nd5000ControlStoreLink : IAccpStatusBitSource, IIndirectRegisterFile
     {
         /// <summary>
         /// The bits this link contributes to the status word at <c>0x660000</c> - bit 0,
@@ -310,6 +317,9 @@ namespace RetroCore.Machines.Accp.Devices
 
         /// <summary>The 0x330001 latch byte - a SEPARATE register, held but not interpreted.</summary>
         private byte _latchHigh;
+
+        // The last command word, for the register list.
+        private ushort _lastCommand;
 
         /// <summary>The 0x660000 status byte this link drives.</summary>
         private byte _status;
@@ -495,6 +505,7 @@ namespace RetroCore.Machines.Accp.Devices
             _lastClock = 0;
             _latch = 0;
             _latchHigh = 0;
+            _lastCommand = 0;
             MicroprogramStarts = 0;
             MicroprogramStartsAccepted = 0;
             MicroprogramStarted = false;
@@ -656,6 +667,8 @@ namespace RetroCore.Machines.Accp.Devices
         /// </summary>
         public void WriteCommand(ushort value)
         {
+            _lastCommand = value;
+
             // Census EVERY command word, modelled or not. The unknown-only counter added earlier
             // could not settle how often the MODELLED words fire, and that is exactly the open
             // question: ACCP-COMPLETE-REFERENCE.md lists 0x2018 as 4 per boot in one table and as
@@ -1018,6 +1031,37 @@ namespace RetroCore.Machines.Accp.Devices
             // immediately after a write sees before anything else has happened.
             return _staging[index];
         }
+
+        /// <summary>
+        /// Gives a register of the link, most of which the ACCP can only write.
+        /// </summary>
+        /// <param name="channel">
+        /// Not used, there is one set.
+        /// </param>
+        /// <param name="registerIndex">
+        /// An <see cref="Nd5000LinkRegister"/>.
+        /// </param>
+        /// <returns>
+        /// The register. Nothing changes.
+        /// </returns>
+        public ushort PeekIndirectRegister16(int channel, int registerIndex)
+        {
+            switch ((Nd5000LinkRegister)registerIndex)
+            {
+                case Nd5000LinkRegister.ControlDecoder: return _lastCommand;
+                case Nd5000LinkRegister.ModeRegister: return (ushort)((_latch << 8) | _latchHigh);
+                case Nd5000LinkRegister.DataLow: return _dataPairLow;
+                case Nd5000LinkRegister.DataHigh: return ReadData();
+                case Nd5000LinkRegister.ControlStoreAddress: return (ushort)_address;
+            }
+
+            int word = registerIndex - (int)Nd5000LinkRegister.MicroInstruction0;
+            if (word < 0 || word >= WordsPerMicroword) return 0;
+            return (ushort)((word < 4 ? MirHi : MirLo) >> (48 - ((word & 3) * 16)));
+        }
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)PeekIndirectRegister16(channel, registerIndex);
 
         /// <summary>
         /// Handles a write to the 0x330000 control latch. Bit 2 going high opens a

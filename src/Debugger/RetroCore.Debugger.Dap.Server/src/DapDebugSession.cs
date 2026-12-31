@@ -951,7 +951,7 @@ namespace RetroCore.Debugger.Dap.Server
             _startedByLaunch = false;
             if (!EmitWaitForClientStoppedIfRequested())
             {
-                if (args != null && (args.Stop == true || args.StopOnEntry == true)) PauseForJoiningClient();
+                WelcomeJoiningClient(args != null && (args.Stop == true || args.StopOnEntry == true));
             }
         }
 
@@ -966,6 +966,8 @@ namespace RetroCore.Debugger.Dap.Server
         {
             if (!_waitForClient) return false;
             _waitForClient = false;
+            // Set running since then by its user: it does not wait any more, and it does not stand at entry.
+            if (DebugCpu!.StopMode == StopMode.NONE) return false;
             TellStopped(new StoppedEventBody
             {
                 Reason = DapStopReason.Entry,
@@ -1179,6 +1181,7 @@ namespace RetroCore.Debugger.Dap.Server
                 // and kept). Without a wish the Debug Adapter Protocol decides by how the session
                 // began: what a launch started is ended, what was attached to runs on.
                 Protocol.Requests.DisconnectRequest? args = DeserialiseArgs<Protocol.Requests.DisconnectRequest>(req.Arguments);
+                if (args?.Restart != true) ForgetSourceBreakpoints();
                 if (LeavingEndsTheMachine(args))
                 {
                     LeaveMachineStoppedForLeavingClient();
@@ -2838,6 +2841,8 @@ namespace RetroCore.Debugger.Dap.Server
                 DapBreakpointTable.BreakpointEntry entry = snapshot[i];
                 Protocol.Types.Breakpoint line = new Protocol.Types.Breakpoint { Id = entry.Id, Verified = true };
                 DescribePlace(line, entry.Place);
+                // Set on a line of this file by an editor.
+                line.Source = SourceOfBreakpoint(entry.Place);
                 // On or off, count and last time - for a client's break point, not for the
                 // one-time stop of a step.
                 if (!entry.IsOneShot)

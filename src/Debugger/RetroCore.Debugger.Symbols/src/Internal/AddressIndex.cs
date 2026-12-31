@@ -85,6 +85,18 @@ namespace RetroCore.Debugger.Symbols.Internal
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int FindNearest(uint address)
         {
+            int slot = FindNearestSlot(address);
+            return slot < 0 ? -1 : _entryIndex[slot];
+        }
+
+        /// <summary>
+        /// Find the place in <see cref="Addresses"/> of the largest address not above <paramref name="address"/>.
+        /// </summary>
+        /// <param name="address">Address to look up.</param>
+        /// <returns>The place, or <c>-1</c> when every address is higher. The places below it hold the lower addresses.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public int FindNearestSlot(uint address)
+        {
             uint[] arr = _addresses;
             int len = arr.Length;
             if (len == 0) return -1;
@@ -110,7 +122,13 @@ namespace RetroCore.Debugger.Symbols.Internal
                     hi = mid - 1;
                 }
             }
-            return best < 0 ? -1 : _entryIndex[best];
+            return best;
         }
+
+        /// <summary>The entry index of a place in <see cref="Addresses"/>.</summary>
+        /// <param name="slot">The place.</param>
+        /// <returns>Index into the FrozenSymbolTable's entry array.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public int EntryAt(int slot) => _entryIndex[slot];
     }
 }

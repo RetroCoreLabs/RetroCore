@@ -266,15 +266,41 @@ namespace RetroCore.Chips.Intel.PIT
         {
             if (_statusLatched) return;
 
+            _latchedStatus = StatusNow();
+            _statusLatched = true;
+        }
+
+        /// <summary>
+        /// The status byte the read-back command would latch now.
+        /// </summary>
+        /// <returns>
+        /// The byte.
+        /// </returns>
+        internal byte StatusNow()
+        {
             byte status = 0;
             if (outputState) status |= 0x80;        // bit 7 — current OUT level
             if (phase == 0) status |= 0x40;          // bit 6 — NULL count (awaiting count load)
             status |= (byte)ReadLoadMode;            // bits 5-4 — RW field (enum already in position)
             status |= (byte)CounterMode;             // bits 3-1 — mode (enum already in position)
             status |= (byte)BCDMode;                 // bit 0 — BCD flag
-            _latchedStatus = status;
-            _statusLatched = true;
+            return status;
         }
+
+        /// <summary>
+        /// The count held by the latch command.
+        /// </summary>
+        internal ushort LatchedCount => latchedValue;
+
+        /// <summary>
+        /// Bytes of the latched count that have not been read.
+        /// </summary>
+        internal int LatchedBytesLeft => latchedCount;
+
+        /// <summary>
+        /// Level of the GATE input.
+        /// </summary>
+        internal bool Gate => gate;
 
         /// <summary>
         /// Apply a control word to this counter: parse mode / read-load / BCD, or

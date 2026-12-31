@@ -33,7 +33,14 @@ namespace RetroCore.Machines.TDV2200
     ///    E1 read: register value (light pen, 0DBC).
     /// Only these are decoded. Any other access is counted in <see cref="UnmappedAccesses"/>.
     /// </remarks>
-    public sealed class Td720Ports : ChipBase, IIODevice
+    [Chip(0,
+        Name = "TD720 graphics board ports",
+        Description = "Control latch, status and link of the graphics board, and the way to its display chip",
+        Manufacturer = "Tandberg",
+        PartNumber = "TD720")]
+    [ChipRegisterMap(typeof(Td720PortRegister))]
+    [ChipIndirectRegisterMap(typeof(Td720LatchRegister))]
+    public sealed class Td720Ports : ChipBase, IIODevice, IIndirectRegisterFile
     {
         private readonly Td720Link _link;
         private readonly Td720Memory _memory;
@@ -158,10 +165,32 @@ namespace RetroCore.Machines.TDV2200
                     return _link.BoardPeek();
                 case 0x60:
                     return GraphicInput;
+                case 0xE1:
+                    return _crtc.PeekByte(_crtc.StartAddress + 1);
                 default:
                     return 0xFF;
             }
         }
+
+        /// <summary>
+        /// Gives what was last written to a port that cannot be read back.
+        /// </summary>
+        /// <param name="channel">
+        /// Not used, there is one set.
+        /// </param>
+        /// <param name="registerIndex">
+        /// A <see cref="Td720LatchRegister"/>.
+        /// </param>
+        /// <returns>
+        /// The register. Nothing changes.
+        /// </returns>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (Td720LatchRegister)registerIndex switch
+        {
+            Td720LatchRegister.ControlLatch => _latch,
+            Td720LatchRegister.PenControl => _lastC0,
+            Td720LatchRegister.DisplayChipSelect => _crtc.SelectedRegister,
+            _ => 0,
+        };
 
         /// <summary>
         /// A processor write.

@@ -26,6 +26,7 @@ namespace RetroCore.Chips.Commodore.Agnus
         Manufacturer = "Commodore",
         PartNumber = "8374",
         Year = 1992)]
+    [ChipIndirectRegisterMap(typeof(AliceRegister), RegisterWidthBytes = 2)]
     public sealed class Alice8374 : AgnusBase
     {
         // Revision 3 and 4 in PAL mode; it is the value programs count on.

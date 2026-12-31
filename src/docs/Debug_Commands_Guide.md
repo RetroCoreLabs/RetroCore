@@ -71,8 +71,8 @@ The address at the start of each `mem.dump` line counts as the processor does: o
 
 | Command                       | Aliases       | DAP request                       | What it does                                              |
 |-------------------------------|---------------|-----------------------------------|-----------------------------------------------------------|
-| `break.set <addr> [--processor=NAME] [--program=N] [--if=EXPR] [--hits=N]` | `b`, `bp` | `setInstructionBreakpoints` | Add an instruction breakpoint. `--if "A == 5"` stops only when that holds; `--hits 3` from the third arrival (`==3`, `>3`, `%3` also work). The address may say more, see below. |
-| `break.clear [--addr=X] [--processor=NAME] [--program=N]`      | `bc`          | `setInstructionBreakpoints`       | Remove those at one address (`--addr`) or all breakpoints. |
+| `break.set <addr> [CLEAR] [--processor=NAME] [--program=N] [--if=EXPR] [--hits=N]` | `b`, `bp` | `setInstructionBreakpoints` | Add an instruction breakpoint. With the word `CLEAR` it takes the one at that address away. `--if "A == 5"` stops only when that holds; `--hits 3` from the third arrival (`==3`, `>3`, `%3` also work). The address may say more, see below. |
+| `break.clear [--addr=X] [--processor=NAME] [--program=N]`      | `bc`          | `setInstructionBreakpoints`       | Remove those at one address (`--addr`) or all breakpoints, those of an editor too. |
 | `break.list`                  | `bl`          | `listInstructionBreakpoints`      | List currently-installed breakpoints (authoritative), with on or off, how often each was reached, and its condition. |
 | `break.off <n>`, `break.on <n>` | -           | `setBreakpointEnabled`            | Switch one breakpoint off and on again by its number in the list. It keeps its number, count and switch when others are set or cleared. |
 

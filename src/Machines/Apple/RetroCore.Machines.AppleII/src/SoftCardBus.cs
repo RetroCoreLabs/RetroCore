@@ -275,6 +275,13 @@ namespace RetroCore.Machines.AppleII
         public IReadOnlyList<ScheduledChipInfo> GetScheduledChips() => _bus.GetScheduledChips();
 
         /// <inheritdoc/>
+        public ClockedDeviceSource? ClockedDevices
+        {
+            get => _bus.ClockedDevices;
+            set => _bus.ClockedDevices = value;
+        }
+
+        /// <inheritdoc/>
         public void SetEndian(Endian bigEndian) => _bus.SetEndian(bigEndian);
 
         /// <inheritdoc/>

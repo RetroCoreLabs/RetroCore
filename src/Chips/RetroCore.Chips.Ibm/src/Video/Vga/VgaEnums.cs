@@ -300,20 +300,26 @@ namespace RetroCore.Chips.Ibm.Video.Vga
     public enum VgaSequencerClockingBits : byte
     {
         /// <summary>Bit 0 — 8-dot (set) vs 9-dot (clear) character width.</summary>
-        [Description("8/9-dot character width (1 = 8 dots)")]
+        [Description("Character width: 1 = 8 dots, 0 = 9 dots")]
         DotMode8 = 1 << 0,
 
         /// <summary>Bit 2 — shift-load: load the video shift register every 2nd (set) or every (clear) character clock.</summary>
-        [Description("Shift load rate")]
+        [Description("Shift registers loaded every second character clock")]
         ShiftLoad = 1 << 2,
 
         /// <summary>Bit 3 — dot clock divided by two (40-column / low-resolution timing).</summary>
-        [Description("Dot clock / 2")]
+        [Description("Dot clock divided by 2")]
         DotClockDiv2 = 1 << 3,
 
         /// <summary>Bit 5 — screen off (blank the display and free memory bandwidth for the CPU).</summary>
-        [Description("Screen off")]
+        [Description("Screen off; the sync pulses go on")]
         ScreenOff = 1 << 5,
+
+        /// <summary>
+        /// Shift registers loaded every fourth character clock.
+        /// </summary>
+        [Description("Shift registers loaded every fourth character clock")]
+        ShiftFour = 1 << 4,
     }
 
     /// <summary>
@@ -323,15 +329,15 @@ namespace RetroCore.Chips.Ibm.Video.Vga
     public enum VgaSequencerMemoryModeBits : byte
     {
         /// <summary>Bit 1 — extended memory: the card has more than 64 KB per plane (always set on a 256 KB VGA).</summary>
-        [Description("Extended memory (>64 KB per plane)")]
+        [Description("More than 64 KB of display memory is used, up to 256 KB")]
         ExtendedMemory = 1 << 1,
 
         /// <summary>Bit 2 — odd/even host-addressing disable (set for planar graphics, clear for text odd/even).</summary>
-        [Description("Odd/even addressing disable")]
+        [Description("Odd/even addressing off: every address goes to the maps in the map mask")]
         OddEvenDisable = 1 << 2,
 
         /// <summary>Bit 3 — chain-4: address bits 0-1 select the plane (256-colour mode 13h).</summary>
-        [Description("Chain-4 (256-colour addressing)")]
+        [Description("Chain 4: the two low address bits choose the map")]
         Chain4 = 1 << 3,
     }
 
@@ -472,8 +478,14 @@ namespace RetroCore.Chips.Ibm.Video.Vga
         /// <summary>
         /// Bit 4 — switch sense: the output of the monitor-sense comparator on the red, green and blue lines.
         /// </summary>
-        [Description("Switch sense (monitor-sense comparator)")]
+        [Description("Switch sense: tells the start-up program which kind of display is attached")]
         SwitchSense = 1 << 4,
+
+        /// <summary>
+        /// CRT interrupt.
+        /// </summary>
+        [Description("CRT interrupt: a vertical retrace interrupt is waiting")]
+        VerticalInterruptPending = 1 << 7,
     }
 
     /// <summary>

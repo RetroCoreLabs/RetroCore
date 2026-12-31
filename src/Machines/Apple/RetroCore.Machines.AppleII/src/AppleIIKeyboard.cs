@@ -33,6 +33,11 @@ namespace RetroCore.Machines.AppleII
     ///
     /// <para>Ported from the legacy <c>Emulated.HW\Apple\Keyboard\AppleIIKeyboard.cs</c>, and changed since.</para>
     /// </summary>
+    [Chip(0,
+        Name = "Apple II keyboard",
+        Description = "Keyboard register and its strobe at $C000 and $C010",
+        Manufacturer = "Apple Computer")]
+    [ChipRegisterMap(typeof(AppleIIKeyboardRegister))]
     public sealed class AppleIIKeyboard : IMemoryDevice
     {
         // How long the key of a typed or pasted character counts as down: a twentieth of a second, the

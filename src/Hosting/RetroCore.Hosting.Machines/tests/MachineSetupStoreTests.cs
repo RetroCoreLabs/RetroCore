@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using System.Threading;
 
 using RetroCore.Hosting.Machines.Config;
 using RetroCore.Machines.Base;
@@ -226,6 +227,47 @@ namespace RetroCore.Hosting.Machines.Tests
 
             Assert.That(File.ReadAllBytes(SetupCmos("Work")), Is.EqualTo(Bytes(128, 2)));
             Assert.That(Directory.Exists(Path.Combine(Home(), "Setups", "pcat486-cs4031", "Default")), Is.False);
+        }
+
+        /// <summary>
+        /// A program that holds the setup's file for a moment, as a virus scanner does right after a
+        /// write, only delays a rename.
+        /// </summary>
+        /// <param name="share">What the program lets others do with the file meanwhile.</param>
+        [TestCase(FileShare.None)]
+        [TestCase(FileShare.Read)]
+        public void Rename_waits_for_a_file_that_is_held_for_a_moment(FileShare share)
+        {
+            MachineConfigStore store = new MachineConfigStore(_root);
+            _ = store.GetMachine(Board);
+            string file = Path.Combine(Home(), "Setups", "pcat486-cs4031", "Default", "setup.json");
+            MachineConfig config = MachineConfigStore.LoadOrDefault<MachineConfig>(file);
+            config.Description = "kept";
+            MachineConfigStore.Save(file, config);
+            FileStream held = new FileStream(file, FileMode.Open, FileAccess.Read, share);
+            using Timer letGo = new Timer(_ => held.Dispose(), null, 200, Timeout.Infinite);
+
+            Assert.That(store.Setups.Rename(Board, "Default", "Work", out string? problem), Is.True, problem);
+
+            Assert.That(store.Setups.ReadSetup(Board, "Work")!.Description, Is.EqualTo("kept"));
+            Assert.That(store.CurrentSetupName(Board), Is.EqualTo("Work"));
+        }
+
+        /// <summary>
+        /// A setup whose file cannot be read is not renamed, and the file stays as it was.
+        /// </summary>
+        [Test]
+        public void Rename_of_a_setup_that_cannot_be_read_changes_nothing()
+        {
+            MachineConfigStore store = new MachineConfigStore(_root);
+            _ = store.GetMachine(Board);
+            string file = Path.Combine(Home(), "Setups", "pcat486-cs4031", "Default", "setup.json");
+            File.WriteAllText(file, "{ not json");
+
+            Assert.That(store.Setups.Rename(Board, "Default", "Work", out string? problem), Is.False);
+
+            Assert.That(problem, Does.Contain("Default"));
+            Assert.That(File.ReadAllText(file), Is.EqualTo("{ not json"));
         }
 
         /// <summary>

@@ -28,13 +28,6 @@ namespace RetroCore.Machines.BBCMicro.Tests
         private const string Marker = "ZXQ";
         private const string Program = "10REM " + Marker;
 
-        /// <summary>Run a number of emulated 50 Hz frames so the MOS finishes (re)booting.</summary>
-        private static void RunFrames(BBCMicroMachine m, int frames)
-        {
-            for (int i = 0; i < frames; i++)
-                m.Run(40_000);
-        }
-
         /// <summary>
         /// Plain BREAK must NOT destroy the BASIC program: after the soft reset the
         /// program is unlinked (a bare <c>LIST</c> shows nothing) but <c>OLD</c> relinks
@@ -58,7 +51,7 @@ namespace RetroCore.Machines.BBCMicro.Tests
             IInputMachine input = m;
             input.KeyDown(HostKey.Pause);
             input.KeyUp(HostKey.Pause);
-            RunFrames(m, 80);
+            BbcTestHarness.RunUntilQuiet(m, 80);
 
             // OLD relinks the still-resident program; LIST then shows it again.
             BbcTestHarness.TypeLine(m, "OLD");
@@ -90,10 +83,11 @@ namespace RetroCore.Machines.BBCMicro.Tests
             input.KeyDown(HostKey.Pause);
             input.KeyUp(HostKey.Pause);
             input.KeyUp(HostKey.LeftCtrl);
-            RunFrames(m, 80);
+            BbcTestHarness.RunUntilQuiet(m, 80);
 
             BbcTestHarness.TypeLine(m, "OLD");
             BbcTestHarness.TypeLine(m, "LIST");
+            Assert.That(BbcTestHarness.ScanMode7Text(m), Does.Contain("LIST"), "the line typed after the reset");
             Assert.That(BbcTestHarness.ScanMode7Text(m), Does.Not.Contain(Marker),
                 "after a hard CTRL-BREAK the program must be cleared (not even OLD recovers it)");
         }

@@ -39,14 +39,8 @@ namespace RetroCore.Desktop.ViewModels
         /// <summary>The shell view (window) that performs window-owned operations for the commands.</summary>
         private readonly IShellInteraction _shell;
 
-        /// <summary>The host, whose engine the "Full speed" menu item switches.</summary>
+        /// <summary>The host, whose engine the speed menu sets.</summary>
         private readonly RetroCoreHost _host;
-
-        /// <summary>
-        /// Set while <see cref="SyncFullSpeedFromEngine"/> copies the engine's speed into the menu
-        /// tick, so a change made by <c>machine.speed</c> (for this run only) is not saved.
-        /// </summary>
-        private bool _syncingFullSpeed;
 
         /// <summary>The dock factory that owns the layout and the show / hide-console operation.</summary>
         private readonly DockFactory _factory;
@@ -88,11 +82,22 @@ namespace RetroCore.Desktop.ViewModels
         private bool _isPoweredOff;
 
         /// <summary>
-        /// Whether the machine runs as fast as the host can rather than at its rated clock - the
-        /// tick on Machine > Full speed. Ticking it saves the choice.
+        /// Whether the machine runs as fast as the host can rather than at its rated clock.
         /// </summary>
         [ObservableProperty]
         private bool _isFullSpeed;
+
+        /// <summary>
+        /// The speed that is set, in percent of the rated clock. It counts while <see cref="IsFullSpeed"/> is false.
+        /// </summary>
+        [ObservableProperty]
+        private int _speedPercent = RetroCore.Machines.Base.MachineBase.DefaultSpeedPercent;
+
+        /// <summary>
+        /// The speed that is set, in words, on the speed button of the bottom row.
+        /// </summary>
+        [ObservableProperty]
+        private string _speedText = string.Empty;
 
         /// <summary>
         /// Whether the drawn keyboard shows each key's name and PC keys on hover - the tick on
@@ -258,23 +263,23 @@ namespace RetroCore.Desktop.ViewModels
         }
 
         /// <summary>
-        /// Copies the engine's run speed into the "Full speed" menu tick without saving it - for a
+        /// Gets whether the running machine sets its own speed: it has no rated clock and always runs as fast
+        /// as the host can.
+        /// </summary>
+        public bool MachineDecidesSpeed => _host.Engine.CurrentMachine?.RunsAtHostSpeed == true;
+
+        /// <summary>
+        /// Copies the engine's run speed into the speed button and the speed menus without saving it - for a
         /// change made elsewhere (the <c>--full-speed</c> flag, the <c>machine.speed</c> command).
         /// Called on the status timer.
         /// </summary>
-        public void SyncFullSpeedFromEngine()
+        public void SyncSpeedFromEngine()
         {
-            bool engine = _host.Engine.FullSpeed;
-            if (IsFullSpeed == engine) return;
-            _syncingFullSpeed = true;
-            try
-            {
-                IsFullSpeed = engine;
-            }
-            finally
-            {
-                _syncingFullSpeed = false;
-            }
+            IsFullSpeed = _host.Engine.FullSpeed;
+            SpeedPercent = _host.Engine.SpeedPercent;
+            SpeedText = IsFullSpeed || MachineDecidesSpeed
+                ? "Full speed"
+                : "Speed " + SpeedPercent.ToString(System.Globalization.CultureInfo.InvariantCulture) + " %";
         }
 
         /// <summary>
@@ -650,22 +655,11 @@ namespace RetroCore.Desktop.ViewModels
             _shell.OpenPrinter();
         }
 
-        /// <summary>
-        /// Applies a tick or untick of Machine > Full speed to the engine, and saves it unless the
-        /// change only mirrors the engine (see <see cref="SyncFullSpeedFromEngine"/>).
-        /// </summary>
+        /// <summary>Saves the choice whether the drawn keyboard names its keys on hover.</summary>
         /// <param name="value">The new state of the tick.</param>
         partial void OnIsKeyNamesOnHoverChanged(bool value)
         {
             Themes.ThemeManager.Instance.KeyNamesOnHover = value;
-            Themes.ThemeManager.Instance.SavePreferences();
-        }
-
-        partial void OnIsFullSpeedChanged(bool value)
-        {
-            _host.Engine.FullSpeed = value;
-            if (_syncingFullSpeed) return;
-            Themes.ThemeManager.Instance.FullSpeed = value;
             Themes.ThemeManager.Instance.SavePreferences();
         }
 
@@ -780,6 +774,29 @@ namespace RetroCore.Desktop.ViewModels
         private void OpenSpeed()
         {
             _shell.OpenSpeed();
+        }
+
+        /// <summary>
+        /// Sets how fast the machine runs and saves the choice.
+        /// </summary>
+        /// <param name="speed">
+        /// A percentage of the rated clock, or the word <c>full</c>.
+        /// </param>
+        [RelayCommand]
+        private void SetSpeed(string speed)
+        {
+            bool full = speed == SpeedMenu.Full;
+            Themes.ThemeManager prefs = Themes.ThemeManager.Instance;
+            if (!full)
+            {
+                _host.Engine.SpeedPercent = int.Parse(speed, System.Globalization.CultureInfo.InvariantCulture);
+                prefs.SpeedPercent = _host.Engine.SpeedPercent;
+            }
+
+            _host.Engine.FullSpeed = full;
+            prefs.FullSpeed = full;
+            if (!RetroCoreHost.SuppressBackgroundServices) prefs.SavePreferences();
+            SyncSpeedFromEngine();
         }
 
         /// <summary>Opens the chip inspector. Needs a machine: the chips are read off its bus.</summary>

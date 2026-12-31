@@ -389,17 +389,17 @@ public sealed class RealMachineChipDiscoveryTests
     // ════════════════════════════════════════════════════════════════════
 
     [Test]
-    public void Switching_Tiki100_to_AppleII_clears_chip_ISoundChip_token()
+    public void Switching_Tiki100_to_AppleI_clears_chip_ISoundChip_token()
     {
         using Harness h = new Harness();
         h.Start("tiki100");
         Assert.That(h.Boot.Context.State.ContainsKey("chip:ISoundChip"), Is.True);
 
         h.Dispatch("machine.stop");
-        h.Start("appleiiplus");
+        h.Start("applei");
 
         Assert.That(h.Boot.Context.State.ContainsKey("chip:ISoundChip"), Is.False,
-            "previous machine's chip:ISoundChip token must clear on detach + new attach (AppleII has no ISoundChip)");
+            "previous machine's chip:ISoundChip token must clear on detach + new attach (the Apple I has no ISoundChip)");
         Assert.That(h.Boot.Context.State.ContainsKey("family:6502"), Is.True);
         Assert.That(h.Boot.Context.State.ContainsKey("family:Z80"), Is.False,
             "previous machine's family token must clear on switch");

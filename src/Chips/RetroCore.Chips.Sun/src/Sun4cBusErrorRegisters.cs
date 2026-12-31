@@ -173,6 +173,22 @@ namespace RetroCore.Chips.Sun
         public uint AsyncErrorVa => _asevar;
 
         /// <summary>
+        /// The first word of the failed write, read without clearing it.
+        /// </summary>
+        /// <exception cref="NotSupportedException">
+        /// Thrown when <see cref="AsyncDataRegistersPresent"/> is false.
+        /// </exception>
+        public uint AsyncData1 => AsyncDataRegistersPresent ? _aedr1 : throw NoDataRegisters();
+
+        /// <summary>
+        /// The second word of the failed write, read without clearing it.
+        /// </summary>
+        /// <exception cref="NotSupportedException">
+        /// Thrown when <see cref="AsyncDataRegistersPresent"/> is false.
+        /// </exception>
+        public uint AsyncData2 => AsyncDataRegistersPresent ? _aedr2 : throw NoDataRegisters();
+
+        /// <summary>
         /// Clear every register (power-on). Not stated in the documents; see the spec's open points.
         /// </summary>
         public void Reset()
@@ -400,6 +416,11 @@ namespace RetroCore.Chips.Sun
                 default:
                     throw new InvalidOperationException($"Sun-4c bus error registers have no register at offset 0x{offset:X}.");
             }
+        }
+
+        private static NotSupportedException NoDataRegisters()
+        {
+            return new NotSupportedException("This model has no registers for the data of a failed write; only the SPARCstation 2 and IPX have them.");
         }
     }
 }

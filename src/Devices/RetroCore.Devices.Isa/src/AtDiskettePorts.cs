@@ -30,7 +30,7 @@ namespace RetroCore.Devices.Isa
         Manufacturer = "NEC (controller); IBM PC AT Fixed Disk and Diskette Drive Adapter",
         PartNumber = "uPD765A",
         Year = 1984)]
-    [ChipRegisterMap(typeof(Upd765Register))]
+    [ChipRegisterMap(typeof(AtDisketteRegister))]
     public sealed class AtDiskettePorts : ChipBase, IIODevice
     {
         private readonly UPD765FDC _fdc;

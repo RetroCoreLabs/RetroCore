@@ -5,6 +5,9 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
+using System.Collections.Generic;
+using System.Text;
 using NUnit.Framework;
 
 namespace RetroCore.CPU.Microcode.ND500UC.Tests
@@ -30,6 +33,94 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private const byte R2 = 0xD1;
 
         private static readonly byte[] Letters = "ABCDEFGHIJKLMNOP"u8.ToArray();
+
+        /// <summary>
+        /// Bit strings that start in the same byte, one on top of the other: every pair of places in the byte and 1 to 12 bits. "Overlap is taken care of" (14.1 and 14.2); which end the move starts
+        /// at is decided from the place in the byte when the bytes are the same (003413B to 003415B, 003745B to 003747B).
+        /// </summary>
+        /// <param name="code">
+        /// The second byte of the operation code: 66 for BI SMOVE, 76 for BI SMOVN.
+        /// </param>
+        /// <param name="ordinary">
+        /// True for the ordinary processor.
+        /// </param>
+        [TestCase(0x66, false)]
+        [TestCase(0x76, false)]
+        [TestCase(0x66, true)]
+        [TestCase(0x76, true)]
+        public void BitsInTheSameByte(int code, bool ordinary)
+        {
+            const uint Bits = 0xB38D1C6B;                       // element 0 is the leftmost bit of the first byte: indexing counts from the left (ND-05.009.4, page 133)
+            StringBuilder wrong = new StringBuilder();
+            for (int place = 0; place < 8 * 8 * 12; place++)
+            {
+                int from = place & 7;
+                int to = place >> 3 & 7;
+                int count = (place >> 6) + 1;
+                uint mask = uint.MaxValue << (32 - count);
+                uint expected = (Bits & ~(mask >> to)) | ((Bits << from & mask) >> to);
+                OracleRunner.MemCell[] memory =
+                [
+                    new OracleRunner.MemCell(Local + 8, 4, (uint)(from + (code == 0x66 ? count : 25))), new OracleRunner.MemCell(Local + 12, 4, Source),
+                    new OracleRunner.MemCell(Local + 16, 4, 32), new OracleRunner.MemCell(Local + 20, 4, Source),
+                    new OracleRunner.MemCell(Source, 4, Bits),
+                ];
+                OracleState seed = new OracleState();
+                seed.B = Local;
+                seed.X[0] = (uint)from;
+                seed.X[1] = (uint)to;
+                byte[] bytes = code == 0x66 ? [0xFD, 0x66, S, D] : [0xFD, 0x76, S, D, (byte)count];
+                OracleRunner.MemCell[] check = [new OracleRunner.MemCell(Source, 4, 0)];
+                uint[] after;
+                OracleState end = ordinary ? OracleRunner.RunFunctionalOnly(bytes, seed, memory, check, out after) : OracleRunner.RunMicroOnly(bytes, seed, memory, check, out after, budgetOverride: 2000);
+                string got = $"{after[0]:X8} {end.X[0]} {end.X[1]}";
+                string want = $"{expected:X8} {from + count} {to + count}";
+                if (got != want)
+                {
+                    wrong.AppendLine($"{count} bits from {from} to {to}: {got}, expected {want}");
+                }
+            }
+
+            Assert.That(wrong.ToString(), Is.Empty);
+        }
+
+        /// <summary>
+        /// A mode for the parity that does not exist (0 to 3 do): the illegal operand trap, and nothing is done with the string (004634B, 004701B, 004741B).
+        /// </summary>
+        /// <param name="code">
+        /// The second byte of the operation code: B4 for SSPAR, B5 for SCHPAR.
+        /// </param>
+        /// <param name="mode">
+        /// The operand for the mode.
+        /// </param>
+        /// <param name="ordinary">
+        /// True for the ordinary processor.
+        /// </param>
+        [TestCase(0xB4, 0x04, false)]
+        [TestCase(0xB4, 0x3F, false)]
+        [TestCase(0xB5, 0x04, false)]
+        [TestCase(0xB5, 0x3F, false)]
+        [TestCase(0xB4, 0x04, true)]
+        [TestCase(0xB4, 0x3F, true)]
+        [TestCase(0xB5, 0x04, true)]
+        [TestCase(0xB5, 0x3F, true)]
+        public void ParityModeThatDoesNotExist(int code, int mode, bool ordinary)
+        {
+            OracleRunner.MemCell[] memory = [new OracleRunner.MemCell(Local + 8, 4, 4), new OracleRunner.MemCell(Local + 12, 4, Source), new OracleRunner.MemCell(Source, 4, 0x41C243C4)];
+            OracleRunner.MemCell[] check = [new OracleRunner.MemCell(Source, 4, 0)];
+            OracleState seed = new OracleState();
+            seed.B = Local;
+            seed.X[0] = 1;
+            byte[] bytes = [0xFD, (byte)code, S, (byte)mode];
+            ulong status = 0;
+            RetroCore.CPU.ND500.CpuND500? processor = null;
+            uint[] after;
+            OracleState end = ordinary
+                ? OracleRunner.RunFunctionalOnly(bytes, seed, memory, check, out after, functionalSetup: cpu => processor = cpu)
+                : OracleRunner.RunMicroOnly(bytes, seed, memory, check, out after, microInspect: cpu => status = cpu.Regs.S1);
+            status = processor?.regs.ST.ReadBits() ?? status;
+            Assert.That((after[0], end.X[0], status >> 16 & 1, end.Zro), Is.EqualTo((0x41C243C4u, 1u, 1ul, 0)));
+        }
 
         private static OracleState Run(byte[] code, OracleState seed, int sourceLength, int destinationLength, byte[] source,
             byte[] destination, out byte[] after)
@@ -162,9 +253,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [TestCase(new byte[] { 0xFD, 0xAE, S, M24 }, "  A", "", 0, 0, 0, 2, 0, Description = "SSKIP: blanks, then a greater byte")]
         [TestCase(new byte[] { 0xFD, 0xB0, S, M24 }, "AB C", "", 0, 1, 0, 2, 0, Description = "BY SLOCA: a blank")]
         [TestCase(new byte[] { 0xFD, 0xB0, S, M24 }, "ABC", "", 0, 0, 0, 3, 0, Description = "BY SLOCA: no blank")]
-        [TestCase(new byte[] { 0xFD, 0xAF, S, 0x01 }, "\u0001AAAAAAA", "", 0, 1, 0, 7, 0, Description = "BI SLOCA: the first one is bit 0 of the first byte")]
+        // The names of the two cases with a character 1 are given: the runner does not find a case back by a name with a control character in it.
+        [TestCase(new byte[] { 0xFD, 0xAF, S, 0x01 }, "\u0001AAAAAAA", "", 0, 1, 0, 7, 0, Description = "BI SLOCA: the first one is bit 0 of the first byte", TestName = "Compares_BitSlocaFirstByte")]
         [TestCase(new byte[] { 0xFD, 0xB1, S, M24, 0xC4, 0, 0, 0x32, 0 }, "AB C", "", 0, 0, 0, 0, 0, Description = "SSCAN: 'a' has the blank's bit")]
-        [TestCase(new byte[] { 0xFD, 0xB2, S, M24, 0xC4, 0, 0, 0x32, 0 }, "AB\u0001C", "", 0, 1, 0, 2, 0, Description = "SSPAN: 1 has not")]
+        [TestCase(new byte[] { 0xFD, 0xB2, S, M24, 0xC4, 0, 0, 0x32, 0 }, "AB\u0001C", "", 0, 1, 0, 2, 0, Description = "SSPAN: 1 has not", TestName = "Compares_SspanStopsAtOne")]
         [TestCase(new byte[] { 0xFD, 0xB3, S, D }, "CD", "ABCDE", 0, 1, 0, 0, 2, Description = "SMATCH")]
         public void Compares(byte[] code, string first, string second, int k, int z, int s, int i1, int i2)
         {

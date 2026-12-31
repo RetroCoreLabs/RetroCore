@@ -13,6 +13,13 @@ namespace RetroCore.Machines.Amiga.Ide
 {
     // The IDE port of the A4000: the same cable as Gayle's, one interrupt flag and no enable register
     // (amiga-internals, components/hard-disk-ide.md, "Interrupt: Amiga 4000").
+    [Chip(0,
+        Name = "A4000 IDE port",
+        Description = "IDE port of the Amiga 4000: the drive cable and one interrupt flag",
+        Manufacturer = "Commodore",
+        PartNumber = "A4000 IDE",
+        Year = 1992)]
+    [ChipRegisterMap(typeof(A4000IdeRegister))]
     internal sealed class A4000IdePort : IAmigaIdePort
     {
         private const uint First = 0xDD2000;
@@ -78,6 +85,10 @@ namespace RetroCore.Machines.Amiga.Ide
         }
 
         public byte PeekByte(uint address) => Read(address, true);
+
+        // The word of a program's read, looked at. The drive's data word cannot be looked at and reads 0.
+        public ushort Peek16(uint address, bool bigEndian) =>
+            IsDrive(address) ? (ushort)(PeekByte(address) * 0x101) : (ushort)(PeekByte(address) << 8);
 
         public void WriteByte(uint address, byte value)
         {

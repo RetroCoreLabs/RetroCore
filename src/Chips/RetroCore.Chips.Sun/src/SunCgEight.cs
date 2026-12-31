@@ -30,7 +30,10 @@ namespace RetroCore.Chips.Sun
         Description = "Color Frame Buffer, 24-bit, 1152x900, three Bt457 RAMDACs, P4 bus",
         PartNumber = "CG8",
         Year = 1989)]
-    public sealed class SunCgEight : SunP4ColourCard
+    [ChipRegisterMap(typeof(SunCgEightDacPort), RegionName = "Colour chips", RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
+    [ChipRegisterMap(typeof(SunP4Register), BaseOffset = 0x10_0000, RegionName = "P4", RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
+    [ChipIndirectRegisterMap(typeof(SunRamdacRegister), ChannelCount = 3)]
+    public sealed class SunCgEight : SunP4ColourCard, IIndirectRegisterFile
     {
         private readonly SunBt457 _red = new SunBt457();
         private readonly SunBt457 _green = new SunBt457();
@@ -54,6 +57,26 @@ namespace RetroCore.Chips.Sun
                 "Color 1152x900 @ 66 Hz 24-bit (CG8)")
         {
         }
+
+        /// <summary>
+        /// Reads a register inside the colour chip, without going through its address port.
+        /// </summary>
+        /// <param name="channel">
+        /// 0 for the red chip, 1 for the green one, 2 for the blue one.
+        /// </param>
+        /// <param name="registerIndex">
+        /// The register number, a <see cref="SunRamdacRegister"/>.
+        /// </param>
+        /// <returns>
+        /// The byte the register holds.
+        /// </returns>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => channel switch
+        {
+            0 => _red.PeekControl(registerIndex),
+            1 => _green.PeekControl(registerIndex),
+            2 => _blue.PeekControl(registerIndex),
+            _ => 0,
+        };
 
         /// <inheritdoc/>
         private protected override byte ReadDac(uint port, bool sideEffects)

@@ -218,34 +218,35 @@ namespace RetroCore.Chips.Motorola.SAM.MC6883
     public enum MC6883Register
     {
         /// <summary>VDG display mode (3 bits, V0/V1/V2) at $FFC0..$FFC5.</summary>
-        [System.ComponentModel.Description("VDG display mode (V0/V1/V2 — 3 bits). 0=A/S4, 1=A/S6, 2=S4, 3=S6, 4=G1C, 5=R1, 6=G1R, 7=R2.")]
-        [ChipRegisterBits(typeof(VdgMode), Access = RegisterAccess.ReadOnly)]
+        [System.ComponentModel.Description("Video mode for the address counter")]
+        [ChipRegisterBits(typeof(SamVdgModeBits), Access = RegisterAccess.ReadOnly)]
         VdgMode = 0,
 
         /// <summary>Display offset (7 bits, F0-F6) at $FFC6..$FFD3. Each unit = 512 bytes of video RAM base.</summary>
-        [System.ComponentModel.Description("Display offset (F0-F6 — 7 bits). Video RAM base = value × 512 bytes.")]
-        [ChipRegisterBits(typeof(DisplayOffset), Access = RegisterAccess.ReadOnly)]
+        [System.ComponentModel.Description("Start of the screen in memory")]
+        [ChipRegisterBits(typeof(SamDisplayOffsetBits), Access = RegisterAccess.ReadOnly)]
         DisplayOffset = 6,
 
         /// <summary>Page select (1 bit, P) at $FFD4/$FFD5. Dragon-64 RAM banking.</summary>
-        [System.ComponentModel.Description("Page select (P — 1 bit). 0=lower 32 KB visible, 1=upper 32 KB visible (Dragon 64 banking).")]
-        [ChipRegisterBits(typeof(PageSelect), Access = RegisterAccess.ReadOnly)]
+        [System.ComponentModel.Description("Which 32 KB the processor sees")]
+        [ChipRegisterBits(typeof(SamPageBits), Access = RegisterAccess.ReadOnly)]
         PageSelect = 20,
 
         /// <summary>MPU rate (2 bits, R0/R1) at $FFD6..$FFD9. Selects slow / fast and address-dependent / independent.</summary>
-        [System.ComponentModel.Description("MPU rate (R0/R1 — 2 bits). 0=slow addr-dep, 1=fast addr-dep, 2=slow addr-indep, 3=fast addr-indep.")]
-        [ChipRegisterBits(typeof(MpuRate), Access = RegisterAccess.ReadOnly)]
+        [System.ComponentModel.Description("Speed of the processor")]
+        [ChipRegisterBits(typeof(SamRateBits), Access = RegisterAccess.ReadOnly)]
         MpuRate = 22,
 
         /// <summary>Memory size (2 bits, M0/M1) at $FFDA..$FFDD.</summary>
-        [System.ComponentModel.Description("Memory size (M0/M1 — 2 bits). 0=4K, 1=16K (Dragon default), 2=64K, 3=Static.")]
-        [ChipRegisterBits(typeof(MemorySize), Access = RegisterAccess.ReadOnly)]
+        [System.ComponentModel.Description("Kind of memory chips")]
+        [ChipRegisterBits(typeof(SamMemoryBits), Access = RegisterAccess.ReadOnly)]
         MemorySize = 26,
 
         /// <summary>Map type (1 bit, TY) at $FFDE/$FFDF.</summary>
-        [System.ComponentModel.Description("Map type (TY — 1 bit). 0=32K mode (ROM at $8000-$BFFF), 1=64K mode (ROM at $C000-$FEFF).")]
         // No [ChipRegisterBits] — MapType is a value enum, not [Flags]. chip.read
         // shows the raw value (0 or 1); use the description to interpret.
+        [System.ComponentModel.Description("ROM or RAM in the upper half")]
+        [ChipRegisterBits(typeof(SamMapBits), Access = RegisterAccess.ReadOnly)]
         MapType = 30,
     }
 

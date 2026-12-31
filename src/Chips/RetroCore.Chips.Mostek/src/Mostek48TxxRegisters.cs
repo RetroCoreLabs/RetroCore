@@ -26,42 +26,42 @@ namespace RetroCore.Chips.Mostek
     public enum Mostek48TxxClockRegister
     {
         /// <summary>Control — bit 7 WRITE, bit 6 READ (freeze for atomic read), bit 5 SIGN. Other bits are calibration (not emulated).</summary>
-        [Description("Control — bit 7 WRITE-enable, bit 6 READ-freeze, bit 5 SIGN")]
-        [ChipRegisterBits(typeof(Mostek48TxxControlBits), Access = RegisterAccess.ReadWrite)]
+        [Description("Lets a program read or set the time")]
+        [ChipRegisterBits(typeof(Mostek48TxxControlRegisterBits), Access = RegisterAccess.ReadWrite)]
         Control = 0,
 
         /// <summary>Seconds (BCD 0..59) plus bit 7 oscillator-stop. Updated once a second unless READ or WRITE halts the updates.</summary>
-        [Description("Seconds (BCD) — bit 7 oscillator-stop; updated once a second unless READ or WRITE is set")]
-        [ChipRegisterBits(typeof(Mostek48TxxSecondsBits), Access = RegisterAccess.ReadWrite)]
+        [Description("Seconds, 00 to 59, and the bit that stops the clock")]
+        [ChipRegisterBits(typeof(Mostek48TxxSecondsRegisterBits), Access = RegisterAccess.ReadWrite)]
         Seconds = 1,
 
         /// <summary>Minutes (BCD 0..59). Updated once a second like <see cref="Seconds"/>.</summary>
-        [Description("Minutes (BCD)")]
+        [Description("Minutes, 00 to 59")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Minutes = 2,
 
         /// <summary>Hours (BCD 0..23). Updated once a second like <see cref="Seconds"/>.</summary>
-        [Description("Hours (BCD, 24-hour)")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [Description("Hours, 00 to 23, and the bit that kicks the crystal into life")]
+        [ChipRegisterBits(typeof(Mostek48TxxHoursBits), Access = RegisterAccess.ReadWrite)]
         Hours = 3,
 
         /// <summary>Day-of-week (raw 1..7, 1=Sunday). Updated once a second like <see cref="Seconds"/>.</summary>
-        [Description("Day-of-week (1=Sunday .. 7=Saturday)")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [Description("Day of the week, 1 to 7, and a test bit")]
+        [ChipRegisterBits(typeof(Mostek48TxxDayBits), Access = RegisterAccess.ReadWrite)]
         DayOfWeek = 4,
 
         /// <summary>Day-of-month (BCD 1..31). Updated once a second like <see cref="Seconds"/>.</summary>
-        [Description("Day-of-month (BCD)")]
+        [Description("Day of the month, 01 to 31")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Date = 5,
 
         /// <summary>Month (BCD 1..12). Updated once a second like <see cref="Seconds"/>.</summary>
-        [Description("Month (BCD)")]
+        [Description("Month, 01 to 12")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Month = 6,
 
         /// <summary>Year (BCD 0..99, offset from 1968). Updated once a second like <see cref="Seconds"/>.</summary>
-        [Description("Year (BCD, offset from 1968)")]
+        [Description("Year, 00 to 99; Sun counts from 1968")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Year = 7,
     }

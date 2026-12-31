@@ -119,7 +119,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             return cpu;
         }
 
-        private static void RunToIdle(CpuND500UC cpu)
+        // Gives the logical address register as it is when the word at "watch" reads it. The microprogram makes accesses of its own after that, which change it.
+        private static uint RunToIdle(CpuND500UC cpu, int watch = -1)
         {
             const int ActivateEntry = 0xF78;        // 007570B
             bool reached = false;
@@ -129,8 +130,16 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 reached = cpu.State.Mpc == ActivateEntry;
             }
             Assert.That(reached, Is.True, "activate never dispatched");
+            uint address = 0;
+            if (watch >= 0)
+            {
+                Assert.That(cpu.RunUntil(watch, watch, 20000), Is.True, $"{Convert.ToString(watch, 8)}B was not reached");
+                address = cpu.Regs.Dmm.LAddr;
+            }
+
             Assert.That(cpu.RunUntil(IdleLow, IdleHigh, 20000), Is.True,
                 $"must run back to IDLE; parked at CS {Convert.ToString(cpu.State.Mpc, 8)}B");
+            return address;
         }
 
         /// <summary>
@@ -151,7 +160,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             };
             CpuND500UC cpu = ActivatedStart(program, writePermit: false,
                 out Nd3022Model nd3022, out ArrayMicroMemory mem);
-            RunToIdle(cpu);
+            uint address = RunToIdle(cpu, 0x1262);          // 011142B, after the walk of the load
 
             // The read completed through the walk; the store never landed.
             Assert.That(cpu.Regs.X[0], Is.EqualTo(Value), "W1 loaded - READ from a read-only page is legal");
@@ -197,7 +206,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(m[MsgBase + 25], Is.EqualTo((ushort)0x4708),
                 "hw 31 = composed status = TRAPINF(47H: EOP, write, trace counts, no outside request)<<8 | subtype 10B");
 
-            Assert.That(cpu.Regs.Dmm.LAddr, Is.EqualTo(StoreLa), "DLADDR latched the protect fault LA");
+            Assert.That(address, Is.EqualTo(StoreLa), "DLADDR latched the protect fault LA");
             Assert.That(cpu.Regs.S2, Is.Zero, "S2 clean at IDLE");
         }
 
@@ -262,9 +271,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 "restart P = the store instruction");
             Assert.That(((uint)m[MsgBase + 17] << 16) | m[MsgBase + 18], Is.EqualTo(StoreLa),
                 "hw 21-22 = DLADDR = the store LA");
-            // No successful data translation ever happened - DRADDR still 0.
-            Assert.That(((uint)m[MsgBase + 15] << 16) | m[MsgBase + 16], Is.Zero,
-                "hw 17-20 = DRADDR = 0 (real-address register never loaded)");
+            // The real address register has the last access that was carried out: the last word of the process block that the start read with paging off
+            // (offset 124B). The table reads of the walk are made while the address registers are held. INFERRED: that a refused store does not load it.
+            Assert.That(((uint)m[MsgBase + 15] << 16) | m[MsgBase + 16], Is.EqualTo((CtxBase + 0x54) >> 1),
+                "hw 17-20 = DRADDR = the last word read when the process started");
             Assert.That(((uint)m[MsgBase + 23] << 16) | m[MsgBase + 24], Is.EqualTo(0xD81u),
                 "hw 27-30 = DMSTS with WRPV, no TSEF");
         }

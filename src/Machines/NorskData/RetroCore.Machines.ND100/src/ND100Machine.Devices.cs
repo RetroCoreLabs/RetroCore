@@ -79,16 +79,6 @@ namespace RetroCore.Machines.ND100
                     floppyIndex++;
                     if (HasController(controllerId)) continue;
                     AddController(controllerId, device);
-
-                    // Wire control-word autoload (IOX+3 bit 2 = "Load floppy monitor"): when the
-                    // ND-100 asserts autoload, the controller calls back here to read the BPUN
-                    // bootstrap from this floppy and DMA it into ND-100 memory. controllerId is
-                    // block-scoped to this loop iteration, so the capture is per-controller.
-                    ((NDBusFloppyDMA)device).OnAutoloadRequest =
-                        (unit) => LoadFloppyBpunIntoMemory(controllerId, unit);
-                    // The card sends the bootstrap itself now, as the real one does; the callback
-                    // above is not called any more (NDBusFloppyDMA.Load.cs).
-                    ((NDBusFloppyDMA)device).SendsLoadBytes = true;
                 }
                 else if (device is NDBusDiscControllerWinchester)
                 {

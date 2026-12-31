@@ -32,6 +32,22 @@ namespace RetroCore.Abstractions.Chips
         /// <summary>Read 16-bit word from IO port</summary>
         ushort ReadPort16(uint port);
 
+        /// <summary>
+        /// The word a read of the port would give, with nothing in the device changed: no interrupt cleared, no buffer
+        /// moved on, no flag dropped, no line in a log.
+        /// </summary>
+        /// <remarks>
+        /// For debuggers and tools. There is no default that reads the port: a device that has not been looked at must
+        /// not be read by a debugger.
+        /// </remarks>
+        /// <param name="port">
+        /// The port, a word address.
+        /// </param>
+        /// <returns>
+        /// The word.
+        /// </returns>
+        ushort PeekPort16(uint port);
+
         /// <summary>Write 16-bit word to IO port</summary>
         void WritePort16(uint port, ushort value);
 

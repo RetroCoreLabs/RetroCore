@@ -629,6 +629,34 @@ namespace RetroCore.Commands.BuiltIn.Tests
             Assert.That(args.Breakpoints![0].InstructionReference, Is.EqualTo("0xB000"));
         }
 
+        // A breakpoint on a source line is the editor's: it is in the list of its file, not in the list of
+        // addresses. Clearing all empties that list too; clearing one address says where it was set.
+        [TestCase("break.clear", 1, "Cleared 1 breakpoint(s).")]
+        [TestCase("break.clear --addr=0xA000", 0, "is on a line of border.s and was set in an editor")]
+        public void BreakClear_OfABreakpointOnASourceLine(string line, int listsEmptied, string says)
+        {
+            (CommandDispatcher d, RecordingContext ctx, FakeDapSink sink) = Setup();
+            bool emptied = false;
+            sink.Handlers[DapCommands.ListInstructionBreakpoints] = _ => new DapResponse
+            {
+                Success = true,
+                Body = new ListInstructionBreakpointsResponseBody
+                {
+                    Breakpoints = emptied ? new List<Breakpoint>() : new List<Breakpoint>
+                    {
+                        new Breakpoint { Id = 1, InstructionReference = "0xA000", Verified = true, Source = new Source { Name = "border.s", Path = "/p/border.s" } },
+                    }
+                }
+            };
+            sink.Handlers[DapCommands.SetInstructionBreakpoints] = _ => new DapResponse { Success = true };
+            sink.Handlers[DapCommands.SetBreakpoints] = _ => { emptied = true; return new DapResponse { Success = true }; };
+
+            d.InvokeText(line, ctx);
+
+            Assert.That(emptied ? 1 : 0, Is.EqualTo(listsEmptied));
+            Assert.That(string.Join("\n", ctx.Sink.Lines) + string.Join("\n", ctx.Sink.Errors), Does.Contain(says));
+        }
+
         // The older debugger's "BP <address> CLEAR" and "BP <address> <description>" are not the
         // layout of this command (Ronny, 2026-12-28): the line is refused, and no break point is set.
         [TestCase("bp 0xA000 CLEAR", "'break.set' takes 1 word; 'CLEAR' is one too many")]

@@ -11,6 +11,7 @@
 //
 
 using System.ComponentModel;
+using RetroCore.Abstractions.Chips;
 
 namespace RetroCore.Chips.Motorola.Video.MC6845
 {
@@ -36,75 +37,78 @@ namespace RetroCore.Chips.Motorola.Video.MC6845
     public enum CrtcRegister
     {
         /// <summary>R0 — Horizontal Total. Total character times per scanline minus one (display + blanking + sync).</summary>
-        [Description("R0 Horizontal Total — (chars per line - 1), full 8 bits")]
+        [Description("Length of a line, in characters, minus 1")]
         HorizontalTotal = 0x00,
 
         /// <summary>R1 — Horizontal Displayed. Number of displayed character times per scanline.</summary>
-        [Description("R1 Horizontal Displayed — visible chars per line")]
+        [Description("Characters shown on a line")]
         HorizontalDisplayed = 0x01,
 
         /// <summary>R2 — Horizontal Sync Position. Character position at which HSYNC asserts.</summary>
-        [Description("R2 Horizontal Sync Position — char position HSYNC starts")]
+        [Description("Character at which the horizontal sync begins")]
         HorizontalSyncPosition = 0x02,
 
         /// <summary>R3 — Sync Widths. Low nibble = HSYNC width in chars; high nibble = VSYNC width in scanlines (on chips that support a programmable VSYNC width).</summary>
-        [Description("R3 Sync Widths — bits 0-3 HSYNC width (chars), bits 4-7 VSYNC width (lines)")]
+        [Description("Widths of the sync pulses")]
+        [ChipRegisterBits(typeof(CrtcSyncBits))]
         SyncWidths = 0x03,
 
         /// <summary>R4 — Vertical Total. Total character rows per frame minus one (7-bit).</summary>
-        [Description("R4 Vertical Total — (char rows per frame - 1), 7 bits")]
+        [Description("Height of the picture, in rows, minus 1")]
         VerticalTotal = 0x04,
 
         /// <summary>R5 — Vertical Total Adjust. Extra scanlines added after the last full character row to fine-tune the frame rate (5-bit).</summary>
-        [Description("R5 Vertical Total Adjust — extra scanlines after last row, 5 bits")]
+        [Description("Extra lines after the last row")]
         VerticalTotalAdjust = 0x05,
 
         /// <summary>R6 — Vertical Displayed. Number of displayed character rows per frame (7-bit).</summary>
-        [Description("R6 Vertical Displayed — visible char rows, 7 bits")]
+        [Description("Rows shown")]
         VerticalDisplayed = 0x06,
 
         /// <summary>R7 — Vertical Sync Position. Character row at which VSYNC asserts (7-bit).</summary>
-        [Description("R7 Vertical Sync Position — char row VSYNC starts, 7 bits")]
+        [Description("Row at which the vertical sync begins")]
         VerticalSyncPosition = 0x07,
 
         /// <summary>R8 — Interlace and Skew / Mode Control.</summary>
-        [Description("R8 Interlace & Skew (mode control)")]
+        [Description("Interlace, and on some parts delays")]
+        [ChipRegisterBits(typeof(CrtcInterlaceBits))]
         InterlaceMode = 0x08,
 
         /// <summary>R9 — Maximum Raster Address. Scanlines per character row minus one (5-bit).</summary>
-        [Description("R9 Max Raster Address — (scanlines per char row - 1), 5 bits")]
+        [Description("Lines in a row, minus 1")]
         MaxRasterAddress = 0x09,
 
         /// <summary>R10 — Cursor Start Raster. Bits 0-4 = first cursor scanline; bits 5-6 = blink mode (00 solid, 01 off, 10 fast blink, 11 slow blink).</summary>
-        [Description("R10 Cursor Start — bits 0-4 start raster, bits 5-6 blink mode")]
+        [Description("Cursor: first line, and how it blinks")]
+        [ChipRegisterBits(typeof(CrtcCursorBits))]
         CursorStart = 0x0A,
 
         /// <summary>R11 — Cursor End Raster. Last cursor scanline (5-bit).</summary>
-        [Description("R11 Cursor End — last cursor raster, 5 bits")]
+        [Description("Cursor: last line")]
         CursorEnd = 0x0B,
 
         /// <summary>R12 — Display Start Address (high). Top 6 bits of the 14-bit display start address.</summary>
-        [Description("R12 Display Start Address High — top 6 bits of MA")]
+        [Description("Start of the screen in memory, high 6 bits")]
         DisplayStartAddressHigh = 0x0C,
 
         /// <summary>R13 — Display Start Address (low). Low 8 bits of the 14-bit display start address.</summary>
-        [Description("R13 Display Start Address Low — low 8 bits of MA")]
+        [Description("Start of the screen in memory, low byte")]
         DisplayStartAddressLow = 0x0D,
 
         /// <summary>R14 — Cursor Address (high). Top 6 bits of the 14-bit cursor address.</summary>
-        [Description("R14 Cursor Address High — top 6 bits")]
+        [Description("Cursor address, high 6 bits")]
         CursorAddressHigh = 0x0E,
 
         /// <summary>R15 — Cursor Address (low). Low 8 bits of the 14-bit cursor address.</summary>
-        [Description("R15 Cursor Address Low — low 8 bits")]
+        [Description("Cursor address, low byte")]
         CursorAddressLow = 0x0F,
 
         /// <summary>R16 — Light Pen (high). Read-only captured top 6 bits; reading clears the light-pen-latched flag.</summary>
-        [Description("R16 Light Pen High — read-only, reading clears latch")]
+        [Description("Light pen address, high 6 bits")]
         LightPenHigh = 0x10,
 
         /// <summary>R17 — Light Pen (low). Read-only captured low 8 bits; reading clears the light-pen-latched flag.</summary>
-        [Description("R17 Light Pen Low — read-only, reading clears latch")]
+        [Description("Light pen address, low byte")]
         LightPenLow = 0x11
     }
 

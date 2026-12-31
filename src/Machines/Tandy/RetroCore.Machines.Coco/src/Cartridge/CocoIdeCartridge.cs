@@ -207,6 +207,7 @@ namespace RetroCore.Machines.Coco.Cartridge
 
         /// <summary>ATA Device/Head — DEV select, LBA mode, LBA[27:24] / head.</summary>
         [System.ComponentModel.Description("ATA Device/Head — DEV select, LBA mode bit, LBA[27:24] / head")]
+        [ChipRegisterBits(typeof(CocoIdeDriveBits), Access = RegisterAccess.ReadWrite)]
         DriveHead = 6,
 
         /// <summary>ATA Status (read, clears interrupt) / Command (write).</summary>

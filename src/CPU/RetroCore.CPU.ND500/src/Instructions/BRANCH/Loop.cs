@@ -130,7 +130,10 @@ namespace RetroCore.CPU.ND500
 
                 double fpNewIndex = fpIndex + fpStep;
 
-                WriteOperandAsIeeeFloat(fi.Operands[0], fpNewIndex, isDouble);
+                ulong nativeBits = WriteOperandAsIeeeFloat(fi.Operands[0], fpNewIndex, isDouble);
+
+                // 13.6: "modified index = 0 -> Z, modified index.signbit -> S", as in LOOPI and LOOPD.
+                SetStatusZS(nativeBits, isDouble ? DataType.D : DataType.F);
 
                 double diff = fpNewIndex - fpLimit;
                 bool exitLoop = (fpStep > 0 && diff > 0) || (fpStep < 0 && diff < 0);
@@ -195,6 +198,9 @@ namespace RetroCore.CPU.ND500
 
                 WriteOperandValue(fi.Operands[0], (ulong)newIndex, dataType, FetchedInstruction.GetDataWidth(dataType));
 
+                // 13.6: "modified index = 0 -> Z, modified index.signbit -> S", as in LOOPI and LOOPD.
+                SetStatusZS((ulong)newIndex, dataType);
+
                 // Signed comparison based on the opcode-derived data type.
                 bool exitLoop;
                 switch (dataType)
@@ -239,13 +245,11 @@ namespace RetroCore.CPU.ND500
                 regs.PC = (uint)(fi.StartAddress + displacement);
 
                 // Per ND-500 Reference Manual Section 13.6:
-                // - Data status bits are unaffected
+                // - Data status bits: Z and S follow the modified index, set above
                 // - BT trap only occurs on target address protection violation (handled by addressing traps)
                 // - No BT flag is set on normal branch execution
             }
             // else: fall through to next instruction (PC advance handled by the fetch/execute pipeline)
-
-            // Data status bits are unaffected for this instruction (both integer and float variants)
         }
     }
 }

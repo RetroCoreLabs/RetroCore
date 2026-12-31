@@ -39,38 +39,42 @@ namespace RetroCore.Chips.Nec.Floppy.UPD765
     public enum Upd765Register
     {
         /// <summary>Status Register A — diagnostic, read-only (PS/2-era, not driven here).</summary>
-        [Description("SRA — Status Register A (diagnostic, read-only)")]
+        [Description("Status register A; found on later controllers, reads 0 here")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
         StatusRegisterA = 0,
 
         /// <summary>Status Register B — diagnostic, read-only (PS/2-era, not driven here).</summary>
-        [Description("SRB — Status Register B (diagnostic, read-only)")]
+        [Description("Status register B; found on later controllers, reads 0 here")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
         StatusRegisterB = 1,
 
         /// <summary>Digital Output Register — drive select, motor enables, controller reset, DMA/IRQ enable.</summary>
-        [Description("DOR — Digital Output Register (drive select, motors, reset, DMA/IRQ enable)")]
+        [Description("Digital output register: drive select, motors, reset, DMA and interrupt on")]
         [ChipRegisterBits(typeof(DigitalOutputRegister), Access = RegisterAccess.ReadWrite)]
         DigitalOutput = 2,
 
         /// <summary>Reserved (tape drive control on some systems).</summary>
-        [Description("Reserved (tape drive on some systems)")]
+        [Description("Not used")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
         Reserved = 3,
 
         /// <summary>Main Status Register — controller phase and data-direction flags (read-only, side-effect-free).</summary>
-        [Description("MSR — Main Status Register (read-only, controller state)")]
+        [Description("Main status register: ready, direction, busy")]
         [ChipRegisterBits(typeof(MainStatusRegister), Access = RegisterAccess.ReadOnly)]
         MainStatus = 4,
 
         /// <summary>Data FIFO — commands/parameters (write) and results/sector data (read). Read advances the FIFO.</summary>
-        [Description("DATA — FIFO data register (read advances the result/execution FIFO)")]
+        [Description("Data register: command, data and result bytes; a read takes the byte out")]
         [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         Data = 5,
 
         /// <summary>Data Rate Select Register (write) — 250/300/500/1000 kbps select.</summary>
-        [Description("DSR — Data Rate Select Register (write)")]
+        [Description("Data rate: 0 = 500, 1 = 300, 2 = 250 kbit/s, 3 = 1 Mbit/s; the last value written is in the internal register list")]
+        [ChipRegisterBits(typeof(FdcDataRateBits), Access = RegisterAccess.WriteOnly)]
         DataRateSelect = 6,
 
         /// <summary>Digital Input Register (read) / Configuration Control Register (write) — disk change, data rate.</summary>
-        [Description("DIR/CCR — Digital Input (read, disk change) / Config Control (write)")]
+        [Description("Digital input register when read, disk change in bit 7; data rate in bits 1 and 0 when written")]
         [ChipRegisterBits(typeof(DigitalInputRegister), Access = RegisterAccess.ReadWrite)]
         DigitalInput = 7,
     }

@@ -143,26 +143,18 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
-        /// The classic-vs-B30 GETBF flag split, pinned live-vs-live: a BY
-        /// field whose top bit is 1 makes the classic set S (the manual's
-        /// "field's leftmost bit" via sub 001550B) while the functional/B30
-        /// model forces S=0 (zero-extended-field bit 31). The VALUE matches.
-        /// Functional-CPU behavior NOT changed (microcode is the authority for
-        /// this engine; the functional is B30-adjudicated for ITS microcode).
+        /// S after GETBF is the leftmost bit of the field (10.31; 001550B), for a byte as for a word. The ND-5000 does it another way.
         /// </summary>
         [Test]
-        public void Getbf_SFlag_KnownGenerationSplit_Probe()
+        public void Getbf_SignIsTheTopBitOfTheField()
         {
             OracleState seed = new OracleState();
             seed.X[1] = 0xF0;                           // BY field $4,$4 = 0xF - top bit 1
             byte[] code = { 0xFD, 0xE0, 0xD1, 0x04, 0x04 };
-            var r = OracleRunner.RunBoth(code, seed);
-            Assert.That(r.Outcome, Is.EqualTo(OracleRunner.Outcome.Diverge),
-                "the generations must disagree on S here - if this MATCHES, the functional model changed; re-adjudicate");
-            Assert.That(r.Micro!.X[0], Is.EqualTo(0xFu), "field value (both sides)");
-            Assert.That(r.Functional!.X[0], Is.EqualTo(0xFu), "field value (functional)");
-            Assert.That(r.Micro.Sgn, Is.EqualTo(1), "classic S = the field's top bit (manual rule)");
-            Assert.That(r.Functional.Sgn, Is.EqualTo(0), "functional/B30 S = 0 for BY/H");
+            OracleRunner.Result r = OracleRunner.RunBoth(code, seed);
+            Assert.That(r.Outcome, Is.EqualTo(OracleRunner.Outcome.Match), r.Diff);
+            Assert.That(r.Micro!.X[0], Is.EqualTo(0xFu));
+            Assert.That(r.Micro.Sgn, Is.EqualTo(1));
         }
 
         // ------------------------------------------------------------------

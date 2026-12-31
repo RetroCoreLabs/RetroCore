@@ -1,5 +1,6 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:dock="using:Dock.Avalonia.Controls">
 
     <!-- RetroTerm Control Styles -->
     <!-- Color resources are provided by ThemeManager at runtime -->
@@ -238,6 +239,18 @@
     <!-- ScrollViewer Styles -->
     <Style Selector="ScrollViewer">
         <Setter Property="Background" Value="Transparent"/>
+    </Style>
+
+    <!-- The X on a docked tab that can be closed. RetroFrame's button is at least 80 wide with thick padding, which
+         left no room for the cross. -->
+    <Style Selector="dock|DocumentTabStripItem Button">
+        <Setter Property="MinWidth" Value="0"/>
+        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="Width" Value="18"/>
+        <Setter Property="Height" Value="18"/>
+        <Setter Property="Padding" Value="3"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="ToolTip.Tip" Value="Close this tab"/>
     </Style>
 
     <!-- Custom Tab Bar — Tab Close Button -->

@@ -12,6 +12,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using RetroCore.Buses.NDBus.IO;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
 namespace RetroCore.Buses.NDBus
@@ -109,6 +110,11 @@ namespace RetroCore.Buses.NDBus
 			* TEST MODE
 	 */
 
+    [Chip(0,
+        Name = "ND-HAWK",
+        Description = "10 megabyte cartridge disc controller",
+        Manufacturer = "Norsk Data")]
+    [ChipRegisterMap(typeof(NDBusHawkRegister), RegisterWidthBytes = 2)]
     public class NDBusDiscControllerHawk : NDBusDeviceBase
     {
         internal enum Register
@@ -303,7 +309,25 @@ namespace RetroCore.Buses.NDBus
         byte selectedUnit = 0;
         DeviceOperation deviceOperation;
 
-        override public ushort Read(int address)
+        /// <inheritdoc/>
+        public override ushort Read(int address) => ReadRegister(address, peek: false);
+
+        /// <inheritdoc/>
+        public override ushort Peek(int address) => ReadRegister(address, peek: true);
+
+        /// <summary>
+        /// The one place where a register number is turned into a word, for a read and for a look.
+        /// </summary>
+        /// <param name="address">
+        /// The register number.
+        /// </param>
+        /// <param name="peek">
+        /// True for a look: nothing in the card changes and nothing is logged.
+        /// </param>
+        /// <returns>
+        /// The word.
+        /// </returns>
+        private ushort ReadRegister(int address, bool peek)
         {
             Register r = (Register)address;
             ushort value = 0;
@@ -353,7 +377,7 @@ namespace RetroCore.Buses.NDBus
                     break;
             }
 #if DEBUG_DETAIL
-			Log($"Read from {r} value {Numeric.Num2Str(value)}");
+			if (!peek) Log($"Read from {r} value {Numeric.Num2Str(value)}");
 #endif
             return value;
         }

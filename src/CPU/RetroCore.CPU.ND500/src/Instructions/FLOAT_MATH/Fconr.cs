@@ -59,9 +59,10 @@ namespace RetroCore.CPU.ND500
             switch (fi.DataType)
             {
                 case DataType.W:
-                    // Word to float: convert integer to float
+                    // Word to float, rounded once by 7.2.7. FromInt32 cuts the bits that do not fit, which is
+                    // W FCONV: 7FFFFFFFH came out as 47FFFFFFH and not as 2**31.
                     int wordValue = (int)(sourceValue & 0xFFFFFFFF);
-                    floatResult = ND500Float.FromInt32(wordValue).Bits;
+                    floatResult = (uint)ND500ExactFloat.RoundExact(wordValue, 0, false, out _);
                     break;
 
                 case DataType.D:

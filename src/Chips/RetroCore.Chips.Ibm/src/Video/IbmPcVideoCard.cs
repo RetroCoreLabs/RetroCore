@@ -48,7 +48,8 @@ namespace RetroCore.Chips.Ibm.Video
         PartNumber = "MDA/CGA",
         Year = 1981)]
     [ChipRegisterMap(typeof(IbmVideoRegister))]
-    public sealed class IbmPcVideoCard : ChipBase, IDisplayChip, IIODevice
+    [ChipIndirectRegisterMap(typeof(CrtcRegister))]
+    public sealed class IbmPcVideoCard : ChipBase, IDisplayChip, IIODevice, IIndirectRegisterFile
     {
         private const int TextColumns = 80;
         private const int TextRows = 25;
@@ -233,6 +234,12 @@ namespace RetroCore.Chips.Ibm.Video
 
             UpdateCapabilities();
         }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The registers R0 to R17 of the 6845 on the card.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => _crtc.PeekRegister(registerIndex);
 
         // ── Private — I/O ──────────────────────────────────────────────────────────
 

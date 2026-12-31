@@ -27,7 +27,15 @@ namespace RetroCore.Machines.PCAT
         /// <summary>
         /// Port F0h: a write clears the IRQ 13 latch and drives IGNNE#.
         /// </summary>
+        [System.ComponentModel.Browsable(false)] // the port, where a register list wants the place in the chip
         ClearError = 0xF0,
+
+        /// <summary>
+        /// Port F0h, the only register of the circuit.
+        /// </summary>
+        [System.ComponentModel.Description("Port F0h; a write of any value clears the IRQ 13 latch and drives IGNNE#")]
+        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
+        ClearMathError = 0,
     }
 
     /// <summary>

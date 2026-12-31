@@ -23,7 +23,8 @@ namespace RetroCore.Chips.Sun
         Name = "SPARC Reference MMU",
         Description = "SPARC Version 8 Reference MMU (Architecture Manual Version 8, Appendix H).",
         PartNumber = "SRMMU")]
-    public sealed partial class Srmmu : IChip, IMmuInspectable
+    [ChipIndirectRegisterMap(typeof(SrmmuRegister), RegisterWidthBytes = 4)]
+    public sealed partial class Srmmu : IChip, IMmuInspectable, IIndirectRegisterFile
     {
         /// <inheritdoc/>
         public string ChipType => "MMU";
@@ -33,6 +34,22 @@ namespace RetroCore.Chips.Sun
         /// The part is always there; whether it translates is <see cref="IsEnabled"/>.
         /// </remarks>
         bool IChip.IsEnabled { get => true; set { } }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The low byte of <see cref="PeekIndirectRegister32"/>.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)PeekIndirectRegister32(channel, registerIndex);
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A load of the fault status register clears it; this does not.
+        /// </remarks>
+        public uint PeekIndirectRegister32(int channel, int registerIndex)
+        {
+            const int FaultStatusRegister = 3;
+            return registerIndex == FaultStatusRegister ? FaultStatus : ReadControlRegister((uint)registerIndex << 8);
+        }
 
         /// <inheritdoc/>
         public string MmuName => "SPARC Reference MMU";

@@ -980,6 +980,23 @@ namespace RetroCore.Chips.Base
             return (byte)~result;
         }
 
+        /// <summary>
+        /// The byte <see cref="ReadKeyboardRow"/> would give, without counting as a scan: the queue of typed keys stays
+        /// where it is.
+        /// </summary>
+        /// <returns>
+        /// One bit per row for the strobed columns, 0 = key down.
+        /// </returns>
+        public byte PeekStrobedRows()
+        {
+            byte result = 0;
+            for (int col = 0; col < 8 && col < _columns; col++)
+            {
+                if ((_columnMask & (1 << col)) == 0) result |= PressedInColumn((byte)col);
+            }
+            return (byte)~result;
+        }
+
         /// <summary>Read the combined column byte for every currently-strobed row — one bit per column, inverted (pressed = 0). ZX-Spectrum-style wiring.</summary>
         public byte ReadKeyboardCol()
         {

@@ -6,6 +6,8 @@
 //
 
 using System;
+using System.Collections.Generic;
+using RetroCore.Abstractions.Chips;
 
 namespace RetroCore.Machines.AppleII
 {
@@ -38,6 +40,24 @@ namespace RetroCore.Machines.AppleII
         /// <summary>Makes the slots.</summary>
         /// <param name="lines">What each slot gives its card, slot 1 first; null for slots on their own.</param>
         public AppleIISlotManager(AppleIISlot[]? lines = null) => _lines = lines;
+
+        /// <summary>
+        /// Gives the chips on the cards, slot 1 first: the card itself when it has registers, and the chips it carries.
+        /// </summary>
+        /// <returns>
+        /// The chips.
+        /// </returns>
+        public IReadOnlyList<object> ChipsOnCards()
+        {
+            List<object> chips = new List<object>();
+            for (int slot = 1; slot <= 7; slot++)
+            {
+                IAppleIICard? card = _cards[slot];
+                if (card is IChip) chips.Add(card);
+                else if (card is IChipHost host) chips.AddRange(host.ChipsOnBoard);
+            }
+            return chips;
+        }
 
         /// <summary>True when at least one slot has a card installed.</summary>
         public bool HasAnyCard

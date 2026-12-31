@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 using System;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.MOS.Acia.MOS6551;
 using RetroCore.Machines.Base.Console;
 
@@ -24,7 +25,13 @@ namespace RetroCore.Machines.AppleII
     /// lets the interrupt of the 6551 through.</para>
     /// <para>The ROM of 2 KB is at <c>$C800</c>, and its last page is the card's page <c>$Cn00</c>.</para>
     /// </remarks>
-    public sealed class SuperSerialCard : IAppleIICard
+    [Chip(0,
+        Name = "Super Serial Card switches",
+        Description = "The two switch blocks of the Super Serial Card; its 6551 is a chip of its own",
+        Manufacturer = "Apple Computer",
+        Year = 1981)]
+    [ChipIndirectRegisterMap(typeof(SuperSerialCardRegister))]
+    public sealed class SuperSerialCard : IAppleIICard, IChip, IIndirectRegisterFile
     {
         /// <summary>The size of the ROM, 341-0065-A.</summary>
         public const int RomSize = 0x800;
@@ -61,6 +68,12 @@ namespace RetroCore.Machines.AppleII
 
         /// <inheritdoc/>
         public string Name => "Super Serial Card";
+
+        /// <summary>What kind of chip this is.</summary>
+        public string ChipType => "Super Serial Card";
+
+        /// <summary>Gets or sets whether the card is in use.</summary>
+        public bool IsEnabled { get; set; } = true;
 
         /// <inheritdoc/>
         public byte[]? SlotRom { get; }
@@ -100,6 +113,9 @@ namespace RetroCore.Machines.AppleII
 
         /// <inheritdoc/>
         public byte PeekIo(byte reg) => (reg & ChipSelect) != 0 ? _chip.PeekByte(reg) : ReadSwitches(reg);
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => ReadSwitches((byte)registerIndex);
 
         /// <inheritdoc/>
         public void WriteIo(byte reg, byte value)

@@ -38,7 +38,9 @@ namespace RetroCore.CPU.Microcode.ND5000UC.Tests
 #pragma warning disable CS0618 // SystemBusAdapter deprecated
             SystemBusAdapter bus = new SystemBusAdapter(mem);
 #pragma warning restore CS0618
-            return new CpuND500(new RetroCore.CPU.ND500.Registers(), bus);
+            CpuND500 cpu = new CpuND500(new RetroCore.CPU.ND500.Registers(), bus);
+            cpu.Generation = RetroCore.CPU.ND500.Servicer.Nd500Generation.ND5000;   // compared with the ND-5000 microcode
+            return cpu;
         }
 
         [Test]

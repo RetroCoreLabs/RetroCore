@@ -20,6 +20,7 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         Manufacturer = "Sun Microsystems",
         PartNumber = "SLAVIO",
         Year = 1992)]
+    [ChipRegisterMap(typeof(SlavioProcessorInterruptRegister), RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
     public sealed class SlavioIntCtlCpuBusAdapter : MmioRegisterAdapter
     {
         private readonly SlavioIntCtl _intCtl;
@@ -58,6 +59,7 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         Manufacturer = "Sun Microsystems",
         PartNumber = "SLAVIO",
         Year = 1992)]
+    [ChipRegisterMap(typeof(SlavioSystemInterruptRegister), RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
     public sealed class SlavioIntCtlMasterBusAdapter : MmioRegisterAdapter
     {
         private readonly SlavioIntCtl _intCtl;

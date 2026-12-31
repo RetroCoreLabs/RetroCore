@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using RetroCore.Abstractions.Chips;
 using RetroCore.CPU.IBM3705;
 using RetroCore.Devices.S370.CommLines;
 
@@ -27,7 +28,12 @@ namespace RetroCore.Devices.S370.Comm3705
     /// signal) is not strobed until something can change: the strobes left out would change nothing.</para>
     /// <para>All times are nanoseconds of the controller's own line time.</para>
     /// </remarks>
-    public sealed partial class Type2Scanner
+    [Chip(0,
+        Name = "IBM 3705 type 2 scanner",
+        Description = "External registers X'40' to X'47' of the 3705: the lines and their control words",
+        Manufacturer = "IBM")]
+    [ChipIndirectRegisterMap(typeof(Type2ScannerRegister), RegisterWidthBytes = 2)]
+    public sealed partial class Type2Scanner : IIndirectRegisterFile
     {
         private readonly Ibm3705Cpu _cpu;
         private readonly Ibm3705Controller _controller;

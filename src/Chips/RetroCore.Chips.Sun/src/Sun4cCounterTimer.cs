@@ -26,23 +26,23 @@ namespace RetroCore.Chips.Sun
     public enum Sun4cCounterTimerRegister
     {
         /// <summary>Counter10 — counter 0, the level 10 timer.</summary>
-        [System.ComponentModel.Description("Counter 0 (32-bit), level 10. Bit 31 = L (limit reached), bits 30:10 = count in microseconds. Reading does not clear L; writable for testing.")]
-        [ChipRegisterBits(typeof(Sun4cCounterTimerTopByteBits), Access = RegisterAccess.ReadHasSideEffects)]
+        [System.ComponentModel.Description("Counter 0, gives the level 10 interrupt")]
+        [ChipRegisterBits(typeof(Sun4cCounterTimerBits), Access = RegisterAccess.ReadWrite)]
         Counter10 = 0x00,
 
         /// <summary>Limit10 — limit 0, for counter 0.</summary>
-        [System.ComponentModel.Description("Limit 0 (32-bit). Bit 31 = L. A whole-word read clears both L bits and the level 10 interrupt; writing sets counter 0 back to 1 us. 0 = free run.")]
-        [ChipRegisterBits(typeof(Sun4cCounterTimerTopByteBits), Access = RegisterAccess.ReadHasSideEffects)]
+        [System.ComponentModel.Description("Limit of counter 0; a read clears the interrupt")]
+        [ChipRegisterBits(typeof(Sun4cCounterTimerBits), Access = RegisterAccess.ReadHasSideEffects)]
         Limit10 = 0x04,
 
         /// <summary>Counter14 — counter 1, the level 14 timer.</summary>
-        [System.ComponentModel.Description("Counter 1 (32-bit), level 14. Bit 31 = L (limit reached), bits 30:10 = count in microseconds. Reading does not clear L; writable for testing.")]
-        [ChipRegisterBits(typeof(Sun4cCounterTimerTopByteBits), Access = RegisterAccess.ReadHasSideEffects)]
+        [System.ComponentModel.Description("Counter 1, gives the level 14 interrupt")]
+        [ChipRegisterBits(typeof(Sun4cCounterTimerBits), Access = RegisterAccess.ReadWrite)]
         Counter14 = 0x08,
 
         /// <summary>Limit14 — limit 1, for counter 1.</summary>
-        [System.ComponentModel.Description("Limit 1 (32-bit). Bit 31 = L. A whole-word read clears both L bits and the level 14 interrupt; writing sets counter 1 back to 1 us. 0 = free run.")]
-        [ChipRegisterBits(typeof(Sun4cCounterTimerTopByteBits), Access = RegisterAccess.ReadHasSideEffects)]
+        [System.ComponentModel.Description("Limit of counter 1; a read clears the interrupt")]
+        [ChipRegisterBits(typeof(Sun4cCounterTimerBits), Access = RegisterAccess.ReadHasSideEffects)]
         Limit14 = 0x0C,
     }
 
@@ -117,7 +117,7 @@ namespace RetroCore.Chips.Sun
         Manufacturer = "Sun Microsystems",
         PartNumber = "Sun-4c Counter/Timer",
         Year = 1989)]
-    [ChipRegisterMap(typeof(Sun4cCounterTimerRegister))]
+    [ChipRegisterMap(typeof(Sun4cCounterTimerRegister), RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
     public sealed class Sun4cCounterTimer : ChipBase, IMemoryDevice, IWakeableDevice
     {
         /// <summary>

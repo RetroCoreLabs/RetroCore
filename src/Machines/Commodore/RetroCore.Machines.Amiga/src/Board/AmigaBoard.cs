@@ -30,8 +30,8 @@ namespace RetroCore.Machines.Amiga.Board
 
         public readonly byte[] Rom = new byte[RomBytes];
         public readonly byte[] RomAtZero = new byte[OverlayBytes];
-        public readonly MOS6526 CiaA = new MOS6526("CIA-A", DeviceType.CIA8520);
-        public readonly MOS6526 CiaB = new MOS6526("CIA-B", DeviceType.CIA8520);
+        public readonly MOS6526 CiaA = new MOS8520("CIA-A");
+        public readonly MOS6526 CiaB = new MOS8520("CIA-B");
         public readonly Paula8364 Paula = new Paula8364();
         public readonly AgnusBase Agnus;
         public readonly DeniseBase Denise;

@@ -49,7 +49,7 @@ namespace RetroCore.Chips.VirtIO
         /// <summary>
         /// The vendor.
         /// </summary>
-        [Description("VendorID: 0x554D4551, \"QEMU\"")]
+        [Description("VendorID: 0x554D4551")]
         [ChipRegisterBits(Access = RegisterAccess.ReadOnly)]
         VendorId = 0x00C,
 

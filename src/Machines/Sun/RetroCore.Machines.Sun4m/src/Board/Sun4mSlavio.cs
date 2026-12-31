@@ -225,24 +225,29 @@ namespace RetroCore.Machines.Sun4m
             if (addresses.Config is uint configBase)
             {
                 _config = new SlavioMiscBusAdapter("SLAVIO configuration",
-                    configBase, 1, _ => misc.ReadCfg(), (_, v) => misc.WriteCfg(v));
+                    configBase, 1, _ => misc.ReadCfg(), (_, v) => misc.WriteCfg(v),
+                    SlavioMiscBusAdapter.ConfigurationRegion);
             }
             _aux1 = new SlavioMiscBusAdapter("SLAVIO auxiliary I",
-                addresses.Aux1, 1, _ => misc.ReadAux1(), (_, v) => misc.WriteAux1(v));
+                addresses.Aux1, 1, _ => misc.ReadAux1(), (_, v) => misc.WriteAux1(v),
+                SlavioMiscBusAdapter.Auxiliary1Region);
             if (addresses.Aux2 is uint aux2Base)
             {
                 _aux2 = new SlavioMiscBusAdapter("SLAVIO auxiliary II",
-                    aux2Base, 1, _ => misc.ReadAux2(), (_, v) => misc.WriteAux2(v));
+                    aux2Base, 1, _ => misc.ReadAux2(), (_, v) => misc.WriteAux2(v),
+                    SlavioMiscBusAdapter.Auxiliary2Region);
             }
             if (addresses.Diag is uint diagBase)
             {
                 _diag = new SlavioMiscBusAdapter("SLAVIO diagnostic message",
-                    diagBase, 1, _ => misc.ReadDiag(), (_, v) => misc.WriteDiag(v));
+                    diagBase, 1, _ => misc.ReadDiag(), (_, v) => misc.WriteDiag(v),
+                    SlavioMiscBusAdapter.DiagnosticMessageRegion);
             }
             if (addresses.Modem is uint modemBase)
             {
                 _modem = new SlavioMiscBusAdapter("SLAVIO modem",
-                    modemBase, 1, _ => misc.ReadMdm(), (_, v) => misc.WriteMdm(v));
+                    modemBase, 1, _ => misc.ReadMdm(), (_, v) => misc.WriteMdm(v),
+                    SlavioMiscBusAdapter.ModemRegion);
             }
             _systemControl = new SlavioMiscSysCtrlBusAdapter(_misc, addresses.SystemControl);
 

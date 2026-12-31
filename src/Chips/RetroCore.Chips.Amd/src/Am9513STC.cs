@@ -108,13 +108,12 @@ namespace RetroCore.Chips.Amd
     /// (https://www.alldatasheet.com/datasheet-pdf/pdf/82085/AMD/AM9513.html).
     /// </remarks>
     // NOTE on chip browser metadata (retrocore-chip-cli-decoration):
-    // No [ChipRegisterMap] on purpose. The Data port (offsets 0/1) is
+    // Two maps. The flat one names the two bus words. The Data port (offsets 0/1) is
     // INDIRECT: which counter or control register it reaches is chosen by the
     // Data Pointer that a Load Data Pointer command sets, and a low-byte read
     // or write steps that pointer on (auto-sequencing). A flat offset table
-    // cannot name the register behind it. Also, Read() returns 0 for every
-    // offset (preserved from the legacy chip, see Read), so a register table
-    // would show nothing true. A raw `chip.read Am9513 <offset>` peeks: it
+    // cannot name the register behind it, so the indirect map lists those
+    // registers by their Data Pointer code. A raw `chip.read Am9513 <offset>` peeks: it
     // does not step the Data Pointer (PeekByte); `--live` does.
     [Chip(0,
         Name = "Am9513",
@@ -122,7 +121,9 @@ namespace RetroCore.Chips.Amd
         Manufacturer = "Advanced Micro Devices",
         PartNumber = "Am9513",
         Year = 1980)]
-    public class Am9513STC : ChipBase, IMemoryDevice, IWakeableDevice
+    [ChipRegisterMap(typeof(Am9513BusRegister), RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
+    [ChipIndirectRegisterMap(typeof(Am9513Register), RegisterWidthBytes = 2)]
+    public class Am9513STC : ChipBase, IMemoryDevice, IWakeableDevice, IIndirectRegisterFile
     {
         // ── Layout ────────────────────────────────────────────────────────
         const uint DefaultWindow = 0x04;   // 4 bytes (Data HI/LO, Cmd HI/LO)
@@ -413,6 +414,47 @@ namespace RetroCore.Chips.Amd
         /// chip-local offset and forwards to <see cref="Write(uint, byte)"/>.
         /// </summary>
         public void WriteByte(uint address, byte value) => Write(address - _startAddress, value);
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The low byte of <see cref="PeekIndirectRegister16"/>.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)PeekIndirectRegister16(channel, registerIndex);
+
+        /// <summary>
+        /// Reads a register behind the data port, without moving the Data Pointer.
+        /// </summary>
+        /// <remarks>
+        /// The number is the Data Pointer code of the register, as in <see cref="Am9513Register"/>.
+        /// </remarks>
+        /// <param name="channel">
+        /// Always 0: the register number holds the counter.
+        /// </param>
+        /// <param name="registerIndex">
+        /// The register number.
+        /// </param>
+        /// <returns>
+        /// The value of the register.
+        /// </returns>
+        public ushort PeekIndirectRegister16(int channel, int registerIndex)
+        {
+            // Figure 9: the Group in bits 2 to 0, the Element in bits 4 to 3.
+            int group = registerIndex & 0x07;
+            int element = (registerIndex >> 3) & 0x03;
+            if (group == 7)
+            {
+                return element switch
+                {
+                    0 => _regs.AlarmRegister1,
+                    1 => _regs.AlarmRegister2,
+                    2 => _regs.MasterModeRegister,
+                    _ => _regs.StatusByte,
+                };
+            }
+            if (group < 1 || group > 5) return 0;
+            Registers.Counter counter = _regs.counters[group - 1];
+            return (ushort)((counter.ReadData((byte)element, dataIsLSB: false) << 8) | counter.ReadData((byte)element, dataIsLSB: true));
+        }
 
         // ── Private helpers ───────────────────────────────────────────────
 

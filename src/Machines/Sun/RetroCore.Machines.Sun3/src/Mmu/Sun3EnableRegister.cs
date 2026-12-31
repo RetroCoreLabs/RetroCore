@@ -22,7 +22,7 @@ namespace RetroCore.Machines.Sun3.Mmu
         /// <summary>
         /// The 8-bit Enable byte.
         /// </summary>
-        [System.ComponentModel.Description("Enable byte -- boot mode, FPP, system DVMA, cache, video and diag bits. The DIAG bit keeps its value on writes.")]
+        [System.ComponentModel.Description("Boot mode, cache, video, floating point and device access to memory")]
         [ChipRegisterBits(typeof(Sun3EnableBits), Access = RegisterAccess.ReadWrite)]
         Enable = 0,
     }
@@ -37,38 +37,50 @@ namespace RetroCore.Machines.Sun3.Mmu
         /// <summary>
         /// Bit 0 -- diagnostic mode.
         /// </summary>
-        [System.ComponentModel.Description("DIAG: diagnostic mode, set by a front-panel jumper; software writes do not change it")]
+        [System.ComponentModel.Description("The diagnostic switch is on (read only)")]
         Diag = 1 << 0,
 
         /// <summary>
         /// Bit 3 -- video enable.
         /// </summary>
-        [System.ComponentModel.Description("VIDEO: video output enabled; the machine passes it on to the bwtwo")]
+        [System.ComponentModel.Description("The picture goes to the monitor")]
         Video = 1 << 3,
 
         /// <summary>
         /// Bit 4 -- cache enable.
         /// </summary>
-        [System.ComponentModel.Description("CACHE: instruction cache enabled")]
+        [System.ComponentModel.Description("The cache outside the processor is on")]
         Cache = 1 << 4,
 
         /// <summary>
         /// Bit 5 -- system DVMA enable.
         /// </summary>
-        [System.ComponentModel.Description("SDVMA: system DVMA enabled")]
+        [System.ComponentModel.Description("Devices may reach memory through the MMU")]
         SystemDvma = 1 << 5,
 
         /// <summary>
         /// Bit 6 -- floating-point processor present.
         /// </summary>
-        [System.ComponentModel.Description("FPP: floating-point processor present")]
+        [System.ComponentModel.Description("The 68881 floating point chip is on")]
         Fpp = 1 << 6,
 
         /// <summary>
         /// Bit 7 -- not boot mode.
         /// </summary>
-        [System.ComponentModel.Description("NOTBOOT: 1 = normal MMU fetches, 0 = boot mode (supervisor fetches read the PROM directly)")]
+        [System.ComponentModel.Description("1 = normal, 0 = supervisor instructions come from the boot PROM")]
         NotBoot = 1 << 7,
+
+        /// <summary>
+        /// Floating point accelerator board on.
+        /// </summary>
+        [System.ComponentModel.Description("Floating point accelerator board on")]
+        Fpa = 1 << 1,
+
+        /// <summary>
+        /// Writes to the screen part of memory also go to the video memory.
+        /// </summary>
+        [System.ComponentModel.Description("Writes to the screen part of memory also go to the video memory")]
+        VideoCopy = 1 << 2,
     }
 
     /// <summary>

@@ -642,35 +642,27 @@ namespace RetroCore.Hosting.Machines.Config
             try
             {
                 string fromPath = Path.Combine(ModelFolder(machine), from);
-                string toPath = Path.Combine(ModelFolder(machine), to);
+                // Read first: settings that cannot be read are never written over with the defaults.
+                string file = Path.Combine(fromPath, SetupFileName);
+                MachineConfig config = JsonSerializer.Deserialize<MachineConfig>(
+                    MachineConfigStore.ReadText(file), MachineConfigStore.JsonOptions) ?? new MachineConfig();
+                string? nameBefore = config.Name;
+                config.Name = trimmed;
+                WriteSetupFile(file, config);
                 if (!string.Equals(from, to, StringComparison.Ordinal))
                 {
-                    lock (_nvramLock)
+                    try
                     {
-                        if (sameFolder)
-                        {
-                            // Only the case of the letters changes: go through another name, as some
-                            // file systems treat the two names as one.
-                            string step = fromPath + ".renaming";
-                            Directory.Move(fromPath, step);
-                            Directory.Move(step, toPath);
-                        }
-                        else
-                        {
-                            Directory.Move(fromPath, toPath);
-                        }
-                        // The running machine's next save goes into the folder's new name.
-                        if (_running.TryGetValue(machine.CacheKey, out RunningSetup? running)
-                            && string.Equals(running.Folder, from, StringComparison.OrdinalIgnoreCase))
-                        {
-                            running.Folder = to;
-                        }
+                        MoveRenamedFolder(machine, from, to, sameFolder);
+                    }
+                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                    {
+                        // Nothing is renamed: the setup keeps its folder, so it keeps its name too.
+                        config.Name = nameBefore;
+                        WriteSetupFile(file, config);
+                        throw;
                     }
                 }
-                string file = Path.Combine(toPath, SetupFileName);
-                MachineConfig config = MachineConfigStore.LoadOrDefault<MachineConfig>(file);
-                config.Name = trimmed;
-                MachineConfigStore.Save(file, config);
                 if (wasChosen)
                 {
                     lock (_nvramLock) Choose(machine, to, trimmed);
@@ -680,13 +672,47 @@ namespace RetroCore.Hosting.Machines.Config
                     WritePointer(machine, trimmed);
                 }
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is JsonException)
             {
                 problem = "Could not rename the setup '" + oldName + "': " + ex.Message;
                 return false;
             }
             problem = null;
             return true;
+        }
+
+        // Writes one setup's settings; an error goes on to the caller.
+        private static void WriteSetupFile(string file, MachineConfig config)
+        {
+            RetroCore.Common.WholeFile.Write(file, JsonSerializer.SerializeToUtf8Bytes(config, MachineConfigStore.JsonOptions));
+        }
+
+        // Gives a renamed setup's folder its new name. FolderMove waits while a file in it is held.
+        private void MoveRenamedFolder(MachineConfigKey machine, string from, string to, bool sameFolder)
+        {
+            string fromPath = Path.Combine(ModelFolder(machine), from);
+            string toPath = Path.Combine(ModelFolder(machine), to);
+            lock (_nvramLock)
+            {
+                if (sameFolder)
+                {
+                    // Only the case of the letters changes: go through another name, as some
+                    // file systems treat the two names as one.
+                    string step = fromPath + ".renaming";
+                    FolderMove.Move(fromPath, step);
+                    FolderMove.Move(step, toPath);
+                }
+                else
+                {
+                    FolderMove.Move(fromPath, toPath);
+                }
+                // The running machine's next save goes into the folder's new name.
+                if (_running.TryGetValue(machine.CacheKey, out RunningSetup? running)
+                    && string.Equals(running.Folder, from, StringComparison.OrdinalIgnoreCase))
+                {
+                    running.Folder = to;
+                }
+            }
         }
 
         /// <summary>

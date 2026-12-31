@@ -55,6 +55,12 @@ namespace RetroCore.Chips.Commodore.Agnus
         private int _stop;
         private int _firstLine;
         private int _endLine;
+
+        // The three registers of the display window as they were written: a program that writes DIWSTRT or
+        // DIWSTOP changes what DIWHIGH gave, so the lines above do not tell them any more.
+        private ushort _windowStartWord;
+        private ushort _windowStopWord;
+        private ushort _windowHighWord;
         private bool _lineOpen;
         private bool _fetching;
         private bool _stopSeen;
@@ -80,6 +86,9 @@ namespace RetroCore.Chips.Commodore.Agnus
         public void Reset()
         {
             _control = 0;
+            _windowStartWord = 0;
+            _windowStopWord = 0;
+            _windowHighWord = 0;
             SetFetchMode(0, linesTwice: false);
             _lineOpen = false;
             _fetching = false;
@@ -104,11 +113,13 @@ namespace RetroCore.Chips.Commodore.Agnus
                 case AmigaRegister.DDFSTRT: _start = value & (_enhanced ? 0xFE : 0xFC); return true;
                 case AmigaRegister.DDFSTOP: _stop = value & (_enhanced ? 0xFE : 0xFC); return true;
                 case AmigaRegister.DIWSTRT:
+                    _windowStartWord = value;
                     _firstLine = value >> 8;
                     SetEndLine(_endLine);
                     CompareLine();
                     return true;
                 case AmigaRegister.DIWSTOP:
+                    _windowStopWord = value;
                     _firstLine &= 0xFF;
                     SetEndLine(value >> 8);
                     CompareLine();
@@ -116,10 +127,34 @@ namespace RetroCore.Chips.Commodore.Agnus
                 case AmigaRegister.DIWHIGH when _enhanced:
                     // Holds until one of the two registers above is written again (manual, appendix C,
                     // "Display Window Specification").
+                    _windowHighWord = value;
                     _firstLine = (_firstLine & 0xFF) | ((value & 7) << 8);
                     _endLine = (_endLine & 0xFF) | (value & 0x700);
                     CompareLine();
                     return true;
+                default: return false;
+            }
+        }
+
+        // What the chip holds for a register of this unit, which no program can read. True when it is one.
+        public bool PeekRegister(int offset, out uint value)
+        {
+            value = 0;
+            if (offset >= AmigaRegister.BPL1PTH && offset <= AmigaRegister.BPL8PTL)
+            {
+                value = _pointers[(offset - AmigaRegister.BPL1PTH) >> 2];
+                return (offset & 2) == 0;
+            }
+            switch (offset)
+            {
+                case AmigaRegister.BPLCON0: value = _control; return true;
+                case AmigaRegister.BPL1MOD: value = (ushort)_moduloOdd; return true;
+                case AmigaRegister.BPL2MOD: value = (ushort)_moduloEven; return true;
+                case AmigaRegister.DDFSTRT: value = (uint)_start; return true;
+                case AmigaRegister.DDFSTOP: value = (uint)_stop; return true;
+                case AmigaRegister.DIWSTRT: value = _windowStartWord; return true;
+                case AmigaRegister.DIWSTOP: value = _windowStopWord; return true;
+                case AmigaRegister.DIWHIGH: value = _windowHighWord; return true;
                 default: return false;
             }
         }

@@ -1,5 +1,9 @@
 # Changelog — RetroCore.Chips.VirtIO
 
+## Unreleased
+
+- The chip tools show the 32-bit registers whole, and the configuration space of the kind of device that is fitted.
+
 ## 0.4.0 — chip browser metadata
 
 - `VirtioMmioRegister`: the version 2 register map for the chip browser, with the bit enums

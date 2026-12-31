@@ -22,54 +22,110 @@ namespace RetroCore.Chips.Intersil
     public enum Icm7170Register
     {
         /// <summary>Hundredths of seconds counter. Reading increments it (oscillator-running probe).</summary>
-        [System.ComponentModel.Description("Counter: hundredths of seconds (0-99). READING INCREMENTS (oscillator-running probe).")]
+        [System.ComponentModel.Description("Counter, hundredths of a second (0-99); the read latches the time in all counters")]
         [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         CentiSeconds = 0x00,
 
         /// <summary>Hours counter (0-23 binary).</summary>
-        [System.ComponentModel.Description("Counter: hours (0-23, binary).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Counter, hours: 0-23, or 1-12 with bit 7 = PM in 12-hour mode")]
+        [ChipRegisterBits(typeof(Icm7170HoursBits), Access = RegisterAccess.ReadWrite)]
         Hours = 0x01,
 
         /// <summary>Minutes counter (0-59).</summary>
-        [System.ComponentModel.Description("Counter: minutes (0-59).")]
+        [System.ComponentModel.Description("Counter, minutes (0-59)")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Minutes = 0x02,
 
         /// <summary>Seconds counter (0-59).</summary>
-        [System.ComponentModel.Description("Counter: seconds (0-59).")]
+        [System.ComponentModel.Description("Counter, seconds (0-59)")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Seconds = 0x03,
 
         /// <summary>Month counter (1-12).</summary>
-        [System.ComponentModel.Description("Counter: month (1-12).")]
+        [System.ComponentModel.Description("Counter, month (1-12)")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Month = 0x04,
 
         /// <summary>Day-of-month counter (1-31).</summary>
-        [System.ComponentModel.Description("Counter: day of month (1-31).")]
+        [System.ComponentModel.Description("Counter, day of the month (1-31)")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         DayOfMonth = 0x05,
 
         /// <summary>Year counter (offset from 1968).</summary>
-        [System.ComponentModel.Description("Counter: year (offset from 1968).")]
+        [System.ComponentModel.Description("Counter, year (0-99); on the Sun-3 counted from 1968")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         Year = 0x06,
 
         /// <summary>Day-of-week counter (0=Sunday).</summary>
-        [System.ComponentModel.Description("Counter: day of week (0=Sunday).")]
+        [System.ComponentModel.Description("Counter, day of the week (0-6, 0 = Sunday)")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         DayOfWeek = 0x07,
 
         /// <summary>Interrupt status (read clears + acks) / interrupt mask (write).</summary>
-        [System.ComponentModel.Description("Interrupt status (read — CLEARS and acknowledges) / interrupt mask (write).")]
+        [System.ComponentModel.Description("Interrupt status (read, the read clears it) / Interrupt mask (write)")]
         [ChipRegisterBits(typeof(Icm7170InterruptBits), Access = RegisterAccess.ReadHasSideEffects)]
         Interrupt = 0x10,
 
         /// <summary>Command register (write-only; reads return 0xFF).</summary>
-        [System.ComponentModel.Description("Command register (write-only — run/format/interrupt-enable/frequency; reads return 0xFF).")]
-        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
+        [System.ComponentModel.Description("Command: crystal, 12 or 24 hours, run, interrupt enable, test")]
+        [ChipRegisterBits(typeof(Icm7170CommandBits), Access = RegisterAccess.WriteOnly)]
         Command = 0x11,
+
+        /// <summary>
+        /// Alarm, hundredths of a second.
+        /// </summary>
+        [System.ComponentModel.Description("Alarm, hundredths of a second")]
+        [ChipRegisterBits(typeof(Icm7170AlarmBits), Access = RegisterAccess.ReadWrite)]
+        AlarmCentiSeconds = 0x08,
+
+        /// <summary>
+        /// Alarm, hours.
+        /// </summary>
+        [System.ComponentModel.Description("Alarm, hours")]
+        [ChipRegisterBits(typeof(Icm7170AlarmHoursBits), Access = RegisterAccess.ReadWrite)]
+        AlarmHours = 0x09,
+
+        /// <summary>
+        /// Alarm, minutes.
+        /// </summary>
+        [System.ComponentModel.Description("Alarm, minutes")]
+        [ChipRegisterBits(typeof(Icm7170AlarmBits), Access = RegisterAccess.ReadWrite)]
+        AlarmMinutes = 0x0A,
+
+        /// <summary>
+        /// Alarm, seconds.
+        /// </summary>
+        [System.ComponentModel.Description("Alarm, seconds")]
+        [ChipRegisterBits(typeof(Icm7170AlarmBits), Access = RegisterAccess.ReadWrite)]
+        AlarmSeconds = 0x0B,
+
+        /// <summary>
+        /// Alarm, month.
+        /// </summary>
+        [System.ComponentModel.Description("Alarm, month")]
+        [ChipRegisterBits(typeof(Icm7170AlarmBits), Access = RegisterAccess.ReadWrite)]
+        AlarmMonth = 0x0C,
+
+        /// <summary>
+        /// Alarm, day of the month.
+        /// </summary>
+        [System.ComponentModel.Description("Alarm, day of the month")]
+        [ChipRegisterBits(typeof(Icm7170AlarmBits), Access = RegisterAccess.ReadWrite)]
+        AlarmDayOfMonth = 0x0D,
+
+        /// <summary>
+        /// Alarm, year.
+        /// </summary>
+        [System.ComponentModel.Description("Alarm, year")]
+        [ChipRegisterBits(typeof(Icm7170AlarmBits), Access = RegisterAccess.ReadWrite)]
+        AlarmYear = 0x0E,
+
+        /// <summary>
+        /// Alarm, day of the week.
+        /// </summary>
+        [System.ComponentModel.Description("Alarm, day of the week")]
+        [ChipRegisterBits(typeof(Icm7170AlarmBits), Access = RegisterAccess.ReadWrite)]
+        AlarmDayOfWeek = 0x0F,
     }
 
     /// <summary>ICM7170 interrupt status/mask register bits.</summary>
@@ -77,28 +133,28 @@ namespace RetroCore.Chips.Intersil
     public enum Icm7170InterruptBits : byte
     {
         /// <summary>Bit 0: alarm time-match interrupt.</summary>
-        [System.ComponentModel.Description("ALARM — alarm time match")]
+        [System.ComponentModel.Description("The time equals the alarm registers")]
         Alarm = 0x01,
         /// <summary>Bit 1: 1/100-second periodic (100 Hz).</summary>
-        [System.ComponentModel.Description("HSEC — 1/100 second periodic (100 Hz)")]
+        [System.ComponentModel.Description("Every 1/100 second")]
         HundredthSecond = 0x02,
         /// <summary>Bit 2: 1/10-second periodic (10 Hz).</summary>
-        [System.ComponentModel.Description("TSEC — 1/10 second periodic (10 Hz)")]
+        [System.ComponentModel.Description("Every 1/10 second")]
         TenthSecond = 0x04,
         /// <summary>Bit 3: per-second periodic.</summary>
-        [System.ComponentModel.Description("SEC — per-second periodic")]
+        [System.ComponentModel.Description("Every second")]
         Second = 0x08,
         /// <summary>Bit 4: per-minute periodic.</summary>
-        [System.ComponentModel.Description("MIN — per-minute periodic")]
+        [System.ComponentModel.Description("Every minute")]
         Minute = 0x10,
         /// <summary>Bit 5: per-hour periodic.</summary>
-        [System.ComponentModel.Description("HOUR — per-hour periodic")]
+        [System.ComponentModel.Description("Every hour")]
         Hour = 0x20,
         /// <summary>Bit 6: per-day periodic.</summary>
-        [System.ComponentModel.Description("DAY — per-day periodic")]
+        [System.ComponentModel.Description("Every day")]
         Day = 0x40,
         /// <summary>Bit 7: interrupt pending (read-only).</summary>
-        [System.ComponentModel.Description("PENDING — interrupt pending (read-only)")]
+        [System.ComponentModel.Description("The chip has raised its interrupt; status only, not a mask bit")]
         Pending = 0x80,
     }
 

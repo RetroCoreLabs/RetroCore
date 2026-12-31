@@ -496,6 +496,7 @@ namespace RetroCore.CPU.Microcode.ND5000UC.Tests
             SystemBusAdapter bus = new SystemBusAdapter(mem);
 #pragma warning restore CS0618
             CpuND500 cpu = new CpuND500(new RetroCore.CPU.ND500.Registers(), bus);
+            cpu.Generation = RetroCore.CPU.ND500.Servicer.Nd500Generation.ND5000;   // compared with the ND-5000 microcode
             IND500Cpu icpu = cpu;
 
             // Write the instruction bytes to the functional CPU's memory at the same address.

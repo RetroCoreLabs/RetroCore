@@ -2,6 +2,11 @@
 
 ## [0.1.0] - Unreleased
 
+### Added - registers by name (2026-12-31)
+
+- The registers of the PIA and of the cassette interface are shown by the Chip Inspector and the chip commands. A look at
+  the keyboard port does not take the key, and a look at the cassette page does not switch the output.
+
 ### Added
 
 - Scaffolded from `src\eng\_template`.

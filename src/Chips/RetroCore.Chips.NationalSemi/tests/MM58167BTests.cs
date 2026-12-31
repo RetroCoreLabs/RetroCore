@@ -454,13 +454,19 @@ namespace RetroCore.Chips.NationalSemi.Tests
         }
 
         [Test]
-        public void Peek_NeverReloadsTheCounters()
+        public void Peek_ShowsTheTimeItIs_AndLeavesTheStatusBitAlone()
         {
             MM58167B rtc = new MM58167B(0x1000);
             rtc.SetRTCClock(new DateTime(2001, 1, 31, 23, 59, 59, 990));
             for (int i = 0; i <= 1000; i++) rtc.Tick();
-            Assert.That(rtc.PeekByte(0x1000 + 0x0E), Is.EqualTo((byte)0x01), "a debug peek shows the loaded January");
+            // The counters were loaded in January. A debugger is shown February all the same, and its look is no
+            // counter read: the status bit, which the next 1 kHz pulse after a counter read sets, stays 0.
+            Assert.That(rtc.PeekByte(0x1000 + 0x0E), Is.EqualTo((byte)0x02), "a debug peek shows the time it is");
+            for (int i = 0; i <= 1000; i++) rtc.Tick();
+            Assert.That(rtc.ReadByte(0x1000 + 0x28), Is.Zero, "a debug peek is no counter read");
             Assert.That(rtc.ReadByte(0x1000 + 0x0E), Is.EqualTo((byte)0x02), "a read loads February");
+            for (int i = 0; i <= 1000; i++) rtc.Tick();
+            Assert.That(rtc.ReadByte(0x1000 + 0x28), Is.EqualTo((byte)0x01), "a real counter read arms the status bit");
         }
 
         [Test]
@@ -538,11 +544,11 @@ namespace RetroCore.Chips.NationalSemi.Tests
                 System.Attribute.GetCustomAttribute(typeof(MM58167B), typeof(ChipRegisterMapAttribute));
 
             Assert.That(map, Is.Not.Null, "MM58167B must declare [ChipRegisterMap]");
-            Assert.That(map!.RegisterEnum, Is.EqualTo(typeof(MM58167B.RTCAddress)));
+            Assert.That(map!.RegisterEnum, Is.EqualTo(typeof(Mm58167Register)));
             Assert.That(map.Stride, Is.EqualTo(2), "registers occupy 16-bit lanes (byte offset = 2*index)");
 
             System.Reflection.FieldInfo[] fields =
-                typeof(MM58167B.RTCAddress).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+                typeof(Mm58167Register).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
             for (int i = 0; i < fields.Length; i++)
             {
                 System.ComponentModel.DescriptionAttribute? d =

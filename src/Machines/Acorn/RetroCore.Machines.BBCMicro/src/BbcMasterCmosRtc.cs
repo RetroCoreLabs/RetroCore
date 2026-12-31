@@ -6,8 +6,10 @@
 //
 
 using System;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Persistence;
 using RetroCore.Chips.Base;
+using RetroCore.Chips.Motorola.RTC.MC146818;
 
 namespace RetroCore.Machines.BBCMicro
 {
@@ -35,7 +37,13 @@ namespace RetroCore.Machines.BBCMicro
     /// filing-system ROM 9 = DFS), byte 24 = <c>$07</c> (default MODE 7). Spec read
     /// (not ported) from the HD146818 datasheet + BeebEm <c>Rtc.cpp</c> for alignment.
     /// </remarks>
-    public sealed class BbcMasterCmosRtc : ChipBase, IBatteryBackedMemory
+    [Chip(32_768,
+        Name = "Clock and CMOS RAM",
+        Description = "Clock of the BBC Master with 50 bytes of memory that keep the settings",
+        Manufacturer = "Hitachi",
+        PartNumber = "HD146818")]
+    [ChipIndirectRegisterMap(typeof(MC146818Register))]
+    public sealed class BbcMasterCmosRtc : ChipBase, IBatteryBackedMemory, IIndirectRegisterFile
     {
         /// <summary>Number of addressable registers (clock + control + user RAM).</summary>
         public const int RegisterCount = 64;
@@ -186,6 +194,12 @@ namespace RetroCore.Machines.BBCMicro
         /// <param name="address">Register address (masked to 0..63).</param>
         /// <returns>The byte at that address.</returns>
         public byte PeekRegister(int address) => _registers[address & 0x3F];
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            return channel == 0 && registerIndex >= 0 && registerIndex < RegisterCount ? _registers[registerIndex] : (byte)0;
+        }
 
         /// <summary>Reload the Acorn factory CMOS defaults into the user-RAM region (clock + control registers stay zeroed).</summary>
         private void LoadDefaults()

@@ -90,35 +90,11 @@ namespace RetroCore.CPU.ND500
             }
             else
             {
-                // Float: decrement float value using proper float arithmetic
-                if (fi.DataType == DataType.F)
-                {
-                    ND500Float nd500Float = (uint)(value & 0xFFFFFFFF);
-                    float ieeeFloat = nd500Float.ToIeee754Single();
-                    float decremented = ieeeFloat - 1.0f;
-                    ND500Float resultFloat = ND500Float.FromIeee754Single(decremented);
-                    result = resultFloat.Bits;
-
-                    // Check for float overflow/underflow
-                    if (float.IsInfinity(decremented))
-                    {
-                        overflow = true;
-                    }
-                }
-                else // DataType.D
-                {
-                    ND500Double nd500Double = value;
-                    double ieeeDouble = nd500Double.ToIeee754Double();
-                    double decremented = ieeeDouble - 1.0;
-                    ND500Double resultDouble = ND500Double.FromIeee754Double(decremented);
-                    result = resultDouble.Bits;
-
-                    // Check for double overflow/underflow
-                    if (double.IsInfinity(decremented))
-                    {
-                        overflow = true;
-                    }
-                }
+                // Float: <operand> - 1 (10.20), rounded once in the ND-500's own format, as in INCR. A host float has 24 bits where F has 23, and
+                // a host double 53 where D has 55. By 7.2.7 the lowest F or D value minus 1 rounds back to itself, so nothing overflows.
+                bool isDouble = fi.DataType == DataType.D;
+                ulong one = isDouble ? ND500ExactFloat.DoubleOne : ND500ExactFloat.SingleOne;
+                result = ND500ExactFloat.Op('-', isDouble ? value : value & 0xFFFFFFFF, one, isDouble, out _);
             }
 
             // Write result back

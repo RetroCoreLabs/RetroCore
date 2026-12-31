@@ -195,21 +195,25 @@ namespace RetroCore.Buses.NDBus
         [Flags]
         public enum TransmitStatusBits : ushort
         {
+            [System.ComponentModel.Browsable(false)]
             None = 0,
 
             /// <summary>
             /// Bit 0 - Interrupt enabled
             /// </summary>
+            [System.ComponentModel.Description("Bit 0: interrupt enabled")]
             InterruptEnable = 1 << 0,
 
             /// <summary>
             /// Bit 1 - Not used
             /// </summary>
+            [System.ComponentModel.Browsable(false)]
             NotUsed1 = 1 << 1,
 
             /// <summary>
             /// Bit 2 - Request on
             /// </summary>
+            [System.ComponentModel.Description("Bit 2: request on")]
             RequestOn = 1 << 2,
 
             /// <summary>
@@ -217,31 +221,37 @@ namespace RetroCore.Buses.NDBus
             /// CRITICAL: Used by CH5CPUPRESENT to detect SAMSON
             /// Source: PH-P2-OPPSTART.NPL line 3928 "WHILE A NBIT 3"
             /// </summary>
+            [System.ComponentModel.Description("Bit 3: ready for transfer")]
             ReadyForTransfer = 1 << 3,
 
             /// <summary>
             /// Bit 4 - Error
             /// </summary>
+            [System.ComponentModel.Description("Bit 4: error")]
             Error = 1 << 4,
 
             /// <summary>
             /// Bit 5 - Retry counter 0
             /// </summary>
+            [System.ComponentModel.Description("Bit 5: retry counter is 0")]
             RetryCounter0 = 1 << 5,
 
             /// <summary>
             /// Bit 6 - Not present
             /// </summary>
+            [System.ComponentModel.Description("Bit 6: the station called is not present")]
             NotPresent = 1 << 6,
 
             /// <summary>
             /// Bit 7 - Busy
             /// </summary>
+            [System.ComponentModel.Description("Bit 7: busy")]
             Busy = 1 << 7,
 
             /// <summary>
             /// Bit 8 - Parity error
             /// </summary>
+            [System.ComponentModel.Description("Bit 8: parity error")]
             ParityError = 1 << 8,
 
             //Bit 9-14 not ised
@@ -250,6 +260,7 @@ namespace RetroCore.Buses.NDBus
             /// <summary>
             /// Bit 15 - Master
             /// </summary>
+            [System.ComponentModel.Description("Bit 15: this station is the master")]
             Master = 1 << 15
         }
 
@@ -261,16 +272,19 @@ namespace RetroCore.Buses.NDBus
         [Flags]
         public enum ReceiveStatusBits : ushort
         {
+            [System.ComponentModel.Browsable(false)]
             None = 0,
 
             /// <summary>
             /// Bit 0 - Interrupt enable
             /// </summary>
+            [System.ComponentModel.Description("Bit 0: interrupt enabled")]
             InterruptEnable = 1 << 0,
 
             /// <summary>
             /// Bit 1 - Not used
             /// </summary>
+            [System.ComponentModel.Browsable(false)]
             NotUsed1 = 1 << 1,
 
             /// <summary>
@@ -288,6 +302,7 @@ namespace RetroCore.Buses.NDBus
             /// The test program "Check receive fifo length" uses this bit to count
             /// how many words can be written: while(bit2==1) { write; count++ }
             /// </summary>
+            [System.ComponentModel.Description("Bit 2: 1 = there is room in the receive FIFO, 0 = it is full")]
             FifoNotFull = 1 << 2,
 
             /// <summary>
@@ -295,41 +310,54 @@ namespace RetroCore.Buses.NDBus
             /// Source: Test program "Not ready for transfer on receive"
             /// Note: Overlaps with Speed field bit 0, but RFT is the primary meaning
             /// </summary>
+            [System.ComponentModel.Description("Bit 3: ready for transfer")]
             ReadyForTransfer = 1 << 3,
 
             /// <summary>
             /// Bits 4-5 - Speed field upper bits (bit 3 is RFT, so speed is really bits 4-5)
             /// </summary>
+            [System.ComponentModel.Browsable(false)]
             SpeedBit1 = 1 << 4,
+            [System.ComponentModel.Browsable(false)]
             SpeedBit2 = 1 << 5,
 
             /// <summary>
             /// Mask for Speed field (bits 4-5) in receive status
             /// </summary>
+            [System.ComponentModel.Description("Bits 4 and 5: speed")]
             ReceiveSpeedMask = SpeedBit1 | SpeedBit2,
 
             /// <summary>
             /// Bit 6 - Not used
             /// </summary>
+            [System.ComponentModel.Browsable(false)]
             NotUsed6 = 1 << 6,
 
             /// <summary>
             /// Bit 7 - Not used
             /// </summary>
+            [System.ComponentModel.Browsable(false)]
             NotUsed7 = 1 << 7,
 
             // Bits 8-13 - Station number (6-bit value)
             // Use StationMask to extract: (status &amp; StationMask) >> 8
+            [System.ComponentModel.Browsable(false)]
             StationBit0 = 1 << 8,
+            [System.ComponentModel.Browsable(false)]
             StationBit1 = 1 << 9,
+            [System.ComponentModel.Browsable(false)]
             StationBit2 = 1 << 10,
+            [System.ComponentModel.Browsable(false)]
             StationBit3 = 1 << 11,
+            [System.ComponentModel.Browsable(false)]
             StationBit4 = 1 << 12,
+            [System.ComponentModel.Browsable(false)]
             StationBit5 = 1 << 13,
 
             /// <summary>
             /// Mask for Station number field (bits 8-13) in receive status
             /// </summary>
+            [System.ComponentModel.Description("Bits 8 to 13: station number of this interface")]
             ReceiveStationMask = StationBit0 | StationBit1 | StationBit2 | StationBit3 | StationBit4 | StationBit5
         }
 

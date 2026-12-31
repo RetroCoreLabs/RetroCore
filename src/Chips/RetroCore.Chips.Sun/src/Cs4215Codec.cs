@@ -83,7 +83,8 @@ namespace RetroCore.Chips.Sun
         Description = "16-bit multimedia audio codec: play and record on the DBRI concentration highway",
         Manufacturer = "Crystal Semiconductor",
         PartNumber = "CS4215")]
-    public sealed partial class Cs4215Codec : ChipBase, ISunChiDevice, ISoundChip
+    [ChipIndirectRegisterMap(typeof(Cs4215Register))]
+    public sealed partial class Cs4215Codec : ChipBase, ISunChiDevice, ISoundChip, IIndirectRegisterFile
     {
         private readonly byte[] _control = new byte[8];
 
@@ -223,6 +224,21 @@ namespace RetroCore.Chips.Sun
         /// The register value with its fixed bits.
         /// </returns>
         public byte GetControlRegister(int register) => ReadBack(register - 1);
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The number is the time slot of the register: 1 to 8 in control mode, and 0x10 more for slots 5 to 8 of data mode.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            const int FirstDataRegister = 0x15;
+            if (registerIndex >= 1 && registerIndex <= _control.Length)
+            {
+                return GetControlRegister(registerIndex);
+            }
+            int setting = registerIndex - FirstDataRegister;
+            return (uint)setting < (uint)_settings.Length ? _settings[setting] : (byte)0;
+        }
 
         /// <inheritdoc/>
         public void ExchangeFrame(int bitsPerFrame, ReadOnlySpan<byte> chidx, Span<byte> chidr)

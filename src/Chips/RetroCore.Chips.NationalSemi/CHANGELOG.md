@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- NS16550: the registers behind the line control register's bank bit (divisor, interrupt enable, FIFO control) are
+  shown by name whichever bank the program has chosen.
+- MM58167B: looking at a counter shows the time up to the last access and changes nothing in the chip.
 - MM58167B: the status bit (register 14H) tells that the 1 kHz clock came during or after a counter read.
 - MM58167B: its 56 bits of RAM can be kept in a file by the machine (`IBatteryBackedMemory`).
 - MM58167B: counts on from the time the guest writes, and shows thousandths when it is read often. It

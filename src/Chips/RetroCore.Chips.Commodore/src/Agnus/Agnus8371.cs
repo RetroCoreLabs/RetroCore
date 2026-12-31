@@ -18,6 +18,7 @@ namespace RetroCore.Chips.Commodore.Agnus
         Manufacturer = "Commodore",
         PartNumber = "8371",
         Year = 1987)]
+    [ChipIndirectRegisterMap(typeof(AgnusRegister), RegisterWidthBytes = 2)]
     public sealed class Agnus8371 : AgnusBase
     {
         private static readonly AgnusModel s_model = new AgnusModel { PointerMask = 0x7FFFF, Identity = 0 };

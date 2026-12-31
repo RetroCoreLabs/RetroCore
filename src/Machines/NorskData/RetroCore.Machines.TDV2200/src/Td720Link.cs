@@ -27,6 +27,11 @@ namespace RetroCore.Machines.TDV2200
     /// </remarks>
     public sealed class Td720Link
     {
+        /// <summary>
+        /// Gets or sets the graphics board at the other end, for the tools that list chips; null when none is fitted.
+        /// </summary>
+        public RetroCore.Abstractions.Chips.IChipHost? Board { get; set; }
+
         private byte _toBoard;
         private bool _toBoardFull;
         private byte _toMain;

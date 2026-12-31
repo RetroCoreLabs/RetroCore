@@ -26,6 +26,7 @@ namespace RetroCore.Chips.Commodore.Denise
         Manufacturer = "Commodore",
         PartNumber = "8362",
         Year = 1985)]
+    [ChipIndirectRegisterMap(typeof(DeniseRegister), RegisterWidthBytes = 2)]
     public sealed class Denise8362 : DeniseBase
     {
         // See _dotsBefore.
@@ -168,6 +169,10 @@ namespace RetroCore.Chips.Commodore.Denise
         }
 
         internal override int ColorRegister(int index) => _colors[index];
+
+        private protected override ushort PeekColor(int register) => (ushort)_colors[register];
+
+        private protected override ushort PeekPlaneWord(int plane) => plane < _data.Length ? _data[plane] : (ushort)0;
 
         private static uint ToRgb(int color)
         {

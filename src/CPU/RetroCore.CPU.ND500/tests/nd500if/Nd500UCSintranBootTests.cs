@@ -1156,8 +1156,8 @@ namespace RetroCore.CPU.ND500.Tests
                     {
                         rtc.WallClockPacing = true;
                         // Wall-clock pacing keeps SINTRAN's CS-load verify honest, but it
-                        // also makes the SYNCHRONOUS ND-500 engine run (a whole macro program
-                        // on the ND-100 thread) leak its host time into the RTC and burn
+                        // also makes the ND-500 engine, which runs
+                        // on the ND-100 thread, leak its host time into the RTC and burn
                         // SINTRAN's ND-500 timeout (LINKER-B01 / CAT-CAT5, 2026-09-06). Freeze
                         // the host clock around that run - the ND-500 is concurrent on real HW.
                         if (_nd500if != null)
@@ -1165,14 +1165,24 @@ namespace RetroCore.CPU.ND500.Tests
                             _nd500if.PauseHostClock = () =>
                             {
                                 rtc.PauseWallClock();
-                                NoteMessage(false);
+                                if (!_messageRuns)
+                                {
+                                    NoteMessage(false);
+                                    _messageRuns = true;
+                                }
+
                                 _nd500Clock.Start();
                             };
                             _nd500if.ResumeHostClock = () =>
                             {
                                 _nd500Clock.Stop();
                                 _lastNd500Work = _stageClock.Elapsed;
-                                NoteMessage(true);
+                                if (!_adapter.Running)
+                                {
+                                    NoteMessage(true);
+                                    _messageRuns = false;
+                                }
+
                                 rtc.ResumeWallClock();
                             };
                         }
@@ -1229,6 +1239,7 @@ namespace RetroCore.CPU.ND500.Tests
         }
 
         private long _messageMicrowords;
+        private bool _messageRuns;          // the card gives the CPU its time in many short parts
         private readonly bool _everyMessage = Environment.GetEnvironmentVariable("ND500UC_MESSAGES") == "1";
 
         /// <summary>

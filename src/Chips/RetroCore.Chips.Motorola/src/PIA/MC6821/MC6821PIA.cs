@@ -121,7 +121,8 @@ namespace RetroCore.Chips.Motorola.PIA.MC6821
         PartNumber = "MC6821",
         Year = 1976)]
     [ChipRegisterMap(typeof(MC6821Register))]
-    public class MC6821PIA : ChipBase, IMemoryDevice
+    [ChipIndirectRegisterMap(typeof(MC6821InternalRegister), RegionName = "Behind the port addresses")]
+    public class MC6821PIA : ChipBase, IMemoryDevice, IIndirectRegisterFile
     {
 
         /// <summary>Raised when the selected CA2/CB2 output line changes state (port configured as output-strobe).</summary>
@@ -283,6 +284,38 @@ namespace RetroCore.Chips.Motorola.PIA.MC6821
         }
 
         /// <summary>
+        /// True while <see cref="OnPortRead"/> is raised for a look and not for a read by the processor. What is connected
+        /// must give its level then without a change: a keyboard that counts reads must not count this one.
+        /// </summary>
+        public bool IsPeeking { get; private set; }
+
+        // The value of a port register for a look. The flags stay as they are.
+        private byte PeekPort(Port port)
+        {
+            IsPeeking = true;
+            byte value = port.ReadData(peek: true);
+            IsPeeking = false;
+            return value;
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The direction and output registers, whichever of the two the control register has chosen.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            if (channel != 0) return 0;
+            switch ((MC6821InternalRegister)registerIndex)
+            {
+                case MC6821InternalRegister.DirectionA: return portA.registerDDR;
+                case MC6821InternalRegister.OutputA: return portA.registerData;
+                case MC6821InternalRegister.DirectionB: return portB.registerDDR;
+                case MC6821InternalRegister.OutputB: return portB.registerData;
+                default: return 0;
+            }
+        }
+
+        /// <summary>
         /// Debug-safe read — returns the same value <see cref="ReadByte"/>
         /// would produce, but skips the IRQ-flag clear that happens on a
         /// real control-register read. Used by the Cli <c>chip.read</c> /
@@ -296,9 +329,9 @@ namespace RetroCore.Chips.Motorola.PIA.MC6821
             Registers r = SelectRegister(address);
             switch (r)
             {
-                case Registers.PeripheralRegisterA: return portA.ReadData(peek: true);  // peek: don't clear IRQ flags (see Port.ReadData)
+                case Registers.PeripheralRegisterA: return PeekPort(portA);  // peek: don't clear IRQ flags (see Port.ReadData)
                 case Registers.ControlRegisterA: return portA.ReadControl(peek: true);
-                case Registers.PeripheralRegisterB: return portB.ReadData(peek: true);
+                case Registers.PeripheralRegisterB: return PeekPort(portB);
                 case Registers.ControlRegisterB: return portB.ReadControl(peek: true);
             }
             return 0x00;

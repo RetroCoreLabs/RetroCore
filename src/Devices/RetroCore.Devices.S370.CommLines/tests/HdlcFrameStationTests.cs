@@ -11,11 +11,11 @@ using System.Diagnostics;
 using System.Net.Sockets;
 using System.Threading;
 using NUnit.Framework;
-using RetroIO.Link.Hdlc;
+using RetroIO.Protocols.Hdlc;
 
 namespace RetroCore.Devices.S370.CommLines.Tests
 {
-    /// <summary>The far end of an SDLC line as HDLC frames over TCP (RetroIO.Hdlc's byte-stuffed stream).</summary>
+    /// <summary>The far end of an SDLC line as HDLC frames over TCP (RetroIO.Protocols.Hdlc's byte-stuffed stream).</summary>
     [TestFixture]
     public sealed class HdlcFrameStationTests
     {

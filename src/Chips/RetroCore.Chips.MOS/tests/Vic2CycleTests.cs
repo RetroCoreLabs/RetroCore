@@ -677,6 +677,32 @@ namespace RetroCore.Chips.MOS.Tests
         }
 
         /// <summary>
+        /// Among sprites the one with the lowest number is in front (3.8.2). Where two have a dot both set their
+        /// bits in $D01E, and only the first collision after a read of that register interrupts (3.11).
+        /// </summary>
+        [Test]
+        public void SpritesOnTopOfEachOther_ShowTheLowest_AndInterruptOnce()
+        {
+            for (int sprite = 2; sprite < 4; sprite++)
+            {
+                Write(VReg.SP0X + (2 * sprite), 24 + 100);
+                Write(VReg.SP0Y + (2 * sprite), 150);
+                Write(VReg.SP0COL + sprite, 5 + sprite);
+            }
+            Write(VReg.SPENA_me, 0x0C);
+            Assert.That(At(Picture(), 105, 155), Is.EqualTo(VicPalette.Colors[7] | 0xFF000000));
+            Assert.That(Read(VReg.VICIRQ_int_latch) & VicConstants.INT_IMMC, Is.Not.Zero);
+
+            Write(VReg.VICIRQ_int_latch, 0x0F);
+            Cycles(CyclesPerLine * Lines);
+            Assert.That(Read(VReg.VICIRQ_int_latch) & VicConstants.INT_IMMC, Is.Zero, "$D01E was not read");
+
+            Assert.That(Read(VReg.SPSPCL_mcm), Is.EqualTo(0x0C));
+            Cycles(CyclesPerLine * Lines);
+            Assert.That(Read(VReg.VICIRQ_int_latch) & VicConstants.INT_IMMC, Is.Not.Zero);
+        }
+
+        /// <summary>
         /// After a read of a collision register the next 12 dots are not looked at. Not in
         /// "vic-ii.txt"; the collision programs of the C64 test collection ask for it.
         /// Two sprites overlap for 24 dots: a read after the first 8 leaves 16 dots, enough for a new

@@ -1372,6 +1372,8 @@ namespace RetroCore.CPU.ND500
 
         /// <summary>
         /// Read register value based on data type (integer or float registers)
+        /// BI, BY and H take only their own bits of the register: what an earlier word left in the
+        /// upper part does not count.
         /// </summary>
         /// <param name="registerNumber">Register number (1-4)</param>
         /// <param name="dataType">Data type determines which register set to use</param>
@@ -1389,7 +1391,7 @@ namespace RetroCore.CPU.ND500
             }
             else
             {
-                return ReadIntegerRegister(registerNumber);
+                return MaskToDataType(ReadIntegerRegister(registerNumber), dataType);
             }
         }
 

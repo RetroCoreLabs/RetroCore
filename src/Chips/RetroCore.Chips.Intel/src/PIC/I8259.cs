@@ -130,7 +130,8 @@ namespace RetroCore.Chips.Intel.PIC
         PartNumber = "8259A",
         Year = 1976)]
     [ChipRegisterMap(typeof(I8259Register))]
-    public class I8259 : ChipBase, IIODevice
+    [ChipIndirectRegisterMap(typeof(I8259InternalRegister))]
+    public class I8259 : ChipBase, IIODevice, IIndirectRegisterFile
     {
         private readonly uint _startPort;
         private readonly uint _endPort;
@@ -201,6 +202,28 @@ namespace RetroCore.Chips.Intel.PIC
             if (offset == (uint)I8259Register.Data)
                 return _imr;
             return 0;
+        }
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            switch ((I8259InternalRegister)registerIndex)
+            {
+                case I8259InternalRegister.InterruptRequest: return _irr;
+                case I8259InternalRegister.InService: return _isr;
+                case I8259InternalRegister.InterruptMask: return _imr;
+                case I8259InternalRegister.RequestLines: return _irqLineState;
+                case I8259InternalRegister.Icw1: return _icw[0];
+                case I8259InternalRegister.Icw2: return _icw[1];
+                case I8259InternalRegister.Icw3: return _icw[2];
+                case I8259InternalRegister.Icw4: return _icw[3];
+                case I8259InternalRegister.VectorBase: return _vectorOffset;
+                case I8259InternalRegister.HighestPriority: return _priorityBase;
+                case I8259InternalRegister.ReadSelect: return _readISR ? (byte)1 : (byte)0;
+                case I8259InternalRegister.RotateInAutomaticEoi: return _rotateOnAutoEOI ? (byte)1 : (byte)0;
+                case I8259InternalRegister.InitializationStep: return (byte)_icwStep;
+                default: return 0;
+            }
         }
 
         /// <inheritdoc/>

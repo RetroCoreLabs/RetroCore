@@ -147,6 +147,12 @@ namespace RetroCore.Buses.NDBus
     /// <summary>
     /// SCSI Controller
     /// </summary>
+    [Chip(0,
+        Name = "ND-SCSI",
+        Description = "SCSI controller",
+        Manufacturer = "Norsk Data",
+        PartNumber = "3201")]
+    [ChipRegisterMap(typeof(NDBusScsiRegister), RegisterWidthBytes = 2)]
     public partial class NDBusDiscControllerSCSI : NDBusDeviceBase
     {
 

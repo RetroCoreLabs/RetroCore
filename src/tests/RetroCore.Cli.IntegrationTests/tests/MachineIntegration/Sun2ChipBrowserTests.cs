@@ -52,16 +52,16 @@ public sealed class Sun2ChipBrowserTests
     private static readonly (string Name, int Rows)[] DecoratedChips =
     {
         ("Sun-2 IDPROM", 16),
-        ("Sun-2 SYSENABLE", 2),
+        ("Sun-2 SYSENABLE", 1),
         ("Sun-2 SEGMAP", 0),
         ("Sun-2 PGMAP", 0),
         ("Sun-2 CTX-USR", 1),
         ("Sun-2 CTX-SYS", 1),
-        ("Sun-2 DIAG", 2),
-        ("Sun-2 BUSERR", 2),
-        ("Sun-2 SCSI Host Adapter", 12),
-        ("Am9513", 0),
-        ("BWTWO", 0),
+        ("Sun-2 DIAG", 1),
+        ("Sun-2 BUSERR", 1),
+        ("Sun-2 SCSI Host Adapter", 5),
+        ("Am9513", 20),
+        ("BWTWO", 1),
     };
 
     // ───────────────────── Harness with capturing sink ──────────────────
@@ -198,8 +198,9 @@ public sealed class Sun2ChipBrowserTests
                 Assert.That(h.Sink.AllText, Does.Contain("declares no register map"), name);
                 continue;
             }
-            Assert.That(h.Sink.Tables, Has.Count.EqualTo(1), name + " has one register bank");
-            Assert.That(h.Sink.Tables[0].RowCount, Is.EqualTo(rows), name + " chip.ports row count");
+            int listed = 0;
+            for (int t = 0; t < h.Sink.Tables.Count; t++) listed += h.Sink.Tables[t].RowCount;
+            Assert.That(listed, Is.EqualTo(rows), name + " chip.ports row count");
         }
     }
 
@@ -231,15 +232,15 @@ public sealed class Sun2ChipBrowserTests
 
         h.Ok("chip.ports \"Sun-2 SYSENABLE\"");
         // Columns: Offset, Name, Access, Bits, Description.
-        Assert.That(h.Sink.Tables[0].Cell(1, 1), Is.EqualTo("Low"));
-        Assert.That(h.Sink.Tables[0].Cell(1, 3), Is.EqualTo("Sun2SystemEnableBits"));
+        Assert.That(h.Sink.Tables[0].Cell(0, 1), Is.EqualTo("SystemEnable"));
+        Assert.That(h.Sink.Tables[0].Cell(0, 3), Is.EqualTo("Sun2SystemEnableWideBits"));
 
-        h.Ok("chip.read \"Sun-2 SYSENABLE\" Low");
+        h.Ok("chip.read \"Sun-2 SYSENABLE\" SystemEnable");
         Assert.That(h.Sink.AllText, Does.Contain("[peek]"));
         Assert.That(h.Sink.Tables, Has.Count.EqualTo(1), "auto-decode table missing on read of a [ChipRegisterBits] register");
-        // EN.INT1-3, EN.INT, BOOTn.
+        // EN.PARGEN, EN.INT1-3, EN.PARERR, EN.DVMA, EN.INT, BOOTn.
         ITableModel bits = h.Sink.Tables[0];
-        Assert.That(bits.RowCount, Is.EqualTo(5));
+        Assert.That(bits.RowCount, Is.EqualTo(8));
         List<string> names = new List<string>(bits.RowCount);
         for (int r = 0; r < bits.RowCount; r++) names.Add(bits.Cell(r, 1));
         Assert.That(names, Does.Contain("NotBoot"));
@@ -253,36 +254,36 @@ public sealed class Sun2ChipBrowserTests
         h.Attach("sun2");
 
         h.Ok("chip.ports \"Sun-2 BUSERR\"");
-        Assert.That(h.Sink.Tables[0].Cell(1, 2), Is.EqualTo("ReadHasSideEffects"),
+        Assert.That(h.Sink.Tables[0].Cell(0, 2), Is.EqualTo("ReadHasSideEffects"),
             "a read of the BUSERR low byte clears the latch, so it must be flagged side-effecting");
 
         // VALID | TIMEOUT, the value the machine latches on a bus timeout.
-        h.Ok("chip.write \"Sun-2 BUSERR\" Low 0x84");
+        h.Ok("chip.write \"Sun-2 BUSERR\" BusError 0x0084");
 
-        h.Ok("chip.read \"Sun-2 BUSERR\" Low");
-        Assert.That(h.Sink.AllText, Does.Contain("84  [peek]"));
+        h.Ok("chip.read \"Sun-2 BUSERR\" BusError");
+        Assert.That(h.Sink.AllText, Does.Contain("0084  [peek]"));
         Assert.That(h.Sink.Tables, Has.Count.EqualTo(1));
-        Assert.That(h.Sink.Tables[0].RowCount, Is.EqualTo(2), "TIMEOUT and VALID");
+        Assert.That(h.Sink.Tables[0].RowCount, Is.EqualTo(5), "two parity bits, TIMEOUT, PROTERR and VALID");
 
-        h.Ok("chip.read \"Sun-2 BUSERR\" Low");
-        Assert.That(h.Sink.AllText, Does.Contain("84  [peek]"), "a peek must not clear the latch");
+        h.Ok("chip.read \"Sun-2 BUSERR\" BusError");
+        Assert.That(h.Sink.AllText, Does.Contain("0084  [peek]"), "a peek must not clear the latch");
 
-        h.Ok("chip.read \"Sun-2 BUSERR\" Low --live");
-        Assert.That(h.Sink.AllText, Does.Contain("84  [live read]"));
+        h.Ok("chip.read \"Sun-2 BUSERR\" BusError --live");
+        Assert.That(h.Sink.AllText, Does.Contain("0084  [live read]"));
 
-        h.Ok("chip.read \"Sun-2 BUSERR\" Low");
-        Assert.That(h.Sink.AllText, Does.Contain("00  [peek]"), "the live read DID clear the latch");
+        h.Ok("chip.read \"Sun-2 BUSERR\" BusError");
+        Assert.That(h.Sink.AllText, Does.Contain("0000  [peek]"), "the live read DID clear the latch");
     }
 
     [Test]
-    public void Sun2_SCSI_board_chip_read_InterfaceControlHigh_auto_decodes_bits()
+    public void Sun2_SCSI_board_chip_read_InterfaceControl_auto_decodes_bits()
     {
         using Harness h = new Harness();
         h.Attach("sun2");
 
-        h.Ok("chip.read \"Sun-2 SCSI Host Adapter\" InterfaceControlHigh");
+        h.Ok("chip.read \"Sun-2 SCSI Host Adapter\" InterfaceControl");
         Assert.That(h.Sink.AllText, Does.Contain("[peek]"));
         Assert.That(h.Sink.Tables, Has.Count.EqualTo(1));
-        Assert.That(h.Sink.Tables[0].RowCount, Is.EqualTo(8));
+        Assert.That(h.Sink.Tables[0].RowCount, Is.EqualTo(16));
     }
 }

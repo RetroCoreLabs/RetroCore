@@ -66,7 +66,12 @@ namespace RetroCore.Chips.Sun
         Description = "Colour frame buffer of the SPARCstation 4, 8-bit indexed, 1152x900: FastSbusVideo chip, Bt458 RAMDAC, ICS2572 clock, SBus",
         PartNumber = "TCX",
         Year = 1994)]
-    public sealed class SunTcx : ChipBase, IDisplayChip, IMemoryDevice
+    // The offsets count from StartAddress, which is 0x200000 of the slot.
+    [ChipRegisterMap(typeof(SunTcxDacPort), RegionName = "Colour chip")]
+    [ChipRegisterMap(typeof(SunTcxClockRegister), BaseOffset = 0x08_0000, RegionName = "Clock chip")]
+    [ChipRegisterMap(typeof(SunTcxRegister), BaseOffset = 0x50_0000, RegionName = "Video chip", RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
+    [ChipIndirectRegisterMap(typeof(SunRamdacRegister))]
+    public sealed class SunTcx : ChipBase, IDisplayChip, IMemoryDevice, IIndirectRegisterFile
     {
         private readonly uint _slotBase;
         private readonly byte[] _vram = new byte[VideoMemoryBytes];
@@ -299,6 +304,20 @@ namespace RetroCore.Chips.Sun
         /// The register's byte.
         /// </returns>
         public byte PeekByte(uint address) => Read(address, peek: true);
+
+        /// <summary>
+        /// Reads a register inside the colour chip, without going through its address port.
+        /// </summary>
+        /// <param name="channel">
+        /// Always 0: the card has one colour chip.
+        /// </param>
+        /// <param name="registerIndex">
+        /// The register number, a <see cref="SunRamdacRegister"/>.
+        /// </param>
+        /// <returns>
+        /// The byte the register holds.
+        /// </returns>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => _dac.PeekControl(registerIndex);
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)

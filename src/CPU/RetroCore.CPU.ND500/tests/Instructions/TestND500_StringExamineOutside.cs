@@ -26,7 +26,8 @@ namespace RetroCore.CPU.ND500.Tests
     /// <item><description>14.10/14.11: both outside K=0 Z=1 S=0; source-1 outside compares as
     /// "source-1 shorter" (source-2 longer, K=0 Z=0 S=1); source-2 outside compares as "source-1
     /// longer" (K=0 Z=0 S=0).</description></item>
-    /// <item><description>14.14 SSKIP outside source K=0 Z=1 S=0; 14.15 SLOCA K=0 Z=1;
+    /// <item><description>14.14 SSKIP outside source K=0 Z=1 S=0; 14.15 SLOCA K=0 Z=1, but the
+    /// microprograms leave Z=0 (ND-500 word 004516B, ND-5000 words 010133B and 010153B);
     /// 14.16 SSCAN K=0 Z=1; 14.17 SSPAN K=0 Z=0; 14.20 SCHPAR K=0 Z=0.</description></item>
     /// <item><description>14.18 SMATCH: outside substring (or both) K=0 Z=1; outside string with
     /// the substring inside K=0 Z=0.</description></item>
@@ -90,7 +91,7 @@ namespace RetroCore.CPU.ND500.Tests
             new object[] { "SCOTR source-2 outside", new[] { 0xFD, 0xAD, 0x59, 0x72, 0x74 }, 4u, 0u, 4u, DrBit },
             new object[] { "SSKIP outside source", new[] { 0xFD, 0xAE, 0x59, 0x00 }, 4u, 4u, 0u, ZBit | DrBit },
             new object[] { "SSKIP zero-length source", new[] { 0xFD, 0xAE, 0x59, 0x00 }, 0u, 0u, 0u, ZBit | DrBit },
-            new object[] { "SLOCA outside source", new[] { 0xFD, 0xB0, 0x59, 0x00 }, 4u, 4u, 0u, ZBit | DrBit },
+            new object[] { "SLOCA outside source", new[] { 0xFD, 0xB0, 0x59, 0x00 }, 4u, 4u, 0u, DrBit },
             new object[] { "SSCAN outside source", new[] { 0xFD, 0xB1, 0x59, 0x01, 0x74 }, 4u, 4u, 0u, ZBit | DrBit },
             new object[] { "SSPAN outside source", new[] { 0xFD, 0xB2, 0x59, 0x01, 0x74 }, 4u, 4u, 0u, DrBit },
             new object[] { "SMATCH outside substring", new[] { 0xFD, 0xB3, 0x59, 0x72 }, 4u, 4u, 0u, ZBit | DrBit },
@@ -142,6 +143,45 @@ namespace RetroCore.CPU.ND500.Tests
                 },
             };
             TestResult r = ND500OpcodeTester.ExecuteTest(test, 0);
+            Assert.That(r.Passed, Is.True, test.Name + ": " + r);
+        }
+
+        /// <summary>
+        /// String match without a match, where the last bytes of the string are the start of the substring: DE in ABCD. The ND-5000 leaves I2 after the string, as 14.18 says (words 010252B to 010255B). The ND-500 leaves it at the D (words 004611B to 004615B).
+        /// </summary>
+        /// <param name="generation">
+        /// The machine.
+        /// </param>
+        /// <param name="i2">
+        /// I2 afterwards.
+        /// </param>
+        [TestCase(Servicer.Nd500Generation.ND500, 3u)]
+        [TestCase(Servicer.Nd500Generation.ND5000, 4u)]
+        public void Smatch_BegunAtTheEndOfTheString_FollowsTheMachine(Servicer.Nd500Generation generation, uint i2)
+        {
+            ND500Test test = new ND500Test
+            {
+                Name = "SMATCH DE in ABCD, " + generation,
+                Bytes = new[] { 0xFD, 0xB3, 0x59, 0x72 }, // BY SMATCH B.100, B.200
+                Initial = new ND500State
+                {
+                    Regs = new ND500RegisterState { PC = 0x1000, B = 0x2000, ST = ZBit },
+                    Ram = new[]
+                    {
+                        new int[] { 0x2064, 0 }, new int[] { 0x2065, 0 }, new int[] { 0x2066, 0 }, new int[] { 0x2067, 2 },
+                        new int[] { 0x2068, 0 }, new int[] { 0x2069, 0 }, new int[] { 0x206A, 0x40 }, new int[] { 0x206B, 0 },
+                        new int[] { 0x20C8, 0 }, new int[] { 0x20C9, 0 }, new int[] { 0x20CA, 0 }, new int[] { 0x20CB, 4 },
+                        new int[] { 0x20CC, 0 }, new int[] { 0x20CD, 0 }, new int[] { 0x20CE, 0x50 }, new int[] { 0x20CF, 0 },
+                        new int[] { 0x4000, 0x44 }, new int[] { 0x4001, 0x45 },
+                        new int[] { 0x5000, 0x41 }, new int[] { 0x5001, 0x42 }, new int[] { 0x5002, 0x43 }, new int[] { 0x5003, 0x44 },
+                    },
+                },
+                Final = new ND500State
+                {
+                    Regs = new ND500RegisterState { PC = 0x1004, ST = 0, I1 = 0, I2 = i2 },
+                },
+            };
+            TestResult r = ND500OpcodeTester.ExecuteTest(test, 0, generation);
             Assert.That(r.Passed, Is.True, test.Name + ": " + r);
         }
 

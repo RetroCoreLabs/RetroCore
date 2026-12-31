@@ -55,8 +55,9 @@ namespace RetroCore.Chips.MOS.Video.VDC
         Manufacturer = "MOS Technology (CSG)",
         PartNumber = "MOS8563",
         Year = 1985)]
-    [ChipRegisterMap(typeof(VdcRegister), RegionName = "VDC indirect registers")]
-    public sealed class MOS8563 : DisplayChipBase, IMemoryDevice, ISchedulableDevice
+    [ChipRegisterMap(typeof(VdcPort))]
+    [ChipIndirectRegisterMap(typeof(VdcRegister), RegionName = "Internal registers")]
+    public sealed class MOS8563 : DisplayChipBase, IMemoryDevice, ISchedulableDevice, IIndirectRegisterFile
     {
         // ── External register offsets (relative to StartAddress, e.g. $D600) ──
         private const uint ExtAddressStatus = 0x00; // $D600
@@ -347,6 +348,12 @@ namespace RetroCore.Chips.MOS.Video.VDC
             return ReadRegister((VdcRegister)register);
         }
 
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            return channel == 0 && registerIndex >= 0 && registerIndex < VdcRegisters.Count ? PeekRegister(registerIndex) : (byte)0;
+        }
+
         // ── Bus interface (the two external registers) ──
 
         /// <inheritdoc/>
@@ -434,7 +441,7 @@ namespace RetroCore.Chips.MOS.Video.VDC
         /// </remarks>
         private byte ReadRegister(VdcRegister register)
         {
-            if ((int)register >= (int)VdcRegister.NUM_REGS)
+            if ((int)register >= VdcRegisters.Count)
             {
                 return NoSuchRegister;
             }
@@ -446,7 +453,7 @@ namespace RetroCore.Chips.MOS.Video.VDC
             // The select port takes 6 bits but the chip has registers 0 to 36 only. A write
             // to a number above that has nowhere to go. (Register 37, sync polarity, exists
             // on the 8568 only and is not modelled.)
-            if ((int)_selectedRegister >= (int)VdcRegister.NUM_REGS)
+            if ((int)_selectedRegister >= VdcRegisters.Count)
             {
                 return;
             }

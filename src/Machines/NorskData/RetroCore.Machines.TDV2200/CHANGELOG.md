@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The registers of the TD720 link and the graphics board, with its display chip, are shown with their names and bits by the Chip Inspector and the chip commands. The board has a bus of its own; its chips are in
+  the terminal's list while it is fitted (2026-12-31).
+
 ### Fixed
 
 - The graphics board's Z80 is no longer behind after a breakpoint of the 8085: it runs the time of the instruction the

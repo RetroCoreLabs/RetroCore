@@ -78,8 +78,8 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         /// Write: Output Register B
         /// Read: Input register B
         /// </summary>
-        [System.ComponentModel.Description("Port B I/O register (ORB write / IRB read). Reading clears CB1/CB2 IFR flags.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
+        [System.ComponentModel.Description("Port B. Reading it clears the CB1 and CB2 interrupt flags")]
+        [ChipRegisterBits(typeof(ViaPortBits), Access = RegisterAccess.ReadHasSideEffects)]
         RB,
 
         /// <summary>
@@ -87,8 +87,8 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         /// Write: Output Register A
         /// Read: Input register A
         /// </summary>
-        [System.ComponentModel.Description("Port A I/O register (ORA write / IRA read). Reading clears CA1/CA2 IFR flags.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
+        [System.ComponentModel.Description("Port A. Reading it clears the CA1 and CA2 interrupt flags")]
+        [ChipRegisterBits(typeof(ViaPortBits), Access = RegisterAccess.ReadHasSideEffects)]
         RA,
 
         /// <summary>
@@ -96,8 +96,8 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         ///
         /// Data Direction Register B
         /// </summary>
-        [System.ComponentModel.Description("Data Direction Register B (1=output, 0=input).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Port B direction, one bit for each pin: 1 = output")]
+        [ChipRegisterBits(typeof(ViaPortBits), Access = RegisterAccess.ReadWrite)]
         DDRB,
 
         /// <summary>
@@ -105,8 +105,8 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         ///
         /// Data Direction Register A
         /// </summary>
-        [System.ComponentModel.Description("Data Direction Register A (1=output, 0=input).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Port A direction, one bit for each pin: 1 = output")]
+        [ChipRegisterBits(typeof(ViaPortBits), Access = RegisterAccess.ReadWrite)]
         DDRA,
 
         /// <summary>
@@ -115,7 +115,7 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         /// Write: Timer 1 Low-Order Latches
         /// Read: Timer 1 Low-Order Counter
         /// </summary>
-        [System.ComponentModel.Description("Timer 1 low (read: counter low / write: latch low). Reading clears the Timer 1 IFR flag.")]
+        [System.ComponentModel.Description("Timer 1, low byte of the count. Reading it clears the timer 1 interrupt flag")]
         [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         T1CL,
 
@@ -124,7 +124,7 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         ///
         /// Timer 1 - High Order Counter
         /// </summary>
-        [System.ComponentModel.Description("Timer 1 high (read: counter high / write: latch high + start). Write clears Timer 1 IFR flag.")]
+        [System.ComponentModel.Description("Timer 1, high byte of the count. Writing it starts the timer")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         T1CH,
 
@@ -133,7 +133,7 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         ///
         /// Timer 1 - Low Order Latches
         /// </summary>
-        [System.ComponentModel.Description("Timer 1 latch low-order byte.")]
+        [System.ComponentModel.Description("Timer 1, low byte of the start value")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         T1LL,
 
@@ -142,7 +142,7 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         ///
         /// Timer 1 - High Order Latches
         /// </summary>
-        [System.ComponentModel.Description("Timer 1 latch high-order byte. Write clears Timer 1 IFR flag.")]
+        [System.ComponentModel.Description("Timer 1, high byte of the start value")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         T1LH,
 
@@ -152,7 +152,7 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         /// Write: Timer 2 Low-Order Latches
         /// Read: Timer 2 Low-Order Counter
         /// </summary>
-        [System.ComponentModel.Description("Timer 2 low (read: counter low / write: latch low). Reading clears the Timer 2 IFR flag.")]
+        [System.ComponentModel.Description("Timer 2, low byte of the count. Reading it clears the timer 2 interrupt flag")]
         [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         T2CL,
 
@@ -161,7 +161,7 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         ///
         /// Timer 2 - High Order Counter
         /// </summary>
-        [System.ComponentModel.Description("Timer 2 high (read: counter high / write: counter high + start). Write clears Timer 2 IFR flag.")]
+        [System.ComponentModel.Description("Timer 2, high byte of the count. Writing it starts the timer")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         T2CH,
 
@@ -170,7 +170,7 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         ///
         /// Shift Register
         /// </summary>
-        [System.ComponentModel.Description("Shift Register. Reading clears the Shift-Register IFR flag.")]
+        [System.ComponentModel.Description("Shift register. Reading it clears its interrupt flag and starts the next shift")]
         [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         SR,
 
@@ -179,8 +179,8 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         ///
         /// Auxiliary Control Register
         /// </summary>
-        [System.ComponentModel.Description("Auxiliary Control Register — timer modes, shift-register control, port latching.")]
-        [ChipRegisterBits(typeof(ACRFlags), Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Auxiliary control: timer modes, shift register mode, port latches")]
+        [ChipRegisterBits(typeof(ViaAuxiliaryControlBits), Access = RegisterAccess.ReadWrite)]
         ACR,
 
         /// <summary>
@@ -188,8 +188,8 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         ///
         /// Peripheral Control Register
         /// </summary>
-        [System.ComponentModel.Description("Peripheral Control Register — CA1/CA2/CB1/CB2 edge and handshake modes.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Peripheral control: what the CA1, CA2, CB1 and CB2 pins do")]
+        [ChipRegisterBits(typeof(ViaPeripheralControlBits), Access = RegisterAccess.ReadWrite)]
         PCR,
 
         /// <summary>
@@ -197,8 +197,8 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         ///
         /// Interrupt Flag Register
         /// </summary>
-        [System.ComponentModel.Description("Interrupt Flag Register — pending interrupt sources (bit 7 = any enabled IRQ).")]
-        [ChipRegisterBits(typeof(IrqFlags), Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Interrupt flags. Write a 1 to a bit to clear it")]
+        [ChipRegisterBits(typeof(ViaInterruptBits), Access = RegisterAccess.ReadWrite)]
         IFR,
 
         /// <summary>
@@ -206,15 +206,15 @@ namespace RetroCore.Chips.MOS.VIA.MOS6522
         ///
         /// Interrupt Enable Register
         /// </summary>
-        [System.ComponentModel.Description("Interrupt Enable Register — per-source enable mask (write bit 7 sets/clears selected bits).")]
-        [ChipRegisterBits(typeof(IrqFlags), Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Which flags may interrupt. Written with bit 7 = 1 the ones set bits, with 0 they clear them. Bit 7 reads 1")]
+        [ChipRegisterBits(typeof(ViaInterruptBits), Access = RegisterAccess.ReadWrite)]
         IER,
 
         /// <summary>
         /// Same as RA (register 1) - Except no "handshake"
         /// </summary>
-        [System.ComponentModel.Description("Port A I/O register, no handshake — like RA but does NOT clear CA1/CA2 IFR flags.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Port A again, without clearing any flag")]
+        [ChipRegisterBits(typeof(ViaPortBits), Access = RegisterAccess.ReadWrite)]
         RA_ALT
     }
 

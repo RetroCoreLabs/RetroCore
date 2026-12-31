@@ -6,6 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Fixed - registers on the ports of a chip that also has memory (2026-12-31)
+- `ChipRegisterMapAttribute.OnPorts`: the registers of the map are I/O ports. A chip with ports and memory, such as the
+  ULA of the ZX Spectrum, showed a byte of its screen memory in place of the port.
+
+### Added - chips behind a card, chips only the clock knows, and word ports (2026-12-31)
+- `IIODevice16.PeekPort16`: the word a read would give, with nothing changed. A card must write its own; there is no
+  default that reads.
+- The registers of an `IIODevice16` are words, one port each; `ChipRegisterInspection.TryResolveWordPort` finds one by number.
+- `IChipHost.ChipsOnBoard`: a card or a board hands out the chips behind it, and `ChipDiscovery` lists them.
+- `ISystemBus.ClockedDevices`: what the machine's clock steps. `ChipDiscovery` lists the chips among it.
+- `ChipRegisterDescriptor.IsReadable` is true for every register behind an address register, also a write-only one: the
+  chip hands over what it keeps.
+
+### Added - chip registers of two and four bytes (2026-12-31)
+- `ChipRegisterMapAttribute.RegisterWidthBytes` and `ByteOrder`, and `[ChipRegisterWidth(n)]` on one register. A map
+  with a register wider than a byte must state its byte order.
+- `IMemoryDevice.Peek16` and `Peek32`: a wide read that changes nothing, put together from `PeekByte` unless the chip says otherwise.
+- `IIndirectRegisterFile.PeekIndirectRegister32`, and `RegisterWidthBytes = 4` on the indirect map.
+- `IRegisterRegionFilter`: a class with several shapes says which of its register maps an object has.
+- A member of a register enum or a bit enum marked `[Browsable(false)]` is not listed.
+- `ChipRegisterInspection.TryResolveRegister`, `WriteRegister` and `TryReadRegister`, which hands over the reason when a
+  chip cannot say what a register holds.
+
 ### Added - an access to memory says which chip made it (2026-12-31)
 - `ISystemBus.ChipsOnBus` and `AccessingChip`: the names of the chips that read or write memory by themselves, and the
   one whose access is being told. A bus without such chips needs nothing new.

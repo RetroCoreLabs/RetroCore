@@ -38,6 +38,7 @@ namespace RetroCore.Chips.Intel
         Manufacturer = "Intel",
         PartNumber = "82586",
         Year = 1982)]
+    [ChipRegisterMap(typeof(Intel82586Strobe))]
     public class Intel82586 : ChipBase, IMemoryDevice
     {
         // ── Delegates ─────────────────────────────────────────────────────

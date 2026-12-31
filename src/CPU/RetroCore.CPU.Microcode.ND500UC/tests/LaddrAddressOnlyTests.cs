@@ -114,7 +114,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             return cpu;
         }
 
-        private static void RunToIdle(CpuND500UC cpu)
+        // Gives the logical address register as it is when the word at "watch" reads it. The microprogram makes accesses of its own after that, which change it.
+        private static uint RunToIdle(CpuND500UC cpu, int watch = -1)
         {
             const int ActivateEntry = 0xF78;        // 007570B
             bool reached = false;
@@ -124,8 +125,16 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 reached = cpu.State.Mpc == ActivateEntry;
             }
             Assert.That(reached, Is.True, "activate never dispatched");
+            uint address = 0;
+            if (watch >= 0)
+            {
+                Assert.That(cpu.RunUntil(watch, watch, 20000), Is.True, $"{Convert.ToString(watch, 8)}B was not reached");
+                address = cpu.Regs.Dmm.LAddr;
+            }
+
             Assert.That(cpu.RunUntil(IdleLow, IdleHigh, 20000), Is.True,
                 $"must run back to IDLE; parked at CS {Convert.ToString(cpu.State.Mpc, 8)}B");
+            return address;
         }
 
         /// <summary>
@@ -142,11 +151,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 0x00,                                       // terminator: illegal -> stop
             };
             CpuND500UC cpu = ActivatedStartUnmapped(program, out Nd3022Model nd3022);
-            RunToIdle(cpu);
+            uint address = RunToIdle(cpu, 0x122);           // 000442B, A,XD,DLADDR
 
             Assert.That(cpu.Regs.X[0], Is.EqualTo(UnmappedLa),
                 "I1 := addr(operand) - ND-05.009.4 §15.4 addr(<operand>) -> Rn");
-            Assert.That(cpu.Regs.Dmm.LAddr, Is.EqualTo(UnmappedLa),
+            Assert.That(address, Is.EqualTo(UnmappedLa),
                 "DLADDR latched the presented EA - entry 000442B reads it back through A,XD,DLADDR");
             Assert.That(cpu.Regs.Dmm.AddressOnlyPresents, Is.GreaterThanOrEqualTo(1),
                 "the operand was PRESENTED, not probed");

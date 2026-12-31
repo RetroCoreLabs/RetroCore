@@ -86,22 +86,27 @@ namespace RetroCore.CPU.ND500
             bool outsideSource = false;
             bool outsideDest = false;
 
-            // Copy elements until source empty or dest full
-            while (currentSourceIndex < sourceDesc.ElementCount && currentDestIndex < destDesc.ElementCount)
+            // Copy elements until source empty or dest full.
+            // "Overlap is taken care of" (14.5 and 14.1): the length is known before the start, so when the
+            // destination starts above the source the elements are moved from the last to the first, as in SMOVE.
+            uint n = Math.Min(sourceDesc.ElementCount - sourceIndex, destDesc.ElementCount - destIndex);
+            bool reverse = (ulong)destDesc.BaseAddress + destIndex > (ulong)sourceDesc.BaseAddress + sourceIndex;
+            for (uint k = 0; k < n; k++)
             {
+                uint off = reverse ? n - 1 - k : k;
                 // Read source element
-                ulong sourceElement = ReadElementValue(sourceDesc, currentSourceIndex, fi.DataType);
+                ulong sourceElement = ReadElementValue(sourceDesc, sourceIndex + off, fi.DataType);
 
                 // Translate source element using translation table
                 byte translatedElement = (byte)(cpu.ReadVirtualMemory(transTableAddress + (uint)(sourceElement & 0xFF)) & 0xFF);
 
                 // Write translated element to destination
-                WriteElementValue(destDesc, currentDestIndex, translatedElement, fi.DataType);
-
-                // Advance indices
-                currentSourceIndex++;
-                currentDestIndex++;
+                WriteElementValue(destDesc, destIndex + off, translatedElement, fi.DataType);
             }
+
+            // Advance indices
+            currentSourceIndex += n;
+            currentDestIndex += n;
 
             // Check termination conditions
             if (currentSourceIndex >= sourceDesc.ElementCount)

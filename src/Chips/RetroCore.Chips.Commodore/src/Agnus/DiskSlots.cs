@@ -64,6 +64,13 @@ namespace RetroCore.Chips.Commodore.Agnus
             return true;
         }
 
+        // Where the disk DMA is in memory, which no program can read. True for the register of this unit.
+        public bool PeekRegister(int offset, out uint value)
+        {
+            value = _pointer;
+            return offset == AmigaRegister.DSKPTH;
+        }
+
         // True when the register belongs to this unit.
         public bool WriteRegister(int offset, ushort value)
         {

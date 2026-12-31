@@ -10,12 +10,19 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Common; using RetroCore.CPU.ND100.Lib;
 
 // NORD 10 OPTION - See page 6-1-3 in "ND-06.019.01 ND-10 device programming instructions-Gandalf-OCR.PDF"
 
 namespace RetroCore.Buses.NDBus
 {
+    [Chip(0,
+        Name = "ND memory parity interface",
+        Description = "Memory parity check of the NORD-12 and NORD-42",
+        Manufacturer = "Norsk Data",
+        PartNumber = "1210")]
+    [ChipRegisterMap(typeof(NDBusMemoryParityRegister), RegisterWidthBytes = 2)]
     public class NDBusMemoryParity : NDBusDeviceBase
     {
         internal enum Register
@@ -74,7 +81,25 @@ namespace RetroCore.Buses.NDBus
         }
 
 
-        override public ushort Read(int address)
+        /// <inheritdoc/>
+        public override ushort Read(int address) => ReadRegister(address, peek: false);
+
+        /// <inheritdoc/>
+        public override ushort Peek(int address) => ReadRegister(address, peek: true);
+
+        /// <summary>
+        /// The one place where a register number is turned into a word, for a read and for a look.
+        /// </summary>
+        /// <param name="address">
+        /// The register number.
+        /// </param>
+        /// <param name="peek">
+        /// True for a look: nothing in the card changes and nothing is logged.
+        /// </param>
+        /// <returns>
+        /// The word.
+        /// </returns>
+        private ushort ReadRegister(int address, bool peek)
         {
             Register r = (Register)address;
             ushort value = 0;

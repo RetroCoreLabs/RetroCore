@@ -143,6 +143,11 @@ namespace RetroCore.Buses.NDBus
     /// - PH-P2-OPPSTART.NPL lines 4030-4086 (OCSTART)
     /// - MP-P2-N500.NPL (XKICK500, XRS5CPU, 5OMBREAD)
     /// </summary>
+    [Chip(0,
+        Name = "ND-OCTOBUS",
+        Description = "Octobus interface",
+        Manufacturer = "Norsk Data")]
+    [ChipRegisterMap(typeof(NDBusOctobusRegister), RegisterWidthBytes = 2)]
     public partial class NDBusOctobus : NDBusDeviceBase
     {
         /*

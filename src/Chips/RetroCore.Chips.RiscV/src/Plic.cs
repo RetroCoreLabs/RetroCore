@@ -58,7 +58,7 @@ namespace RetroCore.Chips.RiscV
         Manufacturer = "SiFive",
         PartNumber = "plic-1.0.0",
         Year = 2023)]
-    [ChipRegisterMap(typeof(PlicRegister))]
+    [ChipRegisterMap(typeof(PlicRegister), RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.LittleEndian)]
     public sealed class Plic : ChipBase, IMemoryDevice
     {
         /// <summary>

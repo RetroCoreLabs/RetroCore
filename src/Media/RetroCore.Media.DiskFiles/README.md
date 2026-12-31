@@ -5,7 +5,7 @@ image with an MBR partition table. For tests that need a file on a disk before t
 starts, and for the `disk.*` console commands of both hosts.
 
 The FAT work itself (FAT12, FAT16 and FAT32, both FAT copies kept the same, 8.3 names) is
-RetroIO's (`RetroIO.Storage.Local`); this package finds the partition, opens the image safely and
+RetroIO's (`RetroIO.Storage.Formats`); this package finds the partition, opens the image safely and
 turns RetroIO's errors into one exception with a reason.
 
 ## Ships

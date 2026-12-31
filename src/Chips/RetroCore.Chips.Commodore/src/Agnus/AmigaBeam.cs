@@ -191,6 +191,20 @@ namespace RetroCore.Chips.Commodore.Agnus
             return true;
         }
 
+        // What the chip holds for one of the registers above, which no program can read. True when it is one.
+        internal bool PeekRegister(int offset, out uint value)
+        {
+            switch (offset)
+            {
+                case AmigaRegister.HTOTAL: value = (uint)_lineTotal; return true;
+                case AmigaRegister.VTOTAL: value = (uint)_frameTotal; return true;
+                case AmigaRegister.VBSTRT: value = (uint)_blankStart; return true;
+                case AmigaRegister.VBSTOP: value = (uint)_blankStop; return true;
+                case AmigaRegister.BEAMCON0: value = (uint)_control; return true;
+                default: value = 0; return false;
+            }
+        }
+
         internal void Advance()
         {
             LineStarted = false;

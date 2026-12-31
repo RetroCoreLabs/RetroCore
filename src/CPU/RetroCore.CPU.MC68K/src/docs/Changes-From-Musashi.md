@@ -113,7 +113,8 @@ used for every type unless one of these is on:
 | DIVS.L, $80000000 divided by -1 | Writes $80000000, clears V | Sets V, leaves the registers |
 | DIVU and DIVS, overflow | C stays as it was | C is cleared |
 | MOVE16, unaligned address | Uses the address as it is | Rounds it down to 16 bytes |
-| ABCD, SBCD, NBCD | Own method | Flamewing's method; V is always 0 from the 68020 up |
+| ABCD | Own method | The same steps; V is always 0 from the 68020 up |
+| SBCD, NBCD | Own method | Written from the Programmer's Reference Manual, digit by digit; V is always 0 from the 68020 up |
 
 See [KNOWN-ISSUES.md](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/CPU/RetroCore.CPU.MC68K/KNOWN-ISSUES.md) for the BCD instructions with invalid digits. CALLM and
 RTM are not emulated in either.

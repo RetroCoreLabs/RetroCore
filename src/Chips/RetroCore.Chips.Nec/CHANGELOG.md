@@ -4,6 +4,11 @@ All notable changes to this package will be documented in this file.
 
 ## [Unreleased]
 
+### Added - registers by name (2026-12-31)
+
+- The uPD765's status bytes, the command it is on, its phase and the times it was given are shown by the Chip Inspector and the chip commands. A look at
+  a port no longer wakes the controller.
+
 ### Fixed — the uPD765 floppy controller reads a disk only at the data rate it was recorded at (2026-11-02)
 
 The data-rate registers (DSR at 0x3F6, CCR at 0x3F7, bits 1-0: 00 = 500,

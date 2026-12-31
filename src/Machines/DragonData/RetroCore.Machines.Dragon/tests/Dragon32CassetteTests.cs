@@ -72,6 +72,29 @@ namespace RetroCore.Machines.Dragon.Tests
         }
 
         /// <summary>
+        /// The chip tools ask for the level without a time, so that the tape stays where it is.
+        /// </summary>
+        [Test]
+        public void InputLevel_IsWhatTheLastReadGave_AndDoesNotMoveTheTape()
+        {
+            CasTape tape = new CasTape(CpuHz);
+            tape.LoadFromBytes(new byte[] { 0x55, 0x55, 0x55, 0x55 });
+            tape.StartCasetteMotor(0);
+            bool high = false;
+            bool low = false;
+            for (long cycle = MotorStart; cycle < MotorStart + 2000; cycle += 28)
+            {
+                bool read = tape.ReadBit(cycle);
+                int offset = tape.DataOffset;
+                for (int i = 0; i < 100; i++) Assert.That(tape.InputLevel, Is.EqualTo(read));
+                Assert.That(tape.DataOffset, Is.EqualTo(offset));
+                high |= read;
+                low |= !read;
+            }
+            Assert.That(high && low, Is.True, "the signal went both ways");
+        }
+
+        /// <summary>
         /// Each bit lasts one cycle of its tone in CPU time, 1200 Hz for a 0 and 2400 Hz for a 1, low first, however often or
         /// seldom the program looks.
         /// </summary>

@@ -14,6 +14,13 @@ namespace RetroCore.Machines.Amiga.Ide
     // The IDE port of Gayle, the board chip of the A600 and A1200: the drives, the four registers of the
     // chip and its identity register (amiga-internals, chips/gayle/index.md). The card slot is not here:
     // its registers answer as with no card in it.
+    [Chip(0,
+        Name = "Gayle",
+        Description = "Board chip of the Amiga 600 and 1200: IDE port, card slot control and interrupts",
+        Manufacturer = "Commodore",
+        PartNumber = "Gayle",
+        Year = 1992)]
+    [ChipRegisterMap(typeof(GayleRegister))]
     internal sealed class GayleIdePort : IAmigaIdePort
     {
         // The identity codes.
@@ -101,7 +108,15 @@ namespace RetroCore.Machines.Amiga.Ide
             return value;
         }
 
+        // The number that the identity register tells, one bit with each read. A read of the register moves it on to the
+        // next bit, so a tool takes the number from here.
+        public byte IdentityCode => _identity;
+
         public byte PeekByte(uint address) => Read(address, true);
+
+        // The word of a program's read, looked at. The drive's data word cannot be looked at and reads 0.
+        public ushort Peek16(uint address, bool bigEndian) =>
+            !IsEmpty(address) && IsDrive(address) ? (ushort)(PeekByte(address) * 0x101) : (ushort)(PeekByte(address) << 8);
 
         public void WriteByte(uint address, byte value)
         {

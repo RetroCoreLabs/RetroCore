@@ -13,7 +13,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 
-using RetroIO.Storage.Local.Images;
+using RetroIO.Storage.Formats.Images;
 
 namespace RetroCore.Desktop
 {

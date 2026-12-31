@@ -185,13 +185,29 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             return scenarios;
         }
 
+        /// <summary>
+        /// Z and S of a bit field, 10.31 and 10.32: "bit field = 0 -> Z" and "bit field.leftmost bit -> S".
+        /// </summary>
+        /// <remarks>
+        /// The ND-500 does this for BY, H and W: 001522B and 001533B save Z, then 001550B selects the leftmost bit of the field and 001552B puts it in S.
+        /// </remarks>
+        private static uint FieldFlags(uint field, uint width)
+        {
+            uint flags = field == 0 ? DataStatusSpec.Z : 0;
+            if (((field >> ((int)width - 1)) & 1) != 0)
+            {
+                flags |= DataStatusSpec.S;
+            }
+            return flags;
+        }
+
         private ComprehensiveTestScenario CreateGetbfScenario(InstructionSpec variant, string dataType, uint source, uint startBit, uint width)
         {
             string prefix = dataType.ToUpperInvariant();
             uint masked = EdgeCaseValues.MaskToSize(source, dataType);
             uint fieldMask = (width >= 32) ? 0xFFFFFFFF : ((1u << (int)width) - 1);
             uint result = (masked >> (int)startBit) & fieldMask;
-            uint flags = FlagCalculator.ForResult(result, dataType);
+            uint flags = FieldFlags(result, width);
 
             string assembly = $"{prefix} GETBF I1,${startBit},${width}";
 
@@ -376,13 +392,10 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             uint clearMask = ~(fieldMask << (int)startBit);
             uint result = (maskedDest & clearMask) | ((srcValue & fieldMask) << (int)startBit);
             result = EdgeCaseValues.MaskToSize(result, dataType);
-            // PUTBF: Z/S come from the inserted field placed AT its destination bit offset, evaluated
-            // as a full 32-bit word (bit 31) - NOT the un-shifted field, and NOT at the datatype width.
-            // Matches the real B30 microcode (PUTBF_TAB @003503 ST,SAVA on the positioned field, 32-bit
-            // sign) and the fixed C# SetStatusZS((regValue & mask) << bitNo, DataType.W). Traced: W of
-            // 0xFF @bit24 -> 0xFF000000 -> S=1; BY of 0xA @bit4 -> 0x000000A0 -> S=0. [PUTBF S 2026-07-27]
-            uint positionedField = (srcValue & fieldMask) << (int)startBit;
-            uint flags = FlagCalculator.ForResult(positionedField, "W");
+            // PUTBF: Z and S are those of the field, wherever it is put (manual 10.32, "bit field.leftmost bit -> S";
+            // ND-500 microprogram 001550B to 001552B). The ND-5000 takes S from bit 31 of the field after it is
+            // shifted to its place (PUTBF_TAB, 003503B); this set holds the rule of the manual and the ND-500.
+            uint flags = FieldFlags(srcValue & fieldMask, width);
 
             // PUTBF format: tn PUTBF <operand>,<bit no>,<field size>
             // Source is in Rn (register n), dest is operand, bit no and field size are 2nd/3rd operands

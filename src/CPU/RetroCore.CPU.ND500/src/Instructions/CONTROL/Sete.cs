@@ -65,6 +65,7 @@ namespace RetroCore.CPU.ND500
             // attempt to modify a non-modifiable bit will cause an illegal operand value trap
             // condition." (6.5.6 says such a change "will be ignored"; the instruction pages are
             // followed here, as nd500x does.) The register is left unchanged.
+            cpu.TakeTrapEnableMaskFromDIT();
             uint temmHalf = bitNumber < 32 ? regs.TEMM1 : regs.TEMM2;
             if ((temmHalf & (1U << (int)(bitNumber & 31))) == 0)
             {

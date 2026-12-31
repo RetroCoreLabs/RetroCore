@@ -42,11 +42,11 @@ namespace RetroCore.Chips.Amd
     /// The chip decodes A2..A0 only; <see cref="StartAddress"/> is where the machine puts it.
     /// </remarks>
     // NOTE on chip browser metadata (retrocore-chip-cli-decoration):
-    // No [ChipRegisterMap] on purpose. Almost all of this chip (INIT, the LIU, MUX, MAP
+    // Almost all of this chip (INIT, the LIU, MUX, MAP
     // and DLC registers, 81 bytes in all) sits behind the command register: a byte
     // written to CR picks the register, and each DR access steps to the next byte of
-    // that command. A flat map of the eight bus addresses would name CR/IR and DR but
-    // could not reach any indirect register, and the other six addresses are status
+    // that command. The flat map names CR/IR and DR, and the indirect map the registers
+    // behind them. The other six bus addresses are in no map: they are status
     // registers and channel buffers that are not modelled (a CPU read throws). A raw
     // `chip.read Am79C30A <offset>` peeks IR (offset 0) or the next DR byte (offset 1)
     // without clearing or stepping anything.
@@ -55,7 +55,9 @@ namespace RetroCore.Chips.Amd
         Description = "Digital Subscriber Controller -- ISDN S interface, D-channel controller and audio processor; INIT, MAP and the CR/DR command interface modelled",
         Manufacturer = "AMD",
         PartNumber = "Am79C30A")]
-    public sealed class Am79C30A : ChipBase, IMemoryDevice
+    [ChipRegisterMap(typeof(Am79C30ABusRegister))]
+    [ChipIndirectRegisterMap(typeof(Am79C30ARegister))]
+    public sealed class Am79C30A : ChipBase, IMemoryDevice, IIndirectRegisterFile
     {
         /// <summary>
         /// Reset value of INIT: idle mode, INT pin enabled, MCLK divide by 2, no aborts (page 1-9).
@@ -217,6 +219,53 @@ namespace RetroCore.Chips.Amd
         /// read would fail.
         /// </returns>
         public byte PeekByte(uint address) => ReadImpl(address, peek: true);
+
+        /// <summary>
+        /// Reads a register behind the command register, without a command and without stepping anything.
+        /// </summary>
+        /// <remarks>
+        /// The number is the place of the byte in the chip's list, as in <see cref="Am79C30ARegister"/>.
+        /// </remarks>
+        /// <param name="channel">
+        /// Always 0.
+        /// </param>
+        /// <param name="registerIndex">
+        /// The register number.
+        /// </param>
+        /// <returns>
+        /// The byte the register holds.
+        /// </returns>
+        /// <exception cref="NotSupportedException">
+        /// A status register that is not modelled, or a register whose value after a reset is not known.
+        /// </exception>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            if ((uint)registerIndex >= RegisterCount) return 0;
+            if (IsStatusRegister(registerIndex))
+            {
+                throw new NotSupportedException($"{s_registerNames[registerIndex]} is a status register of a block that is not modelled");
+            }
+            if (!_written[registerIndex])
+            {
+                throw new NotSupportedException($"{s_registerNames[registerIndex]} has not been written since reset, and its reset value is not modelled");
+            }
+            return _registers[registerIndex];
+        }
+
+        /// <summary>
+        /// Reads a register of two bytes; the byte at <paramref name="registerIndex"/> is the low one.
+        /// </summary>
+        /// <param name="channel">
+        /// Always 0.
+        /// </param>
+        /// <param name="registerIndex">
+        /// The register number.
+        /// </param>
+        /// <returns>
+        /// The 16-bit value.
+        /// </returns>
+        public ushort PeekIndirectRegister16(int channel, int registerIndex)
+            => (ushort)(PeekIndirectRegister(channel, registerIndex) | (PeekIndirectRegister(channel, registerIndex + 1) << 8));
 
         /// <summary>
         /// One read path for <see cref="ReadByte"/> and <see cref="PeekByte"/>. A peek skips

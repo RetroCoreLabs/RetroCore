@@ -74,6 +74,11 @@ namespace RetroCore.Chips.MOS.MMU.MOS8722
         /// <summary>Region tag for the relocatable CPU page 1 (stack, $0100-$01FF).</summary>
         public const string RegionPage1 = "PAGE1";
 
+        /// <summary>
+        /// Number of registers in the I/O block.
+        /// </summary>
+        public const int RegisterCount = 12;
+
         // I/O-block register window.
         private const uint IoBlockStart = 0xD500;
         private const uint IoBlockEnd = 0xD5FF;

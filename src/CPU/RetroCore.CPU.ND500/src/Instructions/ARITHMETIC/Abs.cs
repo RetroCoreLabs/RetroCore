@@ -49,7 +49,7 @@ namespace RetroCore.CPU.ND500
             // Read current register value
             ulong value = fi.UsesFloatRegisters
                 ? (fi.DataType == DataType.F ? ReadFloatRegister(fi.TargetRegister) : ReadDoubleRegister(fi.TargetRegister))
-                : ReadIntegerRegister(fi.TargetRegister);
+                : ReadRegisterValue(fi.TargetRegister, fi.DataType, fi.DataWidth);
 
             ulong result = value;
             bool isMinNegative = false;

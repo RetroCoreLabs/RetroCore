@@ -260,5 +260,200 @@ namespace RetroCore.Machines.BBCMicro.Tests
             for (int i = 0; i < fb.Length; i++) if (fb[i] == White) { anyWhite = true; break; }
             Assert.That(anyWhite, Is.True, "the teletext 'A' should render white glyph pixels");
         }
+
+        // ── The cursor, the display signal and the addresses ─────────────────────
+
+        private const uint Black = 0xFF000000;
+        private const int Cells = 10;
+
+        /// <summary>
+        /// A screen of 10 cells by 4 rows, all zeros, drawn in blue, with the cursor in the third cell.
+        /// </summary>
+        /// <param name="linesPerRow">Lines in a character row.</param>
+        private static BBCMicroMachine BlueScreen(int linesPerRow = 8)
+        {
+            BBCMicroMachine m = new BBCMicroMachine();
+            ProgramSmallBitmap(m);
+            Crtc(m, 9, (byte)(linesPerRow - 1));
+            m.Bus.WriteMemory(0xFE20, 0x10);
+            m.Bus.WriteMemory(0xFE21, 0x03);        // logical 0 -> blue
+            m.Bus.WriteMemory(0xFE21, 0xF0);        // logical 15 -> white
+            for (uint addr = 0x3000; addr < 0x3200; addr++)
+            {
+                m.Bus.WriteMemory(addr, 0x00);
+            }
+            Crtc(m, 10, 0);
+            Crtc(m, 11, 7);
+            Crtc(m, 14, 0x06);
+            Crtc(m, 15, 0x02);
+            return m;
+        }
+
+        /// <summary>The colour in the middle of a cell in one line of the last picture.</summary>
+        private static uint At(BBCMicroMachine m, int cell, int line, int linesPerRow = 8)
+        {
+            int x = ((cell * 2) + 1) * BbcVideoOutput.FramebufferWidth / (Cells * 2);
+            int y = ((line * 2) + 1) * BbcVideoOutput.FramebufferHeight / (4 * linesPerRow * 2);
+            return m.Display.GetDisplayBuffer()![(y * BbcVideoOutput.FramebufferWidth) + x];
+        }
+
+        /// <summary>
+        /// Bits 7, 6 and 5 of the ULA's control register switch on the first, the second, and the third and fourth
+        /// cell of the cursor: MODE 0 has $80, MODE 1 $C0, MODE 2 $E0 (Advanced User Guide 19.1.5 and 19.1.6). The
+        /// cursor inverts the colour under it, blue to yellow.
+        /// </summary>
+        [TestCase(0x80, "x...")]
+        [TestCase(0xC0, "xx..")]
+        [TestCase(0xE0, "xxxx")]
+        [TestCase(0x40, ".x..")]
+        [TestCase(0x00, "....")]
+        public void Cursor_ShowsInTheCellsTheControlBitsName(int bits, string expected)
+        {
+            BBCMicroMachine m = BlueScreen();
+            m.Bus.WriteMemory(0xFE20, (byte)(0x10 | bits));
+            m.RenderVideoFrame();
+
+            char[] seen = new char[4];
+            for (int i = 0; i < 4; i++)
+            {
+                seen[i] = At(m, 2 + i, 3) == 0xFFFFFF00 ? 'x' : '.';
+            }
+            Assert.That(new string(seen), Is.EqualTo(expected));
+            Assert.That(At(m, 1, 3), Is.EqualTo(Blue), "the cell before it");
+            Assert.That(At(m, 2, 11), Is.EqualTo(Blue), "the next row");
+        }
+
+        /// <summary>R10 and R11 give the first and the last line of the cursor.</summary>
+        [Test]
+        public void Cursor_CoversTheLinesOfItsRegisters()
+        {
+            BBCMicroMachine m = BlueScreen();
+            m.Bus.WriteMemory(0xFE20, 0x90);
+            Crtc(m, 10, 5);
+            Crtc(m, 11, 6);
+            m.RenderVideoFrame();
+            for (int line = 0; line < 8; line++)
+            {
+                Assert.That(At(m, 2, line) != Blue, Is.EqualTo(line == 5 || line == 6), "line " + line);
+            }
+        }
+
+        /// <summary>Bits 6-7 of R8 delay the cursor by that many cells, and 3 switches it off (HD6845 data sheet).</summary>
+        [TestCase(0x00, 2)]
+        [TestCase(0x40, 3)]
+        [TestCase(0x80, 4)]
+        [TestCase(0xC0, -1)]
+        public void Cursor_IsDelayedByR8(int r8, int expected)
+        {
+            BBCMicroMachine m = BlueScreen();
+            m.Bus.WriteMemory(0xFE20, 0x90);
+            Crtc(m, 8, (byte)r8);
+            m.RenderVideoFrame();
+            int found = -1;
+            for (int cell = 0; cell < Cells; cell++)
+            {
+                if (At(m, cell, 0) != Blue)
+                {
+                    found = cell;
+                }
+            }
+            Assert.That(found, Is.EqualTo(expected));
+        }
+
+        /// <summary>Bits 4-5 of R8 both set hold the display enable signal off.</summary>
+        [Test]
+        public void DisplayOff_IsBlack()
+        {
+            BBCMicroMachine m = BlueScreen();
+            Crtc(m, 8, 0x30);
+            m.RenderVideoFrame();
+            Assert.That(At(m, 5, 5), Is.EqualTo(Black));
+        }
+
+        /// <summary>MODES 3 and 6 have rows of ten lines, the last two of them dark.</summary>
+        [Test]
+        public void TenLineRows_EndWithTwoDarkLines()
+        {
+            BBCMicroMachine m = BlueScreen(10);
+            m.RenderVideoFrame();
+            for (int line = 0; line < 20; line++)
+            {
+                Assert.That(At(m, 5, line, 10), Is.EqualTo(line % 10 < 8 ? Blue : Black), "line " + line);
+            }
+        }
+
+        /// <summary>Refresh address bit 13 selects the MODE 7 memory at $7C00, one byte for a cell.</summary>
+        [Test]
+        public void RefreshAddressBit13_ReadsTheTeletextMemory()
+        {
+            BBCMicroMachine m = BlueScreen();
+            for (uint addr = 0x7C00; addr < 0x7C40; addr++)
+            {
+                m.Bus.WriteMemory(addr, 0x00);
+            }
+            m.Bus.WriteMemory(0x7C03, 0xFF);
+            Crtc(m, 12, 0x28);
+            m.RenderVideoFrame();
+            for (int cell = 0; cell < Cells; cell++)
+            {
+                Assert.That(At(m, cell, 6), Is.EqualTo(cell == 3 ? White : Blue), "cell " + cell);
+            }
+        }
+
+        /// <summary>
+        /// A screen that runs past $7FFF goes on at its start address, which the two latch bits choose: $3000 for
+        /// MODES 0-2, $4000 for MODE 3, $5800 for MODES 4 and 5, $6000 for MODE 6.
+        /// </summary>
+        /// <param name="latch4">Bit 4 of the addressable latch.</param>
+        /// <param name="latch5">Bit 5 of it.</param>
+        /// <param name="start">Where the screen goes on.</param>
+        [TestCase(false, true, 0x3000)]
+        [TestCase(false, false, 0x4000)]
+        [TestCase(true, true, 0x5800)]
+        [TestCase(true, false, 0x6000)]
+        public void PastTheEndOfTheRam_GoesOnAtTheStartOfTheScreen(bool latch4, bool latch5, int start)
+        {
+            BBCMicroMachine m = BlueScreen();
+            m.Bus.WriteMemory(0xFE42, 0x0F);                       // system VIA: PB0-PB3 drive the latch
+            m.Bus.WriteMemory(0xFE40, (byte)(latch4 ? 0x0C : 0x04));
+            m.Bus.WriteMemory(0xFE40, (byte)(latch5 ? 0x0D : 0x05));
+            for (uint addr = 0x7F00; addr < 0x8000; addr++)
+            {
+                m.Bus.WriteMemory(addr, 0x00);
+            }
+            for (uint addr = 0; addr < 0x100; addr++)
+            {
+                m.Bus.WriteMemory((uint)start + addr, 0x00);
+            }
+            m.Bus.WriteMemory((uint)start, 0xFF);                  // its first line
+            Crtc(m, 12, 0x0F);
+            Crtc(m, 13, 0xFC);                                     // four cells before the end
+            m.RenderVideoFrame();
+            for (int cell = 0; cell < Cells; cell++)
+            {
+                Assert.That(At(m, cell, 0), Is.EqualTo(cell == 4 ? White : Blue), "cell " + cell);
+            }
+        }
+
+        /// <summary>
+        /// With interlaced sync and video (R8 bits 0-1 = 3) a field shows only the even or only the odd lines of
+        /// the characters.
+        /// </summary>
+        [Test]
+        public void InterlacedVideo_ShowsEveryOtherLineOfTheCharacter()
+        {
+            BBCMicroMachine m = BlueScreen();
+            for (uint addr = 0x3000; addr < 0x3200; addr += 2)
+            {
+                m.Bus.WriteMemory(addr, 0xFF);      // even lines white
+            }
+            Crtc(m, 8, 3);
+            m.RenderVideoFrame();
+            uint seen = At(m, 5, 0);
+            for (int line = 1; line < 16; line++)
+            {
+                Assert.That(At(m, 5, line), Is.EqualTo(seen), "line " + line);
+            }
+        }
     }
 }

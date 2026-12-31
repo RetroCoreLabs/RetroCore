@@ -11,9 +11,9 @@ using System.Globalization;
 using System.IO;
 using RetroCore.Abstractions.Storage;
 using RetroIO.Storage.Core;
-using RetroIO.Storage.Local.Drivers;
-using RetroIO.Storage.Local.Images;
-using RetroIO.Storage.Local.MBR.Structures;
+using RetroIO.Storage.Formats.Drivers;
+using RetroIO.Storage.Formats.Images;
+using RetroIO.Storage.Formats.MBR.Structures;
 using RetroIO.Storage.Ndfs.Drivers;
 
 namespace RetroCore.Media.DiskFiles
@@ -24,7 +24,7 @@ namespace RetroCore.Media.DiskFiles
     /// write, overwrite and delete files, make folders.
     /// </summary>
     /// <remarks>
-    /// <para>The FAT12/FAT16/FAT32 code is RetroIO's (<c>RetroIO.Storage.Local</c>, the
+    /// <para>The FAT12/FAT16/FAT32 code is RetroIO's (<c>RetroIO.Storage.Formats</c>, the
     /// <c>PcFloppyDriver</c> that RetroCommander also uses): it keeps every FAT copy the same,
     /// takes 8.3 names, and refuses a file that does not fit before the disk changes. This class
     /// adds what the RetroCore hosts and tests need around it: picking the partition, refusing a

@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Machines.Base;
 using RetroCore.Machines.Base.Expansion;
 
@@ -41,7 +42,13 @@ namespace RetroCore.Devices.CommodoreExpansion
     /// <c>$D000-$DFFF</c> with the I/O chips banked in moves the chips' registers, and with
     /// them banked out the RAM.
     /// </remarks>
-    public sealed class CommodoreReu : CommodoreExpansionRam
+    [Chip(0,
+        Name = "Commodore RAM Expansion Unit",
+        Description = "RAM of 128 to 512 KB behind a transfer controller at $DF00-$DF0A",
+        Manufacturer = "Commodore",
+        PartNumber = "1700/1764/1750")]
+    [ChipIndirectRegisterMap(typeof(CommodoreReuRegister))]
+    public sealed class CommodoreReu : CommodoreExpansionRam, IIndirectRegisterFile
     {
         // ── Fields ──
 
@@ -259,6 +266,16 @@ namespace RetroCore.Devices.CommodoreExpansion
                 default: return CommodoreExpansionIo.OpenBus;
             }
         }
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => PeekIo(RegisterBase + (uint)registerIndex);
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The unit has the low byte at the lower address.
+        /// </remarks>
+        public ushort PeekIndirectRegister16(int channel, int registerIndex)
+            => (ushort)(PeekIo(RegisterBase + (uint)registerIndex) | (PeekIo(RegisterBase + (uint)registerIndex + 1) << 8));
 
         /// <inheritdoc/>
         /// <remarks>

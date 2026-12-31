@@ -83,7 +83,9 @@ namespace RetroCore.Machines.Coco.Tests
 
             // Peeking $FF92 must NOT acknowledge — the IRQ stays asserted.
             byte peeked = facet.PeekByte(0xFF92);
-            Assert.That(peeked, Is.EqualTo((byte)0x00), "peek of the ack register returns 0, not the latch");
+            Assert.That(peeked, Is.EqualTo((byte)GimeInterruptSource.Timer), "peek shows the source that has fired");
+            Assert.That(((IIndirectRegisterFile)facet).PeekIndirectRegister(0, (int)GimeWrittenRegister.IrqEnable),
+                Is.EqualTo((byte)GimeInterruptSource.Timer), "the sources allowed are shown on their own");
             Assert.That(gime.IrqAsserted, Is.True, "peek must not clear the IRQ");
 
             // A live read acknowledges.

@@ -5,6 +5,8 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System.Collections.Generic;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Controllers;
 using RetroCore.Chips.Base;
 using RetroCore.Machines.Base.Cassette;
@@ -30,7 +32,13 @@ namespace RetroCore.Machines.AppleII
     ///   <item><description><c>$C080..$C08F</c> drive the Language Card. Bits of the low nibble select bank (1/2), read source (ROM/LC-RAM), and — via a two-read latch — whether writes into <c>$D000..$FFFF</c> land in LC-RAM.</description></item>
     /// </list>
     /// </summary>
-    public sealed class AppleIISoftSwitches : RetroCore.Abstractions.Chips.IMemoryDevice
+    [Chip(0,
+        Name = "Apple II soft switches",
+        Description = "Switches of the display, the memory and the game connector at $C000-$C08F",
+        Manufacturer = "Apple Computer")]
+    [ChipRegisterMap(typeof(AppleIISoftSwitch))]
+    [ChipIndirectRegisterMap(typeof(AppleIISwitchStateRegister))]
+    public sealed class AppleIISoftSwitches : RetroCore.Abstractions.Chips.IMemoryDevice, IIndirectRegisterFile, IChipHost
     {
         private ushort _memoryType;
 
@@ -87,6 +95,58 @@ namespace RetroCore.Machines.AppleII
             bool reports = (reg >= 0x11 && reg <= 0x1F) || (reg >= 0x60 && reg <= 0x6F);
             return reports ? Read(address) : ByteOnTheBus();
         }
+
+        /// <summary>
+        /// Gives the state of a group of switches, one bit for each. No program sees these four bytes: they are the
+        /// switches themselves.
+        /// </summary>
+        /// <param name="channel">
+        /// Not used, there is one set.
+        /// </param>
+        /// <param name="registerIndex">
+        /// An <see cref="AppleIISwitchStateRegister"/>.
+        /// </param>
+        /// <returns>
+        /// The switches that are on.
+        /// </returns>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            switch ((AppleIISwitchStateRegister)registerIndex)
+            {
+                case AppleIISwitchStateRegister.Display:
+                    return (byte)((_textMode ? AppleIIDisplaySwitchBits.Text : 0)
+                        | (_mixedMode ? AppleIIDisplaySwitchBits.Mixed : 0)
+                        | (_page2 ? AppleIIDisplaySwitchBits.Page2 : 0)
+                        | (_hiRes ? AppleIIDisplaySwitchBits.HighResolution : 0)
+                        | (_col80 ? AppleIIDisplaySwitchBits.Columns80 : 0)
+                        | (_altCharSet ? AppleIIDisplaySwitchBits.AlternateCharacters : 0)
+                        | (_dhires ? AppleIIDisplaySwitchBits.DoubleHighResolution : 0));
+                case AppleIISwitchStateRegister.Memory:
+                    return (byte)((_store80 ? AppleIIMemorySwitchBits.Store80 : 0)
+                        | (_auxRead ? AppleIIMemorySwitchBits.RamRead : 0)
+                        | (_auxWrite ? AppleIIMemorySwitchBits.RamWrite : 0)
+                        | (_altZp ? AppleIIMemorySwitchBits.AlternateZeroPage : 0)
+                        | (_intCxRom ? AppleIIMemorySwitchBits.InternalRom : 0)
+                        | (_slotC3Rom ? AppleIIMemorySwitchBits.Slot3Rom : 0));
+                case AppleIISwitchStateRegister.BankSelect:
+                    return (byte)((_lcBank2 ? AppleIIBankSwitchBits.Bank2 : 0)
+                        | (_lcReadRam ? AppleIIBankSwitchBits.ReadRam : 0)
+                        | (_lcWriteRam ? AppleIIBankSwitchBits.WriteRam : 0)
+                        | (_lcPreWriteCount != 0 ? AppleIIBankSwitchBits.FirstReadDone : 0));
+                case AppleIISwitchStateRegister.Outputs:
+                    return (byte)((_an0 ? AppleIIOutputSwitchBits.Annunciator0 : 0)
+                        | (_an2 ? AppleIIOutputSwitchBits.Annunciator2 : 0)
+                        | (_an3 ? AppleIIOutputSwitchBits.Annunciator3 : 0)
+                        | (_iouDis ? AppleIIOutputSwitchBits.IouDisable : 0));
+                default:
+                    return 0;
+            }
+        }
+
+        /// <summary>
+        /// The chips on the cards in the slots: the bus of the machine knows the slots only through these addresses.
+        /// </summary>
+        public IReadOnlyList<object> ChipsOnBoard => SlotManager != null ? SlotManager.ChipsOnCards() : System.Array.Empty<object>();
 
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value) => Write(address, value);

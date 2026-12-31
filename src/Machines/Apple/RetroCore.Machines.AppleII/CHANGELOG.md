@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added - registers by name (2026-12-31)
+
+- The soft switches, the keyboard and the cards in the slots (Disk II, Super Serial, Videoterm, SCSI) are shown by the Chip
+  Inspector and the chip commands, with the chips on the cards. A look works no switch.
+
 ### Added
 
 - Break points through one debugger connection on the 6502 and on the Z80 of the SoftCard: `z80/0x0100`, or

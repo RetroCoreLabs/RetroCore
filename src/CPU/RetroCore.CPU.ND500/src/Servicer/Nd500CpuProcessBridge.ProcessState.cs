@@ -178,7 +178,8 @@ namespace RetroCore.CPU.ND500.Servicer
             // from one process into the next: InvokeTrapHandler zeroes OTE, and a process parked
             // inside its handler left OTE = 0 for whoever ran next. A process seen for the first
             // time has no snapshot and keeps the live values, which is what always happened.
-            if (fromX5Cpu >= 0)
+            // (On the ND-500 they are in the process block and travel with it: CpuND500.ProcessTrapWords.cs.)
+            if (fromX5Cpu >= 0 && !cpu.TrapEnablesAreInProcessBlock)
             {
                 uint[] te = _trapEnablesByProcess[fromX5Cpu + 1];
                 if (te == null)
@@ -188,7 +189,7 @@ namespace RetroCore.CPU.ND500.Servicer
                 te[4] = cpu.regs.MTE1; te[5] = cpu.regs.MTE2;
                 te[6] = cpu.regs.TEMM1; te[7] = cpu.regs.TEMM2;
             }
-            if (!saveOnly)
+            if (!saveOnly && !cpu.TrapEnablesAreInProcessBlock)
             {
                 uint[] te = toX5Cpu >= 0 ? _trapEnablesByProcess[toX5Cpu + 1] : null;
                 if (te != null)

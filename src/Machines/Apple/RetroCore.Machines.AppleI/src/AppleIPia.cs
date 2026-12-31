@@ -36,6 +36,7 @@ namespace RetroCore.Machines.AppleI
           Manufacturer = "MOS Technology",
           Year = 1976,
           Description = "Peripheral Interface Adapter — keyboard + display halves at $D010-$D013, decoded only on bits 0..1 so aliases through the entire $D000-$DFFF page.")]
+    [ChipRegisterMap(typeof(AppleIPiaRegister), BaseOffset = 0x10)]
     public sealed class AppleIPia : IMemoryDevice
     {
         private const uint WindowStart = 0xD000;

@@ -481,7 +481,13 @@ namespace RetroCore.Buses.NDBus
     /// Implementation is based on the document "ND-12.055.1 EN Ethernet II Controller.pdf"
     /// https://www.ndwiki.org/wiki/3094
 
-    public partial class NDBusEthernetII : NDBusDeviceBase, IDisposable
+    [Chip(0,
+        Name = "ND-ETHERNET-II",
+        Description = "Ethernet II controller",
+        Manufacturer = "Norsk Data",
+        PartNumber = "3094")]
+    [ChipRegisterMap(typeof(NDBusEthernetIIRegister), RegisterWidthBytes = 2)]
+    public partial class NDBusEthernetII : NDBusDeviceBase, IDisposable, IChipHost
     {
         private bool _disposed;
         RAM _deviceRam;
@@ -618,6 +624,11 @@ namespace RetroCore.Buses.NDBus
         /// capture without reaching through the internal memory map.
         /// </summary>
         public Am7990Lance Lance => memoryMap.Lance;
+
+        /// <summary>
+        /// The chips on the bus of the card's 68000: the card's registers, the MFP and the LANCE.
+        /// </summary>
+        public IReadOnlyList<object> ChipsOnBoard => new object[] { memoryMap.CardRegisters, memoryMap.MFP, memoryMap.Lance };
 
         /// <summary>
         /// Internal access to CPU for testing
@@ -1574,7 +1585,25 @@ namespace RetroCore.Buses.NDBus
 
 
 
-        override public ushort Read(int address)
+        /// <inheritdoc/>
+        public override ushort Read(int address) => ReadRegister(address, peek: false);
+
+        /// <inheritdoc/>
+        public override ushort Peek(int address) => ReadRegister(address, peek: true);
+
+        /// <summary>
+        /// The one place where a register number is turned into a word, for a read and for a look.
+        /// </summary>
+        /// <param name="address">
+        /// The register number.
+        /// </param>
+        /// <param name="peek">
+        /// True for a look: nothing in the card changes and nothing is logged.
+        /// </param>
+        /// <returns>
+        /// The word.
+        /// </returns>
+        private ushort ReadRegister(int address, bool peek)
         {
             Register r = (Register)address;
             ushort value = 0;
@@ -1623,7 +1652,7 @@ namespace RetroCore.Buses.NDBus
                     // register hundreds of times (the 142x $1001 burst), so log a decoded line
                     // ONLY when the value actually changes. This surfaces STATUS bit 2 (INT12)
                     // transitions - the "server ready" edge - without flooding.
-                    if (value != _lastStatusLogged && (int)Logger.LogLevel.Device >= (int)Logger.GetLogLevel())
+                    if (!peek && value != _lastStatusLogged && (int)Logger.LogLevel.Device >= (int)Logger.GetLogLevel())
                     {
                         Logger.Log($"[ETH-STATUS] {EthDecode.DescribeStatus(value)}", Logger.LogLevel.Device);
                         _lastStatusLogged = value;
@@ -1633,7 +1662,7 @@ namespace RetroCore.Buses.NDBus
                     // polls; a bit2=1 read is never coalesced. Shows whether the PIOCM driver
                     // ever reads STATUS while bit 2 is set (it does NOT during the start gate -
                     // that gate is the PRKEY cell, not STATUS bit 2).
-                    if ((int)Logger.LogLevel.Device >= (int)Logger.GetLogLevel())
+                    if (!peek && (int)Logger.LogLevel.Device >= (int)Logger.GetLogLevel())
                     {
                         if ((value & (1 << 2)) != 0)
                         {
@@ -1662,15 +1691,15 @@ namespace RetroCore.Buses.NDBus
                     if ((value & 1 << 6) != 0) statusDescription += "[Memory is 512Kbytes] ";
                     if ((value & 1 << 8) != 0) statusDescription += $"[Bank number {memoryBank}] ";
 
-                    Log($"Load ReadStatus = {statusDescription}");
+                    if (!peek) Log($"Load ReadStatus = {statusDescription}");
 #endif
 
                     break;
             }
 #if DEBUG_DETAIL
-            Log($"Read from {r} value {Numeric.Num2Str(value)}");
+            if (!peek) Log($"Read from {r} value {Numeric.Num2Str(value)}");
 #endif
-            _trace?.Nd("IOX_R", $"reg={address:x} val={value:x}");
+            if (!peek) _trace?.Nd("IOX_R", $"reg={address:x} val={value:x}");
             return value;
 
         }

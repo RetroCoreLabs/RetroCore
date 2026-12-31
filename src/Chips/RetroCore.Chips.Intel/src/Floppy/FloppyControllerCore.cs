@@ -276,6 +276,36 @@ namespace RetroCore.Chips.Intel.Floppy
         /// </summary>
         public byte DataRateSelect => _dsr;
 
+        /// <summary>
+        /// A register inside the controller that no port gives back, for the chip tools. Changes nothing.
+        /// </summary>
+        /// <param name="index">
+        /// The number of the register: <see cref="Intel82072InternalRegister"/> and
+        /// <see cref="Intel82077AAInternalRegister"/> have the same numbers.
+        /// </param>
+        /// <returns>
+        /// The byte.
+        /// </returns>
+        protected byte PeekInternalRegister(int index)
+        {
+            switch ((Intel82072InternalRegister)index)
+            {
+                case Intel82072InternalRegister.DataRateSelect: return _dsr;
+                case Intel82072InternalRegister.StepRateHeadUnload: return _srtHut;
+                case Intel82072InternalRegister.HeadLoadNonDma: return _hltNd;
+                case Intel82072InternalRegister.Configure1: return ConfigureByte1;
+                case Intel82072InternalRegister.Configure2: return ConfigureByte2;
+                case Intel82072InternalRegister.Precompensation: return Pretrk;
+                case Intel82072InternalRegister.PresentCylinder0: return _pcn[0];
+                case Intel82072InternalRegister.PresentCylinder1: return _pcn[1];
+                case Intel82072InternalRegister.PresentCylinder2: return _pcn[2];
+                case Intel82072InternalRegister.PresentCylinder3: return _pcn[3];
+                case Intel82072InternalRegister.InterruptLine: return _output ? (byte)1 : (byte)0;
+                case Intel82072InternalRegister.WaitingInterrupts: return (byte)_pendingCount;
+                default: return 0;
+            }
+        }
+
         /// <inheritdoc/>
         public uint StartAddress => _startAddress;
 

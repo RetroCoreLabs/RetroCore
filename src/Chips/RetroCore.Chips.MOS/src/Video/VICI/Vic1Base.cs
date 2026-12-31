@@ -99,7 +99,7 @@ namespace RetroCore.Chips.MOS.Video.VICI
         /// <param name="refreshRate">Nominal refresh rate in Hz.</param>
         /// <param name="name">Diagnostic name.</param>
         protected Vic1Base(uint startAddress, int totalLines, int cyclesPerLine, float chipClock, double refreshRate, string name)
-            : base(startAddress, (uint)Vic1Register.NUM_REGS, name)
+            : base(startAddress, Vic1Registers.Count, name)
         {
             TotalLines = totalLines;
             CyclesPerLine = cyclesPerLine;

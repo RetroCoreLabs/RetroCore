@@ -6,7 +6,9 @@
 //
 
 using System;
+using System.Collections.Generic;
 using System.IO;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Buses.SCSI;
@@ -39,7 +41,12 @@ namespace RetroCore.Machines.AppleII
     ///   <item><description><c>$C08E</c>: bit 7 is the DRQ line of the 5380.</description></item>
     /// </list>
     /// </remarks>
-    public sealed class AppleIIScsiCard : IAppleIICard
+    [Chip(0,
+        Name = "Apple II SCSI Card",
+        Description = "Bank select, switches and pseudo-DMA of the card; its 5380 is a chip of its own",
+        Manufacturer = "Apple Computer")]
+    [ChipIndirectRegisterMap(typeof(AppleIIScsiCardRegister))]
+    public sealed class AppleIIScsiCard : IAppleIICard, IChip, IIndirectRegisterFile, IChipHost
     {
         /// <summary>The size of the ROM, 341-0437-A.</summary>
         public const int RomSize = 0x4000;
@@ -98,6 +105,12 @@ namespace RetroCore.Machines.AppleII
         /// <inheritdoc/>
         public string Name => "Apple II SCSI Card";
 
+        /// <summary>What kind of chip this is.</summary>
+        public string ChipType => "Apple II SCSI Card";
+
+        /// <summary>Gets or sets whether the card is in use.</summary>
+        public bool IsEnabled { get; set; } = true;
+
         /// <inheritdoc/>
         public byte[]? SlotRom { get; }
 
@@ -154,6 +167,19 @@ namespace RetroCore.Machines.AppleII
             if (reg < NCR5380SCSI.Window) return _chip.ReadRegister(reg, peek: true);
             return reg == RegPseudoDma ? (byte)0 : ReadOwn(reg, 0);
         }
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            // The register that holds the banks cannot be read by a program.
+            if (registerIndex == RegBanks) return (byte)(((_ramBank / BankSize) << 4) | (_romBank / BankSize));
+            return registerIndex >= NCR5380SCSI.Window && registerIndex <= 0x0F ? PeekIo((byte)registerIndex) : (byte)0;
+        }
+
+        /// <summary>
+        /// The 5380 of the card.
+        /// </summary>
+        public IReadOnlyList<object> ChipsOnBoard => new object[] { _chip };
 
         private byte ReadOwn(byte reg, byte openBus) => reg switch
         {

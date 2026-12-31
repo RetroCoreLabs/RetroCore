@@ -10,6 +10,8 @@
 // The licence text is in THIRD-PARTY-NOTICES.txt of this package.
 //
 
+using System.Numerics;
+
 namespace RetroCore.Chips.MOS.Video.VICII
 {
     /// <summary>
@@ -73,24 +75,25 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// </summary>
         public byte[] outp = new byte[8];
 
-        // One bit per sprite in all of these. "Waiting": the display is on and the sprite starts
-        // when the beam reaches its X. "Running": it has started and still has dots left.
-        // "Held": its data is being read, so it neither starts nor shifts.
-        private byte _waiting, _running, _held;
-
-        // The X-expansion flip-flops (shift when set) and the first-dot-of-a-pair flip-flops.
-        private byte _shiftNow, _pairStart;
-
         // Registers as the dots see them; a write reaches them in the middle of a cycle.
         private byte _expandX, _multicolour, _behind;
-
-        // The sprite (one bit) that is held at the next dot because its data is read then.
-        private byte _heldNext;
 
         // The X position as the comparator sees it, one cycle after the register.
         private readonly byte[] _startCell = new byte[8];
         private readonly byte[] _startDot = new byte[8];
         private bool _positionsChanged;
+
+        // The sequencers, one bit for each sprite.
+        private int _waiting;      // starts when the beam reaches its X
+        private int _running;      // has started and has dots left
+        private int _held;         // stands still around the accesses for its data
+        private int _secondHalf;   // X-expanded, and at the second half of a wide dot
+        private int _secondDot;    // the next dot is the second one of a pair
+        private int _wasSecondDot; // the same for the dot it shows now
+
+        // The places on the scale of h_first where a waiting sprite starts, one bit for each. X has 9 bits,
+        // so there are 77 of them.
+        private ulong _startsLow, _startsHigh;
 
         /// <summary>
         /// Per-sprite colours: [sprite, slot] where slot 0 unused, 1 = multicolour
@@ -127,15 +130,15 @@ namespace RetroCore.Chips.MOS.Video.VICII
                 }
             }
             _dmaBits = 0;
-            _waiting = 0;
-            _running = 0;
-            _held = 0;
-            _shiftNow = 0;
-            _pairStart = 0;
             _expandX = 0;
             _multicolour = 0;
             _behind = 0;
-            _heldNext = 0;
+            _waiting = 0;
+            _running = 0;
+            _held = 0;
+            _secondHalf = 0;
+            _secondDot = 0;
+            _wasSecondDot = 0;
             _positionsChanged = true;
         }
 
@@ -297,94 +300,176 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <returns>The front sprite's colour (alpha = sprites with a dot).</returns>
         public uint Decode(int cell, int dot, int pointerSprite, int dataSprite, bool displayCheck, VicRegisters reg)
         {
-            // The dots at which data and registers arrive are not in "vic-ii.txt". They are the
-            // ones the reference pictures of the sprite tests ask for.
             switch (dot)
             {
-                case 2:
-                    if (pointerSprite >= 0)
-                    {
-                        _heldNext = (byte)(1 << pointerSprite);
-                    }
+                case TakeOffDot:
                     if (dataSprite >= 0)
                     {
-                        _running &= (byte)~(1 << dataSprite);
+                        _running &= ~(1 << dataSprite);
+                        outp[dataSprite] = 0;
                     }
                     break;
-                case 3:
-                    _heldNext = 0;
+                case HoldDot:
                     if (pointerSprite >= 0)
                     {
-                        _held |= (byte)(1 << pointerSprite);
+                        _held |= 1 << pointerSprite;
                     }
                     break;
-                case 4:
-                    if (displayCheck)
-                    {
-                        _waiting = Bits(disp_enabled);
-                    }
+                case LoadDot:
                     if (dataSprite >= 0)
                     {
                         shift[dataSprite] = data[dataSprite];
                     }
+                    if (displayCheck)
+                    {
+                        _waiting = Bits(disp_enabled);
+                        FindStarts();
+                    }
                     break;
-                case 6:
-                    FollowPriority(reg);
+                case RegisterDot:
+                    _behind = reg[VReg.SPBGPR_mdp];
+                    _expandX = reg[VReg.XXPAND_mxe];
                     if (IsLaterChip)
                     {
-                        FollowMulticolourLaterChip(reg);
+                        FollowColourModeLaterChip(reg[VReg.SPMC_mmc]);
                     }
                     break;
-                case 7:
-                    if (!IsLaterChip)
-                    {
-                        FollowMulticolour(reg);
-                    }
+                case LetGoDot:
                     if (dataSprite >= 0)
                     {
-                        _held &= (byte)~(1 << dataSprite);
+                        _held &= ~(1 << dataSprite);
+                    }
+                    if (!IsLaterChip)
+                    {
+                        FollowColourMode(reg[VReg.SPMC_mmc]);
                     }
                     break;
             }
 
-            int ready = _waiting & ~_running & ~_held;
-            for (int i = 0; ready != 0; i++, ready >>= 1)
+            if (StartsIn(cell))
             {
-                if ((ready & 1) != 0 && _startCell[i] == cell && _startDot[i] == dot)
+                StartSprites(cell, dot);
+            }
+            if (_running == 0)
+            {
+                return 0;
+            }
+            bool lastBeforeHold = IsLaterChip && pointerSprite >= 0 && dot == HoldDot - 1;
+            for (int left = _running & ~_held; left != 0; left &= left - 1)
+            {
+                int sprite = BitOperations.TrailingZeroCount(left);
+                MoveOn(sprite, lastBeforeHold && sprite == pointerSprite);
+            }
+            return Combine(reg);
+        }
+
+        // The dots of a cycle at which something reaches the sequencers.
+        private const int TakeOffDot = 2;
+        private const int HoldDot = 3;
+        private const int LoadDot = 4;
+        private const int RegisterDot = 6;
+        private const int LetGoDot = 7;
+
+        // Starts the waiting sprites whose X is where the beam is ("vic-ii.txt" 3.8.1 rule 6).
+        private void StartSprites(int cell, int dot)
+        {
+            for (int left = _waiting & ~_running & ~_held; left != 0; left &= left - 1)
+            {
+                int sprite = BitOperations.TrailingZeroCount(left);
+                if (_startCell[sprite] == cell && _startDot[sprite] == dot && shift[sprite] != 0)
                 {
-                    byte bit = (byte)(1 << i);
+                    int bit = left & -left;
                     _running |= bit;
-                    _shiftNow |= bit;
-                    _pairStart |= bit;
+                    _secondHalf &= ~bit;
+                    _secondDot &= ~bit;
+                    outp[sprite] = 0;
                 }
             }
-
-            return _running == 0 ? 0 : ShiftRunning(reg);
         }
 
-        private void FollowPriority(VicRegisters reg)
+        // One dot of one sprite: its shift register moves on, at every second dot only when it is X-expanded.
+        private void MoveOn(int sprite, bool lastBeforeHold)
         {
-            _behind = reg[VReg.SPBGPR_mdp];
-            _expandX = reg[VReg.XXPAND_mxe];
+            int bit = 1 << sprite;
+            if ((_secondHalf & bit) != 0)
+            {
+                _secondHalf &= ~bit;
+                return;
+            }
+            _secondHalf |= _expandX & bit;
+
+            uint bits = shift[sprite];
+            bool second = (_secondDot & bit) != 0;
+            if (bits == 0 && !second)
+            {
+                _running &= ~bit;    // all dots are out
+                outp[sprite] = 0;
+                return;
+            }
+            shift[sprite] = (bits << 1) & 0x00FFFFFF;
+            if (second)
+            {
+                // The pair is shown to its end, also when the sprite has left the multicolour mode since.
+                _secondDot &= ~bit;
+                _wasSecondDot |= bit;
+                return;
+            }
+            // A pair gives both bits at its first dot; a dot of its own counts as the first bit of a pair
+            // ("vic-ii.txt" 3.8.2: "1" is the colour of "10").
+            bool pairs = (_multicolour & bit) != 0;
+            outp[sprite] = (byte)((bits >> 22) & (pairs && !lastBeforeHold ? 3u : 2u));
+            _wasSecondDot &= ~bit;
+            _secondDot |= pairs ? bit : 0;
         }
 
-        // A sprite that changes its colour mode takes its next dot as the second of a pair.
-        private void FollowMulticolour(VicRegisters reg)
+        // Puts the sprites' dots on top of each other and notes where two of them meet.
+        private uint Combine(VicRegisters reg)
         {
-            byte multicolour = reg[VReg.SPMC_mmc];
-            _pairStart &= (byte)~(multicolour ^ _multicolour);
-            _multicolour = multicolour;
+            int present = 0;
+            uint front = 0;
+            for (int left = _running; left != 0; left &= left - 1)
+            {
+                int sprite = BitOperations.TrailingZeroCount(left);
+                int value = outp[sprite];
+                if (value != 0)
+                {
+                    if (present == 0)
+                    {
+                        front = colors[sprite, value];
+                    }
+                    present |= left & -left;
+                }
+            }
+            if ((present & (present - 1)) != 0)
+            {
+                if (reg[VReg.SPSPCL_mcm] == 0)
+                {
+                    // Only the first collision after the register was read gives an interrupt.
+                    reg[VReg.VICIRQ_int_latch] |= VicConstants.INT_IMMC;
+                }
+                reg[VReg.SPSPCL_mcm] |= (byte)present;
+            }
+            return front | ((uint)present << 24);
         }
 
-        // The 8565 sees the change one dot earlier. The flip-flop of the pairs goes on as it was, but a sprite
-        // that does not shift at this dot (X-expanded, second half of a dot) takes the change as if it came
-        // before that dot. Read off the 8565 pictures of the spritesplit programs of the C64 test collection.
-        private void FollowMulticolourLaterChip(VicRegisters reg)
+        // The colour mode of the 6569: when it goes on, the next dot of the sprite counts as the second one of a
+        // pair; when it goes off, a pair that has begun is cut short. Read off the spritesplit programs of the
+        // C64 test collection.
+        private void FollowColourMode(byte value)
         {
-            byte multicolour = reg[VReg.SPMC_mmc];
-            int changed = (multicolour ^ _multicolour) & ~_shiftNow;
-            _pairStart = (byte)((_pairStart & ~(changed & multicolour)) | (changed & ~multicolour));
-            _multicolour = multicolour;
+            int changed = value ^ _multicolour;
+            _secondDot = (_secondDot & ~changed) | (value & changed);
+            _multicolour = value;
+        }
+
+        // The colour mode of the 8565: which dot of a pair comes next stays as it was. For a sprite in the
+        // second half of a wide dot the change counts from the start of that dot, so that it is the first one of
+        // a pair now, or no longer. Read off the same programs.
+        private void FollowColourModeLaterChip(byte value)
+        {
+            int inWideDot = (value ^ _multicolour) & _secondHalf & ~_wasSecondDot;
+            _secondDot = (_secondDot & ~inWideDot) | (value & inWideDot);
+            _multicolour = value;
         }
 
         /// <summary>
@@ -395,18 +480,31 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <returns>False when <see cref="SkipCell"/> can take the place of 8 dots.</returns>
         public bool ShowsIn(int cell)
         {
-            if (_running != 0)
+            return _running != 0 || StartsIn(cell);
+        }
+
+        private bool StartsIn(int cell)
+        {
+            return (((cell < 64 ? _startsLow : _startsHigh) >> (cell & 63)) & 1) != 0;
+        }
+
+        // Notes the places where the waiting sprites start.
+        private void FindStarts()
+        {
+            _startsLow = 0;
+            _startsHigh = 0;
+            for (int left = _waiting; left != 0; left &= left - 1)
             {
-                return true;
-            }
-            for (int i = 0, waiting = _waiting; waiting != 0; i++, waiting >>= 1)
-            {
-                if ((waiting & 1) != 0 && _startCell[i] == cell)
+                int cell = _startCell[BitOperations.TrailingZeroCount(left)];
+                if (cell < 64)
                 {
-                    return true;
+                    _startsLow |= 1UL << cell;
+                }
+                else
+                {
+                    _startsHigh |= 1UL << (cell & 63);
                 }
             }
-            return false;
         }
 
         /// <summary>
@@ -415,92 +513,9 @@ namespace RetroCore.Chips.MOS.Video.VICII
         /// <param name="reg">Register file.</param>
         public void SkipCell(VicRegisters reg)
         {
-            FollowPriority(reg);
-            if (IsLaterChip)
-            {
-                FollowMulticolourLaterChip(reg);
-            }
-            else
-            {
-                FollowMulticolour(reg);
-            }
-        }
-
-        private uint ShiftRunning(VicRegisters reg)
-        {
-            uint colour = 0;
-            int showing = 0;
-            for (int i = 0; i < 8; i++)
-            {
-                byte bit = (byte)(1 << i);
-                if ((_running & bit) == 0)
-                {
-                    continue;
-                }
-                if (shift[i] == 0 && outp[i] == 0)
-                {
-                    _running &= (byte)~bit;   // nothing left to show
-                    continue;
-                }
-                if ((_held & bit) == 0)
-                {
-                    ShiftOne(i, bit);
-                }
-                if (outp[i] != 0)
-                {
-                    if (showing == 0)
-                    {
-                        colour = colors[i, outp[i]];   // the lowest number is in front
-                    }
-                    showing |= bit;
-                }
-            }
-
-            if ((showing & (showing - 1)) != 0)
-            {
-                if (reg[VReg.SPSPCL_mcm] == 0)
-                {
-                    // Only the first collision after the register was read gives an interrupt.
-                    reg[VReg.VICIRQ_int_latch] |= VicConstants.INT_IMMC;
-                }
-                reg[VReg.SPSPCL_mcm] |= (byte)showing;
-            }
-            return colour | ((uint)showing << 24);
-        }
-
-        private void ShiftOne(int i, byte bit)
-        {
-            if ((_shiftNow & bit) != 0)
-            {
-                if ((_multicolour & bit) == 0)
-                {
-                    // In the 8565 a pair that has begun is shown to its end.
-                    if (!IsLaterChip || (_pairStart & bit) != 0)
-                    {
-                        outp[i] = (byte)((shift[i] >> 22) & 2);
-                    }
-                    _pairStart |= bit;
-                }
-                else
-                {
-                    if ((_pairStart & bit) != 0)
-                    {
-                        // The 8565 loses the second bit of a pair that begins in the last dot before the
-                        // sprite is held (the spritefetchbug program and its picture of a C64C).
-                        outp[i] = (byte)((shift[i] >> 22) & (IsLaterChip && (_heldNext & bit) != 0 ? 2 : 3));
-                    }
-                    _pairStart ^= bit;
-                }
-                shift[i] = (shift[i] << 1) & 0x00FFFFFF;
-            }
-            if ((_expandX & bit) != 0)
-            {
-                _shiftNow ^= bit;
-            }
-            else
-            {
-                _shiftNow |= bit;
-            }
+            _behind = reg[VReg.SPBGPR_mdp];
+            _expandX = reg[VReg.XXPAND_mxe];
+            _multicolour = reg[VReg.SPMC_mmc];
         }
 
         /// <summary>
@@ -518,6 +533,7 @@ namespace RetroCore.Chips.MOS.Video.VICII
                 _startCell[i] = h_first[i];
                 _startDot[i] = h_offset[i];
             }
+            FindStarts();
         }
 
         /// <summary>Priority bits ($D01B) as the current dot sees them.</summary>

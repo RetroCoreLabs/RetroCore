@@ -7,6 +7,7 @@
 
 using System;
 using RetroCore.Abstractions.Chips;
+using RetroCore.Chips.Amd;
 using RetroCore.Chips.Base;
 
 namespace RetroCore.Chips.Sun
@@ -79,7 +80,7 @@ namespace RetroCore.Chips.Sun
         Manufacturer = "NCR",
         PartNumber = "NCR89C100",
         Year = 1993)]
-    [ChipRegisterMap(typeof(Dma2EthernetRegister))]
+    [ChipRegisterMap(typeof(Dma2EthernetRegister), RegisterWidthBytes = 4, ByteOrder = RegisterByteOrder.BigEndian)]
     public sealed class Dma2EthernetChannel : ChipBase, IMemoryDevice, IWrongWidthAccessDevice
     {
         private readonly uint[] _tag = new uint[2];
@@ -1007,8 +1008,14 @@ namespace RetroCore.Chips.Sun
         /// <summary>
         /// The LANCE register window as the CPU sees it through DMA2.
         /// </summary>
-        [ChipRegisterMap(typeof(Dma2EnetWindowRegister))]
-        private sealed class EnetSlaveWindow : IMemoryDevice, IWrongWidthAccessDevice
+        [Chip(0,
+            Name = "LANCE behind DMA2",
+            Description = "The two register ports of the Ethernet controller, as the processor reaches them through the DMA2 chip",
+            Manufacturer = "NCR",
+            PartNumber = "NCR89C100")]
+        [ChipRegisterMap(typeof(Dma2EnetWindowRegister), RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
+        [ChipIndirectRegisterMap(typeof(CSRAddress), RegisterWidthBytes = 2)]
+        private sealed class EnetSlaveWindow : IMemoryDevice, IWrongWidthAccessDevice, IIndirectRegisterFile
         {
             private readonly Dma2EthernetChannel _owner;
             private readonly IMemoryDevice _enet;
@@ -1055,6 +1062,18 @@ namespace RetroCore.Chips.Sun
 
             public byte PeekByte(uint address) => _enet.PeekByte(address);
 
+            public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)PeekIndirectRegister16(channel, registerIndex);
+
+            // The control registers of the LANCE behind this window.
+            public ushort PeekIndirectRegister16(int channel, int registerIndex)
+            {
+                if (_enet is IIndirectRegisterFile controller)
+                {
+                    return controller.PeekIndirectRegister16(channel, registerIndex);
+                }
+                throw new NotSupportedException($"{_enet.Name} does not show its control registers.");
+            }
+
             // Page 3-18: E_SLAVE_ERR is "set on slave access size error to an ENET-related
             // register", which takes in the LANCE registers.
             public void OnWrongWidthAccess(uint address, int widthBytes, bool isWrite) => _owner.OnWrongWidthAccess(address, widthBytes, isWrite);
@@ -1084,15 +1103,17 @@ namespace RetroCore.Chips.Sun
         /// <summary>
         /// RDP, the LANCE register data port.
         /// </summary>
-        [System.ComponentModel.Description("RDP - LANCE register data port")]
         [ChipRegisterAccessWidth(2, AccessWidths.Bits16)]
+        [System.ComponentModel.Description("RDP: the control register that the address port has chosen")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         DataPort = 0x0,
 
         /// <summary>
         /// RAP, the LANCE register address port.
         /// </summary>
-        [System.ComponentModel.Description("RAP - LANCE register address port")]
         [ChipRegisterAccessWidth(2, AccessWidths.Bits16)]
+        [System.ComponentModel.Description("RAP: number of the control register to reach, 0 to 3")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         AddressPort = 0x2,
     }
 
@@ -1104,29 +1125,33 @@ namespace RetroCore.Chips.Sun
         /// <summary>
         /// E_CSR.
         /// </summary>
-        [System.ComponentModel.Description("E_CSR - Ethernet control/status")]
-        [ChipRegisterBits(typeof(Dma2EthernetCsrBits), Access = RegisterAccess.ReadWrite)]
         [ChipRegisterAccessWidth(4, AccessWidths.Bits32)]
+        [System.ComponentModel.Description("E_CSR: state and control of Ethernet transfers")]
+        [ChipRegisterBits(typeof(Dma2EthernetControlBits), Access = RegisterAccess.ReadWrite)]
         ControlStatus = 0x0,
 
         /// <summary>
         /// E_TST_CSR.
         /// </summary>
-        [System.ComponentModel.Description("E_TST_CSR - E-cache test control/status and E_ADDR")]
         [ChipRegisterAccessWidth(4, AccessWidths.Bits32)]
+        [System.ComponentModel.Description("E_TST_CSR: test access to the Ethernet buffer")]
+        [ChipRegisterBits(typeof(Dma2EthernetTestBits), Access = RegisterAccess.ReadWrite)]
         TestControlStatus = 0x4,
 
         /// <summary>
         /// E_VLD.
         /// </summary>
-        [System.ComponentModel.Description("E_VLD - valid/dirty bits of the LRU E-cache line")]
         [ChipRegisterAccessWidth(4, AccessWidths.Bits32)]
+        [System.ComponentModel.Description("E_VLD: which bytes of the oldest buffer line are filled, and which of them must go to memory")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         CacheValid = 0x8,
 
         /// <summary>
         /// E_BASE_ADDR.
         /// </summary>
-        [System.ComponentModel.Description("E_BASE_ADDR - bits 31:24 of ENET DVMA addresses (8 bits at +0xC)")]
+        [System.ComponentModel.Description("E_BASE_ADDR: address bits 31 to 24 of every Ethernet transfer")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [ChipRegisterWidth(1)]
         BaseAddress = 0xC,
     }
 

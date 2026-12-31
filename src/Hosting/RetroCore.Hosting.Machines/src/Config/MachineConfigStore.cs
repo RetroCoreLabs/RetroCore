@@ -10,9 +10,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading;
 
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Paths;
+using RetroCore.Abstractions.Storage;
 
 namespace RetroCore.Hosting.Machines.Config
 {
@@ -835,8 +837,7 @@ namespace RetroCore.Hosting.Machines.Config
             {
                 if (File.Exists(path))
                 {
-                    string json = File.ReadAllText(path);
-                    T? value = JsonSerializer.Deserialize<T>(json, JsonOptions);
+                    T? value = JsonSerializer.Deserialize<T>(ReadText(path), JsonOptions);
                     if (value != null)
                     {
                         return value;
@@ -852,8 +853,46 @@ namespace RetroCore.Hosting.Machines.Config
         }
 
         /// <summary>
+        /// Reads a settings file, waiting a short while for a program that holds it.
+        /// </summary>
+        /// <remarks>
+        /// The virus scanner often holds a file for a moment after it was written. Without the wait,
+        /// settings read just then would come back as the defaults.
+        /// </remarks>
+        /// <param name="path">
+        /// The file to read.
+        /// </param>
+        /// <returns>
+        /// The text of the file.
+        /// </returns>
+        /// <exception cref="IOException">
+        /// The file could not be read, or was still held after two seconds.
+        /// </exception>
+        internal static string ReadText(string path)
+        {
+            const int RetryMilliseconds = 20;
+            const int GiveUpMilliseconds = 2000;
+            long start = Environment.TickCount64;
+            while (true)
+            {
+                try
+                {
+                    return File.ReadAllText(path);
+                }
+                catch (IOException ex) when (HeldFile.IsHeldByAnother(ex) && Environment.TickCount64 - start < GiveUpMilliseconds)
+                {
+                    Thread.Sleep(RetryMilliseconds);
+                }
+            }
+        }
+
+        /// <summary>
         /// Serialises a settings object to a file, creating the directory and swallowing I/O errors.
         /// </summary>
+        /// <remarks>
+        /// The file is always whole, and a program that holds the old one for a moment is waited for
+        /// (<see cref="RetroCore.Common.WholeFile"/>).
+        /// </remarks>
         /// <param name="path">
         /// The file to write.
         /// </param>
@@ -870,7 +909,7 @@ namespace RetroCore.Hosting.Machines.Config
                     Directory.CreateDirectory(dir);
                 }
 
-                File.WriteAllText(path, JsonSerializer.Serialize(value, JsonOptions));
+                RetroCore.Common.WholeFile.Write(path, JsonSerializer.SerializeToUtf8Bytes(value, value.GetType(), JsonOptions));
             }
             catch (Exception)
             {

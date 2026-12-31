@@ -10,7 +10,7 @@ using RetroCore.Common;
 
 namespace RetroCore.Buses.NDBus
 {
-    // The LOAD button's byte load (load code 1560), step by step as the card's own Z80 program
+    // The byte load (load code 1560), step by step as the card's own Z80 program
     // does it: ROM 34300G, 1AE8H to 1C04H. The CPU writes control word 4005 octal, waits for ready,
     // reads one byte, and writes 4005 again.
     //
@@ -88,13 +88,6 @@ namespace RetroCore.Buses.NDBus
 
         /// <summary>Low pointer 2000 octal: the word count the CPU's disk load writes to N+7.</summary>
         private const ushort BlockLoadPointer = 0x0400;
-
-        /// <summary>
-        /// True: control word bit 2 sends the bootstrap to the CPU byte by byte, as the real card
-        /// does. False: the older model, where the host puts the whole program in memory
-        /// (<see cref="OnAutoloadRequest"/>).
-        /// </summary>
-        public bool SendsLoadBytes { get; set; }
 
         /// <summary>
         /// Every control word takes "ready" away (flip-flop 13C, drawing sheet 2) and is looked at

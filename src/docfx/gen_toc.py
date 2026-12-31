@@ -46,6 +46,7 @@ DOCFX_JSON = os.path.join(REPO, SRC, "docfx", "docfx.json")
 
 # Guides: path under src/, then the title shown in the menu.
 GUIDES = [
+    ("docs/Tour.md", "A tour of RetroCore"),
     ("docs/Adding_ROM_Files.md", "Adding ROM files"),
     ("docs/RetroCore.Cli.UserGuide.md", "The command window"),
     ("docs/Debug_Commands_Guide.md", "Debugger commands"),

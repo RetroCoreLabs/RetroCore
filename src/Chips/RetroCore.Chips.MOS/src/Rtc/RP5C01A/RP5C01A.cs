@@ -45,7 +45,8 @@ namespace RetroCore.Chips.MOS.Rtc.RP5C01A
         Description = "Ricoh RP5C01A real time clock: 16 registers of 4 bits in four pages, alarm, 26 memory cells of 4 bits.",
         Manufacturer = "Ricoh",
         PartNumber = "RP5C01A")]
-    public sealed class RP5C01A : ChipBase, IBatteryBackedMemory
+    [ChipIndirectRegisterMap(typeof(RP5C01ARegister))]
+    public sealed class RP5C01A : ChipBase, IBatteryBackedMemory, IIndirectRegisterFile
     {
         // The bits that exist in each register of the time page and of the alarm page.
         private static readonly byte[] s_timeBits = { 0xF, 0x7, 0xF, 0x7, 0xF, 0x3, 0x7, 0xF, 0x3, 0xF, 0x1, 0xF, 0xF };
@@ -90,6 +91,7 @@ namespace RetroCore.Chips.MOS.Rtc.RP5C01A
         private const int PageRegisters = 13;
         private const int Nibble = 0xF;
         private const int PageBits = 0x3;
+        private const int PagesOfRegisters = 4;
         private const int TimePage = 0;
         private const int AlarmPage = 1;
         private const int RegHours24 = 0xA;
@@ -184,9 +186,33 @@ namespace RetroCore.Chips.MOS.Rtc.RP5C01A
             int page = _mode & PageBits;
             if (page == TimePage)
             {
-                if (!_digitsWritten) LoadDigits();
+                if (!_digitsWritten) LoadDigits(_digits);
                 return _digits[register];
             }
+            return ReadHeld(page, register);
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The number is the page times 16 plus the register, so every page is seen whatever page the program has chosen.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            if (channel != 0 || registerIndex < 0 || registerIndex >= PagesOfRegisters * (Nibble + 1)) return 0;
+            int page = registerIndex >> 4;
+            int register = registerIndex & Nibble;
+            if (register == RegMode) return _mode;
+            if (register > RegMode) return 0;
+            if (page != TimePage) return ReadHeld(page, register);
+            if (_digitsWritten) return _digits[register];
+            Span<byte> now = stackalloc byte[PageRegisters];
+            LoadDigits(now);
+            return now[register];
+        }
+
+        // A register of the alarm page or of the memory pages.
+        private byte ReadHeld(int page, int register)
+        {
             if (page != AlarmPage) return _memory[MemoryCell(page, register)];
             if (register == RegHours24) return (byte)(_hours24 ? 1 : 0);
             return register == RegLeapYear ? (byte)((Now.Year + _leapShift) & 3) : _alarm[register];
@@ -310,7 +336,7 @@ namespace RetroCore.Chips.MOS.Rtc.RP5C01A
             int page = _mode & PageBits;
             if (page == TimePage)
             {
-                if (!_digitsWritten) LoadDigits();
+                if (!_digitsWritten) LoadDigits(_digits);
                 _digits[register] = (byte)(value & s_timeBits[register]);
                 _digitsWritten = true;
                 // A counting chip goes on from the new digit at once. A stopped one waits for the rest of them.
@@ -335,7 +361,7 @@ namespace RetroCore.Chips.MOS.Rtc.RP5C01A
             else _stoppedAt = moment;
         }
 
-        private void LoadDigits()
+        private void LoadDigits(Span<byte> digits)
         {
             DateTime now = Now;
             int hour = now.Hour;
@@ -346,20 +372,20 @@ namespace RetroCore.Chips.MOS.Rtc.RP5C01A
                 hour %= 12;
                 if (hour == 0) hour = 12;
             }
-            SetDigits(0, now.Second);
-            SetDigits(2, now.Minute);
-            SetDigits(4, hour);
-            _digits[5] |= (byte)pm;
-            _digits[RegWeekday] = (byte)(((int)now.DayOfWeek + _weekdayShift) % 7);
-            SetDigits(7, now.Day);
-            SetDigits(9, now.Month);
-            SetDigits(11, now.Year % 100);
+            SetDigits(digits, 0, now.Second);
+            SetDigits(digits, 2, now.Minute);
+            SetDigits(digits, 4, hour);
+            digits[5] |= (byte)pm;
+            digits[RegWeekday] = (byte)(((int)now.DayOfWeek + _weekdayShift) % 7);
+            SetDigits(digits, 7, now.Day);
+            SetDigits(digits, 9, now.Month);
+            SetDigits(digits, 11, now.Year % 100);
         }
 
-        private void SetDigits(int register, int value)
+        private static void SetDigits(Span<byte> digits, int register, int value)
         {
-            _digits[register] = (byte)(value % 10);
-            _digits[register + 1] = (byte)(value / 10);
+            digits[register] = (byte)(value % 10);
+            digits[register + 1] = (byte)(value / 10);
         }
 
         private int Digits(int register) => (_digits[register + 1] * 10) + _digits[register];

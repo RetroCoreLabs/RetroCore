@@ -138,5 +138,71 @@ namespace RetroCore.Machines.C64.Tests
             Assert.That(c64.Peek(C64TestSupport.BasicPokeTarget), Is.EqualTo(C64TestSupport.BasicPokeValue),
                 "auto-RUN should have executed POKE 49152,42");
         }
+
+        /// <summary>
+        /// A program starts also while another one runs, which reads no RUN, and while the machine is still
+        /// starting up, where a RUN typed too early is lost.
+        /// </summary>
+        /// <param name="otherProgram">Whether another program runs; else the machine was just switched on.</param>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void LoadProgram_AutoRun_WhenBasicDoesNotWait(bool otherProgram)
+        {
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
+            if (otherProgram)
+            {
+                RunFrames(c64);
+                // 10 GOTO 10
+                byte[] forEver = { 0x01, 0x08, 0x09, 0x08, 0x0A, 0x00, 0x89, 0x31, 0x30, 0x00, 0x00, 0x00 };
+                Assert.That(c64.LoadProgram(forEver, autoRun: true), Is.True);
+                RunFrames(c64);
+                Assert.That(c64.Peek(0x9D), Is.Zero, "the program runs");
+            }
+            else
+            {
+                c64.Run(100_000);
+            }
+
+            Assert.That(c64.LoadProgram(C64TestSupport.BasicPokeProgram, autoRun: true), Is.True);
+            RunFrames(c64);
+            Assert.That(c64.Peek(C64TestSupport.BasicPokeTarget), Is.EqualTo(C64TestSupport.BasicPokeValue));
+            Assert.That(c64.Peek(0x9D), Is.EqualTo(0x80), "BASIC waits again");
+        }
+
+        /// <summary>
+        /// A BASIC that waits is not restarted: what is in the memory stays.
+        /// </summary>
+        [Test]
+        public void LoadProgram_AutoRun_KeepsTheMemory_WhenBasicWaits()
+        {
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
+            RunFrames(c64);
+            c64.Poke(0xC123, 0x5A);
+            Assert.That(c64.LoadProgram(C64TestSupport.BasicPokeProgram, autoRun: true), Is.True);
+            RunFrames(c64);
+            Assert.That(c64.Peek(C64TestSupport.BasicPokeTarget), Is.EqualTo(C64TestSupport.BasicPokeValue));
+            Assert.That(c64.Peek(0xC123), Is.EqualTo(0x5A));
+        }
+
+        /// <summary>
+        /// A reset while the program waits for the end of the start-up forgets the program.
+        /// </summary>
+        [Test]
+        public void Reset_ForgetsAProgramThatWaits()
+        {
+            C64Machine c64 = C64TestSupport.BuildBootMachine();
+            c64.Run(100_000);
+            Assert.That(c64.LoadProgram(C64TestSupport.BasicPokeProgram, autoRun: true), Is.True);
+            c64.ColdReset();
+            RunFrames(c64);
+            Assert.That(c64.Peek(C64TestSupport.BasicPokeTarget), Is.Not.EqualTo(C64TestSupport.BasicPokeValue));
+            Assert.That(c64.Peek(0x9D), Is.EqualTo(0x80), "BASIC waits");
+        }
+
+        // About four seconds: the start-up takes two and a half.
+        private static void RunFrames(C64Machine c64)
+        {
+            for (int i = 0; i < 14; i++) c64.Run(100_000);
+        }
     }
 }

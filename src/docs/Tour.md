@@ -1,0 +1,49 @@
+# A tour of RetroCore
+
+What is in the menus, and what it is good for.
+
+## Look inside
+
+| Menu | What you see |
+|---|---|
+| **View > Debugger** | The program in the processor: disassembly or your own source, registers, memory, breakpoints, watches, the call stack and the last instructions |
+| **View > Chip Inspector…** | Every chip of the machine. Where the registers of a chip are described: their values at this moment, what each bit means, and a button to change a value |
+| **View > Memory Map…** | How the address space is laid out: RAM, ROM, chips and I/O ports, and which banks are switched in now |
+| **View > Bus Activity…** | What the machine reads and writes on its buses: memory, IEC, SCSI, ATA, ISA and Econet |
+| **View > IEC Bus…** | On a Commodore: each LOAD, SAVE and directory as one line, with its steps, the signal lines and the bytes. "File not found" is there in words |
+| **View > MMU Inspector…** | On machines with a memory management unit, such as the SPARCstations, RISC-V and the Color Computer 3: which address leads where |
+| **View > Serial Byte Trace…** | The bytes in and out of each serial port, in hex and as text |
+| **View > Log Messages…** | What the chips and controllers themselves have to say |
+
+The commands do the same. `chip.list` and `chip.read` are the Chip Inspector, `mmu.map` the MMU Inspector, and `bus.trace`, `bus.stop`
+and `bus.save` record a bus, stop the machine at an event on it, and write the recording to a file.
+
+## Build and debug your own program
+
+Load a program straight into the machine and stop at a breakpoint. With Visual Studio Code you do it from the source: F5 builds a program for the
+Commodore 64, starts it and stops at your line. [Debugging with Visual Studio Code](Debugging_With_VS_Code.md) shows how, and
+[Debugger commands](Debug_Commands_Guide.md) lists what the console can do.
+
+![Visual Studio Code: a 6502 program is built, started in a Commodore 64 and debugged on its own source lines](images/readme/vscode.gif)
+
+An AI assistant can do it too, through [MCP](MCP.md).
+
+## Set up the machine
+
+- **Machine > Configure…** has the options of the machine: memory, cards, processor, whatever that model could have.
+- **Machine > Storage / Disks…** puts disks, tapes and CDs in the drives.
+- **Machine > Speed** and the speed in the bottom row set how fast the machine runs, from slower than the real one to as fast as your PC can.
+- Printers, game pads, serial ports, cartridges and networks have windows of their own, on the machines that have them.
+
+A setup of a machine can be saved under a name, so one PC can be a DOS PC today and a Windows 95 PC tomorrow. **File > Export Setup…** writes
+a setup to a file. **File > Export Machine (Backup)…** packs the whole machine into one.
+
+## Make it yours
+
+- **Nine themes**, in **File > Settings**: Dark, Light, Retro Green, Amber CRT, Nord, Synthwave '84, Solarized Dark, High Contrast and Retro Dark.
+- **The side panel** open, narrow or hidden, and **full screen** with F11.
+- **On-screen keyboards** drawn like the real ones: **View > Keyboard > Virtual Keyboard**.
+
+![On-screen keyboards of ten machines](images/readme/keyboards.gif)
+
+- **Scripts.** **File > Edit Startup Script…** holds commands that run each time the machine starts: turn on a trace, load a program, set the speed.

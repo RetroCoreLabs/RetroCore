@@ -12,7 +12,7 @@ using System.IO;
 using RetroCore.Abstractions.Storage;
 using RetroCore.Buses.IEC;
 using RetroCore.Devices.IEC.Lle;
-using RetroIO.Storage.Local.Images;
+using RetroIO.Storage.Formats.Images;
 using NUnit.Framework;
 
 namespace RetroCore.Devices.IEC.Tests
@@ -188,10 +188,18 @@ namespace RetroCore.Devices.IEC.Tests
             Assert.That(builtIn.MediaProblem(SlotId, 0, path), Does.Contain("runs its own ROM"));
             Assert.That(builtIn.MediaProblem(SlotId, 0, "disk.d64"), Is.Null);
 
-            File.WriteAllBytes(path, file.AsSpan(0, 5000).ToArray());
+            // The header is 12 bytes and the two lists (track places, track speeds) follow it; a file cut
+            // inside the lists cannot be read at all. From RetroIO 0.1.0-alpha.18 a file cut inside its
+            // TRACKS is no longer refused: only the tracks that are not all there cannot be read, the drive
+            // sees them as unformatted, and the files on the other tracks are read.
+            File.WriteAllBytes(path, file.AsSpan(0, 300).ToArray());
             IecDriveBay real = NewBay("1541", out _);
             Assert.That(real.MountDrive(0, path), Is.False);
             Assert.That(real.MediaProblem(SlotId, 0, path), Does.Contain("damaged"));
+
+            File.WriteAllBytes(path, file.AsSpan(0, 5000).ToArray());
+            Assert.That(real.MediaProblem(SlotId, 0, path), Is.Null, "cut inside the tracks: the tracks that are there are used");
+            Assert.That(real.MountDrive(0, path), Is.True);
         }
 
         /// <summary>

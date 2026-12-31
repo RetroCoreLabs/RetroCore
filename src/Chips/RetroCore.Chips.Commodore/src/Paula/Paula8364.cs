@@ -32,7 +32,8 @@ namespace RetroCore.Chips.Commodore.Paula
         Manufacturer = "Commodore",
         PartNumber = "8364",
         Year = 1985)]
-    public sealed partial class Paula8364 : ChipBase, IAmigaRegisterTarget
+    [ChipIndirectRegisterMap(typeof(PaulaRegister), RegisterWidthBytes = 2)]
+    public sealed partial class Paula8364 : ChipBase, IAmigaRegisterTarget, IIndirectRegisterFile
     {
         private const int TransmitEmpty = 1 << 0;
         private const int Ports = 1 << 3;
@@ -198,6 +199,30 @@ namespace RetroCore.Chips.Commodore.Paula
                     value = (ushort)(0x0800 | (_serialWaiting ? 0 : 0x2000) | (_serialWaiting || _serialClocksLeft > 0 ? 0 : 0x1000));
                     return true;
                 default: return ReadDiskRegister(offset, peek, out value);
+            }
+        }
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)PeekIndirectRegister16(channel, registerIndex);
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The number is the register's offset from <c>$DFF000</c>. For a register that can only be written the value
+        /// is what the chip holds.
+        /// </remarks>
+        public ushort PeekIndirectRegister16(int channel, int registerIndex)
+        {
+            if (channel != 0) return 0;
+            if (ReadRegister(registerIndex, peek: true, out ushort value)) return value;
+            switch (registerIndex)
+            {
+                case AmigaRegister.DSKLEN: return (ushort)((_diskControl & 0xC000) | _diskLength);
+                case AmigaRegister.DSKSYNC: return _diskSync;
+                case AmigaRegister.SERPER: return (ushort)_serialPeriod;
+                case AmigaRegister.POTGO: return (ushort)_potControl;
+                // Bits 14 and 13 are the blitter's flags in DMACONR; Paula knows nothing of them.
+                case AmigaRegister.DMACON: return (ushort)(_dmaControl & 0x7FF);
+                default: return PeekSoundRegister(registerIndex);
             }
         }
 

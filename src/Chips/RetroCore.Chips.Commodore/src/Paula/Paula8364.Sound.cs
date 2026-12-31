@@ -165,6 +165,21 @@ namespace RetroCore.Chips.Commodore.Paula
         }
 
         // Gets DMACON and ADKCON too, after their bits have changed.
+        private ushort PeekSoundRegister(int offset)
+        {
+            if (offset < AmigaRegister.AUD0LCH || offset > AmigaRegister.AUD3DAT) return 0;
+            PaulaChannel channel = _channels[(offset - AmigaRegister.AUD0LCH) >> 4];
+            switch (offset & 0xF)
+            {
+                case LengthRegister: return channel.Length;
+                case PeriodRegister: return channel.Period;
+                case VolumeRegister: return channel.Volume;
+                case DataRegister: return channel.Data;
+                default: return 0;
+            }
+        }
+
+        // Gets DMACON and ADKCON too, after their bits have changed.
         private void WriteSoundRegister(int offset, ushort value)
         {
             if (offset == AmigaRegister.DMACON || offset == AmigaRegister.ADKCON)

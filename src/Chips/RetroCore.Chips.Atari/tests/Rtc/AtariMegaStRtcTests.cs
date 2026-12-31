@@ -6,6 +6,7 @@
 //
 
 using System;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Atari.Rtc;
 using NUnit.Framework;
 
@@ -225,6 +226,19 @@ namespace RetroCore.Chips.Atari.Tests.Rtc
             _rtc.WriteByte(0xFFFC3F, 0x0C);
             Assert.That(_rtc.ReadByte(0xFFFC3D), Is.EqualTo(0xFF));
             Assert.That(_rtc.ReadByte(0xFFFC3F), Is.EqualTo(0xFF));
+        }
+
+        /// <summary>
+        /// The chip tools show the sixteen registers by name, and a look is not a read of the program.
+        /// </summary>
+        [Test]
+        public void RegisterMap_NamesTheSixteenRegisters_AndALookIsNoRead()
+        {
+            ChipRegisterDescriptor[] registers = ChipRegisterInspection.DescribeRegisters(_rtc);
+            Assert.That(registers, Has.Length.EqualTo(16));
+            Assert.That(ChipRegisterInspection.TryResolveRegister(_rtc, nameof(AtariMegaStRtcRegister.Mode), out ChipRegisterDescriptor? mode), Is.True);
+            Assert.That(ChipRegisterInspection.ReadRegister(_rtc, mode!, 0, live: false), Is.EqualTo(0xF8), "timer on, bank 0");
+            Assert.That(_rtc.RegisterReadCount, Is.Zero);
         }
 
         private void Set(int year, int month, int day, int hour, int minute, int second)

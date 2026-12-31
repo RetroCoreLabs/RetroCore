@@ -77,8 +77,26 @@ namespace RetroCore.CPU.ND500
         /// zero. The caller stores the result BEFORE calling: the manual's out-of-range rules
         /// describe a value that IS stored.
         /// </summary>
-        protected void FloatArithmeticStatus(ulong result, uint exc, bool isDouble, string name)
+        /// <param name="result">
+        /// The stored result.
+        /// </param>
+        /// <param name="exc">
+        /// The exceptions of the last operation, the one that gave <paramref name="result"/>.
+        /// </param>
+        /// <param name="isDouble">
+        /// True for a double float.
+        /// </param>
+        /// <param name="name">
+        /// The name of the instruction, for the log.
+        /// </param>
+        /// <param name="productExc">
+        /// The exceptions of the multiply before it, in MULAD and PSUM. On the ND-500 a product that is too small sets FU and leaves Z to the sum
+        /// (002133B and 002153B save the status of the sum, 005222B adds FU). Not known for the ND-5000, which collects both with ST,ACCF: there Z is set.
+        /// </param>
+        protected void FloatArithmeticStatus(ulong result, uint exc, bool isDouble, string name, uint productExc = 0)
         {
+            bool sumDecidesZero = (exc & ND500ExactFloat.ExcFu) == 0 && cpu.Generation == Servicer.Nd500Generation.ND500;
+            exc |= productExc;
             SetStatusZSFloat(result, isDouble);
             regs.ST.FO = false;
             regs.ST.FU = false;
@@ -100,7 +118,10 @@ namespace RetroCore.CPU.ND500
             if ((exc & ND500ExactFloat.ExcFu) != 0)
             {
                 regs.ST.FU = true;
-                regs.ST.Z = true;
+                if (!sumDecidesZero)
+                {
+                    regs.ST.Z = true;
+                }
             }
 
             if ((exc & ND500ExactFloat.ExcFo) != 0)

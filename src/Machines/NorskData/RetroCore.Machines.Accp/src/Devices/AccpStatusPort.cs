@@ -35,7 +35,7 @@ namespace RetroCore.Machines.Accp.Devices
         Manufacturer = "Norsk Data",
         PartNumber = "ND-324716",
         Year = 1986)]
-    [ChipRegisterMap(typeof(AccpStatusRegister))]
+    [ChipRegisterMap(typeof(AccpStatusRegister), RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
     public sealed class AccpStatusPort : IMemoryDevice
     {
         private readonly NDOBCON _obcon;

@@ -63,122 +63,122 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
     public enum MFPRegister
     {
         /// <summary>General Purpose I/O Data Register (HEX 0x01).</summary>
-        [System.ComponentModel.Description("GPDR — general-purpose I/O data (masked by DDR).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("The eight pins of the port")]
+        [ChipRegisterBits(typeof(MfpPinBits), Access = RegisterAccess.ReadWrite)]
         GPDR,
 
         /// <summary>Active Edge Register (HEX 0x03).</summary>
-        [System.ComponentModel.Description("AER — active edge register (per-GPIP interrupt edge select).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Which edge of each pin interrupts: 1 = rising")]
+        [ChipRegisterBits(typeof(MfpPinBits), Access = RegisterAccess.ReadWrite)]
         AER,
 
         /// <summary>Data Direction Register (HEX 0x05).</summary>
-        [System.ComponentModel.Description("DDR — GPIP data direction (1=output).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Direction of each pin: 1 = output")]
+        [ChipRegisterBits(typeof(MfpPinBits), Access = RegisterAccess.ReadWrite)]
         DDR,
 
         /// <summary>Interrupt Enable Register A.</summary>
-        [System.ComponentModel.Description("IERA — interrupt enable, group A.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Interrupts allowed, group A")]
+        [ChipRegisterBits(typeof(MfpInterruptABits), Access = RegisterAccess.ReadWrite)]
         IERA,
 
         /// <summary>Interrupt Enable Register B.</summary>
-        [System.ComponentModel.Description("IERB — interrupt enable, group B.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Interrupts allowed, group B")]
+        [ChipRegisterBits(typeof(MfpInterruptBBits), Access = RegisterAccess.ReadWrite)]
         IERB,
 
         /// <summary>Interrupt Pending Register A.</summary>
-        [System.ComponentModel.Description("IPRA — interrupt pending, group A.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Interrupts waiting; write 0 to a bit to clear it, group A")]
+        [ChipRegisterBits(typeof(MfpInterruptABits), Access = RegisterAccess.ReadWrite)]
         IPRA,
 
         /// <summary>Interrupt Pending Register B.</summary>
-        [System.ComponentModel.Description("IPRB — interrupt pending, group B.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Interrupts waiting; write 0 to a bit to clear it, group B")]
+        [ChipRegisterBits(typeof(MfpInterruptBBits), Access = RegisterAccess.ReadWrite)]
         IPRB,
 
         /// <summary>Interrupt In-service Register A.</summary>
-        [System.ComponentModel.Description("ISRA — interrupt in-service, group A.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Interrupts being served; write 0 to a bit to end it, group A")]
+        [ChipRegisterBits(typeof(MfpInterruptABits), Access = RegisterAccess.ReadWrite)]
         ISRA,
 
         /// <summary>Interrupt In-service Register B.</summary>
-        [System.ComponentModel.Description("ISRB — interrupt in-service, group B.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Interrupts being served; write 0 to a bit to end it, group B")]
+        [ChipRegisterBits(typeof(MfpInterruptBBits), Access = RegisterAccess.ReadWrite)]
         ISRB,
 
         /// <summary>Interrupt Mask Register A.</summary>
-        [System.ComponentModel.Description("IMRA — interrupt mask, group A.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Interrupts let through to the processor, group A")]
+        [ChipRegisterBits(typeof(MfpInterruptABits), Access = RegisterAccess.ReadWrite)]
         IMRA,
 
         /// <summary>Interrupt Mask Register B.</summary>
-        [System.ComponentModel.Description("IMRB — interrupt mask, group B.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Interrupts let through to the processor, group B")]
+        [ChipRegisterBits(typeof(MfpInterruptBBits), Access = RegisterAccess.ReadWrite)]
         IMRB,
 
         /// <summary>Vector Register.</summary>
-        [System.ComponentModel.Description("VR — interrupt vector base + software-EOI mode bit.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Interrupt vector")]
+        [ChipRegisterBits(typeof(MfpVectorBits), Access = RegisterAccess.ReadWrite)]
         VR,
 
         /// <summary>Timer A Control Register.</summary>
-        [System.ComponentModel.Description("TACR — Timer A control (mode + prescaler).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Timer A: mode")]
+        [ChipRegisterBits(typeof(MfpTimerControlBits), Access = RegisterAccess.ReadWrite)]
         TACR,
 
         /// <summary>Timer B Control Register.</summary>
-        [System.ComponentModel.Description("TBCR — Timer B control (mode + prescaler).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Timer B: mode")]
+        [ChipRegisterBits(typeof(MfpTimerControlBits), Access = RegisterAccess.ReadWrite)]
         TBCR,
 
         /// <summary>Timers C and D Control Register.</summary>
-        [System.ComponentModel.Description("TCDCR — Timer C (bits 4-6) and Timer D (bits 0-2) control.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Timers C and D: mode")]
+        [ChipRegisterBits(typeof(MfpTimerCDControlBits), Access = RegisterAccess.ReadWrite)]
         TCDCR,
 
         /// <summary>Timer A Data Register.</summary>
-        [System.ComponentModel.Description("TADR — Timer A main counter.")]
+        [System.ComponentModel.Description("Timer A: read the count, write the start value")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         TADR,
 
         /// <summary>Timer B Data Register.</summary>
-        [System.ComponentModel.Description("TBDR — Timer B main counter.")]
+        [System.ComponentModel.Description("Timer B: read the count, write the start value")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         TBDR,
 
         /// <summary>Timer C Data Register.</summary>
-        [System.ComponentModel.Description("TCDR — Timer C main counter.")]
+        [System.ComponentModel.Description("Timer C: read the count, write the start value")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         TCDR,
 
         /// <summary>Timer D Data Register.</summary>
-        [System.ComponentModel.Description("TDDR — Timer D main counter.")]
+        [System.ComponentModel.Description("Timer D: read the count, write the start value")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         TDDR,
 
         /// <summary>Synchronous Character Register.</summary>
-        [System.ComponentModel.Description("SCR — USART synchronous character.")]
+        [System.ComponentModel.Description("Serial port: the sync character")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         SCR,
 
         /// <summary>USART Control Register.</summary>
-        [System.ComponentModel.Description("UCR — USART control (parity, word length, start/stop, clock divide).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Serial port: format")]
+        [ChipRegisterBits(typeof(MfpSerialControlBits), Access = RegisterAccess.ReadWrite)]
         UCR,
 
         /// <summary>Receiver Status Register.</summary>
-        [System.ComponentModel.Description("RSR — receiver status. Reading clears the overrun-error flag.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
+        [System.ComponentModel.Description("Serial port: receiver state. Reading clears the overrun bit")]
+        [ChipRegisterBits(typeof(MfpReceiverBits), Access = RegisterAccess.ReadHasSideEffects)]
         RSR,
 
         /// <summary>Transmitter Status Register.</summary>
-        [System.ComponentModel.Description("TSR — transmitter status. Reading clears the underrun-error flag (when not underrunning).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
+        [System.ComponentModel.Description("Serial port: sender state. Reading clears the underrun bit")]
+        [ChipRegisterBits(typeof(MfpTransmitterBits), Access = RegisterAccess.ReadHasSideEffects)]
         TSR,
 
         /// <summary>USART Data Register.</summary>
-        [System.ComponentModel.Description("UDR — USART data. Reading the receive buffer clears buffer-full and advances RX state.")]
+        [System.ComponentModel.Description("Serial port: read takes the byte received, write sends a byte")]
         [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         UDR
     }

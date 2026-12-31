@@ -29,6 +29,7 @@ namespace RetroCore.Chips.Commodore.Denise
         Manufacturer = "Commodore",
         PartNumber = "391227",
         Year = 1992)]
+    [ChipIndirectRegisterMap(typeof(LisaRegister), RegisterWidthBytes = 2)]
     public sealed partial class Lisa : DeniseBase
     {
         private const int Planes = 8;
@@ -241,10 +242,38 @@ namespace RetroCore.Chips.Commodore.Denise
 
         internal override int ColorRegister(int index) => TwelveBits(index, low: false);
 
-        // The high or the low halves of the three parts of a colour.
-        private int TwelveBits(int index, bool low)
+        private protected override ushort PeekWriteOnly(int offset)
         {
-            int color = (int)_palette[index] >> (low ? 0 : 4);
+            // A wide fetch is in the holding register at once; the late write that goes with it carries no word.
+            if (offset == AmigaRegister.BPL1DAT && _plane1IsWide) return PeekPlaneWord(0);
+            if (IsLate(offset)) return base.PeekWriteOnly(offset);
+            switch (offset)
+            {
+                case AmigaRegister.BPLCON3: return _control3;
+                case AmigaRegister.BPLCON4: return _control4;
+                case AmigaRegister.FMODE: return _fetchMode;
+                case AmigaRegister.HBSTRT: return (ushort)_blankStart;
+                case AmigaRegister.HBSTOP: return (ushort)_blankStop;
+                default: return base.PeekWriteOnly(offset);
+            }
+        }
+
+        // The colour that a program wrote last is not in the table yet for one dot.
+        private protected override ushort PeekColor(int register)
+        {
+            int index = ColorIndex(register);
+            uint color = _colorWaits && _waitingIndex == index ? _waitingColor : _palette[index];
+            return (ushort)HalvesOf((int)color, low: (_control3 & LowColorHalf) != 0);
+        }
+
+        private protected override ushort PeekPlaneWord(int plane) => (ushort)(_data[plane] >> 48);
+
+        // The high or the low halves of the three parts of a colour.
+        private int TwelveBits(int index, bool low) => HalvesOf((int)_palette[index], low);
+
+        private static int HalvesOf(int color, bool low)
+        {
+            color >>= low ? 0 : 4;
             return ((color >> 8) & 0xF00) | ((color >> 4) & 0x0F0) | (color & 0x00F);
         }
 

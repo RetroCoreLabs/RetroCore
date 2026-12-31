@@ -6,6 +6,7 @@
 //
 
 using System;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Buses.S370Channel;
 using RetroCore.CPU.IBM3705;
 
@@ -22,7 +23,12 @@ namespace RetroCore.Devices.S370.Comm3705
     /// presented (pages 10-9 and 10-10). No device end is made up here.</para>
     /// <para>All calls come on the machine thread.</para>
     /// </remarks>
-    public sealed partial class Type2ChannelAdapter : IIbm3705Adapters, IS370Device, IS370SignalingDevice, IS370HaltableDevice,
+    [Chip(0,
+        Name = "IBM 3705 type 2 channel adapter",
+        Description = "External registers X'50' to X'5C' of the 3705: the control words, the status and the data of the host channel",
+        Manufacturer = "IBM")]
+    [ChipIndirectRegisterMap(typeof(Type2ChannelAdapterRegister), RegisterWidthBytes = 2)]
+    public sealed partial class Type2ChannelAdapter : IIndirectRegisterFile, IIbm3705Adapters, IS370Device, IS370SignalingDevice, IS370HaltableDevice,
         IS370ResettableDevice, IS370OperationalDevice, IS370CommandChainingDevice, IS370SelectionRefusedDevice
     {
         /// <summary>The controller.</summary>

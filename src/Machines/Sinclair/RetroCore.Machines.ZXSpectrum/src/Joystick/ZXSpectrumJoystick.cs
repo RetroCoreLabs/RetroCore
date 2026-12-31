@@ -39,7 +39,11 @@ namespace RetroCore.Machines.ZXSpectrum.Joystick
     /// (<see cref="ZXSpectrumKeyboard.SetJoystickLines"/>); a key held on the keyboard is not
     /// touched. Sticks are digital: only the four directions and fire button 1 are wired.
     /// </remarks>
-    public sealed class ZXSpectrumJoystick : ChipBase, IIODevice
+    [Chip(0,
+        Name = "Spectrum joystick interface",
+        Description = "Joystick interface: Kempston with its own port, or one wired into the keyboard")]
+    [ChipRegisterMap(typeof(KempstonRegister))]
+    public sealed class ZXSpectrumJoystick : ChipBase, IIODevice, IRegisterRegionFilter
     {
         // Kempston bits (active high).
         private const byte KempstonRight = 1 << 0;
@@ -210,6 +214,17 @@ namespace RetroCore.Machines.ZXSpectrum.Joystick
         public void WritePort(uint port, byte value)
         {
         }
+
+        /// <summary>
+        /// Only the Kempston interface has a register; the others press keys of the keyboard.
+        /// </summary>
+        /// <param name="regionName">
+        /// The region name of the register map.
+        /// </param>
+        /// <returns>
+        /// True when a Kempston interface is plugged in.
+        /// </returns>
+        public bool HasRegisterRegion(string? regionName) => _interface == ZXSpectrumJoystickInterface.Kempston;
 
         // The name shown for the chip.
         private static string NameOf(ZXSpectrumJoystickInterface joystickInterface)

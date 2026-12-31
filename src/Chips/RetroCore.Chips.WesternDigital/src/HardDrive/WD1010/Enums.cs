@@ -33,36 +33,42 @@ namespace RetroCore.Chips.WesternDigital.HardDrive.WD1010
     public enum WD1010Register
     {
         /// <summary>Sector data buffer (offset 0).</summary>
-        [System.ComponentModel.Description("Data — sector buffer; a live read advances the buffer pointer and a write fills it")]
+        [System.ComponentModel.Description("Data: the sector buffer; a read or write moves on to the next byte")]
         [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         Data = 0,
 
         /// <summary>Error register (read) / write-precompensation cylinder (write).</summary>
-        [System.ComponentModel.Description("Error (read) / Write-precompensation cylinder (write). Error modelling is not implemented — reads return 0")]
+        [System.ComponentModel.Description("Error flags (read) / Write precompensation cylinder divided by 4 (write)")]
+        [ChipRegisterBits(typeof(WD1010ErrorBits), Access = RegisterAccess.ReadWrite)]
         Error = 1,
 
         /// <summary>Sector count for the current transfer.</summary>
-        [System.ComponentModel.Description("Sector Count — number of sectors in the current transfer")]
+        [System.ComponentModel.Description("Sector count: sectors in a multiple sector transfer, 0 = 256")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         SectorCount = 2,
 
         /// <summary>Target sector number.</summary>
-        [System.ComponentModel.Description("Sector Number — target sector for the next read/write")]
+        [System.ComponentModel.Description("Sector number: the sector to find")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         SectorNumber = 3,
 
         /// <summary>Low 8 bits of the target cylinder/track.</summary>
-        [System.ComponentModel.Description("Cylinder Low — low 8 bits of the target cylinder/track")]
+        [System.ComponentModel.Description("Cylinder number, low 8 bits")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         CylinderLow = 4,
 
         /// <summary>High cylinder/track bits.</summary>
-        [System.ComponentModel.Description("Cylinder High — high cylinder/track bits")]
+        [System.ComponentModel.Description("Cylinder number, high bits; the chip uses bits 1-0")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         CylinderHigh = 5,
 
         /// <summary>Sector-size / drive / head select register.</summary>
-        [System.ComponentModel.Description("SDH — sector size (bits 5-6), drive select (bits 3-4), head select (bits 0-2), extended-ECC (bit 7)")]
+        [System.ComponentModel.Description("SDH: sector size, drive and head")]
+        [ChipRegisterBits(typeof(WD1010SdhBits), Access = RegisterAccess.ReadWrite)]
         SizeDriveHead = 6,
 
         /// <summary>Status register (read) / command register (write).</summary>
-        [System.ComponentModel.Description("Status (read) / Command (write). Commands: 0x10 Restore, 0x20 Read Sector, 0x30 Write Sector")]
+        [System.ComponentModel.Description("Status (read) / Command (write)")]
         [ChipRegisterBits(typeof(WD1010StatusBits), Access = RegisterAccess.ReadWrite)]
         StatusCommand = 7,
     }
@@ -74,19 +80,37 @@ namespace RetroCore.Chips.WesternDigital.HardDrive.WD1010
     public enum WD1010StatusBits : byte
     {
         /// <summary>DRQ — a sector byte is ready to transfer.</summary>
-        [System.ComponentModel.Description("DRQ — data request: a sector byte is ready to transfer")]
+        [System.ComponentModel.Description("DRQ: the sector buffer wants to be read or filled")]
         DataRequest = 0x08,
 
         /// <summary>SEEK COMPLETE — the requested head seek finished.</summary>
-        [System.ComponentModel.Description("SEEK COMPLETE — the requested head seek has finished")]
+        [System.ComponentModel.Description("SC: the head movement is finished")]
         SeekComplete = 0x10,
 
         /// <summary>DRDY — drive ready.</summary>
-        [System.ComponentModel.Description("DRDY — drive ready")]
+        [System.ComponentModel.Description("RDY: the drive is ready")]
         DriveReady = 0x40,
 
         /// <summary>BSY — controller busy executing a command.</summary>
-        [System.ComponentModel.Description("BSY — controller busy executing a command")]
+        [System.ComponentModel.Description("BSY: the chip is using the disk, and no other bit is valid")]
         Busy = 0x80,
+
+        /// <summary>
+        /// ERR.
+        /// </summary>
+        [System.ComponentModel.Description("ERR: the command failed; the error flags say why")]
+        Error = 1 << 0,
+
+        /// <summary>
+        /// CIP.
+        /// </summary>
+        [System.ComponentModel.Description("CIP: a command is being carried out and no new one may be written")]
+        CommandInProgress = 1 << 1,
+
+        /// <summary>
+        /// WF: the drive reports a write fault.
+        /// </summary>
+        [System.ComponentModel.Description("WF: the drive reports a write fault")]
+        WriteFault = 0x20,
     }
 }

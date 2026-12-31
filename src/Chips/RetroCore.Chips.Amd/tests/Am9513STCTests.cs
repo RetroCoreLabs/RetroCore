@@ -78,6 +78,33 @@ namespace RetroCore.Chips.Amd.Tests
             WriteData(stc, value);
         }
 
+        /// <summary>
+        /// Every register behind the Data Pointer is shown under its name, and showing it leaves the pointer where it is.
+        /// </summary>
+        [Test]
+        public void RegistersBehindTheDataPointer_AreShownByName_AndThePointerStays()
+        {
+            Am9513STC stc = new Am9513STC();
+            WriteCommand(stc, 0x00EF);              // 16-bit bus
+            WriteRegister(stc, 1, 2, 0x1234);       // Load register of counter 2
+            WriteRegister(stc, 2, 5, 0x5678);       // Hold register of counter 5
+            WriteRegister(stc, 0, 3, 0x0B25);       // Counter Mode register of counter 3
+            WriteCommand(stc, CmdLoadDataPointer(1, 2));
+
+            Assert.That(ShownByName(stc, "Load2"), Is.EqualTo(0x1234));
+            Assert.That(ShownByName(stc, "Hold5"), Is.EqualTo(0x5678));
+            Assert.That(ShownByName(stc, "CounterMode3"), Is.EqualTo(0x0B25));
+
+            Assert.That(ReadData(stc), Is.EqualTo(0x1234), "the pointer still stands at the Load register of counter 2");
+        }
+
+        private static ulong ShownByName(Am9513STC stc, string register)
+        {
+            Assert.That(RetroCore.Abstractions.Chips.ChipRegisterInspection.TryResolveRegister(stc, register,
+                out RetroCore.Abstractions.Chips.ChipRegisterDescriptor? found), Is.True, register + " is not listed");
+            return RetroCore.Abstractions.Chips.ChipRegisterInspection.ReadRegister(stc, found!, 0, live: false);
+        }
+
         // Read one register: point at it, then read the word.
         private static ushort ReadRegister(Am9513STC stc, int element, int group)
         {

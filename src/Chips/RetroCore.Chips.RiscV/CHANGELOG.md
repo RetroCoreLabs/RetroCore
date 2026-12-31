@@ -1,5 +1,10 @@
 # Changelog — RetroCore.Chips.RiscV
 
+## Unreleased
+
+- The chip tools show the registers of the CLINT, the PLIC, the clock and the test device as the 32-bit registers they
+  are, and the priority of all 31 interrupt sources.
+
 ## 0.3.0 — Goldfish RTC time set from the host; chip browser metadata
 
 - `GoldfishRtc.SetTime`: sets the time the guest reads, as a guest write of TIME_HIGH then

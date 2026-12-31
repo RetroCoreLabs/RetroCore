@@ -247,6 +247,17 @@ namespace RetroCore.Buses.NDBus
             return Read(offset);
         }
 
+        /// <summary>
+        /// The word a read of the port would give, with nothing in the card changed.
+        /// </summary>
+        /// <param name="port">
+        /// The port, a word address.
+        /// </param>
+        /// <returns>
+        /// The word.
+        /// </returns>
+        public ushort PeekPort16(uint port) => Peek((int)(port - IOBase));
+
         /// <summary>Write 16-bit word to IO port (IIODevice16)</summary>
         public void WritePort16(uint port, ushort value)
         {
@@ -346,6 +357,18 @@ namespace RetroCore.Buses.NDBus
 
 
         public abstract ushort Read(int address);
+
+        /// <summary>
+        /// The word <see cref="Read"/> would give, with nothing in the card changed: no flip-flop turned, no buffer moved
+        /// on, no interrupt taken away, no line in a log. For debuggers and tools.
+        /// </summary>
+        /// <param name="address">
+        /// The register number, as <see cref="Read"/> gets it.
+        /// </param>
+        /// <returns>
+        /// The word.
+        /// </returns>
+        public abstract ushort Peek(int address);
 
         public abstract void Write(int address, ushort value);
 

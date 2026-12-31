@@ -952,6 +952,7 @@ namespace RetroCore.CPU.ND500
                 // memory-access commit must check InstructionAborted and bail before storing.
                 // See the InstructionAborted remarks.
                 InstructionAborted = true;
+                RestoreReplacedStatus();
 
                 // Ported 2026-07-14 from nd500x cpu.c raise_trap: dispatch the trap to the
                 // program's handler when one is installed (THA != 0 and the THA[trap] slot is
@@ -1152,7 +1153,7 @@ namespace RetroCore.CPU.ND500
         /// its status bit. See the rationale at the call in <see cref="CheckPendingTraps"/>.
         /// Mirrors nd500x nd500_ignorable_trap_enabled (cpu.c, commit e3828d9).
         /// </summary>
-        private ulong IgnorableTrapEnableMask()
+        internal ulong IgnorableTrapEnableMask()
         {
             ulong ote = ((ulong)regs.OTE2 << 32) | regs.OTE1;
             ulong mte = ((ulong)regs.MTE2 << 32) | regs.MTE1;

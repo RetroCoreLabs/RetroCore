@@ -94,6 +94,13 @@ namespace RetroCore.CPU.ND500
                     break;
 
                 case DataType.D:
+                    // The ND-500 adds 1 to the last bit first, unless the upper half is zero (microcode
+                    // 000431B, 002752B, 002756B, 002757B), and then cuts the lower half off. So a lower
+                    // half of all ones comes out one unit higher.
+                    if (cpu.Generation == Servicer.Nd500Generation.ND500 && (sourceValue >> 32) != 0)
+                    {
+                        sourceValue = unchecked(sourceValue + 1);
+                    }
                     // Double to float: precision may be lost
                     ND500Double sourceDouble = sourceValue;
                     ND500Float convertedFloat = sourceDouble.ToSingle();

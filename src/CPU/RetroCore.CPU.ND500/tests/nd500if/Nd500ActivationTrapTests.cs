@@ -121,6 +121,7 @@ namespace RetroCore.CPU.ND500.Tests
             hostMem = new FakeHost();
             servicer = new Nd500MicrocodeServicer(hostMem, Nd500Generation.ND5000);
             cpu = new CpuND500(new Registers(), TestMemory.Create(1024 * 1024));
+            cpu.Generation = servicer.Generation;   // as the card does; the ND-500 has OTE1 in the block
             mpm = new RAM(MPM_BASE, MPM_SIZE, "activation-trap-mpm");
             cpu.SetMpmMemory(mpm, MPM_SIZE);
             _ = new Nd500CpuProcessBridge(cpu, servicer);

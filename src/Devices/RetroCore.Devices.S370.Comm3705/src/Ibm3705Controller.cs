@@ -6,12 +6,14 @@
 //
 
 using System;
+using System.Collections.Generic;
 using RetroCore.Abstractions.Scheduling;
 using RetroCore.CPU.Base;
 using RetroCore.SystemBus;
 using RetroCore.CPU.IBM3705;
 using RetroCore.Devices.S370.CommLines;
 using SystemBusType = RetroCore.SystemBus.SystemBus;
+using RetroCore.Abstractions.Chips;
 
 namespace RetroCore.Devices.S370.Comm3705
 {
@@ -36,7 +38,7 @@ namespace RetroCore.Devices.S370.Comm3705
     /// the moment a cycle steal moves data, a line event) may reach the host up to that time late.
     /// Every call from the channel side brings it up to date first.</para>
     /// </remarks>
-    public sealed class Ibm3705Controller : IRunBehindDevice
+    public sealed class Ibm3705Controller : IRunBehindDevice, IChipHost
     {
         /// <summary>The processor's cycle.</summary>
         private readonly int _cycleNanoseconds;
@@ -124,6 +126,11 @@ namespace RetroCore.Devices.S370.Comm3705
 
         /// <summary>Gets the scanner, or null without lines.</summary>
         public Type2Scanner? Scanner { get; }
+
+        /// <summary>
+        /// The chips the tools list for the controller: the channel adapter, and the scanner when there are lines.
+        /// </summary>
+        public IReadOnlyList<object> ChipsOnBoard => Scanner != null ? new object[] { Adapter, Scanner } : new object[] { Adapter };
 
         /// <summary>Gets the last problem since the last load began, or an empty text.</summary>
         public string LastProblem { get; private set; } = string.Empty;

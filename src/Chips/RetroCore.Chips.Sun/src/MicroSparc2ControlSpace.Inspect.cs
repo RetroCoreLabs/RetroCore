@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Cpu;
 
 namespace RetroCore.Chips.Sun
@@ -19,12 +20,24 @@ namespace RetroCore.Chips.Sun
     /// This chip is on the bus and holds the control space fault registers, so it speaks for the
     /// CPU's MMU as well. Reading here clears nothing and never stops the machine.
     /// </remarks>
-    public sealed partial class MicroSparc2ControlSpace : IMmuInspectable
+    public sealed partial class MicroSparc2ControlSpace : IMmuInspectable, IIndirectRegisterFile
     {
         /// <summary>
         /// The CPU's recent requests to memory, for the debugger. Set by the host machine.
         /// </summary>
         public MicroSparc2MemoryRequests? RecentRequests { get; set; }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The low byte of <see cref="PeekIndirectRegister32"/>.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)PeekIndirectRegister32(channel, registerIndex);
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The registers of the CPU's MMU, which it reaches in address space 4; the number is address bits 12 to 8.
+        /// </remarks>
+        public uint PeekIndirectRegister32(int channel, int registerIndex) => _mmu.PeekRegister(registerIndex);
 
         /// <inheritdoc/>
         public string MmuName => "microSPARC-II MMU";

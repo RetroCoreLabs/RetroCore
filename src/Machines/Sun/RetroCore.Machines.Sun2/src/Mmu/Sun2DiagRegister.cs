@@ -51,7 +51,7 @@ namespace RetroCore.Machines.Sun2.Mmu
         Description = "Sun-2 diagnostic register (FC=3 0x0A/0x0B) -- drives the front-panel diagnostic LEDs during POST",
         Manufacturer = "Sun Microsystems",
         PartNumber = "Sun-2 Diagnostic register")]
-    [ChipRegisterMap(typeof(Sun2DiagRegisterMap))]
+    [ChipRegisterMap(typeof(Sun2DiagWideRegister), RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
     public sealed class Sun2DiagRegister : ChipBase, IMemoryDevice
     {
         // FC=3 byte addresses for the diag register (legacy: (addr>>1)&7 == 5).

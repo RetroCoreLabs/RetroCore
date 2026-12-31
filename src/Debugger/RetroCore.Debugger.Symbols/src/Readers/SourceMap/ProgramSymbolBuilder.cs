@@ -43,7 +43,8 @@ namespace RetroCore.Debugger.Symbols.Readers.SourceMap
         /// Starts an empty collection.
         /// </summary>
         /// <param name="programPath">
-        /// The program's file name. A source file that lies in the same folder is given with its whole name.
+        /// The program's file name. A source file that lies in the same folder, or beside a folder above it, is given with its
+        /// whole name.
         /// </param>
         public ProgramSymbolBuilder(string programPath)
         {
@@ -75,12 +76,16 @@ namespace RetroCore.Debugger.Symbols.Readers.SourceMap
         /// <param name="binding">
         /// Whether other parts of the program can use it.
         /// </param>
-        public void AddName(string name, uint address, SymbolKind kind, SymbolBinding binding)
+        /// <param name="last">
+        /// The last address that can belong to it, or 0 when that is not known. An address after it is not shown
+        /// as this name and a distance.
+        /// </param>
+        public void AddName(string name, uint address, SymbolKind kind, SymbolBinding binding, uint last = 0)
         {
             _table.AddSymbol(new SymbolEntry(
                 name: name,
                 address: address,
-                endAddress: address,
+                endAddress: Math.Max(address, last),
                 kind: kind,
                 attributes: SymbolAttributes.None,
                 binding: binding,
@@ -111,14 +116,21 @@ namespace RetroCore.Debugger.Symbols.Readers.SourceMap
             if (string.IsNullOrEmpty(file) || line <= 0) return;
             if (!_paths.TryGetValue(file, out string? path))
             {
-                string beside = Path.Combine(_folder, file);
-                path = File.Exists(beside) ? Path.GetFullPath(beside) : file;
+                path = FindSource(file);
                 _paths.Add(file, path);
                 _files.Add(new SourceFileEntry(Path.GetFileName(file), path, 0, null));
             }
             _table.AddSourceLine(path, line, address);
             HasLines = true;
         }
+
+        /// <summary>
+        /// Tells that the code of the lines before it ends at an address, so that what lies after it has no line.
+        /// </summary>
+        /// <param name="address">
+        /// The first address after the code.
+        /// </param>
+        public void AddLineEnd(uint address) => _table.AddSourceLineEnd(address);
 
         /// <summary>
         /// Adds what a source map tells.
@@ -160,6 +172,20 @@ namespace RetroCore.Debugger.Symbols.Readers.SourceMap
             if (!_hasNames && !HasLines) return null;
             SymbolModule module = new SymbolModule(Module, Path.GetFileName(_programPath), _programPath, _programPath, "loaded");
             return new ProgramSymbols(name, _table.Freeze(), module, _files.ToArray());
+        }
+
+        // The compiler wrote the name as seen from the folder it was started in. The program lies in that folder, or in
+        // one below it such as build/.
+        private string FindSource(string file)
+        {
+            string? folder = _folder;
+            for (int up = 0; up < 4 && !string.IsNullOrEmpty(folder); up++)
+            {
+                string there = Path.Combine(folder, file);
+                if (File.Exists(there)) return Path.GetFullPath(there);
+                folder = Path.GetDirectoryName(folder);
+            }
+            return file;
         }
 
         private void AddMapLine(ReadOnlySpan<char> text, bool withLines, bool withVariables)

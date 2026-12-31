@@ -1,277 +1,275 @@
 //
 // SPDX-License-Identifier: MIT
-// Copyright (c) 1985-2026 Ronny Hansen 
+// Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
+
 namespace RetroCore.Chips.MOS.Sound.SID
 {
     /// <summary>
-    /// The envelope generator of one SID voice, run one clock at a time.
+    /// The envelope generator of one SID voice: an 8-bit level that rises to full in the attack, falls to
+    /// the sustain level in the decay, and falls to zero in the release.
     /// </summary>
     /// <remarks>
-    /// Three counters stand behind each other. The rate counter counts clocks up to the period
-    /// chosen by the attack, decay or release setting. The divider counts rate periods, so that a
-    /// falling envelope slows down as it nears zero. The level is what is heard, and what $D41C
-    /// shows for voice 3.
-    ///
-    /// The rate counter is never restarted. A period set below its present value is met only after
-    /// it has run through all its 32767 values, about 33 ms: the "ADSR delay". Whether a note
-    /// meets it hangs on a single clock, so the steps between a gate change and the new phase are
-    /// counted here too.
-    ///
-    /// Sources: the periods and sustain levels are those of the 6581 data sheet, at clock
-    /// precision. The delays between the steps are not in it; other implementations agree on them,
-    /// and the envelope and env_test programs of the C64 test collection check them.
+    /// <para><b>Sources</b></para>
+    /// The registers and the times of the sixteen rates are in the 6581 data sheet (Commodore 64
+    /// Programmer's Reference Guide, appendix O). The periods in clocks, the slower steps at low levels and
+    /// what happens in which clock are not. The periods are what the envrate program of the C64 test
+    /// collection measured on real chips. The clocks were read off the tables in its env_test programs,
+    /// which hold the level of a real chip for each clock after a change of the gate.
+    /// <para><b>The clocks</b></para>
+    /// The rate counter reaches the period in one clock. In the next clock that is taken in: in the attack
+    /// it asks for a step at once and clears the slow-down counter; otherwise the slow-down counter
+    /// counts it, and asks for a step when it has reached its own period. The level then moves in the
+    /// clock after that, or one later when the slow-down counter had to count further than one. A step goes
+    /// up or down by what the phase is when the level moves, not when the step was asked for. A change of
+    /// the gate is a change of the phase three clocks later.
     /// </remarks>
     internal sealed class SidEnvelope
     {
-        // Clocks between two steps for each of the 16 rate settings.
-        private static readonly ushort[] s_ratePeriods =
+        private const byte Full = 0xFF;
+
+        // The rate counter has 15 bits and 32767 states: a period that is set below its value is met only
+        // after it has gone through all of them.
+        private const int RateCounterStates = 0x7FFF;
+
+        // The clocks from a change of the gate bit to the new phase, and where in them the decay rate
+        // counts when a note starts (env_test_ra_0100: one clock at the decay rate).
+        private const int GateDelay = 3;
+        private const int DecayRateClock = 1;
+
+        // Things to do in the next clock.
+        private const int TakeInMatch = 1;    // the rate counter reached the period
+        private const int MoveLevel = 2;      // a step of the level
+        private const int MoveLevelLater = 4; // a step of the level, one clock later
+
+        private const int Attack = 0;
+        private const int Decay = 1;
+        private const int Release = 2;
+
+        // Clocks between two steps for the sixteen values of a rate.
+        private static readonly ushort[] s_periods =
         {
             9, 32, 63, 95, 149, 220, 267, 313, 392, 977, 1954, 3126, 3907, 11720, 19532, 31251
         };
 
-        // The rate counter runs 1..32767 and starts again at 1.
-        private const int RateCounterEnd = 0x8000;
+        // How many rate periods one step down takes, from the moment the level reaches this value;
+        // 0: the level does not change it.
+        private static readonly byte[] s_slowDowns = MakeSlowDowns();
 
-        private enum Phase
-        {
-            Rising,
-            Falling,
-            Releasing
-        }
-
-        private Phase _phase, _nextPhase;
-        private byte _attackDecay, _sustainRelease;
-        private bool _gate;
-
-        private int _rateCount;
-        private int _lastCount;         // the count at which the period is met
-        private bool _rateMet;          // the period was met on the previous clock
-        private int _divider, _dividerPeriod;
-
-        // Clocks until the waiting step happens; 0 = none waiting.
-        private int _phaseWait, _dividerWait, _levelWait;
-
-        // The level stands still at zero until the next attack.
-        private bool _frozen;
-
-        /// <summary>The present level, 0-255.</summary>
+        /// <summary>The level that sets the loudness of the voice.</summary>
         public byte Level;
 
-        /// <summary>The level as $D41C shows it: the one from the start of the clock.</summary>
+        /// <summary>The level as register $D41C shows it: that of the start of the clock.</summary>
         public byte Shown;
 
-        /// <summary>Creates a silent envelope.</summary>
-        public SidEnvelope()
-        {
-            Reset();
-        }
+        private readonly int[] _rates = new int[3];   // the period of each phase
+        private int _phase;
+        private bool _gate;
+        private bool _stopped;         // the level has come to zero and stays there until the next attack
+        private byte _sustain;
+
+        private int _period;           // the rate counter is compared with this
+        private int _clocksToMatch;    // clocks until it gets there
+        private int _countAtMatch;     // its value then; above 32767 when it has to go round first
+        private int _gateClocks;       // clocks until a change of the gate is through
+        private int _work;             // what to do in the next clock
+        private int _slowCount;
+        private int _slowDown;
 
         /// <summary>
-        /// Puts the envelope in its start state. A real chip comes up with a level that is left as
-        /// it was and dies away within 8 ms; here it starts silent.
+        /// Creates a silent envelope.
+        /// </summary>
+        public SidEnvelope() => Reset();
+
+        /// <summary>
+        /// Puts the envelope into its state after power-on: silent, in the release, all rates 0.
         /// </summary>
         public void Reset()
         {
-            _phase = Phase.Releasing;
-            _nextPhase = Phase.Releasing;
-            _attackDecay = 0;
-            _sustainRelease = 0;
-            _gate = false;
-            _rateCount = 0;
-            _lastCount = s_ratePeriods[0] - 1;
-            _rateMet = false;
-            _divider = 0;
-            _dividerPeriod = 1;
-            _phaseWait = 0;
-            _dividerWait = 0;
-            _levelWait = 0;
-            _frozen = true;
             Level = 0;
             Shown = 0;
+            Array.Fill(_rates, s_periods[0]);
+            _phase = Release;
+            _gate = false;
+            _stopped = true;
+            _sustain = 0;
+            _period = s_periods[0];
+            _countAtMatch = _period;
+            _clocksToMatch = _period;
+            _gateClocks = 0;
+            _work = 0;
+            _slowCount = 0;
+            _slowDown = 1;
         }
 
-        /// <summary>Attack in the high four bits, decay in the low four.</summary>
-        /// <param name="value">Register value.</param>
+        /// <summary>
+        /// Writes the attack and decay rates.
+        /// </summary>
+        /// <param name="value">Attack in the high four bits, decay in the low four.</param>
         public void SetAttackDecay(byte value)
         {
-            _attackDecay = value;
-            FollowRate();
+            _rates[Attack] = s_periods[value >> 4];
+            _rates[Decay] = s_periods[value & 0x0F];
+            SetPeriod(_rates[_phase]);
         }
 
-        /// <summary>Sustain level in the high four bits, release in the low four.</summary>
-        /// <param name="value">Register value.</param>
+        /// <summary>
+        /// Writes the sustain level and the release rate.
+        /// </summary>
+        /// <param name="value">Sustain in the high four bits, release in the low four.</param>
         public void SetSustainRelease(byte value)
         {
-            _sustainRelease = value;
-            FollowRate();
+            _sustain = (byte)((value >> 4) * 0x11);   // both halves of the level are compared with the four bits
+            _rates[Release] = s_periods[value & 0x0F];
+            SetPeriod(_rates[_phase]);
         }
 
-        /// <summary>The gate bit of the voice's control register.</summary>
-        /// <param name="gate">True to start a note, false to release it.</param>
+        /// <summary>
+        /// Writes the gate bit: on starts the attack, off the release.
+        /// </summary>
+        /// <param name="gate">The gate bit.</param>
         public void SetGate(bool gate)
         {
-            if (gate == _gate)
+            if (gate != _gate)
             {
-                return;
-            }
-            _gate = gate;
-
-            if (!gate)
-            {
-                _nextPhase = Phase.Releasing;
-                _phaseWait = _levelWait > 0 ? 3 : 2;
-                return;
-            }
-
-            // The decay rate is in force until the attack begins.
-            _nextPhase = Phase.Rising;
-            _phase = Phase.Falling;
-            FollowRate();
-            _phaseWait = 2;
-            if (_rateMet || _dividerWait == 2)
-            {
-                _levelWait = _dividerPeriod == 1 || _dividerWait == 2 ? 2 : 4;
-            }
-            else if (_dividerWait == 1)
-            {
-                _phaseWait = 3;
+                _gate = gate;
+                _gateClocks = GateDelay;
             }
         }
 
-        /// <summary>Runs one clock.</summary>
+        /// <summary>
+        /// Runs one clock.
+        /// </summary>
         public void Clock()
         {
             Shown = Level;
-
-            if (_phaseWait != 0)
+            if (_gateClocks != 0)
             {
-                ChangePhase();
+                FollowGate();
             }
-            if (_levelWait != 0 && --_levelWait == 0 && !_frozen)
+            if (_work != 0)
             {
-                StepLevel();
+                Work();
             }
-
-            if (_dividerWait != 0 && --_dividerWait == 0)
+            if (--_clocksToMatch == 0)
             {
-                _divider = 0;
-                bool atSustain = _phase == Phase.Falling && Level == SustainLevel();
-                if (_phase != Phase.Rising && !atSustain)
-                {
-                    _levelWait = 1;
-                }
-            }
-            else if (_rateMet)
-            {
-                _rateMet = false;
-                _rateCount = 0;
-                if (_phase == Phase.Rising)
-                {
-                    _divider = 0;
-                    _levelWait = 2;
-                }
-                else if (!_frozen && ++_divider == _dividerPeriod)
-                {
-                    _dividerWait = _dividerPeriod == 1 ? 1 : 2;
-                }
-            }
-
-            if (_rateCount == _lastCount)
-            {
-                _rateMet = true;
-            }
-            else if (++_rateCount == RateCounterEnd)
-            {
-                _rateCount = 1;
+                _work |= TakeInMatch;
+                _countAtMatch = _period;
+                _clocksToMatch = _period;
             }
         }
 
-        // Both halves of the level are compared with the four sustain bits.
-        private int SustainLevel()
+        private void FollowGate()
         {
-            return (_sustainRelease >> 4) * 0x11;
-        }
-
-        // Takes the period of the phase the envelope is in.
-        private void FollowRate()
-        {
-            int setting = _phase switch
+            _gateClocks--;
+            if (_gateClocks == 0)
             {
-                Phase.Rising => _attackDecay >> 4,
-                Phase.Falling => _attackDecay & 0x0F,
-                _ => _sustainRelease & 0x0F
-            };
-            _lastCount = s_ratePeriods[setting] - 1;
-        }
-
-        // Counts down to the phase a gate change asked for. A release that follows a decay begins
-        // one clock before one that follows an attack.
-        private void ChangePhase()
-        {
-            _phaseWait--;
-            bool now = _phaseWait == 0;
-            if (_nextPhase == Phase.Rising)
-            {
-                if (now)
+                if (_gate)
                 {
-                    _phase = Phase.Rising;
-                    _frozen = false;
-                    FollowRate();
+                    _stopped = false;
                 }
+                SetPhase(_gate ? Attack : Release);
             }
-            else if ((now && _phase == Phase.Rising) || (_phaseWait == 1 && _phase == Phase.Falling))
+            else if (_gateClocks == DecayRateClock && _gate)
             {
-                _phase = Phase.Releasing;
-                FollowRate();
+                SetPeriod(_rates[Decay]);
             }
         }
 
-        // Moves the level by one, and picks the divider that belongs to certain levels.
-        private void StepLevel()
+        private void SetPhase(int phase)
         {
-            if (_phase == Phase.Rising)
-            {
-                Level++;
-                if (Level == 0xFF)
-                {
-                    _phase = Phase.Falling;
-                    FollowRate();
-                }
-            }
-            else
-            {
-                Level--;
-            }
+            _phase = phase;
+            SetPeriod(_rates[phase]);
+        }
 
-            switch (Level)
+        // Gives the rate counter another value to be compared with. The counter itself goes on.
+        private void SetPeriod(int period)
+        {
+            if (period == _period)
             {
-                case 0xFF:
-                    _dividerPeriod = 1;
-                    break;
-                case 0x5D:
-                    _dividerPeriod = 2;
-                    break;
-                case 0x36:
-                    _dividerPeriod = 4;
-                    break;
-                case 0x1A:
-                    _dividerPeriod = 8;
-                    break;
-                case 0x0E:
-                    _dividerPeriod = 16;
-                    break;
-                case 0x06:
-                    _dividerPeriod = 30;
-                    break;
-                case 0x00:
-                    _dividerPeriod = 1;
-                    _frozen = true;
-                    break;
+                return;
             }
+            _period = period;
+            int count = _countAtMatch - _clocksToMatch;
+            if (count >= RateCounterStates)
+            {
+                count -= RateCounterStates;
+            }
+            _countAtMatch = count < period ? period : period + RateCounterStates;
+            _clocksToMatch = _countAtMatch - count;
+        }
+
+        private void Work()
+        {
+            int work = _work;
+            _work = (work & MoveLevelLater) != 0 ? MoveLevel : 0;
+            if ((work & MoveLevel) != 0)
+            {
+                Step();
+            }
+            if ((work & TakeInMatch) != 0)
+            {
+                CountMatch();
+            }
+        }
+
+        // The rate counter has gone through its period.
+        private void CountMatch()
+        {
+            if (_phase == Attack)
+            {
+                _slowCount = 0;
+                _work |= MoveLevel;
+                return;
+            }
+            if (++_slowCount != _slowDown)
+            {
+                return;
+            }
+            _slowCount = 0;
+            if (_phase == Decay && Level == _sustain)
+            {
+                return;
+            }
+            _work |= _slowDown == 1 ? MoveLevel : MoveLevelLater;
+        }
+
+        // Moves the level by one. It goes round at both ends: a note that ends just as it starts takes it
+        // from zero to full (testFlip00toFF), one that starts just as it ends from full to zero.
+        private void Step()
+        {
+            if (_stopped)
+            {
+                return;
+            }
+            Level = (byte)(_phase == Attack ? Level + 1 : Level - 1);
+            _stopped = Level == 0;
+            byte slowDown = s_slowDowns[Level];
+            if (slowDown != 0)
+            {
+                _slowDown = slowDown;
+            }
+            if (Level == Full && _phase == Attack)
+            {
+                SetPhase(Decay);
+            }
+        }
+
+        private static byte[] MakeSlowDowns()
+        {
+            byte[] slowDowns = new byte[256];
+            slowDowns[0xFF] = 1;
+            slowDowns[0x5D] = 2;
+            slowDowns[0x36] = 4;
+            slowDowns[0x1A] = 8;
+            slowDowns[0x0E] = 16;
+            slowDowns[0x06] = 30;
+            slowDowns[0x00] = 1;
+            return slowDowns;
         }
     }
 }

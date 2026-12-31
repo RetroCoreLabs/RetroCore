@@ -45,48 +45,62 @@ namespace RetroCore.Devices.S370.Comm3705
             // Without a request or the wrap state the registers are not recognized (SY27-0107-6
             // pages 9-090 and 9-100; GC30-3004-6 page 10-3 says the same for input).
             if (!_selected || !(_level1 || _level3 || _wrap)) return false;
+            if (_wrap && externalRegister == 0x58) _cpu.NotBuilt("Input X'58' (channel bus out in diagnostic wrap mode)");
+            if (_wrap && externalRegister == 0x5B) _cpu.NotBuilt("Input X'5B' (channel adapter tags in diagnostic wrap mode)");
+            value = RegisterValue(externalRegister);
+            return true;
+        }
+
+        /// <summary>
+        /// Gives a register as the program would read it, whether or not the adapter would answer the program now. Nothing
+        /// is taken and nothing moves on.
+        /// </summary>
+        /// <param name="channel">
+        /// Not used, there is one set.
+        /// </param>
+        /// <param name="registerIndex">
+        /// The number of the external register.
+        /// </param>
+        /// <returns>
+        /// The register, or 0 for a number that is not one.
+        /// </returns>
+        public ushort PeekIndirectRegister16(int channel, int registerIndex) => RegisterValue(registerIndex);
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)PeekIndirectRegister16(channel, registerIndex);
+
+        /// <summary>What a register holds. Changes nothing.</summary>
+        private ushort RegisterValue(int externalRegister)
+        {
             switch (externalRegister)
             {
                 case 0x50:
-                    value = (ushort)_inCwar;
-                    return true;
+                    return (ushort)_inCwar;
                 case 0x51:
-                    value = (ushort)_outCwar;
-                    return true;
+                    return (ushort)_outCwar;
                 case 0x52:
-                    value = (ushort)_count;
-                    return true;
+                    return (ushort)_count;
                 case 0x53:
-                    if (_active || _wrap) value = (ushort)(SenseByte << 8);
-                    if (LongAddresses) value |= (ushort)((_csar >> 16) & 0xF);
-                    return true;
+                    int sense = _active || _wrap ? SenseByte << 8 : 0;
+                    if (LongAddresses) sense |= (int)((_csar >> 16) & 0xF);
+                    return (ushort)sense;
                 case 0x54:
-                    value = (ushort)((int)_status << 8);
-                    return true;
+                    return (ushort)((int)_status << 8);
                 case 0x55:
-                    value = ControlRegister();
-                    return true;
+                    return ControlRegister();
                 case 0x56:
-                    value = _check;
-                    return true;
+                    return _check;
                 case 0x58:
-                    value = BusOutRegister();
-                    return true;
+                    return BusOutRegister();
                 case 0x59:
-                    value = (ushort)_csar;
-                    return true;
+                    return (ushort)_csar;
                 case 0x5A:
-                    value = _dataBuffer;
-                    return true;
-                case 0x5B:
-                    if (_wrap) _cpu.NotBuilt("Input X'5B' (channel adapter tags in diagnostic wrap mode)");
-                    return true;
+                    return _dataBuffer;
                 case 0x5C:
-                    value = _commandRegister;
-                    return true;
+                    return _commandRegister;
                 default:
-                    // X'57' and X'5D' to X'5F': zeros (SY27-0107-6 page 9-100).
-                    return true;
+                    // X'57', X'5B' and X'5D' to X'5F': zeros (SY27-0107-6 page 9-100).
+                    return 0;
             }
         }
 
@@ -184,7 +198,6 @@ namespace RetroCore.Devices.S370.Comm3705
         /// <summary>Input X'58' byte 1 (page B-29). A halfword moves in one step here, so "transfer byte 1" and "2" are never seen on.</summary>
         private ushort BusOutRegister()
         {
-            if (_wrap) _cpu.NotBuilt("Input X'58' (channel bus out in diagnostic wrap mode)");
             int value = _enabled ? 0x0008 : 0;
             if (!LongAddresses) value |= (int)((_csar >> 16) & 3);
             return (ushort)value;

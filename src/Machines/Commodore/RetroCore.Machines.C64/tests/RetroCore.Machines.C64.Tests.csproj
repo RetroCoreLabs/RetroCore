@@ -12,6 +12,8 @@
   <ItemGroup>
     <!-- Which C64 test programs do not pass yet, whose reference picture is wrong, and which wait before the start. -->
     <None Include="TestPrograms\*.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <!-- A program assembled with cc65, its debug file and its source: debugged by source line. -->
+    <None Include="..\..\..\..\Debugger\RetroCore.Debugger.Symbols\tests\Fixtures\Cc65\*" LinkBase="Cc65" CopyToOutputDirectory="PreserveNewest" />
     <!-- The empty disk image the drive tests make; one source for both test projects. -->
     <Compile Include="..\..\..\..\Devices\RetroCore.Devices.IEC\tests\BlankCbmDisk.cs" Link="BlankCbmDisk.cs" />
     <!-- GET# and INPUT# from BASIC: the same tests on the C64 and the C128. -->

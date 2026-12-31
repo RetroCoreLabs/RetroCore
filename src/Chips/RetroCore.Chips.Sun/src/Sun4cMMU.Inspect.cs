@@ -5,6 +5,7 @@
 // RetroCore -- Emulating yesterday's technology with today's code
 //
 
+using System;
 using System.Collections.Generic;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Cpu;
@@ -22,7 +23,8 @@ namespace RetroCore.Chips.Sun
         Name = "Sun-4c MMU",
         Description = "Sun-4c segment map and page map.",
         Manufacturer = "Sun Microsystems")]
-    public sealed partial class Sun4cMMU : IChip, IMmuInspectable
+    [ChipIndirectRegisterMap(typeof(Sun4cMmuRegister), RegisterWidthBytes = 4)]
+    public sealed partial class Sun4cMMU : IChip, IMmuInspectable, IIndirectRegisterFile
     {
         private const uint RunBits = (uint)(Sun4cPteBits.Write | Sun4cPteBits.System | Sun4cPteBits.NonCacheable);
 
@@ -37,6 +39,49 @@ namespace RetroCore.Chips.Sun
 
         /// <inheritdoc/>
         public bool IsEnabled { get => true; set { } }
+
+        /// <summary>
+        /// The system enable register of the machine, shown among the registers of the MMU, or null when the machine has
+        /// not handed it over. It is on no bus of its own.
+        /// </summary>
+        public Sun4cSystemEnable? SystemEnable { get; set; }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The low byte of <see cref="PeekIndirectRegister32"/>.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)PeekIndirectRegister32(channel, registerIndex);
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The registers of control space: 0x00 to 0x14 the error registers, 0x30 the context, 0x40 the system enable
+        /// register. A program's read of an error register clears it; this does not.
+        /// </remarks>
+        public uint PeekIndirectRegister32(int channel, int registerIndex)
+        {
+            switch ((Sun4cMmuRegister)registerIndex)
+            {
+                case Sun4cMmuRegister.SyncError:
+                    return _errors.SyncError;
+                case Sun4cMmuRegister.SyncErrorAddress:
+                    return _errors.SyncErrorVa;
+                case Sun4cMmuRegister.AsyncError:
+                    return _errors.AsyncError;
+                case Sun4cMmuRegister.AsyncErrorAddress:
+                    return _errors.AsyncErrorVa;
+                case Sun4cMmuRegister.AsyncData1:
+                    return _errors.AsyncData1;
+                case Sun4cMmuRegister.AsyncData2:
+                    return _errors.AsyncData2;
+                case Sun4cMmuRegister.Context:
+                    return Context;
+                case Sun4cMmuRegister.SystemEnable:
+                    return SystemEnable?.Register
+                        ?? throw new NotSupportedException("The machine has not handed its system enable register to the MMU.");
+                default:
+                    return 0;
+            }
+        }
 
         /// <inheritdoc/>
         public string MmuName => "Sun-4c MMU";

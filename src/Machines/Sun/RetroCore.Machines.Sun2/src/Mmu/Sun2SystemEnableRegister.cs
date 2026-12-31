@@ -110,7 +110,7 @@ namespace RetroCore.Machines.Sun2.Mmu
         Description = "Sun-2 system enable register (FC=3 0x0E/0x0F) -- boot state, interrupt enable and software interrupts",
         Manufacturer = "Sun Microsystems",
         PartNumber = "Sun-2 System Enable register")]
-    [ChipRegisterMap(typeof(Sun2SystemEnableRegisterMap))]
+    [ChipRegisterMap(typeof(Sun2SystemEnableWideRegister), RegisterWidthBytes = 2, ByteOrder = RegisterByteOrder.BigEndian)]
     public sealed class Sun2SystemEnableRegister : ChipBase, IMemoryDevice
     {
         // FC=3 byte addresses for SYSENABLE (legacy: (addr>>1)&7 == 7).

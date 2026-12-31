@@ -3,11 +3,17 @@ name: publish
 # packs every package project of the solution and pushes the packages to GitHub Packages, the
 # same way RetroIO and RetroFrame do. A normal push never publishes.
 #
+# A tag that starts with tool-v (for example tool-v0.1.0-alpha.3) publishes ONE package only: the
+# command-line program as a .NET tool, package name retrocore (project src/Apps/RetroCore.Cli).
+# It is installed with: dotnet tool install -g retrocore --prerelease. The tool package holds the
+# RetroCore libraries inside it, so it can be published without publishing the library packages.
+# The release workflow (RetroCore.exe on a GitHub release) does not react to a tool-v tag.
+#
 # The tests are not run here: most of them need ROM files, which are not in this repository.
 # They are run on a PC that has the ROMs before the tag is pushed.
 on:
   push:
-    tags: [ 'v*' ]
+    tags: [ 'v*', 'tool-v*' ]
 jobs:
   publish:
     runs-on: windows-latest
@@ -15,6 +21,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # nuget.org gives this run a key that lives one hour (Trusted Publishing); no key is stored.
+      id-token: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -26,16 +34,22 @@ jobs:
       - name: stop unless the version is a pre-release
         shell: pwsh
         run: |
-          if (-not $env:GITHUB_REF_NAME.Contains('-')) {
+          # The version is the tag without its v or tool-v start; the dash in tool- does not count.
+          if (-not ($env:GITHUB_REF_NAME -replace '^(tool-)?v','').Contains('-')) {
             throw "Tag $env:GITHUB_REF_NAME has no pre-release suffix (for example -alpha.18). Nothing was published."
           }
       # v1.2.3 gives version 1.2.3; v1.2.3-beta.1 gives 1.2.3-beta.1. Version (not VersionPrefix) is set so a suffix is accepted.
+      # A tool-v tag gives the same version form and names the one project to pack; with a v tag
+      # PACK_PROJECT stays empty and dotnet pack takes the whole solution.
       - name: version from tag
         shell: pwsh
-        run: echo "VERSION=$($env:GITHUB_REF_NAME.TrimStart('v'))" >> $env:GITHUB_ENV
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          echo "VERSION=$($tag -replace '^(tool-)?v','')" >> $env:GITHUB_ENV
+          if ($tag.StartsWith('tool-v')) { echo "PACK_PROJECT=Apps/RetroCore.Cli/RetroCore.Cli.csproj" >> $env:GITHUB_ENV }
       # src/nuget.config reads the two values to log in to the RetroIO and RetroFrame packages on
       # GitHub Packages.
-      - run: dotnet pack -c Release -nodeReuse:false -o packages -p:Version=${{ env.VERSION }}
+      - run: dotnet pack ${{ env.PACK_PROJECT }} -c Release -nodeReuse:false -o packages -p:Version=${{ env.VERSION }}
         working-directory: src
         env:
           RETROCORE_NUGET_USER: ${{ github.actor }}
@@ -55,16 +69,21 @@ jobs:
       # .nupkg only (no symbol packages); the symbols go to nuget.org below.
       - run: dotnet nuget push "packages\*.nupkg" --source https://nuget.pkg.github.com/retrocorelabs/index.json --api-key ${{ secrets.GITHUB_TOKEN }} --skip-duplicate
         working-directory: src
-      # nuget.org only once its key is set up as the NUGET_API_KEY secret.
-      - name: nuget.org key present
+      # nuget.org, only when the repository variable NUGET_ORG_PUBLISH is true. The login asks nuget.org
+      # for a one-hour key; nuget.org gives it because a Trusted Publishing rule there names this
+      # repository and this workflow file.
+      - name: nuget.org login
+        if: vars.NUGET_ORG_PUBLISH == 'true'
         id: nugetorg
-        shell: pwsh
-        env:
-          KEY: ${{ secrets.NUGET_API_KEY }}
-        run: echo "present=$(-not [string]::IsNullOrEmpty($env:KEY))" >> $env:GITHUB_OUTPUT
-      - if: steps.nugetorg.outputs.present == 'True'
-        run: dotnet nuget push "packages\*.nupkg" --source https://api.nuget.org/v3/index.json --api-key ${{ secrets.NUGET_API_KEY }} --skip-duplicate
+        uses: NuGet/login@v1
+        with:
+          # The nuget.org user name (not an e-mail address) of the person who made the rule.
+          user: RonnyA
+      # The packages first, without their symbol packages, then the symbol packages (.snupkg) by themselves,
+      # so each file is sent once.
+      - if: vars.NUGET_ORG_PUBLISH == 'true'
+        run: dotnet nuget push "packages\*.nupkg" --source https://api.nuget.org/v3/index.json --api-key ${{ steps.nugetorg.outputs.NUGET_API_KEY }} --skip-duplicate --no-symbols
         working-directory: src
-      - if: steps.nugetorg.outputs.present == 'True'
-        run: dotnet nuget push "packages\*.snupkg" --source https://api.nuget.org/v3/index.json --api-key ${{ secrets.NUGET_API_KEY }} --skip-duplicate
+      - if: vars.NUGET_ORG_PUBLISH == 'true'
+        run: dotnet nuget push "packages\*.snupkg" --source https://api.nuget.org/v3/index.json --api-key ${{ steps.nugetorg.outputs.NUGET_API_KEY }} --skip-duplicate
         working-directory: src

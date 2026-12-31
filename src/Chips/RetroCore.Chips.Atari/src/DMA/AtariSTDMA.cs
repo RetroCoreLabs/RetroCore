@@ -46,27 +46,29 @@ namespace RetroCore.Chips.Atari.DMA
     public enum AtariSTDMARegister
     {
         /// <summary>DMA data port — routes to the selected FDC register or the sector-count register.</summary>
-        [System.ComponentModel.Description("DMA data port ($FF8604/05) — routes to FDC register or sector-count. Reading advances the FDC.")]
+        [System.ComponentModel.Description("The register of the floppy or hard disk controller that the mode register points at. Reading may change that chip")]
         [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
+        [ChipRegisterWidth(2)]
         DataPort = 0,
 
         /// <summary>DMA status (read) / DMA mode (write) at $FF8606/07.</summary>
-        [System.ComponentModel.Description("Status (read: bit0 no-error, bit1 sector-count-zero, bit2 DRQ) / Mode (write: FDC/HDC select, direction, register select).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [System.ComponentModel.Description("Read: DMA status. Write: mode (see the written registers)")]
+        [ChipRegisterBits(typeof(AtariSTDmaStatusBits), Access = RegisterAccess.ReadOnly)]
+        [ChipRegisterWidth(2)]
         StatusMode = 2,
 
         /// <summary>DMA buffer address, high byte (bits 23-16) at $FF8609.</summary>
-        [System.ComponentModel.Description("DMA buffer address high byte (bits 23-16).")]
+        [System.ComponentModel.Description("Memory address, bits 23 to 16")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         AddressHigh = 5,
 
         /// <summary>DMA buffer address, mid byte (bits 15-8) at $FF860B.</summary>
-        [System.ComponentModel.Description("DMA buffer address mid byte (bits 15-8).")]
+        [System.ComponentModel.Description("Memory address, bits 15 to 8")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         AddressMid = 7,
 
         /// <summary>DMA buffer address, low byte (bits 7-0, word-aligned) at $FF860D.</summary>
-        [System.ComponentModel.Description("DMA buffer address low byte (bits 7-0; low bit forced to 0 for word alignment).")]
+        [System.ComponentModel.Description("Memory address, bits 7 to 0")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         AddressLow = 9,
     }
@@ -114,8 +116,9 @@ namespace RetroCore.Chips.Atari.DMA
         Manufacturer = "Atari",
         PartNumber = "ST-DMA",
         Year = 1985)]
-    [ChipRegisterMap(typeof(AtariSTDMARegister))]
-    public sealed class AtariSTDMA : ChipBase, IMemoryDevice
+    [ChipRegisterMap(typeof(AtariSTDMARegister), ByteOrder = RegisterByteOrder.BigEndian)]
+    [ChipIndirectRegisterMap(typeof(AtariSTDmaWrittenRegister), RegisterWidthBytes = 2, RegionName = "Written")]
+    public sealed class AtariSTDMA : ChipBase, IMemoryDevice, IIndirectRegisterFile
     {
         // The floppy controller the DMA currently mediates for, addressed through the
         // generic IIODevice register surface (PeekPort/ReadPort/WritePort) so the DMA does
@@ -290,6 +293,27 @@ namespace RetroCore.Chips.Atari.DMA
         /// <param name="address">Full bus address.</param>
         /// <returns>Register byte, side-effect free.</returns>
         public byte PeekByte(uint address) => ReadByte(address, peek: true);
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The low byte of the 16-bit register; <see cref="PeekIndirectRegister16"/> gives all of it.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)PeekIndirectRegister16(channel, registerIndex);
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The mode, which a program can write and not read, and the sector count.
+        /// </remarks>
+        public ushort PeekIndirectRegister16(int channel, int registerIndex)
+        {
+            if (channel != 0) return 0;
+            switch ((AtariSTDmaWrittenRegister)registerIndex)
+            {
+                case AtariSTDmaWrittenRegister.Mode: return _modeRegister;
+                case AtariSTDmaWrittenRegister.SectorCount: return _sectorCount;
+                default: return 0;
+            }
+        }
 
         /// <summary>
         /// Core read shared by <see cref="ReadByte(uint)"/> and

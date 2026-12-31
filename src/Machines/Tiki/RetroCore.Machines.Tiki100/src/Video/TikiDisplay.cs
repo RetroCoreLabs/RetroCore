@@ -42,7 +42,8 @@ namespace RetroCore.Machines.Tiki100.Video
         Description = "Discrete TTL graphics logic with 32 kB VRAM, hardware vertical scrolling, 256-colour palette; 1024×256 @1bpp, 512×256 @2bpp, 256×256 @4bpp",
         PartNumber = "—",
         Year = 1984)]
-    public class TikiDisplay : DisplayChipBase
+    [ChipIndirectRegisterMap(typeof(TikiDisplayRegister))]
+    public class TikiDisplay : DisplayChipBase, IIndirectRegisterFile
     {
         // ─── Fields ─────────────────────────────────────────────────────────
 
@@ -56,6 +57,9 @@ namespace RetroCore.Machines.Tiki100.Video
 
         // 16-entry colour table — ARGB packed 0xAARRGGBB.
         private readonly uint[] _colorTable = new uint[16];
+
+        // The same colours as the program wrote them, for the chip tools. $FF is black, as the table starts.
+        private readonly byte[] _colorsWritten = CreateBlackColors();
 
         // Current native width: 1024 (HiRes), 512 (MedRes), 256 (LoRes).
         private int _activeWidth = 512;
@@ -412,12 +416,35 @@ namespace RetroCore.Machines.Tiki100.Video
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void ApplyPaletteEntry(int slot)
         {
+            _colorsWritten[slot] = _paletteRegister;
             byte inv = (byte)(~_paletteRegister);
             _colorTable[slot] =
                 0xFF000000u
                 | ((uint)IntensityMap3Bit[(inv & RedMask) >> 5] << 16)
                 | ((uint)IntensityMap3Bit[(inv & GreenMask) >> 2] << 8)
                 | (uint)IntensityMap2Bit[inv & BlueMask];
+        }
+
+        private static byte[] CreateBlackColors()
+        {
+            byte[] colors = new byte[16];
+            Array.Fill(colors, (byte)0xFF);
+            return colors;
+        }
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            if (channel != 0) return 0;
+            int color = registerIndex - (int)TikiDisplayRegister.Color0;
+            if (color >= 0 && color < _colorsWritten.Length) return _colorsWritten[color];
+            switch ((TikiDisplayRegister)registerIndex)
+            {
+                case TikiDisplayRegister.Mode: return _modeRegister;
+                case TikiDisplayRegister.Palette: return _paletteRegister;
+                case TikiDisplayRegister.Scroll: return _scrollRegister;
+                default: return 0;
+            }
         }
 
         /// <summary>HiRes: 1:1 copy, no scaling.</summary>

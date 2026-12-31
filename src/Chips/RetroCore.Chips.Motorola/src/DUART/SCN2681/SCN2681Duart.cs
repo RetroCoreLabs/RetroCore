@@ -88,7 +88,8 @@ namespace RetroCore.Chips.Motorola.DUART.SCN2681
         PartNumber = "SCN2681",
         Year = 1983)]
     [ChipRegisterMap(typeof(SCN2681Register))]
-    public sealed class SCN2681Duart : ChipBase, IMemoryDevice, IWakeableDevice
+    [ChipIndirectRegisterMap(typeof(SCN2681WrittenRegister), RegionName = "Written")]
+    public sealed class SCN2681Duart : ChipBase, IMemoryDevice, IWakeableDevice, IIndirectRegisterFile
     {
         // ── Constants ─────────────────────────────────────────────────────────
 
@@ -411,6 +412,31 @@ namespace RetroCore.Chips.Motorola.DUART.SCN2681
         /// <param name="address">Bus address inside the register window.</param>
         /// <returns>The register value.</returns>
         public byte PeekByte(uint address) => ReadInternal(address, peek: true);
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The registers a program can write and not read, and both mode registers whichever comes next.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            if (channel != 0) return 0;
+            switch ((SCN2681WrittenRegister)registerIndex)
+            {
+                case SCN2681WrittenRegister.Mode1A: return _chanA.Mr1;
+                case SCN2681WrittenRegister.Mode2A: return _chanA.Mr2;
+                case SCN2681WrittenRegister.ClockSelectA: return _chanA.Csr;
+                case SCN2681WrittenRegister.Mode1B: return _chanB.Mr1;
+                case SCN2681WrittenRegister.Mode2B: return _chanB.Mr2;
+                case SCN2681WrittenRegister.ClockSelectB: return _chanB.Csr;
+                case SCN2681WrittenRegister.AuxiliaryControl: return _acr;
+                case SCN2681WrittenRegister.InterruptMask: return _imr;
+                case SCN2681WrittenRegister.CounterPreloadHigh: return (byte)(_counterPreload >> 8);
+                case SCN2681WrittenRegister.CounterPreloadLow: return (byte)_counterPreload;
+                case SCN2681WrittenRegister.OutputConfiguration: return _opcr;
+                case SCN2681WrittenRegister.OutputBits: return _opr;
+                default: return 0;
+            }
+        }
 
         /// <summary>Reads a register, applying all documented side effects.</summary>
         /// <param name="address">Bus address inside the register window.</param>

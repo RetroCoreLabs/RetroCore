@@ -68,10 +68,10 @@ public sealed class CliCommandMatrixTests
     private static readonly string[] DemoMachines = { "tiki100", "dragon32", "appleiiplus", "applei" };
 
     /// <summary>Machines that demonstrably HAVE an ISoundChip on the bus.</summary>
-    private static readonly string[] MachinesWithSound = { "tiki100", "dragon32" };
+    private static readonly string[] MachinesWithSound = { "tiki100", "dragon32", "appleiiplus" };
 
     /// <summary>Machines that don't have an ISoundChip — sound.* must be Inactive.</summary>
-    private static readonly string[] MachinesWithoutSound = { "appleiiplus", "applei" };
+    private static readonly string[] MachinesWithoutSound = { "applei" };
 
     // ───────────────────── Harness with capturing sink ──────────────────
 
@@ -921,7 +921,7 @@ public sealed class CliCommandMatrixTests
     // ══════════════════════════════════════════════════════════════════
 
     [Test]
-    public void Switching_from_tiki_to_appleiiplus_deactivates_sound_module()
+    public void Switching_from_tiki_to_applei_deactivates_sound_module()
     {
         using Harness h = new Harness();
         h.Attach("tiki100");
@@ -929,7 +929,7 @@ public sealed class CliCommandMatrixTests
         Assert.That(r1.Success, Is.True);
 
         h.Ok("machine.stop");
-        h.Attach("appleiiplus");
+        h.Attach("applei");
 
         ICommandResult r2 = h.Dispatch("sound.list");
         Assert.That(r2.Kind, Is.EqualTo(CommandResultKind.Inactive),
@@ -1065,7 +1065,8 @@ public sealed class CliCommandMatrixTests
         h.Attach("riscv32-bare");
         h.Ok("chip.ports NS16550A");
 
-        Assert.That(h.Sink.Tables, Has.Count.EqualTo(1));
+        // The second table is the registers a program can write and not read back.
+        Assert.That(h.Sink.Tables, Has.Count.EqualTo(2));
         Assert.That(h.Sink.Tables[0].RowCount, Is.EqualTo(8), "RBR/THR, IER, IIR/FCR, LCR, MCR, LSR, MSR, SCR");
     }
 
@@ -1082,14 +1083,14 @@ public sealed class CliCommandMatrixTests
     }
 
     [Test]
-    public void RiscV_PLIC_chip_ports_lists_its_twelve_registers()
+    public void RiscV_PLIC_chip_ports_lists_its_registers()
     {
         using Harness h = new Harness();
         h.Attach("riscv32-bare");
         h.Ok("chip.ports PLIC");
 
         Assert.That(h.Sink.Tables, Has.Count.EqualTo(1));
-        Assert.That(h.Sink.Tables[0].RowCount, Is.EqualTo(12));
+        Assert.That(h.Sink.Tables[0].RowCount, Is.EqualTo(64));
     }
 
     [Test]
@@ -1099,7 +1100,8 @@ public sealed class CliCommandMatrixTests
         h.Attach("riscv32-bare");
         h.Ok("chip.ports virtio-mmio");
 
-        Assert.That(h.Sink.Tables, Has.Count.EqualTo(1));
+        // The second table is the registers a program can write and not read back.
+        Assert.That(h.Sink.Tables, Has.Count.EqualTo(2));
         Assert.That(h.Sink.Tables[0].RowCount, Is.EqualTo(28));
     }
 

@@ -1648,17 +1648,23 @@ namespace RetroCore.Machines.Sun4m
             // SLAVIO Misc has eight scattered single-byte/word register windows.
             // Each gets a tiny generic adapter bound to the matching accessor pair.
             SlavioMiscBusAdapter apcDev = new SlavioMiscBusAdapter("SLAVIO APC",
-                Sun4mApcBase, 1, _ => slavioMisc.ReadApc(), (_, v) => slavioMisc.WriteApc(v));
+                Sun4mApcBase, 1, _ => slavioMisc.ReadApc(), (_, v) => slavioMisc.WriteApc(v),
+                SlavioMiscBusAdapter.PowerDownRegion);
             SlavioMiscBusAdapter aux1Dev = new SlavioMiscBusAdapter("SLAVIO AUX1",
-                Sun4mAux1Base, 1, _ => slavioMisc.ReadAux1(), (_, v) => slavioMisc.WriteAux1(v));
+                Sun4mAux1Base, 1, _ => slavioMisc.ReadAux1(), (_, v) => slavioMisc.WriteAux1(v),
+                SlavioMiscBusAdapter.Auxiliary1Region);
             SlavioMiscBusAdapter aux2Dev = new SlavioMiscBusAdapter("SLAVIO AUX2",
-                Sun4mAux2Base, 1, _ => slavioMisc.ReadAux2(), (_, v) => slavioMisc.WriteAux2(v));
+                Sun4mAux2Base, 1, _ => slavioMisc.ReadAux2(), (_, v) => slavioMisc.WriteAux2(v),
+                SlavioMiscBusAdapter.Auxiliary2Region);
             SlavioMiscBusAdapter cfgDev = new SlavioMiscBusAdapter("SLAVIO CFG",
-                Sun4mCfgBase, 1, _ => slavioMisc.ReadCfg(), (_, v) => slavioMisc.WriteCfg(v));
+                Sun4mCfgBase, 1, _ => slavioMisc.ReadCfg(), (_, v) => slavioMisc.WriteCfg(v),
+                SlavioMiscBusAdapter.ConfigurationRegion);
             SlavioMiscBusAdapter diagDev = new SlavioMiscBusAdapter("SLAVIO DIAG",
-                Sun4mDiagBase, 1, _ => slavioMisc.ReadDiag(), (_, v) => slavioMisc.WriteDiag(v));
+                Sun4mDiagBase, 1, _ => slavioMisc.ReadDiag(), (_, v) => slavioMisc.WriteDiag(v),
+                SlavioMiscBusAdapter.DiagnosticMessageRegion);
             SlavioMiscBusAdapter mdmDev = new SlavioMiscBusAdapter("SLAVIO MDM",
-                Sun4mMdmBase, 1, _ => slavioMisc.ReadMdm(), (_, v) => slavioMisc.WriteMdm(v));
+                Sun4mMdmBase, 1, _ => slavioMisc.ReadMdm(), (_, v) => slavioMisc.WriteMdm(v),
+                SlavioMiscBusAdapter.ModemRegion);
             // LED is 2 bytes — pass through both bytes as upper/lower halves.
             SlavioMiscBusAdapter ledDev = new SlavioMiscBusAdapter("SLAVIO LED",
                 Sun4mLedBase, 2,
@@ -1669,7 +1675,8 @@ namespace RetroCore.Machines.Sun4m
                     slavioMisc.WriteLed(off == 0
                         ? (ushort)((v << 8) | (cur & 0xFF))
                         : (ushort)((cur & 0xFF00) | v));
-                });
+                },
+                SlavioMiscBusAdapter.DiagnosticLedsRegion);
             // SYSCTRL uses the buffered adapter because of clear-on-read.
             SlavioMiscSysCtrlBusAdapter sysCtrlDev = new SlavioMiscSysCtrlBusAdapter(slavioMisc, Sun4mSysCtrlBase);
 

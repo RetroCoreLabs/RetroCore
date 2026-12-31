@@ -56,6 +56,17 @@ namespace RetroCore.Chips.Sun
         /// </summary>
         internal ReadOnlySpan<byte> Overlay => _overlay;
 
+        /// <summary>
+        /// A control register, without going through the address register.
+        /// </summary>
+        /// <param name="index">
+        /// Its number, 0 to 7.
+        /// </param>
+        /// <returns>
+        /// The byte it holds.
+        /// </returns>
+        internal byte PeekControl(int index) => _control[index & TestRegister];
+
         internal byte ReadMask => _control[ReadMaskRegister];
 
         internal int OverlayMask => _control[CommandRegister] & OverlayInputs;
