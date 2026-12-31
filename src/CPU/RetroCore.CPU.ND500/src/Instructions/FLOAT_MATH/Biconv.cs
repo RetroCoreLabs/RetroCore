@@ -89,7 +89,9 @@ namespace RetroCore.CPU.ND500
 
             // Set status bits based on result
             regs.ST.Z = !bitResult; // Z=1 if result is 0 (bit is clear)
-            regs.ST.S = bitResult;  // S=1 if result is 1 (bit is set)
+            // ND-500: the result is the single bit 1, which has no sign. ND-5000: the status is saved at the
+            // width of one bit (microcode 003172B, TYP,BI with ST,SAVA), so the bit itself is the sign.
+            regs.ST.S = bitResult && cpu.Generation == Servicer.Nd500Generation.ND5000;
             regs.ST.C = false;
             regs.ST.O = false;
 

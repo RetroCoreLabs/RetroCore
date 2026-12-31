@@ -18,7 +18,7 @@ namespace RetroCore.CPU.ND500
         /// Format: tn XOR &lt;operand/r/t&gt;
         /// 
         /// Assembly:
-        ///   BIn XOR (bit 'xor' register)  Hex 0xFDCC + (n-1)
+        ///   BIn XOR (bit 'xor' register)  Hex 0xFDFC + (n-1)
         ///   BYn XOR (byte 'xor' register) Hex 0xFCA0 + (n-1)
         ///   Hn XOR  (halfword 'xor' register) Hex 0xFCA4 + (n-1)
         ///   Wn XOR  (word 'xor' register) Hex 0x00A4 + (n-1)

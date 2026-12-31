@@ -131,7 +131,6 @@ namespace RetroCore.CPU.ND500
                 //   *** ERROR - "4" in module  is illegal control byte.  (0054:16)
                 // See nd500x docs/HANDOFF_LOOPI_INDEX_DATATYPE.md.
                 //
-                // Per the C reference, integer LOOPI does NOT modify status flags.
                 byte indexWidth = (byte)FetchedInstruction.GetDataWidth(dataType);
                 ulong index = ReadOperandValue(fi.Operands[0], dataType, indexWidth);
                 ulong limit = ReadOperandValue(fi.Operands[1], dataType, FetchedInstruction.GetDataWidth(dataType));
@@ -145,6 +144,9 @@ namespace RetroCore.CPU.ND500
                 index++;
 
                 WriteOperandValue(fi.Operands[0], index, dataType, indexWidth);
+
+                // 13.4: "modified index = 0 -> Z, modified index.signbit -> S", as in LOOPD.
+                SetStatusZS(index, dataType);
 
                 switch (dataType)
                 {

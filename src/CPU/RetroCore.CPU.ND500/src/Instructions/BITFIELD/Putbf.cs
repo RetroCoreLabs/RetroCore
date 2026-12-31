@@ -43,6 +43,13 @@ namespace RetroCore.CPU.ND500
             ulong result = clearedValue | positionedField;
             WriteOperandValue(fi.Operands[0], result, fi.DataType, fi.DataWidth);
             SetStatusZS(positionedField, DataType.W);
+
+            // The sign above is the ND-5000's. In the ND-500, S is the leftmost bit of the field, wherever
+            // the field is put (microcode 001550B-001552B, and the manual in 10.32).
+            if (cpu.Generation == Servicer.Nd500Generation.ND500)
+            {
+                regs.ST.S = ((regValue >> (fieldSize - 1)) & 1) != 0;
+            }
         }
     }
 }

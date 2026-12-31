@@ -119,6 +119,7 @@ namespace RetroCore.CPU.ND500
             // Update status flags: Z, S (XOR overflow), C
             regs.ST.Z = (result == 0);
             regs.ST.C = carry;
+            regs.ST.O = false;   // the list does not name O, so it is reset (6.5.1)
 
             // Sign bit XOR overflow for true comparison
             bool signBit = false;

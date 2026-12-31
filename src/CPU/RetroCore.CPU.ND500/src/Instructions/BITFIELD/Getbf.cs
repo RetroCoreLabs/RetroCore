@@ -32,7 +32,12 @@ namespace RetroCore.CPU.ND500
             // path. Guarding fieldSize > 31 here ALSO makes the (1 << fieldSize) below always safe.
             // TODO[getbf-iov]: hard-trap only when the IOV trap is ENABLED; other IOV conditions
             // (bitNo+fieldSize > bits) need dedicated corpus vectors to pin the soft-vs-trap boundary.
-            if (fieldSize <= 0 || fieldSize > 31 || bitNo >= bits || (bitNo + fieldSize) > bits)
+            //
+            // The limit of 31 is the ND-5000's. The ND-500 takes a field of 32 bits, as the manual says
+            // (chapter 7: "variable length (1 to 32 bits) bit fields"); the mask below is 64 bits wide.
+            bool isNd500 = cpu.Generation == Servicer.Nd500Generation.ND500;
+            int largestField = isNd500 ? 32 : 31;
+            if (fieldSize <= 0 || fieldSize > largestField || bitNo >= bits || (bitNo + fieldSize) > bits)
             {
                 WriteIntegerRegister(fi.TargetRegister, 0);
                 regs.ST.Z = true;    // ST,SAVA of the forced-zero result
@@ -58,7 +63,16 @@ namespace RetroCore.CPU.ND500
             //    table @003370-003430 -> BFW_END @003431 -> @003436 `... ST,LOAD ... G,OOPS`). That
             //    path contains NO ST,SAVA - its only status op is ST,LOAD (the internal ALU-status
             //    register, not the macro flags). So WORD getbf leaves Z/S/C/O UNCHANGED.
-            if (fi.DataType != DataType.W)
+            // All of that is the ND-5000. The microcode of the ND-500 sets the status at every width, and S is
+            // the leftmost bit of the field (001550B-001552B), as the manual says in 10.31.
+            if (isNd500)
+            {
+                regs.ST.Z = bitField == 0;
+                regs.ST.S = ((bitField >> (fieldSize - 1)) & 1) != 0;
+                regs.ST.C = false;
+                regs.ST.O = false;
+            }
+            else if (fi.DataType != DataType.W)
             {
                 regs.ST.Z = bitField == 0;
                 regs.ST.S = (bitField & 0x80000000u) != 0; // 32-bit sign of the zero-extended field (=0 unless width 32)

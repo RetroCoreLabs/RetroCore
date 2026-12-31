@@ -78,8 +78,9 @@ namespace RetroCore.CPU.ND500.Tests
         /// </summary>
         /// <param name="test">Test definition</param>
         /// <param name="testIndex">Test index for tracking</param>
+        /// <param name="generation">The machine whose processor runs the case</param>
         /// <returns>Test result with pass/fail and error details</returns>
-        public static TestResult ExecuteTest(ND500Test test, int testIndex = -1)
+        public static TestResult ExecuteTest(ND500Test test, int testIndex = -1, Servicer.Nd500Generation generation = Servicer.Nd500Generation.ND500)
         {
             var result = new TestResult
             {
@@ -98,6 +99,7 @@ namespace RetroCore.CPU.ND500.Tests
                 var mem = TestMemory.Create(16 * 1024 * 1024);
                 var systemBus = mem;
                 var cpu = new CpuND500(new Registers(), systemBus);
+                cpu.Generation = generation;
                 var regs = cpu.regs;
 
                 // Step 2: Setup initial state from JSON

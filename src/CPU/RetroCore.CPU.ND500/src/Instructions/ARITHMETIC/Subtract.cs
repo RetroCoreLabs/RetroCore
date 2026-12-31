@@ -79,7 +79,7 @@ namespace RetroCore.CPU.ND500
             }
 
             // Integer subtraction
-            ulong regValue = ReadIntegerRegister(fi.TargetRegister);
+            ulong regValue = ReadRegisterValue(fi.TargetRegister, fi.DataType, fi.DataWidth);
             ulong operand = ReadOperandValue(fi.Operands[0], fi.DataType, fi.DataWidth);
 
             // Perform subtraction
