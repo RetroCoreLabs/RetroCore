@@ -50,7 +50,7 @@ namespace RetroCore.Testing
             "_tlb486Lru",
             // Counted for the user, and not the same when code runs in other blocks.
             "_tlbHits", "_tlbMisses", "Loads", "Stores", "_deadlineSteps", "<BlockStepsForCode>k__BackingField",
-            "_jitReturns", "_jitMemoryExits", "JitChains", "_jitBlocks", "_jitAssembler", "<JitBlockCalls>k__BackingField", "<JitSteps>k__BackingField", "<JitLookups>k__BackingField",
+            "_jitReturns", "_jitMemoryExits", "JitChains", "_jitBlocks", "_jitAssembler", "_jitMade", "<JitBlockCalls>k__BackingField", "<JitSteps>k__BackingField", "<JitLookups>k__BackingField",
             "<JitMakeTicks>k__BackingField", "<JitLayoutTicks>k__BackingField",
             // An address in the memory of the host.
             "RecentWords",
