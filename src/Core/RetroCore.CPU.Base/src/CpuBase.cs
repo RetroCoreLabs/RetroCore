@@ -628,8 +628,23 @@ namespace RetroCore.CPU.Base
         /// parsed. This makes silently-wrong endian (the class of bug that quietly
         /// fetched SPARC PROM bytes in little-endian word order) impossible.</para>
         /// </remarks>
-        protected unsafe CpuBase(ISystemBus bus)
+        /// <param name="bus">
+        /// The bus of the machine.
+        /// </param>
+        /// <param name="timings">
+        /// The ways of counting clocks this CPU model has.
+        /// </param>
+        /// <param name="options">
+        /// What is asked of the CPU, or null for <see cref="CpuOptions.Default"/>.
+        /// </param>
+        /// <exception cref="NotSupportedException">
+        /// The options ask for a way of counting clocks that is not in <paramref name="timings"/>.
+        /// </exception>
+        protected unsafe CpuBase(ISystemBus bus, CpuTimings timings = CpuTimings.Fast, CpuOptions? options = null)
         {
+            _timings = timings;
+            Options = options ?? CpuOptions.Default;
+            CheckTiming(Options.Timing);
             Bus = bus;
             _pcHistory = GC.AllocateUninitializedArray<uint>(PcHistoryCapacity, pinned: true);
             _pcHistoryFirst = (uint*)Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(_pcHistory));
