@@ -222,19 +222,19 @@ namespace RetroCore.Machines.Tiki100.Video
         /// <summary>Floppy density select (bit 4). 0 = Double Density (MFM), 1 = Single Density (FM).</summary>
         SingleDensity = 1 << 4,
 
-        // --- Bit 5: "Lock" key LED (ACTIVE LOW) ---
+        // --- Bit 5: "Grafikk" key LED (ACTIVE LOW) ---
 
-        /// <summary>"Lock" key LED control (bit 5). ACTIVE LOW: 0 = LED ON, 1 = LED OFF. Signal: LMP0.</summary>
-        LockLED = 1 << 5,
+        /// <summary>"Grafikk" key LED control (bit 5). ACTIVE LOW: 0 = LED ON, 1 = LED OFF. Signal: LMP0.</summary>
+        GrafikkLED = 1 << 5,
 
         // --- Bit 6: Floppy motor control ---
 
         /// <summary>Floppy disk drive motor (bit 6). 0 = motor OFF, 1 = motor ON. Signal: MOTON.</summary>
         FloppyMotor = 1 << 6,
 
-        // --- Bit 7: "Grafikk" key LED (ACTIVE LOW) ---
+        // --- Bit 7: "Lock" key LED (ACTIVE LOW) ---
 
-        /// <summary>"Grafikk" key LED control (bit 7). ACTIVE LOW: 0 = LED ON, 1 = LED OFF. Signal: LMP1.</summary>
-        GrafikkLED = 1 << 7
+        /// <summary>"Lock" key LED control (bit 7). ACTIVE LOW: 0 = LED ON, 1 = LED OFF. Signal: LMP1.</summary>
+        LockLED = 1 << 7
     }
 }

@@ -238,7 +238,10 @@ namespace RetroCore.Machines.Tiki100
         /// The TIKI-100 keyboard as a <see cref="RetroCore.Abstractions.Input.KeyboardLayout"/>.
         /// </returns>
         RetroCore.Abstractions.Input.KeyboardLayout IVirtualKeyboardMachine.GetKeyboardLayout()
-            => _keyboard.BuildKeyboardLayout("TIKI-100");
+            => TikiKeyTops.Place(_keyboard.BuildKeyboardLayout("TIKI-100"));
+
+        /// <inheritdoc/>
+        bool IVirtualKeyboardMachine.TryGetIndicatorState(string id, out bool on) => _keyboard.TryGetIndicatorState(id, out on);
 
         /// <summary>Floppy controller setup — host inserts floppy images via <see cref="MountFloppy"/>.</summary>
         internal TikiFloppySetup Floppy => _floppy;
@@ -1069,9 +1072,11 @@ namespace RetroCore.Machines.Tiki100
             //   bit 2 = Page-all-RAM (1 = disable ROM overlay)
             //   bit 3 = GFX / VRAM enable (1 = map VRAM over lower 32 KB)
             //   bit 4 = Single density
-            //   bit 5 = Floppy motor
-            //   bit 6 = Grafikk LED (active low)
+            //   bit 5 = Grafikk LED (active low)
+            //   bit 6 = Floppy motor
             //   bit 7 = Lock LED (active low)
+            // Bits 5 to 7 as TIKO 4.01 uses them: it sets bit 6 before the first command to the floppy
+            // controller, and clears bit 5 on GRAFIKK and bit 7 on LOCK.
             _floppy.ActivateDrive0((value & 0x01) != 0);
             _floppy.ActivateDrive1((value & 0x02) != 0);
 
@@ -1080,7 +1085,10 @@ namespace RetroCore.Machines.Tiki100
 
             _display.IsEnabled = (value & 0x08) != 0;
 
-            _floppy.diskMotor((value & 0x20) != 0);
+            _floppy.diskMotor((value & (byte)SystemRegister.FloppyMotor) != 0);
+
+            _keyboard.SetIndicatorState(TikiKeyTops.GraphicsLampId, (value & (byte)SystemRegister.GrafikkLED) == 0);
+            _keyboard.SetIndicatorState(TikiKeyTops.LockLampId, (value & (byte)SystemRegister.LockLED) == 0);
         }
 
         // TIKI-100 Winchester port layout (matching the reference Tiki100Machine
