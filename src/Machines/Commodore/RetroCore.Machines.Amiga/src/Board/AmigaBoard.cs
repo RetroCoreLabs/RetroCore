@@ -49,7 +49,7 @@ namespace RetroCore.Machines.Amiga.Board
         {
             ChipRam = new byte[model.ChipRamBytes];
             RegisterWriter toRegisters = (offset, value) => Registers!.WriteFromChip(offset, value);
-            if (model.IsAdvanced)
+            if (model.HasAgaChips)
             {
                 Lisa? lisa = null;
                 Agnus = new Alice8374(ChipRam, toRegisters, (offset, data) => lisa!.WriteWide(offset, data));
@@ -62,14 +62,15 @@ namespace RetroCore.Machines.Amiga.Board
             }
 
             IAmigaRegisterTarget[] chips = { Agnus, Denise, Paula };
-            Registers = model.IsAdvanced
+            bool isGayle = model.BoardChip == AmigaBoardChip.Gayle;
+            Registers = isGayle
                 ? new AmigaRegisterBus(chips, (0xDF0000, 0xDFFFFF))
                 // $DE0000-$DFFFFF always; $C00000-$D7FFFF where no slow memory lies in front of it (the
                 // board logic selects the registers there; Kickstart uses that to find the memory).
                 : new AmigaRegisterBus(chips, (0xDE0000, 0xDFFFFF), (0xC00000, 0xD7FFFF));
-            Cias = new AmigaCiaDecoder(CiaA, CiaB, model.IsAdvanced ? 0xBF0000u : 0xA00000u);
-            Ide = new GayleIdePort(new AtaBus(), model.IsAdvanced ? GayleIdePort.AaGayle : GayleIdePort.Gayle);
-            Bus = model.IsAdvanced ? Amiga1200Map() : Amiga500Map();
+            Cias = new AmigaCiaDecoder(CiaA, CiaB, isGayle ? 0xBF0000u : 0xA00000u);
+            Ide = new GayleIdePort(new AtaBus(), isGayle ? GayleIdePort.AaGayle : GayleIdePort.Gayle);
+            Bus = isGayle ? Amiga1200Map() : Amiga500Map();
             Bus.SetAddressBusMask(24);
         }
 

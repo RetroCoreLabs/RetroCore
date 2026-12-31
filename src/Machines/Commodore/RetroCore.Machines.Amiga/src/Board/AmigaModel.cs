@@ -35,7 +35,8 @@ namespace RetroCore.Machines.Amiga.Board
             AddressMask = Lines24,
             ClocksPerColorClock = 4,
             ChipRamBytes = 2048 * Kilobyte,
-            IsAdvanced = true,
+            HasAgaChips = true,
+            BoardChip = AmigaBoardChip.Gayle,
             InsideDriveHasIdentity = true,
             Keyboard = AmigaKeyboardModel.A1200,
         };
@@ -60,8 +61,9 @@ namespace RetroCore.Machines.Amiga.Board
 
         public required AmigaKeyboardModel Keyboard { get; init; }
 
-        // Alice and Lisa in place of Agnus and Denise, a 32-bit data bus, and Gayle with its IDE port. Then the
-        // ROM leaves address 0 at the first write to CIA-A.
-        public bool IsAdvanced { get; private init; }
+        // Alice and Lisa in place of Agnus and Denise, and a 32-bit data bus.
+        public bool HasAgaChips { get; private init; }
+
+        public AmigaBoardChip BoardChip { get; private init; }
     }
 }
