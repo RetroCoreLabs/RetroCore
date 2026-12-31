@@ -79,6 +79,10 @@ namespace RetroCore.Desktop.Debugger.Services
         [ObservableProperty]
         private string _stopReason = string.Empty;
 
+        /// <summary>Why the last step was not made, for the status bar. Empty when it was.</summary>
+        [ObservableProperty]
+        private string _stepMessage = string.Empty;
+
         /// <summary>Top-frame location summary for the status bar.</summary>
         [ObservableProperty]
         private string _location = string.Empty;
@@ -247,6 +251,9 @@ namespace RetroCore.Desktop.Debugger.Services
                 }
             });
         }
+
+        // One of the session's steps.
+        private delegate bool SessionStep(DapDebugSession session, out string? refusal);
 
         // ── Derived gating (AVALONIA_PORT_SPEC.md §1.2) ────────────────────────────────
 
@@ -480,6 +487,7 @@ namespace RetroCore.Desktop.Debugger.Services
         /// <summary>Resume execution.</summary>
         public void Continue()
         {
+            StepMessage = string.Empty;
             if (_engine == null)
             {
                 SetMockRunning();
@@ -525,22 +533,22 @@ namespace RetroCore.Desktop.Debugger.Services
             Refresh();
         }
 
-        /// <summary>Step a single instruction (Over/In/Out collapse to single-step without source info).</summary>
+        /// <summary>One instruction, or the whole subroutine when the program stands at a call.</summary>
         public void StepOver()
         {
-            StepOne();
+            Step((DapDebugSession session, out string? refusal) => session.StepOver(out refusal));
         }
 
-        /// <summary>Step a single instruction.</summary>
+        /// <summary>One instruction.</summary>
         public void StepIn()
         {
-            StepOne();
+            Step((DapDebugSession session, out string? refusal) => session.StepIn(out refusal));
         }
 
-        /// <summary>Step a single instruction.</summary>
+        /// <summary>Until the subroutine the program is in has returned.</summary>
         public void StepOut()
         {
-            StepOne();
+            Step((DapDebugSession session, out string? refusal) => session.StepOut(out refusal));
         }
 
         /// <summary>Step backward (only when supported; unsupported in-process for now).</summary>
@@ -803,7 +811,9 @@ namespace RetroCore.Desktop.Debugger.Services
             TraceStatus = "Trace ring off.";
         }
 
-        private void StepOne()
+        // The session makes the step, as for a client on the protocol: over a subroutine, out of one,
+        // and with the break points left as they are.
+        private void Step(SessionStep step)
         {
             if (_engine == null)
             {
@@ -811,41 +821,31 @@ namespace RetroCore.Desktop.Debugger.Services
                 return;
             }
 
-            _engine.SetAutoRun(false);
-            _engine.Invoke(() =>
+            DapDebugSession? session = _engine.Debug.Session;
+            if (session == null)
             {
-                MachineBase? machine = _engine.CurrentMachine;
+                StepOneWithoutSession(_engine);
+                return;
+            }
+            step(session, out string? refusal);
+            StepMessage = refusal ?? string.Empty;
+            Refresh();
+        }
+
+        private void StepOneWithoutSession(EmulationEngine engine)
+        {
+            engine.SetAutoRun(false);
+            engine.Invoke(() =>
+            {
+                MachineBase? machine = engine.CurrentMachine;
                 if (machine == null)
                 {
                     return;
                 }
 
-                DapDebugSession? session = _engine.Debug.Session;
-
-                // Clear the pause-stop, advance one instruction even if a breakpoint sits on the
-                // current PC (it must not block stepping off it), then re-enter PAUSED.
+                // No debug session holds the machine here, so no break point can stand in the way.
                 machine.Cpu.EnterStopMode(StopMode.NONE, "step");
-                uint pc = machine.Cpu.CpuRegisters != null ? (uint)machine.Cpu.CpuRegisters.PC : 0;
-                if (session != null && session.Breakpoints.Contains(pc))
-                {
-                    int id = session.Breakpoints.GetId(pc);
-                    if (id > 0)
-                    {
-                        session.Breakpoints.Remove(id);
-                    }
-
-                    machine.Run(1);
-
-                    if (id > 0)
-                    {
-                        session.Breakpoints.Add(pc);
-                    }
-                }
-                else
-                {
-                    machine.Run(1);
-                }
-
+                machine.Run(1);
                 machine.Cpu.EnterStopMode(StopMode.PAUSED, "step");
             });
             Refresh();

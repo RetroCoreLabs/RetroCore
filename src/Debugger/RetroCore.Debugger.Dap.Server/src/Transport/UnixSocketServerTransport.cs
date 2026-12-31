@@ -117,7 +117,7 @@ namespace RetroCore.Debugger.Dap.Server.Transport
             private readonly Socket _socket;
             private readonly NetworkStream _stream;
             private readonly DapServerRequestHandler _handler;
-            private readonly object _sendLock = new object();
+            private readonly DapOutgoingQueue _outgoing;
             private readonly Thread _pump;
             private volatile bool _running;
 
@@ -129,6 +129,7 @@ namespace RetroCore.Debugger.Dap.Server.Transport
                 _stream = new NetworkStream(socket, ownsSocket: false);
                 _handler = handler;
                 _running = true;
+                _outgoing = new DapOutgoingQueue(SendNow, "DapUnixSocket.Writer");
                 _pump = new Thread(PumpLoop) { IsBackground = true, Name = "DapUnixSocket.ReadPump" };
                 _pump.Start();
             }
@@ -136,12 +137,14 @@ namespace RetroCore.Debugger.Dap.Server.Transport
             public void Send(DapMessage m)
             {
                 if (!_running) return;
-                byte[] body = DapMessageParser.Serialize(m);
-                lock (_sendLock)
-                {
-                    try { ContentLengthWriter.Write(_stream, body); _stream.Flush(); }
-                    catch { /* swallow */ }
-                }
+                _outgoing.Add(m);
+            }
+
+            // On the queue's thread.
+            private void SendNow(DapMessage message)
+            {
+                ContentLengthWriter.Write(_stream, DapMessageParser.Serialize(message));
+                _stream.Flush();
             }
 
             public void Write(DapResponse response) => Send(response);
@@ -168,6 +171,7 @@ namespace RetroCore.Debugger.Dap.Server.Transport
             public void Dispose()
             {
                 _running = false;
+                _outgoing.Close();
                 try { _stream.Dispose(); } catch { /* swallow */ }
                 try { _socket.Dispose(); } catch { /* swallow */ }
             }

@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [0.1.0] - Unreleased
 
 ### Added
+- `CpuBase.TryGetStackPointer`: where the stack is now, for a debugger that must tell one call of a subroutine from
+  another. The default is that the CPU has none that grows down.
+- `CpuBase.PassBreakpointHere`: the next run does not stop at the breakpoint the program already stands at.
 - Stops on a register being read or written: `RegisterWatch.Access`. A CPU that overrides
   `RegisterUseBit` and calls `ReportRegisterUse` has them; it is asked only while such a stop is
   set (`RegisterUseWanted`).

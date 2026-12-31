@@ -100,6 +100,8 @@ namespace RetroCore.Tools.DapMachineHost
 
             // DAP run-control wiring: when the IDE issues continue/pause,
             // toggle the headless auto-tick. Symmetric to retrocore-cli.
+            // Its requests take turns with the machine, as typed commands do.
+            dapSession.MachineHost = new GateDapHost(gate, runControl);
             dapSession.RunRequested += () => runControl.SetAutoRun(true);
             dapSession.PauseRequested += () => runControl.SetAutoRun(false);
 
@@ -389,6 +391,8 @@ namespace RetroCore.Tools.DapMachineHost
             Console.WriteLine("  --machine <id>          Auto-create a machine from the catalogue.");
             Console.WriteLine("  --dll <path>            Auto-create a machine from a DLL (bypasses catalogue).");
             Console.WriteLine("  --dap[=PORT]            Bind a DAP TCP listener (default port 4711).");
+            Console.WriteLine("  --dap-bind <address>    Where the listener is reached: loopback (default, this");
+            Console.WriteLine("                          computer only), any (the whole network), or an IP address.");
             Console.WriteLine("  --wait                  Hold the machine at entry until DAP `continue`.");
             Console.WriteLine("                          Requires a machine; pairs with --dap.");
             Console.WriteLine("  --eval <cmd>            Run one CLI command. Repeatable. With --script,");

@@ -539,7 +539,7 @@ namespace RetroCore.Hosting
         public EmulationEngine(Debugger.Dap.Server.DapDebugSession? debugSession = null)
         {
             // The gate forwards DAP continue/pause straight to our run flag.
-            _debug = new DebugGate(SetAutoRun, debugSession);
+            _debug = new DebugGate(SetAutoRun, debugSession, new EngineDapHost(this));
             _controllers = new ControllerRouter(_gamepads);
         }
 

@@ -220,6 +220,42 @@ namespace RetroCore.CPU.MOS6502
         }
 
         /// <inheritdoc/>
+        public override bool TryGetStackPointer(out uint address)
+        {
+            address = _regs.State.SP;
+            return true;
+        }
+
+        /// <summary>
+        /// Where "step over" stops: the address after the instruction when it calls a subroutine.
+        /// JSR and BRK do; BRK goes on two bytes behind itself.
+        /// </summary>
+        /// <param name="address">
+        /// The address after the call; 0 when there is no call.
+        /// </param>
+        /// <returns>
+        /// True when the next instruction is a call.
+        /// </returns>
+        public override bool TryGetStepOverTarget(out uint address)
+        {
+            uint pc = BreakpointAddress;
+            uint length = CallLength(pc);
+            address = length == 0 ? 0 : (pc + length) & 0xFFFF;
+            return length != 0;
+        }
+
+        // Bytes from the call at pc to where it returns, 0 when the instruction is not a call.
+        private uint CallLength(uint pc)
+        {
+            switch (ReadByteForDebugger(pc))
+            {
+                case 0x20: return 3;    // JSR
+                case 0x00: return 2;    // BRK
+                default: return 0;
+            }
+        }
+
+        /// <inheritdoc/>
         public override DisassemblerBase DebuggerDisassembler => _disasm;
 
         /// <summary>Reports which silicon variant this CPU instance is emulating — set at construction time and immutable.</summary>

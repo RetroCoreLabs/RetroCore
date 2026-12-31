@@ -28,7 +28,7 @@ namespace RetroCore.Debugger.Dap.Server.Transport
         private readonly NetworkStream _stream;
         private readonly DapServerRequestHandler _onRequest;
         private readonly Thread _readPump;
-        private readonly object _sendLock = new object();
+        private readonly DapOutgoingQueue _outgoing;
         private volatile bool _running;
         private bool _disposed;
         private int _readingStarted;
@@ -64,6 +64,7 @@ namespace RetroCore.Debugger.Dap.Server.Transport
             System.Net.IPEndPoint? remote = tcp.Client.RemoteEndPoint as System.Net.IPEndPoint;
             Info = new DapClientConnectionInfo(remote?.Address.ToString() ?? string.Empty, remote?.Port ?? 0);
             _running = true;
+            _outgoing = new DapOutgoingQueue(SendNow, "DapTcpServerConnection.Writer");
             _readPump = new Thread(ReadPumpLoop)
             {
                 IsBackground = true,
@@ -83,33 +84,30 @@ namespace RetroCore.Debugger.Dap.Server.Transport
         public void Send(DapMessage message)
         {
             if (_disposed || !_running) return;
+            _outgoing.Add(message);
+        }
+
+        // On the queue's thread. An exception means the peer has gone: the queue then stops, and the
+        // read pump detects it and fires Closed.
+        private void SendNow(DapMessage message)
+        {
             byte[] body = DapMessageParser.Serialize(message);
-            lock (_sendLock)
+            // Counted by what it is, before it goes out: a client that has the answer
+            // in hand then finds it counted. If the write fails the client is gone and
+            // its connection is closed by the reader.
+            if (message is DapResponse response)
             {
-                try
-                {
-                    // Counted by what it is, before it goes out: a client that has the answer
-                    // in hand then finds it counted. If the write fails the client is gone and
-                    // its connection is closed by the reader.
-                    if (message is DapResponse response)
-                    {
-                        Info.NoteResponseSent(body.Length);
-                        MessageTransferred?.Invoke(new DapCommunicationEvent(DapMessageDirection.Sent, DapServerHistoryKind.Response, response.Command, body.Length, response.Success));
-                    }
-                    else if (message is DapEvent evt)
-                    {
-                        Info.NoteEventSent(body.Length);
-                        MessageTransferred?.Invoke(new DapCommunicationEvent(DapMessageDirection.Sent, DapServerHistoryKind.Event, evt.Event, body.Length, true));
-                    }
-                    else Info.NoteOtherSent(body.Length);
-                    ContentLengthWriter.Write(_stream, body);
-                    _stream.Flush();
-                }
-                catch
-                {
-                    // Peer disconnected mid-write — the read pump will detect and fire Closed.
-                }
+                Info.NoteResponseSent(body.Length);
+                MessageTransferred?.Invoke(new DapCommunicationEvent(DapMessageDirection.Sent, DapServerHistoryKind.Response, response.Command, body.Length, response.Success));
             }
+            else if (message is DapEvent evt)
+            {
+                Info.NoteEventSent(body.Length);
+                MessageTransferred?.Invoke(new DapCommunicationEvent(DapMessageDirection.Sent, DapServerHistoryKind.Event, evt.Event, body.Length, true));
+            }
+            else Info.NoteOtherSent(body.Length);
+            ContentLengthWriter.Write(_stream, body);
+            _stream.Flush();
         }
 
         /// <inheritdoc/>
@@ -120,6 +118,7 @@ namespace RetroCore.Debugger.Dap.Server.Transport
         {
             if (!_running) return;
             _running = false;
+            _outgoing.Close();
             try { _stream.Close(); } catch { /* swallow */ }
             try { _tcp.Close(); } catch { /* swallow */ }
         }
@@ -164,6 +163,8 @@ namespace RetroCore.Debugger.Dap.Server.Transport
             if (_disposed) return;
             _disposed = true;
             Close();
+            // Close did nothing if the peer had gone already; the writing thread ends here too.
+            _outgoing.Close();
             _stream.Dispose();
             _tcp.Dispose();
         }

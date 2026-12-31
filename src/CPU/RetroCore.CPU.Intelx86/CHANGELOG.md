@@ -4,6 +4,10 @@ All notable changes to this package will be documented in this file.
 
 ## [Unreleased]
 
+### Added — step over (2026-12-31)
+
+The debugger steps over CALL and INT, with their prefixes: the subroutine runs to its end.
+
 ### Added — the start of a loaded program (2026-12-29)
 
 `Cpu8086.TryStartAddress` sets CS and IP: from the code segment an Intel HEX file names, or from an address below

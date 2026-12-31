@@ -132,6 +132,8 @@ namespace RetroCore.Debugger.Dap.Server
             }
 
             DapDebugSession session = new DapDebugSession();
+            // The same program runs both CPUs: pausing one holds the machine for the other too.
+            session.MachineHost = (machine.Cpu.Debugger as DapDebugSession)?.MachineHost;
             session.AttachToCpu(machine, cpu.Cpu);
             session.StartTcp(port);
 

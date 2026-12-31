@@ -969,8 +969,7 @@ namespace RetroCore.Hosting.Machines.Wasm
 
         /// <summary>
         /// Execution control from the debugger window. Mirrors the Avalonia DapSession commands: continue /
-        /// pause via the session (falling back to the engine run flag), single-step (Over/In/Out collapse to
-        /// one instruction without source info), and restart (machine reset).
+        /// pause via the session (falling back to the engine run flag), single-step (one instruction), and restart (machine reset).
         /// </summary>
         /// <param name="name">"continue" | "pause" | "step" | "restart".</param>
         public void DebuggerCommand(string name)
@@ -994,28 +993,18 @@ namespace RetroCore.Hosting.Machines.Wasm
                     break;
 
                 case "step":
-                    // Park, then advance exactly one instruction (stepping off a breakpoint on the current PC
-                    // must not re-halt), then re-enter PAUSED. Same as Avalonia DapSession.StepOne.
+                    // The session makes the step, as for a client on the protocol: the break points stay
+                    // as they are, and one under the program does not hold it. Same as Avalonia DapSession.
                     _engine.SetAutoRun(false);
                     _engine.Invoke(() =>
                     {
+                        DapDebugSession? s = _engine.Debug.Session;
+                        if (s != null) { s.StepIn(out _); return; }
+
                         MachineBase? machine = _engine.CurrentMachine;
                         if (machine == null) { return; }
-                        DapDebugSession? s = _engine.Debug.Session;
-
                         machine.Cpu.EnterStopMode(StopMode.NONE, "step");
-                        uint pc = machine.Cpu.CpuRegisters != null ? (uint)machine.Cpu.CpuRegisters.PC : 0u;
-                        if (s != null && s.Breakpoints.Contains(pc))
-                        {
-                            int id = s.Breakpoints.GetId(pc);
-                            if (id > 0) { s.Breakpoints.Remove(id); }
-                            machine.Run(1);
-                            if (id > 0) { s.Breakpoints.Add(pc); }
-                        }
-                        else
-                        {
-                            machine.Run(1);
-                        }
+                        machine.Run(1);
                         machine.Cpu.EnterStopMode(StopMode.PAUSED, "step");
                     });
                     break;

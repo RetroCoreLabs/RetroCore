@@ -339,6 +339,13 @@ namespace RetroCore.CPU.MC68K
             return length != 0;
         }
 
+        /// <inheritdoc/>
+        public override bool TryGetStackPointer(out uint address)
+        {
+            address = RegisterAccess.GetA7(ref _state, _state.SupervisorFlag != 0);
+            return true;
+        }
+
         // Bytes of the call at pc, 0 when the opcode is not a call.
         private uint CallLength(int opcode, uint pc)
         {

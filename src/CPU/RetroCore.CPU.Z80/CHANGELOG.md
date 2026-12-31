@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added
+
+- The debugger steps over CALL and RST: the subroutine runs to its end.
+
 ### Stage 1 — scaffolding
 
 - Package scaffolded from `src\eng\_template`.

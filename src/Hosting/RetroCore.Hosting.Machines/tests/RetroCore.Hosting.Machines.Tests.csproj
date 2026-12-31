@@ -8,6 +8,16 @@
     <ProjectReference Include="..\..\..\Chips\RetroCore.Chips.Creative\src\RetroCore.Chips.Creative.csproj" />
     <!-- The S/370 machine, for the DIAGNOSE 8 host-command test (a real guest program through the shared command stack). -->
     <ProjectReference Include="..\..\..\Machines\Ibm\RetroCore.Machines.S370\src\RetroCore.Machines.S370.csproj" />
+    <!-- One program on every CPU, debugged over a real connection (Debugging). -->
+    <ProjectReference Include="..\..\..\Machines\Generic\RetroCore.Machines.Generic6502\src\RetroCore.Machines.Generic6502.csproj" />
+    <ProjectReference Include="..\..\..\Machines\Generic\RetroCore.Machines.GenericZ80\src\RetroCore.Machines.GenericZ80.csproj" />
+    <ProjectReference Include="..\..\..\Machines\Generic\RetroCore.Machines.Generic8080\src\RetroCore.Machines.Generic8080.csproj" />
+    <ProjectReference Include="..\..\..\Machines\Generic\RetroCore.Machines.Generic6809\src\RetroCore.Machines.Generic6809.csproj" />
+    <ProjectReference Include="..\..\..\Machines\Generic\RetroCore.Machines.Generic68K\src\RetroCore.Machines.Generic68K.csproj" />
+    <ProjectReference Include="..\..\..\Machines\NorskData\RetroCore.Machines.ND100\src\RetroCore.Machines.ND100.csproj" />
+    <ProjectReference Include="..\..\..\CPU\RetroCore.CPU.Intelx86\src\RetroCore.CPU.Intelx86.csproj" />
+    <ProjectReference Include="..\..\..\CPU\RetroCore.CPU.SPARC\src\RetroCore.CPU.SPARC.csproj" />
+    <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Dap.Client\src\RetroCore.Debugger.Dap.Client.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\..\..\eng\test-helpers\ReleaseCheck.cs" Link="Helpers\ReleaseCheck.cs" />
