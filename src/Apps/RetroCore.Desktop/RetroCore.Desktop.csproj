@@ -161,6 +161,8 @@
   <!-- Application icon and window icon live here; Avalonia loads them by avares:// URI. -->
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
+    <!-- The fonts of the on-screen keyboards; the web page serves the same files. -->
+    <AvaloniaResource Include="..\RetroCore.Web\wwwroot\fonts\*.*" Link="Assets\Fonts\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- Avalonia desktop UI. -->

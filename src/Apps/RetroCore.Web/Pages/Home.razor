@@ -143,13 +143,18 @@
                 else
                 {
                     KeyboardFace.Measure(vk, out double cols, out double rows);
-                    <div class="rc-vkbar">
-                        <div class="rc-vk" style="height:@((rows * KeyboardFace.RowHeight).ToString("0"))px;">
+                    <div class="rc-vkbar @KeyboardFace.LookClass(vk.Look)" style="@KeyboardFace.CaseStyle(vk)">
+                        <div class="rc-vk-panel" style="@KeyboardFace.PanelStyle(vk.Look)">
+                        <div class="rc-vk" style="height:@((rows * KeyboardFace.RowHeight(vk)).ToString("0"))px;">
+                            @if (KeyboardFace.LampStripStyle(vk) is string strip)
+                            {
+                                <span class="rc-vk-strip" style="@strip"></span>
+                            }
                             @foreach (KeyboardIndicator ind in vk.Indicators)
                             {
                                 @if (ind.Placement == IndicatorPlacement.Standalone)
                                 {
-                                    <span class="rc-vk-lamp" style="@KeyboardFace.LampStyle(ind, Host.IsIndicatorOn(ind.Id), cols)"><span>@ind.Label</span></span>
+                                    <span class="rc-vk-lamp" style="@KeyboardFace.LampStyle(vk, ind, Host.IsIndicatorOn(ind.Id), cols)"><span>@ind.Label</span></span>
                                 }
                             }
                             @foreach (KeyboardSection sec in vk.Sections)
@@ -157,8 +162,12 @@
                                 @foreach (KeyDefinition k in sec.Keys)
                                 {
                                     <button class="rc-vk-key @(IsKeyLatched(k) ? "latched" : "")"
-                                            style="@KeyboardFace.KeyStyle(sec, k, cols)"
+                                            style="@KeyboardFace.KeyStyle(vk, sec, k, cols)"
                                             @onclick="() => Host.PressVirtualKey(k)">
+                                        @if (vk.Look != null)
+                                        {
+                                            <span class="rc-vk-cap" style="@KeyboardFace.CapStyle(vk.Look, k)"></span>
+                                        }
                                         @if (k.Shape?.TopColor != null)
                                         {
                                             <span class="rc-vk-top" style="@KeyboardFace.TopStyle(k.Shape)"></span>
@@ -166,22 +175,28 @@
                                         @for (int li = 0; li < k.Legends.Count; li++)
                                         {
                                             KeyLegend lg = k.Legends[li];
-                                            @if (lg.Glyph != null)
+                                            string print = KeyboardFace.PrintClass(vk.Look, k, lg);
+                                            @if (lg.Glyph != null && !KeyboardFace.IsFrontPrint(vk.Look, lg))
                                             {
-                                                <svg class="@KeyboardFace.PrintClass(k, lg) glyph" viewBox="0 0 8 8"><path fill="currentColor" d="@KeyboardFace.GlyphPath(lg.Glyph)" /></svg>
+                                                <svg class="@print glyph" style="@KeyboardFace.PrintStyle(k, li)" viewBox="0 0 8 8"><path fill="currentColor" d="@KeyboardFace.GlyphPath(lg.Glyph)" /></svg>
+                                            }
+                                            else if (lg.Text == "C=")
+                                            {
+                                                <svg class="@print logo" viewBox="0 0 1 1"><path fill="currentColor" d="@KeyboardFace.CommodoreSign" /></svg>
                                             }
                                             else
                                             {
-                                                <span class="@KeyboardFace.PrintClass(k, lg)" style="@KeyboardFace.PrintStyle(k, li)">@lg.Text</span>
+                                                <span class="@print @(KeyboardFace.HasStroke(vk.Look, lg.Text) ? "stroke" : "")" style="@KeyboardFace.PrintStyle(k, li)">@KeyboardFace.TextOf(vk.Look, lg.Text)</span>
                                             }
                                         }
                                         @if (k.Indicator != null)
                                         {
-                                            <span class="rc-vk-lamp" style="@KeyboardFace.LampStyle(k.Indicator, Host.IsIndicatorOn(k.Indicator.Id), 1)"></span>
+                                            <span class="rc-vk-lamp" style="@KeyboardFace.LampStyle(vk, k.Indicator, Host.IsIndicatorOn(k.Indicator.Id), 1)"></span>
                                         }
                                     </button>
                                 }
                             }
+                        </div>
                         </div>
                     </div>
                 }
