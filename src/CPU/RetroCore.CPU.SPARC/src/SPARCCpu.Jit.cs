@@ -94,7 +94,19 @@ public partial class SPARCCpu
         {
             return 0;
         }
-        int ran = jit.Run(ref state, most, this);
+        // One call never runs more than this, so that a flag or a watch set by another thread is seen in time.
+        if (most > SparcJitContext.MostInstructions) most = SparcJitContext.MostInstructions;
+        int ran = 0;
+        // Most stops are at a block the window lost or got again, about 60 in 1000 instructions. Nothing the
+        // checks above look at has changed there, so the next block runs at once and not behind one
+        // instruction of ExecuteOne.
+        do
+        {
+            int more = jit.Run(ref state, most - ran, this);
+            if (more == 0) break;
+            ran += more;
+        }
+        while (ran < most && jit.StoppedBetweenBlocks && state.NPC == state.PC + 4 && !IsObserved && jit.Fits(ref state));
         if (ran == 0) return 0;
         // As ExecuteOne leaves them behind an instruction without a trap.
         state.TrapEntered = 0;

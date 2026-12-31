@@ -80,6 +80,25 @@ public interface ISparcMemoryPath
     bool Write(uint virtualAddress, int asi, int sizeBytes, uint value, out TranslationFault fault);
 
     /// <summary>
+    /// Opens <see cref="CpuState.FetchWindow"/> at an address the CPU fetches next, for generated code, when the
+    /// instruction cache answers the fetch.
+    /// </summary>
+    /// <remarks>
+    /// The cache is then as after that fetch, which the CPU takes from the window. Nothing at all changes when the
+    /// fetch needs the bus or a table walk, or would fault: the CPU makes it with <see cref="Read"/>. It throws nothing.
+    /// </remarks>
+    /// <param name="virtualAddress">
+    /// The address of the instruction.
+    /// </param>
+    /// <param name="asi">
+    /// 0x08 for user mode, 0x09 for supervisor mode.
+    /// </param>
+    /// <returns>
+    /// <c>true</c> when the window holds the address now. A path that does not say otherwise never opens it.
+    /// </returns>
+    bool TryOpenFetchWindow(uint virtualAddress, int asi) => false;
+
+    /// <summary>
     /// The debugger has changed a byte of memory: every cache line that a load or a fetch of the
     /// running program would take that byte from gets it too. Nothing else changes: no line is
     /// filled, dropped or marked, and no time passes.

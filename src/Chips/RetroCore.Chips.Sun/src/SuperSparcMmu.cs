@@ -783,6 +783,32 @@ namespace RetroCore.Chips.Sun
         internal int TlbGeneration => _tlb.Generation;
 
         /// <summary>
+        /// The translation of a fetch, when it is held for a cacheable page the fetch may use and boot mode is off.
+        /// Nothing changes.
+        /// </summary>
+        /// <param name="virtualAddr">
+        /// The virtual address.
+        /// </param>
+        /// <param name="asi">
+        /// 0x08 or 0x09.
+        /// </param>
+        /// <param name="physicalAddr">
+        /// PA bits 31:0.
+        /// </param>
+        /// <param name="space">
+        /// PA bits 35:32.
+        /// </param>
+        /// <returns>
+        /// <c>false</c> when the fetch has to be looked up in full.
+        /// </returns>
+        internal bool TryHeldFetchTranslation(uint virtualAddr, int asi, out uint physicalAddr, out int space)
+        {
+            physicalAddr = 0;
+            space = 0;
+            return !UsesBootAddress(AccessKind.InstructionFetch, asi) && _walker.TryHeldFetchTranslation(virtualAddr, asi, out physicalAddr, out space);
+        }
+
+        /// <summary>
         /// Counts a fetch or load that a remembered line answered, as the look-up it saves would.
         /// </summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

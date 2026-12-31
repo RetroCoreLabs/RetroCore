@@ -52,6 +52,8 @@ internal sealed unsafe class SparcJit : IDisposable
     // The address space of a user load or store; bit 0 makes it the supervisor's (Version 8 manual,
     // Table I-1 "Suggested ASI Assignments", 0x0A and 0x0B).
     private const uint UserData = 0x0A;
+    // The same table: 0x08 user instruction, 0x09 supervisor instruction.
+    private const int UserInstructions = 0x08;
     private const uint NoAccess = 0x1E;
 
     private readonly ExecutableMemory _code;
@@ -178,6 +180,12 @@ internal sealed unsafe class SparcJit : IDisposable
     public bool Fits(ref CpuState state) => ReferenceEquals(state.FetchWindow, _fetch) && ReferenceEquals(state.DataWindow, _data);
 
     /// <summary>
+    /// Whether the last <see cref="Run"/> stopped only because the window or the table did not have the next
+    /// block, which the next <see cref="Run"/> looks up.
+    /// </summary>
+    public bool StoppedBetweenBlocks => _context->Reason is (int)SparcJitExit.NotInWindow or (int)SparcJitExit.NoCode;
+
+    /// <summary>
     /// Runs generated code from PC. The caller has checked that nothing is due before the next
     /// instruction and that nPC follows PC.
     /// </summary>
@@ -198,7 +206,11 @@ internal sealed unsafe class SparcJit : IDisposable
     {
         uint supervisor = (state.PSR & CpuState.PSR_S) / CpuState.PSR_S;
         int place = (int)(state.PC >> 5) & (InstructionWindow.BlocksPerPage - 1);
-        if (_fetch.Keys[place] != InstructionWindow.Key(state.PC, supervisor)) return 0;
+        if (_fetch.Keys[place] != InstructionWindow.Key(state.PC, supervisor)
+            && (state.MemoryPath == null || !state.MemoryPath.TryOpenFetchWindow(state.PC, UserInstructions | (int)supervisor)))
+        {
+            return 0;
+        }
         SparcJitBlock* block = (SparcJitBlock*)_fetch.Translations[place];
         long start = block->Entries[(state.PC >> 2) & 7];
         if (start == _noCode)

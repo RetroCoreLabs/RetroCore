@@ -117,6 +117,10 @@ are the same after every instruction.
 - **Debugging.** With a breakpoint, a register or memory watch, a trace, or a client that asks for the
   recent addresses, every instruction goes through `ExecuteOne()` from the next one on. Calls and
   returns are reported to the debugger's call stack in both ways.
+- **At the end of a block.** When the window does not hold the next block, the machine's memory path is
+  asked once whether its instruction cache holds it (`ISparcMemoryPath.TryOpenFetchWindow`), and
+  generated code goes on. What the cache cannot answer by itself is fetched by `ExecuteOne()`, over the
+  bus. One call runs at most 4096 instructions.
 
 `SparcBlockTranslator` makes the code, `SparcJit` keeps it; the assembler and the code memory are
 those of `RetroCore.CPU.Jit`, which the RISC-V CPU uses too.

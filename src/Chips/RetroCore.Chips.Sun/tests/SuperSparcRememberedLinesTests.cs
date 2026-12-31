@@ -40,7 +40,7 @@ namespace RetroCore.Chips.Sun.Tests
             public readonly SuperSparcCaches Caches = new SuperSparcCaches();
             public readonly SuperSparcCachePath Path;
 
-            public Processor(bool remembers)
+            public Processor(bool remembers, bool tagsWritten = true)
             {
                 Walker.PhysicalReadUInt32 = ReadTable;
                 Walker.PhysicalWriteUInt32 = (pa, v) => Memory[Word(pa)] = v;
@@ -49,6 +49,10 @@ namespace RetroCore.Chips.Sun.Tests
                 for (uint i = 0; i < (uint)Memory.Length; i++)
                 {
                     Memory[i] = 0xA000_0000u | i;
+                }
+                if (!tagsWritten)
+                {
+                    return;
                 }
                 Caches.FlashClearInstruction(0);
                 Caches.FlashClearInstruction(0x8000_0000u);
@@ -73,9 +77,28 @@ namespace RetroCore.Chips.Sun.Tests
                 }
             }
 
+            // Whether every other fetch asks for the window first, as generated code does.
+            public bool OpensWindow;
+
+            public long Opened;
+
+            private bool _openThisTime;
+
+            public bool WindowHolds(uint address, int supervisor)
+            {
+                InstructionWindow window = Path.FetchWindow;
+                return window.Keys[(address >> 5) % InstructionWindow.BlocksPerPage] == InstructionWindow.Key(address, (uint)supervisor);
+            }
+
             // A fetch as the CPU makes it: from the window, or else through the path.
             public uint Fetch(uint address, int supervisor)
             {
+                _openThisTime = !_openThisTime;
+                if (OpensWindow && _openThisTime && !WindowHolds(address, supervisor) && Path.TryOpenFetchWindow(address, 0x08 + supervisor))
+                {
+                    Opened++;
+                    Assert.That(WindowHolds(address, supervisor), Is.True, "the window was opened");
+                }
                 if (Path.FetchWindow.TryFetch(address, (uint)supervisor, out uint instruction))
                 {
                     return instruction;
@@ -193,7 +216,7 @@ namespace RetroCore.Chips.Sun.Tests
         [TestCase(3)]
         public void RandomAccesses_GiveTheSameAnswersAndState_AsLookingEachOneUp(int seed)
         {
-            Processor remembering = new Processor(remembers: true);
+            Processor remembering = new Processor(remembers: true) { OpensWindow = true };
             Processor lookingUp = new Processor(remembers: false);
             remembering.BuildTables(new Random(seed));
             lookingUp.BuildTables(new Random(seed));
@@ -222,6 +245,7 @@ namespace RetroCore.Chips.Sun.Tests
             }
             Assert.That(remembering.Memory, Is.EqualTo(lookingUp.Memory));
             Assert.That(remembering.Path.FetchWindow.Fetches, Is.GreaterThan(3_000), "fetches from the window");
+            Assert.That(remembering.Opened, Is.GreaterThan(1_000), "windows opened for generated code");
             Assert.That(remembering.Path.DataWindow.Loads, Is.GreaterThan(3_000), "loads from the window");
             Assert.That(remembering.Path.DataWindow.Stores, Is.GreaterThan(1_000), "stores through the window");
             Assert.That(lookingUp.Path.FetchWindow.Fetches, Is.Zero);
@@ -545,6 +569,86 @@ namespace RetroCore.Chips.Sun.Tests
             }
             p.Store(0x20, SupervisorData, 4, 1);
             AssertReaches(p, Way.Fetch, 0x83);
+        }
+
+        [Test]
+        public void TheWindow_IsOpenBehindTheFetchThatFillsTheLine()
+        {
+            Processor p = new Processor(remembers: true);
+            MapAllPages(p);
+            p.Fetch(Used, 1);
+            p.Fetch(Used, 1);
+            Assert.That(p.WindowHolds(Used, 1), Is.True);
+        }
+
+        // The first look-up behind a change of the translations closes the window. When that is the one that opens
+        // the window for generated code, the next load must not close it again.
+        [Test]
+        public void TheWindow_OpenedBehindAnotherContext_StaysOpen()
+        {
+            Processor p = WithARememberedLine(Way.Fetch);
+            p.Mmu.WriteRegister(0x200, 1);
+            p.Mmu.WriteRegister(0x200, 0);
+            // The walk of a store brings the page back, and no fetch or load has been looked up yet.
+            p.Store(0x800, SupervisorData, 4, 1);
+            Assert.That(p.Path.TryOpenFetchWindow(Used, 0x09), Is.True);
+            p.Load(0x2800, SupervisorData, 4);
+            Assert.That(p.WindowHolds(Used, 1), Is.True);
+        }
+
+        // Generated code asks in the middle of a call, with instructions run that nobody has counted yet: the CPU's own
+        // fetch behind it has to be the one that stops the run.
+        [Test]
+        public void ATagNothingHasSet_StopsTheRunAtTheFetch_NotWhenTheWindowIsAskedFor()
+        {
+            Processor p = new Processor(remembers: true, tagsWritten: false);
+            MapAllPages(p);
+            p.Mmu.WriteRegister(0x000, CachesOn & ~DataCache);
+            p.Load(Used, SupervisorData, 4);     // past the data cache; the page is held from now on
+            Assert.That(p.Path.TryOpenFetchWindow(Used, 0x09), Is.False);
+            Assert.Throws<NotSupportedException>(() => p.Fetch(Used, 1));
+        }
+
+        /// <summary>
+        /// What the instruction cache cannot answer by itself is left to the CPU's own fetch, and nothing goes over
+        /// the bus for it.
+        /// </summary>
+        /// <param name="why">
+        /// Why the cache cannot answer.
+        /// </param>
+        [TestCase("the line is not in the cache")]
+        [TestCase("the cache is off")]
+        [TestCase("the MMU is off")]
+        [TestCase("boot mode")]
+        [TestCase("the translation is not held")]
+        [TestCase("the page may not be fetched from")]
+        [TestCase("the page is not cacheable")]
+        public void TheWindow_IsNotOpened_When(string why)
+        {
+            const uint BootMode = 1u << 13;
+            Processor p = new Processor(remembers: true);
+            MapAllPages(p);
+            uint entry = (PageTables + 0x800) >> 2;
+            if (why == "the page may not be fetched from") p.Memory[entry] = (0x80u << 8) | 0x80u | 2u;       // ACC 0: read only
+            if (why == "the page is not cacheable") p.Memory[entry] = (0x80u << 8) | (3u << 2) | 2u;
+            // Page 8 is on frame 0x80 too: through it the line comes into the cache whatever the entry of page 0 says.
+            if (why != "the line is not in the cache") p.Fetch(0x8000 | Used, 1);
+            p.Load(Used, SupervisorData, 4);
+            switch (why)
+            {
+                case "the cache is off": p.Mmu.WriteRegister(0x000, CachesOn & ~InstructionCache); break;
+                case "the MMU is off": p.Mmu.WriteRegister(0x000, CachesOn & ~Enable); break;
+                case "boot mode": p.Mmu.WriteRegister(0x000, CachesOn | BootMode); break;
+                case "the translation is not held": p.Mmu.Demap(0); break;
+                default: break;
+            }
+            long tables = p.TableReads;
+            long hits = p.Walker.TlbHits;
+            long fetches = p.Path.FetchWindow.Fetches;
+            Assert.That(p.Path.TryOpenFetchWindow(Used, 0x09), Is.False);
+            Assert.That(p.TableReads, Is.EqualTo(tables), "words of the page tables read");
+            Assert.That(p.Walker.TlbHits, Is.EqualTo(hits), "hits counted");
+            Assert.That(p.Path.FetchWindow.Fetches, Is.EqualTo(fetches));
         }
 
         [Test]

@@ -619,6 +619,35 @@ namespace RetroCore.Chips.Sun
         }
 
         /// <summary>
+        /// The kept translation of a fetch from a cacheable page, when there is one the fetch may use. Nothing changes
+        /// and nothing is counted.
+        /// </summary>
+        /// <param name="virtualAddr">
+        /// The virtual address.
+        /// </param>
+        /// <param name="asi">
+        /// The ASI of the fetch.
+        /// </param>
+        /// <param name="physicalAddr">
+        /// PA bits 31:0.
+        /// </param>
+        /// <param name="space">
+        /// PA bits 35:32.
+        /// </param>
+        /// <returns>
+        /// <c>false</c> when <see cref="Translate"/> has to do it.
+        /// </returns>
+        internal bool TryHeldFetchTranslation(uint virtualAddr, int asi, out uint physicalAddr, out int space)
+        {
+            uint vpn = virtualAddr >> 12;
+            ref TlbEntry e = ref _tlb[(int)(vpn & TlbIndexMask)];
+            physicalAddr = e.PaPage | (virtualAddr & 0xFFFu);
+            space = e.Space;
+            return TlbEnabled && IsEnabled && (e.Kind & 1) != 0 && e.Vpn == vpn && e.Cacheable
+                && s_faultTypeByAccess[(AccessType(AccessKind.InstructionFetch, asi) << 3) | e.Acc] == FtNone;
+        }
+
+        /// <summary>
         /// Forgets every translation kept for reads and fetches, and every line remembered by them.
         /// </summary>
         internal void ForgetTranslations()

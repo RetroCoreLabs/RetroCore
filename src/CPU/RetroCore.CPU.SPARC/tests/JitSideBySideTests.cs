@@ -75,7 +75,7 @@ public class JitSideBySideTests
 
     private static (long Generated, long Ran) RunBoth(int seed)
     {
-        using JitTestCpu generated = new JitTestCpu(generated: true);
+        using JitTestCpu generated = new JitTestCpu(generated: true) { Opens = (seed & 1) != 0 };
         return RunBoth(seed, generated);
     }
 

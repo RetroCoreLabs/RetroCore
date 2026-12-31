@@ -5,6 +5,7 @@
 using System;
 using NUnit.Framework;
 using RetroCore.Abstractions.Cpu;
+using RetroCore.CPU.Base;
 using RetroCore.Testing;
 using static RetroCore.CPU.SPARC.Tests.JitSideBySideTests;
 
@@ -134,6 +135,58 @@ public class JitRulesTests
         RegisterAccess.WriteReg(ref test.Cpu.State, 1, Code);
         test.Run(64);
         Assert.That(test.Cpu.RunGenerated(100), Is.GreaterThan(80), "six times round in one call");
+    }
+
+    // A block the window has lost does not end the call: one of the CPU's own instructions at each of them would
+    // cost more than the block.
+    [Test]
+    public void ABlockTheWindowLost_IsOpenedAgain_InTheSameCall()
+    {
+        using JitTestCpu test = Loop();
+        test.Opens = true;
+        test.Fetch.Close();
+        long accesses = test.PathAccesses;
+        uint count = test.Cpu.ReadIntegerRegister(16);
+        Assert.That(test.Cpu.RunGenerated(160), Is.EqualTo(160), "all in one call");
+        Assert.That(test.PathAccesses, Is.EqualTo(accesses + 2), "each of the two blocks was opened once");
+        Assert.That(test.Cpu.ReadIntegerRegister(16), Is.EqualTo(count + 10));
+    }
+
+    // The tracker of calls hears of a call between two blocks. A register watch it sets
+    // there, or a data window it takes away, counts from the next instruction on.
+    [Test]
+    public void WhatTheCallTrackerAsksFor_IsObeyedAtTheNextBlock([Values] bool watchesARegister)
+    {
+        const uint Called = 0x2020;
+        using JitTestCpu test = Loop();
+        test.Opens = true;
+        test.Words[(Code / 4) + 1] = (1u << 30) | ((Called - Code - 4) / 4);
+        for (int i = 0; i < 8; i++) test.Words[(Called / 4) + i] = Nop;
+        test.Words[(Called / 4) + 6] = Branch(8, false, -6);
+        test.Start(Code, CpuState.PSR_S | CpuState.PSR_ET, 0x10000);
+        test.Fetch.Close();
+        // The last places can stay empty: a branch runs only together with its delay slot.
+        Assert.That(test.Cpu.RunGenerated(100), Is.GreaterThan(90), "the call and what follows run as generated code");
+
+        test.Start(Code, CpuState.PSR_S | CpuState.PSR_ET, 0x10000);
+        test.Fetch.Close();
+        test.AtACall = () =>
+        {
+            if (watchesARegister) test.Cpu.ArmRegisterWatch(new RegisterWatch { RegisterName = "PC", Mode = RegisterWatchMode.AnyChange, Read = registers => registers.PC });
+            else test.Cpu.State.DataWindow = null;
+        };
+        Assert.That(test.Cpu.RunGenerated(100), Is.EqualTo(3), "up to the delay slot of the call");
+        Assert.That(test.Cpu.State.PC, Is.EqualTo(Called));
+    }
+
+    // A flag or a watch from another thread is looked at between two calls, so a call has a longest length.
+    [Test]
+    public void OneCall_NeverRunsMoreThanTheLongestStretch()
+    {
+        using JitTestCpu test = Loop();
+        test.Opens = true;
+        test.Fetch.Close();
+        Assert.That(test.Cpu.RunGenerated(1_000_000), Is.EqualTo(SparcJitContext.MostInstructions));
     }
 
     [Test]

@@ -2373,6 +2373,12 @@ namespace RetroCore.Machines.Sun4m
         }
 
         /// <inheritdoc/>
+        bool ISparcMemoryPath.TryOpenFetchWindow(uint virtualAddress, int asi)
+        {
+            return _superSparcCachePath!.TryOpenFetchWindow(virtualAddress, asi);
+        }
+
+        /// <inheritdoc/>
         void ISparcMemoryPath.UpdateCachesForDebugger(uint virtualAddress, uint physicalAddress, int space, byte value)
         {
             _superSparcCachePath!.UpdateByteForDebugger(physicalAddress, space, value);

@@ -314,6 +314,56 @@ namespace RetroCore.Chips.Sun
             return LookUpRead(virtualAddr, kind, asi, sizeBytes, out value, out fault);
         }
 
+        /// <summary>
+        /// Opens <see cref="FetchWindow"/> at an address when the instruction cache answers a fetch there and the
+        /// translation is held; otherwise leaves the fetch to <see cref="Read"/>. Nothing goes over the bus.
+        /// </summary>
+        /// <remarks>
+        /// The history bits of the set and the counts are then as behind the fetch. A tag nothing has set since power-on
+        /// gives <c>false</c> here; <see cref="Read"/> then stops the run.
+        /// </remarks>
+        /// <param name="virtualAddr">
+        /// The address of the instruction.
+        /// </param>
+        /// <param name="asi">
+        /// 0x08 or 0x09.
+        /// </param>
+        /// <returns>
+        /// <c>true</c> when the window holds the address.
+        /// </returns>
+        public bool TryOpenFetchWindow(uint virtualAddr, int asi)
+        {
+            if (!RemembersLines || !_mmu.TranslationEnabled || !_mmu.InstructionCacheEnabled
+                || !_mmu.TryHeldFetchTranslation(virtualAddr, asi, out uint pa, out int space))
+            {
+                return false;
+            }
+            int line;
+            try
+            {
+                line = _caches.FindInstructionLine(InstructionSet(pa), Tag(pa, space));
+                if (line < 0 || !_caches.InstructionHalfValid(line, Half(pa)))
+                {
+                    return false;
+                }
+                MayRememberRead();
+                _caches.TouchInstruction(line);
+            }
+            catch (NotSupportedException)
+            {
+                // Generated code has run instructions that are not counted yet, so nothing may be thrown from here.
+                return false;
+            }
+            if (!_caches.RememberFetch(virtualAddr, asi, line))
+            {
+                return false;
+            }
+            // The CPU takes this fetch from the window, which counts it as one of its own; it is one of this path.
+            FetchWindow.Fetches--;
+            _mmu.CountRememberedRead();
+            return true;
+        }
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         private bool LookUpRead(uint virtualAddr, AccessKind kind, int asi, int sizeBytes, out uint value, out TranslationFault fault)
         {

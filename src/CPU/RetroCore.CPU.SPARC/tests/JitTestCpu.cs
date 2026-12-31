@@ -167,9 +167,32 @@ internal sealed class JitTestCpu : ISparcMemoryPath, ICallStackTracker, IDisposa
         return true;
     }
 
+    /// <summary>
+    /// Whether generated code may open the fetch window itself.
+    /// </summary>
+    public bool Opens;
+
+    public bool TryOpenFetchWindow(uint virtualAddress, int asi)
+    {
+        bool cached = virtualAddress < Uncached || (virtualAddress >= SecondCode && virtualAddress < SecondCode + Uncached);
+        if (!Opens || !cached || !Read(virtualAddress, AccessKind.InstructionFetch, asi, 4, out _, out _)) return false;
+        // Read was this fetch, and the CPU takes it from the window once more.
+        Fetch.Fetches--;
+        return true;
+    }
+
     public void UpdateCachesForDebugger(uint virtualAddress, uint physicalAddress, int space, byte value) => throw new NotSupportedException("no test writes through the debugger");
 
-    void ICallStackTracker.OnCall(uint callerPc, uint targetPc, uint returnPc) => CallsSeen.Add(('C', callerPc, targetPc));
+    /// <summary>
+    /// What the tracker does at a call, or null.
+    /// </summary>
+    public Action? AtACall;
+
+    void ICallStackTracker.OnCall(uint callerPc, uint targetPc, uint returnPc)
+    {
+        CallsSeen.Add(('C', callerPc, targetPc));
+        AtACall?.Invoke();
+    }
 
     void ICallStackTracker.OnReturn(uint toPc) => CallsSeen.Add(('R', toPc, 0));
 

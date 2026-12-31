@@ -1055,16 +1055,27 @@ namespace RetroCore.Chips.Sun
         /// <param name="index">
         /// The line, the last one used of its set.
         /// </param>
-        internal void RememberFetch(uint virtualAddr, int asi, int index)
+        /// <returns>
+        /// <c>true</c> when the fetch window holds the block now.
+        /// </returns>
+        internal bool RememberFetch(uint virtualAddr, int asi, int index)
         {
             int block = (int)((virtualAddr >> 5) & (BlocksPerPage - 1));
+            int first = (index * IWordsPerLine) + ((block & 1) * IWordsPerHalf);
             _fetchLine[block] = index;
+            if (AllKnown(_iDataKnown, first, IWordsPerHalf))
+            {
+                _fetchKey[block] = (virtualAddr & BlockMask) | (uint)asi;
+                // At once, and not at the next fetch: a program of many pages comes here about 50 times in 1000
+                // instructions, and generated code cannot go on before the window holds the block.
+                FetchWindow.Open(virtualAddr, (uint)asi & 1u, _iData, first);
+                return true;
+            }
             // A half with a word nothing has written is looked up each time, and stops the run there.
-            _fetchKey[block] = AllKnown(_iDataKnown, (index * IWordsPerLine) + ((block & 1) * IWordsPerHalf), IWordsPerHalf)
-                ? (virtualAddr & BlockMask) | (uint)asi
-                : NoKey;
+            _fetchKey[block] = NoKey;
             // Two virtual pages can share the line, so the window may still hold the other one here.
             FetchWindow.Close(block);
+            return false;
         }
 
         /// <summary>
