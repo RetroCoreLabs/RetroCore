@@ -21,6 +21,8 @@
  *    Directory with numbered files (01, 02, 03...)
  *    Each file = one tape segment, boundary between files = filemark
  *    Read-only for existing images
+ *    With other names, a text file index.tape in the folder lists the files in tape order, one name on a
+ *    line. That file is what is mounted (the kept tapes of Commodore's Amiga Unix come like this).
  *
  * 2. CPTP format (single file):
  *    Created by the copytape utility (comp.sources.unix volume 10)
@@ -147,6 +149,11 @@ namespace RetroCore.Devices.SCSI
     /// </summary>
     public class tape_file : IDisposable
     {
+        /// <summary>
+        /// The name of the text file that lists the files of a tape in their order.
+        /// </summary>
+        public const string IndexFileName = "index.tape";
+
         #region Fields
 
         private TapeFormat _format = TapeFormat.None;
@@ -216,7 +223,7 @@ namespace RetroCore.Devices.SCSI
 
         /// <summary>
         /// Auto-detect and load a tape image from a path.
-        /// If the path is a directory: loads as TME split-file format.
+        /// If the path is a directory: loads as TME split-file format, as does the index file of one.
         /// If the path is a file starting with "CPTP:": loads as CPTP format; any other file is
         /// read as SIMH, and refused unless every record in it is well formed.
         /// </summary>
@@ -247,6 +254,10 @@ namespace RetroCore.Devices.SCSI
             _format = TapeFormat.SplitFile;
             _directory = directoryPath;
 
+            string index = Path.Combine(directoryPath, IndexFileName);
+            if (File.Exists(index))
+                return LoadIndexed(directoryPath, index);
+
             string[] allFiles = Directory.GetFiles(directoryPath);
             Array.Sort(allFiles, StringComparer.OrdinalIgnoreCase);
 
@@ -266,19 +277,9 @@ namespace RetroCore.Devices.SCSI
                 if (name.Length > 0 && name[0] >= '0' && name[0] <= '9')
                     _segmentFiles[idx++] = allFiles[i];
             }
-
             _segmentCount = count;
-            _readOnly = true;
-            _isLoaded = count > 0;
 
-            if (_isLoaded)
-            {
-                _currentSegment = 0;
-                OpenSegment(0);
-            }
-
-            Logger.Log($"tape_file: Loaded {_segmentCount} segments from {directoryPath}", Logger.LogLevel.Device);
-            return _isLoaded;
+            return StartSplitFile();
         }
 
         /// <summary>
@@ -292,6 +293,9 @@ namespace RetroCore.Devices.SCSI
                 Logger.Log($"tape_file: File not found: {filePath}", Logger.LogLevel.Error);
                 return false;
             }
+
+            if (string.Equals(Path.GetFileName(filePath), IndexFileName, StringComparison.OrdinalIgnoreCase))
+                return LoadDirectory(Path.GetDirectoryName(Path.GetFullPath(filePath))!);
 
             Reset();
 
@@ -674,6 +678,43 @@ namespace RetroCore.Devices.SCSI
         #endregion Public methods
 
         #region Private methods — Split-file format
+
+        // The files of the folder in the order of the index. A name that is not a file of this folder refuses the tape:
+        // with a file left out, every later one would be found at the wrong place.
+        private bool LoadIndexed(string directoryPath, string index)
+        {
+            string[] lines = File.ReadAllLines(index);
+            var files = new List<string>(lines.Length);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string name = lines[i].Trim();
+                if (name.Length == 0) continue;
+                string file = Path.Combine(directoryPath, name);
+                if (Path.GetFileName(name) != name || !File.Exists(file))
+                {
+                    Logger.Log($"tape_file: {index} names {name}, which is not a file in that folder", Logger.LogLevel.Error);
+                    Reset();
+                    return false;
+                }
+                files.Add(file);
+            }
+            _segmentFiles = files.ToArray();
+            _segmentCount = _segmentFiles.Length;
+            return StartSplitFile();
+        }
+
+        private bool StartSplitFile()
+        {
+            _readOnly = true;
+            _isLoaded = _segmentCount > 0;
+            if (_isLoaded)
+            {
+                _currentSegment = 0;
+                OpenSegment(0);
+            }
+            Logger.Log($"tape_file: Loaded {_segmentCount} segments from {_directory}", Logger.LogLevel.Device);
+            return _isLoaded;
+        }
 
         private (tape_status, uint) ReadBlockSplitFile(byte[] buf, uint bufSize)
         {

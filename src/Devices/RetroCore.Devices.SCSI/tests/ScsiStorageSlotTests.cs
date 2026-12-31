@@ -261,6 +261,7 @@ namespace RetroCore.Devices.SCSI.Tests
 
             Assert.That(full.SuggestDeviceType("x.iso"), Is.EqualTo(ScsiStorageSlot.CdromType));
             Assert.That(full.SuggestDeviceType("x.tap"), Is.EqualTo(ScsiStorageSlot.TapeType));
+            Assert.That(full.SuggestDeviceType("index.tape"), Is.EqualTo(ScsiStorageSlot.TapeType));
             Assert.That(full.SuggestDeviceType(_imagePath), Is.EqualTo(ScsiStorageSlot.DiskType));
             Assert.That(diskOnly.SuggestDeviceType("x.iso"), Is.EqualTo(ScsiStorageSlot.DiskType));
 
