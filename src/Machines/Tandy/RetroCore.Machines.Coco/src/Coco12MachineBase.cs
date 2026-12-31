@@ -164,7 +164,7 @@ namespace RetroCore.Machines.Coco
             _pia0 = new MC6821PIA(0xFF00, 0x20, "PIA0");
             _pia1 = new MC6821PIA(0xFF20, 0x20, "PIA1");
             _vdg = new MC6847VDG(name: "VDG");
-            _keyboard = new CocoKeyboardMatrix();
+            _keyboard = new CocoKeyboardMatrix(ModelConfig.Model);
 
             _bus.AttachMemoryDevice(_sam);
             _bus.AttachMemoryDevice(_pia0);

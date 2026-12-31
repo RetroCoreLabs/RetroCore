@@ -321,7 +321,13 @@ namespace RetroCore.Machines.Coco
         IDisplayChip IGraphicsMachine.Display => _gimeVideo;
 
         /// <inheritdoc/>
-        void IInputMachine.KeyDown(HostKey key) => _keyboard.KeyDown(key);
+        void IInputMachine.KeyDown(HostKey key)
+        {
+            // Windows sends AltGr as left Ctrl followed by right Alt. AltGr only chooses a character, which
+            // comes as finished text, so the CTRL key of the CoCo must not stay down with it.
+            if (key == HostKey.RightAlt) _keyboard.ForceKeyUp(HostKey.LeftCtrl);
+            _keyboard.KeyDown(key);
+        }
 
         /// <inheritdoc/>
         void IInputMachine.KeyUp(HostKey key) => _keyboard.KeyUp(key);
@@ -412,7 +418,7 @@ namespace RetroCore.Machines.Coco
             // last data byte was read, before Disk BASIC's HALT-mode loop could
             // store it: the last byte of every sector was lost, which broke the
             // DOS command's load of the NitrOS-9 kernel track.
-            _keyboard = new CocoKeyboardMatrix();
+            _keyboard = new CocoKeyboardMatrix(CocoModel.Coco3);
             _joystick = new CocoJoystick(coco3: true);
 
             // Reusable ATA channel + Glenside IDE cartridge ($FF50-$FF58). Always
