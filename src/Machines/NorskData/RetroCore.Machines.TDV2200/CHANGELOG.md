@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- A break point on the graphics board's Z80 no longer hangs the program.
+
 ### Changed
 
 - PC keys, the same in every TDV emulator (2026-12-11): Tab is tab right (A49, as Alt+T),
