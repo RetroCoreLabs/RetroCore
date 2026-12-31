@@ -36,8 +36,10 @@ This means:
 The C# server is stateless per request line, so a reconnected socket resumes
 without re-initialising.
 
-> **MCP tools vs CLI commands.** The MCP *tools* (`cli_run`, `cli_commands`,
-> `cli_output`, `cpu_trace_*`) are few and mostly fixed — refreshed on connect as
+What the tools are and what you can do with them is in
+[Controlling RetroCore through MCP](../../docs/MCP.md).
+
+> **MCP tools vs CLI commands.** The MCP *tools* are few and mostly fixed — refreshed on connect as
 > above. The CLI *commands* `cli_run` can invoke (`machine.*`, `cpu.*`, `trace.*`,
 > `host.*`, machine-specific) change per machine/config and are discovered at
 > runtime with `cli_commands` (`details=true` for parameters). The MCP never

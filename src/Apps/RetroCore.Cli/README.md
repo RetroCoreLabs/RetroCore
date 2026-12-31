@@ -114,8 +114,7 @@ retrocore-cli --console --machine sun3 --console-tcp 2323
 ```
 
 In Docker: one machine per container, the console on telnet, the data folder mounted from the
-host. See `src/docs/RETROCORE-CLI-DOCKER.md` (the image recipe is in `docker/`, not
-built yet).
+host. See `src/docs/RETROCORE-CLI-DOCKER.md` (the image recipe is in `docker/`).
 
 ## Script at start (`--script`, `-f`, `retrocore-cli.ini`)
 
@@ -402,7 +401,9 @@ Context Protocol) via the `RetroCore.Commands.Mcp` server.
 - Tools exposed: `cli_run` (run a command, capture output), `cli_commands`
   (discover commands + parameters; `details=true` for full signatures),
   `cli_output` (read recent scrollback), and `cpu_trace_on` / `cpu_trace_off` /
-  `cpu_trace_filter` / `cpu_trace_dump` (CPU execution-trace ring).
+  `cpu_trace_filter` / `cpu_trace_dump` (CPU execution-trace ring), `console_wait` (wait for a
+  prompt) and the `bus_*` tools (record and follow the machine's buses). All 25 are described in
+  [`src/docs/MCP.md`](../../docs/MCP.md).
 
 LLM-issued commands are marshalled onto the main loop thread, so they never
 race the per-frame machine tick.

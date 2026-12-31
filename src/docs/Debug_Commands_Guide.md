@@ -175,9 +175,7 @@ cpu.stack                      # see who did the write
 cpu.disasm --count=1           # the writing instruction itself
 ```
 
-> Watchpoints are listed by `watch.list` (aliased `wl`). The DAP
-> server's stop-event side for watchpoints is still being wired up;
-> see `DOCS/DAP_Extensions_Needed.md` for status.
+> Watchpoints are listed by `watch.list` (aliased `wl`).
 
 ### 2.4 Read and write registers
 
@@ -249,21 +247,9 @@ dap.start --port=4711          # default port; pass 0 for OS-assigned
 dap.status                     # confirm "listening: yes  tcp-port: 4711"
 ```
 
-VS Code `launch.json`:
-
-```jsonc
-{
-  "version": "0.2.0",
-  "configurations": [
-    {
-      "name": "Attach to RetroCore (TCP)",
-      "type": "debug-adapter",         // your VS Code DAP-bridge extension
-      "request": "attach",
-      "debugServer": 4711              // matches dap.start --port
-    }
-  ]
-}
-```
+For VS Code, with a plugin and a `launch.json`, see
+[Debugging with Visual Studio Code](Debugging_With_VS_Code.md). In the snippets below, `"type"` is the type name of the
+debugger plugin you have installed in VS Code.
 
 ### 3.2 Unix domain socket (Linux / macOS, lower latency than TCP)
 
@@ -406,8 +392,8 @@ on the new commands so old muscle memory still works:
 | "DAP X failed: No machine attached"                                       | You ran a command without `machine.start <id>` first.                                              |
 | Address shows `0x4-bit` etc.                                               | Old version — pull latest; the bit-width fix lives at `DapDebugSession.HandleVariables`.            |
 | `break.set` accepted but the breakpoint never fires                        | The DAP server's `ShouldBreak` runs on every fetch; verify `cpu.continue` was issued.               |
-| Watchpoint set but never trips                                             | Stop-event for watchpoints is a DAP-server gap — see `DOCS/DAP_Extensions_Needed.md`.               |
-| `cpu.disasm` shows `.db 0xNN` byte records                                 | Adapter-level disassembler hook isn't installed for that machine — see same doc.                    |
+| Watchpoint set but never trips                                             | `watch.list` shows the address and whether it waits for reads, writes or both.                      |
+| `cpu.disasm` shows `.db 0xNN` byte records                                 | The bytes are not an instruction of that processor, or the machine has no disassembler.             |
 | `--count=1024` interpreted as `0x1024`                                     | Old version. Counts force decimal in current code.                                                  |
 | `dap.start` fails with port-in-use                                         | Another listener already bound. `dap.stop` first, or pass `--port=0` for OS-assigned.               |
 
@@ -423,4 +409,3 @@ on the new commands so old muscle memory still works:
 | `src/Debugger/RetroCore.Debugger.Dap.Protocol/src/`                                                 | Wire DTOs (Requests/Responses/Types/Constants).       |
 | `src/Core/RetroCore.Common/src/Numeric.cs`                                                      | Numeric parser + formatter (the radix engine).        |
 | `src/Core/RetroCore.CPU.Base/src/CpuBase.cs`                                                    | Trace ring, `TracingEnabled`, `GetTraceRingSnapshot`. |
-| `DOCS/DAP_Extensions_Needed.md`                                                                              | Running list of DAP gaps + proposed wire shapes.       |
