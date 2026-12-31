@@ -101,29 +101,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [TestCaseSource(nameof(Traps))]
         public void Addresses(int number, byte[] code, uint trapping, uint saved, uint low, uint high)
         {
-            byte[] all = new byte[0x40];
-            for (int i = 0; i < all.Length; i += 2)
-            {
-                all[i] = 0x0F;                              // W4 := 5
-                all[i + 1] = 0x05;
-            }
-
-            code.CopyTo(all, 2);
-            byte[] entry = number == 27 ? [0xB8, 0xCF, 0x00, 0x10, 0x00, 0x00] : [0xB8, 0x14];        // ENTS, too large or 20 bytes
-            entry.CopyTo(all, 0x20);
-
-            uint enable1 = number < 32 ? 1u << number : 0;
-            uint enable2 = number < 32 ? 0 : 1u << (number - 32);
-            OracleState seed = new OracleState { B = Local, Tos = 0x7000 };
-            seed.X[0] = 0x7FFFFFFF;
-            seed.X[2] = 0x40000000;                         // the index
-            OracleRunner.MemCell[] memory =
-            [
-                new OracleRunner.MemCell(0x74, 4, enable1), new OracleRunner.MemCell(0x78, 4, enable2),
-                new OracleRunner.MemCell(TrapHandlers + (uint)number * 4, 4, Handler),
-                new OracleRunner.MemCell(Handler, 4, 0xBC10200C), new OracleRunner.MemCell(Handler + 4, 4, 0x1AC00000),
-                new OracleRunner.MemCell(Data, 4, number == 25 ? 2u : number == 19 ? 0x6000u : 0), new OracleRunner.MemCell(Data + 4, 4, 0x2100),
-            ];
+            byte[] all = Prepare(number, code, out OracleState seed, out OracleRunner.MemCell[] memory, out uint enable1, out _);
             OracleRunner.MemCell[] check = [new OracleRunner.MemCell(Frame + 20, 4, 0), new OracleRunner.MemCell(Frame + 24, 4, 0)];
             uint[] cells = [];
             OracleState after = new OracleState();
@@ -136,11 +114,104 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                         cpu.Regs.S1 |= enable1;             // on before the first instruction, as in TST23 of the hardware test program
                     }
 
-                    cpu.Regs.Al[7] = TrapHandlers;
                     cpu.Regs.Ll = low;
                     cpu.Regs.Hl = high;
                 }));
             Assert.That((cells[0], cells[1], after.X[0]), Is.EqualTo((trapping, saved, 26u)), $"trapping P {cells[0]:X}, saved P {cells[1]:X}");
+        }
+
+        /// <summary>
+        /// The ordinary processor gives the handler the same two addresses.
+        /// </summary>
+        /// <param name="number">
+        /// The number of the trap, table 10.
+        /// </param>
+        /// <param name="code">
+        /// The instructions after W4 := 5.
+        /// </param>
+        /// <param name="trapping">
+        /// Trapping P.
+        /// </param>
+        /// <param name="saved">
+        /// Saved P.
+        /// </param>
+        /// <param name="low">
+        /// The low limit for the address traps.
+        /// </param>
+        /// <param name="high">
+        /// The high limit.
+        /// </param>
+        [TestCaseSource(nameof(Traps))]
+        public void Addresses_OrdinaryProcessor(int number, byte[] code, uint trapping, uint saved, uint low, uint high)
+        {
+            byte[] all = Prepare(number, code, out OracleState seed, out OracleRunner.MemCell[] memory, out uint enable1, out uint enable2);
+            OracleRunner.MemCell[] check = [new OracleRunner.MemCell(Frame + 20, 4, 0), new OracleRunner.MemCell(Frame + 24, 4, 0)];
+
+            // The handler ends in a loop, so a number of instructions that is larger than needed does no harm. The time-out counts instructions.
+            OracleState after = OracleRunner.RunFunctionalOnly(all, seed, memory, check, out uint[] cells, functionalInstructions: 400, functionalSetup: cpu =>
+            {
+                cpu.regs.OTE1 = enable1;
+                cpu.regs.OTE2 = enable2;
+                cpu.regs.LL = low;
+                cpu.regs.HL = high;
+                if (number == 31)
+                {
+                    cpu.regs.ST.DE = true;
+                }
+            });
+            Assert.That((cells[0], cells[1], after.X[0]), Is.EqualTo((trapping, saved, 26u)), $"trapping P {cells[0]:X}, saved P {cells[1]:X}");
+        }
+
+        /// <summary>
+        /// Makes the program, the registers and the memory for one trap.
+        /// </summary>
+        /// <param name="number">
+        /// The number of the trap.
+        /// </param>
+        /// <param name="code">
+        /// The instructions after W4 := 5.
+        /// </param>
+        /// <param name="seed">
+        /// The registers at the start.
+        /// </param>
+        /// <param name="memory">
+        /// The memory at the start, with the handler.
+        /// </param>
+        /// <param name="enable1">
+        /// The first trap enable register.
+        /// </param>
+        /// <param name="enable2">
+        /// The second one.
+        /// </param>
+        /// <returns>
+        /// The program.
+        /// </returns>
+        private static byte[] Prepare(int number, byte[] code, out OracleState seed, out OracleRunner.MemCell[] memory, out uint enable1, out uint enable2)
+        {
+            byte[] all = new byte[0x40];
+            for (int i = 0; i < all.Length; i += 2)
+            {
+                all[i] = 0x0F;                              // W4 := 5
+                all[i + 1] = 0x05;
+            }
+
+            code.CopyTo(all, 2);
+            byte[] entry = number == 27 ? [0xB8, 0xCF, 0x00, 0x10, 0x00, 0x00] : [0xB8, 0x14];        // ENTS, too large or 20 bytes
+            entry.CopyTo(all, 0x20);
+
+            enable1 = number < 32 ? 1u << number : 0;
+            enable2 = number < 32 ? 0 : 1u << (number - 32);
+            seed = new OracleState { B = Local, Tos = 0x7000, Tha = TrapHandlers };
+            seed.X[0] = 0x7FFFFFFF;
+            seed.X[2] = 0x40000000;                         // the index
+            memory =
+            [
+                new OracleRunner.MemCell(0x74, 4, enable1), new OracleRunner.MemCell(0x78, 4, enable2),
+                new OracleRunner.MemCell(TrapHandlers + (uint)number * 4, 4, Handler),
+                new OracleRunner.MemCell(Handler, 4, 0xBC10200C), new OracleRunner.MemCell(Handler + 4, 4, 0x1AC00000),
+                new OracleRunner.MemCell(Data, 4, number == 25 ? 2u : number == 19 ? 0x6000u : 0), new OracleRunner.MemCell(Data + 4, 4, 0x2100),
+            ];
+            return all;
         }
     }
 }

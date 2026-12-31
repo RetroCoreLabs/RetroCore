@@ -69,6 +69,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [TestCase("CALLG, ENTFN 3", "B5 4B 02 48 C4 00 00 88 00", "DE 00 00 A0 00 03", 0xA000u, "5106", "00005009", "A000", "F000", "00006000 00005009 00007000 EEEEEEEE 00000002 00006020 00008800 EEEEEEEE")]
         [TestCase("CALLG, ENTM", "B5 4B 02 48 C4 00 00 88 00", "DF 00 00 A0 00 CE 01 00 CE 08 00", 0xA000u, "510B", "00005009", "A000", "A800", "00006000 00005009 0000A100 EEEEEEEE 00000002 00006020 00008800 EEEEEEEE")]
         [TestCase("CALLG, ENTM, the old TOS", "B5 4B 02 48 C4 00 00 88 00", "DF 00 00 A0 00 CE 01 00 CE 08 00", 0x7000u, "510B", "00005009", "A000", "A800", "0000F000 EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE")]
+        [TestCase("CALL, ENTB", "C3 00 00 51 00 02 48 C4 00 00 88 00", "BD 03", 0xA000u, "5102", "0000500C", "A000", "F000", "00006000 0000500C 00007000 00000003 00000002 00006020 00008800 EEEEEEEE")]
+        [TestCase("CALL, ENTB with the size in a register", "C3 00 00 51 00 02 48 C4 00 00 88 00", "BD D0", 0xA000u, "5102", "0000500C", "A000", "F000", "00006000 0000500C 00007000 00000003 00000002 00006020 00008800 EEEEEEEE")]
+        [TestCase("CALLG, ENTB", "B5 4B 02 48 C4 00 00 88 00", "BD 03", 0xA000u, "5102", "00005009", "A000", "F000", "00006000 00005009 00007000 00000003 00000002 00006020 00008800 EEEEEEEE")]
         [TestCase("CALL without arguments, ENTS", "C3 00 00 51 00 00", "B8 CE 01 00", 0x7000u, "5104", "00005006", "7000", "F000", "00006000 00005006 00007100 EEEEEEEE 00000000 EEEEEEEE EEEEEEEE EEEEEEEE")]
         [TestCase("CALL without arguments, ENTF", "C3 00 00 51 00 00", "DD 00 00 A0 00", 0xA000u, "5105", "00005006", "A000", "F000", "00006000 00005006 00007000 EEEEEEEE 00000000 EEEEEEEE EEEEEEEE EEEEEEEE")]
         [TestCase("CALL without arguments, ENTD", "C3 00 00 51 00 00", "9C", 0x7000u, "5101", "00005006", "6000", "F000", "EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE EEEEEEEE")]
@@ -88,7 +91,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 instructions = 2;
             }
 
-            OracleRunner.MemCell[] memory = new OracleRunner.MemCell[18];
+            OracleRunner.MemCell[] memory = new OracleRunner.MemCell[20];
             OracleRunner.MemCell[] check = new OracleRunner.MemCell[8];
             for (int i = 0; i < 8; i++)
             {
@@ -99,11 +102,16 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
             memory[16] = new OracleRunner.MemCell(OldB + 8, 4, 0x7000);
             memory[17] = new OracleRunner.MemCell(OldB + 0x2C, 4, EntryPoint);
+
+            // The heap for ENTB: the largest size, and one element of 8 words.
+            memory[18] = new OracleRunner.MemCell(0xF000, 4, 4);
+            memory[19] = new OracleRunner.MemCell(0xF00C + 4 * 3, 4, 0xA000);
             for (int status = 0; status < 32; status += 31)
             {
                 OracleState seed = Seed(status);
                 seed.B = OldB;
                 seed.Tos = 0xF000;
+                seed.X[0] = 0x77777703;
                 string expected = $"P {p} L {l} B {b} TOS {tos} status {status}: {words}";
                 OracleState micro = OracleRunner.RunMicroOnly(code, seed, memory, check, out uint[] microWords, budgetOverride: 5000);
                 OracleState ordinary = OracleRunner.RunFunctionalOnly(code, seed, memory, check, out uint[] ordinaryWords, instructions);

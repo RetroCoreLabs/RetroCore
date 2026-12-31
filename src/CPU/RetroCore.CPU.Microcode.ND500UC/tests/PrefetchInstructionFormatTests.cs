@@ -6,6 +6,7 @@
 //
 
 using System.Collections.Generic;
+using System.Text;
 using NUnit.Framework;
 using RetroCore.CPU.Microcode.ND500UC.PrefetchBoard;
 
@@ -260,6 +261,41 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         public void OperationCode_IsElevenBits(int code, int expected)
         {
             Assert.That(InstructionFormat.OperationCode(code), Is.EqualTo(expected));
+        }
+
+        /// <summary>
+        /// The board knows from the code alone whether an operand comes right after it, before its control memory has been asked. The rows agree with those gates.
+        /// </summary>
+        /// <remarks>
+        /// NOPR, "no operand", is 19D on sheet 2 of the drawing of board 5018. It is on for three groups:
+        ///  - the short codes 200B to 237B and 300B to 337B: bit 7 is on and bit 5 is off.
+        ///  - the short codes 0 to 3.
+        ///  - the long codes that start with 376B or 377B and have 0 to 37B in the second byte.
+        /// An instruction with a direct address after its code has no operand there either.
+        /// </remarks>
+        [Test]
+        public void CodesWithoutAnOperandAfterThem_AreThoseOfTheGates()
+        {
+            StringBuilder wrong = new StringBuilder();
+            for (int ep = 0; ep < InstructionFormat.CodeCount; ep++)
+            {
+                InstructionFormat format = InstructionFormat.Find(ep);
+                if (!format.Known || !format.Defined)
+                {
+                    continue;
+                }
+
+                bool gate = ep < 0x400
+                    ? (ep & 0xA0) == 0x80 || ep < 4
+                    : (ep & 0x2E0) == 0x200;
+                bool noOperand = format.DirectAddress || format.OwnOperands == 0;
+                if (gate != noOperand)
+                {
+                    wrong.Append(Octal(ep < 0x400 ? ep : 0xFC00 | (ep & 0x3FF))).Append(noOperand ? " has none; " : " has one; ");
+                }
+            }
+
+            Assert.That(wrong.ToString(), Is.Empty);
         }
 
         /// <summary>NEC-01 3.17.1: the 252 codes 0 to 373B are short, 374B to 377B start a long one.</summary>

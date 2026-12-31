@@ -545,6 +545,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 s1 |= 1u << 1;
             }
             r.S1 = s1;
+            // Address zero has a half for data and a half for the program (26G, 5109 sheet 4), and the bit in S1 shows them. A bit without
+            // its half would go off by itself at the next clock.
+            r.DataAtZero = (s1 & (uint)S1Status.AddressZeroAccess) != 0;
 
             // The trap enable registers and their modify masks are words in the process context
             // block. The microprogram reads the masks at 012504B and 012522B and the registers at

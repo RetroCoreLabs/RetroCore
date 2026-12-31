@@ -214,7 +214,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// Runs the cases of one file.
         /// </summary>
         /// <param name="path">
-        /// The file.
+        /// The file. Its name says which instruction it is.
+        /// </param>
+        /// <param name="json">
+        /// The cases.
         /// </param>
         /// <param name="bench">
         /// The processors.
@@ -228,7 +231,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// <returns>
         /// The differences, one line for each register, bit or part.
         /// </returns>
-        private static string CompareFile(string path, Bench bench, out int cases, out int same)
+        internal static string CompareFile(string path, string json, Bench bench, out int cases, out int same)
         {
             string file = Path.GetFileName(path);
             bool privileged = GoldenVectorSweepTests.IsPrivilegedFamily(file);
@@ -236,7 +239,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Span<uint> a = stackalloc uint[Names.Length];
             Span<uint> b = stackalloc uint[Names.Length];
             bench.Ordinary = null;
-            using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
+            using JsonDocument document = JsonDocument.Parse(json);
             cases = document.RootElement.GetArrayLength();
             same = 0;
             for (int n = 0; n < cases; n++)
@@ -332,7 +335,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 reports[f] = "";
                 if (!GoldenVectorSweepTests.IsReservedOpcode(Path.GetFileName(files[f])))
                 {
-                    reports[f] = CompareFile(files[f], bench, out int casesHere, out int sameHere);
+                    reports[f] = CompareFile(files[f], File.ReadAllText(files[f]), bench, out int casesHere, out int sameHere);
                     Interlocked.Add(ref cases, casesHere);
                     Interlocked.Add(ref same, sameHere);
                 }
