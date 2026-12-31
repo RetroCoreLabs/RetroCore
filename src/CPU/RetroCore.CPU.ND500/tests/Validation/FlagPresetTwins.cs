@@ -93,10 +93,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation
         private static ComprehensiveTestScenario MakeTwin(ComprehensiveTestScenario s, DataStatusSpec.Entry entry)
         {
             uint preset = DataStatusSpec.DataFlags;
-            uint kept = entry.UnaffectedByDataType != null
-                        && entry.UnaffectedByDataType.TryGetValue(s.DataType, out uint byType)
-                ? byType
-                : entry.Unaffected;
+            uint kept = Kept(entry, s.DataType);
 
             var twin = new ComprehensiveTestScenario();
             twin.CopyFrom(s);
@@ -112,6 +109,31 @@ namespace RetroCore.CPU.ND500.Tests.Validation
                                          | (expected & preset & ~kept)    // written or cleared, as in the original
                                          | (preset & kept);               // "Unaffected": must survive
             return twin;
+        }
+
+        /// <summary>
+        /// The flags that the instruction leaves alone.
+        /// </summary>
+        /// <remarks>
+        /// Two entries of <see cref="DataStatusSpec"/> are not what an ND-500 does:
+        ///  - W GETBF. The entry keeps every flag, from the microprogram of the ND-5000 (003431B to 003436B). Manual 10.31 gives Z and S for all types, and the
+        ///    ND-500 sets them (001522B, 001550B to 001552B).
+        ///  - BMOVE. The entry keeps K, because K is not named in 15.1 ("All cleared"). The ND-500 puts K off before the first element (003016B, 003020B, K,ZRO).
+        /// </remarks>
+        private static uint Kept(DataStatusSpec.Entry entry, string dataType)
+        {
+            if (entry.Mnemonic == "getbf")
+            {
+                return entry.Unaffected;
+            }
+            if (entry.Mnemonic == "bmove")
+            {
+                return 0;
+            }
+            return entry.UnaffectedByDataType != null
+                   && entry.UnaffectedByDataType.TryGetValue(dataType, out uint byType)
+                ? byType
+                : entry.Unaffected;
         }
 
         private static bool IsFloat(string dataType) => dataType == "F" || dataType == "D";
