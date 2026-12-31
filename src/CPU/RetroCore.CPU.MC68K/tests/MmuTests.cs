@@ -96,6 +96,51 @@ namespace RetroCore.CPU.MC68K.Tests
             Assert.That(cpu.State.MmuEnabled, Is.EqualTo(1), "MMU should be enabled");
         }
 
+        /// <summary>
+        /// MC68EC030/D, instruction table: PFLUSH and PLOAD have no effect, PMOVE reaches the access control registers. No
+        /// exception is named for any of them.
+        /// </summary>
+        [Test]
+        public void ThePmove_OfA68EC030_ReachesOnlyTheAccessControlRegisters()
+        {
+            MC68KCpu cpu = Create030();
+            cpu.HasMmu = false;
+            _bus.WriteLong(0x2000, 0x80000000);
+            int[] extensions = { 0x4000, 0x0800, 0x0C00, 0x2400, 0x2010 };
+            uint pc = cpu.State.PC;
+            for (int i = 0; i < extensions.Length; i++)
+            {
+                cpu.State.A0 = 0x2000;
+                _bus.WriteWord(pc, 0xF010);
+                _bus.WriteWord(pc + 2, (ushort)extensions[i]);
+                cpu.ExecuteOneSafe();
+                pc += 4;
+                Assert.That(cpu.State.PC, Is.EqualTo(pc), "no exception for " + extensions[i].ToString("X4"));
+            }
+            Assert.That(cpu.State.MmuEnabled, Is.Zero);
+            Assert.That(cpu.State.TC, Is.Zero);
+            Assert.That(cpu.State.ITT0, Is.EqualTo(0x80000000u));
+            Assert.That(cpu.State.ITT1, Is.EqualTo(0x80000000u));
+            cpu.Reset();
+            Assert.That(cpu.HasMmu, Is.False, "a reset does not bring an MMU");
+        }
+
+        /// <summary>
+        /// Another processor has its MMU, and only a 68030 can be told to have none.
+        /// </summary>
+        [Test]
+        public void HasMmu_BelongsToTheProcessorInTheSocket()
+        {
+            MC68KCpu cpu = Create030();
+            Assert.That(cpu.HasMmu, Is.True);
+            cpu.HasMmu = false;
+            cpu.Replace(CpuLevel.M68030);
+            Assert.That(cpu.HasMmu, Is.True);
+            cpu.Replace(CpuLevel.M68000);
+            Assert.That(cpu.HasMmu, Is.False);
+            Assert.Throws<System.InvalidOperationException>(() => cpu.HasMmu = false);
+        }
+
         [Test]
         public void PMOVE_ReadTC()
         {

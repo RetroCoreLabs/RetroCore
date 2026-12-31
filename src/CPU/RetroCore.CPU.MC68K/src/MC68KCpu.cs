@@ -200,6 +200,29 @@ namespace RetroCore.CPU.MC68K
         }
 
         /// <summary>
+        /// Gets or sets whether a 68030 has its MMU. Without it the processor is a 68EC030.
+        /// </summary>
+        /// <remarks>
+        /// The 68EC030 takes no exception for the MMU's instructions: PMOVE reaches the two access control registers and
+        /// the status register, PTEST looks in those, PFLUSH and PLOAD have no effect (Motorola, MC68EC030/D,
+        /// instruction table; M68000 Family Programmer's Reference Manual, pages 6-51 and 6-68). ASSUMPTION: a
+        /// PMOVE to the registers that are not there is lost. The documents do not say.
+        /// To be set before the processor runs. <see cref="Replace"/> puts in a processor with its MMU.
+        /// </remarks>
+        /// <exception cref="InvalidOperationException">
+        /// Thrown when the MMU is taken from a processor that is not a 68030.
+        /// </exception>
+        public bool HasMmu
+        {
+            get => _level >= CpuLevel.M68030 && _state.IsWithoutMmu == 0;
+            set
+            {
+                if (!value && _level != CpuLevel.M68030) throw new InvalidOperationException("Only a 68030 can be told to have no MMU.");
+                _state.IsWithoutMmu = value ? 0 : 1;
+            }
+        }
+
+        /// <summary>
         /// Puts another processor of the family in this one's place, as a processor card does.
         /// </summary>
         /// <remarks>

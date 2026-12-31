@@ -439,6 +439,11 @@ namespace RetroCore.CPU.MC68K
         /// </summary>
         public int MmuEnabled; // Non-zero = MMU translation active (TC bit 31)
 
+        /// <summary>
+        /// Non-zero for a 68030 without MMU, the 68EC030. Set through <see cref="MC68KCpu.HasMmu"/>.
+        /// </summary>
+        public int IsWithoutMmu;
+
         // System bus — single documented exception to no-heap rule
         /// <summary>
         /// System bus used for memory access. This heap reference is the single documented exception to the no-heap-reference rule for this struct.

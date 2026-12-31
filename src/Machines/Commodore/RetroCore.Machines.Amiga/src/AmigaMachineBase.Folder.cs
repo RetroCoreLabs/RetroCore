@@ -10,6 +10,7 @@ using System.IO;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Paths;
 using RetroCore.Abstractions.Storage;
+using RetroCore.Machines.Amiga.Board;
 using RetroCore.Machines.Amiga.Expansion;
 using RetroCore.Machines.Amiga.Folders;
 
@@ -76,7 +77,7 @@ namespace RetroCore.Machines.Amiga
         private void ResetExpansion()
         {
             _resetAt = DeviceScheduler!.CurrentTick;
-            if (!_model.IsAdvanced)
+            if (_model.BoardChip == AmigaBoardChip.Gary)
             {
                 _board.Expansion.Reset();
                 return;

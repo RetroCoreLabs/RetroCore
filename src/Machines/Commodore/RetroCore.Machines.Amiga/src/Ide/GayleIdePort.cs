@@ -14,7 +14,7 @@ namespace RetroCore.Machines.Amiga.Ide
     // The IDE port of Gayle, the board chip of the A600 and A1200: the drives, the four registers of the
     // chip and its identity register (amiga-internals, chips/gayle/index.md). The card slot is not here:
     // its registers answer as with no card in it.
-    internal sealed class GayleIdePort : IWordBusDevice
+    internal sealed class GayleIdePort : IAmigaIdePort
     {
         // The identity codes.
         public const byte Gayle = 0xD0;

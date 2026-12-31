@@ -72,6 +72,21 @@ namespace RetroCore.Machines.Amiga.Tests
             return disk;
         }
 
+        /// <summary>
+        /// The same disk, filled up to whole cylinders of an IDE drive.
+        /// </summary>
+        /// <remarks>
+        /// Kickstart 3.1 reads by cylinder, head and sector, and takes only the whole cylinders the drive tells of: 16
+        /// heads of 63 sectors.
+        /// </remarks>
+        public static byte[] OfWholeCylinders(byte[] floppy)
+        {
+            const int Cylinder = 16 * 63 * BlockBytes;
+            byte[] disk = WithFloppy(floppy);
+            Array.Resize(ref disk, (disk.Length + Cylinder - 1) / Cylinder * Cylinder);
+            return disk;
+        }
+
         // The 64 longs of a block add up to 0.
         private static void SetSum(byte[] disk, int block)
         {

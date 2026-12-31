@@ -225,7 +225,7 @@ Two commands, one for each way a file goes into a machine:
   it, and without `--start` the program counter stays. The address is
   counted as the machine counts: words on the ND-100.
 - A machine whose start-up program sets up its memory (the Suns, the
-  Amiga 1200) refuses until that program has run.
+  Amiga 1200 and 4000) refuses until that program has run.
 - `kb.load <path>` types a text file through the machine's keyboard
   path (scan-paced matrix queue or wall-clock drip-feed to the ASCII
   latch), newlines normalised to CR. It never asks the machine's
