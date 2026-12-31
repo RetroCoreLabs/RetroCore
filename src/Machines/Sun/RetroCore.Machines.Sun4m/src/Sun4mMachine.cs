@@ -1155,7 +1155,10 @@ namespace RetroCore.Machines.Sun4m
             // SPARC silicon has hardware coherency between PT-page RAM
             // writes and the TLB. This is the fix that lets TlbEnabled=true
             // pass the boot-correctness test.
-            bundle.Bus.MemoryAccessed += _srmmu.OnBusWrite;
+            // Not on the SS10 / SS20: the SuperSPARC's TLB does not hear of stores to the tables, and
+            // software demaps the page (Viking manual 4.5.5, 4.11.4). A listener here would also
+            // count as somebody who watches the bus, for as long as the machine runs.
+            if (_superSparcMmu == null) bundle.Bus.MemoryAccessed += _srmmu.OnBusWrite;
             _cpu.State.Translator = _superSparcMmu != null ? _superSparcMmu : _srmmu;
             // The CPU's own MMU, on the chip list for the debugger.
             if (_superSparcMmu != null) bundle.Bus.RegisterChip(_superSparcMmu, _superSparcMmu.Name);

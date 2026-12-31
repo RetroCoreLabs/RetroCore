@@ -11,11 +11,13 @@ using System.Runtime.InteropServices;
 using System.Text;
 using NUnit.Framework;
 using RetroCore.Abstractions;
+using RetroCore.Abstractions.Cpu;
 using RetroCore.Abstractions.Diagnostics;
 using RetroCore.Abstractions.Input;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Abstractions.Memory;
 using RetroCore.Abstractions.Storage;
+using RetroCore.Chips.Sun;
 using RetroCore.CPU.Jit;
 using RetroCore.Testing;
 
@@ -84,6 +86,39 @@ namespace RetroCore.Machines.Sun4m.Tests
             machine.ConfigureFromArgs(new[] { "--jit=TRUE" });
             Assert.That(machine.Sparc.JitEnabled, Is.True);
             Assert.Throws<ArgumentException>(() => machine.ConfigureFromArgs(new[] { "--jit=maybe" }));
+        }
+
+        /// <summary>
+        /// A store to a page table does not reach the TLB of the SuperSPARC: the old translation stays until
+        /// software demaps the page.
+        /// </summary>
+        /// <param name="model">
+        /// The model.
+        /// </param>
+        [TestCase("ss10")]
+        [TestCase("ss20")]
+        public void AStoreToAPageTable_LeavesTheTlbAsItIs(string model)
+        {
+            const uint Tables = 0x10_0000;
+            const uint Page = 0x5000;
+            const uint EntireSpacePte = 0x80u | (3u << 2) | 2u;      // cacheable, all accesses, a PTE for 4 GB
+            const uint OtherSpace = 1u << 28;                        // PA bits 35:32, all such a PTE says of the address
+            Sun4mMachine machine = new Sun4mMachine(model, new byte[512 * 1024]);
+            SuperSparcMmu mmu = (SuperSparcMmu)machine.Sparc.State.Translator!;
+            machine.Bus.WriteMemory32(Tables, EntireSpacePte);
+            mmu.WriteRegister(0x100, Tables >> 4);
+            mmu.WriteRegister(0x000, 1);
+            Assert.That(mmu.Translate(Page, AccessKind.Read, 0x0B, out _, out int before, out _), Is.True);
+            Assert.That(before, Is.Zero);
+
+            machine.Bus.WriteMemory32(Tables, EntireSpacePte | OtherSpace);
+            Assert.That(machine.Mmu.TlbSnoopFlushes, Is.Zero);
+            Assert.That(mmu.Translate(Page, AccessKind.Read, 0x0B, out _, out int after, out _), Is.True);
+            Assert.That(after, Is.EqualTo(before));
+
+            mmu.Demap(4u << 8);
+            Assert.That(mmu.Translate(Page, AccessKind.Read, 0x0B, out _, out int demapped, out _), Is.True);
+            Assert.That(demapped, Is.EqualTo(1));
         }
 
         [Test]
