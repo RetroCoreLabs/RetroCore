@@ -105,7 +105,16 @@ namespace RetroCore.Keyboards.Apple
             b.Rich(8.0, KeyCategory.System, KeyRenderMode.Text, KeyModifier.None, null,
                 new[] { new KeyLegend("SPACE", LegendPosition.Center) }, new[] { KeyOutput.Char(' ') });
 
-            return b.Build();
+            // Places, widths, print and the brown of the keys are measured on the photograph
+            // "Apple II Plus.jpg" of Wikimedia Commons. It has no sign above the M.
+            return new KeyTops(b.Build(), "#372D23")
+                .Row(0, 0.5, "1 2 3 4 5 6 7 8 9 0 : - RESET")
+                .Row(1, 0, "ESC Q W E R T Y U I O P REPT").Key("RETURN", 1, 12, 1.5)
+                .Row(2, 0.25, "CTRL A S D F").Key("G", 2, 5.25, print: "BELL\nG").Row(2, 6.25, "H J K L ; ← →")
+                .Key("SHIFT", 3, 0.25, 1.5).Row(3, 1.75, "Z X C V B N").Key("M", 3, 7.75, print: "M").Row(3, 8.75, ", . /")
+                    .Key("SHIFT", 3, 11.75, 1.5)
+                .Key("SPACE", 4, 2.75, 8, print: string.Empty)
+                .Build();
         }
 
         /// <summary>
@@ -192,10 +201,14 @@ namespace RetroCore.Keyboards.Apple
             b.Rich(5.0, KeyCategory.System, KeyRenderMode.Text, KeyModifier.None, null,
                 new[] { new KeyLegend("SPACE", LegendPosition.Center) }, new[] { KeyOutput.Char(' ') });
             b.Special("SA", HostKey.RightAlt, 1.25, KeyCategory.System);   // Solid-Apple = PB1
+            b.CharShift('`', '~');
             b.Special("←", HostKey.Left);
             b.Special("↓", HostKey.Down);
             b.Special("↑", HostKey.Up);
             b.Special("→", HostKey.Right);
+            // RESET is a hardware line, not an ASCII key — present for fidelity, not yet wired.
+            b.Rich(1.0, KeyCategory.Special, KeyRenderMode.Text, KeyModifier.None, null,
+                new[] { new KeyLegend("RESET", LegendPosition.Center) }, System.Array.Empty<KeyOutput>());
 
             // Numeric keypad (//e Platinum) — a separate section placed to the RIGHT of the main
             // keyboard via its origin column (sections are positioned independently on the canvas).
@@ -222,8 +235,35 @@ namespace RetroCore.Keyboards.Apple
             b.Char('.');
             b.Special("⏎", HostKey.Return);
             b.Char('+');
+            b.Special("ESC", HostKey.Escape, 1.0, KeyCategory.System);
+            b.Char('=');
 
-            return b.Build();
+            return PlaceIIe(b.Build());
+        }
+
+        // Places and widths of the Apple //e Platinum, measured on the photograph "Apple Platinum IIe.jpg"
+        // of the English Wikipedia: grey keys with dark print. That machine is a British one with the pound
+        // sign on the 3; the keyboard here is the American one with the number sign.
+        private static KeyboardLayout PlaceIIe(KeyboardLayout layout)
+        {
+            const double Main = 0.9;     // below the small RESET key
+            const double Keypad = 15.25;
+            return new KeyTops(layout, "#B0ADA9")
+                .Key("RESET", 0, 0.5, 1, 0.7, print: "Reset")
+                .Key("ESC", Main, 0, print: "Esc").Row(Main, 1, "1 2 3 4 5 6 7 8 9 0 - =").Key("DELETE", Main, 13, 1.5, print: "Delete")
+                .Key("TAB", Main + 1, 0, 1.5, print: "Tab").Row(Main + 1, 1.5, "Q W E R T Y U I O P [ ]")
+                    .Key("RETURN", Main + 1, 12.75, 1.75, 2, print: "Return", shape: new KeyShape(KeyCorner.TopLeft, 0.75, 1))
+                .Key("CTRL", Main + 2, 0, 1.75, print: "Control").Row(Main + 2, 1.75, "A S D F G H J K L ; '")
+                .Key("SHIFT", Main + 3, 0, 2.25, print: "Shift").Row(Main + 3, 2.25, "Z X C V B N M , . /")
+                    .Key("SHIFT", Main + 3, 12.25, 2.25, print: "Shift")
+                .Key("CAPS", Main + 4, 0, print: "Caps\nLock").Key("SA", Main + 4, 1, print: "Option")
+                    .Key("OA", Main + 4, 2, 1.75, print: "Apple").Key("\\", Main + 4, 3.75).Key("SPACE", Main + 4, 4.75, 4.75, print: string.Empty)
+                    .Row(Main + 4, 9.5, "` ← → ↓ ↑")
+                .Key("ESC", Main, Keypad, print: "Esc").Row(Main, Keypad + 1, "= / *")
+                .Row(Main + 1, Keypad, "7 8 9 +").Row(Main + 2, Keypad, "4 5 6 -").Row(Main + 3, Keypad, "1 2 3")
+                    .Key("⏎", Main + 3, Keypad + 3, 1, 2, print: "Enter")
+                .Key("0", Main + 4, Keypad, 2).Key(".", Main + 4, Keypad + 2)
+                .Build();
         }
 
         /// <summary>Adds a //e letter key: lowercase unshifted, uppercase shifted, and a control code under Ctrl.</summary>
