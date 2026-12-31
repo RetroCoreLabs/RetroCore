@@ -144,8 +144,6 @@ namespace RetroCore.Keyboards.Apple
             b.CharShift('-', '_');
             b.CharShift('=', '+');
             b.Special("DELETE", HostKey.Delete, 1.5, KeyCategory.System);
-            // At the upper right corner (Technical Reference Manual, page 13). Works with CTRL held.
-            b.Special("RESET", HostKey.Pause);
 
             // Top letter row + brackets / backslash.
             b.Row();
@@ -207,15 +205,15 @@ namespace RetroCore.Keyboards.Apple
             b.Special("↓", HostKey.Down);
             b.Special("↑", HostKey.Up);
             b.Special("→", HostKey.Right);
-            // RESET is a hardware line, not an ASCII key — present for fidelity, not yet wired.
-            b.Rich(1.0, KeyCategory.Special, KeyRenderMode.Text, KeyModifier.None, null,
-                new[] { new KeyLegend("RESET", LegendPosition.Center) }, System.Array.Empty<KeyOutput>());
+            // RESET is a line to the processor, not a key code; the machine takes the Pause key as it.
+            // Works with CTRL held, as on the real machine.
+            b.Special("RESET", HostKey.Pause);
 
             // Numeric keypad (//e Platinum) — a separate section placed to the RIGHT of the main
             // keyboard via its origin column (sections are positioned independently on the canvas).
             // The keypad keys emit the same ASCII as the main row (there is no distinct keypad code
             // on the //e), so each is a plain Char; ENTER maps to RETURN.
-            b.Section("keypad", 0, 16);
+            b.Section("keypad", 0, 15.5);
             b.Row();
             b.Char('7');
             b.Char('8');
