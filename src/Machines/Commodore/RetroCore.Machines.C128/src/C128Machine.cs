@@ -1951,6 +1951,7 @@ namespace RetroCore.Machines.C128
         /// <inheritdoc/>
         public override long Run(int maxInstructions)
         {
+            if (IsHeldByDebugger(_cpu) || IsHeldByDebugger(_z80)) return 0;   // also when the held one waits for the bus
             EnterRunning();
             long executed = 0;
             while (executed < maxInstructions && !StopRequested)
@@ -2744,7 +2745,8 @@ namespace RetroCore.Machines.C128
             // drive before the attach hook below runs). Registering twice changes nothing.
             RetroCore.Devices.SCSI.SCSIConfigurableHDDRegistration.Register();
 
-            _realRomDrives = new IecRealRomDrives(RealRomPlaceCount, RaiseStorageChanged);
+            _realRomDrives = new IecRealRomDrives(RealRomPlaceCount, RaiseStorageChanged,
+                () => ((_cpu.StopMode | _z80.StopMode) & StopMode.PAUSED) != 0);
             IecDriveBay.SpecialHooks hooks = new IecDriveBay.SpecialHooks
             {
                 OnAttachSpecial = AttachLleSpecial,

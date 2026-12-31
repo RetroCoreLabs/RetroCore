@@ -6,6 +6,7 @@
 //
 
 using System;
+using RetroCore.CPU.Base;
 using RetroCore.Abstractions.Chips;
 using System.Collections.Generic;
 using RetroCore.Abstractions.Input;
@@ -642,7 +643,7 @@ namespace RetroCore.Machines.TDV2200
             _boardCycleRemainder -= z80Cycles * (long)Tdv2200CpuHz;
             if (z80Cycles > 0)
             {
-                _board.RunFor(z80Cycles);
+                _board.RunFor(z80Cycles, (Cpu.StopMode & StopMode.PAUSED) != 0);
             }
         }
 

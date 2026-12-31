@@ -22,6 +22,8 @@
     <Compile Include="..\..\..\..\eng\test-helpers\AccessLoop.cs" Link="Helpers\AccessLoop.cs" />
     <Compile Include="..\..\..\..\eng\test-helpers\LoopOnTheBusCheck.cs" Link="Helpers\LoopOnTheBusCheck.cs" />
     <Compile Include="..\..\..\..\eng\test-helpers\DataBreakpointFormsCheck.cs" Link="Helpers\DataBreakpointFormsCheck.cs" />
+    <Compile Include="..\..\..\..\eng\test-helpers\WholeMachineStopsCheck.cs" Link="Helpers\WholeMachineStopsCheck.cs" />
+    <Compile Include="..\..\..\..\eng\test-helpers\MachineState.cs" Link="Helpers\MachineState.cs" />
     <Compile Include="..\..\..\..\eng\test-helpers\BoundBreakpointCheck.cs" Link="Helpers\BoundBreakpointCheck.cs" />
     <Compile Include="..\..\..\..\eng\test-helpers\LogicalAccessProgram.cs" Link="Helpers\LogicalAccessProgram.cs" />
     <ProjectReference Include="..\..\..\..\Debugger\RetroCore.Debugger.Dap.Client\src\RetroCore.Debugger.Dap.Client.csproj" />

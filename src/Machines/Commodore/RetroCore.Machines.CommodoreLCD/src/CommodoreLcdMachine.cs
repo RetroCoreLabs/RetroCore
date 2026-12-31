@@ -490,6 +490,7 @@ namespace RetroCore.Machines.CommodoreLCD
                 RunState = MachineRunState.Stopped;
                 return 0;
             }
+            if (IsHeldByDebugger(_cpu)) return 0;
 
             // A launch asked for by a click is carried out HERE, a slice per tick, so no single
             // tick blocks. Doing the whole 28-million-instruction relaunch inside the click was

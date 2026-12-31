@@ -83,8 +83,9 @@ namespace RetroCore.Machines.Base
         protected long RunScheduled<TStep>(TStep step, int maxInstructions)
             where TStep : struct, IScheduledCpuStep
         {
-            EnterRunning();   // also clears StopRequested
             CpuBase cpu = Cpu;
+            if (IsHeldByDebugger(cpu)) return 0;
+            EnterRunning();   // also clears StopRequested
             long executed = 0;
             try
             {
@@ -125,8 +126,9 @@ namespace RetroCore.Machines.Base
         protected long RunScheduledAhead<TStep>(TStep step, int maxInstructions)
             where TStep : struct, IScheduledCpuRunAhead
         {
-            EnterRunning();   // also clears StopRequested
             CpuBase cpu = Cpu;
+            if (IsHeldByDebugger(cpu)) return 0;
+            EnterRunning();   // also clears StopRequested
             long executed = 0;
             try
             {

@@ -5,6 +5,12 @@
   <ItemGroup>
     <!-- The built-in NAT, which retrocore-cli registers at start (NetForwardSetupTests). -->
     <PackageReference Include="RetroIO.Network.Nat" />
+    <Compile Include="..\..\..\eng\test-helpers\AccessLoop.cs" Link="Helpers\AccessLoop.cs" />
+    <Compile Include="..\..\..\eng\test-helpers\MachineState.cs" Link="Helpers\MachineState.cs" />
+    <ProjectReference Include="..\..\..\Machines\Sinclair\RetroCore.Machines.ZXSpectrum\src\RetroCore.Machines.ZXSpectrum.csproj" />
+    <ProjectReference Include="..\..\..\Machines\Acorn\RetroCore.Machines.BBCMicro\src\RetroCore.Machines.BBCMicro.csproj" />
+    <ProjectReference Include="..\..\..\Machines\Atari\RetroCore.Machines.AtariST\src\RetroCore.Machines.AtariST.csproj" />
+    <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Dap.Client\src\RetroCore.Debugger.Dap.Client.csproj" />
     <ProjectReference Include="..\..\..\Commands\RetroCore.Commands.Abstractions\src\RetroCore.Commands.Abstractions.csproj" />
     <ProjectReference Include="..\..\..\Commands\RetroCore.Commands\src\RetroCore.Commands.csproj" />
     <ProjectReference Include="..\..\..\Commands\RetroCore.Commands.Scripting\src\RetroCore.Commands.Scripting.csproj" />

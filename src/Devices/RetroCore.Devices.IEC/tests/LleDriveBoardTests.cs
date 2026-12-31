@@ -83,6 +83,25 @@ namespace RetroCore.Devices.IEC.Tests
             Assert.That(board.Steps, Is.EqualTo(6));
         }
 
+        /// <summary>
+        /// When the computer stops too, the clocks that still come are the end of its last instruction: the board runs
+        /// them afterwards.
+        /// </summary>
+        [Test]
+        public void ABoardHeldWithItsComputer_RunsTheEndOfTheInstructionAfterwards()
+        {
+            FakeBoard board = new FakeBoard(8, cyclesPerStep: 3) { IsComputerHeld = () => true };
+            for (int i = 0; i < 3; i++) board.Tick();
+            Assert.That(board.Steps, Is.EqualTo(1));
+            board.Cpu.EnterStopMode(StopMode.PAUSED, "test");
+            for (int i = 0; i < 6; i++) board.Tick();
+            Assert.That(board.Steps, Is.EqualTo(1), "it stands");
+
+            board.Cpu.ClearStopMode();
+            for (int i = 0; i < 3; i++) board.Tick();
+            Assert.That(board.Steps, Is.EqualTo(4), "12 clocks in all");
+        }
+
         /// <summary>The shared interrupt line is low while any chip pulls it and lets go only when all have.</summary>
         [Test]
         public void IrqLine_IsWiredOrOfItsSources()

@@ -24,5 +24,26 @@ namespace RetroCore.Machines.C64.Tests
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For6502(0xC000, 0xC100));
             DataBreakpointFormsCheck.Run(machine, machine.Cpu, AccessLoop.For6502(0xC000, 0xC100, 0xD020, 0x06));
         }
+
+        private static readonly string[] s_chips = { "VIC-II/phys:0x0400", "any/phys:0x0400" };
+
+        [Test]
+        public void ABreakpoint_StopsTheWholeMachine()
+        {
+            using C64Machine machine = Ready();
+            WholeMachineStopsCheck.Run(machine, machine.Cpu, Loop(), null, s_chips);
+        }
+
+        [Test]
+        public void AfterABreakpoint_NothingIsLost() => WholeMachineStopsCheck.LosesNothing(Ready, Loop(), null, s_chips);
+
+        private static AccessLoop Loop() => AccessLoop.For6502(0xC000, 0xC100, 0xD020, 0x06);
+
+        private static C64Machine Ready()
+        {
+            C64Machine machine = C64TestSupport.BuildBootMachine();
+            machine.Run(1_200_000);
+            return machine;
+        }
     }
 }

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed: at a data breakpoint the CPU timer and the interval timer lost the time of the instruction the stop came in. On
+  machine time (`S370MachineTimeSource`), which stands still at the stop by itself, they are no longer frozen there.
+
 - The constructor takes `CpuOptions` as its last parameter, as every CPU does. Every instruction counts one clock (`Fast`), and there is
   no JIT.
 - Every instruction halfword, operand and moved block goes over the bus, watched or not. The array of real storage the

@@ -6,6 +6,7 @@
 //
 
 using NUnit.Framework;
+using RetroCore.Machines.Base;
 using RetroCore.Testing;
 
 namespace RetroCore.Machines.Amiga.Tests
@@ -40,6 +41,25 @@ namespace RetroCore.Machines.Amiga.Tests
             machine.Bus.WriteMemory(0xBFE201, 0x03);
             machine.Bus.WriteMemory(0xBFE001, 0x02);
             BusSeesEveryAccessCheck.Run(machine, machine.Processor, 0x1000, 0x1000);
+        }
+
+        [Test]
+        public void ABreakpoint_StopsTheWholeMachine()
+        {
+            MachineBase machine = Ready();
+            WholeMachineStopsCheck.Run(machine, machine.Cpu, AccessLoop.For68000(0x1000, 0x2000, 0xBFE301, 0x00));
+        }
+
+        [Test]
+        public void AfterABreakpoint_NothingIsLost()
+            => WholeMachineStopsCheck.LosesNothing(() => Ready(), AccessLoop.For68000(0x1000, 0x2000, 0xBFE301, 0x00));
+
+        private static Amiga500Machine Ready()
+        {
+            Amiga500Machine machine = new Amiga500Machine(0, TestRom.With(0x60FE));
+            machine.Bus.WriteMemory(0xBFE201, 0x03);
+            machine.Bus.WriteMemory(0xBFE001, 0x02);
+            return machine;
         }
     }
 }

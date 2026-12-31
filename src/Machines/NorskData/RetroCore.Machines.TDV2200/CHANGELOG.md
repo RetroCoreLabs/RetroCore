@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- The graphics board's Z80 is no longer behind after a breakpoint of the 8085: it runs the time of the instruction the
+  terminal stopped in when the terminal goes on.
 - A break point on the graphics board's Z80 no longer hangs the program.
 
 ### Changed

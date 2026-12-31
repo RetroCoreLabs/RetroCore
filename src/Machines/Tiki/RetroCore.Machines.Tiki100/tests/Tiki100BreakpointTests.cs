@@ -6,6 +6,7 @@
 //
 
 using NUnit.Framework;
+using RetroCore.Machines.Base;
 using RetroCore.Testing;
 
 namespace RetroCore.Machines.Tiki100.Tests
@@ -30,6 +31,17 @@ namespace RetroCore.Machines.Tiki100.Tests
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For8080(Program, Program + 0x100));
             DataBreakpointFormsCheck.Run(machine, machine.Cpu, AccessLoop.For8080(Program, Program + 0x100));
         }
+
+        [Test]
+        public void ABreakpoint_StopsTheWholeMachine()
+        {
+            MachineBase machine = new Tiki100Machine();
+            WholeMachineStopsCheck.Run(machine, machine.Cpu, AccessLoop.For8080(Program, Program + 0x100, port: 0xAA), null, "io:0xAA");
+        }
+
+        [Test]
+        public void AfterABreakpoint_NothingIsLost()
+            => WholeMachineStopsCheck.LosesNothing(() => new Tiki100Machine(), AccessLoop.For8080(Program, Program + 0x100, port: 0xAA), null, "io:0xAA");
 
         private static void Check(Tiki100Machine machine)
         {

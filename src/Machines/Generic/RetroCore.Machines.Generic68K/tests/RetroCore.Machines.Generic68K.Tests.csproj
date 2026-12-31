@@ -11,5 +11,7 @@
     <Compile Include="..\..\..\..\eng\test-helpers\BusSeesEveryAccessCheck.cs" Link="Helpers\BusSeesEveryAccessCheck.cs" />
     <Compile Include="..\..\..\..\eng\test-helpers\AccessLoop.cs" Link="Helpers\AccessLoop.cs" />
     <Compile Include="..\..\..\..\eng\test-helpers\DataBreakpointFormsCheck.cs" Link="Helpers\DataBreakpointFormsCheck.cs" />
+    <Compile Include="..\..\..\..\eng\test-helpers\WholeMachineStopsCheck.cs" Link="Helpers\WholeMachineStopsCheck.cs" />
+    <Compile Include="..\..\..\..\eng\test-helpers\MachineState.cs" Link="Helpers\MachineState.cs" />
   </ItemGroup>
 </Project>
