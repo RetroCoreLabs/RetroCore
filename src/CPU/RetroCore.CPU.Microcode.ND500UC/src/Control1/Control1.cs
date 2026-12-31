@@ -911,7 +911,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     _regs.Bmr = value;
                     return;
                 case DselS1:
-                    _regs.S1 = value;
+                    _cpu.Trap.WriteStatus1(value);
                     return;
                 case DselS2:
                     // ── TRAP TRAIL (diagnostic). A trap the MICROCODE raises
@@ -933,16 +933,15 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     _regs.S2 = (value & ~TrapBoard.OutsideRequests) | (_regs.S2 & TrapBoard.OutsideRequests);
                     return;
                 case DselTe:
-                    _regs.Te = value;
+                    _cpu.Trap.WriteEnable(value);
                     return;
                 case DselTrapOnOff:
-                    _regs.TrapOnOff = value;
+                    _cpu.Trap.WriteOnOff(value);
                     return;
                 case DselXst1:
-                    // XST1 = "S1, bits 17-19, 21-24, 30-31" (Appendix A). Milestone 1
-                    // keeps it as a plain latch; the sub-bit merge into S1 is wired
-                    // when a consumer appears.
+                    // XST1 = "S1, bits 17-19, 21-24, 30-31" (Appendix A).
                     _regs.Xst1 = value;
+                    _cpu.Trap.WriteHardwareStatus1(value);
                     return;
                 case DselCar:
                     _regs.Car = value;
@@ -1022,28 +1021,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     return;
 
                 case DselSetLim:
-                    // ── D,SETLIM (1504B) "SET LIMIT CONDS FOR HL-LL" - NOT MODELLED, and it is
-                    // a PROTECTION MECHANISM, so its absence is a correctness hole rather than a
-                    // missing convenience. Plan item 1.3.
-                    //
-                    // Regs.Ll and Regs.Hl are written (D,LL / D,HL) and can be read back
-                    // (A,XD,LL / A,XD,HL), but NOTHING in this engine ever compares an address
-                    // against either of them. So a guest relying on a bounds trap gets none.
-                    //
-                    // EXACTLY FOUR microwords in CONT-STORE-10611 write it, found by scanning the
-                    // disassembly rather than guessing:
-                    //   007605  ALU,FZRO A,A#0/A,AM#0 D,SETLIM SET COND,ICRDY SLOW1   (the limit-arm sub)
-                    //   011766  ALU,ADIR A,XD,SARG SARG=000000 D,SETLIM SLOW1
-                    //   012543  ALU,FZRO A,A#0/A,AM#0 D,SETLIM POPRET SLOW1
-                    //   012557  C,ALU T,ADIR F,A+1 A,AM#5/A,ZRO D,SETLIM POPRET SLOW1
-                    // So the mechanism is present in the store and reachable in principle - this is
-                    // NOT dead code, which is the reason it matters.
-                    //
-                    // Counted rather than thrown because throwing would break any path that
-                    // executes it, and whether the boot does is not yet known. The count settles
-                    // that: stay zero across the suites and a boot and a throw becomes safe, turning
-                    // this into a loud refusal. Fire, and the conditions SETLIM should set have to be
-                    // carved from those four words before anything else is decided.
+                    // D,SETLIM (1504B) "SET LIMIT CONDS FOR HL-LL": bit 0 says whether the watched area is between the limits or
+                    // outside them (24G, 5109 sheet 4; NEC-01, 3.17.6). Four words write it: 007605B, 011766B, 012543B and
+                    // 012557B; the last one gives 1 when HL is under LL (012556B). The /2 board has an enable in bit 1; this
+                    // microprogram never sets it.
+                    _regs.WatchesOutsideLimits = (value & 1) != 0;
                     _cpu._setLimWrites++;
                     if (_cpu._setLimFirstCs < 0)
                     {
@@ -1087,11 +1069,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     }
                     return;
                 case DselRaw1513:   // group 6 / module 4 / fn 11 - STATUS-TRAP-SLICE module
+                    return;         // SBCLR: at the end of the word (CpuND500UC.Tick)
                 case DselRaw1514:   // group 6 / module 4 / fn 12 - same module (see the
                                     // constants above: the "prefetch strobe" reading was
                                     // company from PRF,START, and the prefetch destinations
-                                    // are a different module entirely)
-                    return;         // counted via DselWrites above
+                                    // are a different module entirely). ADWCLR, 5109 sheet 1, 2B.
+                    _cpu.Trap.ClearAddressWait();
+                    return;
                 case DselIdat:
                     // Puts the value on the bus to instruction memory. The request of the same word stores it.
                     return;

@@ -366,6 +366,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
             ref readonly Microword w = ref Cache.Words[address];
             Regs.HoldSavedP = w.SpareBit != 0;
             Regs.PrefetchAskedForData = false;
+            bool endsOperation = w.Prf == Control2.PrfEop;
+            if (w.MemWr == 0)
+            {
+                Trap.ClockEndOfOperation(endsOperation);
+            }
 
             // ----- Guards: features not modeled yet -----
             // ORA/ORB/ORD/ORT are REAL since milestone 3a; ORMEM + MEMRQ (the
@@ -527,6 +532,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 Mem.Request(in w, result, typ, condDelayed, aaActive, aaOut, address);
             }
 
+            if (w.MemWr != 0)
+            {
+                Trap.ClockEndOfOperation(endsOperation);        // after the write is done (16H, 5109 sheet 4)
+            }
+
             Select.MoveOnXdBus(in w, address);
 
             // ----- MV,DTODP (MVBUS code 2, "ADDR SAVE FR MEM TO DP1-DP2" -
@@ -571,17 +581,41 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 State.CondSelected = w.Cond;
             }
             Interface.Wait(in w, address);
+            // The prefetch takes the next instruction in the word with PRF,EOP. What was seen of the program until then belongs to this one.
+            bool fetchedInArea = endsOperation && Regs.FetchedInArea;
+            bool fetchedAtZero = endsOperation && Regs.FetchedAtZero;
+            if (endsOperation)
+            {
+                Regs.FetchedInArea = false;
+                Regs.FetchedAtZero = false;
+            }
+
             Interface.PrefetchCommand(in w, condCurrent, address);
             Trap.LatchProgramPageMissing(in w);
-            Regs.LastWordHadEop = w.Prf == Control2.PrfEop;
+            Regs.LastWordHadEop = endsOperation;
             if (w.DSelect == BusSelect.DselSbclr)
             {
-                Regs.TraceIgnored = true;
+                Trap.ClearTraceBits();
             }
-            else if (Regs.LastWordHadEop)
+
+            if (endsOperation)
             {
-                Regs.TraceIgnored = false;
+                if (Prefetch.InstructionEnded)
+                {
+                    Trap.ClockTraceBits(fetchedInArea, fetchedAtZero);
+                }
+                else
+                {
+                    Regs.FetchedInArea |= fetchedInArea;
+                    Regs.FetchedAtZero |= fetchedAtZero;
+                }
             }
+
+            if ((Regs.S1 & (uint)S1Status.ProcessSwitchDisable) != 0)
+            {
+                Trap.CountDisabledSwitch();
+            }
+
             Regs.LastWordSampled = w.Prf is Control2.PrfEop or Control2.PrfIsamp;
             if (w.MvBus != 0)
             {

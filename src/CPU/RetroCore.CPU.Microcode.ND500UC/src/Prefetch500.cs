@@ -89,6 +89,24 @@ namespace RetroCore.CPU.Microcode.ND500UC
         private uint _lastDispatchStart = 0xFFFFFFFFu;
         private uint _lastDispatchEnd = 0xFFFFFFFFu;
 
+        // The operation code of the instruction that runs, and whether its PRF,CEOPT or PRF,CEOPF has made it jump. The next instruction
+        // is read before this one has ended, so Opcode may be the next one already.
+        private int _runningOpcode;
+        private bool _jumpTaken;
+
+        /// <summary>
+        /// The last PRF,EOP ended an instruction, so the prefetch clocked P (CLKP) and with it the trace bits (LCK, 5109 sheet 4). It
+        /// is false for the one in the middle of RETT (012020B), where the prefetch is cleared.
+        /// </summary>
+        internal bool InstructionEnded { get; private set; }
+
+        /// <summary>
+        /// The instruction that ended was a jump: BR, bit 51 of the control memory of the prefetch (5104 sheet 5, 7F). That memory has not been
+        /// read out. Which instructions have the bit is in their trap conditions (ND-05.009.4, chapter 13), and "the trap condition
+        /// does not occur if the test in the conditional jump is false and no jump is made" (6.5.2).
+        /// </summary>
+        internal bool EndedWithJump { get; private set; }
+
         // Milestone 14 note: the milestone-12 fault-rollback guard
         // (_restartPending / MarkRestartPending) is RETIRED together with the
         // item-78 PRF,CLEAR P-resync it protected - PRF,CLEAR no longer moves
@@ -1405,6 +1423,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 _lastDispatchStart = InstructionStart;
                 _lastDispatchEnd = ByteEnd;
+                _runningOpcode = Opcode;
+                _jumpTaken = false;
             }
             // Milestone 9: dispatch accounting for the pending MON re-parse
             // anchor. The FIRST JMPMAP after the CALL's decode is the CALL's
@@ -1463,6 +1483,17 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
         }
 
+        // The instruction that runs has ended, and the next one is at "next".
+        private void EndInstruction(uint next)
+        {
+            CountCompleted();
+            PrefetchBoard.InstructionFormat format = PrefetchBoard.InstructionFormat.Find(PrefetchBoard.InstructionFormat.OperationCode(_runningOpcode));
+
+            // JUMPG with an index outside its descriptor, and IF K RET without K, go on after the instruction.
+            EndedWithJump = _jumpTaken || format.JumpsAlone || (format.JumpsByMicroprogram && next != _lastDispatchEnd);
+            InstructionEnded = true;
+        }
+
         /// <summary>
         /// Counts an instruction that has ended. One whose last word met a data fault has not: the trap comes in the next word, and the
         /// microprogram starts the instruction again.
@@ -1488,6 +1519,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         public void EndOfOperation(int csAddress, bool spareBit = false)
         {
+            InstructionEnded = false;
             // ── Milestone 18: PRF,EOP on a CLEARED prefetch is a counted
             // no-op. The RETT tail carries a bare `AD,PC NEXT PRF,EOP` at
             // 012020B BETWEEN its PRF,CLEAR (012012B) and the resume's
@@ -1543,7 +1575,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 _freshStart = false;
                 _branchArmed = false;
-                CountCompleted();
+                EndInstruction(_lastDispatchEnd);
                 Decode(_lastDispatchEnd, csAddress);
                 return;
             }
@@ -1552,7 +1584,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 TakeStarted(clock: true, csAddress);
                 _freshStart = false;
                 _branchArmed = false;
-                CountCompleted();
+                EndInstruction(InstructionStart);
                 return;
             }
             if (Board.JumpWanted)
@@ -1568,7 +1600,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
             uint next = _branchArmed && _branchTake ? _branchTarget : FallThrough;
             _branchArmed = false;
-            CountCompleted();
+            EndInstruction(next);
             Decode(next, csAddress);
         }
 
@@ -1962,6 +1994,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public void ConditionalEndOfOperation(bool conditionValue, bool branchIfTrue, int csAddress)
         {
             RequireInstruction(csAddress);
+
+            // In an entry point these commands choose the arguments of the call, and there is no jump.
+            _jumpTaken = conditionValue == branchIfTrue
+                && PrefetchBoard.InstructionFormat.Find(PrefetchBoard.InstructionFormat.OperationCode(_runningOpcode)).DisplacementBytes != 0;
             if (Board.Active)
             {
                 Board.EndWithBranch(conditionValue == branchIfTrue);
@@ -3047,6 +3083,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 return;
             }
 
+            _engine.Trap.ProgramBytesUsed(InstructionStart);
             if (_decodeFault)
             {
                 AbortDecode(at);
@@ -3740,6 +3777,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         {
             op = default;
             op.Typ = (byte)typ;         // decode type - drives the ORB access width (see DecodedOperand.Typ)
+            _engine.Trap.ProgramBytesUsed(at);
             int code = (int)ReadInstr(at, 1);
             at++;
             if (_decodeFault)

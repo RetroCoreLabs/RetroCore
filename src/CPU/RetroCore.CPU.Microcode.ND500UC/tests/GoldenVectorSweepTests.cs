@@ -414,6 +414,14 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // an instruction. The cases start after that word, with no trap latched from the case before.
             r.TrapOnOff = 1;
             r.TrapLatched = false;
+            r.EnabledAddressTrapMet = false;
+            r.AddressBitsAreOld = false;
+            r.DataAtZero = false;
+            r.ProgramAtZero = false;
+            r.FetchedInArea = false;
+            r.FetchedAtZero = false;
+            r.SwitchOffCycles = 0;
+            r.WatchesOutsideLimits = false;             // as the microprogram leaves it with the check off (007605B)
             r.P = pc;
             r.L = RegU(iRegs, "l", 0);
             r.B = RegU(iRegs, "b", 0);

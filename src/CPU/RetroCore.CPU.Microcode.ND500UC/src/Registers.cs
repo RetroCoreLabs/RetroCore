@@ -110,8 +110,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public uint S2;
 
         /// <summary>
-        /// XST1 destination register ("S1, bits 17-19, 21-24, 30-31" per Appendix A) -
-        /// modeled as a plain latch for milestone 1.
+        /// The last value written with D,XST1. Only bits 17-19, 21-24 and 30-31 of it go anywhere: into <see cref="S1"/>.
         /// </summary>
         public uint Xst1;
 
@@ -443,8 +442,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// MMS lower limit register LL (milestone 5). Written by D,LL (1460B), read
         /// by A,XD,LL (660B) - the limit pair the start path re-arms at 007604
         /// (HL := LL) and the context load fills from the context block's 120B cell
-        /// (load slot 21 at 010447). Limit CHECKING itself is not modeled -
-        /// D,SETLIM stays a counted no-op.
+        /// (load slot 21 at 010447). The trap board compares addresses with it.
         /// </summary>
         public uint Ll;
 
@@ -546,8 +544,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public bool PrefetchAskedForData;
 
         /// <summary>
-        /// The trace bits have been cleared by SBCLR and no instruction has ended since (IGNTR low; 27F, 5109 sheet 4). Only the last word of
-        /// RETT does it (012024B): the return from a trap routine is not traced.
+        /// The trace bits have been cleared by SBCLR and not been clocked since (IGNTR low; 27F, 5109 sheet 4). Only the last word of
+        /// RETT does it (012024B): the return from a trap routine is not traced. Its own PRF,EOP is that clock, so the flag stays on
+        /// only when the page of the next instruction is missing.
         /// </summary>
         public bool TraceIgnored;
 
@@ -562,6 +561,48 @@ namespace RetroCore.CPU.Microcode.ND500UC
             LastRequestWasWrite = write;
             LastRequestWasAlternative = alternative;
         }
+
+        /// <summary>
+        /// D,SETLIM: the watched area is outside the limits and not between them (24G, 5109 sheet 4; NEC-01, 3.17.6).
+        /// </summary>
+        public bool WatchesOutsideLimits;
+
+        /// <summary>
+        /// The word that runs has PRF,EOP, and no data has been asked for since. The first request then clears the address trap
+        /// bits (16G and ACLR, 5109 sheet 4).
+        /// </summary>
+        public bool AddressBitsAreOld;
+
+        /// <summary>
+        /// An address trap that is enabled has been met since the trap system was cleared (15H, 5109 sheet 4). Together with
+        /// <see cref="AddressBitsAreOld"/> it is the wait XADWT: the prefetch asks for no data for the next instruction.
+        /// </summary>
+        public bool EnabledAddressTrapMet;
+
+        /// <summary>
+        /// The data half of the address zero bit of status register 1 (26F, 5109 sheet 4).
+        /// </summary>
+        public bool DataAtZero;
+
+        /// <summary>
+        /// The program half of the address zero bit of status register 1 (13D, 5109 sheet 4).
+        /// </summary>
+        public bool ProgramAtZero;
+
+        /// <summary>
+        /// A byte of this instruction was taken from the watched area while the fetch trap was enabled (FLIM, 13F, 5109 sheet 4).
+        /// </summary>
+        public bool FetchedInArea;
+
+        /// <summary>
+        /// A byte of this instruction was taken from address zero (13F, 5109 sheet 4).
+        /// </summary>
+        public bool FetchedAtZero;
+
+        /// <summary>
+        /// The microcycles with the process switch disabled since the last D,TRAPCLR (2D and 2E, 5109 sheet 6).
+        /// </summary>
+        public byte SwitchOffCycles;
 
         /// <summary>The word that a trap came after had PRF,EOP; kept from the trap until the next one.</summary>
         public bool TrappedAtEop;

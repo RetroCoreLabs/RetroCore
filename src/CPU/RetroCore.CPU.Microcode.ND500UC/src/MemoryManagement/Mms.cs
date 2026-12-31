@@ -570,6 +570,20 @@ namespace RetroCore.CPU.Microcode.ND500UC
             return seg != 0 ? seg : Cseg & 0x1F;
         }
 
+        /// <summary>
+        /// The address with the segment register in bits 31-27 when they are zero, as the limit check compares it (TST18, ND-30.013.02).
+        /// </summary>
+        /// <param name="la">
+        /// The logical address.
+        /// </param>
+        /// <returns>
+        /// The whole address.
+        /// </returns>
+        internal uint WholeAddress(uint la)
+        {
+            return la >> 27 != 0 ? la : la | (Cseg & 0x1F) << 27;
+        }
+
         /// <summary>Packs the TSB tag for a logical address under the CURRENT
         /// process registers. The domain is DOMR for normal requests and ADOM
         /// for ALT-mode requests (milestone 6b) - which is exactly WHY the

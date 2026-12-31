@@ -67,15 +67,32 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         private bool TrapAtSample()
         {
-            if (!_regs.LastWordSampled
-                || ((_regs.S1 & ((_regs.Te & EnabledByTe) | SwitchFaults)) == 0 && (_regs.S2 & OutsideRequests) == 0))
+            if (!_regs.LastWordSampled)
             {
                 return false;
             }
 
-            bool heldBack = (_regs.S1 & (uint)S1Status.ProcessSwitchDisable) != 0 && (_regs.S1 & SwitchFaults) == 0;
-            return !heldBack;
+            uint status = _regs.S1;
+            if (_regs.LastWordHadEop && _regs.PrefetchAskedForData)
+            {
+                // The prefetch asked for the operand of the next instruction in that word, and the bits belong to it (ATDLY into 25F: ATRVAL
+                // and DAZVAL, 5109 sheet 4). They trap after that instruction.
+                status &= ~(uint)S1Status.AddressTrapRead;
+                if (!_regs.ProgramAtZero)
+                {
+                    status &= ~(uint)S1Status.AddressZeroAccess;
+                }
+            }
+
+            if ((status & ((_regs.Te & EnabledByTe) | SwitchFaults)) == 0 && (_regs.S2 & OutsideRequests) == 0)
+            {
+                return false;
+            }
+
+            return !HeldBack;
         }
+
+        private bool HeldBack => (_regs.S1 & (uint)S1Status.ProcessSwitchDisable) != 0 && (_regs.S1 & SwitchFaults) == 0;
 
         /// <summary>
         /// Looks at the trap conditions before a microword and goes to the trap entry when one of them forces it.
@@ -176,10 +193,279 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
-        /// D,TRAPCLR (TRQCLR): takes the latch of the trap away and clears the two failures, and a fault of the prefetch that waits (IFLT).
+        /// The bits of status register 1 in the register of the trace traps (27F, 5109 sheet 4).
+        /// </summary>
+        private const uint TraceRegister = (uint)(S1Status.SingleInstructionTrap | S1Status.BranchTrap | S1Status.CallTrap
+            | S1Status.AddressTrapFetch);
+
+        /// <summary>
+        /// The bits of status register 1 that have a register of their own on the trap board, written with D,XST1 (NEC-01, 3.17.2): 27F and 26F
+        /// on 5109 sheet 4, and 20E on sheet 6. D,S1 does not reach them.
+        /// </summary>
+        private const uint HardwareStatus1 = TraceRegister | (uint)(S1Status.AddressTrapRead | S1Status.AddressTrapWrite
+            | S1Status.AddressZeroAccess) | SwitchFaults;
+
+        /// <summary>
+        /// D,S1 (ASTSW): writes the bits that D,XST1 does not.
+        /// </summary>
+        /// <param name="value">
+        /// The value on the bus.
+        /// </param>
+        internal void WriteStatus1(uint value)
+        {
+            _regs.S1 = (_regs.S1 & HardwareStatus1) | (value & ~HardwareStatus1);
+        }
+
+        /// <summary>
+        /// D,XST1 (XASTSW): writes bits 17-19, 21-24 and 30-31.
+        /// </summary>
+        /// <param name="value">
+        /// The value on the bus.
+        /// </param>
+        internal void WriteHardwareStatus1(uint value)
+        {
+            if (_regs.TraceIgnored)
+            {
+                value &= ~TraceRegister;                    // 27G is off, and the clock turns it on again
+                _regs.TraceIgnored = false;
+            }
+
+            bool before = EnabledAddressBit;
+            _regs.S1 = (_regs.S1 & ~HardwareStatus1) | (value & HardwareStatus1);
+            _regs.DataAtZero = (value & (uint)S1Status.AddressZeroAccess) != 0;
+            ShowAddressZero();
+            LatchAddressTrap(before);
+        }
+
+        /// <summary>
+        /// D,TE (TECLK): writes the trap enable register.
+        /// </summary>
+        /// <param name="value">
+        /// The value on the bus.
+        /// </param>
+        internal void WriteEnable(uint value)
+        {
+            bool before = EnabledAddressBit;
+            _regs.Te = value;
+            LatchAddressTrap(before);
+        }
+
+        /// <summary>
+        /// D,TRAPONOFF (TONOFF): switches the trap system on or off. While it is off TCL holds the address trap flip-flops cleared (11D, 5109
+        /// sheet 5, and 22F on sheet 4).
+        /// </summary>
+        /// <param name="value">
+        /// The value on the bus.
+        /// </param>
+        internal void WriteOnOff(uint value)
+        {
+            _regs.TrapOnOff = value;
+            if (value == 0)
+            {
+                ClearAddressWait();
+            }
+        }
+
+        /// <summary>
+        /// Bits 22 to 24 of status register 1: read or write in the watched area, and address zero.
+        /// </summary>
+        private const uint DataAddressBits = (uint)(S1Status.AddressTrapRead | S1Status.AddressTrapWrite | S1Status.AddressZeroAccess);
+
+        // The gate 26E (5109 sheet 4), without the index scaling error: that one stops the requests of the prefetch by itself (SCE).
+        private bool EnabledAddressBit => (_regs.S1 & _regs.Te & DataAddressBits) != 0;
+
+        // 15H takes the edge of 26E, when the trap system is on and no program has the process switch disabled (TOFF).
+        private void LatchAddressTrap(bool before)
+        {
+            if (!before && EnabledAddressBit && _regs.TrapOnOff != 0 && !HeldBack)
+            {
+                _regs.EnabledAddressTrapMet = true;
+            }
+        }
+
+        // The address zero bit has a half for data and a half for the program (26G, 5109 sheet 4).
+        private void ShowAddressZero()
+        {
+            if (_regs.DataAtZero || _regs.ProgramAtZero)
+            {
+                _regs.S1 |= (uint)S1Status.AddressZeroAccess;
+            }
+            else
+            {
+                _regs.S1 &= ~(uint)S1Status.AddressZeroAccess;
+            }
+        }
+
+        /// <summary>
+        /// The wait XADWT (20F, 5109 sheet 4): an instruction that met an enabled address trap has ended, and the prefetch gets no data for
+        /// the next one (9H and 9C, sheet 2). Requests of the microprogram go on.
+        /// </summary>
+        internal bool PrefetchDataWaits => _regs.EnabledAddressTrapMet && _regs.AddressBitsAreOld;
+
+        /// <summary>
+        /// The clock of 16G (5109 sheet 4), in each microword: the word has PRF,EOP. The wait XADWT keeps it on.
+        /// </summary>
+        /// <param name="endsOperation">
+        /// The word has PRF,EOP.
+        /// </param>
+        internal void ClockEndOfOperation(bool endsOperation)
+        {
+            _regs.AddressBitsAreOld = endsOperation || PrefetchDataWaits;
+        }
+
+        /// <summary>
+        /// ADWCLR, or a clear of the trap system (TAOCLR, 5109 sheet 4): takes the wait away, and what 13F holds of the program.
+        /// </summary>
+        internal void ClearAddressWait()
+        {
+            _regs.EnabledAddressTrapMet = false;
+            _regs.FetchedInArea = false;
+            _regs.FetchedAtZero = false;
+        }
+
+        // The limit comparators and the choice between inside and outside (5108 sheet 4; 24F, 5109 sheet 4; NEC-01, 3.17.6).
+        private bool IsWatched(uint address)
+        {
+            bool fromLow = _regs.Ll <= address;
+            bool underHigh = address < _regs.Hl;
+            return _regs.WatchesOutsideLimits ? fromLow || underHigh : fromLow && underHigh;
+        }
+
+        /// <summary>
+        /// The address traps for data (25G, 26G and 26F, 5109 sheet 4). Only the first address of an access counts.
+        /// </summary>
+        /// <param name="address">
+        /// The logical address of a request.
+        /// </param>
+        /// <param name="write">
+        /// The request is a write.
+        /// </param>
+        internal void CheckDataAddress(uint address, bool write)
+        {
+            bool before = EnabledAddressBit;
+            if (_regs.AddressBitsAreOld)
+            {
+                // ACLR: the first request after the end of an instruction. The wait keeps the flip-flop on.
+                _regs.S1 &= ~(uint)(S1Status.AddressTrapRead | S1Status.AddressTrapWrite);
+                _regs.DataAtZero = false;
+                ShowAddressZero();
+                _regs.AddressBitsAreOld = _regs.EnabledAddressTrapMet;
+                before = false;
+            }
+
+            if (address == 0)
+            {
+                _regs.DataAtZero = true;
+                _regs.S1 |= (uint)S1Status.AddressZeroAccess;
+            }
+
+            // There is one comparator. While the fetch trap is enabled it looks at the program (LISEL, 29G, sheet 5).
+            if ((_regs.Te & (uint)S1Status.AddressTrapFetch) == 0 && IsWatched(_regs.Dmm.WholeAddress(address)))
+            {
+                _regs.S1 |= (uint)(write ? S1Status.AddressTrapWrite : S1Status.AddressTrapRead);
+            }
+
+            LatchAddressTrap(before);
+        }
+
+        /// <summary>
+        /// The address traps for the program (13F, 5109 sheet 4). They wait there until the instruction ends.
+        /// </summary>
+        /// <param name="address">
+        /// Next P before its clock.
+        /// </param>
+        internal void ProgramBytesUsed(uint address)
+        {
+            if (address == 0)
+            {
+                _regs.FetchedAtZero = true;
+            }
+
+            if ((_regs.Te & (uint)S1Status.AddressTrapFetch) != 0 && IsWatched(_regs.Imm.WholeAddress(address)))
+            {
+                _regs.FetchedInArea = true;
+            }
+        }
+
+        /// <summary>
+        /// A microcycle with the process switch disabled. After 256 of them comes the time-out, and a condition that traps at once gives the
+        /// error (2D, 2E and 20E, 5109 sheet 6).
+        /// </summary>
+        internal void CountDisabledSwitch()
+        {
+            _regs.SwitchOffCycles++;
+            if (_regs.SwitchOffCycles == 0)
+            {
+                _regs.S1 |= (uint)S1Status.DisableProcessSwitchTimeout;
+            }
+
+            if ((_regs.S2 & TrapsAtOnce) != 0)
+            {
+                _regs.S1 |= (uint)S1Status.DisableProcessSwitchError;
+            }
+        }
+
+        /// <summary>
+        /// SBCLR: clears the register of the trace traps, and lets the next clock bring nothing into it (IGNTR into 27G). In the last word of RETT
+        /// that is the PRF,EOP of the word itself; else each RETT would be followed by a single instruction trap before the program had
+        /// run an instruction, or, with the clear after the clock, every second instruction would go untraced.
+        /// </summary>
+        internal void ClearTraceBits()
+        {
+            _regs.S1 &= ~TraceRegister;
+            _regs.TraceIgnored = true;
+        }
+
+        /// <summary>
+        /// The clock of the trace bits at the end of an instruction (LCK into 27F, 5109 sheet 4). Each bit is only set when it is enabled. The
+        /// microprogram has set the call bit itself, in the entry point instruction (002413B, 002445B, 002452B), and it stays for this clock.
+        /// While a trap is latched there is no clock (gate 12C).
+        /// </summary>
+        /// <param name="fetchedInArea">
+        /// A byte of the instruction came from the watched area (FLIM).
+        /// </param>
+        /// <param name="fetchedAtZero">
+        /// A byte of the instruction came from address zero.
+        /// </param>
+        internal void ClockTraceBits(bool fetchedInArea, bool fetchedAtZero)
+        {
+            if (_regs.TrapLatched)
+            {
+                return;
+            }
+
+            if (fetchedAtZero != _regs.ProgramAtZero)
+            {
+                _regs.ProgramAtZero = fetchedAtZero;
+                ShowAddressZero();
+            }
+
+            uint now = (uint)S1Status.SingleInstructionTrap | (_regs.S1 & (uint)S1Status.CallTrap);
+            if (_prefetch.EndedWithJump)
+            {
+                now |= (uint)S1Status.BranchTrap;
+            }
+
+            if (fetchedInArea)
+            {
+                now |= (uint)S1Status.AddressTrapFetch;
+            }
+
+            now = _regs.TraceIgnored ? 0 : now & _regs.Te;
+            _regs.TraceIgnored = false;
+            _regs.S1 = (_regs.S1 & ~TraceRegister) | now;
+        }
+
+        /// <summary>
+        /// D,TRAPCLR (TRQCLR): takes the latch of the trap away and clears the two failures, a fault of the prefetch that waits (IFLT), the
+        /// wait of an address trap, address zero of the program, and the counter of the disabled process switch.
         /// </summary>
         internal void Clear()
         {
+            ClearAddressWait();
+            _regs.ProgramAtZero = false;
+            ShowAddressZero();
+            _regs.SwitchOffCycles = 0;
             _regs.TrapLatched = false;
             _regs.S2 &= ~ClearedByTrapClear;
             _regs.ProgramPageMissing = false;
