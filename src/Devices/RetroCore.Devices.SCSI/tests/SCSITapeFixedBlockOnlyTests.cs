@@ -92,6 +92,21 @@ namespace RetroCore.Devices.SCSI.Tests
             Assert.That(tf.read_fixed_block(buf, 512).status, Is.EqualTo(tape_status.FILEMARK));
         }
 
+        /// <summary>A tape wound back in the middle of a big record starts at its first byte again.</summary>
+        [Test]
+        public void TapeFile_RewindInsideARecord_StartsAtTheFirstByte()
+        {
+            using tape_file tf = new tape_file();
+            Assert.That(tf.Load(WriteCptp(_dir, Pattern(1536), 1536)), Is.True);
+            byte[] buf = new byte[512];
+            tf.read_fixed_block(buf, 512);
+            Assert.That(tf.read_position().status, Is.EqualTo(tape_status.OK), "inside the first record");
+            tf.rewind(false);
+            Assert.That(tf.read_position().status, Is.EqualTo(tape_status.BOM), "wound back");
+            tf.read_fixed_block(buf, 512);
+            Assert.That(buf, Is.EqualTo(Pattern(512)));
+        }
+
         private void AssertPromReadReturns(string path, byte[] file1)
         {
             SCSITape tape = NewMt02(path);

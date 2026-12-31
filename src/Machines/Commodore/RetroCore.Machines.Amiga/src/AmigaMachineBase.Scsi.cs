@@ -25,7 +25,9 @@ namespace RetroCore.Machines.Amiga
 
         // The plain disk of the shared SCSI presets: its size comes from the image.
         private const string PlainDisk = "GenericDisk";
-        private const string PlainTapeDrive = "GenericTape";
+
+        // Commodore's Unix asks its tape drive whether the tape stands at its beginning, and a plain drive does not tell.
+        private const string UnixTapeDrive = "QIC150Tape";
         private const string PlainCdDrive = "GenericCDROM";
 
         private A590Board? _a590;
@@ -47,7 +49,7 @@ namespace RetroCore.Machines.Amiga
 
         private void RegisterScsiClocks()
         {
-            if (_board.Scsi != null) ConnectScsiPort(_board.Scsi, Sdmac.ScsiClockHz, "SDMAC", PlainTapeDrive, PlainCdDrive);
+            if (_board.Scsi != null) ConnectScsiPort(_board.Scsi, Sdmac.ScsiClockHz, "SDMAC", UnixTapeDrive, PlainCdDrive);
         }
 
         private void PowerOnScsi() => _a590Memory?.PowerOff();

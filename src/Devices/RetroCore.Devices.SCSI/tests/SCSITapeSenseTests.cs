@@ -129,17 +129,79 @@ namespace RetroCore.Devices.SCSI.Tests
             Assert.That((tape.scsi_get_data(SBUF.SBUF_MAIN, 10) << 8) | tape.scsi_get_data(SBUF.SBUF_MAIN, 11), Is.EqualTo(512));
         }
 
+        /// <summary>
+        /// The drive for Amiga Unix tells in bytes 8 and 9 where the tape stands (Wangtek 5525ES manual, figure 4-36).
+        /// </summary>
+        [Test]
+        public void Qic150_TellsWhereTheTapeStands()
+        {
+            SCSITape tape = NewTape(SCSIDevicePresets.QIC150Tape);
+            AssertState(tape, 0x10, 0x08, "new tape: write protected, at the beginning");
+            ReadPastTheEndOfTheFile(tape);
+            AssertState(tape, 0x11, 0x00, "at the file mark");
+            AssertState(tape, 0x10, 0x00, "asked again");
+            SCSITapeFixedBlockOnlyTests.Send(tape, Rewind, 0, 0, 0, 0, 0);
+            AssertState(tape, 0x10, 0x08, "wound back");
+        }
+
+        /// <summary>
+        /// A drive that does not have these bytes leaves them zero, as the standard asks.
+        /// </summary>
+        [Test]
+        public void PlainDrive_LeavesTheStateOut()
+        {
+            byte[] sense = Sense(NewTape());
+            Assert.That(sense[8], Is.Zero);
+            Assert.That(sense[9], Is.Zero);
+        }
+
+        /// <summary>
+        /// READ POSITION tells the beginning of the tape in bit 7 (SCSI-2, section 10.2.6).
+        /// </summary>
+        [Test]
+        public void ReadPosition_TellsTheBeginning()
+        {
+            SCSITape tape = NewTape();
+            Assert.That(PositionByte(tape) & 0x80, Is.EqualTo(0x80), "new tape");
+            ReadPastTheEndOfTheFile(tape);
+            Assert.That(PositionByte(tape) & 0x80, Is.Zero, "after reading");
+            SCSITapeFixedBlockOnlyTests.Send(tape, Rewind, 0, 0, 0, 0, 0);
+            Assert.That(PositionByte(tape) & 0x80, Is.EqualTo(0x80), "wound back");
+            SCSITapeFixedBlockOnlyTests.Send(tape, 0x11, 0x01, 0, 0, 1, 0);
+            Assert.That(PositionByte(tape) & 0x80, Is.Zero, "behind the first file mark, no block read");
+        }
+
+        private static byte PositionByte(SCSITape tape)
+        {
+            SCSITapeFixedBlockOnlyTests.Send(tape, 0x34, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+            return tape.scsi_get_data(SBUF.SBUF_MAIN, 0);
+        }
+
+        private static void AssertState(SCSITape tape, int byte8, int byte9, string when)
+        {
+            byte[] sense = Sense(tape);
+            Assert.That(sense[8], Is.EqualTo(byte8), when);
+            Assert.That(sense[9], Is.EqualTo(byte9), when);
+        }
+
+        private SCSITape NewTape() => NewTape(SCSIDevicePresets.GenericTape);
+
         // Two blocks, then a file mark.
-        private SCSITape NewTape() => SCSITapeFixedBlockOnlyTests.NewDrive(SCSIDevicePresets.GenericTape,
+        private SCSITape NewTape(SCSIDeviceConfig kind) => SCSITapeFixedBlockOnlyTests.NewDrive(kind,
             SCSITapeFixedBlockOnlyTests.WriteCptp(_folder, SCSITapeFixedBlockOnlyTests.Pattern(1024), 512));
 
         private SCSITape ReadPastTheEndOfTheFile()
         {
             SCSITape tape = NewTape();
+            ReadPastTheEndOfTheFile(tape);
+            return tape;
+        }
+
+        private static void ReadPastTheEndOfTheFile(SCSITape tape)
+        {
             SCSITapeFixedBlockOnlyTests.Send(tape, 0x08, 0x01, 0, 0, 4, 0);
             for (int i = 0; i < 4 * 512; i++) tape.scsi_get_data(SBUF.TAPE_RW_BUF_ID, i);
             Assert.That(TestHelpers.LastStatus(tape), Is.EqualTo(SCSIStatus.SS_CHECK_CONDITION));
-            return tape;
         }
 
         private static byte[] Sense(SCSITape tape)

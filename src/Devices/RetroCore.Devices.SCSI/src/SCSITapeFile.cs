@@ -383,8 +383,13 @@ namespace RetroCore.Devices.SCSI
         public (tape_status status, uint position) read_position()
         {
             if (!_isLoaded) return (tape_status.EOM, 0);
-            return (tape_status.OK, _blockNumber);
+            return IsAtStart ? (tape_status.BOM, 0) : (tape_status.OK, _blockNumber);
         }
+
+        // Taken from the place in the image: the block number does not move when file marks are skipped.
+        private bool IsAtStart => _format == TapeFormat.SplitFile
+            ? _currentSegment == 0 && (_currentFile == null || _currentFile.Position == 0)
+            : _cptpCurrentRecord == 0 && _cptpOffsetRecord != 0;
 
         /// <summary>
         /// Rewind tape to beginning (eom=false) or fast-forward to end (eom=true).
@@ -412,6 +417,7 @@ namespace RetroCore.Devices.SCSI
             }
             else if (IsSingleFile)
             {
+                _cptpOffsetRecord = -1; // or the first record would go on in its middle
                 if (eom)
                 {
                     _cptpCurrentRecord = _cptpRecordCount;

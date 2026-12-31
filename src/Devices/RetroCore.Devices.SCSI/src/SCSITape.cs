@@ -230,6 +230,7 @@ namespace RetroCore.Devices.SCSI
                     handle_inquiry(lun);
                     return;
                 case SCSICommands.SC_REQUEST_SENSE:
+                    if (_config != null && _config.DriveStatusInSense) AddDriveStatus(_config.WriteProtected);
                     handle_request_sense(lun);
                     return;
                 default:
@@ -309,6 +310,17 @@ namespace RetroCore.Devices.SCSI
             }
         }
 
+
+        // Bytes 8 and 9 of the sense data, see SCSIDeviceConfig.DriveStatusInSense. They tell the state of now, not of the
+        // last error, except the file mark, which is the same bit as in byte 2.
+        private void AddDriveStatus(bool isWriteProtected)
+        {
+            const byte NoCartridge = 0x40, WriteProtected = 0x10, FileMark = 0x01, BeginningOfTape = 0x08;
+            bool isAtStart = m_has_tape && m_image.get_file().read_position().status == tape_status.BOM;
+            bool isFileMark = (scsi_sense_buffer[2] & 0x80) != 0;
+            scsi_sense_buffer[8] = (byte)((m_has_tape ? 0 : NoCartridge) | (isWriteProtected ? WriteProtected : 0) | (isFileMark ? FileMark : 0));
+            scsi_sense_buffer[9] = isAtStart ? BeginningOfTape : (byte)0;
+        }
 
         /// <summary>
         /// Get a byte of data from the "pos"ition in the read buffer
