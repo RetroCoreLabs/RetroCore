@@ -4,7 +4,6 @@
 
 # RetroCore
 
-[![Release](https://img.shields.io/github/v/release/RetroCoreLabs/RetroCore?include_prereleases)](https://github.com/RetroCoreLabs/RetroCore/releases/latest)
 [![Docs](https://github.com/RetroCoreLabs/RetroCore/actions/workflows/docs.yml/badge.svg)](https://retrocorelabs.github.io/RetroCore/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -33,14 +32,13 @@ a set of .NET packages (one per processor, chip, device and machine) for buildin
 
 - **Documentation:** <https://retrocorelabs.github.io/RetroCore/>
 - **History:** [how RetroCore was built, 2021 to 2026](src/docs/HISTORY.md), and [what came after the move to GitHub](src/docs/HISTORY-GITHUB.md)
-- **Download:** [the latest release](https://github.com/RetroCoreLabs/RetroCore/releases/latest), `RetroCore.exe`, one file
+- **The program:** there is no ready-made one to download at the moment; one command [builds it from the source code](#build-from-the-source-code)
 
 ## Get started
 
-1. Download `RetroCore.exe` from the
-   [latest release](https://github.com/RetroCoreLabs/RetroCore/releases/latest) and put it in a
-   folder of your choice. It is for 64-bit Windows. Nothing is installed, and .NET does not have
-   to be on the PC.
+1. Build the program: there is no ready-made one to download at the moment. With the .NET 11 SDK and the
+   [package login](#build-everything) in place, run `.\build.ps1` (Windows) or `./build.sh` (Linux, macOS) in the
+   root of the repository. The result is one file, and the script prints where it is.
 2. Start it. Open **Machine > Machine Gallery…**, choose a computer, then **Machine > Power On**.
 3. Add the machine's ROM files (see below). A machine with a required ROM missing does not
    start; RetroCore shows a notice that names the file it looked for and the folders it looked
