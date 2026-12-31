@@ -115,7 +115,7 @@ used for every type unless one of these is on:
 | MOVE16, unaligned address | Uses the address as it is | Rounds it down to 16 bytes |
 | ABCD, SBCD, NBCD | Own method | Flamewing's method; V is always 0 from the 68020 up |
 
-See [KNOWN-ISSUES.md](../../KNOWN-ISSUES.md) for the BCD instructions with invalid digits. CALLM and
+See [KNOWN-ISSUES.md](https://github.com/RetroCoreLabs/RetroCore/blob/main/src/CPU/RetroCore.CPU.MC68K/KNOWN-ISSUES.md) for the BCD instructions with invalid digits. CALLM and
 RTM are not emulated in either.
 
 ## Tests
