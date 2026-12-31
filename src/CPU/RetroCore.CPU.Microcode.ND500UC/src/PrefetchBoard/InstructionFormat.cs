@@ -223,6 +223,17 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// </summary>
         public bool JumpsByMicroprogram { get; private init; }
 
+        /// <summary>
+        /// The PRF,EOP at the end does not clock P. Only BP: the address its trap reports is that of the BP itself.
+        /// </summary>
+        /// <remarks>
+        /// That P has not moved is shown three times. The breakpoint trap comes "before" the instruction (ND-05.009.4, 6.4, class B). The trap routine
+        /// takes P as it is for it (011062B, 011076B). And the ND-500 monitor finds its break point only at the address of the BP.
+        /// INFERRED is that the prefetch is what holds P: for the trap board the word 000451B is the same as 002710B, which sets the
+        /// overflow bit before the same 000266B, and there P has to move. The control memory of the prefetch has not been read.
+        /// </remarks>
+        public bool KeepsProgramCounter { get; private init; }
+
         /// <summary>Where the arguments are. If anywhere, the last of <see cref="Operands"/> and of <see cref="Steps"/> is an argument.</summary>
         public readonly ArgumentPlace Arguments;
 
@@ -492,7 +503,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             RegOf(t, 0xFD6C, W, [ResultPlace.CodeRegister], new OperandFormat(Aa, W), new OperandFormat(R, W), new OperandFormat(R, W));
 
             // 16.1 BP, 16.9 to 16.15, 16.19, 16.22 and 16.24: SOLO, TUTTI, the caches, the memory management and the whole tables. No operand.
-            None(t, 0x02); None(t, 0xFE00); None(t, 0xFE01);
+            t[0x02] = new InstructionFormat(true, W, false, []) { KeepsProgramCounter = true };
+            None(t, 0xFE00); None(t, 0xFE01);
             for (int code = 0xFF14; code <= 0xFF1D; code++)
             {
                 None(t, code);

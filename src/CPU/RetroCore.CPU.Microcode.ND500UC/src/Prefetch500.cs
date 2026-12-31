@@ -1637,8 +1637,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
             uint next = _branchArmed && _branchTake ? _branchTarget : FallThrough;
             _branchArmed = false;
+            bool keepsP = PrefetchBoard.InstructionFormat.Find(PrefetchBoard.InstructionFormat.OperationCode(_runningOpcode)).KeepsProgramCounter;
             EndInstruction(next);
-            Decode(next, csAddress);
+            Decode(next, csAddress, keepsP: keepsP);
         }
 
         /// <summary>
@@ -2065,7 +2066,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
         /// <summary>
         /// The clock of P in a word with PRF,EOP that a trap has stopped. The trap stops the results of the word, but P stops only for a trap that can
-        /// be switched off and for a data fault on a write (PCINH, gate 12G, 5109 sheet 5). For the others P moves on, if the prefetch
+        /// be switched off, for a data fault on a write (PCINH, gate 12G, 5109 sheet 5), and for the conditions that stop the prefetch at once
+        /// (<see cref="TrapBoard"/>). For the others P moves on, if the prefetch
         /// has the next instruction, and the trap routine finds this one in saved P (011047B, 011072B).
         /// </summary>
         /// <param name="holdSavedP">Bit 142 of the stopped word.</param>
@@ -2889,7 +2891,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// shape declares. Sets P to the instruction start (the ND-500 P register
         /// addresses the CURRENT instruction).
         /// </summary>
-        private void Decode(uint address, int csAddress, bool start = false)
+        private void Decode(uint address, int csAddress, bool start = false, bool keepsP = false)
         {
             if (Memory == null)
             {
@@ -2927,7 +2929,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 _regs.StartProgramCounter(address);
             }
-            else
+            else if (!keepsP)
             {
                 _regs.ClockProgramCounter(address);
             }

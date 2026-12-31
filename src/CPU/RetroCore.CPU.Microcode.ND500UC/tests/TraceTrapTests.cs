@@ -247,7 +247,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             [
                 new OracleRunner.MemCell(0x74, 4, (uint)S1Status.BreakpointInstructionTrap),
                 new OracleRunner.MemCell(TrapHandlers + 20 * 4, 4, Handler),
-                new OracleRunner.MemCell(Handler, 4, 0xBC10200C), new OracleRunner.MemCell(Handler + 4, 1, 0x2A),     // ENTT 10,20 ; W1 := 42
+                new OracleRunner.MemCell(Handler, 4, 0xBC10200C), new OracleRunner.MemCell(Handler + 4, 1, 0x1A),     // ENTT 10,20 ; W1 := 26
             ];
             OracleRunner.MemCell[] check = [new OracleRunner.MemCell(Frame + 20, 4, 0), new OracleRunner.MemCell(Frame + 24, 4, 0)];
 
@@ -259,7 +259,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                     cpu.Regs.Al[7] = TrapHandlers;
                 },
                 budgetOverride: 5000);
-            Assert.That((cells[0], cells[1], after.X[0]), Is.EqualTo((Program + 2, Program + 2, 42u)));
+            Assert.That((cells[0], cells[1], after.X[0]), Is.EqualTo((Program + 2, Program + 2, 26u)));
         }
 
         /// <summary>

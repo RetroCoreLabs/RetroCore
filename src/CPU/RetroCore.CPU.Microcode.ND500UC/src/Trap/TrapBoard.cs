@@ -124,6 +124,18 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
+        /// The conditions of status register 2 that are on from the start of the word they stop, so that the prefetch stops before it clocks P.
+        /// </summary>
+        /// <remarks>
+        /// They have one register (28H, 5109 sheet 4), which is clocked when a word is loaded or by D,S2. The trap (SYTR) gives WARN and
+        /// EPSTOP, and that stops the oscillator of the prefetch (5104 sheet 5). The trap routine shows that P has not moved: it takes P for these
+        /// three as it is, and looks at PEOP only for an index scaling error, which comes later in the word (011071B to 011076B).
+        /// 003013B and 003023B set one of them in the word before the PRF,EOP in 000266B.
+        /// </remarks>
+        private const uint StopsPrefetchAtOnce = (uint)(S2TrapStatus.IllegalInstructionCode | S2TrapStatus.IllegalOperandSpecifier
+            | S2TrapStatus.InstructionSequenceError);
+
+        /// <summary>
         /// Fills the trap information register (22G, 5109 sheet 6), and gives P the clock it still gets in the word that is stopped.
         /// </summary>
         /// <param name="now">The conditions of status register 2 that trap in the word where they come.</param>
@@ -184,8 +196,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
             _regs.TrapInf = bits;
 
             // Inside an instruction P does not move, and the microprogram starts it again at P (011377B). But a stopped word with PRF,EOP
-            // still clocks P, unless the trap is one that can be switched off or a data fault on a write (PCINH: gate 12G, 5109 sheet 5).
-            bool clockStops = TrapAtSample() || ((now & (uint)S2TrapStatus.DataFailure) != 0 && _regs.LastRequestWasWrite);
+            // still clocks P, unless the trap is one that can be switched off or a data fault on a write (PCINH: gate 12G, 5109 sheet 5),
+            // or the prefetch was stopped from the start of the word.
+            bool clockStops = TrapAtSample() || (now & StopsPrefetchAtOnce) != 0
+                || ((now & (uint)S2TrapStatus.DataFailure) != 0 && _regs.LastRequestWasWrite);
             if (stoppedAtEop && !clockStops)
             {
                 _prefetch.ClockStoppedEndOfOperation(stopped.SpareBit != 0);
