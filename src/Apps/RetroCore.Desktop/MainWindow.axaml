@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:RetroCore.Desktop.ViewModels"
+        xmlns:controls="clr-namespace:RetroCore.Desktop.Controls"
         xmlns:rf="using:RetroFrame.Avalonia.Controls"
         xmlns:dock="clr-namespace:Dock.Avalonia.Controls;assembly=Dock.Avalonia"
         x:Class="RetroCore.Desktop.MainWindow"
@@ -245,8 +246,8 @@
                     <!-- Disk-activity LEDs are added here in code-behind, fed by the DeviceActivity hub. -->
                     <Border Name="LedHost" VerticalAlignment="Center" />
                     <!-- Effective CPU speed | measured FPS, refreshed on the status timer. The machine
-                         name is shown above, at the right end of the title row. -->
-                    <TextBlock Text="{Binding MetricsText}" VerticalAlignment="Center" FontFamily="{DynamicResource UiMonoFont}" />
+                         name is shown above, at the right end of the title row. Nothing may move when the numbers change. -->
+                    <controls:SteadyNumbersText Text="{Binding MetricsText}" VerticalAlignment="Center" FontFamily="{DynamicResource UiMonoFont}" />
                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding IsPasteVisible}">
                         <!-- WarningBrush, not a hardcoded amber: a paste-in-progress note has to stay readable on a light theme too. -->
                         <TextBlock Text="{Binding PasteText}" VerticalAlignment="Center" Foreground="{DynamicResource WarningBrush}" />

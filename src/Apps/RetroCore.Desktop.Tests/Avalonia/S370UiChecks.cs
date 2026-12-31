@@ -65,7 +65,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
             Assert.That(panelLit, Is.GreaterThan(5000), "the drawn panel is drawn in the Display tab, not an empty or black tab");
 
             // The status bar's fps is the panel's own picture rate while the panel is shown.
-            bool fps = S370UiSession.PumpUntil(() => ui.ViewModel.DisplayPanel.Panel.CurrentFps > 0 && !ui.ViewModel.MetricsText.Contains("|  0.0 fps", StringComparison.Ordinal), 10000);
+            bool fps = S370UiSession.PumpUntil(() => ui.ViewModel.DisplayPanel.Panel.CurrentFps > 0 && !ui.ViewModel.MetricsText.Contains(" 0.0 fps", StringComparison.Ordinal), 10000);
             ui.Report.Measure("Status bar frame rate", "above 0.0 fps", ui.ViewModel.MetricsText, fps);
             Assert.That(fps, Is.True, "the status bar shows the panel's frame rate: " + ui.ViewModel.MetricsText);
             Assert.That(ui.ViewModel.MetricsText, Does.Contain("full speed").And.Not.Contain(" / "), "a machine at host speed is not compared with a rated clock");
