@@ -687,6 +687,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
             _decodeFault = false;
             _freshStart = false;
+            _operandsWait = false;
             _opCount = 0;
             _orbCursor = 0;
             _pcontIndex = 0;
@@ -1127,6 +1128,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // instruction start throughout execution. INFERRED item 83
             // (replacing the retired item-78 resync), pinned by the page-op
             // sequence tests + the CPGU/CWIP completion tests.
+            _operandsWait = false;
             HasInstruction = false;
             _branchArmed = false;
             _walkArmed = false;
@@ -1252,6 +1254,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         + $" anchor=0x{_reparseAnchor:X8}");
                 }
                 Board.Release();                    // the re-parsed CALL is on this unit
+                _operandsWait = false;
                 _reparseMode = true;
                 _reparsePcontStage = 0;
                 // 011400B = 0o11400 = 0x1300 is the I-walk CALL restart, whose
@@ -1546,7 +1549,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
             if (_freshStart)
             {
-                _regs.TakeStartedInstruction(clock: true);
+                TakeStarted(clock: true, csAddress);
                 _freshStart = false;
                 _branchArmed = false;
                 CountCompleted();
@@ -1587,17 +1590,17 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 return;                 // nothing decoded - nothing to step
             }
-            if (_freshStart && Board.Active)
-            {
-                // The first command after PRF,START takes the instruction, and Present then gives its first operand: 011401B with a map
-                // jump, and 010505B without one, where the trap routine reads a CALL again to find its arguments.
-                _regs.TakeStartedInstruction(clock: false);
-                _freshStart = false;
-                return;
-            }
             if (_freshStart)
             {
-                _regs.TakeStartedInstruction(clock: false);
+                TakeStarted(clock: false, csAddress);
+                if (Board.Active)
+                {
+                    // The first command after PRF,START takes the instruction, and Present then gives its first operand: 011401B with a
+                    // map jump, and 010505B without one, where the trap routine reads a CALL again to find its arguments.
+                    _freshStart = false;
+                    return;
+                }
+
                 // ── Milestone 10: the PCONT paired with a fresh PRF,START's
                 // dispatch (011401B `JMPMAP PRF,PCONT`) is a pipeline
                 // ALIGNMENT step - it consumes NO operand. Without this, the
@@ -2852,6 +2855,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // address-arithmetic output (the context-load pair 010460/010461).
             _regs.NpcLatch = address;
             _decodeFault = false;
+            _operandsWait = false;
             Board.Release();
             _reparseMode = false;                   // a real decode ends any re-parse (milestone 9)
 
@@ -2954,13 +2958,51 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // the functional PendingCallArgAddresses). A new CallArgs decode
             // replaces it below.
 
+            if (start)
+            {
+                FallThrough = at;
+                ByteEnd = at;
+                HasInstruction = true;
+                _operandsAt = at;
+                _operandsWait = true;
+                return;
+            }
+
+            DecodeOnAUnit(in row, at, csAddress);
+        }
+
+        // PRF,START has read the operation code; the operands begin here and wait for the word that takes the instruction.
+        private uint _operandsAt;
+        private bool _operandsWait;
+
+        /// <summary>
+        /// The first PRF,PCONT or PRF,EOP after PRF,START takes the instruction, and the prefetch gets its operands then. So a data page
+        /// that is missing is met in that word and not before it: with PRF,EOP it has clocked P, and the microprogram starts the
+        /// new instruction again at P (011112B). A return (002546B, 002221B) has changed B and L by then and must not run again.
+        /// </summary>
+        private void TakeStarted(bool clock, int csAddress)
+        {
+            _regs.TakeStartedInstruction(clock);
+            if (_operandsWait)
+            {
+                _operandsWait = false;
+                DecodeOnAUnit(DispatchMap500.Lookup(Opcode), _operandsAt, csAddress);
+            }
+        }
+
+        /// <summary>Gives the instruction whose operation code is read to the unit that can run it.</summary>
+        /// <param name="row">The row of the operation code.</param>
+        /// <param name="at">The address after the operation code.</param>
+        /// <param name="csAddress">The microword that asks for it.</param>
+        private void DecodeOnAUnit(in MapRow row, uint at, int csAddress)
+        {
             // The new fetch unit takes the instruction whole, or not at all. The flags of the old
             // unit are cleared then, so that nothing in the engine acts on them.
-            if (Board.TryTake(address, opcode, out _decodeFault))
+            if (Board.TryTake(InstructionStart, Opcode, out _decodeFault))
             {
                 if (Board.StartsWithRegister)
                 {
-                    MapEntry = DispatchMap500.EntryForRegister(opcode, in row);
+                    MapEntry = DispatchMap500.EntryForRegister(Opcode, in row);
                 }
 
                 StoreShape = false;
@@ -2989,6 +3031,15 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 return;
             }
 
+            DecodeOperands(in row, at, csAddress);
+        }
+
+        /// <summary>Reads the operands and the displacement of the instruction, the way the row of its operation code says.</summary>
+        /// <param name="row">The row of the operation code.</param>
+        /// <param name="at">The address after the operation code.</param>
+        /// <param name="csAddress">The microword that asks for it.</param>
+        private void DecodeOperands(in MapRow row, uint at, int csAddress)
+        {
             switch (row.Shape)
             {
                 case OperandShape.None:
