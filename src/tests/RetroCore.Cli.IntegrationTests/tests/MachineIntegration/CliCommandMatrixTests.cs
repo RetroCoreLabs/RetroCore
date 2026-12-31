@@ -581,7 +581,7 @@ public sealed class CliCommandMatrixTests
         h.Attach("dragon32");
 
         h.Ok("chip.ports \"MC6821 PIA\"");
-        Assert.That(h.Sink.Tables, Has.Count.EqualTo(1));
+        Assert.That(h.Sink.Tables, Has.Count.EqualTo(2), "one table for the bus addresses, one for the registers behind them");
         ITableModel table = h.Sink.Tables[0];
         Assert.That(table.RowCount, Is.EqualTo(4), "MC6821 has 4 registers");
 
@@ -590,7 +590,17 @@ public sealed class CliCommandMatrixTests
         Assert.That(table.Cell(1, 1), Is.EqualTo("ControlA"));
         Assert.That(table.Cell(2, 1), Is.EqualTo("PeripheralB"));
         Assert.That(table.Cell(3, 1), Is.EqualTo("ControlB"));
-        Assert.That(table.Cell(1, 4), Does.Contain("IRQ").IgnoreCase, "ControlA description should mention IRQ");
+        Assert.That(table.Cell(1, 4), Does.Contain("interrupt").IgnoreCase, "ControlA description should mention the interrupt flags");
+
+        // Direction and output share one address on the bus (bit 2 of the control register selects),
+        // so MC6821InternalRegister shows both of each port in a table of its own.
+        ITableModel behind = h.Sink.Tables[1];
+        Assert.That(behind.RowCount, Is.EqualTo(4), "direction and output of ports A and B");
+        Assert.That(behind.Cell(0, 1), Is.EqualTo("DirectionA"));
+        Assert.That(behind.Cell(1, 1), Is.EqualTo("OutputA"));
+        Assert.That(behind.Cell(2, 1), Is.EqualTo("DirectionB"));
+        Assert.That(behind.Cell(3, 1), Is.EqualTo("OutputB"));
+        Assert.That(behind.Cell(0, 4), Does.Contain("direction").IgnoreCase, "DirectionA description should mention the direction");
     }
 
     [Test]
