@@ -195,23 +195,14 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public readonly byte Prf;
 
         /// <summary>
-        /// TIM (bits 59-58): cycle timing (SLOW1=2 SLOW2=3). Decoded, never read.
+        /// TIM (bits 59-58): cycle timing (SLOW1=2 SLOW2=3).
         /// </summary>
-        /// <remarks>
-        /// <para>Plan item 3D.5, checked 2026-09-28: this field is extracted from every microword and
-        /// consulted by nothing. <b>Every microword costs exactly one tick here, whatever its TIM
-        /// says</b> - so the engine has no cycle model at all, and SLOW1/SLOW2 are the hardware's own
-        /// statement that some words take longer.</para>
-        /// <para>That is worth more than a tidiness note, because <b>timing differences between this
-        /// engine and the hardware are not hypothetical</b>. The AM#37 frame-push workaround (plan
-        /// item 1.1) exists because the microcode's own "call transfer over" writes land AFTER the
-        /// callee's first fetch here, opening a window the real machine apparently does not have; the
-        /// SP latch (1.2) has a similar flavour. A word-accurate cycle model built on this field is
-        /// the honest way to find out whether those windows are artefacts of one-tick-per-word.</para>
-        /// <para>Kept decoded rather than removed: the field is real, the extraction is correct, and
-        /// throwing it away would make that investigation start from the microword format again.</para>
-        /// </remarks>
         public readonly byte Tim;
+
+        /// <summary>
+        /// How long the word takes, from <see cref="Tim"/> (<see cref="Clock"/>).
+        /// </summary>
+        public readonly ushort CycleNanoseconds;
 
         /// <summary>
         /// WAIT (bits 57-55): wait-for select (XD=1 IO=2 EXT=3 PMEM=4 IOEPM=5 MEM=6
@@ -347,6 +338,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             StCtl = (byte)Bits144.Extract(hi, mid, arg, in MicroFields.StCtl);
             Prf = (byte)Bits144.Extract(hi, mid, arg, in MicroFields.Prf);
             Tim = (byte)Bits144.Extract(hi, mid, arg, in MicroFields.Tim);
+            CycleNanoseconds = (ushort)Clock.CycleNanoseconds(Tim);
             Wait = (byte)Bits144.Extract(hi, mid, arg, in MicroFields.Wait);
             StSava = (byte)Bits144.Extract(hi, mid, arg, in MicroFields.StSava);
             LcDecr = (byte)Bits144.Extract(hi, mid, arg, in MicroFields.LcDecr);

@@ -252,7 +252,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// The tick budget.
         /// </param>
         /// <returns>
-        /// True when the range was reached within the budget.
+        /// True when the range was reached within the budget. False also when W,XD stopped the clock.
         /// </returns>
         public bool RunUntil(int targetLow, int targetHigh, long maxTicks)
         {
@@ -263,8 +263,34 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     return true;
                 }
                 Tick();
+                if (State.ClockStopped)
+                {
+                    return false;
+                }
             }
             return State.Mpc >= targetLow && State.Mpc <= targetHigh;
+        }
+
+        /// <summary>
+        /// The start pulse of the ND-100 (SPULS, 5107 sheet 3 and 4): a clock that W,XD stopped goes on with the word it stands in.
+        /// </summary>
+        public void StartPulse()
+        {
+            State.StartPulseSeen = State.ClockStopped;
+            State.ClockStopped = false;
+        }
+
+        /// <summary>
+        /// W,XD holds the clock from the start of its word, before anything in it is done.
+        /// </summary>
+        /// <returns>
+        /// True when the clock stands. False when the start pulse has come, and the word is run.
+        /// </returns>
+        private bool HoldClock()
+        {
+            State.ClockStopped = !State.StartPulseSeen;
+            State.StartPulseSeen = false;
+            return State.ClockStopped;
         }
 
         /// <summary>
@@ -277,6 +303,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </exception>
         public void Tick()
         {
+            if (State.ClockStopped)
+            {
+                return;
+            }
+
             NoteStep();
             if (!Trap.Sample() && Regs.LastWordSampled)
             {
@@ -287,6 +318,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
 
             int address = State.Mpc;
+            ref readonly Microword w = ref Cache.Words[address];
+            if (w.Wait == Control2.WaitXd && HoldClock())
+            {
+                return;
+            }
+
+            State.Nanoseconds += w.CycleNanoseconds;
             ExecCount[address]++;
             bool watched = s_watched[address];
             if (watched)
@@ -347,7 +385,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 NoteWordAfterSwitch(address);
             }
 
-            ref readonly Microword w = ref Cache.Words[address];
             Regs.HoldSavedP = w.SpareBit != 0;
             Regs.PrefetchAskedForData = false;
             bool endsOperation = w.Prf == Control2.PrfEop;
@@ -505,7 +542,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // and a same-word PRF,EOP re-decodes the prefetch for the NEXT one
             // (the store entry 000011B carries both). Reads latch Regs.MemData
             // for a later word's A,DATA (the issue-then-consume idiom the W,PMEM
-            // wait covers; all waits complete instantly here). -----
+            // wait covers; the memory answers within the word, so there is nothing to wait for). -----
             if (w.MemRq != 0)
             {
                 Mem.Request(in w, result, typ, condDelayed, aaActive, aaOut, address);
