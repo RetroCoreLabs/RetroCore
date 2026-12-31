@@ -915,7 +915,7 @@ namespace RetroCore.Debugger.Dap.Server
             _startedByLaunch = false;
             if (!EmitWaitForClientStoppedIfRequested())
             {
-                if (args != null && (args.Stop == true || args.StopOnEntry == true)) PauseForJoiningClient();
+                WelcomeJoiningClient(args != null && (args.Stop == true || args.StopOnEntry == true));
             }
         }
 
@@ -930,6 +930,8 @@ namespace RetroCore.Debugger.Dap.Server
         {
             if (!_waitForClient) return false;
             _waitForClient = false;
+            // Set running since then by its user: it does not wait any more, and it does not stand at entry.
+            if (DebugCpu!.StopMode == StopMode.NONE) return false;
             TellStopped(new StoppedEventBody
             {
                 Reason = DapStopReason.Entry,
