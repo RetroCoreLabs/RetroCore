@@ -45,7 +45,7 @@ namespace RetroCore.CPU.ND500
         ///   Step 3: Save register block to B.arg1 through B.arg40
         ///   Step 4: Copy 10 words of program memory to arg41-50 (diagnostic)
         ///   Step 5: TOS := B + operand2 (total stack demand)
-        ///   Step 6: L := B.SP (same value as B+operand1)
+        ///   Step 6: L := B.RETA = 0
         ///   Step 7: OTE := 0 (prevent recursive traps)
         ///   Step 8: DIT[273B] := 1 (inside trap handler flag)
         ///   Step 9: Clear the specific trap status bit
@@ -298,8 +298,8 @@ namespace RetroCore.CPU.ND500
             regs.B = trapFrameBase;
             regs.TOS = trapFrameBase + stackDemand;
 
-            // Step 6: L := B.SP (L points to first free location, same as B.SP)
-            regs.L = trapFrameBase + localDataSize;
+            // Step 6: L := B.RETA, which is 0 (figure 41 in 13.10; microprogram 011703B, ND-5000 014053B). It is not B.SP.
+            regs.L = 0;
 
             // DEBUG: Logger.Log($"ND-500:   New trap frame: B=0x{regs.B:X8} L=0x{regs.L:X8} TOS=0x{regs.TOS:X8}", Logger.LogLevel.Machine);
 

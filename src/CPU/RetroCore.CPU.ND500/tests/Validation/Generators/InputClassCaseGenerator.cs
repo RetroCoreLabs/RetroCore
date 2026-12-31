@@ -138,6 +138,11 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             public RegisterSet Before = new RegisterSet().Set("i1", 0x11223344).Set("i2", 0x22334455).Set("i3", 0x33445566).Set("i4", 0x44556677);
 
             /// <summary>
+            /// B before the instruction.
+            /// </summary>
+            public long BaseRegister = Base;
+
+            /// <summary>
             /// The registers that change.
             /// </summary>
             public RegisterSet Changed = new RegisterSet();
@@ -223,6 +228,8 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             AddJumpOnStatusCases(cases);
             AddChainCases(cases);
             AddReturnCases(cases);
+            AddHeapReturnCases(cases);
+            AddHeapReleaseCases(cases);
             AddTrapEnableCases(cases);
             AddLoopCases(cases);
             AddPowerCases(cases);
@@ -268,7 +275,7 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
 
         private static JObject ToJson(Row row, string name, uint status)
         {
-            RegisterSet before = row.Before.Copy().Set("pc", FloatConstCaseGenerator.PC0).Set("b", Base).Set("st", status);
+            RegisterSet before = row.Before.Copy().Set("pc", FloatConstCaseGenerator.PC0).Set("b", row.BaseRegister).Set("st", status);
             RegisterSet after = before.Copy();
             for (int i = 0; i < row.Changed.Count; i++)
             {

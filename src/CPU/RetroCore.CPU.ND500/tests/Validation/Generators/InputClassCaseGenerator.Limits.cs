@@ -451,6 +451,109 @@ namespace RetroCore.CPU.ND500.Tests.Validation.Generators
             }
         }
 
+        private const long HeapVariables = 0x12000;     // the TOS register
+        private const long HeapLimit = 8;               // MAXL
+
+        /// <summary>
+        /// The heap of a case, 3.3: MAXL, STAH, ENDH, then one word for each log size. One list has a first block, and the words beside it have other values.
+        /// </summary>
+        private static void HeapBlockReleased(Row row, long block, int logSize)
+        {
+            const long OldHead = 0x14500;
+            long list = HeapVariables + 12 + 4 * logSize;
+            row.Before.Set("tos", HeapVariables);
+            row.Memory(HeapVariables, (ulong)HeapLimit, 4);
+            Surround(row, list, 4);
+            row.Memory(list, (ulong)OldHead, 4);
+            row.MemoryChanged(list, (ulong)block, 4);
+            row.MemoryChanged(block, (ulong)OldHead, 4);
+        }
+
+        /// <summary>
+        /// RETB and RETBK, 13.11: the block goes back to the heap, then the return as in <see cref="AddReturnCases"/>.
+        /// </summary>
+        /// <remarks>
+        /// The block is released before B.PREVB and B.RETA are tested, so also when the return ends in a stack underflow. Nothing else is tested: not the log size against MAXL, and
+        /// not B, which can be 0.
+        /// ND-500: MC 000334B, 000335B, 002560B to 002562B, 002642B to 002650B, 002543B. ND-5000: MC5000 000706B, 000707B, 004363B to 004375B, 004406B.
+        /// </remarks>
+        private static void AddHeapReturnCases(List<JObject> cases)
+        {
+            const long OldBase = 0x10100;
+            const long Return = 0x2000;
+            int[] logSizes = { 0, 4, (int)HeapLimit, (int)HeapLimit + 1, 20 };
+            for (int op = 0; op < 2; op++)
+            {
+                for (int size = 0; size < logSizes.Length; size++)
+                {
+                    for (int zero = 0; zero < 4; zero++)
+                    {
+                        for (int place = 0; place < 2; place++)
+                        {
+                            if (zero != 0 && size != 1)
+                            {
+                                continue;
+                            }
+                            long address = (zero & 1) != 0 ? 0 : Return;
+                            long oldBase = (zero & 2) != 0 ? 0 : OldBase;
+                            long block = place == 0 ? Base : 0;
+                            var row = new Row
+                            {
+                                Name = $"HeapReturn_{(op == 0 ? "RETB" : "RETBK")}_LogSize{logSizes[size]}{(address == 0 ? "_Address0" : "")}{(oldBase == 0 ? "_OldBase0" : "")}{(block == 0 ? "_BlockAt0" : "")}",
+                                Assembly = op == 0 ? "retb" : "retbk",
+                                Bytes = Code(0xFE1C + op),
+                                BaseRegister = block,
+                                On = (zero != 0 ? STU : 0) | (op == 1 ? K : 0),
+                                Decided = STU | K,
+                                // Trace bits and address zero: other rules decide them (Table 9, 6.5.3).
+                                Open = 7u << 17 | 1u << 24,
+                                Next = address,
+                            };
+                            row.Before.Set("l", 0x5300);
+                            row.Memory(block, (ulong)oldBase, 4);
+                            row.Memory(block + 4, (ulong)address, 4);
+                            row.Memory(block + 12, (ulong)logSizes[size], 4);
+                            HeapBlockReleased(row, block, logSizes[size]);
+                            row.Changed.Set("b", oldBase);
+                            row.Changed.Set("l", address);
+                            Add(cases, row);
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// FREEB, 15.14: log sizes up to MAXL and above it, and a block at address 0.
+        /// </summary>
+        /// <remarks>
+        /// The trap conditions are the addressing traps only: neither the log size nor the address is tested. The log size is an unsigned byte.
+        /// ND-500: MC 000457B, 002566B to 002570B, 002643B to 002650B. ND-5000: MC5000 001000B, 004403B to 004405B.
+        /// </remarks>
+        private static void AddHeapReleaseCases(List<JObject> cases)
+        {
+            int[] logSizes = { 0, 4, (int)HeapLimit, (int)HeapLimit + 1, 20 };
+            for (int size = 0; size < logSizes.Length; size++)
+            {
+                for (int place = 0; place < 2; place++)
+                {
+                    long block = place == 0 ? 0x14100 : 0;
+                    var row = new Row
+                    {
+                        Name = $"HeapRelease_FREEB_LogSize{logSizes[size]}{(block == 0 ? "_BlockAt0" : "")}",
+                        Assembly = $"freeb ${logSizes[size]},0x{block:X}",
+                        Bytes = Code(0xFDB6, FloatConstCaseGenerator.Cat(Constant(logSizes[size]), new[] { 0xC4 }, FloatConstCaseGenerator.Be((ulong)block, 4))),
+                        Decided = 0,
+                        // Address zero: another rule decides it (6.5.3).
+                        Open = 1u << 24,
+                    };
+                    row.Memory(block, 0x55667788, 4);
+                    HeapBlockReleased(row, block, logSizes[size]);
+                    Add(cases, row);
+                }
+            }
+        }
+
         /// <summary>
         /// LOOPI, LOOPD and LOOP, 13.4 to 13.6: the index just before, at and after the limit, both signs of the step, and the step 0.
         /// </summary>

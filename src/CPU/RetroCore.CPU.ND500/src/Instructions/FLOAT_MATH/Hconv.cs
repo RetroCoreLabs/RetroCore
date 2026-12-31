@@ -38,10 +38,10 @@ namespace RetroCore.CPU.ND500
         ///   types is by truncation and may cause integer overflow. The result
         ///   is not rounded.
         ///
-        /// Trap conditions: Addressing traps, Illegal Operand Value (IOV, ignorable) on
-        /// truncation overflow -- unlike BYCONV, the destination is left unwritten.
+        /// Trap conditions: Addressing traps, Integer Overflow (O, ignorable) when the value does not
+        /// fit. The cut-off halfword is stored all the same, as in BYCONV.
         ///
-        /// Data status bits (only updated when no overflow occurred):
+        /// Data status bits:
         ///   result = 0 -&gt; Z
         ///   result.signbit -&gt; S
         ///
@@ -68,7 +68,7 @@ namespace RetroCore.CPU.ND500
             {
                 case 0xFD45: dataType = DataType.BI; break;
                 case 0xFD4A: dataType = DataType.BY; break;
-                case 0xFD55: dataType = DataType.W; break; // W HCONV: WORD source, low-16 truncation, NO trap (microcode HCONVW @001545)
+                case 0xFD55: dataType = DataType.W; break; // W HCONV: WORD source, low-16 truncation (microcode WCONVH @001556)
                 case 0xFD5A: dataType = DataType.F; break; // F HCONV (float->halfword): microcode HCONVF @002700. Ronny-adjudicated Model B 2026-07-29 (LABE has HCONVF, no HCONVH; nd500x + assembler agree). Was WRONGLY DataType.W.
                 case 0xFD5F: dataType = DataType.D; break;
                 default: dataType = fi.DataType; break; // Unknown opcode: fall back
@@ -80,7 +80,6 @@ namespace RetroCore.CPU.ND500
             // Convert source to halfword (16-bit signed integer)
             ushort halfwordResult = 0;
             bool overflow = false;
-            bool wordOverflow = false;
 
             switch (dataType)
             {
@@ -108,15 +107,14 @@ namespace RetroCore.CPU.ND500
                     // break-char 0x0000000D among them) converted to 0 and the linker skipped its
                     // pending-output flush, corrupting the DOM header fields. nd500x hit the
                     // identical bug (Hconv.c 0xFD55 note: "any small int came back as 0",
-                    // resume()'s pstindex panic) and fixed it the same way. NO overflow trap:
-                    // the cross-core oracle (functional + microword, HCONVW @001545) gives
-                    // 0x12345678 -> 0x5678 with no trap. [LINKER-B01 fix part 10, 2026-08-09]
+                    // resume()'s pstindex panic) and fixed it the same way.
+                    // 0x12345678 -> 0x5678. [LINKER-B01 fix part 10, 2026-08-09]
                     int wordValue = (int)(sourceValue & 0xFFFFFFFF);
                     halfwordResult = (ushort)(wordValue & 0xFFFF);
-                    overflow = false;
-                    // That is the ND-5000. The ND-500 reports the overflow, as the manual says in 15.2; the
-                    // cut-off halfword is stored all the same.
-                    wordOverflow = cpu.Generation == Servicer.Nd500Generation.ND500 && wordValue != (short)halfwordResult;
+                    // Both machines report the overflow, as the manual says in 15.2, and store the cut-off halfword all the
+                    // same. ND-5000: WCONVH 001556B-001560B, then 003224B-003226B sets O unless bits 15-31 are all equal.
+                    // (001545B, HCONVW, is the other way: halfword to word.)
+                    overflow = wordValue != (short)halfwordResult;
                     break;
 
                 case DataType.F:
@@ -138,18 +136,8 @@ namespace RetroCore.CPU.ND500
                     break;
             }
 
-            // Handle overflow trap. Per the C reference (Hconv.c), HCONV does NOT write
-            // the destination on overflow (unlike BYCONV, which writes the truncated
-            // result before trapping) -- the ignorable integer overflow (O) trap is raised and the
-            // instruction returns without touching <dest> or the Z/S/C/O flags.
-            if (overflow)
-            {
-                // ND-05.009.4 15.2 trap conditions: "Integer overflow (O)" - ST bit 9, not the
-                // illegal operand value bit 16 this used to raise. nd500x Hconv.c raises TRAP_O.
-                cpu.RaiseTrap(CpuND500.TrapCondition.O, regs.PC, 0, "Integer overflow in halfword conversion");
-                return;
-            }
-
+            // An overflow does not stop the store: the ND-500 writes the low 16 bits and reports O (002726B-002735B), and so
+            // does the ND-5000 for a float or a double (027550B-027552B, 027573B-027575B).
             // Write result to destination halfword operand (always H type)
             WriteOperandValue(fi.Operands[1], halfwordResult, DataType.H, 2);
 
@@ -173,10 +161,12 @@ namespace RetroCore.CPU.ND500
             // and were corrected with this change. [W HCONV S restored 2026-09-09]
             regs.ST.S = ((short)halfwordResult < 0); // sign bit of the halfword result
             regs.ST.C = false;
-            regs.ST.O = wordOverflow;
+            regs.ST.O = overflow;
 
-            if (wordOverflow)
+            if (overflow)
             {
+                // ND-05.009.4 15.2 trap conditions: "Integer overflow (O)" - ST bit 9, not the
+                // illegal operand value bit 16 this used to raise.
                 cpu.TrapIntegerOverflow(regs.PC, "Integer overflow in halfword conversion");
             }
 

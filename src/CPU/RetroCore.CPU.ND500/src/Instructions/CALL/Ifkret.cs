@@ -91,40 +91,16 @@ namespace RetroCore.CPU.ND500
 
             // DEBUG: Logger.Log($"ND-500: IF K RET from B=0x{regs.B:X8}, PREVB=0x{prevB:X8}, RETA=0x{retAddr:X8}", Logger.LogLevel.Machine);
 
-            // CHECK FOR DOMAIN BOUNDARY (same logic as RET)
-            if ((prevB == 0 || retAddr == 0) && regs.CAD != regs.CED && regs.CAD != 0)
-            {
-                // DOMAIN BOUNDARY DETECTED - Perform cross-domain return
-                // DEBUG: Logger.Log($"ND-500: IF K RET detected domain boundary, switching from domain {regs.CED} back to domain {regs.CAD}", Logger.LogLevel.Machine);
+            // ABORT GUARD - a page fault reads as 0, which is a stack underflow below. Same guard as in Ret.cs.
+            if (cpu.InstructionAborted)
+                return;
 
-                bool success = cpu.PerformDomainReturn();
-                if (!success)
-                {
-                    return;
-                }
-
-                // DEBUG: Logger.Log($"ND-500: IF K RET domain return complete, now in domain {regs.CED}, P=0x{regs.P:X8}", Logger.LogLevel.Machine);
-            }
-            else
-            {
-                // NORMAL RETURN - Same domain, no domain switching
-
-                // Stack underflow if PREVB == 0 (check BEFORE updating registers)
-                // Note: Like RETK, only checks prev_b
-                if (prevB == 0)
-                {
-                    // DEBUG: Logger.Log("ND-500: IF K RET stack underflow (PREVB=0, no domain to return to)", Logger.LogLevel.Machine);
-                    cpu.TrapStackUnderflow(regs.PC, "IF K RET stack underflow");
-                    return;
-                }
-
-                // Restore previous stack frame
-                regs.P = retAddr;     // Jump to return address (B.RETA → P)
-                regs.L = retAddr;     // Set L to return address (B.RETA → L)
-                regs.B = prevB;       // Restore previous B register (B.PREVB → B)
-
-                // DEBUG: Logger.Log($"ND-500: IF K RET normal return to P=0x{regs.P:X8}, B=0x{regs.B:X8}", Logger.LogLevel.Machine);
-            }
+            // The test for a domain boundary or a stack underflow, and the return itself.
+            // From ND-500 Reference Manual Page 50:
+            // "A return instruction with 0 in PREVB or RETA will only change domains
+            //  if there is a domain to return to. If CAD is unequal to CED and non-zero,
+            //  return is to the domain saved in the domain information table."
+            ReturnThroughFrame(prevB, retAddr, "IF K RET");
         }
     }
 }

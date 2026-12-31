@@ -22,6 +22,9 @@ namespace RetroCore.CPU.ND500
             int bits = fi.DataWidth * 8;
             if (fieldSize <= 0 || bitNo >= bits || (bitNo + fieldSize) > bits)
             {
+                // The operand is not written. The ND-500 saves the status of the register (001524B-001526B).
+                // The ND-5000 saves a status too (003474B), but of what is not proved.
+                SetStatusZS(ReadIntegerRegister(fi.TargetRegister), DataType.W);
                 cpu.RaiseTrap(CpuND500.TrapCondition.IOV, regs.PC, 0, "PUTBF illegal field params");
                 return;
             }

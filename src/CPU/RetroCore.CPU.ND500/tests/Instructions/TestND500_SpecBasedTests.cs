@@ -1853,13 +1853,14 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
 
             // Verify results per ND-500 Reference Manual Section 13.10
             uint expectedB = trapHandlerAddress + 256;  // B := THA + 256
-            uint expectedL = expectedB + localDataSize; // L := B + op1 (B.SP)
+            uint expectedL = 0;                         // L := contents of B.RETA (figure 41)
+            uint expectedSP = expectedB + localDataSize; // B.SP := B + op1
             uint expectedTOS = expectedB + stackDemand; // TOS := B + op2
             uint expectedPC = initialPC + 3;            // 3-byte instruction
 
             Assert.That(regs.PC, Is.EqualTo(expectedPC), "PC should advance by 3 bytes");
             Assert.That(regs.B, Is.EqualTo(expectedB), $"B should be THA+256 = 0x{expectedB:X8}");
-            Assert.That(regs.L, Is.EqualTo(expectedL), $"L should be B+localDataSize = 0x{expectedL:X8}");
+            Assert.That(regs.L, Is.EqualTo(expectedL), "L should be B.RETA = 0 (figure 41)");
             Assert.That(regs.TOS, Is.EqualTo(expectedTOS), $"TOS should be B+stackDemand = 0x{expectedTOS:X8}");
 
             // Verify trap frame header at B (THA+256)
@@ -1873,7 +1874,7 @@ namespace RetroCore.CPU.ND500.Tests.Instructions
 
             // B+8: SP = B + localDataSize
             uint sp = ReadWord(mem, expectedB + 8);
-            Assert.That(sp, Is.EqualTo(expectedL), $"B.SP should be 0x{expectedL:X8}");
+            Assert.That(sp, Is.EqualTo(expectedSP), $"B.SP should be 0x{expectedSP:X8}");
 
             // B+16: N = 50 (argument count)
             uint n = ReadWord(mem, expectedB + 16);

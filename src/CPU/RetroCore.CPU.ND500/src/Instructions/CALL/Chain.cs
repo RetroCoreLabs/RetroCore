@@ -108,11 +108,17 @@ namespace RetroCore.CPU.ND500
                 // DEBUG: Logger.Log($"ND-500: CHAIN illegal operand value - negative levels {levels} at PC={regs.PC:X8}", Logger.LogLevel.Machine);
                 // fi.StartAddress, not regs.PC: PC has already been advanced past this instruction,
                 // so regs.PC would blame the NEXT one as the trapping P.
+                // The rest is as with 0 levels: the register gets the start address, and the status follows it
+                // (005354B-005356B, 005350B; ND-5000: 010424B-010427B, 010441B).
+                WriteIntegerRegister(fi.TargetRegister, address);
+                SetStatusOfChain(address);
+                regs.ST.K = IsZeroLink(address);
                 cpu.TrapIllegalOperandValue(fi.StartAddress, $"CHAIN: negative level count {levels}");
                 return;
             }
 
-            // 15.7 names only S (and K, below), so Z, C and O are reset (6.5.1). They are written where
+            // Z and S follow the address in the register, C and O are reset. The manual (15.7) names only S; both
+            // microprograms save the whole status (005350B, 010441B). They are written where
             // the instruction ends, never before a link read that can fault.
             // Store starting address in target register
             uint currentAddr = address;
@@ -122,8 +128,17 @@ namespace RetroCore.CPU.ND500
             {
                 WriteIntegerRegister(fi.TargetRegister, currentAddr);
                 SetStatusOfChain(currentAddr);
-                regs.ST.K = false; // no zero link met
+                regs.ST.K = IsZeroLink(currentAddr); // on when the start address itself is 0 (005356B)
                 // DEBUG: Logger.Log($"ND-500: CHAIN with levels=0 (LADDR equivalent) loaded 0x{currentAddr:X8} to R{fi.TargetRegister} at PC={regs.PC:X8}", Logger.LogLevel.Machine);
+                return;
+            }
+
+            // A start address of 0 is an empty list: K is set and no link is read (005341B-005343B; ND-5000: 010433B-010435B).
+            if (IsZeroLink(currentAddr))
+            {
+                regs.ST.K = true;
+                WriteIntegerRegister(fi.TargetRegister, currentAddr);
+                SetStatusOfChain(currentAddr);
                 return;
             }
 
@@ -160,7 +175,7 @@ namespace RetroCore.CPU.ND500
                 }
 
                 // Check for zero link (end of chain before expected level)
-                if (nextLink == 0)
+                if (IsZeroLink(nextLink))
                 {
                     // DEBUG: Logger.Log($"ND-500: CHAIN encountered zero link at level {i + 1}/{levels} at PC={regs.PC:X8}", Logger.LogLevel.Machine);
                     // Manual section 15.7: "If the next link in the chain is zero, the operation is
@@ -202,7 +217,7 @@ namespace RetroCore.CPU.ND500
         }
 
         /// <summary>
-        /// Sets the data status bits CHAIN leaves for the address it loaded: S is its sign, and Z, C and O are off.
+        /// Sets the data status bits CHAIN leaves for the address it loaded: Z and S follow it, and C and O are off.
         /// </summary>
         /// <param name="address">
         /// The address in the register.
@@ -210,9 +225,28 @@ namespace RetroCore.CPU.ND500
         private void SetStatusOfChain(uint address)
         {
             regs.ST.S = (address & 0x80000000) != 0;
-            regs.ST.Z = false;
+            regs.ST.Z = address == 0;
             regs.ST.C = false;
             regs.ST.O = false;
+        }
+
+        /// <summary>
+        /// Tells if a link ends the chain.
+        /// </summary>
+        /// <remarks>
+        /// The ND-500 looks at the address inside the segment only: the mask of 005335B is 777777777B, so address 0 of any segment
+        /// ends the chain (005341B, 005344B). The ND-5000 looks at the whole word (010413B, 010433B).
+        /// </remarks>
+        /// <param name="link">
+        /// The start address or a link that was read.
+        /// </param>
+        /// <returns>
+        /// True when the chain ends here.
+        /// </returns>
+        private bool IsZeroLink(uint link)
+        {
+            const uint AddressInSegment = 0x07FFFFFF;
+            return cpu.Generation == Servicer.Nd500Generation.ND500 ? (link & AddressInSegment) == 0 : link == 0;
         }
     }
 }
