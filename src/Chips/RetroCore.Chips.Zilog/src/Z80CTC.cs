@@ -4,93 +4,60 @@
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
-// Z80 CTC (Z8430) — 4-channel Counter/Timer Circuit.
-// Port data for the TIKI-100 layout derived from:
-//   ctc.c V1.1.0 — Z80 CTC emulering for TIKI-100_emul
-//   Copyright (C) Asbjørn Djupdal 2000-2001
+// References:
+//   [UM] Zilog Z80 CPU Peripherals User Manual, UM008101-0601, chapter "Counter/Timer Channels", pages 1 to 31
+//   [PS] Zilog Z80 CTC Product Specification, February 1980
 //
 
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Scheduling;
 using RetroCore.Chips.Base;
+using RetroCore.Common;
 
 namespace RetroCore.Chips.Zilog
 {
     /// <summary>
-    /// Named delegate raised by a chip to request an interrupt from the CPU.
-    /// The machine wires this to its CPU's <c>SetINT(byte)</c> (Z80 IM 2
-    /// vectored interrupt path) so chip packages stay CPU-agnostic.
-    /// </summary>
-    /// <param name="vectorByte">The byte the chip wants on the data bus during interrupt-acknowledge — forms the low byte of the IM 2 vector-table index.</param>
-    public delegate void InterruptRaisedHandler(byte vectorByte);
-
-    /// <summary>
-    /// Tells that a chip's interrupt line changed.
+    /// Raised when the INT output of the CTC changes.
     /// </summary>
     /// <param name="active">
-    /// True when the chip now asks for an interrupt.
+    /// True while the chip asks for an interrupt (the pin is low).
     /// </param>
     public delegate void InterruptLineChangedHandler(bool active);
 
     /// <summary>
-    /// Per-channel CTC programming state.
+    /// Raised when a channel starts to ask for an interrupt.
     /// </summary>
-    internal class CtcChannel
-    {
-        // The down-counter runs.
-        public bool Enable;
-        public bool Interrupt;
-
-        // Input clocks for one step of the down-counter: the prescaler (16 or 256) of a timer, 1 for a counter.
-        public int Scale;
-
-        // True: a timer, which counts the system clock. False: a counter, which counts its CLK/TRG input.
-        public bool Use4MHz;
-        public int TimeConst;
-        public bool WriteTk;
-
-        // Input clocks left until the zero count: down-counter and prescaler in one number.
-        public int Count;
-
-        // The channel asked for an interrupt and the CPU has not taken it yet.
-        public bool Pending;
-
-        // The CPU took the interrupt and the program has not ended it with RETI yet.
-        public bool InService;
-
-        public CtcChannel(bool enable, bool interrupt, int scale, bool use4MHz, int timeConst, bool writeTk, int count)
-        {
-            Enable = enable;
-            Interrupt = interrupt;
-            Scale = scale;
-            Use4MHz = use4MHz;
-            TimeConst = timeConst;
-            WriteTk = writeTk;
-            Count = count;
-        }
-    }
+    /// <param name="vectorByte">
+    /// The vector the channel will give when the CPU acknowledges it.
+    /// </param>
+    public delegate void InterruptRaisedHandler(byte vectorByte);
 
     /// <summary>
-    /// Zilog Z80 CTC (Z8430) — four-channel counter/timer circuit.
-    /// Each channel can run as a timer (divides system clock by a prescaler
-    /// and time constant) or as a counter (counts external events). Each can
-    /// raise a vectored Mode-2 interrupt when its counter reaches zero;
-    /// channels are chainable for cascading.
-    ///
-    /// <para><b>Used by:</b> Tiki-100, Amstrad CPC, MSX Turbo-R, Spectrum+3
-    /// and countless CP/M machines.</para>
-    ///
-    /// <para><b>Interrupts</b> (Zilog UM008101-0601 p. 7-8 and 27-30): each channel keeps its own request until
-    /// the CPU takes it. Channel 0 comes first, channel 3 last. While a channel is served, it and the channels
-    /// below it wait; a higher one may interrupt. RETI ends the highest channel in service. The machine connects
-    /// the line, the acknowledge cycle and RETI:</para>
-    ///
-    /// <code>
-    /// ctc.OnInterruptLineChanged += active => cpu.SetIntLine(active);
-    /// cpu.InterruptAcknowledge = ctc.AcknowledgeInterrupt;
-    /// cpu.OnReturnFromInterrupt += ctc.ReturnFromInterrupt;
-    /// </code>
+    /// Zilog Z80 CTC (Z8430): four counters that count clocks or pulses down to zero, start again and may interrupt.
     /// </summary>
+    /// <remarks>
+    /// <para><b>A channel</b></para>
+    /// Each channel has a control word, a time constant and a down-counter ([UM] pages 4 to 6):
+    ///  - Timer mode: the system clock, divided by 16 or 256, counts the channel down.
+    ///  - Counter mode: each active edge on the channel's CLK/TRG input counts it down.
+    ///  - At zero the counter is loaded again with the time constant, ZC/TO gives a pulse (channels 0 to 2 only), and the
+    ///    channel asks for an interrupt when that is enabled.
+    /// <para><b>The pins of a board</b></para>
+    /// The machine wires the CLK/TRG inputs: <see cref="ConnectZeroCount"/> for the ZC/TO output of another channel,
+    /// <see cref="ConnectClock"/> for a steady clock, <see cref="PulseTrigger"/> for a single pulse. An input nobody wired
+    /// never moves. The chip takes its IEI pin as high: it is the first in the interrupt chain.
+    /// <para><b>Where the manuals are silent</b></para>
+    /// Chosen here:
+    ///  - A pulse rises and falls within one clock, so it counts once whichever edge bit 4 selects.
+    ///  - A new prescaler factor for a running timer is used after the prescaler's present round.
+    ///  - A channel stopped by a software reset keeps the count it had until a time constant is loaded.
+    ///  - A software reset with interrupts left enabled keeps a request that is waiting; a channel in service stays in
+    ///    service until RETI or a hardware reset.
+    ///  - A hardware reset keeps the vector and clears the control words and counts.
+    ///  - An acknowledge while no channel asks reads FFh, as a data bus nobody drives.
+    /// The timer starts on the clock after the write of the time constant. [UM] page 21 says "the rising edge of T2 of the
+    /// machine cycle following"; the chip is not told where in a machine cycle the write came.
+    /// </remarks>
     [Chip(4_000_000,
         Name = "Z80 CTC",
         Description = "Counter/Timer Circuit — four channels, cascadable, Mode-2 vectored interrupts",
@@ -101,319 +68,645 @@ namespace RetroCore.Chips.Zilog
     [ChipIndirectRegisterMap(typeof(Z80CtcRegister), ChannelCount = MaxChannels)]
     public class Z80CTC : ChipBase, IIODevice, IIndirectRegisterFile
     {
-        /// <summary>Number of channels on a single CTC chip.</summary>
-        public const int MaxChannels = 4;
+        private readonly Channel[] _channels = new Channel[MaxChannels];
 
-        private const byte DefaultVectorBase = 0x10;
+        // Clocks the counters have been moved on to, and clocks that came after. The counters are only moved when a channel
+        // reaches zero or somebody looks, so most calls of Tick just add.
+        private long _now;
+        private long _owed;
+        private long _untilEvent = Never;
 
-        private readonly CtcChannel[] _channels = new CtcChannel[MaxChannels];
-        private readonly uint _startPort;
-        private readonly uint _endPort;
-        private byte _vectorBase;
+        // One bit for each channel.
+        private int _pending;
+        private int _inService;
+        private int _newRequests;
 
         /// <summary>
-        /// Raised when a channel with the interrupt bit set reaches zero, with its vector. For tests and debuggers
-        /// that count requests; the CPU is connected to <see cref="OnInterruptLineChanged"/>.
+        /// Number of channels in the chip.
+        /// </summary>
+        public const int MaxChannels = 4;
+
+        // Bits of the control word that Z80CtcControlBits does not name ([UM] Table 5, pages 19 and 20).
+        private const byte RisingEdge = 1 << 4;
+        private const byte WaitForTrigger = 1 << 3;
+        private const byte SoftwareReset = 1 << 1;
+
+        private const byte VectorMask = 0xF8;       // bits 7 to 3 come from the user ([UM] Table 7, page 23)
+        private const byte NoVector = 0xFF;
+        private const int LastChannelWithOutput = 2; // channel 3 has no ZC/TO pin ([UM] page 15)
+        private const int FullCount = 256;          // a time constant of 0 ([UM] page 22)
+        private const int NoInput = -1;
+        private const long Never = long.MaxValue;
+
+        // A timer started by a trigger decrements its prescaler two clocks later ([UM] page 21), one more than usual.
+        private const int TriggerDelay = 1;
+
+        /// <summary>
+        /// Raised when a channel starts to ask for an interrupt, with its vector.
         /// </summary>
         public event InterruptRaisedHandler? OnInterruptRaised;
 
-        /// <summary>Raised when <see cref="InterruptLine"/> changes.</summary>
+        /// <summary>
+        /// Raised when the INT output changes.
+        /// </summary>
         public event InterruptLineChangedHandler? OnInterruptLineChanged;
 
-        /// <summary>True while the chip asks for an interrupt (the /INT pin is low).</summary>
+        /// <summary>
+        /// Create a CTC on four consecutive ports, one for each channel.
+        /// </summary>
+        /// <param name="startPort">
+        /// Port of channel 0.
+        /// </param>
+        /// <param name="name">
+        /// Name of the chip in lists and logs.
+        /// </param>
+        /// <param name="vectorBase">
+        /// Vector of channel 0 until the program writes one.
+        /// </param>
+        public Z80CTC(uint startPort, string name, byte vectorBase = 16)
+        {
+            Name = name;
+            StartPort = startPort;
+            EndPort = startPort + MaxChannels - 1;
+            for (int i = 0; i < MaxChannels; i++) _channels[i] = new Channel();
+            VectorBase = vectorBase;
+            Reset();
+        }
+
+        /// <summary>
+        /// True while the chip asks for an interrupt (the INT pin is low).
+        /// </summary>
         public bool InterruptLine { get; private set; }
 
         /// <inheritdoc/>
-        public uint StartPort => _startPort;
+        public uint StartPort { get; }
 
         /// <inheritdoc/>
-        public uint EndPort => _endPort;
+        public uint EndPort { get; }
 
-        /// <summary>First vector byte delivered — channel 0 raises <see cref="VectorBase"/>, channel 1 raises <c>VectorBase + 2</c>, etc. Default <c>0x10</c> (matches the Tiki-100 CTCVEC layout).</summary>
+        /// <summary>
+        /// Vector of channel 0. The other channels follow in steps of two.
+        /// </summary>
         public byte VectorBase
         {
             get => _vectorBase;
-            set => _vectorBase = value;
+            set => _vectorBase = (byte)(value & VectorMask);
         }
+        private byte _vectorBase;
 
-        /// <summary>Construct a CTC mapped at four consecutive I/O ports starting at <paramref name="startPort"/> (one port per channel). Clock-source wiring (<c>channel 2</c> from <c>channel 0</c>, <c>channel 3</c> from <c>channel 2</c>) follows the TIKI-100 cascade — override after construction if your machine wires differently.</summary>
-        public Z80CTC(uint startPort, string name, byte vectorBase = DefaultVectorBase)
-        {
-            Name = name;
-            _startPort = startPort;
-            _endPort = startPort + 3;
-            _vectorBase = vectorBase;
+        private static bool LogOn => Logger.IsLogEnabled(Logger.LogLevel.Device);
 
-            _channels[0] = new CtcChannel(false, false, 2, false, 0, false, 0);
-            _channels[1] = new CtcChannel(false, false, 2, false, 0, false, 0);
-            _channels[2] = new CtcChannel(false, false, 1, false, 0, false, 0);
-            _channels[3] = new CtcChannel(false, false, 1, false, 0, false, 0);
-        }
-
-        /// <inheritdoc/>
+        /// <summary>
+        /// The RESET pin: all channels stop and all interrupts are off ([UM] page 15).
+        /// </summary>
+        /// <remarks>
+        /// What the machine wired to the inputs stays.
+        /// </remarks>
         public override void Reset()
         {
-            for (int i = 0; i < MaxChannels; i++)
-            {
-                _channels[i].Enable = false;
-                _channels[i].Interrupt = false;
-                _channels[i].TimeConst = 0;
-                _channels[i].Count = 0;
-                _channels[i].WriteTk = false;
-                _channels[i].Pending = false;
-                _channels[i].InService = false;
-            }
-
+            Settle();
+            for (int i = 0; i < MaxChannels; i++) _channels[i].Clear();
+            _pending = 0;
+            _inService = 0;
+            _newRequests = 0;
+            _untilEvent = Never;
             UpdateInterruptLine();
         }
 
+        #region Wiring of the CLK/TRG inputs
+
         /// <summary>
-        /// The CPU's interrupt acknowledge cycle: the highest channel that may interrupt goes from waiting to in
-        /// service.
+        /// Wire the ZC/TO output of one channel to the CLK/TRG input of another.
+        /// </summary>
+        /// <param name="source">
+        /// Channel 0, 1 or 2; channel 3 has no output pin.
+        /// </param>
+        /// <param name="target">
+        /// Channel whose input gets the pulses, in place of what was wired to it.
+        /// </param>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Thrown when <paramref name="source"/> has no output or <paramref name="target"/> is no channel.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// Thrown when the wire would close a ring of channels.
+        /// </exception>
+        public void ConnectZeroCount(byte source, byte target)
+        {
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(source, LastChannelWithOutput);
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(target, MaxChannels);
+            for (int channel = source; channel != NoInput; channel = _channels[channel].InputChannel)
+            {
+                if (channel == target) throw new ArgumentException("The wire would close a ring of channels.", nameof(target));
+            }
+
+            Settle();
+            _channels[target].InputChannel = source;
+            _channels[target].InputPeriod = 0;
+            FindNextEvent();
+        }
+
+        /// <summary>
+        /// Wire a steady clock to the CLK/TRG input of a channel.
+        /// </summary>
+        /// <param name="channel">
+        /// Channel whose input gets the clock, in place of what was wired to it.
+        /// </param>
+        /// <param name="systemClocksPerPulse">
+        /// Clocks of the chip between two pulses. [UM] page 26 allows no fewer than 2.
+        /// </param>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// Thrown when <paramref name="channel"/> is no channel or <paramref name="systemClocksPerPulse"/> is below 2.
+        /// </exception>
+        public void ConnectClock(byte channel, int systemClocksPerPulse)
+        {
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(channel, MaxChannels);
+            ArgumentOutOfRangeException.ThrowIfLessThan(systemClocksPerPulse, 2);
+
+            Settle();
+            _channels[channel].InputChannel = NoInput;
+            _channels[channel].InputPeriod = systemClocksPerPulse;
+            FindNextEvent();
+        }
+
+        /// <summary>
+        /// Give one pulse on the CLK/TRG input of a channel.
+        /// </summary>
+        /// <remarks>
+        /// In counter mode it counts the channel down by one; a timer that waits for its trigger starts.
+        /// </remarks>
+        /// <param name="channel">
+        /// Channel number, 0 to 3. Others do nothing.
+        /// </param>
+        public void PulseTrigger(byte channel)
+        {
+            if (channel >= MaxChannels) return;
+
+            Settle();
+            ActiveEdge(channel);
+            FindNextEvent();
+            ReportRequests();
+        }
+
+        #endregion Wiring of the CLK/TRG inputs
+
+        #region Interrupts
+
+        /// <summary>
+        /// The CPU's interrupt acknowledge: the highest channel that asks gives its vector and is in service.
         /// </summary>
         /// <returns>
-        /// The vector of that channel; <c>0xFF</c> when none asks (the chip then leaves the data bus alone).
+        /// Bits 7 to 3 from the program, bits 2 and 1 the channel, bit 0 clear ([UM] page 8); FFh when no channel asks.
         /// </returns>
         public byte AcknowledgeInterrupt()
         {
-            int channel = HighestAllowedRequest();
-            if (channel < 0) return 0xFF;
-            _channels[channel].Pending = false;
-            _channels[channel].InService = true;
+            Settle();
+            int asking = AskingChannels();
+            if (asking == 0) return NoVector;
+
+            int channel = System.Numerics.BitOperations.TrailingZeroCount(asking);
+            _pending &= ~(1 << channel);
+            _inService |= 1 << channel;
+            byte vector = VectorOf(channel);
+            if (LogOn) Logger.Log($"{Name}: Interrupt acknowledge, channel {channel} vector {vector:X2}", Logger.LogLevel.Device);
             UpdateInterruptLine();
-            return VectorOf(channel);
+            return vector;
         }
 
         /// <summary>
-        /// The CPU ran RETI: the highest channel in service is done, and a request that waited for it may ask.
+        /// The CPU ran RETI: the highest channel in service is done, and lower ones may ask again ([UM] pages 29 and 30).
         /// </summary>
         public void ReturnFromInterrupt()
         {
-            for (int i = 0; i < MaxChannels; i++)
-            {
-                if (!_channels[i].InService) continue;
-                _channels[i].InService = false;
-                UpdateInterruptLine();
-                return;
-            }
+            Settle();
+            _inService &= _inService - 1;
+            UpdateInterruptLine();
         }
 
-        private byte VectorOf(int channel) => (byte)(_vectorBase + (channel * 2));
+        #endregion Interrupts
 
-        // A channel in service holds back itself and all channels below it. -1 when none may ask.
-        private int HighestAllowedRequest()
-        {
-            for (int i = 0; i < MaxChannels; i++)
-            {
-                if (_channels[i].InService) return -1;
-                if (_channels[i].Pending) return i;
-            }
-
-            return -1;
-        }
-
-        private void UpdateInterruptLine()
-        {
-            bool active = HighestAllowedRequest() >= 0;
-            if (active == InterruptLine) return;
-            InterruptLine = active;
-            OnInterruptLineChanged?.Invoke(active);
-        }
+        #region Registers
 
         /// <summary>
-        /// Write a control byte, a time constant or the vector. The first write after a control byte with
-        /// <c>bit2=1</c> is the time constant. Else a byte with bit 0 clear, to channel 0, is the vector: its five
-        /// high bits serve all channels. (What the chip does with such a byte on channels 1-3 the manual does not
-        /// say; it is taken as a control byte here.)
-        ///
-        /// <para>A write touches the one channel it is for. When that channel runs, its count goes on to zero
-        /// before a new time constant is loaded; only the software reset (bit 1) stops it (UM008101-0601 p. 21-22).</para>
+        /// Write a control word, a time constant or the vector to a channel ([UM] pages 18 to 23).
         /// </summary>
+        /// <param name="channel">
+        /// Channel number, 0 to 3. Others do nothing.
+        /// </param>
+        /// <param name="value">
+        /// The time constant when the last control word said one follows. Otherwise a control word when bit 0 is set, and
+        /// the vector when it is clear and the channel is 0.
+        /// </param>
         public void WriteChannel(byte channel, byte value)
         {
             if (channel >= MaxChannels) return;
-            CtcChannel p = _channels[channel];
 
-            if (p.WriteTk)
+            Settle();
+            if ((_channels[channel].Control & (byte)Z80CtcControlBits.TimeConstantFollows) != 0)
             {
-                p.WriteTk = false;
-                p.TimeConst = value == 0 ? 256 : value;
-                if (!p.Enable)
-                {
-                    p.Enable = true;
-                    p.Count = p.TimeConst * p.Scale;
-                }
+                if (LogOn) Logger.Log($"{Name}: Channel {channel} time constant {value:X2}", Logger.LogLevel.Device);
+                WriteTimeConstant(_channels[channel], value);
             }
-            else if (channel == 0 && (value & 0x01) == 0)
+            else if ((value & (byte)Z80CtcControlBits.ControlWord) != 0)
             {
-                _vectorBase = (byte)(value & 0xF8);
-                return;
+                if (LogOn) Logger.Log($"{Name}: Channel {channel} control word {value:X2}", Logger.LogLevel.Device);
+                WriteControlWord(channel, value);
             }
-            else
+            else if (channel == 0)
             {
-                p.Interrupt = (value & 0x80) != 0;
-                if (!p.Interrupt)
-                {
-                    // Turning them on again "is not retroactive to a preceding zero-count condition" (p. 20).
-                    p.Pending = false;
-                    UpdateInterruptLine();
-                }
-
-                p.Use4MHz = (value & 0x40) == 0;
-                int scale = !p.Use4MHz ? 1 : (value & 0x20) != 0 ? 256 : 16;
-                if (scale != p.Scale)
-                {
-                    // The down-counter keeps its value when a running channel gets an other prescaler. Where the
-                    // prescaler then stands the manual does not say; a full step is taken here.
-                    p.Count = DownCounter(p) * scale;
-                    p.Scale = scale;
-                }
-
-                p.WriteTk = (value & 0x04) != 0;
-                if ((value & 0x02) != 0) p.Enable = false;
+                if (LogOn) Logger.Log($"{Name}: Vector {value:X2}", Logger.LogLevel.Device);
+                VectorBase = value;
             }
-        }
 
-        // The down-counter: the steps to zero, the one that is under way counted in.
-        private static int DownCounter(CtcChannel p) => (p.Count + p.Scale - 1) / p.Scale;
-
-        /// <summary>
-        /// Read the down-counter of a channel: "the number of counts-to-zero" (UM008101-0601 p. 6). 256 reads as 0.
-        /// </summary>
-        public byte ReadChannel(byte channel)
-        {
-            if (channel >= MaxChannels) return 0x00;
-            return (byte)DownCounter(_channels[channel]);
+            FindNextEvent();
+            ReportRequests();
         }
 
         /// <summary>
-        /// Advance the system clock by <paramref name="cycles"/>: every running timer counts it. A channel that
-        /// reaches zero with the interrupt bit set asks for an interrupt. A channel without a time constant does
-        /// not run (UM008101-0601 p. 21).
-        /// </summary>
-        /// <param name="cycles">
-        /// Clocks that went by.
-        /// </param>
-        public void Tick(int cycles)
-        {
-            for (int i = 0; i < MaxChannels; i++)
-            {
-                CtcChannel p = _channels[i];
-                if (p.Enable && p.Use4MHz) CountDown(i, cycles);
-            }
-        }
-
-        // Count input clocks of a running channel. At zero the down-counter is loaded again from the time constant
-        // register and the ZC/TO output gives a pulse (UM008101-0601 p. 6 and 17).
-        private void CountDown(int channel, int clocks)
-        {
-            CtcChannel p = _channels[channel];
-            p.Count -= clocks;
-            while (p.Count <= 0)
-            {
-                p.Count += p.TimeConst * p.Scale;
-                if (p.Interrupt)
-                {
-                    p.Pending = true;
-                    OnInterruptRaised?.Invoke(VectorOf(channel));
-                    UpdateInterruptLine();
-                }
-
-                PulseNextChannel(channel);
-            }
-        }
-
-        // The TIKI-100 wires the output of channel 0 to the input of channel 2, and that of channel 2 to channel 3.
-        private void PulseNextChannel(int channel)
-        {
-            int next = channel == 0 ? 2 : channel == 2 ? 3 : -1;
-            if (next < 0) return;
-            CtcChannel p = _channels[next];
-            if (p.Enable && !p.Use4MHz) CountDown(next, 1);
-        }
-
-        /// <summary>
-        /// <see cref="ISchedulableDevice"/> entry point — advance the CTC by exactly one
-        /// CPU cycle. Register this chip at the CPU clock so one scheduler tick is one cycle.
-        /// </summary>
-        /// <remarks>
-        /// This override is REQUIRED, and its absence was a silent trap. <c>ChipBase.Tick()</c>
-        /// is a no-op virtual and <c>ChipBase.Clock(in SchedulerTick)</c> forwards to it; this
-        /// class declares only the batched <see cref="Tick(int)"/>, which is an OVERLOAD, not
-        /// an override. So a machine that registered the CTC with the DeviceScheduler before
-        /// this existed got <c>Clock()</c> → <c>ChipBase.Tick()</c> → nothing at all: the
-        /// counters would stop dead, the timer interrupt would never fire, and there would be
-        /// no error of any kind to show for it — the machine would simply appear to hang.
-        ///
-        /// Stepping by one also gives the program each zero count at its own clock, where a batch gives them all at
-        /// its end.
-        /// </remarks>
-        /// <param name="tick">
-        /// Scheduler timing payload; unused — every tick is one cycle.
-        /// </param>
-        public override void Clock(in SchedulerTick tick) => Tick(1);
-
-        /// <summary>
-        /// System clocks between two zero counts of the channel, as it is programmed now.
+        /// Read the down-counter of a channel ([UM] page 6). The count is not disturbed.
         /// </summary>
         /// <param name="channel">
-        /// Channel number, 0-3.
+        /// Channel number, 0 to 3.
         /// </param>
         /// <returns>
-        /// The clocks; 0 for a channel without a time constant and for a counter nothing is wired to.
+        /// Counts left to zero; 0 stands for 256, and is also the answer for a channel that does not exist.
+        /// </returns>
+        public byte ReadChannel(byte channel)
+        {
+            if (channel >= MaxChannels) return 0;
+
+            Settle();
+            return (byte)_channels[channel].Count;
+        }
+
+        /// <summary>
+        /// Clocks of the chip between two zero counts of a channel, as it is programmed and wired now.
+        /// </summary>
+        /// <param name="channel">
+        /// Channel number, 0 to 3.
+        /// </param>
+        /// <returns>
+        /// Time constant times prescaler for a timer ([UM] page 17), time constant times the distance of the input pulses for
+        /// a counter; 0 for a channel without a time constant or a counter without a steady input.
         /// </returns>
         public int GetChannelCountOut(byte channel)
         {
             if (channel >= MaxChannels) return 0;
-            CtcChannel p = _channels[channel];
-            int input = p.Use4MHz ? 1 : channel == 2 ? GetChannelCountOut(0) : channel == 3 ? GetChannelCountOut(2) : 0;
-            return p.TimeConst * p.Scale * input;
+
+            long clocks = 1;
+            int current = channel;
+            while (true)
+            {
+                Channel c = _channels[current];
+                if (!c.HasTimeConstant) return 0;
+
+                clocks *= c.FullCountValue;
+                if (!c.IsCounter)
+                {
+                    clocks *= c.PrescalerFactor;
+                    break;
+                }
+
+                if (c.InputPeriod != 0)
+                {
+                    clocks *= c.InputPeriod;
+                    break;
+                }
+
+                if (c.InputChannel == NoInput) return 0;
+                current = c.InputChannel;
+            }
+
+            return (int)Math.Min(clocks, int.MaxValue);
         }
 
-        /// <summary>
-        /// Reads a setting of a channel, which the processor can only write.
-        /// </summary>
-        /// <param name="channel">
-        /// The channel, 0 to 3.
-        /// </param>
-        /// <param name="registerIndex">
-        /// The register number.
-        /// </param>
-        /// <returns>
-        /// The byte, put together from the settings the chip keeps.
-        /// </returns>
+        /// <inheritdoc/>
+        public bool IsMappedPort(uint port)
+        {
+            return port >= StartPort && port <= EndPort;
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// A read changes nothing in the chip, so peeking is the same.
+        /// </remarks>
+        public byte ReadPort(uint port)
+        {
+            return IsMappedPort(port) ? ReadChannel((byte)(port - StartPort)) : (byte)0;
+        }
+
+        /// <inheritdoc/>
+        public void WritePort(uint port, byte value)
+        {
+            if (IsMappedPort(port)) WriteChannel((byte)(port - StartPort), value);
+        }
+
+        /// <inheritdoc/>
         public byte PeekIndirectRegister(int channel, int registerIndex)
         {
-            if ((uint)channel >= MaxChannels) return 0;
-            CtcChannel c = _channels[channel];
+            if (channel < 0 || channel >= MaxChannels) return 0;
+
+            Channel c = _channels[channel];
             switch ((Z80CtcRegister)registerIndex)
             {
                 case Z80CtcRegister.ControlWord:
-                    // Bits 4 (edge) and 3 (trigger) are not kept.
-                    return (byte)((c.Interrupt ? (byte)Z80CtcControlBits.InterruptEnable : 0)
-                        | (c.Use4MHz ? 0 : (byte)Z80CtcControlBits.CounterMode)
-                        | (c.Scale == 256 ? (byte)Z80CtcControlBits.Prescaler256 : 0)
-                        | (c.WriteTk ? (byte)Z80CtcControlBits.TimeConstantFollows : 0)
-                        | (c.Enable ? 0 : (byte)Z80CtcControlBits.Stopped)
-                        | (byte)Z80CtcControlBits.ControlWord);
+                    int stopped = c.HasTimeConstant ? 0 : (int)Z80CtcControlBits.Stopped;
+                    return (byte)((c.Control & ~SoftwareReset) | (int)Z80CtcControlBits.ControlWord | stopped);
                 case Z80CtcRegister.TimeConstant:
-                    return (byte)c.TimeConst;
+                    return c.TimeConstant;
                 case Z80CtcRegister.Vector:
-                    return _vectorBase;
+                    return VectorBase;
                 default:
                     return 0;
             }
         }
 
-        // ── IIODevice ──────────────────────────────────────────────────────
+        #endregion Registers
+
+        #region Clock
+
+        /// <summary>
+        /// Let system clocks go by. One call for many clocks gives the same as many calls for one.
+        /// </summary>
+        /// <param name="cycles">
+        /// Number of clocks.
+        /// </param>
+        public void Tick(int cycles)
+        {
+            if (cycles <= 0) return;
+
+            _owed += cycles;
+            if (_owed >= _untilEvent) RunEvents();
+        }
 
         /// <inheritdoc/>
-        public bool IsMappedPort(uint port) => port >= _startPort && port <= _endPort;
+        public override void Clock(in SchedulerTick tick)
+        {
+            _owed += tick.Clocks;
+            if (_owed >= _untilEvent) RunEvents();
+        }
 
-        /// <inheritdoc/>
-        public byte ReadPort(uint port) => ReadChannel((byte)(port - _startPort));
+        #endregion Clock
 
-        /// <inheritdoc/>
-        public void WritePort(uint port, byte value) => WriteChannel((byte)(port - _startPort), value);
+        // Go from event to event until the clocks left do not reach the next one.
+        private void RunEvents()
+        {
+            while (_owed >= _untilEvent)
+            {
+                long clocks = _untilEvent;
+                _owed -= clocks;
+                MoveOn(clocks);
+                FindNextEvent();
+                ReportRequests();
+            }
+        }
+
+        // Bring the counters up to the present. No channel reaches zero in the clocks that are owed.
+        private void Settle()
+        {
+            if (_owed == 0) return;
+
+            long clocks = _owed;
+            _owed = 0;
+            if (_untilEvent != Never) _untilEvent -= clocks;
+            MoveOn(clocks);
+        }
+
+        // Move all channels on, at most to the next event. First every channel gets the clocks, then the zero counts and
+        // triggers at the end of them are handled: a pulse at the end must not make another channel count the clocks before.
+        private void MoveOn(long clocks)
+        {
+            long before = _now;
+            _now += clocks;
+
+            int zero = 0;
+            int triggered = 0;
+            for (int i = 0; i < MaxChannels; i++)
+            {
+                Channel c = _channels[i];
+                if (!c.HasTimeConstant) continue;
+
+                if (!c.IsCounter && c.IsRunning)
+                {
+                    c.CountClocks(clocks);
+                }
+                else
+                {
+                    if (c.InputPeriod == 0) continue;
+                    int edges = (int)((_now / c.InputPeriod) - (before / c.InputPeriod));
+                    if (c.IsCounter) c.Count -= edges;
+                    else if (edges > 0) triggered |= 1 << i;
+                }
+
+                if (c.Count == 0) zero |= 1 << i;
+            }
+
+            for (int i = 0; (zero | triggered) >> i != 0; i++)
+            {
+                if ((zero >> i & 1) != 0) ZeroCount(i);
+                if ((triggered >> i & 1) != 0) ActiveEdge(i);
+            }
+        }
+
+        // Clocks until the next zero count or trigger that the clocks alone can bring.
+        private void FindNextEvent()
+        {
+            long next = Never;
+            for (int i = 0; i < MaxChannels; i++)
+            {
+                Channel c = _channels[i];
+                if (!c.HasTimeConstant) continue;
+
+                long clocks;
+                if (!c.IsCounter && c.IsRunning)
+                {
+                    clocks = c.Prescaler + ((long)(c.Count - 1) * c.PrescalerFactor);
+                }
+                else
+                {
+                    if (c.InputPeriod == 0) continue;
+                    int edges = c.IsCounter ? c.Count : 1;
+                    clocks = ((long)edges * c.InputPeriod) - (_now % c.InputPeriod);
+                }
+
+                if (clocks < next) next = clocks;
+            }
+
+            _untilEvent = next;
+        }
+
+        // "In the Counter mode, every active edge on this pin decrements the down-counter. In the TIMER mode, an active edge on
+        // this pin initiates the timing function" ([UM] page 15).
+        private void ActiveEdge(int channel)
+        {
+            Channel c = _channels[channel];
+            if (!c.HasTimeConstant) return;
+
+            if (c.IsCounter)
+            {
+                c.Count--;
+                if (c.Count == 0) ZeroCount(channel);
+            }
+            else if (!c.IsRunning)
+            {
+                // A timer that runs takes no notice: it "operates continuously [...] until stopped by a reset" ([PS]).
+                c.IsRunning = true;
+                c.Prescaler = c.PrescalerFactor + TriggerDelay;
+            }
+        }
+
+        // Load again, ask for an interrupt, and give the pulse on ZC/TO ([UM] pages 6 and 17).
+        private void ZeroCount(int channel)
+        {
+            Channel c = _channels[channel];
+            c.Count = c.FullCountValue;
+
+            int bit = 1 << channel;
+            if ((c.Control & (byte)Z80CtcControlBits.InterruptEnable) != 0 && (_pending & bit) == 0)
+            {
+                _pending |= bit;
+                _newRequests |= bit;
+            }
+
+            for (int target = 0; target < MaxChannels; target++)
+            {
+                if (_channels[target].InputChannel == channel) ActiveEdge(target);
+            }
+        }
+
+        private void WriteControlWord(int channel, byte value)
+        {
+            Channel c = _channels[channel];
+            bool wasCounter = c.IsCounter;
+            bool edgeChanged = ((c.Control ^ value) & RisingEdge) != 0;
+            c.Control = value;
+
+            // Enabling again later does not bring the request back ([UM] page 20: "not retroactive").
+            if ((value & (byte)Z80CtcControlBits.InterruptEnable) == 0) _pending &= ~(1 << channel);
+
+            if ((value & SoftwareReset) != 0)
+            {
+                // "After a software reset a new time constant word must be written" ([PS], Reset).
+                c.HasTimeConstant = false;
+                c.IsRunning = false;
+                return;
+            }
+
+            if (!c.HasTimeConstant) return;
+
+            if (wasCounter && !c.IsCounter) c.StartTimer();
+
+            // Changing the edge "is equivalent to issuing an active edge": a counter counts, a timer that waits for its
+            // trigger starts ([PS], Channel Control Word Programming, Trigger Slope).
+            if (edgeChanged) ActiveEdge(channel);
+        }
+
+        private static void WriteTimeConstant(Channel c, byte value)
+        {
+            c.Control &= unchecked((byte)~(byte)Z80CtcControlBits.TimeConstantFollows);
+            c.TimeConstant = value;
+
+            // A channel in operation counts to zero first and takes the new constant then ([UM] pages 21 and 22).
+            if (c.HasTimeConstant && (c.IsCounter || c.IsRunning)) return;
+
+            c.HasTimeConstant = true;
+            c.Count = c.FullCountValue;
+            if (!c.IsCounter) c.StartTimer();
+        }
+
+        // Tell the machine about requests that are new, after the state of the chip is complete.
+        private void ReportRequests()
+        {
+            int requests = _newRequests;
+            _newRequests = 0;
+            for (int i = 0; requests >> i != 0; i++)
+            {
+                if ((requests >> i & 1) == 0) continue;
+                if (LogOn) Logger.Log($"{Name}: Channel {i} asks for an interrupt", Logger.LogLevel.Device);
+                OnInterruptRaised?.Invoke(VectorOf(i));
+            }
+
+            UpdateInterruptLine();
+        }
+
+        private byte VectorOf(int channel)
+        {
+            return (byte)(VectorBase | (channel << 1));
+        }
+
+        // Channels that ask and are above every channel in service. Channel 0 is the highest ([UM] pages 7 and 28).
+        private int AskingChannels()
+        {
+            int highestInService = _inService & -_inService;
+            return _inService == 0 ? _pending : _pending & (highestInService - 1);
+        }
+
+        private void UpdateInterruptLine()
+        {
+            bool active = AskingChannels() != 0;
+            if (active == InterruptLine) return;
+
+            InterruptLine = active;
+            OnInterruptLineChanged?.Invoke(active);
+        }
+
+        // One counter/timer channel.
+        private sealed class Channel
+        {
+            // Control word as written; TimeConstantFollows is cleared when the time constant came.
+            public byte Control;
+            public byte TimeConstant;
+
+            // False after a reset: the channel stands still until a time constant is written.
+            public bool HasTimeConstant;
+
+            // Timer mode: false while the timer waits for its trigger.
+            public bool IsRunning;
+
+            // Counts left to zero, 1 to 256, and clocks left to the next count of a timer.
+            public int Count;
+            public int Prescaler;
+
+            // What the machine wired to CLK/TRG: the output of a channel, or a clock with so many system clocks a pulse.
+            public int InputChannel = NoInput;
+            public int InputPeriod;
+
+            public bool IsCounter => (Control & (byte)Z80CtcControlBits.CounterMode) != 0;
+
+            public int PrescalerFactor => (Control & (byte)Z80CtcControlBits.Prescaler256) != 0 ? 256 : 16;
+
+            public int FullCountValue => TimeConstant == 0 ? FullCount : TimeConstant;
+
+            public void Clear()
+            {
+                Control = 0;
+                TimeConstant = 0;
+                HasTimeConstant = false;
+                IsRunning = false;
+                Count = 0;
+                Prescaler = 0;
+            }
+
+            // Start at once, or wait for the trigger when bit 3 says so ([UM] page 21).
+            public void StartTimer()
+            {
+                IsRunning = (Control & WaitForTrigger) == 0;
+                Prescaler = PrescalerFactor;
+            }
+
+            // Take clocks from the prescaler and the counter. The caller stops at zero.
+            public void CountClocks(long clocks)
+            {
+                if (clocks < Prescaler)
+                {
+                    Prescaler -= (int)clocks;
+                    return;
+                }
+
+                long rest = clocks - Prescaler;
+                int factor = PrescalerFactor;
+                Count -= 1 + (int)(rest / factor);
+                Prescaler = factor - (int)(rest % factor);
+            }
+        }
     }
 }

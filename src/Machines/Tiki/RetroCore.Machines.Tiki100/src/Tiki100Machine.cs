@@ -281,6 +281,9 @@ namespace RetroCore.Machines.Tiki100
         {
         }
 
+        // Clock on the inputs of CTC channels 0 and 1 ("KONTIKI-100 Teknisk beskrivelse, rev. C", Figure 3.1, page 1.12).
+        private const double CounterInputHz = 2_000_000;
+
         /// <summary>The slot of the boot ROM.</summary>
         private const string SystemRomSlot = "system";
 
@@ -325,6 +328,7 @@ namespace RetroCore.Machines.Tiki100
             _ay = new AY38910(0x14, "AY-3-8912", (uint)CpuClockHz, 44100, 0.5f, AY38910ChipType.AY38912);
             _soundMixer.AddChip(_ay);
             _ctc = new Z80CTC(0x18, "Z80-CTC");
+            ConnectCounterInputs();
             _sio = new Z80SIO2(0x04, "Z80-SIO");
 
             // Expose the SIO's two channels as RS-232 console ports. serial0 = channel A (primary),
@@ -421,6 +425,18 @@ namespace RetroCore.Machines.Tiki100
             // The floppy chips count in microseconds: a byte is 32 of them.
             RegisterDeviceByFrequency(_floppy.GetController(0)!, 1_000_000, "FD1797-0");
             RegisterDeviceByFrequency(_floppy.GetController(1)!, 1_000_000, "FD1797-1");
+        }
+
+        // The wires to the counter inputs of the CTC, from "KONTIKI-100 Teknisk beskrivelse, rev. C", Figure 3.1 (page 1.12):
+        // 2 MHz to channels 0 and 1, the output of channel 0 to channel 2, and the output of channel 2 to channel 3. The CTC
+        // itself runs at the 4 MHz of the processor (page 1.10), so the 2 MHz give a pulse on every second clock of it.
+        private void ConnectCounterInputs()
+        {
+            int clocksPerPulse = (int)(CpuClockHz / CounterInputHz);
+            _ctc.ConnectClock(0, clocksPerPulse);
+            _ctc.ConnectClock(1, clocksPerPulse);
+            _ctc.ConnectZeroCount(0, 2);
+            _ctc.ConnectZeroCount(2, 3);
         }
 
         // ─── Public API ─────────────────────────────────────────────────────
