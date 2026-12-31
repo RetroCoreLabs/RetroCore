@@ -496,5 +496,70 @@ namespace RetroCore.Chips.Motorola.Tests.MFP
             _mfp.TriggerInterrupt(4);
             _mfp.HandleInterruptAcknowledge();
         }
+
+        // ── Active edge register writes (MC68901 User's Manual, 5.1.2) ──
+
+        /// <summary>
+        /// The interrupt is the output of (input XOR edge bit) going from one to zero, "as a result,
+        /// writing the AER may cause an interrupt-producing transition, depending upon the state of the
+        /// input": only with the pin high when the bit goes to 1, and with the pin low when it goes to 0.
+        /// </summary>
+        /// <param name="pin">The level of input 0.</param>
+        /// <param name="edgeBefore">The edge bit before the write.</param>
+        /// <param name="edgeAfter">The edge bit after it.</param>
+        /// <param name="pending">Whether the interrupt is pending afterwards.</param>
+        [TestCase(true, 0x00, 0x01, true)]
+        [TestCase(false, 0x01, 0x00, true)]
+        [TestCase(false, 0x00, 0x01, false)]
+        [TestCase(true, 0x01, 0x00, false)]
+        [TestCase(true, 0x01, 0x01, false)]
+        public void AER_Write_InterruptsWhenTheEdgeDetectorFalls(bool pin, int edgeBefore, int edgeAfter, bool pending)
+        {
+            _mfp.WriteByte(BaseAddress + OffDDR, 0x00);
+            _mfp.GPIO_0 = pin;
+            _mfp.WriteByte(BaseAddress + OffAER, (byte)edgeBefore);
+            _mfp.WriteByte(BaseAddress + OffIERB, 0x01);
+
+            _mfp.WriteByte(BaseAddress + OffAER, (byte)edgeAfter);
+
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB) & 0x01, Is.EqualTo(pending ? 1 : 0));
+        }
+
+        /// <summary>
+        /// No interrupt from a pin that is an output (5.1.3), nor from a channel that is not enabled.
+        /// </summary>
+        /// <param name="direction">The data direction register.</param>
+        /// <param name="enable">Interrupt enable register B.</param>
+        [TestCase(0x01, 0x01)]
+        [TestCase(0x00, 0x00)]
+        public void AER_Write_OutputPinOrDisabledChannel_DoesNotInterrupt(int direction, int enable)
+        {
+            _mfp.GPIO_0 = true;
+            _mfp.WriteByte(BaseAddress + OffDDR, (byte)direction);
+            _mfp.WriteByte(BaseAddress + OffIERB, (byte)enable);
+
+            _mfp.WriteByte(BaseAddress + OffAER, 0x01);
+
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB) & 0x01, Is.EqualTo(0));
+        }
+
+        /// <summary>
+        /// A write to the data register does not move an input pin, so it causes no interrupt (5.1.2: the
+        /// detector watches the input buffer).
+        /// </summary>
+        /// <param name="edge">The active edge register.</param>
+        [TestCase(0x00)]
+        [TestCase(0x01)]
+        public void GPDR_Write_DoesNotInterruptOnAnInputPin(int edge)
+        {
+            _mfp.WriteByte(BaseAddress + OffDDR, 0x00);
+            _mfp.WriteByte(BaseAddress + OffAER, (byte)edge);
+            _mfp.WriteByte(BaseAddress + OffIERB, 0x01);
+
+            _mfp.WriteByte(BaseAddress + OffGPDR, 0x01);
+            _mfp.WriteByte(BaseAddress + OffGPDR, 0x00);
+
+            Assert.That(_mfp.ReadByte(BaseAddress + OffIPRB) & 0x01, Is.EqualTo(0));
+        }
     }
 }

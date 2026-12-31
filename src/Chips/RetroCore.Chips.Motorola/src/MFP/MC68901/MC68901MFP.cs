@@ -91,32 +91,6 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         /// </summary>
         public bool UseSystemVectorMapping { get; set; } = false;
 
-        /// <summary>
-        /// When true, the CPU is cycle-exact and Timer B reads don't need compensation.
-        /// When false (default), Timer B data register reads in event count mode use
-        /// Hatari-style overlap detection to return correct values for non-cycle-exact CPUs.
-        /// (Hatari: mfp.c:2579 — CpuRunCycleExact flag)
-        ///
-        /// TODO: Set this to true when RetroCore has a cycle-accurate 68000 CPU core.
-        /// At that point, MFP timers will be updated on every bus cycle and the
-        /// compensation logic becomes unnecessary.
-        /// </summary>
-        public bool CycleExactCPU { get; set; } = false;
-
-        /// <summary>
-        /// Cycle position within the current scanline where the Timer B event (DE edge) occurs.
-        /// Set by the machine's video timing code. Used for non-cycle-exact Timer B read compensation.
-        /// Matches Hatari's LineTimerBPos variable (video.c:544).
-        /// -1 means no Timer B event on current line (e.g., during vertical blanking).
-        /// </summary>
-        public int TimerBEventCyclePos { get; set; } = -1;
-
-        /// <summary>
-        /// Current cycle position within the scanline. Updated by the machine's clock handler.
-        /// Used together with TimerBEventCyclePos for overlap detection during TBDR reads.
-        /// </summary>
-        public int CurrentLineCycle { get; set; } = 0;
-
         #endregion Internal variables
 
         #region Events
@@ -464,40 +438,6 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
                     _wake?.Invoke();
                     retval = regs.timerB.tmc;
 
-                    // Hatari-style Timer B read compensation for non-cycle-exact CPUs.
-                    // (Hatari: mfp.c:2539-2599, MFP_TimerBData_ReadByte)
-                    //
-                    // When Timer B is in event count mode (TBCR=0x08), the counter
-                    // decrements on DE edges from the video chip. Without cycle-exact
-                    // CPU timing, the CPU read and the DE edge can appear to happen
-                    // "at the same time" (both between two instruction boundaries).
-                    // On real hardware, the read either sees the old or new value
-                    // depending on exact bus timing.
-                    //
-                    // Hatari checks if the DE edge position falls between the
-                    // instruction start cycle and the read cycle. If so, it returns
-                    // the decremented value (the value AFTER the edge).
-                    //
-                    // For non-cycle-exact mode, we check if TimerBEventCyclePos
-                    // falls near CurrentLineCycle. If the edge is "about to happen"
-                    // (within 4-8 cycles of current position), we return the
-                    // post-decrement value. This prevents the TOS stability check
-                    // loop from seeing the counter change mid-read.
-                    //
-                    // TODO: Remove this when CycleExactCPU is true.
-                    if (!CycleExactCPU
-                        && regs.timerB.tcr == TCR_STATE.TCR_TIMER_EVENT
-                        && TimerBEventCyclePos >= 0)
-                    {
-                        int pos_read = CurrentLineCycle + 4; // MFP wait state
-                        if (TimerBEventCyclePos > CurrentLineCycle && TimerBEventCyclePos <= pos_read)
-                        {
-                            // Edge happens during this read — return post-decrement value
-                            retval--;
-                            if (retval == 0)
-                                retval = regs.timerB.tdr; // 1→reload
-                        }
-                    }
                     break;
 
                 case MFPRegister.TCDR:
@@ -568,12 +508,10 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
             switch (reg)
             {
                 case MFPRegister.GPDR:
-                {
-                    byte gpipOld = regs.gpip;
-                    regs.gpip = value;
-                    gpio_output();
-                    UpdateGpipInterrupts(gpipOld, value, regs.aer, regs.aer);
-                }
+                // Only the output register changes. The interrupts watch the input buffer (manual 5.1.2),
+                // and a write here does not move an input pin.
+                regs.gpip = value;
+                gpio_output();
                 break;
                 case MFPRegister.AER:
                 {
@@ -582,9 +520,7 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
                     // Re-evaluate GPIO interrupt conditions after AER change.
                     // The MFP uses GPIP XOR AER to detect transitions. When AER changes,
                     // the effective state changes even if GPIP is unchanged — this can
-                    // trigger an interrupt. Real hardware does this (verified by Hatari
-                    // emulator and Atari ST programs 'M' and 'Realtime' by Eric Ameres).
-                    // Reference: Hatari src/mfp.c MFP_GPIP_Update_Interrupt(), line 1150.
+                    // trigger an interrupt (MC68901 User's Manual, 5.1.2, note on writing the AER).
                     UpdateGpipInterrupts(regs.gpio_input, regs.gpio_input, aerOld, value);
                 }
                 break;
@@ -1325,9 +1261,8 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         //
         // Some GPIP input pins are not simple latched levels — they are LIVE
         // combinations of several hardware signals, recomputed every time the
-        // GPDR ($FFFA01) is read. On the Atari ST family the canonical examples
-        // are (per the MC68901 + machine schematics, cross-checked against the
-        // reference emulator's MFP_Main_Compute_GPIP7 / MFP_Main_Compute_GPIP_LINE_ACIA):
+        // GPDR ($FFFA01) is read. The Atari ST family has these (the wiring is the machine's; it is not
+        // in the MC68901 manual):
         //   - bit 7 : monochrome-monitor detect — and on STE/TT it is XORed with
         //             the DMA-sound XSINT line; on Falcon it is the DMA-sound line
         //             alone. (Pure STF: just the mono strap.)
@@ -1431,46 +1366,31 @@ namespace RetroCore.Chips.Motorola.MFP.MC68901
         public bool GPIO_7 { get => GetGpioPinStatus(7); set => gpio_input(7, value); }
 
         /// <summary>
-        /// Re-evaluate GPIP interrupt conditions after a change to GPIP, AER, or DDR.
-        /// Uses the Hatari-verified algorithm: effective state = GPIP XOR AER.
-        /// A transition in effective state (old vs new) triggers an interrupt if
-        /// the new GPIP bit matches the new AER bit (edge polarity match).
-        ///
-        /// This is called from:
-        ///   - AER write handler (AER changed, GPIP unchanged)
-        ///   - DDR write handler (DDR changed, GPIP unchanged)
-        ///   - GPIP write handler (GPIP changed from software)
-        ///
-        /// For external GPIO pin changes, gpio_input() handles detection directly.
-        ///
-        /// Reference: Hatari src/mfp.c MFP_GPIP_Update_Interrupt() lines 1142-1169
+        /// Raises the interrupts of the GPIP inputs after a change of the pins or of the active edge
+        /// register.
         /// </summary>
+        /// <remarks>
+        /// MC68901 User's Manual, 5.1.2 (active edge register): each input goes through an exclusive-OR
+        /// with its edge bit, and the output of that gate going from one to zero is the interrupt. With
+        /// the edge bit 1 that is a rising pin, with 0 a falling one. "Writing the AER may cause an
+        /// interrupt-producing transition, depending upon the state of the input."
+        /// </remarks>
+        /// <param name="gpipOld">The pins before the change.</param>
+        /// <param name="gpipNew">The pins after it.</param>
+        /// <param name="aerOld">The active edge register before the change.</param>
+        /// <param name="aerNew">The active edge register after it.</param>
         private void UpdateGpipInterrupts(byte gpipOld, byte gpipNew, byte aerOld, byte aerNew)
         {
-            byte stateOld = (byte)(gpipOld ^ aerOld);
-            byte stateNew = (byte)(gpipNew ^ aerNew);
+            int before = gpipOld ^ aerOld;
+            int after = gpipNew ^ aerNew;
+            // Only pins that are inputs count (5.1.3, data direction register: 0 = input).
+            int fallen = before & ~after & ~regs.ddr & 0xFF;
 
-            for (int bit = 0; bit < 8; bit++)
+            for (int bit = 0; fallen != 0; bit++, fallen >>= 1)
             {
-                byte mask = (byte)(1 << bit);
-
-                // Only process input lines (DDR bit = 0 means input)
-                if ((regs.ddr & mask) != 0)
-                    continue;
-
-                // Check if effective state changed
-                if ((stateOld & mask) == (stateNew & mask))
-                    continue;
-
-                // Trigger if new GPIP matches new AER (edge polarity match)
-                // AER=0 → trigger on falling (GPIP=0), AER=1 → trigger on rising (GPIP=1)
-                if ((gpipNew & mask) == (aerNew & mask))
+                if ((fallen & 1) != 0 && (regs.ier & Mapper.INT_MASK_GPIO[bit]) != 0)
                 {
-                    if ((regs.ier & Mapper.INT_MASK_GPIO[bit]) != 0)
-                    {
-                        if (LogOn) Logger.Log($"GPIP interrupt: bit {bit} (AER transition), GPIP=0x{gpipNew:X2} AER=0x{aerNew:X2}", Logger.LogLevel.Device);
-                        take_interrupt(Mapper.INT_MASK_GPIO[bit]);
-                    }
+                    take_interrupt(Mapper.INT_MASK_GPIO[bit]);
                 }
             }
         }
