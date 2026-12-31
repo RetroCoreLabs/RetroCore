@@ -78,7 +78,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 $"DIAG: max * max -> most=0x{unit.Result:X8} FO={unit.FO} FZ={unit.FZ}");
 
             // Zero divided by zero is the classic NaN route - but the divide arm guards b == 0.
-            unit.ArithDouble(3, 0, 0, 0, 0);
+            unit.TorMulADouble(0, 0, 0);
             TestContext.Out.WriteLine(
                 $"DIAG: 0 / 0   -> most=0x{unit.Result:X8} Dz={unit.Dz} FZ={unit.FZ}");
 

@@ -347,33 +347,27 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         {
                             return false;
                         }
-                        fpu.ArMulADouble(am, al, bm2, bl2);
+                        fpu.ArMulA(am, al, bm2, bl2);
                         return true;
                     }
                     if (w.ExUnit != 0)
                     {
                         return false;
                     }
-                    fpu.ArMulA(a, b);
+                    fpu.ArMulA(a, 0, b, 0);
                     return true;
                 case 0x17:                                  // EX,TORMULA 27B
                     if (w.ExUnit == 1)
                     {
-                        // TORMULA DOUBLE = the quotient A / B (2026-09-04).
-                        // Every one of the twelve float uses in this store is
-                        // the DOUBLE form, so this arm used to return false and
-                        // the function never ran at all - see
-                        // FloatUnit.TorMulADouble for the derivation from
-                        // 001724B and its callee 001760B/001761B.
                         if (!TryReadDoublePairA(in w, out uint tam, out uint tal))
                         {
                             return false;
                         }
-                        if (!TryReadDoublePair(in w, b, out uint tbm, out uint tbl))
+                        if (!TryReadDoublePair(in w, b, out uint tbm, out _))
                         {
                             return false;
                         }
-                        fpu.TorMulADouble(tam, tal, tbm, tbl);
+                        fpu.TorMulADouble(tam, tal, tbm);
                         PairDelivery = true;
                         return true;
                     }
@@ -495,48 +489,34 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 case 0x1B:                                  // EX,BRMULP 33B - F/ second step (001261B)
                     if (w.ExUnit > 1)
                     {
-                        return false;                       // BCD only; DOUBLE shares the SA/SP fold (milestone 12)
+                        return false;                       // BCD
                     }
                     fpu.BrMulP();
-                    return true;
-                case 0x1C:                                  // EX,APMULA 34B
-                    if (w.ExUnit != 0)
-                    {
-                        return false;
-                    }
-                    fpu.ApMulA();
                     return true;
                 case 0x1D:                                  // EX,PPIMULP 35B
                     if (w.ExUnit > 1)
                     {
-                        return false;                       // DOUBLE shares the SA/SP fold (milestone 12)
+                        return false;                       // BCD
                     }
                     fpu.PpiMulP();
                     return true;
                 case 0x1E:                                  // EX,APIMULA 36B
                     if (w.ExUnit > 1)
                     {
-                        return false;                       // DOUBLE shares the SA/SP fold (milestone 12)
+                        return false;                       // BCD
                     }
                     fpu.ApiMulA();
                     return true;
                 case 0x1F:                                  // EX,APIMUL 37B - F/ delivery (001262B)
-                    if (w.ExUnit == 1)
+                    if (w.ExUnit > 1)
                     {
-                        // DOUBLE delivery (sub 001421B): the quotient PAIR
-                        // into D,AD#20 - milestone 12.
-                        fpu.ApiMulDouble();
-                        PairDelivery = true;
-                        return true;
+                        return false;                       // BCD
                     }
-                    if (w.ExUnit != 0)
-                    {
-                        return false;
-                    }
-                    fpu.ApiMul();
+                    fpu.ApiMul(w.ExUnit == 0);
+                    PairDelivery = w.ExUnit == 1;
                     return true;
                 default:
-                    // EX,DTOFR 17B and the codes without a name: no microword uses them.
+                    // EX,DTOFR 17B, EX,APMULA 34B (only the decimal unit has a word with it) and the codes without a name: no microword uses them.
                     return false;
             }
         }

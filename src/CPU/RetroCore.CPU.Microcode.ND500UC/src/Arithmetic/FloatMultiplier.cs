@@ -17,7 +17,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
     /// the exact product gives. A 32-bit number has only its 3 upper bytes, and all their products are there.
     /// <para><b>The correcting bits</b></para>
     /// A PROM on 5009 (038-00) can add bits 5 to 8 and 33 to 36, for the divide steps that use the inverted P. INFERRED: it gives 0 in an ordinary
-    /// multiply. Bit 5 or 6 is the first bit that is rounded away, so anything else would change a number that is multiplied by 1.0.
+    /// multiply. Bit 5 or 6 is the first bit that is rounded away, so anything else would change a number that is multiplied by 1.0. For the divide
+    /// see <see cref="FloatDivider"/>.
     /// </remarks>
     public static class FloatMultiplier
     {
@@ -62,13 +63,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         // SA and SB: the leading 1 in bit 62 and the 54 bits of the fraction from bit 61 down to 8.
-        private static ulong Mantissa(uint most, uint least)
+        internal static ulong Mantissa(uint most, uint least)
         {
             return (1UL << (FractionBits + 8)) | ((ulong)(most & Float500.Mant) << 40) | ((ulong)least << 8);
         }
 
         // One row is one byte of SA times the bytes of SB that it has multipliers for. The lowest byte of every row has the weight of bits -8 to -1.
-        private static ulong Product(ulong sa, ulong sb, out bool sticky)
+        internal static ulong Product(ulong sa, ulong sb, out bool sticky)
         {
             ulong row1 = ((sa >> 8) & 0xFF) * (sb >> 48);
             ulong row2 = ((sa >> 16) & 0xFF) * (sb >> 40);

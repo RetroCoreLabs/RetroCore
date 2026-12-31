@@ -653,8 +653,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // it said so - 002773B reads 704B too, on the dconv path. Both
                 // are live in the suite.
                 //
-                // Refuse when the last delivery had no least half: the SINGLE divide, which is still made with a host double. Verified
-                // reachable by inverting this condition: both 001107B and 002773B trip it, so the guard sits on a live path.
+                // Refuse when no function has left a result yet.
                 if (!_regs.Fpu.ResultLeastValid)
                 {
                     throw NotBuilt.At("BSEL 704B read the external result LEAST word at CS ", address, ", but the last external delivery produced a ONE-WORD result and has no least half. Carve what the hardware puts on the least half for that function before making this return anything.");

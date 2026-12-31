@@ -60,8 +60,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <c>max + max</c> saturate and report FO, the divide arm guards a zero divisor, and
         /// <c>PairToDouble</c> cannot return an infinity because the ND maximum decodes to
         /// <c>2^255</c>. So this should never fire, and if it does it has found a real path worth
-        /// knowing about - most likely through <c>Sa</c>/<c>Sp</c>, which travel between pipeline
-        /// steps as bare host doubles without being re-encoded.
+        /// knowing about.
         /// </remarks>
         /// <param name="value">
         /// The host value about to be encoded.
@@ -79,8 +78,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 throw new NotImplementedException(
                     $"{where} was handed a NaN. The ND single and double formats have no NaN encoding, "
                     + "and this used to answer NEGATIVE ZERO with underflow set. Find what produced the "
-                    + "NaN - Sa/Sp cross pipeline steps as bare host doubles - and decide what the "
-                    + "hardware does there.");
+                    + "NaN and decide what the hardware does there.");
             }
         }
 
@@ -349,9 +347,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
     /// <summary>
     /// The external ARITH unit (the classic ND-500's float/shift/convert
     /// boards behind the EXACT/EXUNIT/EXFUNC/XRES microword fields) - milestone
-    /// 7. Value-level model per the ND-5000 precedent (survey §1.1): decode ND
-    /// bits to host doubles, do host math, re-encode - never simulate
-    /// align/normalize/round hardware word by word.
+    /// 7. The floating functions do what the boards do, on whole numbers of the machine's own width: see <see cref="FloatAdder"/>,
+    /// <see cref="FloatMultiplier"/>, <see cref="FloatDivider"/>, <see cref="FloatConverter"/> and <see cref="FloatRounder"/>.
     /// </summary>
     /// <remarks>
     /// <para><b>The EXFUNC op inventory</b> comes from Appendix A (F7 halfword
@@ -375,11 +372,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
     /// <para><b>The divide pipeline</b> (F/ = entries 000066B -&gt; 001261-
     /// 001262 -&gt; collect 001105B): EX,ARMULA "FRST FL DIV STEP A*1/B TO SA",
     /// EX,BRMULP "SEC FL DIV STEP B*1/B TO SP", EX,APIMUL "LAST FL. DIV. STEP
-    /// SA*SP(INV)". The hardware seeds 1/B from a reciprocal ROM and refines;
-    /// this model computes the quotient host-exactly at ARMULA, which makes
-    /// every refinement step an identity (Sp = 1.0, INV(Sp) = 2-Sp = 1.0).
-    /// INFERRED value-level equivalence - the differential oracle pins the
-    /// delivered result against the functional CpuND500.</para>
+    /// SA*SP(INV)". The steps are in
+    /// <see cref="FloatDivider"/>.</para>
     /// <para><b>Intermediate widths - CORRECTED 2026-09-28</b></para>
     /// <para>This paragraph used to read: "Intermediate widths (survey §1.1, matching the
     /// functional CPU bit-for-bit): ADD/SUB/COMPARE and DIV use a host FLOAT intermediate
@@ -390,9 +384,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
     /// nothing.</para>
     /// <para>Sums and differences use <see cref="FloatAdder"/> and products <see cref="FloatMultiplier"/>, whole numbers of the machine's own
     /// width, and SA holds such a number. <see cref="FloatConverter"/> does the same for the
-    /// conversions. The next paragraph holds for the divide.</para>
+    /// conversions and <see cref="FloatDivider"/> for the divide. The next paragraph is history.</para>
     /// <para>What the code did then: <c>Sum</c>, <c>Diff</c>, <c>Compare</c> and
-    /// <c>ArMulA</c> all used a plain host <c>double</c>; only <c>ArMulA</c> does now. The narrowing was removed in two
+    /// <c>ArMulA</c> all used a plain host <c>double</c>. The narrowing was removed in two
     /// steps - the FTest work took it out of add/subtract/divide/compare after measuring that
     /// it FLUSHED tiny ND operands (an ND single reaches about 2^-256, an IEEE single stops
     /// near 1.2e-38, so a nonzero operand read as zero), and T4.2 took the last casts out of
@@ -424,13 +418,18 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         public uint SaLeast;
 
-        /// <summary>
-        /// The quotient that the divide steps work on, a host <c>double</c>. A known fault: the machine has rounded numbers in SA and SP here too.
-        /// </summary>
-        private double _quotient;
+        // SA and SP between the divide steps, the 56 bits of FloatDivider. In the machine SA is the same latch as SaMost and SaLeast. No microword takes it
+        // from a divide step to a function that wants a floating number, or the other way.
+        private ulong _a;
+        private ulong _p;
 
-        /// <summary>SP - the divide pipeline's reciprocal-product register.</summary>
-        public double Sp;
+        // The operand latch B. Step 2 has no B of its own: function 33B does not load the latch (WRB, 5009 sheet 3).
+        private uint _bMost;
+        private uint _bLeast;
+
+        // The latches of 5014 sheet 5 that keep the exponent of the quotient, and its sign.
+        private int _exponent;
+        private bool _negative;
 
         /// <summary>Float status: last delivered result was zero (COND,MFZ
         /// vocabulary; ST,SAVF Z source).</summary>
@@ -452,25 +451,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// zero (COND,MDZ - the F/ entry 000066B `COND,MDZ SET` tests it at
         /// 001261B).</summary>
         public bool Dz;
-
-        /// <summary>Sets the delivered result + its float status from a host
-        /// value and the encoder's range flags.</summary>
-        private void Deliver(double value, bool overflow, bool underflow, uint bits)
-        {
-            Result = bits;
-            ResultLeastValid = false;           // this function has no least significant half in the model
-            FZ = value == 0.0 || underflow;     // an underflowed result IS zero
-            FS = value < 0.0;
-            FO = overflow;
-            FU = underflow;
-        }
-
-        /// <summary>Encodes and delivers a host value as a native single.</summary>
-        private void DeliverEncoded(double value)
-        {
-            uint bits = Float500.FromDouble(value, out bool fo, out bool fu);
-            Deliver(value, fo, fu, bits);
-        }
 
         private void Deliver(in FloatResult result)
         {
@@ -556,10 +536,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// + the MV,DTOXBL least latch), the result pair lands in
         /// <see cref="Result"/>/<see cref="ResultLeast"/> for the 001106B/
         /// 001107B collect. Add and subtract go through <see cref="FloatAdder"/> and multiply through <see cref="FloatMultiplier"/>, which have
-        /// the machine's own widths. Divide still uses a host double, which has 53 bits for the 55 of the machine: a known fault.
+        /// the machine's own widths.
         /// </summary>
         /// <param name="fn">
-        /// 0 = add, 1 = subtract, 2 = multiply, 3 = divide.
+        /// 0 = add, 1 = subtract, 2 = multiply.
         /// </param>
         /// <param name="aMost">A-pair most word.</param>
         /// <param name="aLeast">A-pair least word.</param>
@@ -580,19 +560,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 return;
             }
 
-            // fn 3 = DIVIDE (2026-09-04, EX,TORMULA DOUBLE - see TorMulADouble).
-            double a = Float500.PairToDouble(aMost, aLeast);
-            double b = Float500.PairToDouble(bMost, bLeast);
-            Dz = b == 0.0;
-            double value = Dz ? 0.0 : a / b;
-            Float500.PairFromDouble(value, out uint most, out uint least, out bool fo, out bool fu);
-            Result = most;
-            ResultLeast = least;
-            ResultLeastValid = true;
-            FZ = value == 0.0 || fu;
-            FS = value < 0.0;
-            FO = fo;
-            FU = fu;
+            throw new ArgumentOutOfRangeException(nameof(fn));
         }
 
         /// <summary>EX,MULA (fn 32B): A * B to SA.</summary>
@@ -735,121 +703,85 @@ namespace RetroCore.CPU.Microcode.ND500UC
         }
 
         /// <summary>
-        /// EX,ARMULA (fn 26B) "FRST FL DIV STEP A*1/B TO SA": latches the divide-by-zero
-        /// condition and computes the quotient into SA.
+        /// EX,ARMULA (fn 26B), step 1 of a divide: A times the table value for 1/B to SA. It also sets the condition divide by zero.
         /// </summary>
-        /// <remarks>
-        /// With the quotient exact in SA, the BRMULP/APIMUL refinement steps become identities -
-        /// the value-level fold of the reciprocal pipeline (INFERRED; oracle-pinned end result).
-        /// <para><b>The host float intermediates were removed 2026-09-26 (plan item T4.2)</b></para>
-        /// This used to compute the quotient as <c>(float)ToDouble(a) / (float)ToDouble(b)</c>,
-        /// copying the functional Divide's path. That is a DOUBLE ROUNDING: an ND-500 single is a
-        /// 9-bit exponent with a 22-bit stored mantissa plus the hidden bit, so 23 significant
-        /// bits, while IEEE single has 24. The value was rounded to 24 bits here and then rounded
-        /// again to 23 by <c>Float500.FromDouble</c>, and two roundings differ from one by exactly
-        /// one unit in the last place. The cast also could not carry the ND 9-bit exponent range.
-        /// Measured over the golden sweep: matches 32910 -to- 32923, divergences 2014 -to- 2001.
-        /// <para><b>Known regression this carries, accepted deliberately</b></para>
-        /// Four cases get WORSE, all in one family:
-        ///  - <c>ARITHMETIC_div2</c> 27 -to- 24 divergences, better.
-        ///  - <c>ARITHMETIC_div3</c> 58 -to- 44 divergences, better.
-        ///  - <c>FLOAT_MATH_atan</c> 28 -to- 32 divergences, WORSE by four.
-        /// <c>atan</c> moves at all because it divides internally, so an exact quotient changes
-        /// what its closing polynomial rounds. Net is 13 fewer divergences; Ronny took the trade
-        /// on 2026-09-26 with the atan regression logged rather than hidden. It is an open item -
-        /// see T4.2 in the ND500UC plan.
-        /// <para><b>Correction: the test suite DOES see this regression</b></para>
-        /// On 2026-09-26 this comment claimed the suite could not see it, on the grounds that the
-        /// golden gate is only a floor on total matches. That was wrong, and it came from verifying
-        /// with the wrong project. <c>GoldenVectorSweepTests</c> carries a PER-FAMILY diverge pin and
-        /// it caught this exactly - <c>FLOAT_MATH_atan.json expected 28 but was 32</c> - while
-        /// <c>Oracle_FDiv</c> separately failed because the <c>1/3</c> case this change FIXED was still
-        /// on its known-divergence whitelist. Both had to be updated deliberately. So the coverage
-        /// existed all along; only my verification was incomplete.
-        /// <para><b>What this experiment does NOT settle</b></para>
-        /// Whether the real ND-500 FPU rounds once or twice. Neither lane's rounding is carved
-        /// from microcode, and the golden itself comes from the functional lane, which narrows
-        /// through host single in places of its own. So "matches the golden" and "is right" are
-        /// still different targets for this method.
-        /// </remarks>
-        public void ArMulA(uint a, uint b)
+        /// <param name="aMost">
+        /// A, most significant half.
+        /// </param>
+        /// <param name="aLeast">
+        /// A, least significant half; 0 in a SINGLE function.
+        /// </param>
+        /// <param name="bMost">
+        /// B, most significant half.
+        /// </param>
+        /// <param name="bLeast">
+        /// B, least significant half; 0 in a SINGLE function.
+        /// </param>
+        public void ArMulA(uint aMost, uint aLeast, uint bMost, uint bLeast)
         {
-            double db = Float500.ToDouble(b);
-            Dz = db == 0.0;
-            SaveQuotient(Dz ? 0.0 : Float500.ToDouble(a) / db);
-        }
-
-        /// <summary>EX,BRMULP (fn 33B) "SEC FL DIV STEP B*1/B TO SP": with the
-        /// exact reciprocal folded into ARMULA, SP = 1.0 exactly.</summary>
-        public void BrMulP()
-        {
-            Sp = Dz ? 0.0 : 1.0;
-        }
-
-        /// <summary>EX,APMULA (fn 34B): SA * SP to SA (double-divide refinement).</summary>
-        public void ApMulA()
-        {
-            Float500.PairFromDouble(Sp, out uint most, out uint least, out bool _, out bool _);
-            Save(FloatMultiplier.Multiply(SaMost, SaLeast, most, least, false));
-            _quotient = Float500.PairToDouble(SaMost, SaLeast);
-        }
-
-        // A divide step that ends in SA: the number for the next step, and SA as the other functions read it.
-        private void SaveQuotient(double value)
-        {
-            _quotient = value;
-            Float500.PairFromDouble(value, out SaMost, out SaLeast, out bool _, out bool _);
-        }
-
-        /// <summary>EX,PPIMULP (fn 35B) "4. FL DIV STEP SP*SP(INV)": SP :=
-        /// SP * (2 - SP), the Newton reciprocal-refinement step (identity at
-        /// SP = 1.0).</summary>
-        public void PpiMulP()
-        {
-            Sp *= 2.0 - Sp;
-        }
-
-        /// <summary>EX,APIMULA (fn 36B) "THIRD FL DIV STEP SA*SP(INV)": SA :=
-        /// SA * (2 - SP).</summary>
-        public void ApiMulA()
-        {
-            SaveQuotient(_quotient * (2.0 - Sp));
-        }
-
-        /// <summary>EX,APIMUL (fn 37B) "LAST FL. DIV. STEP SA*SP(INV)":
-        /// deliver SA * (2 - SP) to CPU - the divide's collect value.</summary>
-        public void ApiMul()
-        {
-            DeliverEncoded(_quotient * (2.0 - Sp));
+            Dz = (bMost & Float500.Exp) == 0;
+            _bMost = bMost;
+            _bLeast = bLeast;
+            _exponent = FloatDivider.Difference(aMost, bMost);
+            _negative = ((aMost ^ bMost) & Float500.Sign) != 0;
+            _a = FloatDivider.TimesTable(aMost, aLeast, bMost);
         }
 
         /// <summary>
-        /// EX,TORMULA (fn 27B) in its DOUBLE form: the CPU-delivered quotient
-        /// A / B (2026-09-04).
+        /// EX,BRMULP (fn 33B), step 2: B times the table value for 1/B to SP. The result is close to 1.
+        /// </summary>
+        public void BrMulP()
+        {
+            _p = FloatDivider.TimesTable(_bMost, _bLeast, _bMost);
+        }
+
+        /// <summary>
+        /// EX,APIMULA (fn 36B), step 3 of a 64-bit divide: SA times the two's complement of SP to SA.
+        /// </summary>
+        public void ApiMulA()
+        {
+            _a = FloatDivider.Refine(_a, _p);
+        }
+
+        /// <summary>
+        /// EX,PPIMULP (fn 35B), step 4 of a 64-bit divide: SP times its own two's complement to SP.
+        /// </summary>
+        public void PpiMulP()
+        {
+            _p = FloatDivider.Refine(_p, _p);
+        }
+
+        /// <summary>
+        /// EX,APIMUL (fn 37B), the last step: SA times the two's complement of SP to the bus of the CPU.
+        /// </summary>
+        /// <param name="single">
+        /// True for a SINGLE function.
+        /// </param>
+        public void ApiMul(bool single)
+        {
+            Deliver(FloatDivider.Last(_a, _p, _negative, _exponent, single));
+        }
+
+        /// <summary>
+        /// EX,TORMULA (fn 27B) in its DOUBLE form: A times the table value for 1/B, to the bus of the CPU.
         /// </summary>
         /// <remarks>
-        /// <para>Appendix A glosses fn 27B as "A * 1/A TO SA", which reads as a
-        /// one-operand identity. The words say otherwise: all twelve float uses
-        /// in CONT-STORE-10611 are <c>EXUNIT=1</c> (DOUBLE), carry XRES, and
-        /// present TWO DISTINCT registers - 001724B/001725B are
-        /// <c>A,AM#20 B,AM#30 D,AD#32 ... DOUBLE XRES EX,TORMULA</c>, where
-        /// AM#20 is the argument and AM#30 the current guess. A one-operand
-        /// function would have no use for the B select.</para>
-        /// <para>What it must produce is fixed by the caller. 001724B jumps to
-        /// the shared subroutine 001760B, which is
-        /// <c>A,AM#32 B,AM#30 D,AD#30 EX,SUM DOUBLE</c> - the TORMULA result
-        /// (AM#32) plus the guess - and 001761B then subtracts a single
-        /// exponent unit from AM#30, which halves it. That is Newton's
-        /// iteration for a square root, g' = (g + a/g) / 2, so TORMULA is
-        /// a / g: a plain divide of the A operand by the B operand.</para>
-        /// <para>Before this, the dispatch answered <c>false</c> for every
-        /// EXUNIT != 0 case, so all twelve real uses were unhandled and SQRT
-        /// returned guess/4 - the measured 0.75 relative error. The single
-        /// form below is kept for a caller that has never been observed.</para>
+        /// All twelve words are in square roots and the like, which count on a rough quotient: 001724B makes a better guess twice, and 001762B to 001764B
+        /// work out what is left, the argument less the square of the guess, and correct for it.
         /// </remarks>
-        public void TorMulADouble(uint aMost, uint aLeast, uint bMost, uint bLeast)
+        /// <param name="aMost">
+        /// A, most significant half.
+        /// </param>
+        /// <param name="aLeast">
+        /// A, least significant half.
+        /// </param>
+        /// <param name="bMost">
+        /// B, most significant half.
+        /// </param>
+        public void TorMulADouble(uint aMost, uint aLeast, uint bMost)
         {
-            ArithDouble(3, aMost, aLeast, bMost, bLeast);
+            Dz = (bMost & Float500.Exp) == 0;
+            Deliver(FloatDivider.Estimate(aMost, aLeast, bMost, false));
         }
 
         /// <summary>
@@ -952,9 +884,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         /// <remarks>
         /// <para><b>Why this exists</b></para>
-        /// The SINGLE divide is still made with a host <c>double</c>, and what it leaves in the least half is not known. Zero is a real least half, so
-        /// the validity travels beside the value and the readers refuse when it is false, which is
-        /// the refusal boundary the float unit otherwise lacks.
+        /// False until the first result. Every function that is built leaves a least half, and a reader that comes before one is refused.
         /// </remarks>
         public bool ResultLeastValid;
 
@@ -973,33 +903,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public void Uctf(uint b)
         {
             Deliver(FloatConverter.FromInteger(b));
-        }
-
-        /// <summary>EX,ARMULA DOUBLE (001220B `A,AM#20 B,AM#21 ... F,XNOR`):
-        /// first divide step over the 64-bit register PAIRS - the quotient is
-        /// computed host-exactly into SA (the single-precision fold applied to
-        /// the double pipeline; BRMULP/APIMULA/PPIMULP then run as the SAME
-        /// identities on SA/SP - no double twins needed for them).</summary>
-        public void ArMulADouble(uint aMost, uint aLeast, uint bMost, uint bLeast)
-        {
-            double db = Float500.PairToDouble(bMost, bLeast);
-            Dz = db == 0.0;
-            SaveQuotient(Dz ? 0.0 : Float500.PairToDouble(aMost, aLeast) / db);
-        }
-
-        /// <summary>EX,APIMUL DOUBLE (sub 001421B `D,AD#20 ... XRES F,ADIR`):
-        /// deliver SA * (2 - SP) as an ND double pair.</summary>
-        public void ApiMulDouble()
-        {
-            double value = _quotient * (2.0 - Sp);
-            Float500.PairFromDouble(value, out uint most, out uint least, out bool fo, out bool fu);
-            Result = most;
-            ResultLeast = least;
-            ResultLeastValid = true;
-            FZ = value == 0.0 || fu;
-            FS = value < 0.0;
-            FO = fo;
-            FU = fu;
         }
 
         /// <summary>
