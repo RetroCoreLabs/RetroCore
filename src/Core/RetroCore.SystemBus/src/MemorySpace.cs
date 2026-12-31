@@ -220,6 +220,8 @@ namespace RetroCore.SystemBus
             {
                 return UnmappedDefault;
             }
+            IMemoryDevice? device = SlowMapper.OnlyDeviceAt(address, 1);
+            if (device != null) return device.ReadByte(address);
             if (SlowMapper.HasWidthRules && !SlowMapper.AdmitsWidth(address, 1, isWrite: false))
             {
                 ReportWrongWidth(address, 1, isRead: true);
@@ -299,6 +301,12 @@ namespace RetroCore.SystemBus
         {
             if (AdmissionCheck != null && Refused(address, 1, isRead: false))
             {
+                return;
+            }
+            IMemoryDevice? device = SlowMapper.OnlyDeviceAt(address, 1);
+            if (device != null)
+            {
+                device.WriteByte(address, value);
                 return;
             }
             if (SlowMapper.HasWidthRules && !SlowMapper.AdmitsWidth(address, 1, isWrite: true))
@@ -388,6 +396,12 @@ namespace RetroCore.SystemBus
         // access then gets it at once; the checks for refused and unanswered accesses would find nothing.
         private bool HasNoRules => AdmissionCheck == null && !SlowMapper.HasWidthRules;
 
+        // The device that gets a whole access at once because it has the page for itself and nobody wants to see or to
+        // refuse the access; null sends the access the long way. The memory ranges must have been asked before.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private IMemoryDevice? OnlyDeviceAt(uint address, int widthBytes) =>
+            AdmissionCheck == null ? SlowMapper.OnlyDeviceAt(address, widthBytes) : null;
+
         /// <summary>Try the fused 16-bit fast path — both bytes share one fast range. Falls back to two 8-bit reads when the access straddles ranges or hits the slow path.</summary>
         /// <param name="address">Post-MMU physical address of the high byte (big-endian) or low byte (little-endian).</param>
         /// <param name="bigEndian">True to assemble big-endian; false for little.</param>
@@ -424,11 +438,8 @@ namespace RetroCore.SystemBus
                     return bigEndian ? (ushort)((b0 << 8) | b1) : (ushort)((b1 << 8) | b0);
                 }
             }
-            if (HasNoRules && SlowMapper.TryRead16(address, bigEndian, out ushort answer))
-            {
-                return answer;
-            }
-            return ReadSplit16(address, bigEndian, checkWidth);
+            IMemoryDevice? device = OnlyDeviceAt(address, 2);
+            return device != null ? device.Read16(address, bigEndian) : ReadSplit16(address, bigEndian, checkWidth);
         }
 
         // A read that no memory range and no single device answers at once. A method of its own, and so for the three
@@ -436,10 +447,16 @@ namespace RetroCore.SystemBus
         [MethodImpl(MethodImplOptions.NoInlining)]
         private ushort ReadSplit16(uint address, bool bigEndian, bool checkWidth)
         {
+            if (HasNoRules && SlowMapper.TryRead16(address, bigEndian, out ushort answer))
+            {
+                return answer;
+            }
             if (checkWidth && AdmissionCheck != null && Refused(address, 2, isRead: true))
             {
                 return (ushort)(UnmappedDefault * 0x0101);
             }
+            IMemoryDevice? device = SlowMapper.OnlyDeviceAt(address, 2);
+            if (device != null) return device.Read16(address, bigEndian);
             if (checkWidth && ReportedUnmapped(address, 2, isRead: true))
             {
                 return (ushort)(UnmappedDefault * 0x0101);
@@ -503,18 +520,26 @@ namespace RetroCore.SystemBus
                     return;
                 }
             }
-            if (HasNoRules && SlowMapper.TryWrite16(address, value, bigEndian))
-            {
-                return;
-            }
-            WriteSplit16(address, value, bigEndian, checkWidth);
+            IMemoryDevice? device = OnlyDeviceAt(address, 2);
+            if (device != null) device.Write16(address, value, bigEndian);
+            else WriteSplit16(address, value, bigEndian, checkWidth);
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private void WriteSplit16(uint address, ushort value, bool bigEndian, bool checkWidth)
         {
+            if (HasNoRules && SlowMapper.TryWrite16(address, value, bigEndian))
+            {
+                return;
+            }
             if (checkWidth && AdmissionCheck != null && Refused(address, 2, isRead: false))
             {
+                return;
+            }
+            IMemoryDevice? device = SlowMapper.OnlyDeviceAt(address, 2);
+            if (device != null)
+            {
+                device.Write16(address, value, bigEndian);
                 return;
             }
             if (checkWidth && ReportedUnmapped(address, 2, isRead: false))
@@ -565,23 +590,25 @@ namespace RetroCore.SystemBus
                     return bigEndian ? (b0 << 24) | (b1 << 16) | (b2 << 8) | b3 : (b3 << 24) | (b2 << 16) | (b1 << 8) | b0;
                 }
             }
-            if (HasNoRules && (FastRangeCount == 0 || (!HalfInFastRange(address) && !HalfInFastRange(address + 2)))
-                && SlowMapper.TryRead32(address, bigEndian, out uint answer))
-            {
-                return answer;
-            }
-            return ReadSplit32(address, bigEndian);
+            IMemoryDevice? device = OnlyDeviceAt(address, 4);
+            return device != null && HasNoHalfInFastRange(address) ? device.Read32(address, bigEndian) : ReadSplit32(address, bigEndian);
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private uint ReadSplit32(uint address, bool bigEndian)
         {
+            if (HasNoRules && HasNoHalfInFastRange(address) && SlowMapper.TryRead32(address, bigEndian, out uint answer))
+            {
+                return answer;
+            }
             // A 4-byte access that reaches a device is checked as one access of 4 bytes, before
             // it is split into halves (and the halves into bytes). So is an access nothing answers.
             if (AdmissionCheck != null && Refused(address, 4, isRead: true))
             {
                 return UnmappedDefault * 0x0101_0101u;
             }
+            IMemoryDevice? device = SlowMapper.OnlyDeviceAt(address, 4);
+            if (device != null && HasNoHalfInFastRange(address)) return device.Read32(address, bigEndian);
             if (ReportedUnmapped(address, 4, isRead: true))
             {
                 return UnmappedDefault * 0x0101_0101u;
@@ -593,8 +620,7 @@ namespace RetroCore.SystemBus
             }
             // One device answering all four bytes gets the access in one call, unless a half lies
             // in a RAM region (the halves below would read that half from the region).
-            if (!HalfInFastRange(address) && !HalfInFastRange(address + 2)
-                && SlowMapper.TryRead32(address, bigEndian, out uint wide))
+            if (HasNoHalfInFastRange(address) && SlowMapper.TryRead32(address, bigEndian, out uint wide))
             {
                 return wide;
             }
@@ -636,20 +662,27 @@ namespace RetroCore.SystemBus
                     return;
                 }
             }
-            if (HasNoRules && (FastRangeCount == 0 || (!HalfInFastRange(address) && !HalfInFastRange(address + 2)))
-                && SlowMapper.TryWrite32(address, value, bigEndian))
-            {
-                return;
-            }
-            WriteSplit32(address, value, bigEndian);
+            IMemoryDevice? device = OnlyDeviceAt(address, 4);
+            if (device != null && HasNoHalfInFastRange(address)) device.Write32(address, value, bigEndian);
+            else WriteSplit32(address, value, bigEndian);
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private void WriteSplit32(uint address, uint value, bool bigEndian)
         {
+            if (HasNoRules && HasNoHalfInFastRange(address) && SlowMapper.TryWrite32(address, value, bigEndian))
+            {
+                return;
+            }
             // As in Read32: one 4-byte access, checked before it is split.
             if (AdmissionCheck != null && Refused(address, 4, isRead: false))
             {
+                return;
+            }
+            IMemoryDevice? device = SlowMapper.OnlyDeviceAt(address, 4);
+            if (device != null && HasNoHalfInFastRange(address))
+            {
+                device.Write32(address, value, bigEndian);
                 return;
             }
             if (ReportedUnmapped(address, 4, isRead: false))
@@ -662,8 +695,7 @@ namespace RetroCore.SystemBus
                 return;
             }
             // As in Read32.
-            if (!HalfInFastRange(address) && !HalfInFastRange(address + 2)
-                && SlowMapper.TryWrite32(address, value, bigEndian))
+            if (HasNoHalfInFastRange(address) && SlowMapper.TryWrite32(address, value, bigEndian))
             {
                 return;
             }
@@ -741,6 +773,10 @@ namespace RetroCore.SystemBus
             sized(address, Index, widthBytes, isRead);
             return true;
         }
+
+        // Whether a long that no memory range holds whole has no half in one either.
+        private bool HasNoHalfInFastRange(uint address) =>
+            FastRangeCount == 0 || (!HalfInFastRange(address) && !HalfInFastRange(address + 2));
 
         /// <summary>
         /// True when both bytes at <paramref name="address"/> lie in one RAM region: the test
