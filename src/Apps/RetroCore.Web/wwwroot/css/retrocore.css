@@ -246,7 +246,7 @@ html, body {
 .rc-vk-print.word { font-size: 0.6rem; }
 .rc-vk-print.small { font-size: 0.5rem; }
 .rc-vk-print.tiny { font-size: 0.45rem; }
-.rc-vk-print.c { left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.rc-vk-print.c { left: var(--middle, 50%); top: 50%; transform: translate(-50%, -50%); }
 .rc-vk-print.t { left: 50%; top: 2px; transform: translateX(-50%); }
 .rc-vk-print.b { left: 50%; bottom: 2px; transform: translateX(-50%); }
 .rc-vk-print.tl { left: 3px; top: 2px; }
@@ -262,6 +262,67 @@ html, body {
 
 .rc-vk-lamp { position: absolute; width: 6px; height: 6px; border-radius: 50%; box-shadow: inset 0 0 1px #000; }
 .rc-vk-lamp > span { position: absolute; left: 10px; top: -2px; font-size: 0.55rem; line-height: 10px; white-space: nowrap; color: #9aa3b2; }
+
+/* A keyboard whose real look is known: its case, moulded keys and lettering. The fonts and their
+   licences are in the folder fonts. */
+@font-face { font-family: "C64 Keyboard"; src: url("../fonts/C64Keyboard-Regular.ttf"); }
+@font-face { font-family: "Routed Gothic"; src: url("../fonts/routed-gothic.ttf"); }
+@font-face { font-family: "Routed Gothic Wide"; src: url("../fonts/routed-gothic-wide.ttf"); }
+@font-face { font-family: "Jost"; src: url("../fonts/Jost.ttf"); font-weight: 100 900; }
+
+.rc-vkbar.real { --line: calc(var(--key) * 0.21); padding: 0.9rem; border-width: 1px; border-radius: 10px; }
+.rc-vkbar.real .rc-vk-panel { padding: 0.6rem; border-radius: 6px; }
+.real.engraved .rc-vk-key { font-family: "Routed Gothic", sans-serif; }
+.real.wide .rc-vk-key { font-family: "Routed Gothic Wide", sans-serif; }
+.real.geometric .rc-vk-key { font-family: "Jost", sans-serif; }
+.real.commodore .rc-vk-key { font-family: "C64 Keyboard", sans-serif; }
+.real.plainbold .rc-vk-key { font-weight: 700; }
+
+/* The key is its own front and sides, in a dark opening; the top lies on it. */
+.real .rc-vk-key { border: 0; border-radius: 4px; box-shadow: 0 0 0 2.5px #121110; }
+.real .rc-vk-key:hover { filter: brightness(1.12); }
+.real .rc-vk-key.latched { box-shadow: 0 0 0 2.5px #4f8cff, 0 0 8px rgba(79, 140, 255, 0.7); z-index: 1; }
+.real { --edge: 2.5px; }
+/* The front of a moulded key is about a fifth of its height, the sides about a twelfth. */
+.rc-vk-cap { --side: calc(var(--key) * 0.085); --front: calc(var(--key) * 0.2); position: absolute; inset: 1px var(--side) var(--front) var(--side); border-radius: 5px; box-shadow: inset 0 0 0 0.7px rgba(255, 255, 255, 0.18); pointer-events: none; }
+.real.flat .rc-vk-cap { --side: 1px !important; --front: 3px !important; border-radius: 3px; }
+.real .rc-vk-lamp > span { color: inherit; }
+.rc-vk-strip { position: absolute; left: 0; right: 0; border-radius: 2px; }
+
+.real .rc-vk-print { font-size: calc(var(--key) * 0.31); }
+.real .rc-vk-print.word { font-size: calc(var(--key) * 0.215); }
+.real .rc-vk-print.small { font-size: calc(var(--key) * 0.2); }
+.real .rc-vk-print.tiny { font-size: calc(var(--key) * 0.17); }
+/* Words beside the keys are narrow enough to stay clear of the next key's. */
+.real .rc-vk-print.above, .real .rc-vk-print.below { line-height: var(--line); font-size: calc(var(--key) * 0.175); letter-spacing: -0.02em; }
+.real .rc-vk-print.glyph { width: calc(var(--key) * 0.24); height: calc(var(--key) * 0.24); }
+/* The print stands on the top, which is a little above the middle of the key. */
+.real .rc-vk-print.c { top: calc(50% - var(--key) * 0.09); }
+.real.flat .rc-vk-print.c { top: calc(50% - 1px); }
+/* A round top fills the key, so its print stands in the middle of the key. */
+.real .rc-vk-key:has(.rc-vk-top):not(:has(.t)) .rc-vk-print.c { top: 50%; }
+.real .rc-vk-key:has(.front) .rc-vk-print.c { top: 39%; }
+.real .rc-vk-key:has(.t) .rc-vk-print.c { top: 55%; }
+.real.flat .rc-vk-key:has(.t) .rc-vk-print.c { top: calc(64% - 2px); }
+.real .rc-vk-key:has(.t):has(.front) .rc-vk-print.c { top: 48%; }
+.real .rc-vk-print.t { top: 3px; }
+.real.topleft:not(.flat) .rc-vk-print.c:not(.glyph):not(.symbol), .real.topleft:not(.flat) .rc-vk-print.t { left: calc(var(--corner, 0%) + 7px); transform: none; text-align: left; }
+.real.topleft:not(.flat) .rc-vk-print.c:not(.symbol) { top: 3px; }
+.real.topleft:not(.flat) .rc-vk-key:has(.t) .rc-vk-print.c { top: 38%; }
+.real.topleft:not(.flat) .rc-vk-key:has(.t):has(.front) .rc-vk-print.c { top: 32%; }
+.real .rc-vk-print.tl { left: 4px; top: 2px; }
+.real:not(.flat) .rc-vk-print.tl, .real:not(.flat) .rc-vk-print.bl { left: 6px; }
+.real:not(.flat) .rc-vk-print.bl { bottom: calc(var(--key) * 0.24); }
+.real .rc-vk-print.br { bottom: 4px; }
+.real .rc-vk-print.b { bottom: 5px; }
+.real .rc-vk-print.front { left: 50%; bottom: calc(var(--key) * 0.13); transform: translate(-50%, 50%); font-size: calc(var(--key) * 0.14); line-height: 0.95; }
+.geometric .rc-vk-print.front { font-family: system-ui, sans-serif; font-weight: 700; font-size: calc(var(--key) * 0.115); }
+.rc-vkbar .rc-vk-print.front.sign { font-family: "C64 Keyboard", sans-serif; font-weight: 400; font-size: calc(var(--key) * 0.235); }
+.real .rc-vk-print.front.left { left: auto; right: 50%; transform: translate(0, 50%); }
+.real .rc-vk-print.front.right { transform: translate(0, 50%); }
+.rc-vk-print.logo { width: calc(var(--key, 36px) * 0.32); height: calc(var(--key, 36px) * 0.32); }
+/* A zero with a stroke through it. */
+.rc-vk-print.stroke { background: linear-gradient(to bottom right, transparent calc(50% - 0.6px), currentColor calc(50% - 0.6px) calc(50% + 0.6px), transparent calc(50% + 0.6px)) center / 55% 62% no-repeat; }
 
 /* ── About modal ─────────────────────────────────────────────────── */
 .rc-modal-backdrop {

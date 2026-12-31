@@ -124,7 +124,7 @@ Each connection has its own breakpoints, registers, single-step, memory view, an
 
 ## `start-c128cpm.bat` — the wired example
 
-`src\UI\RetroCore.UI.Sdl2\start-c128cpm.bat` launches the C128 CP/M setup with all
+`src\UI\RetroCore.UI.Sdl3\start-c128cpm.bat` launches the C128 CP/M setup with all
 three CPUs debuggable:
 
 - `--dap --dap-cpu z80=4712` on the launch line (8502 → 4711, Z80 → 4712),

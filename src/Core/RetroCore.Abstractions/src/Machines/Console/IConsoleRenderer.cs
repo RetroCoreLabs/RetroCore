@@ -38,7 +38,7 @@ namespace RetroCore.Abstractions.Machines.Console
     /// <para><b>Surface contract.</b> The renderer's <see cref="Surface"/>
     /// is a regular <see cref="IDisplayChip"/> — it advertises capabilities
     /// (width, height, refresh rate), updates a framebuffer, fires
-    /// <c>HasNewFrame</c> on changes. The Sdl2 / Avalonia host doesn't
+    /// <c>HasNewFrame</c> on changes. The Sdl3 / Avalonia host doesn't
     /// know it's looking at a console renderer rather than an emulated
     /// video chip; that's the point.</para>
     /// </remarks>

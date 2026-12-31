@@ -137,5 +137,20 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// see the force gate in <see cref="CpuND500UC.Tick"/>.
         /// </summary>
         public bool JmpmapStalled;
+
+        /// <summary>
+        /// W,XD holds the clock (flip-flop 17F, 5107 sheet 4). No word is run until the start pulse or the master clear.
+        /// </summary>
+        public bool ClockStopped;
+
+        /// <summary>
+        /// The start pulse has let the clock go, and the word with W,XD is to be run.
+        /// </summary>
+        public bool StartPulseSeen;
+
+        /// <summary>
+        /// The time the microprogram has run since the master clear, in nanoseconds: the sum of the lengths of its words.
+        /// </summary>
+        public long Nanoseconds;
     }
 }

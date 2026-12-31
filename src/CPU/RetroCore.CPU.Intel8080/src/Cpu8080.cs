@@ -148,6 +148,43 @@ namespace RetroCore.CPU.Intel8080
         public Cpu8080Disassembler Disassembler => _disasm;
 
         /// <inheritdoc/>
+        public override bool TryGetStackPointer(out uint address)
+        {
+            address = _regs.State.SP;
+            return true;
+        }
+
+        /// <summary>
+        /// Where "step over" stops: the address after the instruction when it calls a subroutine.
+        /// CALL, the conditional calls and RST do.
+        /// </summary>
+        /// <param name="address">
+        /// The address after the call; 0 when there is no call.
+        /// </param>
+        /// <returns>
+        /// True when the next instruction is a call.
+        /// </returns>
+        public override bool TryGetStepOverTarget(out uint address)
+        {
+            uint pc = BreakpointAddress;
+            uint length = CallLength(pc);
+            address = length == 0 ? 0 : (pc + length) & 0xFFFF;
+            return length != 0;
+        }
+
+        // Bytes of the call at pc, 0 when the instruction is not a call.
+        private uint CallLength(uint pc)
+        {
+            byte opcode = ReadByteForDebugger(pc);
+            if (opcode == 0xCD || (opcode & 0xC7) == 0xC4) return 3;    // CALL, Ccc
+            if ((opcode & 0xC7) == 0xC7) return 1;                      // RST n
+            // The unused codes: three more CALLs on the 8080; the 8085 has other instructions there,
+            // and RSTV, which calls when V is set.
+            if (_cpuType == CpuType.Cpu8080) return opcode == 0xDD || opcode == 0xED || opcode == 0xFD ? 3u : 0u;
+            return opcode == 0xCB ? 1u : 0u;
+        }
+
+        /// <inheritdoc/>
         public override DisassemblerBase DebuggerDisassembler => _disasm;
 
         /// <summary>Reports which silicon variant this CPU instance is emulating — set at construction time and immutable.</summary>

@@ -217,6 +217,23 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         /// </summary>
         public bool IsLoop { get; private init; }
 
+        /// <summary>
+        /// The microprogram makes the jump: it starts the prefetch at the new address with PRF,START. JUMPG and the returns, which have the branch
+        /// trap in their trap conditions (13.2 and 13.11). The calls do the same and do not have it (13.7, 13.8).
+        /// </summary>
+        public bool JumpsByMicroprogram { get; private init; }
+
+        /// <summary>
+        /// The PRF,EOP at the end does not clock P. Only BP: the address its trap reports is that of the BP itself.
+        /// </summary>
+        /// <remarks>
+        /// That P has not moved is shown three times. The breakpoint trap comes "before" the instruction (ND-05.009.4, 6.4, class B). The trap routine
+        /// takes P as it is for it (011062B, 011076B). And the ND-500 monitor finds its break point only at the address of the BP.
+        /// INFERRED is that the prefetch is what holds P: for the trap board the word 000451B is the same as 002710B, which sets the
+        /// overflow bit before the same 000266B, and there P has to move. The control memory of the prefetch has not been read.
+        /// </remarks>
+        public bool KeepsProgramCounter { get; private init; }
+
         /// <summary>Where the arguments are. If anywhere, the last of <see cref="Operands"/> and of <see cref="Steps"/> is an argument.</summary>
         public readonly ArgumentPlace Arguments;
 
@@ -425,7 +442,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             Reg(t, 0xFF7C, F, R); Reg(t, 0xFFA8, D, R); Reg(t, 0xFF80, F, R); Reg(t, 0xFFAC, D, R);
             // 13.2 jump general. The microprogram takes the address from the operand and starts the prefetch there (000267B, 002220B). With
             // a descriptor and an index outside the table it goes on after the instruction instead (002222B to 002225B).
-            t[0xB4] = new InstructionFormat(true, W, false, [new OperandFormat(R, W, 1, noAlternative: true)]);
+            t[0xB4] = new InstructionFormat(true, W, false, [new OperandFormat(R, W, 1, noAlternative: true)]) { JumpsByMicroprogram = true };
             // 13.7 to 13.10: calls, stack initialization and entry points. The number of empty steps is the number of prefetch
             // commands before the first operand is used and after the last: 000317B and 002341B, 002343B; 000324B, 002415B; 000326B, 002467B,
             // 002470B, 002471B; and so on. After the number of arguments a call has two. A call never gets there itself, but the
@@ -453,7 +470,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             t[0xC0] = new InstructionFormat(1); t[0xC1] = new InstructionFormat(2); t[0xC2] = new InstructionFormat(4);
 
             // 13.11 returns: RET, RETK, RETD, RETT, IF K RET, RETB and RETBK. They have no operand; the microprogram reads the frame.
-            None(t, 0x80); None(t, 0x81); None(t, 0x82); None(t, 0x83); None(t, 0x9D); None(t, 0xFE1C); None(t, 0xFE1D);
+            Return(t, 0x80); Return(t, 0x81); Return(t, 0x82); Return(t, 0x83); Return(t, 0x9D); Return(t, 0xFE1C); Return(t, 0xFE1D);
 
             // 15.13 and 15.14: heap. The step after the last operand of GETB has none, so that the microprogram can read the heap when the size was
             // a constant or in a register. For the element of FREEB ("s") only the address is used (EA1, 002646B).
@@ -486,7 +503,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
             RegOf(t, 0xFD6C, W, [ResultPlace.CodeRegister], new OperandFormat(Aa, W), new OperandFormat(R, W), new OperandFormat(R, W));
 
             // 16.1 BP, 16.9 to 16.15, 16.19, 16.22 and 16.24: SOLO, TUTTI, the caches, the memory management and the whole tables. No operand.
-            None(t, 0x02); None(t, 0xFE00); None(t, 0xFE01);
+            t[0x02] = new InstructionFormat(true, W, false, []) { KeepsProgramCounter = true };
+            None(t, 0xFE00); None(t, 0xFE01);
             for (int code = 0xFF14; code <= 0xFF1D; code++)
             {
                 None(t, code);
@@ -762,6 +780,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.PrefetchBoard
         private static void None(InstructionFormat[] t, int code)
         {
             t[OperationCode(code)] = new InstructionFormat(true, OperandType.Word, false, []);
+        }
+
+        private static void Return(InstructionFormat[] t, int code)
+        {
+            t[OperationCode(code)] = new InstructionFormat(true, OperandType.Word, false, []) { JumpsByMicroprogram = true };
         }
 
         private static void One(InstructionFormat[] t, int code, OperandType type, OperandAccess access)

@@ -109,7 +109,7 @@ namespace RetroCore.Debugger.Dap.Server.Transport
         {
             private readonly NamedPipeServerStream _pipe;
             private readonly DapServerRequestHandler _handler;
-            private readonly object _sendLock = new object();
+            private readonly DapOutgoingQueue _outgoing;
             private readonly ManualResetEventSlim _closed = new ManualResetEventSlim(false);
             private readonly Thread _pump;
             private volatile bool _running;
@@ -119,6 +119,7 @@ namespace RetroCore.Debugger.Dap.Server.Transport
                 _pipe = pipe;
                 _handler = handler;
                 _running = true;
+                _outgoing = new DapOutgoingQueue(SendNow, "DapNamedPipe.Writer");
                 _pump = new Thread(PumpLoop) { IsBackground = true, Name = "DapNamedPipe.ReadPump" };
                 _pump.Start();
             }
@@ -126,12 +127,14 @@ namespace RetroCore.Debugger.Dap.Server.Transport
             public void Send(DapMessage msg)
             {
                 if (!_running) return;
-                byte[] body = DapMessageParser.Serialize(msg);
-                lock (_sendLock)
-                {
-                    try { ContentLengthWriter.Write(_pipe, body); _pipe.Flush(); }
-                    catch { /* swallow */ }
-                }
+                _outgoing.Add(msg);
+            }
+
+            // On the queue's thread.
+            private void SendNow(DapMessage message)
+            {
+                ContentLengthWriter.Write(_pipe, DapMessageParser.Serialize(message));
+                _pipe.Flush();
             }
 
             public void Write(DapResponse response) => Send(response);
@@ -160,6 +163,7 @@ namespace RetroCore.Debugger.Dap.Server.Transport
             public void Dispose()
             {
                 _running = false;
+                _outgoing.Close();
                 try { if (_pipe.IsConnected) _pipe.Disconnect(); } catch { /* swallow */ }
                 try { _pipe.Dispose(); } catch { /* swallow */ }
                 _closed.Set();

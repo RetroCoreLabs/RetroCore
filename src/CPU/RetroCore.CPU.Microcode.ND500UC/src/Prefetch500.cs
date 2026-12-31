@@ -89,6 +89,24 @@ namespace RetroCore.CPU.Microcode.ND500UC
         private uint _lastDispatchStart = 0xFFFFFFFFu;
         private uint _lastDispatchEnd = 0xFFFFFFFFu;
 
+        // The operation code of the instruction that runs, and whether its PRF,CEOPT or PRF,CEOPF has made it jump. The next instruction
+        // is read before this one has ended, so Opcode may be the next one already.
+        private int _runningOpcode;
+        private bool _jumpTaken;
+
+        /// <summary>
+        /// The last PRF,EOP ended an instruction, so the prefetch clocked P (CLKP) and with it the trace bits (LCK, 5109 sheet 4). It
+        /// is false for the one in the middle of RETT (012020B), where the prefetch is cleared.
+        /// </summary>
+        internal bool InstructionEnded { get; private set; }
+
+        /// <summary>
+        /// The instruction that ended was a jump: BR, bit 51 of the control memory of the prefetch (5104 sheet 5, 7F). That memory has not been
+        /// read out. Which instructions have the bit is in their trap conditions (ND-05.009.4, chapter 13), and "the trap condition
+        /// does not occur if the test in the conditional jump is false and no jump is made" (6.5.2).
+        /// </summary>
+        internal bool EndedWithJump { get; private set; }
+
         // Milestone 14 note: the milestone-12 fault-rollback guard
         // (_restartPending / MarkRestartPending) is RETIRED together with the
         // item-78 PRF,CLEAR P-resync it protected - PRF,CLEAR no longer moves
@@ -119,9 +137,21 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
         /// <summary>Diagnostic snapshot of the re-parse state (tests print it
         /// when the MON route misbehaves).</summary>
-        public string ReparseDiag =>
-            $"pending={_reparsePending} anchor={_reparseAnchor:X} argsStart={_reparseArgsStart:X} " +
-            $"mode={_reparseMode} walk={_walkCursor}/{_walkCount} lastStartDp={LastStartDp:X}";
+        public string ReparseDiag => ReparseNow.Text();
+
+        /// <summary>
+        /// The re-parse state as numbers, for the traces.
+        /// </summary>
+        internal ReparseState ReparseNow => new ReparseState
+        {
+            Pending = _reparsePending,
+            Anchor = _reparseAnchor,
+            ArgumentsStart = _reparseArgsStart,
+            Mode = _reparseMode,
+            WalkCursor = _walkCursor,
+            WalkCount = _walkCount,
+            LastStart = LastStartDp,
+        };
 
         /// <summary>Diagnostic: the DP value of the most recent PRF,START.</summary>
         public uint LastStartDp;
@@ -138,7 +168,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <summary>The most recent anchor retire, kept as O(1) state so the rare
         /// start-on-anchor entries can carry the ordering without the frequent
         /// retires flooding the log.</summary>
-        private string _lastRetire = "none";
+        private ReparseRow _lastRetire;
+
+        // Tick 0 is before the first microword: no retire yet.
+        private string LastRetireText()
+        {
+            return _lastRetire.Tick == 0
+                ? "none"
+                : $"anchor=0x{_lastRetire.Reparse.Anchor:X8} P=0x{_lastRetire.P:X8} walk={_lastRetire.Reparse.WalkCount} "
+                    + $"tick={_lastRetire.Tick} (dispatch seen - no longer retiring)";
+        }
 
         /// <summary>True once PRF,START has decoded an instruction (JMPMAP is
         /// meaningless before that).</summary>
@@ -223,7 +262,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
         // two registers.
         private uint[] _macroTrailR = new uint[256];
         private uint[] _macroTrailW1 = new uint[256];
-        private int _macroTrailCount;
+        private long _macroTrailCount;
+        private int _macroTrailNext;        // where the next row goes: _macroTrailCount modulo the depth
         private bool _macroTrailFrozen;
 
         /// <summary>Freeze the macro trail once an instruction at this P has been
@@ -269,6 +309,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             _macroTrailW1 = new uint[d];
             _macroTrailOp = new ushort[d];
             _macroTrailCount = 0;
+            _macroTrailNext = 0;
             _macroTrailFrozen = false;
         }
 
@@ -295,6 +336,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public System.Collections.Generic.IReadOnlyList<string> UserTrail => _userTrail;
 
         /// <summary>
+        /// The trail of one process is on, that process runs, and there is room. Asked before a text is made.
+        /// </summary>
+        internal bool UserTrailWanted => UserTrailProcess >= 0 && _regs.Am[8] == (uint)UserTrailProcess && _userTrail.Count < 900;
+
+
+        /// <summary>
         /// Appends a note to <see cref="UserTrail"/> when the traced process is
         /// the one currently loaded, so the CPU can interleave P CHANGES with
         /// this trail's decodes. A decode line alone says where the machine
@@ -303,8 +350,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         public void UserNote(string note)
         {
-            if (UserTrailProcess >= 0 && _regs.Am[8] == (uint)UserTrailProcess
-                && _userTrail.Count < 900)
+            if (UserTrailWanted)
             {
                 _userTrail.Add(note);
             }
@@ -353,16 +399,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <returns>The instruction start addresses, oldest first.</returns>
         public uint[] MacroTrail(out uint[] baseRegisters, out ushort[] opcodes, out uint[] recordRegisters, out uint[] w1)
         {
-            int n = _macroTrailCount < _macroTrail.Length ? _macroTrailCount : _macroTrail.Length;
+            int n = (int)Math.Min(_macroTrailCount, _macroTrail.Length);
             uint[] outp = new uint[n];
             baseRegisters = new uint[n];
             opcodes = new ushort[n];
             recordRegisters = new uint[n];
             w1 = new uint[n];
-            int start = _macroTrailCount - n;
+            long start = _macroTrailCount - n;
             for (int i = 0; i < n; i++)
             {
-                int slot = (start + i) % _macroTrail.Length;
+                int slot = (int)((start + i) % _macroTrail.Length);
                 outp[i] = _macroTrail[slot];
                 baseRegisters[i] = _macroTrailB[slot];
                 opcodes[i] = _macroTrailOp[slot];
@@ -726,7 +772,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public void RestoreReparseState(int process)
         {
             int p = process & (MaxProcesses - 1);
-            NotePending($"RestoreReparseState(proc {p})", _procPending[p]);
+            NotePending(p, _procPending[p]);
             _reparsePending = _procPending[p];
             _reparseOwnDispatchDue = _procOwnDispatchDue[p];
             _reparseAnchor = _procAnchor[p];
@@ -841,7 +887,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         // canonical `JMPMAP PRF,EOP` terminator shape.
         private bool _freshStart;
 
-        private readonly System.Collections.Generic.List<string> _reparseLog = new System.Collections.Generic.List<string>();
+        private readonly TraceRing<ReparseRow> _reparseLog = new TraceRing<ReparseRow>(32);
 
         /// <summary>Every entry into the CALL re-parse, with the anchor - a ring,
         /// diagnostic only.</summary>
@@ -873,7 +919,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         // stop guessing and record every transition with its site and tick.
         // A RING keeping the LAST entries - the flag moves constantly during the
         // swapper boot, while the failure is at tick ~4.24M.
-        private readonly System.Collections.Generic.List<string> _pendingTrail = new System.Collections.Generic.List<string>();
+        private readonly TraceRing<PendingRow> _pendingTrail = new TraceRing<PendingRow>(48);
 
         /// <summary>Every change of the CALL re-parse pending flag: site, value, anchor, tick.</summary>
         public System.Collections.Generic.IReadOnlyList<string> PendingTrail => _pendingTrail;
@@ -881,19 +927,22 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <summary>Set by the engine at the first illegal dispatch so the ring stops on the failure.</summary>
         public bool PendingTrailFrozen;
 
-        private void NotePending(string site, bool value)
+        // "process" is the process whose state comes back, or -1 when a CALL has been decoded.
+        private void NotePending(int process, bool value)
         {
             if (PendingTrailFrozen)
             {
                 return;
             }
-            if (_pendingTrail.Count >= 48)
+            _pendingTrail.Next() = new PendingRow
             {
-                _pendingTrail.RemoveAt(0);
-            }
-            _pendingTrail.Add(
-                $"{site}: pending {_reparsePending} -> {value} anchor=0x{_reparseAnchor:X8} "
-                + $"P=0x{_regs.P:X8} tick={_engine.TickCount}");
+                Process = process,
+                Old = _reparsePending,
+                New = value,
+                Anchor = _reparseAnchor,
+                P = _regs.P,
+                Tick = _engine.TickCount,
+            };
         }
 
         /// <summary>
@@ -1192,7 +1241,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     $"START-ON-ANCHOR CS {Convert.ToString(csAddress, 8)}B DP=0x{_regs.Dp:X8} P=0x{_regs.P:X8} "
                     + $"pending={_reparsePending} ownDue={_reparseOwnDispatchDue} anchor=0x{_reparseAnchor:X8} "
                     + $"walk={_walkCount} match={(_reparsePending && _regs.Dp == _reparseAnchor)} tick={_engine.TickCount}"
-                    + $" || lastRetire[{_lastRetire}]");
+                    + $" || lastRetire[{LastRetireText()}]");
             }
 
             // ── D6 double-ENTS gate: once the CALL's target ENTER has pushed its
@@ -1236,13 +1285,19 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     || (_reparseAnchor >= ReparseLogWindowLow && _reparseAnchor <= ReparseLogWindowHigh);
                 if (reparseInWindow)
                 {
-                    if (!reparseWindowed && _reparseLog.Count >= 32)
+                    if (reparseWindowed)
                     {
-                        _reparseLog.RemoveAt(0);
+                        _reparseLog.KeepAll();
                     }
-                    _reparseLog.Add($"RE-PARSE entered at CS {Convert.ToString(csAddress, 8)}B: "
-                        + $"DP=anchor=0x{_reparseAnchor:X8} argsStart=0x{_reparseArgsStart:X8} P was 0x{_regs.P:X8} "
-                        + $"walk={_walkCursor}/{_walkCount} entry={Convert.ToString(_reparseEntry, 8)}B tick={_engine.TickCount}");
+
+                    _reparseLog.Next() = new ReparseRow
+                    {
+                        Address = (ushort)csAddress,
+                        Reparse = ReparseNow,
+                        P = _regs.P,
+                        Entry = _reparseEntry,
+                        Tick = _engine.TickCount,
+                    };
                 }
                 if (DecodeStateIsCrossProcess)
                 {
@@ -1405,6 +1460,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 _lastDispatchStart = InstructionStart;
                 _lastDispatchEnd = ByteEnd;
+                _runningOpcode = Opcode;
+                _jumpTaken = false;
             }
             // Milestone 9: dispatch accounting for the pending MON re-parse
             // anchor. The FIRST JMPMAP after the CALL's decode is the CALL's
@@ -1458,9 +1515,20 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // rule would have fired.
                 if (_reparsePending)
                 {
-                    _lastRetire = $"anchor=0x{_reparseAnchor:X8} P=0x{_regs.P:X8} walk={_walkCount} tick={_engine.TickCount} (dispatch seen - no longer retiring)";
+                    _lastRetire = new ReparseRow { Reparse = ReparseNow, P = _regs.P, Tick = _engine.TickCount };
                 }
             }
+        }
+
+        // The instruction that runs has ended, and the next one is at "next".
+        private void EndInstruction(uint next)
+        {
+            CountCompleted();
+            PrefetchBoard.InstructionFormat format = PrefetchBoard.InstructionFormat.Find(PrefetchBoard.InstructionFormat.OperationCode(_runningOpcode));
+
+            // JUMPG with an index outside its descriptor, and IF K RET without K, go on after the instruction.
+            EndedWithJump = _jumpTaken || format.JumpsAlone || (format.JumpsByMicroprogram && next != _lastDispatchEnd);
+            InstructionEnded = true;
         }
 
         /// <summary>
@@ -1488,6 +1556,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         public void EndOfOperation(int csAddress, bool spareBit = false)
         {
+            InstructionEnded = false;
             // ── Milestone 18: PRF,EOP on a CLEARED prefetch is a counted
             // no-op. The RETT tail carries a bare `AD,PC NEXT PRF,EOP` at
             // 012020B BETWEEN its PRF,CLEAR (012012B) and the resume's
@@ -1543,7 +1612,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 _freshStart = false;
                 _branchArmed = false;
-                CountCompleted();
+                EndInstruction(_lastDispatchEnd);
                 Decode(_lastDispatchEnd, csAddress);
                 return;
             }
@@ -1552,7 +1621,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 TakeStarted(clock: true, csAddress);
                 _freshStart = false;
                 _branchArmed = false;
-                CountCompleted();
+                EndInstruction(InstructionStart);
                 return;
             }
             if (Board.JumpWanted)
@@ -1568,8 +1637,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
             uint next = _branchArmed && _branchTake ? _branchTarget : FallThrough;
             _branchArmed = false;
-            CountCompleted();
-            Decode(next, csAddress);
+            bool keepsP = PrefetchBoard.InstructionFormat.Find(PrefetchBoard.InstructionFormat.OperationCode(_runningOpcode)).KeepsProgramCounter;
+            EndInstruction(next);
+            Decode(next, csAddress, keepsP: keepsP);
         }
 
         /// <summary>
@@ -1943,8 +2013,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
             if (!_hasInline)
             {
-                throw new NotImplementedException(
-                    $"A,XD,DISP at CS {Convert.ToString(csAddress, 8)}B: opcode {Convert.ToString(Opcode, 8)}B has no inline address part");
+                throw NotBuilt.Code("A,XD,DISP at CS ", csAddress, ": opcode ", Opcode, " has no inline address part");
             }
             return _inlineValue;
         }
@@ -1962,6 +2031,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public void ConditionalEndOfOperation(bool conditionValue, bool branchIfTrue, int csAddress)
         {
             RequireInstruction(csAddress);
+
+            // In an entry point these commands choose the arguments of the call, and there is no jump.
+            _jumpTaken = conditionValue == branchIfTrue
+                && PrefetchBoard.InstructionFormat.Find(PrefetchBoard.InstructionFormat.OperationCode(_runningOpcode)).DisplacementBytes != 0;
             if (Board.Active)
             {
                 Board.EndWithBranch(conditionValue == branchIfTrue);
@@ -1993,7 +2066,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
         /// <summary>
         /// The clock of P in a word with PRF,EOP that a trap has stopped. The trap stops the results of the word, but P stops only for a trap that can
-        /// be switched off and for a data fault on a write (PCINH, gate 12G, 5109 sheet 5). For the others P moves on, if the prefetch
+        /// be switched off, for a data fault on a write (PCINH, gate 12G, 5109 sheet 5), and for the conditions that stop the prefetch at once
+        /// (<see cref="TrapBoard"/>). For the others P moves on, if the prefetch
         /// has the next instruction, and the trap routine finds this one in saved P (011047B, 011072B).
         /// </summary>
         /// <param name="holdSavedP">Bit 142 of the stopped word.</param>
@@ -2035,8 +2109,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
 
             if (RegisterNumber == 0)
             {
-                throw new NotImplementedException(
-                    $"ORA at CS {Convert.ToString(csAddress, 8)}B: opcode {Convert.ToString(Opcode, 8)}B has no register field");
+                throw NotBuilt.Code("ORA at CS ", csAddress, ": opcode ", Opcode, " has no register field");
             }
             if (OrTyp == 1)
             {
@@ -2086,8 +2159,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 if (RegisterNumber == 0)
                 {
-                    throw new NotImplementedException(
-                        $"ORB store-shape at CS {Convert.ToString(csAddress, 8)}B: opcode {Convert.ToString(Opcode, 8)}B has no register field");
+                    throw NotBuilt.Code("ORB store-shape at CS ", csAddress, ": opcode ", Opcode, " has no register field");
                 }
                 if (OrTyp == 1)
                 {
@@ -2126,8 +2198,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             int idx = _orbCursor < _opCount ? _orbCursor : _opCount - 1;
             if (idx < 0)
             {
-                throw new NotImplementedException(
-                    $"ORB at CS {Convert.ToString(csAddress, 8)}B: opcode {Convert.ToString(Opcode, 8)}B decoded no B operand");
+                throw NotBuilt.Code("ORB at CS ", csAddress, ": opcode ", Opcode, " decoded no B operand");
             }
             if (_doubleXbl)
             {
@@ -2204,8 +2275,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         _regs.XblLatch = xop.ConstantLeast;
                         break;
                     default:
-                        throw new NotImplementedException(
-                            $"ORB at CS {Convert.ToString(csAddress, 8)}B: opcode {Convert.ToString(Opcode, 8)}B decoded no B operand");
+                        throw NotBuilt.Code("ORB at CS ", csAddress, ": opcode ", Opcode, " decoded no B operand");
                 }
                 _orbCursor = idx + 1;
                 for (int n = idx + 1; n < _opCount; n++)
@@ -2321,8 +2391,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         }
                         return dopLeast;                    // LEAST (CDF-converted when narrow)
                     default:
-                        throw new NotImplementedException(
-                            $"ORB at CS {Convert.ToString(csAddress, 8)}B: opcode {Convert.ToString(Opcode, 8)}B decoded no B operand");
+                        throw NotBuilt.Code("ORB at CS ", csAddress, ": opcode ", Opcode, " decoded no B operand");
                 }
             }
             _orbCursor = idx + 1;
@@ -2370,9 +2439,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     {
                         // An 8-byte :D constant on a non-D row is Table 13's
                         // IOS (illegal operand specifier) trap - not modeled.
-                        throw new NotImplementedException(
-                            $"ORB at CS {Convert.ToString(csAddress, 8)}B: :D constant on a non-double row "
-                            + "(Table 13 IOS trap not modeled)");
+                        throw NotBuilt.At("ORB at CS ", csAddress, ": :D constant on a non-double row (Table 13 IOS trap not modeled)");
                     }
                     if (op.Typ == 1 && op.ConstWidth < 4)
                     {
@@ -2396,8 +2463,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 {
                     if (Memory == null)
                     {
-                        throw new NotImplementedException(
-                            $"ORB memory operand at CS {Convert.ToString(csAddress, 8)}B: no IMicroMemory attached");
+                        throw NotBuilt.At("ORB memory operand at CS ", csAddress, ": no IMicroMemory attached");
                     }
                     // Access width from the operand's DECODE type (W/F = 4 bytes,
                     // HW = 2, BY = 1) - the row's OR type everywhere except the
@@ -2492,8 +2558,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     return v;
                 }
                 default:
-                    throw new NotImplementedException(
-                        $"ORB at CS {Convert.ToString(csAddress, 8)}B: opcode {Convert.ToString(Opcode, 8)}B decoded no B operand");
+                    throw NotBuilt.Code("ORB at CS ", csAddress, ": opcode ", Opcode, " decoded no B operand");
             }
         }
 
@@ -2691,8 +2756,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
             if (RegisterNumber == 0)
             {
-                throw new NotImplementedException(
-                    $"ORD at CS {Convert.ToString(csAddress, 8)}B: opcode {Convert.ToString(Opcode, 8)}B has no register field");
+                throw NotBuilt.Code("ORD at CS ", csAddress, ": opcode ", Opcode, " has no register field");
             }
             if (floatDest)
             {
@@ -2752,8 +2816,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
             if (RegisterNumber == 0)
             {
-                throw new NotImplementedException(
-                    $"ORD least at CS {Convert.ToString(csAddress, 8)}B: opcode {Convert.ToString(Opcode, 8)}B has no register field");
+                throw NotBuilt.Code("ORD least at CS ", csAddress, ": opcode ", Opcode, " has no register field");
             }
             _regs.Al[RegisterNumber - 1] = least;
         }
@@ -2791,8 +2854,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             }
             if (RegisterNumber == 0)
             {
-                throw new NotImplementedException(
-                    $"ORD pair at CS {Convert.ToString(csAddress, 8)}B: opcode {Convert.ToString(Opcode, 8)}B has no register field");
+                throw NotBuilt.Code("ORD pair at CS ", csAddress, ": opcode ", Opcode, " has no register field");
             }
             _regs.Am[RegisterNumber - 1] = most; RegisterWriteTrace?.Invoke($"Am[{RegisterNumber - 1}]:={most:X8} at {Convert.ToString(csAddress, 8)}B (pair regfield)");
             _regs.Al[RegisterNumber - 1] = least;
@@ -2817,8 +2879,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             RequireInstruction(csAddress);
             if (RegisterNumber == 0)
             {
-                throw new NotImplementedException(
-                    $"ORA pair at CS {Convert.ToString(csAddress, 8)}B: opcode {Convert.ToString(Opcode, 8)}B has no register field");
+                throw NotBuilt.Code("ORA pair at CS ", csAddress, ": opcode ", Opcode, " has no register field");
             }
             most = _regs.Am[RegisterNumber - 1];
             least = _regs.Al[RegisterNumber - 1];
@@ -2830,12 +2891,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// shape declares. Sets P to the instruction start (the ND-500 P register
         /// addresses the CURRENT instruction).
         /// </summary>
-        private void Decode(uint address, int csAddress, bool start = false)
+        private void Decode(uint address, int csAddress, bool start = false, bool keepsP = false)
         {
             if (Memory == null)
             {
-                throw new NotImplementedException(
-                    $"Prefetch at CS {Convert.ToString(csAddress, 8)}B: no IMicroMemory attached (program memory required)");
+                throw NotBuilt.At("Prefetch at CS ", csAddress, ": no IMicroMemory attached (program memory required)");
             }
 
             // Keep the address of the instruction that handed control here BEFORE
@@ -2849,11 +2909,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 || (address >= MacroTrailWindowLow && address <= MacroTrailWindowHigh);
             if (!_macroTrailFrozen && inWindow)
             {
-                _macroTrail[_macroTrailCount % _macroTrail.Length] = address;
-                _macroTrailB[_macroTrailCount % _macroTrail.Length] = _regs.B;
-                _macroTrailR[_macroTrailCount % _macroTrail.Length] = _regs.R;
-                _macroTrailW1[_macroTrailCount % _macroTrail.Length] = _regs.X[0];
-                _macroTrailOp[_macroTrailCount % _macroTrail.Length] = 0;     // filled in at the map lookup below
+                int place = _macroTrailNext;
+                _macroTrailNext = place + 1 == _macroTrail.Length ? 0 : place + 1;
+                _macroTrail[place] = address;
+                _macroTrailB[place] = _regs.B;
+                _macroTrailR[place] = _regs.R;
+                _macroTrailW1[place] = _regs.X[0];
+                _macroTrailOp[place] = 0;     // filled in at the map lookup below
                 _macroTrailCount++;
             }
             // AM#10 (Am[8]) is the process the context tables have LOADED -
@@ -2867,7 +2929,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 _regs.StartProgramCounter(address);
             }
-            else
+            else if (!keepsP)
             {
                 _regs.ClockProgramCounter(address);
             }
@@ -2928,7 +2990,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 return;
             }
 
-            MapRow row = DispatchMap500.Lookup(opcode);
+            ref readonly MapRow row = ref DispatchMap500.Lookup(opcode);
             // The trail entry for this decode was appended above, before the
             // opcode bytes were read; fill its opcode in now (2026-09-02) - but
             // ONLY if it was actually recorded (in window, not already frozen).
@@ -2938,7 +3000,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     || (address >= MacroTrailWindowLow && address <= MacroTrailWindowHigh));
             if (wasRecorded)
             {
-                _macroTrailOp[(_macroTrailCount - 1 + _macroTrail.Length) % _macroTrail.Length] = (ushort)opcode;
+                _macroTrailOp[(_macroTrailNext == 0 ? _macroTrail.Length : _macroTrailNext) - 1] = (ushort)opcode;
             }
             // Freeze on a PC anchor, or on a VALUE anchor (W1 == target). The value
             // check reads _regs.X[0] as it stands at this decode - the same W1 the
@@ -3008,7 +3070,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             if (_operandsWait)
             {
                 _operandsWait = false;
-                DecodeOnAUnit(DispatchMap500.Lookup(Opcode), _operandsAt, csAddress);
+                DecodeOnAUnit(in DispatchMap500.Lookup(Opcode), _operandsAt, csAddress);
             }
         }
 
@@ -3047,6 +3109,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 return;
             }
 
+            _engine.Trap.ProgramBytesUsed(InstructionStart);
             if (_decodeFault)
             {
                 AbortDecode(at);
@@ -3293,7 +3356,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                         // 012337B both load it back into DP for the re-parse
                         // PRF,START. Also record the MAP OUTPUT - the restart
                         // re-dispatches it (see Start).
-                        NotePending("CallArgs-decode", true);
+                        NotePending(-1, true);
                         _reparsePending = true;
                         _reparseCallB = _regs.B;   // D6: frame not yet pushed
                         _reparseOwnDispatchDue = true;      // the CALL's own JMPMAP comes first
@@ -3464,8 +3527,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 {
                     if (Memory == null)
                     {
-                        throw new NotImplementedException(
-                            $"ORMEM request at CS {Convert.ToString(csAddress, 8)}B: no IMicroMemory attached");
+                        throw NotBuilt.At("ORMEM request at CS ", csAddress, ": no IMicroMemory attached");
                     }
                     int width = ElementSize(typ);
                     if (write)
@@ -3703,15 +3765,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 case BOperandKind.Register:
                     if (_doublePair)
                     {
-                        throw new NotImplementedException(
-                            $"D-typed REGISTER destination at CS {Convert.ToString(csAddress, 8)}B: the most/least pair "
-                            + "register write is not modeled (no executed path needs it - see ExecuteDestOperandWrite remarks)");
+                        throw NotBuilt.At("D-typed REGISTER destination at CS ", csAddress, ": the most/least pair register write is not modeled (no executed path needs it - see ExecuteDestOperandWrite remarks)");
                     }
                     return;             // ORD already delivered
                 default:
-                    throw new NotImplementedException(
-                        $"Dest-operand write at CS {Convert.ToString(csAddress, 8)}B: opcode {Convert.ToString(Opcode, 8)}B has a "
-                        + "CONSTANT/missing destination operand (illegal store destination - trap path not modeled)");
+                    throw NotBuilt.Code("Dest-operand write at CS ", csAddress, ": opcode ", Opcode, " has a CONSTANT/missing destination operand (illegal store destination - trap path not modeled)");
             }
         }
 
@@ -3740,6 +3798,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         {
             op = default;
             op.Typ = (byte)typ;         // decode type - drives the ORB access width (see DecodedOperand.Typ)
+            _engine.Trap.ProgramBytesUsed(at);
             int code = (int)ReadInstr(at, 1);
             at++;
             if (_decodeFault)
@@ -3769,8 +3828,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 if (op.Alt)
                 {
                     // A second ALT on the same operand is illegal (§8.14).
-                    throw new NotImplementedException(
-                        $"Doubled ALT operand prefix (0310B) on opcode {Convert.ToString(Opcode, 8)}B at CS {Convert.ToString(csAddress, 8)}B: ND-05.009.4 §8.14 forbids it (IOS trap - not modeled)");
+                    throw NotBuilt.Code("Doubled ALT operand prefix (0310B) on opcode ", Opcode, " at CS ", csAddress, ": ND-05.009.4 §8.14 forbids it (IOS trap - not modeled)");
                 }
                 op.Alt = true;
                 code = (int)ReadInstr(at, 1);
@@ -4235,8 +4293,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         {
             if (!HasInstruction)
             {
-                throw new NotImplementedException(
-                    $"Prefetch used at CS {Convert.ToString(csAddress, 8)}B before PRF,START decoded an instruction");
+                throw NotBuilt.At("Prefetch used at CS ", csAddress, " before PRF,START decoded an instruction");
             }
         }
     }

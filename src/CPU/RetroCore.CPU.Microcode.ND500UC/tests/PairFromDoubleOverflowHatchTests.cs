@@ -10,20 +10,11 @@ using NUnit.Framework;
 namespace RetroCore.CPU.Microcode.ND500UC.Tests
 {
     /// <summary>
-    /// Establishes, by measurement, what the <c>eField == 512 &amp;&amp; mant54 == 0</c>
-    /// overflow-suppression hatch in <c>Float500.PairFromDouble</c> actually covers.
+    /// The largest number and an overflow stay apart when a number goes through a host double, as in the tests.
     /// </summary>
     /// <remarks>
-    /// <para>The hatch returns maximum magnitude WITHOUT setting <c>overflow</c>, on the stated
-    /// ground that this value signature "can only mean" the largest ND double rounded up a binade
-    /// inside our 53-bit host intermediate. These tests check whether that "can only" holds.</para>
-    /// <para>It does not hold, and <c>GenuineOverflow_TwoToThe254_PlusItself_LandsOnTheHatchSignature</c>
-    /// FAILS ON PURPOSE to say so - see <b>ND5000UC BUGS.md B36</b>. Global RULE #0c allows only two
-    /// outcomes for a real defect: fixed at the root, or named in BUGS.md and left failing. The root
-    /// fix is in the DECODE, which rounds the ND maximum up to a value the machine cannot represent;
-    /// that change moves the golden gates, so it is not one to make unilaterally.</para>
-    /// <para>The other tests print their measurements and pass. They exist so the finding rests on
-    /// measurement rather than on arithmetic done in a comment.</para>
+    /// <para>The encoder used to take 2^255 for the largest number, because the decoder rounded the largest number up to 2^255. The decoder cuts the
+    /// bits that do not fit now, so 2^255 is always an overflow. The arithmetic unit itself does not go through a host double (<c>FloatAdderTests</c>).</para>
     /// </remarks>
     [TestFixture]
     public sealed class PairFromDoubleOverflowHatchTests
@@ -48,10 +39,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
-        /// The ND maximum really does decode to exactly 2^255 - the artefact the hatch exists for.
+        /// The largest number is decoded to a double below 2^255.
         /// </summary>
         [Test]
-        public void NdMaximum_DecodesToExactlyTwoToThe255_WhichIsOutsideTheNdRange()
+        public void NdMaximum_DecodesToLessThanTwoToThe255()
         {
             // Maximum: exponent field 511, every one of the 54 mantissa bits set.
             uint most = Float500.Exp | Float500.Mant;
@@ -64,9 +55,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             TestContext.Out.WriteLine($"DIAG: 2^255            = {twoTo255:E17}");
             TestContext.Out.WriteLine($"DIAG: equal = {decoded == twoTo255}");
 
-            Assert.That(decoded, Is.EqualTo(twoTo255),
-                "the 54th mantissa bit is lost in a 53-bit host double, so the largest ND value "
-                + "rounds UP to a value the machine cannot represent - this is the artefact");
+            Assert.That(decoded, Is.EqualTo(System.Math.BitDecrement(twoTo255)));
         }
 
         /// <summary>
@@ -104,26 +93,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             Assert.That(sumMost, Is.EqualTo(Float500.Exp | Float500.Mant),
                 "either way the value saturates to maximum magnitude");
 
-            // ── THIS ASSERTION FAILS TODAY, ON PURPOSE. ND5000UC BUGS.md B36. ──
-            // Measured 2026-09-28: overflow comes back FALSE. Both operands are representable ND
-            // doubles, their exact sum is 2^255, and the ND maximum is (1 - 2^-54) * 2^255, so a
-            // machine performing this add overflows. The hatch suppresses it because the sum lands
-            // on the same value signature as the decode artefact, and at the encoder the two are
-            // genuinely indistinguishable - the comment there admits provenance is not knowable.
-            //
-            // Consequence: COND,MFO never branches and the sticky S1 FO bit never sets for this
-            // class of overflow.
-            //
-            // It is RED rather than quietly passing because global RULE #0c allows exactly two
-            // outcomes - fixed at the root, or named in BUGS.md and left failing. The root fix is
-            // in the DECODE, which rounds the ND maximum UP to a value the machine cannot
-            // represent; making it round toward zero instead would remove the need for the hatch
-            // entirely. That changes how every ND double with more than 53 mantissa bits decodes
-            // and moves the golden gates, so it is Ronny's call, not mine.
             Assert.That(overflow, Is.True,
-                "2^254 + 2^254 exceeds the ND maximum and must report overflow; the hatch in "
-                + "PairFromDouble suppresses it. See ND5000UC BUGS.md B36 - red on purpose until "
-                + "the decode is fixed.");
+                "2^254 + 2^254 is larger than the largest number");
         }
 
         /// <summary>

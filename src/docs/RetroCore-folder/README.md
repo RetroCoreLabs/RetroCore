@@ -21,7 +21,7 @@ package.
 | `RetroCore.Abstractions` | [repo](https://github.com/RetroCoreLabs/RetroCore.Abstractions) | [docs](https://retrocorelabs.github.io/RetroCore.Abstractions/) |
 | `RetroCore.Common` | [repo](https://github.com/RetroCoreLabs/RetroCore.Common) | [docs](https://retrocorelabs.github.io/RetroCore.Common/) |
 | `RetroCore.SystemBus` | [repo](https://github.com/RetroCoreLabs/RetroCore.SystemBus) | [docs](https://retrocorelabs.github.io/RetroCore.SystemBus/) |
-| `RetroCore.Sdl2` | [repo](https://github.com/RetroCoreLabs/RetroCore.Sdl2) | [docs](https://retrocorelabs.github.io/RetroCore.Sdl2/) |
+| `RetroCore.Sdl3` | [repo](https://github.com/RetroCoreLabs/RetroCore.Sdl3) | [docs](https://retrocorelabs.github.io/RetroCore.Sdl3/) |
 
 ## CPU cores
 
@@ -86,7 +86,7 @@ Reusable command-line and TUI infrastructure for emulator hosts.
 | `RetroCore.Commands` | Discovery + dispatch | [repo](https://github.com/RetroCoreLabs/RetroCore.Commands) | [docs](https://retrocorelabs.github.io/RetroCore.Commands/) |
 | `RetroCore.Hosting.Machines` | Tier-1 host runtime | [repo](https://github.com/RetroCoreLabs/RetroCore.Hosting.Machines) | [docs](https://retrocorelabs.github.io/RetroCore.Hosting.Machines/) |
 | `RetroCore.Hosting.Abstractions` | Host interfaces (zero-dep) | [repo](https://github.com/RetroCoreLabs/RetroCore.Hosting.Abstractions) | [docs](https://retrocorelabs.github.io/RetroCore.Hosting.Abstractions/) |
-| `RetroCore.UI.Sdl2` | SDL2-backed graphics host | [repo](https://github.com/RetroCoreLabs/RetroCore.UI.Sdl2) | [docs](https://retrocorelabs.github.io/RetroCore.UI.Sdl2/) |
+| `RetroCore.UI.Sdl3` | SDL3-backed graphics host | [repo](https://github.com/RetroCoreLabs/RetroCore.UI.Sdl3) | [docs](https://retrocorelabs.github.io/RetroCore.UI.Sdl3/) |
 | `RetroCore.UI.TextOverlay` | F12 CLI overlay over a running machine | [repo](https://github.com/RetroCoreLabs/RetroCore.UI.TextOverlay) | [docs](https://retrocorelabs.github.io/RetroCore.UI.TextOverlay/) |
 | `RetroCore.Commands.Scripting` | Scripting / batch command execution | [repo](https://github.com/RetroCoreLabs/RetroCore.Commands.Scripting) | [docs](https://retrocorelabs.github.io/RetroCore.Commands.Scripting/) |
 
@@ -105,7 +105,7 @@ foundation packages it needs.
 
 ```bash
 dotnet add package RetroCore.Machines.Dragon
-dotnet add package RetroCore.UI.Sdl2   # for an SDL2 windowed host
+dotnet add package RetroCore.UI.Sdl3   # for an SDL3 windowed host
 ```
 
 ```csharp

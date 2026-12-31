@@ -12,6 +12,8 @@
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />
     <None Include="..\LICENSE" Pack="true" PackagePath="\" />
+    <!-- Also in the DLL: a program shipped as one file has nothing beside it. -->
+    <EmbeddedResource Include="..\LICENSE" LogicalName="RetroCore.Common.SoftFloat.THIRD-PARTY-NOTICES.txt" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="RetroCore.Common.SoftFloat.Tests" />

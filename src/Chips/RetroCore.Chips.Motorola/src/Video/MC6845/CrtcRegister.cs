@@ -1,8 +1,13 @@
 //
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND BSD-3-Clause
 // Copyright (c) 1985-2026 Ronny Hansen
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
+//
+// The tables of what each variant can do are from MAME:
+//   https://github.com/mamedev/mame/blob/master/src/devices/video/mc6845.cpp
+//   license:BSD-3-Clause, copyright-holders:Wilbert Pol, Nigel Barnes
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
 //
 
 using System.ComponentModel;

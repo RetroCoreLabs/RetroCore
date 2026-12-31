@@ -201,7 +201,7 @@ namespace RetroCore.Machines.Tiki100
         /// <summary>Hard-disk controller (WD1010, block device) — host mounts drives via <see cref="MountHardDiskFile"/>.</summary>
         public WD1010HDC HardDisk => _hdc;
 
-        /// <summary>The sound mixer — host (SDL2 runner) calls <see cref="SoundMixer.Render"/> in its audio callback to pull mixed stereo output.</summary>
+        /// <summary>The sound mixer — host (SDL3 runner) calls <see cref="SoundMixer.Render"/> in its audio callback to pull mixed stereo output.</summary>
         public SoundMixer Mixer => _soundMixer;
 
         /// <inheritdoc/>

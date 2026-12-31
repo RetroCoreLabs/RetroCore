@@ -42,7 +42,7 @@ These all use `CliIntegrationBootstrap` + `IMachineCatalogue` +
 
 | Host | Project path | Surface |
 |---|---|---|
-| **retrocore-cli** | `src\Apps\RetroCore.Cli\Program.cs` | SDL2 graphics window + F12 CLI overlay |
+| **retrocore-cli** | `src\Apps\RetroCore.Cli\Program.cs` | SDL3 graphics window + F12 CLI overlay |
 | **ConsoleCliDemo** | `src\Apps\ConsoleCliDemo\Program.cs` | Pure text REPL, no graphics |
 | **MachineRunner** | `src\Apps\MachineRunner\Program.cs` | Generic runner; positional id-or-dll, optional REPL with `--cli` |
 | **DapMachineHost** | `src\Apps\DapMachineHost\Program.cs` | Headless + DAP server, REPL |
@@ -174,7 +174,7 @@ above and exposes per-machine shortcut targets.
 
 | Target | Wraps |
 |---|---|
-| `sdl2` | `retrocore-cli` |
+| `sdl3` | `retrocore-cli` |
 | `console` | `ConsoleCliDemo` |
 | `runner` | `MachineRunner` |
 | `dap-host` | `DapMachineHost` |
@@ -187,7 +187,7 @@ list — `<id>` is the catalogue Id from §7):
 
 | Target | Effect |
 |---|---|
-| `sdl2-<id>` | `retrocore-cli --machine <id>` |
+| `sdl3-<id>` | `retrocore-cli --machine <id>` |
 | `runner-<id>` | `MachineRunner <id>` |
 | `dap-<id>` | `DapMachineHost --machine <id> --dap` |
 | `graphics-<id>` | builds the machine package, then `GraphicsMachineRunner --dll <package-dll> --machine <id>` |
@@ -199,7 +199,7 @@ the static Id list, one per line).
 ### Examples
 
 ```
-make sdl2-applei
+make sdl3-applei
 make runner-dragon32 ARGS="--cli"
 make dap-macIIci ARGS="--wait"
 make graphics-sun3

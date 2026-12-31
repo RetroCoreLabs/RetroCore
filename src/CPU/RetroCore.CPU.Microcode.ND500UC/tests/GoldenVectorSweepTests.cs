@@ -53,19 +53,27 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
     {
         // The real boot/dispatch anchors (same values as OracleRunner - kept
         // locally because the sweep drives its own shared-CPU lifecycle).
-        private const int IdleLow = 0x120C;             // 011014B
-        private const int IdleHigh = 0x1211;            // 011021B
+        internal const int IdleLow = 0x120C;             // 011014B
+        internal const int IdleHigh = 0x1211;            // 011021B
         private const int DispatchEntry = 0x12FF;       // 011377B
 
-        private const int MemBytes = 512 * 1024;        // corpus max ram addr 0x50003
-        private const int NoopTerminatorRun = 8;        // 0x03 bytes after the code (boundary decode)
+        internal const int MemBytes = 512 * 1024;        // corpus max ram addr 0x50003
+        internal const int NoopTerminatorRun = 8;        // 0x03 bytes after the code (boundary decode)
         // 96 was too few for the longest string moves, and the guard's message
         // asserted a cause it had never checked ("unmapped opcode spins at
         // 453B"). A genuine illegal spin is DETECTABLE - the microprogram parks
         // ON the illegal entry - so bail immediately on that and give everything
         // else room to finish. 2026-09-04.
-        private const int GuardTicksPerInstruction = 4096;
+        // CWIP and CPGU go through a whole table of pages, so 4096 was too few too. 2026-12-31.
+        private const int GuardTicksPerInstruction = 65536;
         private const int IllegalSpinEntry = 0x12B;     // 000453B
+        private const int PrefetchContinue = 7;         // PRF,PCONT, the next step of the prefetch
+
+        /// <summary>
+        /// The word of the trap routine after P is put back: 011075B and 011076B take the address of the call from AM#36 when the trap came inside a call,
+        /// which has already moved P to its target. P is right from here on.
+        /// </summary>
+        private const int TrapAddressRestored = 0x123F; // 011077B
 
         /// <summary>
         /// Outcome of one golden vector. NOTFOUND and UNSUPPORTED are BOTH "the
@@ -133,7 +141,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         };
 
         /// <summary>True when the manual marks this family's opcode reserved.</summary>
-        private static bool IsReservedOpcode(string fileName)
+        internal static bool IsReservedOpcode(string fileName)
         {
             for (int i = 0; i < ReservedOpcodeFamilies.Length; i++)
             {
@@ -221,7 +229,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// code, bit 3 the unit select, bit 7 (+200B) the MOST-half select. So 201B
         /// is "write MAR, most half" - the mailbox address going out.</para>
         /// </remarks>
-        private sealed class RecordingTagSink : ITagOutSink
+        internal sealed class RecordingTagSink : ITagOutSink
         {
             private readonly Dictionary<int, int> _counts = new Dictionary<int, int>();
 
@@ -253,7 +261,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>True when the family needs PIA set to get past its entry gate.</summary>
-        private static bool IsPrivilegedFamily(string fileName)
+        internal static bool IsPrivilegedFamily(string fileName)
         {
             for (int i = 0; i < PrivilegedFamilies.Length; i++)
             {
@@ -281,14 +289,14 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
 
         /// <summary>Names of the status bits in S1 (ND-05.009.4 6.5), by bit number.</summary>
-        private static readonly string[] StatusBitNames =
+        internal static readonly string[] StatusBitNames =
         {
             "S0", "PIA", "PD", "IR", "PSD", "Z", "C", "S", "K", "O", "S10", "IVO", "DZ", "FU", "FO", "BO",
             "IOV", "SIT", "BT", "CT", "BPT", "ATF", "ATR", "ATW", "AZ", "DR", "IX", "STO", "STU", "PRT", "DT", "DE",
         };
 
         /// <summary>Registers that live in the process context block, with their offset.</summary>
-        private static readonly (string Name, uint Offset)[] ContextRegisters =
+        internal static readonly (string Name, uint Offset)[] ContextRegisters =
         {
             ("ote1", 0x74), ("ote2", 0x78), ("temm1", 0x8C), ("temm2", 0x90),
         };
@@ -304,11 +312,11 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// The trap conditions in S2 that an instruction itself can cause and that cannot be
         /// switched off: XSE, IIC, IOS and ISE (NEC-01 3.17.3; ND-05.009.4 6.5.3.2, bits 32 to 35).
         /// </summary>
-        private const uint InstructionTraps = 0xF;
+        internal const uint InstructionTraps = 0xF;
 
         private static readonly string[] InstructionTrapNames = { "XSE", "IIC", "IOS", "ISE" };
 
-        private static string TrapName(uint s2)
+        internal static string TrapName(uint s2)
         {
             string names = "";
             for (int i = 0; i < InstructionTrapNames.Length; i++)
@@ -329,33 +337,71 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         private static int Bit(ulong v, int pos) => (int)((v >> pos) & 1);
 
         /// <summary>
-        /// Runs one golden vector on the shared, already-booted engine and diffs
-        /// the result against the vector's recorded final state.
+        /// Clears a memory and puts the instruction and the data of a case in it.
         /// </summary>
-        private static (Bucket bucket, string detail) RunVector(JsonElement v, CpuND500UC cpu,
-            ArrayMicroMemory mem, in CpuState bootState, bool grantPia)
+        /// <param name="v">
+        /// The recorded case.
+        /// </param>
+        /// <param name="bytes">
+        /// The memory.
+        /// </param>
+        /// <returns>
+        /// The address of the instruction.
+        /// </returns>
+        internal static uint LoadMemory(JsonElement v, byte[] bytes)
         {
-            // ---- wipe + seed memory ----
-            Array.Clear(mem.Bytes, 0, mem.Bytes.Length);
-
+            Array.Clear(bytes);
             JsonElement bytesEl = v.GetProperty("bytes");
             int len = bytesEl.GetArrayLength();
             JsonElement initial = v.GetProperty("initial");
             JsonElement iRegs = initial.TryGetProperty("regs", out JsonElement ir) ? ir : default;
             uint pc = RegU(iRegs, "pc", 0x5000);
-
             for (int i = 0; i < len; i++)
             {
-                mem.Bytes[pc + (uint)i] = (byte)bytesEl[i].GetInt32();
+                bytes[pc + (uint)i] = (byte)bytesEl[i].GetInt32();
             }
+
             for (int i = 0; i < NoopTerminatorRun; i++)
             {
                 // NOOP terminators: the final PRF,EOP decodes the NEXT
                 // instruction to close the boundary; the byte after the code
                 // must decode (NOOP -> the bare 000452B word, never executed).
-                mem.Bytes[pc + (uint)(len + i)] = 0x03;
+                bytes[pc + (uint)(len + i)] = 0x03;
             }
-            SeedRam(mem, initial);
+
+            SeedRam(bytes, initial);
+            return pc;
+        }
+
+        /// <summary>
+        /// Runs one golden vector on the shared, already-booted engine.
+        /// </summary>
+        /// <param name="v">
+        /// The recorded case.
+        /// </param>
+        /// <param name="cpu">
+        /// The processor. Its registers hold the result.
+        /// </param>
+        /// <param name="mem">
+        /// The memory. It is cleared first.
+        /// </param>
+        /// <param name="bootState">
+        /// The state of the microprogram in IDLE.
+        /// </param>
+        /// <param name="grantPia">
+        /// Whether privileged instructions are allowed.
+        /// </param>
+        /// <param name="p">
+        /// The address of the instruction that comes next, or of the one that trapped.
+        /// </param>
+        /// <returns>
+        /// Null, or why the case did not run to its end.
+        /// </returns>
+        internal static string? RunCase(JsonElement v, CpuND500UC cpu, ArrayMicroMemory mem, in CpuState bootState, bool grantPia, out uint p)
+        {
+            p = 0;
+            uint pc = LoadMemory(v, mem.Bytes);
+            JsonElement iRegs = v.GetProperty("initial").TryGetProperty("regs", out JsonElement ir) ? ir : default;
 
             // ---- restore the post-boot microengine state + seed registers ----
             cpu.State = bootState;
@@ -414,6 +460,14 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // an instruction. The cases start after that word, with no trap latched from the case before.
             r.TrapOnOff = 1;
             r.TrapLatched = false;
+            r.EnabledAddressTrapMet = false;
+            r.AddressBitsAreOld = false;
+            r.DataAtZero = false;
+            r.ProgramAtZero = false;
+            r.FetchedInArea = false;
+            r.FetchedAtZero = false;
+            r.SwitchOffCycles = 0;
+            r.WatchesOutsideLimits = false;             // as the microprogram leaves it with the check off (007605B)
             r.P = pc;
             r.L = RegU(iRegs, "l", 0);
             r.B = RegU(iRegs, "b", 0);
@@ -507,7 +561,10 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
 
             // ---- the real dispatch sequence + run ----
             long target = cpu.Prefetch.InstructionsCompleted + maxInstr;
+            long handedOver = 0;
             long trapsBefore = cpu.ExecCount[CpuND500UC.TrapForcedEntry];
+            long trapsAtEnd = trapsBefore;
+            bool atHandOver = false;
             try
             {
                 cpu.State.Mpc = DispatchEntry;          // 011377 DP:=P / 011400 PRF,START / 011401 JMPMAP
@@ -515,15 +572,39 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 cpu.Tick();
                 cpu.Tick();
                 int guard = 0;
-                while (cpu.Prefetch.InstructionsCompleted < target)
+                while (cpu.Prefetch.InstructionsCompleted + handedOver < target)
                 {
+                    bool handsOver = HandsOver(cpu);
                     cpu.Tick();
+                    atHandOver = handsOver && !cpu.State.JmpmapStalled;
+                    if (atHandOver)
+                    {
+                        // The trap routine starts the handler in the same way (011630B). That is not the end of an instruction.
+                        long traps = cpu.ExecCount[CpuND500UC.TrapForcedEntry];
+                        if (traps == trapsAtEnd)
+                        {
+                            handedOver++;
+                        }
+
+                        trapsAtEnd = traps;
+                    }
+
                     // A trap of the instruction: the microprogram set the bit and the trap entry
                     // word has run, reached by a jump or forced. The trap routine after it has not
                     // cleared the bit yet. The illegal code word 000453B has its own answer below.
                     if ((r.S2 & InstructionTraps) != 0
                         && cpu.ExecCount[CpuND500UC.TrapForcedEntry] != trapsBefore)
                     {
+                        // P is what the trap routine gives the handler, so it runs on to that point.
+                        while (cpu.State.Mpc != TrapAddressRestored)
+                        {
+                            cpu.Tick();
+                            if (++guard > GuardTicksPerInstruction * maxInstr)
+                            {
+                                return $"the trap routine did not put P back (parked at CS {Convert.ToString(cpu.State.Mpc, 8)}B)";
+                            }
+                        }
+
                         break;
                     }
 
@@ -536,18 +617,30 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                     // turned every taken-branch family from 36/36 match into
                     // 36/36 unsupported.
                     if (cpu.State.Mpc == IllegalSpinEntry
-                        && cpu.Prefetch.InstructionsCompleted < target)
+                        && cpu.Prefetch.InstructionsCompleted + handedOver < target)
                     {
-                        return (Bucket.NotFound, "illegal-instruction spin at 000453B (opcode unmapped or undefined)");
+                        return "illegal-instruction spin at 000453B (opcode unmapped or undefined)";
                     }
                     if (++guard > GuardTicksPerInstruction * maxInstr)
                     {
-                        return (Bucket.NotFound,
-                            $"did not retire within {GuardTicksPerInstruction * maxInstr} ticks (parked at CS {Convert.ToString(cpu.State.Mpc, 8)}B)");
+                        return $"did not retire within {GuardTicksPerInstruction * maxInstr} ticks (parked at CS {Convert.ToString(cpu.State.Mpc, 8)}B)";
+                    }
+                }
+
+                // A trap that is switched on comes in the word after the instruction. The case ends where the handler starts. Without a table of
+                // handlers (THA is 0) the process would stop, and the case ends with its instruction.
+                while ((r.S1 & r.Te) != 0 && r.Al[7] != 0 && !atHandOver)
+                {
+                    bool handsOver = HandsOver(cpu);
+                    cpu.Tick();
+                    atHandOver = handsOver && !cpu.State.JmpmapStalled;
+                    if (++guard > GuardTicksPerInstruction * (maxInstr + 1))
+                    {
+                        return $"the trap routine did not start the handler (parked at CS {Convert.ToString(cpu.State.Mpc, 8)}B)";
                     }
                 }
             }
-            catch (Exception ex) when (cpu.Prefetch.InstructionsCompleted >= target)
+            catch (Exception ex) when (cpu.Prefetch.InstructionsCompleted + handedOver >= target)
             {
                 // The FINAL instruction retired; the throw came from the same
                 // word's boundary decode of the NEXT instruction (e.g. a taken
@@ -559,8 +652,28 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             catch (Exception ex)
             {
                 string msg = ex.Message.Length > 90 ? ex.Message.Substring(0, 90) : ex.Message;
-                return (Bucket.NotFound, $"{ex.GetType().Name}: {msg}");
+                return $"{ex.GetType().Name}: {msg}";
             }
+
+            // P is the address of the instruction that started last, except between CALL and its entry instruction, and between a trap and the
+            // first instruction of the handler: PRF,PCONT does not clock P, and the address is still in DP.
+            p = atHandOver ? r.Dp : r.P;
+            return null;
+        }
+
+        /// <summary>
+        /// Runs one golden vector and compares the result with the recorded final state.
+        /// </summary>
+        private static (Bucket bucket, string detail) RunVector(JsonElement v, CpuND500UC cpu,
+            ArrayMicroMemory mem, in CpuState bootState, bool grantPia)
+        {
+            string? stopped = RunCase(v, cpu, mem, in bootState, grantPia, out uint p);
+            if (stopped != null)
+            {
+                return (Bucket.NotFound, stopped);
+            }
+
+            Registers r = cpu.Regs;
 
             // ---- diff against the golden final ----
             JsonElement final = v.GetProperty("final");
@@ -581,7 +694,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                     DiffReg(diff, fRegs, $"a{i + 1}", r.Am[i]);
                     DiffReg(diff, fRegs, $"e{i + 1}", r.Al[i]);
                 }
-                DiffReg(diff, fRegs, "pc", r.P);        // decode-at-EOP lands P on the functional PC
+                DiffReg(diff, fRegs, "pc", p);          // decode-at-EOP lands P on the functional PC
                 DiffReg(diff, fRegs, "b", r.B);
                 DiffReg(diff, fRegs, "r", r.R);
                 DiffReg(diff, fRegs, "l", r.L);
@@ -607,6 +720,25 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             DiffRam(diff, mem, final);
 
             return diff.Length == 0 ? (Bucket.Match, "") : (Bucket.Diverge, diff.ToString());
+        }
+
+        /// <summary>
+        /// Whether the next word ends an instruction by starting the next one without PRF,EOP.
+        /// </summary>
+        /// <remarks>
+        /// CALL and CALLG do that. Their last word (002347B) is <c>JMPMAP PRF,PCONT</c>: the entry instruction runs at once, with no
+        /// interrupt taken in between, and the counter of completed instructions counts the two as one.
+        /// </remarks>
+        /// <param name="cpu">
+        /// The processor.
+        /// </param>
+        /// <returns>
+        /// True for such a word.
+        /// </returns>
+        private static bool HandsOver(CpuND500UC cpu)
+        {
+            ref readonly Microword word = ref cpu.Cache.Words[cpu.State.Mpc];
+            return word.SeqTrue == Sequencer.CodeJmpMap && word.Prf == PrefetchContinue;
         }
 
         private static (Bucket Bucket, string Detail) RunRecord(string json)
@@ -654,7 +786,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// <summary>Seeds initial RAM cells - [address, value] pairs; the width
         /// heuristic mirrors the generator's ND500OpcodeTester.ApplyState
         /// (big-endian; same rule as the ND5000 sweep's SeedRam).</summary>
-        private static void SeedRam(ArrayMicroMemory mem, JsonElement state)
+        private static void SeedRam(byte[] bytes, JsonElement state)
         {
             if (!state.TryGetProperty("ram", out JsonElement ram) || ram.ValueKind != JsonValueKind.Array)
             {
@@ -672,15 +804,15 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 long val = cell[1].GetInt64();
                 if (val >= -128 && val <= 255)
                 {
-                    mem.Write(addr, 1, (uint)(val & 0xFF));
+                    bytes[addr] = (byte)val;
                 }
                 else if (val >= -32768 && val <= 65535)
                 {
-                    mem.Write(addr, 2, (uint)(val & 0xFFFF));
+                    System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan((int)addr), (ushort)val);
                 }
                 else
                 {
-                    mem.Write(addr, 4, (uint)val);
+                    System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan((int)addr), (uint)val);
                 }
             }
         }
@@ -1326,7 +1458,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // magnitude, which is the DZ clamp carved from the microcode and the authority.
                 // Regeneration re-executed the same hole and baked it into MORE vectors, so a
                 // rising count here means the functional divide is unchanged, not worse.
-                { "ARITHMETIC__div_.json", 21 }, // 2026-10-19: was 62, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
+                { "ARITHMETIC__div_.json", 2 }, // 2026-12-31: was 21, 64-bit quotients by the steps of the machine (FloatDivider); 2026-10-19: was 62, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
                 // WRONG-GOLDEN synthetic D-constant subtract (adjudicated
                 // 2026-09-03). The __sub_ corpus feeds a raw 32-bit INTEGER
                 // immediate to a DOUBLE subtract (`D1 - $1431655765` etc.) -
@@ -1403,7 +1535,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 //     as a denormal near zero and exp(0) = 1. We convert per Table 13
                 //     row D (CDF), so `D1 exp $1` is exp(1.0) = e. Same
                 //     synthetic-D-constant class as __mul_ and __sub_.
-                { "FLOAT_MATH_exp.json", 4 },           // e^x - scale by log2(e) // 2026-10-19: was 12, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
+                { "FLOAT_MATH_exp.json", 0 }, // 2026-12-31: was 4, products on 54 + 1 bits (FloatMultiplier); e^x - scale by log2(e) // 2026-10-19: was 12, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
                 // WRONG-GOLDEN convert flags (adjudicated 2026-09-03). All 6
                 // FLOAT_MATH_hconv (W->H narrow) diverges are FLAGS-ONLY - the
                 // truncated VALUE matches and is verified green by
@@ -1596,7 +1728,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // The engine's arithmetic is right in both classes. This became
                 // adjudicable only after the EX,TORMULA DOUBLE divide was
                 // implemented, which halved this file from 24.
-                { "FLOAT_MATH_sqrt.json", 4 }, // 2026-12-30: was 8, sums rounded by ND-05.009.4 7.2.7 (FloatAdder); 2026-10-19: was 12, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
+                { "FLOAT_MATH_sqrt.json", 0 }, // 2026-12-31: was 4, products on 54 + 1 bits (FloatMultiplier); 2026-12-30: was 8, sums rounded by ND-05.009.4 7.2.7 (FloatAdder); 2026-10-19: was 12, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
                 // -- ADJUDICATED 2026-09-04 (A5): SIN/COS/TAN, verdict 3. Three
                 // golden-side causes, none of them the map row: the functional
                 // computes these with host library calls where the microcode runs
@@ -1606,7 +1738,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // implement the 65536.0 argument limit the microcode traps on.
                 { "FLOAT_MATH_sin.json", 8 }, // 2026-10-19: was 16, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
                 { "FLOAT_MATH_cos.json", 4 }, // 2026-10-19: was 16, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
-                { "FLOAT_MATH_tan.json", 12 }, // 2026-10-19: was 20, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
+                { "FLOAT_MATH_tan.json", 4 }, // 2026-12-31: was 12, products on 54 + 1 bits (FloatMultiplier); 2026-10-19: was 20, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
                 // WRONG-GOLDEN packed decimal (A3, 2026-09-04). ND-05.009.4 p.339-340 puts the
                 // BCD/ASCII descriptor's FIELD WIDTH in bits 15-0 (range 0..31) and the scaling
                 // factor in bits 23-16; StringDescriptor.cs:80-85 reads FW from bits 17-13 and SC
@@ -1975,7 +2107,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // The file cannot be split, so it stays pinned here at 80 rather
                 // than moving to staleGoldenFiles: two thirds of it is judged and
                 // one third is not.
-                { "COMPARE_test.json", 48 },               // match=584  (was 48, +32 new) // 2026-10-19: was 64, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
+                { "COMPARE_test.json", 36 }, // 2026-12-31: was 48, 12 were illegal constants, which trap; match=584  (was 48, +32 new) // 2026-10-19: was 64, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
                 // 2026-09-04e - THE JMPREL DELAY SLOT. JMPREL executes the word at
                 // Mpc+1 before transferring, and the sequencer skipped it, so the
                 // arctangent core lost 006217B - the Taylor series' closing multiply
@@ -1999,16 +2131,16 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // regression" because the sweep gate is only a floor on total matches. That was WRONG
                 // and came from running RetroCore.CPU.ND500.Tests instead of this project. THIS per-family
                 // pin caught it exactly, 28 -> 32, which is what a ratchet is for.
-                { "FLOAT_MATH_atan.json", 16 },            // match=16  (was 28 diverge / 12 match)
+                { "FLOAT_MATH_atan.json", 8 }, // 2026-12-31: was 16, products on 54 + 1 bits (FloatMultiplier); match=16  (was 28 diverge / 12 match)
                 // 2026-09-04b: was 24. Halved by implementing EX,TORMULA's
                 // DOUBLE form as the quotient A/B (FloatUnit.TorMulADouble) -
                 // every one of the twelve float uses in this store is the
                 // DOUBLE form and the dispatch used to answer false, so the
                 // Newton iteration ran with no divide at all. The remaining 12
                 // are still open (A5's verdict 2).
-                { "FLOAT_MATH_alog.json", 8 },            // match=12  (was 16, +12 new)
-                { "FLOAT_MATH_alog10.json", 8 },          // match=4  (was 24, +12 new)
-                { "FLOAT_MATH_alog2.json", 8 },           // match=12  (was 16, +12 new)
+                { "FLOAT_MATH_alog.json", 0 }, // 2026-12-31: was 8, products on 54 + 1 bits (FloatMultiplier); match=12  (was 16, +12 new)
+                { "FLOAT_MATH_alog10.json", 0 }, // 2026-12-31: was 8, products on 54 + 1 bits (FloatMultiplier); match=4  (was 24, +12 new)
+                { "FLOAT_MATH_alog2.json", 0 }, // 2026-12-31: was 8, products on 54 + 1 bits (FloatMultiplier); match=12  (was 16, +12 new)
                 // 2026-09-04c: acos was 8 diverge + 36 unsupported, asin 0 + 36.
                 // The sweep guard now detects the real 453B spin instead of assuming
                 // one and gives long instructions room, so these vectors RUN and differ
@@ -2059,8 +2191,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // this vector: the path it would exercise is covered and green. Do not chase the
                 // wall through here.
                 { "CALL_rett.json", 1 },
-                { "FLOAT_MATH_acos.json", 12 },            // 2026-09-04e: was 36 (JMPREL delay slot)
-                { "FLOAT_MATH_asin.json", 12 },            // 2026-09-04e: was 20 (JMPREL delay slot)
+                { "FLOAT_MATH_acos.json", 0 }, // 2026-12-31: was 12, products on 54 + 1 bits (FloatMultiplier); 2026-09-04e: was 36 (JMPREL delay slot)
+                { "FLOAT_MATH_asin.json", 8 }, // 2026-12-31: was 12, products on 54 + 1 bits (FloatMultiplier); 2026-09-04e: was 20 (JMPREL delay slot)
                 // 2026-09-09 - the R_N 3-operand arithmetic families (mul4/div4/umul/udiv)
                 // now GENERATE. The comprehensive generator emitted them as
                 // "BY MUL4 BY1, ..." (leading data-type prefix + type-name operands),
@@ -2392,7 +2524,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // 2026-09-05e - the ND double maximum does not fit in a host double,
             // and the round-trip was reporting that as a floating overflow. ALOG's
             // invalid-operation path builds -5.8*10**76 and ADDS IT TO ZERO
-            // (006507B), which must not raise FO. Fixed in Float500.PairFromDouble.
+            // (006507B), which must not raise FO. The adder of the unit gets this right (FloatAdder).
             // Sweep 23313/3319/478/797/292.
             // 2026-09-09 - CORPUS REGEN (register-variant fix + 1987 exclusion).
             // The comprehensive generator's UNARY path (clr/neg/inv/invc/abs) was

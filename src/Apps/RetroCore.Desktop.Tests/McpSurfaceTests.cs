@@ -12,11 +12,11 @@ using NUnit.Framework;
 namespace RetroCore.Desktop.Tests
 {
     /// <summary>
-    /// The Avalonia host must expose the same MCP control surface the SDL2 host has, so an LLM can
+    /// The Avalonia host must expose the same MCP control surface the SDL3 host has, so an LLM can
     /// drive this UI too.
     ///
     /// <para>The <c>mcp</c> command module and its <c>McpServerControl</c> service used to live
-    /// inside the SDL2 demo app, so this host had neither. These tests check the commands are
+    /// inside the SDL3 demo app, so this host had neither. These tests check the commands are
     /// present and actually respond, rather than only that the module registered.</para>
     /// </summary>
     [TestFixture]

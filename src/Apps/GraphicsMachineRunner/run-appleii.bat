@@ -1,6 +1,6 @@
 @echo off
 REM ─────────────────────────────────────────────────────────────────────
-REM  Start an Apple II in the generic SDL2 graphics runner.
+REM  Start an Apple II in the generic SDL3 graphics runner.
 REM
 REM  With no args it is an Apple ][+. The machine finds its ROM in the
 REM  user's Documents\RetroCore\Machines\AppleII\ROMs\ directory.

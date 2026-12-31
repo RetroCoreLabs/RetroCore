@@ -324,6 +324,53 @@ namespace RetroCore.Machines.C128.Tests
         }
 
         // Find a rendered key by its centre-legend (or any-legend) label text.
+        /// <summary>
+        /// Every key the C128 has more than the C64 is on the keyboard and reaches the machine: a contact on
+        /// one of the three extra lines, or CAPS LOCK. 40/80 DISPLAY is a machine option and sends nothing.
+        /// </summary>
+        [Test]
+        public void VirtualKeyboard_ExtraKeysReachTheMachine()
+        {
+            C128Machine c128 = new C128Machine();
+            KeyboardLayout layout = ((IVirtualKeyboardMachine)c128).GetKeyboardLayout();
+            KeyboardSection extra = layout.Sections[layout.Sections.Count - 1];
+            Assert.That(extra.Keys.Count, Is.EqualTo(26));
+            RetroCore.Machines.C128.Keyboard.C128KeyboardMatrix matrix = new RetroCore.Machines.C128.Keyboard.C128KeyboardMatrix();
+            int extended = 0;
+            for (int i = 0; i < extra.Keys.Count; i++)
+            {
+                KeyDefinition key = extra.Keys[i];
+                if (key.Legends[0].Text == "40/80\nDISPLAY")
+                {
+                    Assert.That(key.Outputs.Count, Is.Zero);
+                    continue;
+                }
+                HostKey host = key.Outputs[0].Key;
+                if (host == HostKey.CapsLock) continue;
+                Assert.That(matrix.IsExtendedKey(host), Is.True, key.Legends[0].Text);
+                extended++;
+            }
+            Assert.That(extended, Is.EqualTo(24));
+        }
+
+        /// <summary>
+        /// CAPS LOCK stays down after it is let go, and comes up at the next press. The repeats a PC sends
+        /// for a held key are not presses.
+        /// </summary>
+        [Test]
+        public void CapsLock_StaysDownUntilPressedAgain()
+        {
+            C128Machine c128 = new C128Machine();
+            IInputMachine input = c128;
+            input.KeyDown(HostKey.CapsLock);
+            input.KeyDown(HostKey.CapsLock);
+            Assert.That(c128.CapsLockKeyDown, Is.True);
+            input.KeyUp(HostKey.CapsLock);
+            Assert.That(c128.CapsLockKeyDown, Is.True, "let go");
+            input.KeyDown(HostKey.CapsLock);
+            Assert.That(c128.CapsLockKeyDown, Is.False, "second press");
+        }
+
         private static KeyDefinition? FindKey(KeyboardLayout layout, string label)
         {
             for (int s = 0; s < layout.Sections.Count; s++)

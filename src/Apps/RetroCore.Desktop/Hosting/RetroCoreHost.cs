@@ -27,7 +27,7 @@ namespace RetroCore.Desktop.Hosting
     /// </summary>
     /// <remarks>
     /// This is the single composition root the UI talks to. It boots the same
-    /// <see cref="CliIntegrationBootstrap"/> the SDL2 host uses — so every existing command works
+    /// <see cref="CliIntegrationBootstrap"/> the SDL3 host uses — so every existing command works
     /// unchanged — and bridges it to the background <see cref="EmulationEngine"/>:
     ///  - the engine attaches/detaches automatically as the session attaches/detaches a machine.
     ///  - <c>machine.run</c> / <c>machine.pause</c> drive the engine through <see cref="EngineRunControl"/>.
@@ -64,7 +64,7 @@ namespace RetroCore.Desktop.Hosting
         /// exposes console ports but no framebuffer, and backs the <c>console.*</c> commands.
         /// </summary>
         /// <remarks>
-        /// This lived inside the SDL2 demo app until it moved to <c>Cli.Hosts</c>, which is why the
+        /// This lived inside the SDL3 demo app until it moved to <c>Cli.Hosts</c>, which is why the
         /// Avalonia UI had no <c>console.*</c> commands at all and showed nothing for serial-only
         /// machines (ACCP, CP/M, ND-100) — there was no framebuffer to blit and no fallback.
         /// <para>This app draws operator panels, so a machine whose drawn panel is its main
@@ -140,18 +140,11 @@ namespace RetroCore.Desktop.Hosting
         private readonly RetroCore.Abstractions.Controllers.VirtualGamepads _virtualPads;
 
         /// <summary>
-        /// Whether sound goes through PortAudio (<c>RETROCORE_SOUND=portaudio</c>) and not SDL3. Here
-        /// until both have been compared on Windows, Linux and macOS.
-        /// </summary>
-        private static readonly bool s_usePortAudio = Environment.GetEnvironmentVariable("RETROCORE_SOUND") == "portaudio";
-
-        /// <summary>
         /// The sound output. Started lazily the first time an audio-capable machine
         /// attaches, then left running across machine switches (the pump emits silence when the
         /// current machine has no sound).
         /// </summary>
-        private readonly IAudioOutput _audio =
-            s_usePortAudio ? new Audio.PortAudioOutput() : new RetroCore.UI.Sdl2.Sdl2AudioOutput();
+        private readonly IAudioOutput _audio = new RetroCore.UI.Sdl3.Sdl3AudioOutput();
 
         /// <summary>The wired-up command stack (catalogue, session, dispatcher, context).</summary>
         private readonly CliBootstrapResult _boot;
@@ -285,7 +278,7 @@ namespace RetroCore.Desktop.Hosting
             _virtualKeyboard = new VirtualKeyboardController(_engine.Input);
 
 
-            // MCP server — same command surface the SDL2 host exposes, so an LLM can drive this UI
+            // MCP server — same command surface the SDL3 host exposes, so an LLM can drive this UI
             // too. Built before the bootstrap so McpCommandModule can resolve its control object.
             // host.* services: key injection, the console-panel overlay, and window capture. Built
             // before the bootstrap so the shared HostDebugCommandModule resolves the rich form
@@ -355,7 +348,7 @@ namespace RetroCore.Desktop.Hosting
                         ShellWindow,
                         // The computer's recording devices, for the shared audio.input command and
                         // the settings window's Sound section (nothing is opened until one is chosen).
-                        s_usePortAudio ? new Audio.PortAudioInputs() : new RetroCore.UI.Sdl2.Sdl2AudioInputs() },
+                        new RetroCore.UI.Sdl3.Sdl3AudioInputs() },
                 },
                 _dapSession,
                 _consoleAttach,
@@ -378,7 +371,7 @@ namespace RetroCore.Desktop.Hosting
             };
 
             // Marshal every MCP-invoked command through the engine so it runs under the same lock
-            // as the machine tick — the SDL2 host achieves this with a per-frame drain queue.
+            // as the machine tick — the SDL3 host achieves this with a per-frame drain queue.
             _engineHost.RegisterMcp(mcpServer, ReadRecentOutput);
 
             // Run speed: the saved Machine > Full speed choice, or --full-speed for this run only.
@@ -1083,7 +1076,7 @@ namespace RetroCore.Desktop.Hosting
         /// <see cref="IConfigurableMachine.ConfigureFromArgs"/> when it has one.
         /// </summary>
         /// <remarks>
-        /// The same apply path the SDL2 CLI host uses, but the validated token array is
+        /// The same apply path the SDL3 CLI host uses, but the validated token array is
         /// handed straight to the machine (no whitespace re-split) so an option value
         /// containing spaces survives intact. Runs serialized with the emulation tick.
         /// Each option's effect (ROM reload, app boot, …) is owned by the machine's

@@ -38,14 +38,23 @@ namespace RetroCore.Abstractions.Input
         /// drive lamps disconnected from any key), or <c>null</c> when there are none.
         /// On-key lamps are not listed here — they live on their <see cref="KeyDefinition.Indicator"/>.
         /// </param>
+        /// <param name="look">
+        /// The case, the moulding of the keys and the lettering, or null when they are not known.
+        /// </param>
         public KeyboardLayout(string id, string displayName, IReadOnlyList<KeyboardSection> sections,
-            IReadOnlyList<KeyboardIndicator>? indicators = null)
+            IReadOnlyList<KeyboardIndicator>? indicators = null, KeyboardLook? look = null)
         {
             Id = id;
             DisplayName = displayName;
             Sections = sections;
             Indicators = indicators ?? Array.Empty<KeyboardIndicator>();
+            Look = look;
         }
+
+        /// <summary>
+        /// The case, the moulding of the keys and the lettering, or null when they are not known.
+        /// </summary>
+        public KeyboardLook? Look { get; }
 
         /// <summary>Gets the stable layout id.</summary>
         /// <value>The layout id.</value>

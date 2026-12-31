@@ -34,7 +34,7 @@ quiescent before the read happens.
 | `cpu.continue [addr]` | `c`, `g`, `run`, `cont` | `goto`, `continue` | Resume execution. With an address, the program counter is moved there first: `run 0x1000`. |
 | `cpu.pause`      | `p`                      | `pause`        | Stop the CPU at the next instruction boundary.            |
 | `cpu.step`       | `s`, `stepi`, `si`       | `stepIn`       | Step one instruction, descending into calls.              |
-| `cpu.next`       | `n`                      | `next`         | Step over — execute one instruction without descending.   |
+| `cpu.next`       | `n`                      | `next`         | Step over — one instruction; a called subroutine runs to its end. |
 | `cpu.stepout`    | `so`                     | `stepOut`      | Run until the current frame returns.                      |
 | `cpu.reset`      | —                        | `restart`      | Reset machine, clear breakpoints + call stack.            |
 | `cpu.stack`      | `bt`, `where`            | `stackTrace`   | Show call stack (frame 0 = current PC).                    |

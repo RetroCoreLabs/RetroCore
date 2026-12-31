@@ -213,18 +213,28 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
-        /// D LOOPD subtracts one with a SINGLE function (002261B); D LOOPI (002244B) uses all 64 bits. INFERRED: the least
-        /// significant half of a SINGLE sum is zero (see Arithmetic.SingleFloat).
+        /// D LOOPD subtracts one with a SINGLE function (002261B); D LOOPI (002244B) uses all 64 bits. A SINGLE function does not take the least
+        /// significant half of its operands, and gives what the round adder left: one bit, when the last bit of the 32-bit number is 1 (FloatRounder).
         /// </summary>
-        /// <param name="code">The instruction.</param>
-        /// <param name="most">D1 after, most significant half; 3 + 2^-51 before.</param>
-        /// <param name="least">D1 after, least significant half; 16 before.</param>
-        [TestCase(new byte[] { 0xFD, 0x27, R1, 0x05, 0x10 }, 0x40800000u, 0u)]
-        [TestCase(new byte[] { 0xFD, 0x1D, R1, 0x05, 0x10 }, 0x40C00000u, 8u)]
-        public void DoubleIndex_LeastHalf(byte[] code, uint most, uint least)
+        /// <param name="code">
+        /// The instruction.
+        /// </param>
+        /// <param name="before">
+        /// D1 before, most significant half; the least significant half is 16.
+        /// </param>
+        /// <param name="most">
+        /// D1 after, most significant half.
+        /// </param>
+        /// <param name="least">
+        /// D1 after, least significant half.
+        /// </param>
+        [TestCase(new byte[] { 0xFD, 0x27, R1, 0x05, 0x10 }, 0x40A00000u, 0x40800000u, 0u)]
+        [TestCase(new byte[] { 0xFD, 0x27, R1, 0x05, 0x10 }, 0x40D00001u, 0x40C00001u, 0x80000000u)]
+        [TestCase(new byte[] { 0xFD, 0x1D, R1, 0x05, 0x10 }, 0x40A00000u, 0x40C00000u, 8u)]
+        public void DoubleIndex_LeastHalf(byte[] code, uint before, uint most, uint least)
         {
             OracleState seed = new OracleState();
-            seed.A[0] = 0x40A00000;
+            seed.A[0] = before;
             seed.E[0] = 16;
             OracleState after = OracleRunner.RunMicroOnly(code, seed, null, null, out _);
             Assert.That((after.A[0], after.E[0]), Is.EqualTo((most, least)));

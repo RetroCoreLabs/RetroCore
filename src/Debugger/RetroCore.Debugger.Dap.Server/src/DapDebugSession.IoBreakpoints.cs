@@ -201,21 +201,17 @@ namespace RetroCore.Debugger.Dap.Server
 
             // The stop handler knows this reason text and leaves the stop message to this method.
             DebugCpu!.EnterStopMode(StopMode.PAUSED, "data breakpoint");
-            EmitEvent(new DapEvent
+            HoldMachine();
+            TellStopped(new StoppedEventBody
             {
-                Event = DapEventNames.Stopped,
-                Body = new StoppedEventBody
-                {
-                    Reason = DapStopReason.DataBreakpoint,
-                    ThreadId = 1,
-                    AllThreadsStopped = true,
-                    HitBreakpointIds = hits,
-                    Description = "I/O port 0x" + port.ToString("X") + (isWrite ? ": write 0x" : ": read 0x") + value.ToString(valueBits > 8 ? "X4" : "X2"),
-                    // Says so when the stop is there because a condition could not be worked out.
-                    Text = conditionProblem.Length != 0 ? conditionProblem : null,
-                }
+                Reason = DapStopReason.DataBreakpoint,
+                ThreadId = 1,
+                AllThreadsStopped = true,
+                HitBreakpointIds = hits,
+                Description = "I/O port 0x" + port.ToString("X") + (isWrite ? ": write 0x" : ": read 0x") + value.ToString(valueBits > 8 ? "X4" : "X2"),
+                // Says so when the stop is there because a condition could not be worked out.
+                Text = conditionProblem.Length != 0 ? conditionProblem : null,
             });
-            PauseRequested?.Invoke();
             return true;
         }
     }

@@ -16,7 +16,7 @@ The design is `src/docs/architecture/controller-input-design.md`.
   and the sound start on different threads.
 
 The reader starts only SDL3's gamepad subsystem: no window, no video, no audio. The sound part is
-started by `RetroCore.UI.Sdl2`, the window and keyboard by the console program.
+started by `RetroCore.UI.Sdl3`, the window and keyboard by the console program.
 
 The project brings the SDL3 library for Windows, Linux and macOS (the packages SDL3-CS.Windows,
 .Linux and .MacOS), so nothing has to be installed. The licence texts of SDL3 and SDL3-CS (both zlib)

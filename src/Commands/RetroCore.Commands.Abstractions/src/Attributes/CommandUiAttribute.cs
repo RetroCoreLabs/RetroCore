@@ -20,7 +20,7 @@ namespace RetroCore.Commands.Abstractions
     /// editor with source-map navigation, or a memory-dump form with a
     /// live-updating pane.</para>
     ///
-    /// <para>Console and SDL2 hosts ignore the attribute and fall back to the
+    /// <para>Console and SDL3 hosts ignore the attribute and fall back to the
     /// text-form (prompter) path. Avalonia and future GUI hosts honor it by
     /// instantiating <see cref="ViewType"/> and calling
     /// <see cref="ICommandFormView.Show"/>.</para>

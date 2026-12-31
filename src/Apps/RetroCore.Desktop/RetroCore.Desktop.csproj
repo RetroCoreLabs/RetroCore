@@ -8,7 +8,7 @@
        It deliberately depends on the UI-neutral RetroCore.Hosting engine
        (machine on a background thread + thread-safe display/audio/input) plus the Cli
        stack (so the same command surface works in an embedded console) and the machine
-       packages (discovered through the catalogue). No SDL2 dependency — audio is PortAudio.
+       packages (discovered through the catalogue). Sound goes through SDL3.
   -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -161,6 +161,8 @@
   <!-- Application icon and window icon live here; Avalonia loads them by avares:// URI. -->
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
+    <!-- The fonts of the on-screen keyboards; the web page serves the same files. -->
+    <AvaloniaResource Include="..\RetroCore.Web\wwwroot\fonts\*.*" Link="Assets\Fonts\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- Avalonia desktop UI. -->
@@ -192,22 +194,6 @@
     <PackageReference Include="Dock.Model.Mvvm" />
     <!-- Debugger window dock-layout persistence (savable named layouts + floating windows). -->
     <PackageReference Include="Dock.Serializer.SystemTextJson" />
-    <!-- Cross-platform audio output backend (no SDL2). -->
-    <PackageReference Include="PortAudioSharp" />
-  </ItemGroup>
-
-  <!--
-       PortAudioSharp 0.3.0 carries the native library inside its DLL: libportaudio.so (Linux x64),
-       libportaudio.dylib and portaudio.dll. Audio/PortAudioLibrary.cs unpacks it into the cache
-       folder. On Windows the program's own portaudio.dll below is used first. The Linux file needs
-       libasound and libjack of the system; without them the program is silent, with a note in the
-       status bar.
-  -->
-  <ItemGroup>
-    <None Include="NativeLibs\portaudio.dll">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <Link>portaudio.dll</Link>
-    </None>
   </ItemGroup>
 
   <!-- UI-neutral emulation engine (the reuse seam shared with a future Blazor host). -->
@@ -216,7 +202,7 @@
     <!-- The SDL3 game pad reader, shared with retrocore-cli (the gamepad part of SDL3 only). -->
     <ProjectReference Include="..\..\Hosting\RetroCore.Hosting.Gamepads\src\RetroCore.Hosting.Gamepads.csproj" />
     <!-- The sound output and the recording devices, shared with retrocore-cli. -->
-    <ProjectReference Include="..\..\UI\RetroCore.UI.Sdl2\src\RetroCore.UI.Sdl2.csproj" />
+    <ProjectReference Include="..\..\UI\RetroCore.UI.Sdl3\src\RetroCore.UI.Sdl3.csproj" />
     <!-- Online media catalogue behind the "Find Media Online" window. -->
     <ProjectReference Include="..\..\Media\RetroCore.Media.Catalogue\src\RetroCore.Media.Catalogue.csproj" />
     <!-- Opt-in pcap Ethernet backend; the host registers it at startup so machines can select net=pcap. -->
@@ -227,7 +213,7 @@
     <ProjectReference Include="..\..\Buses\RetroCore.Buses.Isa\src\RetroCore.Buses.Isa.csproj" />
   </ItemGroup>
 
-  <!-- Cli stack: same command registry / catalogue / session the SDL2 host uses, so the
+  <!-- Cli stack: same command registry / catalogue / session the SDL3 host uses, so the
        embedded console keeps every existing command working. -->
   <ItemGroup>
     <ProjectReference Include="..\..\Commands\RetroCore.Commands.Abstractions\src\RetroCore.Commands.Abstractions.csproj" />
@@ -288,4 +274,12 @@
     <ProjectReference Include="..\..\Chips\RetroCore.Chips.Terminal\src\RetroCore.Chips.Terminal.csproj" />
   </ItemGroup>
 
+
+  <!-- The licences of the libraries in the program. It is one file, so the texts are inside it; the
+       licences command shows them. A test compares the list with the libraries in the build. -->
+  <ItemGroup>
+    <EmbeddedResource Include="THIRD-PARTY-NOTICES.txt" LogicalName="RetroCore.THIRD-PARTY-NOTICES.txt" />
+    <EmbeddedResource Include="..\..\eng\licences\dotnet.THIRD-PARTY-NOTICES.txt" LogicalName=".NET.THIRD-PARTY-NOTICES.txt" />
+    <EmbeddedResource Include="..\..\eng\licences\skia-harfbuzz.THIRD-PARTY-NOTICES.txt" LogicalName="Skia and HarfBuzz.THIRD-PARTY-NOTICES.txt" />
+  </ItemGroup>
 </Project>

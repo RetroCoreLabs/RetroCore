@@ -15,7 +15,7 @@ namespace RetroCore.Machines.Tiki100.Keyboard
 {
     /// <summary>
     /// TIKI-100 keyboard key-code constants and stub matrix scanner.
-    /// The real matrix scan lives in the SDL2 runner (the runner owns the
+    /// The real matrix scan lives in the SDL3 runner (the runner owns the
     /// host key mapping); this class just holds the canonical Tiki key codes
     /// so machine glue can address them by name.
     /// </summary>
@@ -98,7 +98,7 @@ namespace RetroCore.Machines.Tiki100.Keyboard
             return 0;
         }
 
-        /// <summary>Return the currently-scanned key column byte — stub returning a fixed value; real scan is driven by the SDL2 runner.</summary>
+        /// <summary>Return the currently-scanned key column byte — stub returning a fixed value; real scan is driven by the SDL3 runner.</summary>
         public byte readKeyboard()
         {
             return 0x32;

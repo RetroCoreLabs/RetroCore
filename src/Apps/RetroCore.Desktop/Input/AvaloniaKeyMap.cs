@@ -15,7 +15,7 @@ namespace RetroCore.Desktop.Input
     /// Translates Avalonia <see cref="Key"/> values into the UI-neutral <see cref="HostKey"/>.
     /// </summary>
     /// <remarks>
-    /// Parallels the SDL2 host's <c>Sdl2KeyTranslation</c>: it maps the physical key only. The
+    /// Parallels the SDL3 host's <c>Sdl3KeyTranslation</c>: it maps the physical key only. The
     /// layout-correct character for printable keys arrives separately through Avalonia's
     /// <c>TextInput</c> event, so printable keys here exist mainly so the host can classify and
     /// suppress them (and so matrix machines in raw mode still get the physical key). Keys with no

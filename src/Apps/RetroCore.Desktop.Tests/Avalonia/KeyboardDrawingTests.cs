@@ -278,7 +278,7 @@ namespace RetroCore.Desktop.Tests.Avalonia
                 }
                 else if (child is global::Avalonia.Controls.Shapes.Path path)
                 {
-                    if (path.Classes.Contains("keycap") || path.Classes.Contains("keyveil")) continue;
+                    if (path.Classes.Contains("keycap") || path.Classes.Contains("keyveil") || path.Classes.Contains("keygloss") || path.Classes.Contains("keystroke")) continue;
                     name = path.Name ?? "symbol";
                     ink = path.Data!.Bounds;
                 }

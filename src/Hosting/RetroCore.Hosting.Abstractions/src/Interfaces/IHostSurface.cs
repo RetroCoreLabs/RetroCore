@@ -12,7 +12,7 @@ namespace RetroCore.Hosting.Abstractions
     /// while it is open, instead of the emulated machine.
     /// </summary>
     /// <remarks>
-    /// Each UI implements this over whatever it actually has: the SDL2 host has a drop-down
+    /// Each UI implements this over whatever it actually has: the SDL3 host has a drop-down
     /// overlay, the Avalonia UI has a console panel. The <c>host.overlay.*</c> commands drive it
     /// through this interface so they live in the shared host layer instead of one app.
     /// </remarks>

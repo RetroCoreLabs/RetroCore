@@ -218,6 +218,7 @@ namespace RetroCore.Hosting.Machines.Engine
             // StopMode but the engine would still not run the machine, because
             // machine.create (or the WaitForClient pause on attach) left auto-run
             // off. Symmetric for "pause".
+            dapSession.MachineHost = new EngineDapHost(_engine);
             dapSession.RunRequested += () => _runControl.SetAutoRun(true);
             dapSession.PauseRequested += () => _runControl.SetAutoRun(false);
 

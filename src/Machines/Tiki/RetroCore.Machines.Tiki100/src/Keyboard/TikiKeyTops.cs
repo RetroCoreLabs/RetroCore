@@ -113,7 +113,7 @@ namespace RetroCore.Machines.Tiki100.Keyboard
             Arrow(keys, HostKey.Tab.ToString(), 4, 2, "\u21E5");
 
             Special(keys, "\r", 3, KeypadColumn + 3, "↵", 1, 2);
-            return keys.Build(onlyPlaced: true);
+            return keys.Look(new KeyboardLook("#E9E9E8", KeyLettering.Engraved)).Build(onlyPlaced: true);
         }
 
         // At the left edge of the key, as on the photographs.

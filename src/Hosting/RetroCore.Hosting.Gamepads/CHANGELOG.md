@@ -9,6 +9,6 @@
   pads needed the package for programmers too.
 - The SDL3 game pad reader (`SdlGamepadReader`) and its background thread
   (`GamepadPollThread`), publishing into the shared `GamepadInbox`. They replace the window
-  program's XInput poller and the console program's SDL2 joystick manager.
+  program's XInput poller and the console program's own joystick manager.
 - Linux: a pad plugged in while the program runs is found. The reader pumps SDL3's events, the
   only place where SDL3 on Linux looks for new pads.

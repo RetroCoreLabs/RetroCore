@@ -9,11 +9,11 @@ namespace RetroCore.Abstractions.Input
 {
     /// <summary>
     /// UI-neutral "physical key" enum covering a full 105-key PC keyboard
-    /// including Nordic layout extensions.  Every UI (SDL2 runner, Avalonia
+    /// including Nordic layout extensions.  Every UI (SDL3 runner, Avalonia
     /// host, console front-end, remote/headless) maps its native key event
     /// to a <see cref="HostKey"/> value before handing it to an emulated
     /// machine's <c>KeyboardMapper</c>.  This keeps the emulation core free
-    /// of UI toolkit dependencies (SDL2, Avalonia.Input, WinForms.Keys, etc.)
+    /// of UI toolkit dependencies (SDL3, Avalonia.Input, WinForms.Keys, etc.)
     /// and lets the same machine run under multiple front-ends without changes.
     ///
     /// <para><b>Design:</b> values identify <i>physical key positions</i>
@@ -398,7 +398,7 @@ namespace RetroCore.Abstractions.Input
         // calls Oem7 IS the Ø key — so binding Tiki's Ø cell to
         // <see cref="NordicOE"/> (not <see cref="Oem7"/>) keeps the
         // Nordic-to-machine mapping unambiguous while leaving Oem7 free
-        // for the ANSI '@' interpretation.  The front-end (SDL2,
+        // for the ANSI '@' interpretation.  The front-end (SDL3,
         // Avalonia) picks whichever alias matches the host's keyboard
         // layout when translating native keys to <see cref="HostKey"/>.
 

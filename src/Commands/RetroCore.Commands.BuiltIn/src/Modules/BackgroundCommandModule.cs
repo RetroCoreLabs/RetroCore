@@ -21,7 +21,7 @@ namespace RetroCore.Commands.BuiltIn.Modules
     /// Hosts register one instance via
     /// <c>CliBootstrapOptions.ExtraServices</c> and read
     /// <see cref="Visible"/> from their render loop. The host's overlay
-    /// renderer should also bind a keyboard shortcut (the SDL2 host uses
+    /// renderer should also bind a keyboard shortcut (the SDL3 host uses
     /// <c>End</c>) to toggle <see cref="Visible"/> for fast access.
     /// </remarks>
     public sealed class BackgroundVisibilityState

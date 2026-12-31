@@ -15,7 +15,7 @@
   </PropertyGroup>
   <!--
     GENERIC RUNNER. The runner compiles against the ABSTRACT surfaces only
-    (Abstractions, Common, Machines.Base) + SDL2. Concrete machines are loaded
+    (Abstractions, Common, Machines.Base) + SDL3. Concrete machines are loaded
     at runtime from a DLL path supplied by the user — no compile-time
     dependency on any specific Machines.* package.
   -->
@@ -23,7 +23,6 @@
     <ProjectReference Include="..\..\Core\RetroCore.Abstractions\src\RetroCore.Abstractions.csproj" />
     <ProjectReference Include="..\..\Core\RetroCore.Common\src\RetroCore.Common.csproj" />
     <ProjectReference Include="..\..\Core\RetroCore.Machines.Base\src\RetroCore.Machines.Base.csproj" />
-    <ProjectReference Include="..\..\UI\RetroCore.Sdl2\src\RetroCore.Sdl2.csproj" />
-    <ProjectReference Include="..\..\UI\RetroCore.UI.Sdl2\src\RetroCore.UI.Sdl2.csproj" />
+    <ProjectReference Include="..\..\UI\RetroCore.UI.Sdl3\src\RetroCore.UI.Sdl3.csproj" />
   </ItemGroup>
 </Project>

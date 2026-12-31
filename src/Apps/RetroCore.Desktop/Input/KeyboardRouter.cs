@@ -16,7 +16,7 @@ using RetroCore.Hosting;
 namespace RetroCore.Desktop.Input
 {
     /// <summary>
-    /// Turns Avalonia key and text events into engine input events, matching the SDL2 host's split.
+    /// Turns Avalonia key and text events into engine input events, matching the SDL3 host's split.
     /// </summary>
     /// <remarks>
     /// <para><b>Layout-correct characters</b></para>

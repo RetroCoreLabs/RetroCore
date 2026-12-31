@@ -63,7 +63,7 @@ display.info                                  # resolution, colours, refresh + m
 ```
 
 Media lives under `%MyDocuments%\RetroCore\Machines\AtariST\` (`ROMs\`, `Media\Disks\`,
-`HardDisks\`). The `start-atarist.bat` helper auto-mounts a floppy + ACSI image and launches the SDL2 host.
+`HardDisks\`). The `start-atarist.bat` helper auto-mounts a floppy + ACSI image and launches the SDL3 host.
 
 ## ROM / OS firmware
 

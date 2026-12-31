@@ -3,7 +3,7 @@
 Zero-dependency, pure-C# state models for text-overlay Cli surfaces. The
 state machines inside this package drive:
 
-- SDL2 runner's dropdown overlay (`src/UI/RetroCore.UI.Sdl2/`
+- SDL3 runner's dropdown overlay (`src/UI/RetroCore.UI.Sdl3/`
   consumes them).
 - Avalonia runner's terminal / REPL pane.
 - Any other host that wants line-editor / scrollback logic without

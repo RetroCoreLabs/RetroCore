@@ -48,15 +48,15 @@ namespace RetroCore.CPU.Microcode.ND500UC
         internal const int PrfIsamp = 15;            // PRF,ISAMP - interrupt sample
 
         /// <summary>
-        /// The wait field. Only W,IO does something: it sends the transfer to the ND-100 side.
+        /// The wait field. W,IO sends the transfer to the ND-100 side. W,XD has held the clock before the word (<see cref="CpuND500UC.StartPulse"/>).
         /// </summary>
         internal void Wait(ref readonly Microword w, int address)
         {
             // ----- WAIT field. W,IO is REAL since milestone 2: it strobes the
             // pending 5015 TAG-OUT transaction (the D,TAG / W,IO / IODIN-IODOUT
             // idiom of the interface library 007540-007564 - one strobe word,
-            // 007564 "POPRET W,IO", serves every access). All other waits still
-            // complete instantly (nothing else asynchronous exists yet). -----
+            // 007564 "POPRET W,IO", serves every access). The waits for memory and for
+            // the arithmetic find the answer there already (see Clock). -----
             if (w.Wait != 0)
             {
                 _regs.WaitOps++;

@@ -113,6 +113,7 @@ namespace RetroCore.Keyboards.Apple
                 .Key("SHIFT", 3, 0.25, 1.5).Row(3, 1.75, "Z X C V B N").Key("M", 3, 7.75, print: "M").Row(3, 8.75, ", . /")
                     .Key("SHIFT", 3, 11.75, 1.5)
                 .Key("SPACE", 4, 2.75, 8, print: string.Empty)
+                .Look(new KeyboardLook("#ADA68E", KeyLettering.Engraved))
                 .Build();
         }
 
@@ -262,6 +263,7 @@ namespace RetroCore.Keyboards.Apple
                 .Row(Main + 1, Keypad, "7 8 9 +").Row(Main + 2, Keypad, "4 5 6 -").Row(Main + 3, Keypad, "1 2 3")
                     .Key("⏎", Main + 3, Keypad + 3, 1, 2, print: "Enter")
                 .Key("0", Main + 4, Keypad, 2).Key(".", Main + 4, Keypad + 2)
+                .Look(new KeyboardLook("#BDB7AB", KeyLettering.Plain) { PrintAtTopLeft = true })
                 .Build();
         }
 

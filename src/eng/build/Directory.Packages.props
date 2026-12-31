@@ -66,13 +66,8 @@
     <!-- Dock.Serializer.SystemTextJson — persists the debugger window's dock layout (and floating
          windows) to JSON for user-savable named layouts. System.Text.Json variant (no Newtonsoft). -->
     <PackageVersion Include="Dock.Serializer.SystemTextJson" Version="12.1.0.9" />
-    <!-- PortAudioSharp — cross-platform (Windows/Linux/macOS) audio output backend
-         for the Avalonia app. Chosen over SDL2 audio (the Avalonia app must NOT
-         depend on SDL2) and over NAudio (Windows-only). Same lib the legacy
-         Emulated.UI.Avalon used. -->
-    <PackageVersion Include="PortAudioSharp" Version="0.3.0" />
-    <!-- SDL3-CS — the game pad reader both front ends share (RetroCore.Hosting.Gamepads), and the
-         window, sound and keyboard of retrocore-cli. SDL3-CS.Windows, .Linux and .MacOS carry the
+    <!-- SDL3-CS — the game pad reader and the sound both front ends share, and the
+         window and keyboard of retrocore-cli. SDL3-CS.Windows, .Linux and .MacOS carry the
          library itself (zlib licence, same author and same repository commit as SDL3-CS); its
          licence texts are in src/Hosting/RetroCore.Hosting.Gamepads/licenses. -->
     <PackageVersion Include="SDL3-CS" Version="3.4.20" />
@@ -80,11 +75,11 @@
     <PackageVersion Include="SDL3-CS.Linux" Version="3.4.20" />
     <PackageVersion Include="SDL3-CS.MacOS" Version="3.4.20" />
     <!-- Blazor WebAssembly host (RetroCore.Web + RetroCore.Hosting.Machines.WASM).
-         The browser front end runs the same UI-neutral Emulation.Hosting engine the Avalonia/SDL2
+         The browser front end runs the same UI-neutral Emulation.Hosting engine the Avalonia/SDL3
          hosts use, driven single-threaded from requestAnimationFrame via EmulationEngine.TickFrame().
-         Pinned to the 10.0.x line to match the net10.0 target the rest of the repo uses. -->
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.12" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.12" />
+         On the 11.0.x line, as the net11.0 target of RetroCore.Web. -->
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="11.0.1" />
     <!-- FxSsh (MIT): the SSH server of the shared serial server (Transports.Tcp, desktop only).
          1.4.0 chosen by Ronny on 2026-11-18: it offers only current algorithms (no SHA-1, no CBC),
          reads host keys as PEM on every OS and has password and key login. Was a local 1.1.0

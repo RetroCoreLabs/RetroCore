@@ -12,7 +12,7 @@ namespace RetroCore.Machines.Base
     /// <summary>
     /// Shared dispatch for "deliver text to the attached machine". One
     /// call site for the matrix-vs-latch decision so every host
-    /// (SDL2 right-click paste, SDL_TEXTINPUT, SDL_DROPFILE,
+    /// (SDL3 right-click paste, SDL_TEXTINPUT, SDL_DROPFILE,
     /// <c>kb.*</c> commands, future Avalonia paste) can stay short
     /// and identical.
     /// </summary>

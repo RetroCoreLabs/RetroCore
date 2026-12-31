@@ -4,6 +4,11 @@
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
+// Ported from umac, src/scc.c:
+//   https://github.com/evansm7/umac
+//   Copyright 2024 Matt Evans, MIT licence
+// The licence text is in THIRD-PARTY-NOTICES.txt of this package.
+//
 
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Scheduling;

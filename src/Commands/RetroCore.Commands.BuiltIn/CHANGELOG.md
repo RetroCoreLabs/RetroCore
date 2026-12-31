@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added - licences
+- `licences` lists the parts of the program that hold work of others; `licences <part>` shows their copyright notices
+  and licences.
+
 ### Added - SCSI drives and typed commands
 - `machine.scsi.models [disk|tape|cdrom|optical]` lists the ready-made SCSI drives with maker, product and size.
 - `machine.scsi.setup [slot] [unit] [KEY=value ...]` lists the drives on the machine's SCSI buses, shows what one of

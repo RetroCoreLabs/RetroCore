@@ -8,7 +8,11 @@
 [![Docs](https://github.com/RetroCoreLabs/RetroCore/actions/workflows/docs.yml/badge.svg)](https://retrocorelabs.github.io/RetroCore/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-RetroCore emulates old computers: their processors, chips, buses, disks and screens, put
+<p align="center">
+  <img src="src/docs/images/readme/top.gif" alt="A tour of RetroCore: Commodore 64, Amiga, Atari ST, BBC Micro, Macintosh, Windows 95, Duke Nukem 3D, SunOS, Debian on RISC-V, System/370, SINTRAN III and the debugger" width="960">
+</p>
+
+RetroCore emulates retro computers: their processors, chips, buses, disks and screens, put
 together as whole machines you can start, use and look inside.
 
 - **Use and play.** Start a home computer, a PC, a workstation, a minicomputer or a mainframe, and run the
@@ -43,7 +47,19 @@ documentation goes through the same steps with more detail.
 
 ## What you can do with it
 
-### Use the old machines and their software
+### Use the retro machines and their software
+
+<p align="center">
+  <img src="src/docs/images/readme/games.gif" alt="Games and demos on the Commodore 64, Amiga, Atari ST, BBC Micro, Dragon 32 and a 486 PC" width="960">
+</p>
+
+<p align="center">
+  <img src="src/docs/images/readme/systems.gif" alt="Operating systems: System 6, GEOS, Windows 95, OS/2 Warp, SunOS, Debian, MVS 3.8 and SINTRAN III" width="960">
+</p>
+
+<p align="center">
+  <img src="src/docs/images/readme/keyboards.gif" alt="On-screen keyboards of ten machines" width="960">
+</p>
 
 Choose a machine in the gallery, give it its ROM files and its disks, tapes or cartridges, and use it with its own
 screen, sound, keyboard and joysticks. Some of what runs:
@@ -61,6 +77,10 @@ You keep several setups of one machine (its disks, cards and settings), and can 
 to one file.
 
 ### Build, load, step and debug your own code
+
+<p align="center">
+  <img src="src/docs/images/readme/debugger.gif" alt="The built-in debugger stops, steps and continues a program in a Commodore 64" width="960">
+</p>
 
 RetroCore has a **built-in debugger**: disassembly, registers, memory, breakpoints, watches, call stack and a trace of
 the last instructions, on every machine. Open it with **View > Debugger**.
@@ -85,6 +105,10 @@ How to set it up: [Debugging with Visual Studio Code](src/docs/Debugging_With_VS
 commands: [Debugger commands](src/docs/Debug_Commands_Guide.md).
 
 ### Let an AI assistant control the machine (MCP)
+
+<p align="center">
+  <img src="src/docs/images/readme/mcp.gif" alt="A Commodore 64 started, used and inspected through MCP" width="960">
+</p>
 
 Both programs have an MCP server inside. An assistant such as Claude Code connects to it and works on the same machine
 you see on the screen. It can:
@@ -248,5 +272,8 @@ guides in `src/docs`, the documentation site in `src/docfx`, and build files in 
 
 MIT. See [LICENSE](LICENSE). The 68000 family processor is based on a C# port of
 [Musashi](https://github.com/kstenerud/Musashi), Copyright © 1998-2001 Karl Stenerud; see
-[its notices](src/CPU/RetroCore.CPU.MC68K/THIRD-PARTY-NOTICES.txt). The ROM software of the emulated computers belongs to its owners
+[its notices](src/CPU/RetroCore.CPU.MC68K/THIRD-PARTY-NOTICES.txt). The SCSI bus and its devices, and several
+chips, are ports of [MAME](https://github.com/mamedev/mame) code (BSD-3-Clause), and a few parts come from other
+projects. Each package with such code has a `THIRD-PARTY-NOTICES.txt` with the names and the licences, and the programs
+show them all with the `licences` command and in Help, Licences. The ROM software of the emulated computers belongs to its owners
 and is not part of this repository.

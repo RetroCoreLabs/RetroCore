@@ -33,6 +33,19 @@ namespace RetroCore.Debugger.Dap.Server
         /// <summary>The stop reason text of a machine a client ended with "terminate".</summary>
         internal const string TerminatedReason = "terminated";
 
+        /// <summary>The stop reason text of a loaded program that waits for the client's break points.</summary>
+        internal const string HeldForConfigurationReason = "held until configurationDone";
+
+        // The client has sent "configurationDone" since its "initialize". It may come before or after
+        // the launch.
+        private bool _configurationDone;
+
+        // The launched program waits for "configurationDone". The clients are not told of a stop.
+        private bool _heldForConfiguration;
+
+        // True when the machine stood for the clients too before it was held.
+        private bool _stoodBeforeHeld;
+
         // True when the last client to join did so with "launch", false after "attach".
         private bool _startedByLaunch;
 
@@ -57,8 +70,7 @@ namespace RetroCore.Debugger.Dap.Server
             }
             if (DebugCpu!.StopMode == StopMode.NONE)
             {
-                DebugCpu!.EnterStopMode(StopMode.PAUSED, TerminatedReason);
-                PauseRequested?.Invoke();
+                StopCpu(TerminatedReason);
             }
             resp.Success = true;
             EmitEvent(new DapEvent { Event = DapEventNames.Terminated, Body = new TerminatedEventBody() });
@@ -70,23 +82,19 @@ namespace RetroCore.Debugger.Dap.Server
         {
             if (DebugCpu!.StopMode != StopMode.NONE)
             {
-                EmitEvent(new DapEvent
+                _heldForConfiguration = false;
+                TellStopped(new StoppedEventBody
                 {
-                    Event = DapEventNames.Stopped,
-                    Body = new StoppedEventBody
-                    {
-                        Reason = DapStopReason.Entry,
-                        Description = StopAtEntryReason,
-                        ThreadId = 1,
-                        AllThreadsStopped = true,
-                    }
+                    Reason = DapStopReason.Entry,
+                    Description = StopAtEntryReason,
+                    ThreadId = 1,
+                    AllThreadsStopped = true,
                 });
                 return;
             }
 
             // The stop message is sent by the stop handler, which knows this reason text.
-            DebugCpu!.EnterStopMode(StopMode.PAUSED, StopAtEntryReason);
-            PauseRequested?.Invoke();
+            StopCpu(StopAtEntryReason);
         }
 
         // The client asked to have the machine paused when it joins. A machine that stands
@@ -94,8 +102,7 @@ namespace RetroCore.Debugger.Dap.Server
         private void PauseForJoiningClient()
         {
             if (DebugCpu!.StopMode != StopMode.NONE) return;
-            DebugCpu!.EnterStopMode(StopMode.PAUSED, PausedOnAttachReason);
-            PauseRequested?.Invoke();
+            StopCpu(PausedOnAttachReason);
         }
 
         // The client goes and asked for the machine not to run on. A running machine is
@@ -103,8 +110,7 @@ namespace RetroCore.Debugger.Dap.Server
         private void LeaveMachineStoppedForLeavingClient()
         {
             if (DebugCpu!.StopMode != StopMode.NONE) return;
-            DebugCpu!.EnterStopMode(StopMode.PAUSED, StoppedOnDisconnectReason);
-            PauseRequested?.Invoke();
+            StopCpu(StoppedOnDisconnectReason);
         }
 
         // "launch" names a program file: the machine loads it its own way (IProgramLoadable -
@@ -142,6 +148,30 @@ namespace RetroCore.Debugger.Dap.Server
             if (ProgramFileLoader.TryLoadBytes(_machine, bytes, address, address, out problem)) return true;
             problem = "Failed to load program: " + program + ". " + problem;
             return false;
+        }
+
+        // The launch loaded a program and its break points are still to come: the program waits.
+        private void HoldForConfiguration()
+        {
+            _stoodBeforeHeld = DebugCpu!.StopMode == StopMode.PAUSED;
+            _heldForConfiguration = true;
+            StopCpu(HeldForConfigurationReason);
+        }
+
+        // "configurationDone": all break points are set, a launched program begins.
+        private void HandleConfigurationDone(DapResponse resp)
+        {
+            resp.Success = true;
+            _configurationDone = true;
+            if (!_heldForConfiguration || _machine == null) return;
+            if (_stoodBeforeHeld)
+            {
+                Continue();
+                return;
+            }
+            _heldForConfiguration = false;
+            DebugCpu!.ClearStopMode();
+            LetMachineRun();
         }
 
         // The launch loaded a program and the client did not ask to stand at entry: a machine

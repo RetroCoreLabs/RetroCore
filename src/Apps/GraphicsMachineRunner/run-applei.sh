@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ─────────────────────────────────────────────────────────────────────
-#  Start the Apple I machine in the generic SDL2 graphics runner
+#  Start the Apple I machine in the generic SDL3 graphics runner
 #  (Mac / Linux sibling of run-applei.bat).
 #  ROM is embedded — no external file required.
 # ─────────────────────────────────────────────────────────────────────

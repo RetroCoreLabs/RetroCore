@@ -187,8 +187,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     // ran, so a same-word PRF,EOP dispatches the NEXT instruction.
                     if (mapAddress < 0)
                     {
-                        throw new NotImplementedException(
-                            $"SEQ JMPMAP/JSRMAP (code {Convert.ToString(seqCode, 8)}B) at CS {Convert.ToString(state.Mpc, 8)}B: no valid opcode-map output (prefetch not started or cleared)");
+                        throw NotBuilt.Code("SEQ JMPMAP/JSRMAP (code ", seqCode, ") at CS ", state.Mpc, ": no valid opcode-map output (prefetch not started or cleared)");
                     }
                     return (ushort)(mapAddress & (ControlStore.WordCount - 1));
 
@@ -248,19 +247,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
                     return (ushort)((state.Mpc + 1) & (ControlStore.WordCount - 1));
 
                 case 0xA1:                          // JMPCAR (247B)
-                    throw new NotImplementedException(
-                        $"SEQ JMPCAR (code {Convert.ToString(seqCode, 8)}B) at CS {Convert.ToString(state.Mpc, 8)}B: computed address register jump not modeled yet");
+                    throw NotBuilt.Code("SEQ JMPCAR (code ", seqCode, ") at CS ", state.Mpc, ": computed address register jump not modeled yet");
 
                 case 0x41:                          // HBRET (107B)
                     return state.HardwareBranch;
 
                 case 0x61:                          // JMPWA (147B)
-                    throw new NotImplementedException(
-                        $"SEQ JMPWA (code {Convert.ToString(seqCode, 8)}B) at CS {Convert.ToString(state.Mpc, 8)}B: 5015 write-address register not modeled yet");
+                    throw NotBuilt.Code("SEQ JMPWA (code ", seqCode, ") at CS ", state.Mpc, ": 5015 write-address register not modeled yet");
 
                 default:
-                    throw new NotImplementedException(
-                        $"Unknown SEQ code {Convert.ToString(seqCode, 8)}B at CS {Convert.ToString(state.Mpc, 8)}B");
+                    throw NotBuilt.Code("Unknown SEQ code ", seqCode, " at CS ", state.Mpc, "");
             }
         }
 

@@ -5,6 +5,8 @@
     <Description>Norsk Data ND-100 bus with its cards: terminals, clock, floppy, SMD, Winchester and SCSI disks, magnetic tape, HDLC, Ethernet II, the ND-500 interface and the Octobus.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;bus;nd;norsk-data;nd100;nd500;octobus;sintran;retro</PackageTags>
+    <!-- The parts that come from others are listed in THIRD-PARTY-NOTICES.txt. -->
+    <PackageLicenseExpression>MIT AND BSD-3-Clause</PackageLicenseExpression>
 
     <!-- This code was written without implicit `using` lines and with its own set of warnings;
          it is compiled the way it was written, as RetroCore.Machines.ND100 is. -->

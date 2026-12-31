@@ -86,8 +86,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // Powers of two above 2 (4, 8, 16) match EXACTLY on both lanes, which is the odd part: the
             // error is confined to the smallest exponents and is not a general log2 inaccuracy.
             // words=1 and words=2 agree since the sums are done on the machine's own 54 + 1 bits (FloatAdder): the base 2 logarithm of 2 is
-            // exactly 1.0 now, which is what the C compiler tests for. The three below still differ in the last bits, Z agrees.
-            tally.AllowKnownDiverge("words=3", "words=5", "words=6");
+            // exactly 1.0 now, which is what the C compiler tests for. words=3 and words=6 agree since the products are too (FloatMultiplier).
+            // words=5 still differs in the last bit, Z agrees.
+            tally.AllowKnownDiverge("words=5");
 
             uint[] cases = { 1u, 2u, 3u, 4u, 5u, 6u, 8u, 16u };
             for (int i = 0; i < cases.Length; i++)

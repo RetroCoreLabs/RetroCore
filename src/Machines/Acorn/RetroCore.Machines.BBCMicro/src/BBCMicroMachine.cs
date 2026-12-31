@@ -109,7 +109,7 @@ namespace RetroCore.Machines.BBCMicro
         TestedMd5 = "5daed103918277e2065dd7e8d23e57a5")]
     [CartridgeSupport(SupportsHotSwap = false, RequiresReset = true, FileExtensions = ".rom")]
     // ── Econet networking (AUN over UDP). The machine OWNS the link as a device; every host
-    // (Sdl2 / Avalonia / CLI) gets it for free via these generic options + ConfigureFromArgs. ──
+    // (Sdl3 / Avalonia / CLI) gets it for free via these generic options + ConfigureFromArgs. ──
     [MachineOption(Tab = MachineOptionTab.Ports, Name = "econet-host", Default = "",
         Description = "Econet file-server host / IP to bridge to over AUN/UDP. Empty = Econet networking off.", RequiresReset = false)]
     [MachineOption(Tab = MachineOptionTab.Ports, Name = "econet-port", Default = "32768", Kind = MachineOptionKind.Int, Min = 1, Max = 65535,
@@ -444,7 +444,7 @@ namespace RetroCore.Machines.BBCMicro
 
         /// <summary>
         /// Applies the generic machine options — the host calls this after construction with the
-        /// saved <c>--econet-*</c> tokens. Econet networking is machine-owned: any host (Sdl2 / Avalonia
+        /// saved <c>--econet-*</c> tokens. Econet networking is machine-owned: any host (Sdl3 / Avalonia
         /// / CLI) brings it up just by passing these options; nothing host-specific is required.
         /// </summary>
         /// <param name="args">The validated <c>--name=value</c> tokens.</param>
@@ -1411,54 +1411,37 @@ namespace RetroCore.Machines.BBCMicro
         }
 
         /// <summary>
-        /// Drive System VIA CA2 (the keyboard interrupt) straight from the key
-        /// matrix, mirroring the BBC keyboard hardware (clean port of b-em
-        /// <c>key_update</c>).
+        /// Sets CA2 of the system VIA to what the keyboard circuit gives now. The operating system
+        /// has CA2 set up as the "a key is pressed" interrupt (Advanced User Guide 23.1).
         /// </summary>
         /// <remarks>
-        /// Two modes, selected by the auto-scan latch (addressable-latch bit 3):
-        ///  - auto-scan ON: CA2 is high if ANY key is down in rows 1-7 of ANY column.
-        ///  - auto-scan OFF (CPU addressed): CA2 is high only if a key is down in rows
-        ///    1-7 of the column the CPU last drove on PA0-3.
-        /// Row 0 (SHIFT / CTRL / start-up links) is EXCLUDED from the keyboard
-        /// interrupt, exactly like the 74LS30 on real hardware. CA2 is edge-sensitive
-        /// in the VIA, so recomputing it on every Port A write makes it drop and
-        /// re-raise as MOS walks the columns 9..0 — the per-column low→high edge is
-        /// what re-latches IFR bit 0 and tells MOS which column holds the key.
+        /// The keyboard has a column counter. Latch output B3, "Keyboard write enable" (Advanced
+        /// User Guide 23.2), decides who sets it. With auto-scan on it counts by itself through
+        /// every column, so a key anywhere is found. With auto-scan off it holds the column on
+        /// PA0-PA3, and only a key in that column counts. Rows 1-7 of the selected column are
+        /// joined to make the signal. Row 0 is not part of it, so SHIFT, CTRL and the start-up
+        /// links never interrupt.
+        ///
+        /// The counter goes round far faster than a key can move, so auto-scan is taken as looking
+        /// at all columns at once. The single steps of CA2 as the counter passes the pressed key
+        /// are not modelled.
         /// </remarks>
         private void KeyUpdate()
         {
-            bool keyDown;
-            if (_autoScanEnabled)
-            {
-                keyDown = AnyKeyDownInColumns(0, _keyboard.Columns);
-            }
-            else
-            {
-                int keycol = _lastViaPortA & 0x0F;
-                keyDown = keycol < _keyboard.Columns && AnyKeyDownInColumn(keycol);
-            }
-            _systemVia.SetCa2Input(keyDown);
-        }
+            int column = _autoScanEnabled ? 0 : _lastViaPortA & 0x0F;
+            int endColumn = _autoScanEnabled ? _keyboard.Columns : column + 1;
 
-        /// <summary>True if any key is down in rows 1-7 of any column in [first, first+count).</summary>
-        private bool AnyKeyDownInColumns(int first, int count)
-        {
-            for (int col = first; col < count; col++)
-                if (AnyKeyDownInColumn(col)) return true;
-            return false;
-        }
+            // PA0-PA3 can name a column the keyboard does not have. No key is there.
+            if (endColumn > _keyboard.Columns) endColumn = _keyboard.Columns;
 
-        /// <summary>True if any key is down in rows 1-7 of the given column (row 0 is off the interrupt path).</summary>
-        private bool AnyKeyDownInColumn(int col)
-        {
-            // Per-CELL peek (PeekKey), not a byte row read: the BBC matrix is 10
-            // columns wide, so columns 8 and 9 do not fit a byte and would read as
-            // phantom keys — which jams the OS keyboard scan with a stuck key.
-            for (int row = 1; row < 8; row++)
-                if (_keyboard.PeekKey(col, row))
-                    return true;
-            return false;
+            bool interrupt = false;
+            while (!interrupt && column < endColumn)
+            {
+                for (int row = 1; row < 8 && !interrupt; row++) interrupt = _keyboard.PeekKey(column, row);
+                column++;
+            }
+
+            _systemVia.SetCa2Input(interrupt);
         }
 
         /// <summary>

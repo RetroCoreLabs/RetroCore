@@ -69,6 +69,72 @@ namespace RetroCore.CPU.Intelx86
             return ssBase + sp;
         }
 
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The linear address of the top of the stack.
+        /// </remarks>
+        public override bool TryGetStackPointer(out uint address)
+        {
+            address = StackSlot(ref _regs.State);
+            return true;
+        }
+
+        /// <summary>
+        /// Where "step over" stops: the address after the instruction when it is a CALL, near or far, or
+        /// an INT, INT3 or INTO.
+        /// </summary>
+        /// <param name="address">
+        /// The linear address after the call; 0 when there is no call.
+        /// </param>
+        /// <returns>
+        /// True when the next instruction is a call.
+        /// </returns>
+        public override bool TryGetStepOverTarget(out uint address)
+        {
+            uint pc = BreakpointAddress;
+            address = 0;
+            if (!IsCall(pc)) return false;
+            address = AddressAfter(pc, _disasm.CodeIs32Bit);
+            return true;
+        }
+
+        private bool IsCall(uint linear)
+        {
+            // An instruction has at most 15 bytes, so no more prefixes than that are looked at.
+            for (uint i = 0; i < 15; i++)
+            {
+                byte code = ReadByteForDebugger(linear + i);
+                if (IsPrefix(code)) continue;
+                if (code != Group5Opcode) return System.Array.IndexOf(s_callOpcodes, code) >= 0;
+                int form = (ReadByteForDebugger(linear + i + 1) >> 3) & 7;
+                return form == 2 || form == 3;      // CALL near, CALL far
+            }
+            return false;
+        }
+
+        // Segment, LOCK and repeat prefixes; from the 80386 on FS, GS and the two size prefixes too.
+        private bool IsPrefix(byte code)
+        {
+            switch (code)
+            {
+                case 0x26:
+                case 0x2E:
+                case 0x36:
+                case 0x3E:
+                case 0xF0:
+                case 0xF2:
+                case 0xF3:
+                    return true;
+                case 0x64:
+                case 0x65:
+                case 0x66:
+                case 0x67:
+                    return _level >= CpuLevel.Intel80386;
+                default:
+                    return false;
+            }
+        }
+
         // The address after the instruction at an address, worked out from its bytes, read without any
         // effect on the machine.
         private uint AddressAfter(uint linear, bool code32)

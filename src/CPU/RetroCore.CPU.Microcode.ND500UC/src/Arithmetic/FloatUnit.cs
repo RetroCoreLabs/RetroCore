@@ -37,7 +37,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public const uint Mant = 0x003FFFFF;
 
         private const int ExpShift = 22;
-        private const int ExpBias = 256;
+        internal const int ExpBias = 256;
 
         /// <summary>
         /// Refuses a host NaN reaching an ND encoder.
@@ -58,10 +58,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <para><b>Why a throw is safe here</b></para>
         /// The usual NaN routes are closed in this unit, measured: <c>max * max</c> and
         /// <c>max + max</c> saturate and report FO, the divide arm guards a zero divisor, and
-        /// <c>PairToDouble</c> cannot return an infinity because the ND maximum decodes to
+        /// <c>PairToDouble</c> cannot return an infinity because the ND maximum is less than
         /// <c>2^255</c>. So this should never fire, and if it does it has found a real path worth
-        /// knowing about - most likely through <c>Sa</c>/<c>Sp</c>, which travel between pipeline
-        /// steps as bare host doubles without being re-encoded.
+        /// knowing about.
         /// </remarks>
         /// <param name="value">
         /// The host value about to be encoded.
@@ -79,8 +78,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 throw new NotImplementedException(
                     $"{where} was handed a NaN. The ND single and double formats have no NaN encoding, "
                     + "and this used to answer NEGATIVE ZERO with underflow set. Find what produced the "
-                    + "NaN - Sa/Sp cross pipeline steps as bare host doubles - and decide what the "
-                    + "hardware does there.");
+                    + "NaN and decide what the hardware does there.");
             }
         }
 
@@ -143,25 +141,18 @@ namespace RetroCore.CPU.Microcode.ND500UC
             return signBit | ((uint)eField << ExpShift) | (uint)mant;
         }
 
-        /// <summary>Signed 32-bit integer -&gt; native single bits (EX,CTF).
-        /// Verbatim port of Aap.SingleFromInt32 / ND500Float.FromInt32 - the
-        /// shift-based codec whose mantissa-boundary rounding differs from the
-        /// double-roundtrip codec (Aap.cs:124-131: do NOT reroute through
-        /// FromDouble, it breaks the oracle).</summary>
+        /// <summary>
+        /// Signed 32-bit integer to a 32-bit number, as <see cref="FloatConverter.FromInteger"/> does it.
+        /// </summary>
+        /// <param name="value">
+        /// The integer.
+        /// </param>
+        /// <returns>
+        /// The number.
+        /// </returns>
         public static uint FromInt32(int value)
         {
-            if (value == 0)
-            {
-                return 0;
-            }
-            bool sign = value < 0;
-            uint absValue = sign ? (uint)(-value) : (uint)value;
-            int highestBit = 31 - BitOperations.LeadingZeroCount(absValue);
-            int exponent = highestBit + ExpBias + 1;        // M in [0.5,1)
-            uint mant = highestBit <= 22
-                ? (absValue << (22 - highestBit)) & Mant
-                : (absValue >> (highestBit - 22)) & Mant;
-            return (sign ? Sign : 0u) | ((uint)exponent << ExpShift) | mant;
+            return FloatConverter.FromInteger(value).Most;
         }
 
         // ------------------------------------------------------------------
@@ -177,48 +168,47 @@ namespace RetroCore.CPU.Microcode.ND500UC
         // matters below the integer-divide precision (documented limit).
         // ------------------------------------------------------------------
 
-        /// <summary>Signed 32-bit integer -&gt; ND double pair (EX,CTF DOUBLE).</summary>
+        /// <summary>
+        /// Signed 32-bit integer to a 64-bit number, as <see cref="FloatConverter.FromInteger"/> does it.
+        /// </summary>
+        /// <param name="value">
+        /// The integer.
+        /// </param>
+        /// <param name="most">
+        /// The most significant half.
+        /// </param>
+        /// <param name="least">
+        /// The least significant half.
+        /// </param>
         public static void PairFromInt32(int value, out uint most, out uint least)
         {
-            if (value == 0)
-            {
-                most = 0;
-                least = 0;
-                return;
-            }
-            bool sign = value < 0;
-            ulong abs = sign ? (ulong)(-(long)value) : (ulong)value;
-            int highestBit = 63 - BitOperations.LeadingZeroCount(abs);
-            int exponent = highestBit + ExpBias + 1;        // M in [0.5,1)
-            // 54-bit mantissa below the hidden 0.5: (abs - 2^h) << (54 - h) -
-            // the shift parks the leading bit at position 54 and the mask
-            // strips it (the single codec's `& Mant` idiom widened).
-            ulong mant54 = (abs << (54 - highestBit)) & ((1UL << 54) - 1);
-            most = (sign ? Sign : 0u) | ((uint)exponent << ExpShift) | (uint)(mant54 >> 32);
-            least = (uint)mant54;
+            FloatResult result = FloatConverter.FromInteger(value);
+            most = result.Most;
+            least = result.Least;
         }
 
-        /// <summary>UNSIGNED integer -&gt; ND double pair (milestone 13: the
-        /// UDIV chain's 001403B/001404B <c>EX,UCTF DOUBLE</c> converts - the
-        /// unsigned twin of <see cref="PairFromInt32"/>; a 32-bit unsigned
-        /// value always fits the 54-bit mantissa exactly).</summary>
+        /// <summary>
+        /// Unsigned 32-bit integer to a 64-bit number, as <see cref="FloatConverter.FromInteger"/> does it.
+        /// </summary>
+        /// <param name="value">
+        /// The integer.
+        /// </param>
+        /// <param name="most">
+        /// The most significant half.
+        /// </param>
+        /// <param name="least">
+        /// The least significant half.
+        /// </param>
         public static void PairFromUInt32(uint value, out uint most, out uint least)
         {
-            if (value == 0)
-            {
-                most = 0;
-                least = 0;
-                return;
-            }
-            int highestBit = 31 - BitOperations.LeadingZeroCount(value);
-            int exponent = highestBit + ExpBias + 1;        // M in [0.5,1)
-            ulong mant54 = ((ulong)value << (54 - highestBit)) & ((1UL << 54) - 1);
-            most = ((uint)exponent << ExpShift) | (uint)(mant54 >> 32);
-            least = (uint)mant54;
+            FloatResult result = FloatConverter.FromInteger(value);
+            most = result.Most;
+            least = result.Least;
         }
 
-        /// <summary>ND double pair -&gt; host double (54-bit mantissa narrowed to
-        /// the host's 53 - exact for the integer-divide range).</summary>
+        /// <summary>
+        /// ND double pair to a host double, for tests and displays. The arithmetic does not use it.
+        /// </summary>
         public static double PairToDouble(uint most, uint least)
         {
             uint eField = (most & Exp) >> ExpShift;
@@ -226,7 +216,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 return 0.0;
             }
-            ulong mant54 = ((ulong)(most & Mant) << 32) | least;
+            // The number has 55 bits with the hidden one and a double has 53, so the last two are cut. Rounding would make 2^255 of the largest number,
+            // which is not a number of this machine.
+            ulong mant54 = (((ulong)(most & Mant) << 32) | least) & ~3UL;
             double m = 0.5 + mant54 / 36028797018963968.0;   // 2^55
             double v = Math.ScaleB(m, (int)eField - ExpBias);
             return (most & Sign) != 0 ? -v : v;
@@ -267,38 +259,6 @@ namespace RetroCore.CPU.Microcode.ND500UC
             int eField = e + ExpBias;
             if (eField > 511)
             {
-                // ── The LARGEST ND double does not fit in a host double, and that
-                // is a limitation of our intermediate, not an overflow of the
-                // machine. ──
-                // An ND double carries a 54-bit mantissa; a host double carries 53.
-                // So the maximum magnitude, (1 - 2^-54) * 2^255, rounds to exactly
-                // 2^255 on the way through - which reads back as one binade too
-                // high and trips the range check.
-                //
-                // That is not hypothetical: it is what ALOG's invalid-operation
-                // path does. ND-05.009.4 says a zero or negative argument gives
-                // -5.8*10**76, and 006505B/006506B build exactly that as
-                // LARG 37777777777 in both halves, then 006507B adds it to zero
-                // (`A,AM#5/A,ZRO B,AM#20 ... DOUBLE XRES EX,SUM ST,SAVA`). Adding
-                // zero to a representable value must not raise FO, and the manual
-                // gives ALOG only Z and S - no overflow bit at all. The single-
-                // precision arm (005515B-005521B) builds its sentinel with bit
-                // operations and never touches the float unit, which is why only
-                // the D form was wrong.
-                //
-                // The tell is precise. The ND maximum round-trips to EXACTLY 2^255,
-                // so it arrives here as eField 512 with a ZERO mantissa - the bottom
-                // of the next binade, one representable step above the largest ND
-                // value and nowhere else. A real overflow lands further out or with
-                // mantissa bits set, and still reports. (The rounding that loses the
-                // 54th bit happens inside PairToDouble, not in the mant54 step
-                // above, which is why detecting it there did not work.)
-                if (eField == 512 && mant54 == 0)
-                {
-                    most = signBit | Exp | Mant;
-                    least = 0xFFFFFFFFu;
-                    return;
-                }
                 overflow = true;
                 most = signBit | Exp | Mant;
                 least = 0xFFFFFFFFu;
@@ -315,111 +275,51 @@ namespace RetroCore.CPU.Microcode.ND500UC
             least = (uint)mant54;
         }
 
-        /// <summary>ND double pair -&gt; signed 32-bit integer, truncated toward
-        /// zero (EX,CTI DOUBLE); saturates on overflow like the single form.</summary>
+        /// <summary>
+        /// A 64-bit number to a word, the fraction cut off, as <see cref="FloatConverter.ToInteger"/> does it.
+        /// </summary>
+        /// <param name="most">
+        /// The most significant half.
+        /// </param>
+        /// <param name="least">
+        /// The least significant half.
+        /// </param>
+        /// <param name="overflow">
+        /// True when the number does not fit in a signed word.
+        /// </param>
+        /// <returns>
+        /// The low 32 bits of the whole number.
+        /// </returns>
         public static int PairToInt32(uint most, uint least, out bool overflow)
         {
-            overflow = false;
-            uint eField = (most & Exp) >> ExpShift;
-            if (eField == 0)
-            {
-                return 0;
-            }
-            bool sign = (most & Sign) != 0;
-            int actualExp = (int)eField - ExpBias;
-            if (actualExp <= 0)
-            {
-                return 0;                                   // |value| < 1 truncates to 0
-            }
-            if (actualExp > 32)
-            {
-                overflow = true;
-                return sign ? -(int)0x7FFFFFFF : 0x7FFFFFFF;
-            }
-            ulong significand = (1UL << 54) | (((ulong)(most & Mant) << 32) | least);   // hidden 0.5 -> bit 54
-            ulong intValue = significand >> (55 - actualExp);
-            // With actualExp <= 32 the truncated value always fits 32 BITS
-            // (significand is 55 bits, shifted right by at least 23). The
-            // shift port delivers those raw 32 bits WITHOUT signed
-            // saturation: exactly 2^31 WRAPS to INT_MIN (golden vector
-            // `W1 / -1 [MIN overflow]`: result 0x80000000, S set), and the
-            // UNSIGNED consumers (milestone 13: UDIV's 001415B EX,CTI DOUBLE
-            // truncates quotients up to 0xFFFFFFFF) read the same raw bits
-            // back as unsigned - a saturation here made 0xFFFFFFFF/1 deliver
-            // 0x7FFFFFFF. Signed quotients cannot exceed 2^31, so nothing
-            // signed ever sees the (2^31, 2^32) range.
-            return sign ? -(int)(uint)intValue : (int)(uint)intValue;
+            FloatResult result = FloatConverter.ToInteger(most, least, false, 0);
+            overflow = result.Overflow;
+            return (int)result.Most;
         }
 
-        /// <summary>Native single bits -&gt; signed 32-bit integer, truncated
-        /// toward zero (EX,CTI). Verbatim port of Aap.SingleToInt32 /
-        /// ND500Float.ToInt32; out-of-range saturates to 0x7FFFFFFF magnitude
-        /// and reports overflow.</summary>
+        /// <summary>
+        /// A 32-bit number to a word, the fraction cut off, as <see cref="FloatConverter.ToInteger"/> does it.
+        /// </summary>
+        /// <param name="bits">
+        /// The number.
+        /// </param>
+        /// <param name="overflow">
+        /// True when the number does not fit in a signed word.
+        /// </param>
+        /// <returns>
+        /// The low 32 bits of the whole number.
+        /// </returns>
         public static int ToInt32(uint bits, out bool overflow)
         {
-            overflow = false;
-            uint eField = (bits & Exp) >> ExpShift;
-            if (eField == 0)
-            {
-                return 0;
-            }
-            bool sign = (bits & Sign) != 0;
-            uint mantissa = bits & Mant;
-            int actualExp = (int)eField - ExpBias;
-
-            // ── 2026-09-28: SILENT WRAP FIXED. The shift arm below computes
-            // `significand << (actualExp - 23)` in 32-BIT arithmetic on a 23-bit
-            // significand, and its `shift > -32` guard let actualExp reach 54. So every
-            // value from about 2^31 up to 2^54 wrapped, with `overflow` left FALSE - a
-            // wrong number reported as a good one, which is the one outcome nothing
-            // catches. The XML doc above has always promised the opposite ("out-of-range
-            // saturates to 0x7FFFFFFF magnitude and reports overflow").
-            //
-            // The bound is 32, taken from the DOUBLE twin PairToInt32, which has had this
-            // check all along. Below it the raw-bits behaviour is DELIBERATE and pinned:
-            // the shift port delivers 32 raw bits without signed saturation, exactly 2^31
-            // wraps to INT_MIN (golden vector `W1 / -1 [MIN overflow]` records 0x80000000
-            // with S set), and the unsigned consumers - UDIV's 001415B EX,CTI truncating
-            // quotients up to 0xFFFFFFFF - read those same bits back unsigned. So this
-            // must NOT saturate at 2^31; it saturates where the arithmetic stops being
-            // representable at all.
-            if (actualExp > 32)
-            {
-                overflow = true;
-                return sign ? -(int)0x7FFFFFFF : 0x7FFFFFFF;
-            }
-
-            const int MantissaBits = 22;
-            uint significand = (1U << MantissaBits) | mantissa;     // hidden 0.1 -> bit 22
-            int shift = (MantissaBits + 1) - actualExp;
-            uint intValue;
-            if (shift >= 32)
-            {
-                return 0;                                   // |value| < 1 truncates to 0
-            }
-            if (shift > 0)
-            {
-                intValue = significand >> shift;
-            }
-            else if (shift > -32)
-            {
-                intValue = significand << (-shift);
-            }
-            else
-            {
-                overflow = true;
-                intValue = 0x7FFFFFFFu;                     // saturate
-            }
-            return sign ? -(int)intValue : (int)intValue;
+            return PairToInt32(bits, 0, out overflow);
         }
     }
 
     /// <summary>
     /// The external ARITH unit (the classic ND-500's float/shift/convert
     /// boards behind the EXACT/EXUNIT/EXFUNC/XRES microword fields) - milestone
-    /// 7. Value-level model per the ND-5000 precedent (survey §1.1): decode ND
-    /// bits to host doubles, do host math, re-encode - never simulate
-    /// align/normalize/round hardware word by word.
+    /// 7. The floating functions do what the boards do, on whole numbers of the machine's own width: see <see cref="FloatAdder"/>,
+    /// <see cref="FloatMultiplier"/>, <see cref="FloatDivider"/>, <see cref="FloatConverter"/> and <see cref="FloatRounder"/>.
     /// </summary>
     /// <remarks>
     /// <para><b>The EXFUNC op inventory</b> comes from Appendix A (F7 halfword
@@ -443,11 +343,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
     /// <para><b>The divide pipeline</b> (F/ = entries 000066B -&gt; 001261-
     /// 001262 -&gt; collect 001105B): EX,ARMULA "FRST FL DIV STEP A*1/B TO SA",
     /// EX,BRMULP "SEC FL DIV STEP B*1/B TO SP", EX,APIMUL "LAST FL. DIV. STEP
-    /// SA*SP(INV)". The hardware seeds 1/B from a reciprocal ROM and refines;
-    /// this model computes the quotient host-exactly at ARMULA, which makes
-    /// every refinement step an identity (Sp = 1.0, INV(Sp) = 2-Sp = 1.0).
-    /// INFERRED value-level equivalence - the differential oracle pins the
-    /// delivered result against the functional CpuND500.</para>
+    /// SA*SP(INV)". The steps are in
+    /// <see cref="FloatDivider"/>.</para>
     /// <para><b>Intermediate widths - CORRECTED 2026-09-28</b></para>
     /// <para>This paragraph used to read: "Intermediate widths (survey §1.1, matching the
     /// functional CPU bit-for-bit): ADD/SUB/COMPARE and DIV use a host FLOAT intermediate
@@ -456,10 +353,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
     /// because the rationale is the part that mattered: it asserted a bit-for-bit
     /// justification the code did not implement, so anyone reasoning from it reasoned from
     /// nothing.</para>
-    /// <para>CHANGED 2026-12-30: <c>Sum</c>, <c>Diff</c> and the 64-bit sum and difference use <see cref="FloatAdder"/>, whole numbers of the
-    /// machine's own width. The next paragraph still holds for the rest.</para>
-    /// <para>What the code actually does: <c>Sum</c>, <c>Diff</c>, <c>Compare</c> and
-    /// <c>ArMulA</c> all use a plain host <c>double</c>. The narrowing was removed in two
+    /// <para>Sums and differences use <see cref="FloatAdder"/> and products <see cref="FloatMultiplier"/>, whole numbers of the machine's own
+    /// width, and SA holds such a number. <see cref="FloatConverter"/> does the same for the
+    /// conversions and <see cref="FloatDivider"/> for the divide. The next paragraph is history.</para>
+    /// <para>What the code did then: <c>Sum</c>, <c>Diff</c>, <c>Compare</c> and
+    /// <c>ArMulA</c> all used a plain host <c>double</c>. The narrowing was removed in two
     /// steps - the FTest work took it out of add/subtract/divide/compare after measuring that
     /// it FLUSHED tiny ND operands (an ND single reaches about 2^-256, an IEEE single stops
     /// near 1.2e-38, so a nonzero operand read as zero), and T4.2 took the last casts out of
@@ -477,16 +375,32 @@ namespace RetroCore.CPU.Microcode.ND500UC
     {
         /// <summary>The result register the XRES bit (and the BSEL 700B read -
         /// INFERRED external-result B source, see CpuND500UC.ReadB) delivers to
-        /// the result bus. 32-bit (single-precision paths only; DOUBLE ops are
-        /// deferred - see CpuND500UC's EXUNIT guard).</summary>
+        /// the result bus: the most significant half, or a 32-bit result.</summary>
         public uint Result;
 
-        /// <summary>SA - the save accumulator of the multiply/divide pipeline
-        /// (host-double value level).</summary>
-        public double Sa;
+        /// <summary>
+        /// SA, most significant half. SA is the operand latch A of 5008 filled from the floating bus, and the only thing that gives a result to
+        /// that bus is the round adder of 5014. So it holds a rounded number of 64 bits.
+        /// </summary>
+        public uint SaMost;
 
-        /// <summary>SP - the divide pipeline's reciprocal-product register.</summary>
-        public double Sp;
+        /// <summary>
+        /// SA, least significant half. A SINGLE function does not use it.
+        /// </summary>
+        public uint SaLeast;
+
+        // SA and SP between the divide steps, the 56 bits of FloatDivider. In the machine SA is the same latch as SaMost and SaLeast. No microword takes it
+        // from a divide step to a function that wants a floating number, or the other way.
+        private ulong _a;
+        private ulong _p;
+
+        // The operand latch B. Step 2 has no B of its own: function 33B does not load the latch (WRB, 5009 sheet 3).
+        private uint _bMost;
+        private uint _bLeast;
+
+        // The latches of 5014 sheet 5 that keep the exponent of the quotient, and its sign.
+        private int _exponent;
+        private bool _negative;
 
         /// <summary>Float status: last delivered result was zero (COND,MFZ
         /// vocabulary; ST,SAVF Z source).</summary>
@@ -509,27 +423,24 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// 001261B).</summary>
         public bool Dz;
 
-        /// <summary>Sets the delivered result + its float status from a host
-        /// value and the encoder's range flags.</summary>
-        private void Deliver(double value, bool overflow, bool underflow, uint bits)
-        {
-            Result = bits;
-            FZ = value == 0.0 || underflow;     // an underflowed result IS zero
-            FS = value < 0.0;
-            FO = overflow;
-            FU = underflow;
-        }
-
-        /// <summary>Encodes and delivers a host value as a native single.</summary>
-        private void DeliverEncoded(double value)
-        {
-            uint bits = Float500.FromDouble(value, out bool fo, out bool fu);
-            Deliver(value, fo, fu, bits);
-        }
-
         private void Deliver(in FloatResult result)
         {
             Result = result.Most;
+            ResultLeast = result.Least;
+            ResultLeastValid = true;
+            SetStatus(in result);
+        }
+
+        // A result that goes to SA. The bus of the CPU gets nothing, and the status is the same as for one that goes there.
+        private void Save(in FloatResult result)
+        {
+            SaMost = result.Most;
+            SaLeast = result.Least;
+            SetStatus(in result);
+        }
+
+        private void SetStatus(in FloatResult result)
+        {
             FZ = result.Zero;
             FS = result.Negative;
             FO = result.Overflow;
@@ -545,14 +456,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <summary>EX,ASUM (fn 22B): float add SA + B to CPU.</summary>
         public void ASum(uint b)
         {
-            double sum = Sa + Float500.ToDouble(b);
-            DeliverEncoded(sum);
+            Deliver(FloatAdder.Add(SaMost, 0, b, 0, false, true));
         }
 
         /// <summary>EX,ASUMA (fn 23B): float add SA + B to SA.</summary>
         public void ASumA(uint b)
         {
-            Sa = Sa + Float500.ToDouble(b);
+            Save(FloatAdder.Add(SaMost, 0, b, 0, false, true));
         }
 
         /// <summary>EX,DIFF (fn 24B): float subtract A - B to CPU (also the F
@@ -563,31 +473,30 @@ namespace RetroCore.CPU.Microcode.ND500UC
             Deliver(FloatAdder.Add(a, 0, b, 0, true, true));
         }
 
-        /// <summary>EX,COMPARE (fn 25B): compare A and B - status only, the
-        /// difference is computed but the result register keeps its value.
-        /// NATIVE-range (host double) comparison: a compare delivers no
-        /// encoded result, so there is no functional-match reason to narrow
-        /// to host float - and narrowing would flush tiny ND values (below
-        /// ~1.2e-38) to zero and call them EQUAL, which the native hardware
-        /// would not (a host double carries the full ND 9-bit-exponent range
-        /// exactly).</summary>
+        /// <summary>
+        /// EX,COMPARE (fn 25B): compares A and B. It gives only status, and <see cref="Result"/> stays as it is.
+        /// </summary>
+        /// <param name="a">
+        /// The first number.
+        /// </param>
+        /// <param name="b">
+        /// The second number.
+        /// </param>
         public void Compare(uint a, uint b)
         {
-            double diff = Float500.ToDouble(a) - Float500.ToDouble(b);
-            FZ = diff == 0.0;
-            FS = diff < 0.0;
+            FloatResult difference = FloatAdder.Add(a, 0, b, 0, true, true);
+            FZ = difference.Zero;       // two numbers that are closer than the smallest number are not equal
+            FS = difference.Negative;
             FO = false;
             FU = false;
         }
 
-        /// <summary>EX,MUL (fn 30B) with a FLOAT type: A * B to CPU. Host
-        /// DOUBLE intermediate on purpose - the product of two 23-bit-mantissa
-        /// singles is exact in a double, so the ND range check sees tiny
-        /// products before they flush to zero (the Aap.cs:228-240 FU fix).</summary>
+        /// <summary>
+        /// EX,MUL (fn 30B) with a FLOAT type: A * B to CPU.
+        /// </summary>
         public void MulFloat(uint a, uint b)
         {
-            double prod = Float500.ToDouble(a) * Float500.ToDouble(b);
-            DeliverEncoded(prod);
+            Deliver(FloatMultiplier.Multiply(a, 0, b, 0, true));
         }
 
         /// <summary>
@@ -597,10 +506,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// PAIRS (A = the AM#20:AL#20 staging pair, B = the ORB'ed most word
         /// + the MV,DTOXBL least latch), the result pair lands in
         /// <see cref="Result"/>/<see cref="ResultLeast"/> for the 001106B/
-        /// 001107B collect. Add and subtract go through <see cref="FloatAdder"/>, which has the machine's own widths. Multiply and divide
-        /// still use a host double, which has 53 bits for the 55 of the machine: a known fault.
+        /// 001107B collect. Add and subtract go through <see cref="FloatAdder"/> and multiply through <see cref="FloatMultiplier"/>, which have
+        /// the machine's own widths.
         /// </summary>
-        /// <param name="fn">0 = add, 1 = subtract, 2 = multiply.</param>
+        /// <param name="fn">
+        /// 0 = add, 1 = subtract, 2 = multiply.
+        /// </param>
         /// <param name="aMost">A-pair most word.</param>
         /// <param name="aLeast">A-pair least word.</param>
         /// <param name="bMost">B-pair most word.</param>
@@ -611,51 +522,32 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 FloatResult sum = FloatAdder.Add(aMost, aLeast, bMost, bLeast, fn == 1, false);
                 Deliver(in sum);
-                ResultLeast = sum.Least;
-                ResultLeastValid = true;
                 return;
             }
 
-            double a = Float500.PairToDouble(aMost, aLeast);
-            double b = Float500.PairToDouble(bMost, bLeast);
-            // fn 3 = DIVIDE (2026-09-04, EX,TORMULA DOUBLE - see TorMulADouble).
-            double value = fn == 3 ? (b == 0.0 ? 0.0 : a / b) : a * b;
-            if (fn == 3)
+            if (fn == 2)
             {
-                Dz = b == 0.0;
+                Deliver(FloatMultiplier.Multiply(aMost, aLeast, bMost, bLeast, false));
+                return;
             }
-            Float500.PairFromDouble(value, out uint most, out uint least, out bool fo, out bool fu);
-            Result = most;
-            ResultLeast = least;
-            ResultLeastValid = true;
-            FZ = value == 0.0 || fu;
-            FS = value < 0.0;
-            FO = fo;
-            FU = fu;
+
+            throw new ArgumentOutOfRangeException(nameof(fn));
         }
 
         /// <summary>EX,MULA (fn 32B): A * B to SA.</summary>
         public void MulAFloat(uint a, uint b)
         {
-            Sa = Float500.ToDouble(a) * Float500.ToDouble(b);
+            Save(FloatMultiplier.Multiply(a, 0, b, 0, true));
         }
 
         /// <summary>
         /// EX,MULA DOUBLE (milestone 19 - D MULAD's product word 002135B):
-        /// SA := A-pair * B-pair (host-double arithmetic, the same
-        /// value-level fold as <see cref="ArithDouble"/>). The range flags
-        /// are computed here because the word carries `SET COND,MFUFO` -
-        /// 002136B branches to the under/overflow arms on them.
+        /// SA := A-pair * B-pair. The word carries `SET COND,MFUFO`, and
+        /// 002136B branches to the under/overflow arms on the status.
         /// </summary>
         public void MulADouble(uint aMost, uint aLeast, uint bMost, uint bLeast)
         {
-            double prod = Float500.PairToDouble(aMost, aLeast) * Float500.PairToDouble(bMost, bLeast);
-            Sa = prod;
-            Float500.PairFromDouble(prod, out _, out _, out bool fo, out bool fu);
-            FZ = prod == 0.0 || fu;
-            FS = prod < 0.0;
-            FO = fo;
-            FU = fu;
+            Save(FloatMultiplier.Multiply(aMost, aLeast, bMost, bLeast, false));
         }
 
         /// <summary>
@@ -665,15 +557,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         public void ASumDouble(uint bMost, uint bLeast)
         {
-            double sum = Sa + Float500.PairToDouble(bMost, bLeast);
-            Float500.PairFromDouble(sum, out uint most, out uint least, out bool fo, out bool fu);
-            Result = most;
-            ResultLeast = least;
-            ResultLeastValid = true;
-            FZ = sum == 0.0 || fu;
-            FS = sum < 0.0;
-            FO = fo;
-            FU = fu;
+            Deliver(FloatAdder.Add(SaMost, SaLeast, bMost, bLeast, false, false));
         }
 
         /// <summary>EX,MUL/EX,UMUL with an INTEGER type: width-typed multiply
@@ -688,7 +572,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <param name="b">The B-bus operand.</param>
         /// <param name="signedMul">True for EX,MUL, false for EX,UMUL.</param>
         /// <param name="typ">The OR'ed TYP code (0=W, 2=HW, 3=BY).</param>
-        public void MulInt(uint a, uint b, bool signedMul, int typ = 0)
+        /// <param name="count">
+        /// The shift count of the microword. The product has 64 bits, and a whole number goes to the CPU from bits 32 to 63 of the round adder (5014
+        /// sheet 5). On its way to the left shifter bit 5 of the count is turned round (sheet 4, 24G and 22G). So 0 shifts 32 places and gives the low half,
+        /// and 40B, as in 001345B and 001376B, does not shift and gives the high half.
+        /// </param>
+        public void MulInt(uint a, uint b, bool signedMul, int typ = 0, int count = 0)
         {
             if (signedMul && typ == 3)
             {
@@ -704,29 +593,11 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 ? (long)(int)a * (int)b
                 : (long)((ulong)a * b);
             uint bits = (uint)prod;
-            Result = bits;
-            // Z and S at the OR'ed TYPE's width - the manual's rule for every
-            // integer multiply ("product = 0 -> Z, product.signbit -> S" at
-            // the instruction width; ch.11.3/11.13: MUL4 tests the LOWER PART
-            // of the double-length result). MILESTONE-17 CORRECTION: the old
-            // full-32-bit test made BY MUL4 0x30*0x20 report Z=0 (low byte
-            // 0x600 & 0xFF = 0 - the 001336B `ST,SAVF TYP,BY` collect wants
-            // the typed low part); oracle-pinned by Oracle_Mul4.
-            switch (typ)
-            {
-                case 3:
-                    FZ = (bits & 0xFFu) == 0;
-                    FS = (bits & 0x80u) != 0;
-                    break;
-                case 2:
-                    FZ = (bits & 0xFFFFu) == 0;
-                    FS = (bits & 0x8000u) != 0;
-                    break;
-                default:
-                    FZ = bits == 0;
-                    FS = (bits & 0x80000000u) != 0;
-                    break;
-            }
+            Result = (uint)((ulong)prod << ((count ^ 32) & 63) >> 32);
+            // The zero gate (5014 sheet 2, 29G) and the sign look at the whole product, before the shift. Zero and sign of the part that is stored are
+            // made by the ALU, and ST,SAVF takes them from there.
+            FZ = prod == 0;
+            FS = signedMul && prod < 0;
             FO = signedMul
                 ? typ switch
                 {
@@ -738,164 +609,86 @@ namespace RetroCore.CPU.Microcode.ND500UC
             FU = false;
         }
 
-        // ------------------------------------------------------------------
-        // The WIDE (64-bit) integer multiply of the MUL4-W/UMUL bodies
-        // (milestone 17). The W flavors collect the double-length product in
-        // TWO EX words: 001345B/001376B `D,AD#23 ... EX,MUL/EX,UMUL 40B`
-        // (SHORT ARG 40B = 32 - the wide mode select) delivers the HIGH word,
-        // then 001346B/001377B (same function, no arg) delivers the LOW word
-        // into AD#22. The unit computes the product ONCE and holds the low
-        // half - the second word is a RESULT-HALF READ, not a fresh multiply
-        // (its ORB consume has stepped the operand cursor to the DESTINATION
-        // operand, whose old value cannot be a multiplicand). INFERRED
-        // hold-and-read model (TICK-MODEL item 91), oracle-pinned by
-        // Oracle_Mul4 / Oracle_Umul.
-        // ------------------------------------------------------------------
-
-        /// <summary>The held LOW product word of a wide multiply (valid while
-        /// <see cref="WideLowPending"/>).</summary>
-        public uint WideLow;
-
-        /// <summary>True between the wide multiply's HIGH delivery and the
-        /// following low-half read.</summary>
-        public bool WideLowPending;
-
-        /// <summary>The wide-mode first word (SARG 40B): computes the 64-bit
-        /// product, delivers the HIGH word, holds the LOW word. FO = the
-        /// standard W overflow test (signed: product does not fit int32;
-        /// unsigned: high word nonzero); FZ/FS are rewritten by the low-half
-        /// read - the ST,SAVF collect (001347B/001400B) runs after it.</summary>
-        public void MulIntWide(uint a, uint b, bool signedMul)
+        /// <summary>
+        /// EX,ARMULA (fn 26B), step 1 of a divide: A times the table value for 1/B to SA. It also sets the condition divide by zero.
+        /// </summary>
+        /// <param name="aMost">
+        /// A, most significant half.
+        /// </param>
+        /// <param name="aLeast">
+        /// A, least significant half; 0 in a SINGLE function.
+        /// </param>
+        /// <param name="bMost">
+        /// B, most significant half.
+        /// </param>
+        /// <param name="bLeast">
+        /// B, least significant half; 0 in a SINGLE function.
+        /// </param>
+        public void ArMulA(uint aMost, uint aLeast, uint bMost, uint bLeast)
         {
-            long prod = signedMul
-                ? (long)(int)a * (int)b
-                : (long)((ulong)a * b);
-            Result = (uint)((ulong)prod >> 32);
-            WideLow = (uint)prod;
-            WideLowPending = true;
-            FO = signedMul ? prod != (int)(uint)prod : (ulong)prod > uint.MaxValue;
-            FU = false;
-        }
-
-        /// <summary>The wide-mode second word (no arg, pending held low):
-        /// delivers the LOW product word and sets Z/S from it (the manual's
-        /// "lower part of double length result" status rule); FO kept from
-        /// the wide computation.</summary>
-        public void MulIntWideLow()
-        {
-            Result = WideLow;
-            FZ = WideLow == 0;
-            FS = (WideLow & 0x80000000u) != 0;
-            WideLowPending = false;
+            Dz = (bMost & Float500.Exp) == 0;
+            _bMost = bMost;
+            _bLeast = bLeast;
+            _exponent = FloatDivider.Difference(aMost, bMost);
+            _negative = ((aMost ^ bMost) & Float500.Sign) != 0;
+            _a = FloatDivider.TimesTable(aMost, aLeast, bMost);
         }
 
         /// <summary>
-        /// EX,ARMULA (fn 26B) "FRST FL DIV STEP A*1/B TO SA": latches the divide-by-zero
-        /// condition and computes the quotient into SA.
+        /// EX,BRMULP (fn 33B), step 2: B times the table value for 1/B to SP. The result is close to 1.
         /// </summary>
-        /// <remarks>
-        /// With the quotient exact in SA, the BRMULP/APIMUL refinement steps become identities -
-        /// the value-level fold of the reciprocal pipeline (INFERRED; oracle-pinned end result).
-        /// <para><b>The host float intermediates were removed 2026-09-26 (plan item T4.2)</b></para>
-        /// This used to compute the quotient as <c>(float)ToDouble(a) / (float)ToDouble(b)</c>,
-        /// copying the functional Divide's path. That is a DOUBLE ROUNDING: an ND-500 single is a
-        /// 9-bit exponent with a 22-bit stored mantissa plus the hidden bit, so 23 significant
-        /// bits, while IEEE single has 24. The value was rounded to 24 bits here and then rounded
-        /// again to 23 by <c>Float500.FromDouble</c>, and two roundings differ from one by exactly
-        /// one unit in the last place. The cast also could not carry the ND 9-bit exponent range.
-        /// Measured over the golden sweep: matches 32910 -to- 32923, divergences 2014 -to- 2001.
-        /// <para><b>Known regression this carries, accepted deliberately</b></para>
-        /// Four cases get WORSE, all in one family:
-        ///  - <c>ARITHMETIC_div2</c> 27 -to- 24 divergences, better.
-        ///  - <c>ARITHMETIC_div3</c> 58 -to- 44 divergences, better.
-        ///  - <c>FLOAT_MATH_atan</c> 28 -to- 32 divergences, WORSE by four.
-        /// <c>atan</c> moves at all because it divides internally, so an exact quotient changes
-        /// what its closing polynomial rounds. Net is 13 fewer divergences; Ronny took the trade
-        /// on 2026-09-26 with the atan regression logged rather than hidden. It is an open item -
-        /// see T4.2 in the ND500UC plan.
-        /// <para><b>Correction: the test suite DOES see this regression</b></para>
-        /// On 2026-09-26 this comment claimed the suite could not see it, on the grounds that the
-        /// golden gate is only a floor on total matches. That was wrong, and it came from verifying
-        /// with the wrong project. <c>GoldenVectorSweepTests</c> carries a PER-FAMILY diverge pin and
-        /// it caught this exactly - <c>FLOAT_MATH_atan.json expected 28 but was 32</c> - while
-        /// <c>Oracle_FDiv</c> separately failed because the <c>1/3</c> case this change FIXED was still
-        /// on its known-divergence whitelist. Both had to be updated deliberately. So the coverage
-        /// existed all along; only my verification was incomplete.
-        /// <para><b>What this experiment does NOT settle</b></para>
-        /// Whether the real ND-500 FPU rounds once or twice. Neither lane's rounding is carved
-        /// from microcode, and the golden itself comes from the functional lane, which narrows
-        /// through host single in places of its own. So "matches the golden" and "is right" are
-        /// still different targets for this method.
-        /// </remarks>
-        public void ArMulA(uint a, uint b)
-        {
-            double db = Float500.ToDouble(b);
-            Dz = db == 0.0;
-            Sa = Dz ? 0.0 : Float500.ToDouble(a) / db;
-        }
-
-        /// <summary>EX,BRMULP (fn 33B) "SEC FL DIV STEP B*1/B TO SP": with the
-        /// exact reciprocal folded into ARMULA, SP = 1.0 exactly.</summary>
         public void BrMulP()
         {
-            Sp = Dz ? 0.0 : 1.0;
-        }
-
-        /// <summary>EX,APMULA (fn 34B): SA * SP to SA (double-divide refinement).</summary>
-        public void ApMulA()
-        {
-            Sa *= Sp;
-        }
-
-        /// <summary>EX,PPIMULP (fn 35B) "4. FL DIV STEP SP*SP(INV)": SP :=
-        /// SP * (2 - SP), the Newton reciprocal-refinement step (identity at
-        /// SP = 1.0).</summary>
-        public void PpiMulP()
-        {
-            Sp *= 2.0 - Sp;
-        }
-
-        /// <summary>EX,APIMULA (fn 36B) "THIRD FL DIV STEP SA*SP(INV)": SA :=
-        /// SA * (2 - SP).</summary>
-        public void ApiMulA()
-        {
-            Sa *= 2.0 - Sp;
-        }
-
-        /// <summary>EX,APIMUL (fn 37B) "LAST FL. DIV. STEP SA*SP(INV)":
-        /// deliver SA * (2 - SP) to CPU - the divide's collect value.</summary>
-        public void ApiMul()
-        {
-            DeliverEncoded(Sa * (2.0 - Sp));
+            _p = FloatDivider.TimesTable(_bMost, _bLeast, _bMost);
         }
 
         /// <summary>
-        /// EX,TORMULA (fn 27B) in its DOUBLE form: the CPU-delivered quotient
-        /// A / B (2026-09-04).
+        /// EX,APIMULA (fn 36B), step 3 of a 64-bit divide: SA times the two's complement of SP to SA.
+        /// </summary>
+        public void ApiMulA()
+        {
+            _a = FloatDivider.Refine(_a, _p);
+        }
+
+        /// <summary>
+        /// EX,PPIMULP (fn 35B), step 4 of a 64-bit divide: SP times its own two's complement to SP.
+        /// </summary>
+        public void PpiMulP()
+        {
+            _p = FloatDivider.Refine(_p, _p);
+        }
+
+        /// <summary>
+        /// EX,APIMUL (fn 37B), the last step: SA times the two's complement of SP to the bus of the CPU.
+        /// </summary>
+        /// <param name="single">
+        /// True for a SINGLE function.
+        /// </param>
+        public void ApiMul(bool single)
+        {
+            Deliver(FloatDivider.Last(_a, _p, _negative, _exponent, single));
+        }
+
+        /// <summary>
+        /// EX,TORMULA (fn 27B) in its DOUBLE form: A times the table value for 1/B, to the bus of the CPU.
         /// </summary>
         /// <remarks>
-        /// <para>Appendix A glosses fn 27B as "A * 1/A TO SA", which reads as a
-        /// one-operand identity. The words say otherwise: all twelve float uses
-        /// in CONT-STORE-10611 are <c>EXUNIT=1</c> (DOUBLE), carry XRES, and
-        /// present TWO DISTINCT registers - 001724B/001725B are
-        /// <c>A,AM#20 B,AM#30 D,AD#32 ... DOUBLE XRES EX,TORMULA</c>, where
-        /// AM#20 is the argument and AM#30 the current guess. A one-operand
-        /// function would have no use for the B select.</para>
-        /// <para>What it must produce is fixed by the caller. 001724B jumps to
-        /// the shared subroutine 001760B, which is
-        /// <c>A,AM#32 B,AM#30 D,AD#30 EX,SUM DOUBLE</c> - the TORMULA result
-        /// (AM#32) plus the guess - and 001761B then subtracts a single
-        /// exponent unit from AM#30, which halves it. That is Newton's
-        /// iteration for a square root, g' = (g + a/g) / 2, so TORMULA is
-        /// a / g: a plain divide of the A operand by the B operand.</para>
-        /// <para>Before this, the dispatch answered <c>false</c> for every
-        /// EXUNIT != 0 case, so all twelve real uses were unhandled and SQRT
-        /// returned guess/4 - the measured 0.75 relative error. The single
-        /// form below is kept for a caller that has never been observed.</para>
+        /// All twelve words are in square roots and the like, which count on a rough quotient: 001724B makes a better guess twice, and 001762B to 001764B
+        /// work out what is left, the argument less the square of the guess, and correct for it.
         /// </remarks>
-        public void TorMulADouble(uint aMost, uint aLeast, uint bMost, uint bLeast)
+        /// <param name="aMost">
+        /// A, most significant half.
+        /// </param>
+        /// <param name="aLeast">
+        /// A, least significant half.
+        /// </param>
+        /// <param name="bMost">
+        /// B, most significant half.
+        /// </param>
+        public void TorMulADouble(uint aMost, uint aLeast, uint bMost)
         {
-            ArithDouble(3, aMost, aLeast, bMost, bLeast);
+            Dz = (bMost & Float500.Exp) == 0;
+            Deliver(FloatDivider.Estimate(aMost, aLeast, bMost, false));
         }
 
         /// <summary>
@@ -940,8 +733,15 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 + "Carve a real caller before implementing it.");
         }
 
-        /// <summary>EX,CTF (fn 0) "CONVERT TO FLOATING": signed integer B
-        /// (sign-extended from the word's data-type width) to native single.</summary>
+        /// <summary>
+        /// EX,CTF (fn 0): signed integer B to floating.
+        /// </summary>
+        /// <param name="b">
+        /// The integer.
+        /// </param>
+        /// <param name="typ">
+        /// Its data type: 2 halfword, 3 byte, otherwise word.
+        /// </param>
         public void Ctf(uint b, int typ)
         {
             int value = typ switch
@@ -950,20 +750,27 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 3 => (sbyte)b,                  // TYP,BY
                 _ => (int)b,                    // TYP,W (and F - full width)
             };
-            uint bits = Float500.FromInt32(value);
-            Deliver(value, false, false, bits);
+            Deliver(FloatConverter.FromInteger(value));
         }
 
-        /// <summary>EX,CTI (fn 5) "CONVERT TO INTEGER TRUNCATED": native single
-        /// B to a signed integer, truncated toward zero.</summary>
-        public void Cti(uint b)
+        /// <summary>
+        /// EX,CTI (fn 5) and EX,CTIR (fn 4): floating number B to a signed integer.
+        /// </summary>
+        /// <param name="most">
+        /// The number, most significant half.
+        /// </param>
+        /// <param name="least">
+        /// The number, least significant half; 0 for a SINGLE function.
+        /// </param>
+        /// <param name="round">
+        /// True for EX,CTIR.
+        /// </param>
+        /// <param name="typ">
+        /// The data type of the integer: 2 halfword, 3 byte, otherwise word.
+        /// </param>
+        public void Cti(uint most, uint least, bool round, int typ)
         {
-            int value = Float500.ToInt32(b, out bool overflow);
-            Result = (uint)value;
-            FZ = value == 0;
-            FS = value < 0;
-            FO = overflow;
-            FU = false;
+            Deliver(FloatConverter.ToInteger(most, least, round, typ));
         }
 
         // ------------------------------------------------------------------
@@ -984,15 +791,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         /// <remarks>
         /// <para><b>Why this exists</b></para>
-        /// Two functions produce a ONE-WORD result and used to fill
-        /// <see cref="ResultLeast"/> with a COPY of <see cref="Result"/>: <c>CtiDouble</c> copied
-        /// the 32-bit integer and <c>DtofDouble</c> copied the single-precision word. Neither copy
-        /// is the least half of anything - the dispatch knows the result is one word and says so at
-        /// the EX 20B arm - so any consumer reading the least half got a plausible number that was
-        /// never computed as one.
-        /// <para>Setting it to zero instead would not help, because zero is a real least half. So
-        /// the validity travels beside the value and the readers refuse when it is false, which is
-        /// the refusal boundary the float unit otherwise lacks.</para>
+        /// False until the first result. Every function that is built leaves a least half, and a reader that comes before one is refused.
         /// </remarks>
         public bool ResultLeastValid;
 
@@ -1002,202 +801,54 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         public bool ResultMissing;
 
-        /// <summary>EX,CTF DOUBLE: signed integer -&gt; ND double pair (001212B
-        /// converts the dividend into AD#20, sub word 001217B the ORB divisor
-        /// into AD#21).</summary>
-        public void CtfDouble(uint b, int typ)
+        /// <summary>
+        /// EX,UCTF (fn 1): unsigned word B to floating.
+        /// </summary>
+        /// <param name="b">
+        /// The integer.
+        /// </param>
+        public void Uctf(uint b)
         {
-            int value = typ switch
-            {
-                2 => (short)b,                  // TYP,HW
-                3 => (sbyte)b,                  // TYP,BY
-                _ => (int)b,
-            };
-            Float500.PairFromInt32(value, out uint most, out uint least);
-            Result = most;
-            ResultLeast = least;
-            ResultLeastValid = true;
-            FZ = value == 0;
-            FS = value < 0;
-            FO = false;
-            FU = false;
+            Deliver(FloatConverter.FromInteger(b));
         }
 
-        /// <summary>EX,UCTF DOUBLE (milestone 13): UNSIGNED integer -&gt; ND
-        /// double pair - the UDIV chain's operand staging (001403B dividend
-        /// AM#30, 001404B divisor AM#31, both <c>D,AD#2x ... EX,CTF DOUBLE
-        /// XRES EXFUNC=1</c>). The MOST word is bit-identical to what the
-        /// single-form UCTF (ExecuteExternal) delivers for the same value -
-        /// which is why the trap sorter's 011262B (a D,AM#20 consumer of the
-        /// MOST word only) is unaffected by the pair delivery.</summary>
-        public void UctfDouble(uint b)
-        {
-            Float500.PairFromUInt32(b, out uint most, out uint least);
-            Result = most;
-            ResultLeast = least;
-            ResultLeastValid = true;
-            FZ = b == 0;
-            FS = false;
-            FO = false;
-            FU = false;
-        }
-
-        /// <summary>EX,ARMULA DOUBLE (001220B `A,AM#20 B,AM#21 ... F,XNOR`):
-        /// first divide step over the 64-bit register PAIRS - the quotient is
-        /// computed host-exactly into SA (the single-precision fold applied to
-        /// the double pipeline; BRMULP/APIMULA/PPIMULP then run as the SAME
-        /// identities on SA/SP - no double twins needed for them).</summary>
-        public void ArMulADouble(uint aMost, uint aLeast, uint bMost, uint bLeast)
-        {
-            double db = Float500.PairToDouble(bMost, bLeast);
-            Dz = db == 0.0;
-            Sa = Dz ? 0.0 : Float500.PairToDouble(aMost, aLeast) / db;
-        }
-
-        /// <summary>EX,APIMUL DOUBLE (sub 001421B `D,AD#20 ... XRES F,ADIR`):
-        /// deliver SA * (2 - SP) as an ND double pair.</summary>
-        public void ApiMulDouble()
-        {
-            double value = Sa * (2.0 - Sp);
-            Float500.PairFromDouble(value, out uint most, out uint least, out bool fo, out bool fu);
-            Result = most;
-            ResultLeast = least;
-            ResultLeastValid = true;
-            FZ = value == 0.0 || fu;
-            FS = value < 0.0;
-            FO = fo;
-            FU = fu;
-        }
-
-        /// <summary>EX,CTI DOUBLE (EXFUNC 5 at 001224B `B,AM#20 ORT`): the
-        /// rounded quotient PAIR (AM#20:AL#20 - the microcode's own +epsilon
-        /// rounding at 001422B/001423B rides the register file) truncated
-        /// toward zero to a signed integer.</summary>
-        public void CtiDouble(uint bMost, uint bLeast)
-        {
-            int value = Float500.PairToInt32(bMost, bLeast, out bool overflow);
-            Result = (uint)value;
-            // ONE-WORD RESULT. This used to copy the integer into ResultLeast, which is not
-            // the least half of anything - see the ResultLeastValid remarks. The value is
-            // left as the copy so a diagnostic still shows something recognisable, but the
-            // flag is what the readers obey, and they refuse.
-            ResultLeast = (uint)value;
-            ResultLeastValid = false;
-            FZ = value == 0;
-            FS = value < 0;
-            FO = overflow;
-            FU = false;
-        }
-
-        // ------------------------------------------------------------------
-        // A1 (2026-09-02): the two functions the ALOG2 routines run that the
-        // model had no case for. Both were found by RUNNING entry 001064B/
-        // 001065B through the oracle and reading the word the run stopped on,
-        // not by reading the store for candidates.
-        // ------------------------------------------------------------------
-
-        /// <summary>EX,INTR DOUBLE (fn 6B, "INTEGER PART IN FLOATING FORMAT
-        /// ROUNDED" - guide table, mnemonic value 2006B): the B pair with its
-        /// fraction removed, still a double. The D ALOG2 routine's first step
-        /// after scaling (006243B <c>B,AM#33 D,AD#32 ... EX 6B DOUBLE XRES</c>,
-        /// then 006244B AD#34 := AM#33 - AM#32 = the fractional part the
-        /// polynomial consumes).</summary>
+        /// <summary>
+        /// Function 20B: the 64-bit number A to a 32-bit number, rounded.
+        /// </summary>
         /// <remarks>
-        /// ROUNDING MODE IS NOT ESTABLISHED. "Rounded" is implemented as
-        /// round-half-away-from-zero (add 0.5 to the magnitude and truncate -
-        /// the shape a hardware rounder takes). Half-to-even would differ only
-        /// at exact .5 inputs, which the oracle corpus does not contain; if a
-        /// case ever does, the difference is one integer step and this note
-        /// is where to look. [I]
+        /// The assembler has no name for this code; its table gives EX,DTOFR the number 17B, which no microword uses. The operands are those the guide gives
+        /// for DTOFR (ND-05.012.01, 5.2): the number on the A side and 0 on the B side. So it is a sum with zero. D FCONR (002767B) and W FCONR
+        /// (002762B) use it, and those round (ND-05.009.4, 15.3).
         /// </remarks>
-        public void IntrDouble(uint bMost, uint bLeast)
+        /// <param name="aMost">
+        /// The number, most significant half.
+        /// </param>
+        /// <param name="aLeast">
+        /// The number, least significant half.
+        /// </param>
+        public void ToSingle(uint aMost, uint aLeast)
         {
-            double value = RoundHalfAway(Float500.PairToDouble(bMost, bLeast));
-            Float500.PairFromDouble(value, out uint most, out uint least, out bool fo, out bool fu);
-            Result = most;
-            ResultLeast = least;
-            ResultLeastValid = true;
-            FZ = value == 0.0;
-            FS = value < 0.0;
-            FO = fo;
-            FU = fu;
+            Deliver(FloatAdder.Add(aMost, aLeast, 0, 0, false, true));
         }
 
-        /// <summary>EX 20B DOUBLE: the A pair delivered as a native SINGLE
-        /// float - the F ALOG2 delivery word 005500B <c>A,AM#30 B,AM#5(=0.0)
-        /// ORD TYP,F ... EX 20B DOUBLE XRES ST,SAVA</c>.</summary>
-        /// <remarks>
-        /// <para>Code 20B has NO NAME in the assembler's mnemonic table (the
-        /// gap after 17B DTOFR, "CONVERT DOUBLE TO SINGLE FLOATING WITH
-        /// ROUNDING"). What identifies it is the operand shape: the Micro
-        /// Program Guide says conversions use the B operand only, "the
-        /// exception to this is the EX,DTOFR command which needs operand
-        /// supplied on the A-operand with B-operand equal to zero" - and
-        /// 005500B is exactly that shape, delivering into a 32-bit register.
-        /// So 20B is read as the double-to-single convert next to DTOFR. [I]
-        /// </para>
-        /// <para>Rounded or truncated is the last mantissa bit and is NOT
-        /// established; the codec used here rounds. The host-math oracle at
-        /// 1e-5 cannot tell the two apart - a bit-exact functional match
-        /// could, and would settle it.</para>
-        /// </remarks>
-        public void DtofDouble(uint aMost, uint aLeast)
+        /// <summary>
+        /// EX,INT (fn 7) and EX,INTR (fn 6): the integer part of B, as a floating number.
+        /// </summary>
+        /// <param name="most">
+        /// The number, most significant half.
+        /// </param>
+        /// <param name="least">
+        /// The number, least significant half; 0 for a SINGLE function.
+        /// </param>
+        /// <param name="round">
+        /// True for EX,INTR.
+        /// </param>
+        /// <param name="single">
+        /// True for a SINGLE function.
+        /// </param>
+        public void IntegerPart(uint most, uint least, bool round, bool single)
         {
-            double value = Float500.PairToDouble(aMost, aLeast);
-            uint bits = Float500.FromDouble(value, out bool fo, out bool fu);
-            Result = bits;
-            // ONE-WORD RESULT - the dispatch's EX 20B arm says so outright ("the result is
-            // ONE 32-bit word for the ORD register, not a pair"). The copy below is not a
-            // least half; the flag is, and the readers refuse on it.
-            ResultLeast = bits;
-            ResultLeastValid = false;
-            FZ = value == 0.0 || fu;
-            FS = value < 0.0;
-            FO = fo;
-            FU = fu;
-        }
-
-        /// <summary>Round-half-away-from-zero to an integer value (the INTR
-        /// convention used here - see <see cref="IntrDouble"/> for why the
-        /// exact-.5 behaviour is marked unverified).</summary>
-        private static double RoundHalfAway(double v)
-        {
-            return Math.Sign(v) * Math.Floor(Math.Abs(v) + 0.5);
-        }
-
-        /// <summary>EX,INT (fn 7B) SINGLE - "INTEGER PART IN FLOATING FORMAT
-        /// TRUNCATED": the B operand with its fraction removed toward zero,
-        /// still a float. The one-word entry 000250B (<c>ORB ORD TYP,F ...
-        /// EX XRES EXFUNC=7</c>) = Fn INT, the instruction the real CPU-STAT
-        /// executes right after ALOG2 (<c>d1 int r4</c>, 2026-09-02).</summary>
-        public void Int(uint b)
-        {
-            double value = Math.Truncate(Float500.ToDouble(b));
-            DeliverEncoded(value);
-        }
-
-        /// <summary>EX,INT (fn 7B) DOUBLE - the pair form (000252B, reached
-        /// through the 000251B least-word fetch).</summary>
-        public void IntDouble(uint bMost, uint bLeast)
-        {
-            double value = Math.Truncate(Float500.PairToDouble(bMost, bLeast));
-            Float500.PairFromDouble(value, out uint most, out uint least, out bool fo, out bool fu);
-            Result = most;
-            ResultLeast = least;
-            ResultLeastValid = true;
-            FZ = value == 0.0;
-            FS = value < 0.0;
-            FO = fo;
-            FU = fu;
-        }
-
-        /// <summary>EX,INTR (fn 6B) SINGLE - integer part rounded, in float
-        /// format (entry 000253B <c>ORB ORD TYP,F ... EX XRES F,A-B-1</c> = Fn
-        /// INTR). Same rounding caveat as <see cref="IntrDouble"/>.</summary>
-        public void Intr(uint b)
-        {
-            double value = RoundHalfAway(Float500.ToDouble(b));
-            DeliverEncoded(value);
+            Deliver(FloatConverter.IntegerPart(most, least, round, single));
         }
     }
 }

@@ -488,7 +488,7 @@ namespace RetroCore.Machines.AppleII
         ///         <description>Open Apple (OA) — IIe paddle button 0 at <c>$C061</c> bit 7 while held. ProDOS / AppleWorks use this for menu shortcuts. On II+ this is Paddle(0) button.</description></item>
         ///   <item><term>Right Alt / AltGr</term>
         ///         <description>Solid Apple (SA) — IIe paddle button 1 at <c>$C062</c> bit 7 while held.</description></item>
-        ///   <item><term>Shift+Escape</term><description>exits the SDL2 runner (not the emulated machine).</description></item>
+        ///   <item><term>Shift+Escape</term><description>exits the SDL3 runner (not the emulated machine).</description></item>
         /// </list>
         /// </summary>
         void IInputMachine.KeyDown(RetroCore.Abstractions.Input.HostKey key)

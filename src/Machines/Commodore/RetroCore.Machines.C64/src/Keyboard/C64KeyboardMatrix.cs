@@ -288,7 +288,7 @@ namespace RetroCore.Machines.C64.Keyboard
             }
 
             // Function rail: F1/F3/F5/F7 with F2/F4/F6/F8 sub-labels, stacked right.
-            string[] shiftLabels = { "F2", "F4", "F6", "F8" };
+            string[] shiftLabels = { "f 2", "f 4", "f 6", "f 8" };
             List<KeyDefinition> railKeys = new List<KeyDefinition>(4);
             for (int i = 0; i < functionKeys.Length; i++)
             {
@@ -300,7 +300,7 @@ namespace RetroCore.Machines.C64.Keyboard
 
             KeyboardSection mainSection = new KeyboardSection("main", 0, 0, mainKeys.ToArray());
             KeyboardSection functionSection = new KeyboardSection("function", 0, mainWidth + 0.5, railKeys.ToArray());
-            return new KeyboardLayout(id, id, new[] { mainSection, functionSection });
+            return C64KeyTops.Place(new KeyboardLayout(id, id, new[] { mainSection, functionSection }));
         }
 
         // F1→0, F3→1, F5→2, F7→3 (the rail order, top to bottom); -1 for any other key.
@@ -340,9 +340,10 @@ namespace RetroCore.Machines.C64.Keyboard
             }
 
             // ── Letters: the two character-ROM front graphics. On a real C64 keycap
-            //    the SHIFT graphic is printed on the LEFT of the key front and the
-            //    Commodore (C=) graphic on the RIGHT — so the spade (Shift+A) sits
-            //    front-left and the C=+A graphic front-right. ──
+            //    the Commodore (C=) graphic is printed on the LEFT of the key front and
+            //    the SHIFT graphic on the RIGHT — so the spade (Shift+A) sits front-right
+            //    and the C=+A graphic front-left (photograph "Commodore-64-Computer-FL.jpg"
+            //    of Wikimedia Commons). ──
             if (mk.AnsiChar >= 'A' && mk.AnsiChar <= 'Z')
             {
                 List<KeyLegend> legends = new List<KeyLegend>(3)
@@ -350,22 +351,16 @@ namespace RetroCore.Machines.C64.Keyboard
                     new KeyLegend(mk.Label, LegendPosition.Center)
                 };
                 int baseCode = mk.AnsiChar - 0x40;          // screen code of the letter (A=$01)
-                byte[]? commodore = GlyphForScreenCode(CommodoreScreenCode[mk.AnsiChar - 'A']);
-                byte[]? shifted = GlyphForScreenCode(baseCode + 0x40);
-                if (commodore != null && shifted != null)
-                {
-                    // Shift graphic LEFT, Commodore graphic RIGHT (matches the hardware keycap).
-                    legends.Add(new KeyLegend(string.Empty, LegendPosition.BottomLeft, KeyModifier.None, LegendStyle.Small, shifted));
-                    legends.Add(new KeyLegend(string.Empty, LegendPosition.BottomRight, KeyModifier.None, LegendStyle.Small, commodore));
-                }
+                legends.Add(FrontGraphic(CommodoreScreenCode[mk.AnsiChar - 'A'], LegendPosition.BottomLeft));
+                legends.Add(FrontGraphic(baseCode + 0x40, LegendPosition.BottomRight));
                 return new KeyDefinition(row, column, width, 1.0, KeyCategory.Alphanumeric,
                     KeyRenderMode.Text, null, KeyModifier.None, legends.ToArray(),
                     new[] { KeyOutput.Char(mk.AnsiChar) }, mk.Row, mk.Column);
             }
 
             // ── Any other char-producing key: one unshifted output. The symbol keys
-            //    @ * ↑ + - carry PETSCII GRAPHICS on their key front (Shift graphic
-            //    left, C= graphic right — same convention as the letters). Keys whose
+            //    @ * ↑ + - carry PETSCII GRAPHICS on their key front (C= graphic
+            //    left, Shift graphic right — same convention as the letters). Keys whose
             //    Shift simply yields another printable symbol (: → '[', ; → ']') show
             //    that symbol as a small top legend instead. There is deliberately no
             //    Shift output here — the held Shift / C= cell produces the graphic. ──
@@ -379,18 +374,13 @@ namespace RetroCore.Machines.C64.Keyboard
                 if (TryGetSymbolGraphics(mk.AnsiChar, out int shiftCode, out int cmdrCode))
                 {
                     // Front graphics discovered from the booted KERNAL (Shift / C=).
-                    byte[]? shiftGlyph = GlyphForScreenCode(shiftCode);
-                    byte[]? cmdrGlyph = GlyphForScreenCode(cmdrCode);
-                    if (shiftGlyph != null)
-                    {
-                        legends.Add(new KeyLegend(string.Empty, LegendPosition.BottomLeft, KeyModifier.None, LegendStyle.Small, shiftGlyph));
-                    }
                     // ↑ produces π for both Shift and C=, so only show the second glyph
                     // when it actually differs from the Shift graphic.
-                    if (cmdrGlyph != null && cmdrCode != shiftCode)
+                    if (cmdrCode != shiftCode)
                     {
-                        legends.Add(new KeyLegend(string.Empty, LegendPosition.BottomRight, KeyModifier.None, LegendStyle.Small, cmdrGlyph));
+                        legends.Add(FrontGraphic(cmdrCode, LegendPosition.BottomLeft));
                     }
+                    legends.Add(FrontGraphic(shiftCode, cmdrCode != shiftCode ? LegendPosition.BottomRight : LegendPosition.BottomLeft));
                 }
                 else if (mk.ShiftedChar >= 0x20 && mk.ShiftedChar < 0x7F)
                 {
@@ -400,6 +390,20 @@ namespace RetroCore.Machines.C64.Keyboard
                 return new KeyDefinition(row, column, width, 1.0, KeyCategory.Alphanumeric,
                     KeyRenderMode.Text, null, KeyModifier.None, legends.ToArray(),
                     new[] { KeyOutput.Char(mk.AnsiChar) }, mk.Row, mk.Column);
+            }
+
+            // The pound key has no character here either, but it has the two graphics on its front.
+            if (mk.Label == "£")
+            {
+                return new KeyDefinition(row, column, width, 1.0, KeyCategory.Alphanumeric,
+                    KeyRenderMode.Text, null, KeyModifier.None,
+                    new[]
+                    {
+                        new KeyLegend(mk.Label, LegendPosition.Center),
+                        FrontGraphic(0x68, LegendPosition.BottomLeft),
+                        FrontGraphic(0x69, LegendPosition.BottomRight)
+                    },
+                    new[] { KeyOutput.Host(mk.Key) }, mk.Row, mk.Column);
             }
 
             // ── No character (RETURN, INST/DEL, CLR/HOME): a momentary host-key press ──
@@ -440,6 +444,14 @@ namespace RetroCore.Machines.C64.Keyboard
                 case '-': shiftCode = 0x5D; cmdrCode = 0x5C; return true;
                 default: shiftCode = 0; cmdrCode = 0; return false;
             }
+        }
+
+        // One graphic on the front of a key: the picture from the character ROM when there is one, and the
+        // sign of the key font, which has them at E100 plus the screen code. π stands without a frame.
+        private KeyLegend FrontGraphic(int screenCode, LegendPosition place)
+        {
+            string sign = screenCode == 0x5E ? "\u03C0" : ((char)(0xE100 + screenCode)).ToString();
+            return new KeyLegend(sign, place, KeyModifier.None, LegendStyle.Small, GlyphForScreenCode(screenCode));
         }
 
         // Copy the 8x8 glyph (8 bytes, 1bpp, MSB = leftmost pixel) for a screen code
@@ -492,8 +504,8 @@ namespace RetroCore.Machines.C64.Keyboard
                 KeyRenderMode.Text, null, KeyModifier.None,
                 new[]
                 {
-                    new KeyLegend(fk.Label, LegendPosition.TopLeft),
-                    new KeyLegend(shiftedLabel, LegendPosition.BottomLeft)
+                    new KeyLegend(fk.Label, LegendPosition.Center),
+                    new KeyLegend(shiftedLabel, LegendPosition.Front)
                 },
                 new[] { KeyOutput.Char(fk.AnsiChar) },
                 fk.Row, fk.Column);

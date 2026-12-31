@@ -2,7 +2,7 @@
   <PropertyGroup>
     <PackageId>RetroCore.Hosting</PackageId>
     <RootNamespace>RetroCore.Hosting</RootNamespace>
-    <Description>UI-framework-neutral hosting layer for RetroCoreLabs emulated machines. Runs a MachineBase on a dedicated background thread and exposes thread-safe surfaces for any front end (Avalonia desktop, Blazor web, SDL2): triple-buffered framebuffer hand-off, a single-producer/single-consumer input ring, an audio pull-pump (IAudioOutput), a lazily-attached DAP debug gate (zero cost until a debugger opens), and a storage-activity hub for disk LEDs. Depends only on the emulation abstractions, MachineBase, and the DAP server — never on a specific UI toolkit.</Description>
+    <Description>UI-framework-neutral hosting layer for RetroCoreLabs emulated machines. Runs a MachineBase on a dedicated background thread and exposes thread-safe surfaces for any front end (Avalonia desktop, Blazor web, SDL3): triple-buffered framebuffer hand-off, a single-producer/single-consumer input ring, an audio pull-pump (IAudioOutput), a lazily-attached DAP debug gate (zero cost until a debugger opens), and a storage-activity hub for disk LEDs. Depends only on the emulation abstractions, MachineBase, and the DAP server — never on a specific UI toolkit.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;hosting;runner;threading;framebuffer;retro</PackageTags>
   </PropertyGroup>

@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ## [0.1.0] - Unreleased
 
 ### Added
+- `IDapMachineHost` (`DapDebugSession.MachineHost`): the program that runs the machine lets a request work while the
+  machine stands between two slices. Without one the caller makes sure that the machine does not run during a request.
+- Steps by source line. `next` and `stepIn` run to another line when the symbols have lines and the client does not ask
+  for `granularity` `instruction`. Step in goes into a subroutine only when that has source.
+- `DapDebugSession.StepOver`, `StepIn` and `StepOut`, for a debugger window in the same program.
+- `initialize` announces what already worked: function, conditional and hit-count breakpoints, log points, evaluate for
+  hovers, and `exceptionInfo`.
 - A data break point on a register can wait for a use: access type `read` or `readWrite`, or the
   condition `written` for every write. `dataBreakpointInfo` offers `read` where the CPU reports it.
   Access type `write` keeps its meaning, the value changes.
@@ -18,6 +25,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   comes back unverified with the reason.
 
 ### Changed
+- A step while the machine runs is refused, with the reason. It was accepted and told as `stopped` while the machine ran on.
+- `stepOut` with no known call is refused, with the reason. It told a stop without having moved.
+- A step over or out ends in the frame it belongs to, also when the subroutine calls itself, and its stop names no breakpoint.
+- A program started with `launch` waits for `configurationDone`, so that breakpoints on its first instructions are met.
+- `dataBreakpointInfo` gives no data id for a name that is no register and no address. It gave one for any text.
+- Each connection has its own queue. A client that does not read loses output lines, and is told how many, but no answer
+  and no other event; the machine waits one second for it, and then no longer until it has caught up.
+- A breakpoint's log message is written at most 100 times a second. The next line, or the next stop, says how many were left out.
 - An attached session without a client and without breakpoints costs the CPU next to nothing.
   `DapDebugSession.HasClient` tells whether somebody may be debugging. The recent addresses are kept
   from the moment a client connects, or while there is a breakpoint.
@@ -27,6 +42,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   that more than one list names keeps its breakpoint until the last of them lets go.
 
 ### Fixed
+- Step over a call, and step out, did not end after a pause: the machine stayed held.
+- `stackTrace` failed now and then while the machine ran, because the call list changed under it.
+- The answer to a request comes before the events it causes: `initialized` came before the answer to `initialize`.
 - The activity log names registers as the debugger shows them (`A` on the ND-100, not `A_Current`).
 - A register is changed by the name it is shown under. `setVariable` and `cpu.reg.set` looked for the name
   in the program code, so A, D, T, L, X and B of the ND-100 could not be changed.

@@ -96,8 +96,6 @@ namespace RetroCore.Chips.Motorola.Tests.ADLC
         {
             // The AC bit multiplexes offset 1 between CR2 (AC=0) and CR3 (AC=1). Probe it via
             // the CR2 TxLast bit: only a write that actually reaches CR2 closes the Tx frame.
-            // (TDRA can no longer serve as the probe — it is no longer gated on RTS, matching
-            // BeebEm Econet.cpp:2244-2257.)
             EnableTransmit();
             List<byte[]> frames = new List<byte[]>();
             _adlc.OnFrameTransmitted += f => frames.Add(f.ToArray());
@@ -232,7 +230,7 @@ namespace RetroCore.Chips.Motorola.Tests.ADLC
             _adlc.OnIRQ += a => edges.Add(a);
 
             // Clear the resets AND arm RIE. The idle bit is NOT asserted by the CPU write — only the
-            // free-running line poll asserts it (BeebEm Econet_poll @ TimeBetweenBytes), so it must
+            // free-running line poll asserts it (PollLine, once in each byte time), so it must
             // not appear yet.
             _adlc.WriteByte(Sr1, Cr1Rie);
             Assert.That((_adlc.ReadByte(Sr2) & Sr2RxIdle), Is.EqualTo(0), "a CPU access must NOT assert inactive-idle");
@@ -253,7 +251,7 @@ namespace RetroCore.Chips.Motorola.Tests.ADLC
         }
 
         [Test]
-        public void IdleLine_AckViaClearRxStatus_DropsIrq_AndTogglesAcrossPolls()
+        public void IdleLine_AckViaClearRxStatus_DropsIrq_AndTheIdleBitStays()
         {
             List<bool> edges = new List<bool>();
 
@@ -267,36 +265,37 @@ namespace RetroCore.Chips.Motorola.Tests.ADLC
             Assert.That((_adlc.ReadByte(Sr1) & Sr1Irq), Is.Not.EqualTo(0), "idle IRQ asserted by the poll");
             Assert.That((_adlc.ReadByte(Sr2) & Sr2RxIdle), Is.Not.EqualTo(0), "PSE presents the idle bit at its priority");
 
-            // Acknowledge exactly as DNFS does — Clear-Rx-Status. The IRQ drops, and the idle bit
-            // reads 0 until the NEXT poll (the toggle DNFS's "*I AM" wait depends on).
+            // Acknowledge exactly as DNFS does — Clear-Rx-Status. The interrupt and the stored idle
+            // condition go. The bit still reads 1: it is the OR of the stored condition and the idle
+            // detector, "which continues to reflect idling until a 0 is received" (US patent
+            // 4,346,440, Status Register #2 b2; the data sheet has the same words).
             _adlc.WriteByte(Sr2, (byte)(Cr2Pse | Cr2ClrRxStatus));
             Assert.That((_adlc.ReadByte(Sr1) & Sr1Irq), Is.EqualTo(0), "acking the idle clears the IRQ");
-            Assert.That((_adlc.ReadByte(Sr2) & Sr2RxIdle), Is.EqualTo(0), "after the ack the idle bit reads 0 until the next poll");
+            Assert.That((_adlc.ReadByte(Sr2) & Sr2RxIdle), Is.Not.EqualTo(0), "the line is still idle");
 
-            // A non-poll access must NOT resurrect the bit (only a poll re-asserts it).
+            // The same idle period does not interrupt a second time.
             _adlc.WriteByte(Sr2, Cr2Pse);
-            Assert.That((_adlc.ReadByte(Sr2) & Sr2RxIdle), Is.EqualTo(0), "a CPU access does not re-assert idle");
-
-            // The next poll re-asserts it (line still idle) — the expected toggle.
             _adlc.PollLine();
-            Assert.That((_adlc.ReadByte(Sr2) & Sr2RxIdle), Is.Not.EqualTo(0), "the next poll re-asserts inactive-idle (toggle)");
+            Assert.That((_adlc.ReadByte(Sr2) & Sr2RxIdle), Is.Not.EqualTo(0), "still idle after another byte time");
+            Assert.That((_adlc.ReadByte(Sr1) & Sr1Irq), Is.EqualTo(0), "no second interrupt for the same idle period");
+            Assert.That(edges, Is.EqualTo(new[] { false }), "the line dropped once and did not come back");
         }
 
         [Test]
-        public void Transmit_SuppressesIdleBit_ViaFlagFill_AndReArmsAfterReply()
+        public void Transmit_EndsTheIdlePeriod_AndANewOneComesAfterTheReply()
         {
             // Poll a live, RIE-armed receiver on a drained line → idle asserted.
             _adlc.WriteByte(Sr1, Cr1Rie);
             _adlc.PollLine();
             Assert.That((_adlc.ReadByte(Sr2) & Sr2RxIdle), Is.Not.EqualTo(0), "idle asserted before transmit");
 
-            // Transmit a frame: the line goes into flag-fill, which suppresses inactive-idle even
-            // across a poll.
-            _adlc.WriteByte(Sr2, Cr2Rts);            // assert RTS
+            // Transmit a frame: the line is no longer idle. The stored idle condition goes only with
+            // Clear Rx Status or a receiver reset, so it is cleared in the write that sets RTS.
+            _adlc.WriteByte(Sr2, (byte)(Cr2Rts | Cr2ClrRxStatus));
             _adlc.WriteByte(Fifo, 0x01);             // address byte
             _adlc.WriteByte(FifoLast, 0xFF);         // last data → close frame → flag-fill on
             _adlc.PollLine();
-            Assert.That((_adlc.ReadByte(Sr2) & Sr2RxIdle), Is.EqualTo(0), "flag-fill after a transmit suppresses the idle bit");
+            Assert.That((_adlc.ReadByte(Sr2) & Sr2RxIdle), Is.EqualTo(0), "our own frame is on the line");
 
             // The peer replies: flag-fill ends, the reply is delivered (RDA), and once drained a poll
             // re-arms inactive-idle so a NEW idle period can interrupt again.
@@ -307,9 +306,238 @@ namespace RetroCore.Chips.Motorola.Tests.ADLC
             _adlc.ReadByte(Fifo);
             // Ack the frame (clear Rx status) — clears the Frame-Valid latch, as the NFS handler does;
             // only then can the line fall back to inactive-idle.
+            // It takes a few byte times more: our own frame has to be out as well.
+            _adlc.ReadByte(Sr2);
             _adlc.WriteByte(Sr2, Cr2ClrRxStatus);
+            for (int i = 0; i < 8; i++) _adlc.PollLine();
+            Assert.That((_adlc.ReadByte(Sr2) & Sr2RxIdle), Is.Not.EqualTo(0), "the line is idle again after the reply");
+        }
+
+        // ── Values worked out from the MC6854 data sheet ────────────────────────────────
+
+        private const byte Cr2TwoByte = (byte)MC6854Control2Bits.TwoByteTransfer;
+        private const byte Cr2FrameComplete = (byte)MC6854Control2Bits.TdraSelect;
+        private const byte Sr1FlagDetected = 0x08;   // bit 3, page 4-170
+
+        [Test]
+        public void Idle_AfterClearRxStatus_DropsTheInterrupt_ButStillShowsTheIdleLine()
+        {
+            // Page 4-171, b2: the status bit is the OR of the idling detector and the stored
+            // condition, and page 4-172, note 2: the stored one interrupts and is what is cleared.
+            _adlc.WriteByte(Sr1, Cr1Rie);
             _adlc.PollLine();
-            Assert.That((_adlc.ReadByte(Sr2) & Sr2RxIdle), Is.Not.EqualTo(0), "line re-arms inactive-idle after the reply is acked");
+            _adlc.ReadByte(Sr2);
+            _adlc.WriteByte(Sr2, Cr2ClrRxStatus);
+            Assert.That(_adlc.IrqAsserted, Is.False);
+            Assert.That(_adlc.ReadByte(Sr2) & Sr2RxIdle, Is.Not.EqualTo(0));
+            Assert.That(_adlc.ReadByte(Sr1) & Sr1S2rq, Is.EqualTo(0));
+
+            _adlc.PollLine();
+            Assert.That(_adlc.IrqAsserted, Is.False, "a line that stays idle does not interrupt again");
+        }
+
+        [Test]
+        public void ClearRxStatus_DoesNotClearAConditionThatWasNotRead()
+        {
+            // Page 4-167, b5, and page 4-172, note 3.
+            _adlc.WriteByte(Sr1, Cr1Rie);
+            _adlc.PollLine();
+            _adlc.WriteByte(Sr2, Cr2ClrRxStatus);
+            Assert.That(_adlc.IrqAsserted, Is.True);
+        }
+
+        [Test]
+        public void Tdra_OneByteAndTwoByteMode_FollowTheThreeRegisterFifo()
+        {
+            // Page 4-170, b6: one free register in the 1-byte mode, two in the 2-byte mode.
+            EnableTransmit();
+            _adlc.WriteByte(Fifo, 1);
+            Assert.That(_adlc.StatusRegister1 & Sr1Tdra, Is.Not.EqualTo(0));
+            _adlc.WriteByte(Fifo, 2);
+            Assert.That(_adlc.StatusRegister1 & Sr1Tdra, Is.Not.EqualTo(0));
+            _adlc.WriteByte(Sr2, (byte)(Cr2Rts | Cr2TwoByte));
+            Assert.That(_adlc.StatusRegister1 & Sr1Tdra, Is.EqualTo(0));
+            _adlc.WriteByte(Sr2, Cr2Rts);
+            _adlc.WriteByte(Fifo, 3);
+            Assert.That(_adlc.StatusRegister1 & Sr1Tdra, Is.EqualTo(0));
+
+            _adlc.PollLine();   // the opening flag
+            _adlc.PollLine();   // the first byte leaves the FIFO
+            Assert.That(_adlc.StatusRegister1 & Sr1Tdra, Is.Not.EqualTo(0));
+        }
+
+        [Test]
+        public void Transmit_WithoutRts_IsHeldBackByCts()
+        {
+            // Page 4-164: with CTS high TDRA is suppressed and data loading is inhibited.
+            bool fired = false;
+            _adlc.OnFrameTransmitted += _ => fired = true;
+            _adlc.WriteByte(Sr1, 0);
+            Assert.That(_adlc.StatusRegister1 & 0x50, Is.EqualTo(0x10));
+            _adlc.WriteByte(Fifo, 1);
+            _adlc.WriteByte(FifoLast, 2);
+            Assert.That(fired, Is.False);
+        }
+
+        [Test]
+        public void Underrun_InTheMiddleOfAFrame_SetsTxU_AndDropsTheFrame()
+        {
+            // Page 4-170, b5.
+            bool fired = false;
+            _adlc.OnFrameTransmitted += _ => fired = true;
+            EnableTransmit();
+            _adlc.WriteByte(Fifo, 1);
+            for (int i = 0; i < 4; i++) _adlc.PollLine();
+            Assert.That(_adlc.StatusRegister1 & 0x20, Is.Not.EqualTo(0));
+            _adlc.WriteByte(Sr2, (byte)(Cr2Rts | Cr2TxLast));
+            Assert.That(fired, Is.False);
+
+            _adlc.ReadByte(Sr1);
+            _adlc.WriteByte(Sr2, (byte)(Cr2Rts | (byte)MC6854Control2Bits.ClearTxStatus));
+            Assert.That(_adlc.StatusRegister1 & 0x20, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void FrameComplete_ComesAfterTheClosingFlag_AndStaysUntilItsSelectBitIsCleared()
+        {
+            // Page 4-170, b6. Opening flag, two bytes, two bytes of frame check sequence, closing flag.
+            EnableTransmit();
+            _adlc.WriteByte(Fifo, 1);
+            _adlc.WriteByte(FifoLast, 2);
+            _adlc.WriteByte(Sr2, (byte)(Cr2Rts | Cr2FrameComplete));
+            for (int i = 0; i < 6; i++) _adlc.PollLine();
+            Assert.That(_adlc.StatusRegister1 & Sr1Tdra, Is.EqualTo(0));
+            _adlc.PollLine();
+            Assert.That(_adlc.StatusRegister1 & Sr1Tdra, Is.Not.EqualTo(0));
+
+            _adlc.WriteByte(Fifo, 1);
+            _adlc.WriteByte(Fifo, 1);
+            _adlc.WriteByte(Fifo, 1);
+            Assert.That(_adlc.StatusRegister1 & Sr1Tdra, Is.Not.EqualTo(0));
+            _adlc.WriteByte(Sr2, Cr2Rts);
+            Assert.That(_adlc.StatusRegister1 & Sr1Tdra, Is.EqualTo(0), "now TDRA, with a full FIFO");
+        }
+
+        [Test]
+        public void PrioritizedStatus_ShowsOnlyTheHighestReceiverCondition()
+        {
+            // Page 4-169, figure 10: FV above AP above RDA.
+            _adlc.WriteByte(Sr1, 0);
+            _adlc.WriteByte(Sr2, Cr2Pse);
+            _adlc.InjectFrame(new byte[] { 1, 2, 3 });
+            Assert.That(_adlc.ReadByte(Sr2), Is.EqualTo(Sr2Ap));
+            Assert.That(_adlc.ReadByte(Sr1) & Sr1Rda, Is.EqualTo(0), "S2RQ is above RDA");
+            _adlc.ReadByte(Fifo);
+            Assert.That(_adlc.ReadByte(Sr2), Is.EqualTo((byte)MC6854Status2Bits.RDA));
+            _adlc.ReadByte(Fifo);
+            Assert.That(_adlc.ReadByte(Sr2), Is.EqualTo(Sr2Fv));
+        }
+
+        [Test]
+        public void SecondFrame_StaysBehindFrameValid_UntilItIsCleared()
+        {
+            // Page 4-171, b1.
+            _adlc.WriteByte(Sr1, 0);
+            _adlc.InjectFrame(new byte[] { 1, 2 });
+            _adlc.ReadByte(Fifo);
+            _adlc.ReadByte(Fifo);
+            Assert.That(_adlc.InjectFrame(new byte[] { 3, 4 }), Is.True);
+            Assert.That(_adlc.ReadByte(Sr2), Is.EqualTo(Sr2Fv));
+            _adlc.WriteByte(Sr2, Cr2ClrRxStatus);
+            Assert.That(_adlc.ReadByte(Sr2), Is.EqualTo((byte)(Sr2Ap | (byte)MC6854Status2Bits.RDA)));
+            Assert.That(_adlc.ReadByte(Fifo), Is.EqualTo(3));
+        }
+
+        [Test]
+        public void Overrun_WhenNobodyReads_DestroysOnlyTheByteFilledLast()
+        {
+            // Page 4-171, b6. Three bytes at once, then three byte times, then the fourth byte.
+            _adlc.WriteByte(Sr1, 0);
+            _adlc.InjectFrame(new byte[] { 1, 2, 3, 4, 5, 6 });
+            for (int i = 0; i < 3; i++) _adlc.PollLine();
+            Assert.That(_adlc.StatusRegister2 & 0x40, Is.EqualTo(0));
+            _adlc.PollLine();
+            Assert.That(_adlc.StatusRegister2 & 0x40, Is.Not.EqualTo(0));
+            Assert.That(_adlc.ReadByte(Fifo), Is.EqualTo(1));
+            Assert.That(_adlc.ReadByte(Fifo), Is.EqualTo(2));
+            Assert.That(_adlc.ReadByte(Fifo), Is.EqualTo(4));
+        }
+
+        [Test]
+        public void Discontinue_ThrowsAwayTheRestOfTheFrame_AndTheNextOneArrives()
+        {
+            // Page 4-166, b5.
+            _adlc.WriteByte(Sr1, 0);
+            _adlc.InjectFrame(new byte[] { 1, 2, 3, 4, 5, 6 });
+            _adlc.ReadByte(Fifo);
+            _adlc.WriteByte(Sr1, (byte)MC6854Control1Bits.Disc);
+            Assert.That(_adlc.StatusRegister2 & 0x83, Is.EqualTo(0));
+            _adlc.InjectFrame(new byte[] { 7, 8 });
+            Assert.That(_adlc.ReadByte(Fifo), Is.EqualTo(7));
+        }
+
+        [Test]
+        public void Idle_ComesBackAndInterruptsAgain_AfterAFrameAndItsAnswer([Values(0, 10)] int pollsBeforeTheAnswer)
+        {
+            // Page 4-171, b2: flags on the line are not idle, and each new idle period is stored.
+            _adlc.WriteByte(Sr1, Cr1Rie);
+            _adlc.PollLine();
+            _adlc.ReadByte(Sr2);
+            _adlc.WriteByte(Sr2, (byte)(Cr2Rts | Cr2ClrRxStatus));
+            _adlc.WriteByte(Fifo, 1);
+            _adlc.WriteByte(FifoLast, 2);
+            _adlc.WriteByte(Sr2, 0);   // RTS stays on until the frame is out
+            _adlc.PollLine();
+            Assert.That(_adlc.StatusRegister2 & Sr2RxIdle, Is.EqualTo(0), "our own frame is on the line");
+            for (int i = 0; i < pollsBeforeTheAnswer; i++) _adlc.PollLine();
+            Assert.That(_adlc.StatusRegister2 & Sr2RxIdle, Is.EqualTo(0), "the line waits for the answer");
+
+            Assert.That(_adlc.InjectFrame(new byte[] { 3, 4 }), Is.True);
+            _adlc.ReadByte(Fifo);
+            _adlc.ReadByte(Fifo);
+            _adlc.ReadByte(Sr2);
+            _adlc.WriteByte(Sr2, Cr2ClrRxStatus);
+            Assert.That(_adlc.IrqAsserted, Is.False);
+            for (int i = 0; i < 8; i++) _adlc.PollLine();
+            Assert.That(_adlc.StatusRegister2 & Sr2RxIdle, Is.Not.EqualTo(0));
+            Assert.That(_adlc.IrqAsserted, Is.True);
+        }
+
+        [Test]
+        public void FlagDetect_IsStoredAtBit3_WhenEnabled()
+        {
+            // Page 4-168, b4, and page 4-170, b3.
+            _adlc.WriteByte(Sr1, Cr1Ac);
+            _adlc.WriteByte(Sr2, 0x10);   // control register 3, FDSE
+            _adlc.WriteByte(Sr1, 0);
+            _adlc.InjectFrame(new byte[] { 1, 2 });
+            Assert.That(_adlc.ReadByte(Sr1) & Sr1FlagDetected, Is.Not.EqualTo(0));
+            _adlc.WriteByte(Sr2, Cr2ClrRxStatus);
+            Assert.That(_adlc.ReadByte(Sr1) & Sr1FlagDetected, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void Answer_ThatComesBeforeTheTransmitterIsDone_WaitsForTheReceiver()
+        {
+            // A half duplex program: receiver in reset while it sends, then transmitter in reset.
+            _adlc.OnFrameTransmitted += _ => _adlc.InjectFrame(new byte[] { 9, 8, 7, 6 });
+            _adlc.WriteByte(Sr1, (byte)MC6854Control1Bits.RxReset);
+            _adlc.WriteByte(Sr2, Cr2Rts);
+            _adlc.WriteByte(Fifo, 1);
+            _adlc.WriteByte(FifoLast, 2);
+            for (int i = 0; i < 7; i++) _adlc.PollLine();
+            _adlc.WriteByte(Sr1, (byte)((byte)MC6854Control1Bits.TxReset | Cr1Rie));
+            Assert.That(_adlc.IrqAsserted, Is.False);
+
+            byte[] got = new byte[4];
+            int count = 0;
+            for (int i = 0; i < 20 && count < 4; i++)
+            {
+                _adlc.PollLine();
+                Assert.That(_adlc.StatusRegister2 & Sr2RxIdle, Is.EqualTo(0), "the line is not idle before the answer");
+                if ((_adlc.ReadByte(Sr1) & Sr1Rda) != 0) got[count++] = _adlc.ReadByte(Fifo);
+            }
+            Assert.That(got, Is.EqualTo(new byte[] { 9, 8, 7, 6 }));
         }
     }
 }

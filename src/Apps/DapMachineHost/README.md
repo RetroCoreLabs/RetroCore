@@ -49,6 +49,7 @@ dotnet run --project src\Apps\DapMachineHost -- --script my-session.txt
 | `--machine <id>` | Auto-create a machine from the catalogue. |
 | `--dll <path>` | Auto-create a machine from a DLL (bypasses catalogue). |
 | `--dap[=PORT]` | Bind a DAP TCP listener (default port 4711). |
+| `--dap-bind <address>` | Address the listener is reached at (default `loopback`: this computer only). |
 | `--wait` | Hold the machine at entry until DAP `continue`. Requires `--dap` and `--machine`/`--dll`. |
 | `--eval <cmd>` | Run one CLI command. Repeatable. |
 | `--script <file>` | Run commands from a file (blank lines + `#`/`;` comments skipped), then REPL. |
@@ -58,7 +59,7 @@ dotnet run --project src\Apps\DapMachineHost -- --script my-session.txt
 
 ## Connecting from a DAP client
 
-The listener binds on `127.0.0.1` and speaks DAP-over-TCP with
+The listener binds on `127.0.0.1` (see `--dap-bind`) and speaks DAP-over-TCP with
 Content-Length framing. Any DAP client points at the port:
 
 **VS Code** — needs a debugger plugin; see

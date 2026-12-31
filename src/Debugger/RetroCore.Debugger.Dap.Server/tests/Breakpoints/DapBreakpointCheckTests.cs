@@ -231,6 +231,7 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Breakpoints
             _machine.MockCpu.CallStack!.OnCall(0x0080, 0x0400, 0x0100);
 
             _client.StepOut(threadId: 1);
+            _machine.MockCpu.CallStack!.OnReturn(0x0100);
 
             Assert.That(_session.ShouldBreak(0x100), Is.True);
 
@@ -245,6 +246,7 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Breakpoints
         {
             _machine.MockCpu.CallStack!.OnCall(0x0080, 0x0400, 0x0300);
             _client.StepOut(threadId: 1);
+            _machine.MockCpu.CallStack!.OnReturn(0x0300);
             Assert.That(_session.ShouldBreak(0x300), Is.True);
 
             // The CPU reaches the address and stops in front of the instruction there.
@@ -274,6 +276,7 @@ namespace RetroCore.Debugger.Dap.Server.Tests.Breakpoints
         {
             _machine.MockCpu.CallStack!.OnCall(0x0080, 0x0400, 0x0300);
             _client.StepOut(threadId: 1);
+            _machine.MockCpu.CallStack!.OnReturn(0x0300);
             Assert.That(_session.ShouldBreak(0x300), Is.True);
 
             SetOne(null, null);

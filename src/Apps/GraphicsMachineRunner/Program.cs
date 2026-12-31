@@ -4,17 +4,17 @@
 // RetroCore Labs — https://github.com/RetroCoreLabs
 // RetroCore -- Emulating yesterday's technology with today's code
 //
-// Generic SDL2 front-end for any RetroCoreLabs Emulation machine.
+// Generic SDL3 front-end for any RetroCoreLabs Emulation machine.
 //
 // THIS RUNNER HAS NO COMPILE-TIME DEPENDENCY ON ANY SPECIFIC MACHINE. It
 // compiles against the abstract surfaces only (Abstractions, Common,
-// Machines.Base) + SDL2. Concrete machines are loaded at runtime from a DLL
+// Machines.Base) + SDL3. Concrete machines are loaded at runtime from a DLL
 // path supplied by the user — Assembly.LoadFrom picks up the machine and the
 // runner queries it through the capability interfaces:
 //
 //   • IGraphicsMachine → display chip (framebuffer + capabilities)
 //   • IInputMachine    → keyboard events
-//   • IAudioMachine    → sound mixer for SDL audio callback
+//   • IAudioMachine    → sound mixer, played by Sdl3AudioOutput
 //
 // Usage:
 //   graphicsmachinerun --dll <path> [--machine <name>] [machine-specific args]
@@ -30,15 +30,16 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Input;
 using RetroCore.Abstractions.Machines;
 using RetroCore.Common;
+using RetroCore.Hosting;
+using RetroCore.Hosting.Gamepads;
 using RetroCore.Machines.Base;
-using RetroCore.UI.Sdl2;
+using RetroCore.UI.Sdl3;
 using RetroCore.Tools.GraphicsMachineRunner;
-using SDL2;
+using SDL3;
 
 internal static class Program
 {
@@ -48,7 +49,7 @@ internal static class Program
     // etc.) are still audio-driven at this pace for now; bumping is cheap if
     // a future machine needs it. Running at real speed matters for audio:
     // 1-bit speaker pushes ~44,100 samples/sec at real speed, which matches
-    // what the SDL audio callback drains. Slower emulation underruns the
+    // what the sound device takes. Slower emulation underruns the
     // ring buffer and produces silence.
     private const int InstructionsPerFrame = 17000;
     private const int TargetFrameMs = 17;              // ~60 Hz.
@@ -63,13 +64,13 @@ internal static class Program
         string? machineName = null;
         bool listOnly = false;
         // Input mode toggle:
-        //   text   (default) — SDL_TEXTINPUT is enabled, the machine receives
+        //   text   (default) — SDL text input is enabled, the machine receives
         //                      layout-correct characters as typed. Shift+2
         //                      on a Norwegian keyboard gives `"` (which is
         //                      what the physical key cap says), AltGr+2 gives
         //                      `@`. Right choice for typing into BASIC /
         //                      Monitor / CP/M and for clipboard pastes.
-        //   matrix          — SDL_TEXTINPUT is NOT enabled; the machine only
+        //   matrix          — SDL text input is NOT enabled; the machine only
         //                      sees HostKey via KeyDown/KeyUp. Physical key
         //                      position maps directly — Shift+2 always sends
         //                      whatever the machine assigns to its D2 cell
@@ -178,81 +179,53 @@ internal static class Program
         int windowHeight = nativeHeight * windowYScale;
         string windowTitle = string.IsNullOrWhiteSpace(descriptor.WindowTitle) ? machineType.Name : descriptor.WindowTitle;
 
-        if (SDL.SDL_Init(SDL.SDL_INIT_VIDEO | SDL.SDL_INIT_EVENTS | SDL.SDL_INIT_AUDIO) != 0)
+        if (!SDL.Init(SDL.InitFlags.Video | SDL.InitFlags.Events))
         {
-            Console.Error.WriteLine($"SDL_Init failed: {SDL.SDL_GetError()}");
+            Console.Error.WriteLine($"SDL_Init failed: {SDL.GetError()}");
             return 1;
         }
 
-        IntPtr window = SDL.SDL_CreateWindow(
-            windowTitle,
-            SDL.SDL_WINDOWPOS_CENTERED, SDL.SDL_WINDOWPOS_CENTERED,
-            windowWidth, windowHeight,
-            SDL.SDL_WindowFlags.SDL_WINDOW_SHOWN);
+        IntPtr window = SDL.CreateWindow(windowTitle, windowWidth, windowHeight, 0);
 
-        if (window == IntPtr.Zero) { Console.Error.WriteLine($"SDL_CreateWindow failed: {SDL.SDL_GetError()}"); SDL.SDL_Quit(); return 1; }
+        if (window == IntPtr.Zero) { Console.Error.WriteLine($"SDL_CreateWindow failed: {SDL.GetError()}"); SDL.Quit(); return 1; }
+        SDL.SetWindowPosition(window, (int)SDL.WindowPosCentered(), (int)SDL.WindowPosCentered());
 
-        IntPtr renderer = SDL.SDL_CreateRenderer(window, -1, SDL.SDL_RendererFlags.SDL_RENDERER_ACCELERATED);
-        if (renderer == IntPtr.Zero) { Console.Error.WriteLine($"SDL_CreateRenderer failed: {SDL.SDL_GetError()}"); SDL.SDL_DestroyWindow(window); SDL.SDL_Quit(); return 1; }
+        // null: the first way to draw that works here, the graphics card or else the processor.
+        IntPtr renderer = SDL.CreateRenderer(window, null);
+        if (renderer == IntPtr.Zero) { Console.Error.WriteLine($"SDL_CreateRenderer failed: {SDL.GetError()}"); SDL.DestroyWindow(window); SDL.Quit(); return 1; }
 
-        // Enable SDL_TEXTINPUT events when the user wants layout-correct text
+        // Enable text input events when the user wants layout-correct text
         // input. Skipped in matrix mode so games that rely on physical key
         // positions aren't confused by duplicate character events.
         if (textInputEnabled)
         {
-            SDL.SDL_StartTextInput();
-            Console.WriteLine("[runner] Input mode: text (SDL_TEXTINPUT enabled — Nordic / other layouts deliver layout-correct characters).");
+            SDL.StartTextInput(window);
+            Console.WriteLine("[runner] Input mode: text (SDL text input enabled — Nordic / other layouts deliver layout-correct characters).");
         }
         else
         {
-            SDL.SDL_StopTextInput();
-            Console.WriteLine("[runner] Input mode: matrix (SDL_TEXTINPUT disabled — physical key position drives the machine).");
+            SDL.StopTextInput(window);
+            Console.WriteLine("[runner] Input mode: matrix (SDL text input disabled — physical key position drives the machine).");
         }
 
-        IntPtr texture = SDL.SDL_CreateTexture(
+        IntPtr texture = SDL.CreateTexture(
             renderer,
-            SDL.SDL_PIXELFORMAT_ARGB8888,
-            (int)SDL.SDL_TextureAccess.SDL_TEXTUREACCESS_STREAMING,
+            SDL.PixelFormat.ARGB8888,
+            SDL.TextureAccess.Streaming,
             nativeWidth, nativeHeight);
-        if (texture == IntPtr.Zero) { Console.Error.WriteLine($"SDL_CreateTexture failed: {SDL.SDL_GetError()}"); SDL.SDL_DestroyRenderer(renderer); SDL.SDL_DestroyWindow(window); SDL.SDL_Quit(); return 1; }
+        if (texture == IntPtr.Zero) { Console.Error.WriteLine($"SDL_CreateTexture failed: {SDL.GetError()}"); SDL.DestroyRenderer(renderer); SDL.DestroyWindow(window); SDL.Quit(); return 1; }
+        // Sharp dots; SDL3 smooths a stretched picture unless told not to.
+        SDL.SetTextureScaleMode(texture, SDL.ScaleMode.Nearest);
 
-        const int AudioSampleRate = 44100;
-        const int AudioFrames = 512;
-        float[] audioRenderBuf = new float[AudioFrames * 2];
-        uint audioDevice = 0;
-
+        // The same sound output as retrocore-cli and the window program.
+        using Sdl3AudioOutput sound = new Sdl3AudioOutput();
         if (am != null)
         {
-            SDL.SDL_AudioSpec wantSpec = new SDL.SDL_AudioSpec
-            {
-                freq = AudioSampleRate,
-                format = SDL.AUDIO_F32,
-                channels = 2,
-                samples = AudioFrames,
-                callback = AudioCallback
-            };
-            audioDevice = SDL.SDL_OpenAudioDevice(IntPtr.Zero, 0, ref wantSpec, out SDL.SDL_AudioSpec haveSpec, 0);
-            if (audioDevice == 0)
-            {
-                Console.Error.WriteLine($"SDL_OpenAudioDevice failed: {SDL.SDL_GetError()} — running without sound.");
-            }
-            else
-            {
-                SDL.SDL_PauseAudioDevice(audioDevice, 0);
-                Console.WriteLine($"Audio: {haveSpec.freq} Hz, {haveSpec.channels}ch, buffer {haveSpec.samples} frames");
-            }
-        }
-
-        unsafe void AudioCallback(IntPtr userdata, IntPtr stream, int lenBytes)
-        {
-            int frameCount = lenBytes / (sizeof(float) * 2);
-            if (frameCount > AudioFrames) frameCount = AudioFrames;
-            if (am != null) am.Mixer.Render(audioRenderBuf, 0, frameCount);
-            else Array.Clear(audioRenderBuf, 0, frameCount * 2);
-            fixed (float* src = audioRenderBuf)
-            {
-                Buffer.MemoryCopy(src, (void*)stream, lenBytes, frameCount * 2 * sizeof(float));
-            }
+            AudioPump pump = new AudioPump();
+            pump.SetMixer(am.Mixer);
+            sound.Start(pump);
+            if (sound.IsRunning) Console.WriteLine($"Audio: {sound.DeviceText}");
+            else Console.Error.WriteLine($"{sound.LastError} — running without sound.");
         }
 
         Console.WriteLine($"=== {windowTitle} ({machineType.Name} from {Path.GetFileName(fullDllPath)}) ===");
@@ -270,9 +243,9 @@ internal static class Program
                 startupFrame[y * nativeWidth + x] = col;
         }
         UpdateTexture(texture, startupFrame, nativeWidth);
-        SDL.SDL_RenderClear(renderer);
-        SDL.SDL_RenderCopy(renderer, texture, IntPtr.Zero, IntPtr.Zero);
-        SDL.SDL_RenderPresent(renderer);
+        SDL.RenderClear(renderer);
+        SDL.RenderTexture(renderer, texture, IntPtr.Zero, IntPtr.Zero);
+        SDL.RenderPresent(renderer);
 
         Stopwatch frameClock = Stopwatch.StartNew();
         Stopwatch diagClock = Stopwatch.StartNew();
@@ -282,43 +255,42 @@ internal static class Program
 
         while (running)
         {
-            while (SDL.SDL_PollEvent(out SDL.SDL_Event ev) != 0)
+            while (SDL.PollEvent(out SDL.Event ev))
             {
-                switch (ev.type)
+                switch ((SDL.EventType)ev.Type)
                 {
-                    case SDL.SDL_EventType.SDL_QUIT:
+                    case SDL.EventType.Quit:
                         running = false;
                         break;
-                    case SDL.SDL_EventType.SDL_KEYDOWN:
-                        if (ev.key.keysym.sym == SDL.SDL_Keycode.SDLK_ESCAPE
-                            && (ev.key.keysym.mod & SDL.SDL_Keymod.KMOD_SHIFT) != 0)
+                    case SDL.EventType.KeyDown:
+                        if (ev.Key.Key == SDL.Keycode.Escape
+                            && (ev.Key.Mod & SDL.Keymod.Shift) != 0)
                         {
                             running = false;
                             break;
                         }
                         if (im != null)
                         {
-                            HostKey downKey = Sdl2KeyTranslation.Translate(Sdl2KeyNumbers.ToSdl3(ev.key.keysym.sym));
+                            HostKey downKey = Sdl3KeyTranslation.Translate(ev.Key.Key);
                             if (downKey != HostKey.None) im.KeyDown(MachineInputHelper.MachineKeyFor(downKey, machine));
                         }
                         break;
-                    case SDL.SDL_EventType.SDL_KEYUP:
+                    case SDL.EventType.KeyUp:
                         if (im != null)
                         {
-                            HostKey upKey = Sdl2KeyTranslation.Translate(Sdl2KeyNumbers.ToSdl3(ev.key.keysym.sym));
+                            HostKey upKey = Sdl3KeyTranslation.Translate(ev.Key.Key);
                             if (upKey != HostKey.None) im.KeyUp(MachineInputHelper.MachineKeyFor(upKey, machine));
                         }
                         break;
-                    case SDL.SDL_EventType.SDL_TEXTINPUT:
-                        // SDL_TEXTINPUT fires after SDL_KEYDOWN with the
+                    case SDL.EventType.TextInput:
+                        // The text event comes after the key event with the
                         // layout-correct character the user actually typed
                         // (Nordic " when they press Shift+2 on a Norwegian
                         // keyboard, @ when they press AltGr+2, etc.). The
-                        // unsafe UTF-8 decoding is confined to SdlTextInput
-                        // so this loop stays fully managed.
+                        // decoding is in SdlTextInput.
                         if (im != null && textInputEnabled)
                         {
-                            int cp = SdlTextInput.DecodeFirstCodepoint(ref ev.text);
+                            int cp = SdlTextInput.DecodeFirstCodepoint(in ev.Text);
                             if (cp > 0 && cp < 0x10000) im.TextInput((char)cp);
                         }
                         break;
@@ -332,7 +304,7 @@ internal static class Program
             if (diagClock.ElapsedMilliseconds >= 1000)
             {
                 string status = $"{machineType.Name} PC=0x{machine.Cpu.CpuRegisters?.PC:X4} frames={frameCount} instr={totalInstructions}";
-                SDL.SDL_SetWindowTitle(window, status);
+                SDL.SetWindowTitle(window, status);
                 Console.WriteLine($"[t={frameCount / 50}s] {status}");
                 diagClock.Restart();
             }
@@ -346,20 +318,20 @@ internal static class Program
                 }
             }
 
-            SDL.SDL_RenderClear(renderer);
-            SDL.SDL_RenderCopy(renderer, texture, IntPtr.Zero, IntPtr.Zero);
-            SDL.SDL_RenderPresent(renderer);
+            SDL.RenderClear(renderer);
+            SDL.RenderTexture(renderer, texture, IntPtr.Zero, IntPtr.Zero);
+            SDL.RenderPresent(renderer);
 
             long elapsed = frameClock.ElapsedMilliseconds;
-            if (elapsed < TargetFrameMs) SDL.SDL_Delay((uint)(TargetFrameMs - elapsed));
+            if (elapsed < TargetFrameMs) SDL.Delay((uint)(TargetFrameMs - elapsed));
             frameClock.Restart();
         }
 
-        if (audioDevice != 0) SDL.SDL_CloseAudioDevice(audioDevice);
-        SDL.SDL_DestroyTexture(texture);
-        SDL.SDL_DestroyRenderer(renderer);
-        SDL.SDL_DestroyWindow(window);
-        SDL.SDL_Quit();
+        sound.Stop();
+        SDL.DestroyTexture(texture);
+        SDL.DestroyRenderer(renderer);
+        SDL.DestroyWindow(window);
+        SDL.Quit();
         return 0;
     }
 
@@ -382,14 +354,9 @@ internal static class Program
 
     private static unsafe void UpdateTexture(IntPtr texture, uint[] framebuffer, int nativeWidth)
     {
-        GCHandle handle = GCHandle.Alloc(framebuffer, GCHandleType.Pinned);
-        try
+        fixed (uint* pixels = framebuffer)
         {
-            SDL.SDL_UpdateTexture(texture, IntPtr.Zero, handle.AddrOfPinnedObject(), nativeWidth * sizeof(uint));
-        }
-        finally
-        {
-            handle.Free();
+            SDL.UpdateTexture(texture, IntPtr.Zero, (IntPtr)pixels, nativeWidth * sizeof(uint));
         }
     }
 
@@ -469,7 +436,7 @@ internal static class Program
 
     private static void PrintUsage()
     {
-        Console.WriteLine("graphicsmachinerun — generic SDL2 front-end for RetroCoreLabs machines.");
+        Console.WriteLine("graphicsmachinerun — generic SDL3 front-end for RetroCoreLabs machines.");
         Console.WriteLine();
         Console.WriteLine("Usage:");
         Console.WriteLine("  graphicsmachinerun --dll <path>                [--machine <name>] [args...]");
@@ -480,7 +447,7 @@ internal static class Program
         Console.WriteLine("contains multiple machines, select one with --machine <FolderName>.");
         Console.WriteLine();
         Console.WriteLine("Options:");
-        Console.WriteLine("  --input=text        (default) layout-correct characters via SDL_TEXTINPUT.");
+        Console.WriteLine("  --input=text        (default) layout-correct characters via SDL text input.");
         Console.WriteLine("                      Right choice for typing into BASIC / Monitor / CP/M on");
         Console.WriteLine("                      non-US keyboards — Nordic Shift+2 gives `\"`, AltGr+2 `@`.");
         Console.WriteLine("  --input=matrix      physical key position only. Games that bind to key");

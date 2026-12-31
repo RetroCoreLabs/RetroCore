@@ -25,7 +25,7 @@ namespace RetroCore.Desktop.Tests
             RetroCoreHost host = new RetroCoreHost();
             try
             {
-                Assert.That(host.HostAudio.AudioInputs, Is.InstanceOf<RetroCore.UI.Sdl2.Sdl2AudioInputs>());
+                Assert.That(host.HostAudio.AudioInputs, Is.InstanceOf<RetroCore.UI.Sdl3.Sdl3AudioInputs>());
                 Assert.That(host.HostAudio.OpenMidiDevice, Is.Null);
                 Assert.That(host.HostAudio.OpenInputDevice, Is.Null);
 

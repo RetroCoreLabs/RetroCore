@@ -12,45 +12,28 @@ using RetroCore.Chips.Base;
 namespace RetroCore.Machines.BBCMicro
 {
     /// <summary>
-    /// Acorn / Ferranti Video ULA (the "VIDPROC" custom gate array) — the part that
-    /// turns the bytes the MC6845 CRTC addresses into coloured pixels for the BBC
-    /// Micro's bitmap MODES 0-6.
+    /// The BBC Micro Video ULA: the video control register at $FE20 and the palette at $FE21.
+    /// It turns the bytes the 6845 addresses into pixels, and pixels into colours.
     /// </summary>
     /// <remarks>
-    /// The Video ULA is a tiny but pivotal chip. It has exactly two write-only
-    /// registers behind <c>$FE20-$FE2F</c> (only A0 is decoded):
-    ///  - <c>$FE20</c> control register — picks teletext vs bitmap, the pixel clock
-    ///    rate, the colour depth and the hardware-cursor segments.
-    ///  - <c>$FE21</c> palette register — maps one of the 16 logical colours to a
-    ///    physical colour; written 16 times (one per logical colour) to set a palette.
-    ///
-    /// Control register (<c>$FE20</c>) bit layout:
-    ///  - bit 0   flashing-colour select (software toggles this at the flash rate; a
-    ///            flashing palette entry shows its physical colour on one phase and
-    ///            the complementary colour on the other).
-    ///  - bit 1   teletext / normal select — 1 routes video through the SAA5050
-    ///            (MODE 7); 0 selects the ULA's own bitmap path.
-    ///  - bits 2-3 colour-depth select (the "ula_mode" 0-3 that indexes the pixel
-    ///            de-interleave table — 2, 4 or 16 colours).
-    ///  - bit 4   6845 clock rate — 1 = high frequency (80-column bitmap / text modes,
-    ///            8 framebuffer pixels per byte); 0 = low frequency (40-column, 16
-    ///            framebuffer pixels per byte, i.e. each logical pixel doubled).
-    ///  - bits 5-7 hardware-cursor width / segments.
-    ///
-    /// Palette register (<c>$FE21</c>) byte: high nibble = the logical colour being
-    /// programmed (0-15); low nibble = bit 3 flash-enable + bits 0-2 physical colour.
-    /// IMPORTANT quirk faithfully reproduced here: the physical colour stored in the
-    /// register is the ONE'S COMPLEMENT of the displayed colour, so the displayed
-    /// physical colour is <c>(value &amp; 7) ^ 7</c>. A flashing entry (bit 3 set)
-    /// swaps to the un-complemented colour while the control-register flash bit is set.
-    ///
-    /// The pixel de-interleave (<see cref="DecodeLogical"/>) and the palette/flash
-    /// logic are a clean-room port of the DECODE LOGIC in b-em <c>video.c</c>
-    /// (videoula_write + the table4bpp build) — the authoritative BBC reference — not
-    /// of any ROM or copyrighted asset. BBC bitmap bytes pack their pixels with the
-    /// bit-planes interleaved (e.g. in 16-colour mode the two pixels of a byte take
-    /// the odd and even bits); the table turns a (mode, byte, output-column) triple
-    /// straight into a 4-bit logical colour, including the per-mode pixel doubling.
+    /// <para>
+    /// Written from chapter 19, "The video ULA", of The Advanced User Guide for the BBC
+    /// Microcomputer (pages 377-383). "AUG" in the comments below is that book.
+    /// </para>
+    /// <para>
+    /// The pixel path. Each display byte is loaded into an 8-bit shift register. Four of its bits,
+    /// 7, 5, 3 and 1, form the 4-bit logical colour that addresses the palette, and the register
+    /// moves one place left for each pixel. How often it moves is all that differs between a 2, a
+    /// 4 and a 16 colour mode; the palette is always addressed with four bits. That is what the
+    /// AUG describes from the outside: in a 2 colour mode bit 7 of the palette register is the
+    /// logical colour and "bits 4, 5 and 6 must be programmed to all their possible values", in a
+    /// 4 colour mode bits 7 and 5 are, and in a 16 colour mode all four (19.2.1, 19.2.2).
+    /// </para>
+    /// <para>
+    /// Settled here because the AUG does not say it: ones enter the shift register from the right,
+    /// and all palette entries are zero after a reset. The first shows only when a program gives
+    /// different colours to the palette entries of one logical colour.
+    /// </para>
     /// </remarks>
     [Chip(2_000_000,
         Name = "Video ULA",
@@ -60,270 +43,218 @@ namespace RetroCore.Machines.BBCMicro
         Year = 1981)]
     public sealed class BbcVideoUla : ChipBase, IMemoryDevice
     {
-        // ── Static decode tables (built once) ────────────────────────────────────
+        // The video control register (AUG 19.1).
+        private const byte FlashSelectBit = 0x01;      // 19.1.1: 0 = first colour, 1 = second colour
+        private const byte TeletextBit = 0x02;         // 19.1.2: 1 = RGB comes from the teletext chip
+        private const int CharactersPerLineShift = 2;  // 19.1.3: bits 2-3
+        private const byte FastClockBit = 0x10;        // 19.1.4: 1 = high frequency clock to the 6845
+        private const byte CursorBits = 0xE0;          // 19.1.5 and 19.1.6: bits 5-7
 
-        /// <summary>
-        /// The 8 BBC physical colours indexed by a 3-bit value (bit0 = red, bit1 =
-        /// green, bit2 = blue), each component fully on or off. ARGB 0xAARRGGBB —
-        /// identical to the SAA5050's teletext palette so the two video paths agree.
-        /// </summary>
-        private static readonly uint[] Collook =
-        {
-            0xFF000000, // 0 black
-            0xFFFF0000, // 1 red
-            0xFF00FF00, // 2 green
-            0xFFFFFF00, // 3 yellow
-            0xFF0000FF, // 4 blue
-            0xFFFF00FF, // 5 magenta
-            0xFF00FFFF, // 6 cyan
-            0xFFFFFFFF, // 7 white
-        };
+        // The palette register (AUG 19.2): the logical colour in bits 4-7, the colour in bits 0-3.
+        // The colour is sent with its three colour bits inverted and the flash bit as it is (19.2.3).
+        private const int LogicalColourShift = 4;
+        private const byte FlashingColourBit = 0x08;
+        private const byte ColourBits = 0x07;
 
-        /// <summary>
-        /// Pixel de-interleave table, flat [mode * 256 * 16 + data * 16 + column].
-        /// For a given colour-depth mode (0-3), a display byte, and an output column
-        /// (0-15), gives the 4-bit logical colour to look up in the palette. Built in
-        /// the static constructor exactly as b-em builds its <c>table4bpp</c>.
-        /// </summary>
-        private static readonly byte[] Table4Bpp = BuildTable4Bpp();
+        private const int PaletteEntries = 16;
 
-        // ── Instance state ───────────────────────────────────────────────────────
-
-        // The control register ($FE20) — also exposed via Control for the SHEILA read-back.
-        private byte _control;
-
-        // palbak: the raw 4-bit value last written for each logical colour 0-15
-        // (bit 3 = flash-enable, bits 0-2 = complement of the physical colour).
-        private readonly byte[] _paletteStore = new byte[16];
-
-        // The resolved physical colour 0-7 for each logical colour, recomputed on
-        // every palette write and on every flash-phase change (mirrors b-em ula_pal).
-        private readonly int[] _palettePhysical = new int[16];
+        // What a read of this write-only chip gives, the value the machine has for these addresses.
+        private const byte WriteOnlyRead = 0xFE;
 
         private readonly uint _startAddress;
-        private readonly uint _endAddress;
+        private readonly uint _size;
         private ushort _memoryType;
 
+        private byte _control;
+        private byte _lastPaletteWrite;
+
+        // The 64-bit palette RAM: 16 entries of 4 bits, as written (colour bits still inverted).
+        private readonly byte[] _palette = new byte[PaletteEntries];
+
         /// <summary>
-        /// Construct the Video ULA. The chip decodes only A0 within whatever block
-        /// the host gives it; the BBC routes <c>$FE20-$FE2F</c> here through SHEILA.
+        /// Creates the ULA with both registers cleared.
         /// </summary>
-        /// <param name="startAddress">Base bus address (use <c>0xFE20</c> on the BBC).</param>
-        /// <param name="length">Bytes claimed on the bus (the BBC mirrors the chip across 16 bytes — pass 16; only A0 selects the register).</param>
-        /// <param name="name">Diagnostic name for logging / UI.</param>
+        /// <param name="startAddress">First address of the chip.</param>
+        /// <param name="length">Number of addresses; the two registers repeat through them.</param>
+        /// <param name="name">Name shown in logs and chip lists.</param>
         public BbcVideoUla(uint startAddress = 0xFE20, uint length = 0x10, string name = "Video ULA")
         {
             Name = name;
             _startAddress = startAddress;
-            _endAddress = startAddress + length - 1;
-            Reset();
+            _size = length;
         }
 
-        // ── Decoded control-register fields ──────────────────────────────────────
+        // ── The control register ─────────────────────────────────────────────
 
-        /// <summary>The raw control register value last written to <c>$FE20</c>.</summary>
+        /// <summary>The last value written to the video control register.</summary>
         public byte Control => _control;
 
-        /// <summary>True when the control register selects teletext output (MODE 7, bit 1) — the SAA5050 path rather than the ULA's own bitmap path.</summary>
-        public bool TeletextMode => (_control & 0x02) != 0;
+        /// <summary>True when the picture comes from the teletext chip (bit 1, MODE 7).</summary>
+        public bool TeletextMode => (_control & TeletextBit) != 0;
 
-        /// <summary>Current flash-colour phase (control bit 0). Software toggles this at the flash rate; flashing palette entries swap colour with it.</summary>
-        public bool FlashColourPhase => (_control & 0x01) != 0;
+        /// <summary>True when flashing colours show their second colour (bit 0).</summary>
+        public bool FlashColourPhase => (_control & FlashSelectBit) != 0;
 
-        /// <summary>True when the 6845 runs at the high (2 MHz) character rate — 80-column modes, 8 framebuffer pixels per display byte. False = low rate, 16 pixels per byte (each logical pixel doubled).</summary>
-        public bool HighFrequencyClock => (_control & 0x10) != 0;
+        /// <summary>True when the 6845 gets the high frequency clock (bit 4, MODES 0-3).</summary>
+        public bool HighFrequencyClock => (_control & FastClockBit) != 0;
 
-        /// <summary>Colour-depth selector (control bits 2-3, 0-3) — the mode index into the pixel de-interleave table.</summary>
-        public int ColourModeBits => (_control >> 2) & 0x03;
+        /// <summary>Bits 2-3: 3 = 80 characters in a line, 2 = 40, 1 = 20, 0 = 10.</summary>
+        public int ColourModeBits => (_control >> CharactersPerLineShift) & 3;
 
-        /// <summary>Hardware-cursor width / segment bits (control bits 5-7). Not yet rendered.</summary>
-        public byte CursorSegments => (byte)(_control & 0xE0);
-
-        /// <summary>Number of framebuffer pixels a single display byte expands to in the current mode (8 at high frequency, 16 at low).</summary>
-        public int PixelsPerByte => HighFrequencyClock ? 8 : 16;
-
-        // ── Pixel / colour resolution (called by the bitmap renderer) ────────────
+        /// <summary>The three cursor width bits, left in their places (bits 5-7).</summary>
+        public byte CursorSegments => (byte)(_control & CursorBits);
 
         /// <summary>
-        /// Resolve the logical colour (0-15) for one output column of a display byte,
-        /// de-interleaving the BBC's plane-packed pixel format for the current mode.
-        /// </summary>
-        /// <param name="modeBits">Colour-depth mode 0-3 (see <see cref="ColourModeBits"/>).</param>
-        /// <param name="data">The display byte fetched from screen RAM.</param>
-        /// <param name="column">Output column within the byte (0..15; only 0..<see cref="PixelsPerByte"/>-1 are drawn).</param>
-        /// <returns>The 4-bit logical colour index to feed to <see cref="Argb"/>.</returns>
-        public int DecodeLogical(int modeBits, byte data, int column)
-            => Table4Bpp[((modeBits & 3) * 256 + data) * 16 + (column & 15)];
-
-        /// <summary>Resolve a logical colour (0-15) to its current ARGB pixel through the programmed palette + flash phase.</summary>
-        /// <param name="logical">Logical colour index 0-15.</param>
-        /// <returns>The ARGB (0xAARRGGBB) pixel value.</returns>
-        public uint Argb(int logical) => Collook[_palettePhysical[logical & 0x0F] & 0x07];
-
-        /// <summary>
-        /// Copy the 16 currently-resolved physical colours (0-7) into
-        /// <paramref name="dest"/> for a per-scanline palette snapshot.
+        /// Steps of the fastest pixel rate used here in one display byte: 8 with the high frequency
+        /// clock, 16 with the low one.
         /// </summary>
         /// <remarks>
-        /// The per-scanline bitmap renderer records one of these per displayed
-        /// scanline so a mid-frame palette write (a raster split — colour bars,
-        /// status panels) is honoured: each scanline is later resolved through the
-        /// palette that was live when that scanline was scanned out, not the final
-        /// frame state.
+        /// With the high frequency clock a byte lasts half as long. MODE 0 (high) shows 8 pixels in
+        /// a byte and MODE 4 (low) also 8, each twice as wide, so for the low clock the step is
+        /// half a MODE 4 pixel.
         /// </remarks>
-        /// <param name="dest">Destination span; up to 16 entries are written.</param>
-        public void SnapshotPalette(Span<byte> dest)
+        public int PixelsPerByte => HighFrequencyClock ? 8 : 16;
+
+        // ── Pixels and colours ───────────────────────────────────────────────
+
+        /// <summary>
+        /// Gives the logical colour the shift register shows at one step of a display byte.
+        /// </summary>
+        /// <remarks>
+        /// The number of characters in a line doubles with each step of the mode bits (AUG 19.1.3),
+        /// and with it the pixel rate. At 80 characters the register moves at every step, at 40
+        /// every second step, at 20 every fourth and at 10 every eighth.
+        /// </remarks>
+        /// <param name="modeBits">Bits 2-3 of the control register, 0 to 3.</param>
+        /// <param name="data">The display byte.</param>
+        /// <param name="column">The step in the byte, 0 to <see cref="PixelsPerByte"/> - 1.</param>
+        /// <returns>The logical colour, 0 to 15.</returns>
+        public int DecodeLogical(int modeBits, byte data, int column)
         {
-            int n = dest.Length < 16 ? dest.Length : 16;
-            for (int c = 0; c < n; c++)
-                dest[c] = (byte)(_palettePhysical[c] & 0x07);
+            int moves = column >> (3 - (modeBits & 3));
+            int register = (data << moves) | ((1 << moves) - 1);
+
+            return ((register >> 4) & 8)    // bit 7
+                 | ((register >> 3) & 4)    // bit 5
+                 | ((register >> 2) & 2)    // bit 3
+                 | ((register >> 1) & 1);   // bit 1
         }
 
         /// <summary>
-        /// Resolve a physical colour (0-7) straight to its ARGB pixel, bypassing the
-        /// logical palette. Used by the per-scanline renderer, which already holds a
-        /// snapshot of the resolved physical palette for the scanline.
+        /// Gives the colour a logical colour has now, with the flash select bit applied.
         /// </summary>
-        /// <param name="physical">Physical colour index 0-7.</param>
-        /// <returns>The ARGB (0xAARRGGBB) pixel value.</returns>
-        public uint PhysicalArgb(int physical) => Collook[physical & 0x07];
+        /// <param name="logical">Logical colour, 0 to 15.</param>
+        /// <returns>The colour as $AARRGGBB.</returns>
+        public uint Argb(int logical) => PhysicalArgb(DisplayedColour(_palette[logical & (PaletteEntries - 1)]));
 
-        // ── ChipBase ─────────────────────────────────────────────────────────────
+        /// <summary>
+        /// Copies the colour of all 16 logical colours as they are now, with the flash select bit
+        /// applied. The values are for <see cref="PhysicalArgb"/>.
+        /// </summary>
+        /// <param name="dest">Takes 16 values, 0 to 7.</param>
+        public void SnapshotPalette(Span<byte> dest)
+        {
+            for (int i = 0; i < PaletteEntries; i++) dest[i] = (byte)DisplayedColour(_palette[i]);
+        }
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Gives the screen colour of a physical colour: bit 0 is red, bit 1 green and bit 2 blue
+        /// (AUG 19.2.3).
+        /// </summary>
+        /// <param name="physical">Physical colour, 0 to 7.</param>
+        /// <returns>The colour as $AARRGGBB.</returns>
+        public uint PhysicalArgb(int physical)
+        {
+            uint argb = 0xFF000000;
+            if ((physical & 1) != 0) argb |= 0x00FF0000;
+            if ((physical & 2) != 0) argb |= 0x0000FF00;
+            if ((physical & 4) != 0) argb |= 0x000000FF;
+            return argb;
+        }
+
+        /// <summary>
+        /// Turns a palette entry into the physical colour on the screen now.
+        /// </summary>
+        /// <remarks>
+        /// The entry holds the colour inverted. Every flashing colour in the table of AUG 19.2.3 is
+        /// a colour and its opposite (red-cyan, green-magenta and so on), so the second colour is
+        /// the entry without the inversion.
+        /// </remarks>
+        private int DisplayedColour(byte entry)
+        {
+            bool secondColour = (entry & FlashingColourBit) != 0 && FlashColourPhase;
+            return secondColour ? entry & ColourBits : ~entry & ColourBits;
+        }
+
+        // ── ChipBase ─────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Clears the control register and the palette. A palette entry of zero is white, because
+        /// the colour bits are inverted.
+        /// </summary>
         public override void Reset()
         {
             _control = 0;
-            // Power-on: clear the palette store and resolve every logical colour with
-            // the flash bit clear (so each entry shows (0 & 7) ^ 7 = white until the
-            // OS programs a real palette for the selected mode).
-            for (int c = 0; c < 16; c++)
-                _paletteStore[c] = 0;
-            RecomputePaletteForFlashPhase(false);
+            _lastPaletteWrite = 0;
+            Array.Clear(_palette, 0, _palette.Length);
         }
 
-        // ── IMemoryDevice ────────────────────────────────────────────────────────
-        // Only A0 is decoded: even offset = control register, odd offset = palette.
+        // ── IMemoryDevice ────────────────────────────────────────────────────
 
         /// <inheritdoc/>
         public uint StartAddress => _startAddress;
 
         /// <inheritdoc/>
-        public uint EndAddress => _endAddress;
+        public uint EndAddress => _startAddress + _size - 1;
 
         /// <inheritdoc/>
-        public uint Size => _endAddress - _startAddress + 1;
+        public uint Size => _size;
 
         /// <inheritdoc/>
-        public bool IsMappedAddress(uint address) => address >= _startAddress && address <= _endAddress;
+        public bool IsMappedAddress(uint address) => address >= StartAddress && address <= EndAddress;
 
         /// <inheritdoc/>
         public ushort MemoryType { get => _memoryType; set => _memoryType = value; }
 
         /// <summary>
-        /// The Video ULA registers are write-only on real hardware (reads float the
-        /// SHEILA bus). For deterministic debug/test reads we return the last control
-        /// value; the SHEILA dispatcher decides what a CPU read of the range yields.
+        /// Both registers are write only (AUG 19.1 and 19.2), so a read gives no register contents.
         /// </summary>
-        /// <param name="address">Bus address (only A0 is decoded).</param>
-        /// <returns>The control register value.</returns>
-        public byte ReadByte(uint address) => _control;
+        /// <param name="address">Any address of the chip.</param>
+        /// <returns>Always $FE.</returns>
+        public byte ReadByte(uint address) => WriteOnlyRead;
 
-        /// <inheritdoc/>
-        public byte PeekByte(uint address) => _control;
+        /// <summary>
+        /// Shows a debugger the last value written to a register, which the processor cannot read.
+        /// </summary>
+        /// <param name="address">Even for the control register, odd for the palette register.</param>
+        /// <returns>The last value written there.</returns>
+        public byte PeekByte(uint address) => (address & 1) == 0 ? _control : _lastPaletteWrite;
 
-        /// <inheritdoc/>
+        /// <summary>
+        /// Writes the control register (even address) or the palette (odd address).
+        /// </summary>
+        /// <param name="address">Address in the chip; only bit 0 is looked at.</param>
+        /// <param name="value">The value.</param>
         public void WriteByte(uint address, byte value)
         {
-            if ((address & 1) == 0)
-                WriteControl(value);
-            else
-                WritePalette(value);
-        }
-
-        // ── Register writes ──────────────────────────────────────────────────────
-
-        /// <summary>Write the control register (<c>$FE20</c>). A change in the flash bit re-resolves the whole palette so flashing entries swap colour.</summary>
-        /// <param name="value">The byte written by the CPU.</param>
-        public void WriteControl(byte value)
-        {
-            // When the flash-phase bit (bit 0) flips, recompute every palette entry
-            // for the new phase — exactly as b-em does on a control write.
-            if (((_control ^ value) & 0x01) != 0)
-                RecomputePaletteForFlashPhase((value & 0x01) != 0);
-            _control = value;
-        }
-
-        /// <summary>Write the palette register (<c>$FE21</c>): high nibble = logical colour, low nibble = flash-enable + complemented physical colour.</summary>
-        /// <param name="value">The byte written by the CPU.</param>
-        public void WritePalette(byte value)
-        {
-            int logical = value >> 4;
-            _paletteStore[logical] = (byte)(value & 0x0F);
-
-            // The stored physical colour is the one's complement of the displayed one.
-            int physical = (value & 0x07) ^ 0x07;
-            // A flashing entry (bit 3) shows the un-complemented colour while the
-            // control flash bit is currently set.
-            if ((value & 0x08) != 0 && (_control & 0x01) != 0)
-                physical = value & 0x07;
-
-            _palettePhysical[logical] = physical;
-        }
-
-        // ── Private helpers ──────────────────────────────────────────────────────
-
-        /// <summary>Re-resolve all 16 logical colours for the given flash phase (mirrors the b-em control-write recompute loop).</summary>
-        private void RecomputePaletteForFlashPhase(bool flashSelect)
-        {
-            for (int c = 0; c < 16; c++)
-            {
-                int store = _paletteStore[c];
-                if (flashSelect && (store & 0x08) != 0)
-                    _palettePhysical[c] = store & 0x07;              // flashing entry, alternate phase
-                else
-                    _palettePhysical[c] = (store & 0x07) ^ 0x07;     // normal: complement of stored
-            }
+            if ((address & 1) == 0) WriteControl(value);
+            else WritePalette(value);
         }
 
         /// <summary>
-        /// Build the pixel de-interleave table the same way b-em builds
-        /// <c>table4bpp</c>: mode 3 (16-colour) is derived bit by bit from the byte,
-        /// and the lower-colour modes index the same data with the output column
-        /// shifted right (which is what produces the per-mode pixel doubling).
+        /// Writes the video control register, $FE20.
         /// </summary>
-        private static byte[] BuildTable4Bpp()
+        /// <param name="value">The new value.</param>
+        public void WriteControl(byte value) => _control = value;
+
+        /// <summary>
+        /// Writes one palette entry, $FE21.
+        /// </summary>
+        /// <param name="value">Logical colour in bits 4-7, flash in bit 3, inverted colour in bits 0-2.</param>
+        public void WritePalette(byte value)
         {
-            byte[] table = new byte[4 * 256 * 16];
-
-            for (int data = 0; data < 256; data++)
-            {
-                // Mode 3 = full 4-bit-per-pixel decode. For each output column the
-                // byte is shifted left one place (low bits filled with 1, matching
-                // b-em) and the four interleaved plane bits (2, 8, 32, 128) gathered.
-                int temp = data;
-                for (int c = 0; c < 16; c++)
-                {
-                    int left = 0;
-                    if ((temp & 2) != 0) left |= 1;
-                    if ((temp & 8) != 0) left |= 2;
-                    if ((temp & 32) != 0) left |= 4;
-                    if ((temp & 128) != 0) left |= 8;
-                    table[(3 * 256 + data) * 16 + c] = (byte)left;
-                    temp = (temp << 1) | 1;
-                }
-
-                // Modes 0/1/2 reuse the mode-3 column with the index shifted right by
-                // 3/2/1 — fewer distinct pixels per byte, each shown wider.
-                for (int c = 0; c < 16; c++)
-                {
-                    table[(2 * 256 + data) * 16 + c] = table[(3 * 256 + data) * 16 + (c >> 1)];
-                    table[(1 * 256 + data) * 16 + c] = table[(3 * 256 + data) * 16 + (c >> 2)];
-                    table[(0 * 256 + data) * 16 + c] = table[(3 * 256 + data) * 16 + (c >> 3)];
-                }
-            }
-
-            return table;
+            _lastPaletteWrite = value;
+            _palette[value >> LogicalColourShift] = (byte)(value & (FlashingColourBit | ColourBits));
         }
     }
 }

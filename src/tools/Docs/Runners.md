@@ -3,7 +3,7 @@
 Two generic host applications that execute any RetroCoreLabs emulated machine DLL. You don't write a new runner when you add a new machine — you build the machine as a class library and let one of these pick it up.
 
 - **MachineRunner** (`src/Apps/MachineRunner/`) — **console / TTY**. Stdin / stdout. No graphics. Right for CP/M, BBS-style serial machines, headless test harnesses.
-- **GraphicsMachineRunner** (`src/Apps/GraphicsMachineRunner/`) — **SDL2 window**. Graphics, keyboard (with layout handling), audio. Right for Apple I/II, Tiki-100, C64, or anything with a display.
+- **GraphicsMachineRunner** (`src/Apps/GraphicsMachineRunner/`) — **SDL3 window**. Graphics, keyboard (with layout handling), audio. Right for Apple I/II, Tiki-100, C64, or anything with a display.
 
 ---
 
@@ -19,7 +19,7 @@ Because the host surface a machine needs is very different for a character-orien
 graph TD
     subgraph Host["Host executables (Nuget/Tools/)"]
         CONSOLE["MachineRunner<br/>(console / TTY)"]
-        GFX["GraphicsMachineRunner<br/>(SDL2 window)"]
+        GFX["GraphicsMachineRunner<br/>(SDL3 window)"]
     end
 
     subgraph Contracts["Capability interfaces (Machines.Base)"]
@@ -116,15 +116,15 @@ Exit with `Ctrl-C` or let the machine halt (CP/M `BIOS BOOT`, JAM opcode, etc.).
 
 ---
 
-## GraphicsMachineRunner — SDL2 runner
+## GraphicsMachineRunner — SDL3 runner
 
-For visual machines. Opens an SDL2 window, pumps keyboard / mouse / audio, drives the machine ~60 times a second.
+For visual machines. Opens an SDL3 window, pumps keyboard / mouse / audio, drives the machine ~60 times a second.
 
 ### How it wires up
 
 ```mermaid
 graph LR
-    subgraph SDL["SDL2 event loop"]
+    subgraph SDL["SDL3 event loop"]
         EVT[PollEvent]
         VID[Renderer]
         AUD[Audio callback<br/>on separate thread]
@@ -203,7 +203,7 @@ From the repo root:
 # Console runner
 cd src/Apps/MachineRunner && dotnet build
 
-# Graphics runner (depends on SDL2 wrapper)
+# Graphics runner (depends on SDL3 wrapper)
 cd src/Apps/GraphicsMachineRunner && dotnet build
 ```
 
@@ -297,7 +297,7 @@ Optional but recommended: decorate the class with `[Machine(FolderName = "...", 
 | Path | Purpose |
 |---|---|
 | `src/Apps/MachineRunner/Program.cs` | Console runner main. |
-| `src/Apps/GraphicsMachineRunner/Program.cs` | SDL2 runner main + event loop + audio callback. |
+| `src/Apps/GraphicsMachineRunner/Program.cs` | SDL3 runner main + event loop + audio callback. |
 | `src/Apps/GraphicsMachineRunner/SdlKeyTranslation.cs` | SDL keycode → `HostKey` map (Nordic-aware). |
 | `src/Apps/GraphicsMachineRunner/SdlTextInput.cs` | Isolated UTF-8 decode for `SDL_TEXTINPUT`. |
 | `src/Core/RetroCore.Machines.Base/src/IConsoleMachine.cs` | `stdin/stdout` capability contract. |
