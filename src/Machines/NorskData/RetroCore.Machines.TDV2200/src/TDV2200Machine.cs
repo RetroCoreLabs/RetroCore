@@ -497,10 +497,12 @@ namespace RetroCore.Machines.TDV2200
         public override KeyboardLayout GetKeyboardLayout() => Tdv4580KeyboardLayout.Build(Keyboard);
 
         /// <summary>
-        /// The LOCK and CAPS lamps of the on-screen keyboard, from the keyboard's own latches.
+        /// The lamps of the on-screen keyboard: LOCK and CAPS from the keyboard's own latches, the eight
+        /// above the keys as the terminal switches them.
         /// </summary>
         /// <param name="id">
-        /// The lamp id, <see cref="Tdv4580KeyboardLayout.LockLampId"/> or <see cref="Tdv4580KeyboardLayout.CapsLampId"/>.
+        /// The lamp id, <see cref="Tdv4580KeyboardLayout.LockLampId"/>, <see cref="Tdv4580KeyboardLayout.CapsLampId"/>
+        /// or <see cref="Tdv4580KeyboardLayout.LineLampPrefix"/> and the number of the lamp.
         /// </param>
         /// <param name="on">
         /// True when the lamp is lit.
@@ -518,6 +520,12 @@ namespace RetroCore.Machines.TDV2200
             if (id == Tdv4580KeyboardLayout.CapsLampId)
             {
                 on = Keyboard.CapsOn;
+                return true;
+            }
+            if (id.StartsWith(Tdv4580KeyboardLayout.LineLampPrefix, StringComparison.Ordinal)
+                && int.TryParse(id.AsSpan(Tdv4580KeyboardLayout.LineLampPrefix.Length), out int lamp) && lamp >= 0 && lamp < s_lampNames.Length)
+            {
+                on = LampLit(lamp);
                 return true;
             }
             on = false;

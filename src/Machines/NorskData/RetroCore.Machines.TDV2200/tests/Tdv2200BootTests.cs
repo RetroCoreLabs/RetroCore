@@ -465,7 +465,9 @@ namespace RetroCore.Machines.TDV2200.Tests
             TDV2200Machine machine = NewMachine();
             RetroCore.Machines.Base.IVirtualKeyboardMachine keyboard = machine;
             KeyboardLayout layout = machine.GetKeyboardLayout();
-            Assert.That(layout.Indicators.Count, Is.EqualTo(2));
+            Assert.That(layout.Indicators.Count, Is.EqualTo(8), "the lamps above the keys");
+            Assert.That(LampIn(layout, "E0"), Is.EqualTo(Tdv4580KeyboardLayout.CapsLampId), "the lamp in the CAPS key");
+            Assert.That(LampIn(layout, "C0"), Is.EqualTo(Tdv4580KeyboardLayout.LockLampId), "the lamp in the LOCK key");
             Assert.That(keyboard.TryGetIndicatorState(Tdv4580KeyboardLayout.CapsLampId, out bool caps), Is.True);
             Assert.That(caps, Is.False);
             machine.Keyboard.KeyDown(HostKey.CapsLock);
@@ -481,6 +483,16 @@ namespace RetroCore.Machines.TDV2200.Tests
             keyboard.TryGetIndicatorState(Tdv4580KeyboardLayout.LockLampId, out lockLamp);
             Assert.That(lockLamp, Is.False, "Shift puts LOCK out");
             Assert.That(keyboard.TryGetIndicatorState("power", out _), Is.False);
+        }
+
+        private static string? LampIn(KeyboardLayout layout, string position)
+        {
+            IReadOnlyList<KeyDefinition> keys = layout.Sections[0].Keys;
+            for (int i = 0; i < keys.Count; i++)
+            {
+                if (keys[i].Id == position) return keys[i].Indicator?.Id;
+            }
+            return null;
         }
 
         private static TDV2200Machine NewMachine()
