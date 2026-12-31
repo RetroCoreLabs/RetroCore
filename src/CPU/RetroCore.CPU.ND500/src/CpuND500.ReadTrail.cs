@@ -178,6 +178,7 @@ namespace RetroCore.CPU.ND500
 
         private void NoteDataAccess(uint virtualAddress, uint physicalAddress, int width, uint value, bool dataMmuOn, bool isWrite, bool faulted = false, bool abortedInstruction = false)
         {
+            if (_steps != null && !faulted) NoteStepAccess(virtualAddress, width, value, isWrite);
             if (_rtPc == null || TraceFrozen) return;
             if (virtualAddress < ReadTrailMinVirtual) return;
             if (ReadTrailMaxVirtual != 0 && virtualAddress > ReadTrailMaxVirtual) return;

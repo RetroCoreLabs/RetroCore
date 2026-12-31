@@ -88,7 +88,9 @@ namespace RetroCore.CPU.ND500
 
             try
             {
+                if (_steps != null) BeginRecordedStep();
                 TickCpuUnsafe();
+                if (_steps != null) EndRecordedStep();
             }
             catch (CPUException cpuEx)
             {
@@ -882,9 +884,11 @@ namespace RetroCore.CPU.ND500
                     traceEvent = new CpuTraceEvent(instructionAddress, (uint)fi.OpCode, (byte)fi.TotalLength, fi.Instruction.Flags, this);
                     TraceInstruction(in traceEvent, CpuTraceStage.BeforeExecution);
                 }
+                ResetReplacedStatus(fi.Instruction.ReplacedStatus);
                 try
                 {
                     fi.Instruction.Execute.Invoke();
+                    _replacedStatus = 0;
                 }
                 catch (CPUException)
                 {

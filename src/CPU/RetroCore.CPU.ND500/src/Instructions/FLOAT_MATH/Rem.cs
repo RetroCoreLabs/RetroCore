@@ -79,6 +79,10 @@ namespace RetroCore.CPU.ND500
             if (((yBits >> mantissaBits) & 0x1FF) == 0)
             {
                 regs.ST.DZ = true;
+                // No remainder, so no sign; C and O are reset as at the normal end. Z stays, as in the microprogram.
+                regs.ST.S = false;
+                regs.ST.C = false;
+                regs.ST.O = false;
                 cpu.TrapDivideByZero(regs.PC, $"REM divide by zero: {DivZeroContext(fi)}");
                 return;
             }

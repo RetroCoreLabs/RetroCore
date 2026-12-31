@@ -110,6 +110,11 @@ namespace RetroCore.CPU.ND500
         /// </summary>
         public string FunctionName { get; private set; }
 
+        /// <summary>
+        /// The trap bits of ST1 that the instruction sets or resets (ND-05.009.4, 6.5.1 and 6.5.3.1).
+        /// </summary>
+        public uint ReplacedStatus { get; }
+
         // ═══════════════════════════════════════════════════════
         // CONSTRUCTOR
         // ═══════════════════════════════════════════════════════
@@ -162,6 +167,7 @@ namespace RetroCore.CPU.ND500
             OpCode = opcode;
             OpCodeName = mnemonic;
             FunctionName = functionName;
+            ReplacedStatus = CpuND500.ReplacedStatusOf(category, functionName);
             Execute = operationsLogic;
             Category = category;
             Prefixes = prefixes;

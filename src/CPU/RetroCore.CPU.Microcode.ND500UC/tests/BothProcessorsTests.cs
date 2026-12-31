@@ -127,7 +127,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// <returns>
         /// The processor after the case.
         /// </returns>
-        private static CpuND500 RunOrdinary(JsonElement v, Bench bench, bool privileged, out uint trap)
+        internal static CpuND500 RunOrdinary(JsonElement v, Bench bench, bool privileged, out uint trap)
         {
             // Making a processor takes much longer than running a case, so it is used again until something has stopped it.
             CpuND500 cpu = bench.Ordinary ??= new CpuND500(new RetroCore.CPU.ND500.Registers(), bench.Bus);
@@ -190,7 +190,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// <summary>
         /// The microprogram's processor in IDLE, and the two memories. One for each thread.
         /// </summary>
-        private sealed class Bench
+        internal sealed class Bench
         {
             public readonly CpuND500UC Micro = new CpuND500UC(TestImage.LoadStore());
             public readonly CpuState Idle;

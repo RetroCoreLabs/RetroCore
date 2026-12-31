@@ -67,71 +67,23 @@ namespace RetroCore.CPU.ND500
                 ulong yBits = ReadOperandValue(fi.Operands[1], fi.DataType, fi.DataWidth);
                 ulong regBits = fi.DataType == DataType.F ? ReadFloatRegister(fi.TargetRegister) : ReadDoubleRegister(fi.TargetRegister);
 
-                // Convert to IEEE 754 for calculation
-                double fpX, fpY, fpReg;
-
-                if (fi.DataType == DataType.F)
+                // Two operations, each rounded once (ND-05.009.4, 7.2.7): 002147B and 002157B multiply, 002151B and 002161B add. A multiply that
+                // overflows or underflows gives the largest value or zero to the add. A host double is too narrow: 53 bits of the 55.
+                bool isDouble = fi.DataType == DataType.D;
+                ulong product = FloatExactOp('*', xBits, yBits, isDouble, out uint productExceptions);
+                ulong fpResultBits = FloatExactOp('+', product, regBits, isDouble, out uint sumExceptions);
+                if (isDouble)
                 {
-                    ND500Float nd500X = (uint)xBits;
-                    ND500Float nd500Y = (uint)yBits;
-                    ND500Float nd500Reg = (uint)regBits;
-                    fpX = nd500X.ToIeee754Single();
-                    fpY = nd500Y.ToIeee754Single();
-                    fpReg = nd500Reg.ToIeee754Single();
-                }
-                else // DataType.D
-                {
-                    ND500Double nd500X = xBits;
-                    ND500Double nd500Y = yBits;
-                    ND500Double nd500Reg = regBits;
-                    fpX = nd500X.ToIeee754Double();
-                    fpY = nd500Y.ToIeee754Double();
-                    fpReg = nd500Reg.ToIeee754Double();
-                }
-
-                // Calculate: fpX * fpY + fpReg
-                double product = fpX * fpY;
-                double fpResult = product + fpReg;
-
-                // Check for floating-point exceptions
-                bool fpOverflow = false;
-                bool fpUnderflow = false;
-
-                if (double.IsInfinity(fpResult))
-                {
-                    fpOverflow = true;
-                    regs.ST.FO = true;
-                    cpu.TrapFloatingOverflow(regs.PC, "PSUM floating overflow");
-                }
-                else if (fpResult != 0.0 && Math.Abs(fpResult) < double.Epsilon)
-                {
-                    fpUnderflow = true;
-                    regs.ST.FU = true;
-                    cpu.TrapFloatingUnderflow(regs.PC, "PSUM floating underflow");
-                }
-
-                // Convert result back to ND-500 format
-                ulong fpResultBits = 0;
-
-                if (fi.DataType == DataType.F)
-                {
-                    float ieeeResult = (float)fpResult;
-                    ND500Float nd500Result = ND500Float.FromIeee754Single(ieeeResult);
-                    fpResultBits = nd500Result.Bits;
-                    WriteFloatRegister(fi.TargetRegister, (uint)fpResultBits);
+                    WriteDoubleRegister(fi.TargetRegister, fpResultBits);
                 }
                 else
                 {
-                    ND500Double nd500Result = ND500Double.FromIeee754Double(fpResult);
-                    fpResultBits = nd500Result.Bits;
-                    WriteDoubleRegister(fi.TargetRegister, fpResultBits);
+                    WriteFloatRegister(fi.TargetRegister, (uint)fpResultBits);
                 }
 
-                // Update status flags
-                regs.ST.Z = (fpResult == 0.0);
-                regs.ST.S = (fpResult < 0.0);
                 regs.ST.C = false;  // No carry in floating-point
                 regs.ST.O = false;  // No integer overflow
+                FloatArithmeticStatus(fpResultBits, productExceptions | sumExceptions, isDouble, "PSUM");
 
                 // DEBUG: Logger.Log($"ND-500: PSUM floating-point implemented at PC={regs.PC:X8} (x: {xBits:X}, y: {yBits:X}, reg: {regBits:X} -> result: {fpResultBits:X}", Logger.LogLevel.Machine);
                 return;

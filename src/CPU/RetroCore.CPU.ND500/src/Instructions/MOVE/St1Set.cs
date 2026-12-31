@@ -18,29 +18,20 @@ namespace RetroCore.CPU.ND500
         {
             var fi = regs.fetchedInstruction;
 
-            // st1:= LOADS the ST1 status word (masked), but does NOT latch the live macro
-            // condition flags Z/C/S/O - they are left UNCHANGED, exactly like the store st1=:.
-            //
-            // Verified against the REAL B30 microcode: the whole LOAST1 path
-            //   LOAST1 @001012 (READ ADACT -> SC5)
-            //   @001013 (A,ALU,STS -> SC6 : save old status)
-            //   LOAD_ST1 @012052 : SC5 = value AND 0o7773777740 (= 0x3FEFFFE0, mask off the
-            //     protected bits 0-4 Reserved0/PIA/PD/IR/PSD and bit17 SIT)
-            //   @012053..@012070 : merge SC5 with the old status (SC6) and the IDU status,
-            //     committing via ST,LOAD @012062 (loads the INTERNAL AluSts) and D,IDU,STS.
-            // There is NO ST,SAVA / ST,SAVC anywhere in that path (the very next instruction
-            // LOATE1 @001014 has ST,SAVA - st1:= deliberately does not). The engine only latches
-            // the macro-visible flags on ST,SAV*, so st1:= leaves the live Z/C/S/O untouched.
-            // (The microword CpuND5000UC confirms this: it reproduces the seeded flags bit-exact.)
-            //
-            // We therefore load the ST1 word but PRESERVE the four condition-flag bits. The old
-            // SetStatusZS(value,W) was wrong twice over: it recomputed Z/S from value-as-a-number
-            // AND it wrote flags this instruction must not touch.
-            const uint St1LoadMask = 0x3FEFFFE0u; // 0o7773777740
-            ulong value = ReadOperandValue(fi.Operands[0], DataType.W, 4);
-            bool z = regs.ST.Z, c = regs.ST.C, s = regs.ST.S, o = regs.ST.O;
-            regs.ST.ST1 = (uint)(value & St1LoadMask);
-            regs.ST.Z = z; regs.ST.C = c; regs.ST.S = s; regs.ST.O = o;
+            // ND-05.009.4, 16.7: "The instruction ST1:= will load the data status bits from the operand."
+            // The microprogram of the ND-500 does it at 002651B to 002657B:
+            //   - bits 5 to 18 and 21 to 29 of the operand are taken (AND 07771777740);
+            //   - PIA, PSD, DT and DE (1, 4, 30 and 31) keep their old value (AND 30000000022 with S1);
+            //   - DR, STO and STU (25, 27 and 28) are not taken when the trap is enabled (TE AND 03200000000);
+            //   - the trace bits 17, 18 and 21 are gone when the instruction ends.
+            // The ND-5000 (MICRO-5800-B30, 012052B to 012067B) loads Z, C, S and O too: the word 012062B has
+            // ST,LOAD, with only bits 19 to 23 from the old status (AND 00076000000, 012057B to 012061B).
+            const uint Taken = 0x3FC1FFE0u;
+            const uint Kept = 0xC0000012u;
+            const uint NotWhenEnabled = 0x1A000000u;
+            uint value = (uint)ReadOperandValue(fi.Operands[0], DataType.W, 4) & Taken;
+            value &= ~((uint)cpu.IgnorableTrapEnableMask() & NotWhenEnabled);
+            regs.ST.ST1 = value | (regs.ST.ST1 & Kept);
         }
     }
 }

@@ -793,6 +793,7 @@ namespace RetroCore.CPU.ND500
             // Two-process audit finding 8. Only the BASE is re-derived here; the trap enables
             // stay untouched for the reason given above.
             RedeclareDitBaseFromProcessSegment();
+            LoadTrapWordsFromProcessBlock(ctxByteAddress);
 
             if (regs.THA == 0 && regs.DitConfigured)
             {
@@ -997,6 +998,10 @@ namespace RetroCore.CPU.ND500
                 WritePhysical32(ctxByteAddress + 0x48, regs.PS & 0x1FFF);
                 WritePhysical32(ctxByteAddress + 0x54, regs.HL);
                 WritePhysical32(ctxByteAddress + 0x58, regs.THA);
+                if (TrapEnablesAreInProcessBlock)
+                {
+                    StoreTrapWordsInProcessBlock(ctxByteAddress);
+                }
             }
             // CED/CAD are BYTE transfers in the microcode - same mask as the load.
             WritePhysical32(ctxByteAddress + 0x5C, regs.CED & 0xFF);
