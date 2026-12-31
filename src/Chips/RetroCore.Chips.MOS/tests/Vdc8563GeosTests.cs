@@ -927,5 +927,41 @@ namespace RetroCore.Chips.MOS.Tests
             Assert.That(Pixel(vdc, 0, 0), Is.EqualTo(VdcPalette.Colors[Black]), "text: character $FF, left pixel clear");
             Assert.That(Pixel(vdc, 7, 0), Is.EqualTo(VdcPalette.Colors[15]), "text: character $FF, right pixel set");
         }
+
+        /// <summary>
+        /// Every address, for both RAM types and both settings of register 28 bit 4, against the row and
+        /// column pins: the chip's column order from the C128 Programmer's Reference Guide, page 333, and
+        /// the column pins of the RAMs from the Texas Instruments MOS Memory Data Book 1984 (TMS4416:
+        /// A1-A6, TMS4464: A0-A7).
+        /// </summary>
+        /// <param name="fitted64K">Whether 64 KB is fitted.</param>
+        /// <param name="setFor64K">Whether register 28 bit 4 is set.</param>
+        [Test]
+        public void RamType_EveryAddress_FollowsTheRowAndColumnPins([Values] bool fitted64K, [Values] bool setFor64K)
+        {
+            // The address bit on DA0 to DA7 at column time.
+            int[] column4416 = { 8, 8, 9, 10, 11, 12, 13, 15 };
+            int[] column4164 = { 8, 9, 10, 11, 12, 13, 14, 15 };
+            int firstPin = fitted64K ? 0 : 1;
+            int lastPin = fitted64K ? 7 : 6;
+            int[] fitting = fitted64K ? column4164 : column4416;
+            int[] chosen = setFor64K ? column4164 : column4416;
+
+            MOS8563 vdc = new MOS8563(vramSize: fitted64K ? 65536 : 16384);
+            SetVdcRegister(vdc, 28, setFor64K ? (byte)0x10 : (byte)0x00);
+
+            int wrong = 0;
+            for (int address = 0; address < 0x10000; address++)
+            {
+                int expected = address & 0xFF;
+                for (int pin = firstPin; pin <= lastPin; pin++)
+                {
+                    // The cell's place in VideoRam is counted with the setting that fits the RAM.
+                    expected |= ((address >> chosen[pin]) & 1) << fitting[pin];
+                }
+                if (vdc.MapVideoRamAddress(address) != expected) wrong++;
+            }
+            Assert.That(wrong, Is.EqualTo(0));
+        }
     }
 }

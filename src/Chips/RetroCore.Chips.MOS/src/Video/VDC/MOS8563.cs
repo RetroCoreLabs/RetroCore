@@ -287,43 +287,37 @@ namespace RetroCore.Chips.MOS.Video.VDC
         /// <param name="address">Chip address; only the low 16 bits are used.</param>
         /// <returns>Index into <see cref="VideoRam"/>.</returns>
         /// <remarks>
-        /// The chip sends an address to its RAM chips in two halves over 8 shared pins.
-        /// Register 28 bit 4 says which RAM chips it should expect: 16 KB parts (4416: 8 + 6
-        /// address bits) or 64 KB parts (4464: 8 + 8). The bit does not know what is really
-        /// fitted, so there are four cases:
-        ///
-        ///  - 16 KB fitted, bit clear: the address wraps every 16 KB (address and 0x3FFF).
-        ///    This is the plain C128 and what the model always did.
-        ///  - 64 KB fitted, bit set: all 16 bits count.
-        ///  - 64 KB fitted, bit clear: address bit 14 is lost and bit 8 is sent twice, so
-        ///    the 16 KB the chip can reach are spread over the 64 KB.
-        ///  - 16 KB fitted, bit set: address bits 8 and 15 are lost.
-        ///
-        /// A byte written under one setting is therefore found at another address after
-        /// the bit is changed. GEOS 128 sets the bit for its colour modes 2, 3 and 4
-        /// (GEOS source kernal/c128/vdc.s, _SetColorMode).
-        ///
-        /// Not measured.
-        ///
-        /// A RAM size other than 16 KB or 64 KB (the constructor allows it) is treated as
-        /// 16 KB fitted and then cut to the array size.
+        /// <para>The chip sends an address to the RAM in two halves over the eight pins DA0-DA7: first
+        /// the row, then the column. The row is A0-A7 for both RAM types. The column depends on
+        /// register 28 bit 4 (Commodore 128 Programmer's Reference Guide, page 333, "R28(4) 8563 RAM
+        /// TYPE"):</para>
+        /// <para> - pins 7 to 0, set for 4416: A15 A13 A12 A11 A10 A9 A8 A8.</para>
+        /// <para> - pins 7 to 0, set for 4164: A15 A14 A13 A12 A11 A10 A9 A8.</para>
+        /// <para>The 16 KB RAM (4416, 16K x 4) has eight row bits and six column bits, and takes the
+        /// column from pins A1-A6 only; the 64 KB RAM (4464, 64K x 4) takes eight column bits from
+        /// A0-A7 (Texas Instruments MOS Memory Data Book 1984, TMS4416 and TMS4464, "address"). With
+        /// the setting that fits the RAM this gives a plain address. With the other one it gives:</para>
+        /// <para> - 16 KB fitted, set for 64 KB: the RAM gets A0-A7 and A9-A14. A8 and A15 are lost.</para>
+        /// <para> - 64 KB fitted, set for 16 KB: the RAM gets A0-A7, A8 twice, A9-A13 and A15. A14 is
+        /// lost, and half of the RAM cannot be reached.</para>
+        /// <para>The order of the bytes in <see cref="VideoRam"/> is that of the fitting setting.</para>
         /// </remarks>
         public int MapVideoRamAddress(int address)
         {
-            bool address64K = (_regs[VdcRegister.CB] & RamType64K) != 0;
-            if (_vram64KFitted)
+            bool setFor64K = (_regs[VdcRegister.CB] & RamType64K) != 0;
+            if (setFor64K == _vram64KFitted)
             {
-                if (address64K)
-                {
-                    return address & 0xFFFF;
-                }
-                return (address & 0x80FF) | ((address & 0x3F00) << 1) | (address & 0x0100);
+                return address & _vramMask;
             }
-            if (address64K)
+
+            if (setFor64K)
             {
-                return ((address & 0x00FF) | ((address & 0x7E00) >> 1)) & _vramMask;
+                // 4416 fitted: its column pins A1-A6 carry A9-A14 in place of A8-A13.
+                return (address & 0x00FF) | ((address >> 1) & 0x3F00);
             }
-            return address & _vramMask;
+
+            // 4464 fitted: column pin A0 carries A8, A1-A6 carry A8-A13 (in place of A9-A14), A7 carries A15.
+            return (address & 0x81FF) | ((address & 0x3F00) << 1);
         }
 
         /// <summary>
