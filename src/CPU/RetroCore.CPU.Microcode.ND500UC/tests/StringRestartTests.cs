@@ -332,6 +332,9 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         [TestCase("BY SMATCH", "FD B3 42 44", 1, "QRSTUV", "ABCDEFGHIJKLMNOPQRSTUVW", 0, 0x0u, TestName = "BY_SMATCH")]
         [TestCase("BY SSPAR", "FD B4 42 02", 1, "ABCDEFGHIJKLMNOPQRSTUVW", "", 0, 0x1u, TestName = "BY_SSPAR")]
         [TestCase("BY SCHPAR", "FD B5 42 03", 1, "\u00C1\u00C1\u00C1\u00C1\u00C1\u00C1\u00C1\u00C1\u00C1\u00C1\u00C1\u00C1\u00C1\u00C1\u00C1\u00C1\u00C1\u00C1\u00C1\u00C1\u00C1\u00C1B", "", 0, 0x1u, TestName = "BY_SCHPAR")]
+        // Five levels: from 2FEC to 3FF4, 3000, 4000, 2FF0 and 2FF4. With seven, the chain ends at 2FF4, which holds 0.
+        [TestCase("W CHAIN, 5 levels", "FD 6C FIRST 00 05", 4, "\u0000\u0000\u003F\u00F4\u0000\u0000\u002F\u00F4\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0040\u0000", "\u0000\u0000\u0030\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u002F\u00F0", 0, 0x1u, TestName = "W_CHAIN_5_levels")]
+        [TestCase("W CHAIN, 7 levels", "FD 6C FIRST 00 07", 4, "\u0000\u0000\u003F\u00F4\u0000\u0000\u002F\u00F4\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0040\u0000", "\u0000\u0000\u0030\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u002F\u00F0", 0, 0x1u, TestName = "W_CHAIN_7_levels")]
         public void GoesOnWhereItWas(string name, string code, int size, string first, string second, int overlap, uint index)
         {
             string[] expected = Run(code, size, first, second, overlap, index, 0, false, out int none).Split(Environment.NewLine);

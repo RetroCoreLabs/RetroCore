@@ -100,7 +100,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         }
 
         /// <summary>
-        /// IXI gives the largest number after an overflow (000230B, 000234B and 001703B to 001705B), and not the lowest bits of the result as in the manual.
+        /// IXI gives the largest number after an overflow, the lowest when the number is negative and the power odd (000230B, 000232B, 000234B and 001703B to 001706B), and not the lowest bits of the result as in the manual.
         /// </summary>
         /// <param name="operation">
         /// The second byte of the operation code.
@@ -116,6 +116,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
         /// </param>
         [TestCase(0xC8, 10u, 127u, 0x7Fu)]
         [TestCase(0xD0, 100000u, 0x7FFFFFFFu, 0x7FFFFFFFu)]
+        [TestCase(0xC8, 0xFFFFFFF6u, 4u, 0x7Fu)]                // -10 to the 4th
+        [TestCase(0xC8, 0xFFFFFFF6u, 5u, 0x80u)]                // and to the 5th: the lowest number
+        [TestCase(0xCC, 0xFFFFFC18u, 2u, 0x7FFFu)]              // -1000
+        [TestCase(0xCC, 0xFFFFFC18u, 3u, 0x8000u)]
+        [TestCase(0xD0, 0xFFFF0000u, 2u, 0x7FFFFFFFu)]          // -65536
+        [TestCase(0xD0, 0xFFFF0000u, 3u, 0x80000000u)]
         public void PowerWithOverflow_GivesTheLargestNumber(int operation, uint number, uint power, uint result)
         {
             OracleState seed = new OracleState();
