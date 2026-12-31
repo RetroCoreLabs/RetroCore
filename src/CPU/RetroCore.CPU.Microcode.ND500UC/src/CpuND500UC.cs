@@ -340,33 +340,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
             // AM#15/AM#14 that 011502B-011505B feed to DOMR/ADOM. So the whole
             // stack-and-limits group is missing UPSTREAM of the microcode.
 
-            // ── The CALL re-parse state is PER-PROCESS, so it rides the context
-            // switch. A CALL whose target page-faults stops the process with P on
-            // the mid-instruction anchor (011076B/012426B pick AM#36 when AM#37 is
-            // 0); SINTRAN switches away and restarts it at that anchor thousands
-            // of ticks later. 011400B PRF,START there would decode the CALL's
-            // argument-COUNT byte as an opcode unless the CALL's decode state is
-            // still around - and the swapper's own CALLs destroy a global copy.
-            // 010330B saves the RESIDENT process (AM#10); 010337B loads the
-            // TARGET (AM#22) - the pair 011473B/011474B compares exactly those two.
-            if (address == 0x10D8)
-            {
-                Prefetch.SaveReparseState((int)Regs.Am[8]);
-            }
-            else if (address == 0x10DF)
-            {
-                // The hardware keeps NO decoder state across the switch
-                // (MICROCODE-FACTS-C section 7: 011370B PRF,CLEAR "everything
-                // the decoder held from before the monitor call is gone"), so
-                // drop it BEFORE the per-process re-parse state is loaded back.
-                Prefetch.ResetDecodeStateForProcessSwitch();
-                Prefetch.RestoreReparseState((int)Regs.Am[18]);
-                // Detector only (see Prefetch500.DecodeStateIsCrossProcess):
-                // tell the prefetch which process is now running so it can say
-                // whether a later re-parse reuses ANOTHER process's decode
-                // state. Changes no behaviour.
-                Prefetch.NoteProcessSwitch((int)Regs.Am[18]);
-            }
+            // Nothing of the fetch unit goes with a process switch. The microprogram saves the address to start at: that of the CALL when the switch comes
+            // inside one (AM#36, 011076B and 012426B), else P. It throws away what was fetched (PRF,CLEAR in 011370B) and starts there (011400B).
             if (watched || _loadLog != null)
             {
                 NoteWordAfterSwitch(address);
