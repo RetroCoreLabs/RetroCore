@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Runtime.CompilerServices;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Base;
 
@@ -253,17 +254,30 @@ namespace RetroCore.Chips.Sun.Sun4mBus
         private InvalidOperationException WordsOnly(uint address)
             => new InvalidOperationException($"{Name}: a table walk at PA 0x{address:X8} that is not a whole word.");
 
-        // A big-endian access of 2 or 4 bytes at an address aligned to its size.
+        // A big-endian access of 2 or 4 bytes at an address aligned to its size. Nearly all are cached fetches and
+        // loads; the others stand apart, so that they do not make these longer.
         private uint ReadAligned(uint address, int widthBytes)
+        {
+            if (_access == MicroSparcMemoryAccess.InstructionFetchCached)
+            {
+                return _memory.ReadInstruction(address, widthBytes, cached: true);
+            }
+            if (_access == MicroSparcMemoryAccess.DataCached)
+            {
+                return _memory.ReadData(address, widthBytes, cached: true);
+            }
+            return ReadPastTheCaches(address, widthBytes);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private uint ReadPastTheCaches(uint address, int widthBytes)
         {
             return _access switch
             {
-                MicroSparcMemoryAccess.InstructionFetch => _memory.ReadInstruction(address, widthBytes, cached: false),
-                MicroSparcMemoryAccess.InstructionFetchCached => _memory.ReadInstruction(address, widthBytes, cached: true),
                 MicroSparcMemoryAccess.Data => _memory.ReadData(address, widthBytes, cached: false),
                 MicroSparcMemoryAccess.TableWalk => widthBytes == 4 ? _memory.ReadWordForTableWalk(address) : throw WordsOnly(address),
                 MicroSparcMemoryAccess.Dma => ReadDma(address, widthBytes),
-                _ => _memory.ReadData(address, widthBytes, cached: true),
+                _ => _memory.ReadInstruction(address, widthBytes, cached: false),
             };
         }
     }
