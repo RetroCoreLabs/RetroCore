@@ -87,7 +87,8 @@ namespace RetroCore.Devices.SD
         Manufacturer = "SD Association (specification)",
         PartNumber = "SDHC",
         Year = 2006)]
-    public sealed class SdCard : ChipBase, ISpiDevice, IStorageCallbackReceiver
+    [ChipIndirectRegisterMap(typeof(SdCardRegister), RegisterWidthBytes = 4)]
+    public sealed class SdCard : ChipBase, ISpiDevice, IStorageCallbackReceiver, IIndirectRegisterFile
     {
         /// <summary>
         /// Bytes in one block.
@@ -538,13 +539,7 @@ namespace RetroCore.Devices.SD
 
                 case 58: // READ_OCR, R3
                 {
-                    uint ocr = OcrVoltageWindow;
-                    if (!_idle)
-                    {
-                        // CCS is only valid once the power-up status bit is set (spec "OCR register").
-                        ocr |= OcrPowerUpDone | OcrCcs;
-                    }
-
+                    uint ocr = OperatingConditions();
                     Respond(index, false, arg, IdleBit());
                     Enqueue((byte)(ocr >> 24));
                     Enqueue((byte)(ocr >> 16));
@@ -607,6 +602,24 @@ namespace RetroCore.Devices.SD
             _idle = true;
             _initCallsLeft = InitBusyPolls;
             AbortTransfer();
+        }
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)PeekIndirectRegister32(channel, registerIndex);
+
+        /// <inheritdoc/>
+        public ushort PeekIndirectRegister16(int channel, int registerIndex) => (ushort)PeekIndirectRegister32(channel, registerIndex);
+
+        /// <inheritdoc/>
+        public uint PeekIndirectRegister32(int channel, int registerIndex)
+        {
+            return channel == 0 && registerIndex == (int)SdCardRegister.OperatingConditions ? OperatingConditions() : 0;
+        }
+
+        private uint OperatingConditions()
+        {
+            // CCS is only valid once the power-up status bit is set (spec "OCR register").
+            return _idle ? OcrVoltageWindow : OcrVoltageWindow | OcrPowerUpDone | OcrCcs;
         }
 
         private byte IdleBit() => _idle ? R1Idle : (byte)0;

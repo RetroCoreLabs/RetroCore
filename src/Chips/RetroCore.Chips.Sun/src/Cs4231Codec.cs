@@ -52,7 +52,8 @@ namespace RetroCore.Chips.Sun
         Manufacturer = "Crystal Semiconductor",
         PartNumber = "CS4231A",
         Year = 1994)]
-    public sealed class Cs4231Codec : ChipBase
+    [ChipIndirectRegisterMap(typeof(Cs4231Register))]
+    public sealed class Cs4231Codec : ChipBase, IIndirectRegisterFile
     {
         private readonly Cs4231Time _time;
         private readonly byte[] _registers = new byte[IndirectRegisters];
@@ -266,6 +267,9 @@ namespace RetroCore.Chips.Sun
         /// The value of the register, also while the chip itself answers "not ready". 0 for a number that does not exist.
         /// </returns>
         public byte PeekInner(int register) => (uint)register < IndirectRegisters ? ReadInner(register) : (byte)0;
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => channel == 0 ? PeekInner(registerIndex) : (byte)0;
 
         private byte ReadIndirect() => ReadInner(SelectedRegister);
 

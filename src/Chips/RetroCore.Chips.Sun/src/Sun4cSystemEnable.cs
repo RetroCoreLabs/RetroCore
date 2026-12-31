@@ -37,7 +37,8 @@ namespace RetroCore.Chips.Sun
         Manufacturer = "Sun Microsystems",
         PartNumber = "ENA",
         Year = 1989)]
-    public sealed class Sun4cSystemEnable : ChipBase
+    [ChipIndirectRegisterMap(typeof(Sun4cSystemEnableRegister))]
+    public sealed class Sun4cSystemEnable : ChipBase, IIndirectRegisterFile
     {
         /// <summary>Bit 7 — Normal-mode bit. 0 = boot mode (instr fetch → PROM), 1 = normal.</summary>
         public const byte ENA_NOTBOOT = 0x80;
@@ -111,6 +112,9 @@ namespace RetroCore.Chips.Sun
 
         /// <summary>Read the raw 8-bit register value (control-space ASI 0x02 read).</summary>
         public byte Read() => _reg;
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => channel == 0 && registerIndex == 0 ? _reg : (byte)0;
 
         /// <summary>Write the 8-bit register (control-space ASI 0x02 write). Fires <see cref="OnNotBootChanged"/> when bit 7 transitions.</summary>
         public void Write(byte value)

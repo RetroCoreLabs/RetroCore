@@ -194,6 +194,16 @@ namespace RetroCore.Devices.SD.Tests
         }
 
         [Test]
+        public void OperatingConditions_ALookGivesWhatCmd58Answers()
+        {
+            Command(0, 0);
+            Assert.That(_card.PeekIndirectRegister32(0, (int)SdCardRegister.OperatingConditions), Is.EqualTo(0x00FF8000u));
+            Command(55, 0);
+            Command(41, 0x40000000);
+            Assert.That(_card.PeekIndirectRegister32(0, (int)SdCardRegister.OperatingConditions), Is.EqualTo(0xC0FF8000u));
+        }
+
+        [Test]
         public void ReadCommand_WhileIdle_IsIllegal()
         {
             Command(0, 0);

@@ -26,6 +26,7 @@ namespace RetroCore.Buses.NDBus
         Name = "ND rack controller",
         Description = "Device on IOX 0 to 3; its registers are in no document that was found",
         Manufacturer = "Norsk Data")]
+    [ChipRegisterMap(typeof(NDBusRackControllerRegister), RegisterWidthBytes = 2)]
     public class NDBusRackController : NDBusDeviceBase
     {
         internal enum Register

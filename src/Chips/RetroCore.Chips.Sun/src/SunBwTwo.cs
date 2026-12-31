@@ -828,6 +828,7 @@ namespace RetroCore.Chips.Sun
         /// indicating a standard 1152x900 monitor; writes ignored. Machine
         /// installs this at the P4-specific physical address.
         /// </summary>
+        [ChipRegisterMap(typeof(SunP4MonitorSenseRegister))]
         private sealed class MonitorSenseRegister : IMemoryDevice, IMovableDevice
         {
             public event AddressesChangedHandler? AddressesChanged;

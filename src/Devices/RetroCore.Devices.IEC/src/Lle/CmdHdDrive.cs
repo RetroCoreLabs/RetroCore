@@ -1147,6 +1147,7 @@ namespace RetroCore.Devices.IEC.Lle
         /// The drive's address space from $8000 up as the CPU's writes and the chip reads see
         /// it: the four chips, the lamp latch, and the RAM with its write lock.
         /// </summary>
+        [ChipRegisterMap(typeof(CmdHdLatchRegister))]
         private sealed class UpperMemory : ChipBase, IMemoryDevice
         {
             private readonly CmdHdDrive _drive;
