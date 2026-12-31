@@ -627,7 +627,7 @@ namespace RetroCore.Machines.AtariST
             WireRtc();
 
             // Audio: the YM2149 PSG is the ST's only sound source. The mixer pulls
-            // ISoundChip.Render at the host audio rate (the SDL2 host's audio
+            // ISoundChip.Render at the host audio rate (the SDL3 host's audio
             // callback calls Mixer.Render); AddChip binds the chip's sample rate and
             // mixer reference. The PSG runs at its default 2 MHz ST clock.
             _soundMixer = new SoundMixer(sampleRate: 44100, bufferSize: 512);

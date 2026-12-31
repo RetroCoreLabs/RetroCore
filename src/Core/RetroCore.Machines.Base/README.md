@@ -36,6 +36,9 @@ does not.
 
 MIT — see [LICENSE](LICENSE)
 
+Parts of this package come from [Dragon32-RPi-Bare-Metal](https://github.com/eyalabraham/Dragon32-RPi-Bare-Metal), each under its own licence: see
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
 <!-- BEGIN nuget-template-sections (auto-managed by src/eng/scripts/sync-package-readme-template-sections.ps1) -->
 
 ## Installation

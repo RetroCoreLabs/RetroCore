@@ -449,7 +449,7 @@ namespace RetroCore.Machines.Sun4m
 
         // ── IInputMachine ─────────────────────────────────────────────────
         // Host-key events from the SDL window are translated to UI-neutral
-        // HostKey values by Sdl2KeyTranslation, then dispatched here when
+        // HostKey values by Sdl3KeyTranslation, then dispatched here when
         // boot.Session.Current is IInputMachine (retrocore-cli/Program.cs).
         // We map to a Sun Type-2/5 scan code via SunKeyboardMapper and
         // queue into SCC0 channel A — which is exactly where OpenBIOS
@@ -1313,8 +1313,8 @@ namespace RetroCore.Machines.Sun4m
 
             // cgthree ticks at its 66 Hz refresh rate — once per Tick() the
             // chip increments FrameCount, sets HasNewFrame, and signals
-            // VSync. The Sdl2 host gates display updates on HasNewFrame, so
-            // without this registration the SDL2 window never sees the
+            // VSync. The Sdl3 host gates display updates on HasNewFrame, so
+            // without this registration the SDL3 window never sees the
             // banner OpenBIOS paints into VRAM — even though the pixels are
             // there. Discovered via Sun4mDisplayDiagnosticTests.
             if (_displayChip is RetroCore.Abstractions.Scheduling.ISchedulableDevice fbSched)

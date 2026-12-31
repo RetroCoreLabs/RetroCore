@@ -33,7 +33,7 @@ namespace RetroCore.Chips.Base
     /// <list type="number">
     ///   <item><description><b>Real-time input</b> — <see cref="KeyDown"/> /
     ///       <see cref="KeyUp"/> take UI-neutral <see cref="HostKey"/>
-    ///       values from whatever front-end (SDL2, Avalonia, console,
+    ///       values from whatever front-end (SDL3, Avalonia, console,
     ///       remote) is driving the machine.</description></item>
     ///   <item><description><b>Paste / scripted text</b> — <see cref="QueueText"/>
     ///       enqueues a string of characters; the queue is drained one

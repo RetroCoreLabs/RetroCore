@@ -56,7 +56,7 @@ the block `StorageManager` and the byte‑stream `CharacterDeviceManager`:
   `Start`/`Stop`/`IsRunning`, `Poll`).
 - **`EthernetManager.Poll()`** is the receive **threading boundary**: pcap captures on its own
   thread and buffers frames; the host's run loop (`EmulationEngine` for Avalonia, the
-  retrocore-cli frame loop for the SDL2 host) calls `machine.Ethernet.Poll()` once per frame so
+  retrocore-cli frame loop for the SDL3 host) calls `machine.Ethernet.Poll()` once per frame so
   frames are injected into the NIC on the **emulation thread**.
 
 The machine pulls **no pcap dependency** — backends are created through a host‑registered
@@ -99,7 +99,7 @@ Saved per machine in `…\RetroCore\Machines\<machine>\config.json` and re‑app
 > the host fills it from `PcapEthernetBackend.ListDeviceLabels()`, so the dropdown shows the
 > box's *actual* adapters. Values are suggestions — you can also type an IP/name.
 
-### 4b. SDL2 CLI host (`retrocore-cli`) — the `net.*` commands
+### 4b. SDL3 CLI host (`retrocore-cli`) — the `net.*` commands
 
 Press **F12** for the overlay (or use a startup script):
 
@@ -180,7 +180,7 @@ by putting the address/hostname in the image's `/etc/hostname.le0` + `/etc/hosts
 
 ## 7. Worked example: Sun-3 on the LAN
 
-`src\UI\RetroCore.UI.Sdl2\start-sun3.bat` does the whole dance — mounts a SunOS
+`src\UI\RetroCore.UI.Sdl3\start-sun3.bat` does the whole dance — mounts a SunOS
 SCSI disk, lists adapters, bridges the chosen one, and boots:
 
 ```bat
@@ -281,4 +281,4 @@ MachineOptionValueProviders.Register("ethernet-adapters", PcapEthernetBackend.Li
 - `Core/RetroCore.Machines.Base/src/Network/EthernetManager.cs` — `MachineBase.Ethernet`.
 - `Chips/RetroCore.Chips.Amd/src/Am7990EthernetController.cs` — the LANCE adapter.
 - `Commands/RetroCore.Commands.BuiltIn/src/Modules/NetworkCommandModule.cs` — the `net.*` commands.
-- `UI/RetroCore.UI.Sdl2/start-sun3.bat` — the Sun-3 launcher.
+- `UI/RetroCore.UI.Sdl3/start-sun3.bat` — the Sun-3 launcher.

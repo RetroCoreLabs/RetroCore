@@ -611,10 +611,8 @@
   items:
   - name: RetroCore.Keyboards.Apple
     href: ../../UI/RetroCore.Keyboards.Apple/README.md
-  - name: RetroCore.Sdl2
-    href: ../../UI/RetroCore.Sdl2/README.md
-  - name: RetroCore.UI.Sdl2
-    href: ../../UI/RetroCore.UI.Sdl2/README.md
+  - name: RetroCore.UI.Sdl3
+    href: ../../UI/RetroCore.UI.Sdl3/README.md
   - name: RetroCore.UI.TextOverlay
     href: ../../UI/RetroCore.UI.TextOverlay/README.md
 - name: Guides

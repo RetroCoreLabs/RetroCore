@@ -37,4 +37,7 @@ for. `PendingReceiveCount` reports what is still waiting in the ring.
 
 MIT License — see [LICENSE](LICENSE).
 
+Parts of this package come from [MAME](https://github.com/mamedev/mame) and [umac](https://github.com/evansm7/umac), each under its own licence: see
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
 <!-- END nuget-template-sections -->

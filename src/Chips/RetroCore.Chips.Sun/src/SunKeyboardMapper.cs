@@ -6,9 +6,9 @@
 //
 
 // Port note (2026-05): lifted from Emulated.HW/Sun/Keyboard/SunKeyboardMapper.cs.
-// Legacy class consumed SDL2 SDL_Scancode directly; the NuGet ecosystem uses the
-// UI-neutral HostKey enum from RetroCore.Abstractions.Input. The SDL2
-// host (Sdl2KeyTranslation) and any Avalonia host translate the toolkit's native
+// Legacy class consumed SDL scancodes directly; the NuGet ecosystem uses the
+// UI-neutral HostKey enum from RetroCore.Abstractions.Input. The SDL3
+// host (Sdl3KeyTranslation) and any Avalonia host translate the toolkit's native
 // scancode to HostKey BEFORE handing the key event to this mapper, keeping Sun
 // machines independent of any UI toolkit.
 //
@@ -110,7 +110,7 @@ namespace RetroCore.Chips.Sun
         /// Map a host key to a Sun keyboard scancode (make code, no key-up bit).
         /// </summary>
         /// <param name="key">
-        /// UI-neutral host key value translated by the front-end (SDL2 host,
+        /// UI-neutral host key value translated by the front-end (SDL3 host,
         /// Avalonia host, etc.) from its native scancode.
         /// </param>
         /// <returns>

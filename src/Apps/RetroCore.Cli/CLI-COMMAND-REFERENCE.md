@@ -1495,6 +1495,18 @@ Arguments:
 
  - `text` (optional) — Text to queue (captures the rest of the line; no quoting needed). Embed \r between BASIC lines.
 
+## licences
+
+### `licences`
+
+Show the licences and copyright notices of the work of others in this program.
+
+Aliases: `licenses`
+
+Arguments:
+
+ - `part` (optional) — The part of the program, or some of its name.
+
 ## log
 
 ### `log.dest`

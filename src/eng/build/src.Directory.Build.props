@@ -6,6 +6,14 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
+  <!-- Notices of the work of others in a package. Their licences ask for the text in every copy, so the
+       file goes into the package, and into the DLL: a program shipped as one file carries it too.
+       RetroCore.Common.ThirdPartyNotices finds the texts by the ending of their names. -->
+  <ItemGroup Condition="Exists('$(MSBuildProjectDirectory)/../THIRD-PARTY-NOTICES.txt')">
+    <None Include="$(MSBuildProjectDirectory)/../THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="\" />
+    <EmbeddedResource Include="$(MSBuildProjectDirectory)/../THIRD-PARTY-NOTICES.txt" LogicalName="$(MSBuildProjectName).THIRD-PARTY-NOTICES.txt" />
+  </ItemGroup>
+
   <!-- Shared NuGet icon -->
   <ItemGroup>
     <None Include="$(MSBuildThisFileDirectory)..\nuget-icon.png" Pack="true" PackagePath="nuget-icon.png" />

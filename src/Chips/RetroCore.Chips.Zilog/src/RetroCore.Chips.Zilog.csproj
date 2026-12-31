@@ -5,6 +5,8 @@
     <Description>Zilog peripheral chip family. Currently ships: Z80CTC (Z8430 — 4-channel counter/timer), Z80PIO (Z8420 — 2-port parallel I/O), Z80SIO (Z8440/Z8470 — serial I/O controller covering both full SIO and DART variants). Machines consume via IIODevice attachment to SystemBus. Interrupt generation is surfaced as an event — the host wires it to the CPU's SetINT API so chip packages stay CPU-agnostic.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageTags>emulation;chip;zilog;z80ctc;z80pio;z80sio;z80dart;retro</PackageTags>
+    <!-- The parts that come from others are listed in THIRD-PARTY-NOTICES.txt. -->
+    <PackageLicenseExpression>MIT AND BSD-3-Clause</PackageLicenseExpression>
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" PackagePath="\" />

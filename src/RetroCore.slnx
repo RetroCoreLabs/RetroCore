@@ -353,9 +353,8 @@
   </Folder>
   <Folder Name="/UI/">
     <Project Path="UI/RetroCore.Keyboards.Apple/src/RetroCore.Keyboards.Apple.csproj" />
-    <Project Path="UI/RetroCore.Sdl2/src/RetroCore.Sdl2.csproj" />
-    <Project Path="UI/RetroCore.UI.Sdl2/src/RetroCore.UI.Sdl2.csproj" />
-    <Project Path="UI/RetroCore.UI.Sdl2/tests/RetroCore.UI.Sdl2.Tests.csproj" />
+    <Project Path="UI/RetroCore.UI.Sdl3/src/RetroCore.UI.Sdl3.csproj" />
+    <Project Path="UI/RetroCore.UI.Sdl3/tests/RetroCore.UI.Sdl3.Tests.csproj" />
     <Project Path="UI/RetroCore.UI.TextOverlay/src/RetroCore.UI.TextOverlay.csproj" />
     <Project Path="UI/RetroCore.UI.TextOverlay/tests/RetroCore.UI.TextOverlay.Tests.csproj" />
   </Folder>

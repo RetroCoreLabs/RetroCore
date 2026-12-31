@@ -10,7 +10,7 @@
 #    - All project paths are relative to this Makefile's directory.
 #    - Extra args after the make target: pass via ARGS="..."
 #        e.g.   make runner-applei ARGS="--cli"
-#               make sdl2 ARGS="--dap=4711"
+#               make sdl3 ARGS="--dap=4711"
 #
 #  `make help` lists every target with a one-line description.
 # =====================================================================
@@ -21,7 +21,7 @@ CONFIG ?= Release
 ARGS   ?=
 
 # ----- Runner project paths (relative to this Makefile) ---------------
-SDL2_PROJ     := RetroCore.Cli/RetroCore.Cli.csproj
+SDL3_PROJ     := RetroCore.Cli/RetroCore.Cli.csproj
 CONSOLE_PROJ  := Apps/ConsoleCliDemo/ConsoleCliDemo.csproj
 RUNNER_PROJ   := Apps/MachineRunner/MachineRunner.csproj
 GRAPHICS_PROJ := Apps/GraphicsMachineRunner/GraphicsMachineRunner.csproj
@@ -85,7 +85,7 @@ help:
 	@echo "Usage:   make <target> [ARGS=\"...\"]"
 	@echo ""
 	@echo "Generic runner targets (no machine pre-selected):"
-	@echo "  sdl2                 SDL2 + F12 CLI overlay (catalogue REPL)"
+	@echo "  sdl3                 SDL3 + F12 CLI overlay (catalogue REPL)"
 	@echo "  console              Pure text CLI REPL (no graphics)"
 	@echo "  runner               Generic MachineRunner (interactive picker)"
 	@echo "  dap-host             Headless DAP host + REPL"
@@ -96,7 +96,7 @@ help:
 	@echo "  graphics             GraphicsMachineRunner (needs --dll via ARGS=)"
 	@echo ""
 	@echo "Per-machine shortcuts (auto-selects the [Machine] id):"
-	@echo "  sdl2-<id>            retrocore-cli --machine <id>"
+	@echo "  sdl3-<id>            retrocore-cli --machine <id>"
 	@echo "  runner-<id>          MachineRunner <id>"
 	@echo "  dap-<id>             DapMachineHost --machine <id> --dap"
 	@echo "  graphics-<id>        GraphicsMachineRunner --dll <package-dll>"
@@ -106,7 +106,7 @@ help:
 	@for id in $(MACHINES); do echo "    $$id"; done
 	@echo ""
 	@echo "Examples:"
-	@echo "  make sdl2-applei"
+	@echo "  make sdl3-applei"
 	@echo "  make runner-dragon32 ARGS=\"--cli\""
 	@echo "  make dap-macIIci ARGS=\"--wait\""
 	@echo "  make graphics-sun3"
@@ -125,10 +125,10 @@ help:
 # =====================================================================
 #  Generic runners
 # =====================================================================
-.PHONY: sdl2 console runner graphics dap-host dap-smoke cpm80
+.PHONY: sdl3 console runner graphics dap-host dap-smoke cpm80
 
-sdl2:
-	$(RUN) $(SDL2_PROJ) -- $(ARGS)
+sdl3:
+	$(RUN) $(SDL3_PROJ) -- $(ARGS)
 
 console:
 	$(RUN) $(CONSOLE_PROJ) -- $(ARGS)
@@ -155,16 +155,16 @@ cpm80:
 # =====================================================================
 #  Per-machine shortcuts (pattern rules)
 # =====================================================================
-SDL2_TARGETS     := $(addprefix sdl2-,$(MACHINES))
+SDL3_TARGETS     := $(addprefix sdl3-,$(MACHINES))
 RUNNER_TARGETS   := $(addprefix runner-,$(MACHINES))
 DAP_TARGETS      := $(addprefix dap-,$(MACHINES))
 GRAPHICS_TARGETS := $(addprefix graphics-,$(MACHINES))
 BUILD_TARGETS    := $(addprefix build-,$(MACHINES))
 
-.PHONY: $(SDL2_TARGETS) $(RUNNER_TARGETS) $(DAP_TARGETS) $(GRAPHICS_TARGETS) $(BUILD_TARGETS)
+.PHONY: $(SDL3_TARGETS) $(RUNNER_TARGETS) $(DAP_TARGETS) $(GRAPHICS_TARGETS) $(BUILD_TARGETS)
 
-$(SDL2_TARGETS): sdl2-%:
-	$(RUN) $(SDL2_PROJ) -- --machine $* $(ARGS)
+$(SDL3_TARGETS): sdl3-%:
+	$(RUN) $(SDL3_PROJ) -- --machine $* $(ARGS)
 
 $(RUNNER_TARGETS): runner-%:
 	$(RUN) $(RUNNER_PROJ) -- $* $(ARGS)

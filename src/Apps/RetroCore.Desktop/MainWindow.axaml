@@ -165,6 +165,7 @@
                     <MenuItem Header="Help for This _Machine…" Command="{Binding OpenMachineHelpCommand}" />
                     <MenuItem Header="Help for the _Commands…" Command="{Binding OpenCommandHelpCommand}" />
                     <Separator />
+                    <MenuItem Header="_Licences…" Command="{Binding OpenLicencesCommand}" />
                     <MenuItem Header="_About RetroCore…" Command="{Binding OpenAboutCommand}" />
                 </MenuItem>
             </Menu>

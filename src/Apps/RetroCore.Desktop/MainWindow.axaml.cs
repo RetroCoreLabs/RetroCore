@@ -165,6 +165,7 @@ namespace RetroCore.Desktop
         /// <summary>The machine About page, when open.</summary>
         private MachineHelpWindow? _machineHelpWindow;
         private CommandHelpWindow? _commandHelpWindow;
+        private LicencesWindow? _licencesWindow;
 
         /// <summary>The log-message window while open, or <c>null</c> when closed.</summary>
         private LogWindow? _logWindow;

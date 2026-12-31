@@ -45,7 +45,7 @@ namespace RetroCore.Hosting.Machines.Wasm
     /// <para>
     /// It owns the UI-neutral <see cref="EmulationEngine"/> and the reusable
     /// <see cref="MachineCatalogue"/> / <see cref="MachineSession"/> building blocks, wiring them
-    /// together exactly as the Avalonia and SDL2 hosts do, with two browser-mandated differences:
+    /// together exactly as the Avalonia and SDL3 hosts do, with two browser-mandated differences:
     /// </para>
     /// <list type="bullet">
     ///   <item><description>
@@ -385,7 +385,7 @@ namespace RetroCore.Hosting.Machines.Wasm
         /// </summary>
         /// <remarks>
         /// The browser's <c>KeyboardEvent.code</c> is mapped to a <see cref="HostKey"/> (physical position,
-        /// layout-independent) and pushed as a <c>KeyDown</c>/<c>KeyUp</c> — the same path the SDL2 and
+        /// layout-independent) and pushed as a <c>KeyDown</c>/<c>KeyUp</c> — the same path the SDL3 and
         /// Avalonia hosts use. The engine drains the queue each tick and routes it to the machine's
         /// keyboard (matrix machines like the C64 resolve the physical key + held SHIFT into the glyph).
         /// Unmapped codes (<see cref="HostKey.None"/>) are ignored so they fall through to the browser.
@@ -651,7 +651,7 @@ namespace RetroCore.Hosting.Machines.Wasm
 
         /// <summary>
         /// Routes a file dropped onto the screen — auto-detecting cartridge / program / disk / tape /
-        /// keyboard-text from the machine's own metadata — exactly like the SDL2 host's drop handling.
+        /// keyboard-text from the machine's own metadata — exactly like the SDL3 host's drop handling.
         /// </summary>
         /// <remarks>
         /// Reuses the shared <see cref="DropClassifier"/> / <see cref="DropRouter"/>. Those load by file

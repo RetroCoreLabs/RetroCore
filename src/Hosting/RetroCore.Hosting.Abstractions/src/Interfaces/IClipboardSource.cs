@@ -14,7 +14,7 @@ namespace RetroCore.Hosting.Abstractions
     /// without binding to a specific UI toolkit. Each host implements
     /// the interface in its own way:
     /// <list type="bullet">
-    ///   <item><description>SDL2 host — wraps <c>SDL_GetClipboardText</c> / <c>SDL_SetClipboardText</c>.</description></item>
+    ///   <item><description>SDL3 host — wraps <c>SDL_GetClipboardText</c> / <c>SDL_SetClipboardText</c>.</description></item>
     ///   <item><description>Avalonia host — wraps <c>Application.Current.Clipboard</c>.</description></item>
     ///   <item><description>Console host — usually a no-op, returning <see langword="false"/> from <see cref="HasText"/>.</description></item>
     /// </list>

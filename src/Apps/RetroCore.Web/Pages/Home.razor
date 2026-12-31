@@ -95,7 +95,7 @@
                         <p class="rc-about-lead">Classic computers, emulated in your browser.</p>
                         <p>
                             A WebAssembly front end for the RetroCore Labs emulation engine — the same
-                            UI-neutral core that drives the desktop (Avalonia / SDL2) hosts, compiled to
+                            UI-neutral core that drives the desktop (Avalonia / SDL3) hosts, compiled to
                             WebAssembly and driven from a wall-clock-paced animation loop.
                         </p>
                         <ul class="rc-about-facts">
@@ -825,7 +825,7 @@
         }
     }
 
-    /// <summary>A file was dropped on the screen — auto-mount/insert/load it by type (SDL2-style).</summary>
+    /// <summary>A file was dropped on the screen — auto-mount/insert/load it by type (SDL3-style).</summary>
     [JSInvokable]
     public void OnDrop(string name, byte[] data)
     {

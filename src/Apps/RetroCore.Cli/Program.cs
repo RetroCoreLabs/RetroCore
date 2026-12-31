@@ -16,7 +16,7 @@ using RetroCore.Hosting.Machines.HostControl;
 using RetroCore.Hosting.Machines.Display;
 using RetroCore.Hosting.Machines.Mcp;
 using RetroCore.Hosting.Machines.Tips;
-using RetroCore.UI.Sdl2;
+using RetroCore.UI.Sdl3;
 using RetroCore.UI.TextOverlay;
 using RetroCore.UI.TextOverlay.Selection;
 using RetroCore.Cli;
@@ -279,7 +279,7 @@ const int WindowHeight = 600;
 
 IntPtr window = IntPtr.Zero;
 IntPtr renderer = IntPtr.Zero;
-const int lineHeight = Sdl2TextPainter.CharHeight + 2;
+const int lineHeight = Sdl3TextPainter.CharHeight + 2;
 
 // Starts SDL and makes the (hidden) window and its renderer. True when it worked, else why not, for
 // the user. No failure here ends the program: it goes on in the terminal.
@@ -324,7 +324,7 @@ bool OpenWindow(out string problem)
     renderer = SDL.CreateRenderer(
         window,
         // SetRenderVSync is never called: with it, SDL_RenderPresent waits for the screen refresh, and on
-        // Windows Direct3D 9 (SDL2 then) did that wait through the desktop compositor (dwmapi). That wait was caught taking
+        // Windows Direct3D 9 did that wait through the desktop compositor (dwmapi). That wait was caught taking
         // over 5 s (2026-12-09, a hung-window dump of an S/370 run: the window thread inside
         // SDL_RenderPresent, then d3d9, the display driver and dwmapi), and the window answers no
         // messages while it waits, so Windows greyed it out. The main loop paces itself instead
@@ -358,8 +358,8 @@ OverlayCompleter completer = (text, caret) =>
     return labels;
 };
 
-Sdl2OverlayState overlay = new Sdl2OverlayState(scrollbackCapacity: 1000, completer: completer);
-Sdl2ScrollbackSink sink = new Sdl2ScrollbackSink(overlay.Scrollback);
+Sdl3OverlayState overlay = new Sdl3OverlayState(scrollbackCapacity: 1000, completer: completer);
+Sdl3ScrollbackSink sink = new Sdl3ScrollbackSink(overlay.Scrollback);
 // Script questions (SHOWMENU menus, yes/no, a missing value): asked on the terminal with no window,
 // first on the console itself (a start script) and then through the no-window session.
 HostPrompter prompter = new HostPrompter(Environment.CurrentManagedThreadId, overlay, sink);
@@ -486,11 +486,11 @@ HostDebugBridge hostDebug = new HostDebugBridge();
 
 // SDL3 implementation of the shared host-control contracts (key injection / overlay / capture).
 // The host.* COMMANDS live in RetroCore.Hosting.Machines now; only these mechanics are SDL-specific.
-// Its keys go into SDL's event queue, so with no window it refuses them (Sdl2HostControl.WindowReady).
-Sdl2HostControl hostControl = new Sdl2HostControl(hostDebug, overlay);
+// Its keys go into SDL's event queue, so with no window it refuses them (Sdl3HostControl.WindowReady).
+Sdl3HostControl hostControl = new Sdl3HostControl(hostDebug, overlay);
 
 // Made with no window; the window is handed over when it is opened (after the machine is built).
-Sdl2DisplaySurface displaySurface = new Sdl2DisplaySurface();
+Sdl3DisplaySurface displaySurface = new Sdl3DisplaySurface();
 
 // Which display of a multi-display machine (C128 VIC 40-col = 0, VDC 80-col = 1) the window paints.
 // The display.* commands write this; the render loop reads it. Default 0 = primary.
@@ -528,10 +528,10 @@ RetroCore.Hosting.Machines.Engine.EngineHost engineHost = new RetroCore.Hosting.
         // Host-scoped state for ctor-injected command modules: InputCommandModule (inputMode),
         // KeyboardCommandModule (clipboardSource), BackgroundCommandModule (bgVisibility),
         // McpCommandModule (mcpControl); HostDebugCommandModule resolves hostDebug + overlay for
-        // the host.* commands. Sdl2AudioInputs gives the shared audio.input command SDL's recording
+        // the host.* commands. Sdl3AudioInputs gives the shared audio.input command SDL's recording
         // devices (nothing is opened until one is chosen).
         // With no window the key injection is left out.
-        ExtraServices = new object[] { inputMode, bgVisibility, dapCpuCoordinator, clipboardSource, consoleTransports, mcpControl, hostDebug, hostControl, overlay, displaySel, virtualPads, new RetroCore.UI.Sdl2.Sdl2AudioInputs() },
+        ExtraServices = new object[] { inputMode, bgVisibility, dapCpuCoordinator, clipboardSource, consoleTransports, mcpControl, hostDebug, hostControl, overlay, displaySel, virtualPads, new RetroCore.UI.Sdl3.Sdl3AudioInputs() },
         // The engine tells the machine which input mode the window is in, so a machine in text
         // mode drops the physical Shift key (it makes its own per character).
         TextInputModeSource = () => inputMode.TextInputEnabled,
@@ -914,16 +914,16 @@ sink.WriteLine("Type 'help' for commands, 'tips' for keyboard / paste / debug hi
 RetroCore.Hosting.Machines.Audio.HostAudioPorts? hostAudioStats = boot.Services.Get<RetroCore.Hosting.Machines.Audio.HostAudioPorts>();
 LayoutState layout = new LayoutState();
 SelectionState selection = new SelectionState();
-Sdl2FramebufferBlitter framebuffer = new Sdl2FramebufferBlitter(renderer);
+Sdl3FramebufferBlitter framebuffer = new Sdl3FramebufferBlitter(renderer);
 // The machine's operator panel lamps along the bottom of the window (every machine with a panel,
 // as the desktop app's toolbar strip; the machine's toolbar-panel option hides them).
-Sdl2LampStrip lampStrip = new Sdl2LampStrip();
-Sdl2TextPainter textPainter = new Sdl2TextPainter(renderer);
-const int charWidth = Sdl2TextPainter.CharWidth;
+Sdl3LampStrip lampStrip = new Sdl3LampStrip();
+Sdl3TextPainter textPainter = new Sdl3TextPainter(renderer);
+const int charWidth = Sdl3TextPainter.CharWidth;
 
 // ── Sound: the attached machine's mixer (silence with none) through SDL3, the same class as the
 //     window program's. The engine paces the machine to the sound device on the machine thread.
-RetroCore.UI.Sdl2.Sdl2AudioOutput soundOutput = new RetroCore.UI.Sdl2.Sdl2AudioOutput();
+RetroCore.UI.Sdl3.Sdl3AudioOutput soundOutput = new RetroCore.UI.Sdl3.Sdl3AudioOutput();
 
 // Audio pacing diagnostics: periodically log the mixer's real-time-pacing health so a garbled /
 // silent chord can be diagnosed as UNDER-run (emulation slower than 44.1 kHz → gaps/silence) vs
@@ -1335,7 +1335,7 @@ while (windowed && running && !exitRequested)
                 // in that mode). Intercepted before overlay.HandleKey so
                 // the line editor's End-of-line behavior falls away
                 // while the overlay is open — users navigate with
-                // arrow keys instead. The Sdl2OverlayState library still
+                // arrow keys instead. The Sdl3OverlayState library still
                 // exposes an End handler for runners that want it.
                 if (sym == SDL.Keycode.End && overlay.IsOpen)
                 {
@@ -1352,7 +1352,7 @@ while (windowed && running && !exitRequested)
                 // Ctrl+Alt+G gives the captured mouse back (the same key as the desktop app). A
                 // host key while the mouse is captured: it never reaches the machine then, and the
                 // machine lets go of the Ctrl and Alt it saw go down.
-                HostKey keyDown = Sdl2KeyTranslation.Translate(sym);
+                HostKey keyDown = Sdl3KeyTranslation.Translate(sym);
                 if (releaseKeys.KeepsDown(keyDown)) break;
                 if (pointerCapture != null && pointerCapture.IsCaptured
                     && RetroCore.Hosting.Machines.Input.PointerCapture.IsReleaseKey(
@@ -1495,7 +1495,7 @@ while (windowed && running && !exitRequested)
             case SDL.EventType.KeyUp:
             {
                 // A key that went down as a keyboard joystick key comes up the same way.
-                HostKey hkUp = Sdl2KeyTranslation.Translate(e.Key.Key);
+                HostKey hkUp = Sdl3KeyTranslation.Translate(e.Key.Key);
                 if (releaseKeys.KeepsUp(hkUp)) break;
                 if (controllerKeysDown[(int)hkUp & 0xFF])
                 {
@@ -1528,7 +1528,7 @@ while (windowed && running && !exitRequested)
 
             case SDL.EventType.TextInput:
             {
-                string textInput = Sdl2HostControl.TextOf(in e);
+                string textInput = Sdl3HostControl.TextOf(in e);
                 if (string.IsNullOrEmpty(textInput) || releaseKeys.KeepsText) break;
 
                 // Overlay gets first dibs when open. When closed + text mode
@@ -1956,7 +1956,7 @@ while (windowed && running && !exitRequested)
                 spaceH = usable.H - 48;
             }
             // The picture gets the space above the lamp row; the row is added below it.
-            Sdl2FramebufferBlitter.ComputeWindowSize(naturalW, naturalH, spaceW, spaceH - stripH, out int sizeW, out int sizeH);
+            Sdl3FramebufferBlitter.ComputeWindowSize(naturalW, naturalH, spaceW, spaceH - stripH, out int sizeW, out int sizeH);
             SDL.SetWindowSize(window, sizeW, sizeH + stripH);
             SDL.SetWindowPosition(window, (int)SDL.WindowPosCentered(), (int)SDL.WindowPosCentered());
         }
@@ -2157,7 +2157,7 @@ static string? ProgramIniScript()
     return File.Exists(ini) ? ini : null;
 }
 
-static void TryPasteClipboard(Sdl2OverlayState overlay)
+static void TryPasteClipboard(Sdl3OverlayState overlay)
 {
     if (!overlay.IsOpen) return;
     if (!SDL.HasClipboardText()) return;
@@ -2172,7 +2172,7 @@ static void TryPasteClipboard(Sdl2OverlayState overlay)
     overlay.HandleTextInput(single);
 }
 
-static void Render(IntPtr renderer, Sdl2TextPainter textPainter, int lineHeight, Sdl2OverlayState overlay, LayoutState layout, SelectionState selection, Sdl2FramebufferBlitter framebuffer, BackgroundVisibilityState bgVisibility, RetroCore.Hosting.FrameBufferExchange? frames, bool sourceChanged, Sdl2LampStrip lampStrip)
+static void Render(IntPtr renderer, Sdl3TextPainter textPainter, int lineHeight, Sdl3OverlayState overlay, LayoutState layout, SelectionState selection, Sdl3FramebufferBlitter framebuffer, BackgroundVisibilityState bgVisibility, RetroCore.Hosting.FrameBufferExchange? frames, bool sourceChanged, Sdl3LampStrip lampStrip)
 {
     const int TextLeftX = 8;
 
@@ -2270,7 +2270,7 @@ static void Render(IntPtr renderer, Sdl2TextPainter textPainter, int lineHeight,
     if (selection.TryNormalised(out TextPosition selStart, out TextPosition selEnd))
     {
         SDL.SetRenderDrawColor(renderer, 70, 90, 150, 140);
-        const int cw = Sdl2TextPainter.CharWidth;
+        const int cw = Sdl3TextPainter.CharWidth;
         for (int i = selStart.Row; i <= selEnd.Row; i++)
         {
             if (i < firstIndex || i >= endIndex) continue;
@@ -2298,7 +2298,7 @@ static void Render(IntPtr renderer, Sdl2TextPainter textPainter, int lineHeight,
         {
             // A script menu's highlighted line, in reverse as the old RetroCore menu drew it: a
             // light bar the width of the text, the text dark on it.
-            int barWidth = Sdl2TextPainter.Measure(sl.Text);
+            int barWidth = Sdl3TextPainter.Measure(sl.Text);
             SDL.FRect bar = new SDL.FRect { X = 8, Y = y, W = barWidth, H = lineHeight };
             SDL.SetRenderDrawColor(renderer, 220, 220, 220, 255);
             SDL.RenderFillRect(renderer, in bar);
@@ -2317,7 +2317,7 @@ static void Render(IntPtr renderer, Sdl2TextPainter textPainter, int lineHeight,
     int editorY = scrollbackBottom + 4;
     string prompt = "cli> ";
     SDL.Color promptColor = Color(120, 220, 120, 255);
-    int promptW = Sdl2TextPainter.Measure(prompt);
+    int promptW = Sdl3TextPainter.Measure(prompt);
     textPainter.Draw(prompt, promptColor, 8, editorY);
 
     string text = overlay.Editor.Text;
@@ -2326,7 +2326,7 @@ static void Render(IntPtr renderer, Sdl2TextPainter textPainter, int lineHeight,
 
     // Caret
     // Every character is as wide as every other, so the caret's column gives its place.
-    int caretX = 8 + promptW + overlay.Editor.Caret * Sdl2TextPainter.CharWidth;
+    int caretX = 8 + promptW + overlay.Editor.Caret * Sdl3TextPainter.CharWidth;
     SDL.SetRenderDrawColor(renderer, 230, 230, 230, 255);
     SDL.FRect caretRect = new SDL.FRect { X = caretX, Y = editorY, W = 2, H = lineHeight - 2 };
     SDL.RenderFillRect(renderer, in caretRect);
@@ -2365,7 +2365,7 @@ static SDL.Color ColorForKind(ScrollbackLineKind kind) => kind switch
 // into the right NuGet packages:
 //   * Selection types  → RetroCore.UI.TextOverlay.Selection
 //   * Paste / inject   → RetroCore.Machines.Base
-//   * Framebuffer blit → RetroCore.UI.Sdl2 (Sdl2FramebufferBlitter)
+//   * Framebuffer blit → RetroCore.UI.Sdl3 (Sdl3FramebufferBlitter)
 // What stays here is used only by retrocore-cli.
 
 /// <summary>
@@ -2378,7 +2378,7 @@ static SDL.Color ColorForKind(ScrollbackLineKind kind) => kind switch
 /// </summary>
 internal sealed class HostClipboard : RetroCore.Hosting.Abstractions.IClipboardSource
 {
-    private readonly Sdl2ClipboardSource _desktop = new Sdl2ClipboardSource();
+    private readonly Sdl3ClipboardSource _desktop = new Sdl3ClipboardSource();
     private readonly RetroCore.Hosting.Machines.Console.ProgramClipboard _program = new RetroCore.Hosting.Machines.Console.ProgramClipboard();
 
     /// <summary>
@@ -2489,7 +2489,7 @@ internal sealed class HostPrompter : ICommandPrompter
     private TextConsolePrompter? _session;
     private TextConsoleSession? _sessionUsed;
 
-    public HostPrompter(int windowThreadId, Sdl2OverlayState overlay, Sdl2ScrollbackSink sink)
+    public HostPrompter(int windowThreadId, Sdl3OverlayState overlay, Sdl3ScrollbackSink sink)
     {
         _windowThreadId = windowThreadId;
         Overlay = new OverlayChooser(
@@ -2521,7 +2521,7 @@ internal sealed class HostPrompter : ICommandPrompter
             bool known = size != null && size.LineHeight > 0;
             wanted = Overlay.ShowHelp(
                 menu,
-                known ? (size!.WindowW - (2 * size.TextLeftX)) / Sdl2TextPainter.CharWidth : 80,
+                known ? (size!.WindowW - (2 * size.TextLeftX)) / Sdl3TextPainter.CharWidth : 80,
                 known ? size!.ScrollbackBottom / size.LineHeight : 24);
             if (wanted != null) FillLine?.Invoke(wanted.Path + " ");
             return wanted;

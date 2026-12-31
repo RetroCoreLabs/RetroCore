@@ -1,4 +1,0 @@
-<Project>
-  <!-- This file exists so MSBuild finds it first, then chains to the parent. -->
-  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
-</Project>

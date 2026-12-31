@@ -22,7 +22,7 @@ namespace RetroCore.Hosting.Tests.Fakes
     /// <remarks>
     /// Every member returns a default: the engine-level tests that use this never execute a single
     /// instruction, they only exercise attach / detach and the display-selection rules. Mirrors the
-    /// same stub in the SDL2 host tests; each test project keeps its own copy rather than the
+    /// same stub in the SDL3 host tests; each test project keeps its own copy rather than the
     /// production packages shipping a fake nobody outside the tests should see.
     /// </remarks>
     internal sealed class NullBus : ISystemBus

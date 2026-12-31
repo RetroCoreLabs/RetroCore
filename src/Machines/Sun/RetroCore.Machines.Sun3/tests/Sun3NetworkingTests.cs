@@ -14,7 +14,7 @@ namespace RetroCore.Machines.Sun3.Tests
     /// <summary>
     /// Verifies the Sun-3 "le" LANCE is wired into the machine's <c>EthernetManager</c> and
     /// that the generic <c>net</c> / <c>net-device</c> options select the host backend through
-    /// the <see cref="EthernetBackends"/> registry — the same path the SDL2 CLI and the
+    /// the <see cref="EthernetBackends"/> registry — the same path the SDL3 CLI and the
     /// Avalonia config window drive.
     /// </summary>
     [TestFixture]

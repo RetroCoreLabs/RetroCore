@@ -13,7 +13,7 @@ namespace RetroCore.UI.TextOverlay
 {
     /// <summary>
     /// Pure state machine for a single line editor. Hosts (System.Console,
-    /// SDL2 overlay, Avalonia terminal pane) route their native input events
+    /// SDL3 overlay, Avalonia terminal pane) route their native input events
     /// through the methods below and then read <see cref="Text"/> /
     /// <see cref="Caret"/> to render.
     ///

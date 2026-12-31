@@ -46,6 +46,9 @@ using RetroCore.Chips.Motorola;
 
 MIT License — see [LICENSE](LICENSE).
 
+Parts of this package come from [MAME](https://github.com/mamedev/mame) and [Dragon32-RPi-Bare-Metal](https://github.com/eyalabraham/Dragon32-RPi-Bare-Metal), each under its own licence: see
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
 <!-- END nuget-template-sections -->
 
 

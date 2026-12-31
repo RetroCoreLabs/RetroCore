@@ -8,7 +8,7 @@
 [![Docs](https://github.com/RetroCoreLabs/RetroCore/actions/workflows/docs.yml/badge.svg)](https://retrocorelabs.github.io/RetroCore/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-RetroCore emulates old computers: their processors, chips, buses, disks and screens, put
+RetroCore emulates retro computers: their processors, chips, buses, disks and screens, put
 together as whole machines you can start, use and look inside.
 
 - **Use and play.** Start a home computer, a PC, a workstation, a minicomputer or a mainframe, and run the
@@ -43,7 +43,7 @@ documentation goes through the same steps with more detail.
 
 ## What you can do with it
 
-### Use the old machines and their software
+### Use the retro machines and their software
 
 Choose a machine in the gallery, give it its ROM files and its disks, tapes or cartridges, and use it with its own
 screen, sound, keyboard and joysticks. Some of what runs:
@@ -248,5 +248,8 @@ guides in `src/docs`, the documentation site in `src/docfx`, and build files in 
 
 MIT. See [LICENSE](LICENSE). The 68000 family processor is based on a C# port of
 [Musashi](https://github.com/kstenerud/Musashi), Copyright © 1998-2001 Karl Stenerud; see
-[its notices](src/CPU/RetroCore.CPU.MC68K/THIRD-PARTY-NOTICES.txt). The ROM software of the emulated computers belongs to its owners
+[its notices](src/CPU/RetroCore.CPU.MC68K/THIRD-PARTY-NOTICES.txt). The SCSI bus and its devices, and several
+chips, are ports of [MAME](https://github.com/mamedev/mame) code (BSD-3-Clause), and a few parts come from other
+projects. Each package with such code has a `THIRD-PARTY-NOTICES.txt` with the names and the licences, and the programs
+show them all with the `licences` command and in Help, Licences. The ROM software of the emulated computers belongs to its owners
 and is not part of this repository.

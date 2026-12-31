@@ -320,11 +320,11 @@ namespace RetroCore.Commands.BuiltIn.Modules
             table.AddRow("machine attached", _session.IsAttached ? "yes" : "no");
 
             // ── Framebuffer wiring diagnostic ───────────────────────────
-            // The Sdl2 host's render loop only blits pixels when the
+            // The Sdl3 host's render loop only blits pixels when the
             // attached machine implements IGraphicsMachine and exposes a
             // non-null Display chip with IsActive = true and a video-
             // enable bit that's still asserted. If any of these are 'no',
-            // the SDL2 window stays black even though the machine may be
+            // the SDL3 window stays black even though the machine may be
             // executing fine.
             if (_session.IsAttached && _session.Current is object current)
             {

@@ -1,6 +1,6 @@
 @echo off
 REM ─────────────────────────────────────────────────────────────────────
-REM  Start the Apple II machine in the generic SDL2 graphics runner.
+REM  Start the Apple II machine in the generic SDL3 graphics runner.
 REM
 REM  With no args, the machine's own TryAutoloadRoms() picks the best
 REM  ROM from the user's Documents\RetroCore\Machines\AppleII\ROMs\

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ─────────────────────────────────────────────────────────────────────
-#  Start the Apple II machine in the generic SDL2 graphics runner
+#  Start the Apple II machine in the generic SDL3 graphics runner
 #  (Mac / Linux sibling of run-appleii.bat).
 #
 #  With no args, the machine's own TryAutoloadRoms() picks the best ROM

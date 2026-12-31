@@ -152,6 +152,31 @@ namespace RetroCore.Desktop
             else _display.Focus();
         }
 
+        /// <summary>Gets the open window with the licences, for the tests, or null.</summary>
+        public LicencesWindow? LicencesWindowForTests => _licencesWindow;
+
+        /// <summary>
+        /// Opens the licences of the work of others in the program, or brings their window to the front.
+        /// </summary>
+        public void OpenLicences()
+        {
+            if (_licencesWindow != null)
+            {
+                _licencesWindow.Activate();
+                return;
+            }
+
+            _licencesWindow = new LicencesWindow();
+            _licencesWindow.Closed += OnLicencesClosed;
+            _licencesWindow.Show(this);
+        }
+
+        private void OnLicencesClosed(object? sender, EventArgs e)
+        {
+            _licencesWindow = null;
+            _display.Focus();
+        }
+
         #region IShellWindow (ui.help.*)
 
         /// <inheritdoc/>

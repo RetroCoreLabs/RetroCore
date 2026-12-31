@@ -5,7 +5,7 @@ Path in the repository: `src\Core\RetroCore.Abstractions\src\docs\console-archit
 ## Five-layer model
 
 ```
-Layer 5  HOST                    ── Cli.Hosts.Sdl2, UI.RetroCore (Avalonia)
+Layer 5  HOST                    ── Cli.Hosts.Sdl3, UI.RetroCore (Avalonia)
          "wire this port to that
           transport with that
           renderer"

@@ -421,7 +421,7 @@ Non-negotiable:
 - `RequiredFiles = new[] { "roms/board.rom" }` — `machine.info`
   reports `FilesPresent = false` when any are missing.
 - `IconResource = "res/icons/myboard.png"` — picked up by future
-  graphical pickers (Avalonia menu, SDL2 selection screen).
+  graphical pickers (Avalonia menu, SDL3 selection screen).
 
 ### Verifying the machine shows up
 

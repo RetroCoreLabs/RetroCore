@@ -299,7 +299,7 @@ headless variants (no on-board display) get `EED_CONS_TTYA` automatically.
 That's correct behaviour. With `eed_console = EED_CONS_BW`:
 
 - The PROM draws every character on the bwtwo at PA `0xFF000000` —
-  that's what `display.show` renders in the SDL2 window.
+  that's what `display.show` renders in the SDL3 window.
 - The SCC serial chip emits **zero bytes** during boot (the
   `Sun3_60_ConsoleOutputDuringBootTests` regression test pins this
   numerically — 0 bytes on ttya / ttyb, ~131 KB of pixels on VRAM).
