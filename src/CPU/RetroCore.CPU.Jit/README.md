@@ -33,8 +33,10 @@ Used by the RISC-V hart (`RetroCore.CPU.RiscV`) behind the `jit` machine option.
 and joins its blocks through the windows on the emulated instruction cache, not with `X64Block` and
 `JitBlockCache`.
 
-- **Hosts:** x86-64 Windows and Linux. `ExecutableMemory.IsSupported` is false everywhere else,
-  and turning the JIT on there throws. On Linux the two views are of a `memfd_create` memory file;
+- **Hosts:** x86-64 Windows and Linux. `ExecutableMemory.IsSupported` is false everywhere else.
+  A CPU asks for its memory with `CodeMemory.TryCreate`, which throws nothing on a computer that
+  cannot run generated code or gives no memory for it: it returns null and one line for the user,
+  and the CPU runs the program with its own routines. On Linux the two views are of a `memfd_create` memory file;
   tested on Linux 6.18 (WSL2). Kernels before 6.3 reject `MFD_EXEC`, and the code then asks again
   without it; that path has not run on a real old kernel.
 - **Dependencies:** none. The test project uses [Iced](https://github.com/icedland/iced) (MIT) as

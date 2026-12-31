@@ -7,6 +7,7 @@
 
 using System;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using RetroCore.CPU.Base;
 using RetroCore.SystemBus;
 
@@ -130,7 +131,7 @@ namespace RetroCore.CPU.RiscV
         /// just before. What the run saves is the checks of the fetch, the C expansion and the decode lookup. The debugger's breakpoint check is made
         /// before the first instruction, and before each of the others while
         /// <see cref="CpuBase.BreakpointChecksArmed"/> is true. Generated code does not ask: a breakpoint set
-        /// from another thread is seen when it returns, after <paramref name="maxSteps"/> at most.
+        /// from another thread makes it leave at the end of the block it runs, or at the next turn of a loop in it.
         /// </para>
         /// <para>
         /// An interrupt is taken before the run, as <see cref="ExecuteOne"/> takes it before an
@@ -179,10 +180,11 @@ namespace RetroCore.CPU.RiscV
 
             // Generated code is looked for first: when there is code for this PC that runs at least
             // one instruction, the decoded run is not looked up (nor its bytes compared) unless the
-            // code ends up running nothing. Never while the debugger's breakpoint checks are armed.
+            // code ends up running nothing. Never while somebody watches (JitStop).
             byte[] ram = null!;
             int offset = 0;
-            bool jit = _jitOn && !BreakpointChecksArmed && InJitRam(ref s, pa, out ram, out offset) && FindJitBlock(ref s, ram, offset);
+            uint ramStart = 0;
+            bool jit = _jitOn && (Volatile.Read(ref s.JitStop) & JitWatched) == 0 && InJitRam(ref s, pa, out ram, out ramStart, out offset) && FindJitBlock(ref s, ram, offset);
             if (jit && s.JitExitSite != 0) PatchJitExit(ref s);
             ref DecodedBlockCache.Block block = ref Unsafe.NullRef<DecodedBlockCache.Block>();
             if (!jit)
@@ -204,12 +206,11 @@ namespace RetroCore.CPU.RiscV
 
             // Generated code is entered here: the fetch, PMP and RAM checks above have passed, the
             // breakpoint check is made and any interrupt taken. When the code ran nothing (too
-            // little budget for its first segment), the decoded run below runs instead. Its first
-            // instruction lies wholly in this page (the code translated it), so the decode cannot
-            // fail, and the breakpoint and interrupt checks made above stand for it too.
+            // little budget for its first segment, or somebody began to watch), the decoded run below runs
+            // instead. The breakpoint and interrupt checks made above stand for it too.
             if (jit)
             {
-                int ran = RunJitBlock(ref s, maxSteps, ram, offset);
+                int ran = RunJitBlock(ref s, maxSteps, ram, ramStart, offset);
                 if (ran != 0)
                 {
                     if (ran < maxSteps) return ChainJitBlocks(ref s, pc, ran, maxSteps, pending);
@@ -217,7 +218,8 @@ namespace RetroCore.CPU.RiscV
                     return ran;
                 }
                 block = ref DecodedRunAt(cache, pa);
-                if (Unsafe.IsNullRef(ref block)) throw new InvalidOperationException($"no decoded run at 0x{pc:X}, where generated code translated the first instruction");
+                // None is there when a debugger began to watch the data just now: the hart then has no RAM for runs.
+                if (Unsafe.IsNullRef(ref block)) return StepOne();
             }
 
             if (block.Entries != uint.MaxValue) block.Entries++;
@@ -278,7 +280,8 @@ namespace RetroCore.CPU.RiscV
                 pc = next;
                 // Looked at each time: a breakpoint or a trace may be switched on meanwhile. A trace is
                 // not made here, so it ends the run.
-                if (IsObserved && !WantsOnlyRecentAddresses && (TraceActive || CheckBreakpointAndHaltIfHit()))
+                // CheckBreakpointAndHaltIfHit also keeps the address for the list of the last instructions.
+                if (IsObserved && (TraceActive || CheckBreakpointAndHaltIfHit()))
                 {
                     cache.Steps += done;
                     return done;
@@ -312,17 +315,20 @@ namespace RetroCore.CPU.RiscV
             return pa - s.RamStart < s.RamLength;
         }
 
-        // The RAM array generated code works in and the offset of pa in it; false when the bus has
-        // the window closed.
+        // The RAM array generated code works in, its first address and the offset of pa in it; false when the
+        // bus has the window closed. The array is taken once and used for the whole call: a debugger that starts
+        // to watch may close the window at any moment.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static bool InJitRam(ref CpuStateRiscV s, uint pa, out byte[] ram, out int offset)
+        private static bool InJitRam(ref CpuStateRiscV s, uint pa, out byte[] ram, out uint start, out int offset)
         {
             ram = null!;
+            start = 0;
             offset = 0;
             DirectMemoryWindow? window = s.DirectRam;
             if (window == null) return false;
             byte[]? data = window.Data;
-            uint at = pa - window.Start;
+            start = window.Start;
+            uint at = pa - start;
             if (data == null || at > (uint)(data.Length - 2)) return false;
             ram = data;
             offset = (int)at;
@@ -336,26 +342,26 @@ namespace RetroCore.CPU.RiscV
         // checks besides cannot have changed since its own checks: generated code changes no
         // privilege and no device, and of the CSRs only sstatus (an instruction that could change
         // anything else ends the block before it), so the pending and enabled interrupts are as
-        // they were (mip and mie are compared all the same), the hart is not stopped, and the
+        // they were (mip and mie are compared all the same), and the
         // device deadlines are still covered by maxSteps. An sstatus write that turned SIE on, and
         // so may have made a pending interrupt takeable, or changed the mode word, leaves its
         // block with JitRecheck set, which stops this loop for ExecuteBlock to look again. The
-        // breakpoint checks are not armed (generated code is never entered while they are), and
-        // ExecuteBlock made the one check the first instruction needs.
+        // hart is not stopped and nobody watches while JitStop is 0, and ExecuteBlock made the one
+        // breakpoint check the first instruction needs.
         [MethodImpl(MethodImplOptions.NoInlining)]
         private int ChainJitBlocks(ref CpuStateRiscV s, ulong started, int done, int maxSteps, uint pending)
         {
             CSRFile csrs = s.Csrs;
             ulong last = started;
-            while (done < maxSteps && !BreakpointChecksArmed && s.JitRecheck == 0 && (csrs.Mip & csrs.Mie) == pending && s.stopMode == StopMode.NONE && StopMode == StopMode.NONE)
+            while (done < maxSteps && Volatile.Read(ref s.JitStop) == 0 && s.JitRecheck == 0 && (csrs.Mip & csrs.Mie) == pending && s.stopMode == StopMode.NONE)
             {
-                if (!CodeAddress(ref s, s.PC, out uint pa) || !InJitRam(ref s, pa, out byte[] ram, out int offset)) break;
+                if (!CodeAddress(ref s, s.PC, out uint pa) || !InJitRam(ref s, pa, out byte[] ram, out uint ramStart, out int offset)) break;
                 bool found = FindJitBlock(ref s, ram, offset);
                 CountJitReturn(ref s, last, s.PC, found, ram, offset);
                 if (!found) break;
                 if (s.JitExitSite != 0) PatchJitExit(ref s);
                 last = s.PC;
-                int ran = RunJitBlock(ref s, maxSteps - done, ram, offset);
+                int ran = RunJitBlock(ref s, maxSteps - done, ram, ramStart, offset);
                 if (ran == 0) break;
                 done += ran;
             }

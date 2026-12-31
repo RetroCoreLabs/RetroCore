@@ -234,9 +234,11 @@ namespace RetroCore.CPU.RiscV
             get => _directRam;
             set
             {
+                if (_directRam != null) _directRam.Changed -= UpdateJitStop;
                 _directRam = value;
                 if (value != null)
                 {
+                    value.Changed += UpdateJitStop;
                     _ramStart = value.Start;
                     _ramLength = value.End - value.Start + 1;
                 }
@@ -328,7 +330,6 @@ namespace RetroCore.CPU.RiscV
             _regs.ResetRegs();
             _regs.State.MemoryAt = _memoryAt;
             ConnectMemory();
-            _regs.State.JitStop = StopMode != StopMode.NONE ? (byte)1 : (byte)0;
             // ResetRegs made a new CSR file, so a new translation cache: the JIT's page tables are
             // hooked onto it again, or a fence would no longer empty them, and the hart again
             // notes its loads and stores in them. Their entries were made under the state before
@@ -344,7 +345,7 @@ namespace RetroCore.CPU.RiscV
 
         /// <summary>
         /// Stops the CPU for the debugger, as <see cref="CpuBase.EnterStopMode"/> does, and tells
-        /// generated code to make no jump into another block (<see cref="CpuStateRiscV.JitStop"/>).
+        /// generated code to leave (<see cref="CpuStateRiscV.JitStop"/>).
         /// </summary>
         /// <param name="mode">The stop mode.</param>
         /// <param name="reason">Why, for the debugger.</param>
@@ -352,17 +353,17 @@ namespace RetroCore.CPU.RiscV
         public override void EnterStopMode(StopMode mode, string reason, uint faultingPc = 0)
         {
             base.EnterStopMode(mode, reason, faultingPc);
-            _regs.State.JitStop = StopMode != StopMode.NONE ? (byte)1 : (byte)0;
+            UpdateJitStop();
         }
 
         /// <summary>
         /// Lets the CPU run again, as <see cref="CpuBase.ClearStopMode"/> does, and lets generated
-        /// code jump into other blocks again.
+        /// code run again.
         /// </summary>
         public override void ClearStopMode()
         {
             base.ClearStopMode();
-            _regs.State.JitStop = StopMode != StopMode.NONE ? (byte)1 : (byte)0;
+            UpdateJitStop();
         }
 
         /// <summary>

@@ -10,6 +10,10 @@
   index and keeps the guest's condition codes as x86 flags. Every form is checked against Iced for
   every register, the indexed operands for every base, index and scale. Code generated before
   this change has the same bytes.
+- `CodeMemory.TryCreate`: asks for the memory for generated code and returns null and one line for the user where the
+  computer cannot run it or gives none.
+- `X64Block.UseLeaveByte` and the `loop` argument of `Head`: a loop inside a block ends when a byte in the CPU's state
+  is not 0.
 - Direct jumps between blocks. `X64Block.UseExitSites(siteOffset)` makes every `ChainTo` and
   `ChainToPage` exit a patch site in place of its cache lookup: a 32-bit store of the site's own
   offset in the code pages (filled in by `FillSites` before the code is written), then the exit;

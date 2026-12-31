@@ -86,6 +86,7 @@ namespace RetroCore.CPU.Jit
         private int _chainStopOffset;
         private int _chainCountOffset;
         private int _siteOffset = -1;
+        private int _leaveOffset = -1;
         private readonly List<X64Label> _siteLabels = new List<X64Label>();
         private readonly List<X64Label> _siteEnds = new List<X64Label>();
         private int[] _siteStarts = Array.Empty<int>();
@@ -199,14 +200,37 @@ namespace RetroCore.CPU.Jit
         /// <exception cref="ArgumentOutOfRangeException">
         /// <paramref name="instructions"/> is less than 1.
         /// </exception>
-        public void Head(ref X64Label label, ulong pc, int instructions)
+        /// <param name="loop">
+        /// True when a jump from further on in the block comes here. With <see cref="UseLeaveByte"/> the segment then
+        /// leaves with PC at <paramref name="pc"/> while that byte is not 0, so that a loop ends when the CPU is
+        /// wanted elsewhere.
+        /// </param>
+        public void Head(ref X64Label label, ulong pc, int instructions, bool loop = false)
         {
             if (instructions < 1) throw new ArgumentOutOfRangeException(nameof(instructions), instructions, "a segment holds at least one instruction");
             _asm.Label(ref label);
+            if (loop && _leaveOffset >= 0)
+            {
+                _asm.cmp(__byte_ptr[State + _leaveOffset], 0);
+                _asm.jne(ExitTo(pc));
+            }
             _asm.lea(r8, __[Count + instructions]);
             _asm.cmp(r8, Budget);
             _asm.ja(ExitTo(pc));
             _asm.mov(Count, r8);
+        }
+
+        /// <summary>
+        /// Lets loops inside the block end when the CPU is wanted elsewhere: see <see cref="Head"/>. Call it before
+        /// the first head.
+        /// </summary>
+        /// <param name="leaveOffset">
+        /// Byte offset in the state of a byte that is not 0 while generated code has to leave. Another thread may
+        /// write it.
+        /// </param>
+        public void UseLeaveByte(int leaveOffset)
+        {
+            _leaveOffset = leaveOffset;
         }
 
         /// <summary>

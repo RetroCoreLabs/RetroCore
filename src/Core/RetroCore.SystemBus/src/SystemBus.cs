@@ -2031,7 +2031,7 @@ namespace RetroCore.SystemBus
                     if (same) present = true;
                     if (!same && range.EndAddress >= window.Start && range.StartAddress <= window.End) open = false;
                 }
-                window.Data = open && present ? window.Range : null;
+                window.SetData(open && present ? window.Range : null);
             }
         }
     }

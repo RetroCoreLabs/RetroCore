@@ -20,21 +20,44 @@ public sealed class RiscVDataBreakpointTests
     private const uint Data = 0x8000_8100;
     private const uint UartScratch = RiscVVirt.UartBase + 7;
 
-    [Test]
-    public void DataAccesses_AreSeenOnThe32BitMachine()
+    /// <summary>
+    /// The data breakpoints of the 32-bit machine, with the hart's own routines and with generated code.
+    /// </summary>
+    /// <param name="jit">
+    /// Whether generated code is on.
+    /// </param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void DataAccesses_AreSeenOnThe32BitMachine(bool jit)
     {
         RiscV32BareMachine machine = new RiscV32BareMachine();
+        SwitchJit(machine, jit);
         LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.RiscVCpu, LogicalAccessProgram.ForRiscV(Code, Data));
         LoopOnTheBusCheck.Run(machine, machine.RiscVCpu, AccessLoop.ForRiscV(Code, Data, UartScratch, 0x5A));
         DataBreakpointFormsCheck.Run(machine, machine.RiscVCpu, AccessLoop.ForRiscV(Code, Data, UartScratch, 0x5A));
     }
 
-    [Test]
-    public void DataAccesses_AreSeenOnThe64BitMachine()
+    /// <summary>
+    /// The data breakpoints of the 64-bit machine, with the hart's own routines and with generated code.
+    /// </summary>
+    /// <param name="jit">
+    /// Whether generated code is on.
+    /// </param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void DataAccesses_AreSeenOnThe64BitMachine(bool jit)
     {
         RiscV64Xv6Machine machine = new RiscV64Xv6Machine();
+        SwitchJit(machine, jit);
         LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.RiscVCpu, LogicalAccessProgram.ForRiscV(Code, Data));
         LoopOnTheBusCheck.Run(machine, machine.RiscVCpu, AccessLoop.ForRiscV(Code, Data, UartScratch, 0x5A));
         DataBreakpointFormsCheck.Run(machine, machine.RiscVCpu, AccessLoop.ForRiscV(Code, Data, UartScratch, 0x5A));
+    }
+
+    private static void SwitchJit(RiscVVirt machine, bool jit)
+    {
+        machine.RiscVCpu.JitEnabled = jit;
+        machine.RiscVCpu.JitThreshold = 1;
+        Assert.That(machine.RiscVCpu.JitEnabled, Is.EqualTo(jit));
     }
 }

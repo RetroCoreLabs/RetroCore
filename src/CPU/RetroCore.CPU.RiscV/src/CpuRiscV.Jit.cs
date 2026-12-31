@@ -7,6 +7,8 @@
 
 using System;
 using System.Runtime.CompilerServices;
+using System.Threading;
+using RetroCore.CPU.Base;
 using RetroCore.CPU.Jit;
 
 namespace RetroCore.CPU.RiscV
@@ -33,6 +35,10 @@ namespace RetroCore.CPU.RiscV
         private ulong _jitSiteContext;
         private long _jitSiteClears;
         private bool _jitOn;
+        private readonly object _jitStopLock = new object();
+        // The bits of JitStop.
+        private const int JitStopped = 1;       // the debugger or an error has stopped the CPU
+        private const int JitWatched = 2;       // somebody watches the instructions, the data or the bus
         // JitReturns, JitMemoryExits.
         private readonly long[] _jitReturns = new long[6];
         private readonly long[] _jitMemoryExits = new long[3];
@@ -106,32 +112,39 @@ namespace RetroCore.CPU.RiscV
         /// </para>
         /// <para>
         /// A block is entered only where a decoded run may be used (the same fetch, PMP and RAM
-        /// checks), after the breakpoint check and after any interrupt is taken, and never while the
-        /// debugger's breakpoint checks are armed.
+        /// checks), after the breakpoint check and after any interrupt is taken, and never while somebody
+        /// watches: a breakpoint, a register watch, a trace, a client that wants the list of the last
+        /// instructions, a data breakpoint, or a listener on the bus. When one of them comes while a block runs,
+        /// the block is left at its end or at the next turn of a loop in it.
         /// </para>
         /// </remarks>
-        /// <exception cref="PlatformNotSupportedException">
-        /// Switched on where generated code cannot run (<see cref="ExecutableMemory.IsSupported"/>
-        /// is false).
-        /// </exception>
+        /// <value>
+        /// True while it is on; still false after it was set to true on a computer that cannot run generated code
+        /// or gives no memory for it. <see cref="CpuBase.GeneratedCodeProblem"/> then says why.
+        /// </value>
         public bool JitEnabled
         {
             get => _jitOn;
             set
             {
-                if (value == _jitOn) return;
-                if (value)
+                string? problem = null;
+                if (value && !_jitOn)
                 {
-                    if (!ExecutableMemory.IsSupported) throw new PlatformNotSupportedException("the RISC-V JIT runs only on x86-64 Windows and Linux");
+                    ExecutableMemory? code = RetroCore.CPU.Jit.CodeMemory.TryCreate("RISC-V", JitCodeBytes, CodeMemory, out problem);
+                    if (code == null)
+                    {
+                        SetGeneratedCodeProblem(problem);
+                        return;
+                    }
                     _jitBlocks = new JitBlockCache(JitSlots, JitGuestBytes, JitWays) { Threshold = _jitThreshold };
-                    _jitCode = new ExecutableMemory(JitCodeBytes);
+                    _jitCode = code;
                     _jitMemory = new JitMemoryTables();
                     _jitAssembler = new X64Assembler();
                     ref CpuStateRiscV s = ref _regs.State;
                     s.JitMemory = _jitMemory;
                     s.Csrs.Tlb.Jit = _jitMemory;
                 }
-                else
+                else if (!value && _jitOn)
                 {
                     // The code names the tables' addresses, so both go together.
                     ref CpuStateRiscV s = ref _regs.State;
@@ -145,6 +158,29 @@ namespace RetroCore.CPU.RiscV
                     _jitAssembler = null;
                 }
                 _jitOn = value;
+                SetGeneratedCodeProblem(null);
+            }
+        }
+
+        /// <summary>
+        /// What makes the memory for generated code; null for the usual way. A test puts one here that refuses.
+        /// </summary>
+        internal CodeMemoryMaker? CodeMemory;
+
+        /// <inheritdoc/>
+        protected override void WatchersChanged() => UpdateJitStop();
+
+        // Works out JitStop. Called after each change of what it depends on, by the thread that made the change.
+        // The lock keeps two callers from leaving the older answer behind.
+        private void UpdateJitStop()
+        {
+            // The base class calls this from its constructor, when there are no registers yet.
+            if (_regs == null) return;
+            lock (_jitStopLock)
+            {
+                int stop = StopMode != StopMode.NONE ? JitStopped : 0;
+                if (IsObserved || _dataWatch != null || (_directRam != null && _directRam.Data == null)) stop |= JitWatched;
+                Volatile.Write(ref _regs.State.JitStop, (byte)stop);
             }
         }
 
@@ -405,10 +441,10 @@ namespace RetroCore.CPU.RiscV
         // interrupt checks (neither changed PC, the mode or the address space, or ExecuteBlock
         // has returned), and counts what it ran exactly as the decoded run counts each
         // instruction it runs: minstret, mcycle and the two instruction and cycle totals. ram is
-        // the array the code was found in, offset where PC's code is in it. Returns the
+        // the array the code was found in, ramStart its first address, offset where PC's code is in it. Returns the
         // instructions run, 0 when none (the caller then runs the decoded run).
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private unsafe int RunJitBlock(ref CpuStateRiscV s, int maxSteps, byte[] ram, int offset)
+        private unsafe int RunJitBlock(ref CpuStateRiscV s, int maxSteps, byte[] ram, uint ramStart, int offset)
         {
             ulong pc = s.PC;
             ref JitBlock block = ref _jitBlocks!.Slot(pc);
@@ -422,9 +458,9 @@ namespace RetroCore.CPU.RiscV
             // The page tables must match the hart as it is now (an entry made under another
             // privilege or address space would send an access to the wrong place), and the RAM
             // array the RAM offsets in them are counted from is pinned for the call. ram is the
-            // window's array CodeAddress found, the one the tables are kept for.
+            // window's array InJitRam found, the one the tables are kept for.
             JitMemoryTables tables = _jitMemory!;
-            tables.Current(ref s);
+            tables.Current(ref s, ram, ramStart);
             // The page PC is in, for the chain entries of the blocks this one may jump into in this
             // page: its host address when the whole page is in the array, else 0, which makes every
             // chain entry leave. The checks made before this call answer for the whole page, so it
@@ -437,7 +473,7 @@ namespace RetroCore.CPU.RiscV
             fixed (byte* ramBase = ram)
             {
                 s.JitRamBase = (nint)ramBase;
-                s.JitRamStart = s.DirectRam!.Start;
+                s.JitRamStart = ramStart;
                 s.JitPage = whole ? (nint)(ramBase + page) : 0;
                 s.JitStatus = s.Csrs.MstatusAddress;
                 s.JitExitSite = 0;

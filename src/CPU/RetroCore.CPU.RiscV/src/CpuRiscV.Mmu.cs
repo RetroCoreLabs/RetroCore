@@ -220,6 +220,7 @@ namespace RetroCore.CPU.RiscV
             s.DirectRam = _dataWatch == null ? _directRam : null;
             s.RamStart = _ramStart;
             s.RamLength = _dataWatch == null ? _ramLength : 0;
+            UpdateJitStop();
         }
 
         // The physical address this virtual address reaches now, through the page table when

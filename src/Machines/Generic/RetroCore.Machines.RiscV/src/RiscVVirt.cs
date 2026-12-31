@@ -777,15 +777,13 @@ namespace RetroCore.Machines.RiscV
         /// <c>--rtc-base=host</c> or <c>--rtc-base=2000-01-01T00:00:00Z</c> sets the RTC;
         /// <c>--entropy=host</c> or <c>--entropy=12345</c> sets where the random bytes come from
         /// (a number rebuilds the device tree with its rng-seed and resets the machine);
-        /// <c>--jit=true|false</c> switches the CPU's JIT on or off.
+        /// <c>--jit=true|false</c> switches the CPU's JIT on or off; on a computer that cannot run
+        /// generated code it stays off (<see cref="RetroCore.CPU.Base.CpuBase.GeneratedCodeProblem"/>).
         /// </remarks>
         /// <exception cref="ArgumentException">
         /// An <c>rtc-base</c> value is neither <c>host</c> nor a UTC time from 1970 on, an
         /// <c>entropy</c> value is neither <c>host</c> nor a decimal number that fits 64 bits, or a
         /// <c>jit</c> value is neither <c>true</c> nor <c>false</c>.
-        /// </exception>
-        /// <exception cref="PlatformNotSupportedException">
-        /// <c>--jit=true</c> on a host where generated code cannot run (anything but x86-64 Windows or Linux).
         /// </exception>
         public virtual void ConfigureFromArgs(string[] args)
         {
