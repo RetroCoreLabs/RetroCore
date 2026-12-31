@@ -434,6 +434,7 @@ namespace RetroCore.Machines.C128.Tests
             Assert.That(StopOf(thread).HitBreakpointIds, Is.EqualTo(new[] { set.Id }));
             Assert.That(_c128.RunState, Is.EqualTo(MachineRunState.Paused), "the run ended at once");
             Assert.That(_c128.Cpu.StopMode, Is.EqualTo(StopMode.PAUSED), "the 8502 is held");
+            WholeMachineStopsCheck.StandsStill(_c128);
 
             _client.StepIn(thread);
             Assert.That(drive.CpuRegisters!.PC, Is.Not.EqualTo(loop));

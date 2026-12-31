@@ -535,5 +535,26 @@ namespace RetroCore.Machines.Sun4m.Tests
             Assert.Fail("no MMU scope");
             return null!;
         }
+
+        [TestCase("ss5")]
+        [TestCase("ss4")]
+        [TestCase("lx")]
+        [TestCase("classic")]
+        [TestCase("ss10")]
+        [TestCase("ss20")]
+        public void ABreakpoint_StopsTheWholeMachine(string model)
+        {
+            MachineBase machine = MachineWithCachesOn(model);
+            WholeMachineStopsCheck.Run(machine, machine.Cpu, AccessLoop.ForSparc(0x100, 0x800));
+        }
+
+        [TestCase("ss5")]
+        [TestCase("ss4")]
+        [TestCase("lx")]
+        [TestCase("classic")]
+        [TestCase("ss10")]
+        [TestCase("ss20")]
+        public void AfterABreakpoint_NothingIsLost(string model)
+            => WholeMachineStopsCheck.LosesNothing(() => MachineWithCachesOn(model), AccessLoop.ForSparc(0x100, 0x800));
     }
 }

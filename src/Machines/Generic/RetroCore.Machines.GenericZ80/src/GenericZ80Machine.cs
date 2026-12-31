@@ -109,6 +109,7 @@ namespace RetroCore.Machines.GenericZ80
                 return 0;
             }
 
+            if (IsHeldByDebugger(_cpu)) return 0;
             EnterRunning();
             long executed = 0;
             try

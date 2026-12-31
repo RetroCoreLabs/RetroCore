@@ -120,8 +120,11 @@ namespace RetroCore.Testing
         /// <summary>
         /// The program for the 8080, the 8085 and the Z80.
         /// </summary>
+        /// <param name="port">
+        /// A port it writes to as well, or null for none.
+        /// </param>
         /// <inheritdoc cref="For68000"/>
-        public static AccessLoop For8080(uint code, uint data, uint? chip = null, byte chipValue = 0)
+        public static AccessLoop For8080(uint code, uint data, uint? chip = null, byte chipValue = 0, ushort? port = null)
         {
             AccessLoop loop = new AccessLoop(code);
             loop._code.Add(0xF3);                                                                             // DI
@@ -130,6 +133,8 @@ namespace RetroCore.Testing
                     ? new byte[] { 0x3E, (byte)value, 0x32, (byte)address, (byte)(address >> 8) }             // MVI A,value ; STA address
                     : new byte[] { 0x21, (byte)value, (byte)(value >> 8), 0x22, (byte)address, (byte)(address >> 8) },      // LXI H,value ; SHLD address
                 (_, address, bytes, _) => new byte[] { (byte)(bytes == 1 ? 0x3A : 0x2A), (byte)address, (byte)(address >> 8) });    // LDA, LHLD
+            // MVI A,high ; OUT low : the Z80 puts A on the upper half of the address, the 8080 has 8 bits only.
+            if (port != null) loop._code.AddRange(new byte[] { 0x3E, (byte)(port.Value >> 8), 0xD3, (byte)port.Value });
             loop._code.AddRange(new byte[] { 0xC3, (byte)code, (byte)(code >> 8) });                          // JMP code
             return loop;
         }
@@ -155,13 +160,13 @@ namespace RetroCore.Testing
         /// The program for the 8086 family in real mode with CS and DS at 0: one and two bytes.
         /// </summary>
         /// <inheritdoc cref="For68000"/>
-        public static AccessLoop For8086(uint code, uint data, uint? chip = null, byte chipValue = 0) => ForX86(code, data, chip, chipValue, 2);
+        public static AccessLoop For8086(uint code, uint data, uint? chip = null, byte chipValue = 0, ushort? port = null) => ForX86(code, data, chip, chipValue, 2, port);
 
         /// <summary>
         /// The program for an 80386 or later in real mode with CS and DS at 0: one, two and four bytes.
         /// </summary>
         /// <inheritdoc cref="For68000"/>
-        public static AccessLoop For80386(uint code, uint data, uint? chip = null, byte chipValue = 0) => ForX86(code, data, chip, chipValue, 4);
+        public static AccessLoop For80386(uint code, uint data, uint? chip = null, byte chipValue = 0, ushort? port = null) => ForX86(code, data, chip, chipValue, 4, port);
 
         /// <summary>
         /// The program for RISC-V, 32 and 64 bits.
@@ -240,7 +245,7 @@ namespace RetroCore.Testing
             return loop;
         }
 
-        private static AccessLoop ForX86(uint code, uint data, uint? chip, byte chipValue, int widest)
+        private static AccessLoop ForX86(uint code, uint data, uint? chip, byte chipValue, int widest, ushort? port)
         {
             AccessLoop loop = new AccessLoop(code);
             loop._code.Add(0xFA);                                                                             // CLI
@@ -264,6 +269,8 @@ namespace RetroCore.Testing
                     byte[] load = { (byte)(address > 0xFFFF ? 0x26 : 0x66), (byte)(bytes == 1 ? 0xA0 : 0xA1), (byte)address, (byte)(address >> 8) };
                     return bytes == 4 || address > 0xFFFF ? load : load[1..];
                 });
+            // MOV DX,port ; OUT DX,AL
+            if (port != null) loop._code.AddRange(new byte[] { 0xBA, (byte)port.Value, (byte)(port.Value >> 8), 0xEE });
             uint back = 0u - (uint)loop._code.Count - 3;
             loop._code.AddRange(new byte[] { 0xE9, (byte)back, (byte)(back >> 8) });                          // JMP code
             return loop;

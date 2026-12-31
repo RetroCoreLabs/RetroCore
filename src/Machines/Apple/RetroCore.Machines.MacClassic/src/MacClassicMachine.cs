@@ -395,6 +395,9 @@ namespace RetroCore.Machines.MacClassic
         /// <summary>Instruction countdown to the next quadrature step.</summary>
         private int _mousePollCounter;
 
+        // The CPU stopped in front of the instruction this step was for; it is counted once.
+        private bool _mousePollCounted;
+
         /// <summary>
         /// Instructions between quadrature steps, straight from the legacy machine.
         /// </summary>
@@ -2663,7 +2666,7 @@ namespace RetroCore.Machines.MacClassic
             // Feed the mouse one quadrature transition every MousePollInterval
             // instructions. Legacy did exactly this from its own tick loop; the
             // rate matters, see StepMouseQuadrature.
-            if (_adbBus == null && --_mousePollCounter <= 0)
+            if (_adbBus == null && !_mousePollCounted && --_mousePollCounter <= 0)
             {
                 _mousePollCounter = MousePollInterval;
                 StepMouseQuadrature();
@@ -2692,6 +2695,7 @@ namespace RetroCore.Machines.MacClassic
             // A-line traps for every Toolbox/OS call, so raw
             // ExecuteOne would derail on the first one.
             int cycles = _cpu.ExecuteOneSafe();
+            _mousePollCounted = cycles == 0;
 
             // Propagate the host call's computed D0 back to the CPU
             // (patched-ROM path only). The pending flag ensures we only touch

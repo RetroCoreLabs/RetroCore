@@ -239,6 +239,15 @@ namespace RetroCore.Machines.AppleII
             return null;
         }
 
+        private bool IsACardHeld()
+        {
+            for (int i = 0; i < _cardProcessors.Length; i++)
+            {
+                if (IsHeldByDebugger(_cardProcessors[i].Cpu)) return true;
+            }
+            return false;
+        }
+
         private DiskIICard? _diskII;
 
         // The Disk II's name for the storage manager, which holds the files of its disks, and for the user.
@@ -1205,6 +1214,7 @@ namespace RetroCore.Machines.AppleII
                 return 0;
             }
 
+            if (IsHeldByDebugger(_cpu) || IsACardHeld()) return 0;
             EnterRunning();
             long executed = 0;
             try

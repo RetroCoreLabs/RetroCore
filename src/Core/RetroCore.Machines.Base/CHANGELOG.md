@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Fixed
+- `Run` on a machine that a debugger holds runs nothing and returns 0. Before, each call after a data or register breakpoint
+  ran one more instruction, and the chips with it. A machine with a loop of its own asks `IsHeldByDebugger` first.
+
 ### Added
 - A run starts with `CpuBase.PrepareToRun`, which checks the options of the CPU. A machine whose CPU was asked for accurate
   timing and got no clock gives an error, not a machine that runs wrong.

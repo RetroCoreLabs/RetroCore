@@ -6,6 +6,7 @@
 //
 
 using NUnit.Framework;
+using RetroCore.Machines.Base;
 using RetroCore.Testing;
 
 namespace RetroCore.Machines.BBCMicro.Tests
@@ -38,6 +39,24 @@ namespace RetroCore.Machines.BBCMicro.Tests
             for (int i = 0; i < Code.Length; i++) machine.Bus.WriteMemory((uint)(Program + i), Code[i]);
             machine.MOS6502.Registers.PC = Program;
             BreakpointCheck.StopsStepsAndGoesOn(machine, Program + 3, Program + 4, () => machine.MOS6502.Registers.A);
+        }
+
+        [Test]
+        public void ABreakpoint_StopsTheWholeMachine()
+        {
+            MachineBase machine = Ready();
+            WholeMachineStopsCheck.Run(machine, machine.Cpu, AccessLoop.For6502(Program, Program + 0x100, 0xFE62, 0x00));
+        }
+
+        [Test]
+        public void AfterABreakpoint_NothingIsLost()
+            => WholeMachineStopsCheck.LosesNothing(() => Ready(), AccessLoop.For6502(Program, Program + 0x100, 0xFE62, 0x00));
+
+        private static BBCMicroMachine Ready()
+        {
+            BBCMicroMachine machine = new BBCMicroMachine();
+            machine.Run(1);    // the reset
+            return machine;
         }
     }
 }

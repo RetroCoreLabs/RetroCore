@@ -228,6 +228,15 @@ namespace RetroCore.Machines.AppleII.Tests
             }
         }
 
+        /// <summary>A stop of the card's Z80 holds everything in the Apple, whatever break point it was.</summary>
+        [Test]
+        public void ABreakpointOfTheZ80_StopsTheWholeMachine()
+        {
+            AppleIIPlusMachine machine = PlugIn(out SoftCard card);
+            machine.Bus.WriteMemory(Switch6502, 0);
+            WholeMachineStopsCheck.Run(machine, card.Z80, AccessLoop.For8080(ProgramZ80, 0x1000), address => address + 0x1000);
+        }
+
         /// <summary>
         /// A physical address is one on the bus of the Apple, whichever processor uses it: a breakpoint there stops the
         /// machine for the debugger of either one.
@@ -357,7 +366,8 @@ namespace RetroCore.Machines.AppleII.Tests
             CpuBase other = z80Runs ? machine.Cpu : card.Z80;
             other.EnterStopMode(StopMode.PAUSED, "user pause");
             Assert.That(machine.IsCpuAtDebugStop, Is.True);
-            Assert.That(machine.Run(100), Is.LessThanOrEqualTo(1));
+            Assert.That(machine.Run(100), Is.Zero);
+            WholeMachineStopsCheck.StandsStill(machine);
             Assert.That(machine.RunState, Is.EqualTo(MachineRunState.Paused));
             other.ClearStopMode();
             Assert.That(machine.Run(100), Is.EqualTo(100));

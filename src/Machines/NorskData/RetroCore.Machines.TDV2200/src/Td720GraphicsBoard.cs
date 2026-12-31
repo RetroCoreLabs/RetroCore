@@ -153,11 +153,14 @@ namespace RetroCore.Machines.TDV2200
         /// <param name="cycles">
         /// Z80 cycles to add to the board's credit.
         /// </param>
-        public void RunFor(long cycles)
+        /// <param name="terminalStops">
+        /// True when the debugger holds the terminal's own processor.
+        /// </param>
+        public void RunFor(long cycles, bool terminalStops)
         {
-            // A processor the debugger has stopped stands still: it earns no time either, or it would
-            // catch up afterwards.
-            if ((_cpu.StopMode & StopMode.PAUSED) != 0) return;
+            // A processor the debugger has stopped alone earns no time: it would catch up afterwards. When the whole
+            // terminal stops, this is the end of the instruction it stopped in, and the board runs it afterwards.
+            if ((_cpu.StopMode & StopMode.PAUSED) != 0 && !terminalStops) return;
             _cycleCredit += cycles;
             while (_cycleCredit > 0 && (_cpu.StopMode & StopMode.PAUSED) == 0)
             {

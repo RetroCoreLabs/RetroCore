@@ -6,6 +6,7 @@
 //
 
 using NUnit.Framework;
+using RetroCore.Machines.Base;
 using RetroCore.Testing;
 
 namespace RetroCore.Machines.ZXSpectrum.Tests
@@ -32,6 +33,22 @@ namespace RetroCore.Machines.ZXSpectrum.Tests
             LogicalDataBreakpointCheck.StopsAtTheProgramsAddress(machine, machine.Cpu, LogicalAccessProgram.For8080(Program, Program + 0x100));
             DataBreakpointFormsCheck.Run(machine, machine.Cpu, AccessLoop.For8080(Program, Program + 0x100));
         }
+
+        [Test]
+        public void WhileItWaits_TheChipsGoOn() => WholeMachineStopsCheck.WaitingIsNotHeld(new ZXSpectrumMachine("48k"), Program, 0xF3, 0x76);
+
+        [TestCase("48k")]
+        [TestCase("128k")]
+        public void ABreakpoint_StopsTheWholeMachine(string model)
+        {
+            MachineBase machine = new ZXSpectrumMachine(model);
+            WholeMachineStopsCheck.Run(machine, machine.Cpu, AccessLoop.For8080(Program, Program + 0x100, port: 0xFE), null, "io:0xFE");
+        }
+
+        [TestCase("48k")]
+        [TestCase("128k")]
+        public void AfterABreakpoint_NothingIsLost(string model)
+            => WholeMachineStopsCheck.LosesNothing(() => new ZXSpectrumMachine(model), AccessLoop.For8080(Program, Program + 0x100, port: 0xFE), null, "io:0xFE");
 
         private static void Check(ZXSpectrumMachine machine)
         {
