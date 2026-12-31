@@ -17,8 +17,8 @@ namespace RetroCore.Chips.Commodore.Agnus
     /// one memory slot.
     /// </summary>
     /// <remarks>
-    /// Not built: the registers that change the length of a line or a picture (BEAMCON0 and the ones that
-    /// go with it) and the line doubling bits of FMODE. Source: AA chip set specification.
+    /// A program can set the length of a line and of a picture and switch between PAL and NTSC counts (see
+    /// <see cref="AmigaBeam"/>). Source: AA chip set specification.
     /// </remarks>
     [Chip(3546895,
         Name = "Alice 8374",

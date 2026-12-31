@@ -63,6 +63,9 @@ namespace RetroCore.Chips.Commodore.Agnus
         private Pattern _pattern = s_patterns[0];
         private int _planes;
         private int _fetchMode;
+
+        // BSCAN2: a program shows each line of a picture on two lines of a fast monitor.
+        private bool _linesTwice;
         private int _bytes = 2;
 
         public BitplaneFetch(ChipMemory memory, RegisterWriter write, WideRegisterWriter? writeWide, AmigaBeam beam, AgnusModel model)
@@ -77,7 +80,7 @@ namespace RetroCore.Chips.Commodore.Agnus
         public void Reset()
         {
             _control = 0;
-            SetFetchMode(0);
+            SetFetchMode(0, linesTwice: false);
             _lineOpen = false;
             _fetching = false;
         }
@@ -121,9 +124,10 @@ namespace RetroCore.Chips.Commodore.Agnus
             }
         }
 
-        // FMODE bits 1 and 0: how many bits one slot fetches.
-        public void SetFetchMode(int mode)
+        // FMODE bits 1 and 0: how many bits one slot fetches. Bit 14: two lines for each line of the picture.
+        public void SetFetchMode(int mode, bool linesTwice)
         {
+            _linesTwice = linesTwice;
             _fetchMode = mode;
             _bytes = mode == 0 ? 2 : mode == 3 ? 8 : 4;
             ChoosePattern();
@@ -139,7 +143,7 @@ namespace RetroCore.Chips.Commodore.Agnus
         public bool Clock(bool dmaOn)
         {
             int count = _beam.Horizontal - FetchDelay;
-            if (count < 0) count += AmigaBeam.LineClocks;
+            if (count < 0) count += _beam.ClocksOfLineBefore;
 
             if (!_fetching)
             {
@@ -178,12 +182,12 @@ namespace RetroCore.Chips.Commodore.Agnus
         // (not in the Commodore manuals).
         private bool StartsAt(int count)
         {
-            return count == _start && ((count >= EarliestStart && count < LatestStop) || WithoutLimits) && _lineOpen && _beam.Line > AmigaBeam.LastBlankLine;
+            return count == _start && ((count >= EarliestStart && count < LatestStop) || WithoutLimits) && _lineOpen && !_beam.InBlank;
         }
 
-        // On the enhanced chips super high resolution switches the two fixed limits off (not in the Commodore
-        // manuals).
-        private bool WithoutLimits => _enhanced && (_control & 0x40) != 0;
+        // On the enhanced chips super high resolution switches the two fixed limits off, as programmed line
+        // lengths do (not in the Commodore manuals).
+        private bool WithoutLimits => (_enhanced && (_control & 0x40) != 0) || _beam.WithoutFetchLimits;
 
         // The resolution, the number of planes and the width of a fetch decide the order of the slots.
         private void ChoosePattern()
@@ -206,7 +210,7 @@ namespace RetroCore.Chips.Commodore.Agnus
         private void Fetch(int plane, bool addModulo)
         {
             uint pointer = _pointers[plane];
-            int modulo = !addModulo ? 0 : (plane & 1) == 0 ? _moduloOdd : _moduloEven;
+            int modulo = !addModulo ? 0 : UsesOddModulo(plane) ? _moduloOdd : _moduloEven;
             int offset = AmigaRegister.BPL1DAT + (plane << 1);
             if (_bytes == 2)
             {
@@ -218,6 +222,11 @@ namespace RetroCore.Chips.Commodore.Agnus
             _writeWide!(offset, _memory.ReadWide(pointer, _bytes, fullLong: _fetchMode != 2));
         }
 
+        // With each line shown twice all planes take the same modulo: that of the odd planes on the lines that are
+        // even or odd as the first line is, the other one between them. One of the two leads back to the start of
+        // the line (AA specification, FMODE).
+        private bool UsesOddModulo(int plane) => _linesTwice ? ((_beam.Line ^ _firstLine) & 1) == 0 : (plane & 1) == 0;
+
         // The ninth bit is the opposite of the eighth.
         private void SetEndLine(int low) => _endLine = (low & 0xFF) | ((low & 0x80) == 0 ? 0x100 : 0);
 
@@ -228,7 +237,7 @@ namespace RetroCore.Chips.Commodore.Agnus
         {
             int line = _beam.Line;
             if (line == _firstLine) _lineOpen = true;
-            if (line == _endLine || line == _beam.LastLine) _lineOpen = false;
+            if (line == _endLine || (line == _beam.LastLine && !_beam.WithoutLineLimit)) _lineOpen = false;
         }
 
         // The slots of one unit.

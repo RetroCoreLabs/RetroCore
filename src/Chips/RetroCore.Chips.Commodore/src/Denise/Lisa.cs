@@ -19,8 +19,8 @@ namespace RetroCore.Chips.Commodore.Denise
     /// and sprites of 16, 32 or 64 dots.
     /// </summary>
     /// <remarks>
-    /// One <see cref="Tick"/> is one colour clock, drawn as four dots of 70 ns. Two dots of 35 ns are shown as
-    /// one of their mean colour. Not built: BYPASS, the genlock bits and the bits that double the lines.
+    /// One <see cref="Tick"/> is one colour clock, drawn as four dots of 70 ns, or as eight of 35 ns on a line
+    /// in super high resolution. A picture with such a line is twice as wide. Not built: BYPASS, the genlock bits and the bits that double the lines.
     /// Sources: AA chip set specification; Amiga Hardware Reference Manual, chapters 3, 4 and 7.
     /// </remarks>
     [Chip(3546895,
@@ -29,7 +29,7 @@ namespace RetroCore.Chips.Commodore.Denise
         Manufacturer = "Commodore",
         PartNumber = "391227",
         Year = 1992)]
-    public sealed class Lisa : DeniseBase
+    public sealed partial class Lisa : DeniseBase
     {
         private const int Planes = 8;
         private const int ColorCount = 256;
@@ -43,6 +43,8 @@ namespace RetroCore.Chips.Commodore.Denise
         private const int HighResolution = 0x8000;
         private const int SuperHighResolution = 0x0040;
         private const int BorderBitsOn = 0x0001;
+        private const int BlankFromRegisters = 0x0001;
+        private const int SpriteLinesTwice = 0x8000;
         private const uint Black = 0xFF000000;
 
         // A drawn dot: colour number in bits 0 to 7, that of the second 35 ns dot in bits 8 to 15, sprite dots
@@ -167,6 +169,10 @@ namespace RetroCore.Chips.Commodore.Denise
             // The colour registers hold no known value after power-on; black is as good as any.
             Array.Fill(_palette, Black);
             _heldColor = Black;
+            _rowIsWide = false;
+            _blankStart = 0;
+            _blankStop = 0;
+            PictureChanged();
             ControlChanged();
         }
 
@@ -323,7 +329,8 @@ namespace RetroCore.Chips.Commodore.Denise
 
         private protected override bool IsOwnRegister(int offset)
         {
-            return offset is AmigaRegister.BPLCON3 or AmigaRegister.BPLCON4 or AmigaRegister.CLXCON2 or AmigaRegister.DIWHIGH or AmigaRegister.FMODE;
+            return offset is AmigaRegister.BPLCON3 or AmigaRegister.BPLCON4 or AmigaRegister.CLXCON2 or AmigaRegister.DIWHIGH or AmigaRegister.FMODE
+                or AmigaRegister.HBSTRT or AmigaRegister.HBSTOP;
         }
 
         private protected override void WriteControl(int offset, ushort value)
@@ -335,7 +342,12 @@ namespace RetroCore.Chips.Commodore.Denise
                 case AmigaRegister.BPLCON2: _control2 = value; break;
                 case AmigaRegister.BPLCON3: _control3 = value; break;
                 case AmigaRegister.BPLCON4: _control4 = value; break;
-                case AmigaRegister.FMODE: _fetchMode = value; break;
+                case AmigaRegister.FMODE:
+                    _fetchMode = value;
+                    CompareHighestStartBit((value & SpriteLinesTwice) == 0);
+                    break;
+                case AmigaRegister.HBSTRT: _blankStart = value & 0xFF; return;
+                case AmigaRegister.HBSTOP: _blankStop = value & 0xFF; return;
                 case AmigaRegister.CLXCON2:
                     // Planes 8 and 7: bits 7 and 6 say which count, bits 1 and 0 which value they must have.
                     _collisionPlanes = (_collisionPlanes & 0x3F) | (value & 0xC0);
@@ -374,6 +386,7 @@ namespace RetroCore.Chips.Commodore.Denise
                 _odd.Place = (_odd.Place >> _dotShift) << shift;
                 _even.Place = (_even.Place >> _dotShift) << shift;
                 _dotShift = shift;
+                if (shift == 0) WidenRow();
             }
             int width = _fetchMode & 3;
             _wordDots = width == 0 ? 16 : width == 3 ? 64 : 32;
@@ -557,13 +570,13 @@ namespace RetroCore.Chips.Commodore.Denise
             int sprites = (int)((made >> 16) & 0xFFFF);
             if ((made & WindowDot) == 0)
             {
-                _drawing[target] = BorderColor(sprites);
+                uint border = BorderColor(sprites);
+                PutDot(target, border, border);
                 return;
             }
             int first = (int)(made & 0xFF);
             uint color = ColorOf(first, sprites);
-            if (_dotShift == 0) color = Mean(color, ColorOf((int)((made >> 8) & 0xFF), sprites));
-            _drawing[target] = color;
+            PutDot(target, color, _dotShift == 0 ? ColorOf((int)((made >> 8) & 0xFF), sprites) : color);
         }
 
         // BRDSPRT shows sprites in the border, BRDRBLNK makes it black. Both only with ECSENA of BPLCON0.
@@ -573,8 +586,6 @@ namespace RetroCore.Chips.Commodore.Denise
             if (sprites != 0 && (_control3 & SpritesInBorder) != 0) return _palette[SpriteColor(FrontSprite(4, sprites))];
             return (_control3 & BlackBorder) != 0 ? Black : _palette[0];
         }
-
-        private static uint Mean(uint one, uint two) => (one & two) + (((one ^ two) & 0xFEFEFEFE) >> 1);
 
         // The colour kept for hold-and-modify is that of the planes, also under a sprite.
         private uint ColorOf(int number, int sprites)
