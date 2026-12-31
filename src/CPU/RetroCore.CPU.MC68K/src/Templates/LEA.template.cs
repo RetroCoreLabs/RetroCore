@@ -31,7 +31,6 @@
             uint ea = EAExecute.GetEffectiveAddress(ref cpu, mode, srcReg, OperationSize.Long);
             RegisterAccess.WriteA(ref cpu, dstReg, ea);
 
-#if CYCLE_ACCURATE
             // Cycle count varies by EA mode
             switch (mode)
             {
@@ -71,5 +70,4 @@
                     cpu.Cycles += 4;
                     break;
             }
-#endif
         }

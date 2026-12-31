@@ -18,9 +18,7 @@ namespace RetroCore.CPU.MC68K
         internal static uint ReadEA(ref CpuState cpu, AddressingMode mode, int reg, OperationSize size)
         {
             // Add EA access cycle cost (M68K manual Table 8-4)
-#if CYCLE_ACCURATE
             EACycles.Add(ref cpu, mode, reg, size);
-#endif
 
             switch (mode)
             {
@@ -147,9 +145,7 @@ namespace RetroCore.CPU.MC68K
         internal static uint ReadEAWithAddress(ref CpuState cpu, AddressingMode mode, int reg, OperationSize size, out uint address)
         {
             // Add EA access cycle cost (M68K manual Table 8-4)
-#if CYCLE_ACCURATE
             EACycles.Add(ref cpu, mode, reg, size);
-#endif
 
             if (mode == AddressingMode.DataRegDirect)
             {

@@ -740,22 +740,12 @@ namespace RetroCore.CPU.MC68K.Tests
         {
             // Every instruction must consume at least some cycles
             int cycles = Execute(0x4E71); // NOP
-#if CYCLE_ACCURATE
             Assert.That(cycles, Is.GreaterThanOrEqualTo(4),
                 "NOP must consume at least 4 cycles");
-#else
-            Assert.That(cycles, Is.GreaterThan(0),
-                "NOP must return non-zero in fast mode");
-#endif
 
             cycles = Execute(0x7042); // MOVEQ #0x42, D0
-#if CYCLE_ACCURATE
             Assert.That(cycles, Is.GreaterThanOrEqualTo(4),
                 "MOVEQ must consume at least 4 cycles");
-#else
-            Assert.That(cycles, Is.GreaterThan(0),
-                "MOVEQ must return non-zero in fast mode");
-#endif
         }
 
         [Test]
@@ -1420,11 +1410,7 @@ namespace RetroCore.CPU.MC68K.Tests
             _cpu.State.D0 = 1;
             _cpu.State.D1 = 2;
             int cycles = Execute(0xD001); // ADD.B D1, D0
-#if CYCLE_ACCURATE
             Assert.That(cycles, Is.GreaterThanOrEqualTo(4), "ADD.B must consume cycles");
-#else
-            Assert.That(cycles, Is.GreaterThan(0), "ADD.B must return non-zero in fast mode");
-#endif
         }
 
         [Test]

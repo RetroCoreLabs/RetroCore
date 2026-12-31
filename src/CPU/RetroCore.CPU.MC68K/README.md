@@ -46,11 +46,8 @@ exact.AttachAccessClock(clock);      // without it the first run is an error
 - 65,536-entry flat dispatch table built once from `[Opcode]` metadata.
 - Musashi-style individual flag fields for branch-free CCR / SR
   reconstruction.
-- Two NuGet variants from the same source:
-  - `RetroCore.CPU.MC68K` — cycle-accurate (`#if
-    CYCLE_ACCURATE`).
-  - `RetroCore.CPU.MC68K.Fast` — throughput-optimised, no
-    cycle accounting.
+- `ExecuteOne` returns the clocks of the instruction: those of the 68000, or those of the 68030 with
+  `CountsMc68030Clocks`.
 
 ## Building
 

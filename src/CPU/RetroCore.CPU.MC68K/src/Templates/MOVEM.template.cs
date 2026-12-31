@@ -62,10 +62,8 @@
             }
             RegisterAccess.WriteA(ref cpu, reg, ea);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 8 + count * 4;
             cpu.InstructionDetail = (uint)count;
-#endif
         }
 
         // Word, register-to-memory (normal addressing modes)
@@ -90,12 +88,10 @@
                 }
             }
 
-#if CYCLE_ACCURATE
             // EA address calculation overhead: displacement/index/absolute add extra cycles
             int eaOverhead = EACycles.GetCycles(mode, reg, OperationSize.Word) - 4;
             cpu.Cycles += 8 + eaOverhead + count * 4;
             cpu.InstructionDetail = (uint)count;
-#endif
         }
 
         // Long, pre-decrement (reversed register order)
@@ -119,10 +115,8 @@
             }
             RegisterAccess.WriteA(ref cpu, reg, ea);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 8 + count * 8;
             cpu.InstructionDetail = (uint)count;
-#endif
         }
 
         // Long, register-to-memory (normal addressing modes)
@@ -147,12 +141,10 @@
                 }
             }
 
-#if CYCLE_ACCURATE
             // EA address calculation overhead (same as word — address calc is size-independent)
             int eaOverhead = EACycles.GetCycles(mode, reg, OperationSize.Word) - 4;
             cpu.Cycles += 8 + eaOverhead + count * 8;
             cpu.InstructionDetail = (uint)count;
-#endif
         }
 
         // ===== Memory-to-Register (direction=1) =====
@@ -171,9 +163,7 @@
                 if ((regList & (1 << i)) != 0)
                 {
                     uint val = FlagHelpers.SignExtend16(MemoryAccess.ReadWord(ref cpu, ea));
-#if CYCLE_ACCURATE
                     MemoryAccess.WorkAfterReadOfMany(ref cpu);
-#endif
                     WriteRegDA(ref cpu, i, val);
                     ea += 2;
                     count++;
@@ -181,10 +171,8 @@
             }
             RegisterAccess.WriteA(ref cpu, reg, ea);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 12 + count * 4;
             cpu.InstructionDetail = (uint)count;
-#endif
         }
 
         // Word, memory-to-register (normal addressing modes)
@@ -203,21 +191,17 @@
                 if ((regList & (1 << i)) != 0)
                 {
                     uint val = FlagHelpers.SignExtend16(MemoryAccess.ReadWord(ref cpu, ea));
-#if CYCLE_ACCURATE
                     MemoryAccess.WorkAfterReadOfMany(ref cpu);
-#endif
                     WriteRegDA(ref cpu, i, val);
                     ea += 2;
                     count++;
                 }
             }
 
-#if CYCLE_ACCURATE
             // EA address calculation overhead: displacement/index/absolute add extra cycles
             int eaOverhead = EACycles.GetCycles(mode, reg, OperationSize.Word) - 4;
             cpu.Cycles += 12 + eaOverhead + count * 4;
             cpu.InstructionDetail = (uint)count;
-#endif
         }
 
         // Long, post-increment
@@ -234,9 +218,7 @@
                 if ((regList & (1 << i)) != 0)
                 {
                     uint val = MemoryAccess.ReadLong(ref cpu, ea);
-#if CYCLE_ACCURATE
                     MemoryAccess.WorkAfterReadOfMany(ref cpu);
-#endif
                     WriteRegDA(ref cpu, i, val);
                     ea += 4;
                     count++;
@@ -244,10 +226,8 @@
             }
             RegisterAccess.WriteA(ref cpu, reg, ea);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 12 + count * 8;
             cpu.InstructionDetail = (uint)count;
-#endif
         }
 
         // Long, memory-to-register (normal addressing modes)
@@ -266,21 +246,17 @@
                 if ((regList & (1 << i)) != 0)
                 {
                     uint val = MemoryAccess.ReadLong(ref cpu, ea);
-#if CYCLE_ACCURATE
                     MemoryAccess.WorkAfterReadOfMany(ref cpu);
-#endif
                     WriteRegDA(ref cpu, i, val);
                     ea += 4;
                     count++;
                 }
             }
 
-#if CYCLE_ACCURATE
             // EA address calculation overhead (same as word — address calc is size-independent)
             int eaOverhead = EACycles.GetCycles(mode, reg, OperationSize.Word) - 4;
             cpu.Cycles += 12 + eaOverhead + count * 8;
             cpu.InstructionDetail = (uint)count;
-#endif
         }
 
         // ===== Helper: read/write register by DA index (0-7=D0-D7, 8-15=A0-A7) =====

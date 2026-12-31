@@ -31,7 +31,5 @@
             // The adapter checks ResetPending after ExecuteOneSafe() and fires its
             // OnReset event (e.g., Sun2 disables interrupts, Mac resets VIA).
             cpu.ResetPending = 1;
-#if CYCLE_ACCURATE
             cpu.Cycles += 132;
-#endif
         }

@@ -32,9 +32,7 @@
                 uint result = NbcdCore(ref cpu, dst, xVal);
 
                 RegisterAccess.WriteD(ref cpu, eaReg, result, OperationSize.Byte);
-#if CYCLE_ACCURATE
                 cpu.Cycles += 6;
-#endif
             }
             else
             {
@@ -44,9 +42,7 @@
                 uint result = NbcdCore(ref cpu, dst, xVal);
 
                 EAExecute.WriteToAddr(ref cpu, addr, result, OperationSize.Byte);
-#if CYCLE_ACCURATE
                 cpu.Cycles += 8;
-#endif
             }
         }
 

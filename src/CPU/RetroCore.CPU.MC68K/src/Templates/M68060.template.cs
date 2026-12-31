@@ -51,9 +51,7 @@
 
             cpu.HaltedFlag = 1;
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 4;
-#endif
         }
 
         /// <summary>
@@ -66,9 +64,7 @@
         internal static void OpPULSE(ref CpuState cpu, ushort opcode)
         {
             // No-op: PULSE asserts an external pin for hardware debuggers.
-#if CYCLE_ACCURATE
             cpu.Cycles += 1;
-#endif
         }
 
         /// <summary>
@@ -102,9 +98,7 @@
             // Enter stopped state (same as STOP)
             cpu.StopFlag = 1;
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 4;
-#endif
         }
 
         /// <summary>
@@ -127,9 +121,7 @@
             // Without full MMU: identity mapping (An unchanged)
             // With MMU: would perform page table walk and replace An with physical address
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 4;
-#endif
         }
 
         /// <summary>
@@ -149,7 +141,5 @@
             // int aReg = opcode & 7;
             // Without full MMU: identity mapping (An unchanged)
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 4;
-#endif
         }

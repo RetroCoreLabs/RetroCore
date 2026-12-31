@@ -34,9 +34,7 @@
 
             FlagHelpers.SetFlagsCmp(ref cpu, src, dst, res, size);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += (size == OperationSize.Long) ? 6 : 4;
-#endif
         }
 
         /// <summary>
@@ -73,9 +71,7 @@
             // CMPA always compares as 32-bit
             FlagHelpers.SetFlagsCmp(ref cpu, src, dst, res, OperationSize.Long);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 6;
-#endif
         }
 
         /// <summary>
@@ -106,12 +102,10 @@
             FlagHelpers.SetFlagsCmp(ref cpu, src, dst, res, size);
 
             // CMPI.L: Dn=14, memory=12 (memory base is 2 less for long)
-#if CYCLE_ACCURATE
             if (size == OperationSize.Long)
                 cpu.Cycles += (eaMode == AddressingMode.DataRegDirect) ? 14 : 12;
             else
                 cpu.Cycles += 8;
-#endif
         }
 
         /// <summary>
@@ -144,7 +138,5 @@
             uint res = dst - src;
             FlagHelpers.SetFlagsCmp(ref cpu, src, dst, res, size);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += (size == OperationSize.Long) ? 20 : 12;
-#endif
         }

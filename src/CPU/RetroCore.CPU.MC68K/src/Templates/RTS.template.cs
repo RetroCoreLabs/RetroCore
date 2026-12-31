@@ -18,9 +18,7 @@
             cpu.FlowChangeFlag = 1;
             cpu.PC = PopLong(ref cpu) ;
             cpu.Owner?.CallStack?.OnReturn(cpu.PC);
-#if CYCLE_ACCURATE
             cpu.Cycles += 16;
-#endif
         }
 
         /// <summary>
@@ -117,9 +115,7 @@
             // call-stack tracker as a return to the interrupted PC.
             cpu.Owner?.CallStack?.OnReturn(cpu.PC);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 20;
-#endif
         }
 
         /// <summary>
@@ -142,7 +138,5 @@
             cpu.PC = PopLong(ref cpu) ;
             cpu.Owner?.CallStack?.OnReturn(cpu.PC);
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 20;
-#endif
         }

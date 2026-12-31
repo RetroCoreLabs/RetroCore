@@ -125,8 +125,6 @@
                 }
             }
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 4;
             EACycles.Add(ref cpu, mode, eaReg, size);
-#endif
         }

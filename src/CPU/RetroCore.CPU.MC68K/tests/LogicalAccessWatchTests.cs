@@ -193,7 +193,6 @@ namespace RetroCore.CPU.MC68K.Tests
         [Test]
         public void TheAccessClock_IsToldTheSame()
         {
-            if (!MC68KCpu.CountsCycles) Assert.Ignore("Needs the build that counts cycles (-p:FastMode=false).");
             List<(int, uint, bool)> without = Clocks(null);
             List<(int, uint, bool)> with = Clocks(Note);
 

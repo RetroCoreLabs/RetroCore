@@ -21,7 +21,7 @@ This page describes both template systems and what we changed.
 | Allowed addressing modes | A column in the table (`A+-DXWLdxI`) | `SourceEA` and `DestEA` on the attribute |
 | CPU model | Checked inside the handler | Checked while the table is built: one table per CPU object |
 | Jump table | 65,536 function pointers, filled at start-up from a generated list | 65,536 function pointers, filled when the first CPU of a model is made, by reading the attributes |
-| Cycles | A table per CPU type, indexed by opcode | Added by the handler, compiled in with `CYCLE_ACCURATE` |
+| Cycles | A table per CPU type, indexed by opcode | Added by the handler |
 | CPU state | One global, `m68ki_cpu` | A `CpuState` struct passed by `ref`; any number of CPUs at once |
 
 The Musashi numbers are from commit `313ebf1`, by running its `m68kmake`.
@@ -263,10 +263,8 @@ Musashi's macros (`NFLAG_8`, `VFLAG_ADD_16`, `CFLAG_SUB_32` and the rest) are sm
 ### 6. Cycles
 
 Musashi's generator works out the cycles for each generated function and puts them in a table for each
-CPU type. Here the handler adds its own cycles and `EACycles` adds the cost of the addressing mode,
-inside `#if CYCLE_ACCURATE`. The normal build has this on. A build with `-p:FastMode=true` leaves the
-code out, and every instruction then counts as 1. `BaseCycles` on the attribute describes the
-instruction; it is not what the CPU counts.
+CPU type. Here the handler adds its own cycles and `EACycles` adds the cost of the addressing mode.
+`BaseCycles` on the attribute describes the instruction; it is not what the CPU counts.
 
 ## Why the design differs
 
@@ -297,7 +295,7 @@ Edit the template, never these files: the next build writes them again.
    `(ref CpuState cpu, ushort opcode)`.
 3. Add one `[Opcode]` for each pattern. Set `Cpu` to the first model that has the instruction, and
    `SourceEA` to the addressing modes it allows.
-4. Put cycle counting inside `#if CYCLE_ACCURATE`.
+4. Add the cycles to `cpu.Cycles`.
 5. Build, and run the tests. `OpcodeMapValidationTests` compares the whole 68000 table with the
    official opcode map.
 

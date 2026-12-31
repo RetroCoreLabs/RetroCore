@@ -133,7 +133,6 @@ namespace RetroCore.CPU.MC68K.Tests.SingleStep
 
             // Skip prefetch comparison (implementation-specific)
 
-#if CYCLE_ACCURATE
             if (!CompareCycles(expectedCycles, actualCycles, out string cycleDiff))
             {
                 if (IgnoreCycleMismatches)
@@ -146,7 +145,6 @@ namespace RetroCore.CPU.MC68K.Tests.SingleStep
                     errors.AppendLine("  " + cycleDiff);
                 }
             }
-#endif
 
             if (!CompareMemory(expected, actual, initialState.ssp, actual.ssp, out string memDiff))
             {

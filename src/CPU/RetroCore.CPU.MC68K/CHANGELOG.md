@@ -2,6 +2,11 @@
 
 All notable changes to `RetroCore.CPU.MC68K`.
 
+## Unreleased — one build, and it counts clocks
+
+- `FastMode`, the package `RetroCore.CPU.MC68K.Fast` and `MC68KCpu.CountsCycles` are gone. Every instruction returns its
+  clocks, and a normal test run includes all tests of the clocks.
+
 ## Unreleased — options in the constructor
 
 - The constructor takes `CpuOptions` as its last parameter, as every CPU does. The timings are `Normal` and, up to the

@@ -47,7 +47,5 @@
                 RegisterAccess.WriteA(ref cpu, 7, sp + 4);
             }
 
-#if CYCLE_ACCURATE
             cpu.Cycles += 12;
-#endif
         }

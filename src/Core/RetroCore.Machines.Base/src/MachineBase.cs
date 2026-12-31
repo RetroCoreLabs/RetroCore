@@ -595,16 +595,14 @@ namespace RetroCore.Machines.Base
         /// </value>
         /// <remarks>
         /// <para><b>What this is for</b></para>
-        /// Some CPU cores report one tick per INSTRUCTION rather than a cycle count — the 68K
-        /// family does, because counting cycles is compiled out of its fast build. A host that
+        /// Some CPU cores report one tick per INSTRUCTION rather than a cycle count. A host that
         /// wants to show how fast a machine is running then has instructions per second and a
         /// clock in hertz, which are not the same unit. This is the conversion between them, and
         /// the machine is the only thing that knows it.
         ///
         /// <para>Multiply retired instructions per real second by this to get an effective clock
-        /// in hertz, comparable with <see cref="CpuClockHz"/>. Without it a 68K machine can only
-        /// report a clock of zero, which is how every Macintosh, Atari ST and Sun-3 came to
-        /// display no speed at all while running perfectly well.</para>
+        /// in hertz, comparable with <see cref="CpuClockHz"/>. Without it a machine whose CPU counts
+        /// no cycles can only report a clock of zero.</para>
         ///
         /// <para>It is an AVERAGE over ordinary code, not a per-opcode measurement. A machine that
         /// already paces itself on an instruction count knows this figure implicitly and should

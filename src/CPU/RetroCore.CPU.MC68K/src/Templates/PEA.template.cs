@@ -33,7 +33,6 @@
             RegisterAccess.WriteA(ref cpu, 7, sp);
             MemoryAccess.WriteLong(ref cpu, sp, ea);
 
-#if CYCLE_ACCURATE
             // Cycle count varies by EA mode
             switch (mode)
             {
@@ -73,5 +72,4 @@
                     cpu.Cycles += 12;
                     break;
             }
-#endif
         }
