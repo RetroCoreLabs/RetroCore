@@ -157,6 +157,18 @@ machine.mount scsi disc.iso --unit 2 --type cdrom
 
 A tape is a `.tap` file, or a folder with one file for each file of the tape and a list of them named `index.tape`.
 
+**Commodore's own Unix.** Amiga Unix 2.1 (System V Release 4) installs from its two floppies and its tape:
+
+1. Kickstart 2.04 (`--rom=2.04`), an empty disk image at SCSI address 6 (450 MB holds everything on the tape), the tape at 4,
+   and the boot floppy in DF0.
+2. Put in the root floppy when it is asked for, choose the keyboard, and type `install`.
+3. Say how the disk is divided and what to install. "Everything on the tape" (297 MB) takes a little over two hours of the
+   Amiga's own time, the standard set (67 MB) less.
+4. When it says that the system is halted, take out the floppy and reset. The first start asks for a name, the time zone, the
+   date and passwords, and then shows the login.
+
+Stop it with `shutdown -y -g0 -i0` before the machine is switched off.
+
 ## Amiga 4000/030
 
 | Address | What |

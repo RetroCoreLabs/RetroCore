@@ -70,6 +70,7 @@ screen, sound, keyboard and joysticks. Some of what runs:
 
 | Machine | Runs |
 |---|---|
+| Amiga 3000 | Workbench 3.1, and Commodore's Amiga Unix 2.1, installed from its floppies and tape |
 | Amiga 4000/030 | Workbench 3.1, and Amiga Unix (System V Release 4) with its X desktop |
 | Commodore 128 | GEOS 128 and CP/M 3.0, besides its own BASIC and the C64 mode |
 | PC/AT 486 (CS4031 board) | PC-DOS, Windows 3.11, Windows 95, OS/2 Warp 3, Slackware Linux |
@@ -171,7 +172,7 @@ These are all the machines in the Machine Gallery and in the `machine.list` comm
 | Apple, 8-bit | Apple I, Apple II (original), Apple II, Apple II Plus, Apple II J-Plus (Japan), Apple IIe, Enhanced Apple IIe, Apple II clone |
 | Apple, Macintosh | Macintosh 128K, 512K, Plus, SE and IIci |
 | Atari | Atari ST and Mega ST |
-| Commodore | Commodore 64, Commodore 128, Commodore LCD, Amiga 500, Amiga 1200, Amiga 4000/030 |
+| Commodore | Commodore 64, Commodore 128, Commodore LCD, Amiga 500, Amiga 1200, Amiga 3000, Amiga 4000/030 |
 | Dragon Data | Dragon 32 and Dragon 64 |
 | IBM mainframe | System/360 and System/370 |
 | IBM PC and compatibles | PC/XT, PC/AT with an 80286, 80386 or 80486, and a 486 board with the CS4031 chipset and AMI BIOS |
