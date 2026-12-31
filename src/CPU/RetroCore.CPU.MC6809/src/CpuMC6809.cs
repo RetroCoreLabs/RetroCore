@@ -114,8 +114,10 @@ namespace RetroCore.CPU.MC6809
         /// type parameter, no <c>CpuContext</c>.
         /// </summary>
         /// <param name="systemBus">System bus the CPU reads memory and IO through. Must not be null.</param>
-        public CpuMC6809(ISystemBus systemBus)
-            : base(systemBus)
+        /// <param name="options">What is asked of the CPU, or null for <see cref="CpuOptions.Default"/>.</param>
+        /// <exception cref="NotSupportedException">The options ask for a way of counting clocks the CPU does not have.</exception>
+        public CpuMC6809(ISystemBus systemBus, CpuOptions? options = null)
+            : base(systemBus, CpuTimings.Normal, options)
         {
             _regs = new MC6809Registers();
             CpuRegisters = _regs;           // implicit upcast, not a cast operator

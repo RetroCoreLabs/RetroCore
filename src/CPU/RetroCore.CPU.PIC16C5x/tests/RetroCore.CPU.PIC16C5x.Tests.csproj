@@ -3,6 +3,7 @@
     <RootNamespace>RetroCore.CPU.PIC16C5x.Tests</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\..\..\eng\test-helpers\CpuOptionsCheck.cs" Link="Helpers\CpuOptionsCheck.cs" />
     <ProjectReference Include="..\src\RetroCore.CPU.PIC16C5x.csproj" />
     <!-- MutableSymbolProvider for the symbol-aware disassembly tests. -->
     <ProjectReference Include="..\..\..\Debugger\RetroCore.Debugger.Symbols\src\RetroCore.Debugger.Symbols.csproj" />

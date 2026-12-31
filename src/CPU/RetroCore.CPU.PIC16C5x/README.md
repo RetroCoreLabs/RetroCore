@@ -94,8 +94,16 @@ dotnet add package RetroCore.CPU.PIC16C5x
 ```csharp
 using RetroCore.CPU.PIC16C5x;
 
-// Usage examples to be added.
-// See the API reference (linked at the top) for the full type surface.
+using RetroCore.CPU.Base;
+
+Pic16C5xCpu cpu = new Pic16C5xCpu(bus, Pic16C5xVariant.Pic1654S);
+cpu.LoadProgram(rom);
+cpu.Reset();
+int cycles = cpu.ExecuteOne();
+
+// The options are the same for every CPU. This one has no JIT, so it runs without and says so.
+cpu.Use(new CpuOptions { Jit = CpuJit.On });
+Console.WriteLine(cpu.RunsAs.Why);
 ```
 
 ## License

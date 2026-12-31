@@ -17,8 +17,17 @@ dotnet add package RetroCore.CPU.Intel8080
 ```csharp
 using RetroCore.CPU.Intel8080;
 
-// Usage examples to be added.
-// See the API reference (linked at the top) for the full type surface.
+using RetroCore.CPU.Base;
+
+Cpu8080 cpu = new Cpu8080(bus);                              // an 8080
+Cpu8080 cpu85 = new Cpu8080(bus, Cpu8080.CpuType.CPU8085);
+
+cpu.Reset();
+int cycles = cpu.ExecuteOne();
+
+// The options are the same for every CPU. This one has no JIT, so it runs without and says so.
+cpu.Use(new CpuOptions { Jit = CpuJit.On });
+Console.WriteLine(cpu.RunsAs.Why);
 ```
 
 ## License

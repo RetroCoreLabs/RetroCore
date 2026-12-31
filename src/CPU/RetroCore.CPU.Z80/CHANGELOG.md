@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added
+
+- The constructor takes `CpuOptions` as its last parameter, as every CPU does. The CPU counts its clocks from a table (`Normal`) and
+  has no JIT.
+
 ### Stage 1 — scaffolding
 
 - Package scaffolded from `src\eng\_template`.

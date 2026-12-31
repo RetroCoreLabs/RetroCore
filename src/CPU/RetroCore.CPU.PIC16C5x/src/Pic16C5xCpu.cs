@@ -188,8 +188,14 @@ namespace RetroCore.CPU.PIC16C5x
         /// <param name="variant">
         /// Silicon variant. Defaults to the GI <see cref="Pic16C5xVariant.Pic1654S"/> (the ADB transceiver).
         /// </param>
-        public Pic16C5xCpu(ISystemBus systemBus, Pic16C5xVariant variant = Pic16C5xVariant.Pic1654S)
-            : base(systemBus)
+        /// <param name="options">
+        /// What is asked of the CPU, or null for <see cref="CpuOptions.Default"/>.
+        /// </param>
+        /// <exception cref="System.NotSupportedException">
+        /// The options ask for a way of counting clocks the CPU does not have.
+        /// </exception>
+        public Pic16C5xCpu(ISystemBus systemBus, Pic16C5xVariant variant = Pic16C5xVariant.Pic1654S, CpuOptions? options = null)
+            : base(systemBus, CpuTimings.Normal, options)
         {
             _profile = Pic16C5xVariantProfile.Resolve(variant);
             _regs = new Pic16C5xRegisters(_profile);

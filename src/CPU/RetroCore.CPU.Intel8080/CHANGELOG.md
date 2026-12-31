@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added
+
+- The constructor takes `CpuOptions` as its last parameter, as every CPU does. The CPU counts its clocks from a table (`Normal`) and
+  has no JIT.
+
 ### Fixed
 
 - An interrupt on INTR can be answered with a CALL and its address, as an 8259 does: `Set_INTR_Opcode(opcode, operand)`. A CALL ended in a null reference.

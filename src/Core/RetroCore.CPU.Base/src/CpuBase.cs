@@ -642,7 +642,7 @@ namespace RetroCore.CPU.Base
         /// </exception>
         protected unsafe CpuBase(ISystemBus bus, CpuTimings timings = CpuTimings.Fast, CpuOptions? options = null)
         {
-            _timings = timings;
+            Timings = timings;
             Options = options ?? CpuOptions.Default;
             CheckTiming(Options.Timing);
             Bus = bus;

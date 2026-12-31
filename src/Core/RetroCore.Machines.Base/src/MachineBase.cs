@@ -1310,8 +1310,12 @@ namespace RetroCore.Machines.Base
         /// mark the machine <see cref="MachineRunState.Running"/>. Fires
         /// <see cref="OnRunStateChanged"/> when this is a real state change.
         /// </summary>
+        /// <exception cref="InvalidOperationException">
+        /// The CPU was asked for accurate timing and has no clock (<see cref="CpuBase.PrepareToRun"/>).
+        /// </exception>
         protected void EnterRunning()
         {
+            Cpu.PrepareToRun();
             StopRequested = false;
             TransitionTo(MachineRunState.Running, null);
         }

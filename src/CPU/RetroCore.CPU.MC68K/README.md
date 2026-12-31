@@ -24,12 +24,17 @@ dotnet add package RetroCore.CPU.MC68K
 
 ```csharp
 using RetroCore.Abstractions.Bus;
+using RetroCore.CPU.Base;
 using RetroCore.CPU.MC68K;
 
 ISystemBus bus = /* canonical SystemBus from MachineBuilder */;
 MC68KCpu cpu = new MC68KCpu(bus, CpuLevel.M68000);
 cpu.Reset();
-cpu.ExecuteOne();
+int cycles = cpu.ExecuteOne();
+
+// A machine whose chips have to see each access in its own clock (68000 to 68030).
+MC68KCpu exact = new MC68KCpu(bus, CpuLevel.M68000, options: new CpuOptions { Timing = CpuTiming.Accurate });
+exact.AttachAccessClock(clock);      // without it the first run is an error
 ```
 
 ## Features

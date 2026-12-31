@@ -81,8 +81,10 @@ namespace RetroCore.CPU.Z80
         /// type parameter, no <c>CpuContext</c>. Matches PACKAGE-STANDARD.md §6.12.
         /// </summary>
         /// <param name="systemBus">System bus the CPU reads memory and IO through. Must not be null.</param>
-        public CpuZ80(ISystemBus systemBus)
-            : base(systemBus)
+        /// <param name="options">What is asked of the CPU, or null for <see cref="CpuOptions.Default"/>.</param>
+        /// <exception cref="NotSupportedException">The options ask for a way of counting clocks the CPU does not have.</exception>
+        public CpuZ80(ISystemBus systemBus, CpuOptions? options = null)
+            : base(systemBus, CpuTimings.Normal, options)
         {
             _regs = new Z80Registers();
             CpuRegisters = _regs;           // implicit upcast, not a cast operator

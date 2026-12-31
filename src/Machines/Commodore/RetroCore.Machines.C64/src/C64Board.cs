@@ -103,7 +103,8 @@ namespace RetroCore.Machines.C64
                     .Nmi(Cia2, RestoreKey, Cartridge.FreezeButton.Nmi)
                 .Build();
 
-            Cpu = new CpuMOS6502(Bus);
+            // The chips move at every clock of the CPU; the machine gives it the clock (AttachBusClock).
+            Cpu = new CpuMOS6502(Bus, CpuLevel6502.NMOS, new CpuOptions { Timing = CpuTiming.Accurate });
             Cpu.ClockSpeed = (float)PalClock;
             // The constant most programs that use ANE count on, as the notes of the ane program in the
             // C64 test collection work out from the programs themselves; not every C64 has it.

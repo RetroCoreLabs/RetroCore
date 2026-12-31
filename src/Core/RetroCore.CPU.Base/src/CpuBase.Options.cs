@@ -14,8 +14,6 @@ namespace RetroCore.CPU.Base
     // each instruction, so it costs ExecuteOne nothing.
     public abstract partial class CpuBase
     {
-        private readonly CpuTimings _timings;
-
         // The last Why that went to the log, so that it stands there once and not at every run.
         private string _loggedWhy = string.Empty;
 
@@ -43,6 +41,11 @@ namespace RetroCore.CPU.Base
         public virtual bool CanRunAhead => false;
 
         /// <summary>
+        /// Gets or sets the ways of counting clocks the CPU model has. Only a CPU whose model can be changed sets it.
+        /// </summary>
+        protected CpuTimings Timings { get; set; }
+
+        /// <summary>
         /// Gets whether the machine has given the CPU a clock to tell its clocks to at every bus access.
         /// </summary>
         protected virtual bool HasAccessClock => false;
@@ -63,7 +66,7 @@ namespace RetroCore.CPU.Base
             {
                 if (HasAccessClock) return CpuTiming.Accurate;
                 if (Options.Timing != CpuTiming.Automatic) return Options.Timing;
-                return (_timings & CpuTimings.Normal) != 0 ? CpuTiming.Normal : CpuTiming.Fast;
+                return (Timings & CpuTimings.Normal) != 0 ? CpuTiming.Normal : CpuTiming.Fast;
             }
         }
 
@@ -139,15 +142,15 @@ namespace RetroCore.CPU.Base
         {
             CpuTimings needed = timing switch
             {
-                CpuTiming.Automatic => _timings,
+                CpuTiming.Automatic => Timings,
                 CpuTiming.Accurate => CpuTimings.Accurate,
                 CpuTiming.Normal => CpuTimings.Normal,
                 CpuTiming.Fast => CpuTimings.Fast,
                 _ => CpuTimings.None,
             };
-            if ((_timings & needed) == 0)
+            if ((Timings & needed) == 0)
             {
-                throw new NotSupportedException(GetType().Name + " cannot count its clocks this way: " + timing + ". It can do: " + _timings + ".");
+                throw new NotSupportedException(GetType().Name + " cannot count its clocks this way: " + timing + ". It can do: " + Timings + ".");
             }
         }
     }

@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- The constructor takes `CpuOptions` as its last parameter, as every CPU does. The CPU has the timings `Normal` and
+  `Accurate`; `RunsAs.Timing` is `Accurate` as soon as a bus clock or an access clock is attached.
 - `CpuMOS6502.AttachAccessClock`: the CPU reports its clocks before each access to data and at the end of each
   instruction (`ICpuAccessClock`), so a machine reads a chip register in its own clock. For the 6502 and the 65C02.
 

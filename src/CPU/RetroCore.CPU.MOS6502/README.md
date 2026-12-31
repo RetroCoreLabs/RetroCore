@@ -45,8 +45,17 @@ dotnet add package RetroCore.CPU.MOS6502
 ```csharp
 using RetroCore.CPU.MOS6502;
 
-// Usage examples to be added.
-// See the API reference (linked at the top) for the full type surface.
+using RetroCore.CPU.Base;
+
+CpuMOS6502 cpu = new CpuMOS6502(bus);                                 // an NMOS 6502
+CpuMOS6502 cmos = new CpuMOS6502(bus, CpuLevel6502.CMOS_65C02);
+
+// A machine whose chips have to see each access in its own clock.
+CpuMOS6502 exact = new CpuMOS6502(bus, CpuLevel6502.NMOS, new CpuOptions { Timing = CpuTiming.Accurate });
+exact.AttachAccessClock(clock);                                       // without it the first run is an error
+
+cpu.Reset();
+int cycles = cpu.ExecuteOne();
 ```
 
 <!-- END nuget-template-sections -->

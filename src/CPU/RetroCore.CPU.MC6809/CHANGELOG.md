@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [0.1.0] - Unreleased
 
+### Added
+
+- The constructor takes `CpuOptions` as its last parameter, as every CPU does. The CPU counts its clocks from a table (`Normal`) and
+  has no JIT.
+
 ### Initial port from `Emulated.HW\Motorola\CPU\MC6809`
 
 - Package scaffolded from `src\eng\_template` — matches the layout of every sibling CPU package.

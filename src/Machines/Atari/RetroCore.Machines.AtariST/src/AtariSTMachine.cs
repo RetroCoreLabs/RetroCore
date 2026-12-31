@@ -889,7 +889,7 @@ namespace RetroCore.Machines.AtariST
 
             AtariSTAddressTranslator translator = new AtariSTAddressTranslator();
 
-            MC68KCpu cpu = new MC68KCpu(bus, CpuLevel.M68000);
+            MC68KCpu cpu = new MC68KCpu(bus, CpuLevel.M68000, options: new CpuOptions { Timing = CpuTiming.Accurate });
             // Plug the ST address decoder into the CPU (Option-E translator path).
             // Every CPU access now flows translator.Translate(va) → either a bus
             // error (TranslationFault.BusError → 68K vector 2) or

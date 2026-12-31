@@ -237,8 +237,10 @@ namespace RetroCore.CPU.MOS6502
         /// </summary>
         /// <param name="systemBus">System bus the CPU reads memory and IO through. Must not be null.</param>
         /// <param name="cpuLevel">Silicon variant to emulate. Defaults to <see cref="CpuLevel6502.NMOS"/>.</param>
-        public CpuMOS6502(ISystemBus systemBus, CpuLevel6502 cpuLevel = CpuLevel6502.NMOS)
-            : base(systemBus)
+        /// <param name="options">What is asked of the CPU, or null for <see cref="CpuOptions.Default"/>.</param>
+        /// <exception cref="NotSupportedException">The options ask for a way of counting clocks the CPU does not have.</exception>
+        public CpuMOS6502(ISystemBus systemBus, CpuLevel6502 cpuLevel = CpuLevel6502.NMOS, CpuOptions? options = null)
+            : base(systemBus, CpuTimings.Normal | CpuTimings.Accurate, options)
         {
             _cpuLevel = cpuLevel;
             _regs = new MOS6502Registers(cpuLevel);

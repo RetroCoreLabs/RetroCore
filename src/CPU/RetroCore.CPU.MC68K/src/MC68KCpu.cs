@@ -122,6 +122,9 @@ namespace RetroCore.CPU.MC68K
             remove { _state.ExceptionEntered -= value; }
         }
 
+        /// <inheritdoc/>
+        protected override bool HasAccessClock => _state.AccessClock != null;
+
         /// <summary>
         /// Create a new MC68K CPU emulator.
         /// </summary>
@@ -131,8 +134,10 @@ namespace RetroCore.CPU.MC68K
         /// The address lines the chip has, or 0 for the usual ones of its level. A 68EC020 is a 68020
         /// with 24 of them: <c>0x00FFFFFF</c>.
         /// </param>
-        public MC68KCpu(ISystemBus bus, CpuLevel level = CpuLevel.M68000, uint addressMask = 0)
-            : base(bus)
+        /// <param name="options">What is asked of the CPU, or null for <see cref="CpuOptions.Default"/>.</param>
+        /// <exception cref="NotSupportedException">The options ask for a way of counting clocks the CPU does not have.</exception>
+        public MC68KCpu(ISystemBus bus, CpuLevel level = CpuLevel.M68000, uint addressMask = 0, CpuOptions? options = null)
+            : base(bus, TimingsOf(level), options)
         {
             // Endian flows automatically from [CpuDescription] in CpuBase ctor.
             _state = default;
@@ -158,10 +163,17 @@ namespace RetroCore.CPU.MC68K
             _disassembler = new MC68KDisassembler(this, level);
         }
 
+        // The bus cycles that AttachAccessClock needs are known up to the 68030.
+        private static CpuTimings TimingsOf(CpuLevel level)
+        {
+            return level <= CpuLevel.M68030 ? CpuTimings.Normal | CpuTimings.Accurate : CpuTimings.Normal;
+        }
+
         // What makes the core one processor and not another.
         private void SetLevel(CpuLevel level, uint addressMask)
         {
             _level = level;
+            Timings = TimingsOf(level);
 
             // Set address mask and feature flags based on CPU level
             _state.AddressMask = level >= CpuLevel.M68020 ? 0xFFFFFFFF : 0x00FFFFFF;
@@ -427,6 +439,7 @@ namespace RetroCore.CPU.MC68K
         {
             // Endian flows automatically from [CpuDescription] in CpuBase ctor.
             _level = CpuLevel.M68000;
+            Timings = TimingsOf(_level);
             _state = default;
             _state.Owner = this;
             _state.AddressMask = 0x00FFFFFF;

@@ -2,6 +2,11 @@
 
 All notable changes to `RetroCore.CPU.MC68K`.
 
+## Unreleased — options in the constructor
+
+- The constructor takes `CpuOptions` as its last parameter, as every CPU does. The timings are `Normal` and, up to the
+  68030, `Accurate`; `RunsAs.Timing` is `Accurate` while an access clock is attached. `Replace` keeps the options.
+
 ## Unreleased — Musashi credited
 
 - The README, the licence and the source files say that this package is based on a port of Karl Stenerud's
