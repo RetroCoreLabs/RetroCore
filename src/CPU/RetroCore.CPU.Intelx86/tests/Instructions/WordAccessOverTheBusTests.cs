@@ -14,20 +14,15 @@ using RetroCore.Abstractions.Memory;
 namespace RetroCore.CPU.Intelx86.Tests.Instructions
 {
     /// <summary>
-    /// A 16-bit operand in plain memory takes the board's page table, as a byte does, and every
-    /// other word still goes over the bus.
+    /// A 16-bit operand goes over the bus, in memory and on a card.
     /// </summary>
-    /// <remarks>
-    /// Until 2026-12-27 only bytes took the table; a word on the CS4031 board went over the bus as
-    /// two bytes, each through the bus, its mapper and the chip set.
-    /// </remarks>
     [TestFixture]
-    public class PagedMemoryWordAccessTests
+    public class WordAccessOverTheBusTests
     {
         private const uint CardPage = 0xA0000u;
 
         [Test]
-        public void WordInPlainMemory_DoesNotGoOverTheBus()
+        public void WordInMemory_GoesOverTheBus()
         {
             // mov ax,[0200]; mov [0300],ax; push ax; pop bx
             Cpu8086 cpu = Make(out Board board, 0xA1, 0x00, 0x02, 0xA3, 0x00, 0x03, 0x50, 0x5B);
@@ -39,7 +34,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Assert.That(cpu.Registers.State.BX, Is.EqualTo((ushort)0x1234));
             Assert.That(board.Cells[0x20300], Is.EqualTo((byte)0x34), "low byte first");
             Assert.That(board.Cells[0x20301], Is.EqualTo((byte)0x12));
-            Assert.That(board.BusAccesses, Is.EqualTo(0), "every byte was plain memory");
+            Assert.That(board.DataAccesses, Is.EqualTo(8), "two loads and two stores of two bytes");
         }
 
         [Test]
@@ -67,7 +62,7 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Run(cpu, 2);
 
             Assert.That(cpu.Registers.State.BX, Is.EqualTo((ushort)0x1234));
-            Assert.That(board.BusAccesses, Is.EqualTo(4), "two bytes written and two read");
+            Assert.That(board.DataAccesses, Is.EqualTo(4), "two bytes written and two read");
         }
 
         [Test]
@@ -106,13 +101,12 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             Assert.That(seen, Is.EqualTo(2));
         }
 
-        // A 486 in real mode at 1000:0100 with DS = SS = 2000 on a board with one page table.
+        // A 486 in real mode at 1000:0100 with DS = SS = 2000 on a board with one memory device.
         private static Cpu8086 Make(out Board board, params byte[] code)
         {
             board = new Board();
             Array.Copy(code, 0, board.Cells, 0x10100, code.Length);
             Cpu8086 cpu = new Cpu8086(board.Bus, CpuLevel.Intel80486);
-            cpu.AttachPagedMemoryWindow(board.Bus.OpenPagedMemoryWindow(board));
             cpu.Reset();
             cpu.Registers.State.CS = 0x1000;
             cpu.Registers.State.EIP = 0x0100;
@@ -130,64 +124,39 @@ namespace RetroCore.CPU.Intelx86.Tests.Instructions
             }
         }
 
-        // 2 MB of memory in 4 KB pages, all plain but the 64 KB at A0000, which are a card's.
-        private sealed class Board : IPagedMemoryDevice
+        // 2 MB of memory. The accesses above the program are counted.
+        private sealed class Board : IMemoryDevice
         {
-            private const int PageCount = 512;
+            private const uint DataStart = 0x20000;
 
-            public readonly byte[] Cells = new byte[PageCount << 12];
+            public readonly byte[] Cells = new byte[0x200000];
             public readonly SystemBus.SystemBus Bus = new SystemBus.SystemBus();
-            public int BusAccesses;
-            private bool _isEnabled = true;
+            public int DataAccesses;
 
             public Board()
             {
-                for (int p = 0; p < PageCount; p++)
-                {
-                    bool card = p >= (int)(CardPage >> 12) && p < (int)(CardPage >> 12) + 16;
-                    DirectReadPages[p] = card ? null : Cells;
-                    DirectWritePages[p] = card ? null : Cells;
-                    DirectReadPageBase[p] = p << 12;
-                    DirectWritePageBase[p] = p << 12;
-                }
                 Bus.AttachMemoryDevice(this);
             }
 
             public string Name => "Board";
             public string ChipType => "Board";
-            public event ChipEnabledChangedHandler? EnabledChanged;
-            public bool IsEnabled
-            {
-                get => _isEnabled;
-                set
-                {
-                    _isEnabled = value;
-                    EnabledChanged?.Invoke();
-                }
-            }
+            public bool IsEnabled { get; set; } = true;
             public uint StartAddress => 0;
             public uint EndAddress => (uint)Cells.Length - 1;
             public uint Size => (uint)Cells.Length;
             public ushort MemoryType { get; set; }
-            public int DirectPageShift => 12;
-            public uint DirectAddressMask => (uint)Cells.Length - 1;
-            public uint DirectLastAddress => (uint)Cells.Length - 1;
-            public byte[]?[] DirectReadPages { get; } = new byte[]?[PageCount];
-            public int[] DirectReadPageBase { get; } = new int[PageCount];
-            public byte[]?[] DirectWritePages { get; } = new byte[]?[PageCount];
-            public int[] DirectWritePageBase { get; } = new int[PageCount];
 
             public bool IsMappedAddress(uint address) => address < (uint)Cells.Length;
 
             public byte ReadByte(uint address)
             {
-                BusAccesses++;
+                if (address >= DataStart) DataAccesses++;
                 return Cells[address];
             }
 
             public void WriteByte(uint address, byte value)
             {
-                BusAccesses++;
+                if (address >= DataStart) DataAccesses++;
                 Cells[address] = value;
             }
 

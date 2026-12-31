@@ -38,16 +38,6 @@ namespace RetroCore.SystemBus
         // Made again whenever a device comes, goes or moves; that is the only thing it depends on.
         private DeviceMap _map;
 
-        // Told when a device is installed or removed, or the per-access logging is switched: the
-        // bus that owns this mapper then decides again whether its paged read windows may stay
-        // open (SystemBus.OpenPagedMemoryWindow).
-        internal MemoryMapperChanged? Changed;
-
-        /// <summary>
-        /// Says that the device list or the per-access logging of a mapper has changed.
-        /// </summary>
-        internal delegate void MemoryMapperChanged();
-
         /// <summary>
         /// Makes a mapper with no devices.
         /// </summary>
@@ -69,7 +59,6 @@ namespace RetroCore.SystemBus
             set
             {
                 _debuggingEnabled = value;
-                Changed?.Invoke();
             }
         }
 
@@ -88,7 +77,6 @@ namespace RetroCore.SystemBus
             if (device is IMovableDevice movable) movable.AddressesChanged += MakeMap;
             MakeMap();
             Logger.Log($"[MEMORY] Installed memory device {name} at ${device.StartAddress:X4}-${device.EndAddress:X4}", Logger.LogLevel.Device);
-            Changed?.Invoke();
         }
 
         /// <summary>Remove a previously installed device by name.</summary>
@@ -107,7 +95,6 @@ namespace RetroCore.SystemBus
                 _namesByDevice.Remove(device);
                 if (device is IMovableDevice movable) movable.AddressesChanged -= MakeMap;
                 MakeMap();
-                Changed?.Invoke();
             }
         }
 

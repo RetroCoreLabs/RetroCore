@@ -4,6 +4,11 @@ All notable changes to this package will be documented in this file.
 
 ## [Unreleased]
 
+### Changed — every access goes over the bus (2026-12-31)
+
+`AttachPagedMemoryWindow` is gone: fetches, loads and stores call the bus, watched or not. The 486 reads the 16-byte
+block of its prefetch unit as four 32-bit bus reads when it enters the block, and runs those bytes.
+
 ### Added — the start of a loaded program (2026-12-29)
 
 `Cpu8086.TryStartAddress` sets CS and IP: from the code segment an Intel HEX file names, or from an address below

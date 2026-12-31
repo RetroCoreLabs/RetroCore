@@ -51,18 +51,8 @@ namespace RetroCore.Chips.Base
         public bool IsEnabled
         {
             get => _isEnabled;
-            set
-            {
-                if (value == _isEnabled) return;
-                _isEnabled = value;
-                EnabledChanged?.Invoke();
-            }
+            set => _isEnabled = value;
         }
-
-        /// <summary>
-        /// Raised after <see cref="IsEnabled"/> has changed.
-        /// </summary>
-        public event ChipEnabledChangedHandler? EnabledChanged;
 
         /// <inheritdoc/>
         public event AddressesChangedHandler? AddressesChanged;

@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Buffers.Binary;
 using System.ComponentModel;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Chips.Base;
@@ -251,7 +252,7 @@ namespace RetroCore.Machines.PCAT
     // ports 22h and 23h: the chip is also the memory decoder, and the chip browser reads a chip
     // that answers memory by memory address, so a flat map would read DRAM, not the ports.
     [ChipIndirectRegisterMap(typeof(Cs4031Register))]
-    public sealed class Cs4031Chipset : ChipBase, IIODevice, IPagedMemoryDevice, IIndirectRegisterFile
+    public sealed class Cs4031Chipset : ChipBase, IIODevice, IWordBusDevice, IIndirectRegisterFile
     {
         private readonly byte[] _registers = new byte[256];
         private readonly Cs4031DramDepth[] _installed = new Cs4031DramDepth[BankCount];
@@ -267,14 +268,6 @@ namespace RetroCore.Machines.PCAT
         private readonly int[] _writeBase = new int[PageCount];
         private readonly byte[]?[] _writeCells2 = new byte[]?[PageCount];
         private readonly int[] _writeBase2 = new int[PageCount];
-
-        // The read pages a CPU may read straight (IPagedMemoryDevice): _readCells, except a page
-        // two banks drive, whose read must reach ReadByte to fail loudly. Rebuilt with the map.
-        private readonly byte[]?[] _directReadCells = new byte[]?[PageCount];
-
-        // The write pages a CPU may write straight: _writeCells, except a page two banks decode,
-        // whose write must reach WriteByte to land in both. Rebuilt with the map.
-        private readonly byte[]?[] _directWriteCells = new byte[]?[PageCount];
 
         // A bank that decodes an address but has no SIMM in it: the controller takes the cycle
         // and nothing drives the data lines. ASSUMPTION: they read FFh. Writes are lost.
@@ -372,45 +365,6 @@ namespace RetroCore.Machines.PCAT
         /// Memory type tag for the bus.
         /// </summary>
         public ushort MemoryType { get; set; }
-
-        /// <summary>
-        /// The 2 KB page of the decode (A10-A0 is the offset in it).
-        /// </summary>
-        public int DirectPageShift => PageShift;
-
-        /// <summary>
-        /// A26-A0: the address lines the DRAM decode uses (A27-A30 are not decoded).
-        /// </summary>
-        public uint DirectAddressMask => 0x07FFFFFFu;
-
-        /// <summary>
-        /// The table covers every address with A31 low; with A31 high a cycle is never DRAM.
-        /// </summary>
-        public uint DirectLastAddress => 0x7FFFFFFFu;
-
-        /// <summary>
-        /// The read side of the page decode: the DRAM cells of each page, or null where a read
-        /// goes to the ISA bus or two banks would drive the data lines (that read fails loudly in
-        /// <see cref="ReadByte"/>). A bank without chips gives its floating-bus cells.
-        /// </summary>
-        public byte[]?[] DirectReadPages => _directReadCells;
-
-        /// <summary>
-        /// Where in each page's cells the page starts.
-        /// </summary>
-        public int[] DirectReadPageBase => _readBase;
-
-        /// <summary>
-        /// The write side of the page decode: the DRAM cells of each page, or null where a write
-        /// goes to the ISA bus or two banks take it. A bank without chips gives cells whose
-        /// writes are lost, as in <see cref="WriteByte"/>.
-        /// </summary>
-        public byte[]?[] DirectWritePages => _directWriteCells;
-
-        /// <summary>
-        /// Where in each page's write cells the page starts.
-        /// </summary>
-        public int[] DirectWritePageBase => _writeBase;
 
         /// <summary>
         /// The installed DRAM in bytes, the sum of the four banks.
@@ -878,6 +832,47 @@ namespace RetroCore.Machines.PCAT
         }
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// The DRAM is 32 bits wide, so an aligned word lies in one bank and is one access. The ISA side
+        /// is answered byte by byte, as before.
+        /// </remarks>
+        public ushort Read16(uint address, bool bigEndian)
+        {
+            if ((address & 0x80000001u) == 0)
+            {
+                int page = (int)((address & 0x07FFFFFFu) >> PageShift);
+                byte[]? cells = _readCells[page];
+                if (cells != null && !_readConflict[page])
+                {
+                    ReadOnlySpan<byte> word = cells.AsSpan(_readBase[page] + (int)(address & PageMask), 2);
+                    return bigEndian ? BinaryPrimitives.ReadUInt16BigEndian(word) : BinaryPrimitives.ReadUInt16LittleEndian(word);
+                }
+            }
+            byte first = ReadByte(address);
+            byte second = ReadByte(address + 1);
+            return bigEndian ? (ushort)((first << 8) | second) : (ushort)((second << 8) | first);
+        }
+
+        /// <inheritdoc/>
+        public void Write16(uint address, ushort value, bool bigEndian)
+        {
+            if ((address & 0x80000001u) == 0)
+            {
+                int page = (int)((address & 0x07FFFFFFu) >> PageShift);
+                byte[]? cells = _writeCells[page];
+                if (cells != null && _writeCells2[page] == null)
+                {
+                    Span<byte> word = cells.AsSpan(_writeBase[page] + (int)(address & PageMask), 2);
+                    if (bigEndian) BinaryPrimitives.WriteUInt16BigEndian(word, value);
+                    else BinaryPrimitives.WriteUInt16LittleEndian(word, value);
+                    return;
+                }
+            }
+            WriteByte(address, (byte)(bigEndian ? value >> 8 : value));
+            WriteByte(address + 1, (byte)(bigEndian ? value : value >> 8));
+        }
+
+        /// <inheritdoc/>
         public byte PeekByte(uint address)
         {
             if ((address & 0x80000000u) == 0)
@@ -1272,8 +1267,6 @@ namespace RetroCore.Machines.PCAT
                 _readCells[page] = read;
                 _readBase[page] = readBase;
                 _readConflict[page] = conflict;
-                _directReadCells[page] = conflict ? null : read;
-                _directWriteCells[page] = write2 != null ? null : write;
                 _writeCells[page] = write;
                 _writeBase[page] = writeBase;
                 _writeCells2[page] = write2;

@@ -41,7 +41,7 @@ namespace RetroCore.CPU.Intelx86.Tests
         }
 
         /// <summary>
-        /// A processor in real mode with the board's memory window open, as in the PC/AT.
+        /// A processor in real mode with 1 MB of memory.
         /// </summary>
         [SetUp]
         public void Setup()
@@ -54,7 +54,6 @@ namespace RetroCore.CPU.Intelx86.Tests
             _bus.WriteMemory(DataBase + 0x303, 0x44);
             _bus.WriteMemory(0x86, 0x50);
             _cpu = new Cpu8086(_bus, _level);
-            _cpu.AttachPagedMemoryWindow(_bus.OpenPagedMemoryWindow(0xFFFFF));
             _notes = new LogicalAccessNotes();
         }
 
@@ -124,13 +123,12 @@ namespace RetroCore.CPU.Intelx86.Tests
         }
 
         /// <summary>
-        /// A reset and a new memory window leave the watch as it is.
+        /// A reset leaves the watch as it is.
         /// </summary>
         [Test]
         public void Reset_KeepsTheWatch()
         {
             _cpu.WatchLogicalAccesses(_notes.Note);
-            _cpu.AttachPagedMemoryWindow(_bus.OpenPagedMemoryWindow(0xFFFFF));
             Place("A00003");   // resets the processor
 
             _cpu.ExecuteOne();
