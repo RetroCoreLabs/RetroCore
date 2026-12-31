@@ -25,16 +25,15 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
     /// It is a relatively simple display generator compared to other display chips of the time.
     /// It is capable of displaying text and graphics contained within a roughly square display matrix 256 pixels wide by 192 lines high.
     ///
-    /// https://en.wikipedia.org/wiki/Motorola_6847
-    ///
-    /// Motorola Chip doc:
-    ///		https://colorcomputerarchive.com/repo/Documents/Datasheets/MC6847%20MOS%20Video%20Display%20Generator%20(Motorola).pdf
-    ///
-    /// See also MC6883 (it fills in some of the gaps)
-    ///     https://colorcomputerarchive.com/repo/Documents/Datasheets/MC6883%20Synchronous%20Address%20Multiplexer%20Advance%20Information%20(Motorola).pdf
-    ///
-    /// And LM1889 (it generates the chroma signal)
-    ///		https://www.alldatasheet.com/datasheet-pdf/view/8687/NSC/LM1889N.html
+    /// Data sheets:
+    ///  - MC6847/MC6847Y MOS Video Display Generator, Motorola, 1984.
+    ///    https://colorcomputerarchive.com/repo/Documents/Datasheets/MC6847%20MOS%20Video%20Display%20Generator%20(Motorola).pdf
+    ///  - MC6847T1 MOS Video Display Generator, Motorola: its Figure 24 draws the dots of the characters.
+    ///    https://colorcomputerarchive.com/repo/Documents/Datasheets/MC6847T1%20MOS%20Video%20Display%20Generator%20(Motorola).pdf
+    ///  - MC6883 Synchronous Address Multiplexer, Motorola: it fills in some of the gaps.
+    ///    https://colorcomputerarchive.com/repo/Documents/Datasheets/MC6883%20Synchronous%20Address%20Multiplexer%20Advance%20Information%20(Motorola).pdf
+    ///  - LM1889, National Semiconductor: it makes the chroma signal.
+    ///    https://www.alldatasheet.com/datasheet-pdf/view/8687/NSC/LM1889N.html
     ///
     /// The 6847 is a more limited chip than the 6845, only capable of a text/block graphics mode and combinations of colours/resolutions up to 256×192 and 6K.
     /// For example, 128x192x4 colours are possible (6Kb) or 128x96x2 colours = 1.5Kb.
@@ -42,12 +41,6 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
     ///
     /// The 6847 was intended for a specific use, and thus limited, while the 6845 was a more general controller, with wider potential.
     /// You needed more hardware with the latter, but you could configure it endlessly, so it could generate all kinds of sync frequencies, and thus saw wide use.
-    ///
-    /// Port from xroar ?
-    /// https://www.6809.org.uk/xroar/
-    ///
-    /// Mame
-    /// https://github.com/mamedev/mame/blob/master/src/devices/video/mc6847.cpp
     ///
     /// All data bus lines are connected through a latch to the main data bus.
     /// Additionally, the !A/S and INV lines are wired to D7 and D6 respectively so that 8-bit data in text mode also controls display of semigraphic characters and reverse video.

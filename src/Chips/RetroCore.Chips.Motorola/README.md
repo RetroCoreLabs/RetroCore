@@ -4,24 +4,27 @@ Motorola peripheral chip family. Currently ships: MC6821 PIA (Peripheral Interfa
 
 ## ROM data
 
-The MC6847 video chip has a character ROM inside it. This package keeps that font as a byte table
+The MC6847 video chip has a character ROM inside it. This package keeps the characters as a table
 in the source (`src/Video/MC6847/Font.cs`); it loads no file. The checksums are of the arrays.
 `MC6847VDG.ReadTextScreen()` reads the 32 x 16 alphanumeric screen back as text, in the order of
 that font (semigraphics as `?`), for `machine.screen.text`.
 
 | Table | Size | MD5 | SHA-1 |
 |---|---|---|---|
-| `font_6847` (the internal character font) | 768 | `eaa4934b7d90e5d40f87313d90f2e445` | `dda3df661811f9857f56c4db8e40cb8eb0a19bd9` |
-| `font_6847t1` (the MC6847T1 font) | 1,536 | `5c7868a2ad44caa70b68edce72d86e93` | `35b0a1d97d360e952842502bf9cb7027f904d8ec` |
-| `font_img5x7` (older table, marked deprecated) | 768 | `049f10159032369dd35db30001f6e794` | - |
-| `semi_graph_4`, `semi_graph_6` (block graphics tables) | 192, 768 | `ac6e4db05b8685b8f6b0e075bf556936`, `2d22e03357b77b9c8d16bea71550845a` | - |
+| `font_6847` (the 64 characters) | 768 | `9c5c26563c82a4a59ad448c762af465d` | `9819104e286bfbf4b3cf597ff033267c987499c6` |
+| `semi_graph_4` (block graphics, 2 x 2) | 192 | `ac6e4db05b8685b8f6b0e075bf556936` | `f475b99de3a7add8969c8d06f6a68b8a4d68b636` |
+| `semi_graph_6` (block graphics, 2 x 3) | 768 | `2d22e03357b77b9c8d16bea71550845a` | `0dda1021544430a69f8861d34c6a83ed5e7fdae0` |
 
-**Where it came from:** the comment in `Font.cs` says the font was taken from the XRoar source
-(`https://github.com/jedie/XRoar`, which no longer answers), and also names the World of Dragon
-CharMap page and DragonPy's `dragon_font.py`; `font_6847t1` says it was made by a `font2c` tool.
-`font_img5x7` is from <https://github.com/eyalabraham/Dragon32-RPi-Bare-Metal>. The bytes were not
-compared with any of those. **Licence: not known.** XRoar's own site says GPL version 3 or later;
-if these bytes did come from it, that licence would apply rather than this package's MIT licence.
+**Where it came from:** drawn for this package from two Motorola data sheets; no ROM was read.
+
+- *MC6847/MC6847Y MOS Video Display Generator* (1984): the size of the characters (5 x 7 dots), their
+  place in the cell of 8 x 12 dots (page 18), their order (Figure 20) and the block graphics (Table 3
+  and Figure 21). That sheet prints the characters as plain type and draws the dots of one example only.
+- *MC6847T1 MOS Video Display Generator*, Figure 24 "Character ROM pattern" (page 23): the dots.
+
+So the shapes are those of the later MC6847T1; a character of the first MC6847 may have looked a little
+different. The comma and the semicolon reach below the seven rows on the MC6847T1; the MC6847 has no
+room there, so here they stand two rows higher. The tables are under this package's MIT licence.
 
 See the [API reference](https://retrocorelabs.github.io/RetroCore/api/RetroCore.Chips.Motorola.html) for the full surface area exposed by this NuGet package.
 

@@ -392,7 +392,7 @@ namespace RetroCore.Chips.Motorola.Video.MC6847
                 {
                     // Alphanumeric internal font: green (CSS=0) / orange (CSS=1)
                     // foreground on black; bit 6 = inverse video. The glyph rows
-                    // come from the authentic MC6847 internal character ROM
+                    // come from Font.cs, which says from which data sheets
                     // (font_6847, 64 glyphs × 12 rows, flat: glyph*12 + row).
                     fg = colors_array[css != 0 ? DEF_COLOR_CSS_1 : DEF_COLOR_CSS_0];
                     if ((c & CHAR_INVERSE) != 0)
