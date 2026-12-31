@@ -142,32 +142,42 @@
                 }
                 else
                 {
-                    double cols = VkCols(vk);
-                    const double rowH = 36;
+                    KeyboardFace.Measure(vk, out double cols, out double rows);
                     <div class="rc-vkbar">
-                        @if (vk.Indicators.Count > 0)
-                        {
-                            <div class="rc-vk-leds">
-                                @foreach (KeyboardIndicator ind in vk.Indicators)
+                        <div class="rc-vk" style="height:@((rows * KeyboardFace.RowHeight).ToString("0"))px;">
+                            @foreach (KeyboardIndicator ind in vk.Indicators)
+                            {
+                                @if (ind.Placement == IndicatorPlacement.Standalone)
                                 {
-                                    <span class="rc-led @(Host.IsIndicatorOn(ind.Id) ? "on" : "")"></span>
-                                    <span class="rc-led-label">@ind.Label</span>
+                                    <span class="rc-vk-lamp" style="@KeyboardFace.LampStyle(ind, Host.IsIndicatorOn(ind.Id), cols)"><span>@ind.Label</span></span>
                                 }
-                            </div>
-                        }
-                        <div class="rc-vk" style="height:@((VkRows(vk) * rowH).ToString("0"))px;">
+                            }
                             @foreach (KeyboardSection sec in vk.Sections)
                             {
                                 @foreach (KeyDefinition k in sec.Keys)
                                 {
                                     <button class="rc-vk-key @(IsKeyLatched(k) ? "latched" : "")"
-                                            style="left:@((k.Column / cols * 100).ToString("0.###"))%;width:@((k.Width / cols * 100).ToString("0.###"))%;top:@((k.Row * rowH).ToString("0"))px;height:@((k.Height * rowH - 3).ToString("0"))px;"
+                                            style="@KeyboardFace.KeyStyle(sec, k, cols)"
                                             @onclick="() => Host.PressVirtualKey(k)">
-                                        <span class="rc-vk-base">@KeyBase(k)</span>
-                                        @{ string sh = KeyShift(k); }
-                                        @if (sh.Length > 0)
+                                        @if (k.Shape?.TopColor != null)
                                         {
-                                            <span class="rc-vk-shift">@sh</span>
+                                            <span class="rc-vk-top" style="@KeyboardFace.TopStyle(k.Shape)"></span>
+                                        }
+                                        @for (int li = 0; li < k.Legends.Count; li++)
+                                        {
+                                            KeyLegend lg = k.Legends[li];
+                                            @if (lg.Glyph != null)
+                                            {
+                                                <svg class="@KeyboardFace.PrintClass(k, lg) glyph" viewBox="0 0 8 8"><path fill="currentColor" d="@KeyboardFace.GlyphPath(lg.Glyph)" /></svg>
+                                            }
+                                            else
+                                            {
+                                                <span class="@KeyboardFace.PrintClass(k, lg)" style="@KeyboardFace.PrintStyle(k, li)">@lg.Text</span>
+                                            }
+                                        }
+                                        @if (k.Indicator != null)
+                                        {
+                                            <span class="rc-vk-lamp" style="@KeyboardFace.LampStyle(k.Indicator, Host.IsIndicatorOn(k.Indicator.Id), 1)"></span>
                                         }
                                     </button>
                                 }
@@ -376,64 +386,6 @@
         }
 
         return slot.MaxUnits > 1 ? slot.SlotId + " " + unit : slot.SlotId;
-    }
-
-    /// <summary>Total grid columns the layout spans (max Column+Width across all keys).</summary>
-    private static double VkCols(KeyboardLayout layout)
-    {
-        double max = 1;
-        for (int s = 0; s < layout.Sections.Count; s++)
-        {
-            IReadOnlyList<KeyDefinition> keys = layout.Sections[s].Keys;
-            for (int k = 0; k < keys.Count; k++)
-            {
-                double right = keys[k].Column + keys[k].Width;
-                if (right > max) { max = right; }
-            }
-        }
-        return max;
-    }
-
-    /// <summary>Total grid rows the layout spans (max Row+Height across all keys).</summary>
-    private static double VkRows(KeyboardLayout layout)
-    {
-        double max = 1;
-        for (int s = 0; s < layout.Sections.Count; s++)
-        {
-            IReadOnlyList<KeyDefinition> keys = layout.Sections[s].Keys;
-            for (int k = 0; k < keys.Count; k++)
-            {
-                double bottom = keys[k].Row + keys[k].Height;
-                if (bottom > max) { max = bottom; }
-            }
-        }
-        return max;
-    }
-
-    /// <summary>The key's primary (unshifted) legend text.</summary>
-    private static string KeyBase(KeyDefinition key)
-    {
-        for (int i = 0; i < key.Legends.Count; i++)
-        {
-            if (key.Legends[i].Modifier == KeyModifier.None)
-            {
-                return key.Legends[i].Text;
-            }
-        }
-        return key.Legends.Count > 0 ? key.Legends[0].Text : string.Empty;
-    }
-
-    /// <summary>The key's shifted legend text (printed small), or empty when it has none.</summary>
-    private static string KeyShift(KeyDefinition key)
-    {
-        for (int i = 0; i < key.Legends.Count; i++)
-        {
-            if (key.Legends[i].Modifier == KeyModifier.Shift)
-            {
-                return key.Legends[i].Text;
-            }
-        }
-        return string.Empty;
     }
 
     /// <summary>True when this key is a modifier that is currently latched (so it can be highlighted).</summary>
