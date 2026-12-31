@@ -37,7 +37,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         public const uint Mant = 0x003FFFFF;
 
         private const int ExpShift = 22;
-        private const int ExpBias = 256;
+        internal const int ExpBias = 256;
 
         /// <summary>
         /// Refuses a host NaN reaching an ND encoder.
@@ -456,8 +456,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
     /// because the rationale is the part that mattered: it asserted a bit-for-bit
     /// justification the code did not implement, so anyone reasoning from it reasoned from
     /// nothing.</para>
-    /// <para>CHANGED 2026-12-30: <c>Sum</c>, <c>Diff</c> and the 64-bit sum and difference use <see cref="FloatAdder"/>, whole numbers of the
-    /// machine's own width. The next paragraph still holds for the rest.</para>
+    /// <para>Sums and differences use <see cref="FloatAdder"/> and products <see cref="FloatMultiplier"/>, whole numbers of the machine's own
+    /// width, and SA holds such a number. The next paragraph holds for the divide, the compare and the conversions.</para>
     /// <para>What the code actually does: <c>Sum</c>, <c>Diff</c>, <c>Compare</c> and
     /// <c>ArMulA</c> all use a plain host <c>double</c>. The narrowing was removed in two
     /// steps - the FTest work took it out of add/subtract/divide/compare after measuring that
@@ -477,13 +477,24 @@ namespace RetroCore.CPU.Microcode.ND500UC
     {
         /// <summary>The result register the XRES bit (and the BSEL 700B read -
         /// INFERRED external-result B source, see CpuND500UC.ReadB) delivers to
-        /// the result bus. 32-bit (single-precision paths only; DOUBLE ops are
-        /// deferred - see CpuND500UC's EXUNIT guard).</summary>
+        /// the result bus: the most significant half, or a 32-bit result.</summary>
         public uint Result;
 
-        /// <summary>SA - the save accumulator of the multiply/divide pipeline
-        /// (host-double value level).</summary>
-        public double Sa;
+        /// <summary>
+        /// SA, most significant half. SA is the operand latch A of 5008 filled from the floating bus, and the only thing that gives a result to
+        /// that bus is the round adder of 5014. So it holds a rounded number of 64 bits.
+        /// </summary>
+        public uint SaMost;
+
+        /// <summary>
+        /// SA, least significant half. A SINGLE function does not use it.
+        /// </summary>
+        public uint SaLeast;
+
+        /// <summary>
+        /// The quotient that the divide steps work on, a host <c>double</c>. A known fault: the machine has rounded numbers in SA and SP here too.
+        /// </summary>
+        private double _quotient;
 
         /// <summary>SP - the divide pipeline's reciprocal-product register.</summary>
         public double Sp;
@@ -514,6 +525,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         private void Deliver(double value, bool overflow, bool underflow, uint bits)
         {
             Result = bits;
+            ResultLeastValid = false;           // this function has no least significant half in the model
             FZ = value == 0.0 || underflow;     // an underflowed result IS zero
             FS = value < 0.0;
             FO = overflow;
@@ -530,6 +542,21 @@ namespace RetroCore.CPU.Microcode.ND500UC
         private void Deliver(in FloatResult result)
         {
             Result = result.Most;
+            ResultLeast = result.Least;
+            ResultLeastValid = true;
+            SetStatus(in result);
+        }
+
+        // A result that goes to SA. The bus of the CPU gets nothing, and the status is the same as for one that goes there.
+        private void Save(in FloatResult result)
+        {
+            SaMost = result.Most;
+            SaLeast = result.Least;
+            SetStatus(in result);
+        }
+
+        private void SetStatus(in FloatResult result)
+        {
             FZ = result.Zero;
             FS = result.Negative;
             FO = result.Overflow;
@@ -545,14 +572,13 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <summary>EX,ASUM (fn 22B): float add SA + B to CPU.</summary>
         public void ASum(uint b)
         {
-            double sum = Sa + Float500.ToDouble(b);
-            DeliverEncoded(sum);
+            Deliver(FloatAdder.Add(SaMost, 0, b, 0, false, true));
         }
 
         /// <summary>EX,ASUMA (fn 23B): float add SA + B to SA.</summary>
         public void ASumA(uint b)
         {
-            Sa = Sa + Float500.ToDouble(b);
+            Save(FloatAdder.Add(SaMost, 0, b, 0, false, true));
         }
 
         /// <summary>EX,DIFF (fn 24B): float subtract A - B to CPU (also the F
@@ -580,14 +606,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
             FU = false;
         }
 
-        /// <summary>EX,MUL (fn 30B) with a FLOAT type: A * B to CPU. Host
-        /// DOUBLE intermediate on purpose - the product of two 23-bit-mantissa
-        /// singles is exact in a double, so the ND range check sees tiny
-        /// products before they flush to zero (the Aap.cs:228-240 FU fix).</summary>
+        /// <summary>
+        /// EX,MUL (fn 30B) with a FLOAT type: A * B to CPU.
+        /// </summary>
         public void MulFloat(uint a, uint b)
         {
-            double prod = Float500.ToDouble(a) * Float500.ToDouble(b);
-            DeliverEncoded(prod);
+            Deliver(FloatMultiplier.Multiply(a, 0, b, 0, true));
         }
 
         /// <summary>
@@ -597,10 +621,12 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// PAIRS (A = the AM#20:AL#20 staging pair, B = the ORB'ed most word
         /// + the MV,DTOXBL least latch), the result pair lands in
         /// <see cref="Result"/>/<see cref="ResultLeast"/> for the 001106B/
-        /// 001107B collect. Add and subtract go through <see cref="FloatAdder"/>, which has the machine's own widths. Multiply and divide
-        /// still use a host double, which has 53 bits for the 55 of the machine: a known fault.
+        /// 001107B collect. Add and subtract go through <see cref="FloatAdder"/> and multiply through <see cref="FloatMultiplier"/>, which have
+        /// the machine's own widths. Divide still uses a host double, which has 53 bits for the 55 of the machine: a known fault.
         /// </summary>
-        /// <param name="fn">0 = add, 1 = subtract, 2 = multiply.</param>
+        /// <param name="fn">
+        /// 0 = add, 1 = subtract, 2 = multiply, 3 = divide.
+        /// </param>
         /// <param name="aMost">A-pair most word.</param>
         /// <param name="aLeast">A-pair least word.</param>
         /// <param name="bMost">B-pair most word.</param>
@@ -611,19 +637,20 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 FloatResult sum = FloatAdder.Add(aMost, aLeast, bMost, bLeast, fn == 1, false);
                 Deliver(in sum);
-                ResultLeast = sum.Least;
-                ResultLeastValid = true;
                 return;
             }
 
+            if (fn == 2)
+            {
+                Deliver(FloatMultiplier.Multiply(aMost, aLeast, bMost, bLeast, false));
+                return;
+            }
+
+            // fn 3 = DIVIDE (2026-09-04, EX,TORMULA DOUBLE - see TorMulADouble).
             double a = Float500.PairToDouble(aMost, aLeast);
             double b = Float500.PairToDouble(bMost, bLeast);
-            // fn 3 = DIVIDE (2026-09-04, EX,TORMULA DOUBLE - see TorMulADouble).
-            double value = fn == 3 ? (b == 0.0 ? 0.0 : a / b) : a * b;
-            if (fn == 3)
-            {
-                Dz = b == 0.0;
-            }
+            Dz = b == 0.0;
+            double value = Dz ? 0.0 : a / b;
             Float500.PairFromDouble(value, out uint most, out uint least, out bool fo, out bool fu);
             Result = most;
             ResultLeast = least;
@@ -637,25 +664,17 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <summary>EX,MULA (fn 32B): A * B to SA.</summary>
         public void MulAFloat(uint a, uint b)
         {
-            Sa = Float500.ToDouble(a) * Float500.ToDouble(b);
+            Save(FloatMultiplier.Multiply(a, 0, b, 0, true));
         }
 
         /// <summary>
         /// EX,MULA DOUBLE (milestone 19 - D MULAD's product word 002135B):
-        /// SA := A-pair * B-pair (host-double arithmetic, the same
-        /// value-level fold as <see cref="ArithDouble"/>). The range flags
-        /// are computed here because the word carries `SET COND,MFUFO` -
-        /// 002136B branches to the under/overflow arms on them.
+        /// SA := A-pair * B-pair. The word carries `SET COND,MFUFO`, and
+        /// 002136B branches to the under/overflow arms on the status.
         /// </summary>
         public void MulADouble(uint aMost, uint aLeast, uint bMost, uint bLeast)
         {
-            double prod = Float500.PairToDouble(aMost, aLeast) * Float500.PairToDouble(bMost, bLeast);
-            Sa = prod;
-            Float500.PairFromDouble(prod, out _, out _, out bool fo, out bool fu);
-            FZ = prod == 0.0 || fu;
-            FS = prod < 0.0;
-            FO = fo;
-            FU = fu;
+            Save(FloatMultiplier.Multiply(aMost, aLeast, bMost, bLeast, false));
         }
 
         /// <summary>
@@ -665,15 +684,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// </summary>
         public void ASumDouble(uint bMost, uint bLeast)
         {
-            double sum = Sa + Float500.PairToDouble(bMost, bLeast);
-            Float500.PairFromDouble(sum, out uint most, out uint least, out bool fo, out bool fu);
-            Result = most;
-            ResultLeast = least;
-            ResultLeastValid = true;
-            FZ = sum == 0.0 || fu;
-            FS = sum < 0.0;
-            FO = fo;
-            FU = fu;
+            Deliver(FloatAdder.Add(SaMost, SaLeast, bMost, bLeast, false, false));
         }
 
         /// <summary>EX,MUL/EX,UMUL with an INTEGER type: width-typed multiply
@@ -831,7 +842,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
         {
             double db = Float500.ToDouble(b);
             Dz = db == 0.0;
-            Sa = Dz ? 0.0 : Float500.ToDouble(a) / db;
+            SaveQuotient(Dz ? 0.0 : Float500.ToDouble(a) / db);
         }
 
         /// <summary>EX,BRMULP (fn 33B) "SEC FL DIV STEP B*1/B TO SP": with the
@@ -844,7 +855,16 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <summary>EX,APMULA (fn 34B): SA * SP to SA (double-divide refinement).</summary>
         public void ApMulA()
         {
-            Sa *= Sp;
+            Float500.PairFromDouble(Sp, out uint most, out uint least, out bool _, out bool _);
+            Save(FloatMultiplier.Multiply(SaMost, SaLeast, most, least, false));
+            _quotient = Float500.PairToDouble(SaMost, SaLeast);
+        }
+
+        // A divide step that ends in SA: the number for the next step, and SA as the other functions read it.
+        private void SaveQuotient(double value)
+        {
+            _quotient = value;
+            Float500.PairFromDouble(value, out SaMost, out SaLeast, out bool _, out bool _);
         }
 
         /// <summary>EX,PPIMULP (fn 35B) "4. FL DIV STEP SP*SP(INV)": SP :=
@@ -859,14 +879,14 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// SA * (2 - SP).</summary>
         public void ApiMulA()
         {
-            Sa *= 2.0 - Sp;
+            SaveQuotient(_quotient * (2.0 - Sp));
         }
 
         /// <summary>EX,APIMUL (fn 37B) "LAST FL. DIV. STEP SA*SP(INV)":
         /// deliver SA * (2 - SP) to CPU - the divide's collect value.</summary>
         public void ApiMul()
         {
-            DeliverEncoded(Sa * (2.0 - Sp));
+            DeliverEncoded(_quotient * (2.0 - Sp));
         }
 
         /// <summary>
@@ -1051,14 +1071,14 @@ namespace RetroCore.CPU.Microcode.ND500UC
         {
             double db = Float500.PairToDouble(bMost, bLeast);
             Dz = db == 0.0;
-            Sa = Dz ? 0.0 : Float500.PairToDouble(aMost, aLeast) / db;
+            SaveQuotient(Dz ? 0.0 : Float500.PairToDouble(aMost, aLeast) / db);
         }
 
         /// <summary>EX,APIMUL DOUBLE (sub 001421B `D,AD#20 ... XRES F,ADIR`):
         /// deliver SA * (2 - SP) as an ND double pair.</summary>
         public void ApiMulDouble()
         {
-            double value = Sa * (2.0 - Sp);
+            double value = _quotient * (2.0 - Sp);
             Float500.PairFromDouble(value, out uint most, out uint least, out bool fo, out bool fu);
             Result = most;
             ResultLeast = least;

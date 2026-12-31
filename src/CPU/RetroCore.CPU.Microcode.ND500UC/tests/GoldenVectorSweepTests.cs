@@ -1411,7 +1411,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 //     as a denormal near zero and exp(0) = 1. We convert per Table 13
                 //     row D (CDF), so `D1 exp $1` is exp(1.0) = e. Same
                 //     synthetic-D-constant class as __mul_ and __sub_.
-                { "FLOAT_MATH_exp.json", 4 },           // e^x - scale by log2(e) // 2026-10-19: was 12, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
+                { "FLOAT_MATH_exp.json", 0 }, // 2026-12-31: was 4, products on 54 + 1 bits (FloatMultiplier); e^x - scale by log2(e) // 2026-10-19: was 12, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
                 // WRONG-GOLDEN convert flags (adjudicated 2026-09-03). All 6
                 // FLOAT_MATH_hconv (W->H narrow) diverges are FLAGS-ONLY - the
                 // truncated VALUE matches and is verified green by
@@ -1604,7 +1604,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // The engine's arithmetic is right in both classes. This became
                 // adjudicable only after the EX,TORMULA DOUBLE divide was
                 // implemented, which halved this file from 24.
-                { "FLOAT_MATH_sqrt.json", 4 }, // 2026-12-30: was 8, sums rounded by ND-05.009.4 7.2.7 (FloatAdder); 2026-10-19: was 12, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
+                { "FLOAT_MATH_sqrt.json", 0 }, // 2026-12-31: was 4, products on 54 + 1 bits (FloatMultiplier); 2026-12-30: was 8, sums rounded by ND-05.009.4 7.2.7 (FloatAdder); 2026-10-19: was 12, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
                 // -- ADJUDICATED 2026-09-04 (A5): SIN/COS/TAN, verdict 3. Three
                 // golden-side causes, none of them the map row: the functional
                 // computes these with host library calls where the microcode runs
@@ -1614,7 +1614,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // implement the 65536.0 argument limit the microcode traps on.
                 { "FLOAT_MATH_sin.json", 8 }, // 2026-10-19: was 16, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
                 { "FLOAT_MATH_cos.json", 4 }, // 2026-10-19: was 16, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
-                { "FLOAT_MATH_tan.json", 12 }, // 2026-10-19: was 20, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
+                { "FLOAT_MATH_tan.json", 4 }, // 2026-12-31: was 12, products on 54 + 1 bits (FloatMultiplier); 2026-10-19: was 20, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
                 // WRONG-GOLDEN packed decimal (A3, 2026-09-04). ND-05.009.4 p.339-340 puts the
                 // BCD/ASCII descriptor's FIELD WIDTH in bits 15-0 (range 0..31) and the scaling
                 // factor in bits 23-16; StringDescriptor.cs:80-85 reads FW from bits 17-13 and SC
@@ -1983,7 +1983,7 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // The file cannot be split, so it stays pinned here at 80 rather
                 // than moving to staleGoldenFiles: two thirds of it is judged and
                 // one third is not.
-                { "COMPARE_test.json", 48 },               // match=584  (was 48, +32 new) // 2026-10-19: was 64, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
+                { "COMPARE_test.json", 36 }, // 2026-12-31: was 48, 12 were illegal constants, which trap; match=584  (was 48, +32 new) // 2026-10-19: was 64, D-constant goldens corrected from ND-05.009.4 Table 13 and 6.5.1
                 // 2026-09-04e - THE JMPREL DELAY SLOT. JMPREL executes the word at
                 // Mpc+1 before transferring, and the sequencer skipped it, so the
                 // arctangent core lost 006217B - the Taylor series' closing multiply
@@ -2007,16 +2007,16 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // regression" because the sweep gate is only a floor on total matches. That was WRONG
                 // and came from running RetroCore.CPU.ND500.Tests instead of this project. THIS per-family
                 // pin caught it exactly, 28 -> 32, which is what a ratchet is for.
-                { "FLOAT_MATH_atan.json", 16 },            // match=16  (was 28 diverge / 12 match)
+                { "FLOAT_MATH_atan.json", 8 }, // 2026-12-31: was 16, products on 54 + 1 bits (FloatMultiplier); match=16  (was 28 diverge / 12 match)
                 // 2026-09-04b: was 24. Halved by implementing EX,TORMULA's
                 // DOUBLE form as the quotient A/B (FloatUnit.TorMulADouble) -
                 // every one of the twelve float uses in this store is the
                 // DOUBLE form and the dispatch used to answer false, so the
                 // Newton iteration ran with no divide at all. The remaining 12
                 // are still open (A5's verdict 2).
-                { "FLOAT_MATH_alog.json", 8 },            // match=12  (was 16, +12 new)
-                { "FLOAT_MATH_alog10.json", 8 },          // match=4  (was 24, +12 new)
-                { "FLOAT_MATH_alog2.json", 8 },           // match=12  (was 16, +12 new)
+                { "FLOAT_MATH_alog.json", 0 }, // 2026-12-31: was 8, products on 54 + 1 bits (FloatMultiplier); match=12  (was 16, +12 new)
+                { "FLOAT_MATH_alog10.json", 0 }, // 2026-12-31: was 8, products on 54 + 1 bits (FloatMultiplier); match=4  (was 24, +12 new)
+                { "FLOAT_MATH_alog2.json", 0 }, // 2026-12-31: was 8, products on 54 + 1 bits (FloatMultiplier); match=12  (was 16, +12 new)
                 // 2026-09-04c: acos was 8 diverge + 36 unsupported, asin 0 + 36.
                 // The sweep guard now detects the real 453B spin instead of assuming
                 // one and gives long instructions room, so these vectors RUN and differ
@@ -2067,8 +2067,8 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // this vector: the path it would exercise is covered and green. Do not chase the
                 // wall through here.
                 { "CALL_rett.json", 1 },
-                { "FLOAT_MATH_acos.json", 12 },            // 2026-09-04e: was 36 (JMPREL delay slot)
-                { "FLOAT_MATH_asin.json", 12 },            // 2026-09-04e: was 20 (JMPREL delay slot)
+                { "FLOAT_MATH_acos.json", 0 }, // 2026-12-31: was 12, products on 54 + 1 bits (FloatMultiplier); 2026-09-04e: was 36 (JMPREL delay slot)
+                { "FLOAT_MATH_asin.json", 8 }, // 2026-12-31: was 12, products on 54 + 1 bits (FloatMultiplier); 2026-09-04e: was 20 (JMPREL delay slot)
                 // 2026-09-09 - the R_N 3-operand arithmetic families (mul4/div4/umul/udiv)
                 // now GENERATE. The comprehensive generator emitted them as
                 // "BY MUL4 BY1, ..." (leading data-type prefix + type-name operands),

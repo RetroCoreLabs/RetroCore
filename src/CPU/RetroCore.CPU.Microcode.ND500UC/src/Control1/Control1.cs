@@ -717,10 +717,10 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // float 0.0 (AD#5 := FZRO) and integer -1 (AD#37 := sign-extended
                 // SARG) correctly. Milestone 12: a DOUBLE XRES delivery splits
                 // the pair - AM := most, AL := least (see Arithmetic.PairDelivery).
-                // A SINGLE floating function gives zero there (see Arithmetic.SingleFloat).
+                // After a SINGLE floating function it is what the rounding left (see Arithmetic.SingleFloat).
                 _regs.Am[sel - DselAdBase] = value; Prefetch500.RegisterWriteTrace?.Invoke($"Am[{sel - DselAdBase}]:={value:X8} at {Convert.ToString(address, 8)}B (D,AD#)");
                 _regs.Al[sel - DselAdBase] = _arithmetic.PairDelivery ? _regs.Fpu.ResultLeast
-                    : _arithmetic.SingleFloat ? 0 : value;
+                    : _arithmetic.SingleFloat ? (_regs.Fpu.ResultLeastValid ? _regs.Fpu.ResultLeast : 0) : value;
                 return;
             }
             if (sel >= DselXBase && sel < DselXBase + 4)

@@ -38,9 +38,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// <summary>
         /// Set while the current word gives the result of a SINGLE floating function. The adder puts all 64 bits on the
         /// floating bus (RESEN, 5014 sheet 5), so D,AD#n gets the least half of the unit and not what was there before. The
-        /// only such word is 002261B, D LOOPD. INFERRED: that half is zero. SINGLE goes to the PAL that clears the parts of the
-        /// operands (21E, 5008 sheet 4: CLLA, CLLB), whose contents are not printed, and a sum is rounded to 32 bits.
-        /// Plan phase 5 has the bits below the rounding.
+        /// only such word is 002261B, D LOOPD. A sum, a difference and a product give what the round adder left (<see cref="FloatRounder"/>).
+        /// The other SINGLE functions give zero, INFERRED.
         /// </summary>
         internal bool SingleFloat;
 
