@@ -32,6 +32,7 @@ namespace RetroCore.Machines.Amiga.Keyboard
         private const uint LampOff = 0xFF4A2020;
 
         private const byte PadEnter = 0x43;
+        private const byte Return = 0x44;
         private const byte LeftAmiga = 0x66;
         private const byte RightAmiga = 0x67;
         private const byte GridRows = 6;
@@ -119,7 +120,7 @@ namespace RetroCore.Machines.Amiga.Keyboard
                     for (int i = 0; i < row.Codes.Length; i++)
                     {
                         AmigaKeyboardModel.KeySize size = places.SizeOf(row.Codes[i]);
-                        keys.Add(Key(row.Codes[i], model, country, row.Row, column, size));
+                        keys.Add(Key(row.Codes[i], model, country, row.Row, column, size, ShapeOf(row.Codes[i], group, places, row.Row, column, size)));
                         column += size.Width;
                     }
                 }
@@ -151,7 +152,7 @@ namespace RetroCore.Machines.Amiga.Keyboard
             return place >= 0;
         }
 
-        private static KeyDefinition Key(byte code, AmigaKeyboardModel model, KeyboardCountry country, double row, double column, AmigaKeyboardModel.KeySize size)
+        private static KeyDefinition Key(byte code, AmigaKeyboardModel model, KeyboardCountry country, double row, double column, AmigaKeyboardModel.KeySize size, KeyShape? shape)
         {
             KeyModifier latch = LatchOf(code, out HostKey held);
             KeyOutput[] outputs = { latch == KeyModifier.None ? KeyOutput.Code(code) : KeyOutput.Host(held) };
@@ -160,7 +161,24 @@ namespace RetroCore.Machines.Amiga.Keyboard
             TryGetCell(code, out int gridColumn, out int gridRow);
             return new KeyDefinition(row, column, size.Width, size.Height, CategoryOf(code, latch), KeyRenderMode.MultiLegend,
                 model.IsDark(code, country) ? model.DarkCap : model.LightCap, latch, LegendsOf(code, model, country), outputs,
-                gridRow, gridColumn, lamp, "$" + code.ToString("X2"), PcKeysOf(code));
+                gridRow, gridColumn, lamp, "$" + code.ToString("X2"), PcKeysOf(code), shape);
+        }
+
+        // Return is an L: the row beside its upper or lower half reaches in over it. Which corner is
+        // missing, and how much of it, follows from the places of the keys in that row.
+        private static KeyShape? ShapeOf(byte code, AmigaKeyboardModel.KeyGroup group, AmigaKeyboardModel.KeyPlaces places,
+            double row, double column, AmigaKeyboardModel.KeySize size)
+        {
+            if (code != Return) return null;
+            for (int r = 0; r < group.Rows.Length; r++)
+            {
+                AmigaKeyboardModel.KeyRow beside = group.Rows[r];
+                if (beside.Column >= column || beside.Row < row || beside.Row >= row + size.Height) continue;
+                double end = beside.Column;
+                for (int i = 0; i < beside.Codes.Length; i++) end += places.SizeOf(beside.Codes[i]).Width;
+                if (end > column) return new KeyShape(beside.Row == row ? KeyCorner.TopLeft : KeyCorner.BottomLeft, end - column, 1);
+            }
+            return null;
         }
 
         // The seven keys that stay down after a click until the next click. The codes the other keys send
