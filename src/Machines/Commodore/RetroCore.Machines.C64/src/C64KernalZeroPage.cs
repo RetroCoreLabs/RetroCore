@@ -25,6 +25,9 @@ namespace RetroCore.Machines.C64
         /// <summary>ST: the status of the last input or output.</summary>
         internal const uint Status = 0x0090;
 
+        /// <summary>MSGFLG: BASIC sets it to $80 when it says READY. ($A47B) and to 0 at RUN ($A872).</summary>
+        internal const uint MessageFlag = 0x009D;
+
         /// <summary>EAL: one past the last byte loaded.</summary>
         internal const uint LoadEnd = 0x00AE;
 
@@ -42,6 +45,9 @@ namespace RetroCore.Machines.C64
 
         /// <summary>NDX: how many keys wait in the keyboard buffer.</summary>
         internal const uint KeyboardCount = 0x00C6;
+
+        /// <summary>BLNSW: 0 while the KERNAL waits for a key with the cursor blinking.</summary>
+        internal const uint CursorOff = 0x00CC;
 
         /// <summary>KEYD: the keyboard buffer, 10 bytes.</summary>
         internal const uint KeyboardBuffer = 0x0277;

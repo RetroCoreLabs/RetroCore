@@ -108,7 +108,9 @@ All other parts stay as they are: the SID is a 6581 and the CIAs are 6526 with b
 Drop a `.prg` (or a PC64 `.p00`–`.p99` container) onto the running machine and it
 is loaded straight into RAM at the address in its header — a `.p00` has its 26-byte
 PC64 header stripped first. A BASIC program (load address `$0801`) has its
-end-of-program pointers fixed up and is **auto-RUN**; a machine-language program
+end-of-program pointers fixed up and is **auto-RUN**. When BASIC does not wait for a line,
+because another program runs or the machine is still starting up, the C64 is switched off and on
+first, so the new program always starts. A machine-language program
 (any other address) is placed in memory but not started — there is no portable
 entry point to call. `C64Machine` implements `IProgramLoadable`, so this also
 works from any host that drives that capability.
