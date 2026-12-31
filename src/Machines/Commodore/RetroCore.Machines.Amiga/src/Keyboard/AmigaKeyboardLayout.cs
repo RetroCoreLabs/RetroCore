@@ -126,7 +126,8 @@ namespace RetroCore.Machines.Amiga.Keyboard
                 }
                 sections[g] = new KeyboardSection(group.Name, group.Row, group.Column, keys);
             }
-            return new KeyboardLayout(model.Id + "-" + id, model.Name + " (" + name + ")", sections);
+            return new KeyboardLayout(model.Id + "-" + id, model.Name + " (" + name + ")", sections,
+                look: new KeyboardLook(model.CaseColour, KeyLettering.Plain) { PrintAtTopLeft = true });
         }
 
         /// <summary>
