@@ -62,6 +62,7 @@ namespace RetroCore.Chips.MOS.MMU.MOS6510
         Manufacturer = "MOS Technology",
         PartNumber = "MOS6510",
         Year = 1982)]
+    [ChipRegisterMap(typeof(Mos6510PortRegister))]
     public class Mos6510CpuPort : ChipBase, IMemoryDevice
     {
         // Register file.

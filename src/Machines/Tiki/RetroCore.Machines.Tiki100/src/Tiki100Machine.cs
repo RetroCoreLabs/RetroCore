@@ -990,7 +990,7 @@ namespace RetroCore.Machines.Tiki100
             // routes 0x14/0x15 to the display palette and 0x16/0x17 to the AY data path,
             // so AY is accessed via the lambda rather than direct bus dispatch.
 
-            _bus.AttachIODevice(new LambdaIOHandler(0x1C, 0x1F, ReadSystemPort, WriteSystemPort, "SystemControl"));
+            _bus.AttachIODevice(new Peripherals.TikiSystemPort(WriteSystemPort));
             _bus.AttachIODevice(new LambdaIOHandler(0x20, 0x23, ReadHdcDataPort, WriteHdcDataPort, "TikiData-HDC", PeekHdcDataPort));
             _bus.AttachIODevice(new LambdaIOHandler(0x24, 0x27, ReadHardDiskPort, WriteHardDiskPort, "Winchester"));
             // 8088 Expansion (0x7C-0x7F) — stub. Returns 0x00 on reads.
@@ -1061,8 +1061,6 @@ namespace RetroCore.Machines.Tiki100
                     break;
             }
         }
-
-        private byte ReadSystemPort(uint port) => 0xFF;
 
         private void WriteSystemPort(uint port, byte value)
         {

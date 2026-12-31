@@ -23,7 +23,8 @@ namespace RetroCore.Machines.Coco.Chips
         PartNumber = "TCC1014",
         Year = 1986)]
     [ChipRegisterMap(typeof(GimeRegister))]
-    public sealed class GimeRegisters : ChipBase, IMemoryDevice
+    [ChipIndirectRegisterMap(typeof(GimeWrittenRegister), RegionName = "Written")]
+    public sealed class GimeRegisters : ChipBase, IMemoryDevice, IIndirectRegisterFile
     {
         private const uint RangeStart = 0xFF90;
         private const uint RangeEnd = 0xFFBF;
@@ -67,12 +68,27 @@ namespace RetroCore.Machines.Coco.Chips
         /// NOT route through <see cref="ReadByte"/> for those two addresses.
         /// </summary>
         /// <param name="address">Address to peek.</param>
-        /// <returns>The register value, or 0 for the side-effecting ack registers.</returns>
+        /// <returns>The register value; for the two ack registers the sources that have fired, which stay as they are.</returns>
         public byte PeekByte(uint address)
         {
-            if (address == IrqAckAddress || address == FirqAckAddress)
-                return 0x00;
+            if (address == IrqAckAddress) return (byte)_gime.PendingIrq;
+            if (address == FirqAckAddress) return (byte)_gime.PendingFirq;
             return _gime.ReadRegister(address);
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Which sources may interrupt: a program can write that, and reads the sources that have fired at the same address.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            if (channel != 0) return 0;
+            switch ((GimeWrittenRegister)registerIndex)
+            {
+                case GimeWrittenRegister.IrqEnable: return _gime.IrqSources;
+                case GimeWrittenRegister.FirqEnable: return _gime.FirqSources;
+                default: return 0;
+            }
         }
 
         /// <inheritdoc/>

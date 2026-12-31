@@ -57,7 +57,8 @@ namespace RetroCore.Machines.CommodoreLCD
         Manufacturer = "Commodore",
         PartNumber = "CLCD-MMU",
         Year = 1985)]
-    public sealed class CommodoreLcdMmu : ChipBase, IMemoryDevice, IBatteryBackedMemory
+    [ChipIndirectRegisterMap(typeof(CommodoreLcdMmuRegister))]
+    public sealed class CommodoreLcdMmu : ChipBase, IMemoryDevice, IBatteryBackedMemory, IIndirectRegisterFile
     {
         // ── Constants ──────────────────────────────────────────────────────
         /// <summary>Total physical address space: 18-bit, 256 KB.</summary>
@@ -241,6 +242,23 @@ namespace RetroCore.Machines.CommodoreLCD
 
             // $FA00-$FFFF writes hit the MMU / LCD control registers (the ROM is read-only).
             WriteControlRegister(addr, value);
+        }
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            if (channel != 0) return 0;
+            switch ((CommodoreLcdMmuRegister)registerIndex)
+            {
+                case CommodoreLcdMmuRegister.Mode: return (byte)_mode;
+                case CommodoreLcdMmuRegister.SavedMode: return (byte)_savedMode;
+                case CommodoreLcdMmuRegister.Offset1: return _offset1;
+                case CommodoreLcdMmuRegister.Offset2: return _offset2;
+                case CommodoreLcdMmuRegister.Offset3: return _offset3;
+                case CommodoreLcdMmuRegister.Offset4: return _offset4;
+                case CommodoreLcdMmuRegister.Offset5: return _offset5;
+                default: return 0;
+            }
         }
 
         /// <summary>Reset to the power-on MMU configuration: KERN mode, all offsets cleared.</summary>

@@ -222,6 +222,26 @@ namespace RetroCore.Machines.Coco.Chips
         /// <summary>Current FIRQ output line level.</summary>
         public bool FirqAsserted => _firqAsserted;
 
+        /// <summary>
+        /// The allowed IRQ sources that have fired, as a read of <c>$FF92</c> gives them. Looking clears nothing.
+        /// </summary>
+        public GimeInterruptSource PendingIrq => _irqLatch & (GimeInterruptSource)_irqEnable;
+
+        /// <summary>
+        /// The allowed FIRQ sources that have fired, as a read of <c>$FF93</c> gives them. Looking clears nothing.
+        /// </summary>
+        public GimeInterruptSource PendingFirq => _firqLatch & (GimeInterruptSource)_firqEnable;
+
+        /// <summary>
+        /// The sources that may raise IRQ, as last written to <c>$FF92</c>.
+        /// </summary>
+        public byte IrqSources => _irqEnable;
+
+        /// <summary>
+        /// The sources that may raise FIRQ, as last written to <c>$FF93</c>.
+        /// </summary>
+        public byte FirqSources => _firqEnable;
+
         // ── ChipBase ─────────────────────────────────────────────────────────
 
         /// <inheritdoc/>

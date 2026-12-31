@@ -21,20 +21,23 @@ namespace RetroCore.Chips.MOS.Acia.MOS6551
     public enum MOS6551Register
     {
         /// <summary>Offset 0 — Receive Data (read) / Transmit Data (write).</summary>
-        [Description("Receive data (read) / Transmit data (write). Without a line on the chip, read returns 0 and a write is discarded.")]
+        [Description("Read: the byte that came in, and its error flags are cleared. Write: the byte to send")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         Data = 0,
 
         /// <summary>Offset 1 — Status register (read) / programmed reset (write). Reading clears the IRQ flag.</summary>
-        [Description("Status (read) / programmed reset (write). Read releases the IRQ pin; bit 7 reports the present condition.")]
+        [Description("State of the line. Reading lets the interrupt line go. Writing anything resets the chip")]
         [ChipRegisterBits(typeof(MOS6551StatusBits), Access = RegisterAccess.ReadHasSideEffects)]
         Status = 1,
 
         /// <summary>Offset 2 — Command register (read/write).</summary>
-        [Description("Command register — parity / echo / TX-IRQ / RX-IRQ / DTR control. Stored verbatim.")]
+        [Description("Command register: parity, echo, interrupts, DTR")]
+        [ChipRegisterBits(typeof(MOS6551CommandBits), Access = RegisterAccess.ReadWrite)]
         Command = 2,
 
         /// <summary>Offset 3 — Control register (read/write).</summary>
-        [Description("Control register — baud rate / word length / stop bits / clock source. Stored verbatim.")]
+        [Description("Control register: speed, word length, stop bits")]
+        [ChipRegisterBits(typeof(MOS6551ControlBits), Access = RegisterAccess.ReadWrite)]
         Control = 3,
     }
 
@@ -43,28 +46,28 @@ namespace RetroCore.Chips.MOS.Acia.MOS6551
     public enum MOS6551StatusBits : byte
     {
         /// <summary>Bit 0 — Parity Error on the most recent receive.</summary>
-        [Description("PE — Parity Error")]
+        [Description("The last byte had a parity error")]
         PE = 1 << 0,
         /// <summary>Bit 1 — Framing Error on the most recent receive.</summary>
-        [Description("FE — Framing Error")]
+        [Description("The last byte had no stop bit (framing error)")]
         FE = 1 << 1,
         /// <summary>Bit 2 — Receiver Overrun.</summary>
-        [Description("OVRN — Receiver Overrun")]
+        [Description("A byte was lost: the one before it had not been read")]
         OVRN = 1 << 2,
         /// <summary>Bit 3 — Receive Data Register Full (a received byte is waiting).</summary>
-        [Description("RDRF — Receive Data Register Full: 1 = byte ready to read")]
+        [Description("A byte is ready to be read")]
         RDRF = 1 << 3,
         /// <summary>Bit 4 — Transmit Data Register Empty (ready to accept the next byte).</summary>
-        [Description("TDRE — Transmit Data Register Empty: 1 = ready to send")]
+        [Description("Ready for the next byte to send")]
         TDRE = 1 << 4,
         /// <summary>Bit 5 — Data Carrier Detect (inverted: 1 = no carrier).</summary>
-        [Description("DCD — Data Carrier Detect (inverted): 1 = no carrier")]
+        [Description("Carrier: 0 = there, 1 = not there")]
         DCD = 1 << 5,
         /// <summary>Bit 6 — Data Set Ready (inverted: 1 = not ready).</summary>
-        [Description("DSR — Data Set Ready (inverted): 1 = not ready")]
+        [Description("Data set: 0 = ready, 1 = not ready")]
         DSR = 1 << 6,
         /// <summary>Bit 7 — Interrupt Request asserted (mirrors the IRQ output pin).</summary>
-        [Description("IRQ — Interrupt Request asserted")]
+        [Description("The chip asks for an interrupt")]
         IRQ = 1 << 7,
     }
 

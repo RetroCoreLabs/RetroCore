@@ -63,7 +63,8 @@ namespace RetroCore.Chips.Atari.Shifter
         Manufacturer = "Atari Corp",
         PartNumber = "C025914",
         Year = 1985)]
-    public partial class AtariSTShifter : DisplayChipBase, IDisplayChip
+    [ChipRegisterMap(typeof(AtariSTShifterRegister), ByteOrder = RegisterByteOrder.BigEndian)]
+    public partial class AtariSTShifter : DisplayChipBase, IDisplayChip, IMemoryDevice
     {
         // 3-bit ST palette value (0..7) expanded to 8-bit, matching the legacy
         // AtariSTVideo PaletteExpand table — preserves exact ARGB output.
@@ -194,6 +195,30 @@ namespace RetroCore.Chips.Atari.Shifter
             }
 
             return 0xFF;
+        }
+
+        /// <summary>
+        /// Reads a register for the chip tools.
+        /// </summary>
+        /// <remarks>
+        /// As a read by the program, but a look at the address counter does not run the beam up to this clock first: it
+        /// shows the counter as the chip was last clocked.
+        /// </remarks>
+        /// <param name="address">
+        /// The address in the register window.
+        /// </param>
+        /// <returns>
+        /// The value of the register.
+        /// </returns>
+        public byte PeekByte(uint address)
+        {
+            switch (address)
+            {
+                case 0xFF8205: return (byte)(_addressCounter >> 16);
+                case 0xFF8207: return (byte)(_addressCounter >> 8);
+                case 0xFF8209: return (byte)_addressCounter;
+                default: return Read(address);
+            }
         }
 
         // The counter as it stands at this clock of the machine.

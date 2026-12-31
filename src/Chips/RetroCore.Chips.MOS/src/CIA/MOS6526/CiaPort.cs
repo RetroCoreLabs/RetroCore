@@ -76,9 +76,10 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
             SetOutput(0xFF);
         }
 
-        internal byte ReadPort()
+        // peek: look only, and leave the chip as it is.
+        internal byte ReadPort(bool peek = false)
         {
-            return GetInput();
+            return GetInput(peek);
         }
 
         internal void WritePort(byte portValue)
@@ -114,7 +115,7 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
             }
         }
 
-        internal byte GetInput()
+        internal byte GetInput(bool peek = false)
         {
             byte data = 0xFF;
 
@@ -124,10 +125,9 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
             }
 
             data = (byte)(((data & ~regs.ddr) | (regs.latch & regs.ddr)) & regs.mask_value);
-            regs.port_in = data;
+            if (!peek) regs.port_in = data;
 
-
-            return regs.port_in;
+            return data;
         }
 
         internal void RefreshOutput()

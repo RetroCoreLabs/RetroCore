@@ -36,6 +36,7 @@ namespace RetroCore.Chips.Rictor.Spi65
         /// SCLK Divisor (write) / SCLK Divisor and Interrupt Status (read).
         /// </summary>
         [System.ComponentModel.Description("SCLK divisor (write). Read: INT3-INT0 inputs in bits 7-4, divisor in bits 3-0.")]
+        [ChipRegisterBits(typeof(Spi65DivisorBits), Access = RegisterAccess.ReadWrite)]
         ClockDivisor = 2,
 
         /// <summary>

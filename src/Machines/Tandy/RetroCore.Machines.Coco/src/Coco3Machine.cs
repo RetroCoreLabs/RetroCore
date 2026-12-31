@@ -616,7 +616,7 @@ namespace RetroCore.Machines.Coco
                     // PA0-PA3 = the joysticks' two buttons each, PA7 = the
                     // analogue comparator — overlaid onto the keyboard-row scan
                     // like the real open-collector wiring (see CocoJoystick).
-                    value = _joystick.OverlayPortAByte(_keyboard.ReadKeyboardRow());
+                    value = _joystick.OverlayPortAByte(_pia0.IsPeeking ? _keyboard.PeekStrobedRows() : _keyboard.ReadKeyboardRow());
             };
         }
 

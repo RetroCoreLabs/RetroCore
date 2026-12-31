@@ -112,83 +112,83 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
     public enum Register : byte
     {
         /// <summary>Port A data register (PRA).</summary>
-        [Description("Port A data register. Read returns (input &amp; ~DDRA) | (latch &amp; DDRA).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [Description("Port A. An output pin reads what was written, an input pin the level on the pin")]
+        [ChipRegisterBits(typeof(CiaPortBits), Access = RegisterAccess.ReadWrite)]
         PRA = 0x00,
 
         /// <summary>Port B data register (PRB). Read merges the PB6/PB7 timer outputs.</summary>
-        [Description("Port B data register. Read merges Timer A/B output onto PB6/PB7 when enabled.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [Description("Port B. As port A, but pins 6 and 7 show the timers when CRA or CRB asks for it")]
+        [ChipRegisterBits(typeof(CiaPortBits), Access = RegisterAccess.ReadWrite)]
         PRB = 0x01,
 
         /// <summary>Port A data direction register (DDRA).</summary>
-        [Description("Port A data direction register (1 = output, 0 = input).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [Description("Port A direction, one bit for each pin: 1 = output")]
+        [ChipRegisterBits(typeof(CiaPortBits), Access = RegisterAccess.ReadWrite)]
         DDRA = 0x02,
 
         /// <summary>Port B data direction register (DDRB).</summary>
-        [Description("Port B data direction register (1 = output, 0 = input).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [Description("Port B direction, one bit for each pin: 1 = output")]
+        [ChipRegisterBits(typeof(CiaPortBits), Access = RegisterAccess.ReadWrite)]
         DDRB = 0x03,
 
         /// <summary>Timer A low byte (read: counter low / write: latch low).</summary>
-        [Description("Timer A low byte — read: live counter low; write: latch low.")]
+        [Description("Timer A, low byte. Read: the count now. Write: the start value")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         TALO = 0x04,
 
         /// <summary>Timer A high byte (read: counter high / write: latch high, loads if stopped).</summary>
-        [Description("Timer A high byte — read: live counter high; write: latch high (loads counter if stopped).")]
+        [Description("Timer A, high byte. Read: the count now. Write: the start value")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         TAHI = 0x05,
 
         /// <summary>Timer B low byte (read: counter low / write: latch low).</summary>
-        [Description("Timer B low byte — read: live counter low; write: latch low.")]
+        [Description("Timer B, low byte. Read: the count now. Write: the start value")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         TBLO = 0x06,
 
         /// <summary>Timer B high byte (read: counter high / write: latch high, loads if stopped).</summary>
-        [Description("Timer B high byte — read: live counter high; write: latch high (loads counter if stopped).")]
+        [Description("Timer B, high byte. Read: the count now. Write: the start value")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         TBHI = 0x07,
 
         /// <summary>Time-of-day tenths-of-seconds register (BCD). Reading restarts a latched readout.</summary>
-        [Description("TOD 1/10 seconds (BCD). Reading clears the read-latch armed by a TODHR read.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
+        [Description("Time of day: tenths of a second. Reading it lets the time that was held go on")]
+        [ChipRegisterBits(typeof(CiaTodTenthsBits), Access = RegisterAccess.ReadHasSideEffects)]
         TOD10TH = 0x08,
 
         /// <summary>Time-of-day seconds register (BCD).</summary>
-        [Description("TOD seconds (BCD).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [Description("Time of day: seconds")]
+        [ChipRegisterBits(typeof(CiaTodSixtyBits), Access = RegisterAccess.ReadWrite)]
         TODSEC = 0x09,
 
         /// <summary>Time-of-day minutes register (BCD).</summary>
-        [Description("TOD minutes (BCD).")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
+        [Description("Time of day: minutes")]
+        [ChipRegisterBits(typeof(CiaTodSixtyBits), Access = RegisterAccess.ReadWrite)]
         TODMIN = 0x0A,
 
         /// <summary>Time-of-day hours register (BCD + AM/PM in bit 7). Reading latches the whole TOD.</summary>
-        [Description("TOD hours (BCD, bit 7 = PM). Reading latches the whole time until TOD10TH is read.")]
-        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
+        [Description("Time of day: hours. Reading it holds the time shown until the tenths are read")]
+        [ChipRegisterBits(typeof(CiaTodHoursBits), Access = RegisterAccess.ReadHasSideEffects)]
         TODHR = 0x0B,
 
         /// <summary>Serial data register (SDR) — read last received byte / write byte to transmit.</summary>
-        [Description("Serial shift register. Write queues a byte for output; read returns the last byte shifted in.")]
+        [Description("Serial data: the byte to send, or the last one that came in")]
         [ChipRegisterBits(Access = RegisterAccess.ReadWrite)]
         SDR = 0x0C,
 
         /// <summary>Interrupt control register (ICR). Reading clears all flags and de-asserts IRQ.</summary>
-        [Description("Interrupt control register. Read returns + clears pending flags; write sets/clears the mask.")]
-        [ChipRegisterBits(typeof(IcrFlags), Access = RegisterAccess.ReadHasSideEffects)]
+        [Description("Interrupt flags. Reading clears them all. Writing sets or clears the mask (see the mask register)")]
+        [ChipRegisterBits(typeof(CiaInterruptBits), Access = RegisterAccess.ReadHasSideEffects)]
         ICR = 0x0D,
 
         /// <summary>Control register A (CRA) — Timer A control, serial direction, TOD rate.</summary>
-        [Description("Control register A — Timer A start/mode, serial port direction, TOD 50/60 Hz.")]
-        [ChipRegisterBits(typeof(CraFlags), Access = RegisterAccess.ReadWrite)]
+        [Description("Control register A: timer A, serial port direction, mains frequency")]
+        [ChipRegisterBits(typeof(CiaControlABits), Access = RegisterAccess.ReadWrite)]
         CRA = 0x0E,
 
         /// <summary>Control register B (CRB) — Timer B control, TOD alarm select.</summary>
-        [Description("Control register B — Timer B start/mode/input select, TOD alarm-set.")]
-        [ChipRegisterBits(typeof(CrbFlags), Access = RegisterAccess.ReadWrite)]
+        [Description("Control register B: timer B, and whether writes to the time set the alarm")]
+        [ChipRegisterBits(typeof(CiaControlBBits), Access = RegisterAccess.ReadWrite)]
         CRB = 0x0F
     }
 

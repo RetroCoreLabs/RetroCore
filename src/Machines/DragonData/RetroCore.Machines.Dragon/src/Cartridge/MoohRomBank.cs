@@ -186,6 +186,17 @@ namespace RetroCore.Machines.Dragon.Cartridge
         /// </remarks>
         public byte ReadByte(uint address) => 0xFF;
 
+        /// <summary>
+        /// The register for the chip tools: what was written, though a program reads $FF.
+        /// </summary>
+        /// <param name="address">
+        /// The CPU address.
+        /// </param>
+        /// <returns>
+        /// <see cref="Config"/> at $FF64, $FF elsewhere.
+        /// </returns>
+        public byte PeekByte(uint address) => address == RegisterAddress ? _config : (byte)0xFF;
+
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {
@@ -212,8 +223,8 @@ namespace RetroCore.Machines.Dragon.Cartridge
         /// <summary>
         /// ROM bank configuration, write-only.
         /// </summary>
-        [System.ComponentModel.Description("ROM bank: bits 2-0 8 KB bank, bit 3 16 KB mode, bit 4 lock until reset. Write-only.")]
-        [ChipRegisterBits(typeof(MoohRomBankBits), Access = RegisterAccess.WriteOnly)]
+        [System.ComponentModel.Description("ROM bank: bits 2-0 8 KB bank, bit 3 16 KB mode, bit 4 lock until reset. Write-only; shows what was written")]
+        [ChipRegisterBits(typeof(MoohRomBankFields))]
         Config = 0,
     }
 

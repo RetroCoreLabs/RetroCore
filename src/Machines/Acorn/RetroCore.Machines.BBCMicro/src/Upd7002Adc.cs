@@ -57,6 +57,7 @@ namespace RetroCore.Machines.BBCMicro
         Manufacturer = "NEC",
         PartNumber = "uPD7002",
         Year = 1981)]
+    [ChipRegisterMap(typeof(Upd7002Register))]
     public sealed class Upd7002Adc : ChipBase, IMemoryDevice, IWakeableDevice
     {
         // ── Fields ──

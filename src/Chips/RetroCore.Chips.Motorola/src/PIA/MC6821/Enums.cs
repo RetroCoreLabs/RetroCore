@@ -19,18 +19,20 @@ namespace RetroCore.Chips.Motorola.PIA.MC6821
     public enum MC6821Register
     {
         /// <summary>RS1=0, RS0=0 — Peripheral A (data or DDR, depending on CRA bit 2).</summary>
-        [System.ComponentModel.Description("Peripheral A — data register when CRA bit 2 = 1, DDR A when CRA bit 2 = 0")]
+        [System.ComponentModel.Description("Port A, or its direction when bit 2 of control A is 0. Reading the port clears the flags in control A")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         PeripheralA = 0,
         /// <summary>RS1=0, RS0=1 — Control A.</summary>
-        [System.ComponentModel.Description("Control A — IRQ flags + CA1/CA2 mode + DDR-A select")]
-        [ChipRegisterBits(typeof(MC6821ControlBits), Access = RegisterAccess.ReadHasSideEffects)]
+        [System.ComponentModel.Description("Port A: interrupt flags, what CA1 and CA2 do, port or direction")]
+        [ChipRegisterBits(typeof(MC6821ControlBits), Access = RegisterAccess.ReadWrite)]
         ControlA = 1,
         /// <summary>RS1=1, RS0=0 — Peripheral B (data or DDR).</summary>
-        [System.ComponentModel.Description("Peripheral B — data register when CRB bit 2 = 1, DDR B when CRB bit 2 = 0")]
+        [System.ComponentModel.Description("Port B, or its direction when bit 2 of control B is 0. Reading the port clears the flags in control B")]
+        [ChipRegisterBits(Access = RegisterAccess.ReadHasSideEffects)]
         PeripheralB = 2,
         /// <summary>RS1=1, RS0=1 — Control B.</summary>
-        [System.ComponentModel.Description("Control B — IRQ flags + CB1/CB2 mode + DDR-B select")]
-        [ChipRegisterBits(typeof(MC6821ControlBits), Access = RegisterAccess.ReadHasSideEffects)]
+        [System.ComponentModel.Description("Port B: interrupt flags, what CB1 and CB2 do, port or direction")]
+        [ChipRegisterBits(typeof(MC6821ControlBits), Access = RegisterAccess.ReadWrite)]
         ControlB = 3,
     }
 

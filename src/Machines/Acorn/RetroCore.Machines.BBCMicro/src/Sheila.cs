@@ -45,7 +45,13 @@ namespace RetroCore.Machines.BBCMicro
     /// register from <c>(address - base) &amp; 0x0F</c>, so the upper-half mirror is
     /// handled by the chip.
     /// </remarks>
-    public sealed class Sheila : ChipBase, IMemoryDevice
+    [Chip(0,
+        Name = "BBC paging and serial registers",
+        Description = "The registers of the I/O page that belong to no chip of their own: ROM paging, memory paging and the serial ULA",
+        Manufacturer = "Acorn",
+        PartNumber = "SHEILA")]
+    [ChipIndirectRegisterMap(typeof(SheilaRegister))]
+    public sealed class Sheila : ChipBase, IMemoryDevice, IIndirectRegisterFile
     {
         /// <summary>Base of the SHEILA window.</summary>
         public const uint WindowStart = 0xFE00;
@@ -193,7 +199,11 @@ namespace RetroCore.Machines.BBCMicro
         /// <see cref="AttachFloppy"/> on the Master.
         /// </summary>
         /// <param name="fdc">The Master's 1770 interface.</param>
-        public void AttachMasterFdc(BbcAcorn1770Interface fdc) => _masterFdc = fdc;
+        public void AttachMasterFdc(BbcAcorn1770Interface fdc)
+        {
+            _masterFdc = fdc;
+            fdc.IsMasterLayout = true;
+        }
 
         /// <summary>
         /// Attach the MC6854 ADLC so SHEILA routes <c>$FEA0-$FEBF</c> (Econet) to it.
@@ -277,6 +287,21 @@ namespace RetroCore.Machines.BBCMicro
                 case 0xC0:
                 case 0xD0: return AdcAtFe18 ? (byte)0xFE : _adc.ReadByte(address); // uPD7002 ADC (not on the Master)
                 default: return 0xFE;                                            // Tube (stub)
+            }
+        }
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            if (channel != 0) return 0;
+            switch ((SheilaRegister)registerIndex)
+            {
+                case SheilaRegister.SerialUla: return _serialUlaControl;
+                case SheilaRegister.RomSelect: return _romSel;
+                case SheilaRegister.AccessControl:
+                    if (OnAccconWrite == null) throw new NotSupportedException("this model has no memory paging register");
+                    return _acccon;
+                default: return 0;
             }
         }
 

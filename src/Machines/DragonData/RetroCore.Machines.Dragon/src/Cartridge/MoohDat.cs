@@ -271,6 +271,25 @@ namespace RetroCore.Machines.Dragon.Cartridge
             return TryReadRegister(address, out value) ? value : (byte)0xFF;
         }
 
+        /// <summary>
+        /// A register for the chip tools. The two write-only ones, which a program reads as $FF, show what was written to
+        /// them: the bits the cartridge has.
+        /// </summary>
+        /// <param name="address">
+        /// The CPU address, $FF90 to $FFAF.
+        /// </param>
+        /// <returns>
+        /// The value of the register.
+        /// </returns>
+        public byte PeekByte(uint address)
+        {
+            if (address == WindowStart + (uint)MoohDatRegister.Init0)
+            {
+                return (byte)((_datEnabled ? MoohInit0Bits.DatEnable : 0) | (_crmEnabled ? MoohInit0Bits.Crm : 0));
+            }
+            return address == WindowStart + (uint)MoohDatRegister.Init1 ? (byte)_task : ReadByte(address);
+        }
+
         /// <inheritdoc/>
         public void WriteByte(uint address, byte value)
         {
@@ -286,111 +305,127 @@ namespace RetroCore.Machines.Dragon.Cartridge
         /// <summary>
         /// Init0 ($FF90): bit 6 DAT enable, bit 3 CRM enable. Write-only.
         /// </summary>
-        [System.ComponentModel.Description("Init0 ($FF90): bit 6 DAT enable, bit 3 constant RAM page enable. Write-only on the MOOH.")]
-        [ChipRegisterBits(typeof(MoohInit0Bits), Access = RegisterAccess.WriteOnly)]
+        [System.ComponentModel.Description("Init0 ($FF90): bit 6 DAT enable, bit 3 constant RAM page enable. Write-only on the MOOH; shows what was written")]
+        [ChipRegisterBits(typeof(MoohInit0Bits))]
         Init0 = 0x00,
 
         /// <summary>
         /// Init1 ($FF91): bit 0 task select. Write-only.
         /// </summary>
-        [System.ComponentModel.Description("Init1 ($FF91): bit 0 selects task 0 or task 1. Write-only on the MOOH.")]
-        [ChipRegisterBits(Access = RegisterAccess.WriteOnly)]
+        [System.ComponentModel.Description("Init1 ($FF91): bit 0 selects task 0 or task 1. Write-only on the MOOH; shows what was written")]
+        [ChipRegisterBits(typeof(MoohInit1Bits))]
         Init1 = 0x01,
 
         /// <summary>
         /// Task 0, segment 0 ($FFA0, CPU $0000-$1FFF).
         /// </summary>
         [System.ComponentModel.Description("Task 0 block for $0000-$1FFF")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
         Task0Segment0 = 0x10,
 
         /// <summary>
         /// Task 0, segment 1 ($FFA1, CPU $2000-$3FFF).
         /// </summary>
         [System.ComponentModel.Description("Task 0 block for $2000-$3FFF")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
         Task0Segment1 = 0x11,
 
         /// <summary>
         /// Task 0, segment 2 ($FFA2, CPU $4000-$5FFF).
         /// </summary>
         [System.ComponentModel.Description("Task 0 block for $4000-$5FFF")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
         Task0Segment2 = 0x12,
 
         /// <summary>
         /// Task 0, segment 3 ($FFA3, CPU $6000-$7FFF).
         /// </summary>
         [System.ComponentModel.Description("Task 0 block for $6000-$7FFF")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
         Task0Segment3 = 0x13,
 
         /// <summary>
         /// Task 0, segment 4 ($FFA4, CPU $8000-$9FFF).
         /// </summary>
         [System.ComponentModel.Description("Task 0 block for $8000-$9FFF")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
         Task0Segment4 = 0x14,
 
         /// <summary>
         /// Task 0, segment 5 ($FFA5, CPU $A000-$BFFF).
         /// </summary>
         [System.ComponentModel.Description("Task 0 block for $A000-$BFFF")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
         Task0Segment5 = 0x15,
 
         /// <summary>
         /// Task 0, segment 6 ($FFA6, CPU $C000-$DFFF).
         /// </summary>
         [System.ComponentModel.Description("Task 0 block for $C000-$DFFF")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
         Task0Segment6 = 0x16,
 
         /// <summary>
         /// Task 0, segment 7 ($FFA7, CPU $E000-$FEFF).
         /// </summary>
         [System.ComponentModel.Description("Task 0 block for $E000-$FEFF")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
         Task0Segment7 = 0x17,
 
         /// <summary>
         /// Task 1, segment 0 ($FFA8).
         /// </summary>
         [System.ComponentModel.Description("Task 1 block for $0000-$1FFF")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
         Task1Segment0 = 0x18,
 
         /// <summary>
         /// Task 1, segment 1 ($FFA9).
         /// </summary>
         [System.ComponentModel.Description("Task 1 block for $2000-$3FFF")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
         Task1Segment1 = 0x19,
 
         /// <summary>
         /// Task 1, segment 2 ($FFAA).
         /// </summary>
         [System.ComponentModel.Description("Task 1 block for $4000-$5FFF")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
         Task1Segment2 = 0x1A,
 
         /// <summary>
         /// Task 1, segment 3 ($FFAB).
         /// </summary>
         [System.ComponentModel.Description("Task 1 block for $6000-$7FFF")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
         Task1Segment3 = 0x1B,
 
         /// <summary>
         /// Task 1, segment 4 ($FFAC).
         /// </summary>
         [System.ComponentModel.Description("Task 1 block for $8000-$9FFF")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
         Task1Segment4 = 0x1C,
 
         /// <summary>
         /// Task 1, segment 5 ($FFAD).
         /// </summary>
         [System.ComponentModel.Description("Task 1 block for $A000-$BFFF")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
         Task1Segment5 = 0x1D,
 
         /// <summary>
         /// Task 1, segment 6 ($FFAE).
         /// </summary>
         [System.ComponentModel.Description("Task 1 block for $C000-$DFFF")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
         Task1Segment6 = 0x1E,
 
         /// <summary>
         /// Task 1, segment 7 ($FFAF).
         /// </summary>
         [System.ComponentModel.Description("Task 1 block for $E000-$FEFF")]
+        [ChipRegisterBits(typeof(MoohBlockBits), Access = RegisterAccess.ReadWrite)]
         Task1Segment7 = 0x1F,
     }
 

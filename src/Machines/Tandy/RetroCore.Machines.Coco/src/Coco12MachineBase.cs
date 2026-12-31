@@ -527,7 +527,7 @@ namespace RetroCore.Machines.Coco
                 if (pt == PortType.PORT_A)
                     // PA0 / PA1 = the joysticks' buttons, PA7 = the comparator, on top of the
                     // keyboard rows like the real open-collector wiring (see AnalogJoystick).
-                    value = _joystick.OverlayPortAByte(_keyboard.ReadKeyboardRow());
+                    value = _joystick.OverlayPortAByte(_pia0.IsPeeking ? _keyboard.PeekStrobedRows() : _keyboard.ReadKeyboardRow());
             };
         }
 

@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Collections.Generic;
 using RetroCore.Abstractions.Chips;
 using RetroCore.Abstractions.Scheduling;
 using RetroCore.Abstractions.Storage;
@@ -33,7 +34,7 @@ namespace RetroCore.Machines.Amiga.Expansion
         Manufacturer = "Commodore",
         PartNumber = "A590",
         Year = 1989)]
-    internal sealed class A590Board : ChipBase, IAutoconfigCard, IWakeableDevice, ISCSIHostAdapter, IStorageCallbackReceiver
+    internal sealed class A590Board : ChipBase, IAutoconfigCard, IWakeableDevice, ISCSIHostAdapter, IStorageCallbackReceiver, IChipHost
     {
         public const int RomBytes = 0x4000;
         public const int DiskAddresses = 7;
@@ -114,6 +115,8 @@ namespace RetroCore.Machines.Amiga.Expansion
         public SCSIBus Bus => _bus;
 
         public WD33C93A Scsi => _scsi;
+
+        public IReadOnlyList<object> ChipsOnBoard => new object[] { _scsi };
 
         /// <summary>
         /// Puts a boot ROM in the unit, or none: then the first switch of the unit is off and Kickstart

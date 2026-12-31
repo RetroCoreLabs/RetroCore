@@ -6,6 +6,7 @@
 //
 
 using System.ComponentModel;
+using RetroCore.Abstractions.Chips;
 
 namespace RetroCore.Chips.Atari.Rtc
 {
@@ -70,6 +71,7 @@ namespace RetroCore.Chips.Atari.Rtc
 
         /// <summary>Mode register ($FFFC3B) — bit 0 selects the register bank; high nibble reads 1.</summary>
         [Description("Mode register — bit 0 = bank select (0=clock, 1=alarm/config)")]
+        [ChipRegisterBits(typeof(AtariMegaStRtcModeBits), Access = RegisterAccess.ReadWrite)]
         Mode = 0x1A,
 
         /// <summary>Test register ($FFFC3D) — unused by TOS; reads open bus.</summary>

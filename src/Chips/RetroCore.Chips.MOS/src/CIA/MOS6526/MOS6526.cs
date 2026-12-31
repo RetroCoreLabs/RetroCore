@@ -79,7 +79,8 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         PartNumber = "MOS6526",
         Year = 1979)]
     [ChipRegisterMap(typeof(Register))]
-    public class MOS6526 : ChipBase, IMemoryDevice, IInterruptSource, IWakeableDevice
+    [ChipIndirectRegisterMap(typeof(CiaWrittenRegister), RegionName = "Written")]
+    public class MOS6526 : ChipBase, IMemoryDevice, IInterruptSource, IWakeableDevice, IIndirectRegisterFile
     {
         // Brings the chip up to now. Called before anything from outside looks at or changes what
         // moves with the clock, because the scheduler skips the clocks that only count.
@@ -194,7 +195,7 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
         public byte PeekPortB()
         {
             IsPeeking = true;
-            byte pins = _m6526_merge_pb67(state, state.pb.ReadPort());
+            byte pins = _m6526_merge_pb67(state, state.pb.ReadPort(peek: true));
             IsPeeking = false;
             return pins;
         }
@@ -882,7 +883,7 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
             {
                 case M6526_REG_PRA:
                     IsPeeking = true;
-                    data = state.pa.ReadPort();
+                    data = state.pa.ReadPort(peek: true);
                     IsPeeking = false;
                     break;
                 case M6526_REG_PRB:
@@ -934,6 +935,15 @@ namespace RetroCore.Chips.MOS.CIA.MOS6526
             }
 
             return data;
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The interrupt mask, which a program can write and not read: its address reads as the interrupt flags.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            return channel == 0 && registerIndex == (int)CiaWrittenRegister.InterruptMask ? state.intr.Mask : (byte)0;
         }
     }
 }

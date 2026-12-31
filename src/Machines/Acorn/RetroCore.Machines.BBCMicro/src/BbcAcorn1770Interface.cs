@@ -59,7 +59,14 @@ namespace RetroCore.Machines.BBCMicro
     /// forwards it to the FDC via <see cref="WD17XXFDC.SetSide"/>, so double-sided
     /// images (<c>.dsd</c>, <c>.adl</c>) read AND write both sides.</para>
     /// </remarks>
-    public sealed class BbcAcorn1770Interface : ChipBase, IMemoryDevice, IWakeableDevice
+    [Chip(8_000_000,
+        Name = "BBC floppy controller",
+        Description = "Floppy board of the BBC Micro: a WD1770 for each drive and one control register",
+        Manufacturer = "Acorn",
+        PartNumber = "WD1770")]
+    [ChipRegisterMap(typeof(Bbc1770Register))]
+    [ChipIndirectRegisterMap(typeof(Bbc1770WrittenRegister), RegionName = "Control")]
+    public sealed class BbcAcorn1770Interface : ChipBase, IMemoryDevice, IWakeableDevice, IIndirectRegisterFile
     {
         /// <summary>Number of physical drives selectable via the control latch (drive 0 / drive 1).</summary>
         public const byte MaxDrives = 2;
@@ -290,6 +297,27 @@ namespace RetroCore.Machines.BBCMicro
         /// <param name="register">Register index 0-3.</param>
         /// <returns>The register value.</returns>
         public byte PeekMasterRegister(int register) => _currentDrive.PeekPort((uint)(register & 0x03));
+
+        /// <summary>
+        /// True when the controller is built into a BBC Master, whose control register has its bits in other places.
+        /// </summary>
+        public bool IsMasterLayout { get; set; }
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            if (channel != 0) return 0;
+            switch ((Bbc1770WrittenRegister)registerIndex)
+            {
+                case Bbc1770WrittenRegister.Control:
+                    if (IsMasterLayout) throw new NotSupportedException("the Master has its own control register");
+                    return _controlLatch;
+                case Bbc1770WrittenRegister.MasterControl:
+                    if (!IsMasterLayout) throw new NotSupportedException("only on the Master");
+                    return _controlLatch;
+                default: return 0;
+            }
+        }
 
         // ── Internals ────────────────────────────────────────────────────────────
 

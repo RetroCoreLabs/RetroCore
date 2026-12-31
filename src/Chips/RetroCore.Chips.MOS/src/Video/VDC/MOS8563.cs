@@ -55,8 +55,9 @@ namespace RetroCore.Chips.MOS.Video.VDC
         Manufacturer = "MOS Technology (CSG)",
         PartNumber = "MOS8563",
         Year = 1985)]
-    [ChipRegisterMap(typeof(VdcRegister), RegionName = "VDC indirect registers")]
-    public sealed class MOS8563 : DisplayChipBase, IMemoryDevice, ISchedulableDevice
+    [ChipRegisterMap(typeof(VdcPort))]
+    [ChipIndirectRegisterMap(typeof(VdcRegister), RegionName = "Internal registers")]
+    public sealed class MOS8563 : DisplayChipBase, IMemoryDevice, ISchedulableDevice, IIndirectRegisterFile
     {
         // ── External register offsets (relative to StartAddress, e.g. $D600) ──
         private const uint ExtAddressStatus = 0x00; // $D600
@@ -345,6 +346,12 @@ namespace RetroCore.Chips.MOS.Video.VDC
                 throw new ArgumentOutOfRangeException(nameof(register), register, "The VDC register number is 0 to 63.");
             }
             return ReadRegister((VdcRegister)register);
+        }
+
+        /// <inheritdoc/>
+        public byte PeekIndirectRegister(int channel, int registerIndex)
+        {
+            return channel == 0 && registerIndex >= 0 && registerIndex < (int)VdcRegister.NUM_REGS ? PeekRegister(registerIndex) : (byte)0;
         }
 
         // ── Bus interface (the two external registers) ──

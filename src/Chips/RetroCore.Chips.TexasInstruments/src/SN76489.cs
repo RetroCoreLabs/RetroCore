@@ -52,7 +52,8 @@ namespace RetroCore.Chips.TexasInstruments
     // registers and its 8 internal registers are reached through a single-byte
     // latch/data protocol (see Write), not a memory window. So it implements neither
     // IIODevice nor IMemoryDevice and [ChipRegisterMap] does NOT apply; chip.read /
-    // chip.ports are not meaningful for it. The sound.* commands DO apply — the [Chip]
+    // chip.ports are not meaningful for it. [ChipIndirectRegisterMap] shows what the 8 internal
+    // registers hold instead. The sound.* commands DO apply — the [Chip]
     // attribute below sets Channels / HasNoiseGenerator / HasEnvelopeGenerator, and
     // the host machine exposes the SoundMixer as a public property for sound.mixer.
     [Chip(4_000_000,
@@ -64,7 +65,8 @@ namespace RetroCore.Chips.TexasInstruments
         Channels = 4,
         HasNoiseGenerator = true,
         HasEnvelopeGenerator = false)]
-    public sealed class SN76489 : ChipBase, ISoundChip
+    [ChipIndirectRegisterMap(typeof(SN76489Register), RegisterWidthBytes = 2)]
+    public sealed class SN76489 : ChipBase, ISoundChip, IIndirectRegisterFile
     {
         // ── Fixed chip constants (SN76489 / SN76489A) ────────────────────────────
 
@@ -233,6 +235,23 @@ namespace RetroCore.Chips.TexasInstruments
 
         /// <summary>Current noise control register (bits 0-1 = shift rate, bit 2 = white/periodic).</summary>
         public int NoiseControl => _noiseControl;
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The low byte of the register; <see cref="PeekIndirectRegister16"/> gives all of it.
+        /// </remarks>
+        public byte PeekIndirectRegister(int channel, int registerIndex) => (byte)PeekIndirectRegister16(channel, registerIndex);
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The registers have the numbers of the chip's latch byte: a period and an attenuation for each channel in turn.
+        /// </remarks>
+        public ushort PeekIndirectRegister16(int channel, int registerIndex)
+        {
+            if (channel != 0 || registerIndex < 0 || registerIndex > (int)SN76489Register.NoiseAttenuation) return 0;
+            if ((registerIndex & 1) != 0) return (ushort)_attenuation[registerIndex >> 1];
+            return (ushort)(registerIndex == (int)SN76489Register.NoiseControl ? _noiseControl : _tonePeriod[registerIndex >> 1]);
+        }
 
         /// <summary>Current 15-bit LFSR value (for tests / diagnostics).</summary>
         public int NoiseShiftRegister => _noiseShift;
