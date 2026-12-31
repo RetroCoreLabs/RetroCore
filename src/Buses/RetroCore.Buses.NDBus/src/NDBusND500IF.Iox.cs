@@ -271,7 +271,14 @@ namespace RetroCore.Buses.NDBus
                     break;
 
                 case Register.Terminate:
-                    if (isLocked && !isTestMode)
+                    if (microwordAdapter != null && !isTestMode)
+                    {
+                        // Only the terminate line to the ND-500 (3022 sheet 6, 15H). The lock, busy and finished stay: the
+                        // microprogram unlocks (sheet 3, 18A), and SINTRAN waits for it (XTER500). If it does not come,
+                        // SINTRAN gives a master clear.
+                        microwordAdapter.OnTerminate();
+                    }
+                    else if (isLocked && !isTestMode)
                     {
                         // Terminate operation: always release the lock + activate bit.
                         bool completionPending = isFinished; // captured BEFORE we touch status

@@ -1028,8 +1028,8 @@ namespace RetroCore.Buses.NDBus
 
         /// <summary>
         /// Optional hooks the machine wires to the RTC's <c>PauseWallClock</c>/
-        /// <c>ResumeWallClock</c> so the synchronous ND-500 microword engine run in
-        /// <see cref="ExecuteND500Operation"/> does not leak host wall-clock time into
+        /// <c>ResumeWallClock</c> so the ND-500 microword engine, which runs on the thread of the ND-100 in
+        /// <see cref="Clock()"/>, does not leak host wall-clock time into
         /// SINTRAN's real-time clock (and its ND-500 timeout). Null = no-op (e.g. the
         /// servicer path or deterministic-mode machines).
         /// </summary>
@@ -1072,14 +1072,7 @@ namespace RetroCore.Buses.NDBus
             // run, or the two engines would double-drive STATUS.
             if (microwordAdapter != null)
             {
-                // The engine runs SYNCHRONOUSLY on the ND-100 thread here, so the
-                // real host time of a whole macro program lands as a single blocked
-                // interval on the ND-100. In wall-clock RTC mode that interval would
-                // leak into SINTRAN's real-time clock and burn its ND-500 timeout
-                // budget (LINKER-B01 / CAT-CAT5 "ND-500 timeout", 2026-09-06). Freeze
-                // the host clock around the run - on real hardware the ND-500 runs
-                // concurrently and does not advance the ND-100 RTC for its own account.
-                PauseHostClock?.Invoke();
+                // This only wakes it. It runs in the clocks of the card, see Clock().
                 try
                 {
                     microwordAdapter.OnActivate();
@@ -1092,10 +1085,6 @@ namespace RetroCore.Buses.NDBus
                     // exception"). Trace and leave the engine parked.
                     Trace3022($"  MICROWORD ACTIVATE THREW: {ex.GetType().Name}: {ex.Message} " +
                               $"(engine parked at Mpc={Convert.ToString(microwordAdapter.Cpu.State.Mpc, 8)}B)");
-                }
-                finally
-                {
-                    ResumeHostClock?.Invoke();
                 }
                 return;
             }
