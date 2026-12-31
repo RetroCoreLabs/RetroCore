@@ -793,25 +793,25 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 // an unmapped read-only page is covered too: the miss walks
                 // first, the walker fills the entry with the capability permits
                 // (via DCSEG), the restart hits HERE and faults WRPV. ──
-                if (alt && !e.ParamPermit)
-                {
-                    // ALT access to a segment without parameter access (NEC-01
-                    // §3.17.8.2 bit 9; CSEG bit 6 "1: Not permitted").
-                    ProtectFaults++;
-                    LatchFault(la, index, tag, alt, StsAltPv);
-                    physical = 0;
-                    return MmsResult.Fault;
-                }
+                // ALT access to a segment without parameter access (NEC-01
+                // §3.17.8.2 bit 9; CSEG bit 6 "1: Not permitted").
+                uint violation = alt && !e.ParamPermit ? StsAltPv : 0;
                 if (isWrite && !e.WritePermit)
                 {
                     // Write to a write-protected segment (NEC-01 §3.17.8.2 bit
                     // 10 WRPV; ND-05.020.01: "WPM-trap always signifies
                     // write-permit protect-violation trap" on the ND-500/1+2).
+                    violation |= StsWrPv;
+                }
+
+                if (violation != 0)
+                {
+                    // One access can give both: they come from two gates (4G) and are latched by the same clock pulse (3G), 5112 sheet 3.
                     // NO TSEF - the sorter routes this to the 011142 subtype-10B
                     // word and the 011146 protect-class arm -> TRAPN 44B (PV,
                     // architectural trap 36, ND-05.009.4 trap list).
                     ProtectFaults++;
-                    LatchFault(la, index, tag, alt, StsWrPv);
+                    LatchFault(la, index, tag, alt, violation, hitIndex);
                     physical = 0;
                     return MmsResult.Fault;
                 }
@@ -832,7 +832,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
             {
                 SequentialMisses++;
             }
-            LatchFault(la, index, tag, alt, sequentialConsulted ? StsTsef | StsFas2A : StsTsef);
+            // The search in the sequential part ends at the place the pointer names (5112 sheet 3, 32G).
+            LatchFault(la, index, tag, alt, sequentialConsulted ? StsTsef | StsFas2A : StsTsef,
+                sequentialConsulted ? PartBase + SequentialBase + (int)(Stsb & 0xFF) : index);
             physical = 0;
             return MmsResult.Fault;
         }
@@ -964,7 +966,25 @@ namespace RetroCore.CPU.Microcode.ND500UC
         /// to choose the main/ALT arm), MWTR locks, the cause bit is
         /// <paramref name="cause"/> (TSEF, WRPV or ALTPV).
         /// </summary>
-        private void LatchFault(uint la, int index, uint tag, bool alt, uint cause)
+        /// <param name="la">
+        /// The logical address.
+        /// </param>
+        /// <param name="index">
+        /// The hashed place.
+        /// </param>
+        /// <param name="tag">
+        /// The tag that was looked for.
+        /// </param>
+        /// <param name="alt">
+        /// True for an access in the alternative domain.
+        /// </param>
+        /// <param name="cause">
+        /// The bits that tell why.
+        /// </param>
+        /// <param name="compared">
+        /// The place that was compared last.
+        /// </param>
+        private void LatchFault(uint la, int index, uint tag, bool alt, uint cause, int compared)
         {
             PresentedIndex = index;
             PresentedTag = tag;
@@ -981,7 +1001,7 @@ namespace RetroCore.CPU.Microcode.ND500UC
             row.Cause = cause;
             row.Alternative = alt;
             uint seg = la >> 27;
-            uint sts = cause | StsMwtr | StsPqn;            // locked, paging on
+            uint sts = cause | StsMwtr | StsPqn | CompareStatus(index, tag, compared);     // locked, paging on
             if (!alt)
             {
                 sts |= StsPamt;                             // 1 = normal mode, 0 = ALT
@@ -999,9 +1019,9 @@ namespace RetroCore.CPU.Microcode.ND500UC
                 sts |= StsNews;                             // 0 = NEW segment (nonzero and != seg reg)
             }
             // ── WHY THIS IS AN ASSIGNMENT AND NOT AN OR (checked 2026-09-28, plan item 3C.4).
-            // It composes bits 0,1,2,6,7,8,9,10,11 here plus 13 through `cause`, and WIPES every
-            // other bit NEC-01 §3.17.8.2 defines: 3 PUS, 4 WIP, 5 USED, 12 TSBC, 16-20 and 23 the
-            // parity bits, 24-26 the TSQ match bits.
+            // It composes bits 0,1,2,5,6,7,8,9,10,11,24-28 here plus 13 through `cause`, and WIPES every
+            // other bit NEC-01 §3.17.8.2 defines: 3 PUS, 4 WIP, 12 TSBC, 16-20 and 23 the
+            // parity bits.
             //
             // Only TWO of the wiped bits are read by any microword in this store, and both are
             // CORRECT at zero given what is not modelled:
@@ -1011,8 +1031,8 @@ namespace RetroCore.CPU.Microcode.ND500UC
             //   bit 23 BUFFP "OR-ed parity error" - tested against BM#27 on both channels in the
             //     trap sorter (-> 011140 / 012207). Zero means no parity error, which is true:
             //     there is no parity model.
-            // Everything else wiped (PUS, WIP, USED, the parity detail bits, the TSQ match bits) is
-            // never tested by a microword, so nothing reads a zero it should not.
+            // Everything else wiped (PUS, WIP, the parity detail bits) is never tested by a microword, but
+            // 011210B and 011231B copy the whole word for the trap record.
             //
             // SO THIS IS NOT A LIVE DEFECT - it is latent, and here is the trigger: bit 8 MWTR is
             // DEFINED as "inclusive or of bits 6, 7, 9, 10, 23". It is set unconditionally above,
@@ -1022,6 +1042,33 @@ namespace RetroCore.CPU.Microcode.ND500UC
             Sts = sts;
             Locked = true;
             FaultWasWrite = _translateIsWrite;
+        }
+
+        /// <summary>
+        /// The status bits that tell how the last comparison went: 5 and 28, is the hashed place in use, and 24 to 27, which parts of the tag match. All are 0
+        /// for yes (NEC-01, 3.17.8.2).
+        /// </summary>
+        /// <param name="index">
+        /// The hashed place.
+        /// </param>
+        /// <param name="tag">
+        /// The tag that was looked for.
+        /// </param>
+        /// <param name="compared">
+        /// The place that was compared last.
+        /// </param>
+        /// <returns>
+        /// The bits.
+        /// </returns>
+        private uint CompareStatus(int index, uint tag, int compared)
+        {
+            // Each match bit is for one byte of the tag: process and domain 0-4, domain 5-7 and segment, address 11-18, address 19-26.
+            uint differs = Tsb[compared].Tag ^ tag;
+            return (Tsb[index].Valid ? 0 : (uint)(MmsStatus.Used | MmsStatus.Usd))
+                | ((differs & 0x000000FF) != 0 ? (uint)MmsStatus.Tsq0 : 0)
+                | ((differs & 0x0000FF00) != 0 ? (uint)MmsStatus.Tsq1 : 0)
+                | ((differs & 0x00FF0000) != 0 ? (uint)MmsStatus.Tsq2 : 0)
+                | ((differs & 0xFF000000) != 0 ? (uint)MmsStatus.Tsq3 : 0);
         }
 
         // The access kind of the Translate call in progress, kept for LatchFault.
