@@ -1827,7 +1827,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 // 0xCAFEBABE - the microcode's 0x3FE7FFE0 mask INCLUDES bit 6, so C comes from the
                 // operand and is 1; the functional CPU reports 0 because it preserved the old C
                 // (0xCAFEBABE bit 6 = 0). Engine right, golden wrong, exactly as recorded.
-                { "MOVE_st1_=.json",  108 },   // flags-only(C)
                 // The STORE half is a HARNESS LIMIT, not a lane disagreement (2026-09-22).
                 // The sweep cannot seed ST1 - it copies FOUR bits out of the vector's `st` field
                 // (bit 5 -> S1Zero, 6 -> S1Carry, 7 -> S1Sign, 9 -> S1Overflow) and nothing else.
@@ -2289,22 +2288,12 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
                 { "MOVE_a2_=.json", 0 },
                 { "MOVE_a3_=.json", 0 },
                 { "MOVE_a4_=.json", 0 },
-                // 2026-09-09: CALL_call generated for the first time (the target now holds a seeded
-                // ENTS so the functional CPU's entry-point check passes). All 36 diverge on P only:
-                // golden pc=0x1100 (the CALL target), microword pc=0x1102 - two bytes further, i.e.
-                // past the seeded 2-byte ENTS. Consistent with the microcode running CALL + entry
-                // instruction as ONE sequence (the AM#37 "inside a CALL" flag) while the functional
-                // CpuND500 retires after the CALL alone. NOT yet traced on the microword; adjudicate
-                // by deciding where a one-instruction golden boundary sits for CALL.
-                { "CALL_call.json", 36 },
                 // 2026-09-09: SHIFT_pshift / SHIFT_pshiftr generated for the first time ("PSHIFT
                 // B.100, B.200", packed source at B+400 -> dest at B+500, both scale 0 = a packed
                 // move). The golden writes the dest digits and Z/S (e.g. m[21F5..7]=08 49 0D for
                 // -849, S=1); the microword leaves the seeded zero (00 .. 0C) and sets no flags -
                 // the same 100%-diverge shape as ppack/ppackr/pupack/pupackr above. One packed-BCD
                 // descriptor-operand adjudication for the whole cluster.
-                { "SHIFT_pshift.json", 0 },    // regenerated 2026-09-22 -> notfound=36
-                { "SHIFT_pshiftr.json", 0 },   // regenerated 2026-09-22 -> notfound=36
                 // 2026-09-09: STRING_sfill regenerated as "tn SFILL B.100" - 168 vectors that used to
                 // be ONE opcode (0xFD7C, BI1) now cover all 24 SFILL opcodes (BI/BY/H/W/F/D x r1-4).
                 // 132 match; 36 diverge, sample "F1 SFILL B.100": golden fills 3F 80 00 00 (float
@@ -2374,7 +2363,6 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             var verdictRecorded = new HashSet<string>(StringComparer.Ordinal)
             {
                 "COMPARE_test.json",        // BI TEST carry: classic carries, the B30 golden does not
-                "CALL_call.json",           // lane boundary: a CALL and its entry retire as ONE completion
                 "CALL_rett.json",           // degenerate vector; RETT itself is green on a real frame
                 "MOVE_a1_=.json", "MOVE_a2_=.json",   // stale golden: Z recorded on a non-zero value
                 "MOVE_a3_=.json", "MOVE_a4_=.json",
@@ -2625,43 +2613,26 @@ namespace RetroCore.CPU.Microcode.ND500UC.Tests
             // ND500UC docs/ISLAND-FIX-PLAN-ND500UC-2026-09-27.md.
             Dictionary<string, int> notFoundByFamily = new Dictionary<string, int>(StringComparer.Ordinal)
             {
-                // ── THE PACKED-BCD UNIT IS NOT MODELLED AT ALL: 2376 vectors, 12 families.
+                // ── THE PACKED-BCD UNIT IS NOT MODELLED AT ALL. Listed are the two families that do not run;
+                // the others run and give wrong answers, so they are counted as diverging.
                 // EXUNIT 2 returns false and the caller raises "not modeled yet" - which is the
                 // CORRECT handling of an unimplemented path (RULE #M0: fail loudly, never return a
                 // plausible value). These counts are honest refusals, not wrong answers. The 2026-09-22
                 // regeneration gave these families real BCD descriptors (field width in the low five
                 // bits per §17.1), which is why they moved from vacuous "matches" to notfound.
-                { "ARITHMETIC_padd.json", 360 },
-                { "ARITHMETIC_paddr.json", 360 },
-                { "ARITHMETIC_psub.json", 360 },
-                { "ARITHMETIC_psubr.json", 360 },
-                { "ARITHMETIC_pmpy.json", 360 },
-                { "ARITHMETIC_pmpyr.json", 360 },
-                { "ARITHMETIC_pupack.json", 36 },
-                { "ARITHMETIC_pupackr.json", 36 },
-                { "SHIFT_pshift.json", 36 },
-                { "SHIFT_pshiftr.json", 36 },
                 { "FLOAT_MATH_pwconv.json", 36 },
                 { "FLOAT_MATH_wpconv.json", 36 },
 
-                // ── THE CALL / ENTER FAMILY: 253 vectors, 9 families.
-                // CALLG and the ENT* variants. ENTT itself is green on a REAL trap frame
+                // ── THE CALL / ENTER FAMILY: ENTB only, the others run.
+                // ENTT itself is green on a REAL trap frame
                 // (EnttRettMilestoneTests.EnttRett_LocalTrapHandler_FullCycle), so these are the
                 // corpus's frameless single-byte vectors plus genuinely unmapped entry shapes -
                 // the two need separating before any of it is called a CPU defect.
-                { "CALL_entsn.json", 9 },
-                { "CALL_entm.json", 9 },
                 { "CALL_entb.json", 9 },
-                { "CALL_entf.json", 9 },
-                { "CALL_entfn.json", 9 },
-                { "CALL_ents.json", 9 },
-                { "CALL_entd.json", 1 },
 
-                // ── THE REST: 141 vectors, 8 families, each its own question.
+                // ── THE REST, each its own question.
                 { "BITFIELD_getb.json", 24 },     // the buddy-table allocator; 84 of its vectors DO match
                 { "BRANCH_jumpg.json", 12 },      // JUMPG; 24 match
-                { "SYSTEM_cpgu.json", 1 },        // CPGU - no Page-Used table on this bench
-                { "SYSTEM_cwip.json", 1 },        // CWIP - no Written-In-Page table on this bench
             };
 
             int notFoundAccounted = 0;
