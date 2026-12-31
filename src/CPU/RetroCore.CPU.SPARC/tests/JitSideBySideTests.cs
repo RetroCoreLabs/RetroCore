@@ -41,6 +41,31 @@ public class JitSideBySideTests
     }
 
     /// <summary>
+    /// The same with a debugger client that looks on, and with one that comes and goes while the program runs: the CPU
+    /// stays in generated code, and the list of the last instructions is the one its own routine makes, after every stretch.
+    /// </summary>
+    /// <param name="batch">
+    /// Which programs.
+    /// </param>
+    /// <param name="comesAndGoes">
+    /// Whether the client comes and goes.
+    /// </param>
+    [Test]
+    public void RandomPrograms_WithAClient_GiveTheSameListOfInstructions([Range(0, 39)] int batch, [Values] bool comesAndGoes)
+    {
+        long byGeneratedCode = 0, all = 0;
+        for (int i = 0; i < 25; i++)
+        {
+            int seed = 10_000 + (batch * 25) + i;
+            using JitTestCpu with = new JitTestCpu(generated: true) { Opens = (seed & 1) != 0 };
+            (long generated, long ran) = RunBoth(seed, with, client: true, comesAndGoes);
+            byGeneratedCode += generated;
+            all += ran;
+        }
+        Assert.That(byGeneratedCode, Is.GreaterThan(all / 4), $"instructions run as generated code, of {all}");
+    }
+
+    /// <summary>
     /// A computer that gives no memory for code: the CPU says so by staying at false, and runs the same
     /// programs to the same end with its own routines. The kinds are those the code memory gives on Linux
     /// and Windows, and the runtime when it has no memory.
@@ -80,7 +105,7 @@ public class JitSideBySideTests
         return RunBoth(seed, generated);
     }
 
-    private static (long Generated, long Ran) RunBoth(int seed, JitTestCpu generated)
+    private static (long Generated, long Ran) RunBoth(int seed, JitTestCpu generated, bool client = false, bool comesAndGoes = false)
     {
         Random random = new Random(seed);
         using JitTestCpu plain = new JitTestCpu(generated: false);
@@ -98,6 +123,14 @@ public class JitSideBySideTests
         Prepare(plain, registers, psr, wim);
         Prepare(generated, registers, psr, wim);
 
+        // A source of its own, so that the programs are those of the same seed without a client.
+        Random clients = new Random(seed);
+        if (client)
+        {
+            plain.Client(true);
+            generated.Client(true);
+        }
+
         int level = 0;
         for (int stretch = 0; stretch < 60; stretch++)
         {
@@ -106,6 +139,12 @@ public class JitSideBySideTests
             Assert.That(RunOrRefuse(generated, count), Is.EqualTo(refused), $"program {seed}, stretch {stretch}");
             JitTestCpu.AssertSame(plain, generated, $"program {seed}, after stretch {stretch} of {count}");
             if (refused != null || plain.Cpu.State.HaltedFlag != 0) break;
+            if (comesAndGoes && clients.Next(4) == 0)
+            {
+                bool comes = !plain.WantsRecentAddresses;
+                plain.Client(comes);
+                generated.Client(comes);
+            }
             switch (random.Next(9))
             {
                 case 8:

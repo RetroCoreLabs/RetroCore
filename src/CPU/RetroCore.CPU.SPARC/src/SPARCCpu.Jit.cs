@@ -6,6 +6,7 @@
 //
 
 using System;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using RetroCore.CPU.Base;
 using RetroCore.NativeCode;
@@ -57,7 +58,7 @@ public partial class SPARCCpu
         get
         {
             if (_jit == null) return CpuJitState.Off;
-            bool isHeldBack = IsObserved || _regs.State.TimingModel != 0 || !_jit.Fits(ref _regs.State);
+            bool isHeldBack = IsObservedAtEachInstruction || _regs.State.TimingModel != 0 || !_jit.Fits(ref _regs.State);
             return isHeldBack ? CpuJitState.Waiting : CpuJitState.On;
         }
     }
@@ -89,6 +90,7 @@ public partial class SPARCCpu
         if (on)
         {
             _jit = SparcJit.TryCreate(ref _regs.State, CodeMemory, out _whyNoJit);
+            if (WantsRecentAddresses) _jit?.NoteInstructions(Recent);
             return;
         }
         _jit!.Dispose();
@@ -121,8 +123,9 @@ public partial class SPARCCpu
     /// </summary>
     /// <remarks>
     /// Nothing is run while something has to be done at the next instruction: an interrupt or another
-    /// flag that is due, an annulled delay slot, a halted CPU, a breakpoint, a register watch, a trace
-    /// or a client that wants the recent addresses. <see cref="ExecuteOne"/> does all of that. Each
+    /// flag that is due, an annulled delay slot, a halted CPU, a breakpoint, a register watch or a
+    /// trace. <see cref="ExecuteOne"/> does all of that. While a client wants the recent addresses the code notes
+    /// them itself; when a client comes or goes, all code is made again. Each
     /// instruction takes one clock, as <see cref="ExecuteOne"/> counts them on these machines.
     /// </remarks>
     /// <param name="most">
@@ -136,7 +139,8 @@ public partial class SPARCCpu
         SparcJit? jit = _jit;
         if (jit == null || most <= 0) return 0;
         ref CpuState state = ref _regs.State;
-        if ((state.HaltedFlag | state.Annulled | state.TimingModel) != 0 || state.NPC != state.PC + 4 || IsObserved
+        if ((state.HaltedFlag | state.Annulled | state.TimingModel) != 0 || state.NPC != state.PC + 4
+            || (!GeneratedCodeFits(jit.NotesInstructions) && !MakeCodeFit(jit))
             || (state.SpcFlags != 0 && SpecialFlagIsDue(ref state)) || !jit.Fits(ref state))
         {
             return 0;
@@ -153,7 +157,7 @@ public partial class SPARCCpu
             if (more == 0) break;
             ran += more;
         }
-        while (ran < most && jit.StoppedBetweenBlocks && state.NPC == state.PC + 4 && !IsObserved && jit.Fits(ref state));
+        while (ran < most && jit.StoppedBetweenBlocks && state.NPC == state.PC + 4 && GeneratedCodeFits(jit.NotesInstructions) && jit.Fits(ref state));
         if (ran == 0) return 0;
         // As ExecuteOne leaves them behind an instruction without a trap.
         state.TrapEntered = 0;
@@ -162,5 +166,16 @@ public partial class SPARCCpu
         TotalInstructionsExecuted += ran;
         TotalCycles += ran;
         return ran;
+    }
+
+    // A client has come or gone, or something is wanted that generated code cannot do. False in the last case.
+    // Only the thread that runs the CPU comes here, so the code is not running while it is dropped.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool MakeCodeFit(SparcJit jit)
+    {
+        if (IsObservedAtEachInstruction) return false;
+        bool notes = WantsRecentAddresses;
+        if (notes != jit.NotesInstructions) jit.NoteInstructions(notes ? Recent : null);
+        return true;
     }
 }

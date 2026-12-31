@@ -70,6 +70,8 @@ internal sealed class SparcBlockTranslator
         // nPC is in edi.
         public bool Dynamic;
         public int GiveBack;
+        // Of the instructions noted for the debugger, those that do not run.
+        public int NotRun;
         public SparcJitExit Reason;
     }
 
@@ -78,6 +80,9 @@ internal sealed class SparcBlockTranslator
     private readonly Kind[] _kinds = new Kind[WordsPerBlock];
     // The instructions from a word to the next change of flow, that one and its delay slot included.
     private readonly int[] _charges = new int[WordsPerBlock];
+    // As _charges, but only what is noted at the word: a delay slot in the next block notes itself, and one that is
+    // annulled always is not run.
+    private readonly int[] _noted = new int[WordsPerBlock];
     private readonly X64Label[] _bodies = new X64Label[WordsPerBlock];
     private readonly X64Label[] _entries = new X64Label[WordsPerBlock + 1];
     private readonly uint[] _words = new uint[WordsPerBlock];
@@ -96,6 +101,13 @@ internal sealed class SparcBlockTranslator
     private bool _hereDynamic;
     private bool _hereSequential;
     private int _hereGiveBack;
+    private int _hereNotRun;
+
+    /// <summary>
+    /// Writes the notes for the debugger's list of the last instructions (<see cref="CPU.Base.RecentInstructions"/>), or
+    /// null while no client is connected: the code then has nothing of it.
+    /// </summary>
+    public X64InstructionNotes? Notes;
 
     /// <summary>
     /// Creates a translator.
@@ -147,6 +159,12 @@ internal sealed class SparcBlockTranslator
                 Kind.Transfer => 2,
                 _ => w + 1 < WordsPerBlock ? 1 + _charges[w + 1] : 1,
             };
+            _noted[w] = _kinds[w] switch
+            {
+                Kind.None => 0,
+                Kind.Transfer => w + 1 < WordsPerBlock && !NeverRunsSlot(_words[w]) ? 2 : 1,
+                _ => w + 1 < WordsPerBlock ? 1 + _noted[w + 1] : 1,
+            };
         }
         offsets.Fill(-1);
         if (!any) return Array.Empty<byte>();
@@ -186,6 +204,7 @@ internal sealed class SparcBlockTranslator
             _hereSequential = true;
             _hereDynamic = false;
             _hereGiveBack = _charges[w];
+            _hereNotRun = _noted[w];
             WritePlain(_words[w]);
             if (w + 1 == WordsPerBlock) GoTo(address + BlockBytes);
             else if (_kinds[w + 1] == Kind.None) LeaveAt(pc + 4, 0, SparcJitExit.Instruction);
@@ -255,6 +274,10 @@ internal sealed class SparcBlockTranslator
     private static bool WantsFlags(uint instruction)
         => (instruction >> 30) == 0 && ((instruction >> 22) & 7) == 2 && ((instruction >> 25) & 7) != 0;
 
+    // BA and BN with the annul bit (B.21).
+    private static bool NeverRunsSlot(uint instruction)
+        => (instruction >> 30) == 0 && ((instruction >> 22) & 7) == 2 && ((instruction >> 25) & 7) == 0 && (instruction & (1u << 29)) != 0;
+
     #endregion
 
     #region Entries, exits and the way to other blocks
@@ -262,32 +285,40 @@ internal sealed class SparcBlockTranslator
     private void WriteEntry(int w)
     {
         X64Assembler a = _a;
-        X64Label exit = NewExit(_address + ((uint)w * 4), 0, sequential: true, dynamic: false, _charges[w], SparcJitExit.Budget);
+        X64Label exit = NewExit(_address + ((uint)w * 4), 0, sequential: true, dynamic: false, _charges[w], 0, SparcJitExit.Budget);
         a.Label(ref _entries[w]);
         a.sub(r15d, _charges[w]);
         a.jl(exit);
+        Note(w, _noted[w]);
         if (WantsFlags(_words[w])) RestoreFlags();
     }
+
+    // Notes the instructions from a word on. Only a BA,a can come back to itself with nothing run in between: its delay
+    // slot is never run.
+    private void Note(int w, int count)
+        => Notes?.Write(_a, CPU.Base.RecentInstructions.Record(_address + ((uint)w * 4), count), unlessNewest: count == 1 && NeverRunsSlot(_words[w]));
 
     // The block's first word as the delay slot of a branch in the last word of another block. The
     // branch's target is in edi.
     private void WriteSlotEntry()
     {
         X64Assembler a = _a;
-        X64Label exit = NewExit(_address, 0, sequential: false, dynamic: true, 1, SparcJitExit.Budget);
+        X64Label exit = NewExit(_address, 0, sequential: false, dynamic: true, 1, 0, SparcJitExit.Budget);
         a.Label(ref _entries[SparcJitBlock.SlotEntry]);
         a.sub(r15d, 1);
         a.jl(exit);
+        Note(0, 1);
         _flagsLive = false;
         _here = _address;
         _hereSequential = false;
         _hereDynamic = true;
         _hereGiveBack = 1;
+        _hereNotRun = 1;
         WritePlain(_words[0]);
         a.jmp(__qword_ptr[rbp + _layout.Transfer]);
     }
 
-    private X64Label NewExit(uint pc, uint npc, bool sequential, bool dynamic, int giveBack, SparcJitExit reason)
+    private X64Label NewExit(uint pc, uint npc, bool sequential, bool dynamic, int giveBack, int notRun, SparcJitExit reason)
     {
         if (_exitCount == _exits.Length) Array.Resize(ref _exits, _exits.Length * 2);
         ref PendingExit exit = ref _exits[_exitCount++];
@@ -297,12 +328,13 @@ internal sealed class SparcBlockTranslator
         exit.Sequential = sequential;
         exit.Dynamic = dynamic;
         exit.GiveBack = giveBack;
+        exit.NotRun = notRun;
         exit.Reason = reason;
         return exit.Label;
     }
 
     // An exit in front of the instruction now being written.
-    private X64Label ExitHere() => NewExit(_here, _hereNext, _hereSequential, _hereDynamic, _hereGiveBack, SparcJitExit.Instruction);
+    private X64Label ExitHere() => NewExit(_here, _hereNext, _hereSequential, _hereDynamic, _hereGiveBack, _hereNotRun, SparcJitExit.Instruction);
 
     private void WriteExits()
     {
@@ -324,6 +356,7 @@ internal sealed class SparcBlockTranslator
     {
         X64Assembler a = _a;
         if (exit.GiveBack != 0) a.add(r15d, exit.GiveBack);
+        if (exit.NotRun != 0 && Notes != null) a.mov(__dword_ptr[rbp + _layout.NotRun], exit.NotRun);
         if (exit.Dynamic) a.mov(esi, edi);
         else if (!exit.Sequential) a.mov(esi, (int)exit.NPC);
         a.mov(edi, (int)exit.PC);
@@ -413,8 +446,16 @@ internal sealed class SparcBlockTranslator
         }
         X64Label taken = a.CreateLabel();
         JumpIf(condition, taken);
-        if (annul) SkipSlot(pc + 8);
-        else WriteSlot(w, pc + 8);
+        if (annul)
+        {
+            // The slot was noted with the branch. One in the next block was not.
+            if (w + 1 < WordsPerBlock) Notes?.Change(a, -CPU.Base.RecentInstructions.OneInstruction);
+            SkipSlot(pc + 8);
+        }
+        else
+        {
+            WriteSlot(w, pc + 8);
+        }
         a.Label(ref taken);
         _flagsLive = false;
         WriteSlot(w, to);
@@ -471,7 +512,7 @@ internal sealed class SparcBlockTranslator
         }
         if (_kinds[w + 1] != Kind.Plain)
         {
-            PendingExit exit = new PendingExit { PC = slot, NPC = target, GiveBack = 1, Reason = SparcJitExit.Instruction };
+            PendingExit exit = new PendingExit { PC = slot, NPC = target, GiveBack = 1, NotRun = 1, Reason = SparcJitExit.Instruction };
             WriteExit(in exit);
             return;
         }
@@ -480,6 +521,7 @@ internal sealed class SparcBlockTranslator
         _hereSequential = false;
         _hereDynamic = false;
         _hereGiveBack = 1;
+        _hereNotRun = 1;
         WritePlain(_words[w + 1]);
         GoTo(target);
     }
@@ -507,6 +549,7 @@ internal sealed class SparcBlockTranslator
         _hereSequential = true;
         _hereDynamic = false;
         _hereGiveBack = 2;
+        _hereNotRun = _noted[w];
         LoadAddress(instruction);
         a.test(eax, 3);
         a.jnz(ExitHere());
@@ -536,7 +579,7 @@ internal sealed class SparcBlockTranslator
         }
         if (_kinds[w + 1] != Kind.Plain)
         {
-            PendingExit exit = new PendingExit { PC = slot, Dynamic = true, GiveBack = 1, Reason = SparcJitExit.Instruction };
+            PendingExit exit = new PendingExit { PC = slot, Dynamic = true, GiveBack = 1, NotRun = 1, Reason = SparcJitExit.Instruction };
             WriteExit(in exit);
             return;
         }
@@ -544,6 +587,7 @@ internal sealed class SparcBlockTranslator
         _hereSequential = false;
         _hereDynamic = true;
         _hereGiveBack = 1;
+        _hereNotRun = 1;
         _flagsLive = false;
         WritePlain(_words[w + 1]);
         a.jmp(__qword_ptr[rbp + _layout.Transfer]);

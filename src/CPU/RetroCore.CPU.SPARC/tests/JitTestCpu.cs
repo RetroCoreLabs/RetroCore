@@ -22,7 +22,7 @@ namespace RetroCore.CPU.SPARC.Tests;
 /// <see cref="Limit"/> up every access faults. A store to a block the fetch window holds goes through
 /// the path too and closes the window for it, as the caches do.
 /// </remarks>
-internal sealed class JitTestCpu : ISparcMemoryPath, ICallStackTracker, IDisposable
+internal sealed class JitTestCpu : ISparcMemoryPath, ICallStackTracker, IDebuggerHost, IDisposable
 {
     public const uint Uncached = 0x18000;
     public const uint Limit = 0x20000;
@@ -96,6 +96,43 @@ internal sealed class JitTestCpu : ISparcMemoryPath, ICallStackTracker, IDisposa
             count -= ran;
             Ran += ran;
         }
+    }
+
+    /// <summary>
+    /// A debugger client that only looks on comes or goes.
+    /// </summary>
+    /// <param name="comes">
+    /// True when it comes.
+    /// </param>
+    public void Client(bool comes)
+    {
+        WantsRecentAddresses = comes;
+        if (Cpu.Debugger == null) Cpu.Debugger = this;
+        else Cpu.DebuggerNeedsChanged();
+    }
+
+    /// <summary>
+    /// The list of the last instructions, the oldest first.
+    /// </summary>
+    public uint[] Recent()
+    {
+        uint[] all = new uint[CpuBase.PcHistoryCapacity];
+        return all[..Cpu.CopyRecentPcs(all)];
+    }
+
+    public bool WantsRecentAddresses { get; private set; }
+
+    /// <summary>
+    /// The address of the one breakpoint, or null.
+    /// </summary>
+    public uint? StopAt;
+
+    bool IDebuggerHost.HasBreakpoints => StopAt != null;
+
+    bool IDebuggerHost.ShouldBreak(uint pc) => pc == StopAt;
+
+    void IDebuggerHost.OnInstructionExecuted(uint pc, InstructionFlags flags)
+    {
     }
 
     public void CloseWindows()
@@ -225,6 +262,12 @@ internal sealed class JitTestCpu : ISparcMemoryPath, ICallStackTracker, IDisposa
         for (int i = 0; i < plain.CallsSeen.Count; i++)
         {
             if (plain.CallsSeen[i] != generated.CallsSeen[i]) Assert.Fail($"{when}: call or return {i} is {generated.CallsSeen[i]}, not {plain.CallsSeen[i]}");
+        }
+        uint[] ran = plain.Recent(), noted = generated.Recent();
+        if (!ran.AsSpan().SequenceEqual(noted))
+        {
+            int at = ran.AsSpan().CommonPrefixLength(noted);
+            Assert.Fail($"{when}: the list of the last instructions has {noted.Length} and not {ran.Length}, or differs at {at}: {(at < noted.Length ? noted[at] : 0):X8}, not {(at < ran.Length ? ran[at] : 0):X8}");
         }
         plain.CallsSeen.Clear();
         generated.CallsSeen.Clear();
